@@ -422,7 +422,7 @@ class MpFemale(unittest.TestCase):
         for at in (lv.index("static int mp_player_female(int p)"), lv.index("static void mp_female_load(void) {"), lv.index("static const model_t *mp_body_pick("),
                    lv.index("    if (mp_mode) mp_female_load();"), lv.index("    mp_female_free();\n#endif\n    cryo_choreo_reset();")):
             self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # MP ELF only
-        self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("int level_multiplayer("))   # each match, after the bots' personas
+        self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("static int level_multiplayer_run("))   # each match, after the bots' personas
         # F-MP-HUMAN-GENDER part A (2026-11-03): the human's bit from main.c, the OUTPOST profile's gender once the profile is finished; no profile: male
         self.assertIn("int32_t score_to_win, int human_female) {", lv)
         self.assertIn("mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);", lv)

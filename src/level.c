@@ -32598,7 +32598,32 @@ static void debug_teleport_frame(void) {
     printf("DEBUG TELEPORT: cluster %d at (%.1f %.1f %.1f)\n", c, (double)cx, (double)cy, (double)z);
 }
 
+#if DCE_MULTIPLAYER
+/* No simulation until all assets and both machines are loaded. OpenCE:
+ * network_client_manager.c:1702-1781, network_server_manager.c:2449-2565.
+ * loading_show services the existing audio callback and the same session;
+ * B/Backspace cancels on a fresh edge. A controller absent during this wait
+ * does not stop keep-alives or the host's 60 s loaded-peer deadline. */
+static int mp_level_wait_loaded(const mp_net_ticket_t *online) {
+    if (loading_error || !mp_net_loaded(online)) return -1;
+    unsigned previous = CONTROLS_UI_ALL;
+    for (;;) {
+        controls_input_t input;
+        controls_dc_poll(&input, 0.016f);
+        if (controls_ui_edges(&input, &previous) & CONTROLS_UI_BACK) {
+            mp_net_finish(online, NET_R_QUIT); return 0;
+        }
+        loading_show("Waiting for player", "B / BACKSPACE: cancel");
+        const int state = mp_net_match_state(online);
+        if (state < 0) return -1;
+        if (state > 0) return 1;
+        thd_sleep(16);
+    }
+}
+static int level_view_match(const char *name, const controls_t *controls, const video_t *video, int resume, const mp_net_ticket_t *online) {
+#else
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
+#endif
     release_menu_buffers();   /* F1-F4: no menu or credits buffer survives into a level */
     static float saved_cam[3], saved_yaw, saved_pitch;
     int paused = 0;
@@ -32958,6 +32983,18 @@ resident_fallback:
         printf("HEAP after load: free %lu KB, arena free %lu KB, %s\n",(unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024),frag);
         heap_census_row("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
     }
+#if DCE_MULTIPLAYER
+    if (online) {
+        const int ready = mp_level_wait_loaded(online);
+        if (ready < 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost while loading");
+        /* Startup checkpoint: remote input/snapshot application is the next
+         * slice. Keep HOST START disabled and never run an offline bot match
+         * under an online ticket while that consumer is absent. */
+        else if (ready > 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: network player simulation is not connected");
+        paused = ready == 0 ? 6 : -1;
+        goto cleanup;
+    }
+#endif
     float fps_acc = 0;
     int fps_frames = 0;
     for (;;) {
@@ -33751,6 +33788,11 @@ cleanup:
     load_phase("cleanup (unload)");
     return paused;
 }
+#if DCE_MULTIPLAYER
+int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
+    return level_view_match(name, controls, video, resume, NULL);
+}
+#endif
 
 /* Lazily fetch scene-created actors at script boundaries. No gameplay frame
  * loads models; a cinematic loading boundary may deliberately pause its clock. */
@@ -38969,7 +39011,7 @@ static void mp_level_tick(void) {
     hud_game_mp_state(state);
 }
 
-int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female) {
+static int level_multiplayer_run(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, const mp_net_ticket_t *online) {
     campaign_error[0] = 0;
     release_menu_buffers();
     const unsigned map = MAP_MP_FIRST + mp_index;
@@ -38983,7 +39025,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     campaign_mode = 1;
     mp_mode = 1; mp_leave = 0; mp_pause_open = 0; mp_human_fired = INT32_MIN / 2;
     mp_run = r;
-    r->rng = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
+    r->rng = online ? online->match.seed : (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
     r->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);
     int result = -1;
     level_set_map_folder(map, NULL);   /* Midship: hangemhigh's folder (map.c) */
@@ -39000,6 +39042,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         mp_items_resolve(r);
     }
     if (!campaign_error[0]) for (;;) {   /* one pass = one match; status 5 (a restart) is a fresh one */
+        if (online && mp_net_match_state(online) < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost while loading"); break; }
         campaign_free(&campaign);
         campaign_valid = checkpoint_valid = 0;
         gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
@@ -39050,8 +39093,8 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
                r->match.game.v.teams ? "Team Slayer" : "Slayer", !r->match.game.v.teams ? "" : (team & 1) ? " (you blue)" : " (you red)",
                (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
                (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
-        const int status = level_view(map_bsp_name(0), controls, video, 1);
-        if (status == 5) continue;
+        const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);
+        if (status == 5 && !online) continue;   /* online rematch needs a fresh host ticket */
         result = status == 6 || status == 1 ? 0 : -1;
         break;
     }
@@ -39069,6 +39112,27 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     if (pause_menu) { pause_menu->campaign_active = menu_campaign_active; pause_menu->run_active = 0; }
     free(r->ng_buf); free(r->nav_buf); free(r);
     printf("MULTIPLAYER leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    return result;
+}
+
+int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female) {
+    return level_multiplayer_run(controls, video, mp_index, teams, team, bots, skill, score_to_win, human_female, NULL);
+}
+
+int level_multiplayer_online(const controls_t *controls, const video_t *video, int human_female) {
+    mp_net_ticket_t ticket;
+    (void)mp_net_poll(NULL, NULL);
+    campaign_error[0] = 0;
+    if (!mp_net_take_load(&ticket)) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no current network match to load"); return -1;
+    }
+    /* One non-local body. No offline START, second controller or local menu
+     * settings can substitute a different map/variant/score after admission. */
+    const int local = ticket.role == NET_ROLE_HOST ? 0 : 1;
+    const int team = ticket.player[local].colour == 170;
+    const int result = level_multiplayer_run(controls, video, ticket.match.map, ticket.match.gametype, team,
+                                            1, MP_SKILL_NORMAL, ticket.match.score, human_female, &ticket);
+    mp_net_finish(&ticket, result < 0 ? NET_R_CLOSED : NET_R_QUIT);
     return result;
 }
 #endif

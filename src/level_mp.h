@@ -11,6 +11,11 @@
  * the profile is finished, else 0). 0 the match ran (ended or quit), -1 it did not start (campaign_error says why). */
 int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female);
 
+/* Consume the current host-authorized LOAD once, using its agreed map/rules.
+ * Online startup never falls back to the offline entry point above. The HOST
+ * menu remains disabled while remote-player simulation is being connected. */
+int level_multiplayer_online(const controls_t *controls, const video_t *video, int human_female);
+
 /* hud_game.c: the hud globals' motion sensor range (wu) and velocity sensitivity (squared wu a tick) for the bots' radar (interface/hud_definitions.h:111). 0: no globals loaded. */
 int hud_game_motion_sensor(float *range, float *velocity_sensitivity);
 

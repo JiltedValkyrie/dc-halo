@@ -40,6 +40,51 @@ int mp_net_poll(mp_net_data_fn on_data, void *user) {
     return mp_lobby_poll(&lobby, on_data, user);
 }
 
+int mp_net_can_start(void) { return mp_lobby_can_start(&lobby); }
+int mp_net_start(void) { return mp_lobby_start(&lobby); }
+
+/* Compare the whole agreed match, not just map/CRC or the current phase. The
+ * nonce distinguishes a guest that rejoined while this loader was busy. */
+static int mp_net_ticket_current(const mp_net_ticket_t *t) {
+    if (!t || t->role != np.role || !np.started || !np.opened) return 0;
+    const net_match_t *m = net_play_match(&np);
+    const uint32_t nonce = np.role == NET_ROLE_HOST ? np.s.peer_nonce : np.s.nonce;
+    return t->nonce == nonce && t->match.slot == m->slot && t->match.map == m->map &&
+           t->match.gametype == m->gametype && t->match.score == m->score &&
+           t->match.seed == m->seed && t->match.map_crc == m->map_crc;
+}
+
+int mp_net_take_load(mp_net_ticket_t *t) {
+    if (!t || !lobby.checked || lobby.preparing || lobby.data_error ||
+        !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP || !net_play_joined(&np) ||
+        !net_pregame_bind(&lobby.pending.game, &np.s) ||
+        !net_pregame_take_load(&lobby.pending.game)) return 0;
+    memset(t, 0, sizeof *t);
+    t->match = *net_play_match(&np); t->role = (uint8_t)np.role;
+    t->nonce = lobby.pending.game.nonce;
+    const int local = np.role == NET_ROLE_HOST ? 0 : 1;
+    t->player[local] = np.s.me; t->player[local ^ 1] = np.s.peer;
+    return 1;
+}
+
+int mp_net_match_state(const mp_net_ticket_t *t) {
+    if (!mp_net_ticket_current(t) || !lobby.checked || lobby.preparing || lobby.data_error ||
+        np.link != NET_L_UP || net_link_state() != NET_L_UP || !net_play_joined(&np) ||
+        !net_pregame_bind(&lobby.pending.game, &np.s) ||
+        !lobby.pending.game.load_taken || lobby.pending.game.phase < NET_PRE_LOAD) return -1;
+    return lobby.pending.game.phase == NET_PRE_RUN;
+}
+
+int mp_net_loaded(const mp_net_ticket_t *t) {
+    if (mp_net_match_state(t) < 0) return 0;
+    if (lobby.pending.game.phase >= NET_PRE_LOADED) return 1;
+    return net_pregame_loaded(&lobby.pending.game, np.role);
+}
+
+void mp_net_finish(const mp_net_ticket_t *t, int reason) {
+    if (mp_net_ticket_current(t)) mp_lobby_end(&lobby, reason, 0);
+}
+
 void menu_net_tick(menu_t *m) {
     menu_net_view_t *v = &m->mp_net;
     const int st = mp_net_poll(NULL, NULL);

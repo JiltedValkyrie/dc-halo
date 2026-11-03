@@ -9,6 +9,7 @@
 #include "net_mock.h"
 #include "mp_data.h"
 #include "loading_service.h"
+#include "net_pregame.h"
 
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
 #error "mp_net_menu_test needs -DDCE_MULTIPLAYER=1 (the MP ELF's menu)"
@@ -51,6 +52,89 @@ static void reset(uint32_t dial_ms) {
     menu_init(&m);
     memcpy(m.op.tag, "VALK", 5);
     m.page = PAGE_MP;
+}
+
+/* Complete the peer's real pregame state while the production controller on
+ * side 0 runs through the exported match API, with no menu updates. */
+static net_pregame_t peer_game;
+static void peer_pregame(void *user, int kind, const uint8_t *b, unsigned n) {
+    (void)user;
+    if (kind == NET_K_PREGAME) net_pregame_recv(&peer_game, &peer.s, b, n);
+}
+static void network_frames(uint32_t ms) {
+    for (uint32_t t=0; t<ms; t+=33, mock_now+=33) {
+        mock_cur=0; mp_net_poll(NULL, NULL);
+        mock_cur=1; st_peer=net_play_poll(&peer, peer_pregame, NULL);
+        if (net_pregame_bind(&peer_game, &peer.s)) {
+            uint8_t data[NET_PREGAME_BYTES];
+            net_pregame_advance(&peer_game, peer.role, 1);
+            unsigned n=net_pregame_tick(&peer_game, &peer.s, mock_now, data);
+            if (n) net_play_send(&peer, NET_K_PREGAME, data, n);
+        }
+    }
+    mock_cur=0;
+}
+static void ticket_checks(const net_player_t *other) {
+    /* The host's agreed values and peer identities survive local menu edits. */
+    menu_net_leave(); frames(200); reset(0); net_pregame_reset(&peer_game);
+    m.mp_map=2; m.mp_type=0; m.mp_score=2;
+    CHECK(menu_net_host(&m)==0); frames(100);
+    mock_cur=1; CHECK(net_play_join(&peer, build_hash(), other, IPS[0], NET_PORT_DEFAULT, 0)==0);
+    network_frames(1000);
+    mp_net_ticket_t ticket={0}, again={0}, bad={0};
+    CHECK(mp_net_can_start() && !mp_net_take_load(&ticket));
+    CHECK(mp_net_match_state(&ticket)<0 && !mp_net_loaded(&ticket));
+    CHECK(mp_net_start() && !mp_net_start()); network_frames(500);
+    CHECK(mp_net_take_load(&ticket) && !mp_net_take_load(&again));
+    CHECK(ticket.role==NET_ROLE_HOST && ticket.match.map==2 && ticket.match.gametype==0);
+    CHECK(ticket.match.score==menu_mp_score(2) && ticket.match.seed==peer.s.match.seed);
+    CHECK(!strcmp(ticket.player[0].name,"VALK") && !strcmp(ticket.player[1].name,other->name));
+    m.mp_map=4; m.mp_type=1; m.mp_score=0;
+    CHECK(ticket.match.map==2 && mp_net_match_state(&ticket)==0);
+    bad=ticket; bad.match.score^=1; CHECK(mp_net_match_state(&bad)<0 && !mp_net_loaded(&bad));
+    bad=ticket; bad.nonce^=2; mp_net_finish(&bad,NET_R_QUIT); CHECK(mp_net_match_state(&ticket)==0);
+    CHECK(mp_net_loaded(&ticket) && mp_net_loaded(&ticket));
+    network_frames(20130); CHECK(mp_net_match_state(&ticket)==0 && st_peer==NET_PLAY_JOINED);
+    CHECK(net_pregame_take_load(&peer_game) && net_pregame_loaded(&peer_game,peer.role));
+    network_frames(500); CHECK(mp_net_match_state(&ticket)==1 && peer_game.phase==NET_PRE_RUN);
+    CHECK(!mp_net_take_load(&again));
+    mp_net_finish(&ticket,NET_R_QUIT); network_frames(200);
+    CHECK(mp_net_match_state(&ticket)<0 && st_peer==NET_PLAY_ENDED && links[0].state==NET_L_UP);
+
+    /* A fresh peer replacing a still-loading peer invalidates the old ticket.
+     * Cleanup of that old loader must not close the replacement connection. */
+    CHECK(menu_net_host(&m)==0); frames(100);
+    net_pregame_reset(&peer_game); mock_cur=1;
+    CHECK(net_play_join(&peer, build_hash(), other, IPS[0], NET_PORT_DEFAULT, 0)==0);
+    network_frames(1000); CHECK(mp_net_start()); network_frames(400);
+    CHECK(mp_net_take_load(&ticket));
+    mock_cur=1; net_play_end(&peer,NET_R_QUIT); nwire=0; mock_now+=100;
+    CHECK(net_play_join(&peer, build_hash(), other, IPS[0], NET_PORT_DEFAULT, 0)==0);
+    net_pregame_reset(&peer_game); network_frames(1000);
+    CHECK(mp_net_match_state(&ticket)<0 && !mp_net_loaded(&ticket));
+    mp_net_finish(&ticket,NET_R_CLOSED);
+    CHECK(mp_net_can_start() && mp_net_start()); network_frames(400);
+    CHECK(mp_net_take_load(&again) && again.nonce!=ticket.nonce);
+    /* Cancellation while loading sends BYE, not a false completion. */
+    mp_net_finish(&again,NET_R_QUIT); network_frames(200);
+    CHECK(mp_net_match_state(&again)<0 && st_peer==NET_PLAY_ENDED);
+
+    /* Guest consumes only the host's LOAD, and waits for host RUN. */
+    menu_net_leave(); frames(200); reset(0); net_pregame_reset(&peer_game);
+    const net_match_t match={1,3,0,25,19u,0x12345678u};
+    mock_cur=1; CHECK(net_play_host(&peer,build_hash(),&match,other,0)==0);
+    memcpy(m.mp_join_digits,(const uint8_t[]){1,9,2,1,6,8,0,0,1,0,2,1},12);
+    mock_cur=0; CHECK(menu_net_join(&m)==0); network_frames(1000);
+    CHECK(!mp_net_can_start() && !mp_net_start() && !mp_net_take_load(&ticket));
+    CHECK(net_pregame_start(&peer_game,peer.role)); network_frames(400);
+    CHECK(mp_net_take_load(&ticket) && ticket.role==NET_ROLE_GUEST && ticket.match.map==3 && ticket.match.score==25);
+    CHECK(!strcmp(ticket.player[0].name,other->name) && !strcmp(ticket.player[1].name,"VALK"));
+    CHECK(mp_net_loaded(&ticket)); network_frames(400); CHECK(mp_net_match_state(&ticket)==0);
+    CHECK(net_pregame_take_load(&peer_game) && net_pregame_loaded(&peer_game,peer.role));
+    network_frames(500); CHECK(mp_net_match_state(&ticket)==1);
+    /* A link failure before the next poll is already a failed ticket. */
+    links[0].state=NET_L_FAILED; CHECK(mp_net_match_state(&ticket)<0 && !mp_net_loaded(&ticket));
+    menu_net_leave(); frames(200);
 }
 
 int main(void) {
@@ -203,6 +287,7 @@ int main(void) {
     m.page = PAGE_MP; m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
     frames(100); CHECK(!m.mp_net.lost && mock_opens[0] == 3);
 
+    mock_cur=0; ticket_checks(&PEER);
     printf("mp_net_menu: %d failures\n", failures);
     return failures != 0;
 }
