@@ -600,6 +600,32 @@ def resident_sound_tags(base, manifest):
     return weapon_sound_tags(base / "weapons.json") | hud
 
 
+SCENARIO_MULTIPLAYER = 1   # scenario `type` (export_weapons.SCENARIO_MULTIPLAYER: singleplayer 0, multiplayer 1)
+MP_PINNED_SOUNDS = (29, 31)   # matg multiplayer_information[0].sounds: countdown_for_respawn, player_respawn (OpenCE game/game_engine_multiplayer_sounds.c enum)
+
+
+def mp_hud_sound_tags(m):
+    """MULTIPLAYER (F15 S6 HUD): the sounds src/level.c mp_level_sounds_load pins at a match load, the matg multiplayer_information[0].sounds rows
+    MP_PINNED_SOUNDS (the respawn countdown and the respawn; OpenCE plays them from those rows, game_engine.c:9341-9356), resolved from the map, no path
+    written here. A solo scenario (type 0) pins nothing: its plan stays byte for byte. Returns {row: tag index}."""
+    scn = m.by_id[m.scenario_id].node
+    kind = scn["type"]   # halotags decodes an enum to its option string (export_weapons.enum)
+    if not isinstance(kind, int):
+        kind = ht.schema().defs[scn.f["type"][2]["type"]]["options"].index(kind)
+    if kind != SCENARIO_MULTIPLAYER:
+        return {}
+    info = m.find("matg")[0].node["multiplayer information"]
+    if not len(info):
+        return {}
+    sounds = info[0]["sounds"]
+    out = {}
+    for row in MP_PINNED_SOUNDS:
+        ref = sounds[row]["sound"] if row < len(sounds) else None
+        if ref and ref.cls == "snd!":
+            out[row] = ref.tag.index
+    return out
+
+
 def vehicle_shot_tags(path):
     """The suspension and crash one-shots of sfx/vehsfx.bin: src/vehsound.c vs_preload_shots pins them at a level load, every vehicle type of the file. Empty without a file."""
     import vehicle_audio
@@ -886,6 +912,16 @@ def main(argv):
         resident_tags |= full_perms | grenade_tags | vehicle_shot_tags(sfx_dir / "vehsfx.bin")
         full_perms |= weapon_sound_tags(root / name / "weapons.json") | melee_tags | script_sfx | pickups   # src/level.c preloads these whole; a response tag among them has no variety to yield
     resident_tags |= response_tags | melee_tags | script_sfx | pickups
+    mp_pins = mp_hud_sound_tags(m)   # MULTIPLAYER: the match's countdown + respawn sounds (src/level.c mp_level_sounds_load); a solo map: none
+    for row, tag in sorted(mp_pins.items()):
+        rows = by_tag.get(tag, [])
+        size = sum(e["size"] for e in rows)
+        ms = max((1000.0 * e["samples"] / e["rate"] for e in rows if e.get("rate")), default=0.0)
+        packed = tag in assigned
+        print(f"MP HUD sound row {row}: tag {tag}, {len(rows)} permutation(s), {size / 1024:.1f} KB, {ms:.0f} ms, {'packed' if packed else 'NOT packed (no group: it would play nothing)'}")
+        if not rows or not packed:
+            sys.exit(f"MP HUD sound row {row} (tag {tag}) is in no sfx group: the match would play no respawn countdown")
+        resident_tags.add(tag)
     floor_perms = {t: 1 for t in response_tags - full_perms}
     play_caps = {e["tag"]: GAMEPLAY_FOOT_PERMS for b in play.blocks if b["name"] == FOOTSTEP_BLOCK for e, _ in play.block_entries(b)} if name in CAMPAIGN_MAPS else {}
     report["tier_inputs"] = dict(responses=len(response_tags), melee=len(melee_tags), script_sfx=len(script_sfx), pickups=len(pickups))

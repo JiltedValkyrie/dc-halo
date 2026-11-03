@@ -13,4 +13,8 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
 /* hud_game.c: the hud globals' motion sensor range (wu) and velocity sensitivity (squared wu a tick) for the bots' radar (interface/hud_definitions.h:111). 0: no globals loaded. */
 int hud_game_motion_sensor(float *range, float *velocity_sensitivity);
 
+/* hud_game.c S6 HUD: hud_print_message, a line of the message log (the kill feed); hud_set_state_text, the state line under no action prompt (NULL: none). */
+void hud_game_print(const char *text);
+void hud_game_mp_state(const char *text);
+
 #endif

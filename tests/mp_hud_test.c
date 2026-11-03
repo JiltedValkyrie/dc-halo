@@ -1,0 +1,185 @@
+/* Host test of src/mp_hud.h (MULTIPLAYER HUD text and sounds, OpenCE 1:1 but the named departures; docs/archive/multiplayer/MP_PORT_PLAN.md S6 HUD). Run by
+ * tests/test_mp_engine.py. */
+#include <stdio.h>
+#include <string.h>
+#include "mp_hud.h"
+
+static int failures;
+#define CHECK(c, msg) do { if (!(c)) { failures++; fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, msg); } } while (0)
+#define SAME(text, want, msg) do { if (strcmp((text), (want))) { failures++; fprintf(stderr, "FAIL %s:%d %s: '%s' want '%s'\n", __FILE__, __LINE__, msg, (text), (want)); } } while (0)
+
+static void game(mp_game_t *g, int teams, unsigned count) {
+    mp_variant_t v;
+    mp_variant_slayer(&v, teams);
+    mp_game_init(g, &v, count, NULL);
+}
+
+static void words(void) {
+    CHECK(mp_hud_text(35) == NULL && mp_hud_text(101) == NULL, "past the table: none");
+    SAME(mp_hud_text(36), "1st", "place 0");
+    SAME(mp_hud_text(0x4E), "%s was killed by %s", "killed_by_player 0x4E");
+    SAME(mp_hud_text(0x5E), "You killed %s (%d)", "killed_enemy_with_score 0x5E");
+    SAME(mp_hud_text(0x61), "Rejoin in %d", "respawn_timer 0x61");
+    SAME(mp_hud_text(0x64), "Hold BACK for score", "press_back_for_score 0x64");
+    char out[64];
+    mp_hud_arg_t a[2] = { { "Bot 3", 0 }, { NULL, -2 } };
+    mp_hud_format(out, sizeof(out), "You killed %s (%d)", a, 2);
+    SAME(out, "You killed Bot 3 (-2)", "sd format");
+    mp_hud_format(out, sizeof(out), "In %s place with %s %s", a, 1);
+    SAME(out, "In Bot 3 place with", "missing arguments print nothing, trailing spaces cut");
+    mp_hud_format(out, 8, "Killtacular! (%d)", a + 1, 1);
+    SAME(out, "Killtac", "cut at the buffer");
+}
+
+static void kill_feed(void) {
+    mp_game_t g;
+    char out[96];
+    int snd;
+    game(&g, 0, 4);
+    /* the human kills bot 2: the dead reads killed_by_player, the human killed_enemy with his score */
+    mp_kill_msgs_t m = mp_player_killed(&g, 0, 2);
+    CHECK(m.to_dead == MP_MSG_KILLED_BY_PLAYER && m.to_killer == MP_MSG_KILLED_ENEMY, "messages");
+    mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 2, &snd);
+    SAME(out, "You killed Bot 2 (1)", "killer, with score");
+    CHECK(snd == MP_NONE, "a single kill plays nothing");
+    mp_hud_kill_text(out, sizeof(out), &g, m.to_dead, 2, 0, &snd);
+    SAME(out, "Bot 2 was killed by Player", "the dead's own name first");
+    /* within 4 s: a double kill, its sound */
+    g.tick += 30;
+    m = mp_player_killed(&g, 0, 3);
+    CHECK(m.to_killer == MP_MSG_DOUBLE_KILL, "double");
+    mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 3, &snd);
+    SAME(out, "Double Kill! (2)", "double with score");
+    CHECK(snd == MP_SOUND_DOUBLE_KILL, "double_kill sound 14");
+    int s2;
+    CHECK(mp_hud_kill_string(MP_MSG_TRIPLE_KILL, &s2) == 0x5A && s2 == MP_SOUND_TRIPLE_KILL, "triple");
+    CHECK(mp_hud_kill_string(MP_MSG_MULTI_KILL, &s2) == 0x59 && s2 == MP_SOUND_KILLTACULAR, "multi = killtacular");
+    CHECK(mp_hud_kill_string(MP_MSG_FIVE_IN_ROW, &s2) == 0x5D && s2 == MP_SOUND_KILLING_SPREE, "five = killing spree");
+    CHECK(mp_hud_kill_string(MP_MSG_TEN_IN_ROW, &s2) == 0x5C && s2 == MP_SOUND_RUNNING_RIOT, "ten = running riot");
+    /* suicide, unknown */
+    m = mp_player_killed(&g, 1, 1);
+    mp_hud_kill_text(out, sizeof(out), &g, m.to_dead, 1, 1, &snd);
+    SAME(out, "Bot 1 committed suicide", "self");
+    CHECK(m.to_killer == MP_MSG_NONE && mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 1, 1, &snd) == 0 && out[0] == 0, "no killer message on a suicide");
+    m = mp_player_killed(&g, MP_NONE, 0);
+    mp_hud_kill_text(out, sizeof(out), &g, m.to_dead, 0, MP_NONE, &snd);
+    SAME(out, "Player died", "unknown");
+    /* team kill: betrayed / You betrayed, no score in the line */
+    game(&g, 1, 4);   /* teams 0 1 0 1 */
+    m = mp_player_killed(&g, 0, 2);
+    mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 2, &snd);
+    SAME(out, "You betrayed Bot 2", "killed_friendly");
+    mp_hud_kill_text(out, sizeof(out), &g, m.to_dead, 2, 0, &snd);
+    SAME(out, "Bot 2 was betrayed by Player", "killed_by_friendly_fire");
+    /* team score in Team Slayer: the human's team has -1, a kill makes it 0 */
+    m = mp_player_killed(&g, 0, 1);
+    mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 1, &snd);
+    SAME(out, "You killed Bot 1 (0)", "get_player_score(killer, TRUE): the team's");
+}
+
+static void places(void) {
+    mp_game_t g;
+    char out[96];
+    int tied;
+    game(&g, 0, 3);
+    CHECK(mp_rank_place(&g, 0, &tied) == 0 && tied, "all at 0: tied first");
+    mp_hud_score_line(out, sizeof(out), &g, 0);
+    SAME(out, "Tied for 1st place with 0", "tied first");
+    mp_player_killed(&g, 1, 2);
+    mp_hud_score_line(out, sizeof(out), &g, 0);
+    SAME(out, "In 2nd place with 0", "behind bot 1; bot 2 has the same score and a death more, so ranks below (fewer deaths first)");
+    CHECK(mp_rank_place(&g, 0, &tied) == 1 && !tied, "second alone");
+    CHECK(mp_rank_place(&g, 2, &tied) == 2 && !tied, "fewer deaths rank first");
+    mp_player_killed(&g, 0, 2);
+    mp_player_killed(&g, 0, 2);
+    mp_hud_score_line(out, sizeof(out), &g, 0);
+    SAME(out, "In 1st place with 2", "first alone");
+    /* team lines */
+    game(&g, 1, 4);
+    mp_hud_score_line(out, sizeof(out), &g, 0);
+    SAME(out, "Teams tied at 0", "teams tied");
+    mp_player_killed(&g, 0, 1);
+    mp_hud_score_line(out, sizeof(out), &g, 0);
+    SAME(out, "Red leads Blue 1 to 0", "red leads");
+    mp_player_killed(&g, 1, 0); mp_player_killed(&g, 3, 2);
+    mp_hud_score_line(out, sizeof(out), &g, 1);
+    SAME(out, "Blue leads Red 2 to 1", "blue leads");
+}
+
+static void outcomes(void) {
+    mp_game_t g;
+    char out[96];
+    game(&g, 0, 2);
+    g.over = 1;
+    mp_hud_score_line(out, sizeof(out), &g, 0);
+    SAME(out, "Game ends in a draw", "free for all, shared first");
+    mp_player_killed(&g, 0, 1);
+    mp_hud_score_line(out, sizeof(out), &g, 0);
+    SAME(out, "You won", "first");
+    mp_hud_score_line(out, sizeof(out), &g, 1);
+    SAME(out, "You lost", "second");
+    game(&g, 1, 2);
+    g.over = 1;
+    mp_player_killed(&g, 1, 0);
+    mp_hud_score_line(out, sizeof(out), &g, 0);
+    SAME(out, "Your team lost", "team lost");
+    mp_hud_score_line(out, sizeof(out), &g, 1);
+    SAME(out, "Your team won", "team won");
+    game(&g, 1, 1);   /* no bots: multiple_teams_alive is TRUE for one player, so the scores decide: 0 = 0 a draw */
+    g.over = 1;
+    mp_hud_score_line(out, sizeof(out), &g, 0);
+    SAME(out, "Game ends in a draw", "one player, no score");
+}
+
+static void state_line(void) {
+    mp_game_t g;
+    char out[96];
+    game(&g, 0, 2);
+    CHECK(mp_hud_state_line(out, sizeof(out), &g, 0, 0) > 0, "not spawned yet");
+    SAME(out, "Waiting for space to clear", "no timer, no unit");
+    mp_hud_state_line(out, sizeof(out), &g, 0, 1);
+    SAME(out, "Tied for 1st place with 0", "the first 15 s: the score line (DEPARTURE for Hold BACK for score)");
+    g.tick = 15 * 30;
+    CHECK(mp_hud_state_line(out, sizeof(out), &g, 0, 1) == 0 && out[0] == 0, "after 15 s alive: none");
+    mp_player_killed(&g, 1, 0);   /* suicide penalty off: killed by a player, respawn_time 0 -> MAX 90 */
+    CHECK(g.p[0].respawn_timer == 90, "the 3 s floor");
+    mp_hud_state_line(out, sizeof(out), &g, 0, 0);
+    SAME(out, "Rejoin in 3", "respawn_timer / 30");
+    g.p[0].respawn_timer = 29;
+    mp_hud_state_line(out, sizeof(out), &g, 0, 0);
+    SAME(out, "Rejoin in 0", "integer seconds as OpenCE");
+    g.over = 1;
+    mp_hud_state_line(out, sizeof(out), &g, 1, 1);
+    SAME(out, "You won", "the outcome once over");
+}
+
+static void sound_queue(void) {
+    mp_sound_queue_t q;
+    CHECK(!mp_sound_queueable(MP_SOUND_COUNTDOWN_FOR_RESPAWN) && !mp_sound_queueable(MP_SOUND_PLAYER_RESPAWN) && !mp_sound_queueable(26) && !mp_sound_queueable(42),
+          "26..31 and 42 play at once");
+    CHECK(mp_sound_queueable(0) && mp_sound_queueable(25) && mp_sound_queueable(32) && mp_sound_queueable(41) && mp_sound_queueable(MP_SOUND_DOUBLE_KILL), "the rest queue");
+    mp_sound_queue_init(&q);
+    CHECK(q.count == 1 && q.q[0].sound == MP_NONE && q.q[0].delay == 60, "the 2 s empty head");
+    CHECK(mp_sound_queue_play(&q, MP_SOUND_COUNTDOWN_FOR_RESPAWN, 3) == MP_SOUND_COUNTDOWN_FOR_RESPAWN && q.count == 1, "countdown: at once, not queued");
+    CHECK(mp_sound_queue_play(&q, MP_SOUND_DOUBLE_KILL, 40) == MP_NONE && q.count == 2, "a kill sound waits behind the head");
+    CHECK(mp_sound_queue_play(&q, MP_SOUND_TRIPLE_KILL, 10) == MP_NONE && q.count == 3, "and the next behind it");
+    int started = MP_NONE, at = -1;
+    for (int t = 1; t <= 60 && started == MP_NONE; t++) { started = mp_sound_queue_update(&q); at = t; }
+    CHECK(started == MP_SOUND_DOUBLE_KILL && at == 60 && q.count == 2, "the double starts when the head's 60 ticks run out");
+    started = MP_NONE;
+    for (int t = 1; t <= 45 && started == MP_NONE; t++) { started = mp_sound_queue_update(&q); at = t; }
+    CHECK(started == MP_SOUND_TRIPLE_KILL && at == 45, "the triple after the double's length + 5");
+    for (int t = 0; t < 15; t++) mp_sound_queue_update(&q);
+    CHECK(q.count == 0, "empty");
+    CHECK(mp_sound_queue_play(&q, MP_SOUND_KILLING_SPREE, 20) == MP_SOUND_KILLING_SPREE && q.count == 1, "an empty queue plays at once");
+    mp_sound_queue_init(&q);
+    for (int k = 0; k < 6; k++) mp_sound_queue_play(&q, MP_SOUND_SLAYER, 1);
+    CHECK(q.count == MP_SOUND_QUEUE_MAX, "five at most, the rest dropped");
+    CHECK(mp_sound_queue_play(&q, -1, 0) == MP_NONE && mp_sound_queue_play(&q, MP_SOUND_COUNT, 0) == MP_NONE, "out of the enum");
+}
+
+int main(void) {
+    words(); kill_feed(); places(); outcomes(); state_line(); sound_queue();
+    printf("mp_hud: %d failures\n", failures);
+    return failures != 0;
+}

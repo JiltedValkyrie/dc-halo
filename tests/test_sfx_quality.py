@@ -272,6 +272,27 @@ class Gate(unittest.TestCase):
             manifest = dict(entries=[dict(pak="sfx", tag=21, sound=hud), dict(pak="sfx", tag=22, sound="sound" + chr(92) + "sfx" + chr(92) + "other"), dict(pak="dialog", tag=23, sound=hud)])
             self.assertEqual(self.sa.resident_sound_tags(base, manifest), {11, 12, 13, 21})
 
+    def test_match_countdown_sounds_pinned_on_multiplayer_maps_only(self):   # F15 S6 HUD: src/level.c mp_level_sounds_load pins matg MP sounds 29 / 31
+        from types import SimpleNamespace as NS
+
+        def ref(index):
+            return NS(cls="snd!", tag=NS(index=index))
+
+        def fake(kind, rows):
+            scn = NS(node={"type": kind})
+            matg = NS(node={"multiplayer information": [{"sounds": [{"sound": ref(1000 + r) if r in rows else None} for r in range(43)]}] if rows else []})
+            return NS(by_id={7: scn}, scenario_id=7, find=lambda cls: [matg] if cls == "matg" else [])
+
+        self.assertEqual(self.sa.mp_hud_sound_tags(fake(1, range(43))), {29: 1029, 31: 1031})
+        self.assertEqual(self.sa.mp_hud_sound_tags(fake(0, range(43))), {}, "a solo scenario pins nothing: its plan stays byte for byte")
+        self.assertEqual(self.sa.mp_hud_sound_tags(fake(1, ())), {}, "no multiplayer information")
+        self.assertEqual(self.sa.mp_hud_sound_tags(fake(1, (29,))), {29: 1029}, "a NONE row is skipped")
+        self.assertEqual(self.sa.MP_PINNED_SOUNDS, (29, 31))
+        src = (ROOT / "tools/assets/sfx_areas.py").read_text(encoding="utf-8")
+        self.assertIn("mp_pins = mp_hud_sound_tags(m)", src)
+        self.assertIn("resident_tags.add(tag)", src)
+        self.assertIn("is in no sfx group: the match would play no respawn countdown", src)
+
 
 class Data(unittest.TestCase):
     """A built map (assets_build/<map>/audio/audio_manifest.json converted with the tiers): nothing became unplayable, the rates follow the record."""
