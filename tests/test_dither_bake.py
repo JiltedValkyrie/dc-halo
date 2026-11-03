@@ -290,6 +290,40 @@ class Windshield(unittest.TestCase):
         self.assertEqual(cbm.WINDSHIELD_MASK, r"vehicles\warthog\bitmaps\warthog reflection mask")
         self.assertEqual((cbm.WINDSHIELD_CENTRE, cbm.WINDSHIELD_EDGE), (0.5, 1.0))
 
+    def test_fresnel_keeps_the_mask_shape_and_is_clear_at_the_lower_middle(self):   # F-WARTHOG-GLASS-FRESNEL
+        rng = np.random.default_rng(3)
+        mask = np.zeros((128, 128, 4), np.uint8)
+        mask[..., 3] = rng.integers(0, 256, (128, 128))
+        mask[:, :40, 3] = 0
+
+        class M:
+            def find(self, cls):
+                class T:
+                    path = cbm.WINDSHIELD_CUBE
+                    node = {"bitmap data": [None]}
+                return [T()]
+        real = cbm.er.read_cube
+        cbm.er.read_cube = lambda m, bd: np.full((6, 8, 8, 3), 100.0)
+        try:
+            a = np.asarray(cbm.apply_windshield_fresnel(M(), Image.fromarray(mask, "RGBA")))
+        finally:
+            cbm.er.read_cube = real
+        self.assertTrue((a[..., 3] <= mask[..., 3]).all())                       # never more opaque than the mask
+        self.assertTrue((a[mask[..., 3] == 0][:, 3] == 0).all())                  # zero where the mask is zero
+        self.assertTrue((a[..., :3] == 100).all())                                # sheen A's colour: the cube's mean
+        self.assertLessEqual(a[..., 3].max(), round(255 * cbm.WINDSHIELD_FRESNEL_MAX))
+        r = cbm.windshield_fresnel_ramp(128, 128)
+        u0, u1 = int(cbm.WINDSHIELD_U[0] * 128) + 1, int(cbm.WINDSHIELD_U[1] * 128) - 1
+        v0, v1 = int(cbm.WINDSHIELD_V[0] * 128) + 1, int(cbm.WINDSHIELD_V[1] * 128) - 1
+        self.assertLess(r[v0, u0], 0.05)                                          # the lower middle: clear
+        self.assertGreater(r[v1, u0], 0.6)                                        # the top edge: denser
+        self.assertGreater(r[v0, u1], 0.5)                                        # the sides: denser
+
+    def test_a10_keeps_sheen_a_and_the_mask_stays_out_of_dither(self):   # a10 frozen: byte-identical bake; no dither on this data bitmap even if DITHER_BAKE returns
+        self.assertIn('apply_windshield_sheen(m, img) if MAP_ID == "a10" else apply_windshield_fresnel(m, img)', SRC)
+        self.assertTrue(cbm.dither_excluded(cbm.WINDSHIELD_MASK))
+        self.assertNotIn("apply_windshield_fog", SRC)
+
 
 if __name__ == "__main__":
     unittest.main()
