@@ -1,6 +1,9 @@
 import contextlib
 import io
 import importlib.util
+import os
+import subprocess
+import time
 from pathlib import Path
 import tempfile
 import unittest
@@ -182,7 +185,7 @@ class EmulatorChoiceTests(unittest.TestCase):
 
 
 class FlycastConsoleTests(unittest.TestCase):
-    """The Play tab checkbox and `run --console`: Flycast's own serial console, one run only (no emu.cfg change)."""
+    """The Play tab checkbox and `run --console`: Flycast's own serial console written to a log file, one run only (no emu.cfg change)."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="flycast console ")
@@ -201,7 +204,8 @@ class FlycastConsoleTests(unittest.TestCase):
         self.emu_cfg = self.fly.parent / "emu.cfg"
         self.emu_cfg_bytes = b"[config]\r\nDebug.SerialConsoleEnabled = no\r\n"
         self.emu_cfg.write_bytes(self.emu_cfg_bytes)
-        self.cfg = {"FLYCAST_EXE": str(self.fly), "DC_EMU": str(self.demul), "DC_IMAGE": str(self.image), "EMU": "flycast"}
+        self.cfg = {"FLYCAST_EXE": str(self.fly), "DC_EMU": str(self.demul), "DC_IMAGE": str(self.image), "EMU": "flycast",
+                    "FLYCAST_LOG_DIR": str(self.root / "logs")}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -227,12 +231,53 @@ class FlycastConsoleTests(unittest.TestCase):
             self.assertEqual(argv, [exe, image])
             self.assertEqual(kwargs, {"cwd": str(self.fly.resolve().parent)})
 
-    def test_ticked_adds_only_the_config_pair_before_the_image(self):
+    def test_ticked_adds_only_the_config_pair_before_the_image_and_redirects_to_a_log(self):
         exe, image = str(self.fly.resolve()), str(self.image.resolve())
         for value in ("1", "yes", "ON", "true"):
             argv, kwargs = self.started({**self.cfg, "FLYCAST_CONSOLE": value})
-            self.assertEqual(argv, [exe, "-config", "config:Debug.SerialConsoleEnabled=yes", image])
-            self.assertEqual(kwargs, {"cwd": str(self.fly.resolve().parent)})
+            self.assertEqual(argv, [exe, "-config", "config:Debug.SerialConsoleEnabled=yes", image])   # this fake exe is not a PE: no copy
+            self.assertEqual(kwargs["cwd"], str(self.fly.resolve().parent))
+            self.assertEqual(kwargs["stderr"], subprocess.STDOUT)   # "> log 2>&1"
+            self.assertTrue(kwargs["stdout"].closed)   # the launcher let go of its handle: the child keeps its own
+            self.assertEqual(kwargs.get("creationflags", 0), launcher.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        self.assertEqual(len(list((self.root / "logs").glob("*.txt"))), 4)   # a new file each run, none overwritten
+
+    def test_log_name_is_date_version_build_time_like_the_existing_logs(self):
+        at = time.struct_time((2026, 11, 1, 23, 58, 0, 6, 305, -1))
+        image = self.root / "halo-dce-v0.5.3-b3-PARITYTEST.cdi"
+        first = launcher.serial_log_path(self.cfg, image, at)
+        self.assertEqual((first.parent, first.name), (self.root / "logs", "20261101-v0.5.3b3-2358.txt"))
+        first.write_bytes(b"x")
+        self.assertEqual(launcher.serial_log_path(self.cfg, image, at).name, "20261101-v0.5.3b3-2358-2.txt")   # same minute: never overwrite
+        self.assertEqual(launcher.serial_log_path(self.cfg, self.root / "My Game.cdi", at).name, "20261101-My_Game-2358.txt")
+
+    def test_log_folder_defaults_to_dc_halo_logs_beside_the_repo(self):
+        self.assertEqual(launcher.serial_log_dir({}), launcher.ROOT.parent / "dc-halo-logs")
+        self.assertEqual(launcher.serial_log_dir({"FLYCAST_LOG_DIR": "elsewhere"}), Path("elsewhere"))
+
+    @unittest.skipUnless(os.name == "nt", "the PE subsystem copy is Windows only")
+    def test_console_copy_flips_only_the_subsystem_in_a_copy_beside_the_exe(self):
+        pe = 0x80
+        data = bytearray(0x400)
+        data[0x3C:0x40] = pe.to_bytes(4, "little")
+        data[pe:pe + 4] = b"PE\0\0"
+        off = pe + 24 + 68
+        data[off:off + 2] = (2).to_bytes(2, "little")   # IMAGE_SUBSYSTEM_WINDOWS_GUI
+        data[0x300:0x304] = b"keep"
+        self.fly.write_bytes(bytes(data))
+        before = self.fly.read_bytes()
+        copy = launcher.console_copy(self.fly)
+        self.assertEqual(copy.parent, self.fly.parent)
+        self.assertNotEqual(copy, self.fly)
+        self.assertEqual(self.fly.read_bytes(), before)   # original untouched
+        flipped = bytearray(before)
+        flipped[off:off + 2] = (3).to_bytes(2, "little")
+        self.assertEqual(copy.read_bytes(), bytes(flipped))
+        self.assertEqual(launcher.console_copy(self.fly), copy)   # reused, not rebuilt
+        self.assertEqual(launcher.console_copy(copy), copy)   # already a console exe
+        self.assertFalse(list(self.fly.parent.glob("*.part")))
+        argv, _ = self.started({**self.cfg, "FLYCAST_CONSOLE": "1"})
+        self.assertEqual(argv[0], str(copy.resolve()))
 
     def test_ticked_never_touches_emu_cfg_or_leaves_a_backup(self):
         before = sorted(p.name for p in self.fly.parent.iterdir())
@@ -281,7 +326,7 @@ class FlycastConsoleTests(unittest.TestCase):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 self.assertEqual(launcher.cmd_run(["--console", "--emu", "demul", "x.cdi"]), 0)
-        self.assertIn("Demul has no such window", out.getvalue())
+        self.assertIn("Demul has no such console", out.getvalue())
         self.assertEqual(launch.call_args[0][2], "demul")
 
     def test_setting_is_a_flag_not_a_settings_path(self):

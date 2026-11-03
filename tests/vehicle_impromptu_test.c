@@ -192,6 +192,23 @@ static void test_seat_and_walk(void) {
     const int r = vehicle_board_find(&vs, 10);
     CHECK(r >= 0 && vs.board[r].impromptu == 1 && vs.board[r].attempt_q == 88, "the row is impromptu with attempt 11 wu (88 eighths)");
     CHECK(vehicle_board_impromptu(&vs, &defs, v0, gunner, 11, 11.0f) == -1, "one walker per seat");
+    {   /* action_vehicle.c:326-360: two marines, one seat: the closer takes it, the farther does not */
+        int row10 = vehicle_board_find(&vs, 10);
+        float seat_at[3];
+        seat_world(&defs, &vs.v[v0], gunner, seat_at);
+        const float near[3] = { seat_at[0] + 1.0f, seat_at[1], seat_at[2] }, far[3] = { seat_at[0] + 8.0f, seat_at[1], seat_at[2] };
+        vehicle_board_yield(&vs, &defs, v0, gunner, near);
+        CHECK(vs.board[row10].age == 0, "a walker not yet stepped holds the seat");
+        vs.board[row10].seat_q = 40;   /* 5 wu off */
+        vehicle_board_yield(&vs, &defs, v0, gunner, far);
+        CHECK(vs.board[row10].age == 0, "a farther unit does not take the seat");
+        vehicle_board_yield(&vs, &defs, v0, gunner, near);
+        CHECK(vs.board[row10].age == VEHICLE_BOARD_MAX_TICKS, "a closer unit ends the farther walk");
+        CHECK(vehicle_board_impromptu(&vs, &defs, v0, gunner, 11, 11.0f) >= 0, "and walks to the seat itself");
+        vehicle_board_cancel(&vs, 11);
+        memset(&vs.board[row10], 0, sizeof(vs.board[row10]));
+        CHECK(vehicle_board_impromptu(&vs, &defs, v0, gunner, 10, 11.0f) >= 0, "unit 10 walks again");
+    }
     vehicle_ai_actor_t m2 = m;
     m2.spawn = 11;
     CHECK(vehicle_impromptu_seat(&vs, &defs, v0, &m2, 14.0f) == passenger, "the gunner seat that unit 10 walks to is no candidate for unit 11");

@@ -26,8 +26,10 @@ sys.path.insert(0, str(ROOT / "launcher"))
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tools" / "audio"))
 import dcmfile  # noqa: E402
+import disc_profile  # noqa: E402  (the disc-space cuts, default none)
 
-RATE = 44100
+RATE = 44100            # the source rate of the retail tracks
+OUT_RATE = disc_profile.song_rate(RATE)   # what the DCM is baked at: RATE unless the gdrom profile's music_rates cut is on
 # track -> (output name, [(map, sound tag) in play order])
 TRACKS = {
     "night": ("gallery_night.dcm", [("a50", r"sound\music\misc\night_trvl"), ("c40", r"sound\music\misc\night_trvl_lite")]),
@@ -67,7 +69,8 @@ def decode_piece(maps, name, tag, ffmpeg, work):
     wav = work / "piece.wav"
     wav.write_bytes(xbox_wav(raw, RATE, 2))
     pcm = work / "piece.pcm"
-    subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(wav), "-ar", str(RATE), "-ac", "2", "-f", "s16le", str(pcm)], check=True)
+    subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(wav), *disc_profile.resample_args(OUT_RATE, RATE, disc_profile.ffmpeg_has_soxr(ffmpeg)),
+                    "-ac", "2", "-f", "s16le", str(pcm)], check=True)
     return pcm.read_bytes()
 
 
@@ -102,12 +105,13 @@ def main(argv=None):
             if map_name not in maps:
                 maps[map_name] = HaloMap(iso.read_file(f"maps/{map_name}.map"))
             pieces.append(decode_piece(maps, map_name, tag, ffmpeg, work))
-            print(f"{tag} ({map_name}): {len(pieces[-1]) / (RATE * 4):.2f} s", flush=True)
-        data = dcmfile.pack(join(pieces), RATE, loop_byte=0)
+            print(f"{tag} ({map_name}): {len(pieces[-1]) / (OUT_RATE * 4):.2f} s", flush=True)
+        data = dcmfile.pack(join(pieces), OUT_RATE, loop_byte=0)
         tmp = work / name
         tmp.write_bytes(data)
         os.replace(tmp, args.output / name)
-    print(f"{args.output / name}: {len(data)} bytes, {(len(data) - dcmfile.SECTOR) / (RATE * 4):.2f} s, loops whole")
+    disc_profile.write_record(args.output, "gallery_music")   # PC only: verify_build_inputs refuses a disc whose songs were baked with another profile
+    print(f"{args.output / name}: {len(data)} bytes, {(len(data) - dcmfile.SECTOR) / (OUT_RATE * 4):.2f} s, loops whole")
 
 
 if __name__ == "__main__":

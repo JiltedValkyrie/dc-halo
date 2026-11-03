@@ -22,6 +22,7 @@ SEAT_LABELS = {"banshee": ("B-driver",), "banshee_oldplayback": ("B-driver",), "
 # object_set_permutation: the skin divers (and the enc1_2 unit) show the "~damaged" permutation of their head / left arm / every region (hs_library_external.c:633, objects.c object_permute_region)
 PERMUTATIONS = (("head", "~damaged"), ("left arm", "~damaged"), ("right arm", "~damaged"), ("", "~damaged"))
 FLAGS = 0
+BANSHEE_LIST_PILOTS = True   # ending_banshees: enc7_4/elites1 and elites2 (one unit each) fly ending_banshee1 / 2 and leave at recording_time
 VEHICLE_PATH_OBJECTS = ("enc5_7_dropship", "outro_dropship")   # the two dropships of enc5_7_dropship_delivery and outro_dropship fly baked recordings (recorded_paths.py D20_PLANE_CHAINS)
 RECORDING_PLAY_ENDS_IN_HOVER = True   # enc5_7_dropship_delivery: recording_play (no end action) of the dropship, destroyed after its recording_time (OpenCE leaves the ship to its physics at the end; the port holds the last pose)
 PLACED_DEAD_OBJECTS = True   # the scenario bipeds 0_*, 1_*, 2_*, 2x_* (flags 1, not placed) are placed-dead bodies: section1 / enc4_8 / enc3_8 destroy and create them by name (campaign/bodies.bin, as c10 / d40)
@@ -32,12 +33,15 @@ MOVIES = ()
 # SILENT_CONVERSATIONS is gone (2026-10-30): d20 streams its dialogue, the scenes' audio with lip sync, music and unit vocals (build_map.py DIALOGUE_MAPS).
 SKIPPED_STATICS = {}
 # The four in-level cutscenes, each a static with cinematic_start inside, called through cinematic_intro (mission), cinematic_lift (enc3_8), cinematic_drop (section1) and
-# cinematic_captain (enc6_3); none is wrapped in cinematic_skip_start, so none can be skipped (CINEMATIC_SCENE_LOCKED), as in OpenCE. Each is a baked scene (build_cinematics.py)
+# cinematic_captain (enc6_3). Only the opening has a skip window: mission runs `(if (cinematic_skip_start) (begin (set ...) (wake intro_cutscene_aux) (cinematic_intro)))` then `(cinematic_skip_stop)`;
+# OpenCE cinematic_skip_start (cutscene/cinematics.c:163) opens it and saves, accept reverts to that save (main.c:2013) and game_reverted keeps the body from running again, after a skip or a death.
+# Same compile as c20 (SKIPPABLE_BODIES). The other scenes cannot be skipped (CINEMATIC_SCENE_LOCKED), as in OpenCE. Each is a baked scene (build_cinematics.py)
 # and the campaign VM runs, in the script's order around it, what the gameplay after the scene keeps (option vm, dc-halo-01's C3): the BSP switch, the players' teleports,
 # the woken scripts, the objects the script creates or destroys (they stay in the world after the scene), the globals it sets, the saves and the AI it places or erases.
 D20_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "object_create", "object_create_anew", "object_destroy", "object_destroy_containing", "set", "game_save",
                 "game_save_no_timeout", "player_enable_input", "ai_place", "ai_erase", "ai_kill")
-CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
+SKIPPABLE_BODIES = ("cinematic_intro",)
+CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"skippable": True, "vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("captain", "cutscene_captain", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("lift", "cutscene_lift", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("fall", "cutscene_fall", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
@@ -49,7 +53,7 @@ strict_starts = False
 SCOPE = "Dreamcast gameplay adaptation of d20 through the generic compiler (disc 2 bring-up); unsupported operations are skipped and logged, not complete HSC emulation"
 LIMITATIONS = [
     "Unsupported operations are skipped and listed under `skipped`; a skipped predicate takes the proceed value of its call site (spec D1)",
-    "Vehicles: Banshee, Ghost and gun turret are simulated, the c_dropship is not; in-level cutscenes compile as far as the port has their ops",
+    "In-level cutscenes compile as far as the port has their ops; what is left is listed under `skipped`",
 ]
 
 

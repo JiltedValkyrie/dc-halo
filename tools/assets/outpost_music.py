@@ -11,8 +11,10 @@ OUTPOST_MUSIC_DIR names (config/config.local or the environment), else import/mu
      dce_outpost_covenant.dcm  HOLD THE DOOR         (DISCOGRAPHY only: disc 2)
      dce_outpost_flood.dcm     THE WELD GIVES WAY    (DISCOGRAPHY only: disc 2)
      dce_outpost_endtheme.dcm  THE LONG WATCH        (the ending, document 29; BOTH discs)
-   22050 Hz is what fits: 32000 Hz stereo PCM16 is 93.1 MB for the four and disc 2 has room for about 72 MB after Svet Sinteze and AnniH8tion go (docs/AUDIO.md
-   "OUTPOST songs and FIREFIGHT's fight music"). The DCM reader takes PCM16 only (22050 / 32000 / 44100 Hz), so a lower rate is the only smaller form without a new stream codec.
+   The rate follows the disc profile (AGENTS.md "Disc profiles"): 44100 Hz (her WAVs' own rate) for the emulator / GDemu single image, 22050 Hz only for PLAY_MODE gdrom
+   with the music_rates cut (32000 Hz stereo PCM16 would be 93.1 MB for the four and disc 2 has room for about 72 MB after Svet Sinteze and AnniH8tion go, docs/AUDIO.md
+   "OUTPOST songs and FIREFIGHT's fight music"). The DCM reader takes PCM16 only (22050 / 32000 / 44100 Hz). A profile_record.json in the output folder says which profile
+   baked them (tools/verify_build_inputs.py refuses a disc whose songs were baked with another).
 2. FIREFIGHT's fight music: <output>/ffmusic/dialogue_index.bin + music.bin, a DCDL v4 index (src/dialogue.c, build_dialogue.py) of its own that every FIREFIGHT run and
    OUTPOST contract opens first (level.c FF_MUSIC_DIR, ONE copy per disc instead of one per host map). Mono AICA ADPCM at FIGHT_RATE, encoded from the WAV (not from the 22050 Hz
    DCM), the digital silence at the end of each song cut to TAIL_KEEP_S so the loop joins the next pass without a pause:
@@ -38,8 +40,10 @@ sys.path.insert(0, str(ROOT / "launcher"))
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import dcmfile  # noqa: E402
 import discography_pack as dpack  # noqa: E402
+import disc_profile  # noqa: E402  (the disc-space cuts: music_rates is gdrom only)
 
-DCM_RATE = 22050
+FULL_DCM_RATE = 44100          # the WAVs are 44100 Hz stereo float: emulator / GDemu keep it
+DCM_RATE = disc_profile.song_rate(FULL_DCM_RATE)   # 44100; the gdrom profile's music_rates cut: 22050 (the old fixed rate, 61 MB less for the four)
 FIGHT_RATE = 32000
 FIGHT_DIR = "ffmusic"          # src/level.c FF_MUSIC_DIR
 TAIL_KEEP_S = 0.10             # the silence kept after the last sound of a fight song
@@ -166,6 +170,7 @@ def build(output, src_dir, ffmpeg, wav2adpcm, parts=("dcm", "fight"), log=print)
                 tmp = Path(work) / dcm
                 tmp.write_bytes(data)
                 os.replace(tmp, output / dcm)
+                disc_profile.write_record(output, "outpost_songs")   # PC only: a PLAY_MODE / DISC_CUTS switch makes these stale (verify_build_inputs)
                 log(f"{title}: {dcm}, {len(data)} bytes ({(len(data) + 2047) // 2048} sectors), {seconds:.2f} s, PCM16 stereo {DCM_RATE} Hz")
         if "fight" in parts:
             streams = {}

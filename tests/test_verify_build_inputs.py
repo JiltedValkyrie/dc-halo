@@ -281,6 +281,11 @@ class VerifyBuildInputsTests(unittest.TestCase):
             self.assertEqual(len(want), len(set(want)))
             self.assertIn("--only " + ",".join(want), vbi.rebake_cmd(name, steps))
         self.assertEqual(vbi.rebake_steps("a10", ["bitmaps"])[:2], ["bitmaps", "hud-sprites"])
+        a10 = vbi.rebake_steps("a10", ["bitmaps"])
+        self.assertLess(a10.index("custom-models"), a10.index("preferred-models"))   # custom-models drops every tag from its first up: preferred goes after it
+        ff = vbi.rebake_steps("b40", ["bitmaps"])
+        self.assertEqual(ff[-1], "ff-terminal")                                    # ff-terminal appends to the finished bitmaps / models
+        self.assertLess(ff.index("bitmaps"), ff.index("preferred-models"))
 
     def test_build_game_repairs_and_preflights_before_the_compile(self):
         ps1 = (ROOT / "tools/build-game.ps1").read_text()
@@ -477,7 +482,7 @@ class BuildWiringTests(unittest.TestCase):
         """make disc may run it under the MSYS2 python (no numpy, no Pillow)."""
         src = (ROOT / "tools/verify_build_inputs.py").read_text(encoding="utf-8")
         imports = {line.split()[1].split(".")[0] for line in src.splitlines() if line.startswith(("import ", "from "))}
-        self.assertLessEqual(imports, {"hashlib", "json", "os", "re", "struct", "subprocess", "sys", "time", "zipfile", "pathlib", "devmode"})
+        self.assertLessEqual(imports, {"hashlib", "json", "os", "re", "struct", "subprocess", "sys", "time", "zipfile", "pathlib", "devmode", "disc_profile"})   # disc_profile: tools/assets/disc_profile.py, standard library only (test_disc_profile pins it)
 
 
 if __name__ == "__main__":

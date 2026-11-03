@@ -36,11 +36,11 @@ LOADER = "#include <stdio.h>\n#include \"ai.h\"\nint main(int c, char **v) { ai_
 class Format(unittest.TestCase):
     def test_gates_table_in_the_writer_and_the_reader(self):
         writer = read("tools/assets/convert_ai.py")
-        self.assertIn('struct.pack(HEADER, b"DCAI", 2, *counts)', writer)
+        self.assertIn('struct.pack(HEADER, b"DCAI", 3 if bombard else 2, *counts)', writer)   # F-BOMBARD: version 3 only for a map with a bombarding variant
         self.assertIn('struct.pack("<I2f"', writer)
         ai = read("src/ai.c")
-        self.assertIn("(h[1] == 1 || h[1] == 2)", ai)          # a version 1 file still loads
-        self.assertIn("at + gate_bytes != (size_t)n", ai)
+        self.assertIn("(h[1] >= 1 && h[1] <= 3)", ai)          # versions 1 to 3 load (3: the bombardment tail)
+        self.assertIn("at + gate_bytes + tail != (size_t)n", ai)
         self.assertIn("free((void *)d->gates)", ai)
 
     @unittest.skipUnless(CC and (ROOT / "assets_build/a30/campaign/ai.bin").exists(), "no host compiler or a30 not built")
@@ -54,6 +54,8 @@ class Format(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "v2.bin").write_bytes(data)
             (Path(tmp) / "v1.bin").write_bytes(v1)
+            (Path(tmp) / "v3.bin").write_bytes(data[:4] + struct.pack("<I", 3) + data[8:] + struct.pack("<If", 1, 7.0))   # F-BOMBARD: the 8 B tail
+            (Path(tmp) / "v3bad.bin").write_bytes(data[:4] + struct.pack("<I", 3) + data[8:])                             # version 3 without its tail is refused
             src = Path(tmp) / "t.c"
             src.write_text(LOADER)
             exe = Path(tmp) / "t.exe"
@@ -64,6 +66,10 @@ class Format(unittest.TestCase):
             one = subprocess.run([str(exe), str(Path(tmp) / "v1.bin")], capture_output=True, text=True)
             self.assertEqual(f"{conversations} 1", two.stdout.strip(), two.stderr)
             self.assertEqual(f"{conversations} 0", one.stdout.strip(), one.stderr)
+            three = subprocess.run([str(exe), str(Path(tmp) / "v3.bin")], capture_output=True, text=True)
+            bad = subprocess.run([str(exe), str(Path(tmp) / "v3bad.bin")], capture_output=True, text=True)
+            self.assertEqual(f"{conversations} 1", three.stdout.strip(), three.stderr)
+            self.assertEqual(2, bad.returncode)
 
 
 class Wiring(unittest.TestCase):
@@ -71,7 +77,7 @@ class Wiring(unittest.TestCase):
         cc = read("tools/assets/convert_campaign.py")
         self.assertIn('"conv_variant", "conv_hold"))}', cc)
         self.assertIn("CONVERSATION_BEGIN_TIMEOUT = 45.0", cc)
-        self.assertIn('self.emit("wait",start,2,CONVERSATION_WAIT_PERIOD,value=CONVERSATION_LINE_TIMEOUT)', cc)
+        self.assertIn('self.emit("wait",start,2+self.conv_stop_tokens(conversation_index,begun),CONVERSATION_WAIT_PERIOD,value=CONVERSATION_LINE_TIMEOUT)', cc)
         camp = read("src/campaign.c")
         self.assertIn("case CAMP_P_CONV_HOLD:", camp)
         self.assertIn("event->aux==1 && CAMP_CONV_STATUS", camp)   # aux 2 (a line gate) must not finish the conversation

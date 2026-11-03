@@ -98,6 +98,9 @@ void fx_explosion(fx_t *fx, const float pos[3], float radius);
 /* decal 0: no scorch (a hit on a vehicle hull, a door/machine panel or scenery (fx_scorch_on_structure): OpenCE decals.c decal_new tests only structure + media, never objects, so nothing may hang in the air). */
 void fx_impact_ex(fx_t *fx, const float pos[3], const float normal[3], int decal);
 void fx_explosion_ex(fx_t *fx, const float pos[3], float radius, int decal);
+/* The blast with its scorch on the surface (F-DECAL-SURFACE, OpenCE decals.c:2273-2330 decal_new): decal_at the point the decal's ray met (level.c fx_scorch_surface),
+ * decal_n the plane's normal there; decal_at NULL: no scorch. The flash, fire and smoke stay at `pos` (the blast centre). fx_explosion_ex keeps the old scorch at the centre. */
+void fx_explosion_at(fx_t *fx, const float pos[3], float radius, const float decal_at[3], const float decal_n[3]);
 /* A needler needle's detonation with no super combine (OpenCE `needle detonate`, fx.c fx_needle_detonate): flash, 5-8 spike debris, smoke, scorch when decal. */
 void fx_needle_detonate(fx_t *fx, const float pos[3], const float normal[3], int decal);   /* normal: the surface's, for the scorch (up on the floor) */
 /* One drifting grey smoke puff of about `radius` wu (53 VF1: the smoke of a badly damaged vehicle, the cheap stand-in of OpenCE's `partial damage` effect). */
@@ -106,6 +109,8 @@ void fx_smoke_plume(fx_t *fx, const float pos[3], float radius);
 void fx_plasma_impact(fx_t *fx, const float pos[3], const float normal[3], float r, float g, float b);
 /* One plasma-burn scorch on a hit surface. radius is half-size in wu. */
 void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius);
+/* VERBOSE diagnostics only (level.c decal_dist_row, set while the verbose overlay is on): called with every new decal's point and normal. NULL: nothing. */
+extern void (*fx_decal_hook)(const float pos[3], const float normal[3], int blood);
 /* A body hit's blood (GP_EVENT_BODY_IMPACT, the struck material's response effect: weapons.bin wpn_spatter_t). rgb 0..1 the species colour.
  * Bursts: `bursts` short mists of radius burst_radius at the hit; trails: `trails` drops thrown along `dir` at trail_speed, falling, trail_life s.
  * Every particle is a ring slot, so they count toward the PARTICLES cap (fx_set_cap); trails are held to cap / 8 so one hit never empties the ring. */

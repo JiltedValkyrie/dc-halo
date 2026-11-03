@@ -64,6 +64,15 @@ build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)
 
 # SHADOW_BENCH=1 (make argument or environment): the DREAMCAST MAGIC shadow bench (level.c sb_draw) for a bench image; 0, the default,
 # compiles it out. The stamp rebuilds level.o whenever the value changes, so a bench object never reaches a normal image.
+# SHADERS_TEST=1: the test image's GRASS and SNOW rows and near ground pass (near_ground.h; EXECUTIVEACTIONS.md); 0, the default, compiles them out. It changes video_t, so every object rebuilds with it.
+SHADERS_TEST ?= 0
+comma := ,
+MATHFLAGS_SHADERS = -DSHADERS_TEST=$(SHADERS_TEST)
+SHADERS_STAMP = build/shaders_stamp.txt
+$(SHADERS_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(SHADERS_TEST)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 SHADOW_BENCH ?= 0
 BENCH_STAMP = build/bench_stamp.txt
 $(BENCH_STAMP): FORCE
@@ -84,6 +93,16 @@ $(X10PERF_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: $(X10PERF_STAMP)
 build/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
+
+# SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds the three objects whenever the value changes.
+SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
+SERIAL_STAMP = build/serial_verbose_stamp.txt
+$(SERIAL_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(SERIAL_VERBOSE)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o build/sfx.o build/menu_draw.o: $(SERIAL_STAMP)
+build/level.o build/sfx.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
 
 # SH4DOW_COLUMNS (above): level.o and sh4dow_dc.o rebuild together whenever it changes
 COLUMNS_STAMP = build/sh4dow_columns_stamp.txt
@@ -113,10 +132,19 @@ $(GALLERY_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/main.o: $(GALLERY_STAMP)
 build/main.o: EXTRA_CFLAGS += -DHALO_GALLERY_ONLY=$(GALLERY_ONLY)
+# Cold files built for size (F-SIZE-COLD-OS, FEATURE_GAPS.md): save, settings and menu state, OUTPOST talk; not the simulation, not the render, not menu_draw.o (the pause menu's draw). EXTRA_CFLAGS comes after OPTFLAGS, so -Os wins.
+COLD_OBJS = build/savegame.o build/menu.o build/outpost_talk.o build/settings.o build/outpost_intro_play.o
+# Tier 1 of the 0.5.5 offset (Lead 2026-11-03, about 8.3 KB): title scene, menu widgets, credits, VMU saves of OUTPOST / FIREFIGHT, OUTPOST documents, disc swap, menu pips; never a gameplay frame
+# (controls, vmu, autosave, save_world run in play: left at -O2)
+COLD_OBJS += build/scene.o build/menu_widgets.o build/menu_cache.o build/credits.o build/credits_art.o build/credits_art_load.o build/credits_clock.o build/credits_draw.o build/credits_play.o
+COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/video_costs.o build/version.o
+COLD_OBJS += build/loading.o build/main.o build/menu_sink_frame.o build/menu_sink_hud.o build/outpost_voice.o   # Tier 2 (load screen, main glue, pause sink): the text offset of the monitor flight
+$(COLD_OBJS): EXTRA_CFLAGS += -Os
+$(COLD_OBJS): Makefile
 
-build/%.o: src/%.c
+build/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MATHFLAGS_SHADERS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
 
 build/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
 	@mkdir -p build
@@ -128,7 +156,7 @@ build/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 
 $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 	@mkdir -p $(DC_OUT)
-	kos-cc -o $@ $(OBJS) $(SH4ZAM_LIB)
+	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -o $@ $(OBJS) $(SH4ZAM_LIB)
 
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
 disc: h2-map $(TARGET) cutscene-profile-bake

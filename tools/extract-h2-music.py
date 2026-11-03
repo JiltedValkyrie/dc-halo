@@ -26,9 +26,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import dcmfile  # noqa: E402
+import disc_profile  # noqa: E402  (the disc-space cuts, default none)
 import h2map  # noqa: E402
 
-RATE = 44100
+RATE = 44100            # the source rate of the retail tracks
+OUT_RATE = disc_profile.song_rate(RATE)   # what the DCM is baked at: RATE unless the gdrom profile's music_rates cut is on
 OUTPUT = "gallery_h2theme.dcm"
 MAP = "mainmenu.map"
 LOOPING = r"sound\ui\main_menu_music\main_menu_music"
@@ -88,7 +90,8 @@ def decode_wma(data, ffmpeg, work):
         raise ValueError("permutation is not an ASF (WMA) file")
     src, pcm = work / "perm.wma", work / "perm.pcm"
     src.write_bytes(data)
-    subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(src), "-ar", str(RATE), "-ac", "2", "-f", "s16le", str(pcm)], check=True)
+    subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(src), *disc_profile.resample_args(OUT_RATE, RATE, disc_profile.ffmpeg_has_soxr(ffmpeg)),
+                    "-ac", "2", "-f", "s16le", str(pcm)], check=True)
     out = pcm.read_bytes()
     if not out or len(out) % 4:
         raise ValueError("decode gave no whole stereo frames")
@@ -114,12 +117,13 @@ def main(argv=None):
                 raise ValueError(f"{tag}: expected 44100 Hz codec (WMA) permutations, got {rate} Hz encoding {encoding}, {len(perms)} permutations")
             for label, data in perms:
                 pieces.append(decode_wma(data, ffmpeg, work))
-                print(f"{tag} '{label}': {len(pieces[-1]) / (RATE * 4):.2f} s", flush=True)
-        data = dcmfile.pack(b"".join(pieces), RATE, loop_byte=0)
+                print(f"{tag} '{label}': {len(pieces[-1]) / (OUT_RATE * 4):.2f} s", flush=True)
+        data = dcmfile.pack(b"".join(pieces), OUT_RATE, loop_byte=0)
         tmp = work / OUTPUT
         tmp.write_bytes(data)
         os.replace(tmp, args.output / OUTPUT)
-    print(f"{args.output / OUTPUT}: {len(data)} bytes, {(len(data) - dcmfile.SECTOR) / (RATE * 4):.2f} s, loops whole")
+    disc_profile.write_record(args.output, "h2_music")   # PC only: verify_build_inputs refuses a disc whose songs were baked with another profile
+    print(f"{args.output / OUTPUT}: {len(data)} bytes, {(len(data) - dcmfile.SECTOR) / (OUT_RATE * 4):.2f} s, loops whole")
 
 
 if __name__ == "__main__":

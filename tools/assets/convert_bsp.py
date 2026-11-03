@@ -599,6 +599,45 @@ def water_ripple_layers(shader):
     return [(ripple.tag.index | RIPPLE_DATA_INDEX << 16, scale, scale, DETAIL_FAR_UNLIMITED, DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY), DETAIL_NONE]
 
 
+WATER_ROWS_FLAG = 0x20000000   # src/water_rows.h: func bit 29 of a water material's second, empty layer: it holds two ripple rows
+
+
+def water_row_pick(rows):
+    """The two rows of a swat shader's four the port draws (DEPARTURE, PVR fill; OpenCE rasterizer_xbox_water.c :77 blends all four): one of each OpenCE pair (rows 0-1, rows 2-3),
+    so neither pair is lost; largest contribution, then the angle between them nearest 90 degrees, then fastest. rows: (contribution, angle, velocity, ...)."""
+    return max(((a, b) for a in (0, 1) for b in (2, 3)),
+               key=lambda p: (round(rows[p[0]][0] + rows[p[1]][0], 4), round(abs(math.sin(rows[p[0]][1] - rows[p[1]][1])), 3), rows[p[0]][2] + rows[p[1]][2]))
+
+
+def water_rows_pack(rows):
+    """The second layer's 20 bytes (src/water_rows.h, words not floats: a float round trip could change them), or None. rows: (contribution, angle, velocity, repeats, (offset u, v)) of the tag's block."""
+    if len(rows) != 4:
+        return None
+    a, b = water_row_pick(rows)
+    total = rows[a][0] + rows[b][0]
+    if not total > 0:
+        return None
+    words = []
+    for r in (rows[a], rows[b]):
+        if r[2] < 0:
+            raise ValueError(f"negative ripple velocity {r[2]}: the row needs angle + pi, not handled")
+        if not 1 <= r[3] <= 15:
+            raise ValueError(f"ripple repeats {r[3]} past the 4 bits of the row")
+        words.append((int(round(r[1] % (2.0 * math.pi) / (2.0 * math.pi) * 65535)) & 0xFFFF) << 16 | min(0xFFFF, int(round(r[2] * 10000))))
+    off = 0
+    for i, r in enumerate((rows[a], rows[b])):
+        off |= (int(round((r[4][0] % 1.0) * 255)) | int(round((r[4][1] % 1.0) * 255)) << 8) << (i * 16)
+    func = WATER_ROWS_FLAG | int(round(rows[a][0] / total * 255)) << 8 | rows[b][3] << 4 | rows[a][3]
+    return struct.pack("<5I", 0xFFFFFFFF, words[0], words[1], off, func)
+
+
+def water_rows_of(shader):
+    """water_rows_pack of a swat material, None for every other shader (their bytes do not change)."""
+    if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) != "swat":
+        return None
+    return water_rows_pack([(float(r["contribution factor"]), float(r["animation angle"]), float(r["animation velocity"]), int(r["map repeats"]) or 1, tuple(r["map offset"])) for r in shader.tag.node["ripples"]])
+
+
 def water_sky_average(cube):
     """The mean colour of a reflection cube map (its baked sphere map), 0..255 per channel, or white when it cannot be read."""
     try:
@@ -622,7 +661,7 @@ def water_env(shader):
             float(n["view perpendicular brightness"]), float(n["view parallel brightness"]), WATER_FLAG | sky[0] << 8 | sky[1] << 16 | sky[2] << 24)
 
 
-FLOW_ROW = 32   # world_env flags bit 5: a flowing river, waterfall or coolant (river_flow); the cube field holds the slide like a water row's ripple scroll
+FLOW_ROW = 32   # world_env flags bit 5: a flowing river, waterfall or coolant (river_flow); its slide is the row's perp speeds, as a surf row (the cube field is WORLD_ENV_NONE)
 
 
 def flow_scroll_field(du, dv):
@@ -1777,7 +1816,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
             mtri = tri[first:first + count].astype(np.int64)
             mtri = mtri[(mtri < len(arr)).all(1)] if len(mtri) else mtri
             ratio = uv_ratio(arr[:, :3], arr[:, 3:5], mtri)
-            mats.append(dict(surf=surf_scroll(shader), flow=flow_base(shader), detail=detail_layers(shader, kind, ratio), env=world_env(shader, kind, len(mats)), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
+            mats.append(dict(surf=surf_scroll(shader), flow=flow_base(shader), detail=detail_layers(shader, kind, ratio), water_rows=water_rows_of(shader), env=world_env(shader, kind, len(mats)), uv_ratio=ratio,shader=shader.tag.index if shader else 0xFFFFFFFF, base=0xFFFFFFFF if bm is None else bm, kind=kind, shader_path=shader.path if shader else None,
                              two_sided=two_sided(shader), wind=[0, 0, 0],
                              lightmap=lm_i if has_lm else -1, flags=mat["flags"], first=first, count=count))
             verts.append(arr)
@@ -1983,7 +2022,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
         b += struct.pack("<hhII3f4x", fr, bk, first, cnt, *cen)
     blobs["portals"] = bytes(b)
     blobs["portal_verts"] = b"".join(struct.pack("<3f", *p) for p in pverts)
-    blobs["detail_layers"] = b"".join(DETAIL_LAYER.pack(*ly) for mt in mats for ly in mt["detail"])
+    blobs["detail_layers"] = b"".join(DETAIL_LAYER.pack(*mt["detail"][0]) + (mt.get("water_rows") or DETAIL_LAYER.pack(*mt["detail"][1])) for mt in mats)
     blobs["world_env"] = b"".join(WORLD_ENV.pack(*mt["env"]) for mt in mats)
 
     counts = [len(mats), cl_count, len(chunks), len(V), len(I), len(portals), len(pverts)]
@@ -2119,4 +2158,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    import bake_limits
+    bake_limits.apply()   # the desktop stays usable during a bake
     main(sys.argv[1:])

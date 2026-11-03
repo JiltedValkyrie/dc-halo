@@ -210,13 +210,13 @@ class RuntimeWiring(unittest.TestCase):
         self.assertIn("draw_ctx.jig_on", cull)
         self.assertIn("m->node_r[i] + draw_ctx.jig_pad", cull)
 
-    def test_the_option_default_30_and_reaches_the_runtime(self):
+    def test_the_option_default_35_and_reaches_the_runtime(self):
         self.assertIn("static int chest_age = JIG_AGE_DEFAULT;", LEVEL)
         self.assertIn("jig_set_age(video ? video->age : JIG_AGE_DEFAULT);", function("video_apply_options"))
         self.assertIn("chest_age = age < 0 ? 0 : age > JIG_AGE_MAX ? JIG_AGE_MAX : age;", function("jig_set_age"))
         menu = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         header = (ROOT / "src/secondary_motion.h").read_text(encoding="utf-8")
-        for a, b in (("VIDEO_AGE_OFF 0", None), ("VIDEO_AGE_DEFAULT 30", "JIG_AGE_DEFAULT 30"), ("VIDEO_AGE_MAX 99", "JIG_AGE_MAX 99")):
+        for a, b in (("VIDEO_AGE_OFF 0", None), ("VIDEO_AGE_DEFAULT 35", "JIG_AGE_DEFAULT 35"), ("VIDEO_AGE_MAX 99", "JIG_AGE_MAX 99")):
             self.assertIn(a, menu)
             if b:
                 self.assertIn(b, header)

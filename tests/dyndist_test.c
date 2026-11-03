@@ -13,7 +13,7 @@ int main(void) {
     dyndist_reset(&d);
     CHECK(d.pct == 90.0f && d.target == 90.0f, "starts at 90%");
 
-    run(&d, 31.0f, 20.0f);   /* dead band: 29-33 ms never moves */
+    run(&d, 32.0f, 20.0f);   /* dead band: 31-33 ms never moves */
     CHECK(d.pct == 90.0f && d.target == 90.0f, "dead band holds");
 
     float t_slow = 0;   /* over 33 ms: one step down after about half a second, lerped */
@@ -34,6 +34,25 @@ int main(void) {
     run(&d, 25.0f, 8.0f);
     CHECK(d.target == 90.0f, "step up after the long fast stretch");
 
+    dyndist_reset(&d);   /* F-DYNAMIC-RECOVERY: a scene at 30 ms gets its range back; one in the band keeps its wait */
+    run(&d, 60.0f, 3.0f);
+    {
+        const float low = d.target;
+        CHECK(low < 90.0f, "stepped down");
+        run(&d, 30.0f, 30.0f);
+        CHECK(d.target > low, "30 ms recovers");
+        dyndist_reset(&d);
+        run(&d, 60.0f, 3.0f);
+        const float held = d.target;
+        for (int i = 0; i < 40; i++) { run(&d, 30.0f, 1.0f); run(&d, 32.0f, 1.0f); }
+        CHECK(d.target > held, "dips into the band do not start the wait again");
+        dyndist_reset(&d);
+        run(&d, 60.0f, 3.0f);
+        const float over = d.target;
+        run(&d, 32.0f, 60.0f);
+        CHECK(d.target == over, "32 ms stays");
+    }
+
     dyndist_reset(&d);   /* never above the slider */
     run(&d, 10.0f, 200.0f);
     CHECK(d.target == 100.0f && d.pct == 100.0f, "ceiling 100%");
@@ -47,7 +66,7 @@ int main(void) {
     CHECK(d.pct == DYN_FLOOR_PCT, "never below the floor");
 
     dyndist_reset(&d);   /* alternating slow / fast frames around the band does not move it */
-    for (int i = 0; i < 900; i++) dyndist_update(&d, i & 1 ? 36.0f : 26.0f, DT);
+    for (int i = 0; i < 900; i++) dyndist_update(&d, i & 1 ? 37.0f : 27.0f, DT);
     CHECK(d.target == 90.0f, "a mean in the band does not oscillate");
 
     dyndist_reset(&d);   /* one hitch frame is ignored (clamped dt, smoothed ms) */
@@ -115,7 +134,7 @@ int main(void) {
     run(&d, 10.0f, 120.0f);
     CHECK(d.target == 90.0f && d.pct == 90.0f, "underground: back to the cap, never past it");
 
-    dyndist_reset(&d);   /* S3: after S2 is at its floor, down the table to 3 wu, never OFF; the live distance slides */
+    dyndist_reset(&d);   /* S3: after S2 is at its floor, down the table to 6 wu, never OFF; the live distance slides */
     dyndist_detail(&d, table, 5);
     CHECK(d.detail_on && d.detail == 16.0f, "S3 starts at the chosen distance");
     float last = d.detail;
@@ -127,7 +146,7 @@ int main(void) {
         last = d.detail;
     }
     CHECK(s2_floor_first, "S3 moves only with S2 at its floor");
-    CHECK(d.detail_idx == DYN_DETAIL_MIN_IDX && d.detail == 3.0f, "S3 floor 3 wu, never 0");
+    CHECK(d.detail_idx == DYN_DETAIL_MIN_IDX && d.detail == 6.0f, "S3 floor 6 wu, never 0");
     run(&d, 10.0f, 10.0f);   /* recovery: S3 back first, S2 still at the floor */
     CHECK(d.detail_idx > DYN_DETAIL_MIN_IDX && d.target == DYN_FLOOR_PCT, "S3 recovers before S2");
     run(&d, 10.0f, 200.0f);

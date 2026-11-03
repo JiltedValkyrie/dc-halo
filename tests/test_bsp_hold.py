@@ -308,10 +308,11 @@ class BspArena(unittest.TestCase):
     def test_wiring(self):
         self.assertIn("#define BSP_ARENA 1", LEVEL)
         self.assertIn("#define BSP_ARENA_MAPS (1u << MAP_A10)", LEVEL)   # a10 only: a50's RAM (F68, the arms) is not touched
-        self.assertIn("#define BSP_ARENA_WASTE_MAX (1536u * 1024u)", LEVEL)
+        self.assertIn("#define BSP_ARENA_WASTE_MAX (3500u * 1024u)", LEVEL)
         load = LEVEL[LEVEL.index("    void *arena = campaign_bsp_arena_take((size_t)n);"):]
         load = load[:load.index("if (!bsp && campaign_body_placeholder_held())")]
-        self.assertIn("if (arena) { bsp = arena; bsp_in_arena = 1; }", load)
+        self.assertIn("bsp = arena; bsp_in_arena = 1;", load)
+        self.assertIn("same_path = !strcmp(arena_bsp_path, path), same_sum = same_path && arena_sum(bsp, (size_t)n) == arena_bsp_sum", load)   # same BSP, block unchanged: not read again
         self.assertLess(load.index("campaign_bsp_arena_take"), load.index("campaign_bsp_placeholder_free();"))   # the old path only when no arena
         unload = LEVEL[LEVEL.index("static void unload_bsp(void) {"):]
         unload = unload[:unload.index("\n}\n")]
@@ -327,7 +328,7 @@ class BspArena(unittest.TestCase):
         self.assertIn("static void campaign_bsp_level_end(void) {\n    if (!BSP_ARENA_MAP(map_current())) campaign_bsp_placeholder_free();\n}", LEVEL)
 
     def test_the_arena_goes_back_at_the_maps_end_and_the_map_change(self):
-        done = LEVEL[LEVEL.index("done:\n    free(loaded);"):]
+        done = LEVEL[LEVEL.index("done:\n    theatre_scene=-1;\n    free(loaded);"):]
         done = done[:done.index("campaign_body_placeholder_free();")]
         self.assertIn("campaign_bsp_placeholder_free();", done)             # every exit of the campaign
         change = LEVEL[LEVEL.index("campaign_bsp_placeholder_free();   /* BSP ARENA: the next map's BSPs"):]

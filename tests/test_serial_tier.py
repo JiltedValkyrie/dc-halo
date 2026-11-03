@@ -1,0 +1,80 @@
+"""F-SERIAL-TIER: src/serial_tier.h's table on rows the boots print, compiled on the host, and the wiring in src/level.c, sfx.c, menu.c, the Makefile (source pins).  The time saved needs a boot."""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+LEVEL = (SRC / "level.c").read_text(encoding="utf-8", errors="replace")
+# Rows the review gate (AGENTS.md), the boot sheet and a tester's report need, printed in QUIET.
+ALWAYS = ("LOAD FAILED: x", "Texture upload failed: x", "UPFAIL 3 x", "RAM MODE x", "RAM STEP 1", "DEBUG FORCE x", "Object card skipped x", "Card request degraded x", "Cinematic models: x", "Cinematic preload: x",
+          "KEEP CHECK x", "SCENE: no x", "Disc swap x", "HEAP after load: free 4534 KB", "HEAPLEAK level exit +3 KB", "VRAM LEDGER: end of load: 463 KB", "VRAM LEDGER: lazy reserve 448 KB",
+          "LOADTIME files = 1743.0 ms in 15 rows", "Hitch #37 108ms", "Player body: x", "AICA TIERS: T1 1511 KB", "Campaign failure: x", "Actor model unavailable: x", "Vehicle: no baked path x", "DEATH x",
+          "ai_spawn_actor x no unit made", "LOGSPAM CINE WATCH: 7 rows 1081 B a frame", "SFX block ambd0 (3 clips) NOT loaded: no AICA room", "a row nobody listed")
+# FULL only.
+VERBOSE = ("DECALDIST 3: hover 0.000 wu", "UPDSPLIT 1: frame 212 ms", "LOADRAM 4428 KB free","HEAPCENSUS after load", "HEAPWALK hole x", "HEAPFRAG menu buffers", "HEAP menu buffers: free", "LOADTIME pvr start", "LOADTIME   file bsp dcb", "LOADTIME   sound voices",
+           "LOADTIME slow anims", "LOADTIME kind models", "AUDIO: sfx clip 105 (tag 344) failed", "SFX block footsteps (campaign): 26 sounds", "CAMDIAG view", "VEH EVT op1 n2 no vehicle", "VEH DEL 3", "SCRIPT WAKE section1",
+           "AIFIRE x", "DEVFX x", "TEXANIM DEV x", "VOICE start x", "MUSIC start tag 1", "MSG item x", "ANIM damage x", "LOADING text sheet", "Dynamic lights 3", "HUD: message tags level hmt ok", "Change colour maps on", "CINE WATCH placement 1")
+
+
+class Table(unittest.TestCase):
+    def test_every_row_in_its_tier(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        with tempfile.TemporaryDirectory() as d:
+            c = Path(d) / "t.c"
+            rows = ",".join('"%s"' % r for r in ALWAYS + VERBOSE)
+            c.write_text('#include <stdio.h>\n#include "serial_tier.h"\nstatic const char *const r[] = {%s};\nint main(void) { for (size_t i = 0; i < sizeof(r) / sizeof(r[0]); i++) printf("%%d", serial_row_verbose(r[i])); return 0; }\n' % rows, encoding="utf-8")
+            exe = Path(d) / "t.exe"
+            subprocess.run([cc, "-I", str(SRC), str(c), "-o", str(exe)], check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            out = subprocess.run([str(exe)], check=True, capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        self.assertEqual(out, "0" * len(ALWAYS) + "1" * len(VERBOSE))
+
+    def test_every_prefix_is_a_row_of_the_source(self):
+        import re
+        header = (SRC / "serial_tier.h").read_text(encoding="utf-8")
+        table = re.search(r"SERIAL_VERBOSE_PREFIX\[\] = \{(.*?)\};", header, re.S)[1]
+        source = "".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted(SRC.glob("*.[ch]")) if p.name != "serial_tier.h")
+        self.assertIn('"AUDIO: %s failed', source)   # sfx_fail: the row's "sfx clip" is its argument
+        self.assertIn('"sfx clip %u (tag %u)"', source)
+        for prefix in re.findall(r'"([^"]+)"', table):
+            if prefix != "AUDIO: sfx clip":
+                self.assertIn('"' + prefix, source)
+
+
+class Wiring(unittest.TestCase):
+    def function(self, name):
+        start = LEVEL.index(name + " {")
+        return LEVEL[start:LEVEL.index("\n}\n", start)]
+
+    def test_the_rings_read_every_row(self):
+        body = self.function("static int level_printf(const char *fmt, ...)")
+        self.assertIn("if (dbg_capture_on) dbg_capture(buf);", body)
+        at = body.index("if (!serial_row_quiet) {")
+        self.assertGreater(body.index("if (dbg_capture_on) dbg_capture(buf);"), body.index("va_end(full);"), "after the gate's block")
+        self.assertLess(at, body.index("va_end(full);"))
+        sfx = (SRC / "sfx.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("if (sfx_log_verbose || !serial_row_verbose(sl_)) fputs(sl_, stdout);", sfx)
+        self.assertIn("if (sfx_log_hook) sfx_log_hook(sl_);", sfx)
+
+    def test_logspam_counts_only_in_full_and_runs_each_frame(self):
+        self.assertIn("if (serial_verbose && n > 0) {", self.function("static int level_printf(const char *fmt, ...)"))
+        self.assertIn("frame_profile_finish(&frame_profile,end);\n    logspam_frame();", LEVEL.replace("\r\n", "\n"))
+
+    def test_the_row_flips_the_image_default_this_session_only(self):
+        self.assertIn("serial_verbose = SERIAL_VERBOSE ^ (menu_dev_image && video && video->debug_serial);", LEVEL)
+        self.assertNotIn("debug_serial", (SRC / "settings.c").read_text(encoding="utf-8", errors="replace"))
+        self.assertIn("m->video.debug_serial = menu_dev_image && m->video.debug_serial != 0;", (SRC / "menu.c").read_text(encoding="utf-8", errors="replace"))
+
+    def test_a_parity_image_is_full_a_numbered_one_quiet(self):
+        make = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)", make)
+        self.assertIn("build/level.o build/sfx.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)", make)
+
+
+if __name__ == "__main__":
+    unittest.main()

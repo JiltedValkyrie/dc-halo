@@ -562,7 +562,7 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS || (in->value!=0.0f && in->value!=1.0f))) return 0;   /* two game teams, create or remove */
                 if (in->a==CAMP_WAKE && (in->b>=c->track_count || in->c>1)) return 0;   /* aux 1: park */
                 if (in->a==CAMP_BSP && in->b>=CAMPAIGN_MAX_BSPS) return 0;   /* a script's switch_bsp */
-                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_DIALOGUE_TRIGGERS || ((in->c==CAMP_PLAYER_SUSPENDED || in->c==CAMP_PLAYER_IGNORED || in->c==CAMP_PLAYER_GRENADES || in->c==CAMP_PLAYER_PREFERRED || in->c==CAMP_PLAYER_NO_DAMAGE || in->c==CAMP_PLAYER_DIALOGUE_TRIGGERS) && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
+                if (in->a==CAMP_PLAYER && (in->c>CAMP_PLAYER_UNZOOM || ((in->c==CAMP_PLAYER_SUSPENDED || in->c==CAMP_PLAYER_IGNORED || in->c==CAMP_PLAYER_GRENADES || in->c==CAMP_PLAYER_PREFERRED || in->c==CAMP_PLAYER_NO_DAMAGE || in->c==CAMP_PLAYER_DIALOGUE_TRIGGERS) && in->b>1) || (in->c==CAMP_PLAYER_FACING && in->b>=c->point_count) || ((in->c==CAMP_PLAYER_HUD_SHOW || in->c==CAMP_PLAYER_HUD_BLINK) && in->b>CAMP_HUD_MOTION) ||
                                            !(in->value>=0.0f) || in->value>65535.0f)) return 0;
                 if (in->a==CAMP_CAMERA && (in->c>CAMP_CAMERA_DEAD || (in->c==CAMP_CAMERA_SKIP && in->b>1) || (in->c==CAMP_CAMERA_NEAR_CLIP && !(in->value>=0.0f && in->value<1.0f)))) return 0;
                 if (in->a==CAMP_SHAKE && (in->c>1 || in->b+2u>=c->global_count)) return 0;
@@ -601,9 +601,9 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_CHECKPOINT && in->c>3) return 0;
                 if (in->a==CAMP_EQUIPMENT && (in->c>1 || in->b>=8u)) return 0;   /* P2b: aux 1 = reset_equipment, arg a starting profile index (START_PROFILES_MAX 8 in level.c) */
                 if (in->a==CAMP_HELP && (in->c>CAMP_ACTION_RESET || (in->c==CAMP_HELP_TEXT && in->b>255))) return 0;
-                if (in->a==CAMP_ACTOR && (in->c>CAMP_ACTOR_DESTROY || !(in->value>=0.0f) || in->value>1000.0f)) return 0;
+                if (in->a==CAMP_ACTOR && (in->c>CAMP_ACTOR_FLASHLIGHT || !(in->value>=0.0f) || in->value>1000.0f)) return 0;
                 if ((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF) && (in->b&CAMP_NAV_OBJECT) && (in->b&~CAMP_NAV_OBJECT)>=CAMPAIGN_MAX_OBJECTS) return 0;   /* an object nav point: a scenario object name */
-                if ((((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF) && !(in->b&CAMP_NAV_OBJECT)) || in->a==CAMP_EFFECT) && in->b>=c->point_count) return 0;
+                if (((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF) && !(in->b&(CAMP_NAV_OBJECT|CAMP_NAV_ACTOR)) && in->b>=c->point_count) || (in->a==CAMP_EFFECT && in->b>=c->point_count)) return 0;
                 if (in->a==CAMP_TELEPORT && in->b>=c->point_count) return 0;
                 if (in->a==CAMP_MOVIE && in->b>=8) return 0;   /* the scene index of the map's cinematics.bin: below cinematic.h CINEMATIC_MAX_SCENES */
                 if (in->a==CAMP_DOOR && (in->b>=CAMPAIGN_MAX_OBJECTS || in->c>CAMP_DOOR_ONCE_MORE || in->value<0 || in->value>1)) return 0;
@@ -1016,6 +1016,13 @@ int campaign_ack(campaign_t *c, uint32_t id) {
             }
             break;
         }
+        if (event->aux==CAMP_ACTOR_FLASHLIGHT) {   /* the object list of the units living now; a later ai_place clears it (the fresh unit's flags) */
+            for (i=0;i<c->spawn_count;++i) if (campaign_spawn_matches(c->spawns+i,event->arg) && campaign_spawn_alive(c,i)) {
+                if (event->value!=0.0f) c->state.spawn_flags[i]|=CAMPAIGN_SPAWN_F_FLASHLIGHT;
+                else c->state.spawn_flags[i]&=(uint8_t)~CAMPAIGN_SPAWN_F_FLASHLIGHT;
+            }
+            break;
+        }
         for (i=0;i<c->spawn_count;++i) if (campaign_spawn_matches(c->spawns+i,event->arg)) {
             uint8_t *flags=c->state.spawn_flags+i;
             if (event->aux==CAMP_ACTOR_INVULNERABLE) *flags|=CAMPAIGN_SPAWN_F_INVULNERABLE;
@@ -1121,7 +1128,7 @@ uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
     campaign_save(c, &probe);
     const uint32_t first = c->state.bsp, difficulty = c->state.difficulty;
     uint32_t target = CAMPAIGN_NONE, result = CAMPAIGN_NONE, pre_spawn[8], pre_spawns = 0;
-    int done = 0;
+    int done = 0, in_place = 0;
     for (unsigned tick = 0; tick < CAMPAIGN_OPENING_TICKS && !done; tick++) {
         campaign_update(c, 1.0f / 30.0f, player);
         int raised = 0;
@@ -1136,8 +1143,13 @@ uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
                     for (uint32_t i = 0; i < c->spawn_count; ++i)
                         if (campaign_spawn_matches(c->spawns + i, pre_spawn[k]) && c->spawns[i].bsp != target) { done = 1; break; }
                 break;
-            case CAMP_MOVIE: if (target != CAMPAIGN_NONE && target != first) result = target; done = 1; break;
-            case CAMP_TELEPORT:   /* the player or an actor placed in a BSP: only inside the one the opening switches to (or no BSP named) */
+            case CAMP_MOVIE:
+                if (target != CAMPAIGN_NONE && target != first) result = target;
+                else if (target == CAMPAIGN_NONE && c->opening_in_place) in_place = 1;
+                done = 1;
+                break;
+            case CAMP_AI: if (!c->opening_in_place || e->value != (float)CAMP_AI_OP_SPAWN_ACTOR) done = 1; break;   /* level.c campaign_headless_opening runs it: campaign state and the AI table, no level */
+            case CAMP_TELEPORT:   /* the player placed in a BSP: only inside the one the opening switches to (or no BSP named) */
                 if (e->arg >= c->point_count || (c->points[e->arg].bsp != CAMPAIGN_NONE && (target == CAMPAIGN_NONE || c->points[e->arg].bsp != target))) done = 1;   /* the headless pump (level.c) also refuses a point naming another BSP than the one the level starts in */
                 break;
             case CAMP_SPAWN:
@@ -1151,11 +1163,26 @@ uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
             }
             if (campaign_ack(c, id) < 0) done = 1;
         }
-        if (!raised && target == CAMPAIGN_NONE) done = 1;   /* a quiet tick before the switch: a wait on something the level answers; the real run would stand in the start BSP meanwhile */
+        if (!raised && target == CAMPAIGN_NONE && !c->opening_in_place) done = 1;   /* a quiet tick before the switch: a wait on something the level answers; the real run would stand in the start BSP meanwhile */
     }
     if (campaign_restore(c, &probe) < 0) { campaign_start(c, difficulty); return CAMPAIGN_NONE; }   /* never leave the probe's state behind */
-    if (headless) *headless = result != CAMPAIGN_NONE && plain;
+    if (headless) *headless = (result != CAMPAIGN_NONE || in_place) && plain;
     return result;
+}
+
+int campaign_quiet_ack(campaign_t *c, const campaign_event_t *e) {
+    const int over = e->type == CAMP_MOVIE || (e->type == CAMP_CAMERA && e->aux == CAMP_CAMERA_CINEMATIC && !e->arg);
+    switch (e->type) {
+    case CAMP_MOVIE: case CAMP_BSP: case CAMP_TELEPORT: case CAMP_CHECKPOINT: case CAMP_DIALOGUE: case CAMP_TUTORIAL:
+    case CAMP_RUMBLE_SET: case CAMP_RUMBLE_START: case CAMP_RUMBLE_STOP: case CAMP_EFFECT: case CAMP_HELP: case CAMP_CONVERSATION: case CAMP_SCREEN:
+    case CAMP_SHAKE: case CAMP_PLAYER: case CAMP_CAMERA: case CAMP_CHOREO: case CAMP_ANIM: break;
+    default: return 0;
+    }
+    const uint32_t bsp = c->state.bsp;
+    if (campaign_ack(c, e->id) < 0) return -1;
+    c->state.bsp = bsp;
+    c->state.transition_latch = 0;
+    return over ? 2 : 1;
 }
 
 const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp) { return start_point_named(c,"__start_%u",bsp); }

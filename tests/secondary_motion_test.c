@@ -128,12 +128,13 @@ int main(void) {
     }
     /* jig_age_params: the four anchors 1 / 30 / 50 / 99 exactly, continuous and monotone in gain and limit, the turn gain from 2.5 up to 10, clamped outside, nothing above 99 */
     {
-        jig_params_t p1 = jig_age_params(1), p30 = jig_age_params(30), p50 = jig_age_params(50), p99 = jig_age_params(99);
-        CHECK(JIG_AGE_DEFAULT == 30 && JIG_AGE_MAX == 99 && NEAR(JIG_VIEWER_SCALE, 0.50f, 1e-6f), "default 30, top 99, viewer 50 %%");
+        jig_params_t p1 = jig_age_params(1), p30 = jig_age_params(30), p50 = jig_age_params(76), p99 = jig_age_params(99);   /* her 2026-11-02 remap: the curve's AGE 50 sits at slider 76, slider 99 shows the curve's 60 (JIG_AGE_TOP_EQUIV) */
+        CHECK(JIG_AGE_DEFAULT == 35 && JIG_AGE_MAX == 99 && NEAR(JIG_VIEWER_SCALE, 0.50f, 1e-6f), "default 35, top 99, viewer 50 %%");
         CHECK(NEAR(p1.gain, 0.03f, 1e-5f) && NEAR(p1.turn, 2.5f, 1e-5f) && NEAR(p1.limit, 0.0054f, 1e-6f), "AGE 1 (%g %g %g)", p1.gain, p1.turn, p1.limit);
         CHECK(NEAR(p30.gain, 1.0f, 1e-5f) && NEAR(p30.turn, 2.5f, 1e-5f) && NEAR(p30.limit, 0.18f, 1e-5f), "AGE 30 is the v2 NORMAL numbers (%g %g %g)", p30.gain, p30.turn, p30.limit);
-        CHECK(NEAR(p50.gain, 1.1f, 1e-4f) && NEAR(p50.turn, 8.4f, 1e-3f) && NEAR(p50.limit, 0.25f, 1e-5f), "AGE 50 (%g %g %g)", p50.gain, p50.turn, p50.limit);
-        CHECK(NEAR(p99.gain, 2.2f, 1e-4f) && NEAR(p99.turn, 10.0f, 1e-3f) && NEAR(p99.limit, 0.45f, 1e-5f), "AGE 99 is the v2 HIGH numbers (%g %g %g)", p99.gain, p99.turn, p99.limit);
+        CHECK(NEAR(p50.gain, 1.1f, 1e-4f) && NEAR(p50.turn, 8.4f, 1e-3f) && NEAR(p50.limit, 0.25f, 1e-5f), "curve AGE 50 = slider 76 (%g %g %g)", p50.gain, p50.turn, p50.limit);
+        CHECK(NEAR(p99.gain, 1.2671f, 2e-3f) && NEAR(p99.turn, 8.704f, 2e-2f) && NEAR(p99.limit, JIG_L_TOP, 1e-4f) && NEAR(p99.limit, 0.28186f, 1e-4f), "slider 99 = the curve at 60 (%g %g %g)", p99.gain, p99.turn, p99.limit);
+        CHECK(NEAR(jig_age_params(30).limit, 0.18f, 1e-5f) && jig_age_params(30).gain == 1.0f, "slider 30 is unchanged by the remap");
         CHECK(jig_age_params(500).gain == p99.gain && jig_age_params(500).limit == p99.limit && jig_age_params(-3).gain == p1.gain && jig_age_params(-3).limit == p1.limit, "clamped outside 1..99");
         jig_params_t last = jig_age_params(1);
         for (int a2 = 2; a2 <= JIG_AGE_MAX; a2++) {
@@ -157,7 +158,7 @@ int main(void) {
               "inside the limit at AGE %d", age);
         if (age == 1) memcpy(at1, cur, sizeof(cur));
         if (age == 30) memcpy(at30, cur, sizeof(cur));
-        if (age == 50) memcpy(at50, cur, sizeof(cur));
+        if (age == 76) memcpy(at50, cur, sizeof(cur));   /* the curve's AGE 50 (v1) is slider 76 since 2026-11-02 */
         if (age == 99) memcpy(at99, cur, sizeof(cur));
         for (unsigned k = 0; k < sizeof(table_ages) / sizeof(table_ages[0]); k++)
             if (table_ages[k] == age) printf("%3d | %5.1f%% (%4.1f px) | %5.1f%% | %5.1f%% (%4.1f px)\n", age, 100.0f * cur[0] / W, cur[0] * PX_PER_U, 100.0f * cur[1] / W, 100.0f * cur[2] / W, cur[2] * PX_PER_U);

@@ -9,6 +9,8 @@
 #define B { CREDITS_BLANK, "" }
 
 const credits_line_t credits_lines[] = {
+    /* the top category: the game itself (her ruling 2026-11-02), then the port's own credits */
+    H("Halo: Dreamcast Evolved"), B,
     /* the Dreamcast port */
     H("Dreamcast Port"), N("Jilted Valkyrie (X@JiltedValkyrie)"), B,
     H("Music"), N("Jilted Valkyrie"), N("Grimfel"), B,
@@ -18,10 +20,14 @@ const credits_line_t credits_lines[] = {
     H("Dreamcast Disc Tool"), N("mkdcdisc"), N("Luke Benstead (Simulant)"), N("and the mkdcdisc contributors"), B,
     H("Shadow Technique"), N("John Brooks"), N("World Series 2K2 renderer"), N("Used with permission"), B,
     H("Halo Reference"), N("OpenCE by the OpenCE team"), N("bnunu and punpckhdq (halo)"), N("Invader by SnowyMouse and Kavawuvi"), N("Halo 64 by Jack Tulli"), B,
-    H("Tools"), N("Blender"), N("Blender MCP Server"), N("FFmpeg"), N("Python"), N("Demul"), N("Claude Max"), N("ChatGPT Pro"), N("PaintShop Pro"), N("MS Paint"),
+    H("Typeface"), N("Saira Semi Condensed"), N("The Saira Project Authors"), N("SIL Open Font License 1.1"), B,
+    H("Tools"), N("Blender"), N("Blender MCP Server"), N("FFmpeg"), N("Python"), N("Demul"), N("Claude Ultra"), N("ChatGPT Pro"), N("PaintShop Pro"), N("MS Paint"),
     N("VScode"), B,
+    H("Additional Staff"), N("AI sessions of Claude"), N("Meridian, Project Lead"), N("Keel, Senior Programmer"), N("Archivist Threshold, Lore"),
+    N("Tinker, QA and Tools"), N("Plumbline, OpenCE Review"), N("Amber Construct, Graphics"), N("Gouache, Concept Design"), B,
     H("Special Thank You"), N("John Brooks (X@JBrooksBSI)"), N("Jack Tulli (X@JackTullnation)"), N("The OpenCE team"), N("SnowyMouse and the Invader team"), N("The KallistiOS team"), N("Luke Benstead and the Simulant team"), N("Coffee"), B, B, B,
-    /* Halo: Combat Evolved (credits.bik) */
+    /* Halo: Combat Evolved (credits.bik): the second category, the original team (her ruling 2026-11-02) */
+    H("Halo: Combat Evolved"), N("The Original Halo Team"), B,
     H("Project Lead"), N("Jason Jones"), B,
     H("Lead Producer"), N("Hamilton Chu"), B,
     H("Producer"), N("Rick Ryan"), B,

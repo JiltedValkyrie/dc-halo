@@ -54,7 +54,7 @@ static char what[200];
 
 static void analyse(int wide);
 static void check_page(const menu_t *m, int wide) {
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name, 0 };
     text_count = 0; chip_count = 0;
     menu_draw_page(&sink, m, &info);
     states++;
@@ -79,6 +79,7 @@ static void analyse(int wide) {
         for (int j = i + 1; j < text_count; j++) {
             const text_t *b = &texts[j];
             if (a->x == b->x && a->base == b->base && !strcmp(a->text, b->text)) continue;
+            if (!strcmp(a->text, "MULTIPLA") && !strcmp(b->text, "YER")) continue;   /* F-MP-GREY: one word, its two pieces close A-Y by 2 px on purpose */
             int bt, bb;
             cap_of(b->font, b->pct, &bt, &bb);
             const int ox = (a->x + a->width < b->x + b->width ? a->x + a->width : b->x + b->width) - (a->x > b->x ? a->x : b->x);
@@ -124,6 +125,12 @@ int main(int argc, char **argv) {
                         snprintf(what, sizeof(what), "FIREFIGHT wide %d row %d side %d arena %d v %d", wide, row, side, arena, v);
                         check_page(&m, wide);
                     }
+        for (int row = 0; row < 6; row++) {   /* AUDIO, CONSOLE */
+            menu_init(&m);
+            if (wide) m.video.res_index = VIDEO_RES_WIDE;
+            m.page = row < 3 ? PAGE_AUDIO : PAGE_CONSOLE; m.audio_row = row % AUDIO_ROWS; m.console_row = row % CONSOLE_ROWS;
+            check_page(&m, wide);
+        }
         /* every other page, every row and a few states of each */
         for (int page = 0; page <= PAGE_OP_REWARD; page++)
             for (int row = 0; row < 24; row++)
@@ -131,7 +138,7 @@ int main(int argc, char **argv) {
                     menu_init(&m);
                     if (wide) m.video.res_index = VIDEO_RES_WIDE;
                     m.page = (menu_page_t)page;
-                    m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % PAUSE_ROWS; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;
+                    m.theme = m.theme_row = row & 1; m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % PAUSE_ROWS; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;
                     m.story_row = row % OD_DOCS; m.cdx_tab = (row + v) & 1; m.op.flags = (uint8_t)(v & 2 ? m.op.flags | OPS_F_INTRO_SEEN : m.op.flags & ~OPS_F_INTRO_SEEN); m.op.global_hi = v & 1 ? 0xFFFFFFFFu : 0u; m.op.contracts = (row & 1) ? 0xFFFFFFu : (uint32_t)(row * 11);
                     m.cdx_row = row % OPS_ROSTER; m.cdx_scroll = v * 5;
                     m.talk_id = row % OPS_ROSTER; m.talk_stage = v & 1; m.talk_sel = row % 10; m.talk_choice_kind = 1 + v % 3; m.talk_topic_n = 20; m.talk_choice_n = 16;

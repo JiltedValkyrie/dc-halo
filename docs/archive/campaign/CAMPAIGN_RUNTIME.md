@@ -1070,6 +1070,7 @@ The skip census falls from 405 nodes (143 rows) to 134 (`tests/test_campaign_a50
 | 0 | `!actor->meta.active` (no actor, or dead) | the unit is dead or erased, or its squad delay has not ended (no actor yet): it adds nothing |
 | 1 | `state.mode < _actor_mode_combat` | a living unit that never had a target (`seen_ever` clear), and every living unit with no resident actor (the persistent record keeps no state) |
 | 2 | `!state.combat_status` | not produced: the port has no combat status of its own |
+| 0 or 1, stand down | encounter out of PVS: deactivated, 0 (`encounters.c:2707-2722`); no enemy seen 450 + 120 ticks: alert action, mode below combat, 1 (`encounters.c:337`, `:3119`, `:2027`) | dormant: 0; `seen_ever` and `unseen` >= 570: 1, before the target tests. Per unit, not per encounter |
 | 3 | `target_type < _actor_target_definite_orphan` | it fought (`seen_ever`) and holds no target |
 | 4 | `target_type < _actor_target_visible_enemy` | it holds a target it does not see now (`target != -2`, `last_seen` 0) |
 | 5 | otherwise | a visible enemy (`actor_engaged`) and the fire state idle |
@@ -1783,7 +1784,7 @@ OpenCE: `mission_c40` runs `(if (cinematic_skip_start) (cutscene_insertion))` th
 
 ## d20's four cutscenes (2026-10-22: coded, host tested, d20 package and cinematics rebuilt, dev image NOT built, nothing booted)
 
-OpenCE d20 runs four in-level cutscenes, each a static with `cinematic_start` inside, none wrapped in `cinematic_skip_start` (so none can be skipped, in OpenCE nor here): `cutscene_insertion` (through cinematic_intro from mission), `cutscene_lift` (cinematic_lift from enc3_8), `cutscene_fall` (cinematic_drop from section1) and `cutscene_captain` (cinematic_captain from enc6_3, Keyes). The port ran their cameras in the level with the actors' custom animations, attaches and recordings skipped.
+OpenCE d20 runs four in-level cutscenes, each a static with `cinematic_start` inside. `cutscene_insertion` (through cinematic_intro from mission) IS skippable: `mission` wraps the `cinematic_intro` call in `(if (cinematic_skip_start) ...)` (corrected 2026-11-02, Parity + Scholar caller walk; same for c20 and d40). The other three are not wrapped, so they cannot be skipped, in OpenCE nor here: `cutscene_lift` (cinematic_lift from enc3_8), `cutscene_fall` (cinematic_drop from section1) and `cutscene_captain` (cinematic_captain from enc6_3, Keyes). The port ran their cameras in the level with the actors' custom animations, attaches and recordings skipped.
 
 * `campaign_maps/d20.py` `CINEMATIC_SCENES` insertion / captain / lift / fall, each with option `vm` = `D20_SCENE_VM` (the BSP switch, the players' teleports, the woken scripts, the objects created or destroyed, the globals set, the saves, the AI placed or erased: what the gameplay after the scene keeps) and `movie_at` cinematic_start; locked (CINEMATIC_SCENE_LOCKED). `map_has_cinematics(8)`.
 * Baked: insertion 55 rows 49.5 s, captain 57 rows 42.8 s, lift 24 rows 7.5 s, fall 29 rows 6.0 s; cinematics.bin 8.0 KB, biped paths 5.1 KB, anims 0.18 MB.

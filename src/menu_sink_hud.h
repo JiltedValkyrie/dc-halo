@@ -12,5 +12,8 @@ typedef struct { menu_hud_rect_fn rect; } menu_hud_t;
 void menu_hud_sink(mw_sink_t *sink, menu_hud_t *state, menu_hud_rect_fn rect);
 /* The same text at a fractional baseline (sub-pixel scrolling). */
 void menu_hud_text_f(mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct);
+/* F-DOSSIER-SAIRA: dossier_fonts.pak and its two 4 bit atlases, only while a pause page is open (RAM and VRAM back to the byte on close). Refused (no pak, no heap, VRAM under the reserve): -1, the HUD fonts, one serial line. The caller waits for the PVR before close. */
+int menu_hud_dossier_open(void);
+void menu_hud_dossier_close(void);
 
 #endif

@@ -20,19 +20,46 @@ typedef struct {
     void (*glow)(void *user, int x, int y, int w, int h);
 } mw_sink_t;
 
-/* palette (menu_layout: Halo blue on near black) */
-#define MW_ACCENT   0xff78cdf5u
-#define MW_HEAD     0xffafe4fcu
-#define MW_WHITE    0xfff0faffu
-#define MW_BODY     0xffbed6e6u
-#define MW_ITEM     0xffa5c3d6u
-#define MW_MUTE     0xff708ea4u
-#define MW_FAINT    0xff50697du
-#define MW_VALUE    0xff8cdcffu
+/* palette: FEET FIRST (docs/archive/ui/SETTINGS_REARRANGE.md section 9): one accent, amber */
+#define MW_ACCENT   0xffffba38u
+#define MW_ACCENT_RGB 0x00ffba38u
+#define MW_HEAD     0xffdee4e8u
+#define MW_WHITE    0xfff4f7f9u
+#define MW_BODY     0xffdee4e8u
+#define MW_ITEM     0xffdee4e8u
+#define MW_MUTE     0xff808e98u
+#define MW_FAINT    0xff5e6a74u
+#define MW_VALUE    0xffdee4e8u
 #define MW_WARN     0xffffd796u
-#define MW_SCRIM    0xcc040c18u   /* list scrim and strips */
-#define MW_CARD     0xb8061020u
-#define MW_RULE     0xff3c6482u
+#define MW_SCRIM    0xcc060a10u   /* list scrim and strips */
+#define MW_CARD     0xb8060a10u
+#define MW_RULE     0xff4a565eu
+/* The wash over the title scene (scene.c scene_set_wash): PVR Gouraud quads under the frame, so the page's pixels stay empty over them */
+#define MW_WASH_RGB 0x00050a12u
+#define MW_WASH_PEAK 190u         /* left ramp: this alpha at x 0 */
+#define MW_WASH_HOLD_X 280        /* flat to the list's right edge */
+#define MW_WASH_END_X 400         /* ... 0 here */
+#define MW_WASH_FULL 165u         /* a full-width page */
+#define MW_VIGNETTE 120u          /* top and bottom strips, at the screen's edge */
+#define MW_VIGNETTE_H 64
+#define MW_BAND_ALPHA 26u         /* the slash band, steel */
+#define MW_BAND_RGB 0x007896aau
+#define MW_INK 0xff060a10u         /* text on the amber slab */
+#define MW_INK_DIM 0xff6b5a30u     /* a greyed row's text on it */
+enum { MW_WASH_OFF, MW_WASH_LEFT, MW_WASH_ALL };
+/* F-THEME-DOSSIER: one table, no second draw path. rules 0: the amber slab; 1: a 1 px rule under every row, a tick and white text on the selected one */
+typedef struct {
+    uint32_t head, body, item, mute, faint, value, selected, wash_rgb;
+    int16_t wash_hold_x, wash_end_x;
+    uint8_t wash_peak, vignette, band_alpha, rules;
+} mw_theme_t;
+extern const mw_theme_t *mw_theme;        /* the colours: the theme during menu_draw_page, else FEET FIRST (FIREFIGHT, gallery, credits and the intro share these widgets) */
+extern const mw_theme_t *mw_wash_theme;   /* the wash under the page: the last menu page's, read later by scene.c */
+void mw_theme_set(int theme);   /* 0 FEET FIRST, 1 DOSSIER */
+void mw_theme_end(void);        /* the end of a menu page */
+extern int mw_dossier_loaded;   /* F-DOSSIER-SAIRA: dossier_fonts.pak is in memory (the owner of the pak sets it) */
+int mw_dossier_text(void);      /* this page's text is Saira: the DOSSIER theme with the pak loaded */
+int mw_dossier_pct(mw_font_t font, int pct);   /* a caller's percent (of the Halo fonts' sizes) as a percent of Saira's atlas: its nominal size draws 1:1 */
 #define MW_HEADER_SCALE 150       /* page headers: INTERSTATE at 150 % */
 
 /* Text metrics every layout shares (menu pixels): line heights of the three fonts at their drawn scale, and the row pitches. */
@@ -102,6 +129,8 @@ int mw_wrap_lines(const mw_sink_t *s, mw_font_t font, const char *text, int max_
 void mw_text_right(const mw_sink_t *s, mw_font_t font, int right, int baseline, const char *text, uint32_t argb, int scale_pct);
 
 /* ---- surfaces */
+extern int s_tab_tight;
+void mw_slab(const mw_sink_t *s, int x_end, int y, int h);   /* the selected row: solid accent from the screen's left edge to x_end, its end slanted as the wash's band */
 void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse);   /* pulse 0..50: the accent glow of today's menu (only for a sink without glow) */
 int mw_glow_alpha(uint64_t now);   /* the glow's alpha at `now` ms: 0x38 .. 0x48 over 800 ms, the accent colour MW_ACCENT */
 void mw_card(const mw_sink_t *s, int x, int y, int w, int h);

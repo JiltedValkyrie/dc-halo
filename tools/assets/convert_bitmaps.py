@@ -35,7 +35,13 @@ import import_3d as i3  # noqa: E402  (edited textures from import/3d/textures)
 import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen masks)
 import sky_clouds as sc  # noqa: E402  (the sky cloud composites)
 import pvr_bump
+import opaque_runtime as orun  # noqa: E402  (bitmap tags whose alpha the game never reads: F-RGB565-STRAGGLERS)
 
+# F-RGB565-STRAGGLERS (her ask 2026-11-02, opaque textures RGB565): a `default` base map whose alpha the game never reads (tools/assets/opaque_runtime.py, TIER A table per map, a10 never)
+# is stored RGB565 although its source alpha dips (junk / gloss data on opaque-list materials). Same VQ bytes as 4444, colour only, alpha is gone from the data nobody reads.
+OPAQUE_AT_RUNTIME = frozenset()   # set by main() from tools/assets/opaque_runtime/<map>.json
+OPAQUE_TIER_B = False             # second bake step (Parity: model shader users, flags 0, kind 0): off until Parity and Lead say so
+OPAQUE_EXCLUDE = {}               # tag index -> why it stays 4444 / 1555 although the table lists it (named exceptions)
 MAP_ID = "a10"        # set by main(); the map whose import_3d texture overrides apply
 BS_LILY = "\\lily top (baked)"   # bitmaps.json name suffix of a lily quad's baked bitmap (lily_quads.py; no tag behind it)
 USE_IMPORT = True     # --no-import clears it
@@ -1041,7 +1047,8 @@ def vq_encode(levels_px, fmt, fixed_px=None, iters=10):
 # HARD RULE: alpha is never touched. Only fmt RGB565 textures whose source alpha is opaque take part (a 4444 / 1555 texture, a cut-out, a glass or decal bitmap, a blended glow: never), and
 # the baker does not change the fmt decision, so the per-bitmap "has transparency" information the loader and the opaque / translucent list split read is unchanged. Sky / planet bitmaps with
 # a gradient alpha are SKIPPED by this rule (docs/plans/PALETTE_TEXTURES.md lists them).
-DITHER_BAKE = True
+DITHER_BAKE = False   # OFF by her ruling 2026-11-02 ("Dither was bad"): every texture takes today's truncating pack, the pre-F67 bytes. The code below stays; True turns the dither and round candidates back on.
+#   A bitmaps.json entry that took a candidate carries "dither": "round" | "dither" ("current" = today's bytes), so tools/verify_build_inputs.py refuses a pak baked while this was True.
 DITHER_CATS = ("default", "sky", "sprite")   # not interface (crisp art), detail / bump / cube / env / lightmap (derived or noise: the dither buys nothing)
 DITHER_SMOOTH_GRADIENT = 1.5
 DITHER_SMOOTH_FRACTION = 0.35
@@ -1149,6 +1156,39 @@ def apply_windshield_sheen(m, img):
     out = np.empty_like(a)
     out[..., :3] = mean * 255.0
     out[..., 3] = np.clip(a[..., 3] * ramp[None, :], 0, 255)
+    return Image.fromarray(np.rint(out).clip(0, 255).astype(np.uint8), "RGBA")
+
+
+# WARTHOG WINDSHIELD FRESNEL (F-WARTHOG-GLASS-FRESNEL, DEPARTURE; her words 2026-11-02: "Warthog glass is weird ... no sheen ... It looks broken", her pick: fresnel only).
+# The pane (shader 4 of vehicles\warthog\warthog, 26 / 22 / 4 tris per LOD, no doors) leans up and the a30 object light comes from above, so it is lit at ~1.0: sheen A's even alpha
+# read as a flat pale veil. Every map but the frozen a10 (which keeps sheen A byte for byte) keeps sheen A's colour (the dark gray cube's mean, OpenCE's reflection colour) and
+# bakes a fresnel into the alpha in BOTH directions of the pane: clear at its lower middle, denser at its top edge and its sides. The pane's uv (raw x the model's base map scale,
+# wrapped; the same in every LOD): u runs from WINDSHIELD_U[0] (the middle) to WINDSHIELD_U[1] (both sides), v from WINDSHIELD_V[0] (the front, low edge) to WINDSHIELD_V[1] (the
+# top edge by the driver). Alpha = min(mask, the fresnel target): the hand mask (0.06 at the lower middle, 0.64 at the sides) caps it, never above it and zero where it is. Drawn LIT like OpenCE's sgla (rasterizer_xbox_transparent_geometry.c:3239-3252).
+# This is the BASE diffuse only: the runtime glass shine (level.c draw_glass_part, after the diffuse; WALL + GLASS SHINE, REFLECTION DISTANCE) still draws over it.
+# Leftover vs OpenCE: the diffuse holds the cube's mean colour and a fresnel alpha instead of OpenCE's black rgb + hand alpha (Parity 2026-11-02: DEPARTURE, small, logged).
+WINDSHIELD_V = (0.338, 0.597)
+WINDSHIELD_FRESNEL_MIN, WINDSHIELD_FRESNEL_MAX = 0.10, 0.40   # the target alpha: 0.10 at the lower middle .. 0.40 at the top edge and sides (capped by the mask)
+
+
+def windshield_fresnel_ramp(h, w):
+    """(h, w) ramp in 0..1 over the bitmap: 0 at the pane's lower middle, 1 at its top edge or its sides (clamped outside the pane's uv window)."""
+    tu = np.clip(((np.arange(w) + 0.5) / w - WINDSHIELD_U[0]) / (WINDSHIELD_U[1] - WINDSHIELD_U[0]), 0.0, 1.0)
+    tv = np.clip(((np.arange(h) + 0.5) / h - WINDSHIELD_V[0]) / (WINDSHIELD_V[1] - WINDSHIELD_V[0]), 0.0, 1.0)
+    return np.clip(0.65 * tv[:, None] + 0.55 * tu[None, :] ** 2, 0.0, 1.0)
+
+
+def apply_windshield_fresnel(m, img):
+    """img (the mask, RGBA) -> RGBA: rgb = the dark gray cube's mean (sheen A's colour), alpha = min(mask alpha, the lower middle .. top edge / sides fresnel target)."""
+    cube = [t for t in m.find("bitm") if t.path.lower() == WINDSHIELD_CUBE][0]
+    mean = np.asarray(er.read_cube(m, cube.node["bitmap data"][0]), np.float64).reshape(-1, 3).mean(0)
+    mean = mean / 255.0 if mean.max() > 1.5 else mean
+    a = np.asarray(img.convert("RGBA")).astype(np.float64)
+    h, w = a.shape[:2]
+    ramp = WINDSHIELD_FRESNEL_MIN + (WINDSHIELD_FRESNEL_MAX - WINDSHIELD_FRESNEL_MIN) * windshield_fresnel_ramp(h, w)
+    out = np.empty_like(a)
+    out[..., :3] = mean * 255.0
+    out[..., 3] = np.minimum(a[..., 3], 255.0 * ramp)
     return Image.fromarray(np.rint(out).clip(0, 255).astype(np.uint8), "RGBA")
 
 
@@ -1426,6 +1466,19 @@ def apply_texture_override(tag, img):
     return new
 
 
+def opaque_flatten(img):
+    """An opaque_at_runtime texture (RGB565, alpha never read): the alpha made 255 so the LANCZOS / BOX resize of mip_chain weights every texel's own RGB
+    (PIL premultiplies RGBA before it resizes, so an alpha 0 texel with lit RGB went black or dotted into its neighbours). convert("RGB") first: P and LA modes work."""
+    return img.convert("RGB").convert("RGBA")
+
+
+def opaque_at_runtime(tag_index, cat, bi, veh, cc):
+    """True when this base map's alpha is never read (opaque_runtime table) and no bake hook gives its alpha a job."""
+    return (MAP_ID != "a10" and cat == "default" and bi == 0 and tag_index in OPAQUE_AT_RUNTIME and tag_index not in OPAQUE_EXCLUDE
+            and not veh and cc is None and tag_index not in CC_COPIES and tag_index not in ALPHA_FROM_BUMP and tag_index not in TINT and tag_index not in REFLECT and tag_index not in WEAR
+            and tag_index not in globals().get("EMBOSS_BUMP", ()))   # F-BEAUTY-BUMP (a10 / a50 branches): its relief is colour only, but the map keeps its decided format
+
+
 def convert_tag(m, tag, cc=None):
     """cc: (rgb, multipurpose tag) bakes a change colour copy of bitmap 0 (cc_copies)."""
     node = tag.node
@@ -1488,7 +1541,7 @@ def convert_tag(m, tag, cc=None):
             if bi == 0 and cc is not None:
                 img = apply_cc_copy(m, img.convert("RGBA"), cc[0], cc[1])
         if bi == 0 and tag.path.lower() == WINDSHIELD_MASK:
-            img = apply_windshield_sheen(m, img)   # her windshield sheen A: the reflection baked into the pane's own texture
+            img = apply_windshield_sheen(m, img) if MAP_ID == "a10" else apply_windshield_fresnel(m, img)   # a10 frozen: sheen A; every other map: her fresnel (F-WARTHOG-GLASS-FRESNEL)
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
@@ -1504,6 +1557,9 @@ def convert_tag(m, tag, cc=None):
             fmt = FMT_565   # the detail pass modulates colour only (OpenCE rasterizer_xbox_environment.c); alpha unused
         elif a.min() >= 250:
             fmt = FMT_565
+        elif opaque_at_runtime(tag.index, cat, bi, veh, cc):
+            fmt = FMT_565
+            img = opaque_flatten(img)   # the alpha is never read at run time: PIL must not premultiply an alpha 0 texel's lit RGB to black in the resize
         elif ((a < 8) | (a > 247)).mean() > 0.98:
             fmt = FMT_1555
         else:
@@ -1776,6 +1832,8 @@ def main(argv):
         TINT_GAIN = float(argv[argv.index("--tint-gain") + 1])
     if "--tint-sat" in argv:
         TINT_SAT = float(argv[argv.index("--tint-sat") + 1])
+    global OPAQUE_AT_RUNTIME
+    OPAQUE_AT_RUNTIME = orun.load(name, OPAQUE_TIER_B)
     TINT.update(tint_table(m))
     REFLECT.clear()
     REFLECT.update(reflect_table(m))   # the baked armour reflection (REFLECT_K, her Option 1)

@@ -12,7 +12,7 @@ Usage:
   python launcher/launcher.py install   # offer to fetch/build missing emulators and tools (asks first)
   python launcher/launcher.py doctor    # every check, with a fix for each failure
   python launcher/launcher.py build     # menu assets, then compile and write the disc image
-  python launcher/launcher.py run       # start emulator on built image (Flycast first, or --emu demul; --console: Flycast's serial window)
+  python launcher/launcher.py run       # start emulator on built image (Flycast first, or --emu demul; --console: Flycast's serial console to a log file)
 """
 import os
 import re
@@ -37,7 +37,7 @@ KEYS = {
     "KOS_CC_BASE": "sh-elf toolchain root (contains bin/sh-elf-gcc)",
     "HALO_XISO": "YOUR OWN Halo CE Xbox disc image (.iso/.xiso) or extracted folder",
     "HALO2_XISO": "YOUR OWN Halo 2 Xbox disc image (.iso/.xiso) or extracted folder",
-    "HALO_DECOMP": "OpenCE decomp checkout (OpenCommunityEdition/OpenCE) used as source",
+    "HALO_DECOMP": "OpenCE decomp checkout (OpenCommunityEdition/OpenCE), reference only: read for behaviour, not compiled in",
     "PLAY_MODE": "how you play: emulator, gdemu or gdrom (see the 'How to play' step)",
     "EMU": "emulator Play starts: flycast (default), demul, or ask (asks each time)",
     "FLYCAST_EXE": "Flycast executable (portable install: emu.cfg and data/ beside it)",
@@ -121,6 +121,14 @@ FLYCAST_BIOS = ("dc_boot.bin", "dc_bios.bin")   # the names Flycast looks for in
 # It is the transient -config value of that one run (core/cfg/cl.cpp parseConfigOption): emu.cfg is never read for it,
 # never written, nothing to back up. Demul has no such switch: the checkbox is greyed out when Play starts Demul.
 FLYCAST_CONSOLE_CONFIG = "config:Debug.SerialConsoleEnabled=yes"
+# The tick no longer opens that window: the serial text goes to a file in the log folder, as if typed `flycast.exe ... > log.txt`.
+# A plain `>` does not work with the stock exe: the AllocConsole() above swaps the inherited stdout for the new console, so the file
+# stays empty (tested 2026-11-01 with a stand-in that runs the same AllocConsole / _dup2 steps). When the process already has a
+# console, AllocConsole() fails and the lines go out through the inherited stdout (serial.cpp: tty stays 1). A GUI exe never gets a
+# console, so the launcher runs a COPY of the exe with the PE subsystem set to console (3), hidden (CREATE_NO_WINDOW).
+# The copy sits beside the exe (portable emu.cfg and data/ are found there), named from the source size and time; the original is untouched.
+PE_SUBSYSTEM_CONSOLE = 3
+CREATE_NO_WINDOW = 0x08000000
 # config.local flags that are not paths: no settings row, no doctor line (the same idea as UPDATE_KEYS)
 OPTION_KEYS = ("FLYCAST_CONSOLE",)
 HALO_MCC_URL = "https://www.halowaypoint.com/halo-the-master-chief-collection"
@@ -470,6 +478,50 @@ def console_allowed(cfg):
 def flycast_argv(exe, image, console=False):
     """The Flycast command line: exe, [-config FLYCAST_CONSOLE_CONFIG], image. Unchecked it is exactly exe and image."""
     return [str(exe), *(["-config", FLYCAST_CONSOLE_CONFIG] if console else []), str(image)]
+
+
+def serial_log_dir(cfg):
+    """FLYCAST_LOG_DIR in config.local, else a dc-halo-logs folder beside this repo folder."""
+    return Path(cfg.get("FLYCAST_LOG_DIR") or ROOT.parent / "dc-halo-logs")
+
+
+def serial_log_path(cfg, image, now=None):
+    """A new, unused file in the log folder named like the existing logs: <date>-v<M.m.p>b<N>-<HHMM>.txt (-2, -3 if that minute is taken)."""
+    now = now or time.localtime()
+    m = re.search(r"halo-dce-v(\d+\.\d+\.\d+)-b(\d+)", Path(image).name)
+    tag = f"v{m.group(1)}b{m.group(2)}" if m else re.sub(r"[^A-Za-z0-9._-]+", "_", Path(image).stem)
+    base = f"{time.strftime('%Y%m%d', now)}-{tag}-{time.strftime('%H%M', now)}"
+    folder = serial_log_dir(cfg)
+    folder.mkdir(parents=True, exist_ok=True)
+    path, n = folder / f"{base}.txt", 1
+    while path.exists():
+        n += 1
+        path = folder / f"{base}-{n}.txt"
+    return path
+
+
+def console_copy(exe):
+    """On Windows: a copy of the Flycast exe whose PE subsystem is console, so it can write the serial lines to a redirected stdout
+    (see PE_SUBSYSTEM_CONSOLE). Made once per exe version, never overwritten; anything that is not a Windows PE is returned as it is."""
+    exe = Path(exe)
+    if os.name != "nt":
+        return exe   # no AllocConsole there: the serial lines already go to the inherited stdout
+    head = exe.read_bytes()[:4096]
+    pe = int.from_bytes(head[0x3C:0x40], "little") if len(head) >= 0x40 else 0
+    off = pe + 24 + 68   # optional header: Subsystem is 68 bytes in (the same for PE32 and PE32+)
+    if pe < 0x40 or off + 2 > len(head) or head[pe:pe + 4] != b"PE\0\0":
+        return exe
+    if int.from_bytes(head[off:off + 2], "little") == PE_SUBSYSTEM_CONSOLE:
+        return exe
+    st = exe.stat()
+    copy = exe.with_name(f"{exe.stem}-serial-{st.st_size:x}-{st.st_mtime_ns // 10**9:x}{exe.suffix}")
+    if not copy.exists():
+        data = bytearray(exe.read_bytes())
+        data[off:off + 2] = PE_SUBSYSTEM_CONSOLE.to_bytes(2, "little")
+        tmp = copy.with_name(copy.name + ".part")
+        tmp.write_bytes(data)
+        tmp.replace(copy)
+    return copy
 
 
 def choose_emulator(cfg, ask=input):
@@ -1144,7 +1196,15 @@ def launch_image(cfg, image_path=None, emulator=None):
         raise ValueError("Choose a bootable Dreamcast CDI or GDI image.")
     emu = emu.resolve()
     if which == "flycast":   # portable Flycast reads emu.cfg and data/ beside its exe; the image is its only argument (plus -config with the console)
-        return subprocess.Popen(flycast_argv(emu, image, flycast_console_on(cfg)), cwd=str(emu.parent))
+        if not flycast_console_on(cfg):
+            return subprocess.Popen(flycast_argv(emu, image), cwd=str(emu.parent))
+        log = serial_log_path(cfg, image)
+        run_exe = console_copy(emu)
+        flags = {"creationflags": CREATE_NO_WINDOW} if os.name == "nt" else {}
+        with open(log, "xb") as out:   # the child inherits its own duplicate: closing ours here does not stop the log
+            proc = subprocess.Popen(flycast_argv(run_exe, image, True), cwd=str(emu.parent), stdout=out, stderr=subprocess.STDOUT, **flags)
+        print(f"Flycast serial console is written to {log}")
+        return proc
     # Demul retains its last GD-ROM plugin; gdrCHD cannot load our CDI.
     # Preserve the original INI verbatim except for this one plugin setting.
     plugin = emu.parent / "plugins" / "gdrImage.dll"
@@ -1172,7 +1232,7 @@ def launch_image(cfg, image_path=None, emulator=None):
 
 def cmd_run(args):
     """run [--emu flycast|demul] [--console] [image]: with both emulators found and no EMU saved, a terminal asks which.
-    --console starts Flycast with its serial console window (same as the Play tab checkbox, for this run only)."""
+    --console starts Flycast with its serial console written to a log file (same as the Play tab checkbox, for this run only)."""
     args = list(args or [])
     emulator = None
     if "--emu" in args:
@@ -1195,7 +1255,7 @@ def cmd_run(args):
         if console:
             cfg = {**cfg, "FLYCAST_CONSOLE": "1"}   # this run only: config.local is not written
             if (emulator or pick_emulator(cfg)) != "flycast":
-                print("--console opens Flycast's serial console; Demul has no such window, so it starts as usual.")
+                print("--console saves Flycast's serial console; Demul has no such console, so it starts as usual.")
         launch_image(cfg, args[0] if args else None, emulator)
         return 0
     except (OSError, ValueError) as exc:
@@ -1771,7 +1831,7 @@ def cmd_gui(_):
     ttk.Button(play, text="Browse...", command=browse_image).grid(row=0, column=2)
     ttk.Label(play, text="Emulator").grid(row=1, column=0, sticky="w", pady=8)
     ttk.Combobox(play, textvariable=vars_["EMU"], values=EMU_CHOICES, state="readonly", width=12).grid(row=1, column=1, sticky="w", padx=8)
-    console_box = ttk.Checkbutton(play, text="Open Flycast's serial console window (Flycast only)", variable=console_var)
+    console_box = ttk.Checkbutton(play, text="Save Flycast's serial console to a log file (Flycast only)", variable=console_var)
     console_box.grid(row=1, column=2, sticky="w", padx=8)
 
     def sync_console():   # greyed out whenever Play would start Demul, which has no such window
@@ -1853,7 +1913,7 @@ HELP = f"""Halo: DCE launcher. First time? Run 'setup', then follow the line tha
   {L} repos       clone the public source repos (no BIOS, no game files)
   {L} doctor      every check, with a fix for each failure
   {L} build       build the game image
-  {L} run         start the game in the emulator ([--emu flycast|demul] [--console] [image]; --console: Flycast's serial window)
+  {L} run         start the game in the emulator ([--emu flycast|demul] [--console] [image]; --console: Flycast's serial console to a log file)
 """
 
 

@@ -599,6 +599,7 @@ unsigned gameplay_take_events(gameplay_t *g);
  * falling damage on the player ignores the friend vitality / shield rows), no enemy-damage row, no material. Everything else that hurts
  * the player goes through the one damage chain of gameplay.c (shots, bolts, blasts). */
 void gameplay_damage_player(gameplay_t *g, float damage, const gameplay_world_t *world);
+void gameplay_damage_player_scaled(gameplay_t *g, float damage, float shield_scale, float body_scale, const gameplay_world_t *world);
 /* NULL-context damage: the kill (if any) is recorded as GP_HIT_SCRIPTED with no direction, part gut, and no ping is classified.
  * Same as gameplay_damage_actor_ex(g, actor, damage, NULL, world). */
 void gameplay_damage_actor(gameplay_t *g, int actor, float damage, const gameplay_world_t *world);
@@ -811,6 +812,7 @@ typedef struct {
  * (math/real_math.c:2474 euler_angles2d_from_vector3d) clamped to the bounds. Returns 1 when it clipped. Exposed for the tests. */
 int gameplay_seat_clip_aim(const gameplay_seat_fire_t *s, const float from[3], float aim[3]);
 void gameplay_set_gunner_ops(const gameplay_gunner_ops_t *ops);
+void gameplay_set_bombard(uint32_t firing_tag, float range);   /* ai.bin: the variant whose gunner shells a lost target (range 0: none) */
 
 /* AIFIRE diagnostic (VERBOSE row, her c40 "infinite fire" boot report): call gameplay_aifire_tick(gameplay.tick) once a tick (it
  * resets at a second boundary and remembers the previous second's worst shooter); gameplay_aifire_worst returns that slot's

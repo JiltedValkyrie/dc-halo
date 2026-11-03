@@ -42,7 +42,7 @@ WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifl
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
                                    "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim", "perm", "sound_class", "gc"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
-PLAYER_AUX = {"grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10, "preferred": 12, "no_damage": 13, "dialogue_triggers": 14}   # src/campaign.h CAMP_PLAYER_*
+PLAYER_AUX = {"unzoom": 16, "damage_scale": 15, "grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10, "preferred": 12, "no_damage": 13, "dialogue_triggers": 14}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
            "load_magic": 7, "hover": 8, "recording": 9, "cargo": 11,                                                  # P-C2
@@ -66,6 +66,7 @@ VEH_UNIT_PLAYER, VEH_UNIT_SELF = NONE, NONE - 1                                 
 CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3, "near_clip": 4, "dead": 5}                                                              # CAMP_CAMERA_*
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
 NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
+NAV_ACTOR = 0x40000000    # src/campaign.h CAMP_NAV_ACTOR: ... the first living unit of an ai reference: kind in bits 24-25, the reference's low 24 bits
 PLAYER_TEAM = 1           # players.c:1258 player->team_index = 1 (game.h _game_team_player): the team the one player is on
 # game.h _game_team_* -> the port's faction (src/gameplay.h GP_*, gameplay.c gameplay_faction_of_team; tests/test_campaign_allegiance.py pins the two together): the player is GP_PLAYER (6, appended
 # after GP_UNUSED6 so spawn rows keep their numbers), human GP_HUMAN (1, the marines), covenant 2, flood 3, sentinel 4, unused6 5 (GP_UNUSED6: marine_suicidal, hostile to every team);
@@ -124,7 +125,7 @@ THREADS = A10.THREADS   # the a10 tracks (campaign_maps/a10.py); every map modul
 
 
 ACTOR_DESTROY = 4   # src/campaign.h CAMP_ACTOR_DESTROY (object_destroy of a list_get of ai_actors; value = the list element)
-ACTOR_AUX = {"object_cannot_take_damage": 0, "object_can_take_damage": 1, "unit_doesnt_drop_items": 2, "units_set_current_vitality": 3}
+ACTOR_AUX = {"object_cannot_take_damage": 0, "object_can_take_damage": 1, "unit_doesnt_drop_items": 2, "units_set_current_vitality": 3, "units_set_desired_flashlight_state": 5}   # 4 ACTOR_DESTROY
 MAX_TRACKS = 192   # src/campaign.h CAMPAIGN_MAX_TRACKS (96 until CAMPAIGN_VERSION 5, 160 until 6)
 MAX_CONVERSATIONS = 64   # src/campaign.h CAMPAIGN_MAX_CONVERSATIONS (32 until CAMPAIGN_VERSION 5): the status table ai_conversation_status reads
 TRACK_DORMANT = 0x100    # src/campaign.h CAMPAIGN_TRACK_DORMANT: bit 8 of a track's gate, a dormant script that runs only after a CAMP_WAKE of it
@@ -389,7 +390,7 @@ def damage_info(pack, tag):
     # halotags' names are shifted against OpenCE's damage_definition: "damage lower bound" is damage_minimum and "damage upper bound" the pair (damage_lower_bound, damage_upper_bound)
     lowest = float(min(upper) if isinstance(upper, (tuple, list)) else upper)
     player_rows = [float(jpt[k]) for k in ("cyborg armor", "cyborg energy shield")]
-    return dict(sound=pack.dep(jpt, "sound"), damage=scalar(upper), lower=lowest, player_modifiers=player_rows, flash_type=jpt["type"], fade=jpt["fade function"],
+    return dict(sound=pack.dep(jpt, "sound"), damage=scalar(upper), lower=lowest, player_modifiers=player_rows, only_shields=bool(int(jpt["damage flags"]) & 64), flash_type=jpt["type"], fade=jpt["fade function"],
                 intensity=float(jpt["maximum intensity"]), color=[float(x) for x in jpt["color"]], duration=float(jpt["duration"]),
                 low=(float(jpt["low frequency vibrate frequency"]), float(jpt["low frequency vibrate duration"]), jpt["low frequency vibrate fade function"]),
                 high=(float(jpt["high frequency vibrate frequency"]), float(jpt["high frequency vibrate duration"]), jpt["high frequency vibrate fade function"]))
@@ -510,6 +511,8 @@ class Compiler:
         self.dormant_names = []   # dormant scripts a `wake` starts: each becomes a dormant track (CAMP_WAKE, spec D2), in the order they were first woken
         self.park_patches = []    # [code index, script]: a (sleep -1 <script>) of a thread, patched to the script's track in build() (PARK_THREADS maps)
         self._polled = None       # F103b: polled_conversations
+        self._nonblocking = None  # item 7: nonblocking_conversations
+        self._stoppable = None    # item 7: conv_stoppable
         self.conv_lines = {}      # F103b: conversation index -> its line scratch global
         self.wake_patches = []    # [code index, script]: the track index of a CAMP_WAKE's script is only known once every track exists
         self.volumes = {v["name"]: i for i, v in enumerate(inventory["trigger volumes"])}
@@ -918,6 +921,25 @@ class Compiler:
         index = node["data"] & 0xffff
         rows = self.inv.get("object names", [])
         return index if index < len(rows) and rows[index].get("name") in getattr(self.map, "DAMAGE_TARGETS", ()) else None
+
+    def nav_actor_reference(self, datum):
+        """(unit (list_get (ai_actors <squad or platoon>) 0)) -> the CAMP_NAV_ACTOR reference of a nav point, None for any other object expression."""
+        node = self.nodes[datum]
+        if node["flags"] & 1:
+            return None
+        outer, outer_args, _ = self.parse(datum)
+        if outer != "unit" or len(outer_args) != 1 or self.nodes[outer_args[0]]["flags"] & 1:
+            return None
+        inner, inner_args, _ = self.parse(outer_args[0])
+        if inner != "list_get" or self.nodes[inner_args[0]]["flags"] & 1:
+            return None
+        owner, owner_args, _ = self.parse(inner_args[0])
+        if owner != "ai_actors" or int(self.constant(inner_args[1])) != 0:
+            return None
+        ref = self.nodes[owner_args[0]]["data"]
+        if ref >> 30 not in (1, 2):
+            return None
+        return NAV_ACTOR | (ref >> 30) << 24 | ref & 0xffffff
 
     def named_biped(self, datum):
         """The object name index of a scenario object name leaf that is one of the module's named bipeds, else None."""
@@ -1599,6 +1621,18 @@ class Compiler:
             self.set_constant(self.conv_line_slot(k), -1.0)
             self.wake_script(f"conversation:{k}")
             self.note(datum, "polled conversation runs in its own track (non-blocking, as OpenCE); ai_conversation_line reads its scratch global")
+        elif name == "ai_conversation" and (self.nodes[args[0]]["data"] & 0xffff) in self.nonblocking_conversations():
+            # hs.c:15107 / ai_script.c:2794 ai_conversation starts the conversation and returns: the statement after it runs now, the lines run in the conversation's own dormant track. The begin
+            # stays here, so ai_conversation_status reads as OpenCE's the same tick. A second start of a running one does not restart it (ai_communication.c:5157 a new datum, overwrite only of a
+            # full table; its participants are refused already conversing, :3414; status is the MAX of the datums, :2570): the first keeps playing.
+            k = self.nodes[args[0]]["data"] & 0xffff
+            self.conversation_compiles(k)   # a line the console cannot time rolls the whole statement back (statement), as the inline form
+            start=len(self.pred);self.token("conv_status",k);self.token("const",value=1);self.token("!=")
+            running=self.emit("branch",start,3)
+            self.event("conversation",k,0)
+            self.wake_script(f"conversation:{k}")
+            self.code[running][3]=len(self.code)
+            self.note(datum, "conversation runs in its own track (non-blocking, as OpenCE); the statement after it runs now")
         elif name == "ai_conversation":
             conversation_index=self.nodes[args[0]]["data"] & 0xffff
             self.conversation_body(conversation_index, self.inv["ai conversations"][conversation_index], datum)
@@ -1673,11 +1707,14 @@ class Compiler:
             if info is None or not info.get("damage", 0) > 0 or info.get("lower") is None: raise ValueError(f"{self.owner}: damage_object of a tag without damage at {datum}")
             # a blow that kills whatever the shield and body rows do to it (the kill boxes, c40's 500 / 1000 damage): the cyborg's pools are 75 / 75 at most 150 on any difficulty, so the
             # material rows (shield x0.5) and the screen effect do not change the outcome, and the dead player's screen is the death view
-            lethal = info["lower"] * min(info["player_modifiers"]) >= 300.0
-            if not lethal and any(abs(m - 1.0) > 1e-6 for m in info["player_modifiers"]): raise ValueError(f"{self.owner}: damage effect with a player material modifier other than 1 at {datum}")
-            standard = info["flash_type"] == "lighten" and info["fade"] == "linear" and all(m[2] == "linear" for m in (info["low"], info["high"]))
+            lethal = not info["only_shields"] and info["lower"] * min(info["player_modifiers"]) >= 300.0
+            scaled = not lethal and (info["only_shields"] or any(abs(m - 1.0) > 1e-6 for m in info["player_modifiers"]))   # c40's generator pulse (only_hurts_shields, damage flag bit 6), d40's oven
+            standard = info["flash_type"] == "lighten" and (scaled or (info["fade"] == "linear" and all(m[2] == "linear" for m in (info["low"], info["high"]))))   # scaled: the screen fade and motor fades run linear (the oven's `late`, DEPARTURE)
             if not lethal and not standard:
                 raise ValueError(f"{self.owner}: damage effect with another flash or fade at {datum}")
+            if scaled:
+                armor, shield = info["player_modifiers"]
+                self.event("player", struct.unpack("<I", struct.pack("<f", shield))[0], PLAYER_AUX["damage_scale"], 0.0 if info["only_shields"] else armor)
             self.event("player", struct.unpack("<I", struct.pack("<f", float(info["lower"])))[0], PLAYER_AUX["damage"], float(info["damage"]))
             if standard: self.player_effect_events(info)
             self.note(datum, "damage.c object_cause_damage on the player: random_range(lower bound, upper bound) of the tag through the shield and body pools (gameplay raw damage), plus the effect's flash, vibration and sound")
@@ -1969,6 +2006,15 @@ class Compiler:
                 self.veh_event("load_squad", vname, ref, self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
                 self.pilots_loaded(ref, vname)
                 return
+            if vname is not None and what == "list_get" and found[1] in ("banshee", "banshee_oldplayback") and getattr(self.map, "BANSHEE_LIST_PILOTS", False):
+                # d20 ending_banshees: one Elite of a one-unit squad into the driver seat (units.c vehicle_scripting_load_magic); the module says so, d40's trench pilots stay as baked
+                owner, owner_args, _ = self.parse(what_args[0])
+                if owner != "ai_actors" or int(self.constant(what_args[1])) != 0:
+                    raise ValueError(f"{self.owner}: vehicle_load_magic of a list_get other than the first of ai_actors at {datum}")
+                ref = self.nodes[owner_args[0]]["data"]
+                self.veh_event("load_squad", vname, ref, self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
+                self.pilots_loaded(ref, vname)
+                return
             if vname is not None and what in ("player0", "player1"):
                 # P-C2: the player is put into the seat at once (the extraction Pelican's p-riderlf); the second player does not exist here
                 label = self.nodes[args[1]].get("text") or ""
@@ -2033,6 +2079,15 @@ class Compiler:
             # CAMP_NAV_OBJECT | name, the type half of OpenCE's (type, reference_index) identity (:286).
             activate = name.startswith("activate")
             team_node, object_node = self.nodes[args[1 if activate else 0]], self.nodes[args[2 if activate else 1]]
+            actor_nav = self.nav_actor_reference(args[2 if activate else 1])
+            if actor_nav is not None:   # a50 gun_runner: (unit (list_get (ai_actors ref) 0)), resolved when the level draws it
+                if team_node["data"] & 0xffff != PLAYER_TEAM:
+                    self.note(datum, f"{name} of team {team_node['data'] & 0xffff}: the only player is on team {PLAYER_TEAM}, so no player gets or loses the nav point")
+                elif activate:
+                    self.event("nav_on", actor_nav, self.nodes[args[0]]["data"] & 0xffff, self.constant(args[3]))
+                else:
+                    self.event("nav_off", actor_nav)
+                return
             index = object_node["data"] & 0xffff
             rows = self.inv.get("object names", [])
             if not object_node["flags"] & 1 or object_node["flags"] & 4 or index >= len(rows):
@@ -2044,6 +2099,8 @@ class Compiler:
                 self.event("nav_on", NAV_OBJECT | index, self.nodes[args[0]]["data"] & 0xffff, self.constant(args[3]))
             else:
                 self.event("nav_off", NAV_OBJECT | index)
+        elif name == "players_unzoom_all":
+            self.event("player", 0, PLAYER_AUX["unzoom"])   # hs.c:4785, player_control.c:917: zoom_level NONE
         elif name == "cinematic_show_letterbox":
             self.event("screen", int(self.constant(args[0]) != 0), 0)
         elif name == "show_hud":
@@ -2063,6 +2120,8 @@ class Compiler:
             self.event("screen", int(self.constant(args[3])), 3 if name == "fade_in" else 4, rgb[0] << 16 | rgb[1] << 8 | rgb[2])
         elif name == "ai_conversation_stop":
             self.event("dialogue", NONE, 2)   # ai_communication.c:3000: the voices stop and their queue is dropped
+            if args and (self.nodes[args[0]]["data"] & 0xffff) in self.nonblocking_conversations():
+                self.event("conversation", self.nodes[args[0]]["data"] & 0xffff, 1)   # :2744 finished (status 6): its track leaves before its next line
         elif name == "ai_erase_all":
             # ai_script.c:2957 ai_erase(NONE, NONE, NONE, FALSE): every actor of every encounter, a scripted erase (spawn_original_count stays)
             for encounter in range(len(self.inv["encounters"])):
@@ -2216,6 +2275,7 @@ class Compiler:
             if name=="units_set_current_vitality":
                 if self.constant(args[2])!=0.0: raise ValueError(f"{self.owner}: nonzero shield vitality at {datum}")
                 value=self.constant(args[1])
+            if name=="units_set_desired_flashlight_state": value=float(self.constant(args[1])!=0)   # units.c:1562
             self.event("actor",self.nodes[target_args[0]]["data"],ACTOR_AUX[name],value)
         elif name == "wake":
             # A script already running as a track (a THREADS entry waits on its own conditions) needs nothing; any other becomes a dormant
@@ -2316,19 +2376,23 @@ class Compiler:
             else:
                 raise ValueError(f"{self.owner}: unsupported REQUIRED action {name} at {datum}")
 
-    def conversation_body(self, conversation_index, conversation, datum):
-        """ai_conversation's lines (ai_communication.c), inline at the call site or (F103b, datum None) as a polled conversation's own track."""
+    def conversation_body(self, conversation_index, conversation, datum, begun=False):
+        """ai_conversation's lines (ai_communication.c), inline at the call site or (F103b, datum None) as a polled conversation's own track; begun: a non-blocking one, its call site began it."""
         if conversation_index >= MAX_CONVERSATIONS: raise ValueError(f"{self.owner}: conversation {conversation_index} beyond the status table")
-        self.event("conversation",conversation_index,0)   # begin: the level says whether its participants exist (status 1 or 5)
+        if not begun: self.event("conversation",conversation_index,0)   # begin: the level says whether its participants exist (status 1 or 5)
+        stopped=[]
         start=len(self.pred);self.token("conv_status",conversation_index);self.token("const",value=5);self.token("!=")
         unable=self.emit("branch",start,3)
         # ai_communication.c:4155-4172: with `keep trying to play` and a trigger distance the conversation cannot begin while the nearest participant is farther from the player (it
         # keeps trying: no line is spoken meanwhile). The level holds the conversation (CAMP_P_CONV_HOLD); the wait never hangs (CONVERSATION_BEGIN_TIMEOUT).
         if int(conversation.get("flags", 0)) & CONVERSATION_KEEP_TRYING and float(conversation.get("trigger distance", 0.0)) > 0.0:
             start=len(self.pred);self.token("conv_hold",conversation_index);self.token("not")
-            self.emit("wait",start,2,CONVERSATION_WAIT_PERIOD,value=CONVERSATION_BEGIN_TIMEOUT)
+            self.emit("wait",start,2+self.conv_stop_tokens(conversation_index,begun),CONVERSATION_WAIT_PERIOD,value=CONVERSATION_BEGIN_TIMEOUT)
         line_slot = self.conv_lines.get(conversation_index)
         for line_number, line in enumerate(conversation["lines"]):
+            if begun and self.conv_stoppable(conversation_index):   # ai_conversation_stop (status 6) ends it before this line
+                start=len(self.pred);self.token("conv_status",conversation_index);self.token("const",value=1);self.token("=")
+                stopped.append(self.emit("branch",start,3))
             if line_slot is not None: self.set_constant(line_slot, float(line_number))
             participant=int(line.get("participant", -1))
             # ai_communication.c:5337-5375: a line flagged wait_until_speaker_nearby (bit 4) / wait_until_everyone_nearby (bit 5) waits while a participant is still running to the player
@@ -2337,7 +2401,7 @@ class Compiler:
             if gate and float(conversation.get("run to player dist", 0.0)) > 0.0:
                 self.emit("event",EVENT["conversation"],conversation_index,2,float(gate+16*max(participant,0)))
                 start=len(self.pred);self.token("conv_hold",conversation_index+MAX_CONVERSATIONS);self.token("not")   # the line bits are the second half of the hold table
-                self.emit("wait",start,2,CONVERSATION_WAIT_PERIOD,value=CONVERSATION_LINE_TIMEOUT)
+                self.emit("wait",start,2+self.conv_stop_tokens(conversation_index,begun),CONVERSATION_WAIT_PERIOD,value=CONVERSATION_LINE_TIMEOUT)
             for sound, branch in self.line_variants(conversation, conversation_index, line, participant):
                 duration=self.script_sound_ticks(sound, f"{self.owner}: missing source duration for conversation sound {sound}")
                 # the speaker (ai_communication.c ~5360-5445, unit_dialogue.c:1032): the line comes from the head of a unit of its participant's encounter, class scripted_dialog_other
@@ -2351,14 +2415,18 @@ class Compiler:
                 start=len(self.pred)
                 self.token("sound_time",sound,duration)
                 self.token("not")
-                self.emit("wait",start,2,value=-1)
+                self.emit("wait",start,2+self.conv_stop_tokens(conversation_index,begun),value=-1)
                 if branch is not None:
                     self.code[branch][3]=len(self.code)   # the other variants skip this one
             delay=line["line delay time"]
-            if delay>0:
+            if delay>0 and begun and self.conv_stoppable(conversation_index):   # the delay, a stop ends it (a wake of a restart must not find this track asleep in the old conversation)
+                start=len(self.pred);self.token("conv_status",conversation_index);self.token("const",value=1);self.token("!=")
+                self.emit("wait",start,3,2,value=delay)
+            elif delay>0:
                 start=len(self.pred);self.token("const",value=delay*30)
                 self.emit("delay",start,1)
         self.code[unable][3]=len(self.code)
+        for at in stopped: self.code[at][3]=len(self.code)
         if line_slot is not None: self.set_constant(line_slot, 999.0)
         self.event("conversation",conversation_index,1)
         if datum is not None: self.note(datum,"Conversation lines pick the participant's variant (line_variants) and use source sound timers and post-line delay; it is unable to begin without its required participants; actor speech interrupts and the run to the player are omitted")
@@ -2371,6 +2439,72 @@ class Compiler:
                 if node.get("text") == "ai_conversation_line" and node.get("next") in self.nodes: self._polled.add(self.nodes[node["next"]]["data"] & 0xffff)
         return self._polled
 
+    def nonblocking_conversations(self):
+        """Item 7: a conversation with a call site some statement runs after in the same thread gets its own dormant track, all its sites non-blocking. A next statement that is only a wait on
+        the conversation's own status or line (waits_only_on) times the same either way, as does the last statement of a thread: those stay inline. A map with INLINE_CONVERSATIONS keeps all inline (a10: approved timing, DEPARTURE row)."""
+        if self._nonblocking is None:
+            self._nonblocking = set()
+            if not getattr(self.map, "INLINE_CONVERSATIONS", False):
+                parents = {}
+                for datum, node in self.nodes.items():
+                    if node["flags"] & 1 or node.get("child") not in self.nodes: continue
+                    arg = self.nodes[node["child"]]["next"]
+                    while arg in self.nodes:
+                        parents[arg] = datum
+                        arg = self.nodes[arg]["next"]
+                tops = {e["root"]: e["name"] for e in self.roots.values()}
+                kinds = {s["name"]: s["script type"] for s in self.inv["scripts"]}
+                for datum, node in self.nodes.items():
+                    if node["flags"] & 1 or node.get("child") not in self.nodes or self.nodes[node["child"]].get("text") != "ai_conversation": continue
+                    k = self.nodes[self.nodes[node["child"]]["next"]]["data"] & 0xffff
+                    if k in self.polled_conversations(): continue
+                    after, at, shuffled = None, datum, False
+                    while after is None and at in parents:   # up through begin and if: the then and else of an if do not follow each other
+                        name, siblings, _ = self.parse(parents[at])
+                        if name == "begin_random" and len(siblings) > 1: shuffled = True; break   # run in random order: any of them can follow
+                        if name == "begin" and self.nodes[at]["next"] in self.nodes: after = self.nodes[at]["next"]
+                        elif name in ("begin", "begin_random", "if", "cond"): at = parents[at]
+                        else: break
+                    if shuffled: self._nonblocking.add(k)
+                    elif after is None:
+                        if at in parents or at not in tops: continue
+                        if kinds.get(tops[at]) not in ("static", "continuous", "stub"): continue   # the last statement of its thread (a static returns to its caller; a continuous runs again)
+                        self._nonblocking.add(k)
+                    elif not self.waits_only_on(after, k): self._nonblocking.add(k)
+        return self._nonblocking
+
+    def waits_only_on(self, datum, k):
+        """Whether the statement is a sleep_until with no timeout whose whole condition is one compare of conversation k's status or line against a constant: any other exit of a wait
+        (an `or`, a timeout) must stay live while the conversation plays, as OpenCE's."""
+        name, args, _ = self.parse(datum)
+        if name != "sleep_until" or not args or len(args) > 2: return False
+        test, operands, _ = self.parse(args[0])
+        if test not in ("<", "<=", ">", ">=", "=", "!=") or len(operands) != 2: return False
+        kinds = [self.parse(x) for x in operands]
+        reads = [x for x in kinds if x[0] in ("ai_conversation_status", "ai_conversation_line") and x[1] and self.nodes[x[1][0]]["data"] & 0xffff == k]
+        return len(reads) == 1 and any(x[0] is None for x in kinds)
+
+    def conv_stoppable(self, k):
+        """Whether some ai_conversation_stop names conversation k: only those pay for the status tests."""
+        if self._stoppable is None:
+            self._stoppable = {self.nodes[node["next"]]["data"] & 0xffff for node in self.nodes.values() if node.get("text") == "ai_conversation_stop" and node.get("next") in self.nodes}
+        return k in self._stoppable
+
+    def conv_stop_tokens(self, k, begun):
+        """A non-blocking conversation's wait also ends on ai_conversation_stop (status 6): the tokens added to the wait being built."""
+        if not begun or not self.conv_stoppable(k): return 0
+        self.token("conv_status",k);self.token("const",value=1);self.token("!=");self.token("or")
+        return 4
+
+    def conversation_compiles(self, k):
+        """Raises what the conversation's track would raise, at the call site that can still roll back. Emits nothing."""
+        code_len, pred_len, audit_len = len(self.code), len(self.pred), len(self.audit)
+        try: self.conversation_body(k, self.inv["ai conversations"][k], None, begun=True)
+        finally:
+            del self.code[code_len:]
+            del self.pred[pred_len:]
+            del self.audit[audit_len:]
+
     def conv_line_slot(self, k):
         if k not in self.conv_lines:
             if len(self.conv_lines) >= 4 or self.global_count > CONV_LINE_TEMP: raise ValueError(f"{self.owner}: no scratch global left for the line of conversation {k}")
@@ -2378,8 +2512,17 @@ class Compiler:
         return self.conv_lines[k]
 
     def conversation_track(self, k):
-        """F103b: the body of a polled conversation, compiled as the ai_conversation statement always was, in its own dormant track."""
-        self.conversation_body(k, self.inv["ai conversations"][k], None)
+        """F103b: the body of a polled conversation, compiled as the ai_conversation statement always was, in its own dormant track. A non-blocking one (item 7) sleeps again at its end and
+        starts over at its next wake: OpenCE starts a finished conversation again, and a wake finds a track past its END finished (hs_wake, campaign.c CAMP_WAKE)."""
+        begun = k in self.nonblocking_conversations()
+        self.conversation_body(k, self.inv["ai conversations"][k], None, begun=begun)
+        if begun:
+            # a call site between the finish and the park sees 6, begins it again and its wake finds this track awake (lost, hs_wake): status 1 here means start over. The test and the park's
+            # event are one step of this track, nothing runs between them.
+            start=len(self.pred);self.token("conv_status",k);self.token("const",value=1);self.token("!=")
+            self.emit("branch",start,3,self.track_start)
+            self.park_patches.append((self.event("wake", NONE, 1), f"conversation:{k}"))
+            self.emit("jump", self.track_start)
 
     def track(self, name, gate, body, loop=None):
         self.owner = name
@@ -2432,6 +2575,24 @@ class Compiler:
             if self.strict:
                 raise ValueError("too many campaign tracks")
             self.track_overflow = len(self.tracks) - MAX_TRACKS   # dry runs report it
+    def shared_tables(self):
+        """The code and predicate rows the package holds. The offset of the conversation tracks: an expression whose tokens another one already holds points at those (12 B a token; an
+        expression is only ever read start .. start + count). a10 keeps its tables as they are (frozen output)."""
+        if getattr(self.map, "INLINE_CONVERSATIONS", False): return self.code, self.pred
+        fields = {OPS["wait"]: (1, 2), OPS["delay"]: (1, 2), OPS["branch"]: (1, 2), OPS["set"]: (2, 3)}
+        row = lambda t: (t[0], t[1], isinstance(t[2], Dur), float(t[2]))
+        code = [list(i) for i in self.code]
+        spans = sorted(((code[i][f[1]], code[i][f[0]], i, f) for i in range(len(code)) for f in [fields.get(code[i][0])] if f), key=lambda s: (-s[0], s[1]))
+        pool, slices = [], {}
+        for count, start, i, f in spans:
+            key = tuple(row(t) for t in self.pred[start:start + count])
+            if key not in slices:
+                at = len(pool)
+                pool.extend(self.pred[start:start + count])
+                for x in range(count):
+                    for y in range(x + 1, count + 1): slices.setdefault(key[x:y], at + x)
+            code[i][f[0]] = slices[key]
+        return code, pool
 
 
 SPAWN_FLAG_DISABLED = 1   # src/campaign.h CAMPAIGN_SPAWN_DISABLED
@@ -3000,7 +3161,10 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             # count): src/campaign.c skips it like an editor-disabled row. DEPARTURE: the locations in order, not OpenCE's random pick (no random number parity).
             counts = squad_difficulty_counts(squad)
             emitted = 0
-            for k, location in enumerate([squad_location_row(squad, k) for k in range(max(counts))] if locations else []):
+            # A 0/0 squad a script spawns into (module SPAWNER_SQUADS): ai_script.c:3013 -> encounters.c:1846 encounter_spawn_actor places at a starting location and never reads the count.
+            # One row per location, the skip bit on every difficulty: the encounter's ai_place makes none, campaign_dynamic_spawn_actor has its rows to pick from.
+            rows = max(counts) or (len(locations) if (encounter["name"], squad["name"]) in getattr(module, "SPAWNER_SQUADS", ()) else 0)
+            for k, location in enumerate([squad_location_row(squad, k) for k in range(rows)] if locations else []):
                 actor_type = location["actor type"]
                 if actor_type < 0: actor_type = squad["actor type"]
                 if not 0 <= actor_type < len(palette):
@@ -3149,23 +3313,25 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
     if directory.name in DISC1_MAPS:   # the save of a map before c10 holds 64 encounters of blind / deaf bits (savegame.c save_encounter_words); b40's encounters 64..74 are empty
         senses = [i[2] & 0xffff for i in compiler.code if i[0] == OPS["event"] and i[1] == EVENT["ai"] and i[-1] in (AI_OPS["ai_set_blind"], AI_OPS["ai_set_deaf"]) and i[2] >> 30 != 3]
         if senses and max(senses) >= DISC1_ENCOUNTERS: raise ValueError(f"ai_set_blind / ai_set_deaf of encounter {max(senses)} on a disc 1 map (>= {DISC1_ENCOUNTERS}): its save would lose the bit")
+    shared_code, shared_pred = compiler.shared_tables()
     parts = [
         [volume_record(v) for v in inv["trigger volumes"]],
         [struct.pack("<3I", s["trigger volume"], s["source"], s["destination"]) for s in inv["bsp switch trigger volumes"]],
         points, spawns, doors,
         [struct.pack("<3I32s", s,n,g,name32(name)) for s,n,g,name in compiler.tracks],
-        [struct.pack("<4If", *i) for i in compiler.code],
-        [struct.pack("<2If", *p) for p in compiler.pred],
+        [struct.pack("<4If", *i) for i in shared_code],
+        [struct.pack("<2If", *p) for p in shared_pred],
         [struct.pack("<f", v) for v in compiler.initial],
     ]
     unknown = (disabled | set(swapped)) - {i for i in range(len(spawns))}
     if unknown:
         raise ValueError(f"profile names spawn ids the package does not have: {sorted(unknown)[:8]}")
-    package = pack_package(parts, groups, module.FLAGS, layout={6: neutral_rows("<4If", compiler.code), 7: neutral_rows("<2If", compiler.pred)})
+    package = pack_package(parts, groups, module.FLAGS, layout={6: neutral_rows("<4If", shared_code), 7: neutral_rows("<2If", shared_pred)})
     target = source / f"{module.NAME}.dccp"
     if compiler.track_overflow and not dry_run:
         raise ValueError(f"{module.NAME}: {compiler.track_overflow} tracks past the runtime table of {MAX_TRACKS}")
     if not dry_run: target.write_bytes(package)
+    if report is not None: report["package"] = package
     targets = build_targets(pack, scn, inv, module)
     bodies, body_notes = build_bodies(directory, pack, scn, inv, bsp_files, compiler, dry_run) if getattr(module, "PLACED_DEAD_OBJECTS", False) else (None, [])
     audit = {
@@ -3195,7 +3361,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
             audit["placed_bodies"] = body_notes   # campaign/bodies.bin: one line per scenario biped placed dead (placed_bodies.py)
         if hasattr(module, "initial_encounters"):
             audit["initial_encounters"] = module.initial_encounters(inv)   # the encounters the module's startup track places on the first tick (OpenCE encounters_create_for_new_map)
-    objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False)), getattr(module, "START_PLACED_OBJECTS", ())), convert_ai.ai_table(inv, spawn_lists), camera_table(inv)
+    objects, ai_rows, camera_rows = object_table(pack, inv, scn, bool(getattr(module, "PLACED_DEAD_OBJECTS", False)), getattr(module, "START_PLACED_OBJECTS", ())), convert_ai.ai_table(inv, spawn_lists, bombard_row(directory.name)), camera_table(inv)
     controls = control_blob(control_table)
     devfx = devfx_blob(stats["devfx"], ht.load_map(directory.name), stats.get("devfx_bsp"))
     blips = blips_blob(ht.load_map(directory.name))
@@ -3330,6 +3496,16 @@ def skip_summary(compiler):
         totals[(k["op"], k["kind"])] = totals.get((k["op"], k["kind"]), 0) + 1
     lines = [f"{n:>4}  {op}  ({kind})" for (op, kind), n in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0]))]
     return lines
+
+
+def bombard_row(map_name):
+    """b40 only (Lead 11-02): (firing actv tag, range) of the wraith pilot, ai.bin version 3. Every other map: None, ai.bin unchanged."""
+    if map_name != "b40":
+        return None
+    rows = [(t.index, float(t.node["bombardment range"])) for t in ht.load_map(map_name).find("actv") if float(t.node["bombardment range"]) > 0.0]
+    if len(rows) != 1:
+        raise ValueError(f"b40: {len(rows)} bombarding variants, ai.bin holds one")
+    return rows[0]
 
 
 def main(argv=None):

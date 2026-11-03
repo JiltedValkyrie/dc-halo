@@ -72,6 +72,7 @@
  *   material rank      1 + rank x BSP_RANK_STEP      a material's own base pass and every layer of the chunk drawn through draw_chunk (lightmap, detail, bump, flow): rank =
  *                                                   its place in the order opaque < alpha tested < alpha blend (water, glass) < additive < multiply, then the material index
  *                                                   (the build's draw order), capped at BSP_RANK_MAX. A later material wins a coplanar overlap.
+ *   BSP_LAYER_Z_BIAS   1.0000012                     a same-rung layer of a chunk (lightmap, detail, bump, flow, self-illumination; detail_mode) over its base pass, gameplay, not a10 (F78 / F82; F-DETAIL-TIE): the tie was her dashes on every floor
  *   BSP_REFLECT_Z_BIAS 1.0000025                     the wall / metal reflection layer: a rung over its OWN material, under the step to the next rank
  *   BSP_GLASS_Z_BIAS   1.0000035                     the glass reflection over its own tint and base passes
  * The reflection rungs must stay under one rank step (else a low material's reflection beats a higher coplanar material's base: the old 1.0006 did exactly that) and over
@@ -81,6 +82,7 @@
  * closer together than that at that range. Models keep their own ladder above (OBJECT_DETAIL, ENV, SHIELD / DECAL, GALLERY_BUMP: 3e-4 steps). tests/test_world_depth_ladder.py. */
 #define BSP_RANK_STEP 5.0e-6f
 #define BSP_RANK_MAX 200
+#define BSP_LAYER_Z_BIAS 1.0000012f
 #define BSP_REFLECT_Z_BIAS 1.0000025f
 #define BSP_GLASS_Z_BIAS 1.0000035f
 

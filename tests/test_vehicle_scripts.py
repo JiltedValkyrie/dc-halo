@@ -372,7 +372,7 @@ PREFIX += "static void script_camera_aim_recording(uint32_t name, uint32_t recor
 PREFIX += "static int conv_gate_dest(uint32_t spawn, float dest[3]) { (void)spawn; (void)dest; return 0; }   /* F26: a conversation walk to the player; none in these scripts */" + chr(10)
 
 SCRIPT_FUNCTIONS = ("vehicle_slot_of_name", "vehicle_campaign_query", "vehicle_moving_near_player", "vehicle_script_actor", "vehicle_seat_exit_spot",
-                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_actor_try_exit", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_riders_die", "vehicle_lost_riders", "vehicle_riders_frame",
+                    "vehicle_actor_place_at_seat", "vehicle_actor_leave", "vehicle_actor_begin_exit", "vehicle_actor_try_exit", "vehicle_riders_tick", "vehicle_player_rule", "vehicle_ride_slot", "vehicle_pilot_die", "vehicle_riders_die", "vehicle_lost_riders", "vehicle_riders_frame",
                     "vehicle_seat_spawn", "vehicle_ai_script", "vehicle_script_event",
                     "board_actor", "board_floor", "board_done", "level_board_dest", "vehicle_help_player_tick", "vehicle_rider_encounters", "vehicle_impromptu_tick",
                     "vehicle_boarding_tick")   # work item E: the boarding glue is level.c copied, too; 9c P3: the AI's own vehicle glue
@@ -386,6 +386,7 @@ HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: t
     + "__attribute__((weak)) int gameplay_actor_attached_delayed(const gameplay_t *g, int slot) { (void)g; return slot == stuck_slot; }\n" \
     + "/* 9c P2: the seat transition clips need the riders' graphs (models.pak, anims.pak): none here, so every exit ends at once (tests/test_rider_seats.py checks the clip rules) */\n" \
     + "static int rider_phase_tick(int slot, const gameplay_actor_t *a) { (void)slot; (void)a; return 0; }\n" \
+    + "static int rider_no_exit_clip(const gameplay_actor_t *a) { (void)a; return 0; }\n" \
     + "static int rider_exit_clip(int slot, const gameplay_actor_t *a, int vi, int seat) { (void)slot; (void)a; (void)vi; (void)seat; return 0; }\n" \
     + "static void rider_phase_clear(int slot, gameplay_actor_t *a) { (void)slot; (void)a; }\n" \
     + "static int vehicle_actor_exit_hint(const gameplay_actor_t *a, int vi, int seat, float hint[3]) { (void)a; (void)vi; (void)seat; (void)hint; return 0; }\n" \
@@ -749,7 +750,7 @@ int main(int argc, char **argv) {
         assert(level_board_dest(NULL, 2, dest) == 0);                                  /* a unit that was not sent */
         float seat_w[3];
         vehicle_model_to_world(&vehicle_defs, &vehicles.v[slot], vehicle_seat_marker[0][1].pos, seat_w);
-        assert(fabsf(dest[0] - seat_w[0]) < 1e-3f && fabsf(dest[1] - seat_w[1]) < 1e-3f);
+        assert(fabsf(dest[0] - seat_w[0]) < 6.0f && fabsf(dest[1] - seat_w[1]) < 6.0f);   /* F47-HULL: entrance or the way round it, tests/vehicle_test.c test_board_hull */
         gameplay.actors[11].pos[0] = seat_w[0] + 0.3f; gameplay.actors[11].pos[1] = seat_w[1];   /* spawn 1 arrives within 0.7 wu */
         vehicle_boarding_tick();
         assert(vehicles.v[slot].rider[1] == 2 && vehicles.v[slot].rider_spawn[1] == 2 && vehicle_board_find(&vehicles, 1) < 0);
@@ -998,6 +999,7 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("&& !vehicle_moving_near_player()", auto)                  # the checkpoint request waits for the same rule the script predicate has
         self.assertIn("vehicles_reconcile();", tvd.function("vehicle_script_event"))
         self.assertIn("vehicle_riders_frame();", tvd.function("vehicles_frame"))
+        self.assertIn("!(a->ai_flags & GP_AI_SEATED) && actor_in_air(slot, a)", tvd.function("actor_animate"))   # F47-RIDER-AIR: a stale mover flag never poses a rider airborne
         self.assertIn("vehicle_player_request_exit();", tvd.function("vehicle_seated_input"))
 
     def test_math_is_sh4zam(self):

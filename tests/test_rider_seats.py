@@ -173,7 +173,7 @@ class LevelWiring(unittest.TestCase):
     def test_the_transition_clips(self):
         tick = function("vehicle_riders_tick")
         self.assertIn("const int phase=rider_phase_tick(slot,a);", tick)
-        self.assertIn("if(!vehicle_actor_try_exit(slot)) continue;", tick)
+        self.assertIn("if(!(stimulus || enemy_player ? vehicle_actor_begin_exit(slot) : vehicle_actor_try_exit(slot))) continue;", tick)   # F47-C (f31849c): a stimulus or an enemy player also begins the exit
         self.assertLess(tick.index("if(eject) {"), tick.index("const int phase=rider_phase_tick(slot,a);"))   # the ejection does not wait for a clip
         self.assertIn("if(seated) rider_enter_mark(spawn);", function("board_done"))
         self.assertIn("rider_enter_start(slot, a, vi, seat);", function("vehicle_riders_frame"))

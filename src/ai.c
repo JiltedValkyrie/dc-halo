@@ -62,7 +62,7 @@ int ai_load(ai_data_t *d, const char *path) {
     fclose(f);
     uint32_t h[12];
     if (ok) memcpy(h, buf, sizeof(h));
-    ok = ok && !memcmp(buf, "DCAI", 4) && (h[1] == 1 || h[1] == 2);
+    ok = ok && !memcmp(buf, "DCAI", 4) && (h[1] >= 1 && h[1] <= 3);
     size_t at = sizeof(h);
     static const size_t sizes[10] = { 16, 16, 12, 32, 44, 8, 16, 2, 8, 8 };
     const uint8_t *tables[10] = { 0 };
@@ -71,8 +71,9 @@ int ai_load(ai_data_t *d, const char *path) {
         if (h[2 + k] > 1000000u || at + bytes > (size_t)n) ok = 0;
         else { tables[k] = buf + at; at += bytes; }
     }
-    const size_t gate_bytes = ok && h[1] == 2 ? (size_t)h[10] * sizeof(ai_gate_t) : 0;   /* version 2: one gate row a conversation after the participants */
-    if (!ok || at + gate_bytes != (size_t)n) { free(buf); return -1; }
+    const size_t gate_bytes = ok && h[1] >= 2 ? (size_t)h[10] * sizeof(ai_gate_t) : 0;   /* version 2: one gate row a conversation after the participants */
+    const size_t tail = ok && h[1] == 3 ? 8u : 0u;   /* version 3: firing tag u32, bombardment range f32 */
+    if (!ok || at + gate_bytes + tail != (size_t)n) { free(buf); return -1; }
     d->storage = buf;
     d->list_count = h[2]; d->atom_count = h[3]; d->point_count = h[4]; d->encounter_count = h[5]; d->squad_count = h[6];
     d->platoon_count = h[7]; d->position_count = h[8]; d->spawn_list_count = h[9];
@@ -81,6 +82,7 @@ int ai_load(ai_data_t *d, const char *path) {
     d->encounters = (const ai_encounter_t *)tables[3]; d->squads = (const ai_squad_t *)tables[4];
     d->platoons = (const ai_platoon_t *)tables[5]; d->positions = (const ai_position_t *)tables[6]; d->spawn_lists = (const int16_t *)tables[7];
     d->conversations = (const ai_conversation_t *)tables[8]; d->participants = (const ai_participant_t *)tables[9];
+    if (tail) { memcpy(&d->bombard_tag, buf + at + gate_bytes, 4); memcpy(&d->bombard_range, buf + at + gate_bytes + 4, 4); }
     if (gate_bytes) {   /* copied: the table follows the 2 byte spawn lists, so it may sit on an odd offset (a 32 bit load of it would fault on the SH-4) */
         ai_gate_t *copy = malloc(gate_bytes);
         if (copy) { memcpy(copy, buf + at, gate_bytes); d->gates = copy; }
@@ -299,6 +301,11 @@ static int cl_perform(const ai_data_t *d, ai_unit_t *u, gameplay_actor_t *a) {
         int stop = at->type == AI_ATOM_GO_TO_AND_FACE || at->modifier == AI_GO_TO_STOP_AT_POINT;
         if (!(cl->flags & AI_CL_ARRIVED)) {
             int arrived = dist2d(a->pos, cl->dest) <= tolerance;
+            if (a->kind == GP_MONITOR) {   /* flies (gameplay.c monitor_fly): action_obey.c:2544-2560 / :2052-2056, actors.c:1473-1498: 3D, within the set radius (else 0.5, at least 0.2), or within 0.5 more and moving away */
+                const float tol = cl->radius > 0.0f ? (cl->radius > 0.2f ? cl->radius : 0.2f) : 0.5f, d = dist3(a->pos, cl->dest);
+                const float away = a->vel[0] * (cl->dest[0] - a->pos[0]) + a->vel[1] * (cl->dest[1] - a->pos[1]) + a->vel[2] * (cl->dest[2] - a->pos[2]);
+                arrived = d < tol || (d < tol + 0.5f && away < 0.0f);
+            }
             if (++cl->stuck > STUCK_TICKS && !arrived) {   /* the world blocked it: it ends where it was told to */
                 memcpy(a->pos, cl->dest, sizeof(a->pos));
                 arrived = 1;
@@ -1442,10 +1449,17 @@ int ai_command_list_status(const ai_state_t *s, const ai_data_t *d, const campai
 }
 
 /* ai_scripting_assess_status (ai_script.c:4578) of one actor, from the port's actor model (the reading of each OpenCE test is in docs/archive/campaign/CAMPAIGN_RUNTIME.md "ai_status"):
- * 0 inactive, 1 mode below combat, 2 combat mode without combat status, 3 no target above an orphan, 4 a target that is not visible, 5 a visible enemy, 6 and it shoots. */
+ * 0 inactive, 1 mode below combat, 2 combat mode without combat status, 3 no target above an orphan, 4 a target that is not visible, 5 a visible enemy, 6 and it shoots.
+ * Stand down: no enemy seen for ENCOUNTER_ENEMY_MEMORY_TICKS 450 + post_combat_delay_timer 120 ticks (encounters.c:337, :1030-1067, :3119) -> encounter_stand_down :2027 -> alert action
+ * (actions.c:2595-2602, :2035-2038) -> mode below combat, status 1, before any target test (ai_script.c:4586). DIFFERENCE: per unit, not per encounter (a member that sees keeps its
+ * whole encounter active there); the maximum over a reference comes to the same once all are unseen. Dormant: its encounter out of the players' PVS is deactivated (encounters.c:4101-4135,
+ * :2707-2722), meta.active FALSE, status 0. DIFFERENCE: the port's dormancy is per unit (its body's cluster), so it can read 0 a little earlier: never a soft lock. */
+#define GP_STAND_DOWN_TICKS 570u
 static int actor_status(const gameplay_actor_t *a) {
     if (a->state == GP_DEAD) return 0;                 /* meta.active is FALSE for a dead actor: the iterator skips it, status 0 */
+    if (a->dormant) return 0;
     if (actor_engaged(a)) return a->fire.state != AIF_NONE ? 6 : 5;   /* actor_perception: a visible enemy; shoot_at_target while the fire state runs (a burst, a pause, a hold) */
+    if (a->seen_ever && a->unseen >= GP_STAND_DOWN_TICKS) return 1;
     if (a->target != GP_TARGET_NONE) return 4;         /* it keeps a target it does not see now (acknowledged enemy): below _actor_target_visible_enemy */
     if (a->seen_ever) return 3;                        /* combat mode, combat_status set, the target gone: below _actor_target_definite_orphan */
     return 1;                                          /* never met an enemy: idle or alert, mode < _actor_mode_combat */
@@ -1748,7 +1762,8 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             if (u->cl.flags & AI_CL_FACE) a->ai_flags |= GP_AI_KEEP_YAW;   /* cl_perform writes the yaw (go to and face): move_actor must not turn the unit to its target */
             if ((u->cl.flags & AI_CL_DEST) && !(u->cl.flags & AI_CL_ARRIVED)) {
                 gameplay_actor_wake(a);   /* actor_moving.c:2262-2270 actor_move_to_*: an order to move wakes a dormant actor (phase 7) */
-                steer(w, a, k, u->cl.dest);
+                if (a->kind == GP_MONITOR) { memcpy(a->goal, u->cl.dest, sizeof(a->goal)); a->goal_valid = 1; }   /* flies (gameplay.c monitor_fly): no ground path */
+                else steer(w, a, k, u->cl.dest);
             } else a->goal_valid = 0;
             continue;
         }

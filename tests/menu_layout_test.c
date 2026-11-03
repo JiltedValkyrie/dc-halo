@@ -44,7 +44,7 @@ static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow };
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "FINAL"; }
 
 static void draw(const menu_t *m) {
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name, 0 };
     rect_count = text_count = glow_on = 0;
     menu_draw_page(&sink, m, &info);
 }
@@ -109,13 +109,12 @@ int main(int argc, char **argv) {
             CHECK(label);
             const text_t *value = NULL;
             for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].base == label->base + 16 && !strcmp(texts[i].text, shadow_text[k])) value = &texts[i];
-            CHECK(value);                                                                       /* the second line, in this state */
-            CHECK(value->x + value->width == MD_LIST_X + MD_LIST_W - 6);                          /* right aligned to the value column's edge */
-            CHECK(value->argb == MW_VALUE);                                                      /* the selected row's value colour */
+            { int in_card = 0; for (int i = 0; i < text_count; i++) if (texts[i].x >= MD_CARD_X && !strcmp(texts[i].text, shadow_text[k])) in_card = 1; CHECK(in_card); }   /* the card has it */
+            CHECK(!value);                                                                       /* selected: a long value is in the card only */
             for (int i = 0; i < text_count; i++) if (texts[i].x < MD_CARD_X - 10 && texts[i].font == MW_FONT_SMALL && texts[i].base == label->base) CHECK(0);   /* nothing beside the label */
             /* the next row starts below the value line */
             for (int i = 0; i < text_count; i++)
-                if (texts[i].font == MW_FONT_ITEM && texts[i].x < MD_CARD_X - 10 && texts[i].base > label->base) CHECK(texts[i].base - 18 >= value->base + 3);
+                if (texts[i].font == MW_FONT_ITEM && texts[i].x < MD_CARD_X - 10 && texts[i].base > label->base) CHECK(texts[i].base - 18 >= label->base + 16 + 3);
         }
     menu_init(&m);
     m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 4;   /* ARMOUR DETAIL (OFF / ON): every value fits: one line */
@@ -186,15 +185,21 @@ int main(int argc, char **argv) {
                             if (fabs_((top[0] + bottom[0]) / 2.0 - cap_centre(value)) > worst_dev) worst_dev = fabs_((top[0] + bottom[0]) / 2.0 - cap_centre(value));
                         }
                     }
-                    /* the selected bar: its middle within 1 px of the label's capitals and of the value's */
-                    if (glow_on) {
+                    /* the selected slab: its middle within 1 px of the label's capitals and of the value's */
+                    int slab_y0 = 1 << 30, slab_y1 = -1;
+                    for (int i = 0; i < rect_count; i++) if (rects[i].x == 0 && rects[i].argb == MW_ACCENT) {
+                        if (rects[i].y < slab_y0) slab_y0 = rects[i].y;
+                        if (rects[i].y + rects[i].h > slab_y1) slab_y1 = rects[i].y + rects[i].h;
+                    }
+                    glow = (rect_t){ 0, slab_y0, 0, slab_y1 - slab_y0, 0 };
+                    if (slab_y1 > 0 && glow.h <= 36) {   /* a two-line row's slab also holds the value: centred on neither */
                         for (int i = 0; i < text_count; i++)
-                            if (texts[i].font == MW_FONT_ITEM && texts[i].pct == MW_ITEM_SCALE && texts[i].x == MD_LIST_X + 4 && texts[i].base >= glow.y && texts[i].base <= glow.y + glow.h)
-                                { CHECK(fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)) <= 1.01); n_bars_checked++; if (fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)) > worst_dev) worst_dev = fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)); }
+                            if (texts[i].font == MW_FONT_ITEM && texts[i].pct == MD_ROW_SCALE && texts[i].x == MD_LIST_X + 4 && texts[i].base >= glow.y && texts[i].base <= glow.y + glow.h)
+                                { const double up = glow.y + glow.h / 2.0 - cap_centre(&texts[i]); CHECK(up >= 5.5 && up <= 7.5);   /* the mock's rows sit 6.5 px above the slab's middle */ n_bars_checked++; if (fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)) > worst_dev) worst_dev = fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)); }
                     }
                     /* the list stays in its column: nothing but the scrollbar right of it, no text past the column edge */
                     for (int i = 0; i < text_count; i++)
-                        if (texts[i].x < MD_CARD_X - 10 && texts[i].base > 140 && texts[i].base < 400) CHECK(texts[i].x + texts[i].width <= MD_LIST_X + MD_LIST_W - 2);
+                        if (texts[i].x < MD_CARD_X - 10 && texts[i].base > 140 && texts[i].base < 440) CHECK(texts[i].x + texts[i].width <= MD_LIST_X + MD_LIST_W - 2);
                 }
     CHECK(rows_checked > 100);
     fprintf(stderr, "menu_layout: chips %d, chevron pairs %d, bars %d checked, worst centring error %.2f px\n", n_chips_checked, n_chevrons_checked, n_bars_checked, worst_dev);
@@ -212,7 +217,8 @@ int main(int argc, char **argv) {
         CHECK(label);
         int second = 0;
         for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].x < MD_CARD_X - 10 && texts[i].base == label->base + 16) second = 1;
-        CHECK(second);
+        { int in_card = 0; for (int i = 0; i < text_count; i++) if (texts[i].x >= MD_CARD_X && !strncmp(texts[i].text, controls_scheme_name(m.controls.scheme), 5)) in_card = 1; CHECK(in_card); }
+        CHECK(!second);   /* selected: the long value is the card's */
     }
     for (int tab = 0; tab < VIDEO_TABS_ALL; tab++) {
         menu_init(&m);
@@ -280,7 +286,7 @@ int main(int argc, char **argv) {
                     draw(&m);
                     char joined[2048] = "";
                     int last_base = 0;
-                    for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 200) {
+                    for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 130) {
                         if (strlen(joined) + strlen(texts[i].text) + 2 < sizeof(joined)) { strcat(joined, texts[i].text); strcat(joined, " "); }
                         if (texts[i].pct < smallest && strstr(note, texts[i].text)) smallest = texts[i].pct;
                     }
@@ -372,9 +378,9 @@ int main(int argc, char **argv) {
             snprintf(g_what, sizeof(g_what), "brooks %d wide %d", k, wide);
             draw(&m);
             const text_t *last = NULL;
-            for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 300 && texts[i].base < 384 && (!last || texts[i].base > last->base)) last = &texts[i];
+            for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 424 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
             CHECK(last && strstr(last->text, "John Brooks.") != NULL);
-            CHECK(last->base <= 378 && last->x + last->width <= MD_CARD_R);
+            CHECK(last->base <= 418 && last->x + last->width <= MD_CARD_R);
         }
     /* --- DISCOGRAPHY: the list, an album, the player on every track, both widths: the card stays inside its box, a title is never cut ("..."), "THE WELD GIVES WAY" (the longest
      * title) is drawn exactly, and so is the Grimfel song's artist line (her songs carry no credit line any more) */
@@ -415,9 +421,9 @@ int main(int argc, char **argv) {
         snprintf(g_what, sizeof(g_what), "foggy credit wide %d", wide);
         draw(&m);
         const text_t *last = NULL;
-        for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 300 && texts[i].base < 384 && (!last || texts[i].base > last->base)) last = &texts[i];
+        for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 424 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
         const text_t *before = NULL;   /* the line above the last */
-        for (int i = 0; i < text_count; i++) if (last && texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 300 && texts[i].base < last->base && (!before || texts[i].base > before->base)) before = &texts[i];
+        for (int i = 0; i < text_count; i++) if (last && texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < last->base && !strstr(texts[i].text, "VMU") && (!before || texts[i].base > before->base)) before = &texts[i];
         char tail[200];
         snprintf(tail, sizeof(tail), "%s %s", before ? before->text : "", last ? last->text : "");
         if (!last || !strstr(tail, "SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie"))   /* say what the card drew */
@@ -466,7 +472,7 @@ int main(int argc, char **argv) {
                 for (int row = 0; row < 12; row++) {
                     menu_init(&m);
                     m.page = (menu_page_t)page;
-                    m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % PAUSE_ROWS; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;   /* each page's own range */
+                    m.theme = m.theme_row = row & 1; m.main_row = row % 6; m.settings_row = row % SETTINGS_ROWS; m.controls_row = row % CONTROLS_ROWS; m.campaign_row = row % 3; m.pause_row = row % PAUSE_ROWS; m.vmu_row = row % (VMU_SLOTS + 1); m.remap_row = row % REMAP_ROWS;   /* each page's own range */
                     if (page == PAGE_VIDEO) { m.video_tab = row % VIDEO_TABS_ALL; m.video_row = row / VIDEO_TABS_ALL; if (m.video_row >= video_tab_row_count[m.video_tab]) continue; }
                     if (wide) m.video.res_index = VIDEO_RES_WIDE;
                     snprintf(g_what, sizeof(g_what), "card page %d row %d wide %d", page, row, wide);
@@ -492,9 +498,9 @@ int main(int argc, char **argv) {
                 snprintf(g_what, sizeof(g_what), "settings full list row %d wide %d", row, wide);
                 draw(&m);
                 for (int i = 0; i < rect_count; i++)
-                    if (rects[i].x < MD_CARD_X - 10 && rects[i].h < 100 && rects[i].y < 400) CHECK(rects[i].y + rects[i].h <= 400);
+                    if (rects[i].x < MD_CARD_X - 10 && rects[i].h < 100 && rects[i].y < 440) CHECK(rects[i].y + rects[i].h <= 440);
                 for (int i = 0; i < text_count; i++)
-                    if (texts[i].x < MD_CARD_X - 10 && texts[i].base > 140 && texts[i].base < 420) CHECK(texts[i].base < 400);
+                    if (texts[i].x < MD_CARD_X - 10 && texts[i].base > 140 && texts[i].base < 445) CHECK(texts[i].base < 440);   /* the footer chips start at 445 */
                 states++;
             }
         fprintf(stderr, "menu_layout: %d SETTINGS full-list states above the card's bottom\n", states);
@@ -530,7 +536,7 @@ int main(int argc, char **argv) {
                         const rect_t *card = NULL, *button = NULL;
                         for (int i = 0; i < rect_count; i++) {
                             if (rects[i].argb == MW_CARD && rects[i].w == 440) card = &rects[i];
-                            if (rects[i].argb == 0x5078cdf5u) button = &rects[i];
+                            if (rects[i].argb == ((0x50u << 24) | MW_ACCENT_RGB)) button = &rects[i];
                         }
                         CHECK(card && button);
                         CHECK(card->y >= 24 && card->y + card->h <= 456 && card->x >= 0 && card->x + card->w <= 640);

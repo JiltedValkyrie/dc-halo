@@ -6,6 +6,7 @@ the THREADS list, the cheat entry points, the hand-built opening and bridge trac
 NAME = "a10"
 PLAYABLE = True
 STRICT = True   # an unsupported REQUIRED operation fails the conversion (it must not deadlock a mission)
+INLINE_CONVERSATIONS = True   # DEPARTURE: ai_conversation blocks its thread here (her approved a10 timing, F78/F82 frozen); OpenCE does not (ai_script.c:2794)
 FLAGS = 1       # src/campaign.h CAMPAIGN_FLAG_A10_STAGES: the cryo and bridge stages hold BSP switches
 # the three movies (build_cinematics.py): scene 0 x10 starts in a10_space (BSP 7), 1 x20 on the bridge (a10b, 1), 2 x30 in a10g (6); OpenCE wraps
 # each in cinematic_skip_start. These rows are OpenCE's; the Dreamcast stitch of x20 (the handover below baked onto the end of x20's timeline, "merge",

@@ -181,4 +181,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    import bake_limits
+    bake_limits.apply()   # the desktop stays usable during a bake
     main(sys.argv[1:])

@@ -25,6 +25,8 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
      every bitmap it names).
   5. The disc root: difficulty.argb (the menu's difficulty icons), gallery.pak + gallery_shadow_proxy.pak = assets_build/gallery/disc1 and
      current (gallery_status), story_art.pak = assets_build/story_art.pak and newer than docs/images/outpost (absent folder: warning).
+  6a. Disc profile (tools/assets/disc_profile.py): the map audio (audio_manifest.json encoding.profile) and the songs (profile_record.json) were
+     baked with the cuts the build is made with (DISC_CUTS, PLAY_MODE); a switch needs the audio steps run again. Nothing recorded is "full".
   6. A release (numbered) image (--release, or --cdi named halo-dce-v<M.m.p>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
      scene clips (H2_SCENE_MAPS, in DCE_H2_MAPS or export/h2/maps).  Any other build: a warning.
 """
@@ -41,6 +43,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import devmode  # noqa: E402  (the dev flag file: /devmode.bin)
+sys.path.append(str(Path(__file__).resolve().parent / "assets"))   # appended: tools/ never shadows a tools/assets module
+import disc_profile  # noqa: E402  (the disc-space cuts and what they were baked with; standard library only)
 
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
@@ -65,7 +69,8 @@ RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+([-.][^\\/]*)?\.cdi$", 
 # build step -> the generator files whose bytes its output depends on (bake_record.json keeps their hashes; point 5 of the hardening)
 STEP_SOURCES = {
     "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py"),
-    "bitmaps": ("tools/assets/convert_bitmaps.py", "tools/assets/convert_bsp.py", "tools/assets/holo_merge.py", "tools/assets/lily_quads.py"),   # convert_bsp.base_map: both steps read the map through it; holo_merge: the holo flipbook entries; lily_quads: the lily quads' quad (models) and baked bitmap (bitmaps)
+    "bitmaps": ("tools/assets/convert_bitmaps.py", "tools/assets/convert_bsp.py", "tools/assets/holo_merge.py", "tools/assets/lily_quads.py", "tools/assets/opaque_runtime.py",
+                *(f"tools/assets/opaque_runtime/{m}.json" for m in ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"))),   # opaque_runtime: the RGB565 stragglers table (F-RGB565-STRAGGLERS); convert_bsp.base_map: both steps read the map through it; holo_merge: the holo flipbook entries; lily_quads: the lily quads' quad (models) and baked bitmap (bitmaps)
     "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
     "matfx": ("tools/assets/export_matfx.py",),
 }
@@ -302,7 +307,9 @@ def has_cutscene_cards(map_name: str) -> bool:
 
 
 def rebake_steps(map_name: str, steps) -> list:
-    """The steps that rebuild `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy), in run order."""
+    """The steps that rebuild `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy), in run order.
+    The order is load bearing: bitmaps -> (a10) custom-models -> preferred-models -> (FF maps) ff-terminal. The later steps APPEND to bitmaps.pak / models.pak, so a bare
+    `--only bitmaps` drops the Cortana textures (about 125 KB on a10, b40, c40, d40), a10's imported actor and the FIREFIGHT terminal copy (2026-11-02 dither rebake)."""
     steps = list(steps)
     if map_name == "a10":
         want = []
@@ -555,6 +562,79 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
         elif not same_bytes(art, staged_art):
             bad.append(f"story art: staged story_art.pak differs from assets_build/story_art.pak (stale stage). Fix: {stage_cmd()}")
     return bad, warn
+
+OUTPOST_SONGS = ("dce_outpost_opening.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_outpost_endtheme.dcm")   # tools/assets/outpost_music.py SONGS
+OUTPOST_SONG_FULL_RATE = 44100   # outpost_music.py FULL_DCM_RATE
+AUDIO_REBAKE = "stitch-music,dialogue,aivox,footsteps,ambient,weapon-audio,vehicle-audio,outpost-voices,sfx"   # build_map.SFX_REENCODE_STEPS after "audio"
+
+
+def profile_problems(disc: Path, built: Path, root: Path) -> list:
+    """Failures of the disc profile: audio or songs baked with other cuts than this build uses (switching PLAY_MODE or DISC_CUTS rebakes them)."""
+    bad = []
+    try:
+        want = disc_profile.signature(root=root)
+        active = disc_profile.cuts(root)
+    except ValueError as error:
+        return [f"disc profile: {error}"]
+    for name in MAPS:
+        for manifest in (built / name / "audio" / "audio_manifest.json", built / "audio" / "audio_manifest.json" if name == "a10" else None):
+            if manifest is None or not manifest.is_file():
+                continue
+            try:
+                got = json.loads(manifest.read_text(encoding="utf-8")).get("encoding", {}).get("profile", "full")
+            except (OSError, ValueError):
+                continue
+            if got != want:
+                bad.append(f"{name}: audio was baked with the disc profile '{got}', this build uses '{want}'. Fix: python tools/assets/build_map.py --map {name} --only audio,{AUDIO_REBAKE} "
+                           f"(or set DISC_CUTS / PLAY_MODE back), then {stage_cmd()}")
+            break
+    folders = [built / "menu"] + [built / n / "audio" for n in MAPS] + [built / "audio"]
+    for folder in folders:
+        rec = disc_profile.read_record(folder)
+        for key, got in sorted(rec.items()):
+            if got != want:
+                bad.append(f"songs: {folder.name if folder.name != 'audio' else folder.parent.name}/{disc_profile.RECORD} says {key} was baked with the disc profile '{got}', this build uses "
+                           f"'{want}'. Fix: run the song tool again (tools/extract-menu-audio.py, import-discography.py, extract-gallery-music.py, extract-h2-music.py, "
+                           f"build_map.py --only credits-audio), then {stage_cmd()}")
+    if "music_rates" in active and disc.is_dir():
+        for f in sorted(list(disc.glob("*.dcm")) + [disc / "music.dat"]):
+            try:
+                with f.open("rb") as handle:
+                    head = handle.read(8)
+            except OSError:
+                continue
+            if head[:3] == b"DCM" and struct.unpack_from("<I", head, 4)[0] > disc_profile.SONG_RATE_MAX:
+                bad.append(f"songs: staged {f.name} is {struct.unpack_from('<I', head, 4)[0]} Hz, the disc profile '{want}' allows {disc_profile.SONG_RATE_MAX}. "
+                           f"Fix: bake the song again with this profile, then {stage_cmd()}")
+    # texture dither (tools/assets/convert_bitmaps.py DITHER_BAKE, off by her ruling 2026-11-02): a bitmaps.json entry with "dither": "round" | "dither" was baked with it on
+    try:
+        off = re.search(r"^DITHER_BAKE = (True|False)", (root / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding="utf-8"), re.M).group(1) == "False"
+    except (OSError, AttributeError):
+        off = False
+    if off:
+        for name in MAPS:
+            try:
+                rows = json.loads((built / name / "bitmaps.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            n = sum(1 for r in rows for d in (r.get("data") or []) if d.get("dither") in ("round", "dither"))
+            if n:
+                bad.append(f"{name}: bitmaps.pak was baked with the texture dither on ({n} bitmaps), DITHER_BAKE is off. Fix: {rebake_cmd(name, ['bitmaps'])}")
+    # the four OUTPOST songs (tools/assets/outpost_music.py) follow the profile in BOTH directions: 44100 in full mode, 22050 under the gdrom music_rates cut
+    # (an old 22050 bake under full mode is as wrong as a 44100 one under the cut)
+    want_rate = disc_profile.song_rate(OUTPOST_SONG_FULL_RATE, active)
+    for folder in (built / "menu", disc):
+        for name in OUTPOST_SONGS:
+            try:
+                with (folder / name).open("rb") as handle:
+                    head = handle.read(8)
+            except OSError:
+                continue
+            got = struct.unpack_from("<I", head, 4)[0] if head[:3] == b"DCM" and len(head) == 8 else None
+            if got is not None and got != want_rate:
+                bad.append(f"songs: {folder.name}/{name} is {got} Hz, the disc profile '{want}' bakes the OUTPOST songs at {want_rate}. "
+                           f"Fix: python tools/assets/outpost_music.py --only dcm, then {stage_cmd()}")
+    return bad
 
 
 def parse(argv):

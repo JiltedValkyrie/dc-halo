@@ -768,7 +768,10 @@ def main(argv):
             subprocess.run([sys.executable, "-W", "ignore", str(Path(__file__).resolve()), "--worker", "--spool", spool, "--labels", ";".join(labels),
                             "--assets", str(assets), "--raw-budget", str(raw_budget), "--variants", str(Path(spool) / "variants.json")], check=True)
 
-        with ThreadPoolExecutor(max_workers=max(1, min(len(groups), int(os.environ.get("GALLERY_JOBS", "6"))))) as pool:
+        import bake_limits
+        jobs = bake_limits.plan(max(1, min(len(groups), int(os.environ.get("GALLERY_JOBS", "6")))))[0]   # worker processes together stay inside the bake budget
+        bake_limits.apply(width=jobs)   # the workers inherit the share and BelowNormal
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
             for job in [pool.submit(run_group, mapname, labels) for mapname, labels in groups.items()]:
                 job.result()
         for entry in picked:

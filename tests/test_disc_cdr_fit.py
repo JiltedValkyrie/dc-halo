@@ -16,7 +16,7 @@ import build_map  # noqa: E402
 import stage_discs  # noqa: E402
 
 STAGED = ROOT / "assets_build" / "disc"
-BOTH = ("logo.argb", "fonts.pak", "difficulty.argb", "scene.bin", "back.pcm", "cursor.pcm", "forward.pcm", "music.dat", "gallery.pak", "gallery_shadow_proxy.pak",
+BOTH = ("logo.argb", "logo_title.argb", "fonts.pak", "difficulty.argb", "scene.bin", "back.pcm", "cursor.pcm", "forward.pcm", "music.dat", "gallery.pak", "gallery_shadow_proxy.pak",
         "gallery_h2sky.bin", "credits_art.pak", "story_art.pak", "dce_outpost_opening.dcm", "dce_outpost_endtheme.dcm")   # her OUTPOST opening and end theme: read on either disc
 DISC1_ONLY = ("gallery_night.dcm",)
 DISC2_ONLY = ("gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "gallery_h2theme.dcm", "credits.dcm",

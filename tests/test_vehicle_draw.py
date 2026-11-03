@@ -58,6 +58,9 @@ HARNESS = r'''
 #include "controls.h"
 #include "anim.h"
 
+static float walk_vel[2];   /* E2: vehicle_player_leave */
+static int vehicle_exit_root_step(unsigned t, int s, float o[3]) { (void)t; (void)s; (void)o; return 0; }
+
 /* ---- stubs for what the copied level.c functions touch ---- */
 #define VEHICLE_PREVIEW_FAR_X (-3.4f)
 #define VEHICLE_PREVIEW_FAR_Y (-92.1f)
@@ -443,16 +446,18 @@ int main(int argc, char **argv) {
     co.pressed = 1u << ACT_RELOAD;
     int inits = viewmodel_inits;
     gameplay.tick++;
+    walk_vel[0] = walk_vel[1] = 77.0f; player_fall = 77.0f;   /* poison: the leave must overwrite all three */
     vehicle_seated_input(&co, 1.0f / 30.0f, 1.0f, 1.0f, 0);
     co.pressed = 0;
     assert(v->seat_phase == VEHICLE_PHASE_EXIT_DONE);
     vehicles_frame(1.0f / 30.0f, feet);
+    assert(walk_vel[0] != 77.0f && walk_vel[1] != 77.0f && player_fall != 77.0f && isfinite(walk_vel[0]) && isfinite(walk_vel[1]) && isfinite(player_fall));   /* E2: fly[] carried into walk_vel and player_fall = -fly[2] (units.c:3275-3281) */
     assert(player_vehicle == -1 && v->driver == -1 && v->rider[0] == 0 && viewmodel_inits == inits + 1);
     {
         float left[3] = { v->up[1] * v->forward[2] - v->up[2] * v->forward[1], v->up[2] * v->forward[0] - v->up[0] * v->forward[2], v->up[0] * v->forward[1] - v->up[1] * v->forward[0] };
         float lateral = (cam[0] - v->com[0]) * left[0] + (cam[1] - v->com[1]) * left[1];
         assert(fabsf(lateral) > 0.35f);                                     /* outside the seat's side of the hull */
-        assert(fabsf(cam[2] - (g_floor_z + COLL_RADIUS + coll_eye_offset(player_head))) < 1e-3f && player_grounded);
+        assert(fabsf(cam[2] - (g_floor_z + COLL_RADIUS + coll_eye_offset(player_head))) < 1e-3f && !player_grounded);   /* E2: leaves airborne, units.c:3275-3281 */
         assert(last_prompt_kind == 0);
     }
     assert(vehicles.last_exit_vehicle == slot);

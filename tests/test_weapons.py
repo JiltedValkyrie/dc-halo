@@ -1,4 +1,5 @@
 """weapons.bin (tools/assets/export_weapons.py) against the a10 tag values, and the host C tests of weapon.c and gameplay.c."""
+import json
 import math
 import os
 import re
@@ -46,8 +47,24 @@ class HostTests(unittest.TestCase):
         # the Hunter's fuel rod charges 37 ticks and fires once on release (items/weapons.c:2910-3378): gameplay.c hands the trigger's charge to ai_fire_step
         # (shots per second bounded in tests/gameplay_test.c), so an actor's fuel rod is not pulled every 3 ticks
         gameplay = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
-        self.assertIn("in.charge_ticks = t->charging_ticks > 255u ? 255u : (uint8_t)t->charging_ticks;", gameplay)
         self.assertIn("uint8_t charge_ticks;", (ROOT / "src/ai_fire.h").read_text(encoding="utf-8"))
+        for name in ("attack", "gunner_attack"):   # both firing paths: the on-foot actor (hunter) and the seated gunner
+            body = gameplay[gameplay.index(f"static int {name}(" if name == "gunner_attack" else f"static void {name}("):]
+            body = body[:body.index("\n}\n")]
+            self.assertIn("in.charge_ticks = ai_fire_charge_ticks(p, t);", body, name)
+
+    def test_actor_charging_triggers_are_the_fuel_rods(self):
+        # ai_fire_charge_ticks tells the one-trigger fuel rods (rate 10) from the two-trigger plasma pistol (rate 0) by the rate: a charging trigger with another shape needs a look
+        reports = sorted(ROOT.glob("assets_build/*/weapons.json"))
+        if not reports:
+            self.skipTest("no map baked")
+        for report in reports:
+            data = json.loads(report.read_text(encoding="utf-8"))
+            names = [t["weapon"] for t in data["ai_triggers"]]
+            for t in data["ai_triggers"]:
+                if t["charging_ticks"]:
+                    self.assertGreater(max(t["rate_of_fire"]), 0.0, f"{report}: {t['weapon']}")
+                    self.assertEqual(names.count(t["weapon"]), 1, f"{report}: {t['weapon']} is one trigger")
 
     def test_weapon(self):
         if not COLLISION.exists():

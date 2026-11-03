@@ -477,7 +477,8 @@ class WiringTests(unittest.TestCase):
         self.assertTrue(writes)
         gallery = function("level_gallery")
         for flag, value in writes:   # every write sits in the gallery's own code
-            self.assertTrue(value.strip() in ("0", "1") or "gallery_mip_bias" in value, (flag, value))
+            # MIP BIAS (F-MIP-BIAS-PRESET): video_apply_options sets gallery_bias from video->shader_mip_bias, a10 kept at 1.00
+            self.assertTrue(value.strip() in ("0", "1") or "gallery_mip_bias" in value or value.strip() == "video && video->shader_mip_bias && map_current() != MAP_A10 ? 3u : 0u", (flag, value))
         self.assertIn("gallery_on = 0;", gallery[gallery.rindex("for (;;)"):])
         self.assertIn("gallery_bias = 0;", gallery[gallery.rindex("for (;;)"):])
         frame = function("gallery_frame")
@@ -579,10 +580,11 @@ class WiringTests(unittest.TestCase):
         notes = menu[menu.index("static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = {"):]
         notes = notes[:notes.index("};")]
         detail_notes = re.findall(r'"([^"\n]*)"', notes)
-        self.assertEqual(len(detail_notes), 5)   # HALOCFG v39: DYNAMIC (MEDIUM's models + FRAME FAR) first, then the four tiers
-        self.assertTrue(detail_notes[0].startswith("Medium models."), detail_notes[0])
-        self.assertNotIn("Cortana glows.", detail_notes[0])
-        for tier, note in enumerate(detail_notes[1:]):
+        self.assertEqual(len(detail_notes), 6)   # HALOCFG v43: DYNAMIC (STRONG) 0, the four tiers, DYNAMIC 5 (both MEDIUM's models + FRAME FAR)
+        for dyn in (0, 5):
+            self.assertTrue(detail_notes[dyn].startswith("Medium models."), detail_notes[dyn])
+            self.assertNotIn("Cortana glows.", detail_notes[dyn])
+        for tier, note in enumerate(detail_notes[1:5]):
             self.assertEqual("Cortana glows." in note, tier >= 2, note)
         # Cinematic glow follows the separate cutscene tier, including the
         # Medium cutscenes used by Performance and Balanced presets.
@@ -860,7 +862,7 @@ class WiringTests(unittest.TestCase):
     def test_menu_row(self):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertIn("#define GALLERY_MODE 1", menu_h)
-        self.assertIn("#define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)
+        self.assertIn("#define MAIN_ROWS (4 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("if (m->campaign_active) return MENU_SILENT;", menu_c)
         main_c = (ROOT / "src/main.c").read_text(encoding="utf-8")
