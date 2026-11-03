@@ -162,8 +162,12 @@ class MpBotItems(MpEngineHost):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("w.item = r->bot_item; w.item_count = r->items_bound ? mp_level_bot_items(r) : 0;", lv)
         self.assertIn("r->bot[b].persona = mp_bot_persona_of(mp_hud_name(&r->match.game, b + 1), mp_hud_bot_names, MP_MAX_PLAYERS - 1);", lv)
-        # Lead ruling B: weapon / power goals off until the per-bot taken mask is in mp_bot.h (a bot takes nothing)
-        self.assertIn("#define MP_LEVEL_BOT_ITEM_GOALS 0", lv)
+        # Lead ruling B: a bot takes nothing; the brain's mask (mp_bot.h items_done) is cleared when the spot refills
+        self.assertIn("#define MP_LEVEL_BOT_ITEM_GOALS 1", lv)
+        refill = lv[lv.index("static void mp_item_refill(mp_run_t *r, unsigned s) {"):]
+        refill = refill[:refill.index("\n}\n")]
+        self.assertIn("mp_bots_item_refill(r->bot, MP_LEVEL_BOTS, (int)s);", refill)
+        self.assertNotIn("items_done", lv)   # the level never sets the bits: the brain does
 
 
 class MpVehicles(MpEngineHost):

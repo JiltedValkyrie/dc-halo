@@ -38191,6 +38191,7 @@ static void mp_item_forget(uint32_t i, const placement_t *p) {
     }
 }
 static void mp_item_refill(mp_run_t *r, unsigned s) {
+    mp_bots_item_refill(r->bot, MP_LEVEL_BOTS, (int)s);   /* F15.i: every bot may want spot s again (ruling B: the item is the spot's, the brain's mask) */
     mp_item_spot_t *sp = &r->items.spot[s];
     placement_t *p = &placements[sp->placement];
     const mp_netgame_item_t *it = &r->ng.item[sp->item];
@@ -38258,10 +38259,10 @@ static void mp_vehicles_filter(void) {
            per[MP_VEH_WARTHOG], per[MP_VEH_GHOST], per[MP_VEH_SCORPION], kept - per[MP_VEH_WARTHOG] - per[MP_VEH_GHOST] - per[MP_VEH_SCORPION], unnamed);
 }
 
-/* F15.r: the bots' item list, one row a spot (index = spot: a bot's goal_item stays the same spot), present while its placement shows. Weapon and power values
- * stay 0 until the per-bot taken mask lands in mp_bot.h (Lead ruling B 2026-11-03: a bot takes nothing; without the mask it would stand on the item until the
- * spot refills); health packs are listed for the retreat. */
-#define MP_LEVEL_BOT_ITEM_GOALS 0
+/* F15.r: the bots' item list, one row a spot (index = spot: a bot's goal_item stays the same spot), present while its placement shows. Lead ruling B 2026-11-03:
+ * a bot takes nothing; the brain marks an item it reached (the mp_bot.h mask) and wants it again only after its spot refills (mp_item_refill ->
+ * mp_bots_item_refill). Health packs are listed for the retreat. */
+#define MP_LEVEL_BOT_ITEM_GOALS 1
 static int mp_level_bot_items(mp_run_t *r) {
     const int n = r->items.count;
     for (int s = 0; s < n; s++) {
