@@ -230,3 +230,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: how does an MP bot get a body with no actv row (gameplay.c:646 needs LINKED + AI fire row)? Options: A1 LINKED row as data, A2 reorder vlink tests in gameplay.c, spartan_actor_fn.
 - Senior: A1 as data (one synthetic variant + ai_fire row in MP weapons.bin only, ~400 B, gameplay.c untouched, campaign text 0), own level mover, BRAINDEAD + WPN_NO_PROJECTILE. Parity: least actv semantics (CE MP player is a plain biped), same shield/health path, hostile/sense from the match team table only.
 - Call: A1 as data, per Senior. Why: campaign gameplay.o hash stays equal, no new engine mechanism, bots stay biped-like. Bots remain a DEPARTURE (OpenCE has no bots, her ask). Also: MP commits 09c0bbe, d6f60a5 on feature/multiplayer (Parity + Senior PASS each); MP maps built only after the release image, never into release assets_build.
+
+## 2026-11-03 Multiplayer friendly fire (Lead, autonomous night)
+- Question: Team Slayer friendly fire on or off? Review note said off; MP code had MP_FRIENDLY_DAMAGE 0.
+- Parity: OpenCE default is ON (game_engine.c:4151-4153; game_engine_friendly_damage :7654-7691), paired with betrayal rules (friendly kill scores nothing game_engine_slayer.c:480-481; penalty game_engine.c:5088-5098, default 0). Lead lean: OpenCE.
+- Call: ON, with betrayal scoring; penalty default 0 (field or "not ported" row). Why: OpenCE is bible; off would be an extra DEPARTURE with no reason. Bots stay a DEPARTURE (no bots in CE, her ask).
