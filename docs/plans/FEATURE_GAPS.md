@@ -10,6 +10,13 @@ Twelve read-only census agents, one topic each, traced OpenCE and our code. Noth
 - Add new rows to matching table; add bake/restage needs to "Needs for the next image" and boot checks to "Boot confirmations wanted"; strike them when done. Older census sections further down stay as written; resolved rows get a "DONE date" prefix.
 - Last full verification of this standing section against repo: 2026-10-30 (doc pass by read-only agent: code read and git log, nothing booted).
 
+## PvP contribution 2026-11-03
+
+| ID | Gap | Status | Where / tests | Owner | Bake and boot need |
+|---|---|---|---|---|---|
+| F-PVP-DC | Two-human DC baseline, preserving v1 transport and offline bots | OPEN 2026-11-03; plan only, host/join gameplay wiring pending | docs/archive/multiplayer/PVP_MODERN_PLAN.md S1/S3/S4; existing tests/test_net.py | contributor lead | No bake for plan/probes; paired Flycast and physical BBA/modem gates pending |
+| F-PVP-CROSSPLAY | Separate, opt-in OpenCE PC-host adapter feasibility | OPEN 2026-11-03; OpenCE revision pinned, no interoperability claimed | docs/archive/multiplayer/PVP_MODERN_PLAN.md S2/S5 | contributor lead | No bake for host probe; actual OpenCE + DCE shared-map match required; retail PC/MCC out of scope |
+
 ## Standing 2026-10-30 (image v0.5.0 b1 plus the uncommitted tree)
 
 Everything is code and host tests; nothing is booted. "Needs bake" means tree is ahead of staged assets. Owners: V = dc-halo-vehicles, G = dc-halo-graphics, C = dc-halo-gameplaycutscenes, contributor, unassigned.
