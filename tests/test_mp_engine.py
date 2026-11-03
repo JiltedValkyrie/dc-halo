@@ -249,6 +249,8 @@ class MpItemObjects(unittest.TestCase):
         heh = self.ht.load_map("hangemhigh")
         hosted = [t.path for t in self.ew.mp_hosted_item_tags(heh)]
         self.assertIn("weapons\\plasma pistol\\plasma pistol", hosted)
+        import export_netgame_h2
+        self.assertEqual(sorted(hosted), sorted(set(export_netgame_h2.H2_TO_CE.values())))   # every swap target is a real weap / eqip path of the host (mp_hosted_item_tags raises on a miss)
         w, e = self.ew.mp_item_objects(heh)
         self.assertIn("weapons\\plasma pistol\\plasma pistol", [d.path for d in w])
         self.assertEqual(len({d.tag.index for d in w + e}), len(w) + len(e))   # each object once

@@ -1700,8 +1700,9 @@ def mp_hosted_item_tags(m):
             by_path.setdefault(t.path, t)
     out = []
     for path in dict.fromkeys(export_netgame_h2.H2_TO_CE.values()):
-        if path in by_path:
-            out.append(by_path[path])
+        if path not in by_path:   # a swap target the host lacks left its spots empty and silent (Lockout rocket ammo, Senior review 2026-11-03)
+            raise SystemExit(f"MULTIPLAYER: H2_TO_CE target {path!r} is not a weap / eqip tag of {scenario}")
+        out.append(by_path[path])
     return out
 
 

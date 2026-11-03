@@ -53,7 +53,7 @@ class FakeH2:
             struct.pack_into("<I4h", e, 0, 0, *types)
             struct.pack_into("<h", e, h2.EQUIP_SPAWN, spawn)
             struct.pack_into("<4f", e, h2.EQUIP_POS, *pos, yaw)
-            struct.pack_into("<4sI", e, h2.EQUIP_ITMC, b"cmti", coll_datum[coll])
+            struct.pack_into("<4sI", e, h2.EQUIP_ITMC, b"cmti", 0xFFFFFFFF if coll is None else coll_datum[coll])
             rows.append(bytes(e))
         put_block(h2.EQUIP_BLOCK, rows)
         self.m = bytes(buf)
@@ -103,9 +103,25 @@ class H2Rows(unittest.TestCase):
         with self.assertRaises(ValueError):
             h2.from_h2(m)
 
+    def test_empty_itmc_row_skipped_and_logged(self):   # Lockout: 2 equipment rows name no collection
+        import contextlib
+        import io
+        items = [((1.0, 2.0, 3.0), 0.0, (12, 0, 0, 0), 30, 0), ((4.0, 5.0, 6.0), 0.0, (12, 0, 0, 0), 30, None), ((7.0, 8.0, 9.0), 0.0, (12, 0, 0, 0), 30, 0)]
+        m = FakeH2([], [], items, [[(100.0, BR)]])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            s, f, i, c, p = h2.from_h2(m)
+        self.assertEqual([x[0] for x in i], [(1.0, 2.0, 3.0), (7.0, 8.0, 9.0)])
+        self.assertEqual(out.getvalue().strip(), "export_netgame_h2: skipped 1 empty itmc")
+        m = FakeH2([], [], items[:1] + items[2:], [[(100.0, BR)]])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            h2.from_h2(m)
+        self.assertEqual(out.getvalue(), "")   # none empty: no log row
+
     def test_swap_targets_are_ce_paths(self):
         for k, v in h2.H2_TO_CE.items():
-            self.assertTrue(k.startswith("objects\\weapons\\") and v.startswith("weapons\\"), (k, v))
+            self.assertTrue((k.startswith("objects\\weapons\\") and v.startswith("weapons\\")) or (k.startswith("objects\\powerups\\") and v.startswith("powerups\\")), (k, v))
 
 
 class SlayerFilter(unittest.TestCase):
