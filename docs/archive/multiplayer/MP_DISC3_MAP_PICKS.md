@@ -8,7 +8,7 @@ Canyon, two bases, Red vs Blue home. Xbox CE blurb count 8-16. Big open terrain 
 
 ## Map 2 (my pick): HANG 'EM HIGH (`hangemhigh`)
 
-Why: THE Xbox CE Slayer map, blurb 4-10 so 8 is the sweet spot; one open stone yard, two levels, no water, no sky dome beyond a flat plate, no vehicles, no doors, 2 teleporters = smallest bot-pathing problem of the 8-player maps and the cheapest BSP among them. Forerunner stone shaders = b40 / c40 texture family already baked. Weapons: sniper x2 (tombstone + high ramp), rocket launcher (grav lift pit), shotgun x2 (base bunkers), pistol, AR, plasma rifle, plasma pistol, needler, overshield, camo, frags, plasmas. Start AR + pistol. Size estimate: BSP about one third of Blood Gulch triangles, lightmaps only, no water shader. Alternatives if RAM bites: DERELICT (`carousel`, Covenant round deck, 2-8, tiniest BSP that still takes 8, two tiers, 4 teleporters, bots path well) then BATTLE CREEK (4-8, water + trees = cost). NOT Prisoner / Wizard / Longest / Chill Out for 8 (2-6 maps, spawn-kill).
+Why: THE Xbox CE Slayer map, blurb 4-10 so 8 is the sweet spot; one open stone yard, two levels, no water, no sky dome beyond a flat plate, no vehicles, no doors, NO teleporters (scenario data, 11-02; my "2" was wrong) = smallest bot-pathing problem of the 8-player maps and the cheapest BSP among them. Forerunner stone shaders = b40 / c40 texture family already baked. Weapons: sniper x2 (tombstone + high ramp), rocket launcher (grav lift pit), shotgun x2 (base bunkers), pistol, AR, plasma rifle, plasma pistol, needler, overshield, camo, frags, plasmas. Start AR + pistol. Size estimate: BSP about one third of Blood Gulch triangles, lightmaps only, no water shader. Alternatives if RAM bites: DERELICT (`carousel`, Covenant round deck, 2-8, tiniest BSP that still takes 8, two tiers, 4 teleporters, bots path well) then BATTLE CREEK (4-8, water + trees = cost). NOT Prisoner / Wizard / Longest / Chill Out for 8 (2-6 maps, spawn-kill).
 
 ## Halo 2 smallest map: MIDSHIP (on disc); WARLOCK is smallest overall (DLC)
 
@@ -20,4 +20,4 @@ H2 placements: Battle Rifle x2 (bases), SMG x4 (start), Carbine x2 (side ledges)
 
 ## Shared rules
 
-Gametypes: Slayer (Xbox default 25 kills), Team Slayer (red / blue, 50 kills). Bot fill 7. Motion tracker ON (CE Slayer default). Shields recharge, 1:1 CE damage tables. No new visible look: CE Xbox map blurbs and loading tiles from her ISO ui.map. H2 ADDRESSES: any Midship data read from the H2 decomp goes same day into the dce-notes clone (AGENTS rule).
+Gametypes: Slayer 15 kills, Team Slayer 50 (OpenCE build_game_variant_slayer is bible; my 25 withdrawn). Bot fill 7. Motion tracker ON (CE Slayer default). Shields recharge, 1:1 CE damage tables. No new visible look: CE Xbox map blurbs and loading tiles from her ISO ui.map. H2 ADDRESSES: any Midship data read from the H2 decomp goes same day into the dce-notes clone (AGENTS rule).

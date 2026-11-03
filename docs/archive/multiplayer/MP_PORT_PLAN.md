@@ -16,7 +16,8 @@ Status: S1 + S2 + S3 CODED (host tested, not linked into the game yet). Tracker 
 
 Probe: scratch script over her ISO with `tools/assets/halotags.py` (2026-11-02). Fallback map 2: DERELICT (`carousel`, 27 slayer starts, 0 vehicles, 4 teleport pairs).
 H2 smallest check: by file size Beaver Creek 27.6 MB, Ascension 28.4, Midship 29.1; by BSP only the four converted maps are measured (Midship 11,080 tris smallest of them). Scholar + Lead: MIDSHIP. Open: tri count of Beaver Creek / Ascension (not converted).
-Midship swap (Scholar): BR -> pistol, SMG -> AR, Carbine -> plasma rifle, Sword -> shotgun, Brute Shot -> rocket launcher, grenades 1:1, start AR + pistol.
+Midship swap (Scholar): BR -> pistol, SMG -> AR, Carbine -> plasma rifle, Sword -> shotgun, Brute Shot -> rocket launcher, grenades 1:1, start AR + pistol. Hand placement fallback: [MIDSHIP_LAYOUT.md](MIDSHIP_LAYOUT.md) (Scholar, callout table, 16 respawn points, confidence per row); the decoded H2 netgame block beats it when S4b lands. Note: my probe saw 48 start rows at scnr +0x100 vs Scholar's 16 (game type field not decoded: the 48 likely cover every game type; S4b filters Slayer).
+Scholar corrections 2026-11-02 (MP_DISC3_MAP_PICKS.md): Hang 'Em High has NO teleporters (scenario data; his earlier "2" withdrawn); Slayer 15 / Team Slayer 50 (OpenCE builder; his 25 withdrawn).
 
 ## 2. OpenCE multiplayer per layer (what port needs)
 
@@ -121,7 +122,7 @@ Midship swap (Scholar): BR -> pistol, SMG -> AR, Carbine -> plasma rifle, Sword 
 | Bot brains 7 x 184 B (`mp_bot_t`, measured) | 1.3 | heap, MP run only |
 | A* work arrays (`mp_nav_work_t`, indexed heap, one a match) | 7.5 | heap, MP run only; + 1 KB stack in `mp_bot_plan` |
 | Netgame rows (starts 32 x 20 B, items 48 x 24 B, teleporters) | 2 | heap, from `mpgame.bin` |
-| Nav graph | 8-24 per map | heap, MP run only |
+| Nav graph (mpnav.bin) | <= 41 worst, est 20-35 per map | heap, MP run only (S4a format) |
 | Code text (engine, bots, HUD, menu) | +18-25 resident | ALL modes: needs offset (blocker B1) |
 | bss | <= 0.5 | pointers only |
 
@@ -179,10 +180,10 @@ Each slice: tests, memory numbers, Senior (code), Parity (OpenCE cite), Junior (
 |---|---|
 | B1 | resident code text +18-25 KB in campaign too: offset needed (resident memory rule). Measure per slice; Lead picks offset |
 | B2 | feature/menus has greyed MULTIPLAYER row + themes FEET FIRST / DOSSIER, not on this branch: menu slice waits for merge or rebases on it |
-| B3 | Slayer score: OpenCE builder 15 (game_engine.c:6065); Scholar says Xbox default 25. OpenCE wins unless Parity finds a 25 source; menu offers both |
+| B3 | CLOSED: Slayer 15 / Team 50 (OpenCE builder game_engine.c:6065; Lead call; Scholar withdrew 25). Menu offers 10 / 15 / 25 / 50 |
 | B4 | FFA colours: 8 armour copies too much VRAM; proposal 4 rows + tags |
-| B5 | Hang 'Em High teleporters: ISO data has no teleport flags; Scholar check |
-| B6 | Midship H2 netgame equipment + start game type fields undecoded (G13) |
+| B5 | CLOSED: Hang 'Em High has no teleporters (ISO data + Scholar 11-02). Teleporter code (S6) serves Blood Gulch (2 pairs) and the fallback DERELICT |
+| B6 | Midship H2 netgame equipment + start game type fields undecoded (G13); fallback hand placement MIDSHIP_LAYOUT.md |
 
 ## 9. Unclear
 
@@ -199,6 +200,7 @@ Each slice: tests, memory numbers, Senior (code), Parity (OpenCE cite), Junior (
 | S3 nav + bot brain (`mp_nav.h` A* over baked waypoints, indexed heap + decrease-key, expansion cap; `mp_bot.h` SPAWN / ROAM / ENGAGE / RETREAT / DEAD, eyes + radar, camo rule, skill table, route + ray budget) | `src/mp_nav.h`, `src/mp_bot.h`, `tests/mp_nav_test.c`, `tests/mp_bot_test.c`, `tests/test_mp_engine.py` | mp_nav 1,512 B -O2; mp_bot incl. nav 6,036 B -O2; MP ELF only (B1 A), campaign 0 | 0 bss; heap per match 7 x 184 B + 7.5 KB work | mp_nav 0 failures (incl. Senior's dense fuzz 300 x 512 nodes vs Dijkstra, both modes), mp_bot 0 failures, strict + DC math flags; source pins |
 | S2 fixes (Senior review) | `src/gameplay.c/.h` | gameplay.o now 83,893 B (base 85,165: net -1,272); bss +4 | 0 | match: no difficulty enemy-damage scale (OpenCE objects/damage.c:1504 game-engine branch), `damage_scale` = game_engine_get_damage_multiplier (game_engine.c:7694); `gameplay_mp_get` for level assert; gameplay_test ok |
 | S1 nits | `src/mp_engine.h` | 3,556 B -O2 | 0 | friendly bonus base 0 at 6 wu guarded (pow(0, 0.6) = 0, shz_powf never sees 0; host test, SH-4 fsrra path not run on host); `mp_credit_kill` range check |
+| S4a map data tools (no bake run: Lead hold) | `tools/assets/export_netgame.py` (mpgame.bin v1: starts, netgame flags, equipment, item collections, item paths; teleporter pairs = OpenCE first target of same team index, game_engine.c:4426-4453 / :5469), `src/mp_netgame.h` reader, `tools/assets/mp_nav_bake.py` (mpnav.bin v1: flood fill from starts over collision.bin with arena_bake floor / standable / ray, WALK <= 0.6 wu step, one-way DROP <= 3 wu, TELEPORT per pair, grid step grows 2 -> 12 wu until <= 512 nodes), `mp_nav_parse` in `src/mp_nav.h`; tests `tests/test_export_netgame.py`, `tests/test_mp_nav_bake.py`, `tests/mp_netgame_test.c`, `tests/mp_navbin_test.c` | readers 889 B -O2 (MP ELF only) | per map heap: mpgame.bin BG about 20 + 71 x 28 + 35 x 32 + flags + collections, est 4-6 KB; mpnav.bin <= 12 + 512 x 16 + links x 8 (8-neighbour: <= 41 KB worst, est 20-35 KB; replaces the 8-24 KB guess) | export 6 OK (+1 skip: real maps need MP_ISO_TESTS=1 + invader defs), nav bake 3 OK (synthetic yard: wall gap, teleporter onto a block, drop off it; C reader routes) |
 | exec image tool | `tools/mp_exec_image.py`, `tests/test_mp_exec_image.py` | PC only | 0 | objcopy-binary layout, base + entry 0x8C010000 asserted, 32 B pad; real ELF (11-01): 2,126,944 B = 1,039 sectors |
 
 Damage hook mapping (Senior): victim / attacker -1 = the human = player slot 0; actor slot -> that bot's player index (level's table). Vehicle-rider damage through `vehicle_cause_damage` not credited (S9). The level calls `gameplay_mp_set` after every `gameplay_init` of a match and asserts `gameplay_mp_get() != NULL` before the first tick (debug).
