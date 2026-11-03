@@ -128,6 +128,33 @@ class MpLoadout(unittest.TestCase):
         self.assertNotIn("weapon.kind =", body)   # the bug: the rifle in hand with its slot never owned
 
 
+class MpBody(MpEngineHost):
+    """Her b3 note 4 (bots hold no weapon, run forward while strafing): src/mp_body.h on the host, and level.c's bot spawn / tick use it."""
+
+    def test_move_dir_and_weapon(self):
+        self.run_c([], test="mp_body_test.c", tag="mp_body")
+
+    def test_move_dir_dreamcast_math(self):
+        self.run_c(["-ffast-math", "-ffp-contract=fast"], test="mp_body_test.c", tag="mp_body")
+
+    def test_level_uses_it(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        spawn = lv[lv.index("static int mp_level_bot_spawn("):]
+        spawn = spawn[:spawn.index("\n}\n")]
+        self.assertIn("a->weapon = mp_body_weapon(r->gun_kind,", spawn)   # players.c:1357 player_spawn: the loadout in hand
+        self.assertNotIn("a->weapon = GP_NO_WEAPON", spawn)              # the bug: an unarmed body (no held weapon, the unarmed class)
+        act = lv[lv.index("static void mp_level_bot_act("):]
+        act = act[:act.index("\n}\n")]
+        self.assertIn("a->move_dir = mp_body_move_dir(delta[0], delta[1], a->yaw);", act)   # bipeds.c:3607-3635
+        held = lv[lv.index("static void capture_held("):]
+        held = held[:held.index("\n}\n")]
+        self.assertIn('mp_mode && model_hand_lazy((model_t *)m, "right hand")', held)   # objects.c:3969: the class's hand marker
+        text = (ROOT / "src/mp_body.h").read_text(encoding="utf-8")
+        self.assertIn("sh4zam/shz_sh4zam.h", text)
+        self.assertIsNone(re.search(r"\b(sinf|cosf|sqrtf)\(", text), "SH4ZAM first")
+        self.assertIsNone(re.search(r"^static (?!inline)", text, re.M), "no static data")
+
+
 class MpItemObjects(unittest.TestCase):
     """export_weapons.mp_item_objects (netgame items): a CE multiplayer map's empty palettes get the objects its item collections name; a solo map nothing.
     Reads the retail maps (HALO_XISO in config/config.local); skipped without them."""

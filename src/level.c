@@ -991,6 +991,7 @@ static void mp_level_tick(void);   /* level_view, once a frame: the match's game
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 #include "mp_items.h"
 #include "mp_loadout.h"   /* the human's spawn loadout (mp_level_human_loadout) */
+#include "mp_body.h"      /* a bot's weapon in hand and its move clip (F15.h) */
 static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the netgame items as .pl rows after the map's own */
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
@@ -14517,7 +14518,7 @@ static void capture_held(const model_t *m, const placement_t *pl, const anim_mat
     int w = actor_held_model(a);   /* a kind's model, or the variant's held_model (a weapon that is no kind: the energy sword) */
     if (w == -2 || a->state == GP_DEAD || held_count >= GP_MAX_ACTORS) return;
     held_armed++;
-    if (!m->hand_ok) { held_no_hand++; return; }
+    if (!m->hand_ok && !(mp_mode && model_hand_lazy((model_t *)m, "right hand"))) { held_no_hand++; return; }   /* F15.h: a match bot's variant names no hand: the cyborg class's (objects.c:3969) */
     if (a->ai_flags & GP_AI_SEATED) {   /* 9c P2: a seat that cannot use the weapon has it put away (units.c:3105-3127); a graph with no row for the seat keeps it in hand */
         const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
         if (r && !actor_seat_armed(a, r)) return;
@@ -27934,6 +27935,9 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         unsigned loot=firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS ? fflt_roll(gameplay_random_unit(&gameplay)) : FFLT_WEAPON;   /* the SHOOTING RANGE pays nothing (firefight_record_run): its targets drop as before */
         if(loot==FFLT_WEAPON && firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS && !armed) loot=FFLT_AMMO;   /* no gun to drop (unarmed, or a unit the table does not know): its ammo roll instead */
         if(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP)) { /* unit_doesnt_drop_items (units.c:12104) */ }
+#if DCE_MULTIPLAYER
+        else if(mp_mode) { /* F15.h: a match bot drops nothing yet (OPEN: units.c:6817 drops its weapon; the match's dropped-weapon rows are not ported) */ }
+#endif
         else if(loot!=FFLT_WEAPON) { if(loot!=FFLT_NOTHING) firefight_drop_loot(id,loot,armed ? dead->weapon : WPN_TYPES,v,pos); }
         else if(!v) gameplay_spawn_pickup(&gameplay,0x10000u+id,0,GP_PICKUP_AMMO,24,pos);
         else if(dead->weapon<WPN_TYPES && weapon_def(dead->weapon)->tag!=WPN_NONE) {
@@ -38294,7 +38298,8 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     a->health = a->max_body; a->shield = a->max_shield;
     a->ai_flags |= GP_AI_BRAINDEAD; a->goal_valid = 0;
     a->target = -2; a->last_seen = 0.0f;
-    a->weapon = GP_NO_WEAPON; a->grenades = 0;
+    a->weapon = mp_body_weapon(r->gun_kind, WPN_TYPES, weapon_def(r->gun_kind) && weapon_def(r->gun_kind)->tag != WPN_NONE);   /* F15.h: its gun in hand, its class's clips (mp_body.h) */
+    a->grenades = 0;
     mp_match_bind(&r->match, p, slot);
     r->blow[p] = GP_TARGET_NONE;
     mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
@@ -38426,6 +38431,7 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         const float was[3] = { a->pos[0], a->pos[1], a->pos[2] };
         actor_move_slot(NULL, s, a->pos, delta);
         for (int k = 0; k < 3; k++) a->vel[k] = a->pos[k] - was[k];   /* per tick: the lead of shots at it, the walk clip */
+        a->move_dir = mp_body_move_dir(delta[0], delta[1], a->yaw);   /* F15.h: the throttle against the facing (bipeds.c:3607-3635): a strafe plays move-left / right */
         a->state = GP_MOVE;
         a->moving = 1;   /* control.moving for one tick (GP_MOVING_TICKS, gameplay.c: 1 with GP_MOVE_GROUPS 1) */
     } else a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
