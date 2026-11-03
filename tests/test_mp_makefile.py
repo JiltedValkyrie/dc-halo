@@ -1,0 +1,98 @@
+"""MULTIPLAYER ELF build rules (mk/mp.mk, F15; docs/archive/multiplayer/MP_PORT_PLAN.md section 13): `make -n` only, nothing is compiled.
+
+  - the campaign targets (disc, all) print the same commands with and without mk/mp.mk: the fragment changes no campaign build;
+  - mp-elf builds every campaign object again in build/mp/ with the campaign's command line plus -DDCE_MULTIPLAYER=1 (same -O2 / -Os lists, same per-object
+    flags; SERIAL_VERBOSE 1: the MP image is a PARITYTEST image);
+  - mp-disc makes a -PARITYTEST image from disc 3 with the MP ELF, and the Makefile's only change is its last line.
+Needs GNU make (MSYS2 C:/msys64/usr/bin/make.exe or make on PATH); skips without it."""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+INCLUDE = "-include mk/mp.mk"
+
+
+def find_make():
+    for cand in (os.environ.get("MAKE_EXE"), shutil.which("make"), "C:/msys64/usr/bin/make.exe"):
+        if cand and Path(cand).is_file():
+            return cand
+    return None
+
+
+MAKE = find_make()
+
+
+def dry(target, makefile=None, *args):
+    env = dict(os.environ, KOS_BASE=os.environ.get("KOS_BASE", "/nokos"), HALO2_XISO=os.environ.get("HALO2_XISO", "/noxiso"))
+    # SH4ZAM_LIB: any existing file, so a checkout without third_party/sh4zam still dry-runs (the same in every run compared)
+    cmd = [MAKE, "-n", "-B", "SH4ZAM_LIB=tools/sh4zam_lib.mk", "PROFILE_BAKED=1"] + (["-f", str(makefile)] if makefile else []) + list(args) + [target]
+    r = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=300,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode:
+        raise AssertionError(f"{' '.join(cmd)} failed: {r.stderr[-2000:]}")
+    return r.stdout
+
+
+def compiles(text):
+    out = {}
+    for line in text.splitlines():
+        m = re.search(r" -o (\S+\.o)$", line.rstrip())
+        if line.startswith("kos-cc") and " -c " in line and m:
+            out[m.group(1)] = line.rstrip()
+    return out
+
+
+@unittest.skipUnless(MAKE, "GNU make not found")
+class MpMakefile(unittest.TestCase):
+    def test_makefile_only_change_is_the_last_line(self):
+        lines = [l for l in (ROOT / "Makefile").read_text(encoding="utf-8").splitlines() if l.strip()]
+        self.assertEqual(lines[-1], INCLUDE)
+        self.assertEqual(lines.count(INCLUDE), 1)
+
+    def test_campaign_targets_unchanged(self):
+        text = (ROOT / "Makefile").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            bare = Path(tmp) / "Makefile.nomp"
+            bare.write_text("\n".join(l for l in text.splitlines() if l != INCLUDE) + "\n", encoding="utf-8", newline="\n")
+            for target in ("disc", "all"):
+                with self.subTest(target=target):
+                    self.assertEqual(dry(target), dry(target, bare))
+
+    def test_mp_objects_are_the_campaign_lines_plus_the_flag(self):
+        camp, mp = compiles(dry("all")), compiles(dry("mp-elf"))
+        self.assertGreater(len(camp), 50)
+        self.assertEqual(sorted(o.replace("build/", "build/mp/", 1) for o in camp), sorted(mp))
+        for obj, line in camp.items():
+            mobj = obj.replace("build/", "build/mp/", 1)
+            got = mp[mobj]
+            self.assertIn(" -DDCE_MULTIPLAYER=1 ", got, mobj)
+            want = line.replace(" -o " + obj, " -o " + mobj).replace("-DSERIAL_VERBOSE=0", "-DSERIAL_VERBOSE=1")
+            self.assertEqual(got.replace(" -DDCE_MULTIPLAYER=1", ""), want, mobj)
+        self.assertNotIn("DCE_MULTIPLAYER", dry("all"))
+
+    def test_mp_elf_links_the_mp_objects(self):
+        links = [l for l in dry("mp-elf").splitlines() if l.startswith("kos-cc") and " -c " not in l]
+        self.assertEqual(len(links), 1)
+        self.assertIn("-o out/halo-dce-mp.elf ", links[0])
+        self.assertNotRegex(links[0], r" build/(?!mp/)\S+\.o")
+
+    def test_mp_disc_is_a_paritytest_image_of_disc3(self):
+        out = dry("mp-disc")
+        m = re.search(r'-e "(\S+)" -D "(\S+)" -o "(\S+)\.tmp\.cdi"', out)
+        self.assertTrue(m, out[-1500:])
+        self.assertEqual(m.group(1), "out/halo-dce-mp.elf")
+        self.assertEqual(m.group(2), "assets_build/discs/disc3")
+        self.assertTrue(m.group(3).endswith("-PARITYTEST"), m.group(3))
+        self.assertIn('*-PARITYTEST.cdi) ;; *) echo "mp-disc:', out)   # the name guard runs first
+        self.assertIn("never overwritten", out)
+        self.assertIn("tools/devmode.py", out)
+        self.assertIn("tools/scrub_build_identity.py", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

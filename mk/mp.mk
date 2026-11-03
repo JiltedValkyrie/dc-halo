@@ -1,0 +1,76 @@
+# MULTIPLAYER ELF and disc 3 test image (F15; docs/archive/multiplayer/MP_PORT_PLAN.md sections 12 + 13). Read by the Makefile's last line (-include), so
+# every campaign variable above (OBJS, COLD_OBJS, flags, stamps) is already set. Nothing here changes a campaign target: `make disc` / `make all` build
+# what they built before (tests/test_mp_makefile.py compares their `make -n` output with and without this file).
+#
+#   make mp-elf                                  out/halo-dce-mp.elf: every object built again in build/mp/ with -DDCE_MULTIPLAYER=1, same flags and -Os list
+#   make mp-disc MP_DISC_ASSETS=<DEST>/disc3     the PARITYTEST image of disc 3 (tools/stage_discs.py makes DEST/disc3): the MP ELF is its 1ST_READ.BIN
+#
+# The MP image name always carries -PARITYTEST (AGENTS.md "Version and image": a Parity test image, never sent to testers): MP_CDI_OUT defaults to the
+# next numbered name with -PARITYTEST, and mp-disc refuses any other name and any existing file (an image is never overwritten). A PARITYTEST image
+# sends every serial row (SERIAL_VERBOSE 1, src/serial_tier.h), as the campaign Makefile does for a PARITYTEST CDI_OUT.
+# v1 boot route (plan section 12, Lead ruling 2026-11-03): disc 3 boots this ELF directly, no arch_exec hop; the campaign ELF is untouched.
+
+MP_NAME      = halo-dce-mp
+MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
+MP_OBJS      = $(patsubst build/%,build/mp/%,$(OBJS))
+MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
+MP_FLAGS     = -DDCE_MULTIPLAYER=1
+MP_DISC_ASSETS ?= assets_build/discs/disc3
+MP_CDI_OUT   ?= $(DC_OUT)/$(patsubst %.cdi,%-PARITYTEST.cdi,$(shell "$(PYTHON)" tools/build_number.py name))
+MP_CDI_TMP    = $(basename $(MP_CDI_OUT)).tmp.cdi
+MP_SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
+
+# The campaign's per-object flags, mirrored one for one onto build/mp/ (keep in step with the Makefile: the test compares each object's command line)
+build/mp/version.o: $(VERSION_STAMP)
+build/mp/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)
+build/mp/level.o: $(BENCH_STAMP) $(X10PERF_STAMP) $(ARENA_STAMP)
+build/mp/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
+build/mp/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
+# SERIAL_VERBOSE from the MP image's name, its own stamp (the campaign stamp keeps the campaign value)
+MP_SERIAL_STAMP = build/mp/serial_verbose_stamp.txt
+$(MP_SERIAL_STAMP): FORCE
+	@mkdir -p build/mp
+	@echo "$(MP_SERIAL_VERBOSE)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o: $(MP_SERIAL_STAMP)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+build/mp/level.o build/mp/sh4dow_dc.o: $(COLUMNS_STAMP)
+build/mp/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
+build/mp/main.o: $(GALLERY_STAMP)
+build/mp/main.o: EXTRA_CFLAGS += -DHALO_GALLERY_ONLY=$(GALLERY_ONLY)
+$(MP_COLD_OBJS): EXTRA_CFLAGS += -Os
+$(MP_COLD_OBJS): Makefile mk/mp.mk
+
+build/mp/%.o: src/%.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MATHFLAGS_SHADERS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+
+build/mp/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
+
+build/mp/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
+
+$(MP_TARGET): $(MP_OBJS) $(SH4ZAM_LIB)
+	@mkdir -p $(DC_OUT)
+	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -o $@ $(MP_OBJS) $(SH4ZAM_LIB)
+
+mp-elf: $(MP_TARGET)
+
+# Disc 3, the PARITYTEST image: the staged disc3 folder (MP maps + shared root files), the MP ELF as 1ST_READ.BIN. No load-order sort file (tools/disc_sort.py
+# knows the campaign maps only) and no cutscene profile bake (campaign). Same disc serial as discs 1-2 (HALODCE001, docs/BUILD.md): one VMU card for the game.
+mp-disc: $(MP_TARGET)
+	@case "$(MP_CDI_OUT)" in *-PARITYTEST.cdi) ;; *) echo "mp-disc: $(MP_CDI_OUT) must end in -PARITYTEST.cdi (the MP image is a Parity test image)"; exit 1 ;; esac
+	@test ! -e "$(MP_CDI_OUT)" || { echo "mp-disc: $(MP_CDI_OUT) exists; give another MP_CDI_OUT (an image is never overwritten)"; exit 1; }
+	@test -f "$(MP_DISC_ASSETS)/hangemhigh/mpgame.bin" -o -f "$(MP_DISC_ASSETS)/bloodgulch/mpgame.bin" || { echo "mp-disc: $(MP_DISC_ASSETS) holds no MP map (python tools/stage_discs.py after the MP bake, plan section 13)"; exit 1; }
+	"$(PYTHON)" tools/devmode.py "$(MP_DISC_ASSETS)"
+	"$(PYTHON)" tools/verify_build_inputs.py "$(MP_DISC_ASSETS)" --cdi "$(MP_CDI_OUT)"
+	"$(PYTHON)" tools/scrub_build_identity.py "$(MP_TARGET)"
+	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" --allow-overwrite
+	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"
+
+-include $(MP_OBJS:.o=.d)
+
+.PHONY: mp-elf mp-disc

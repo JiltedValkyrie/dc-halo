@@ -296,8 +296,8 @@ What a Disc 3 PARITYTEST image needs, in order. Times and CPU are ESTIMATES (no 
 | 3 | MIDSHIP arena BSP staged into hangemhigh's bsp/ | `tools/assets/stage_h2_arena.py` (needs HALO2_DECOMP data per config) | bsp/midship + mpgame_midship.bin, mpnav_midship.bin | 2-5 min |
 | 4 | Check the bake rows before staging | Parity | 'MP HUD sound row 29 / 31' KB / ms lines, export_netgame_h2 item count, mp_nav_bake node counts (<= 512) | 5 min |
 | 5 | Stage disc 3 | `tools/stage_discs.py` (disc3 = MP folders + root files of root_on_disc(name, 3)) | DEST/disc3 | < 2 min, disk only |
-| 6 | MP ELF build: every TU with `-DDCE_MULTIPLAYER=1`, own object dir (level, gameplay, map, hud_game, menu, menu_draw, main, disc_prompt differ) | Makefile target OWED (none today; Lead / Senior lane: Makefile is shared) | halo-dce-mp.elf -> disc3 1ST_READ.BIN (v1 boot route, section 12) | 3-6 min (level.c the long one) |
-| 7 | PARITYTEST CDI from disc3 | Lead, `halo-dce-v<M.m.p>-b<N>-PARITYTEST.cdi`, never to testers | one CDI | 2-5 min |
+| 6 | MP ELF build: every TU with `-DDCE_MULTIPLAYER=1`, own object dir (level, gameplay, map, hud_game, menu, menu_draw, main, disc_prompt differ) | `make mp-elf` (mk/mp.mk, CODED 2026-11-03, dry-run tested: build/mp/, the campaign's command line per object + `-DDCE_MULTIPLAYER=1`, COLD_OBJS -Os list derived, SERIAL_VERBOSE 1; the Makefile's one change is its last line `-include mk/mp.mk`) | out/halo-dce-mp.elf -> disc3 1ST_READ.BIN (v1 boot route, section 12) | 3-6 min (level.c the long one); build/mp/ about the size of build/ |
+| 7 | PARITYTEST CDI from disc3 | Lead: `make mp-disc` (MP_DISC_ASSETS default assets_build/discs/disc3; MP_CDI_OUT default `halo-dce-v<M.m.p>-b<N>-PARITYTEST.cdi`, refuses any other name or an existing file; devmode, verify_build_inputs, scrub, mkdcdisc -n "HALO DCE MP" -s HALODCE001), never to testers | one CDI | 2-5 min |
 | 8 | Flycast boot, sparingly, no config left | Parity | serial log | 20-30 min play |
 
 Boot checks for Parity (serial rows each once a load / match):

@@ -48,6 +48,9 @@ Between bumps version stays. Build number tells images apart. Same `vX.Y.Z`, dif
 Every image named `halo-dce-v<MAJOR.MINOR.PATCH>-b<N>.cdi` (for example `halo-dce-v0.3.8-b3.cdi`), version and build on title screen. Never `batch##`:
 batch not a release identity. Hash stays on title screen, in `docs/BUILDS.md` and release notes.
 
+MULTIPLAYER disc 3 image (`make mp-disc`, mk/mp.mk): name ALWAYS `halo-dce-v<M.m.p>-b<N>-PARITYTEST.cdi` (default from `tools/build_number.py name`).
+mp-disc refuse any other name and any existing file. Parity test only, never to testers, until MP boot-approved (F15).
+
 ## No dev builds (the flag file is always `RELS`)
 
 User ruling 2026-10-28: no dev builds. Every image is release, every name numbered (`halo-dce-v<M.m.p>-b<N>.cdi`,

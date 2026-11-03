@@ -10,7 +10,8 @@
  *
  * ADAPTATIONS (the port keeps one placement a spot, no object garbage): a spot that still holds its item at the period keeps it (OpenCE swaps it for a fresh
  * roll of the same collection: only a collection of two or more permutations could differ; Blood Gulch and Hang 'Em High have none, ISO 2026-11-03); the
- * roll uses the match's seed, not the global one. HEADROOM: MP_ITEMS_MAX spots (Hang 'Em High has 45 rows), the rest dropped and counted. */
+ * roll uses the match's seed, not the global one. A grenade spot cut by the remap roll (level.c mp_item_refill: hidden) reads as taken at the next period:
+ * its record forget is a no-op and the remap rolls again, harmless, the same as OpenCE remapping each spawn (game_engine.c:3037). HEADROOM: MP_ITEMS_MAX spots (Hang 'Em High has 45 rows), the rest dropped and counted. */
 #ifndef MP_ITEMS_H
 #define MP_ITEMS_H
 
