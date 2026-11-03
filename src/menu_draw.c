@@ -414,12 +414,13 @@ static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "Medium mod
                                            "Rounder models up close. Cortana glows. Next load.",
                                            "Sharpest models up close. Cortana glows. Next load.",
                                            "Medium models. Far ones simplify when slow; the aimed one stays sharp." };   /* six values put the chips on two rows: each note fits under them (menu_layout_test) */
-static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
+/* G3g (her ask 11-03, Scholar words, Parity order): one word set by cost, OFF LOW MEDIUM HIGH MAX in the menu's order (video_wall_order 0, 4, 1, 2, 3); stored values unchanged */
+static const char *const wall_levels[] = { "< OFF >", "< MEDIUM >", "< HIGH >", "< MAX >", "< LOW >" };   /* by stored value (menu.h): 1 chrome, 2 tinted chrome, 3 real map, 4 glass only */
 static const char *const wall_notes[] = { "No shine; glass only tinted.",
-                                          "Chrome on metal walls and glass.",
-                                          "Tinted chrome on more walls and all glass.",
-                                          "Real reflections in cutscenes, tinted chrome in play.",
-                                          "Chrome on glass only." };
+                                          "Shine on metal walls and glass.",
+                                          "Shine on more walls, in each level's own colour.",
+                                          "Real reflections in cutscenes; in play it looks as HIGH.",
+                                          "Shine on glass only." };
 static const char *const vehicle_levels[] = { "< OFF >", "< CHROME, YOURS >", "< REAL, NEAR >", "< REAL, ALL >" };
 static const char *const vehicle_notes[] = { "No shine on vehicle bodies.",
                                              "Chrome on the vehicle you ride.",
@@ -2285,7 +2286,7 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "CHARACTERS + OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
     begin_tab(p, first ? "DEBUG" : "VIDEO", tab_names[tab], 0);
