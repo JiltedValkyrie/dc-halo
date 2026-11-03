@@ -20,7 +20,7 @@ static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t
     (void)u;
     if (text_count < 160) { text_t *t = &texts[text_count++]; t->font = f; t->x = x; t->base = b; t->pct = pct; t->argb = argb; t->width = rec_width(NULL, f, s, pct); snprintf(t->text, sizeof(t->text), "%s", s); }
 }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL };
 static const text_t *find(const char *s) {
     for (int i = 0; i < text_count; i++) if (!strcmp(texts[i].text, s)) return &texts[i];
     return NULL;

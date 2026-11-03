@@ -94,7 +94,7 @@ class ArenaWiring(unittest.TestCase):
     def test_arena_row_names(self):
         """Addendum 3 A: the ARENA row's six names agree in firefight.h, menu_draw.c and the baked table; each real-level row names its pick; level_firefight_arenas offers them per host."""
         import re
-        names = ["PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT"]
+        names = ["PURGATORY", "TERMINUS", "BEACHHEAD", "HIGH GROUND", "ICEFALL", "WHITEOUT"]   # pick 2 BEACHHEAD (Lead 11-03)
         o6 = ["LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT"]   # OUTPOST O6: the missions' flat arenas, picks 6..11
         h2 = ["LOCKOUT", "ZANZIBAR", "MIDSHIP", "IVORY TOWER"]   # H2b: the Halo 2 war games, picks 12 to 15
         quoted = ", ".join(f'"{n}"' for n in names + o6 + h2)
@@ -104,7 +104,7 @@ class ArenaWiring(unittest.TestCase):
         self.assertIn("static const char *const arenas[MENU_FF_ARENAS] = { " + ", ".join(f'"{n}"' for n in (names + o6 + h2)[:menu_n]) + " };", read("src/menu_draw.c"))
         table = read("src/firefight_arenas.h")
         rows = re.findall(r'"([A-Z ,]+)", (\d+), (NULL|&\w+), \d+, (?:NULL|\w+),\n    \}', table)   # ... then the sealers (SEALS: 0, NULL on the free-play rows)
-        self.assertEqual(rows[:4], [("LANDFALL", "2", "NULL"), ("HIGH GROUND", "3", "NULL"), ("ICEFALL", "4", "NULL"), ("WHITEOUT", "5", "NULL")])
+        self.assertEqual(rows[:4], [("BEACHHEAD", "2", "NULL"), ("HIGH GROUND", "3", "NULL"), ("ICEFALL", "4", "NULL"), ("WHITEOUT", "5", "NULL")])
         self.assertEqual([r[:2] for r in rows[4:]], [("LOCKOUT", "12")] * 2 + [("ZANZIBAR", "13")] * 2 + [("MIDSHIP", "14")] * 2 + [("IVORY TOWER", "15")] * 2)   # the last eight: the Halo 2 war games on c40 and b30
         self.assertEqual(len(rows), 12)   # OUTPOST M2: the contract pieces (FF_PICK_CONTRACT, no ARENA row) are files, not rows (ArenaFiles)
         level = read("src/level.c")

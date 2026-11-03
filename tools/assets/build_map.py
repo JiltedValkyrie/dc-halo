@@ -380,6 +380,7 @@ REPORTS = B / "disc_report"
 # Songs that left the game (her ruling 2026-10-27: Svet Sinteze and AnniH8tion are out of the fights and the DISCOGRAPHY). An older build of tools/import-discography.py may have
 # left them in assets_build/menu; the files stay where they are (nothing is deleted), stage_a10_disc just never stages them.
 RETIRED_MENU_FILES = ("dce_svet_sinteze.dcm", "dce_annih8tion.dcm")
+DOSSIER_FONTS_PAK = "dossier_fonts.pak"   # F-DOSSIER-SAIRA-DISC: staged only while convert_fonts.dossier_ships() (MW_DOSSIER_SAIRA 1); an old one in assets_build/menu stays there, off the disc
 # Folders of assets_build/menu that go into the disc root whole (tools/stage_discs.py ROOT_DIRS puts them on both discs).
 MENU_DIRS = ("ffmusic",)
 
@@ -1152,8 +1153,10 @@ def stage_a10_disc():
         if DISC.resolve() != ROOT.resolve() / "assets_build" / "disc":
             raise ValueError("disc staging path escapes workspace")
         shutil.rmtree(DISC)
+    import convert_fonts
+    skip = RETIRED_MENU_FILES + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK,))
     for f in (B / "menu").glob("*"):
-        if f.is_file() and disc_file(f) and f.name not in RETIRED_MENU_FILES:
+        if f.is_file() and disc_file(f) and f.name not in skip:
             copy(f, DISC / f.name)
     for d in MENU_DIRS:   # FIREFIGHT's fight music (tools/assets/outpost_music.py): a root folder, on both discs (tools/stage_discs.py ROOT_DIRS)
         for f in sorted((B / "menu" / d).glob("*")) if (B / "menu" / d).is_dir() else ():

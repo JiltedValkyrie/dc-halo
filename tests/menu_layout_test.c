@@ -1,6 +1,6 @@
 /* tests/menu_layout_test <fonts.pak>: the list + card layout rules with the real fonts, measured on what the pages draw (a recording sink):
- *  - a list row whose values do not all fit beside its label shows its value on a second line, right aligned, small, in the value colour, in EVERY state (OBJECT SHADOWS:
- *    all nine); a row whose values all fit stays one line; no second line touches the next row; the window of mixed height rows keeps the selected row whole;
+ *  - a list row is ONE line (pass 2, Gouache 2026-11-03): the label whole, the value right aligned beside it, shrunk (to VALUE_FLOOR) then shortened to fit, in EVERY
+ *    state (OBJECT SHADOWS: all seven); the window of mixed height rows keeps the selected row whole;
  *  - the chips of the card are ONE row, or TWO when one would shrink them, inside the card's inner width, on every row of every VIDEO tab at every preset, at 640 x 480 and 768 x 480 WIDE;
  *  - the vertical centring: chevrons, chips and the selected bar sit within 1 pixel of the middle of the CAPITALS of their text (measured on the font's own glyphs). */
 #include <stdio.h>
@@ -10,6 +10,7 @@
 #include "menu.h"
 #include "menu_draw.h"
 #include "video_costs.h"
+#define PAGE_ACCENT (mw_wash_theme->accent)   /* the last page's accent (FEET FIRST pass 1: paper; DOSSIER steel) */
 
 #define CHECK(condition) do { \
     if (!(condition)) { \
@@ -40,7 +41,7 @@ static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t
     }
 }
 static void rec_glow(void *u, int x, int y, int w, int h) { (void)u; glow = (rect_t){ x, y, w, h, 0 }; glow_on = 1; }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow, NULL };
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "FINAL"; }
 
 static void draw(const menu_t *m) {
@@ -92,7 +93,7 @@ int main(int argc, char **argv) {
         CHECK(7 >= first && 7 < first + shown);
     }
 
-    /* --- OBJECT SHADOWS: two lines in all eight states; OBJECT DETAIL stays one line (CHAO / ROCKFORT were ITALIAN / FOGGY HILL, YOKOSUKA appended: her 2026-11-03) */
+    /* --- OBJECT SHADOWS: one line in all eight states, the label whole, the value beside it inside the list column (pass 2: never a second line; CHAO / ROCKFORT were ITALIAN / FOGGY HILL, YOKOSUKA appended: her 2026-11-03) */
     static const int shadow_values[8] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES,
                                           VIDEO_SHADOW_YOKOSUKA };
     static const char *const shadow_text[8] = { "OFF", "CHAO", "FAIRY", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "CALIBUR", "WORLD SERIES", "YOKOSUKA" };
@@ -108,14 +109,17 @@ int main(int argc, char **argv) {
             draw(&m);
             const text_t *label = find_text("OBJECT SHADOWS");
             CHECK(label);
-            const text_t *value = NULL;
-            for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].base == label->base + 16 && !strcmp(texts[i].text, shadow_text[k])) value = &texts[i];
             { int in_card = 0; for (int i = 0; i < text_count; i++) if (texts[i].x >= MD_CARD_X && !strcmp(texts[i].text, shadow_text[k])) in_card = 1; CHECK(in_card); }   /* the card has it */
-            CHECK(!value);                                                                       /* selected: a long value is in the card only */
-            for (int i = 0; i < text_count; i++) if (texts[i].x < MD_CARD_X - 10 && texts[i].font == MW_FONT_SMALL && texts[i].base == label->base) CHECK(0);   /* nothing beside the label */
-            /* the next row starts below the value line */
-            for (int i = 0; i < text_count; i++)
-                if (texts[i].font == MW_FONT_ITEM && texts[i].x < MD_CARD_X - 10 && texts[i].base > label->base) CHECK(texts[i].base - 18 >= label->base + 16 + 3);
+            int beside = 0;
+            for (int i = 0; i < text_count; i++) {
+                const text_t *t = &texts[i];
+                if (t->x >= MD_CARD_X - 10 || t == label) continue;
+                CHECK(t->base != label->base + 16);                                               /* never a second line */
+                if (t->base != label->base) continue;
+                CHECK(t->x >= label->x + label->width && t->x + t->width <= MD_LIST_X + MD_LIST_W && t->pct >= 70);   /* beside the whole label, inside the column */
+                beside++;
+            }
+            CHECK(beside == 1);
         }
     menu_init(&m);
     m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 4;   /* ARMOUR DETAIL (OFF / ON): every value fits: one line */
@@ -146,7 +150,7 @@ int main(int argc, char **argv) {
                     int chip_y = -1, chip_y2 = -1, chips = 0;
                     for (int i = 0; i < rect_count; i++) {
                         const rect_t *r = &rects[i];
-                        if ((r->argb == MW_ACCENT || r->argb == 0x99324858u) && r->x >= MD_CARD_X - 1 && r->h >= 12 && r->h <= 18 && r->w > 8) {
+                        if ((r->argb == PAGE_ACCENT || r->argb == 0x99324858u) && r->x >= MD_CARD_X - 1 && r->h >= 12 && r->h <= 18 && r->w > 8) {
                             if (chip_y < 0) chip_y = r->y;
                             else if (r->y != chip_y && chip_y2 < 0) chip_y2 = r->y;
                             CHECK(r->y == chip_y || r->y == chip_y2);                           /* at most two rows */
@@ -172,7 +176,7 @@ int main(int argc, char **argv) {
                         int top[2] = { 9999, 9999 }, bottom[2] = { -1, -1 };
                         for (int i = 0; i < rect_count; i++) {
                             const rect_t *r = &rects[i];
-                            if (r->argb != MW_ACCENT || r->w != 1 || r->y < value->base - 30 || r->y > value->base + 12) continue;
+                            if (r->argb != PAGE_ACCENT || r->w != 1 || r->y < value->base - 30 || r->y > value->base + 12) continue;
                             const int side = r->x < MD_CARD_X + 8 ? 0 : r->x >= MD_CARD_R - 10 ? 1 : -1;
                             if (side < 0) continue;
                             if (r->y < top[side]) top[side] = r->y;
@@ -186,9 +190,9 @@ int main(int argc, char **argv) {
                             if (fabs_((top[0] + bottom[0]) / 2.0 - cap_centre(value)) > worst_dev) worst_dev = fabs_((top[0] + bottom[0]) / 2.0 - cap_centre(value));
                         }
                     }
-                    /* the selected slab: its middle within 1 px of the label's capitals and of the value's */
+                    /* the selected row's tick (was the slab): its middle within 1 px of the label's capitals and of the value's */
                     int slab_y0 = 1 << 30, slab_y1 = -1;
-                    for (int i = 0; i < rect_count; i++) if (rects[i].x == 0 && rects[i].argb == MW_ACCENT) {
+                    for (int i = 0; i < rect_count; i++) if (rects[i].x == MD_LIST_X - 14 && rects[i].w == 3 && rects[i].argb == mw_wash_theme->tick) {   /* FEET FIRST pass 1: the 3 px tick, the slab's rows */
                         if (rects[i].y < slab_y0) slab_y0 = rects[i].y;
                         if (rects[i].y + rects[i].h > slab_y1) slab_y1 = rects[i].y + rects[i].h;
                     }
@@ -229,10 +233,10 @@ int main(int argc, char **argv) {
         const text_t *strip = find_text("DISPLAY") ? find_text("DISPLAY") : find_text("OBJECTS");
         for (int i = 0; i < rect_count && strip; i++) {
             const rect_t *r = &rects[i];
-            if (r->argb == MW_ACCENT && r->w == 1 && r->y > 130 && r->y < 160 && r->x < MD_LIST_X + MD_LIST_W + 2) {   /* a tab strip chevron column */
+            if (r->argb == PAGE_ACCENT && r->w == 1 && r->y > 130 && r->y < 160 && r->x < MD_LIST_X + MD_LIST_W + 2) {   /* a tab strip chevron column */
                 /* its column's middle is the capitals' middle of the tab text (baseline 152) */
                 int lo = 9999, hi = -1;
-                for (int j = 0; j < rect_count; j++) if (rects[j].argb == MW_ACCENT && rects[j].w == 1 && rects[j].y > 130 && rects[j].y < 160 && rects[j].x == r->x + 0) { if (rects[j].y < lo) lo = rects[j].y; if (rects[j].y + rects[j].h > hi) hi = rects[j].y + rects[j].h; }
+                for (int j = 0; j < rect_count; j++) if (rects[j].argb == PAGE_ACCENT && rects[j].w == 1 && rects[j].y > 130 && rects[j].y < 160 && rects[j].x == r->x + 0) { if (rects[j].y < lo) lo = rects[j].y; if (rects[j].y + rects[j].h > hi) hi = rects[j].y + rects[j].h; }
                 CHECK(fabs_((lo + hi) / 2.0 - cap_centre(strip)) <= 2.01);   /* the base column spans the full height: a 9 px chevron centred on the capitals */
             }
         }
@@ -324,53 +328,36 @@ int main(int argc, char **argv) {
             }
         fprintf(stderr, "menu_layout: %d notes checked whole, the smallest note text is drawn at %d %%\n", checked, smallest);
     }
-    /* --- the cost pips: a row with a figure shows CPU / GPU / VRAM and the caption in the card, the others none; at every value of every such row */
+    /* --- FIREFIGHT: a side this disc cannot host names the disc that has it (contracts' pattern, Lead 2026-11-03); a single image and no disc say so; FIGHT and START alike */
+    for (int row = 0; row < 2; row++) {
+        static const char *const want[3] = { "On disc 2: START asks for it.", "Not on this image.", "Not on this disc." };
+        for (int k = 0; k < 3; k++) {
+            menu_init(&m);
+            m.page = PAGE_FIREFIGHT; m.ff_row = row ? MENU_FF_ROW_START : 0; m.ff_side = 1;
+            m.ff_sides = 1u | (k == 2 ? 0u : 2u << (MENU_FF_DISC_SHIFT + 4));   /* FLOOD here, COVENANT on disc 2 */
+            m.single_image = k == 1;
+            snprintf(g_what, sizeof(g_what), "firefight away row %d case %d", row, k);
+            CHECK(menu_ff_side_disc(&m, 1) == (k == 2 ? 0u : 2u) && menu_ff_side_disc(&m, 0) == 0u && !menu_ff_side_ok(&m, 1));
+            draw(&m);
+            CHECK(find_text(want[k]));
+        }
+    }
+    /* --- no cost pips (pass 2, Gouache 2026-11-03: the MEMORY block replaces them): no CPU / GPU / VRAM line, no caption, no 6 x 6 pip on any row of any tab */
     {
-        int rows_with = 0, rows_without = 0, states = 0;
+        int rows = 0;
         for (int tab = 0; tab < VIDEO_TABS_ALL; tab++)
             for (int row = 0; row < video_tab_row_count[tab]; row++) {
-                const video_row_id_t id = video_tab_rows[tab][row];
-                const int values = video_cost_values(id) ? video_cost_values(id) : 1;
-                for (int value = 0; value < values; value++) {
-                    menu_init(&m);
-                    m.page = PAGE_VIDEO; m.video_tab = tab; m.video_row = row;
-                    switch (id) {   /* the stored value, through the same field the menu reads */
-                        case VROW_RESOLUTION: m.video.res_index = value; break;
-                        case VROW_FRAME_RATE: m.video.frame_rate = value; break;
-                        case VROW_ANTI_ALIASING: m.video.anti_aliasing = value; break;
-                        case VROW_DRAW_DISTANCE: m.video.draw_distance = value; break;
-                        case VROW_DETAIL_DISTANCE: m.video.detail_distance = value; break;
-                        case VROW_BUMP: m.video.bump_distance = value; break;
-                        case VROW_OBJECT_DISTANCE: m.video.object_distance = value; break;
-                        case VROW_FAR_PROPS: m.video.far_props = value; break;
-                        case VROW_OBJECT_DETAIL: m.video.object_detail = value; break;
-                        case VROW_CUTSCENE_DETAIL: m.video.cutscene_detail = value; break;
-                        case VROW_OBJECT_LIGHTING: m.video.object_lighting = value; break;
-                        case VROW_OBJECT_SHADOWS: m.video.object_shadows = value; break;
-                        case VROW_WALL_REFLECTIONS: m.video.reflection_environment = value; break;
-                        case VROW_REFLECTION_DISTANCE: m.video.reflection_distance = value; break;
-                        case VROW_VEHICLE_REFLECTIONS: m.video.reflection_vehicles = value; break;
-                        case VROW_ARMOUR_REFLECTIONS: m.video.reflection_armour = value; break;
-                        case VROW_PARTICLES: m.video.particles = value; break;
-                        default: break;
-                    }
-                    snprintf(g_what, sizeof(g_what), "pips tab %d row %d value %d", tab, row, value);
-                    draw(&m);
-                    const int shown = find_text("CPU") && find_text("GPU") && find_text("VRAM") && find_text(VIDEO_COST_CAPTION);
-                    if (video_cost_values(id)) {
-                        CHECK(shown);
-                        video_cost_t c; CHECK(video_cost_animate(&m.video, id, 1000, &c));   /* the draw runs at info.now = 1000 ms */
-                        int filled = 0;   /* the filled pips (accent 6x6) in the card */
-                        for (int i = 0; i < rect_count; i++) if (rects[i].argb == MW_ACCENT && rects[i].w == 6 && rects[i].h == 6 && rects[i].x >= MD_CARD_X) filled++;
-                        CHECK(filled == (c.cpu > 0 ? c.cpu : 0) + (c.gpu > 0 ? c.gpu : 0) + (c.vram > 0 ? c.vram : 0));
-                        states++;
-                    } else { CHECK(!shown); rows_without++; }
-                }
-                if (video_cost_values(id)) rows_with++;
+                menu_init(&m);
+                m.page = PAGE_VIDEO; m.video_tab = tab; m.video_row = row;
+                snprintf(g_what, sizeof(g_what), "no pips tab %d row %d", tab, row);
+                draw(&m);
+                CHECK(!find_text("CPU") && !find_text("GPU") && !find_text(VIDEO_COST_CAPTION));
+                for (int i = 0; i < rect_count; i++) CHECK(!(rects[i].w == 6 && rects[i].h == 6 && rects[i].x >= MD_CARD_X));
+                rows++;
             }
-        fprintf(stderr, "menu_layout: pips on %d rows (%d values drawn), none on %d rows\n", rows_with, states, rows_without);
+        fprintf(stderr, "menu_layout: no pips on %d rows\n", rows);
     }
-    /* --- the credit line (John Brooks asked for it, she could not see it): the WORLD SERIES note ends with it, drawn as their last line, on the screen, above the status line */
+    /* --- the credit line (John Brooks asked for it, she could not see it): the WORLD SERIES note ends with it, drawn as their last line, on the screen, above the MEMORY block */
     for (int wide = 0; wide < 2; wide++)
         for (int k = 6; k < 7; k++) {
             menu_init(&m);
@@ -379,9 +366,9 @@ int main(int argc, char **argv) {
             snprintf(g_what, sizeof(g_what), "brooks %d wide %d", k, wide);
             draw(&m);
             const text_t *last = NULL;
-            for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 424 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
+            for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 368 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
             CHECK(last && strstr(last->text, "John Brooks.") != NULL);
-            CHECK(last->base <= 418 && last->x + last->width <= MD_CARD_R);
+            CHECK(last->base <= 356 && last->x + last->width <= MD_CARD_R);   /* above the MEMORY block (pass 2: from 368) */
         }
     /* --- DISCOGRAPHY: the list, an album, the player on every track, both widths: the card stays inside its box, a title is never cut ("..."), "THE WELD GIVES WAY" (the longest
      * title) is drawn exactly, and so is the Grimfel song's artist line (her songs carry no credit line any more) */
@@ -401,8 +388,8 @@ int main(int argc, char **argv) {
                     snprintf(g_what, sizeof(g_what), "discography view %d row %d wide %d", view, row, wide);
                     draw(&m);
                     for (int i = 0; i < text_count; i++) {
-                        if (texts[i].x >= MD_CARD_X && texts[i].x < MD_CARD_R && texts[i].base > 140 && texts[i].base < 404) {
-                            CHECK(texts[i].x + texts[i].width <= MD_CARD_R + 10);
+                        if (texts[i].x >= mw_wash_theme->card_x && texts[i].x < mw_wash_theme->card_r && texts[i].base > 140 && texts[i].base < 404) {   /* the page's theme's card */
+                            CHECK(texts[i].x + texts[i].width <= mw_wash_theme->card_r + 10);
                             CHECK(texts[i].base <= 400);
                         }
                         CHECK(strstr(texts[i].text, "...") == NULL);
@@ -424,7 +411,7 @@ int main(int argc, char **argv) {
         snprintf(g_what, sizeof(g_what), "long shadow note %d", wide);
         draw(&m);
         const text_t *last = NULL;
-        for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 424 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
+        for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 368 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
         const text_t *before = NULL;   /* the line above the last */
         for (int i = 0; i < text_count; i++) if (last && texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < last->base && !strstr(texts[i].text, "VMU") && (!before || texts[i].base > before->base)) before = &texts[i];
         char tail[200];
@@ -480,14 +467,53 @@ int main(int argc, char **argv) {
                     if (wide) m.video.res_index = VIDEO_RES_WIDE;
                     snprintf(g_what, sizeof(g_what), "card page %d row %d wide %d", page, row, wide);
                     draw(&m);
+                    if (m.theme && page == PAGE_VIDEO) { states++; continue; }   /* DOSSIER v2 VIDEO: a ledger, the card is a foot block under the rows and MEMORY sits at its right to 422 (checked below) */
+                    const int memory = page == PAGE_EXPERIENCE || page == PAGE_VIDEO;   /* pass 2: the MEMORY block from 380 at the card's foot; the card's own text stays above 368 */
                     for (int i = 0; i < text_count; i++)
-                        if (texts[i].x >= MD_CARD_X && texts[i].x < MD_CARD_R && texts[i].base > 140 && texts[i].base < 404) {
-                            CHECK(texts[i].x + texts[i].width <= MD_CARD_R + 10);
-                            CHECK(texts[i].base <= 400);
+                        if (texts[i].x >= mw_wash_theme->card_x && texts[i].x < mw_wash_theme->card_r && texts[i].base > 140 && texts[i].base < 404) {   /* the page's theme's card */
+                            CHECK(texts[i].x + texts[i].width <= mw_wash_theme->card_r + 10);
+                            if (memory && texts[i].base >= 380) continue;
+                            CHECK(texts[i].base <= (memory ? 368 : 400));
                         }
                     states++;
                 }
         fprintf(stderr, "menu_layout: %d card states kept inside the card\n", states);
+    }
+    /* --- DOSSIER v2 VIDEO ledger (Gouache 2026-11-03): every tab and row, 4:3 and WIDE: the rows inside the page above the foot rule (262), the foot's text in its
+     * left column (to 310) and above the keys, MEMORY in the right column (330..599, baselines 380..422) */
+    {
+        int states = 0;
+        for (int wide = 0; wide < 2; wide++)
+            for (int tab = 0; tab < VIDEO_TABS_ALL; tab++)
+                for (int row = 0; row < video_tab_row_count[tab]; row++) {
+                    menu_init(&m);
+                    m.page = PAGE_VIDEO; m.theme = 1; m.video_tab = tab; m.video_row = row;
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    snprintf(g_what, sizeof(g_what), "dossier ledger tab %d row %d wide %d", tab, row, wide);
+                    /* MEMORY on every row (Lead review 11-03: not only the rows with a cost), from menu_memory: none loaded yet, a30_b 640x480 2X, a 320x240 pool */
+                    static const menu_memory_t mems[3] = { { 0, 0, 0 }, { 1962, 1817, 448 }, { 2117, 3418, 1210 } };
+                    static const char *const want[3][2] = { { NULL, NULL }, { "14.08 / 16.00", "1.33 / 1.77" }, { "13.93 / 16.00", "2.15 / 3.33" } };
+                    const int k = (row + tab + wide) % 3;
+                    menu_memory = mems[k];
+                    draw(&m);
+                    int memory = 0, figures = 0, waiting = 0;
+                    for (int i = 0; i < text_count; i++) {
+                        const text_t *t = &texts[i];
+                        if (t->base > 100 && t->base < 262) CHECK(t->x + t->width <= 599);
+                        if (t->base > 262 && t->base < 440) {
+                            if (t->x >= 330) CHECK(t->x + t->width <= 599 && t->base >= 380 && t->base <= 422);
+                            else CHECK(t->x + t->width <= 310);
+                        }
+                        if (t->x == 330 && t->base == 380 && !strcmp(t->text, "MEMORY")) memory++;
+                        if (want[k][0] && (!strcmp(t->text, want[k][0]) || !strcmp(t->text, want[k][1]))) figures++;
+                        if (t->base == 402 && !strcmp(t->text, "After a level loads")) waiting++;
+                    }
+                    CHECK(memory == 1);
+                    CHECK(k == 0 ? waiting == 1 && figures == 0 : figures == 2 && waiting == 0);
+                    states++;
+                }
+        fprintf(stderr, "menu_layout: %d DOSSIER ledger states inside their columns, MEMORY on each\n", states);
+        menu_memory = (menu_memory_t){ 0, 0, 0 };
     }
     /* SETTINGS with the extra row offered (SETTINGS_ROWS_MAX rows, test only): every row selected; the list's bars and rows end above the card's bottom (CARD_BOTTOM 400) */
     {
@@ -535,11 +561,11 @@ int main(int argc, char **argv) {
                         snprintf(g_what, sizeof(g_what), "load error pop-up page %d wide %d keyboard %d error %d", (int)pages[pg], wide, kb, e);
                         int first = -1;
                         for (int i = 0; i < text_count; i++) if (!strcmp(texts[i].text, "COULD NOT LOAD LEVEL")) first = i;
-                        CHECK(first >= 0 && texts[first].argb == MW_WARN);
+                        CHECK(first >= 0 && texts[first].argb == mw_wash_theme->warn);   /* the page's warning colour (FEET FIRST pass 2: the red) */
                         const rect_t *card = NULL, *button = NULL;
                         for (int i = 0; i < rect_count; i++) {
                             if (rects[i].argb == MW_CARD && rects[i].w == 440) card = &rects[i];
-                            if (rects[i].argb == ((0x50u << 24) | MW_ACCENT_RGB)) button = &rects[i];
+                            if (rects[i].argb == ((0x50u << 24) | (PAGE_ACCENT & 0x00ffffffu))) button = &rects[i];
                         }
                         CHECK(card && button);
                         CHECK(card->y >= 24 && card->y + card->h <= 456 && card->x >= 0 && card->x + card->w <= 640);

@@ -21,7 +21,7 @@ static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t
     (void)u; (void)argb;
     if (text_count < 32) { text_t *t = &texts[text_count++]; t->x = x; t->base = b; t->width = rec_width(NULL, f, s, pct); snprintf(t->text, sizeof(t->text), "%s", s); }
 }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL };
 
 static fft_view_t view(void) {
     fft_view_t v;

@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
     menu_frame_t surface = { frame, W, H, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &surface);
     real = &sink;
-    mw_sink_t counted = { sink.user, count_rect, count_text, sink.width, sink.glow };
+    mw_sink_t counted = { sink.user, count_rect, count_text, sink.width, sink.glow, NULL };
     static menu_t m;
     menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 400, "0.3.8  b440  6267085", "", section_name, 0 };
     double worst = 0.0, sum = 0.0;

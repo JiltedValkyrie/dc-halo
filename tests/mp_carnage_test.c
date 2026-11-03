@@ -19,7 +19,7 @@ static int width(void *u, mw_font_t f, const char *s, int p) { (void)u; (void)f;
 static int find(const char *s) { for (int i = 0; i < said_n; i++) if (!strcmp(said[i], s)) return i; return -1; }
 
 int main(void) {
-    const mw_sink_t sink = { NULL, rect, text, width, NULL };
+    const mw_sink_t sink = { NULL, rect, text, width, NULL, NULL };
     mp_variant_t v;
     mp_game_t g;
 

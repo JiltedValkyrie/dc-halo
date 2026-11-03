@@ -12,6 +12,8 @@
 #include "sky_depth.h"
 #include "matcap.h"
 #include "outpost_story_art.h"   /* the BRIEFING page's story picture, under the frame */
+#include "menu_banner.h"   /* F-MENU-BANNERS: the level banners of LEVEL SELECT, over the frame */
+#include "menu_sink_frame.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
@@ -217,7 +219,14 @@ static int load_sheen(FILE *f) {
     return 1;
 }
 
+/* the level banners: the frame sink asks for them while a page shows one; a set loads only with the scene (no scene, no banners) */
+static int banner_load(int set) { return scene_ready() ? menu_banner_load(set) : 0; }
+static void banner_free(void) { menu_banner_free(); menu_frame_banner_forget(); }
+static int banner_has(int set, int id) { return menu_banner_header(set, id) != NULL; }
+static const menu_frame_banners_t banner_owner = { banner_load, banner_free, banner_has };
+
 int scene_init(void) {
+    menu_frame_set_banners(&banner_owner);
     ui_texture=pvr_mem_malloc(UPLOAD_BYTES);
     if (!ui_texture) return -1;
     upload=memalign(32,UPLOAD_BYTES);
@@ -320,6 +329,7 @@ bad:
 void scene_shutdown(void) {
     /* Frees every PVR texture so a level can use the VRAM; scene_init() brings the menu back. */
     unload_scene();
+    banner_free();   /* F-MENU-BANNERS: the level banners (video memory) and their request go before a level loads */
     osa_menu_release();   /* OUTPOST's briefing picture (outpost_story_art.h) goes with the menu's video memory */
     if (logo.data) pvr_mem_free(logo.data);
     logo.data=NULL;
@@ -341,6 +351,11 @@ int scene_logo_ready(void) { return logo.data!=NULL; }
  * whole seconds (camera_scripting.c :283 camera_time = (short)ticks / 30). Angles are the point's, read with set_camera's convention as before. */
 static cam_observer_t title_obs;
 static uint64_t title_last;
+/* F-TITLE-PITCH (her ask 2026-11-03, Gouache GOOD; DEPARTURE from the ring_loop framing): the camera looks up this many degrees on every frame of the path, after the observer
+ * (its commands and easing unchanged). The ring drops out from under the logo, the sun crosses fully in frame (3.5 s a lap, was 1.5 s half cut at the edge). 0: the Xbox's. */
+#ifndef TITLE_PITCH_DEG
+#define TITLE_PITCH_DEG 7
+#endif
 
 static void title_command(const float p[7], float seconds) {
     cam_obs_params_t t;
@@ -371,6 +386,9 @@ static void update_camera(uint64_t now) {
     float f[3],u[3];
     cam_observer_result(&title_obs,current,f,u,&current[6]);
     cam_obs_angles(f,u,&current[3],&current[4],&current[5]);
+#if TITLE_PITCH_DEG
+    current[4]+=(float)TITLE_PITCH_DEG*(3.14159265f/180.0f);
+#endif
 }
 
 static float right_axis[3],up_axis[3],forward_axis[3],focal;
@@ -593,6 +611,11 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
         }
     }
     quad(&ui_header,SX(0),0,640*x_squeeze,480,640.0f/1024,480.0f/512,1000,0xffffffff);
+    {   /* the page's level banner (menu_banner.h): over the frame (z 1050), in the rectangle the page left clear of text (menu_draw.c page_campaign) */
+        int set,id,bx,by,bw,bh;
+        pvr_poly_hdr_t *picture;
+        if (menu_frame_banner(&set,&id,&bx,&by,&bw,&bh) && (picture=menu_banner_header(set,id))) quad(picture,SX(bx),(float)by,bw*x_squeeze,(float)bh,1,1,1050,0xffffffff);
+    }
     #undef SX
     pvr_list_finish();
     pvr_scene_finish();

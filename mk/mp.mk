@@ -50,6 +50,8 @@ build/mp/level.o build/mp/sh4dow_dc.o: $(COLUMNS_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
 build/mp/main.o: $(GALLERY_STAMP)
 build/mp/main.o: EXTRA_CFLAGS += -DHALO_GALLERY_ONLY=$(GALLERY_ONLY)
+build/mp/scene.o: $(TITLE_PITCH_STAMP)
+build/mp/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
 $(MP_COLD_OBJS): EXTRA_CFLAGS += -Os
 $(MP_COLD_OBJS): Makefile mk/mp.mk
 
