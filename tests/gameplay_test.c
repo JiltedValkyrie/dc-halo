@@ -2972,6 +2972,32 @@ static void flood_no_bin(void) {
     CHECK(game.actors[monitor].health == 200.0f && game.actors[monitor].shield == 100.0f, "and takes no damage from the player");
     ticks(120, &mw);
     CHECK(m.shots == 0 && game.player.shield == 100.0f && game.actors[monitor].target == -2, "it never fights");
+    /* a command list's order flies the monitor (monitor_fly: bipd tag max velocity 4.0 wu/s, acceleration 0.2, deceleration 0.25); sentinel and un-ordered monitor stay */
+    {
+        gameplay_init(&game, 1, 44);
+        game.player.dead = 1;
+        const float from[3] = { 0, 0, 1 }, to[3] = { 12, 6, 3 };
+        int fly = gameplay_spawn(&game, 1, 1, 1, GP_MONITOR, GP_NEUTRAL, from, 0);
+        int still = gameplay_spawn(&game, 2, 1, 1, GP_MONITOR, GP_NEUTRAL, (const float[3]){ 0, 20, 1 }, 0);
+        int snt = gameplay_spawn(&game, 3, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 0, 40, 1 }, 0);
+        memcpy(game.actors[fly].goal, to, sizeof(to)); game.actors[fly].goal_valid = 1; game.actors[fly].ai_flags |= GP_AI_OBEY;
+        memcpy(game.actors[snt].goal, to, sizeof(to)); game.actors[snt].goal_valid = 1; game.actors[snt].ai_flags |= GP_AI_OBEY;
+        fixture_t ff = {0}; gameplay_world_t fw = world(&ff);
+        float top = 0.0f, flown_yaw = 0.0f;
+        for (int t = 0; t < 300; t++) {
+            ticks(1, &fw);
+            const float *v = game.actors[fly].vel, sp = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            if (sp > top) top = sp;
+            if (t == 100) flown_yaw = game.actors[fly].yaw;
+            if (sp > 4.0f / 30.0f + 1.0e-4f) { CHECK(0, "the monitor never exceeds 4.0 wu/s (%f at tick %d)", sp * 30.0f, t); break; }
+        }
+        const float *p = game.actors[fly].pos;
+        CHECK(fabsf(p[0] - to[0]) < 0.05f && fabsf(p[1] - to[1]) < 0.05f && fabsf(p[2] - to[2]) < 0.05f, "the monitor reaches the point of its order (%f %f %f)", p[0], p[1], p[2]);
+        CHECK(top > 3.5f / 30.0f, "at its flying velocity (%f wu/s)", top * 30.0f);
+        CHECK(fabsf(flown_yaw - atan2f(6.0f, 12.0f)) < 0.1f, "facing the way it flies (yaw %f)", flown_yaw);
+        CHECK(game.actors[still].pos[0] == 0.0f && game.actors[still].pos[1] == 20.0f && game.actors[still].pos[2] == 1.0f, "a monitor with no order stays");
+        CHECK(game.actors[snt].pos[0] == 0.0f && game.actors[snt].pos[1] == 40.0f && game.actors[snt].pos[2] == 1.0f, "and a sentinel with an order stays put (it hovers)");
+    }
     /* the sentinel hovers: it fires from where it was placed, and a script's ai_allegiance silences it */
     gameplay_init(&game, 1, 45);
     float hover[3] = { 6, 2, 1.5f };

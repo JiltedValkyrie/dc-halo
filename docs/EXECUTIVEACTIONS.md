@@ -220,3 +220,28 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - SIDES: Senior: waits per Lead's earlier order (CPU), estimate +40-70 min then 60-90 min for the release bake. Lead: the release bake rebuilds every map from release code, so the campaign-tree output has no consumer in the version image.
 - CALL (Lead, executive control, her sleep): stop the campaign-tree bake (its own process tree only, no file removed, logs kept) and start the release bake at once: 9 maps + a10 last, 30 threads, hidden, BelowNormal.
 - WHY: saves about an hour of wall time on the b1 image; campaign-tree output kept on disk as reference only.
+
+## 2026-11-03 Hookup triage rulings (Lead, autonomous night)
+- Question: Senior triage of hookup queue. d20 outro Banshees: nothing to code (F-D20-END-ELITES CODED), waits d20 rebake + boot. unit_set_emotion: coded (F33), only a10 gated in build_cinematics.py:1375.
+- Call: a10 emotion gate stays for v0.5.5 b1 (a10 bake byte-identical); lift later as own change after a10 boot clean. d40 Echo 419 (F151): option A (pelican in d40 SIMULATED_VEHICLES), code ok, no d40 bake until b1 built and Parity boot data in; gate d40 end-load heap >= 2 MB. Order for small gaps: a50 camera_set_dead, b40 seats, x10 render_lights, a30 pilot attach.
+- Why: a10 frozen (F78/F82 spirit); d40 bsp round trip risk needs boot data before a new bake.
+
+## 2026-11-03 Multiplayer bot actor body (Lead, autonomous night)
+- Question: how does an MP bot get a body with no actv row (gameplay.c:646 needs LINKED + AI fire row)? Options: A1 LINKED row as data, A2 reorder vlink tests in gameplay.c, spartan_actor_fn.
+- Senior: A1 as data (one synthetic variant + ai_fire row in MP weapons.bin only, ~400 B, gameplay.c untouched, campaign text 0), own level mover, BRAINDEAD + WPN_NO_PROJECTILE. Parity: least actv semantics (CE MP player is a plain biped), same shield/health path, hostile/sense from the match team table only.
+- Call: A1 as data, per Senior. Why: campaign gameplay.o hash stays equal, no new engine mechanism, bots stay biped-like. Bots remain a DEPARTURE (OpenCE has no bots, her ask). Also: MP commits 09c0bbe, d6f60a5 on feature/multiplayer (Parity + Senior PASS each); MP maps built only after the release image, never into release assets_build.
+
+## 2026-11-03 Multiplayer friendly fire (Lead, autonomous night)
+- Question: Team Slayer friendly fire on or off? Review note said off; MP code had MP_FRIENDLY_DAMAGE 0.
+- Parity: OpenCE default is ON (game_engine.c:4151-4153; game_engine_friendly_damage :7654-7691), paired with betrayal rules (friendly kill scores nothing game_engine_slayer.c:480-481; penalty game_engine.c:5088-5098, default 0). Lead lean: OpenCE.
+- Call: ON, with betrayal scoring; penalty default 0 (field or "not ported" row). Why: OpenCE is bible; off would be an extra DEPARTURE with no reason. Bots stay a DEPARTURE (no bots in CE, her ask).
+
+## 2026-11-03 Release b1 blocked on fresh-tree bake order (Lead, autonomous night)
+- Finding (Junior triage of 10 shards, 36 failures, all pass on baseline 579ad7a; Senior root cause): on a fresh tree some steps ran before campaign/*.json existed (vehicle-paths: 43 paths not 48, fixed in 23 s; a10 attachments scripted effects 0; cutscene profile record; a10 anims.pak 112 B different, cause open).
+- Call: no image until every step that reads a later-written file is rerun in dependency order on all 9 maps and the a10 data is byte-identical to the approved main-tree a10 bake (or each diff explained). a10 stays frozen; step-order fix goes into build_map.py so a fresh tree bakes right in one pass (hookup branch). No a30 chunk-vis rerun.
+- Why: shipping a10 with missing scripted effects or different anim frames would change the approved a10 look; image bytes must match the booted truth.
+
+## 2026-11-03 a10 bakes with her newest cutscene editor pin (Lead, autonomous night)
+- Finding (Senior): main's approved a10 bake used cutscene build "Saved 2026-10-29 22:35" (05335915). Her project.json pins "Saved 2026-11-02 13:35" (88124f74). With the pin, 11 a10 crewman spawns are disabled (ids 19,20, 34,36-41, 44,45: last_crewman, pod_crewman_1,3..8, wander_crewman_1,2; convert_campaign.py disabled_spawn_ids); cinematics events change (hide 16->33, lod 50->36, representation 42->33). Every other a10 delta ties to the bomber remake 97116a3 or the map_mono ruling 1e7b2fe. a10 golden + bridge isolation 13/13.
+- Question: ship a10 with her newest pin or keep the older approved version?
+- Call: her newest pin (her own editor data, pinned for shipping). Why: the editor save is her explicit choice, and every other map bakes with the same pin; F78/F82 (command display layers, nav wall screens) are unaffected (tests identical). Morning report item: crewmen are not placed on a10 in b1; revert = repin 05335915 in assets_editable project.json and rebake the a10 profile group.
