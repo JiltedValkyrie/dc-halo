@@ -113,7 +113,8 @@ Campaign version stays unchanged: networking probes add no campaign progress.
 | 2026-11-03 | S1 validation | Windows x64, Zig 0.16.0 / Clang 21.1.0: 21 selected tests, 14 passed, 7 skipped (GNU make absent), 0 failures, 5.877 s | Host UDP transport PASS, including two-process rejoin and build/map rejection; no game/Flycast/console/OpenCE proof |
 | 2026-11-03 | S2 inspection | DCE DN v1 versus OpenCE message header, discovery decode, advertisement version and reliable join inspected at the pinned source | Different wire formats confirmed; actual OpenCE discovery/handshake is the next implementation step |
 | 2026-11-03 | S2 codec | Windows Zig/Clang built six unmodified OpenCE codec C units at the pinned revision; Python search bytes match C encoding and decode through C; C advertisements decode in Python | 33 selected tests PASS, 0 skipped, 7.467 s, including 19 discovery tests; synthetic fixture/socket tests are not an OpenCE host |
-| 2026-11-03 | S2 local endpoint | Probe against loopback port 5150 returned exit 1, no UDP listener, join_attempted=false | Live native OpenCE peer still PENDING; checking pinned Windows artifact availability before any full build |
+| 2026-11-03 | S2 pre-host endpoint | Probe against loopback port 5150 returned exit 1, no UDP listener, join_attempted=false | Correct failure before starting a host; superseded by the live discovery row |
+| 2026-11-03 16:43 EST | S2 live discovery | Exact pinned CI Windows release, OpenCE build-337/network 41, replied on loopback: Blood Gulch, dedicated/distributed, 2 slots, 0 players; one search, 15.0 ms response | Live discovery PASS; server status confirmed lobby and next Slayer/Blood Gulch; quit exited 0. No join or gameplay attempted |
 | 2026-11-03 | Review | Required fresh Haiku review attempted using the installed Claude CLI; returned `Not logged in` before inference | Independent review PENDING; self-inspection and targeted tests do not replace it |
 
 ### Resume at the latest checkpoint
@@ -148,8 +149,9 @@ python tools/net/pvp_probe.py guest --library <built-library> --peer-port <ready
 
 Run the guest twice to complete the two-session host probe. Endpoint tools bind
 loopback only and stop at a deadline; do not use them as a game server. Resume
-with S2's live native OpenCE peer check; its discovery codec is now tested. No OpenCE peer has
-participated. On a host with GNU make, also run the seven deferred dry-run checks
+with S2's reliable join/settings/start boundary; the codec and live native OpenCE
+discovery are now tested. No DCE player has joined. On a host with GNU make,
+also run the seven deferred dry-run checks
 without invoking a full build. Complete the required Haiku review when that
 reviewer is available; do not silently substitute a different model. Campaign version
 unchanged; new tooling adds 0 B to Dreamcast RAM, VRAM and AICA. The merged
@@ -207,16 +209,46 @@ skipped; the fixture/parser/socket checks still run. Exit 0 from the probe means
 an advertisement only, 2 means unsupported version/platform/netcode, and 1 means
 timeout/invalid input/transport failure. No network response is never success.
 
-Next live gate needs the pinned native OpenCE Windows binary plus its runtime
-dependencies, private Xbox maps (`maps/ui.map` and the chosen multiplayer map),
-an isolated config/log directory and an available loopback UDP 5150. Upstream
-`port/linux/README.md` / `docs/dedicated_server.md` describe headless `--server`.
-Keep `network.online=false` and `server.public=false`; no public listing or
-account credentials. Use a matching prebuilt artifact if available; no full
-game/WSL build or asset conversion under the resource hold. If unavailable,
-record the exact missing prerequisite and retain this codec checkpoint.
-After discovery, reliable join/settings/start and replication remain separate
-gates. Do not change the DCE protocol simply to make it answer this probe.
+### Live native peer receipt and next gate
+
+The exact revision had a Windows release in
+[upstream CI run 41265016350](https://github.com/OpenCommunityEdition/OpenCE/actions/runs/41265016350),
+artifact `13066399472` (`halo-windows-release`, 15,337,057 bytes). The downloaded
+archive matched GitHub's advertised SHA-256:
+`f37fa51edc72e0c99526bf6497318f26da880c19296d875a27b568bc76386618`.
+Its `halo.exe` SHA-256 is
+`84c5f97deac43be11b8672fecc16e40dd8a94f8d28080c7f8ae299e22bb68774`;
+`--version` returned `OpenCE build-337 (network version 41)`.
+
+The actual host ran 16:43:34-16:43:41 EST with one CPU affinity bit, BelowNormal,
+headless, isolated config/saves/logs, and only private UI/Blood Gulch maps copied
+from the owner's Xbox disc (36,716,544 bytes total; no conversion). The probe
+received a matching nonce/source advertisement in 15.0 ms after one search;
+this is discovery round-trip evidence, not a gameplay latency measurement.
+The host's own status said lobby, next Slayer on Blood Gulch, internet play off.
+The early lobby advertisement had engine_type=0, map_version=0 and score=0:
+do not treat those as negotiated rules or a verified map checksum. The reliable
+settings/start exchange still has to establish those before gameplay.
+The host accepted `quit`, exited 0, and its process/listener were gone on readback.
+
+For reproduction, use the matching binary and SDL3.dll with private Xbox
+`maps/ui.map` and `maps/bloodgulch.map`. Configure an isolated headless `--server`
+instance as described by upstream `port/linux/README.md` and
+`docs/dedicated_server.md`: `network.online=false`, `network.address="127.0.0.1"`,
+`network.broadcast="127.0.0.1"`, `server.public=false`, `server.web_port=0`,
+`server.auto_update="off"`, `update.auto=false`, `debug.telnet_console=false`,
+`server.rotation="bloodgulch:slayer"`, `server.max_players=2`. Point paths.data,
+paths.saves and paths.logs to owned private directories; never reuse another
+player's config. Verify UDP 5150 is available before launch, bound duration and
+CPU use, run the probe above, then send `quit` and verify exit. No public listing,
+credential, raw packet dump or copyrighted game asset belongs in this repo.
+
+Next: source-trace and probe the reliable join/rejection, settings fragments and
+start sequence against this same pinned local host. Decide the minimum adapter
+from that evidence; keep DCE baseline independent. No full game/WSL build,
+conversion or two-Flycast run under the resource hold. Do not change the DCE
+protocol simply to make it answer the OpenCE probe. No joined player, replicated
+movement, combat, Dreamcast/Flycast or hardware acceptance has been established.
 
 Sources: [OpenCE README](https://github.com/OpenCommunityEdition/OpenCE),
 [OpenCE netcode](https://github.com/OpenCommunityEdition/OpenCE/blob/main/port/linux/NETCODE.md),
