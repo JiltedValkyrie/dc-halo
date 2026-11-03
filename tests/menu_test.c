@@ -1506,7 +1506,7 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_CAMPAIGN && !m.launch_level);
-    /* idle rows: START, LEVEL, DIFFICULTY, START POINT */
+    /* idle rows: START, LEVEL, DIFFICULTY (her 2026-11-03 order: START POINT is gone; start_section stays 0) */
     tap(&m, INPUT_DOWN);
     assert(m.campaign_row == 1 && m.level == 0);             /* level select: OpenCE map order, a10 first */
     tap(&m, INPUT_RIGHT);
@@ -1525,65 +1525,16 @@ int main(void) {
     for (int i = 0; i < 8; i++) tap(&m, INPUT_LEFT);
     assert(m.difficulty == 0);
     tap(&m, INPUT_DOWN);
-    assert(m.campaign_row == 3 && m.start_section == 0);   /* start point row */
-    tap(&m, INPUT_RIGHT);
-    tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 2);
-    tap(&m, INPUT_ACCEPT);
-    assert(!m.launch_level && m.page == PAGE_CAMPAIGN);    /* like difficulty, never launches */
-    for (int i = 0; i < 3; i++) tap(&m, INPUT_LEFT);
-    assert(m.start_section == CAMPAIGN_SECTIONS - 1);      /* wraps over a10's sections */
-    /* a30 is a compiled campaign (vehicles spec P-A4): it offers its beginning only; changing the level resets the start point */
-    m.campaign_row = 1;
-    tap(&m, INPUT_RIGHT);
-    assert(m.level == 1 && m.start_section == 0);
-    m.campaign_row = 3;
-    tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 1);                          /* a30 (a compiled campaign): its two BSPs */
-    tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 0);
-    /* a50 is a compiled campaign too (work item J1): its BSPs with a start point */
-    m.campaign_row = 1;
-    tap(&m, INPUT_RIGHT);
-    assert(m.level == 2 && m.start_section == 0);
-    m.campaign_row = 3;
-    tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 0);                          /* a50: three start points (its muster has none), wraps */
-    /* b30 is a compiled campaign too (work item K1): its BSPs with a start point */
-    m.campaign_row = 1;
-    tap(&m, INPUT_RIGHT);
-    assert(m.level == 3 && m.start_section == 0);
-    m.campaign_row = 3;
-    tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 0);                          /* b30: two BSPs, wraps */
-    /* b40 is a compiled campaign too (work item L1): its BSPs with a start point */
-    m.campaign_row = 1;
-    tap(&m, INPUT_RIGHT);
-    assert(m.level == 4 && m.start_section == 0);
-    m.campaign_row = 3;
-    tap(&m, INPUT_LEFT);
-    assert(m.start_section == 12);                         /* b40: thirteen BSPs, wraps */
-    tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 0);
-    /* c10 (a compiled campaign since the disc 2 bring-up): its six BSPs all have a start point */
-    m.campaign_row = 1;
-    tap(&m, INPUT_RIGHT);
-    assert(m.level == 5 && m.start_section == 0);
-    m.campaign_row = 3;
-    tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 1);
-    m.start_section = 5;
-    tap(&m, INPUT_RIGHT);
-    assert(m.start_section == 0);                          /* wraps by map_start_count */
+    assert(m.campaign_row == 0 && m.start_section == 0);   /* DIFFICULTY's next row wraps to START: three idle rows */
+    tap(&m, INPUT_RIGHT); tap(&m, INPUT_LEFT);
+    assert(m.campaign_row == 0 && m.start_section == 0);   /* nothing on START takes a value */
     m.level = 0;
     m.start_section = 0;
-    tap(&m, INPUT_DOWN);
-    assert(m.campaign_row == 0);
     tap(&m, INPUT_ACCEPT);
     assert(m.launch_level == 1 && m.page == PAGE_MAIN);
     m.launch_level = 0;
     m.campaign_active = 1;
-    /* a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL, DIFFICULTY, START POINT, ABANDON */
+    /* a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL, DIFFICULTY, ABANDON */
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_ACCEPT);
     assert(m.launch_level == 2); /* Resume preserves active state. */
@@ -1599,7 +1550,7 @@ int main(void) {
     assert(m.launch_level == 1); /* Explicit new campaign. */
     m.launch_level = 0;
     tap(&m, INPUT_ACCEPT);
-    for (int i = 0; i < 4; i++) tap(&m, INPUT_DOWN);   /* past level, difficulty and start point */
+    for (int i = 0; i < 3; i++) tap(&m, INPUT_DOWN);   /* past level and difficulty */
     tap(&m, INPUT_ACCEPT);
     assert(m.launch_level == 4); /* Explicit abandon. */
     m.launch_level = 0;
@@ -1647,9 +1598,10 @@ int main(void) {
     assert(m.campaign_row==1);                                /* LEVEL */
     tap(&m,INPUT_RIGHT);assert(m.level==1);
     tap(&m,INPUT_LEFT);
-    tap(&m,INPUT_DOWN);tap(&m,INPUT_DOWN);
-    assert(m.campaign_row==3);                                /* START POINT, the last of four: CONTINUE no longer lives on this page */
-    tap(&m,INPUT_DOWN);assert(m.campaign_row==0);
+    tap(&m,INPUT_DOWN);
+    assert(m.campaign_row==2);                                /* DIFFICULTY, the last of three: CONTINUE no longer lives on this page */
+    tap(&m,INPUT_DOWN);
+    assert(m.campaign_row==0);                                /* DIFFICULTY, then wraps to START: three rows, no START POINT */
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==1);           /* START still begins a new campaign (CONTINUE's launch_level 5 is tested on PAGE_CAMPAIGN_START below) */
     m.launch_level=0;
     menu_init(&m);
@@ -1663,7 +1615,7 @@ int main(void) {
     m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN);                            /* no save: straight to the level list, no extra click */
-    tap(&m,INPUT_UP);assert(m.campaign_row==3);               /* four rows as before */
+    tap(&m,INPUT_UP);assert(m.campaign_row==2);               /* three rows: START, LEVEL, DIFFICULTY */
     /* Xtreme can keep 640x480: the high tier applies, but the mismatched resolution correctly reads CUSTOM. Direct 320 -> 640 remains allowed. */
     menu_init(&m); m.page = PAGE_VIDEO;
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);   /* Balanced -> Fidelity -> Xtreme */

@@ -556,6 +556,13 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             t, src = times.newest(pictures + ["tools/assets/story_art.py"])
             if t > art.stat().st_mtime:
                 bad.append(f"story art: story_art.pak ({stamp(art.stat().st_mtime)}) is older than {src} ({stamp(t)}). Fix: {art_fix}")
+    # level banners (tools/assets/build_menu_banners.py, F-MENU-BANNERS): menu_banners_sp.pak is optional (LEVEL SELECT shows no pictures without it, the text stays)
+    banner_pak = built / "menu" / "menu_banners_sp.pak"
+    banner_fix = f"python tools/assets/build_menu_banners.py, then {stage_cmd()}"
+    if banner_pak.is_file():   # absent = no pictures on LEVEL SELECT (not a stale build); present but older than the tool = stale
+        t, src = times.newest(["tools/assets/build_menu_banners.py"])
+        if t > banner_pak.stat().st_mtime:
+            warn.append(f"menu banners: menu_banners_sp.pak ({stamp(banner_pak.stat().st_mtime)}) is older than {src} ({stamp(t)}). Fix: {banner_fix}")
     if art.is_file() and staged_maps:
         if not staged_art.is_file():
             bad.append(f"story art: story_art.pak is built but not staged. Fix: {stage_cmd()}")

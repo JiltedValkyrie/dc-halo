@@ -26,7 +26,7 @@ static const char *const shown_version = "v0.3.11 b598";   /* menu_draw.c versio
 static const char *const full = "Level a30_a failed: Out of RAM: render buffers 11 KB free, 283 KB needed";
 
 static void draw(const menu_t *m, int controller) {
-    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL };
+    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL };
     menu_draw_info_t info = { controller, 0, 0, 1, 1, 0, 1000, version, "", section_name, 0 };
     shown_n = 0;
     menu_draw_page(&sink, m, &info);

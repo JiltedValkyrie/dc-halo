@@ -88,7 +88,7 @@ int main(int argc, char **argv) {
         }
 
     /* the glow is the PVR's: a sink with a glow callback gets it and no rect of that area; one without draws a plain rect; the accent bar stays a rect */
-    mw_sink_t with = { NULL, g_rect, g_text, g_width, g_glow }, without = { NULL, g_rect, g_text, g_width, NULL };
+    mw_sink_t with = { NULL, g_rect, g_text, g_width, g_glow, NULL }, without = { NULL, g_rect, g_text, g_width, NULL, NULL };
     glow_calls = glow_rects = 0;
     mw_selected_bar(&with, 30, 100, 244, 25, 20);
     CHECK(glow_calls == 1 && glow_rects == 1);
