@@ -38312,6 +38312,7 @@ static void mp_level_bodies(mp_run_t *r) {
             memcpy(b->pos, gameplay.player_pos, 12);
             for (int k = 0; k < 3; k++) b->vel[k] = gameplay.player_vel[k] * 30.0f;
             b->firing = (int32_t)gameplay.tick - mp_human_fired <= 1;
+            b->camo = gameplay.player.camo > 0.5f;   /* actor_perception.c:4066 prop->active_camouflage; mp_bot_sees reads it (:4183) */
             continue;
         }
         const int s = mp_level_bot_slot(p);
