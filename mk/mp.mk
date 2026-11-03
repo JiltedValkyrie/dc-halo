@@ -4,6 +4,9 @@
 #
 #   make mp-elf                                  out/halo-dce-mp.elf: every object built again in build/mp/ with -DDCE_MULTIPLAYER=1, same flags and -Os list
 #   make mp-disc MP_DISC_ASSETS=<DEST>/disc3     the PARITYTEST image of disc 3 (tools/stage_discs.py makes DEST/disc3): the MP ELF is its 1ST_READ.BIN
+#   make mp-clean                                removes the MP objects, their .d files, the MP serial stamp and the MP ELF (never a CDI)
+# Run make from an MSYS2 shell (C:/msys64/usr/bin/bash.exe, tools/build-game.ps1) or from Windows Python / PowerShell, never from Git Bash: Git Bash and MSYS2 are
+# two msys runtimes, and MSYS2's make started from Git Bash loses its arguments and environment.
 #
 # The MP image name always carries -PARITYTEST (AGENTS.md "Version and image": a Parity test image, never sent to testers): MP_CDI_OUT defaults to the
 # next numbered name with -PARITYTEST, and mp-disc refuses any other name and any existing file (an image is never overwritten). A PARITYTEST image
@@ -71,6 +74,11 @@ mp-disc: $(MP_TARGET)
 	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" --allow-overwrite
 	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"
 
+# The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output
+# in build/). Not part of `clean`: the campaign target stays as it was. Never touches a CDI (images are never deleted by the build).
+mp-clean:
+	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_SERIAL_STAMP) "$(MP_TARGET)"
+
 -include $(MP_OBJS:.o=.d)
 
-.PHONY: mp-elf mp-disc
+.PHONY: mp-elf mp-disc mp-clean

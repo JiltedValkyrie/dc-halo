@@ -176,6 +176,14 @@ The target refuses an existing `CDI_OUT`. Name a new file (`out/gallery-2.cdi`, 
 It is a test image, not a numbered release: it gets no `docs/BUILDS.md` row, and its version hash is that of the tree it was built from (`-dirty` with uncommitted edits).
 Never give it to a tester as a game build.
 
+## MULTIPLAYER test image (disc 3)
+
+`make mp-elf` builds `out/halo-dce-mp.elf` in `build/mp/`: every object again with the campaign's flags plus `-DDCE_MULTIPLAYER=1` (mk/mp.mk, read by the Makefile's last line).
+`make mp-disc` makes the disc 3 image from `assets_build/discs/disc3` (`tools/stage_discs.py` after the MP bake), with the MP ELF as its boot file. Its name always ends in `-PARITYTEST.cdi`, and it refuses any other name or an existing file.
+`make mp-clean` removes only the MP objects, their `.d` files, the MP serial stamp and the MP ELF. It never removes an image, and plain `clean` does not touch them.
+Run these from an MSYS2 shell (`tools/build-game.ps1`) or from Windows Python / PowerShell. Never run them from Git Bash: MSYS2's make started there loses its arguments and environment.
+Steps, times and boot checks: docs/archive/multiplayer/MP_PORT_PLAN.md section 13.
+
 ## Serial log tier
 
 `SERIAL_VERBOSE` picks the image's default (`src/serial_tier.h`, tracker F-SERIAL-TIER). `1`, FULL: every row. `0`, QUIET: errors and one line summaries, about 4 KB of the 40 KB a map load prints (a30, b25 log). Rows leave at 115200 baud, about 87 us a byte (measured in Flycast, 1081 B 94 ms; on a console with no cable it is read from KOS `scif.c`, not measured), so FULL costs about 3 s a load.

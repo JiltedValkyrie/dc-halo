@@ -59,7 +59,7 @@ class MpMakefile(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             bare = Path(tmp) / "Makefile.nomp"
             bare.write_text("\n".join(l for l in text.splitlines() if l != INCLUDE) + "\n", encoding="utf-8", newline="\n")
-            for target in ("disc", "all"):
+            for target in ("disc", "all", "clean"):
                 with self.subTest(target=target):
                     self.assertEqual(dry(target), dry(target, bare))
 
@@ -80,6 +80,19 @@ class MpMakefile(unittest.TestCase):
         self.assertEqual(len(links), 1)
         self.assertIn("-o out/halo-dce-mp.elf ", links[0])
         self.assertNotRegex(links[0], r" build/(?!mp/)\S+\.o")
+
+    def test_mp_clean_removes_only_the_mp_build_outputs(self):
+        lines = [l for l in dry("mp-clean").splitlines() if l.strip()]
+        self.assertEqual(len(lines), 1)
+        words = lines[0].replace('"', "").split()
+        self.assertEqual(words[:2], ["rm", "-f"])   # listed files, never -r
+        paths = words[2:]
+        self.assertIn("out/halo-dce-mp.elf", paths)
+        self.assertIn("build/mp/level.o", paths)
+        for p in paths:
+            self.assertTrue(p.startswith("build/mp/") or p == "out/halo-dce-mp.elf", p)
+            self.assertFalse(p.endswith(".cdi"), p)
+        self.assertNotIn("build/mp", dry("clean"))
 
     def test_mp_disc_is_a_paritytest_image_of_disc3(self):
         out = dry("mp-disc")
