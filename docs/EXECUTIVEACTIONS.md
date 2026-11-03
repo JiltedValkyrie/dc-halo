@@ -235,3 +235,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: Team Slayer friendly fire on or off? Review note said off; MP code had MP_FRIENDLY_DAMAGE 0.
 - Parity: OpenCE default is ON (game_engine.c:4151-4153; game_engine_friendly_damage :7654-7691), paired with betrayal rules (friendly kill scores nothing game_engine_slayer.c:480-481; penalty game_engine.c:5088-5098, default 0). Lead lean: OpenCE.
 - Call: ON, with betrayal scoring; penalty default 0 (field or "not ported" row). Why: OpenCE is bible; off would be an extra DEPARTURE with no reason. Bots stay a DEPARTURE (no bots in CE, her ask).
+
+## 2026-11-03 Release b1 blocked on fresh-tree bake order (Lead, autonomous night)
+- Finding (Junior triage of 10 shards, 36 failures, all pass on baseline 579ad7a; Senior root cause): on a fresh tree some steps ran before campaign/*.json existed (vehicle-paths: 43 paths not 48, fixed in 23 s; a10 attachments scripted effects 0; cutscene profile record; a10 anims.pak 112 B different, cause open).
+- Call: no image until every step that reads a later-written file is rerun in dependency order on all 9 maps and the a10 data is byte-identical to the approved main-tree a10 bake (or each diff explained). a10 stays frozen; step-order fix goes into build_map.py so a fresh tree bakes right in one pass (hookup branch). No a30 chunk-vis rerun.
+- Why: shipping a10 with missing scripted effects or different anim frames would change the approved a10 look; image bytes must match the booted truth.
