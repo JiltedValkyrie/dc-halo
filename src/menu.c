@@ -1306,7 +1306,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 const int step = (movement & INPUT_RIGHT) ? 1 : MENU_FF_SIDES - 1;
                 for (int k = 1; k < MENU_FF_SIDES; k++) {
                     const int side = (m->ff_side + step * k) % MENU_FF_SIDES;
-                    if (menu_ff_side_ok(m, side)) { m->ff_side = side; menu_ff_arena_fit(m); return MENU_MOVE; }
+                    if (menu_ff_side_pickable(m, side)) { m->ff_side = side; menu_ff_arena_fit(m); return MENU_MOVE; }   /* F-FF-DISC-PROMPT: a side on the other disc too */
                 }
             }
             return MENU_SILENT;
@@ -1359,7 +1359,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->ff_score_row = 0;
             return MENU_ACCEPT;
         }
-        if (!(pressed & INPUT_ACCEPT) || !menu_ff_side_ok(m, m->ff_side)) return MENU_SILENT;
+        if (!(pressed & INPUT_ACCEPT) || !menu_ff_side_pickable(m, m->ff_side)) return MENU_SILENT;   /* F-FF-DISC-PROMPT: a side on the other disc starts too; main.c asks for the disc first */
         m->launch_level = 9;
         m->page = PAGE_MAIN;
         return MENU_ACCEPT;

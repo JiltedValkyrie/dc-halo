@@ -37589,6 +37589,8 @@ unsigned level_firefight_sides(void) {
     }
     return sides;
 }
+/* F-FF-DISC-PROMPT: the side's first host, the map level_firefight_sides takes the disc number from; main.c ff_disc_ready hands it to disc_prompt_ensure */
+int level_firefight_side_map(int side) { return side >= 0 && side < FF_SIDES ? firefight_map_index(ff_hosts[side][0].map, 0xFFFFu) : -1; }
 
 /* The host map's own music: the first looping sound ("dnsl", lsnd reversed) of the tag index whose name holds "music". The model viewer's songs (audio.c) are a
  * separate stream that cannot run beside the campaign's sound (snd_stream_init_ex of audio.c against the dialogue streams), so the arena plays the map's loop through

@@ -771,7 +771,14 @@ int main(void) {
         assert(m.ff_side == 1);   /* COVENANT */
         tap(&m, INPUT_RIGHT);
         assert(m.ff_side == 0);   /* wraps */
-        m.ff_sides = 2u;   /* a disc 1: COVENANT only */
+        m.ff_sides = 2u | 2u << MENU_FF_DISC_SHIFT;   /* F-FF-DISC-PROMPT: a disc 1, FLOOD on disc 2: a pick too (START asks for disc 2) */
+        tap(&m, INPUT_RIGHT);
+        assert(m.ff_side == 1);
+        tap(&m, INPUT_LEFT);
+        assert(m.ff_side == 0);
+        tap(&m, INPUT_LEFT);
+        assert(m.ff_side == 1);
+        m.ff_sides = 2u;   /* a disc 1: COVENANT only, FLOOD nowhere to ask for */
         tap(&m, INPUT_RIGHT);
         assert(m.ff_side == 1);
         tap(&m, INPUT_LEFT);
@@ -876,6 +883,13 @@ int main(void) {
         assert(m.ff_row == MENU_FF_ROW_START);   /* START */
         m.ff_sides = 0u;   /* no host: START does nothing */
         assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_FIREFIGHT && m.launch_level == 0);
+        {   /* F-FF-DISC-PROMPT: FLOOD on disc 2 only: START goes ahead (main.c ff_disc_ready asks for the disc) */
+            const int side = m.ff_side;
+            m.ff_side = 0; m.ff_sides = 2u | 2u << MENU_FF_DISC_SHIFT;
+            assert(!menu_ff_side_ok(&m, 0) && menu_ff_side_pickable(&m, 0) && menu_ff_side_disc(&m, 0) == 2);
+            assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 9 && m.page == PAGE_MAIN);
+            m.launch_level = 0; m.page = PAGE_FIREFIGHT; m.ff_row = MENU_FF_ROW_START; m.ff_side = side;
+        }
         m.ff_sides = 2u;
         tap(&m, INPUT_ACCEPT);
         assert(m.launch_level == 9 && m.page == PAGE_MAIN);
