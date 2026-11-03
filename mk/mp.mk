@@ -19,6 +19,11 @@ MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
 MP_OBJS      = $(patsubst build/%,build/mp/%,$(OBJS))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
+# MP-only objects (no campaign counterpart, built from src/net/, not src/*.c): the network link (F-NET-TRANSPORT, API src/net.h) and the MULTIPLAYER
+# HOST / JOIN pages' use of it (F-NET-JOIN-UI, menu.h's weak menu_net_* hooks)
+MP_ONLY_OBJS = build/mp/net_kos.o build/mp/menu_net.o
+# libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
+MP_LIBS      = -lppp
 MP_DISC_ASSETS ?= assets_build/discs/disc3
 MP_CDI_OUT   ?= $(DC_OUT)/$(shell "$(PYTHON)" tools/build_number.py name --content multiplayer)
 # F15.content (MP_PORT_PLAN.md sec 14.7): MP_PADDING=0 for the MULTIPLAYER-only SINGLE image (emulator / GDemu): no data-track padding (it only speeds a real
@@ -39,8 +44,8 @@ $(MP_SERIAL_STAMP): FORCE
 	@mkdir -p build/mp
 	@echo "$(MP_SERIAL_VERBOSE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
-build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o: $(MP_SERIAL_STAMP)
-build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: $(MP_SERIAL_STAMP)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
 build/mp/level.o build/mp/sh4dow_dc.o: $(COLUMNS_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
 build/mp/main.o: $(GALLERY_STAMP)
@@ -52,6 +57,16 @@ build/mp/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MATHFLAGS_SHADERS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
 
+# The network link lives in src/net/, outside the Makefile's src/*.c wildcard, so the campaign never builds it. Same flags as the rule above except the shader math flags (MATHFLAGS_SHADERS) and EXTRA_CFLAGS: it has no shader code
+build/mp/net_kos.o: src/net/net_kos.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
+
+# The pages' link (src/net/menu_net.c): as net_kos.o, plus SERIAL_VERBOSE (a PARITYTEST image sends net_play's 1 Hz traffic row)
+build/mp/menu_net.o: src/net/menu_net.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+
 build/mp/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
@@ -60,9 +75,9 @@ build/mp/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
-$(MP_TARGET): $(MP_OBJS) $(SH4ZAM_LIB)
+$(MP_TARGET): $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB)
 	@mkdir -p $(DC_OUT)
-	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -o $@ $(MP_OBJS) $(SH4ZAM_LIB)
+	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -o $@ $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) $(MP_LIBS)
 
 mp-elf: $(MP_TARGET)
 
@@ -81,8 +96,8 @@ mp-disc: $(MP_TARGET)
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output
 # in build/). Not part of `clean`: the campaign target stays as it was. Never touches a CDI (images are never deleted by the build).
 mp-clean:
-	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_SERIAL_STAMP) "$(MP_TARGET)"
+	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS) $(MP_ONLY_OBJS:.o=.d) $(MP_SERIAL_STAMP) "$(MP_TARGET)"
 
--include $(MP_OBJS:.o=.d)
+-include $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS:.o=.d)
 
 .PHONY: mp-elf mp-disc mp-clean

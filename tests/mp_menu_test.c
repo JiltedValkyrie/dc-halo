@@ -73,10 +73,16 @@ int main(void) {
     CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 17);
     m.launch_level = 0;
-    /* the rows wrap: DOWN from START is GAME TYPE, UP from GAME TYPE is START */
+    /* HOST and JOIN under START (F-NET-JOIN-UI); the rows wrap: DOWN from JOIN is GAME TYPE, UP from GAME TYPE is JOIN. Without src/net/menu_net.c
+     * (this test links menu.c alone: the weak hooks are NULL) A on them does nothing */
     m.page = PAGE_MP;
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_HOST);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_JOIN);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE);
-    tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_START);
+    tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_JOIN);
+    m.mp_row = MP_ROW_START;
     /* B: the main menu, the choices kept for the session */
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);
     CHECK(m.mp_type == 1 && m.mp_team == 1 && m.mp_score == 0 && m.mp_skill == MENU_MP_SKILLS - 1 && m.mp_map == MAP_MP_DEFAULT - 1);
