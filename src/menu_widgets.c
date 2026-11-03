@@ -1,6 +1,22 @@
 #include "menu_widgets.h"
 #include <string.h>
 
+static const mw_theme_t mw_themes[2] = {
+    { MW_HEAD, MW_BODY, MW_ITEM, MW_MUTE, MW_FAINT, MW_VALUE, MW_INK, MW_WASH_RGB, MW_WASH_HOLD_X, MW_WASH_END_X, MW_WASH_PEAK, MW_VIGNETTE, MW_BAND_ALPHA, 0 },
+    { 0xffecf0f4u, 0xffecf0f4u, 0xffc4ced8u, 0xff96a5b2u, 0xff6e7a86u, 0xffecf0f4u, 0xffecf0f4u, 0x00141c26u, 200, 360, 165, 100, 0, 1 },   /* DOSSIER */
+};
+const mw_theme_t *mw_theme = &mw_themes[0], *mw_wash_theme = &mw_themes[0];
+void mw_theme_set(int theme) { mw_theme = mw_wash_theme = &mw_themes[theme == 1]; }
+void mw_theme_end(void) { mw_theme = &mw_themes[0]; }
+int mw_dossier_loaded;
+int mw_dossier_text(void) { return mw_theme->rules && mw_dossier_loaded; }
+int mw_dossier_pct(mw_font_t font, int pct) {
+    static const int16_t nominal[3] = { MW_HEADER_SCALE, 84, 100 };
+    const int p = pct * 100 / nominal[font];
+    return p >= 95 && p <= 111 ? 100 : p;
+}
+#include "menu_theme_colours.h"
+
 static int text_w(const mw_sink_t *s, mw_font_t font, const char *t, int scale_pct) { return s->width(s->user, font, t, scale_pct); }
 
 /* ---- chevrons: a triangle from one rect per column (left / right) or per row (up / down) */
@@ -23,7 +39,8 @@ void mw_chevron(const mw_sink_t *s, int x, int y, int h, mw_dir_t dir, uint32_t 
 }
 
 /* ---- vertical centring */
-int mw_cap_height(mw_font_t font, int pct) {
+__attribute__((noinline)) int mw_cap_height(mw_font_t font, int pct) {
+    if (mw_dossier_text()) return ((font == MW_FONT_HEADER ? 19 : 11) * mw_dossier_pct(font, pct) + 50) / 100;
     const int cap = font == MW_FONT_SMALL ? 10 : 13;
     return (cap * pct + 50) / 100;
 }
@@ -67,6 +84,7 @@ void mw_tab_window(const int *widths, int count, int sel, int room, int gap, int
     *lo = a; *hi = b;
 }
 
+int s_tab_tight;   /* menu pages: the underline close under the words; viewer and FIREFIGHT keep theirs */
 void mw_draw_tabs(const mw_sink_t *s, const char *const *names, int count, int sel, int x0, int x1, int baseline, int *lo_out, int *hi_out) {
     int widths[16], lo, hi;
     if (count > 16) count = 16;
@@ -76,7 +94,7 @@ void mw_draw_tabs(const mw_sink_t *s, const char *const *names, int count, int s
     if (lo > 0) mw_chevron_cap(s, x0, MW_FONT_SMALL, 100, baseline, 9, MW_LEFT, MW_ACCENT);
     for (int i = lo; i <= hi; i++) {
         s->text(s->user, MW_FONT_SMALL, x, baseline, names[i], i == sel ? MW_WHITE : MW_MUTE, 100);
-        if (i == sel) s->rect(s->user, x - 2, baseline + 6, widths[i] + 4, 2, MW_ACCENT);
+        if (i == sel) s->rect(s->user, x - 2, baseline + (s_tab_tight ? 2 : 6), widths[i] + 4, 2, MW_ACCENT);
         x += widths[i] + TAB_GAP;
     }
     if (hi < count - 1) mw_chevron_cap(s, x1 - 5, MW_FONT_SMALL, 100, baseline, 9, MW_RIGHT, MW_ACCENT);
@@ -176,8 +194,7 @@ int mw_chip(const mw_sink_t *s, mw_button_t b, int x, int baseline) {
 }
 
 void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0, int x1, int baseline, int strip_y, int screen_w) {
-    s->rect(s->user, 0, strip_y, screen_w, 480 - strip_y, MW_SCRIM);
-    s->rect(s->user, x0, strip_y, x1 - x0, 1, MW_RULE);
+    if (strip_y < 480) { s->rect(s->user, 0, strip_y, screen_w, 480 - strip_y, MW_SCRIM); s->rect(s->user, x0, strip_y, x1 - x0, 1, MW_RULE); }
     int x = x0;
     for (int i = 0; i < count; i++) {
         x += mw_chip(s, hints[i].button, x, baseline) + 5;
@@ -293,6 +310,8 @@ int mw_text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const c
 }
 
 /* ---- surfaces */
+#define MW_SLAB_STEP 1
+
 int mw_glow_alpha(uint64_t now) {
     unsigned g = (unsigned)((now / 8) % 100);
     if (g > 50) g = 100 - g;
@@ -303,11 +322,18 @@ void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse) 
     if (pulse < 0) pulse = 0;
     if (pulse > 50) pulse = 50;
     if (s->glow) s->glow(s->user, x, y, w, h);
-    else s->rect(s->user, x, y, w, h, ((uint32_t)(0x38 + pulse / 3) << 24) | 0x0078cdf5u);
+    else s->rect(s->user, x, y, w, h, ((uint32_t)(0x38 + pulse / 3) << 24) | MW_ACCENT_RGB);
     s->rect(s->user, x, y, 3, h, MW_ACCENT);
+}
+
+void mw_slab(const mw_sink_t *s, int x_end, int y, int h) {
+    for (int k = 0; k < h; k += MW_SLAB_STEP) {   /* steps, one rect each: frame pixels here, quads in the pause menu's sink */
+        const int rows = h - k < MW_SLAB_STEP ? h - k : MW_SLAB_STEP;
+        s->rect(s->user, 0, y + k, x_end - k * 5 / 8, rows, MW_ACCENT);
+    }
 }
 
 void mw_card(const mw_sink_t *s, int x, int y, int w, int h) {
     s->rect(s->user, x, y, w, h, MW_CARD);
-    s->rect(s->user, x, y, w, 2, 0xe678cdf5u);
+    s->rect(s->user, x, y, w, 2, (0xe6u << 24) | MW_ACCENT_RGB);
 }

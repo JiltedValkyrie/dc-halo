@@ -107,6 +107,17 @@ int main(void) {
     sp.pole_slope = MATCAP_POLE_SLOPE;
     matcap_vertex_t g = matcap_vertex(shz_vec3_init(1, 0, 0), shz_vec3_init(-0.001f, 0, 5), NULL, &sp, 255);
     CHECK(g.r == 0.0f && g.g == 0.0f && g.b == 0.0f, "grazing fades (%g)", g.r);
+    {   /* matcap_sheen: head on full at the centre, either normal; grazing none; spec values at cos .15 */
+        float su, sv;
+        float sw = matcap_sheen(shz_vec3_init(0, 0, -1), shz_vec3_init(0, 0, 5), &su, &sv);
+        CHECK(NEAR(sw, 1.0f, 1e-4f) && NEAR(su, 0.5f, 1e-4f) && NEAR(sv, 0.5f, 1e-4f), "sheen head on (%g %g %g)", sw, su, sv);
+        float fw = matcap_sheen(shz_vec3_init(0, 0, 1), shz_vec3_init(0, 0, 5), &su, &sv);
+        CHECK(NEAR(fw, 1.0f, 1e-4f), "sheen flipped normal (%g)", fw);
+        float gw = matcap_sheen(shz_vec3_init(1, 0, 0), shz_vec3_init(0, 0, 5), &su, &sv);
+        CHECK(gw == 0.0f, "sheen grazing (%g)", gw);
+        float mw = matcap_sheen(shz_vec3_init(0.9886859f, 0, -0.15f), shz_vec3_init(0, 0, 5), &su, &sv);
+        CHECK(NEAR(mw, 0.5f, 1e-3f), "sheen mid fade (%g)", mw);
+    }
 
     if (!failures) printf("matcap_test: ok\n");
     return failures != 0;

@@ -26,7 +26,7 @@ SKIPPABLE_BODIES = ("cinematic_intro",)
 # (cinematic_start, switch_bsp 0, the shots); enc7_10 calls cutscene_extraction with no skip window, which ends in game_won. Both are baked scenes; the VM runs
 # what the gameplay keeps around them. intro_cutscene_aux (woken in the window just before) plays inline in the opening.
 C20_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "object_create", "object_create_anew", "object_destroy", "set", "game_won")
-CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"vm": C20_SCENE_VM, "movie_at": "cinematic_start"}),
+CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"skippable": True, "vm": C20_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("extraction", "cutscene_extraction", {"vm": C20_SCENE_VM, "movie_at": "cinematic_start"}))
 CINEMATIC_WAKE_INLINE = ("intro_cutscene_aux",)
 # SILENT_CONVERSATIONS is gone (2026-10-30): c20 streams its dialogue, the scenes' audio with lip sync, music and unit vocals (build_map.py DIALOGUE_MAPS).

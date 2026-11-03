@@ -31,9 +31,9 @@ class WiringTests(unittest.TestCase):
     def test_five_tiers_in_the_menus_and_the_level(self):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8", errors="replace")
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8", errors="replace")
-        self.assertEqual(menu.count("DEBUG_INFO_TIERS-1:1))%DEBUG_INFO_TIERS"), 1)
+        self.assertEqual(menu.count("DEBUG_INFO_TIERS-1:1))%DEBUG_INFO_TIERS"), 0)   # one row only: DEBUG > INFO, none on the pause list
         self.assertEqual(menu.count("DEBUG_INFO_TIERS - 1 : 1)) % DEBUG_INFO_TIERS"), 1)
-        self.assertIn("clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1)", menu)
+        self.assertIn("menu_dev_image ? clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1) : 0", menu)
         self.assertEqual(draw.count('"ASSETS"'), 2)                                      # the name the pause menu and the settings page share (debug_name) and its choice chip
         self.assertEqual(draw.count('"FOGGY"'), 2)
         self.assertIn("level>=DEBUG_INFO_TIERS?DEBUG_INFO_TIERS-1:level", LEVEL)

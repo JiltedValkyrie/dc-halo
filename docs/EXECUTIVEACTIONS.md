@@ -182,3 +182,41 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - SIDES: Cortana: the pane is lit at about 1.0 (Junior's a30_a light grid, pane tilted up), so a lighter fog (165/175/192) makes it paler and flatter; a fresnel alpha ramp (clear middle about 0.10, veiled top edge and sides about 0.40) reads as glass. Parity: OpenCE draws the sgla diffuse pass LIT (rasterizer_xbox_transparent_geometry.c:3239-3252), so an unlit draw is a departure; the port already has a runtime glass reflection pass (level.c draw_glass_part, WALL + GLASS SHINE), the bake does not replace it. Senior: two-sided pane takes the outside normal's light, no flip (level.c part_vertices).
 - CALL (Lead, her pick of the middle mock row): fresnel only, no glint, no unlit flag, no fog. Same 7,510 B bitmap, windshield only (26 / 22 / 4 triangles per LOD), a10 keeps sheen A (MAP_ID gate, byte-identical). Departure from OpenCE in the diffuse only: alpha no longer the authored mask, rgb cube mean vs OpenCE black.
 - WHY: her "looks broken" ask; RAM / VRAM / AICA 0. Tracker: F-WARTHOG-GLASS-FRESNEL (DEPARTURE). Boot: a30 driver view at FULL and below FULL, pane clear in the middle, veiled at the sides.
+
+## 2026-11-02 | Overnight autonomous mode (her sleep): v0.5.5 b1 image, push main, campaign hookup, Multiplayer on Disc 3
+
+- QUESTION: she is asleep and cannot test. What runs overnight, who tests, what ships?
+- SIDES: her (direct): "push changes to main", "Parity has full control over testing once the image is done", "full autonomous mode with executive control", hook up the rest of the campaign (cutscenes like OpenCE), one free session starts Multiplayer on Disc 3 (maps, menus, bots, Slayer + Team Slayer, Blood Gulch + Scholar's second map + Halo 2's smallest map, 7 bots, 8 players, no split-screen). Parity: boots PARITYTEST only, reports to Lead. Lead: AGENTS main rule says only what she booted and approved.
+- CALL (Lead, her durable grant): (1) Release branch feature/release-0.5.5 = campaign + menus + sun + cutscene-detail + MIP BIAS 0.75 (her call) -> 10 shards green, Parity PASS, image halo-dce-v0.5.5-b1.cdi plus a -PARITYTEST copy for Parity (never to testers), BUILDS row, then merge to main and push origin main, no force push. (2) Parity boots the PARITYTEST copy unassisted, one specific check per boot, no config left behind. (3) Campaign hookup on feature branches, Senior codes, Scholar lists gaps vs OpenCE, Parity cites OpenCE. (4) Multiplayer: free session dc-halo-multiplayer (worktree wt-mp, branch feature/multiplayer), plan first (docs/archive/multiplayer/MP_PORT_PLAN.md). Bots = DEPARTURE (CE has no bots; her ask), campaign AI distance cap not applied to bots.
+- WHY: she gave durable authority and cannot boot; main takes the build only after green tests + Parity PASS so it stays releasable. Memory gates unchanged (end-load heap >= 2 MB, UPFAIL 0, VRAM LEDGER >= 448 KB).
+
+## 2026-11-02 | Multiplayer graphics: one fixed profile, no save
+
+- QUESTION: her: should Multiplayer have its own graphics settings save, or stay consistent with single player? Her idea: low player models and arms, low weapons on the map and on other players (own weapon stays as Balanced), everything else Balanced, custom and unchangeable for fairness.
+- SIDES: her: fixed profile for fairness. Cost side: 8 characters (7 bots) on a CPU-bound frame need cheap models; a per-player save adds bytes and a settings page for no gain.
+- CALL (Lead): ONE FIXED profile in code, not saved, not changeable: Balanced values; other players' and bots' models and arms LOW tier; map and other-player weapons LOW tier; own arms and weapon at Balanced. No Video page in Multiplayer. Hardware display options (output, resolution, widescreen, brightness) stay the player's: no gameplay advantage. Entering Multiplayer applies the profile, leaving restores single-player settings. HALOCFG stays 334 B, no new save byte.
+- WHY: frame time with 8 characters, same look for every player (netplay later), zero save growth. Tracker: F15 multiplayer row.
+
+## 2026-11-02 | Images overnight: only on a version increment
+
+- QUESTION: may Lead keep building images while she sleeps?
+- CALL (her, Lead enacts): yes, whenever the version steps up (campaign percent from Scholar + Parity, Lead alone changes src/version.h). Build-number-only increments (same version) wait for her. Same rules: clean committed tree, BUILDS row, never overwrite, -PARITYTEST copy for Parity only, never to testers.
+- WHY: her words before bed; AGENTS: other images only on a minor version bump while she is away.
+
+## 2026-11-02 | Resident text of the v0.5.5 b1 merge: accepted on one condition
+
+- QUESTION: merged release tree vs campaign 579ad7a: real SH-4 text grows about +19.0 KB (all feature/menus work: v43 presets +3.9, DOSSIER / theme +3.3, title scene +5.0, menu +3.6, menu_draw +4.8 (incl. v43), settings +1.2, menu_widgets +0.6, level +2.9, main +0.6, d20 opening in campaign.c +0.1), data +28 B, bss about +430 B, VRAM 0, AICA 0, 0 warnings. Earlier accepted growth was about +11 KB; the main-tree cuts add +1.47 KB. Accept?
+- SIDES: Parity: inside the budget only while end-load heap >= 2 MB holds, about 2.3 KB headroom was left before this sum, no more text without an offset. Senior: all of it is user-visible menu / title / opening work she asked for and checked (menus look approved by her 2026-11-02). Lead: text is resident RAM, the gate is measured, not estimated.
+- CALL (Lead): accepted for v0.5.5 b1 ONLY IF Parity's boot shows end-load heap >= 2 MB on every gameplay map, UPFAIL 0, VRAM LEDGER >= 448 KB. If any map fails, the first offset is -Os on cold menu files (the feature/size branch) before any gameplay cut. No more resident text on the release branch.
+- WHY: her menu and title work is the point of the release; the measurement decides, not the sum.
+
+- UPDATE (sun merge, same night): feature/sun adds real SH-4 text +5,335 B (level +3,048, sun_glow +2,287), bss -775 B, VRAM flares_generic 15 KB lazy per flare map (a10 a30 b30 d40), AICA 0. Running resident text vs campaign 579ad7a: about +24.4 KB. Same condition: Parity's boot gate (end-load heap >= 2 MB every gameplay map, UPFAIL 0, VRAM LEDGER >= 448 KB, flare maps checked with the 15 KB lazy upload); offset list from Senior ready first (cold-file -Os).
+
+- UPDATE (cutscene-detail merge, same night): +970 B text (level +990, menu_draw -20), data / bss 0, a10 bomber blob about -110 KB while loaded (estimate, needs the a10 bake), non-hero cutscene models drop to the Performance tier (RAM down at High+), VRAM / AICA 0. Running resident text vs campaign 579ad7a about +25.4 KB, same Parity boot gate. Bake note: the release image needs one consistent bake FROM the release tree (c20 + d20 campaign_maps code, cinematic_table, a10 bomber), not the earlier campaign-tree bake alone.
+
+## 2026-11-03 | Stop the campaign-tree bake, bake the release tree now
+
+- QUESTION: the campaign-tree 9-map bake (579ad7a) was still running (chunk-vis, about 1.5 h CPU per map, single-thread numba) while the release bake from the release tree (menus + sun + cutscene-detail + MIP BIAS + Tier 1 -Os, c20 / d20 code, cinematic table, a10 bomber) must also run. Wait for it, or stop it?
+- SIDES: Senior: waits per Lead's earlier order (CPU), estimate +40-70 min then 60-90 min for the release bake. Lead: the release bake rebuilds every map from release code, so the campaign-tree output has no consumer in the version image.
+- CALL (Lead, executive control, her sleep): stop the campaign-tree bake (its own process tree only, no file removed, logs kept) and start the release bake at once: 9 maps + a10 last, 30 threads, hidden, BelowNormal.
+- WHY: saves about an hour of wall time on the b1 image; campaign-tree output kept on disk as reference only.

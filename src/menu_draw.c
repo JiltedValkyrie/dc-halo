@@ -1,4 +1,5 @@
 #include "menu_draw.h"
+#include "theatre.h"
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
 #include "firefight_chat.h"   /* BUTTON GUIDE: the FIREFIGHT chat wheel line (ffc_wheel_hint_text) */
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
@@ -27,10 +28,13 @@
 #define CARD_X MD_CARD_X
 #define CARD_R MD_CARD_R
 #define CARD_W (CARD_R - CARD_X)
-#define CARD_BOTTOM 400
-#define HEADER_BASE 118
+#define CARD_BOTTOM 440
+#define HEADER_BASE 59
+#define TAB_BASE 91
+#define FOOTER_BASE 456
 #define STRIP_Y MD_STRIP_Y
-#define ROW_PITCH MW_PITCH_ITEM
+#define ROW_PITCH 40
+#define ROW_SLAB_H 36
 
 typedef struct {
     const mw_sink_t *s;
@@ -57,6 +61,8 @@ typedef struct {
     int badge;                   /* the difficulty badge at the top right: MENU_ICON_* + 1, 0 none (the name then wraps short of it) */
 } card_t;
 
+#include "menu_theme_colours.h"
+
 static int glow(uint64_t now) {
     unsigned g = (unsigned)((now / 8) % 100);
     return (int)(g > 50 ? 100 - g : g);
@@ -64,15 +70,40 @@ static int glow(uint64_t now) {
 
 static int tw(const mw_sink_t *s, mw_font_t f, const char *t, int pct) { return s->width(s->user, f, t, pct); }
 
-/* scrim + header + the accent rule under it; tabs: a strip sits under the header and everything below moves down 24 px */
+/* The wash a page takes over the title scene (F-MENU-REDO step 2). */
+int menu_page_wash(const menu_t *m) { return m->page == PAGE_TITLE ? MW_WASH_OFF : m->page == PAGE_HELP || m->page == PAGE_GUIDE ? MW_WASH_ALL : MW_WASH_LEFT; }
+
+/* scrim (none over the title scene: the wash, scene.c) + header + the accent rule under it; tabs: a strip sits under the header and everything below moves down 24 px */
+/* "v0.5.3 Build 6 (hash)" on screen is "v0.5.3 b6": the hash stays in the serial log */
+static int version_text(const menu_draw_info_t *info, char *out, size_t size) {
+    char v[16], b[16];
+    if (!info->version || sscanf(info->version, "%15s Build %15s", v, b) != 2) return 0;
+    snprintf(out, size, "%s b%s", v, b);
+    return 1;
+}
+
+static void draw_version(const page_t *p) {
+    const mw_sink_t *s = p->s;
+    char version[40];
+    if (version_text(p->info, version, sizeof(version))) {
+        mw_text_right(s, MW_FONT_SMALL, CARD_R - 7, 33, version, 0xff000000u, 100);   /* it must read over a bright limb: a shadow, no plate */
+        mw_text_right(s, MW_FONT_SMALL, CARD_R - 8, 32, version, MW_WHITE, 100);
+    }
+}
+
 static void begin(page_t *p, const char *title, int tabs, int full_width) {
     const mw_sink_t *s = p->s;
-    s->rect(s->user, 0, 0, full_width ? 640 : LIST_X + LIST_W + 14, 480, MW_SCRIM);
-    p->header_w = mw_text_fit(s, MW_FONT_HEADER, LIST_X, HEADER_BASE, title, MW_HEAD, full_width ? 640 - 2 * LIST_X : LIST_W - 8, MW_HEADER_SCALE, 105, 0);   /* inside the panel: shrunk to fit, 70 % of 150 at the least */
-    s->rect(s->user, LIST_X, HEADER_BASE + 10, 64, 3, MW_ACCENT);
-    p->list_top = tabs ? 188 : 164;
+    if (!p->info->on_scene) s->rect(s->user, 0, 0, full_width ? 640 : LIST_X + LIST_W + 14, 480, MW_SCRIM);
+    if (!title) title = "";   /* MAIN: the logo has the place */
+    else {
+        s->text(s->user, MW_FONT_SMALL, LIST_X + 3, 32, "HALO DREAMCAST EVOLVED", MW_MUTE, 100);
+        draw_version(p);
+    }
+    p->header_w = mw_text_fit(s, MW_FONT_HEADER, LIST_X + 4, HEADER_BASE, title, MW_HEAD, full_width ? 640 - 2 * LIST_X : LIST_W - 8, MW_HEADER_SCALE, 105, 0);   /* inside the panel: shrunk to fit, 70 % of 150 at the least */
+    (void)tabs;
+    p->list_top = 122;
     p->pitch = ROW_PITCH;
-    p->card_top = tabs ? 164 : 140;
+    p->card_top = 72;
     p->pulse = glow(p->info->now);
 }
 
@@ -91,7 +122,7 @@ typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   
 
 /* 1 when any of `names` (or the current value) would not fit beside `label` in the value column */
 /* a list label is shrunk to fit its column (90 % down to 72), then shortened */
-static int label_pct(const mw_sink_t *s, const char *label) { return mw_fit_scale(s, MW_FONT_ITEM, label, LIST_W - 8, MW_ITEM_SCALE, 72); }
+static int label_pct(const mw_sink_t *s, const char *label) { return mw_fit_scale(s, MW_FONT_ITEM, label, LIST_W - 8, MD_ROW_SCALE, 72); }
 static int label_width(const mw_sink_t *s, const char *label) { return tw(s, MW_FONT_ITEM, label, label_pct(s, label)); }
 
 static int two_line_value(const mw_sink_t *s, const char *label, const char *const *names, int count, const char *current) {
@@ -100,18 +131,28 @@ static int two_line_value(const mw_sink_t *s, const char *label, const char *con
     return current && current[0] && tw(s, MW_FONT_SMALL, current, 100) >= room;
 }
 
+/* DOSSIER: the rule under a row, where the slab would end; selected: amber, with a 3 px tick left of the row */
+static void row_rule(const page_t *p, int base, int selected, int two_line) {
+    const mw_sink_t *s = p->s;
+    const int y = base - 18 + (p->pitch == ROW_PITCH ? ROW_SLAB_H : p->pitch - 3) + (two_line ? VALUE_LINE : 0);   /* under a two-line row's value, selected or not */
+    s->rect(s->user, LIST_X, y, LIST_W, 1, selected ? MW_ACCENT : 0x5a96a5b2u);
+    if (selected) s->rect(s->user, LIST_X - 14, base - 14, 3, y - 2 - (base - 14), MW_ACCENT);
+}
+
 static void list_row_at(const page_t *p, int base, const list_item_t *it, int selected) {
     const mw_sink_t *s = p->s;
-    if (selected) mw_selected_bar(s, LIST_X - 10, base - 18, LIST_W + 14, p->pitch - 3, p->pulse);
+    if (mw_theme->rules) row_rule(p, base, selected, it->two_line);
+    else if (selected) mw_slab(s, LIST_X + LIST_W + 10, base - 18, p->pitch == ROW_PITCH ? ROW_SLAB_H : p->pitch - 3);   /* a long value is the card's when selected */   /* a two-line row's value is on the slab too */
     const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0, dim = it->dim & LIST_DIM;
+    const uint32_t on = !dim ? mw_theme->selected : mw_theme->rules ? MW_MUTE : MW_INK_DIM;
     if (it->dim & LIST_ICON) opi_draw(s, LIST_X + 4, base - 14, 1, dim ? 0.5f : 1.0f);
     const int has_value = it->value && it->value[0];
     const int keep = (it->dim & LIST_KEEP_VALUE) && !it->two_line && has_value;   /* a long song name is squeezed so its time still shows (her request, 2026-10-29) */
     const int value_w = has_value ? tw(s, MW_FONT_SMALL, it->value, 100) : 0;
-    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4 + shift, base, it->label, dim ? MW_FAINT : selected ? MW_WHITE : MW_ITEM,
-                LIST_W - 8 - shift - (keep ? value_w + LIST_KEEP_GAP : 0), MW_ITEM_SCALE, keep ? LIST_KEEP_MIN_PCT : 72, 0);
-    if (!has_value) return;
-    const uint32_t colour = dim ? MW_FAINT : selected ? MW_VALUE : MW_MUTE;
+    mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4 + shift, base, it->label, selected ? on : dim ? MW_FAINT : MW_ITEM,
+                LIST_W - 8 - shift - (keep ? value_w + LIST_KEEP_GAP : 0), MD_ROW_SCALE, keep ? LIST_KEEP_MIN_PCT : 72, 0);
+    if (!has_value || (selected && it->two_line)) return;
+    const uint32_t colour = selected ? on : dim ? MW_FAINT : MW_MUTE;
     if (it->two_line) mw_text_fit(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base + VALUE_LINE, it->value, colour, LIST_W - 12, 100, 80, 1);   /* its own line: shrunk to the column if it is long */
     else if (keep || shift + label_width(s, it->label) + value_w < LIST_W - 22) mw_text_right(s, MW_FONT_SMALL, LIST_X + LIST_W - 6, base, it->value, colour, 100);
 }
@@ -215,12 +256,10 @@ static void badge_draw(const page_t *p, unsigned icon) {
 static void card_draw(const page_t *p, const card_t *c) {
     const mw_sink_t *s = p->s;
     const int top = p->card_top;
-    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
-    s->text(s->user, MW_FONT_SMALL, CARD_X, top + 26, "SELECTED", MW_MUTE, 100);
-    if (c->cost) mw_text_fit(s, MW_FONT_SMALL, CARD_R, top + 26, VIDEO_COST_CAPTION, MW_MUTE, CARD_W - tw(s, MW_FONT_SMALL, "SELECTED", 100) - 12, 100, 80, 1);   /* the pips are approximate: said on the tag line, at the right */
+       /* the pips are approximate: said on the tag line, at the right */
     if (c->badge > 0) badge_draw(p, (unsigned)c->badge - 1u);
-    int lines = mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, c->name, MW_HEAD, c->badge > 0 ? CARD_W - MENU_ICON_W - BADGE_GAP : CARD_W, 22, 2, 100);
-    int y = top + 54 + (lines > 0 ? lines - 1 : 0) * 22 + 40;
+    int lines = mw_wrap(s, MW_FONT_ITEM, CARD_X + 1, top + 53, c->name, MW_HEAD, c->badge > 0 ? CARD_W - MENU_ICON_W - BADGE_GAP : CARD_W, 22, 2, MD_ROW_SCALE);
+    int y = top + 54 + (lines > 0 ? lines - 1 : 0) * 22 + 26;
     if (c->value && c->value[0]) {
         const int big = tw(s, MW_FONT_HEADER, c->value, 100) < CARD_W - 40;
         const mw_font_t font = big ? MW_FONT_HEADER : MW_FONT_ITEM;
@@ -248,16 +287,16 @@ static void card_draw(const page_t *p, const card_t *c) {
         for (int t = 1; t < 10; t++) s->rect(s->user, CARD_X + w * t / 10, y - 8, 1, h + 4, MW_MUTE);
         y += 14;
     } else y += 2;   /* no chips: the names would not fit two rows of the card even at the smallest (the value line above has the name) */
-    if (c->cost) { pips_draw(s, CARD_X, y + 8, c->cost); y += PIP_ROW_H; }   /* the faint caption under the pips is the rule between the choices and the note */
-    else { s->rect(s->user, CARD_X, y + 6, CARD_W, 1, MW_RULE); y += 26; }
+    if (c->cost) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, VIDEO_COST_CAPTION, MW_MUTE, CARD_W, 100, 80, 0); y += 16; pips_draw(s, CARD_X, y + 8, c->cost); y += PIP_ROW_H; }   /* the faint caption under the pips is the rule between the choices and the note */
+    else y += 18;
     if (c->note && c->note[0]) {
-        y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y, c->note, MW_BODY, CARD_W, 16, c->extra && c->extra[0] ? CARD_BOTTOM - 70 : CARD_BOTTOM - 26, 100, 70) + 6;   /* the whole note, smaller if it must be */
+        y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y, c->note, MW_BODY, CARD_W, 20, c->extra && c->extra[0] ? CARD_BOTTOM - 70 : CARD_BOTTOM - 26, 100, 70) + 6;   /* the whole note, smaller if it must be */
     }
     if (c->extra && c->extra[0]) {
         if (c->extra_title) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, CARD_W, 100, 80, 0); y += 22; }
-        mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra, MW_WHITE, CARD_W, 16, CARD_BOTTOM - 26, 100, 70);
+        y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, c->extra_title ? y + 6 : y - 6, c->extra, MW_WHITE, CARD_W, 20, CARD_BOTTOM - 26, 100, 70);
     }
-    if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, CARD_BOTTOM - 12, c->status, c->status_colour ? c->status_colour : MW_FAINT, CARD_W, 100, 80, 0);
+    if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->status, c->status_colour ? c->status_colour : MW_MUTE, CARD_W, 100, 80, 0);
 }
 
 /* help strip: chips and words, one status line under them (music state), the version at the right. A failed level load is not here: it is the pop-up (menu_draw_load_error). */
@@ -265,13 +304,14 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
     const mw_sink_t *s = p->s;
     const menu_draw_info_t *info = p->info;
     if (!info->controller) { hints = NULL; count = 0; plain = "CONNECT DREAMCAST CONTROLLER"; }
-    mw_help_strip(s, hints, count, LIST_X, CARD_R, 432, STRIP_Y, 640);
-    if (plain) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 432, plain, MW_BODY, CARD_R - LIST_X, 100, 80, 0);
+    mw_help_strip(s, hints, count, LIST_X, CARD_R, FOOTER_BASE, STRIP_Y, 640);
+    if (plain) mw_text_fit(s, MW_FONT_SMALL, LIST_X, FOOTER_BASE, plain, MW_BODY, CARD_R - LIST_X, 100, 80, 0);
     const char *status = !info->music_ready && !info->resident ? "Music unavailable" :   /* resident (pause) menu: the title stream is shut down on purpose (main.c audio_shutdown before a level) */
                           info->music_muted ? "Music muted" : NULL;
-    const int version_w = show_version && info->version ? tw(s, MW_FONT_SMALL, info->version, 100) : 0;   /* the status gives the version its place at the right */
-    if (status) mw_text_fit(s, MW_FONT_SMALL, LIST_X, 454, status, MW_FAINT, CARD_R - LIST_X - (version_w ? version_w + 12 : 0), 100, 80, 0);
-    if (version_w) mw_text_right(s, MW_FONT_SMALL, CARD_R, 454, info->version, MW_FAINT, 100);
+    char version[40];
+    const int version_w = show_version && version_text(info, version, sizeof(version)) ? tw(s, MW_FONT_SMALL, version, 100) : 0;   /* the title page: no header has it */
+    if (status) mw_text_right(s, MW_FONT_SMALL, CARD_R - (version_w ? version_w + 12 : 0), FOOTER_BASE, status, MW_FAINT, 100);
+    if (version_w) mw_text_right(s, MW_FONT_SMALL, CARD_R, FOOTER_BASE, version, MW_FAINT, 100);
 }
 
 static const char *debug_name(int v) { return v == DEBUG_INFO_KOS ? "KOS" : v == DEBUG_INFO_FOGGY ? "FOGGY" : v == 3 ? "ASSETS" : v == 2 ? "VERBOSE" : v ? "SIMPLE" : "OFF"; }
@@ -291,12 +331,13 @@ static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FID
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
-static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* OBJECT DETAIL by menu value (menu.h VIDEO_OBJECT_*) */
+static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC (STRONG) >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >", "< DYNAMIC >" };   /* OBJECT DETAIL by stored value (menu.h VIDEO_OBJECT_*); the menu order is video_object_order */
 static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "Medium models. When frames slow, far characters go simpler, then return.",
                                            "Simplest models; things past 37 m look flat. Applies on the next load.",
                                            "Simpler characters. Only 2 enemies at once get sharp models: aimed, then nearest.",
                                            "Rounder models up close; Cortana glows. Applies on the next load.",
-                                           "Sharpest models up close; Cortana glows. Applies on the next load." };   /* five values put the chips on two rows: each note fits under them (menu_layout_test) */
+                                           "Sharpest models up close; Cortana glows. Applies on the next load.",
+                                           "Medium models. Far ones simplify when slow; the aimed one stays sharp." };   /* six values put the chips on two rows: each note fits under them (menu_layout_test) */
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
 static const char *const wall_notes[] = { "No shine; glass is only tinted.",
                                           "Chrome slides on metal walls and on glass.",
@@ -351,8 +392,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                                  : "320x240: softer picture. Applies on the next load.";
             snprintf(value, cap, "< %dx%d >", width, video_res_height[v->res_index]); break;
         case VROW_CAMPAIGN_FOV:
-            *label = "CAMPAIGN FOV";
-            *note = "Campaign view width, 40 to 90 degrees. Cutscenes unchanged. Presets: 60 or 70.";
+            *label = "FIELD OF VIEW";
+            *note = "Campaign view width, 40 to 90 degrees. Presets 60 or 70.";
             snprintf(value, cap, "< %d DEG >", v->campaign_fov); break;
         case VROW_FRAME_RATE:
             *label = "FRAME RATE";
@@ -366,12 +407,14 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "RESTORE DEFAULTS"; *note = "Balanced quality, all video options."; break;
         case VROW_DRAW_DISTANCE:
             *label = "DRAW DISTANCE"; *note = "How far the world is drawn, as a share of full range. Fog hides the edge.";
-            if (v->draw_distance == VIDEO_DRAW_DYNAMIC) {
-                static char dyn_note[144];   /* level.c dd_frame, dyndist.h: after OBJECT DETAIL DYNAMIC, this, then the detail maps; 50% floor in a vehicle, 90% fixed in a30's cave */
-                if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "Keeps 30 frames a second: 30 to 100%%, 50%% in a vehicle. Now %d%%.", menu_dyndist_live_pct);
-                else snprintf(dyn_note, sizeof(dyn_note), "Keeps 30 frames a second: 30 to 100%%, 50%% in a vehicle.");
+            if (video_draw_dynamic(v->draw_distance)) {
+                static char dyn_note[144];   /* level.c dd_frame, dyndist.h: after OBJECT DETAIL DYNAMIC, this, then the detail maps; 50% floor in a vehicle (dyndist_mode) */
+                const int strong = v->draw_distance == VIDEO_DRAW_DYNAMIC_STRONG;
+                const char *const base = strong ? "Keeps 30 frames a second: 30 to 90%, reacts fast; 50% in a vehicle." : "Keeps 30 frames a second: 50 to 90%.";
+                if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "%s Now %d%%.", base, menu_dyndist_live_pct);
+                else snprintf(dyn_note, sizeof(dyn_note), "%s", base);
                 *note = dyn_note;
-                snprintf(value, cap, "< DYNAMIC >"); break;
+                snprintf(value, cap, strong ? "< DYNAMIC (STRONG) >" : "< DYNAMIC >"); break;
             }
             snprintf(value, cap, "< %d%% >", video_draw_percent(v->draw_distance)); break;
         case VROW_DETAIL_DISTANCE:
@@ -396,7 +439,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
             snprintf(value, cap, "%s", object_levels[v->object_detail]); break;
         case VROW_CUTSCENE_DETAIL:
-            *label = "CUTSCENE DETAIL"; *note = "Chief, Cortana, Johnson in cutscenes; some story scenes add more. MEDIUM+: Cortana glow, code rain.";
+            *label = "CUTSCENE DETAIL"; *note = "Chief, Cortana and other stars in cutscenes. MEDIUM+: Cortana glow, code rain.";
             snprintf(value, cap, "%s", levels[v->cutscene_detail]); break;
         case VROW_OBJECT_LIGHTING:
             *label = "OBJECT LIGHTING"; *note = lighting_notes[v->object_lighting];
@@ -482,6 +525,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
             else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
             break;
+        case VROW_TOOL_THEATRE:   /* F-THEATRE (dev images only) */
+            *label = "PLAY SCENE";
+            *note = "LEFT / RIGHT picks a cutscene, A plays it. Writes no save.";
+            if (m->campaign_active) snprintf(value, cap, "END THE GAME FIRST");
+            else snprintf(value, cap, "< %s >", theatre_scenes[menu_theatre_pick].name);
+            break;
         case VROW_VEHICLE_PARTICLES:   /* Halo: DCE DEPARTURE (src/vehicle_fx_density.h): visual only, no gameplay */
             *label = "VEHICLE PARTICLES";
             *note = "Dust, spray, smoke and fire from vehicles, as a percent of full. Gameplay never changes.";
@@ -489,10 +538,14 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
-        case VROW_FLASHLIGHT_SENS:   /* Halo: DCE DEPARTURE, for testing the auto-on threshold; no QUALITY preset sets it */
+        case VROW_FLASHLIGHT_SENS:   /* Halo: DCE DEPARTURE (the auto-on threshold; 100 % = OpenCE); a release row since HALOCFG v43; no QUALITY preset sets it */
             *label = "FLASHLIGHT SENSITIVITY";
-            *note = "When the flashlight and Warthog lights switch on alone. 100% original, higher sooner. Default 125%.";
+            *note = "When it turns on alone. Higher: sooner.";
             snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
+        case VROW_DEBUG_INFO:
+            *label = "DEBUG INFO";
+            *note = "On-screen panel for testers: frame rate, timings, models in view.";
+            snprintf(value, cap, "< %s >", debug_name(m->debug_info)); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
@@ -623,21 +676,54 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
 
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "VIDEO", "CONTROLS", "CREDITS" };
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS" };
     static const char *const notes[MAIN_IDS] = {
-        "Campaign: choose any level.",
+        "Campaign: choose any level.", "",
         "Survive waves of the Flood or Covenant in a ruined arena. Play alone or with up to 3 teammates.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Play the albums back to back or one track at a time.",
-        "Audio, debug info, VMU screens.", "Resolution, draw distance, detail.", "Dreamcast controller guide.", "The people behind Halo."
+        "Controls, video, audio and console.", "The people behind Halo.", "Replay the scenes you have seen."
     };
-    begin(p, "MAIN MENU", 0, 0);
+    begin(p, NULL, 0, 0);
+    p->list_top = 170; p->card_top = 120; p->pitch = 36;   /* under the logo and its line; 36 at any row count: nothing jumps when a row appears (F-MP-GREY) */
+    p->s->text(p->s->user, MW_FONT_SMALL, 44, 114, "DREAMCAST EVOLVED", MW_MUTE, 100);
+    draw_version(p);
     const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
-    for (int i = 0; i < rows; i++) list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_id(m, i)], NULL, i == cursor);
+    for (int i = 0; i < rows; i++) {
+        if (menu_main_id(m, i) == MAIN_MULTIPLAYER) {   /* F-MP-GREY: faint, no slab, no card; two pieces close the font's wide A-Y */
+            const int x = LIST_X + 4, base = p->list_top + i * p->pitch;
+            p->s->text(p->s->user, MW_FONT_ITEM, x, base, "MULTIPLA", MW_FAINT, MD_ROW_SCALE);
+            p->s->text(p->s->user, MW_FONT_ITEM, x + tw(p->s, MW_FONT_ITEM, "MULTIPLA", MD_ROW_SCALE) - 2, base, "YER", MW_FAINT, MD_ROW_SCALE);
+            if (mw_theme->rules) row_rule(p, base, 0, 0);
+            continue;
+        }
+        list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_id(m, i)], NULL, i == cursor);
+    }
     const int sel = menu_main_id(m, cursor);
     card_t c = { 0 };
     c.name = cursor == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[sel];
     c.note = notes[sel];
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* RECORDINGS (F-THEATRE, slice 2; a Halo: DCE extra): the scenes seen, in story order; a row not seen yet keeps its place with no name */
+static void page_recordings(page_t *p, const menu_t *m) {
+    static const char *const missions[MAP_COUNT] = { "THE PILLAR OF AUTUMN", "HALO", "THE TRUTH AND RECONCILIATION", "THE SILENT CARTOGRAPHER", "ASSAULT ON THE CONTROL ROOM",
+                                                     "343 GUILTY SPARK", "THE LIBRARY", "TWO BETRAYALS", "KEYES", "THE MAW" };
+    list_item_t items[RECORDINGS];
+    const int rows = menu_recording_rows(m), row = m->rec_row >= 0 && m->rec_row < rows ? m->rec_row : 0;
+    begin(p, "RECORDINGS", 0, 0);
+    for (int i = 0; i < rows; i++) {
+        const int id = menu_recording_id(m, i), seen = (int)(m->played >> id & 1u);
+        items[i] = (list_item_t){ seen ? recordings[id].name : "?????", NULL, 0, seen ? 0 : LIST_DIM };
+    }
+    list_rows(p, items, rows, row);
+    const int id = menu_recording_id(m, row), seen = (int)(m->played >> id & 1u);
+    card_t c = { 0 };
+    c.name = items[row].label;
+    c.value = seen && recordings[id].map < MAP_COUNT ? missions[recordings[id].map] : NULL;
+    c.note = seen ? "Press A to play." : "Not seen yet.";
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }
@@ -1138,7 +1224,7 @@ static void page_op_import(page_t *p, const menu_t *m) {
     int icon = 0;
     if (m->imp_stage == IMP_GRID) {
         const int x0 = LIST_X, cell_w = LIST_W / IMP_COLS, cell_h = 22, y0 = 180;
-        mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, p->list_top + 2, code, MW_WHITE, LIST_W - 8, MW_ITEM_SCALE, 72, 0);
+        mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, p->list_top + 2, code, MW_WHITE, LIST_W - 8, MD_ROW_SCALE, 72, 0);
         for (int k = 0; k < IMP_CELLS; k++) {
             const int x = x0 + (k % IMP_COLS) * cell_w, y = y0 + (k / IMP_COLS) * cell_h, on = k == m->imp_cell;
             char one[2] = { opsh_alphabet[k], 0 };
@@ -1153,7 +1239,7 @@ static void page_op_import(page_t *p, const menu_t *m) {
         snprintf(note, sizeof(note), "8 symbols, case sensitive (A-Z, a-z, 0-9, + /). D-pad picks, A types, B deletes, R clears.");
     } else if (m->imp_stage == IMP_CONFIRM) {
         const ops_share_t *d = &m->imp_decoded;
-        mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, p->list_top + 2, code, MW_WHITE, LIST_W - 8, MW_ITEM_SCALE, 72, 0);
+        mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, p->list_top + 2, code, MW_WHITE, LIST_W - 8, MD_ROW_SCALE, 72, 0);
         menu_imp_new_name(m, newname);
         snprintf(name, sizeof(name), "%s", newname);
         snprintf(value, sizeof(value), "%s %s", d->gender ? "FEMALE" : "MALE", opsh_role_name(opsh_role(d->interests)));
@@ -1231,7 +1317,9 @@ static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_lin
 /* CODEX (OUTPOST, a Halo: DCE DEPARTURE): the 21 people as a list (a locked one is a silhouette), the selected one's card scrolls: name, age, then the eight fields of outpost_codex.h ocx_card (rank and role ... namesake). A talks. */
 static void codex_tabs(page_t *p, int tab) {
     static const char *const names[2] = { "PEOPLE", "ARCHIVE" };
-    mw_draw_tabs(p->s, names, 2, tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);
+    s_tab_tight = 1;
+    mw_draw_tabs(p->s, names, 2, tab, LIST_X + 5, CARD_R, TAB_BASE, NULL, NULL);
+    s_tab_tight = 0;
 }
 
 /* The CODEX's ARCHIVE section (OUTPOST, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.4): the 31 documents of 83's story file: the opening (listed once it has played), a report for each contract (once cleared), the ending (once TERMINUS is held);
@@ -1285,7 +1373,6 @@ static void page_op_codex(page_t *p, const menu_t *m) {
     const opr_row_t *r = &opr_rows[row];
     const int locked = o->bot[row].state == OPS_BOT_LOCKED;
     const int top = p->card_top, x = CARD_X, right = CARD_R;
-    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
     ocx_card_t card;
     const int have = ocx_card(row, &card);
     codex_line_t lines[CODEX_LINES_MAX];
@@ -1360,7 +1447,6 @@ static void page_op_talk(page_t *p, const menu_t *m) {
     begin(p, title, 0, 0);
     list_rows(p, items, count, sel);
     const int top = p->card_top, x = CARD_X;
-    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
     char head[48];
     snprintf(head, sizeof(head), "%s   %s", m->op.tag, m->talk_stage ? "CHOOSE" : oaf_tier_name[ops_affinity_tier(&m->op, (unsigned)id)]);
     mw_text_fit(s, MW_FONT_SMALL, x, top + 26, head, MW_MUTE, CARD_W, 100, 70, 0);
@@ -1394,7 +1480,6 @@ static void page_op_reward(page_t *p, const menu_t *m) {
     list_row(p, 0, "NEW ENTRY", OCX_SIM_NAME, 1);
     const mw_sink_t *s = p->s;
     const int top = p->card_top, x = CARD_X;
-    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
     for (int i = 0; i < OCX_SIM_UNLOCK_LINES; i++) mw_text_fit(s, MW_FONT_SMALL, x, top + 34 + i * 20, ocx_sim_unlock[i], i == 0 || i == OCX_SIM_UNLOCK_LINES - 1 ? MW_HEAD : MW_WHITE, CARD_W, 100, 70, 0);
     static const mw_hint_t hints[1] = { { MW_BTN_A, "CONTINUE" } };
     footer(p, hints, 1, NULL, 0);
@@ -1579,52 +1664,74 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
 }
 
 static void page_pause(page_t *p, const menu_t *m) {
-    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS / MAIN MENU", "DEBUG INFO", "QUIT TO TITLE" };
-    static const char *const notes[PAUSE_ROWS] = { "Back to the level.", "Reload the last checkpoint.", "Start the level again from the beginning.", "Open the main menu: settings, video, controls.",
-                                         "Frame rate and timing rows on the screen.", "Leave the level and the campaign for the title." };
+    static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "MAIN MENU", "QUIT TO TITLE" };
+    static const char *const notes[PAUSE_ROWS] = { "Back to the level.", "Reload the last checkpoint.", "Start the level again from the beginning.", "Controls, video, audio and console.",
+                                         "Open the main menu.", "Leave the level and the campaign for the title." };
     begin(p, "PAUSED", 0, 0);
-    for (int i = 0; i < PAUSE_ROWS; i++) list_row(p, i, labels[i], i == PAUSE_ROW_DEBUG ? debug_name(m->debug_info) : NULL, i == m->pause_row);
+    for (int i = 0; i < PAUSE_ROWS; i++) list_row(p, i, labels[i], NULL, i == m->pause_row);
     card_t c = { 0 };
     c.name = labels[m->pause_row];
     c.note = notes[m->pause_row];
-    if (m->pause_row == PAUSE_ROW_DEBUG) { c.value = debug_name(m->debug_info); c.adjustable = 1; c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
     if (m->objective[0]) { c.extra_title = "OBJECTIVE"; c.extra = m->objective; }
     card_draw(p, &c);
-    footer(p, hints_pause, 2, NULL, 1);
+    footer(p, hints_pause, 2, NULL, 0);
 }
 
+static const char *const theme_names[2] = { "FEET FIRST", "DOSSIER" };
+
 static void page_settings(page_t *p, const menu_t *m) {
-    static const char *const labels[SETTINGS_ROWS_MAX] = { "MUSIC", "MUSIC VOLUME", "MENU SOUNDS", "DEBUG INFO", "VMU SCREENS", "RUMBLE STRENGTH", "RESTORE DEFAULTS",
-                                                           "MASTER CHIEF" };
-    static const char *const notes[SETTINGS_ROWS_MAX] = {
-        "Menu and level music.", "How loud the music plays, 0 to 100 percent.", "The cursor and button sounds.",
-        "On-screen panel for testers: frame rate, timings, models in view.",
-        "What each controller's VMU shows during a level.",
-        "Rumble strength. Default 75%; 100% is the full strength.",
-        "Music, sounds, debug info, VMU screens and rumble strength.",
-        "Which Master Chief the campaign shows. Applies from the next level load."
+    static const char *const labels[SROW_IDS] = { "CONTROLS", "VIDEO", "AUDIO", "CONSOLE", "THEME", "MASTER CHIEF", "RESTORE ALL DEFAULTS", "DEBUG" };
+    static const char *const notes[SROW_IDS] = {
+        "Scheme, look speed, rumble and buttons.", "Picture, distance, detail and effects.", "Music and menu sounds.", "What each VMU shows.",
+        "How the menus look.",
+        "Which Master Chief the campaign shows.",
+        "Controls, video, audio and console back to default.",
+        "Test panels, comparisons and tools."
     };
     static const char *const chiefs[2] = { "HALO 1", "HALO 2" };
-    char volume[16];
-    snprintf(volume, sizeof(volume), "%d%%", m->music_volume * 10);
-    char rumble[16];
-    if (menu_rumble_percent(m->rumble_strength)) snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
-    else snprintf(rumble, sizeof(rumble), "OFF");
     const int alt = (m->unlocks & (int)MENU_FLAG_ALT_CHIEF) != 0;
-    const char *values[SETTINGS_ROWS_MAX] = { on_off[!!m->music_enabled], volume, on_off[!!m->effects_enabled], debug_name(m->debug_info), NULL, rumble, NULL,
-                                              chiefs[alt] };
     const int rows = menu_settings_rows(m);
     begin(p, "SETTINGS", 0, 0);
-    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row(p, i, labels[id], values[id], i == m->settings_row); }
+    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row(p, i, labels[id], id == SROW_CHIEF ? chiefs[alt] : id == SROW_THEME ? theme_names[m->theme != 0] : NULL, i == m->settings_row); }
     const int r = menu_settings_row_id(m, m->settings_row);
     card_t c = { 0 };
     c.name = labels[r];
-    c.value = values[r];
-    c.adjustable = c.value != NULL;
     c.note = notes[r];
-    if (r == SROW_MUSIC || r == SROW_SOUNDS) { c.options = on_off; c.option_count = 2; c.option_current = r == SROW_MUSIC ? !!m->music_enabled : !!m->effects_enabled; }
-    if (r == SROW_DEBUG) { c.options = debug_options; c.option_count = DEBUG_INFO_TIERS; c.option_current = m->debug_info; }
-    if (r == SROW_CHIEF) { c.options = chiefs; c.option_count = 2; c.option_current = alt; }
+    if (r == SROW_THEME) { c.value = theme_names[m->theme != 0]; c.adjustable = 1; c.options = theme_names; c.option_count = 2; c.option_current = m->theme != 0; }
+    if (r == SROW_CHIEF) { c.value = chiefs[alt]; c.adjustable = 1; c.options = chiefs; c.option_count = 2; c.option_current = alt; }
+    c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
+    card_draw(p, &c);
+    footer(p, hints_adjust, 2, NULL, 0);
+}
+
+static void page_audio(page_t *p, const menu_t *m) {
+    static const char *const labels[AUDIO_ROWS] = { "MUSIC VOLUME", "MENU SOUNDS", "RESTORE DEFAULTS" };
+    static const char *const notes[AUDIO_ROWS] = { "How loud the music plays. OFF silences it.", "The cursor and button sounds.", "Music volume and menu sounds." };
+    char volume[16];
+    if (m->music_enabled && m->music_volume) snprintf(volume, sizeof(volume), "%d%%", m->music_volume * 10);
+    else snprintf(volume, sizeof(volume), "OFF");
+    const char *values[AUDIO_ROWS] = { volume, on_off[!!m->effects_enabled], NULL };
+    begin(p, "AUDIO", 0, 0);
+    for (int i = 0; i < AUDIO_ROWS; i++) list_row(p, i, labels[i], values[i], i == m->audio_row);
+    card_t c = { 0 };
+    c.name = labels[m->audio_row];
+    c.value = values[m->audio_row];
+    c.adjustable = c.value != NULL;
+    c.note = notes[m->audio_row];
+    if (m->audio_row == AROW_SOUNDS) { c.options = on_off; c.option_count = 2; c.option_current = !!m->effects_enabled; }
+    c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
+    card_draw(p, &c);
+    footer(p, hints_adjust, 2, NULL, 0);
+}
+
+static void page_console(page_t *p, const menu_t *m) {
+    static const char *const labels[CONSOLE_ROWS] = { "VMU SCREENS", "RESTORE DEFAULTS" };
+    static const char *const notes[CONSOLE_ROWS] = { "What each controller's VMU shows during a level.", "The VMU screens." };
+    begin(p, "CONSOLE", 0, 0);
+    for (int i = 0; i < CONSOLE_ROWS; i++) list_row(p, i, labels[i], NULL, i == m->console_row);
+    card_t c = { 0 };
+    c.name = labels[m->console_row];
+    c.note = notes[m->console_row];
     c.status = p->info->saved_ok ? "Saved to VMU." : "No VMU: settings not saved.";
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
@@ -1648,15 +1755,19 @@ static void page_vmu(page_t *p, const menu_t *m) {
 }
 
 static void page_controls(page_t *p, const menu_t *m) {
-    static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "INVERT LOOK Y", "LOOK SPEED", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS" };
+    static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "LOOK SPEED", "INVERT LOOK Y", "RUMBLE STRENGTH", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS" };
     static const char *const notes[CONTROLS_ROWS] = {
-        "Stick + D-pad, or face buttons, dual stick, mouse.", "Push up to look down.", "Turn speed and mouse speed.",
-        "Change what each button does.", "What each button does now.", "All schemes and bindings."
+        "Stick + D-pad, or face buttons, dual stick, mouse.", "Turn speed and mouse speed.", "Push up to look down.",
+        "Rumble strength. Default 75%; 100% is the full strength.",
+        "Change what each button does.", "What each button does now.", "All schemes, bindings and rumble."
     };
     char speed[8];
     snprintf(speed, sizeof(speed), "%d", m->controls.look_sens);
-    const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), on_off[!!m->controls.invert_y], speed, NULL, NULL, NULL };
-    begin(p, "CONTROL SETTINGS", 0, 0);
+    char rumble[16];
+    if (menu_rumble_percent(m->rumble_strength)) snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
+    else snprintf(rumble, sizeof(rumble), "OFF");
+    const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), speed, on_off[!!m->controls.invert_y], rumble, NULL, NULL, NULL };
+    begin(p, "CONTROLS", 0, 0);
     const char *schemes[CONTROLS_SCHEMES];
     for (int i = 0; i < CONTROLS_SCHEMES; i++) schemes[i] = controls_scheme_name(i);
     list_item_t items[CONTROLS_ROWS];
@@ -1667,7 +1778,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     c.value = values[m->controls_row];
     c.adjustable = c.value != NULL;
     c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a 2nd stick; the D-pad looks without one. In menus the right stick scrolls." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
-    if (m->controls_row == 1) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
+    if (m->controls_row == CROW_INVERT) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
 }
@@ -1757,7 +1868,7 @@ static void page_campaign(page_t *p, const menu_t *m) {
         c.note = difficulty_notes[m->difficulty & 3];
     } else if (r == section_row) {
         c.name = "START POINT"; c.value = section; c.adjustable = 1;
-        c.note = "Start point: begin later in the mission.";
+        c.note = m->level == MAP_A10 ? "Start point: begin later in the mission." : "Start in another area; the story begins again.";
     } else if (active) {
         c.name = active_labels[r]; c.note = active_notes[r];
     } else {
@@ -1773,7 +1884,7 @@ static void page_campaign(page_t *p, const menu_t *m) {
 
 static void page_confirm(page_t *p, const menu_t *m) {
     const int low = m->video_confirm_choice == 0;
-    begin(p, "XTREME", 0, 0);
+    begin(p, "RESOLUTION", 0, 0);
     list_row(p, 0, m->campaign_active ? "SAVE, MAIN MENU" : "USE 320X240", NULL, low);
     list_row(p, 1, "KEEP CURRENT", NULL, !low);
     card_t c = { 0 };
@@ -1785,6 +1896,20 @@ static void page_confirm(page_t *p, const menu_t *m) {
     c.name = low ? "USE 320X240" : "KEEP CURRENT RESOLUTION";
     c.note = "XTREME recommends 320x240. The resolution changes when you reload.";
     }
+    card_draw(p, &c);
+    footer(p, hints_choose, 3, NULL, 0);
+}
+
+static void page_defaults_confirm(page_t *p, const menu_t *m) {
+    const int restore = m->defaults_choice != 0;
+    begin(p, "RESTORE ALL DEFAULTS", 0, 1);
+    list_row(p, 0, "KEEP MY SETTINGS", NULL, !restore);
+    list_row(p, 1, "RESTORE ALL DEFAULTS", NULL, restore);
+    card_t c = { 0 };
+    c.name = restore ? "RESTORE ALL DEFAULTS" : "KEEP MY SETTINGS";
+    c.note = !restore ? "Nothing changes." : m->campaign_active && m->run_active ? "Every setting but video back to its default."
+                                                                 : "Every setting back to its default.";
+    c.extra = restore ? "Your saved game stays." : NULL;
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }
@@ -1826,6 +1951,44 @@ static void page_scheme_ask(page_t *p, const menu_t *m) {
     c.extra_title = "WHICH CONTROLS DO YOU HAVE?";
     c.extra = "CONTROLS in the menu changes it later.";
     card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* The first start's second question (menu.c PAGE_THEME_ASK): the whole page draws in the highlighted row. Platform UI, not OpenCE. */
+static void page_theme_ask(page_t *p, const menu_t *m) {
+    static const char *const notes[2] = { "Amber bars on dark glass.", "White text and thin lines." };
+    const int row = m->theme_row != 0;
+    begin(p, "THEME", 0, 0);
+    for (int i = 0; i < 2; i++) list_row(p, i, theme_names[i], NULL, i == row);
+    card_t c = { 0 };
+    c.name = theme_names[row];
+    c.note = notes[row];
+    c.extra_title = "WHICH THEME DO YOU WANT?";
+    c.extra = "SETTINGS changes it later.";
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* The first start's third question (menu.c PAGE_EXPERIENCE; Cortana's layout, her texts 2026-11-02): rows = VIDEO_PRESET_*, drawn in the chosen theme. Platform UI, not OpenCE. */
+static void page_experience(page_t *p, const menu_t *m) {
+    static const char *const names[VIDEO_PRESETS] = { "PERFORMANCE", "BALANCED", "FIDELITY", "XTREME" };
+    static const char *const notes[VIDEO_PRESETS] = {
+        "For players who prefer to have the smoothest possible gameplay at the expense of fancier graphical effects.",
+        "The de facto balance between performance and fidelity. More aggressive dynamic performance calculations try to keep the framerate up when things get tense.",
+        "Some gamers just want the best possible image quality while still having a playable game and this is the setting for graphics snobs who want to see what the Dreamcast is capable of.",
+        "If you're crazy, turn everything up to 11 to see what the Dreamcast could really do... but we highly recommend 320x240 mode to get the most out of this mode. We are not responsible if your Dreamcast catches fire in 640x480." };
+    const mw_sink_t *s = p->s;
+    const int row = m->experience_row < 0 ? 0 : m->experience_row >= VIDEO_PRESETS ? VIDEO_PRESETS - 1 : m->experience_row;
+    begin(p, "EXPERIENCE", 0, 0);
+    const int top = p->card_top;
+    for (int i = 0; i < VIDEO_PRESETS; i++) list_row(p, i, names[i], NULL, i == row);
+    mw_text_fit(s, MW_FONT_SMALL, CARD_X, top + 26, "WHAT KIND OF EXPERIENCE DO YOU WANT?", MW_MUTE, CARD_W, 100, 80, 0);
+    mw_wrap(s, MW_FONT_ITEM, CARD_X + 1, top + 53, names[row], MW_HEAD, CARD_W, 22, 2, MD_ROW_SCALE);
+    int y = top + 84;
+    y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y, notes[row], MW_BODY, CARD_W, 20, CARD_BOTTOM - 90, 100, 85);
+    const int rule = y - 8;
+    s->rect(s->user, CARD_X, rule, CARD_W, 1, mw_theme->rules ? 0x5a96a5b2u : MW_RULE);
+    mw_wrap(s, MW_FONT_SMALL, CARD_X, rule + 24, "You can change or tweak your graphics settings at any time after.", MW_MUTE, CARD_W, 20, 3, 100);
     footer(p, hints_select, 2, NULL, 0);
 }
 
@@ -1875,7 +2038,7 @@ static void page_guide(page_t *p, const menu_t *m) {
         controls_binding_text(map, a, binding, sizeof(binding));
         const int shared = (a == ACT_CROUCH || a == ACT_SWITCH_WEAPON) && controls_actions_share_input(map, ACT_CROUCH, ACT_SWITCH_WEAPON);   /* one button, tap crouch / hold swap (controls.h CONTROLS_TAP_TIME) */
         if (shared && strlen(binding) + 8 < sizeof(binding)) strcat(binding, a == ACT_CROUCH ? " (TAP)" : " (HOLD)");
-        mw_text_fit(s, MW_FONT_ITEM, x, base, controls_action_name(a), MW_ITEM, col_w, MW_ITEM_SCALE, 72, 0);
+        mw_text_fit(s, MW_FONT_ITEM, x, base, controls_action_name(a), MW_ITEM, col_w, MD_ROW_SCALE, 72, 0);
         mw_text_fit(s, MW_FONT_SMALL, x, base + 16, binding, MW_VALUE, col_w, 100, 80, 0);
     }
     mw_text_fit(s, MW_FONT_SMALL, LIST_X + 2 * (col_w + 12), 178 + 5 * 38 + 16, m->controls.scheme == SCHEME_KEY_MOUSE ? "ESC: pause  mouse: aim" : "START: pause", MW_MUTE, col_w, 100, 80, 0);
@@ -1901,7 +2064,7 @@ unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
     if (m->page == PAGE_WIDE_TEST) return now < m->wide_deadline ? (unsigned)((m->wide_deadline - now + 999) / 1000) : 0;   /* the seconds the page shows */
     if (m->page == PAGE_VIDEO && m->video_tab >= 0 && m->video_tab < VIDEO_TABS_ALL && m->video_row >= 0 && m->video_row < VIDEO_TAB_MAX_ROWS) {   /* a DYNAMIC row's pips move: redraw when its level changes */
         const video_row_id_t r = video_tab_rows[m->video_tab][m->video_row];
-        if ((r == VROW_DRAW_DISTANCE && m->video.draw_distance == VIDEO_DRAW_DYNAMIC) || (r == VROW_OBJECT_DETAIL && m->video.object_detail == VIDEO_OBJECT_DYNAMIC))
+        if ((r == VROW_DRAW_DISTANCE && video_draw_dynamic(m->video.draw_distance)) || (r == VROW_OBJECT_DETAIL && video_object_dynamic(m->video.object_detail)))
             return 1u + (unsigned)pip_level_dynamic((uint32_t)now, 4);
     }
     return 0;
@@ -1968,7 +2131,13 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_BUMP: chips_distance(c, video_bump_distance, VIDEO_BUMP_DISTANCE_COUNT, v->bump_distance, "OFF"); break;
         case VROW_OBJECT_DISTANCE: chips_distance(c, video_object_distance, VIDEO_OBJECT_DISTANCE_COUNT, v->object_distance, "FAR"); break;
         case VROW_FAR_PROPS: chips_from(c, off_on, 2, !!v->far_props); break;
-        case VROW_OBJECT_DETAIL: chips_from(c, object_levels, VIDEO_OBJECT_DETAIL_LEVELS, v->object_detail); break;
+        case VROW_OBJECT_DETAIL: {   /* in video_object_order (the strings are by stored value) */
+            const char *names[VIDEO_OBJECT_DETAIL_LEVELS];
+            for (int i = 0; i < VIDEO_OBJECT_DETAIL_LEVELS; i++) names[i] = object_levels[video_object_order[i]];
+            chips_from(c, names, VIDEO_OBJECT_DETAIL_LEVELS, -1);
+            for (int i = 0; i < VIDEO_OBJECT_DETAIL_LEVELS; i++) if (video_object_order[i] == v->object_detail) c->current = i;
+            break;
+        }
         case VROW_CUTSCENE_DETAIL: chips_from(c, levels, 4, v->cutscene_detail); break;
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_COUNT, v->object_lighting); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
@@ -2010,10 +2179,13 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "WORLD", "OBJECTS", "REFLECTIONS", "EFFECTS", "SHADERS", "DEBUG", "COMPARE", "TOOLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "CHARACTERS + OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
-    begin(p, "VIDEO", 1, 0);
-    mw_draw_tabs(p->s, tab_names, video_tab_count(), tab, LIST_X, LIST_X + LIST_W, 152, NULL, NULL);   /* DEBUG: dev images only */
+    const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
+    begin(p, first ? "DEBUG" : "VIDEO", 1, 0);
+    s_tab_tight = 1;
+    mw_draw_tabs(p->s, tab_names + first, first ? VIDEO_TABS_ALL - VIDEO_TABS : VIDEO_TABS, tab - first, LIST_X + 5, CARD_R, TAB_BASE, NULL, NULL);
+    s_tab_tight = 0;
     card_t c = { 0 };
     chips_t chips = { { { 0 } }, { NULL }, 0, -1 };
     char current[40] = "";
@@ -2031,6 +2203,7 @@ static void page_video(page_t *p, const menu_t *m) {
         const int locked = (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
                            (m->video.res_index == VIDEO_RES_WIDE && row_id == VROW_ANTI_ALIASING);   /* ... or 2X anti-aliasing at 768x480 */
         video_chips(&m->video, row_id, &row_chips, quality);
+        if (row_id == VROW_DEBUG_INFO) chips_from(&row_chips, debug_options, DEBUG_INFO_TIERS, m->debug_info);
         items[r] = (list_item_t){ label, shown[r], two_line_value(p->s, label, row_chips.chip, row_chips.count, shown[r]), locked };
         if (r == m->video_row) {
             c.name = label; picked_note = note;
@@ -2073,7 +2246,7 @@ static void page_remap(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
     begin(p, "REMAP", 0, 0);
     p->pitch = REMAP_PITCH;
-    mw_text_fit(s, MW_FONT_SMALL, LIST_X + p->header_w + 12, HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, LIST_X + LIST_W + 14 - 8 - (LIST_X + p->header_w + 12), 100, 80, 0);   /* beside the header, inside the panel */
+    mw_text_fit(s, MW_FONT_SMALL, LIST_X + p->header_w + 12, HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, LIST_X + LIST_W + 14 - 8 - (LIST_X + p->header_w + 12), 100, 70, 0);   /* beside the header, inside the panel */
     const int first = mw_window_first(m->remap_row, REMAP_VISIBLE, REMAP_ROWS);
     for (int k = 0; k < REMAP_VISIBLE && first + k < REMAP_ROWS; k++) {
         const int row = first + k;
@@ -2083,7 +2256,6 @@ static void page_remap(page_t *p, const menu_t *m) {
     mw_scrollbar_layout(&bar, LIST_X + LIST_W + 4, p->list_top - 18, REMAP_VISIBLE * REMAP_PITCH - 4, first, REMAP_VISIBLE, REMAP_ROWS);
     mw_scrollbar_draw(s, &bar);
     const int top = p->card_top;
-    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
     s->text(s->user, MW_FONT_SMALL, CARD_X, top + 26, "ACTION", MW_MUTE, 100);
     if (m->remap_row == ACT_COUNT) {
         mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, "RESTORE THIS SCHEME", MW_HEAD, CARD_W, 22, 2, 100);
@@ -2095,7 +2267,7 @@ static void page_remap(page_t *p, const menu_t *m) {
             char name[40];
             const int active = slot == m->remap_slot, y = top + 100 + slot * 58;
             binding_name(&map->slot[m->remap_row][slot], name, sizeof(name));
-            s->rect(s->user, CARD_X, y - 18, CARD_W, 42, active ? 0x4d78cdf5u : 0x403c5a73u);
+            s->rect(s->user, CARD_X, y - 18, CARD_W, 42, active ? (0x4du << 24) | MW_ACCENT_RGB : 0x403c5a73u);
             char label[8];
             snprintf(label, sizeof(label), "SLOT %d", slot + 1);
             s->text(s->user, MW_FONT_SMALL, CARD_X + 10, y - 2, label, MW_MUTE, 100);
@@ -2198,7 +2370,6 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
         s->rect(s->user, LIST_X - 4, base - 12, 6, 14, ffb_people[i].argb);   /* the armour colour chip */
     }
     const int top = p->card_top, x = CARD_X, right = CARD_R;
-    mw_card(s, CARD_X - 10, top, CARD_W + 20, CARD_BOTTOM - top);
     s->rect(s->user, x, top + 14, 14, 14, who->argb);
     mw_text_fit(s, MW_FONT_HEADER, x + 22, top + 30, who->name, MW_HEAD, CARD_W - 120, 100, 80, 0);
     char head[96];
@@ -2256,14 +2427,14 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text) {
     const int y = (480 - h) / 2;
     s->rect(s->user, 0, 0, 640, 480, 0xa0000000u);   /* the page behind stays visible, dimmed */
     mw_card(s, x, y, POPUP_W, h);
-    s->rect(s->user, x, y + h - 2, POPUP_W, 2, 0xe678cdf5u);
+    s->rect(s->user, x, y + h - 2, POPUP_W, 2, (0xe6u << 24) | MW_ACCENT_RGB);
     mw_text_fit(s, MW_FONT_ITEM, tx, y + 32, "COULD NOT LOAD LEVEL", MW_WARN, tw_, 100, 80, 0);
     s->rect(s->user, tx, y + 42, tw_, 1, MW_RULE);
     mw_wrap(s, MW_FONT_SMALL, tx, y + title_h + 14, text, MW_WHITE, tw_, lead, MD_POPUP_LINES, pct);
     /* OK, lit: the A / ENTER chip and the word, centred in a bright button */
     const int chip_w = mw_chip_width(s, MW_BTN_A), word_w = tw(s, MW_FONT_ITEM, "OK", 100);
     const int bw = chip_w + 10 + word_w + 36, bx = x + (POPUP_W - bw) / 2, by = y + h - 22 - button_h;
-    s->rect(s->user, bx, by, bw, button_h, 0x5078cdf5u);
+    s->rect(s->user, bx, by, bw, button_h, (0x50u << 24) | MW_ACCENT_RGB);
     s->rect(s->user, bx, by, bw, 2, MW_ACCENT);
     s->rect(s->user, bx, by + button_h - 2, bw, 2, MW_ACCENT);
     s->rect(s->user, bx, by, 2, button_h, MW_ACCENT);
@@ -2275,6 +2446,7 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text) {
 
 static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     page_t p = { s, info, 0, ROW_PITCH, 0, 0, 0 };
+    mw_theme_set(m->page == PAGE_THEME_ASK ? m->theme_row : m->theme);
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
@@ -2298,18 +2470,24 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;
         case PAGE_FF_CODEX: page_ff_codex(&p, m); return 1;
         case PAGE_DISCOG: page_discog(&p, m); return 1;
+        case PAGE_RECORDINGS: page_recordings(&p, m); return 1;
         case PAGE_SETTINGS: page_settings(&p, m); return 1;
+        case PAGE_AUDIO: page_audio(&p, m); return 1;
+        case PAGE_CONSOLE: page_console(&p, m); return 1;
         case PAGE_VMU: page_vmu(&p, m); return 1;
         case PAGE_CONTROLS: page_controls(&p, m); return 1;
         case PAGE_CAMPAIGN_START: page_campaign_start(&p, m); return 1;
         case PAGE_CAMPAIGN: page_campaign(&p, m); return 1;
         case PAGE_VIDEO_CONFIRM: page_confirm(&p, m); return 1;
+        case PAGE_DEFAULTS_CONFIRM: page_defaults_confirm(&p, m); return 1;
         case PAGE_HELP: page_help(&p, m); return 1;
         case PAGE_WIDE_TEST: page_wide_test(&p, m); return 1;
+        case PAGE_THEME_ASK: page_theme_ask(&p, m); return 1;
+        case PAGE_EXPERIENCE: page_experience(&p, m); return 1;
         case PAGE_SCHEME_ASK: page_scheme_ask(&p, m); return 1;
         case PAGE_SCHEME_WARN: page_scheme_warn(&p, m); return 1;
         case PAGE_GUIDE: page_guide(&p, m); return 1;
-        case PAGE_VIDEO: page_video(&p, m); return 1;
+        case PAGE_VIDEO: case PAGE_DEBUG: page_video(&p, m); return 1;
         case PAGE_REMAP: page_remap(&p, m); return 1;
         default: return 0;
     }
@@ -2318,5 +2496,6 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     const int drawn = draw_page_body(s, m, info);
     if (drawn && m->load_error[0]) menu_draw_load_error(s, m->load_error);   /* the pop-up over the page */
+    mw_theme_end();
     return drawn;
 }

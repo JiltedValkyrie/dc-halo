@@ -76,7 +76,7 @@ class Throttle(unittest.TestCase):
 
     def test_wiring(self):
         loading = read("src/loading.c")
-        self.assertIn("#define LOADING_DRAW_MS 200", loading)
+        self.assertIn("#define LOADING_DRAW_MS 500", loading)
         draw = fn(loading, "progress_draw")
         self.assertNotIn("loading_tick", draw)   # the tick is progress()'s, every call
         self.assertNotIn("KB / %lu KB", loading)   # her ruling: no per-file KB line on the screen

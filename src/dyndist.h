@@ -34,6 +34,9 @@
  *     FF_UP_MAX_S of headroom before a restore with the FF_BACKOFF_S doubling and FF_CALM_S reset) plus dyndist_s1_may_recover (no S1 restore until S2 and
  *     S3 are back at their top). The hands' step 0 is one of those steps, the first down and the last up, so it inherits all of it.
  *  Down: S1 -> S2 -> S3. Up: S3 -> S2 -> S1. One EMA and one slow / fast timer for all (the dead band, back-off and lerp waits above).
+ * TWO MODES (HALOCFG v43, her picks 2026-11-02; dyndist_mode, after dyndist_set_ceiling): DRAW DISTANCE DYNAMIC = 50-90 % at the speeds above; DYNAMIC (STRONG) (the v39-42
+ * DYNAMIC) = 30-90 %, a step down after DYN_STRONG_DOWN_S and DYN_STRONG_LERP_S a 5 % step (twice as fast). Both cap the top at DYN_MODE_TOP_PCT; dyndist_reset alone keeps the
+ * v42 rule (30 % floor, the ceiling as top) for the tests that drive it bare.
  * Constraint: SH-4 vertex and PVR fill cost per frame. Adaptation: one budget controller over port-only knobs. Remaining difference: OpenCE draws the full PVS,
  * picks LOD by size on screen (models.c:1046-1051) and detail maps by mip; none of the three stages has an OpenCE equivalent. */
 #include <string.h>
@@ -58,9 +61,14 @@
 #ifndef DYN_S3_ENABLE
 #define DYN_S3_ENABLE 0         /* tests/dyndist_test.c builds it with 1 */
 #endif
+#define DYN_MODE_TOP_PCT 90.0f  /* both menu modes (v43): never above 90 % */
+#define DYN_MILD_FLOOR_PCT 50.0f   /* DYNAMIC: 50-90 % */
+#define DYN_STRONG_DOWN_S 0.25f   /* DYNAMIC (STRONG): reacts twice as fast */
+#define DYN_STRONG_LERP_S 0.375f  /* and walks twice as fast */
 
 typedef struct {
     float max_pct;    /* this map's ceiling (dyndist_set_ceiling), DYN_MAX_PCT by default: DYNAMIC starts at min(DYN_START_PCT, it) and never rises above max(it, the floor) */
+    float floor_pct, down_s, lerp_s;   /* the mode (dyndist_mode): the foot floor, seconds over budget before a step down, seconds a 5 % step takes to show */
     float pct;        /* shown, lerped */
     float target;     /* a multiple of 5 */
     float ema_ms;
@@ -83,6 +91,17 @@ static inline void dyndist_reset(dyndist_t *d) {
     d->max_pct = DYN_MAX_PCT;
     d->pct = d->target = DYN_START_PCT;
     d->up_need_s = DYN_UP_S;
+    d->floor_pct = DYN_FLOOR_PCT; d->down_s = DYN_DOWN_S; d->lerp_s = DYN_LERP_S;
+}
+
+/* The menu's mode (v43): strong = DYNAMIC (STRONG) 30-90 %, twice as fast; else DYNAMIC 50-90 %. Call after dyndist_set_ceiling (it caps the ceiling at DYN_MODE_TOP_PCT). */
+static inline void dyndist_mode(dyndist_t *d, int strong) {
+    d->floor_pct = strong ? DYN_FLOOR_PCT : DYN_MILD_FLOOR_PCT;
+    d->down_s = strong ? DYN_STRONG_DOWN_S : DYN_DOWN_S;
+    d->lerp_s = strong ? DYN_STRONG_LERP_S : DYN_LERP_S;
+    if (d->max_pct > DYN_MODE_TOP_PCT) d->max_pct = DYN_MODE_TOP_PCT;
+    if (d->pct > d->max_pct) d->pct = d->target = d->max_pct;
+    if (d->pct < d->floor_pct) d->pct = d->target = d->floor_pct;   /* a ceiling under the floor: the floor wins */
 }
 
 /* PER-MAP CEILING (her approval 2026-10-29; Halo: DCE DEPARTURE, OpenCE has no cap): a heavy open map (a50's exterior) starts and tops out below the global 90 % / 100 %, from
@@ -96,8 +115,10 @@ static inline void dyndist_set_ceiling(dyndist_t *d, float pct) {
 }
 
 /* The top of S2 this frame: the ceiling, or the floor in force when that is higher. */
+static inline float dyndist_floor(const dyndist_t *d) { return d->vehicle && d->floor_pct < DYN_VEHICLE_FLOOR_PCT ? DYN_VEHICLE_FLOOR_PCT : d->floor_pct; }
+
 static inline float dyndist_top(const dyndist_t *d) {
-    const float f = d->vehicle ? DYN_VEHICLE_FLOOR_PCT : DYN_FLOOR_PCT;
+    const float f = dyndist_floor(d);
     const float top = d->max_pct > f ? d->max_pct : f;
     return d->pinned && top > DYN_PIN_PCT ? DYN_PIN_PCT : top;   /* underground: capped at DYN_PIN_PCT, S2 still walks below it (her release ask: DYNAMIC acts in the a30 basement) */
 }
@@ -121,8 +142,6 @@ static inline void dyndist_s1_shed(dyndist_t *d, int shed) { d->s1_shed = shed; 
 /* 1 while S1 is shedding: the FP hands' armour detail pass is skipped, and drawn again only after S1's last step back (with S1 recovery). */
 static inline int dyndist_s1_active(const dyndist_t *d) { return d->s1_on && d->s1_shed; }
 
-static inline float dyndist_floor(const dyndist_t *d) { return d->vehicle ? DYN_VEHICLE_FLOOR_PCT : DYN_FLOOR_PCT; }
-
 /* 1: S1 may give a character (or the arms) back: S2 at its top (or pinned) and S3 at the chosen distance (or absent). */
 static inline int dyndist_s1_may_recover(const dyndist_t *d) {
     const int s2_top = (d->target >= dyndist_top(d) && d->pct >= dyndist_top(d));
@@ -140,7 +159,7 @@ static inline void dyndist_update(dyndist_t *d, float work_ms, float dt) {
     if (d->target > dyndist_top(d)) d->target = dyndist_top(d);   /* underground: down to the cap at once */
     if (d->target < floor_pct) d->target = floor_pct;   /* boarded under the vehicle floor: walk up to it */
     /* the lerp: linear toward the target, never past it */
-    const float rate = DYN_STEP_PCT / DYN_LERP_S * dt;
+    const float rate = DYN_STEP_PCT / d->lerp_s * dt;
     if (d->pct < d->target) { d->pct += rate; if (d->pct > d->target) d->pct = d->target; }
     else if (d->pct > d->target) { d->pct -= rate; if (d->pct < d->target) d->pct = d->target; }
     float detail_to = d->detail;   /* S3's lerp, the same way */
@@ -157,10 +176,10 @@ static inline void dyndist_update(dyndist_t *d, float work_ms, float dt) {
     if (d->ema_ms > DYN_SLOW_MS) { d->slow_s += dt; d->fast_s = 0.0f; }
     else if (d->ema_ms < DYN_FAST_MS) { d->fast_s += dt; d->slow_s = 0.0f; }
     else d->slow_s = 0.0f;   /* the dead band: holds, the up wait keeps what it has */
-    if (d->slow_s >= DYN_DOWN_S) {
+    if (d->slow_s >= d->down_s) {
         d->slow_s = 0.0f;
         int stepped = 0;
-        if (!d->s1_on || d->s1_sat_s >= DYN_DOWN_S) {   /* S1 first: S2 / S3 wait until it has had half a second saturated */
+        if (!d->s1_on || d->s1_sat_s >= d->down_s) {   /* S1 first: S2 / S3 wait until it has had half a second saturated */
             if (d->target > floor_pct) { d->target -= DYN_STEP_PCT; stepped = 1; }           /* S2 */
             else if (d->detail_on && d->detail_idx > DYN_DETAIL_MIN_IDX) { d->detail_idx--; stepped = 1; }  /* S3: S2 at its floor or pinned */
         }
