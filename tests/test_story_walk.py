@@ -63,7 +63,10 @@ class Synthetic(unittest.TestCase):
 class RealMaps(unittest.TestCase):
     def test_every_baked_map_has_no_unwoken_beat_and_no_dangling_wake(self):
         base = ROOT / "assets_build"
-        maps = [p.name for p in base.iterdir() if (p / "campaign" / "scripts.json").exists()] if base.exists() else []
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import mp_maps
+        mp = set(mp_maps.MP_MAPS)   # a multiplayer map has campaign/scripts.json too (an empty slice) but no story: not a campaign map
+        maps = [p.name for p in base.iterdir() if p.name not in mp and (p / "campaign" / "scripts.json").exists()] if base.exists() else []
         if not maps:
             self.skipTest("no baked campaign (assets_build/*/campaign/scripts.json)")
         for name in maps:
