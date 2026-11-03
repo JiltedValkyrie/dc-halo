@@ -68,6 +68,11 @@ class MpEngineHost(unittest.TestCase):
     def test_mp_menu_page(self):   # S7 the MULTIPLAYER row and PAGE_MP through the real menu.c (the MP ELF's -D)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_menu_test.c", "mp_menu", ("src/menu.c", "src/controls.c", "src/map.c"))
 
+    def test_mp_net_pages(self):   # F-NET-JOIN-UI: HOST / JOIN / LEAVE MULTIPLAYER through the real menu.c and src/net/menu_net.c over the mock link
+        src = ("src/menu.c", "src/controls.c", "src/map.c", "src/net/menu_net.c")
+        self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_net_menu_test.c", "mp_net_menu", src)
+        self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_net_menu_test.c", "mp_net_menu", src)
+
     def test_bot_actor(self):   # S5b bot actor as data (Lead ruling 2026-11-03 A1) on a built MP weapons.bin: assets_build/<map>/weapons.bin or DCE_MP_WEAPONS_BIN
         bins = [Path(p) for p in os.environ.get("DCE_MP_WEAPONS_BIN", "").split(os.pathsep) if p]
         bins += [ROOT / "assets_build" / m / "weapons.bin" for m in ("bloodgulch", "hangemhigh")]

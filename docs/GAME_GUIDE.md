@@ -402,9 +402,26 @@ MAIN MENU > MULTIPLAYER exists only when you boot from disc 3. The campaign disc
 | TEAM | RED, BLUE (TEAM SLAYER only; bots split across both teams) | RED |
 | SCORE | 10, 15, 25, 50 kills to win; a new GAME TYPE takes its standard: SLAYER 15, TEAM SLAYER 50 | 15 |
 | BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s) | NORMAL |
-| START | begins the match; pause to quit | |
+| START | a match against bots on this console; pause to quit | |
+| HOST | lets another console join this game (network) | |
+| JOIN | joins a game another console started (network) | |
 
 START asks for disc 3 if another disc is in the drive.
+
+**Network play (two consoles, a departure: Halo lists the games on the local network; here you type the host's address).** Needs a Broadband Adapter
+or the modem (dial-up, through a DreamPi). HOST starts the connection at once (dial-up: about 30 seconds) and shows this console's ADDRESS and port
+(5150); the other player types them on JOIN: ADDRESS and PORT are digits (A to edit, up/down the digit, left/right the next one, A or B when done), then
+A on JOIN. The address typed lasts until the console is switched off (nothing is saved yet). Over the internet the host's router must pass port 5150 to the host console. Two players, no bots; the game type, map and score are the
+host's, and the JOIN page shows them once joined. The match itself is the next step: START on HOST stays dim for now.
+
+The dot at the top right while connected: green, amber or red with 1 to 3 bars is how good the connection is (BBA: under 80 ms green, under 200 ms
+amber; dial-up: under 250 ms, under 450 ms), with the round trip in ms. It blinks while connecting or joining. CONNECTION LOST (red) when the line
+drops or the other console goes silent for 15 seconds: nothing retries by itself, HOST or JOIN again. On the HOST page a plate per player: callsign
+(your OUTPOST profile's, SPARTAN when there is none), colour (your team's in TEAM SLAYER), HOST, and the other player's ping.
+
+B on HOST or JOIN ends that game but keeps the connection (no second dial). B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER:
+STAY CONNECTED, or DISCONNECT (hangs up; the other player's game ends too). While connected on dial-up the phone line is busy. START (bots) closes the
+connection first, then begins.
 
 In a match, START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes.
 
