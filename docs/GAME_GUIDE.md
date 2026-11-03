@@ -406,7 +406,9 @@ MAIN MENU > MULTIPLAYER exists only when you boot from disc 3. The campaign disc
 
 START asks for disc 3 if another disc is in the drive.
 
-In a match, START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes.
+In a match, START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes.
+
+CARNAGE REPORT: every player's place, name, score, kills and deaths so far, the best of each column in amber (as Halo's postgame report; it has an assists column, this one does not). In TEAM SLAYER the two team scores come first, the leading team on top, and each name is in its team's colour. A or B goes back to the pause rows. When a match ends, the result shows for 7 seconds, then the report for 10 seconds, then the MULTIPLAYER page.
 
 Video in a match: draw distance fixed at 90%, bump maps off, whatever the preset (see [Video settings](#video-settings)).
 
