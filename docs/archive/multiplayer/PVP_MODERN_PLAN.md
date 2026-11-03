@@ -26,10 +26,12 @@ S2 discovery is sufficient to checkpoint the optional crossplay exploration;
 finish its reliable join/settings/start feasibility separately, without holding
 the DC demo. This priority supersedes any older "resume S2 next" wording.
 
-**Current step:** menu -> session lobby is wired and host-tested. Next implement
-map/rules admission and a bounded ready/start exchange before connecting the
-authoritative match loop; do not launch two independent offline matches after
-WELCOME. Keep DC v1 and offline behavior intact. Checkpoint each slice to origin and
+**Current step:** review the newer upstream multiplayer handoff before extending
+the overlapping lobby or wiring gameplay (see Upstream refresh below). Our menu
+-> session lobby is wired and host-tested; map/rules admission, ready/start and
+the authoritative match loop remain open. Do not launch two independent offline
+matches after WELCOME. Keep DC v1 and offline behavior intact until the upstream
+v2 compatibility boundary is reconciled deliberately. Checkpoint each slice to origin and
 verify its remote SHA. Keep the existing WSL resource hold until the competing
 build finishes; small Windows checks remain one CPU / BelowNormal. Recheck that
 condition before heavy builds. Preserve emulator, media, release and main-merge
@@ -48,6 +50,48 @@ commits through `origin/feature/multiplayer` at
 `729a759220dcc9a82fd04ed5087a4722826d0ec8` before gameplay wiring. Recheck tips,
 review the merge, and retain both parent histories. Do not merge campaign/main
 changes opportunistically. Work in an isolated checkout; preserve other lanes.
+
+### Upstream refresh (2026-11-03)
+
+Fresh origin fetch found `feature/multiplayer` at
+`5a23bd3415cdbe6639cf69d02dfa530f8bdc9133` (16:47 EST), with 16 commits absent
+from our `28d73dc1` checkpoint. Our branch has eight commits absent upstream;
+its local and origin tips matched exactly at this check. The old
+`feature/networking` remote ref was deleted; current upstream network work is
+on `feature/multiplayer`. GitHub returned no open PRs and no Actions runs.
+
+Read upstream `docs/archive/multiplayer/NET_START_HERE.md` before further work:
+it contains HOST/JOIN/LEAVE UI, session-nonce reconnect handling, input and
+snapshot codecs, a native UDP demo, and the proposed guest-body integration.
+The handoff explicitly says the network match loop, prediction and reliable
+game events are not wired. Its host tests and compiled transport do not establish
+two-human gameplay or console acceptance.
+
+A `git merge-tree --write-tree --name-only` preview (no checkout/index change)
+reported conflicts in seven files: GAME_GUIDE, multiplayer INDEX, menu.c,
+menu.h, menu_draw.c, mp_menu_test.c and net_play_test.c. Even auto-merged files
+need semantic review: upstream has a separate menu network owner and changes
+the net_play API. Do not run both lobby drivers against the one link.
+
+Upstream changes NET_PROTO from 1 to 2, HELLO from 6 to 23 payload bytes, and
+WELCOME from 12 to 27. The 10-byte header and 200-byte ceiling remain. v2 adds
+player metadata and a reconnect nonce and explicitly refuses old versions;
+it is not v1 wire compatibility. Review/reconcile this boundary before an
+integration build instead of silently adopting v2 or duplicating its codecs.
+Map CRC is still zero in upstream menu_net_host, so map/rules admission remains
+necessary whichever lobby is retained. Keep our uncommitted, host-only manifest
+builder/tests intact while reconciling the base; no runtime consumer is wired yet.
+
+Independent source-snapshot check: `tests.test_net` ran ten tests in 88.919 s
+on Windows, one CPU / BelowNormal, using the available Zig 0.16 / Clang 21.1
+shim. Eight passed; input and snapshot tests errored compiling their fast-math
+variants (`-Wnan-infinity-disabled` promoted by `-Werror`). Their strict variants
+had passed. Rechecking only those two fast-math harnesses with that diagnostic
+disabled, without changing upstream source, produced one failed non-finite
+sanitization assertion each (`net_input_test.c:53`, `net_snap_test.c:98`). Do not
+count this as a green upstream run, or as a proven SH-4/GCC runtime defect.
+Reproduce with the intended GCC toolchain and inspect the non-finite handling
+before integrating the codecs. No full game build, image or emulator was run.
 
 ## Two modes
 
