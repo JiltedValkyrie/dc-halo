@@ -990,6 +990,7 @@ static uint8_t mp_pause_open;    /* START's match pause is up over the running g
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 #include "mp_items.h"
+#include "mp_loadout.h"   /* the human's spawn loadout (mp_level_human_loadout) */
 static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the netgame items as .pl rows after the map's own */
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
@@ -38251,10 +38252,7 @@ static int mp_level_bot_slot(int p) {   /* the live actor of bot p's row, -1 non
 /* The human's spawn loadout (players.c player_spawn + the variant's starting equipment: game_variant_options_default, game/game_engine.c:4155-4156, primary the
  * assault rifle, secondary the pistol; the frag grenades the globals' 2 under game_engine_postspawn_player_update's cap, mp_spawn_grenade_max, HYPOTHESIS the 2). */
 static void mp_level_human_loadout(void) {
-    weapon_init(&weapon);
-    weapon.kind = WPN_RIFLE;
-    weapon_add_ammo(&weapon, WPN_RIFLE, (unsigned)weapon_def(WPN_RIFLE)->rounds_total_maximum);
-    weapon_give(&weapon, WPN_PISTOL, (unsigned)weapon_def(WPN_PISTOL)->rounds_total_maximum);
+    mp_loadout_give(&weapon, WPN_RIFLE, WPN_PISTOL);   /* both owned, the rifle in hand, a new weapon's rounds (src/mp_loadout.h: her b3 note 15, the rifle's slot was never owned) */
     gameplay.player.grenades = (uint8_t)mp_spawn_grenade_max(mp_live ? mp_live->game.count : 1u, 2);
     gameplay.player.plasma_grenades = 0;
     viewmodel_init(); zoom_level = -1;
