@@ -5785,7 +5785,8 @@ static const fairy_figure_t *fairy_figure_of(uint32_t placement) {
 #define CALIBUR_LEANS 1           /* CALIBUR's light (her yes 2026-11-03, over 30be8b6a's straight down for CALIBUR only): OpenCE's shadow vector (objlight shadow_dir, light 0's,
                                    * never past 45 degrees from straight down: object_lights.c:2354-2375), as SoulCalibur leans its per stage light (1ST_READ.BIN 0x8c01fe00 ->
                                    * 0x8c03da80; its 9.9 degree floor never binds over 45). 0: straight down */
-#define WS_LEANS 0                /* WORLD SERIES: straight down (her 2026-10-23 order) until she has seen the leaning sheet; 1: CALIBUR's vector */
+#define WS_LEANS 1                /* WORLD SERIES's light (her call 2026-11-03 from the leaning sheet, over her 2026-10-23 straight down; F-WS-LEAN DEPARTURE): CALIBUR's vector,
+                                   * OpenCE's shadow vector. Brooks' World Series 2K2 has none: it extrudes straight down the screen (Render.c Ren_ShadowStrips :412-497). 0: straight down */
 #define CALIBUR_PLAY_CASTERS 6    /* CALIBUR in play (her 2026-11-03: "characters in CALIBUR that have the nice shadows don't get foot cones. Everyone else still should"): the
                                    * nearest 6 characters within CALIBUR_PLAY_RANGE that have a shadow proxy row cast the layer; every other one keeps FAIRY's cones. CPU about
                                    * 0.17 ms a caster (boot gate: VERBOSE VOL's ms on c10 and d40, cut this past ~1.5 ms) */
@@ -13363,7 +13364,7 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     if (!L) return -1;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     ws_walk_t *w = &ws_tmp;
-    static const float ws_down[3] = { 0.0f, 0.0f, -1.0f };   /* WORLD SERIES straight down, as World Series 2K2 (WS_LEANS 0; CALIBUR leans, as SoulCalibur does, CALIBUR_LEANS) (user 2026-10-23: "In WS is just go straight down. Direction only needed
+    static const float ws_down[3] = { 0.0f, 0.0f, -1.0f };   /* a value with its switch 0: straight down, as World Series 2K2 (both lean since 2026-11-03: CALIBUR_LEANS, WS_LEANS) (user 2026-10-23: "In WS is just go straight down. Direction only needed
                                                               * for the extra FAIRY foot shadow"); was the room's shadow vector, leaning up to 45 degrees */
     dir_to_camera((shadow_mesh_mode == MESH_CALIBUR ? CALIBUR_LEANS : WS_LEANS) ? L->shadow_dir : ws_down, w->dir);
     float unit = 0.0f;   /* the cell is a multiple of the model's largest node sphere (sm_cell_size) */
