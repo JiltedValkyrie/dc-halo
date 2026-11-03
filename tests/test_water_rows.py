@@ -100,7 +100,7 @@ class WaterRows(unittest.TestCase):
         self.assertIn("if (l == 0 && !is_bump && water_ripple_step && wrow && !(wrow->flags & FLOW_ROW) && water_rows_read(", level)
         self.assertIn("water_ripple_step = video ? video->shader_water : 0;", level)
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
-        self.assertNotIn("p->shader_water", menu_c)   # no preset compares or sets it
+        self.assertIn("p->shader_water", menu_c)   # HALOCFG v43: a QUALITY knob (OFF / OFF / 100 % / 100 %)
 
 
 if __name__ == "__main__":

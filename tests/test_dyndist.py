@@ -62,7 +62,10 @@ class OneBudget(unittest.TestCase):
         self.assertIn("dyndist_detail(&dd_ctl, video_detail_distance,", apply)
         self.assertLess(apply.index("dyndist_reset(&dd_ctl)"), apply.index("dyndist_detail(&dd_ctl"))
         # no new menu value, no settings byte: S3 rides on DRAW DISTANCE DYNAMIC
-        self.assertIn("dd_on = scenery_option == VIDEO_DRAW_DYNAMIC && !firefight_mode;", apply)
+        self.assertIn("dd_on = video_draw_dynamic(scenery_option) && !firefight_mode;", apply)
+        # v43: the mode after the ceiling (it caps the top at 90 %), STRONG = the v39-42 DYNAMIC
+        self.assertLess(apply.index("dyndist_set_ceiling(&dd_ctl, dd_map_ceiling());"), apply.index("dyndist_mode(&dd_ctl, dd_strong);"))
+        self.assertIn("const int dd_strong = scenery_option == VIDEO_DRAW_DYNAMIC_STRONG;", apply)
 
     def test_underground_latch(self):
         frame = body("static int ug_frame(void) {")

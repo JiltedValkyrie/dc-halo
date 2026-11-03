@@ -30,10 +30,11 @@ static void backdrop(uint16_t *px) {
     }
 }
 
-/* the logo as scene.c draws it: 200x80 from (40, 8) on every page but the title (260x104 / 400x160 before the list + card layout) */
+/* the logo as scene.c draws it: its art 1:1 at (44, 44) on every page but the title (400 wide at (52, 105)) */
+static int logo_art_w, logo_art_h;
 static void draw_logo(uint16_t *px, const uint16_t *logo, int x0, int y0, int w, int h) {
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-        uint16_t c = logo[(y * 256 / h) * 512 + x * 512 / w];
+        uint16_t c = logo[(y * logo_art_h / h) * 512 + x * logo_art_w / w];
         unsigned a = (c >> 12) * 17;
         if (!a) continue;
         uint16_t *d = px + (y0 + y) * W + x0 + x;
@@ -78,9 +79,27 @@ static void save_ppm(const char *dir, const char *name, const uint16_t *px) {
     fclose(f);
 }
 
+/* scene.c draw_wash, on this 4444 picture */
+static void wash(uint16_t *px, int mode) {
+    const unsigned r = (mw_wash_theme->wash_rgb >> 16) & 255, g = (mw_wash_theme->wash_rgb >> 8) & 255, b = mw_wash_theme->wash_rgb & 255;
+    if (mode == MW_WASH_OFF) return;
+    if (mode == MW_WASH_ALL) blend_rect(px, 0, 0, W, H, MW_WASH_FULL, r, g, b);
+    else {
+        for (int x = 0; x < mw_wash_theme->wash_end_x; x++) blend_rect(px, x, 0, 1, H, x < mw_wash_theme->wash_hold_x ? mw_wash_theme->wash_peak : mw_wash_theme->wash_peak * (unsigned)(mw_wash_theme->wash_end_x - x) / (mw_wash_theme->wash_end_x - mw_wash_theme->wash_hold_x), r, g, b);
+        for (int y = 0; y < H; y++) blend_rect(px, 340 + 150 - y * 300 / H, y, 60, 1, mw_wash_theme->band_alpha, (MW_BAND_RGB >> 16) & 255, (MW_BAND_RGB >> 8) & 255, MW_BAND_RGB & 255);
+    }
+    for (int y = 0; y < MW_VIGNETTE_H; y++) {
+        const unsigned a = mw_wash_theme->vignette * (unsigned)(MW_VIGNETTE_H - y) / MW_VIGNETTE_H;
+        blend_rect(px, 0, y, W, 1, a, r, g, b);
+        blend_rect(px, 0, H - 1 - y, W, 1, a, r, g, b);
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: menu_draw_render fonts.pak logo.argb|- outdir [now_ms]\n"); return 2; }
     if (font_load(argv[1]) != 0) { fprintf(stderr, "fonts.pak not loaded\n"); return 1; }
+    if (getenv("DOSSIER_PAK") && font_dossier_load(getenv("DOSSIER_PAK"))) { fprintf(stderr, "dossier_fonts.pak not loaded\n"); return 1; }   /* F-DOSSIER-SAIRA, with THEME */
+    mw_dossier_loaded = font_dossier_ready();
     {   /* the difficulty icons beside fonts.pak (assets_build/menu/difficulty.argb, tools/extract-menu-graphics.py), as main.c loads them; missing: the squares */
         static uint16_t icons_blob[MENU_ICONS_BYTES / 2u];
         char path[512];
@@ -97,10 +116,21 @@ int main(int argc, char **argv) {
     }
     uint16_t *logo = NULL;
     if (strcmp(argv[2], "-")) {
-        logo = malloc(512 * 256 * 2);
+        /* 'DCLG' (extract-menu-graphics.py bake_logo), PAL4 512x64: a row of twiddled 64 squares */
+        static uint16_t h[6], pal[16];
+        static uint8_t texels[512 * 64 / 2];
+        char magic[4];
+        logo = malloc(512 * 64 * 2);
         FILE *f = fopen(argv[2], "rb");
-        if (!f || fread(logo, 2, 512 * 256, f) != 512 * 256) { fprintf(stderr, "logo not read\n"); return 1; }
+        if (!f || fread(magic, 1, 4, f) != 4 || memcmp(magic, "DCLG", 4) || fread(h, 2, 6, f) != 6 || h[0] != 512 || h[1] != 64 || h[4] != 1 || h[5] > 16
+            || fread(pal, 2, h[5], f) != h[5] || fread(texels, 1, sizeof(texels), f) != sizeof(texels)) { fprintf(stderr, "logo not read\n"); return 1; }
         fclose(f);
+        logo_art_w = h[2]; logo_art_h = h[3];
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 512; x++) {
+            unsigned i = (unsigned)(x / 64) * 64 * 64;
+            for (int bit = 0; bit < 6; bit++) i |= (unsigned)(((y >> bit) & 1) << (2 * bit)) | (unsigned)(((x % 64 >> bit) & 1) << (2 * bit + 1));
+            logo[y * 512 + x] = pal[(texels[i / 2] >> (i & 1 ? 4 : 0)) & 15];
+        }
     }
     uint64_t now = argc > 4 ? strtoull(argv[4], NULL, 10) : 400;
     static uint16_t frame[W * H], back[W * H], out[W * H];
@@ -108,17 +138,19 @@ int main(int argc, char **argv) {
     mw_sink_t sink;
     menu_frame_t shown = { frame, W, H, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &shown);
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "0.3.6  b412  25f0f40", "", section_name };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "0.3.6  b412  25f0f40", "", section_name, 0 };
     static menu_t m;
     char name[64];
     static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";
-    for (int n = 0; n < 23; n++) {
+    for (int n = 0; n < 24; n++) {
         menu_init(&m);
+        m.theme = m.theme_row = getenv("THEME") != NULL;   /* the DOSSIER shots */
         m.controls.look_sens = 5;
         info.level_paused = 0;
         const char *label = "main";
         switch (n) {
             case 0: m.page = PAGE_TITLE; label = "title"; break;
+            case 23: m.page = PAGE_THEME_ASK; label = "theme_ask"; break;
             case 1: m.page = PAGE_MAIN; m.main_row = 5; label = "main"; break;
             case 2: m.page = PAGE_CAMPAIGN; m.campaign_row = 2 + 1; m.save_present = 1; m.save_map = 3; m.level = 2; m.difficulty = 1; label = "level"; break;
             case 3: m.page = PAGE_CAMPAIGN; m.campaign_active = 1; m.campaign_row = 3; m.level = 8; label = "level_active"; break;
@@ -126,7 +158,7 @@ int main(int argc, char **argv) {
             case 5: m.page = PAGE_VMU; m.vmu_row = 1; label = "vmu"; break;
             case 6: m.page = PAGE_CONTROLS; m.controls_row = 0; label = "controls"; break;
             case 7: m.page = PAGE_PAUSE; m.pause_row = 0; strcpy(m.objective, "Get to the bridge. Find Captain Keyes. Cortana is waiting for you."); label = "pause"; break;
-            case 8: m.page = PAGE_PAUSE; m.pause_row = PAUSE_ROW_DEBUG; m.debug_info = 1; strcpy(m.objective, "Get to the bridge."); label = "pause_debug"; break;
+            case 8: m.page = PAGE_PAUSE; m.pause_row = 0; m.debug_info = 1; strcpy(m.objective, "Get to the bridge."); label = "pause_debug"; break;
             case 9: m.page = PAGE_VIDEO_CONFIRM; label = "confirm"; break;
             case 10: m.page = PAGE_HELP; snprintf(m.help, sizeof(m.help), "%s", help); m.help_scroll = 2; label = "help"; break;
             case 11: m.page = PAGE_GUIDE; label = "guide"; break;
@@ -144,16 +176,18 @@ int main(int argc, char **argv) {
         memset(frame, 0, sizeof(frame));
         info.controller = n != 13;
         shown.glow_on = 0;
+        info.on_scene = 1;
         if (!menu_draw_page(&sink, &m, &info)) { fprintf(stderr, "page %d not drawn\n", n); return 1; }
         memcpy(out, back, sizeof(out));
+        wash(out, menu_page_wash(&m));
         if (shown.glow_on) {   /* scene.c: the scrim colour, then the glow, both under the frame (which was cleared there) */
             blend_rect(out, shown.glow_x, shown.glow_y, shown.glow_w, shown.glow_h, MW_SCRIM >> 24, (MW_SCRIM >> 16) & 255, (MW_SCRIM >> 8) & 255, MW_SCRIM & 255);
-            blend_rect(out, shown.glow_x, shown.glow_y, shown.glow_w, shown.glow_h, (unsigned)mw_glow_alpha(now), 0x78, 0xcd, 0xf5);
+            blend_rect(out, shown.glow_x, shown.glow_y, shown.glow_w, shown.glow_h, (unsigned)mw_glow_alpha(now), (MW_ACCENT_RGB >> 16) & 255, (MW_ACCENT_RGB >> 8) & 255, MW_ACCENT_RGB & 255);
         }
         overlay(out, frame);
         if (logo) {
-            if (m.page == PAGE_TITLE) draw_logo(out, logo, 52, 55, 400, 160);
-            else draw_logo(out, logo, 40, 8, 200, 80);
+            if (m.page == PAGE_TITLE) draw_logo(out, logo, 52, 105, 400, 400 * logo_art_h / logo_art_w);
+            else if (m.page == PAGE_MAIN) draw_logo(out, logo, 44, 44, logo_art_w, logo_art_h);
         }
         snprintf(name, sizeof(name), "%02d_%s", n, label);
         save_ppm(argv[3], name, out);
