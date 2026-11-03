@@ -26,13 +26,29 @@ static const map_info_t maps[MAP_COUNT] = {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D; the campaign never includes map_mp.h (its default lives in gameplay.h) */
 #define MAP_MP 1
 #include "map_mp.h"
-/* The match maps (map_mp.h MAP_MP_FIRST): disc 3, one BSP each. The titles are the CE names (the menu shows the ui string list's, S7). */
+/* The match maps (map_mp.h MAP_MP_FIRST): disc 3, one BSP each, in tools/assets/mp_maps.py order (MP_MAPS, then MP_H2_HOSTED). Row i of the CE maps is the
+ * Xbox map list index i and its title that list's name (OpenCE port/assets/menus/ce/strings.xml main_menu/mp_map_list :247-259; the scenario name -> index
+ * map: interface/ui_widget_game_data_input_functions.c:2431-2493). Rows 13-15: the Halo 2 maps (DEPARTURE, F15.n). */
 static const map_mp_t mp_maps[MAP_MP_COUNT] = {
-    { { "bloodgulch", "BLOOD GULCH", 3, 0, 1, { "bloodgulch" } }, "bloodgulch", "mpgame.bin", "mpnav.bin" },
+    { { "beavercreek", "BATTLE CREEK", 3, 0, 1, { "beavercreek" } }, "beavercreek", "mpgame.bin", "mpnav.bin" },
+    { { "sidewinder", "SIDEWINDER", 3, 0, 1, { "sidewinder" } }, "sidewinder", "mpgame.bin", "mpnav.bin" },
+    { { "damnation", "DAMNATION", 3, 0, 1, { "damnation" } }, "damnation", "mpgame.bin", "mpnav.bin" },
+    { { "ratrace", "RAT RACE", 3, 0, 1, { "ratrace" } }, "ratrace", "mpgame.bin", "mpnav.bin" },
+    { { "prisoner", "PRISONER", 3, 0, 1, { "prisoner" } }, "prisoner", "mpgame.bin", "mpnav.bin" },
     { { "hangemhigh", "HANG 'EM HIGH", 3, 0, 1, { "hangemhigh" } }, "hangemhigh", "mpgame.bin", "mpnav.bin" },
+    { { "chillout", "CHILL OUT", 3, 0, 1, { "chillout" } }, "chillout", "mpgame.bin", "mpnav.bin" },
+    { { "carousel", "DERELICT", 3, 0, 1, { "carousel" } }, "carousel", "mpgame.bin", "mpnav.bin" },
+    { { "boardingaction", "BOARDING ACTION", 3, 0, 1, { "boardingaction" } }, "boardingaction", "mpgame.bin", "mpnav.bin" },
+    { { "bloodgulch", "BLOOD GULCH", 3, 0, 1, { "bloodgulch" } }, "bloodgulch", "mpgame.bin", "mpnav.bin" },
+    { { "wizard", "WIZARD", 3, 0, 1, { "wizard" } }, "wizard", "mpgame.bin", "mpnav.bin" },
+    { { "putput", "CHIRON TL34", 3, 0, 1, { "putput" } }, "putput", "mpgame.bin", "mpnav.bin" },
+    { { "longest", "LONGEST", 3, 0, 1, { "longest" } }, "longest", "mpgame.bin", "mpnav.bin" },
     { { "midship", "MIDSHIP", 3, 0, 1, { "midship" } }, "hangemhigh", "mpgame_midship.bin", "mpnav_midship.bin" },   /* Halo 2 arena in the host's bsp/ (stage_h2_arena.py) */
+    { { "lockout", "LOCKOUT", 3, 0, 1, { "lockout" } }, "hangemhigh", "mpgame_lockout.bin", "mpnav_lockout.bin" },
+    { { "cyclotron", "IVORY TOWER", 3, 0, 1, { "cyclotron" } }, "hangemhigh", "mpgame_cyclotron.bin", "mpnav_cyclotron.bin" },
 };
-_Static_assert(sizeof("/cd/hangemhigh") <= 16 && sizeof("/cd/bloodgulch") <= 16, "map.c root[16] holds every MP folder");
+#define MAP_ROOT_BYTES 24   /* "/cd/boardingaction" + NUL = 19 (the campaign ELF: 16, unchanged) */
+_Static_assert(sizeof("/cd/boardingaction") <= MAP_ROOT_BYTES, "map.c root holds every MP folder");
 const map_mp_t *map_mp(unsigned map) { return map >= MAP_MP_FIRST && map < MAP_ALL_COUNT ? &mp_maps[map - MAP_MP_FIRST] : NULL; }
 #define MAP_IDS MAP_ALL_COUNT
 #define MAP_ROW(m) map_info(m)   /* a campaign row or a match row */
@@ -40,11 +56,12 @@ const map_mp_t *map_mp(unsigned map) { return map >= MAP_MP_FIRST && map < MAP_A
 #define MAP_MP 0
 #define MAP_IDS MAP_COUNT
 #define MAP_ROW(m) (&maps[m])
+#define MAP_ROOT_BYTES 16
 #endif
 
 static unsigned current = MAP_A10;
 static map_data_t data;
-static char root[16] = "/cd/a10";
+static char root[MAP_ROOT_BYTES] = "/cd/a10";
 
 #if MAP_MP
 const map_info_t *map_info(unsigned map) { return map < MAP_COUNT ? &maps[map] : map < MAP_ALL_COUNT ? &mp_maps[map - MAP_MP_FIRST].info : NULL; }
