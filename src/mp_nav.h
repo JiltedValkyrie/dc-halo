@@ -1,0 +1,135 @@
+/* MULTIPLAYER bot navigation: A* over a baked waypoint graph of the map's walkable floor. Pure and portable (no KOS), host tested by tests/mp_nav_test.c
+ * (tests/test_mp_engine.py). Plan: docs/archive/multiplayer/MP_PORT_PLAN.md S3; tracker F15.
+ *
+ * DEPARTURE (bots are her ask; Halo CE retail has no bots). OpenCE's AI paths over the sbsp pathfinding surfaces (ai/path.c, ai/path_structure_bsp.c, up to
+ * 131072 surfaces), which the port neither exports nor can afford; the campaign's src/ai_nav.c walks portal centres, which open terrain (Blood Gulch is a
+ * few clusters) does not have. So the bake (S4, PC side, from the collision floors as tools/assets/arena_bake.py finds them) writes a graph of standable
+ * nodes and the links a body can walk, jump down or take through a teleporter; the bot steers between the nodes with its own mover. At most MP_NAV_MAX
+ * nodes; the search's work arrays are the caller's (one per match, bots search in turn). The open set is an indexed binary heap with decrease-key (each
+ * node at most once in it: no capacity loss on dense graphs, Senior review 2026-11-03). Math: SH4ZAM. */
+#ifndef MP_NAV_H
+#define MP_NAV_H
+
+#include <stdint.h>
+#include <string.h>
+#include "sh4zam/shz_sh4zam.h"
+
+#define MP_NAV_MAX 512
+#define MP_NAV_NONE (-1)
+#define MP_NAV_Z_WEIGHT 3.0f   /* mp_nav_nearest: height counts 3x (a node on the floor above or below is not "near") */
+
+enum { MP_LINK_WALK = 0, MP_LINK_DROP = 1, MP_LINK_JUMP = 2, MP_LINK_TELEPORT = 3 };
+
+typedef struct { float pos[3]; uint16_t first, count; } mp_nav_node_t;   /* its links are links[first .. first + count) */
+typedef struct { uint16_t to; uint8_t kind, pad; float cost; } mp_nav_link_t;   /* cost: wu of travel (a teleporter: its own small cost) */
+typedef struct { const mp_nav_node_t *nodes; const mp_nav_link_t *links; uint16_t node_count, link_count; } mp_nav_t;
+
+typedef struct {   /* the search's work arrays: MP_NAV_MAX x 15 B = 7.5 KB, the caller's (heap, one per match) */
+    float g[MP_NAV_MAX], f[MP_NAV_MAX];
+    int16_t parent[MP_NAV_MAX];
+    uint16_t heap[MP_NAV_MAX];
+    int16_t heappos[MP_NAV_MAX];   /* where a node sits in heap[] while open */
+    uint8_t state[MP_NAV_MAX];     /* 0 unseen, 1 open, 2 closed */
+    int expanded, partial;         /* last search: nodes closed; 1 when the expansion cap stopped it (the route then ends at the node nearest the goal) */
+} mp_nav_work_t;
+
+static inline float mp_nav_dist(const float a[3], const float b[3]) { return shz_vec3_distance(shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2])); }
+
+/* The node nearest to p, height weighted MP_NAV_Z_WEIGHT (the caller checks it can reach it). MP_NAV_NONE for an empty graph. */
+static inline int mp_nav_nearest(const mp_nav_t *nav, const float p[3]) {
+    int best = MP_NAV_NONE;
+    float best_d = 3.4e38f;
+    for (int i = 0; i < nav->node_count; i++) {
+        const float *q = nav->nodes[i].pos;
+        const float d = shz_vec3_magnitude_sqr(shz_vec3_init(q[0] - p[0], q[1] - p[1], (q[2] - p[2]) * MP_NAV_Z_WEIGHT));
+        if (d < best_d) { best_d = d; best = i; }
+    }
+    return best;
+}
+
+static inline void mp_nav_heap_set(mp_nav_work_t *w, int i, uint16_t node) { w->heap[i] = node; w->heappos[node] = (int16_t)i; }
+
+static inline void mp_nav_heap_up(mp_nav_work_t *w, int i) {
+    const uint16_t node = w->heap[i];
+    while (i > 0) {
+        const int up = (i - 1) / 2;
+        if (w->f[w->heap[up]] <= w->f[node]) break;
+        mp_nav_heap_set(w, i, w->heap[up]);
+        i = up;
+    }
+    mp_nav_heap_set(w, i, node);
+}
+
+static inline void mp_nav_heap_down(mp_nav_work_t *w, int n, int i) {
+    const uint16_t node = w->heap[i];
+    for (;;) {
+        const int l = 2 * i + 1, r = l + 1;
+        int m = -1;
+        float fm = w->f[node];
+        if (l < n && w->f[w->heap[l]] < fm) { m = l; fm = w->f[w->heap[l]]; }
+        if (r < n && w->f[w->heap[r]] < fm) m = r;
+        if (m < 0) break;
+        mp_nav_heap_set(w, i, w->heap[m]);
+        i = m;
+    }
+    mp_nav_heap_set(w, i, node);
+}
+
+/* A* from node `from` to node `to`: writes the node indices of the route after `from` up to and including the end into out (at most max), returns their
+ * count; 0 when from == to, -1 when there is no route (or a bad index, or a route longer than max). Heuristic: straight distance (admissible: every walk or
+ * drop link costs at least its length; a teleporter's cost may be under it, so for a graph with teleporters the caller passes teleports = 1: plain Dijkstra).
+ * max_expand > 0 caps the closed nodes (the per-plan CPU bound); when it stops the search, w->partial = 1 and the route goes to the closed node nearest
+ * the goal (the bot walks that far and plans again). */
+static inline int mp_nav_route_capped(const mp_nav_t *nav, mp_nav_work_t *w, int from, int to, int teleports, uint16_t *out, int max, int max_expand) {
+    const int n = nav->node_count;
+    w->expanded = 0;
+    w->partial = 0;
+    if (from < 0 || to < 0 || from >= n || to >= n || n > MP_NAV_MAX) return -1;
+    if (from == to) return 0;
+    memset(w->state, 0, (size_t)n);
+    const float *goal = nav->nodes[to].pos;
+    int heap_n = 0, end = MP_NAV_NONE;
+    float end_h = 3.4e38f;
+    w->g[from] = 0.0f;
+    w->f[from] = teleports ? 0.0f : mp_nav_dist(nav->nodes[from].pos, goal);
+    w->parent[from] = MP_NAV_NONE;
+    w->state[from] = 1;
+    mp_nav_heap_set(w, heap_n++, (uint16_t)from);
+    while (heap_n > 0) {
+        const int cur = w->heap[0];
+        if (--heap_n > 0) { mp_nav_heap_set(w, 0, w->heap[heap_n]); mp_nav_heap_down(w, heap_n, 0); }
+        w->state[cur] = 2;
+        w->expanded++;
+        if (cur == to) { end = to; break; }
+        const float h = mp_nav_dist(nav->nodes[cur].pos, goal);
+        if (h < end_h) { end_h = h; end = cur; }
+        if (max_expand > 0 && w->expanded >= max_expand) { w->partial = 1; break; }
+        const mp_nav_node_t *c = &nav->nodes[cur];
+        for (unsigned k = c->first; k < (unsigned)c->first + c->count && k < nav->link_count; k++) {
+            const mp_nav_link_t *l = &nav->links[k];
+            const int nx = l->to;
+            if (nx >= n || w->state[nx] == 2) continue;
+            const float g = w->g[cur] + l->cost;
+            if (w->state[nx] == 1 && g >= w->g[nx]) continue;
+            w->g[nx] = g;
+            w->f[nx] = g + (teleports ? 0.0f : mp_nav_dist(nav->nodes[nx].pos, goal));
+            w->parent[nx] = (int16_t)cur;
+            if (w->state[nx] == 1) mp_nav_heap_up(w, w->heappos[nx]);   /* decrease-key */
+            else { w->state[nx] = 1; mp_nav_heap_set(w, heap_n, (uint16_t)nx); mp_nav_heap_up(w, heap_n); heap_n++; }
+        }
+    }
+    if (end != to && !w->partial) return -1;   /* the open set ran dry: no route */
+    if (end == from || end == MP_NAV_NONE) return w->partial ? 0 : -1;
+    int len = 0;
+    for (int v = end; v != from; v = w->parent[v]) len++;
+    if (len > max) return -1;
+    int i = len;
+    for (int v = end; v != from; v = w->parent[v]) out[--i] = (uint16_t)v;
+    return len;
+}
+
+static inline int mp_nav_route(const mp_nav_t *nav, mp_nav_work_t *w, int from, int to, int teleports, uint16_t *out, int max) {
+    return mp_nav_route_capped(nav, w, from, to, teleports, out, max, 0);
+}
+
+#endif

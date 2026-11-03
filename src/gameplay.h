@@ -570,6 +570,28 @@ int gameplay_faction_of_team(int team);
 /* game_team_is_enemy for two port factions (0 when either is GP_NEUTRAL or they are the same faction). For level.c / aim.c, which still read
  * the faction numbers directly (level.c enemy tests, aim.c hostile_to_player): a sentinel is an enemy of the player now unless a script allied them. */
 int gameplay_factions_hostile(const gameplay_t *g, unsigned faction_a, unsigned faction_b);
+
+/* MULTIPLAYER (docs/archive/multiplayer/MP_PORT_PLAN.md S2; never set in the campaign, FIREFIGHT or OUTPOST). In a match every player has a faction of
+ * its own: the player GP_PLAYER, bot i GP_MP_FACTION0 + i (past GP_FACTIONS, so no campaign table, save bit or allegiance row sees them). Two factions
+ * are enemies when their teams differ (OpenCE game_team_is_enemy over player teams, game/game_allegiance.c:192: in free for all every player is his own
+ * team, in a team game red 0 / blue 1). damage: every hit that reaches a victim (victim -1 the player, else an actor slot; attacker -1 the player, an
+ * actor slot or GP_TARGET_NONE; amount after the attacker's scale and damage_scale), for the match's kill credit (units.c:6349 unit_record_damage).
+ * The caller maps victim / attacker -1 to the human's player index and an actor slot to its bot's player index. Not credited (noted): damage to a
+ * vehicle's riders through vehicle_cause_damage (the vehicle takes it; S9).
+ * damage_scale: in a match the campaign's difficulty enemy-damage scale is NOT applied (OpenCE objects/damage.c:1504: with a game engine running the
+ * damage takes game_engine_get_damage_multiplier instead, game/game_engine.c:7694 = 1 / PIN(variant health, 0.25, 4); Slayer has no player traits).
+ * The struct is the caller's and must outlive the match; NULL ends it. gameplay_init clears it: the level calls gameplay_mp_set after every
+ * gameplay_init of a match (level_multiplayer asserts it). Not part of the gameplay_t snapshot (a match has no checkpoint). */
+#define GP_MP_FACTION0 8
+#define GP_MP_FACTION_SLOTS 16    /* team[] covers factions 0..15: GP_PLAYER and GP_MP_FACTION0..+7 */
+typedef struct {
+    int8_t team[GP_MP_FACTION_SLOTS];   /* the OpenCE team of each faction in the match; -1 none */
+    void (*damage)(void *user, int victim, int attacker, float amount);
+    void *user;
+    float damage_scale;   /* every hit's multiplier in the match (1 for the default variants) */
+} gameplay_mp_t;
+const gameplay_mp_t *gameplay_mp_get(void);   /* the match hook, NULL outside a match (level_multiplayer's assert) */
+void gameplay_mp_set(const gameplay_mp_t *mp);
 /* The actor record pool (gameplay_t.persistent): gameplay_init keeps the state's pool (emptied) or makes GP_DEFAULT_PERSISTENT records when it has none; gameplay_reserve
  * replaces it with an empty pool of `records` (<= GP_MAX_PERSISTENT; call it right after gameplay_init, it forgets every record): 0, or -1 when it cannot be allocated (the old pool
  * stays). gameplay_copy copies every field of src into dst, the records included, into dst's own pool (made or resized to src's): 0, or -1 (dst unchanged). gameplay_release frees

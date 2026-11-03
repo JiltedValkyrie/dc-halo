@@ -1,0 +1,261 @@
+# MULTIPLAYER port plan: Slayer + Team Slayer, bots, disc 3 (2026-11-02)
+
+Her ask (2026-11-02): Multiplayer on disc 3. Maps, menus, BOTS (no split-screen yet). Bots ignore campaign AI distance cap. Slayer + Team Slayer first. Cap 7 bots, 8 players. Maps: BLOOD GULCH, Scholar pick, Halo 2 smallest (fun). Session dc-halo-multiplayer, branch feature/multiplayer.
+
+Status: S1 + S2 + S3 CODED (host tested, not linked into the game yet). Tracker row F15. Map picks: [MP_DISC3_MAP_PICKS.md](MP_DISC3_MAP_PICKS.md) (Scholar). OpenCE paths below are relative to OPENCE_SOURCE (config/config.local).
+
+**DEPARTURE**: Halo CE retail has NO bots. Bots = her ask, tracker row F15 (DEPARTURE + reason). Rules, scoring, spawn, respawn, items = OpenCE 1:1.
+
+## 1. Maps (Lead ratified Scholar picks 2026-11-02)
+
+| # | Map | Source | Slayer starts | Netgame items (slayer) | Vehicles | Raw sbsp | Note |
+|---|---|---|---|---|---|---|---|
+| 1 | BLOOD GULCH | CE `maps/bloodgulch.map` 21.5 MB | 16 (type "all except race and ctf") of 71 | 35: frag 8, plasma 8, shotgun 4, pistol 4, AR 2, plasma rifle 2, sniper 2, health 2, rocket 1, camo 1, overshield 1 | 8 placed (Warthog, scorpion_mp, ghost_mp); Scholar: 2 Warthog a side, no Scorpion/Ghost/Banshee | 1.24 MB | 2 teleport pairs |
+| 2 | HANG 'EM HIGH | CE `maps/hangemhigh.map` 20.4 MB | 28 of 67 | 45: frag 16, plasma 8, shotgun 4, needler 3, AR 2, plasma rifle 2, pistol 2, health 2, sniper 1, rocket 1, camo 2 | 0 | 0.56 MB | data shows NO teleport flags (Scholar said 2: check) |
+| 3 | MIDSHIP (H2) | H2 `maps/midship.map` 29.1 MB | 48 H2 starts (scnr +0x100; game type field not decoded) | H2 netgame equipment block NOT decoded yet | 0 | dcb 0.64 MB, 11,080 tris | hosted in a CE MP folder's `bsp/` (H2B pipeline) |
+
+Probe: scratch script over her ISO with `tools/assets/halotags.py` (2026-11-02). Fallback map 2: DERELICT (`carousel`, 27 slayer starts, 0 vehicles, 4 teleport pairs).
+H2 smallest check: by file size Beaver Creek 27.6 MB, Ascension 28.4, Midship 29.1; by BSP only the four converted maps are measured (Midship 11,080 tris smallest of them). Scholar + Lead: MIDSHIP. Open: tri count of Beaver Creek / Ascension (not converted).
+Midship swap (Scholar): BR -> pistol, SMG -> AR, Carbine -> plasma rifle, Sword -> shotgun, Brute Shot -> rocket launcher, grenades 1:1, start AR + pistol.
+
+## 2. OpenCE multiplayer per layer (what port needs)
+
+| Layer | OpenCE source | Rule |
+|---|---|---|
+| Game type table | `game/game_engine.h` `game_engine_type`, `struct game_variant` (0x68), `universal_variant`, `slayer_variant` | slayer = engine 2; teams flag picks Team Slayer |
+| Variant defaults | `game/game_engine.c:6046 build_game_variant_slayer`, `:6079 build_game_variant_team_slayer`, `:4148 game_variant_options_default` | Slayer: score 15, respawn 0, suicide 300 ticks, motion sensor on, vehicles warthog. Team: score 50, respawn 300 ticks. Options: friendly fire on, time limit 0, loadout category AR+pistol |
+| Score | `game/game_engine_slayer.c slayer_engine_player_killed_player`, `slayer_engine_adjust_score` | enemy kill +1 (player + team); betrayal or suicide -1; kill with no killer (fall) 0 |
+| Speed bonus | `game_engine_slayer.c update_speed_for_score`, `slayer_player_update` | killer -0.02 (clamp 0.9..), dead +0.1 (to 1.5) unless no_kill_penalty / no_death_bonus (both FALSE default: ON) |
+| Win | `game_engine_slayer.c slayer_player_update` | team score >= score_to_win -> `game_engine_end_game` |
+| Kill credit | `game/game_statistics.c:100-230`, `objects/damage.c:1106-1140` | best attacker within 180 ticks; friendly = same team; suicide = friendly |
+| Respawn timer | `game/game_engine.c:4978 game_engine_player_killed` | timer = penalty + respawn_time (+ suicide_penalty if not enemy kill), min 90 ticks (3 s); growth unused in Slayer |
+| Spawn gate | `game_engine.c:9298 game_engine_should_spawn_player` | countdown sounds at 90/60/30, spawn tick only when `game_time % 32 == player % 32` |
+| Spawn pick | `game/players.c:1273 find_best_starting_location_index`; `game_engine.c:7474 get_distance_rating_for_spawn`, `:7524 get_starting_location_rating`, `:3472 get_friendly_bonus`, `:3510 default_starting_location_rate_function`, `:3569 match_game_type` | rating x sqrt(random); enemy < 2 wu = 0, 2-5 wu ramps; anyone < 0.25 wu = 0; team bonus 1-6 wu friends; near vehicle = 0 |
+| Teams | `game_engine.c:7413 game_engine_player_added` | team: alternate red / blue; FFA: team = player slot |
+| Unit | `players.c:1357 player_spawn` | MP unit = globals multiplayer_information unit (`characters\cyborg_mp\cyborg_mp`) |
+| Equipment | `game_engine.c:9073 game_engine_postspawn_player_update`, `handle_custom_starting_equipment` | scenario starting equipment by game type (BG slayer: plasma pistol row flags 1 = all except ctf; check), grenades = globals max, 5+ players: 2 frag 2 plasma max |
+| Item respawn | `game_engine.c:8832 game_engine_update_item_spawn`, `:3037 game_engine_remap_equipment` | each netgame equipment row: period spawn_time s or item collection's or 30 s; spawn when `game_time % period == 0`; 5+ players: grenade pickup kept 45 % |
+| Teleporters | `game_engine.c:4391 game_engine_update_teleporter` | netgame flags teleport from / to (BG 2 pairs) |
+| Vehicles | `game_engine.c:4722 game_engine_update_vehicle_respawn`, `:7617 vehicle_placement_allowed` | variant vehicle set; respawn time option 0 = never (Xbox) |
+| HUD score | `game_engine.c:2508 game_engine_rasterize_in_game_score`, `:2037 rasterize_scoreboard`, `:3846 rasterize_message` | in-game score corner, BACK scoreboard, state messages (respawn N, killed by) |
+| Kill feed / messages | `game_engine.c:4978` message ids, `game_show_score_extended`, `multiplayer_message` | killed by X, double/triple kill, sprees |
+| Announcer | `game/game_engine_multiplayer_sounds.c`, ids `game_engine.c:637` | slayer / team slayer, game over, multi kills, respawn countdown |
+| Motion sensor | `game_engine.c:5299 draw_object_in_motion_sensor` | enemies shown (slayer flag) |
+| Postgame | `game_engine.c:2671 game_engine_post_rasterize_post_game` | carnage report (port has `firefight_report.h`) |
+| Pause | `interface/ui_widget.c:3758-3759`, `game/player_control.c:606-621` | MP pause pauses nothing (FIREFIGHT overlay already does this) |
+
+## 3. What port already has (reuse)
+
+| Have | Where | Use in MP |
+|---|---|---|
+| Hosted run, in-memory package | `level.c level_firefight`, `campaign.c campaign_synth` (64 unit rows) | MP run = same hosting, own `level_multiplayer` |
+| Real BSP load, collision, `.dcm` mover | `load_assets` normal path, BSP arena path | MP map loads like campaign BSP |
+| Halo 2 BSP pipeline | `convert_h2bsp.py`, `stage_h2_arena.py`, `level.c h2_arena_textures_prepare` | Midship into host `bsp/` |
+| Bots as actors + Chief body | `firefight_allies.h`, `level.c firefight_bot_bodies`, colour rows `FF_BOT_CC_ROW0` | bot body + colour |
+| Bot tactics, cover, packs | `firefight_allies_drive.h` | base of MP bot brain |
+| Bot Warthog driving | `firefight_hog.h` | phase later |
+| Pickups, swap rule | `populate_pickups`, `.pl` kind 3/4 | netgame items; respawn NEW |
+| START overlay no pause | `firefight_overlay.h` | as is |
+| Carnage report | `firefight_report.h` | postgame |
+| Disc prompt | `disc_swap.h`, `disc_prompt.c` | extend to disc 3 folders |
+| Menu page pattern | `menu.c` PAGE_FIREFIGHT rows, launch 9; `menu_draw.c page_firefight` | PAGE_MP, launch 15 |
+| Fixed graphics pattern | `menu.c video_firefight_profile` (in memory, no save) | MP fixed profile |
+
+## 4. Gap list
+
+| Gap | Why | Slice |
+|---|---|---|
+| G1 game engine state machine (Slayer, Team, score, win, respawn timer, spawn gate, speed bonus) | none in port | S1 |
+| G2 spawn pick from scenario starts (rating) | campaign uses `__start_` only | S1 (logic), S4 (data) |
+| G3 item respawn timer per netgame row | campaign never respawns | S1 (timer), S6 (wire) |
+| G4 8 teams hostility (FFA) | `gameplay.h` factions: 7 slots, bots friend to player | S2 hook, NULL in campaign |
+| G5 kill credit actor -> actor (bot kills bot) | FIREFIGHT credits player only | S2 |
+| G6 player death -> respawn (no checkpoint revert, no downed) | campaign reverts, FIREFIGHT downs | S5 |
+| G7 bot brain with no distance cap, nav on terrain | `FFA_SIGHT_WU` 30, sight 18 wu, dormancy outside PVS, portal nav useless outdoors | S3 |
+| G8 MP map bake (no campaign, cyborg_mp alias, netgame data file, nav graph) | build_map is campaign only | S4 |
+| G9 disc 3 staging + prompt | two discs only | S4/S7 |
+| G10 menus | no MP page on this branch (feature/menus has greyed row: merge conflict) | S7 |
+| G11 HUD score, scoreboard, kill feed, respawn count | none | S8 |
+| G12 announcer sounds (AICA) | not loaded | S8 |
+| G13 Midship scnr netgame data (starts game types, equipment) | H2 scnr block not decoded | S4b (dce-notes same day) |
+| G14 fixed graphics profile | Lead call 2026-11-02 | S5 |
+| G15 vehicles (BG Warthogs, respawn) | FIREFIGHT ring only | S9 |
+
+## 5. Bot design (DEPARTURE: no OpenCE bots)
+
+- **Body**: bot = `gameplay_actor_t` slot (pool 32, no new struct). Unit stats = `cyborg_mp` (same health / shield as player, OpenCE MP unit). Drawn by `firefight_bot_bodies` path with `cyborg_mp` alias. Up to 7.
+- **Actor data**: Blood Gulch has no character actv (only vehicle gunner / pilot rows). Bake copies marine_armored actv values (aim, burst, perception) from b30 into MP `weapons.bin` variant row (data first, cross-map, PC side). No hand numbers.
+- **Teams**: hook `gameplay_hostile_fn` (NULL = campaign, byte-identical). MP: hostile = mp team differs (FFA: slot). Player too.
+- **No distance cap** (her rule). Campaign gates a match bypasses, exact:
+  | Gate | File | How MP skips it |
+  |---|---|---|
+  | `AI_AWAKE_RANGE` 50 wu, set by `gameplay_set_awake_range(...)` | `src/level.c:13949`, `:13965` | S5 adds `&& !mp_mode` to that condition: range 0 = off |
+  | `tick_dormancy` (PVS `world->coarse_vis` + awake range) | `src/gameplay.c:4101` | bots spawn with `GP_AI_FORCE_ACTIVE` (existing script flag, `:4102`, `:4108`): always awake |
+  | flat 18 wu `sense()` reach while `perception_on` is 0 | `src/gameplay.c:857`, `:1495` | bots never use `sense()`: `mp_bot_sense` (eyes + radar) decides |
+  | `GP_SENSE_BUDGET` 4 sense visits a tick | `src/gameplay.c:23` | not used: own ray budget (below) |
+  | `FFA_SIGHT_WU` / `FFA_ENGAGE_WU` 30 | `src/firefight_allies_drive.h:11`, `src/firefight_allies.h` | FIREFIGHT brain not used in MP |
+  | `world_coarse_vis` PVS cull of AI | `src/level.c:24353` | only via `tick_dormancy` (above) |
+  Sight = field of view + clear ray, ANY distance. Fire = held weapon range (sniper whole map); out of range = hunt. Radar = OpenCE motion sensor rule: fire / grenade throw, or `|v|^2 >= motion_sensor_velocity_sensitivity`, within `motion_sensor_range`, height ignored in MP (`interface/motion_sensor.c:1011 should_draw_object`, `:436`; values hud globals, bake). Radar alone never fires. Pin: `tests/test_mp_engine.py MpBotSource.test_no_distance_cap`.
+- **Sense budget**: sight rays shared by all bots each tick (caller refills `*rays`, 8 in MP); a bot spends rays on its current target first. Est 8 x 0.05 ms = 0.4 ms (HYPOTHESIS, PHYSDIAG boot row).
+- **Brain** (pure header `mp_bot.h`, host tested): SPAWN -> ROAM (goal: item by value / distance, else wander node) -> ENGAGE (hunt out of range, strafe in range, back off < 4 wu, grenade 6-18 wu) -> RETREAT (health pack, else node away from threat; fires back) -> DEAD. Timers from `ai/action_fight.c` as FIREFIGHT.
+- **Skill table** (Scholar, Lead accepted 2026-11-03, ALL HYPOTHESIS, tune on her boot vs 7 bots; default NORMAL; chest aim every skill, no head bias):
+  | Skill | React ticks (s) | Aim error rad | Aim redraw ticks | FOV half | Retreat / resume | Strafe hold s |
+  |---|---|---|---|---|---|---|
+  | Easy | 24 (0.8) | 0.14 | 15 | 60 | 50 / 80 % | 1.5-3.5 |
+  | Normal | 15 (0.5) | 0.08 | 10 | 70 | 40 / 65 % | 1.5-3.5 |
+  | Heroic | 10 (0.33) | 0.05 | 8 | 80 | 30 / 55 % | 1.0-2.5 |
+  | Legendary | 7 (0.23) | 0.035 | 6 | 90 | 25 / 50 % (presses) | 0.8-2.0 |
+  Aim redraw tick jittered by bot index.
+- **Active camouflage** (Parity condition 1, decided): EYES never see an enemy with camouflage > 0.5 (OpenCE `ai/actor_perception.c:4066` prop->active_camouflage, `:4183` invisible when prop->enemy). RADAR still shows it moving / firing (`interface/motion_sensor.c:1037`: in a game engine camouflage does not hide a blip). Pinned in tests/mp_bot_test.c.
+- **Route budget** (Senior review): one A* a tick for the match (`mp_bots_plan_one`, turning start), one a second per bot (`MP_BOT_PLAN_TICKS` 30), 256 closed nodes cap (`MP_BOT_PLAN_EXPAND`; cut search walks to node nearest goal, plans again). Failed plan keeps old route, retries after 1 s, then gives goal up (item skipped until a plan succeeds). Goal node cached (nearest only when goal moves). `mp_nav_nearest` weights height x3. Ray budget start moves by budget each tick (`mp_bots_think`): 7 bots, 2 rays, all served in 4 ticks.
+- **Nav**: baked waypoint graph per map (`mpnav.bin`, PC side from collision floors, grid code of `arena_bake.py`), A* <= 512 nodes, jump + teleporter edges. Portal nav (`ai_nav.c`) for interiors fallback.
+- **Vehicles**: first cut bots on foot (Scholar). Warthogs player-usable on BG. Bot driving later (S9, `firefight_hog.h`).
+
+## 6. Cost (estimates; boot rows prove)
+
+### RAM
+
+| Item | KB | Where |
+|---|---|---|
+| MP engine state (8 players, scores, timers, kill feed 4 rows) | 1.5 | heap, MP run only |
+| Bot brains 7 x 184 B (`mp_bot_t`, measured) | 1.3 | heap, MP run only |
+| A* work arrays (`mp_nav_work_t`, indexed heap, one a match) | 7.5 | heap, MP run only; + 1 KB stack in `mp_bot_plan` |
+| Netgame rows (starts 32 x 20 B, items 48 x 24 B, teleporters) | 2 | heap, from `mpgame.bin` |
+| Nav graph | 8-24 per map | heap, MP run only |
+| Code text (engine, bots, HUD, menu) | +18-25 resident | ALL modes: needs offset (blocker B1) |
+| bss | <= 0.5 | pointers only |
+
+Map end-load free (HYPOTHESIS): BG sbsp 1.24 MB vs b30a 6.6 MB, no dialogue, no scripts, 1 biped. b30 ends about 2118 KB free; BG expect >= 4 MB, HEH more. Gate 2 MB, UPFAIL 0. LOADRAM row owed.
+
+### VRAM
+
+| Item | KB |
+|---|---|
+| Map textures | ledger at load (BG 368 bitm incl HUD/fx; HEH 329) |
+| Team colour armour copies red + blue | about 2 x 22 = 44 (HYPOTHESIS, FIREFIGHT copy size) |
+| FFA 8 colours | 8 copies about 176: too much. Plan: FFA uses 4 copy rows (FIREFIGHT has 3) + name tag colour; Lead call |
+| Gate | VRAM LEDGER >= 448 KB free |
+
+### AICA
+
+Announcer subset 10 clips (slayer, team slayer, game over, double, triple, killtacular, spree, countdown, respawn, flag-free) ADPCM about 150 KB (HYPOTHESIS). Ambient per map first (her rule). Gate: SFX block NOT loaded = 0.
+
+### Disc 3 (CD-R 800 MB, 3 % free)
+
+| Folder | MB est | Note |
+|---|---|---|
+| bloodgulch | 18-25 | no dialogue / cutscene audio |
+| hangemhigh | 14-20 | + `bsp/midship.*` 1.15 + 0.2 tex |
+| root menu files | as disc 1/2 (minus one-disc songs) | menu runs after match with disc 3 in |
+| total | about 60-80 | room for all 13 CE MP maps later |
+
+Single image (emulator / GDemu) holds disc 3 folders too, never prompts.
+
+### CPU, fixed graphics profile (Lead call 2026-11-02)
+
+MP = ONE fixed profile, not saved, not user-changed: Balanced values EXCEPT other players' and bots' models + arms LOW, map weapons and others' weapons LOW; own arms + weapon Balanced. No VIDEO page in MP (note "Graphics: fixed for fairness"). Output / resolution / widescreen / brightness stay player's. Enter: constant struct through `video_apply_options`; leave: restore. HALOCFG stays 334 B, nothing to VMU.
+Est saving vs Balanced, 8 characters in view (HYPOTHESIS): Chief low near 653 tris; LOW tier on 7 others + held weapon cards instead of meshes: about 2-4k tris, 1.5-3 ms a frame; RAM 0 (same paks), VRAM 0. Boot row: DEBUG INFO ms with 7 bots in view.
+
+## 7. Phases (slices, host first)
+
+| Slice | What | Files (new / touched) | Test |
+|---|---|---|---|
+| S0 | this plan, tracker F15, INDEX MP-03 | docs | - |
+| S1 | `mp_engine.h` pure: variants (OpenCE builders), score, win, respawn timer, spawn gate, speed bonus, spawn rating, item respawn timer | new `src/mp_engine.h`, `tests/mp_engine_test.c`, `tests/test_mp_engine.py` | host C |
+| S2 | teams hostility hook + kill credit hook in gameplay | `gameplay.c/.h` (hook NULL in campaign) | gameplay_test + a10 golden identical |
+| S3 | `mp_bot.h` brain pure + nav A* over graph | new `src/mp_bot.h`, `src/mp_nav.h`, tests | host C |
+| S4 | MP map bake: build_map MP set, `mpgame.bin` (starts, items, flags), `mpnav.bin`, cyborg_mp alias, actv copy; S4b Midship scnr decode (dce-notes) | `tools/assets/export_netgame.py` new, build_map, `stage_discs.py` disc 3 | python tests on her ISO |
+| S5 | `level_multiplayer`: hosting, respawn, loadout, fixed graphics profile | `level.c`, `main.c` | source pins + boot |
+| S6 | item respawn wiring, teleporters | `level.c` | host + boot |
+| S7 | menus: MULTIPLAYER row, PAGE_MP (GAME TYPE, MAP, BOTS 0-7, TEAM, SCORE, BOT SKILL, START), disc 3 prompt, launch 15 | `menu.c/.h`, `menu_draw.c`, `disc_prompt.c`, `map.c` MP table | menu_test, menu_draw_test, test_menu_order |
+| S8 | HUD score, scoreboard, kill feed, respawn count, announcer | `hud_game.c`, new `mp_hud.h` | host + boot |
+| S9 | BG Warthogs (2 a side), vehicle respawn, bot riders | `level.c`, `firefight_hog.h` | boot |
+
+Each slice: tests, memory numbers, Senior (code), Parity (OpenCE cite), Junior (tests) review via Lead.
+
+## 8. Blockers / Lead calls
+
+| ID | Item |
+|---|---|
+| B1 | resident code text +18-25 KB in campaign too: offset needed (resident memory rule). Measure per slice; Lead picks offset |
+| B2 | feature/menus has greyed MULTIPLAYER row + themes FEET FIRST / DOSSIER, not on this branch: menu slice waits for merge or rebases on it |
+| B3 | Slayer score: OpenCE builder 15 (game_engine.c:6065); Scholar says Xbox default 25. OpenCE wins unless Parity finds a 25 source; menu offers both |
+| B4 | FFA colours: 8 armour copies too much VRAM; proposal 4 rows + tags |
+| B5 | Hang 'Em High teleporters: ISO data has no teleport flags; Scholar check |
+| B6 | Midship H2 netgame equipment + start game type fields undecoded (G13) |
+
+## 9. Unclear
+
+- Map end-load numbers all HYPOTHESIS until LOADRAM rows.
+- Motion sensor range 25 wu for bot radar: read globals tag value at bake.
+- BG starting equipment row "all except ctf" = plasma pistol only, flags 1 (no grenades?): check against OpenCE flags enum before S5.
+
+## 10. Done slices (as built)
+
+| Slice | Files | SH-4 text | RAM | Tests |
+|---|---|---|---|---|
+| S1 `mp_engine.h` (variants, score, speed, win, respawn timer, spawn gate, spawn rating, item period, grenades, kill credit ledger) | `src/mp_engine.h`, `tests/mp_engine_test.c`, `tests/test_mp_engine.py` | 3,512 B -O2 / 2,700 B -Os when linked; 0 today (no caller) | 0 bss; per match on heap: game 0.4 KB + 8 ledgers x 52 B | mp_engine 0 failures, strict + DC math flags |
+| S2 match hook (`gameplay_mp_set`: hostility by team, damage hook for credit) | `src/gameplay.c/.h`, `tests/gameplay_test.c multiplayer_teams` | real SH-4 -O2 gameplay.o 85,165 -> 83,793 B (net -1,372). Grown +136: mp_hostile 60, hostile +28, gameplay_factions_hostile +28, gameplay_mp_set 12, gameplay_init +8. Shrunk -1,510: callers now call hostile() out of line. Always-inline variant 86,821 B (rejected) | bss 15,464 -> 15,468 (+4, one pointer), gameplay_t 45,048 B unchanged | gameplay_test ok with a10 / c40 / b30 weapons.bin; pin: NULL hook = campaign friend_mask rule, all 16 x 16 pairs, 64 random allegiance tables, before + after a match |
+| S3 nav + bot brain (`mp_nav.h` A* over baked waypoints, indexed heap + decrease-key, expansion cap; `mp_bot.h` SPAWN / ROAM / ENGAGE / RETREAT / DEAD, eyes + radar, camo rule, skill table, route + ray budget) | `src/mp_nav.h`, `src/mp_bot.h`, `tests/mp_nav_test.c`, `tests/mp_bot_test.c`, `tests/test_mp_engine.py` | mp_nav 1,512 B -O2; mp_bot incl. nav 6,036 B -O2; MP ELF only (B1 A), campaign 0 | 0 bss; heap per match 7 x 184 B + 7.5 KB work | mp_nav 0 failures (incl. Senior's dense fuzz 300 x 512 nodes vs Dijkstra, both modes), mp_bot 0 failures, strict + DC math flags; source pins |
+| S2 fixes (Senior review) | `src/gameplay.c/.h` | gameplay.o now 83,893 B (base 85,165: net -1,272); bss +4 | 0 | match: no difficulty enemy-damage scale (OpenCE objects/damage.c:1504 game-engine branch), `damage_scale` = game_engine_get_damage_multiplier (game_engine.c:7694); `gameplay_mp_get` for level assert; gameplay_test ok |
+| S1 nits | `src/mp_engine.h` | 3,556 B -O2 | 0 | friendly bonus base 0 at 6 wu guarded (pow(0, 0.6) = 0, shz_powf never sees 0; host test, SH-4 fsrra path not run on host); `mp_credit_kill` range check |
+| exec image tool | `tools/mp_exec_image.py`, `tests/test_mp_exec_image.py` | PC only | 0 | objcopy-binary layout, base + entry 0x8C010000 asserted, 32 B pad; real ELF (11-01): 2,126,944 B = 1,039 sectors |
+
+Damage hook mapping (Senior): victim / attacker -1 = the human = player slot 0; actor slot -> that bot's player index (level's table). Vehicle-rider damage through `vehicle_cause_damage` not credited (S9). The level calls `gameplay_mp_set` after every `gameplay_init` of a match and asserts `gameplay_mp_get() != NULL` before the first tick (debug).
+
+`gameplay_mp_set(NULL)` sites: (1) `gameplay_init` sets `mp_match = NULL` (every level start: `campaign_begin_state`, level.c), so a stale hook never outlives a level; (2) S5 `level_multiplayer` calls `gameplay_mp_set(NULL)` at match end (before the postgame) and in its unload path, before freeing the team table it points at; (3) revert / restore: MP has no checkpoints (OpenCE: no game save in a game engine); the campaign snapshot never holds `mp_match`, and it is NULL outside a match, so a campaign revert sees campaign relations.
+
+ADAPTATIONS (not DEPARTURE; bots stay only DEPARTURE):
+1. `shz_powf` in the friendly bonus is within about 4 % of OpenCE's pow (game_engine.c:3472 game_engine_get_friendly_bonus, pow at :3495; rating then x sqrt(random)). SH4ZAM first; spawn pick may differ only when two starts rate within 4 %.
+2. Kill credit ranks RAW damage (hook amount after attacker and difficulty scales, before shield / body split) where OpenCE records applied shield + body damage (units.c:6349 unit_record_damage). Attackers by object index (no player: falling, vehicle, world) are not recorded (OpenCE's object-index match not traced to a caller).
+
+## 11. B1 residency options (Lead asked before S3)
+
+KOS here has `arch_exec` (kernel/arch/dreamcast/include/arch/exec.h) and no loadable-library loader.
+
+| Option | Campaign resident text | Cost | Note |
+|---|---|---|---|
+| A. MP build is its own ELF: disc 3 `1ST_READ.BIN` built with MP code; disc 1/2 binary has MULTIPLAYER row + INSERT DISC 3 + `arch_exec` of disc 3's binary | about +0.5-1 KB (row, prompt, exec stub) | one more build target (`make MP=1`), ~1.6 MB read at menu time | recommended; disc 3 boots straight into same menu; CAMPAIGN from disc 3 asks disc 1 and execs its binary |
+| B. One ELF, MP files at -Os | +18-25 KB -> about +14-19 KB | none | still needs an offset |
+| C. Overlay loader | 0 + loader 4-6 KB | port a loader (KOS has none) | most work |
+| D. Offsets found so far | -1,380 B (S2) | - | covers part of B |
+
+## 12. B1 option A: arch_exec proof (Lead ask before S3)
+
+Source read: KOS `kernel/arch/dreamcast/kernel/exec.c` (`arch_exec` = `arch_exec_at(image, len, 0xAC010000)`), `execasm.s` (trampoline), `init.c:328 arch_shutdown`, `thread/thread.c:1066` (kernel thread stack).
+
+What `arch_exec(buf, len)` does, in order (CONFIRMED from source):
+1. IRQs off; `dcache_wback_range(buf, len)`.
+2. Copies the trampoline (14 words) into a buffer on the CURRENT thread's stack, fills src = buf, dst = 0xAC010000 (P2, uncached), count = len / 4, the boot stack pointer.
+3. `arch_shutdown()`: dtors, WDT off, UBC off, `arch_auto_shutdown` (init.c:231): `snd_shutdown`, `hardware_shutdown` (maple, G2, cdrom), IRQ off, `timer_shutdown`, `pvr_shutdown`, fs shutdowns (iso9660, vmu, romdisk ...). Our own threads (music stream, loaders) must be stopped first: the menu exit already does that before a level.
+4. Restores the boot SR / VBR / FPSCR, jumps to the trampoline: cache off + invalidated (CCR 0x808), forward word copy src -> 0x8C010000, r15 = boot stack, `jmp` to 0xAC010000. New binary runs its own KOS init from zero (cdrom, PVR, sound, heap).
+
+RAM overlap (why it is safe):
+| Region | Address | Overlap with copy 0x8C010000 .. +len? |
+|---|---|---|
+| copy destination | 0x8C010000 .. +about 1.6 MB | - |
+| source buffer `buf` | heap, above current binary's .bss end (> 0x8C010000 + about 1.6 MB + bss) | may overlap only if new binary is larger than old text + data + bss. Forward word copy with dst < src is overlap-safe (each word read before any lower write reaches it) |
+| trampoline buffer | kernel thread stack, `_arch_mem_top - THD_KERNEL_STACK_SIZE` = just under 0x8D000000 | no (16 MB top vs about 1.7 MB end). RULE: call from the main (kernel) thread only, never a worker (its stack is heap, could sit in the copy range) |
+| trampoline code itself | runs from that stack buffer, cache off | no |
+| boot stack restored | `_arch_old_stack` (top of RAM) | no |
+
+What is loaded:
+- Disc 3 holds `1ST_READ.BIN` (scrambled by mkdcdisc for the boot ROM) AND `MP.BIN` = plain image of the MP ELF (`tools/mp_exec_image.py`: objcopy-binary layout, asserts base + entry 0x8C010000 = KOS shlelf.xc LOAD_OFFSET, zero pad to a multiple of 32 so length / 4 drops nothing; the stager calls `check_image` on every staged copy). The scrambled one cannot be exec'd without a 2 MB descramble buffer, so a plain copy is staged. Disc 1 holds `HALO.BIN` (plain campaign binary) for the way back.
+- MEASURED 2026-11-03 (current ELF of 11-01, PT_LOAD span): 2,126,924 B -> image 2,126,944 B = 1,039 sectors (not 1.6 MB). Disc 1 (`stage_discs.py --sizes`, main tree stage, read only): 342,310 sectors = 15.5 % free; + HALO.BIN 1,039 -> 343,349 = 15.2 % free, under the 392,850 release limit (49,501 sectors spare). Disc 3: + MP.BIN about 1,040-1,050 sectors (MP ELF a few KB larger). Single image: 641,464 sectors, no limit. NOTE: the same report shows disc 2 at 424,434 sectors, OVER the CD-R limit, on the stage as it stood mid release bake; not MP's (MP adds nothing to disc 2), flagged to Lead.
+- Read: `fs_open("/cd/MP.BIN")`, `memalign(32, size)` buffer (2.03 MB), one read, close, `arch_exec`. Before exec (Parity condition 2): stop EVERY thread of ours (music stream, loaders, sfx), wait PVR render done (`pvr_wait_ready` / scene finished), finish VMU writes (autosave idle) and close every CD stream; from the main (kernel) thread only. Log once `MP EXEC: <n> B, heap free <m> KB` before the jump. Failure (malloc, short read, size % 32 != 0): the existing "Not enough memory" screen, back to menu, no exec. Heap at that point = level-start heap (HYPOTHESIS several MB; the row proves it).
+- Nothing carries across exec (fresh KOS). Settings come from the VMU HALOCFG as on any boot (334 B, no new bytes). Disc 3 binary boots to same title / menu.
+
+Disc swap path (release CD-R): MULTIPLAYER row -> `disc_swap_ensure` with present = `stat("/cd/MP.BIN")` (same INSERT DISC screen, same lid / B-cancel logic as campaign maps, `disc_prompt.c`) -> `iso_reset` -> read -> exec. Back: CAMPAIGN from disc 3 -> INSERT DISC 1 -> `/cd/HALO.BIN` -> exec.
+
+Single image (emulator / GDemu, `disc_single_image()` = 1): one image holds all three discs' folders + `MP.BIN` + `HALO.BIN` at root. MULTIPLAYER row: no prompt (single-image rule), straight read + exec of `/cd/MP.BIN`; CAMPAIGN from the MP binary: exec `/cd/HALO.BIN`. Same code path as the real disc minus the prompt, so GDemu / Flycast single image test the exec too. 1ST_READ of single image = campaign build.
+
+PARITYTEST switch (Parity condition 3): a PARITYTEST-only build flag `MP_EXEC_FORCE_SWAP=1` makes the exec path treat the disc as swapped (present = `stat("/cd/MP.BIN")` / `stat("/cd/HALO.BIN")` true, no prompt) so the two-disc exec path runs on a single image; release builds compile it out (source pin owed with S7). Parity runs the single-image round trip (campaign -> MP -> campaign) TWICE.
+
+Parity test (PARITYTEST image, Lead builds; Flycast sparingly, no config left):
+1. Release-style disc 1 + disc 3 CDI pair: boot disc 1, MULTIPLAYER, prompt shows; Flycast "Swap disc" to disc 3; A. Serial: `MP EXEC: /cd/MP.BIN <n> B, heap free <m> KB` once, then the MP binary's boot banner. Menu up, pad works, music plays (sound re-init proof), VMU settings read.
+2. From disc 3 CAMPAIGN -> INSERT DISC 1 -> swap -> campaign banner, a10 loads.
+3. B at the prompt: back to menu, no exec, music back.
+4. Single image: MULTIPLAYER -> no prompt -> MP banner; CAMPAIGN -> campaign banner.
+5. Real hardware (her, later): same 1-3 on CD-R; GDemu single image 4.
+Boot numbers owed (Parity condition 4): nav graph bytes per map in RAM (serial `MP NAV: <map> <nodes> nodes <links> links <bytes> B`), A* ms with 8 players (7 bots) worst frame, actor slots used vs GP_MAX_ACTORS 32, UPFAIL 0, Blood Gulch end-load heap >= 2 MB.
+Unknowns (HYPOTHESIS until boot): `arch_auto_shutdown` leaves the GD drive in a state the new KOS `cdrom_init` accepts (KOS dcload / menu loaders rely on this); heap free at menu exec time.
