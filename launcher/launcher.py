@@ -37,7 +37,7 @@ KEYS = {
     "KOS_CC_BASE": "sh-elf toolchain root (contains bin/sh-elf-gcc)",
     "HALO_XISO": "YOUR OWN Halo CE Xbox disc image (.iso/.xiso) or extracted folder",
     "HALO2_XISO": "YOUR OWN Halo 2 Xbox disc image (.iso/.xiso) or extracted folder",
-    "HALO_DECOMP": "OpenCE decomp checkout (OpenCommunityEdition/OpenCE) used as source",
+    "HALO_DECOMP": "OpenCE decomp checkout (OpenCommunityEdition/OpenCE), reference only: read for behaviour, not compiled in",
     "PLAY_MODE": "how you play: emulator, gdemu or gdrom (see the 'How to play' step)",
     "EMU": "emulator Play starts: flycast (default), demul, or ask (asks each time)",
     "FLYCAST_EXE": "Flycast executable (portable install: emu.cfg and data/ beside it)",
