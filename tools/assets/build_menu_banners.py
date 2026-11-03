@@ -54,7 +54,10 @@ MP_FRAMES = 14                 # match: frames 0..12 named below, 13 is the "?" 
 
 # The per-map crop: the first art row kept (crop_y), the 79 rows after it. Data, not code: Cortana tunes it by eye (her edits, the bake reruns).
 CAMPAIGN = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
-CAMPAIGN_CROP_Y = {"a10": 17, "a30": 17, "a50": 6, "b30": 17, "b40": 17, "c10": 17, "c20": 24, "c40": 17, "d20": 8, "d40": 17}
+CAMPAIGN_CROP_Y = {"a10": 17, "a30": 17, "a50": 6, "b30": 17, "b40": 17, "c10": 17, "c20": 35, "c40": 17, "d20": 8, "d40": 17}
+# Gamma per banner (Cortana 11-03: c20 is too dark, average brightness 27 -> 44 at 0.80): out = round(255 * (in / 255) ** gamma) per channel, after the resize and
+# before the RGB565 pack. A name not in the table is 1.0 = no step, so every other banner is byte-identical to a build without this table.
+CAMPAIGN_GAMMA = {"c20": 0.80}
 MULTIPLAYER = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction",
                "bloodgulch", "wizard", "putput", "longest", "midship")
 MULTIPLAYER_CROP_Y = {"beavercreek": 17, "sidewinder": 12, "damnation": 17, "ratrace": 17, "prisoner": 17, "hangemhigh": 17, "chillout": 17,
@@ -67,12 +70,20 @@ def crop_y(table, name):
 
 
 # ------------------------------------------------------------------ pure helpers (host tested without a disc)
-def banner_from_art(art, y0):
-    """RGB565 twiddled bytes of one banner: the 140 x 79 window at row y0 of a 140 x 114 art (PIL RGB), resampled to 256 x 128."""
+def gamma_lut(gamma):
+    """The 256-entry uint8 table of out = round(255 * (in / 255) ** gamma)."""
+    return np.round(255.0 * (np.arange(256) / 255.0) ** gamma).astype(np.uint8)
+
+
+def banner_from_art(art, y0, gamma=1.0):
+    """RGB565 twiddled bytes of one banner: the 140 x 79 window at row y0 of a 140 x 114 art (PIL RGB), resampled to 256 x 128, then gamma (1.0 = none)."""
     if art.size[0] < ART[0] or art.size[1] < y0 + WINDOW_H:
         raise ValueError(f"art {art.size} has no window at row {y0}")
     window = art.convert("RGB").crop((0, y0, ART[0], y0 + WINDOW_H)).resize(TEX, Image.LANCZOS)
-    return cbm.twiddled_bytes(cbm.pack_pixels(np.asarray(window.convert("RGBA")), cbm.FMT_565))
+    rgb = np.asarray(window)
+    if gamma != 1.0:
+        rgb = gamma_lut(gamma)[rgb]
+    return cbm.twiddled_bytes(cbm.pack_pixels(np.asarray(Image.fromarray(rgb, "RGB").convert("RGBA")), cbm.FMT_565))
 
 
 def midship_art(raw, width=224, height=207, keep=220):
@@ -173,8 +184,9 @@ def build_campaign(src, log):
     rows = []
     for i, name in enumerate(CAMPAIGN):
         art = src.shell(r"ui\shell\bitmaps\sp_levels", i)
-        rows.append((name, banner_from_art(art, crop_y(CAMPAIGN_CROP_Y, name))))
-        log(f"  sp {name:12s} frame {i:2d} crop_y {crop_y(CAMPAIGN_CROP_Y, name):2d}")
+        gamma = CAMPAIGN_GAMMA.get(name, 1.0)
+        rows.append((name, banner_from_art(art, crop_y(CAMPAIGN_CROP_Y, name), gamma)))
+        log(f"  sp {name:12s} frame {i:2d} crop_y {crop_y(CAMPAIGN_CROP_Y, name):2d}" + (f" gamma {gamma:.2f}" if gamma != 1.0 else ""))
     return rows
 
 

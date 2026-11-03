@@ -32,7 +32,7 @@ def art_with_window(colour=(200, 120, 40)):
 class Tool(unittest.TestCase):
     def test_crop_table_is_the_one_she_and_cortana_set(self):
         self.assertEqual(bmb.CAMPAIGN, ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"))
-        self.assertEqual(bmb.CAMPAIGN_CROP_Y, {"a10": 17, "a30": 17, "a50": 6, "b30": 17, "b40": 17, "c10": 17, "c20": 24, "c40": 17, "d20": 8, "d40": 17})
+        self.assertEqual(bmb.CAMPAIGN_CROP_Y, {"a10": 17, "a30": 17, "a50": 6, "b30": 17, "b40": 17, "c10": 17, "c20": 35, "c40": 17, "d20": 8, "d40": 17})
         self.assertEqual(len(bmb.MULTIPLAYER), 14)
         self.assertEqual(bmb.MULTIPLAYER[-1], "midship")
         self.assertEqual(bmb.MULTIPLAYER_CROP_Y["sidewinder"], 12)
@@ -74,6 +74,31 @@ class Tool(unittest.TestCase):
         self.assertEqual(parsed[0]["offset"], 352)
         self.assertTrue(all(r["offset"] % 32 == 0 and r["length"] == 65536 for r in parsed))
         self.assertEqual(data[:4], b"DCBN")
+
+    def test_c20_crop_and_gamma_are_cortanas(self):
+        self.assertEqual(bmb.CAMPAIGN_CROP_Y["c20"], 35)
+        self.assertEqual(bmb.CAMPAIGN_GAMMA, {"c20": 0.80})
+
+    def test_gamma_table_is_the_formula(self):
+        lut = bmb.gamma_lut(1.0)
+        self.assertEqual(lut.tolist(), list(range(256)))   # 1.0 is the identity
+        self.assertEqual(int(bmb.gamma_lut(0.80)[100]), 121)   # round(255 * (100 / 255) ** 0.8) = 121
+        self.assertTrue(np.all(np.diff(bmb.gamma_lut(0.80).astype(int)) >= 0))   # monotone
+        self.assertEqual(int(bmb.gamma_lut(0.80)[255]), 255)
+
+    def test_only_c20_takes_the_gamma(self):
+        rng = np.random.default_rng(11)
+        art = Image.fromarray(rng.integers(0, 256, (114, 140, 3), dtype=np.uint8), "RGB")
+        for name in bmb.CAMPAIGN:
+            y0 = bmb.crop_y(bmb.CAMPAIGN_CROP_Y, name)
+            plain = bmb.banner_from_art(art, y0)
+            graded = bmb.banner_from_art(art, y0, bmb.CAMPAIGN_GAMMA.get(name, 1.0))
+            if name == "c20":
+                self.assertNotEqual(plain, graded)
+                mean = lambda blob: bca.rgb_of(bca.raw_decode(blob, 256, 128)).mean()
+                self.assertGreater(mean(graded), mean(plain))   # brighter, as Cortana asked
+            else:
+                self.assertEqual(plain, graded, name)           # byte-identical: no gamma step
 
     def test_row_limit_is_the_readers(self):
         self.assertEqual(bmb.MAX_ROWS, 16)
