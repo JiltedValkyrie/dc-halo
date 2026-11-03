@@ -183,6 +183,7 @@ Never give it to a tester as a game build.
 `make mp-clean` removes only the MP objects, their `.d` files, the MP serial stamp and the MP ELF. It never removes an image, and plain `clean` does not touch them.
 Run these from an MSYS2 shell (`tools/build-game.ps1`) or from Windows Python / PowerShell. Never run them from Git Bash: MSYS2's make started there loses its arguments and environment.
 Full step-by-step for a new developer (bake, stage, build, run, tests, source map): [MULTIPLAYER_BUILD.md](MULTIPLAYER_BUILD.md). Steps, times and boot checks: docs/archive/multiplayer/MP_PORT_PLAN.md section 13.
+Death voices (F15.y): an MP map's `aivox` step is `tools/assets/mp_deathvox.py` (its `audio` step converts the categories `sfx,aivox`). The male Spartan's are the map's own (the player unit's death sounds, 11025 Hz). The female Spartan's are a Halo 2 asset, a DEPARTURE like the Cortana import: eight wordless cries of the `marine_tough` bank, read from `maps/01b_spacestation.map` of your Halo 2 disc (the file step 5 already extracts) and kept at 22050 Hz. Without that map the female body uses the male voice. AICA cost per map: about 134 KB male + 44 KB female, in every area (sfx_areas.py counts it; its tier plan lowers sound-effect rates first). No disc profile cut.
 
 ## Serial log tier
 

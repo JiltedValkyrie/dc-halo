@@ -50,6 +50,19 @@ int main(int argc, char **argv) {
         CHECK(weapon_switch(&w) && w.kind == WPN_RIFLE);
         CHECK(weapon_switch(&w) && w.kind == WPN_SNIPER);
     }
+
+    /* the female Spartan mask: bit p per player, bots by persona row (Echo 4, Kilo 5, Tango 6), NONE and past the table male, the human by the flag */
+    {
+        const uint8_t persona[7] = { 0, 1, 2, 3, 4, 5, 6 };
+        CHECK(mp_loadout_female_mask(0, persona, 7) == ((1u << 5) | (1u << 6) | (1u << 7)));
+        CHECK(mp_loadout_female_mask(1, persona, 7) == ((1u << 0) | (1u << 5) | (1u << 6) | (1u << 7)));
+        CHECK(mp_loadout_female_mask(0, persona, 5) == (1u << 5));   /* only the bots in the match */
+        CHECK(mp_loadout_female_mask(0, persona, 0) == 0);
+        const uint8_t none[7] = { 0xFF, 0xFF, 9, 8, 0xFF, 0xFF, 0xFF };
+        CHECK(mp_loadout_female_mask(0, none, 7) == 0);
+        const uint8_t all[7] = { 4, 5, 6, 4, 5, 6, 4 };
+        CHECK(mp_loadout_female_mask(0, all, 9) == 0xFE);   /* never past 7 bots */
+    }
     printf("mp_loadout: %d failures\n", failures);
     return failures != 0;
 }
