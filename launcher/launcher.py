@@ -39,13 +39,14 @@ KEYS = {
     "HALO2_XISO": "YOUR OWN Halo 2 Xbox disc image (.iso/.xiso) or extracted folder",
     "HALO_DECOMP": "OpenCE decomp checkout (OpenCommunityEdition/OpenCE), reference only: read for behaviour, not compiled in",
     "PLAY_MODE": "how you play: emulator, gdemu or gdrom (see the 'How to play' step)",
+    "BUILD_CONTENT": "what to build: campaign, multiplayer or both (see the 'What to build' step)",
     "EMU": "emulator Play starts: flycast (default), demul, or ask (asks each time)",
     "FLYCAST_EXE": "Flycast executable (portable install: emu.cfg and data/ beside it)",
     "DC_EMU": "Demul executable (optional)",
     "DC_BIOS_DIR": "Dreamcast BIOS directory (optional)",
     "DC_OUT": "output directory for assets + disc image",
 }
-OPTIONAL = {"DC_BIOS_DIR", "HALO_DECOMP", "EMU", "FLYCAST_EXE", "DC_EMU", "PLAY_MODE"}
+OPTIONAL = {"DC_BIOS_DIR", "HALO_DECOMP", "EMU", "FLYCAST_EXE", "DC_EMU", "PLAY_MODE", "BUILD_CONTENT"}
 # Plain-language names for the settings screen and setup; the KEY stays visible in small print for config.local readers.
 LABELS = {
     "HALO_XISO": "Halo CE disc",
@@ -54,6 +55,7 @@ LABELS = {
     "KOS_CC_BASE": "sh-elf compiler folder",
     "HALO_DECOMP": "OpenCE source folder",
     "PLAY_MODE": "How to play",
+    "BUILD_CONTENT": "What to build",
     "EMU": "Emulator",
     "FLYCAST_EXE": "Flycast program",
     "DC_EMU": "Demul program",
@@ -112,6 +114,17 @@ MODE_NAMES = {"emulator": "Emulator", "gdemu": "GDemu", "gdrom": "GD-ROM (CD-R)"
 MODE_TEXT = {"emulator": "creates a single image, no disc swap",
              "gdemu": "creates a single image, no disc swap",
              "gdrom": "creates two disc images, the game is split between them, disc swapping"}
+# What the build holds (F15.content, Lead 2026-11-03; docs/archive/multiplayer/MP_PORT_PLAN.md sec 14): a person who wants one half stores or burns only it.
+# The game's menu keeps every row: a half that is not on the image says so (single image) or asks for its disc (GD-ROM). Sizes from the 2026-11-03 stage.
+CONTENTS = ("campaign", "multiplayer", "both")
+CONTENT_NAMES = {"campaign": "Campaign + Outpost", "multiplayer": "Multiplayer", "both": "Both"}
+CONTENT_TEXT = {"campaign": "the campaign, OUTPOST and FIREFIGHT: about 1,250 MB, or 2 CD-Rs",
+                "multiplayer": "multiplayer only: about 300 MB, or 1 CD-R",
+                "both": "both halves: about 1,550 MB, or 3 CD-Rs"}
+# Images with the MULTIPLAYER half are Parity test images until she approves MULTIPLAYER (tools/build_number.py MP_APPROVED, mk/mp.mk mp-disc).
+MP_APPROVED = False
+# BOTH as ONE single image needs the MULTIPLAYER hop (tracker F15.exec); until then it is the campaign image and the multiplayer image.
+FULL_IMAGE_READY = False
 FLYCAST_API = "https://api.github.com/repos/flyinghead/flycast/releases/latest"
 FLYCAST_REPO = "https://github.com/flyinghead/flycast"
 DEMUL_URL = "https://demul.emulation64.com/"
@@ -215,6 +228,27 @@ def play_mode(cfg):
     return value if value in MODES else "emulator"
 
 
+def build_content(cfg):
+    """BUILD_CONTENT from the settings; anything else (not chosen yet, a typo) is the campaign: the build as it always was."""
+    value = (cfg.get("BUILD_CONTENT") or "").strip().lower()
+    return value if value in CONTENTS else "campaign"
+
+
+def content_menu():
+    return "\n".join(f"  {i}) {CONTENT_NAMES[c]}: {CONTENT_TEXT[c]}" for i, c in enumerate(CONTENTS, 1))
+
+
+def choose_content(cfg, ask=input):
+    """The 'What do you want to build?' question; Enter keeps the saved choice (Campaign + Outpost the first time)."""
+    default = build_content(cfg)
+    answer = ask(f"What do you want to build?\n{content_menu()}\n  [{CONTENTS.index(default) + 1}]: ").strip().lower()
+    if answer in CONTENTS:
+        return answer
+    if answer.isdigit() and 1 <= int(answer) <= len(CONTENTS):
+        return CONTENTS[int(answer) - 1]
+    return default
+
+
 def mode_menu():
     return "\n".join(f"  {i}) {MODE_NAMES[m]}: {MODE_TEXT[m]}" for i, m in enumerate(MODES, 1))
 
@@ -274,6 +308,10 @@ def cmd_setup(_):
         print("Note: the environment variable PLAY_MODE is set and overrides the saved value; it is not written to the file.")
     else:
         cfg["PLAY_MODE"] = choose_mode(cfg, _ask)
+    if "BUILD_CONTENT" in env_overrides(file_cfg):
+        print("Note: the environment variable BUILD_CONTENT is set and overrides the saved value; it is not written to the file.")
+    else:
+        cfg["BUILD_CONTENT"] = choose_content(cfg, _ask)
     if play_mode(cfg) == "emulator" and all(emulator_exe(cfg, e) for e in EMULATORS) and "EMU" not in env_overrides(file_cfg):
         cfg["EMU"] = choose_emu_setting(cfg, _ask)
     if _ask("\nChange emulator, BIOS, OpenCE, compiler or output folder settings? [y/N] ").strip().lower() in ("y", "yes"):
@@ -309,7 +347,7 @@ def run_checks(cfg):
         add("ok" if ok else "FAIL", msg, None if ok else fix, group)
 
     groups = {"HALO_XISO": "disc_ce", "HALO2_XISO": "disc_h2", "EMU": "emulator", "FLYCAST_EXE": "emulator",
-              "DC_EMU": "emulator", "DC_BIOS_DIR": "emulator", "PLAY_MODE": "mode"}
+              "DC_EMU": "emulator", "DC_BIOS_DIR": "emulator", "PLAY_MODE": "mode", "BUILD_CONTENT": "content"}
     for k in KEYS:
         v = cfg.get(k, "")
         group = groups.get(k, "tools")
@@ -320,6 +358,10 @@ def run_checks(cfg):
         if k == "PLAY_MODE":
             chk(not v or v.lower() in MODES, f"{name} is emulator, gdemu or gdrom (or empty: emulator)",
                 f"run '{L} setup' and answer the 'How do you want to play?' question", group)
+            continue
+        if k == "BUILD_CONTENT":
+            chk(not v or v.lower() in CONTENTS, f"{name} is campaign, multiplayer or both (or empty: campaign)",
+                f"run '{L} setup' and answer the 'What do you want to build?' question", group)
             continue
         if k == "EMU":
             chk(not v or v.lower() in EMU_CHOICES, "EMU is flycast, demul or ask (or empty: Flycast first)",
@@ -405,6 +447,9 @@ def checklist(cfg):
     steps.append({"id": "mode", "title": "How to play", "ok": chosen,
                   "detail": f"{MODE_NAMES[mode]}: {MODE_TEXT[mode]}" if chosen else "\n".join(f"{MODE_NAMES[m]}: {MODE_TEXT[m]}" for m in MODES),
                   "fix": None if chosen else f"run '{L} setup' and answer 'How do you want to play?'", "command": "setup"})
+    content = build_content(cfg)
+    steps.append({"id": "content", "title": "What to build", "ok": True, "detail": f"{CONTENT_NAMES[content]}: {CONTENT_TEXT[content]}",
+                  "fix": None, "command": "setup"})   # never blocks: unset is the campaign build, as before
     if mode == "emulator":   # GDemu and GD-ROM need no emulator
         bad = failed("emulator")
         which = [e for e in EMULATORS if emulator_exe(cfg, e)]
@@ -418,14 +463,15 @@ def checklist(cfg):
     if have:
         detail = ", ".join(i.name for i in images) + ": " + image_built(images[0])
     elif mode == "gdrom":
-        detail = "no disc images yet (two images; the build takes a while)"
+        detail = f"no disc images yet ({len(images)} images; the build takes a while)"
     else:
         detail = "no game image yet (the build takes a while)"
     steps.append({"id": "build", "title": "Build the game", "ok": have, "detail": detail, "fix": None, "command": "build"})
     ready = have and all(s["ok"] for s in steps)
     final = {"emulator": ("Play", "ready: start it in the emulator"),
              "gdemu": ("Copy to GDemu", f"ready: copy {images[0].name} to your GDemu"),
-             "gdrom": ("Burn the discs", "ready: burn both images to CD-R; swap discs when the game asks")}[mode]
+             "gdrom": ("Burn the discs", f"ready: burn the {len(images)} images to CD-R; swap discs when the game asks" if len(images) != 2 else
+                       "ready: burn both images to CD-R; swap discs when the game asks")}[mode]
     steps.append({"id": "play", "title": final[0], "ok": False, "ready": ready, "fix": None, "command": "run",
                   "detail": final[1] if ready else "needs the steps above"})
     return steps
@@ -1074,14 +1120,16 @@ def build_problem(cfg):
         return f"KallistiOS is not set up yet. Run: {L} setup (or {L} install kos), then {L} doctor"
     if not (Path(cfg["KOS_BASE"]) / "lib" / "dreamcast" / "libkallisti.a").exists():
         return f"KallistiOS at {cfg['KOS_BASE']} is not built yet. Run: {L} install kos"
+    content = build_content(cfg)
+    campaign, multiplayer = content in ("campaign", "both"), content in ("multiplayer", "both")
+    discs = ROOT / "assets_build" / "discs"
     if play_mode(cfg) == "gdrom":
-        if not (ROOT / "assets_build" / "disc" / "a10" / "map.bin").is_file():
+        if campaign and not (ROOT / "assets_build" / "disc" / "a10" / "map.bin").is_file():
             return ("GD-ROM splits the staged campaign maps between two discs, and assets_build/disc/a10/map.bin is not there: "
                     "python tools/assets/build_map.py --all, then python tools/assets/build_map.py --map a10 (docs/BUILD.md, step 7).")
-        discs = ROOT / "assets_build" / "discs"
-        old = [d for d in (discs / "disc1", discs / "disc2") if d.exists()]
+        old = [d for d in (discs / "disc1", discs / "disc2") if campaign and d.exists()] + [d for d in (discs / "disc3",) if multiplayer and d.exists()]
         if old:
-            return (f"{', '.join(str(d) for d in old)} already exist from an earlier two-disc build, and the launcher never deletes or overwrites. "
+            return (f"{', '.join(str(d) for d in old)} already exist from an earlier disc build, and the launcher never deletes or overwrites. "
                     "Move that folder away (Recycle Bin), then build again.")
         images = built_images(cfg)
         have = [i for i in images if i.exists()]
@@ -1090,32 +1138,52 @@ def build_problem(cfg):
                     "Rename or move them (for example add -old to the name), then build again.")
         spaced = [str(x) for x in (discs, *images) if " " in str(x)]
         if spaced:   # these paths go into make's command line, which build-game.ps1 does not quote
-            return (f"The two-disc build cannot use a path with a space in it ({spaced[0]}). "
+            return (f"The disc build cannot use a path with a space in it ({spaced[0]}). "
                     "Choose an output folder without spaces in Settings (Output folder); a repo folder with spaces has to move.")
+    elif multiplayer:   # the MULTIPLAYER-only single image's stage (tools/stage_discs.py --mp-stage) is made new each build
+        stage = ROOT / "assets_build" / "disc_mp"
+        if stage.exists():
+            return (f"{stage} already exists from an earlier multiplayer build, and the launcher never deletes or overwrites. "
+                    "Move that folder away (Recycle Bin), then build again.")
+        if " " in str(stage):
+            return (f"The multiplayer build cannot use a path with a space in it ({stage}): a repo folder with spaces has to move.")
     return None
 
 
 def build_steps(cfg):
     """[(label, argv)] of one build, in order. Emulator and GDemu write one image; GD-ROM then splits it into two discs.
     The GDemu image is byte for byte the Emulator image (same steps, same arguments, every map on it), so the game's single-image rule
-    (src/disc_prompt.c disc_single_image) holds on it and it never asks for a disc."""
+    (src/disc_prompt.c disc_single_image) holds on it and it never asks for a disc.
+    BUILD_CONTENT (F15.content): campaign is exactly that build; multiplayer bakes and stages the MULTIPLAYER half instead (build-game.ps1 -Content
+    multiplayer: one single image, or disc 3 for GD-ROM); both does the two, one after the other (until F15.exec: two single images)."""
     py = build_python()
     script = ROOT / "tools" / "build-game.ps1"
+    content = build_content(cfg)
+    effort = str((1, 3, 0)[BAKE_EFFORTS.index(bake_effort(cfg))])
     steps = [("Prepare the Halo 2 map for Cortana", [py, str(ROOT / "tools" / "assets" / "h2_cortana.py"), "--prepare-map"]),
              ("Extract menu audio", [py, str(ROOT / "tools" / "extract-menu-audio.py")]),
-             ("Extract menu graphics", [py, str(ROOT / "tools" / "extract-menu-graphics.py")]),
-             ("Compile the game and write the disc image",
-              ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script),
-               "-BakeEffort", str((1, 3, 0)[BAKE_EFFORTS.index(bake_effort(cfg))])])]
-    if play_mode(cfg) == "gdrom":
-        # -File cannot pass a list to -MakeArgs, so the disc builds go through -Command (docs/BUILD.md "The two release discs").
-        discs = ROOT / "assets_build" / "discs"
-        steps.append(("Split the game into disc 1 and disc 2", [py, str(ROOT / "tools" / "stage_discs.py")]))
-        quote = lambda text: "'" + text.replace("'", "''") + "'"
-        for n, image in enumerate(built_images(cfg), 1):
-            make_args = ",".join(quote(a) for a in ("disc", f"DISC_ASSETS={(discs / f'disc{n}').as_posix()}", f"CDI_OUT={image.as_posix()}"))
-            command = f"& {quote(str(script))} -SkipProfileBake -MakeArgs @({make_args}); exit $LASTEXITCODE"
-            steps.append((f"Write the disc {n} image", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]))
+             ("Extract menu graphics", [py, str(ROOT / "tools" / "extract-menu-graphics.py")])]
+    quote = lambda text: "'" + text.replace("'", "''") + "'"
+    if content in ("campaign", "both"):
+        steps.append(("Compile the game and write the disc image",
+                      ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-BakeEffort", effort]))
+        if play_mode(cfg) == "gdrom":
+            # -File cannot pass a list to -MakeArgs, so the disc builds go through -Command (docs/BUILD.md "The two release discs").
+            discs = ROOT / "assets_build" / "discs"
+            steps.append(("Split the game into disc 1 and disc 2", [py, str(ROOT / "tools" / "stage_discs.py")]))
+            for n, image in enumerate(built_images(cfg)[:2], 1):
+                make_args = ",".join(quote(a) for a in ("disc", f"DISC_ASSETS={(discs / f'disc{n}').as_posix()}", f"CDI_OUT={image.as_posix()}"))
+                command = f"& {quote(str(script))} -SkipProfileBake -MakeArgs @({make_args}); exit $LASTEXITCODE"
+                steps.append((f"Write the disc {n} image", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]))
+    if content in ("multiplayer", "both"):
+        if play_mode(cfg) == "gdrom":
+            image = built_images(cfg)[-1]
+            make_args = ",".join(quote(a) for a in ("mp-disc", f"MP_CDI_OUT={image.as_posix()}"))
+            command = f"& {quote(str(script))} -Content multiplayer -MpRelease -BakeEffort {effort} -MakeArgs @({make_args}); exit $LASTEXITCODE"
+            steps.append(("Bake multiplayer and write the disc 3 image", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]))
+        else:
+            steps.append(("Bake multiplayer and write its image",
+                          ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Content", "multiplayer", "-BakeEffort", effort]))
     return steps
 
 
@@ -1143,22 +1211,38 @@ def cmd_build(_):
     return 0
 
 
-def built_image(cfg):
-    """The newest numbered image in the output folder (halo-dce-v<M.m.p>-b<N>.cdi, newest by file time). With none yet, the
-    pattern itself is returned, so the screens say there is no image yet."""
+IMAGE_NAMES = {   # docs/VERSIONING.md "CDI file names": one build counter, the suffix names the content (F15.content)
+    "campaign": re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+\.cdi$"),
+    "multiplayer": re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+-mp(-PARITYTEST)?\.cdi$"),
+    "both": re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+-full(-PARITYTEST)?\.cdi$"),
+}
+IMAGE_SUFFIX = {"campaign": "", "multiplayer": "-mp", "both": "-full"}
+
+
+def built_image(cfg, content=None):
+    """The newest numbered image of `content` in the output folder (halo-dce-v<M.m.p>-b<N>[-mp|-full].cdi, newest by file time); None = what this
+    build makes first (the multiplayer image for BUILD_CONTENT multiplayer, else the campaign one). With none yet, the pattern itself is returned, so
+    the screens say there is no image yet."""
+    content = content or ("multiplayer" if build_content(cfg) == "multiplayer" else "both" if build_content(cfg) == "both" and FULL_IMAGE_READY else "campaign")
     out = Path(cfg.get("DC_OUT") or ROOT / "out")
-    images = [p for p in out.glob("halo-dce-v*-b*.cdi") if p.is_file()]
+    images = [p for p in out.glob("halo-dce-v*-b*.cdi") if p.is_file() and IMAGE_NAMES[content].match(p.name)]
     if images:
         return max(images, key=lambda p: p.stat().st_mtime)
-    return out / "halo-dce-v*-b*.cdi"
+    return out / f"halo-dce-v*-b*{IMAGE_SUFFIX[content]}{'' if MP_APPROVED or content == 'campaign' else '-PARITYTEST'}.cdi"
 
 
 def built_images(cfg):
-    """The image file(s) the chosen way of playing needs: one for Emulator and GDemu, disc 1 and disc 2 for GD-ROM."""
+    """The image file(s) the chosen way of playing and the chosen content need: Emulator and GDemu one single image per half (BOTH: one image once
+    F15.exec lands), GD-ROM disc 1 and disc 2 for the campaign half and disc 3 for the multiplayer half."""
+    content = build_content(cfg)
+    campaign, multiplayer = content in ("campaign", "both"), content in ("multiplayer", "both")
     if play_mode(cfg) == "gdrom":
         out = Path(cfg.get("DC_OUT") or ROOT / "out")
-        return [out / "halo-dce-disc1.cdi", out / "halo-dce-disc2.cdi"]
-    return [built_image(cfg)]
+        return ([out / "halo-dce-disc1.cdi", out / "halo-dce-disc2.cdi"] if campaign else []) + \
+               ([out / ("halo-dce-disc3.cdi" if MP_APPROVED else "halo-dce-disc3-PARITYTEST.cdi")] if multiplayer else [])
+    if content == "both" and FULL_IMAGE_READY:
+        return [built_image(cfg, "both")]
+    return ([built_image(cfg, "campaign")] if campaign else []) + ([built_image(cfg, "multiplayer")] if multiplayer else [])
 
 
 def image_built(path, now=None):
@@ -1610,6 +1694,9 @@ def cmd_gui(_):
             return (("Get missing tools", get_tools),)
         if sid == "mode":
             return tuple((MODE_NAMES[m] + (" *" if step["ok"] and m == mode else ""), lambda m=m: set_setting("PLAY_MODE", m)) for m in MODES)
+        if sid == "content":
+            chosen = build_content(current())
+            return tuple((CONTENT_NAMES[c] + (" *" if c == chosen else ""), lambda c=c: set_setting("BUILD_CONTENT", c)) for c in CONTENTS)
         if sid == "emulator":
             return (("Get Flycast", get_flycast),) + tuple(
                 (name + (" *" if vars_["EMU"].get() == key else ""), lambda key=key: set_setting("EMU", key))
@@ -1874,8 +1961,8 @@ def cmd_gui(_):
         label.grid(row=i, column=0, sticky="w", padx=6, pady=3)
         ttk.Label(label, text=LABELS[k]).pack(anchor="w")
         ttk.Label(label, text=f"{k}: {desc}", foreground="#777777", font=("TkDefaultFont", 8), wraplength=330, justify="left").pack(anchor="w")
-        if k in ("EMU", "PLAY_MODE"):
-            ttk.Combobox(settings, textvariable=vars_[k], values=EMU_CHOICES if k == "EMU" else MODES, state="readonly", width=12).grid(row=i, column=1, sticky="w", padx=6)
+        if k in ("EMU", "PLAY_MODE", "BUILD_CONTENT"):
+            ttk.Combobox(settings, textvariable=vars_[k], values={"EMU": EMU_CHOICES, "PLAY_MODE": MODES, "BUILD_CONTENT": CONTENTS}[k], state="readonly", width=12).grid(row=i, column=1, sticky="w", padx=6)
             continue
         ttk.Entry(settings, textvariable=vars_[k], width=56).grid(row=i, column=1, padx=6)
         ttk.Button(settings, text="Browse...", command=lambda k=k: browse(k)).grid(row=i, column=2, padx=6)
