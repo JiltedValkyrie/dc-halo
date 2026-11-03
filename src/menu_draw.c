@@ -662,13 +662,13 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
 
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS" };
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS" };
     static const char *const notes[MAIN_IDS] = {
         "Campaign: choose any level.", "",
         "Survive waves of the Flood or Covenant in a ruined arena. Play alone or with up to 3 teammates.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Play the albums back to back or one track at a time.",
-        "Controls, video, audio and console.", "The people behind Halo."
+        "Controls, video, audio and console.", "The people behind Halo.", "Replay the scenes you have seen."
     };
     begin(p, NULL, 0, 0);
     p->list_top = 170; p->card_top = 120; p->pitch = 36;   /* under the logo and its line; 36 at any row count: nothing jumps when a row appears (F-MP-GREY) */
@@ -689,6 +689,27 @@ static void page_main(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     c.name = cursor == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[sel];
     c.note = notes[sel];
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* RECORDINGS (F-THEATRE, slice 2; a Halo: DCE extra): the scenes seen, in story order; a row not seen yet keeps its place with no name */
+static void page_recordings(page_t *p, const menu_t *m) {
+    static const char *const missions[MAP_COUNT] = { "THE PILLAR OF AUTUMN", "HALO", "THE TRUTH AND RECONCILIATION", "THE SILENT CARTOGRAPHER", "ASSAULT ON THE CONTROL ROOM",
+                                                     "343 GUILTY SPARK", "THE LIBRARY", "TWO BETRAYALS", "KEYES", "THE MAW" };
+    list_item_t items[RECORDINGS];
+    const int rows = menu_recording_rows(m), row = m->rec_row >= 0 && m->rec_row < rows ? m->rec_row : 0;
+    begin(p, "RECORDINGS", 0, 0);
+    for (int i = 0; i < rows; i++) {
+        const int id = menu_recording_id(m, i), seen = (int)(m->played >> id & 1u);
+        items[i] = (list_item_t){ seen ? recordings[id].name : "?????", NULL, 0, seen ? 0 : LIST_DIM };
+    }
+    list_rows(p, items, rows, row);
+    const int id = menu_recording_id(m, row), seen = (int)(m->played >> id & 1u);
+    card_t c = { 0 };
+    c.name = items[row].label;
+    c.value = seen && recordings[id].map < MAP_COUNT ? missions[recordings[id].map] : NULL;
+    c.note = seen ? "Press A to play." : "Not seen yet.";
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }
@@ -2406,6 +2427,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;
         case PAGE_FF_CODEX: page_ff_codex(&p, m); return 1;
         case PAGE_DISCOG: page_discog(&p, m); return 1;
+        case PAGE_RECORDINGS: page_recordings(&p, m); return 1;
         case PAGE_SETTINGS: page_settings(&p, m); return 1;
         case PAGE_AUDIO: page_audio(&p, m); return 1;
         case PAGE_CONSOLE: page_console(&p, m); return 1;

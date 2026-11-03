@@ -82,6 +82,7 @@
 #include "aivox.h"
 #include "assets.h"
 #include "map.h"
+#include "theatre.h"
 #include "sun_glow.h"
 #include "sky_depth.h"
 #include "weapon.h"
@@ -34435,6 +34436,10 @@ begin_map:
             }
             scene_skipped=0;
             vehicle_movie_keep_save();   /* the scene's BSP loads empty the vehicle table: OpenCE keeps the vehicles */
+            if(pause_menu) {   /* RECORDINGS: seen from its first frame, so a skip counts. Not at the theatre's own start above: replays and the dev tool mark nothing. Written by the next normal save */
+                const uint32_t played=recording_mark(pause_menu->played,map_current(),scene);
+                if(played!=pause_menu->played) { pause_menu->played=played;pause_menu->dirty=1; }
+            }
             const int scene_result=play_campaign_scene(scene,video);
             campaign_bsp_level_end();   /* a scene that never reached its BSP load hands the hole back (an arena stays: BSP ARENA) */
             if(scene_result<0) goto done;
