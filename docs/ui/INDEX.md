@@ -15,3 +15,4 @@ Menus, pause, button labels, pregame theme, player guide and controls. One row p
 | UI-09 | CUSTOMISE brief (MP player page) | Callsign, armour shade, gender; first row of MULTIPLAYER | LIVING | 2026-11-03 | [CUSTOMISE_BRIEF.md](../archive/ui/CUSTOMISE_BRIEF.md) |
 | UI-10 | FRIENDS brief (MP friend list) | Own page under JOIN, saved name + address, 16 max | LIVING | 2026-11-03 | [FRIENDS_BRIEF.md](../archive/ui/FRIENDS_BRIEF.md) |
 | UI-11 | ODST + Reach menu reference | Layout and tone reference for the themes (no art copied) | LIVING | 2026-11-03 | [ODST_MENU_REFERENCE.md](../archive/ui/ODST_MENU_REFERENCE.md) |
+| UI-12 | VMU LOADOUT screen | Gouache layout of the VMU loadout LCD; CODED, Gouache GOOD | LIVING | 2026-11-03 | [VMU_LOADOUT.md](../archive/ui/VMU_LOADOUT.md) |
