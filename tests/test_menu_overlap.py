@@ -20,6 +20,12 @@ def self_env(cc):
 
 class MenuOverlap(unittest.TestCase):
     def test_no_overlap(self):
+        self.run_overlap([])
+
+    def test_no_overlap_multiplayer(self):   # the MP ELF's menu (F15 S7): the MULTIPLAYER page and the live main row
+        self.run_overlap(["-DDCE_MULTIPLAYER=1"])
+
+    def run_overlap(self, flags):
         cc = shutil.which(os.environ.get("CC", "gcc")) or (str(MSYS_GCC) if MSYS_GCC.exists() else None)   # gcc not on PATH but msys is installed: use it, never skip silently
         if not cc:
             self.skipTest("no gcc on PATH and no C:/msys64/mingw64/bin/gcc.exe")
@@ -28,7 +34,7 @@ class MenuOverlap(unittest.TestCase):
         inc = ROOT / "third_party/sh4zam/include"
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "menu_overlap_test.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/menu_overlap_test.c"),
+            subprocess.run([cc, "-std=c11", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/menu_overlap_test.c"),
                             *[str(ROOT / "src" / s) for s in ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c")], "-o", str(exe), "-lm"], check=True, env=self_env(cc))
             result = subprocess.run([str(exe), str(PACK)], capture_output=True, text=True, env=self_env(cc))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

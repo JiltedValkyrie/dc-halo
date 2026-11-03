@@ -10,6 +10,9 @@
 #include "outpost_chat.h"
 #include "outpost_docs.h"
 #include "firefight_players.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "map_mp.h"   /* the MULTIPLAYER page (tests/test_menu_overlap.py builds it a second time with the MP ELF's -D) */
+#endif
 
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 typedef struct { mw_font_t font; int x, base, pct, width; char text[160]; } text_t;
@@ -131,6 +134,28 @@ int main(int argc, char **argv) {
             m.page = row < 3 ? PAGE_AUDIO : PAGE_CONSOLE; m.audio_row = row % AUDIO_ROWS; m.console_row = row % CONSOLE_ROWS;
             check_page(&m, wide);
         }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        /* MULTIPLAYER (F15 S7): every row, both types, every map, 0 / 1 / 7 bots, a release disc and the single image; the main menu with its live row */
+        for (int row = 0; row < MP_ROWS; row++)
+            for (int type = 0; type < 2; type++)
+                for (int map = 0; map < MAP_MP_COUNT; map++)
+                    for (int v = 0; v < 6; v++) {
+                        menu_init(&m);
+                        if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                        m.page = PAGE_MP; m.mp_row = row; m.mp_type = type; m.mp_map = map;
+                        m.mp_bots = v % 3 == 0 ? 0 : v % 3 == 1 ? 1 : MENU_MP_BOTS_MAX; m.single_image = (uint8_t)(v >= 3);
+                        m.mp_team = v & 1; m.mp_score = v % MENU_MP_SCORES; m.mp_skill = (v + row) % MENU_MP_SKILLS;
+                        snprintf(what, sizeof(what), "MULTIPLAYER wide %d row %d type %d map %d v %d", wide, row, type, map, v);
+                        check_page(&m, wide);
+                    }
+        for (int row = 0; row < 8; row++) {
+            menu_init(&m);
+            if (wide) m.video.res_index = VIDEO_RES_WIDE;
+            m.page = PAGE_MAIN; m.main_row = row;
+            snprintf(what, sizeof(what), "MAIN (MP ELF) wide %d row %d", wide, row);
+            check_page(&m, wide);
+        }
+#endif
         /* every other page, every row and a few states of each */
         for (int page = 0; page <= PAGE_OP_REWARD; page++)
             for (int row = 0; row < 24; row++)

@@ -17,6 +17,9 @@
 #include "outpost_import_icon.h"      /* ROSTER and IMPORT: the icon of an imported friend (Halo: DCE DEPARTURE, outpost_share.h) */
 #include "menu_icons.h"             /* the difficulty badge: Halo CE's difficulty icons */
 #include "map.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#endif
 #include "video_costs.h"
 #include <stdio.h>
 #include <string.h>
@@ -678,7 +681,12 @@ static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS" };
     static const char *const notes[MAIN_IDS] = {
-        "Campaign: choose any level.", "",
+        "Campaign: choose any level.",
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        "Slayer or Team Slayer with up to 7 bots.",
+#else
+        "",
+#endif
         "Survive waves of the Flood or Covenant in a ruined arena. Play alone or with up to 3 teammates.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Play the albums back to back or one track at a time.",
@@ -690,6 +698,7 @@ static void page_main(page_t *p, const menu_t *m) {
     draw_version(p);
     const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
     for (int i = 0; i < rows; i++) {
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)   /* the MP ELF: a live row */
         if (menu_main_id(m, i) == MAIN_MULTIPLAYER) {   /* F-MP-GREY: faint, no slab, no card; two pieces close the font's wide A-Y */
             const int x = LIST_X + 4, base = p->list_top + i * p->pitch;
             p->s->text(p->s->user, MW_FONT_ITEM, x, base, "MULTIPLA", MW_FAINT, MD_ROW_SCALE);
@@ -697,6 +706,7 @@ static void page_main(page_t *p, const menu_t *m) {
             if (mw_theme->rules) row_rule(p, base, 0, 0);
             continue;
         }
+#endif
         list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_id(m, i)], NULL, i == cursor);
     }
     const int sel = menu_main_id(m, cursor);
@@ -883,6 +893,72 @@ static void page_firefight(page_t *p, const menu_t *m) {
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
 }
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* MULTIPLAYER (F15, MP ELF only; a DEPARTURE: offline, against bots): the match setup; START begins (menu.c PAGE_MP, main.c launch 17 level_multiplayer). */
+static void page_mp(page_t *p, const menu_t *m) {
+    static const char *const types[2] = { "SLAYER", "TEAM SLAYER" };
+    static const char *const type_notes[2] = { "Every player for themselves. The most kills wins.", "Red against Blue. The team with most kills wins." };
+    static const char *const teams[2] = { "RED", "BLUE" };
+    static const char *const scores[MENU_MP_SCORES] = { "10", "15", "25", "50" };   /* menu.h menu_mp_score */
+    static const char *const skills[MENU_MP_SKILLS] = { "EASY", "NORMAL", "HEROIC", "LEGENDARY" };
+    static const char *const skill_notes[MENU_MP_SKILLS] = {   /* the reaction times of mp_bot.h mp_bot_skill (react_ticks / 30) */
+        "Bots react in 0.8 s and miss often.", "Bots react in 0.5 s.", "Bots react in 0.33 s and aim well.", "Bots react in 0.23 s and rarely miss."
+    };
+    static const char *const bot_counts[MENU_MP_BOTS_MAX + 1] = { "0", "1", "2", "3", "4", "5", "6", "7" };
+    static const char *const map_notes[MAP_MP_COUNT] = {   /* map.c mp_maps order */
+        "A wide canyon with two bases, long sight lines.",
+        "A high stone yard with ramps, pits and old tombstones.",
+        "A small Covenant hall around a raised centre."   /* Scholar's lines 2026-11-03 */
+    };
+    const int type = m->mp_type & 1, map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
+    const int bots = m->mp_bots >= 0 && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : 0, team = m->mp_team & 1;
+    const int score = m->mp_score >= 0 && m->mp_score < MENU_MP_SCORES ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
+    const char *map_names[MAP_MP_COUNT];
+    for (int i = 0; i < MAP_MP_COUNT; i++) { const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + i)); map_names[i] = mi ? mi->title : "?"; }
+    char type_value[20], map_value[24], bots_value[16], team_value[12], score_value[12], skill_value[16], note[128];
+    snprintf(type_value, sizeof(type_value), "< %s >", types[type]);
+    snprintf(map_value, sizeof(map_value), "< %s >", map_names[map]);
+    snprintf(bots_value, sizeof(bots_value), "< %d >", bots);
+    snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
+    snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
+    snprintf(skill_value, sizeof(skill_value), "< %s >", skills[skill]);
+    begin(p, "MULTIPLAYER", 0, 0);
+    list_row(p, MP_ROW_TYPE, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
+    list_row(p, MP_ROW_MAP, "MAP", map_value, m->mp_row == MP_ROW_MAP);
+    list_row(p, MP_ROW_BOTS, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS);
+    list_row_ex(p, MP_ROW_TEAM, "TEAM", type ? team_value : NULL, m->mp_row == MP_ROW_TEAM, type ? 0 : LIST_DIM);   /* SLAYER: no teams, faint (the cursor skips it) */
+    list_row(p, MP_ROW_SCORE, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
+    list_row(p, MP_ROW_SKILL, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL);
+    list_row(p, MP_ROW_START, "START", NULL, m->mp_row == MP_ROW_START);
+    card_t c = { 0 };
+    c.adjustable = 1;
+    switch (m->mp_row) {
+    case MP_ROW_TYPE: c.name = "GAME TYPE"; c.value = type_value; c.options = types; c.option_count = 2; c.option_current = type; c.note = type_notes[type]; break;
+    case MP_ROW_MAP: {
+        const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
+        const int swapped = mm && strcmp(mm->folder, mm->info.id) != 0;   /* a Halo 2 arena on a CE map's folder (map.c): its weapons are the CE stand-ins */
+        snprintf(note, sizeof(note), "%s%s", map_notes[map], swapped ? " Some weapons swapped for their closest match." : "");   /* WHAT, not WHERE: no disc number (Cortana 2026-11-03) */
+        c.name = "MAP"; c.value = map_value; c.options = map_names; c.option_count = MAP_MP_COUNT; c.option_current = map; c.note = note;
+        break;
+    }
+    case MP_ROW_BOTS:
+        if (!bots) snprintf(note, sizeof(note), "No bots: you alone on the map.");
+        else snprintf(note, sizeof(note), type ? "%d players in all, split across both teams." : "%d players in all.", bots + 1);   /* one line on the card (no orphan word) */
+        c.name = "BOTS"; c.value = bots_value; c.options = bot_counts; c.option_count = MENU_MP_BOTS_MAX + 1; c.option_current = bots; c.note = note;
+        break;
+    case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Your side in Team Slayer."; break;
+    case MP_ROW_SCORE:
+        snprintf(note, sizeof(note), "Kills to win. Standard is %s.", scores[menu_mp_score_default(type)]);
+        c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = MENU_MP_SCORES; c.option_current = score; c.note = note;
+        break;
+    case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
+    default: c.name = "START"; c.adjustable = 0; c.note = "Begin the match. Pause to quit."; break;
+    }
+    card_draw(p, &c);
+    footer(p, hints_adjust, 2, NULL, 0);
+}
+#endif
 
 /* The OUTPOST hub (docs/archive/outpost/OUTPOST.md O1, a Halo: DCE DEPARTURE): one row per screen. The values read the save (HALOPOST, outpost_save.h). */
 static void page_outpost(page_t *p, const menu_t *m) {
@@ -2448,6 +2524,9 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     page_t p = { s, info, 0, ROW_PITCH, 0, 0, 0 };
     mw_theme_set(m->page == PAGE_THEME_ASK ? m->theme_row : m->theme);
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_MP) { page_mp(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
+#endif
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;

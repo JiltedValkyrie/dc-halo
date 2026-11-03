@@ -20,6 +20,9 @@
 #include "map.h"
 #include "menu.h"
 #include "controls_dc.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "map_mp.h"   /* MULTIPLAYER: a match map is its netgame file in its folder (MP ELF only) */
+#endif
 
 #ifndef DISC_SWAP_PROMPT
 #define DISC_SWAP_PROMPT 1
@@ -31,6 +34,11 @@ static int present(void *user, unsigned map) {
     const map_info_t *mi = map_info(map);
     if (!mi) return 0;
     char path[48];
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const map_mp_t *mm = map_mp(map);   /* MIDSHIP lives in hangemhigh's folder (map.c): its own file, not the host's map.bin */
+    if (mm) snprintf(path, sizeof(path), "/cd/%s/%s", mm->folder, mm->netgame);
+    else
+#endif
     snprintf(path, sizeof(path), "/cd/%s/map.bin", mi->id);
     struct stat st;
     return stat(path, &st) == 0;

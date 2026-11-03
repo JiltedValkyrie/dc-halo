@@ -387,6 +387,23 @@ LONG ENCOUNTER or ENDING; every other page plays the reader's usual theme. A son
 
 Controls: [CONTROLS.md](CONTROLS.md#outpost-firefight-controls).
 
+## MULTIPLAYER (disc 3: against bots)
+
+MAIN MENU > MULTIPLAYER exists only when you boot from disc 3. The campaign discs (1 and 2) show the row greyed out, with no way in. Halo's own multiplayer is a network game; here it is offline, you against bots
+(a departure from OpenCE). Not over a running campaign. Your picks last until the console is switched off; nothing is saved.
+
+| Row | Values | Default |
+|---|---|---|
+| GAME TYPE | SLAYER (every player for themselves), TEAM SLAYER (Red against Blue) | SLAYER |
+| MAP | BLOOD GULCH, HANG 'EM HIGH, MIDSHIP (MIDSHIP: some weapons swapped for their closest match) | BLOOD GULCH |
+| BOTS | 0 to 7 (up to 8 players) | 3 |
+| TEAM | RED, BLUE (TEAM SLAYER only; bots split across both teams) | RED |
+| SCORE | 10, 15, 25, 50 kills to win; a new GAME TYPE takes its standard: SLAYER 15, TEAM SLAYER 50 | 15 |
+| BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s) | NORMAL |
+| START | begins the match; pause to quit | |
+
+START asks for disc 3 if another disc is in the drive.
+
 ## RECORDINGS (extras: scene replay)
 
 MAIN MENU > RECORDINGS is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE). The row appears after you have seen your first cutscene in the campaign, and is not listed over a running game. A plays a scene, B goes back. A scene you have not seen shows as ?????; a scene counts as seen even if you skipped it. CREDITS joins the list after the last level's ending. A replay plays alone: scene changes in the world around it are those of the map's start, and it writes no save.

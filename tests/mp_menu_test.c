@@ -1,0 +1,93 @@
+/* tests/mp_menu_test.c (F15 S7, MP ELF only: built with -DDCE_MULTIPLAYER=1): the MULTIPLAYER row and page through the real menu.c. The row is live (no F-MP-GREY skip),
+ * A opens PAGE_MP, the rows wrap, TEAM is skipped in SLAYER, a new GAME TYPE takes its own SCORE (15 / 50, mp_engine.h mp_variant_slayer), START asks main.c for
+ * launch 17, B goes back to the main menu, and a running campaign hides the row. Run by tests/test_mp_engine.py. */
+#include <stdio.h>
+#include <string.h>
+#include "menu.h"
+#include "map_mp.h"
+
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
+#error "mp_menu_test needs -DDCE_MULTIPLAYER=1 (the MP ELF's menu)"
+#endif
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
+
+static uint64_t now;
+static menu_sound_t tap(menu_t *m, unsigned key) {
+    menu_update(m, 0, now += 20);
+    return menu_update(m, key, now += 20);
+}
+
+int main(void) {
+    static menu_t m;
+    menu_init(&m);
+    CHECK(m.mp_type == 0 && m.mp_map == 0 && m.mp_bots == 3 && m.mp_team == 0 && menu_mp_score(m.mp_score) == 15 && m.mp_skill == 1);   /* SLAYER, 4 players, 15 kills, NORMAL */
+    CHECK(menu_mp_score(0) == 10 && menu_mp_score(1) == 15 && menu_mp_score(2) == 25 && menu_mp_score(3) == 50);
+    CHECK(menu_mp_score(menu_mp_score_default(0)) == 15 && menu_mp_score(menu_mp_score_default(1)) == 50);
+    CHECK(PAGE_MP != PAGE_MAIN && PAGE_MP > PAGE_DEBUG);
+
+    /* the main menu: the cursor rests on MULTIPLAYER (no F-MP-GREY skip in the MP ELF), A opens the page */
+    m.page = PAGE_MAIN; m.main_row = 0;
+    tap(&m, 0);
+    const int mp_row = menu_main_shown_row_of(&m, MAIN_MULTIPLAYER);
+    CHECK(mp_row > 0);
+    for (int k = 0; k < 16 && menu_main_id(&m, m.main_row) != MAIN_MULTIPLAYER; k++) tap(&m, INPUT_DOWN);
+    CHECK(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
+    CHECK(m.page == PAGE_MP && m.mp_row == MP_ROW_TYPE && m.launch_level == 0);
+
+    /* GAME TYPE: TEAM SLAYER takes 50, SLAYER 15 again */
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE); CHECK(m.mp_type == 1 && menu_mp_score(m.mp_score) == 50);
+    tap(&m, INPUT_LEFT); CHECK(m.mp_type == 0 && menu_mp_score(m.mp_score) == 15);
+    /* MAP wraps over the three match maps */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_MAP);
+    for (int k = 0; k < MAP_MP_COUNT; k++) tap(&m, INPUT_RIGHT);
+    CHECK(m.mp_map == 0);
+    tap(&m, INPUT_LEFT); CHECK(m.mp_map == MAP_MP_COUNT - 1);
+    /* BOTS: 0..7, wrapping */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_BOTS);
+    for (int k = 0; k < 4; k++) tap(&m, INPUT_LEFT);
+    CHECK(m.mp_bots == MENU_MP_BOTS_MAX);
+    tap(&m, INPUT_RIGHT); CHECK(m.mp_bots == 0);
+    /* SLAYER: TEAM is skipped both ways */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_SCORE);
+    tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_BOTS);
+    /* TEAM SLAYER: the cursor stops on TEAM, RED / BLUE */
+    m.mp_type = 1;
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TEAM);
+    tap(&m, INPUT_RIGHT); CHECK(m.mp_team == 1);
+    tap(&m, INPUT_RIGHT); CHECK(m.mp_team == 0);
+    tap(&m, INPUT_LEFT); CHECK(m.mp_team == 1);
+    /* SCORE and BOT SKILL wrap */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_SCORE);
+    for (int k = 0; k < 3; k++) tap(&m, INPUT_RIGHT);
+    CHECK(m.mp_score == 0);   /* 15 -> 25 -> 50 -> 10 */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_SKILL);
+    for (int k = 0; k < MENU_MP_SKILLS; k++) tap(&m, INPUT_RIGHT);
+    CHECK(m.mp_skill == 1);
+    tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT); CHECK(m.mp_skill == MENU_MP_SKILLS - 1);
+    /* A on a value row does nothing; START asks for the match */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_START);
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 17);
+    m.launch_level = 0;
+    /* the rows wrap: DOWN from START is GAME TYPE, UP from GAME TYPE is START */
+    m.page = PAGE_MP;
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE);
+    tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_START);
+    /* B: the main menu, the choices kept for the session */
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);
+    CHECK(m.mp_type == 1 && m.mp_team == 1 && m.mp_score == 0 && m.mp_skill == MENU_MP_SKILLS - 1 && m.mp_map == MAP_MP_COUNT - 1);
+
+    /* a running campaign hides the row */
+    static menu_t c;
+    menu_init(&c);
+    c.campaign_active = 1; c.page = PAGE_MAIN;
+    tap(&c, 0);
+    CHECK(menu_main_shown_row_of(&c, MAIN_MULTIPLAYER) == -1);
+
+    printf("mp_menu: %d failures\n", failures);
+    return failures != 0;
+}
