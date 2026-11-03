@@ -4,7 +4,7 @@ Read only, no boot. Lore: [Halopedia Keyes](https://www.halopedia.org/Keyes_(lev
 
 | Scene | Lore | Port | Verdict |
 | --- | --- | --- | --- |
-| cutscene_insertion | teleport in upside down, Cortana: Covenant abandon Halo, Keyes transponder | 72 rows, 17 cams, 3 voice staged; MISSING object_pvs_set_object (no visual) | OK |
+| cutscene_insertion (SKIPPABLE: `mission` wraps `cinematic_intro` in cinematic_skip_start, 2026-11-02) | teleport in upside down, Cortana: Covenant abandon Halo, Keyes transponder | 72 rows, 17 cams, 3 voice staged; MISSING object_pvs_set_object (no visual) | OK |
 | cutscene_fall | pushed into coolant hole | 30 rows, 4 cams | OK |
 | cutscene_lift | grav lift ride back in | 25 rows, 3 cams; 8 MISSING = screen filters (b1) | OK minus filters |
 | cutscene_captain | Proto-Gravemind with Keyes face, "no human life signs", implants, "I have the code" | 60 rows, 12 cams, 4 voice staged | OK |
