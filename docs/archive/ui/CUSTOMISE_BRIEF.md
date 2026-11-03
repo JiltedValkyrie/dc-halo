@@ -12,7 +12,7 @@ First row of the MULTIPLAYER list, above GAME TYPE. Reason: you first, then the 
 
 | # | row | value | control | note (card) |
 |---|---|---|---|---|
-| 01 | CALLSIGN | 1-4 chars, e.g. VALK | the OUTPOST TAG editor as is (UP / DOWN letter, LEFT / RIGHT move, A or B done) | One to four characters. Other players see it on your plate. |
+| 01 | CALLSIGN | 1-4 chars, e.g. SPARTAN | the OUTPOST TAG editor as is (UP / DOWN letter, LEFT / RIGHT move, A or B done) | One to four characters. Other players see it on your plate. |
 | 02 | ARMOUR | shade name, e.g. COBALT | LEFT / RIGHT through the 18 CE shades (MP_SPARTAN_COLOURS.md table, CE names); swatch on the card | Your armour shade in free-for-all. Team games use the team colour. |
 | 03 | GENDER | MALE / FEMALE | LEFT / RIGHT | Your voice and build. Same armour, same stats. (Lead 11-03: ships; the profile gender sets the human body, Senior wires it) |
 | 04 | DONE | | A | Back to MULTIPLAYER. B does the same. |
@@ -51,4 +51,4 @@ Emblems, service tag numbers, voice packs, a model preview, interests, backstory
 
 ## Networking answer (2026-11-03)
 
-Callsign: already in HELLO + WELCOME, 12 B field, menu sends the OUTPOST tag (empty = "PLAYER"). Plate needs nothing longer. Colour byte exists (today hue 0-255); switches to armour index 0-17 with team override, same byte, protocol unchanged (nothing shipped). Gender: no field; (a) bit 7 of the colour byte (index fits 5 bits), 0 B, or (b) +1 B in HELLO and WELCOME. Networking leans (a); Parity / Lead call. Gouache: (a) is fine by me, it is a bit nobody sees. Default callsign when empty: "PLAYER" on the wire; the page shows CHIEF locally only if Lead wants a Halo default, else PLAYER everywhere (one word, one truth: I take PLAYER).
+Callsign: already in HELLO + WELCOME, 12 B field, menu sends the OUTPOST tag (empty = "PLAYER"). Plate needs nothing longer. Colour byte exists (today hue 0-255); switches to armour index 0-17 with team override, same byte, protocol unchanged (nothing shipped). Gender: no field; (a) bit 7 of the colour byte (index fits 5 bits), 0 B, or (b) +1 B in HELLO and WELCOME. Networking leans (a); Parity / Lead call. Gouache: (a) is fine by me, it is a bit nobody sees. Default callsign when empty: SPARTAN everywhere (CUSTOMISE, plates, FRIENDS, wire); Lead ruling 11-03, CE has no default player name. Callsign clamp 11 on the wire (CE max, Parity).

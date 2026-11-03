@@ -13,7 +13,7 @@ A list of up to 16 saved friends, each a name and an address (+ port). Pick one 
 
 | row | value | A | note |
 |---|---|---|---|
-| 01..16 friend name (e.g. VALKYRIE) | address, "192.168.001.020 : 5150" | joins: goes to the JOIN page with address and port filled, STATUS JOINING | "A joins. X edits." |
+| 01..16 friend name (e.g. SPARTAN) | address, "192.168.001.020 : 5150" | joins: goes to the JOIN page with address and port filled, STATUS JOINING | "A joins. X edits." |
 | last: ADD FRIEND | | opens an empty FRIEND card | "Save a name and an address." |
 
 Footer: `A JOIN  X EDIT  B BACK` (on ADD FRIEND: `A ADD  B BACK`). Order = order added, newest at the bottom; no sorting, no moving. Up to 8 rows in view, scroll window like VIDEO DISPLAY (marks at the rule); the "never more than 8 rows" rule bends here because a list of names is a list, not a menu.
@@ -32,7 +32,7 @@ No VMU: list works for this session (kept in memory until the console is off); s
 | 02 ADDRESS | 192.168.001.020 | the JOIN page digit editor as is | "The friend's console address." |
 | 03 PORT | 05150 | the JOIN page digit editor | "Leave it unless your friend says otherwise." |
 | 04 SAVE | | A: saves, back to the list, the row selected | "Keep this friend." |
-| 05 REMOVE | (edit only) | A: asks once in the card, "REMOVE VALKYRIE? A removes, B keeps."; then back to the list | "Forget this friend." |
+| 05 REMOVE | (edit only) | A: asks once in the card, "REMOVE SPARTAN? A removes, B keeps."; then back to the list | "Forget this friend." |
 
 Header: FRIEND. Breadcrumb (DOSSIER): FILE 02 / MULTIPLAYER / FRIENDS / FRIEND. Footer: `A SELECT  B BACK`; while editing a field, that editor's own footer. SAVE with an empty name: name becomes the address's last group ("020")? No: SAVE stays dim until NAME has one character; note "A name first." Duplicate name allowed (two friends can share a name; the address tells them apart).
 
@@ -48,8 +48,8 @@ Header: FRIEND. Breadcrumb (DOSSIER): FILE 02 / MULTIPLAYER / FRIENDS / FRIEND. 
 - List note on a friend: "A joins. X edits."
 - ADD FRIEND note: "Save a name and an address." Full: "Full. Remove one to add another."
 - Empty line: "No friends saved yet."
-- FRIEND card notes as the table; REMOVE ask "REMOVE VALKYRIE? A removes, B keeps."
-- JOIN page X SAVE footer word: SAVE. Its card after save: status "Saved as VALKYRIE."
+- FRIEND card notes as the table; REMOVE ask "REMOVE SPARTAN? A removes, B keeps."
+- JOIN page X SAVE footer word: SAVE. Its card after save: status "Saved as SPARTAN."
 - No VMU: "Not saved: no VMU in port 1."
 
 ## Facts for Parity / networking
