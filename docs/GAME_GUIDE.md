@@ -11,7 +11,7 @@ the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRES
 Hold LEFT / RIGHT on sliders: one immediate step, then one step every 140 ms after a 400 ms delay. Short taps move one step; AGE also keeps one-step repeats.
 
 SETTINGS (main menu or pause) > VIDEO. The page has five tabs, switched with the **LT and RT triggers** (keyboard: Q and E, or
-PgUp and PgDn): **DISPLAY**, **DISTANCE**, **CHARACTERS + OBJECTS**, **SHINE** and **EFFECTS**. **WATER RIPPLES** (OFF, 25 / 50 / 75 / 100 %, a busier moving surface) is set by QUALITY: OFF on Performance and Balanced, 100 % on Fidelity and Xtreme. Test images only: **WATER DEPTH TEST** (OFF, LADDER, RIPPLE, NEAR; not saved, compares water edges), **FORCE DETAIL** (OFF, 49, 37, 27, 18, 9 m), **DETAIL FADE** (70, 85 %), **MIP BIAS** (1.00, 0.75, world and first-person textures; none saved), **GRASS** (OFF, SOFT, SHARP: blades within 9 metres, SOFT also rough turf within 18; SHARP applies from the next level, on one grassy level only) and **SNOW** (OFF, LOW, HIGH: a soft crust within 18 metres) are OFF by default, in no preset. **QUALITY** is in **DISPLAY** only.
+PgUp and PgDn): **DISPLAY**, **DISTANCE**, **CHARACTERS + OBJECTS**, **SHINE** and **EFFECTS**. **WATER RIPPLES** (OFF, 25 / 50 / 75 / 100 %, a busier moving surface) is set by QUALITY: OFF on Performance and Balanced, 100 % on Fidelity and Xtreme. **MIP BIAS** (sharper far textures on the world and first-person models) is 0.75 on every QUALITY preset and saved (Pillar of Autumn: 1.00 always); its row (1.00, 0.75) is in test images only. Test images only: **WATER DEPTH TEST** (OFF, LADDER, RIPPLE, NEAR; not saved, compares water edges), **FORCE DETAIL** (OFF, 49, 37, 27, 18, 9 m), **DETAIL FADE** (70, 85 %; neither saved), **GRASS** (OFF, SOFT, SHARP: blades within 9 metres, SOFT also rough turf within 18; SHARP applies from the next level, on one grassy level only) and **SNOW** (OFF, LOW, HIGH: a soft crust within 18 metres) are OFF by default, in no preset. **QUALITY** is in **DISPLAY** only.
 It (Performance, Balanced, Fidelity, Xtreme) sets resolution, anti-aliasing and every performance option on every tab at once. Change any one of those and the label reads **CUSTOM**. Pick a preset again, or **RESTORE DEFAULTS**,
 to set them all. Defaults are **Balanced**. Screen shape and HUD margin are never part of a preset
 (RESTORE DEFAULTS still resets them: screen shape 4:3, HUD margin medium).
@@ -69,6 +69,7 @@ shine. Fidelity keeps Medium's character models and spends the rest on distance:
 | Anti-aliasing | off | 2X | 2X | 2X |
 | Moving beach surf (Silent Cartographer) | 1 wave layer | 2 | 2 | 2 |
 | Water ripples | off | off | 100% | 100% |
+| Texture sharpness (mip bias) | 0.75 | 0.75 | 0.75 | 0.75 |
 
 Weapon battery percentage and heat follow the held weapon. Ammo/grenade digits use Halo's own size at Halo anchors, with solid colour and a one-pixel dark shadow for TV readability; empty counts show zero. Plasma pistol hold keeps its charging hum and green glow. Overheated plasma weapons vent at up to 12 puffs/s on all presets.
 

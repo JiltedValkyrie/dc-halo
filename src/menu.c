@@ -213,14 +213,15 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * tiers and run without FRAME FAR (DYNAMIC's models are Balanced's, so the dearer presets keep their own detail).
  * HALOCFG v43 (her picks 2026-11-02): Performance lights objects with the flashlight; Balanced takes the new DYNAMIC draw distance (50-90 %) and OBJECT DETAIL DYNAMIC (the aim
  * target held at MEDIUM); Fidelity 75 % draw, 24 wu objects, OBJECT DETAIL MEDIUM, 24 wu detail, 9 wu bump, TINTED CHROME walls and glass, 12 wu reflections, FOV 60,
- * WATER RIPPLES 100 %; Xtreme WATER RIPPLES 100 %. The v42 rows are settings.c v42_presets. The last column is WATER RIPPLES (a QUALITY knob since v43). */
+ * WATER RIPPLES 100 %; Xtreme WATER RIPPLES 100 %. The v42 rows are settings.c v42_presets. Then WATER RIPPLES (a QUALITY knob since v43) and MIP BIAS (0.75 in all four, her call
+ * 2026-11-02, release 0.5.5). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 1, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0 },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 1, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0, 1 },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
-      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 0 },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_BALANCED, 2, 1, 6, 3, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS },
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 0, 1 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_BALANCED, 2, 1, 6, 3, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS, 1 },
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS, 1 },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
 };
 
 int video_preset_of(const video_t *v) { return video_preset_match(v, 0); }
@@ -237,7 +238,7 @@ int video_preset_match(const video_t *v, int ignore_res) {
             v->reflection_distance == p->reflection_distance && (wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail &&
             (v->vehicle_particles == VIDEO_VEH_ANY || v->vehicle_particles == p->vehicle_particles) &&
             (v->cutscene_detail == VIDEO_CUT_ANY || v->cutscene_detail == p->cutscene_detail) &&   /* ANY: an old save mid-migration (settings_unpack) */
-            (v->shader_water == VIDEO_WATER_ANY || v->shader_water == p->shader_water))
+            (v->shader_water == VIDEO_WATER_ANY || v->shader_water == p->shader_water) && v->shader_mip_bias == p->shader_mip_bias)
             return i;
     }
     return VIDEO_PRESET_CUSTOM;
@@ -267,6 +268,7 @@ void video_apply_preset(video_t *v, int preset) {
     v->armour_detail = p->armour_detail;
     v->vehicle_particles = p->vehicle_particles;
     v->shader_water = p->shader_water;
+    v->shader_mip_bias = p->shader_mip_bias;
 }
 
 void video_firefight_profile(const video_t *saved, int rate60, video_t *out) {
@@ -339,8 +341,8 @@ void menu_sanitize(menu_t *m) {
     m->video.shader_water_z = clamp(m->video.shader_water_z, 0, VIDEO_WATER_Z_VALUES - 1);
     m->video.shader_force_detail = clamp(m->video.shader_force_detail, 0, VIDEO_FORCE_DETAIL_VALUES - 1);
     m->video.shader_detail_fade = m->video.shader_detail_fade != 0;
-    m->video.shader_mip_bias = m->video.shader_mip_bias != 0;
 #endif
+    m->video.shader_mip_bias = m->video.shader_mip_bias != 0;
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
     m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
@@ -404,7 +406,7 @@ static void video_request(menu_t *m, const video_t *next, int xtreme) {
 static void video_restore(menu_t *m) {
     { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
 #if SHADERS_TEST
-      pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0; pending.shader_force_detail = 0; pending.shader_detail_fade = 0; pending.shader_mip_bias = 0;
+      pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0; pending.shader_force_detail = 0; pending.shader_detail_fade = 0;
 #endif
       video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
 }
