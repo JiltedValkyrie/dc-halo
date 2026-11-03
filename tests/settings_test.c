@@ -1303,6 +1303,17 @@ int main(void) {
         assert(blob[327] == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.experience_asked && b.theme == 1 && b.theme_asked);
         blob[327] = 0; blob[4] = 42;
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.experience_asked && !b.theme_asked);   /* v42: the theme by its bits, the experience answered */
+        /* MIP BIAS (her call 2026-11-02, release 0.5.5): 0.75 in every preset, byte 327 bit 3 stored inverted (set = 1.00), no version step */
+        for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].shader_mip_bias == 1);
+        menu_init(&a);
+        assert(a.video.shader_mip_bias == 1);
+        settings_pack(&a, blob);
+        assert(!(blob[327] & 8) && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.shader_mip_bias == 1 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
+        a.video.shader_mip_bias = 0; settings_pack(&a, blob);
+        assert((blob[327] & 8) && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.shader_mip_bias == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);   /* 1.00 is a mix */
+        blob[4] = 42;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.shader_mip_bias == 1);   /* an older save: 0.75 */
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V40) == 0 && b.video.shader_mip_bias == 1);   /* a short one too */
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;

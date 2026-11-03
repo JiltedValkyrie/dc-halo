@@ -1127,6 +1127,12 @@ int main(void) {
            video_reflection_distance[m.video.reflection_distance] == 12.0f && m.video.campaign_fov == 60 && m.video.shader_water == VIDEO_WATER_RIPPLE_STEPS &&
            m.video.object_lighting == VIDEO_LIGHTING_LIGHTS && m.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH &&   /* LIGHTMAP + LIGHTS (HALOCFG v22); FOGGY HILL (HIGH) (2026-10-24) */
            m.video.anti_aliasing == VIDEO_AA_2X && video_object_distance[m.video.object_distance] == 24.0f && m.video.armour_detail);
+    {   /* MIP BIAS (her call 2026-11-02): every preset sets 0.75; 1.00 reads CUSTOM */
+        video_t v = m.video;
+        for (int p = 0; p < VIDEO_PRESETS; p++) { v.shader_mip_bias = 0; video_apply_preset(&v, p); assert(v.shader_mip_bias == 1 && video_preset_of(&v) == p); }
+        v.shader_mip_bias = 0;
+        assert(video_preset_of(&v) == VIDEO_PRESET_CUSTOM);
+    }
     tap(&m, INPUT_RIGHT);   /* Xtreme recommends 320x240 and waits for a choice. */
     assert(m.page == PAGE_VIDEO_CONFIRM && m.video.res_index == VIDEO_RES_DEFAULT);
     tap(&m, INPUT_ACCEPT);

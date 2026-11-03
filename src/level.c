@@ -21361,13 +21361,13 @@ static void video_apply_options(const video_t *video) {
     flash_models = flash_objects;
     armour_detail = video ? video->armour_detail != 0 : 1;
     water_ripple_step = video ? video->shader_water : 0;
+    gallery_bias = video && video->shader_mip_bias && map_current() != MAP_A10 ? 3u : 0u;   /* MIP BIAS (a QUALITY knob, 0.75 in every preset, her call 2026-11-02): prim_world's D-adjust 0.75, the viewer's tool; world and hero opaque headers. a10 stays 1.00 (F78 / F82 frozen, Lead 2026-11-03) */
+    if (gallery_bias) gallery_ss = 0;
 #if SHADERS_TEST
     ng_grass = video ? video->shader_grass : 0;
     ng_snow = video ? video->shader_snow : 0;
     water_z_test = video ? video->shader_water_z : 0;
     detail_fade_late = video ? video->shader_detail_fade : 0;
-    gallery_bias = video && video->shader_mip_bias ? 3u : 0u;   /* prim_world's D-adjust, the viewer's tool: 0.75; world and hero opaque headers */
-    if (gallery_bias) gallery_ss = 0;
     if (!ng_grass && !ng_snow) ng_lists_free();
 #endif
     vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, src/vehicle_fx_density.h) */

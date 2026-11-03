@@ -65,8 +65,10 @@ typedef struct {
     int shader_grass;     /* GRASS near_ground.h NG_GRASS_*: one value, the two blades never together. v41 byte 327; the PT value applies from the next level load. Not a QUALITY knob */
     int shader_snow;      /* SNOW 0 OFF, 1, 2 layers (NG_SNOW_VALUES): v41 byte 328. Not a QUALITY knob */
     int shader_water_z;   /* WATER DEPTH TEST (F-WATER-ZFIGHT) level.c WATER_Z_*: this session only, no save byte */
-    int shader_force_detail, shader_detail_fade, shader_mip_bias;   /* FORCE DETAIL, DETAIL FADE, MIP BIAS (F-DYNAMIC-RECOVERY): this session only, no save byte */
+    int shader_force_detail, shader_detail_fade;   /* FORCE DETAIL, DETAIL FADE (F-DYNAMIC-RECOVERY): this session only, no save byte */
 #endif
+    int shader_mip_bias;  /* MIP BIAS 0 = 1.00, 1 = 0.75 (the world and model opaque headers' mip D-adjust, level.c gallery_bias): a QUALITY knob, 0.75 in all four presets (her call
+                           * 2026-11-02, release 0.5.5); HALOCFG v43 byte 327 bit 3, stored inverted (set = 1.00), so a save without it reads 0.75. The row is the test image's (SHADERS) */
     int shader_water;     /* WATER RIPPLES 0..VIDEO_WATER_RIPPLE_STEPS (0 = OFF, 25 % a step; her ask 2026-11-01): HALOCFG v41 byte 326. A QUALITY knob since v43 (Performance and Balanced OFF,
                            * Fidelity and Xtreme 100 %); VIDEO_WATER_ANY is settings_unpack's wildcard while it migrates an older save */
     int age;              /* AGE 0..99 (0 = OFF; user 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
@@ -382,7 +384,7 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 #define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
-                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, shader_water; } video_preset_t;
+                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, shader_water, shader_mip_bias; } video_preset_t;
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);
