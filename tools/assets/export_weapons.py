@@ -1692,6 +1692,21 @@ def item_records(m, weapon_tags, ammo_rounds):
     return rows, infos
 
 
+SCENARIO_MULTIPLAYER = 1   # scenario `type`: singleplayer 0, multiplayer 1, user interface 2 (invader ScenarioType; a30 reads singleplayer, bloodgulch multiplayer)
+
+
+def mp_player_body(m, bodies):
+    """MULTIPLAYER (F15 S5 body alias; docs/archive/multiplayer/MP_PORT_PLAN.md S4 deferred row): in a game engine the player unit is matg `multiplayer
+    information` unit (OpenCE game/players.c:1357 player_spawn; characters\\cyborg_mp\\cyborg_mp on Blood Gulch and Hang 'Em High, ISO 2026-11-03), so a
+    multiplayer scenario's weapons.bin carries its body too (the human and the bots are hit on it). A solo scenario adds nothing: the campaign's weapons.bin
+    stays byte for byte. Returns the body index, NO_DEF for none."""
+    scn = m.by_id[m.scenario_id].node
+    if enum(scn, "type") != SCENARIO_MULTIPLAYER:
+        return NO_DEF
+    info = m.find("matg")[0].node["multiplayer information"]
+    return bodies.add(info[0]["unit"]) if len(info) and info[0]["unit"] else NO_DEF
+
+
 def build(m):
     ammo_rounds = {}
     reg = Projectiles()
@@ -1711,6 +1726,7 @@ def build(m):
     # the player: matg `player information` unit (the cyborg), a victim like any other (damage.c object_damage_* read its collision model)
     players = m.find("matg")[0].node["player information"]
     player_body = bodies.add(players[0]["unit"]) if len(players) else NO_DEF
+    mp_body = mp_player_body(m, bodies)   # MULTIPLAYER: cyborg_mp after the cyborg (NO_DEF, nothing added, in a solo scenario)
     # v6: the vehicle weapons after every player and actor trigger (the trigger and projectile indices of v5 stay as they were)
     vweapons, vfire, mounts, vwinfo, minfo = vehicle_weapon_records(m, triggers, reg)
     # v6 (G / V2 run-over): matg `falling damage` `vehicle collision damage` (physics.c:1150 physics_compute_biped_collision), its jpt! in the damage block
@@ -1757,7 +1773,8 @@ def build(m):
                      palette=[list(struct.unpack(PALETTE, r)) for r in palette.records],
                      spatter=[list(struct.unpack(SPATTER, r)) for r in reg.spatter],
                      spatter_links=[list(l) for l in reg.links],
-                     vehicle_collision=dict(tag=idx(vc_dep), path=vc_dep.tag.path if vc_dep else None, damage=vc_index, values=vc_values))
+                     vehicle_collision=dict(tag=idx(vc_dep), path=vc_dep.tag.path if vc_dep else None, damage=vc_index, values=vc_values),
+                     **({"mp_body": mp_body} if mp_body != NO_DEF else {}))
 
 
 def main(argv):

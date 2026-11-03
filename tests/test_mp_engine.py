@@ -21,14 +21,14 @@ def sh4zam_include():
 
 
 class MpEngineHost(unittest.TestCase):
-    def run_c(self, flags, test="mp_engine_test.c", tag="mp_engine"):
+    def run_c(self, flags, test="mp_engine_test.c", tag="mp_engine", sources=()):
         inc = sh4zam_include()
         if not CC or not inc:
             self.skipTest("needs a host compiler and SH4ZAM (third_party/sh4zam or SH4ZAM)")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([CC, "-std=c11", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc),
-                            str(ROOT / "tests" / test), "-lm", "-o", str(exe)], check=True)
+                            str(ROOT / "tests" / test), *(str(ROOT / s) for s in sources), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn(f"{tag}: 0 failures", run.stdout)
@@ -43,9 +43,26 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_nav_test.c", "mp_nav")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_nav_test.c", "mp_nav")
 
+    def test_match_glue(self):   # S5 src/mp_level.h + src/mp_video.h (video_apply_preset: menu.c and what it links)
+        src = ("src/menu.c", "src/settings.c", "src/controls.c", "src/map.c")
+        self.run_c([], "mp_level_test.c", "mp_level", src)
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_level_test.c", "mp_level", src)
+
     def test_bot_brain(self):   # S3 src/mp_bot.h
         self.run_c([], "mp_bot_test.c", "mp_bot")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_test.c", "mp_bot")
+
+    def test_bot_trigger(self):   # B7 src/mp_bot_gun.h (Lead ruling 2026-11-03, Senior's shape)
+        self.run_c([], "mp_bot_gun_test.c", "mp_bot_gun")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_gun_test.c", "mp_bot_gun")
+
+    def test_bot_trigger_source(self):   # pure, no player singleton path, refusals named
+        t = (ROOT / "src/mp_bot_gun.h").read_text(encoding="utf-8")
+        self.assertNotRegex(t, r"#include <(kos|dc/|arch/)")
+        self.assertNotRegex(t, r'#include "(weapon|level|gameplay|hud\w*|camera\w*)\.h"')
+        self.assertIn("DEPARTURE, no OpenCE source", t)
+        for word in ("heat_per_round > 0.0f", "charging_ticks", "zoom_levels >= 2"):
+            self.assertIn(word, t)
 
 
 class MpEngineSource(unittest.TestCase):
@@ -108,6 +125,40 @@ class GameplayMatchHook(unittest.TestCase):
         self.assertIn("enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL, GP_UNUSED6, GP_PLAYER, GP_FACTIONS };", self.gh)
         self.assertIn("#define GP_MP_FACTION0 8", self.gh)
         self.assertIn("multiplayer_teams();", (ROOT / "tests/gameplay_test.c").read_text(encoding="utf-8"), "the behaviour test runs from main")
+
+
+class LevelMatchWiring(unittest.TestCase):
+    """S5: level.c's match switches. mp_mode is the constant 0 in the campaign ELF (DCE_MULTIPLAYER 0, gameplay.h's default): the campaign level.o text was compared byte for
+    byte against the base on SH-4 (2026-11-03, plan S5 row); these pins keep the shape that makes that true."""
+
+    def setUp(self):
+        self.lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.ml = (ROOT / "src/mp_level.h").read_text(encoding="utf-8")
+
+    def test_campaign_build_has_no_match(self):
+        self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\nstatic int mp_mode;', self.lv)
+        self.assertIn("#else\n#define mp_mode 0\nstatic inline void mp_hook_attach(void) {}\n#endif", self.lv)
+        self.assertEqual(self.lv.count('#include "mp_level.h"'), 1)
+
+    def test_one_default_switch(self):   # Lead 2026-11-03: DCE_MULTIPLAYER defaults to 0 in ONE header both level.c and gameplay.c see (-Wundef clean)
+        gh = (ROOT / "src/gameplay.h").read_text(encoding="utf-8")
+        self.assertIn("#ifndef DCE_MULTIPLAYER\n#define DCE_MULTIPLAYER 0 ", gh)
+        self.assertLess(self.lv.index('#include "gameplay.h"'), self.lv.index("#if DCE_MULTIPLAYER"))
+        for f in (ROOT / "src").glob("*.[ch]"):
+            if f.name != "gameplay.h":
+                self.assertNotIn("define DCE_MULTIPLAYER", f.read_text(encoding="utf-8", errors="replace"), f.name)
+
+    def test_no_distance_cap_in_a_match(self):   # her rule: AI_AWAKE_RANGE off in a match (plan section 5 gate table)
+        self.assertIn("gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode", self.lv)
+
+    def test_hook_after_every_gameplay_init(self):   # gameplay_init clears the hook (gameplay.c); the match's level start puts it back at once
+        self.assertIn("gameplay_init(&gameplay,difficulty,7);if(mp_mode) mp_hook_attach();", self.lv)
+        self.assertIn("if (mp_live && gameplay_mp_get() != &mp_live->hook) printf(", self.lv)
+
+    def test_glue_is_pure(self):
+        self.assertNotRegex(self.ml, r"#include <(kos|dc/|arch/)")
+        self.assertIn("game_engine.c:3569", self.ml)
+        self.assertIn("game_engine.c:7694", self.ml)
 
 
 if __name__ == "__main__":

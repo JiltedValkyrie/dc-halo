@@ -146,6 +146,28 @@ def from_scenario(scn):
     return starts, flags, items, collections, paths
 
 
+GT_CTF, GT_SLAYER, GT_RACE, GT_ALL, GT_ALL_NON_TEAM, GT_ALL_NORMAL = 1, 2, 5, 12, 13, 14
+
+
+def match_game_type(game_type, types):
+    """OpenCE game/game_engine.c:3569 match_game_type with a game engine running (src/mp_engine.h mp_match_game_type, the runtime's copy)."""
+    r = False
+    for e in types:
+        r |= e == game_type
+        if e == GT_ALL:
+            r = True
+        elif e == GT_ALL_NON_TEAM:
+            r |= game_type != GT_CTF
+        elif e == GT_ALL_NORMAL:
+            r |= game_type != GT_CTF and game_type != GT_RACE
+    return r
+
+
+def slayer_start(start):
+    """A start row a Slayer match may rate (game_engine.c:7528: a start whose types miss the game type rates 0)."""
+    return match_game_type(GT_SLAYER, start[4])
+
+
 def teleporter_pairs(flags):
     """[(from flag index, to flag index)]: each 'teleport from' to the first 'teleport to' of the same usage id (OpenCE's team_index:
     game/game_engine.c:4426-4453 game_engine_update_teleporter, :5469 find_netgame_flags with maximum 1)."""
@@ -168,7 +190,7 @@ def main(argv):
     data = pack(*rows)
     Path(argv[1]).write_bytes(data)
     s, f, i, c, p = rows
-    print(f"export_netgame: {argv[0]}: {len(s)} starts, {len(f)} flags ({len(teleporter_pairs(f))} teleporter pairs), {len(i)} items, {len(c)} collections, "
+    print(f"export_netgame: {argv[0]}: {len(s)} starts ({sum(1 for x in s if slayer_start(x))} Slayer), {len(f)} flags ({len(teleporter_pairs(f))} teleporter pairs), {len(i)} items, {len(c)} collections, "
           f"{len(p)} item paths -> {argv[1]} {len(data)} B")
     return 0
 

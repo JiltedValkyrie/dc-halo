@@ -47,6 +47,16 @@ class MpSteps(unittest.TestCase):
         src = inspect.getsource(build_map.stage_map)
         for f in ("mpgame.bin", "mpnav.bin"):
             self.assertIn(f'"{f}"', src)
+        self.assertIn('f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED', src)   # a hosted Halo 2 map's rows (mpgame_midship.bin, mpnav_midship.bin)
+
+    def test_hosted_h2_steps(self):   # S4b: MIDSHIP in hangemhigh
+        self.assertEqual(mp_maps.MP_H2_HOSTED, {"midship": "hangemhigh"})
+        t = build_map.steps("hangemhigh")
+        order = list(t)
+        self.assertEqual(order[-2:], ["netgame-midship", "mp-nav-midship"])   # after the host's own steps
+        self.assertEqual(t["netgame-midship"], ["tools/assets/export_netgame_h2.py", "midship", "assets_build/hangemhigh/mpgame_midship.bin"])
+        self.assertEqual(t["mp-nav-midship"], ["tools/assets/mp_nav_bake.py", "--map", "hangemhigh", "--arena", "midship"])
+        self.assertNotIn("netgame-midship", build_map.steps("bloodgulch"))
 
 
 class MpNavMapPaths(unittest.TestCase):
@@ -57,6 +67,10 @@ class MpNavMapPaths(unittest.TestCase):
             dcc, game, out = mp_nav_bake.map_paths("bloodgulch", t)
             self.assertEqual((dcc.name, game.name, out.name), ("bloodgulch.dcc", "mpgame.bin", "mpnav.bin"))
             self.assertEqual(out.parent, t / "bloodgulch")
+
+    def test_hosted_arena(self):
+        dcc, game, out = mp_nav_bake.map_paths("hangemhigh", "X", arena="midship")
+        self.assertEqual((dcc, game, out), (Path("X/h2/midship/midship.dcc"), Path("X/hangemhigh/mpgame_midship.bin"), Path("X/hangemhigh/mpnav_midship.bin")))
 
     def test_not_one_bsp_is_an_error(self):
         with tempfile.TemporaryDirectory() as t:
