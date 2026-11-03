@@ -419,9 +419,6 @@ int main(int argc, char **argv) {
         halo_version_set_dev(menu_dev_image);
     }
     menu_init(&menu);
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    const uint32_t mp_build_id = mp_lobby_build_id(halo_version_long());
-#endif
     level_set_pause_menu(&menu,draw_resident_menu);
     settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */
     menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);
@@ -467,7 +464,7 @@ int main(int argc, char **argv) {
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        mp_lobby_tick(&mp_lobby, &menu, mp_build_id);
+        mp_lobby_tick(&mp_lobby, &menu);
 #endif
         if (menu_dev_image) halo_version_set_dev(1);   /* the title's unlock code (menu.c) turned it on: "Debug Mode" beside the build */
         audio_update(&menu, event);

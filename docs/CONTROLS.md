@@ -4,7 +4,8 @@ On `feature/pvp-modern`, MULTIPLAYER > NETWORK opens the connection lobby.
 Up/down selects ROLE, the four address numbers, or CONNECT; left/right changes
 the selected value. HOST skips address entry. JOIN uses the address shown on
 the host. A connects, or disconnects while connected. B closes the connection
-before returning. This checkpoint connects peers; network matches are not yet
+before returning; this also cancels a game-data check in progress. CONNECT checks
+the executable and selected map before admission. This checkpoint connects peers; network matches are not yet
 playable. START on the original MULTIPLAYER page still starts an offline match.
 
 - START or A: open menu; select highlighted item.
