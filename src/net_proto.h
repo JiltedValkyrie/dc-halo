@@ -8,7 +8,7 @@
  *                   the SENDER of that datagram (not always the peer: a stranger's HELLO gets a REJECT);
  *   when it has data: net_session_wrap(kind, payload) -> a packet to send;
  *   on leaving:     net_session_bye() -> send the packet 3 times (BYE is not acked, copies drop as dups).
- * One host, one guest in v1 (star, the guest talks only to the host). OpenCE, CONFIRMED (cites in OPENCE_REPLICATION_MODEL.md):
+ * One host, one guest (star, the guest talks only to the host). OpenCE, CONFIRMED (cites in OPENCE_REPLICATION_MODEL.md):
  * - join: join request -> machine accepted {random seed, machine index}, or rejected with a reason (version old / new, full, closed):
  *   source/networking/network_client_manager.c:1836-1880, network_game_protocol.h:19-29. Here HELLO -> WELCOME / REJECT, same reasons, plus a build hash.
  * - ping / pong datagrams (network_server_message_handler.c:1443-1545): PING / PONG, the pong echoes the sender's ms for the rtt.
@@ -25,7 +25,8 @@
 
 /* ---- wire constants ---------------------------------------------------------------------------------------------------------------------------------------- */
 #define NET_MAGIC 0x4E44u            /* "DN" first two bytes: anything else on the port is dropped */
-#define NET_PROTO 2u                 /* bump on any wire change: an older build refuses cleanly (REJECT old / new). 2: HELLO 6 -> 23 B, WELCOME 12 -> 27 B (2026-11-03) */
+#define NET_PROTO 3u                 /* v3 adds PREGAME; HELLO/WELCOME retain v2 layouts. No automatic downgrade. */
+#define NET_PROTO_V2 2u              /* explicit upstream-v2 compatibility, without PREGAME */
 #define NET_PROTO_LEGACY 1u          /* explicit compatibility mode only; no automatic downgrade */
 #define NET_WELCOME_LEGACY_BYTES 12u
 #define NET_HELLO_MIN 6u             /* proto u8, link u8, build u32: what every HELLO version starts with, so an old one still gets REJECT old / new */
@@ -59,7 +60,7 @@ enum { NET_O_MAGIC = 0, NET_O_KIND = 2, NET_O_FLAGS = 3, NET_O_SEQ = 4, NET_O_AC
 _Static_assert(NET_DROP_MS <= 0xFFFFu, "rtt samples (<= NET_DROP_MS) are stored in a u16");
 
 /* ---- enums ------------------------------------------------------------------------------------------------------------------------------------------------- */
-enum { NET_K_HELLO = 1, NET_K_WELCOME, NET_K_REJECT, NET_K_PING, NET_K_PONG, NET_K_BYE, NET_K_INPUT, NET_K_SNAP, NET_K_COUNT };   /* packet kinds, wire value = enum value */
+enum { NET_K_HELLO = 1, NET_K_WELCOME, NET_K_REJECT, NET_K_PING, NET_K_PONG, NET_K_BYE, NET_K_INPUT, NET_K_SNAP, NET_K_PREGAME, NET_K_COUNT };   /* packet kinds, wire value = enum value */
 enum { NET_ROLE_HOST = 1, NET_ROLE_GUEST };
 /* session state. Host: WAITING -> JOINED -> (LOST | CLOSED) and back to taking a guest; guest: JOINING -> JOINED | REFUSED | TIMEOUT, then LOST | CLOSED. */
 enum { NET_S_IDLE = 0, NET_S_JOINING, NET_S_WAITING, NET_S_JOINED, NET_S_REFUSED, NET_S_TIMEOUT, NET_S_LOST, NET_S_CLOSED };
@@ -123,11 +124,11 @@ static inline void net_session_init(net_session_t *s, int role, uint8_t link, ui
     s->nonce = (now ^ build ^ peer_ip ^ (uint32_t)peer_port << 16) | 1u;   /* differs per session of one console (the ms clock moves): never 0 */
 }
 
-/* Explicit v1 mode preserves the original control bytes. Both peers must select
- * it before any packet; v2 remains the default and never silently downgrades.
- * v1 lacks names, the host link type and reconnect nonces. */
+/* Explicit v1/v2 modes preserve their control layouts. Both peers must select
+ * the same mode before any packet; the current default never downgrades.
+ * v1 lacks names, the host link type and reconnect nonces; neither has PREGAME. */
 static inline int net_session_protocol(net_session_t *s, uint8_t proto) {
-    if ((proto != NET_PROTO && proto != NET_PROTO_LEGACY) || s->tx_pkts || s->rx_pkts) return -1;
+    if ((proto < NET_PROTO_LEGACY || proto > NET_PROTO) || s->tx_pkts || s->rx_pkts) return -1;
     s->proto = proto;
     return 0;
 }
@@ -137,7 +138,7 @@ static inline void net_session_set_me(net_session_t *s, const net_player_t *me) 
 
 /* Wraps payload (len <= NET_MAX_PAYLOAD) into out (NET_MAX_PACKET bytes); returns the packet length, 0 if too long. Every packet carries seq / ack / ack bits. */
 static inline unsigned net_session_wrap(net_session_t *s, int kind, const void *payload, unsigned len, uint8_t *out) {
-    if (len > NET_MAX_PAYLOAD) return 0;
+    if (len > NET_MAX_PAYLOAD || (kind == NET_K_PREGAME && s->proto != NET_PROTO)) return 0;
     net_put16(out + NET_O_MAGIC, NET_MAGIC); out[NET_O_KIND] = (uint8_t)kind; out[NET_O_FLAGS] = 0;
     net_put16(out + NET_O_SEQ, ++s->seq_out); net_put16(out + NET_O_ACK, s->seq_in); net_put16(out + NET_O_ACK_BITS, s->in_bits);
     if (len) memcpy(out + NET_HDR_BYTES, payload, len);
@@ -196,7 +197,7 @@ static inline unsigned net_session_bye(net_session_t *s, int reason, uint8_t *ou
 static inline int net_kind_for(int role, int state, int k) {
     if (k == NET_K_BYE) return 1;
     if (state == NET_S_JOINING) return k == NET_K_WELCOME || k == NET_K_REJECT;
-    if (k == NET_K_PING || k == NET_K_PONG) return 1;
+    if (k == NET_K_PING || k == NET_K_PONG || k == NET_K_PREGAME) return 1;
     return role == NET_ROLE_HOST ? (k == NET_K_INPUT || k == NET_K_HELLO) : k == NET_K_SNAP;
 }
 
@@ -309,7 +310,7 @@ static inline int net_rx_dispatch(net_session_t *s, int k, const uint8_t *b, uns
     case NET_K_BYE:
         s->state = NET_S_CLOSED; s->reason = n ? b[0] : NET_R_QUIT;
         return NET_RX_CONTROL;
-    case NET_K_INPUT: case NET_K_SNAP:
+    case NET_K_INPUT: case NET_K_SNAP: case NET_K_PREGAME:
         *kind = k; *data = b; *data_len = n;
         return NET_RX_DATA;
     default:
@@ -317,7 +318,7 @@ static inline int net_rx_dispatch(net_session_t *s, int k, const uint8_t *b, uns
     }
 }
 
-/* Feeds one datagram from ip:port. Returns NET_RX_DATA with *data / *data_len / *kind for INPUT / SNAP, NET_RX_CONTROL when the session used it, NET_RX_DROP else.
+/* Feeds one datagram from ip:port. Returns NET_RX_DATA with *data / *data_len / *kind for INPUT / SNAP / PREGAME, NET_RX_CONTROL when the session used it, NET_RX_DROP else.
  * *reply_len > 0 when an answer is due to that sender (also for a REJECT to a stranger while a guest is joined). *data points into pkt. */
 static inline int net_session_recv(net_session_t *s, const uint8_t *pkt, unsigned len, uint32_t ip, uint16_t port, uint32_t now,
                                    int *kind, const uint8_t **data, unsigned *data_len, uint8_t *reply, unsigned *reply_len) {
@@ -336,6 +337,7 @@ static inline int net_session_recv(net_session_t *s, const uint8_t *pkt, unsigne
         return net_host_join_request(s, seq, len, b, n, ip, port, now, reply, reply_len);
     }
     if (!from_peer) return NET_RX_DROP;
+    if (k == NET_K_PREGAME && s->proto != NET_PROTO) return NET_RX_DROP;
     if (s->state != NET_S_JOINED && s->state != NET_S_JOINING) return NET_RX_DROP;   /* refused, lost, closed: nothing more */
     if (!net_kind_for(s->role, s->state, k)) return NET_RX_DROP;   /* checked before the window moves: a stray kind never shifts the acks */
     if (!net_ack_window_update(s, seq)) return NET_RX_DROP;

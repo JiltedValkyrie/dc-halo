@@ -21,7 +21,62 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
-### Upstream integration checkpoint (2026-11-03)
+### Ready/load barrier checkpoint (2026-11-03, after 2338e104)
+
+The production lobby now exchanges actual verification readiness. Protocol v3
+adds a 16 B PREGAME payload; explicit v1 and upstream-v2 compatibility keep their
+old control layouts and cannot send or accept this new kind. No automatic
+downgrade. `net_pregame.h` separates CHECK, READY, host-authorized LOAD, LOADED
+and RUN. Only a verified pair permits host LOAD; each loader consumes it once.
+Both loaders must finish before the host starts simulation. Guest waits for
+host RUN and must then take authoritative gameplay time from snapshots.
+
+Current-state retries use fresh packet sequence numbers at 250 ms intervals,
+with immediate phase transitions. No burst after a stall. Payload includes the
+guest nonce, match seed and map CRC; stale/wrong-instance messages cannot advance
+the barrier. Rejoin resets ready/load state. A live but unfinished peer times out
+60 s after the first machine finishes loading; silence still uses 15 s. The
+two-human adaptation aborts instead of starting a solo game. Required loader
+failure/cancel handling is BYE and unwind, never a fake LOADED result.
+
+OpenCE trace at the pinned source: client `network_client_manager.c:2748-2788`
+sends map-precache status; server `network_server_manager.c:5324-5345` gates begin
+on it. Client `:1702-1781` creates objects then reports loaded; server
+`:2449-2565,5412-5469` starts host simulation after loaded acknowledgments or
+removes the 60 s holdout. Our transport adaptation is repeated bounded UDP state.
+This is not an OpenCE wire-format implementation or proof of crossplay.
+
+Memory: 24 B pregame state shares the opening-request union; native controller
+remains **676 B** (play 636 B + 40 B), compile-time bounded. Added resident
+controller RAM, heap, VRAM and AICA are **0 B** for this slice. Wire calculation:
+16 + 10 + 28 B, up to four steady packets/s = 216 B/s per direction plus
+keep-alives; transitions send immediately. Target text/stack and total loaded
+game budgets remain unmeasured. Existing admission worker cost is unchanged.
+
+**Next action:** expose the same controller to the MP match, compose a network
+pump with `loading_set_tick`/asset read callbacks, and poll once per rendered
+frame before simulation. Hook sites: `level_multiplayer`, `level_view` after
+load and at its loop head; preserve all loader exits/retries/audio callbacks.
+Chunked callbacks do not cover long raw reads or CPU-only load work; measure
+the longest polling gap. Wire the remote player/input/snapshot path before
+enabling HOST START. The barrier currently has no level-loading consumer, so
+the menu remains deliberately unplayable; this is a source checkpoint only.
+Then complete native OpenCE reliable join/settings/start and the opt-in adapter.
+Resource hold, formal Haiku review, target/full-suite and runtime gates remain.
+
+Verification: **15 unique targeted checks PASS, zero skipped** on Windows
+Zig 0.16 / Clang 21.1, one CPU / BelowNormal. The 13-check protocol/lobby/menu/
+campaign-source selection passed in 44.695 s; timeout/lifecycle strict and
+fast-math plus two private-path checks passed in 13.901 s (two overlap).
+Tests cover lost LOAD/RUN, no premature/double load, 19.8 s live loading,
+60 s timeout cleanup, rejoin with no BYE, stale nonce/map/seed, malformed state,
+clock wrap, legacy handshakes and original v1 codec bytes. An initial fixture
+incorrectly expected rejoin readiness before its deliberately slow map check;
+it now asserts the wait and eventual readiness. This is mock-link/state evidence,
+not a real asset load or playable session. No Halo process is left running.
+Campaign version remains 0.5.5; no new Scholar/Parity estimate or image increment.
+
+### Earlier upstream integration checkpoint (2026-11-03)
 
 Integrated upstream multiplayer `5a23bd3415cdbe6639cf69d02dfa530f8bdc9133`
 on top of our pushed `cc898cad` checkpoint, retaining both histories. The newer
@@ -140,13 +195,11 @@ feasibility and then the required OpenCE crossplay demonstration on top of the
 DC gameplay integration. The latest direction above supersedes the earlier
 optional-crossplay stopping point.
 
-**Current step:** upstream `feature/multiplayer` at `5a23bd34` is integrated
-into `feature/pvp-modern` after checkpoint `cc898cad`. The default menu uses
-upstream protocol v2 and one `menu_net` controller; the explicit v1 compatibility
-path retains the old control bytes for legacy probes. Admission checks live in
-that controller, with file I/O on the worker. Targeted merge checks pass;
-next trace and wire synchronized ready/start and network match loading. No new
-SH-4 image, Flycast play or physical DreamPi evidence yet.
+**Current step:** upstream `5a23bd34` is integrated in `2338e104`. The one
+`menu_net` controller now adds v3 readiness/load synchronization while preserving
+explicit v1/v2 compatibility. Next wire the controller through actual loading
+and frame updates, then remote-player gameplay; keep START disabled until that
+path exists. No new SH-4 image, Flycast play or physical DreamPi evidence yet.
 
 ## Starting point
 

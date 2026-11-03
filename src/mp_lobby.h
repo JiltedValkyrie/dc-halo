@@ -3,20 +3,23 @@
  * PREGAME; map presence/settings checks precede loading (:1315-1344, :1888).
  * DCE adaptation: mp_data verifies executable/map bytes off the frame thread.
  * One net_play_t plus bounded request state; no heap, VRAM or AICA allocation.
- * The data worker owns its temporary stack. Gameplay/ready/start remain pending. */
+ * The data worker owns its temporary stack. Ready/load barriers are separate
+ * from gameplay: no caller may treat WELCOME or READY as a playable match. */
 #ifndef DCE_MP_LOBBY_H
 #define DCE_MP_LOBBY_H
 #include "net_play.h"
+#include "net_pregame.h"
 #include "mp_data.h"
 
 typedef struct {
     net_play_t play;
-    net_match_t request;
-    net_player_t me;
-    uint32_t host_ip;
-    uint16_t host_port;
+    union {   /* opening fields die before pregame starts; no added resident RAM */
+        struct { net_match_t request; uint32_t host_ip; uint16_t host_port; net_player_t me; } opening;
+        net_pregame_t game;
+    } pending;
     uint8_t role, preparing, checked, data_error, verbose;
 } mp_lobby_t;
+_Static_assert(sizeof(mp_lobby_t) <= sizeof(net_play_t) + 40, "reuse admission memory for pregame");
 /* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap. */
 static inline int mp_lobby_rules_valid(const net_match_t *m) {
     return m->slot == 1 && m->map < MP_DATA_CE_MAPS && m->gametype <= 1 &&
@@ -25,6 +28,7 @@ static inline int mp_lobby_rules_valid(const net_match_t *m) {
 static inline void mp_lobby_end(mp_lobby_t *l, int reason, int close_link) {
     if (l->preparing) { mp_data_cancel(); l->preparing = 3; }
     l->checked = 0;
+    net_pregame_reset(&l->pending.game);
     if (close_link) net_play_leave(&l->play, reason);
     else net_play_end(&l->play, reason);
 }
@@ -44,9 +48,14 @@ static inline int mp_lobby_open(mp_lobby_t *l, int role, const net_match_t *matc
         l->data_error = NET_R_MAP; return 0;
     }
     l->preparing = 1; l->role = (uint8_t)role; l->verbose = (uint8_t)verbose;
-    l->me = *me; l->host_ip = ip; l->host_port = port;
-    l->request = match ? *match : (net_match_t){0};
+    l->pending.opening.me = *me; l->pending.opening.host_ip = ip; l->pending.opening.host_port = port;
+    l->pending.opening.request = match ? *match : (net_match_t){0};
     return 0;
+}
+static inline void mp_lobby_data(void *user, int kind, const uint8_t *data, unsigned len) {
+    mp_lobby_t *l = user;
+    if (kind == NET_K_PREGAME && l->preparing != 1 && l->preparing != 3 && !l->data_error)
+        net_pregame_recv(&l->pending.game, &l->play.s, data, len);
 }
 static inline int mp_lobby_tick(mp_lobby_t *l) {
     net_play_t *p = &l->play;
@@ -60,18 +69,19 @@ static inline int mp_lobby_tick(mp_lobby_t *l) {
             l->preparing = 0;
             if (done < 0) l->data_error = NET_R_MAP;
             else {
-                l->request.map_crc = d.map_crc;
-                l->request.seed = net_link_ms() | 1u;
+                l->pending.opening.request.map_crc = d.map_crc;
+                l->pending.opening.request.seed = net_link_ms() | 1u;
                 const int r = l->role == NET_ROLE_HOST ?
-                    net_play_host(p, d.build, &l->request, &l->me, l->verbose) :
-                    net_play_join(p, d.build, &l->me, l->host_ip, l->host_port, l->verbose);
+                    net_play_host(p, d.build, &l->pending.opening.request, &l->pending.opening.me, l->verbose) :
+                    net_play_join(p, d.build, &l->pending.opening.me, l->pending.opening.host_ip, l->pending.opening.host_port, l->verbose);
                 if (r < 0) l->data_error = NET_R_CLOSED;
                 else l->checked = (uint8_t)(l->role == NET_ROLE_HOST);
             }
+            net_pregame_reset(&l->pending.game);
         }
     }
     /* Continue keep-alives during a map read, even past the 15 s drop timer. */
-    const int st = net_play_poll(p, NULL, NULL);
+    const int st = net_play_poll(p, mp_lobby_data, l);
     if (p->role == NET_ROLE_GUEST && net_play_joined(p) && p->opened &&
         !l->checked && !l->data_error && l->preparing != 3) {
         const net_match_t *m = net_play_match(p);
@@ -94,7 +104,28 @@ static inline int mp_lobby_tick(mp_lobby_t *l) {
     } else if (l->preparing == 2) {
         mp_lobby_end(l, NET_R_QUIT, 0); /* host left/dropped while reading: never accept stale result */
     }
+    if (l->preparing != 1 && l->preparing != 3 && (p->link != NET_L_UP || !p->opened))
+        net_pregame_reset(&l->pending.game);
+    else if (l->preparing != 1 && l->preparing != 3 && !l->data_error && net_pregame_bind(&l->pending.game, &p->s)) {
+        uint8_t payload[NET_PREGAME_BYTES];
+        net_pregame_advance(&l->pending.game, p->role, l->checked);
+        if (net_pregame_timed_out(&l->pending.game, p->role, net_link_ms())) {
+            mp_lobby_end(l, NET_R_CLOSED, 0); return p->status = NET_PLAY_ENDED;
+        }
+        const unsigned n = net_pregame_tick(&l->pending.game, &p->s, net_link_ms(), payload);
+        if (n) net_play_send(p, NET_K_PREGAME, payload, n);
+    }
     return st;
+}
+/* Match-loop API: poll throughout loading; consume one LOAD, then mark success
+ * only after all assets loaded. Load failure uses mp_lobby_end, never LOADED.
+ * The menu cannot expose START until a real network match consumes these APIs. */
+static inline int mp_lobby_can_start(const mp_lobby_t *l) {
+    return l->checked && l->play.opened && l->play.link == NET_L_UP && net_play_joined(&l->play) &&
+           net_pregame_can_start(&l->pending.game, l->play.role);
+}
+static inline int mp_lobby_start(mp_lobby_t *l) {
+    return mp_lobby_can_start(l) && net_pregame_start(&l->pending.game, l->play.role);
 }
 static inline int mp_lobby_busy(const mp_lobby_t *l) {
     return l->preparing || net_play_link_busy(&l->play);

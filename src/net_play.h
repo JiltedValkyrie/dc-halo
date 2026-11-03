@@ -195,9 +195,9 @@ static __attribute__((noinline, unused)) int net_play_open(net_play_t *p, int ro
 }
 
 /* Select the compatibility wire after host/join and before the first poll.
- * Runtime menu uses the v2 default. This is for explicit legacy clients. */
+ * Runtime menu uses the current default. This is for explicit legacy clients. */
 static inline int net_play_protocol(net_play_t *p, uint8_t proto) {
-    if (p->started || (proto != NET_PROTO && proto != NET_PROTO_LEGACY)) return -1;
+    if (p->started || proto < NET_PROTO_LEGACY || proto > NET_PROTO) return -1;
     p->proto = proto;
     return 0;
 }
@@ -231,7 +231,7 @@ static inline int net_play_status(const net_play_t *p, uint32_t now) {
     }
 }
 
-/* Once a frame: drives the link and the session, hands INPUT / SNAP payloads to on_data (may be NULL), returns NET_PLAY_*. Never blocks. */
+/* Once a frame: drives the link and the session, hands application payloads to on_data (may be NULL), returns NET_PLAY_*. Never blocks. */
 static inline int net_play_poll(net_play_t *p, net_play_data_fn on_data, void *user) {
     const int link = net_link_state();
     p->link = (uint8_t)link;
@@ -271,7 +271,7 @@ static inline int net_play_poll(net_play_t *p, net_play_data_fn on_data, void *u
     return p->status = (uint8_t)net_play_status(p, now);
 }
 
-/* INPUT (guest) or SNAP (host) to the peer; 0 when not joined, too long, or the link refused it, else the bytes sent. */
+/* Application payload to the peer; 0 when not joined, too long, unsupported by the selected protocol, or the link refused it, else the bytes sent. */
 static inline unsigned net_play_send(net_play_t *p, int kind, const void *payload, unsigned len) {
     if (!p->started || p->s.state != NET_S_JOINED) return 0;
     const unsigned n = net_session_wrap(&p->s, kind, payload, len, p->tx);

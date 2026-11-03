@@ -2,7 +2,7 @@
 
 This is the earlier Firefight co-op feasibility design, not a description of the
 current disc 3 Slayer baseline. The current network lobby targets two humans, no bots; network match play is not available yet.
-Protocol v2 is default with explicit legacy-v1 compatibility. Runtime integration,
+Protocol v3 is default with explicit v1/v2 compatibility. Runtime integration,
 OpenCE crossplay and the required DreamPi hardware gate are not yet accepted; see
 `PVP_MODERN_PLAN.md` and `NET_PROTOCOL.md`. Source and host-test integration do not
 establish SH-4, Flycast or physical-hardware behavior.

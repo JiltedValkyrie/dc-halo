@@ -10,6 +10,10 @@ was awakened. The merge of `5a23bd34` into `feature/pvp-modern` adds no verified
 campaign completion. Lead retains version 0.5.5 without an image increment;
 multiplayer source and host checks are not campaign-progress evidence.
 
+Contributor pregame barrier, 2026-11-03 after `2338e104`: Scholar/Parity remain
+unavailable; no new estimates obtained. Network readiness and loading state add
+no verified campaign completion. Lead retains 0.5.5, no image increment.
+
 | Date | Commit | Scholar % | Parity % | Lead call | Version |
 |---|---|---|---|---|---|
 | 2026-11-01 | c789b3d | 52 % (10 levels compiled and matched to OpenCE, disc-2 maps and a50/b40 end counted half until her boot HEARs and sees end states, d40 docked for Echo 419) | 55 % (host/static route per level; a10 1.0, a30 and a50 0.6, b30 b40 c10 c20 0.5, c40 d20 0.45, d40 0.35) | 53 % (mean 53.5, floored; nothing booted by her since b22) | v0.5.3 |
