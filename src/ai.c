@@ -301,6 +301,11 @@ static int cl_perform(const ai_data_t *d, ai_unit_t *u, gameplay_actor_t *a) {
         int stop = at->type == AI_ATOM_GO_TO_AND_FACE || at->modifier == AI_GO_TO_STOP_AT_POINT;
         if (!(cl->flags & AI_CL_ARRIVED)) {
             int arrived = dist2d(a->pos, cl->dest) <= tolerance;
+            if (a->kind == GP_MONITOR) {   /* flies (gameplay.c monitor_fly): action_obey.c:2544-2560 / :2052-2056, actors.c:1473-1498: 3D, within the set radius (else 0.5, at least 0.2), or within 0.5 more and moving away */
+                const float tol = cl->radius > 0.0f ? (cl->radius > 0.2f ? cl->radius : 0.2f) : 0.5f, d = dist3(a->pos, cl->dest);
+                const float away = a->vel[0] * (cl->dest[0] - a->pos[0]) + a->vel[1] * (cl->dest[1] - a->pos[1]) + a->vel[2] * (cl->dest[2] - a->pos[2]);
+                arrived = d < tol || (d < tol + 0.5f && away < 0.0f);
+            }
             if (++cl->stuck > STUCK_TICKS && !arrived) {   /* the world blocked it: it ends where it was told to */
                 memcpy(a->pos, cl->dest, sizeof(a->pos));
                 arrived = 1;
@@ -1757,7 +1762,8 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             if (u->cl.flags & AI_CL_FACE) a->ai_flags |= GP_AI_KEEP_YAW;   /* cl_perform writes the yaw (go to and face): move_actor must not turn the unit to its target */
             if ((u->cl.flags & AI_CL_DEST) && !(u->cl.flags & AI_CL_ARRIVED)) {
                 gameplay_actor_wake(a);   /* actor_moving.c:2262-2270 actor_move_to_*: an order to move wakes a dormant actor (phase 7) */
-                steer(w, a, k, u->cl.dest);
+                if (a->kind == GP_MONITOR) { memcpy(a->goal, u->cl.dest, sizeof(a->goal)); a->goal_valid = 1; }   /* flies (gameplay.c monitor_fly): no ground path */
+                else steer(w, a, k, u->cl.dest);
             } else a->goal_valid = 0;
             continue;
         }

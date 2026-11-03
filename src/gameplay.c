@@ -238,7 +238,7 @@ static float player_eye_height(const gameplay_t *g) {
  * body bands are fractions of, when the unit has none). autoaim: `autoaim width` (bipeds.c:1070). speed: the move-front clip's root motion over its length (antr frame info dx
  * summed, x 30 / frames) over the marines' 2.175 wu/s (mean of the rifle 2.1 and pistol 2.25 clips), because the port walks a marine at 1.0 wu/s: combat
  * form 1.875 / 1.842 -> 0.85, infection 1.293 -> 0.6, carrier 1.0 -> 0.46. turn: `moving turning speed` in radians per second. aim: the unit flag bits the
- * aim assist reads (infection 0xc7ca2 holds bit 19, inconsequential). Dreamcast: the sentinel and the monitor never move (move_actor), so they have no speed. */
+ * aim assist reads (infection 0xc7ca2 holds bit 19, inconsequential). Dreamcast: the sentinel never moves (move_actor), the monitor flies only a command list's destination (monitor_fly: bipd tag numbers), so neither has a walk speed. */
 typedef struct { float health, shield, height, radius, autoaim, speed, turn; uint8_t aim_flags, armed; } kind_def_t;
 static const kind_def_t kind_defs[GP_KINDS - GP_FLOODCOMBAT] = {
     [GP_FLOODCOMBAT - GP_FLOODCOMBAT] = { 100.0f, 0.0f, 0.60f, 0.18f, 0.06f, 0.85f, 5.894f, 0, 1 },   /* floodcombat_human: stand 0.6, radius 0.18; the elite form is refined at the variant link */
@@ -1822,6 +1822,33 @@ static int world_move(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t
     return world->move ? world->move(world->user, a->pos, delta) : 0;
 }
 
+/* The monitor flying a command list's destination. OpenCE units/bipeds.c:3889 gives a flying biped the desired velocity flying_velocity x throttle / 30 per tick, and
+ * bipeds.c:2390 (the flying branch of biped_physics_update) changes its velocity by at most flying_acceleration / 30 per tick, flying_deceleration while it slows. The
+ * monitor bipd tag (c10 c20 d40, tools/assets/campaign flying read): max velocity 4.0, acceleration 0.2, deceleration 0.25 (wu/s, wu/s per tick). Same step as the baked
+ * flight (tools/assets/build_cinematics.py command_list_fly): straight at the point in 3D, stopping on it. DEPARTURE: no flying path navigation, no flying collision
+ * (Dreamcast correctness + CPU); the list points are authored in free air. */
+#define MONITOR_FLY_VMAX (4.0f / 30.0f)
+#define MONITOR_FLY_ACCEL (0.2f / 30.0f)
+#define MONITOR_FLY_DECEL (0.25f / 30.0f)
+static void monitor_fly(gameplay_actor_t *a) {
+    const shz_vec3_t to = shz_vec3_sub(shz_vec3_init(a->goal[0], a->goal[1], a->goal[2]), shz_vec3_init(a->pos[0], a->pos[1], a->pos[2]));
+    const float dist = shz_vec3_magnitude(to), speed = shz_vec3_magnitude(shz_vec3_init(a->vel[0], a->vel[1], a->vel[2]));
+    if (dist < 0.05f && speed < 0.01f) {   /* on the point */
+        for (int k = 0; k < 3; k++) { a->pos[k] = a->goal[k]; a->vel[k] = 0.0f; }
+        if (a->state != GP_ATTACK) a->state = GP_IDLE;
+        return;
+    }
+    const int braking = speed * speed >= 2.0f * MONITOR_FLY_DECEL * dist;
+    const float want = braking || dist < 1.0e-4f ? 0.0f : (dist < MONITOR_FLY_VMAX ? dist : MONITOR_FLY_VMAX) / dist;
+    shz_vec3_t change = shz_vec3_sub(shz_vec3_scale(to, want), shz_vec3_init(a->vel[0], a->vel[1], a->vel[2]));
+    const float size = shz_vec3_magnitude(change), limit = braking ? MONITOR_FLY_DECEL : MONITOR_FLY_ACCEL;
+    if (size > limit) change = shz_vec3_scale(change, limit / size);
+    a->vel[0] += change.x; a->vel[1] += change.y; a->vel[2] += change.z;
+    for (int k = 0; k < 3; k++) a->pos[k] += a->vel[k];
+    if (dist > 1.0e-4f) turn_toward(&a->yaw, shz_atan2f(to.y, to.x), turn_step_of(a->kind));
+    if (a->state != GP_ATTACK) a->state = GP_IDLE;   /* no walk clip, and no a->moving: its countdown (update) zeroes vel, which the flight keeps */
+}
+
 static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     const float *goal = NULL;
     float contact[3];
@@ -1831,6 +1858,8 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         /* Dreamcast adaptation (the lane brief: "minimal = stationary hover"): OpenCE flies the sentinel (actr flag `flying`, free flying sidestep 2.0, bipd max
          * velocity 2.25) and the monitor (4.0) along the path and command lists; the port has no flight navigation or flying collision, so they hover
          * where they were placed, turn to what they perceive and fire from there. Difference: no patrol, no evasion, no pursuit. */
+        if (a->kind == GP_MONITOR && (a->ai_flags & GP_AI_OBEY) && a->goal_valid) { a->blocked = 0; monitor_fly(a); remember(g, a); return; }   /* a command list's order: fly it */
+        a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
         if (a->state != GP_ATTACK) a->state = GP_IDLE;
         a->blocked = 0;
         face_target(a);

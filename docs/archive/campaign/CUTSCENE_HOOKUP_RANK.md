@@ -64,7 +64,7 @@ Status: WORKING (rows confirmed, voices heard or a10-b40 stream), SILENT (rows p
 1. c10 x50: Flood scripts, Pelican seats, anim name case (IN PROGRESS). Her boot broke here.
 2. d20 cutscene_insertion "broken" (IN PROGRESS, Senior tracing).
 3. F11 disc-2 dialogue streams c20, c40, d20, d40: ONE job turns 14 SILENT scenes (rows 15-28) into WORKING. Biggest win per effort.
-4. c20 Spark guide: `ai_attach_free` + `ai_command_list_by_unit` for the free-actor Monitor (also c10, d40). Her STUCK.
+4. c20 Spark guide: NOT a free actor (c20 has no in-level ai_attach_free; Spark is an encounter Monitor). The stall was gameplay.c's stationary monitor hover: F-MONITOR-FLY (Senior 2026-11-03, CODED, need boot). Her STUCK.
 5. d20 outro Banshees in cast + player seat; d40 Echo 419 fly-in (F151 option B kinematic stand-in).
 6. `unit_set_emotion` face overlay (shared, 22+ rows: Keyes and Cortana talk with dead faces in x10 / x20).
 7. Small compile gaps: vehicle_hover (b30 exit, x50), b40 player seats, x10 render_lights + machinery gain, b30 ledge census reconcile, a50 camera_set_dead, a30 intro pilot attach.
