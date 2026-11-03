@@ -25,6 +25,7 @@ START_BLOCK, START_SIZE = 0x100, 0x34
 FLAG_BLOCK, FLAG_SIZE = 0x118, 0x20
 EQUIP_BLOCK, EQUIP_SIZE = 0x120, 0x90
 EQUIP_SPAWN, EQUIP_POS, EQUIP_ITMC = 0x0E, 0x40, 0x58
+NONE = 0xFFFFFFFF   # an empty tag reference
 H2_TELEPORT_TYPES = (7, 8)   # HYPOTHESIS (H2EK order: race checkpoint 6, teleporter source 7, destination 8); no Midship row has one
 H2_TO_CE = {   # Scholar 2026-11-02 (MP_DISC3_MAP_PICKS.md), Lead ratified; Halo 2 weapon / equipment tag path -> CE tag path in the host map
     "objects\\weapons\\rifle\\battle_rifle\\battle_rifle": "weapons\\pistol\\pistol",
@@ -38,6 +39,12 @@ H2_TO_CE = {   # Scholar 2026-11-02 (MP_DISC3_MAP_PICKS.md), Lead ratified; Halo
     "objects\\weapons\\rifle\\shotgun\\shotgun": "weapons\\shotgun\\shotgun",
     "objects\\weapons\\grenade\\frag_grenade\\frag_grenade": "weapons\\frag grenade\\frag grenade",
     "objects\\weapons\\grenade\\plasma_grenade\\plasma_grenade": "weapons\\plasma grenade\\plasma grenade",
+    # Lockout / Ivory Tower additions, Scholar 2026-11-03 (MP_DISC3_MAP_PICKS.md "H2 -> CE swap additions"); the host hangemhigh holds every target tag
+    "objects\\weapons\\pistol\\magnum\\magnum": "weapons\\pistol\\pistol",
+    "objects\\weapons\\rifle\\sniper_rifle\\sniper_rifle": "weapons\\sniper rifle\\sniper rifle",
+    "objects\\weapons\\support_high\\rocket_launcher\\rocket_launcher": "weapons\\rocket launcher\\rocket launcher",
+    "objects\\powerups\\over_shield\\over_shield": "powerups\\over shield",
+    "objects\\powerups\\rocket_launcher_ammo\\rocket_launcher_ammo": "powerups\\rocket launcher ammo\\rocket launcher ammo",
 }
 
 
@@ -72,11 +79,16 @@ def from_h2(m):
         return path_index[p]
 
     n, a = m.block(o, EQUIP_BLOCK)
+    empty = 0
     for k in range(n):
         e = a + EQUIP_SIZE * k
+        datum, = struct.unpack_from("<I", mm, e + EQUIP_ITMC + 4)
+        if datum == NONE or not m.ref_name(datum):   # an equipment row naming no collection (Lockout has 2): nothing to spawn, skipped
+            empty += 1
+            continue
         if mm[e + EQUIP_ITMC:e + EQUIP_ITMC + 4][::-1] != b"itmc":
             raise ValueError(f"netgame equipment {k}: no itmc reference at +0x{EQUIP_ITMC:x}")
-        itmc = m.ref_name(struct.unpack_from("<I", mm, e + EQUIP_ITMC + 4)[0])
+        itmc = m.ref_name(datum)
         if itmc not in coll_index:
             to = m.tag_offset("itmc", itmc)
             pn, po = m.block(to, 0)
@@ -93,6 +105,8 @@ def from_h2(m):
         yaw, = struct.unpack_from("<f", mm, e + EQUIP_POS + 12)
         items.append((pos, yaw, tuple(i16(mm, e + 4 + 2 * j) for j in range(4)), -1, i16(mm, e + EQUIP_SPAWN),
                       struct.unpack_from("<I", mm, e)[0] & 0xFFFF, coll_index[itmc]))
+    if empty:
+        print(f"export_netgame_h2: skipped {empty} empty itmc")
     return starts, flags, items, collections, paths
 
 
