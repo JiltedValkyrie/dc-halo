@@ -61,7 +61,17 @@ class InLevelCinematic(unittest.TestCase):
         self.assertIn("MODEL_TIER_FIDELITY : cinema_mode && m->chief", level)   # the baked cutscenes only (F83); the rule is explained in the comment above the statement
         self.assertIn("            : chief_low_only(m) ? MODEL_TIER_PERFORMANCE", level)
         self.assertIn("static int chief_low_only(const model_t *m) { return m->chief && !cinema_mode && !gallery_on && !m->alt_campaign; }", level)   # F85: gameplay, in-level scenes, body and corpse: the low at every OBJECT DETAIL
-        self.assertIn(": (cinema_mode || cinematic_on) && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;", level)   # every other character as before
+        self.assertIn(": cinema_mode ? (m->cine_hero ? cine_tier : MODEL_TIER_PERFORMANCE)", level)   # F-CUTSCENE-DETAIL: CUTSCENE DETAIL is the heroes'
+        self.assertIn(": cinematic_on && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;", level)   # in-level scenes and play as before
+
+    def test_the_hero_list(self):
+        level = read("src/level.c")
+        body = level.split("static int cine_hero_name(")[1].split("static model_t *viewmodel;")[0]
+        for name in ("cyborg", "cortana", "captain", "monitor", "pilot", "marine_suicidal"):
+            self.assertIn('"characters\\\\' + name + '"', body)
+        self.assertIn('"cinematics\\\\johnson"', body)
+        self.assertIn('map_current() == MAP_A10 && !strncmp(name, "characters\\\\marine_armored", 25)', body)   # the length is the string's
+        self.assertEqual(len("characters\\marine_armored".replace("\\", "\\")), 25)
 
     def test_the_env_level_is_the_plain_visor_outside_a_baked_cutscene(self):
         level = read("src/level.c")
