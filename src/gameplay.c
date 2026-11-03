@@ -1832,7 +1832,7 @@ static int world_move(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t
 #define MONITOR_FLY_DECEL (0.25f / 30.0f)
 static void monitor_fly(gameplay_actor_t *a) {
     const shz_vec3_t to = shz_vec3_sub(shz_vec3_init(a->goal[0], a->goal[1], a->goal[2]), shz_vec3_init(a->pos[0], a->pos[1], a->pos[2]));
-    const float dist = shz_vec3_magnitude(to), speed = shz_vec3_magnitude(shz_vec3_init(a->vel[0], a->vel[1], a->vel[2]));
+    const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to)), speed = shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_init(a->vel[0], a->vel[1], a->vel[2])));
     if (dist < 0.05f && speed < 0.01f) {   /* on the point */
         for (int k = 0; k < 3; k++) { a->pos[k] = a->goal[k]; a->vel[k] = 0.0f; }
         if (a->state != GP_ATTACK) a->state = GP_IDLE;
@@ -1841,7 +1841,7 @@ static void monitor_fly(gameplay_actor_t *a) {
     const int braking = speed * speed >= 2.0f * MONITOR_FLY_DECEL * dist;
     const float want = braking || dist < 1.0e-4f ? 0.0f : (dist < MONITOR_FLY_VMAX ? dist : MONITOR_FLY_VMAX) / dist;
     shz_vec3_t change = shz_vec3_sub(shz_vec3_scale(to, want), shz_vec3_init(a->vel[0], a->vel[1], a->vel[2]));
-    const float size = shz_vec3_magnitude(change), limit = braking ? MONITOR_FLY_DECEL : MONITOR_FLY_ACCEL;
+    const float size = shz_sqrtf(shz_vec3_magnitude_sqr(change)), limit = braking ? MONITOR_FLY_DECEL : MONITOR_FLY_ACCEL;
     if (size > limit) change = shz_vec3_scale(change, limit / size);
     a->vel[0] += change.x; a->vel[1] += change.y; a->vel[2] += change.z;
     for (int k = 0; k < 3; k++) a->pos[k] += a->vel[k];
