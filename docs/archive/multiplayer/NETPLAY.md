@@ -234,11 +234,11 @@ At 10 Hz that is 1.6 KB/s, inside 3 KB/s. MAYHEM's 16 enemies: +28 B, which is 1
 
 ## 4. Connection
 
-- **Topology:** one host, up to 3 clients, UDP on one port (proposed default 4730, unregistered with IANA, to check), star (clients talk only to the host). No relay or rendezvous server (out of scope). No host migration: host leaves = session ends with the CARNAGE REPORT.
+- **Topology:** one host, up to 3 clients, UDP on one port (default 5150 = OpenCE NETWORK_GAME_SERVER_PORT 0x141E, networking/network_game_protocol.h:15; the guest binds 5151, :16; decided in src/net_proto.h NET_PORT_DEFAULT), star (clients talk only to the host). No relay or rendezvous server (out of scope). No host migration: host leaves = session ends with the CARNAGE REPORT.
 - **Join by IP:**
   - The host's NETWORK page shows its address and port.
   - On PPP that is the address IPCP gave it. Behind DreamPi it is the DreamPi's side of the link, NOT the public IP.
-  - The public IP and port-forward are the host player's job: forward UDP 4730 on the router to the DreamPi / BBA console. DreamPi needs the forward to the Pi plus its own routing; this is to verify on her setup.
+  - The public IP and port-forward are the host player's job: forward UDP 5150 on the router to the DreamPi / BBA console. DreamPi needs the forward to the Pi plus its own routing; this is to verify on her setup.
   - A BBA host on a LAN behind a router needs the same forward. Two consoles on one LAN (BBA, or two Flycasts) need nothing: the first test.
 - **State machine:**
   - **Host:** OFFLINE → LINK (BBA DHCP, or dial + PPP) → HOSTING (listen; shows IP:port; lobby of up to 3) → host presses START → IN GAME (snapshots) → END (CARNAGE REPORT to all) → HOSTING or OFFLINE.
@@ -287,5 +287,5 @@ Total about 15-18 days to full 4-player co-op; about 8-10 days to milestone 1 (N
 2. **Hit feel:** host decides with no rewind in v1 (lead your shots, as Halo PC), rewind later? **Default:** no rewind in v1, hitscan rewind in N6.
 3. **Drop-in mid-match:** lobby only in v1, or join at the next wave break? **Default:** lobby only in v1; wave-break join in N5.
 4. **A dropped player:** DECIDED: they just drop, no bot takes the slot.
-5. **Port:** fixed 4730, editable on the NETWORK page? **Default:** fixed 4730 shown on the host page, editable on both.
+5. **Port:** default 5150 (OpenCE), shown and editable on the HOST and JOIN pages (decided; src/net_proto.h NET_PORT_DEFAULT).
 6. **Emulator target for testing:** Flycast (modem + BBA + DCNet), not Demul? **Default:** Flycast.
