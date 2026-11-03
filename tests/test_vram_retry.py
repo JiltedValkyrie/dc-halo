@@ -15,6 +15,86 @@ class KeepLast(unittest.TestCase):
         self.assertIn("if (pick < 0) pick = keep;", body)
 
 
+class VehicleHullsLast(unittest.TestCase):
+    """Her Pelican report 2026-11-02 (Cortana's trace): fit_shrink_one took the Pelican's hull and bay first as the largest model maps. A vehicle hull map gives way
+    after every other map (KEEP512 too) and never under VEHICLE_HULL_FLOOR; a10 keeps the old order. fit_shrink_one compiled over stubs."""
+
+    def test_names_and_a10(self):
+        at = LEVEL.index("static int vehicle_hull_map(uint32_t tag) {")
+        body = LEVEL[at:LEVEL.index("\n}\n", at)]
+        self.assertIn("map_current() != MAP_A10 ? asset_tag_name(tag) : NULL", body)
+        for name in ("pelican\\\\\\\\bitmaps\\\\\\\\pelican\"", "pelican\\\\\\\\bitmaps\\\\\\\\pelican_bay\"", "warthog\\\\\\\\bitmaps\\\\\\\\warthog\""):
+            self.assertIn(name.replace("\\\\\\\\", "\\\\"), body)
+        self.assertIn("textures[entry].shrink_last=(uint8_t)vehicle_hull_map(entries[entry].tag);", LEVEL)
+
+    def test_order(self):
+        import os
+        import shutil
+        import subprocess
+        import tempfile
+        at = LEVEL.index("static int fit_shrink_one(void) {")
+        fn = LEVEL[at:LEVEL.index("\n}\n", at) + 3]
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host C compiler unavailable")
+        src = """#include <stdio.h>
+#include <stdint.h>
+#define FIT_MIN_SIDE 64
+#define VEHICLE_HULL_FLOOR 256
+#define TEXCAP_F_KEEP512 8
+typedef struct { uint32_t tag, offset, size; uint16_t w, h, side; uint8_t fmt, flags, mips, data_index; uint16_t height; uint8_t pad[8]; } pak_texture;
+typedef struct { void *mem; int tried; uint8_t shrink_ok, shrink_last; } gpu_texture;
+static pak_texture entries[4];
+static gpu_texture textures[4];
+static uint32_t entry_count = 4, fit_levels, fit_saved;
+static int pvr_free_valid;
+static char slot[4];
+static void render_drain(void) {}
+static void pvr_mem_free(void *p) { (void)p; }
+static void *upload_texture(const pak_texture *e) { return &slot[e - entries]; }
+static void make_headers(gpu_texture *t, const pak_texture *e) { (void)t; (void)e; }
+static unsigned texcap_drop(uint32_t *size, uint16_t *side, uint8_t *mips, uint8_t *dropped, uint8_t flags, uint16_t height, unsigned limit) {
+    (void)flags; (void)height; if (*side > limit) { *side /= 2; *size /= 4; (*mips)--; (*dropped)++; return 1; } return 0;
+}
+""" + fn + """
+static void set(int i, unsigned side, int ok, int last, int keep) {
+    entries[i].side = (uint16_t)side; entries[i].size = side * side / 2u; entries[i].flags = (uint8_t)(4 | (keep ? TEXCAP_F_KEEP512 : 0)); entries[i].mips = 9; entries[i].height = 0;
+    textures[i].mem = &slot[i]; textures[i].shrink_ok = (uint8_t)ok; textures[i].shrink_last = (uint8_t)last;
+}
+int main(void) {
+    set(0, 128, 1, 0, 0);   /* a world map */
+    set(1, 512, 1, 1, 0);   /* the Warthog hull at 512 (a KEEP512-free 512 would upload at 256; the floor is what is tested) */
+    set(2, 256, 1, 1, 0);   /* the Pelican hull at 256 */
+    set(3, 256, 1, 0, 1);   /* a KEEP512 map */
+    for (int k = 0; k < 8; k++) { int r = fit_shrink_one(); printf("%d %u %u %u %u@N@", r, entries[0].side, entries[1].side, entries[2].side, entries[3].side); }
+    return 0;
+}
+""".replace("@N@", "\\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            c, exe = Path(tmp) / "fs.c", Path(tmp) / "fs.exe"
+            c.write_text(src)
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", str(c), "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split("\n")
+        rows = [tuple(int(v) for v in r.split()) for r in out if r.strip()]
+        self.assertEqual(rows, [
+            (1, 64, 512, 256, 256),    # the world map first, though the hulls are larger
+            (1, 64, 512, 256, 128),    # world at FIT_MIN_SIDE: then KEEP512
+            (1, 64, 512, 256, 64),
+            (1, 64, 256, 256, 64),     # only then a hull, down to the floor
+            (1, 64, 128, 256, 64),     # the final resort (nothing else gives): the hulls under the floor, largest first, as the old order would
+            (1, 64, 128, 128, 64),
+            (1, 64, 64, 128, 64),
+            (1, 64, 64, 64, 64)])      # never an upload failure the old order would not have had
+
+    def test_a10_keeps_the_old_order(self):
+        """vehicle_hull_map is 0 on a10 (map gate), so shrink_last is never set there and fit_shrink_one runs the old order: the same rule as before for every a10 map."""
+        at = LEVEL.index("static int vehicle_hull_map(uint32_t tag) {")
+        self.assertIn("map_current() != MAP_A10", LEVEL[at:at + 200])
+        fn = LEVEL[LEVEL.index("static int fit_shrink_one(void) {"):]
+        fn = fn[:fn.index("\n}\n")]
+        self.assertEqual(fn.count("textures[i].shrink_last"), 1)   # the only new branch: off when the flag is 0
+
+
 class VramRetry(unittest.TestCase):
     def test_a_failed_load_upload_shrinks_and_retries(self):
         at = LEVEL.index("static gpu_texture *texture_for_scope(int entry, int scope) {")

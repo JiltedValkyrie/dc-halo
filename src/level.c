@@ -601,6 +601,7 @@ typedef struct {
     pvr_poly_hdr_t detail_mul2, detail_mul;   /* detail map layer: double biased multiply, multiply (make_headers) */
     int tried;
     uint8_t shrink_ok;    /* a landscape or model base map: fit_shrink_one may halve it while a load is short of VRAM */
+    uint8_t shrink_last;  /* a vehicle hull map (vehicle_hull_map): fit_shrink_one takes it last and never under VEHICLE_HULL_FLOOR */
     uint32_t fail_free;   /* tried and failed: pvr_mem_available() then; texture_for_scope retries once more VRAM is free */
 } gpu_texture;
 
@@ -1795,16 +1796,31 @@ static void keep512_row(void) {
         if ((entries[i].flags & TEXCAP_F_KEEP512) && textures[i].mem) printf("VRAM LEDGER: KEEP512 side %u\n", (unsigned)entries[i].side);
 }
 
+/* Vehicle hulls (her Pelican report 2026-11-02, "the worst texture of all time"; Cortana's trace): the Pelican's hull and bay and the Warthog's hull are the vehicle maps the
+ * camera sits on (the drop-ship scenes, the driver's seat), and fit_shrink_one took them first as the largest model maps, down to 64-128 px. They give way after every other
+ * map (KEEP512 too) and never under VEHICLE_HULL_FLOOR (the Pelican bakes at 256, the Warthog's 512 uploads at TEXCAP_MAX_SIDE 256). VRAM net 0: the other maps shrink
+ * instead. Every Warthog shares the player's hull map. a10 keeps the old order (F78 / F82 frozen). */
+#define VEHICLE_HULL_FLOOR 256
+static int vehicle_hull_map(uint32_t tag) {
+    const char *name = map_current() != MAP_A10 ? asset_tag_name(tag) : NULL;
+    return name && (!strcmp(name, "vehicles\\pelican\\bitmaps\\pelican") || !strcmp(name, "vehicles\\pelican\\bitmaps\\pelican_bay") ||
+                    !strcmp(name, "vehicles\\warthog\\bitmaps\\warthog"));
+}
+
 static void render_drain(void);
 static int fit_shrink_one(void) {
-    int pick = -1, keep = -1;   /* keep: a TEXCAP_F_KEEP512 map (her 512 pick, the a10 command display): shrunk last, only when nothing else can give */
+    int pick = -1, keep = -1, last = -1, low = -1;   /* keep: a TEXCAP_F_KEEP512 map (her 512 pick, the a10 command display): shrunk last, only when nothing else can give; last: a vehicle hull
+                                                      * over VEHICLE_HULL_FLOOR, after that; low: a hull at or under the floor, the final resort (Parity's condition: never an upload failure the old order would not have) */
     for (uint32_t i = 0; i < entry_count; i++) {
         const pak_texture *e = &entries[i];
         if (!textures[i].mem || !textures[i].shrink_ok || e->height || !(e->flags & 4) || e->mips < 2 || e->side <= FIT_MIN_SIDE) continue;
+        if (textures[i].shrink_last) { int *hull = e->side > VEHICLE_HULL_FLOOR ? &last : &low; if (*hull < 0 || e->size > entries[*hull].size) *hull = (int)i; continue; }
         if (e->flags & TEXCAP_F_KEEP512) { if (keep < 0 || e->size > entries[keep].size) keep = (int)i; continue; }
         if (pick < 0 || e->size > entries[pick].size) pick = (int)i;
     }
     if (pick < 0) pick = keep;
+    if (pick < 0) pick = last;
+    if (pick < 0) pick = low;
     if (pick < 0) return 0;
     pak_texture *e = &entries[pick];
     gpu_texture *t = &textures[pick];
@@ -33584,7 +33600,7 @@ static void preload_model_textures(int heroes_only) {
         if(!name) { snprintf(fallback,sizeof(fallback),"texture tag %lu",(unsigned long)entries[entry].tag);name=fallback; }
         loading_show("Loading actor texture",name);
         texture_for_scope(entry, models[i].character && slot<models[i].shaders ? TEXCAP_SCOPE_ACTOR : TEXCAP_SCOPE_NONE);
-        if(slot<models[i].shaders) textures[entry].shrink_ok=1;
+        if(slot<models[i].shaders) { textures[entry].shrink_ok=1; textures[entry].shrink_last=(uint8_t)vehicle_hull_map(entries[entry].tag); }
       }
     }
 }
