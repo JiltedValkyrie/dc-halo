@@ -20,6 +20,7 @@
 #include "map.h"
 #include "menu.h"
 #include "controls_dc.h"
+#include "vmu.h"   /* F-VMU-LOADOUT: the Halo logo on every VMU at INSERT DISC */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: a match map is its netgame file in its folder (MP ELF only) */
 #endif
@@ -113,6 +114,7 @@ unsigned disc_image_halves(void) {
 int disc_prompt_ensure(unsigned map) {
     const disc_swap_io_t io = { NULL, present, reset_fs, lid, cancel, show, wait_frame, now_ms };
     if (!DISC_SWAP_PROMPT) return 1;   /* the caller's own check fails the load as before */
+    vmu_logo_all();   /* F-VMU-LOADOUT: a load follows; written only on an LCD not showing it yet */
     unsigned shown = 0;
     b_was_down = 1;   /* until B has been seen up once */
     const disc_swap_result_t r = disc_swap_ensure(&io, map, disc_single_image(), &shown);   /* single image: OK at once, a missing file is the load's error */

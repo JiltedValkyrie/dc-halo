@@ -314,7 +314,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 7] = (uint8_t)m->video.reflection_vehicles;
     out[VIDEO_MORE_AT + 8] = (uint8_t)m->video.reflection_armour;
     out[VIDEO_MORE_AT + 9] = (uint8_t)(m->vmu_screen[0] | m->vmu_screen[1] << 4);    /* v18: the VMU screens, a nibble each */
-    out[VIDEO_MORE_AT + 10] = (uint8_t)(m->vmu_screen[2] | m->vmu_screen[3] << 4);
+    out[VIDEO_MORE_AT + 10] = m->vmu_spare;   /* the old VMU 3 / 4 nibbles (two VMUs since F-VMU-LOADOUT, her 11-03): written back as read, or VMU_SPARE_CHOSEN */
     out[VIDEO_MORE_AT + 11] = (uint8_t)m->video.object_lighting;
     out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
@@ -422,8 +422,11 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
                          : VIDEO_AGE_DEFAULT;   /* before v30 the bits did not exist */
             if (version < 43 && m->video.age == VIDEO_AGE_DEFAULT_V42) m->video.age = VIDEO_AGE_DEFAULT;   /* v43: the old default 30 reads the new 35 */
         }
-        if (version >= 18)   /* older saves keep the defaults (menu_init) */
-            for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = (data[VIDEO_MORE_AT + 9 + i / 2] >> (4 * (i & 1))) & 15;
+        if (version >= 18) {   /* older saves keep the defaults (menu_init) */
+            for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = (data[VIDEO_MORE_AT + 9] >> (4 * i)) & 15;
+            m->vmu_spare = data[VIDEO_MORE_AT + 10];
+            vmu_screens_migrate(m->vmu_screen, &m->vmu_spare);   /* F-VMU-LOADOUT: an untouched save (the old four defaults) shows LOADOUT, CORTANA, once; nothing written here */
+        }
         if (version < 9) {   /* an older save whose options were a preset takes that preset's newer options (a Performance save stays Performance) */
             static const int old_quality_of[3] = { 1, 2, 2 };
             static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };

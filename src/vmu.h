@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 #include "menu.h"
+#include "vmu_loadout.h"   /* F-VMU-LOADOUT: vmu_loadout_t, the screen's picture */
 
 #define VMU_ANIM_MS 100   /* level.c ticks vmu_screens_animate this often; a drawn world frame is needed too, so the real gap is longer (vmu_cortana.h CORTANA_TICK_WORST_MS) */
 
@@ -16,10 +17,13 @@ typedef struct {
     float x, y, z, yaw;                /* camera, world units and radians */
 } vmu_stats_t;
 
-/* Draws screens[i] (NULL: vmu_screens_defaults) on the i-th LCD in Maple enumeration order, the Halo logo on any LCD past
- * VMU_SLOTS; no VMU = no-op. stats NULL = zeros (level start). The logo is written only when that LCD was not already showing
- * it, the live screens on every call: call sparingly, maple traffic is slow. */
+/* Draws the screen vmu_screen_effective gives VMU 1 and 2 (screens NULL: vmu_screens_defaults) on the first two LCDs in Maple enumeration order, nothing (dark)
+ * on any LCD past VMU_SLOTS; no VMU = no-op. stats NULL = zeros. Static pictures (dark, an unchanged LOADOUT) are written only when that LCD was not already
+ * showing them, the live screens on every call: call sparingly, maple traffic is slow. */
 void vmu_screens_show(const int *screens, const vmu_stats_t *stats);
+int vmu_screens_loadout(const int *screens);   /* a VMU shows LOADOUT */
+void vmu_loadout_tick(const int *screens, const vmu_loadout_t *loadout);   /* every VMU_LOADOUT_MS: writes the LOADOUT LCDs whose picture changed */
+void vmu_logo_all(void);   /* the Halo logo on every LCD (title, loading, INSERT DISC); written only where it is not up already */
 /* CORTANA animates faster than the stats refresh: vmu_screens_animated says whether any VMU shows her, vmu_screens_animate (call every VMU_ANIM_MS) writes
  * only the LCDs showing her whose picture changed, and only after vmu_screens_show has drawn once. */
 int vmu_screens_animated(const int *screens);

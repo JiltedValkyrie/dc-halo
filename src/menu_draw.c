@@ -1853,14 +1853,14 @@ static void page_vmu(page_t *p, const menu_t *m) {
     char label[VMU_SLOTS][8], value[VMU_SLOTS][24];
     for (int i = 0; i < VMU_SLOTS; i++) {
         snprintf(label[i], sizeof(label[i]), "VMU %d", i + 1);
-        snprintf(value[i], sizeof(value[i]), "%s", vmu_screen_name(m->vmu_screen[i]));
+        snprintf(value[i], sizeof(value[i]), "%s", vmu_screen_name(vmu_screen_effective(m->vmu_screen, i)));
         list_row(p, i, label[i], value[i], i == m->vmu_row);
     }
     list_row(p, VMU_SLOTS, "RESTORE DEFAULTS", NULL, m->vmu_row == VMU_SLOTS);
-    card_t c = { 0 };
-    if (m->vmu_row < VMU_SLOTS) { c.name = label[m->vmu_row]; c.value = value[m->vmu_row]; c.adjustable = 1; }
-    else c.name = "RESTORE DEFAULTS";
-    c.note = "VMU 1 is the first LCD found, port A first. Any screen on any VMU.";
+    card_t c = { 0 };   /* MENU_WORDING.md G3i */
+    if (m->vmu_row < VMU_SLOTS) { c.name = label[m->vmu_row]; c.value = value[m->vmu_row]; c.adjustable = 1; c.note = vmu_screen_note(vmu_screen_effective(m->vmu_screen, m->vmu_row)); }
+    else { c.name = "RESTORE DEFAULTS"; c.note = "VMU 1 LOADOUT, VMU 2 CORTANA."; }
+    c.status = "VMU 1 is the first found, port A first.";   /* Gouache 11-03: answers which one is VMU 1, every row */
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
 }

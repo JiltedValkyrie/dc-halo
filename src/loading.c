@@ -9,6 +9,7 @@
 #include "font.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "loading_fit.h"
+#include "vmu.h"   /* F-VMU-LOADOUT: the Halo logo on every VMU while loading */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 static char current_stage[96], current_asset[128];
 static char banner[96];   /* loading_set_banner: a fourth line under the status, e.g. the Alpha map warning */
@@ -313,6 +314,7 @@ void loading_set_stage_hook(void (*hook)(const char *stage, const char *asset)) 
 
 void loading_show(const char *stage,const char *asset) {
     if(stage_hook && strcmp(current_stage,stage ? stage : "Loading")) stage_hook(stage ? stage : "Loading",asset ? asset : "");   /* before current_stage changes: once per stage */
+    if(strcmp(current_stage,stage ? stage : "Loading")) vmu_logo_all();   /* F-VMU-LOADOUT: once per stage, written only on an LCD not showing it yet */
     snprintf(current_stage,sizeof(current_stage),"%s",stage ? stage : "Loading");
     snprintf(current_asset,sizeof(current_asset),"%s",asset ? asset : "");
     overall_fraction(0,0);
