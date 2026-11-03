@@ -1,6 +1,6 @@
 # MULTIPLAYER build guide (for the network developer)
 
-Status: 2026-11-03, branch `feature/multiplayer`. Everything below is host-tested or built; the MP image has been built once (b3, 3 maps) and not yet played end to end by a person. No network code exists yet: this guide is how to build and run what does exist, and where the network code will plug in.
+Status: 2026-11-03, branch `feature/multiplayer`. Everything below is host-tested or built; the MP image has been built once (b3, 3 maps) and not yet played end to end by a person. The network layer exists up to the match loop: start with [NET_START_HERE.md](archive/multiplayer/NET_START_HERE.md).
 
 ## 1. What this is
 
@@ -77,7 +77,7 @@ python -m unittest tests.test_mp_engine tests.test_mp_makefile tests.test_mp_dis
 
 ## 8. Network work: where to start
 
-Coded so far: the packet header and join handshake, `src/net_proto.h` (host tested, `python -m unittest tests.test_net`); its wire format, one table: `docs/archive/multiplayer/NET_PROTOCOL.md`. The design and a test plan:
+Start with `docs/archive/multiplayer/NET_START_HERE.md`: what is coded (link, handshake, HOST / JOIN pages, input and snapshot encoders, a localhost demo), what is not wired (the match loop, prediction, reliable events), and the agreed design with its cost. The wire format, one table: `docs/archive/multiplayer/NET_PROTOCOL.md`. The design and a test plan:
 - `docs/archive/multiplayer/NETPLAY_SPIKE.md`: BBA over UDP, host-authoritative snapshots, about 5 KB/s for 2 players.
 - `docs/archive/multiplayer/OPENCE_REPLICATION_MODEL.md`: how OpenCE replicates, with source cites, and what we adapt.
 - `docs/archive/multiplayer/NETPLAY.md`: the first design (modem co-op for Firefight), with what KOS gives you (net stack, BBA driver, non-blocking UDP).
