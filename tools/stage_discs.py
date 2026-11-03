@@ -12,6 +12,9 @@ third_party/mkdcdisc/src/disc_layout.hpp CD_80MIN_SECTORS) and the release keeps
     song by a presence check, so a disc lists fewer songs and never asks for the other disc;
   - the root folders of ROOT_DIRS whole (ffmusic/: FIREFIGHT's fight music, the same on both discs).
 Disc 1 also gets FIREFIGHT's Flood host (build_map.stage_firefight_disc1: ffc40 when SRC has c40, else ffmaw from d40; no campaign data; a Halo: DCE departure).
+DEST/disc3 (MULTIPLAYER, tools/assets/mp_maps.py; docs/archive/multiplayer/MP_PORT_PLAN.md S4) only when SRC has a built MP map folder: those folders + the root
+files root_on_disc(name, 3) takes (every root file but the one-disc songs); no ROOT_DIRS (FIREFIGHT's music stays on discs 1-2). The exec images (MP.BIN on
+disc 3, HALO.BIN on disc 1: arch_exec's plain images, tools/mp_exec_image.py) go in with stage_exec_image once the Makefile builds them (S7).
 It copies, never moves, and refuses a DEST disc folder that already exists (delete it yourself, or pick another DEST): nothing is overwritten.
 Then, per disc:
   make disc DISC_ASSETS=<DEST>/disc1 CDI_OUT=<DC_OUT>/halo-dce-disc1.cdi        (and disc2; tools/build-game.ps1 -MakeArgs disc,DISC_ASSETS=...,CDI_OUT=...)
@@ -25,6 +28,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import build_map  # noqa: E402
+import mp_maps  # noqa: E402
+sys.path.insert(0, str(ROOT / "tools"))
+import mp_exec_image  # noqa: E402
 
 # Root files that only ONE disc carries (fnmatch pattern -> disc); every other root file goes to both. The numbers force it (docs/plans/DISC_LOAD_PLAN.md
 # "CD-R fit"): with every root file on both, disc 1 is 450,000 sectors and disc 2 364,000. Only songs are split, and every reader of them probes the file:
@@ -135,10 +141,31 @@ def firefight_plan(src):
     return None, {}
 
 
+def release_discs(src):
+    """The release discs src stages to: 1 and 2, and 3 (MULTIPLAYER) when src has a built MP map folder (its map.bin)."""
+    return (1, 2) + ((mp_maps.DISC_MP,) if any((Path(src) / m / "map.bin").exists() for m in mp_maps.MP_MAPS) else ())
+
+
+def map_disc(top):
+    """The release disc of root folder `top` of a staged folder (a campaign or MP map), else None."""
+    return build_map.MAPS.get(top) or mp_maps.MP_MAPS.get(top)
+
+
+def stage_exec_image(target, name, image):
+    """Copy the plain exec image `image` (bytes) to target/name (MP.BIN, HALO.BIN) after mp_exec_image.check_image; refuses an existing file."""
+    mp_exec_image.check_image(image)
+    out = Path(target) / name
+    if out.exists():
+        raise ValueError(f"{out} exists: nothing is overwritten")
+    out.write_bytes(image)
+    return len(image)
+
+
 def plan(src):
-    """{disc: {disc path: bytes}} of both release discs from the staged folder src, without copying; disc 0 is the single image (src itself)."""
+    """{disc: {disc path: bytes}} of the release discs from the staged folder src, without copying; disc 0 is the single image (src itself)."""
     src = Path(src)
-    out = {0: {}, 1: {}, 2: {}}
+    discs = release_discs(src)
+    out = {0: {}, **{d: {} for d in discs}}
     for f in sorted(src.rglob("*")):
         if not f.is_file():
             continue
@@ -146,8 +173,8 @@ def plan(src):
         size = f.stat().st_size
         out[0]["/" + rel] = size
         top = rel.split("/")[0]
-        for disc in (1, 2):
-            if ("/" not in rel and root_on_disc(rel, disc)) or ("/" in rel and (build_map.MAPS.get(top) == disc or top in ROOT_DIRS)):
+        for disc in discs:
+            if ("/" not in rel and root_on_disc(rel, disc)) or ("/" in rel and (map_disc(top) == disc or (top in ROOT_DIRS and disc != mp_maps.DISC_MP))):
                 out[disc]["/" + rel] = size
     folder, files = firefight_plan(src)
     for rel, size in files.items():
@@ -160,11 +187,12 @@ def stage(src, dest):
     if not (src / "a10" / "map.bin").exists():
         raise ValueError(f"{src} is not a staged disc folder (no a10/map.bin)")
     made = {}
-    for disc in (1, 2):
+    discs = release_discs(src)
+    for disc in discs:
         target = dest / f"disc{disc}"
         if target.exists():
             raise ValueError(f"{target} exists: nothing is overwritten")
-    for disc in (1, 2):
+    for disc in discs:
         target = dest / f"disc{disc}"
         target.mkdir(parents=True)
         files = 0
@@ -173,7 +201,7 @@ def stage(src, dest):
                 if root_on_disc(f.name, disc):
                     shutil.copy2(f, target / f.name)
                     files += 1
-            elif (f.name in build_map.MAPS and build_map.MAPS[f.name] == disc) or f.name in ROOT_DIRS:
+            elif map_disc(f.name) == disc or (f.name in ROOT_DIRS and disc != mp_maps.DISC_MP):
                 shutil.copytree(f, target / f.name)
                 files += sum(1 for _ in (target / f.name).rglob("*") if _.is_file())
         if disc == 1:   # FIREFIGHT's Flood host: ffc40 when src has c40 (69 ARENA A4), else ffmaw
@@ -185,7 +213,7 @@ def stage(src, dest):
 
 
 def size_report(src, boot_bytes=BOOT_BYTES):
-    """[(label, files, bytes, sectors)] for the single image and both discs."""
+    """[(label, files, bytes, sectors)] for the single image and each release disc."""
     rows = []
     for disc, files in plan(src).items():
         rows.append(("single image" if disc == 0 else f"disc {disc}", len(files), sum(files.values()), disc_sectors(files, boot_bytes)))
@@ -208,9 +236,9 @@ def main(argv):
     src = Path(argv[0]) if argv else ROOT / "assets_build" / "disc"
     dest = Path(argv[1]) if len(argv) > 1 else ROOT / "assets_build" / "discs"
     made = stage(src, dest)
-    print(f"stage_discs: disc1 {made[1]} files, disc2 {made[2]} files -> {dest}")
+    print(f"stage_discs: {', '.join(f'disc{d} {n} files' for d, n in made.items())} -> {dest}")
     worst = 0
-    for disc in (1, 2):   # the staged folders themselves, as mkdcdisc will count them (BOOT_BYTES for 1ST_READ.BIN: the ELF is built after this step)
+    for disc in made:   # the staged folders themselves, as mkdcdisc will count them (BOOT_BYTES for 1ST_READ.BIN: the ELF is built after this step)
         folder = dest / f"disc{disc}"
         files = {"/" + p.relative_to(folder).as_posix(): p.stat().st_size for p in folder.rglob("*") if p.is_file()}
         sectors = disc_sectors(files)
