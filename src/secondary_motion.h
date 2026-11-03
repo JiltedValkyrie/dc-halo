@@ -47,11 +47,11 @@
  *   centre from anchor    x 0.006, y +-0.009, z 0 (model units)
  *   AGE anchors           gain    turn gain   soft limit (fraction of chest width 0.036)   (the table of peaks: docs/CONTROLS.md, printed by tests/secondary_motion_test.c)
  *   1                     0.030   2.5         0.0054
- *   30  (default)         1.000   2.5         0.18        (the v2 NORMAL)
+ *   30  (v38-42 default)  1.000   2.5         0.18        (the v2 NORMAL)
  *   50                    1.100   8.4         0.25        (the v1 amount)
  *   99  (the top)         2.200   10.0        0.45        (the v2 HIGH) */
 #define JIG_AGE_MAX 99
-#define JIG_AGE_DEFAULT 30
+#define JIG_AGE_DEFAULT 35   /* menu.h VIDEO_AGE_DEFAULT (HALOCFG v43, her ask 2026-11-02; 30 before) */
 /* DREAMCAST MAGIC: gain and soft limit times this, whatever AGE says. It was 0.10 (user 2026-10-22: "reduce the amount in the model viewer to 10 %", when the amplitude was the v1
  * one); with today's AGE 30 default the viewer showed a chest peak of under 1 px and a hip peak of 1 px at the orbit's closest, 1.5 / 2.8 px even at AGE 99: the slider could not be seen
  * there (her report 2026-10-25). 0.5 shows AGE 1 .. 99 about 0.1 .. 8 px (chest) and 0.2 .. 14 px (hips) in a walk; tests/cortana_motion_age_test.c pins a clear difference. */

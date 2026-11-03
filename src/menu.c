@@ -43,10 +43,17 @@ static int settings_shown(const menu_t *m, int id) {
     return id != SROW_VIDEO || main_mode(m) != 2;
 }
 
+/* The first start goes on to EXPERIENCE when that answer is missing (a save older than v43 counts as answered), Balanced highlighted */
+static void after_theme(menu_t *m) {
+    m->experience_row = VIDEO_PRESET_DEFAULT;
+    m->page = m->experience_asked ? PAGE_MAIN : PAGE_EXPERIENCE;
+}
+
 /* The first start goes on to THEME when that answer is missing (a save older than v42 counts as answered) */
 static void after_scheme(menu_t *m) {
     m->theme_row = m->theme;
-    m->page = m->theme_asked ? PAGE_MAIN : PAGE_THEME_ASK;
+    if (m->theme_asked) after_theme(m);
+    else m->page = PAGE_THEME_ASK;
 }
 
 int menu_settings_rows(const menu_t *m) {
@@ -170,7 +177,7 @@ int (*menu_debug_cluster_valid)(int cluster);
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS },
     { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_REFLECTION_DISTANCE },
-    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_AGE },
+    { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
 #if SHADERS_TEST
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z },
@@ -178,15 +185,16 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER },
 #endif
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER },   /* INFO */
-    { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_FLASHLIGHT_SENS },   /* RENDER */
+    { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS },   /* RENDER (FLASHLIGHT SENSITIVITY moved to OBJECTS, a release row since HALOCFG v43) */
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE },   /* TOOLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 6, 7, 3, 9, 9 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 8, 3, 6, 7, 2, 9, 9 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 7, 3, 3, 7, 3, 9, 9 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 8, 3, 3, 7, 2, 9, 9 };
 #endif
+const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
@@ -202,14 +210,17 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * since v37 (user 2026-10-22; the foot cones, 2 KB VRAM) (CALIBUR and WORLD SERIES stay selectable by hand). Only the FOGGY HILL values have the soft self-shadow in cutscenes (video_shadow_soft).
  * OBJECT LIGHTING: Performance SIMPLE, Balanced LIGHTMAP, Fidelity and Xtreme LIGHTMAP + LIGHTS (the placed objects' dynamic lights; HALOCFG v22).
  * OBJECT DETAIL (HALOCFG v39, user 2026-10-28): Balanced DYNAMIC (the medium tier + level.c FRAME FAR); Performance LOW, Fidelity HIGH, Xtreme SUPER HIGH keep their
- * tiers and run without FRAME FAR (DYNAMIC's models are Balanced's, so the dearer presets keep their own detail). */
+ * tiers and run without FRAME FAR (DYNAMIC's models are Balanced's, so the dearer presets keep their own detail).
+ * HALOCFG v43 (her picks 2026-11-02): Performance lights objects with the flashlight; Balanced takes the new DYNAMIC draw distance (50-90 %) and OBJECT DETAIL DYNAMIC (the aim
+ * target held at MEDIUM); Fidelity 75 % draw, 24 wu objects, OBJECT DETAIL MEDIUM, 24 wu detail, 9 wu bump, TINTED CHROME walls and glass, 12 wu reflections, FOV 60,
+ * WATER RIPPLES 100 %; Xtreme WATER RIPPLES 100 %. The v42 rows are settings.c v42_presets. The last column is WATER RIPPLES (a QUALITY knob since v43). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1 },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 1, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0 },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X,
-      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1 },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2, 1 },
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1 },   /* the last column is FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 0 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_BALANCED, 2, 1, 6, 3, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS },
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
 };
 
 int video_preset_of(const video_t *v) { return video_preset_match(v, 0); }
@@ -225,7 +236,8 @@ int video_preset_match(const video_t *v, int ignore_res) {
             v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && v->object_shadows == p->object_shadows &&
             v->reflection_distance == p->reflection_distance && (wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail &&
             (v->vehicle_particles == VIDEO_VEH_ANY || v->vehicle_particles == p->vehicle_particles) &&
-            (v->cutscene_detail == VIDEO_CUT_ANY || v->cutscene_detail == p->cutscene_detail))   /* ANY: an old save mid-migration (settings_unpack) */
+            (v->cutscene_detail == VIDEO_CUT_ANY || v->cutscene_detail == p->cutscene_detail) &&   /* ANY: an old save mid-migration (settings_unpack) */
+            (v->shader_water == VIDEO_WATER_ANY || v->shader_water == p->shader_water))
             return i;
     }
     return VIDEO_PRESET_CUSTOM;
@@ -254,6 +266,7 @@ void video_apply_preset(video_t *v, int preset) {
     v->anti_aliasing = p->anti_aliasing;
     v->armour_detail = p->armour_detail;
     v->vehicle_particles = p->vehicle_particles;
+    v->shader_water = p->shader_water;
 }
 
 void video_firefight_profile(const video_t *saved, int rate60, video_t *out) {
@@ -333,7 +346,7 @@ void menu_sanitize(menu_t *m) {
     m->video.debug_ladder = menu_dev_image ? clamp(m->video.debug_ladder, 0, MENU_DBG_LADDER_STEPS - 1) : 0;
     m->video.campaign_fov = clamp(m->video.campaign_fov, VIDEO_FOV_MIN, VIDEO_FOV_MAX);
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
-    m->video.flash_sens = menu_dev_image ? clamp(m->video.flash_sens, 0, VIDEO_FLASH_SENS_COUNT - 1) : VIDEO_FLASH_SENS_DEFAULT;   /* a test knob with no row on a release image: a saved value must not change play */
+    m->video.flash_sens = clamp(m->video.flash_sens, 0, VIDEO_FLASH_SENS_COUNT - 1);   /* a release row since HALOCFG v43 (OBJECTS); byte 325 was saved before */
     video_wide_fix(&m->video);
 }
 
@@ -386,7 +399,7 @@ static void video_request(menu_t *m, const video_t *next, int xtreme) {
 
 /* Every video option, on every tab: VIDEO's RESTORE DEFAULTS and the hub's RESTORE ALL DEFAULTS. */
 static void video_restore(menu_t *m) {
-    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.shader_water = 0; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
+    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.flash_sens = VIDEO_FLASH_SENS_DEFAULT;
 #if SHADERS_TEST
       pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0;
 #endif
@@ -822,8 +835,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->video_confirm_choice ^= 1;
             return MENU_MOVE;
         }
+        const menu_page_t done = m->video_confirm == 2 ? PAGE_MAIN : PAGE_VIDEO;   /* 2: asked by the first start's EXPERIENCE page */
         if (pressed & INPUT_BACK) {
-            m->page = PAGE_VIDEO;
+            m->page = m->video_confirm == 2 ? PAGE_EXPERIENCE : PAGE_VIDEO;
             return MENU_BACK;
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
@@ -836,7 +850,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (m->video_confirm_choice) m->video_pending.res_index = m->video.res_index;
         m->video = m->video_pending;
-        m->page = PAGE_VIDEO;
+        m->page = done;
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DEFAULTS_CONFIRM) {   /* the hub's RESTORE ALL DEFAULTS: two stacked rows, KEEP first */
@@ -865,7 +879,25 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->theme = m->theme_row;
         m->theme_asked = 1;
         m->dirty = 1;
+        after_theme(m);
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_EXPERIENCE) {   /* the first start, after THEME: which QUALITY preset (rows = VIDEO_PRESET_*; the page draws in the chosen theme; B goes back to THEME) */
+        m->experience_row = clamp(m->experience_row, 0, VIDEO_PRESETS - 1);
+        if (movement & (INPUT_UP | INPUT_DOWN)) {
+            m->experience_row = (m->experience_row + ((movement & INPUT_DOWN) ? 1 : VIDEO_PRESETS - 1)) % VIDEO_PRESETS;
+            return MENU_MOVE;
+        }
+        if (pressed & INPUT_BACK) { m->theme_row = m->theme; m->page = PAGE_THEME_ASK; return MENU_BACK; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        m->experience_asked = 1;
+        m->dirty = 1;
         m->page = PAGE_MAIN;
+        video_t pending = m->video;
+        video_apply_preset(&pending, m->experience_row);
+        if (m->video.res_index == VIDEO_RES_WIDE) { pending.res_index = VIDEO_RES_WIDE; video_wide_fix(&pending); }   /* as QUALITY: 768x480 stays */
+        video_request(m, &pending, m->experience_row == VIDEO_PRESET_XTREME && m->video.res_index != VIDEO_RES_WIDE);   /* XTREME: the 320x240 question (PAGE_VIDEO_CONFIRM) */
+        if (m->page == PAGE_VIDEO_CONFIRM) m->video_confirm = 2;   /* the confirmation goes on to the main menu, B back here */
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_SCHEME_ASK) {   /* the first start: which controls do you have (a modal list; B goes back to the title, which asks again) */
@@ -1475,9 +1507,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!accept) return MENU_SILENT;
                 video_restore(m);
                 break;
-            case VROW_DRAW_DISTANCE:
-                if (!step_option(&m->video.draw_distance, VIDEO_DRAW_VALUES, movement, accept)) return MENU_SILENT;
+            case VROW_DRAW_DISTANCE: {   /* 30..100 %, DYNAMIC, DYNAMIC (STRONG): step the menu position, store the value */
+                int pos = video_draw_pos(m->video.draw_distance);
+                if (!step_option(&pos, VIDEO_DRAW_VALUES, movement, accept)) return MENU_SILENT;
+                m->video.draw_distance = video_draw_at(pos);
                 break;
+            }
             case VROW_DETAIL_DISTANCE:
                 if (!step_option(&m->video.detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
@@ -1487,9 +1522,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_OBJECT_DISTANCE:
                 if (!step_option(&m->video.object_distance, VIDEO_OBJECT_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
-            case VROW_OBJECT_DETAIL:
-                if (!step_option(&m->video.object_detail, VIDEO_OBJECT_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
+            case VROW_OBJECT_DETAIL: {   /* in video_object_order: step the position, store the value */
+                int pos = 0;
+                while (pos < VIDEO_OBJECT_DETAIL_LEVELS - 1 && video_object_order[pos] != m->video.object_detail) pos++;
+                if (!step_option(&pos, VIDEO_OBJECT_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
+                m->video.object_detail = video_object_order[pos];
                 break;
+            }
             case VROW_CUTSCENE_DETAIL:
                 if (!step_option(&m->video.cutscene_detail, VIDEO_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
                 break;
@@ -1554,7 +1593,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.vehicle_particles, VIDEO_VEHICLE_PARTICLE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_FLASHLIGHT: m->video.flash_objects ^= 1; break;
-            case VROW_FLASHLIGHT_SENS:   /* 50 .. 200 %, a plain option (no QUALITY preset sets it); applies at once (level.c video_apply_options) */
+            case VROW_FLASHLIGHT_SENS:   /* 50 .. 200 %, a plain option (no QUALITY preset sets it; OBJECTS tab, a release row since HALOCFG v43); applies at once (level.c video_apply_options) */
                 if (!step_option(&m->video.flash_sens, VIDEO_FLASH_SENS_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_DEBUG_INFO:   /* OFF -> SIMPLE -> VERBOSE -> ASSETS -> FOGGY -> KOS; LEFT steps back */

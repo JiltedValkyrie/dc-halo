@@ -331,12 +331,13 @@ static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FID
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does, never what it costs: the pips on the card are the cost (user 2026-10-24) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
-static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* OBJECT DETAIL by menu value (menu.h VIDEO_OBJECT_*) */
+static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC (STRONG) >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >", "< DYNAMIC >" };   /* OBJECT DETAIL by stored value (menu.h VIDEO_OBJECT_*); the menu order is video_object_order */
 static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "Medium models. When frames slow, far characters go simpler, then return.",
                                            "Simplest models; things past 37 m look flat. Applies on the next load.",
                                            "Simpler characters. Only 2 enemies at once get sharp models: aimed, then nearest.",
                                            "Rounder models up close; Cortana glows. Applies on the next load.",
-                                           "Sharpest models up close; Cortana glows. Applies on the next load." };   /* five values put the chips on two rows: each note fits under them (menu_layout_test) */
+                                           "Sharpest models up close; Cortana glows. Applies on the next load.",
+                                           "Medium models. Far ones simplify when slow; your target stays." };   /* six values put the chips on two rows: each note fits under them (menu_layout_test) */
 static const char *const wall_levels[] = { "< OFF >", "< CHROME >", "< TINTED CHROME >", "< REAL MAP >", "< GLASS ONLY >" };   /* by stored value (menu.h) */
 static const char *const wall_notes[] = { "No shine; glass is only tinted.",
                                           "Chrome slides on metal walls and on glass.",
@@ -406,12 +407,14 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "RESTORE DEFAULTS"; *note = "Balanced quality, all video options."; break;
         case VROW_DRAW_DISTANCE:
             *label = "DRAW DISTANCE"; *note = "How far the world is drawn, as a share of full range. Fog hides the edge.";
-            if (v->draw_distance == VIDEO_DRAW_DYNAMIC) {
-                static char dyn_note[144];   /* level.c dd_frame, dyndist.h: after OBJECT DETAIL DYNAMIC, this, then the detail maps; 50% floor in a vehicle, 90% fixed in a30's cave */
-                if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "Keeps 30 frames a second: 30 to 100%%, 50%% in a vehicle. Now %d%%.", menu_dyndist_live_pct);
-                else snprintf(dyn_note, sizeof(dyn_note), "Keeps 30 frames a second: 30 to 100%%, 50%% in a vehicle.");
+            if (video_draw_dynamic(v->draw_distance)) {
+                static char dyn_note[144];   /* level.c dd_frame, dyndist.h: after OBJECT DETAIL DYNAMIC, this, then the detail maps; 50% floor in a vehicle (dyndist_mode) */
+                const int strong = v->draw_distance == VIDEO_DRAW_DYNAMIC_STRONG;
+                const char *const base = strong ? "Keeps 30 frames a second: 30 to 90%, reacts fast; 50% in a vehicle." : "Keeps 30 frames a second: 50 to 90%.";
+                if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "%s Now %d%%.", base, menu_dyndist_live_pct);
+                else snprintf(dyn_note, sizeof(dyn_note), "%s", base);
                 *note = dyn_note;
-                snprintf(value, cap, "< DYNAMIC >"); break;
+                snprintf(value, cap, strong ? "< DYNAMIC (STRONG) >" : "< DYNAMIC >"); break;
             }
             snprintf(value, cap, "< %d%% >", video_draw_percent(v->draw_distance)); break;
         case VROW_DETAIL_DISTANCE:
@@ -524,9 +527,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
-        case VROW_FLASHLIGHT_SENS:   /* Halo: DCE DEPARTURE, for testing the auto-on threshold; no QUALITY preset sets it */
+        case VROW_FLASHLIGHT_SENS:   /* Halo: DCE DEPARTURE (the auto-on threshold; 100 % = OpenCE); a release row since HALOCFG v43; no QUALITY preset sets it */
             *label = "FLASHLIGHT SENSITIVITY";
-            *note = "When the flashlight and Warthog lights switch on alone. 100% original, higher sooner. Default 125%.";
+            *note = "When the flashlight turns on alone. Higher: sooner.";
             snprintf(value, cap, "< %d%% >", video_flash_sens_pct[v->flash_sens >= 0 && v->flash_sens < VIDEO_FLASH_SENS_COUNT ? v->flash_sens : VIDEO_FLASH_SENS_DEFAULT]); break;
         case VROW_DEBUG_INFO:
             *label = "DEBUG INFO";
@@ -1955,6 +1958,29 @@ static void page_theme_ask(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
+/* The first start's third question (menu.c PAGE_EXPERIENCE; Cortana's layout, her texts 2026-11-02): rows = VIDEO_PRESET_*, drawn in the chosen theme. Platform UI, not OpenCE. */
+static void page_experience(page_t *p, const menu_t *m) {
+    static const char *const names[VIDEO_PRESETS] = { "PERFORMANCE", "BALANCED", "FIDELITY", "XTREME" };
+    static const char *const notes[VIDEO_PRESETS] = {
+        "For players who prefer to have the smoothest possible gameplay at the expense of fancier graphical effects.",
+        "The de facto balance between performance and fidelity. More aggressive dynamic performance calculations try to keep the framerate up when things get tense.",
+        "Some gamers just want the best possible image quality while still having a playable game and this is the setting for graphics snobs who want to see what the Dreamcast is capable of.",
+        "If you're crazy, turn everything up to 11 to see what the Dreamcast could really do... but we highly recommend 320x240 mode to get the most out of this mode. We are not responsible if your Dreamcast catches fire in 640x480." };
+    const mw_sink_t *s = p->s;
+    const int row = m->experience_row < 0 ? 0 : m->experience_row >= VIDEO_PRESETS ? VIDEO_PRESETS - 1 : m->experience_row;
+    begin(p, "EXPERIENCE", 0, 0);
+    const int top = p->card_top;
+    for (int i = 0; i < VIDEO_PRESETS; i++) list_row(p, i, names[i], NULL, i == row);
+    mw_text_fit(s, MW_FONT_SMALL, CARD_X, top + 26, "WHAT KIND OF EXPERIENCE DO YOU WANT?", MW_MUTE, CARD_W, 100, 80, 0);
+    mw_wrap(s, MW_FONT_ITEM, CARD_X + 1, top + 53, names[row], MW_HEAD, CARD_W, 22, 2, MD_ROW_SCALE);
+    int y = top + 84;
+    y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y, notes[row], MW_BODY, CARD_W, 20, CARD_BOTTOM - 90, 100, 85);
+    const int rule = y - 8;
+    s->rect(s->user, CARD_X, rule, CARD_W, 1, mw_theme->rules ? 0x5a96a5b2u : MW_RULE);
+    mw_wrap(s, MW_FONT_SMALL, CARD_X, rule + 24, "You can change or tweak your graphics settings at any time after.", MW_MUTE, CARD_W, 20, 3, 100);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
 static void page_scheme_warn(page_t *p, const menu_t *m) {
     begin(p, "DUAL STICK", 0, 0);
     list_row(p, 0, "KEEP DUAL STICK", NULL, m->scheme_warn_choice == 0);
@@ -2027,7 +2053,7 @@ unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
     if (m->page == PAGE_WIDE_TEST) return now < m->wide_deadline ? (unsigned)((m->wide_deadline - now + 999) / 1000) : 0;   /* the seconds the page shows */
     if (m->page == PAGE_VIDEO && m->video_tab >= 0 && m->video_tab < VIDEO_TABS_ALL && m->video_row >= 0 && m->video_row < VIDEO_TAB_MAX_ROWS) {   /* a DYNAMIC row's pips move: redraw when its level changes */
         const video_row_id_t r = video_tab_rows[m->video_tab][m->video_row];
-        if ((r == VROW_DRAW_DISTANCE && m->video.draw_distance == VIDEO_DRAW_DYNAMIC) || (r == VROW_OBJECT_DETAIL && m->video.object_detail == VIDEO_OBJECT_DYNAMIC))
+        if ((r == VROW_DRAW_DISTANCE && video_draw_dynamic(m->video.draw_distance)) || (r == VROW_OBJECT_DETAIL && video_object_dynamic(m->video.object_detail)))
             return 1u + (unsigned)pip_level_dynamic((uint32_t)now, 4);
     }
     return 0;
@@ -2094,7 +2120,13 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_BUMP: chips_distance(c, video_bump_distance, VIDEO_BUMP_DISTANCE_COUNT, v->bump_distance, "OFF"); break;
         case VROW_OBJECT_DISTANCE: chips_distance(c, video_object_distance, VIDEO_OBJECT_DISTANCE_COUNT, v->object_distance, "FAR"); break;
         case VROW_FAR_PROPS: chips_from(c, off_on, 2, !!v->far_props); break;
-        case VROW_OBJECT_DETAIL: chips_from(c, object_levels, VIDEO_OBJECT_DETAIL_LEVELS, v->object_detail); break;
+        case VROW_OBJECT_DETAIL: {   /* in video_object_order (the strings are by stored value) */
+            const char *names[VIDEO_OBJECT_DETAIL_LEVELS];
+            for (int i = 0; i < VIDEO_OBJECT_DETAIL_LEVELS; i++) names[i] = object_levels[video_object_order[i]];
+            chips_from(c, names, VIDEO_OBJECT_DETAIL_LEVELS, -1);
+            for (int i = 0; i < VIDEO_OBJECT_DETAIL_LEVELS; i++) if (video_object_order[i] == v->object_detail) c->current = i;
+            break;
+        }
         case VROW_CUTSCENE_DETAIL: chips_from(c, levels, 4, v->cutscene_detail); break;
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_COUNT, v->object_lighting); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
@@ -2440,6 +2472,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_HELP: page_help(&p, m); return 1;
         case PAGE_WIDE_TEST: page_wide_test(&p, m); return 1;
         case PAGE_THEME_ASK: page_theme_ask(&p, m); return 1;
+        case PAGE_EXPERIENCE: page_experience(&p, m); return 1;
         case PAGE_SCHEME_ASK: page_scheme_ask(&p, m); return 1;
         case PAGE_SCHEME_WARN: page_scheme_warn(&p, m); return 1;
         case PAGE_GUIDE: page_guide(&p, m); return 1;

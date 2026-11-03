@@ -60,7 +60,7 @@ int main(void) {
         menu_t f; menu_init(&f);
         for (int p = 0; p < VIDEO_PRESETS; p++) {
             video_apply_preset(&f.video, p);
-            assert(f.video.campaign_fov == (p < 2 ? 60 : 70));
+            assert(f.video.campaign_fov == (p == VIDEO_PRESET_XTREME ? 70 : 60));
             assert(video_preset_of(&f.video) == p);
         }
         video_apply_preset(&f.video, VIDEO_PRESET_DEFAULT);
@@ -155,7 +155,31 @@ int main(void) {
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_THEME_ASK && m.theme_row == 0);
     tap(&m, INPUT_DOWN);
     m.dirty = 0;
-    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN && m.theme == 1 && m.theme_asked && m.dirty);
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_EXPERIENCE && m.theme == 1 && m.theme_asked && m.dirty);
+    /* F-PRESETS-V43: the third question. Rows = VIDEO_PRESET_*, BALANCED highlighted; B goes back to THEME (the theme kept, its row on it); A takes the preset */
+    assert(!m.experience_asked && m.experience_row == VIDEO_PRESET_DEFAULT);
+    assert(tap(&m, INPUT_UP) == MENU_MOVE && m.experience_row == VIDEO_PRESET_PERFORMANCE);
+    assert(tap(&m, INPUT_UP) == MENU_MOVE && m.experience_row == VIDEO_PRESET_XTREME);   /* wraps */
+    assert(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_THEME_ASK && m.theme_row == 1 && !m.experience_asked);
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_EXPERIENCE && m.experience_row == VIDEO_PRESET_DEFAULT);
+    tap(&m, INPUT_DOWN);   /* FIDELITY */
+    m.dirty = 0;
+    assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN && m.experience_asked && m.dirty && video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY);
+    {   /* XTREME asks the 320x240 question; B goes back to EXPERIENCE, A ends on the main menu at 320x240; KEEP keeps 640x480 */
+        menu_t x; menu_init(&x);
+        x.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; x.theme_asked = 1;
+        assert(tap(&x, INPUT_ACCEPT) == MENU_ACCEPT && x.page == PAGE_EXPERIENCE);
+        tap(&x, INPUT_DOWN); tap(&x, INPUT_DOWN);
+        assert(x.experience_row == VIDEO_PRESET_XTREME && tap(&x, INPUT_ACCEPT) == MENU_ACCEPT && x.page == PAGE_VIDEO_CONFIRM && x.video.res_index == VIDEO_RES_DEFAULT);
+        assert(tap(&x, INPUT_BACK) == MENU_BACK && x.page == PAGE_EXPERIENCE);
+        assert(tap(&x, INPUT_ACCEPT) == MENU_ACCEPT && x.page == PAGE_VIDEO_CONFIRM);
+        assert(tap(&x, INPUT_ACCEPT) == MENU_ACCEPT && x.page == PAGE_MAIN && x.video.res_index == 0 && video_preset_of(&x.video) == VIDEO_PRESET_XTREME);
+        menu_init(&x);
+        x.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; x.theme_asked = 1;
+        tap(&x, INPUT_ACCEPT); tap(&x, INPUT_DOWN); tap(&x, INPUT_DOWN); tap(&x, INPUT_ACCEPT);
+        tap(&x, INPUT_DOWN);   /* KEEP the current resolution */
+        assert(tap(&x, INPUT_ACCEPT) == MENU_ACCEPT && x.page == PAGE_MAIN && x.video.res_index == VIDEO_RES_DEFAULT && video_preset_match(&x.video, 1) == VIDEO_PRESET_XTREME);
+    }
     m.theme = 0;
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_TITLE);
@@ -165,7 +189,7 @@ int main(void) {
     m.scheme_row = SCHEME_KEY_MOUSE;
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_THEME_ASK && m.controls.scheme == SCHEME_KEY_MOUSE && (m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));   /* any other scheme: no warning */
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1;   /* a save that has answered */
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;   /* a save that has answered */
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN);
     menu_update(&m, INPUT_ACCEPT, now += 20);
     assert(m.page == PAGE_MAIN); /* Holding START must not activate Campaign. */
@@ -1053,8 +1077,10 @@ int main(void) {
     for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 1);
     assert(m.video.far_props == 1 && video_preset_of(&m.video) != VIDEO_PRESET_CUSTOM);
     { video_t t = m.video; t.far_props = 0; assert(video_preset_of(&t) == VIDEO_PRESET_CUSTOM); video_apply_preset(&t, VIDEO_PRESET_DEFAULT); assert(t.far_props == 1); }
-    /* FLASHLIGHT SENSITIVITY (user 2026-10-29): EFFECTS row after FLASHLIGHT, 50 / 75 / 100 / 125 / 150 / 200 %, default 125 %, no QUALITY preset sets it, DEFAULTS resets it */
-    assert(video_tab_rows[VIDEO_TAB_RENDER][2] == VROW_FLASHLIGHT_SENS);
+    /* FLASHLIGHT SENSITIVITY (user 2026-10-29; a release row since HALOCFG v43): OBJECTS row after FLASHLIGHT ON OBJECTS, 50 / 75 / 100 / 125 / 150 / 200 %, default 125 %, no QUALITY preset sets it, DEFAULTS resets it */
+    assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_FLASHLIGHT && video_tab_rows[VIDEO_TAB_OBJECTS][6] == VROW_FLASHLIGHT_SENS);
+    assert(video_tab_row_count[VIDEO_TAB_RENDER] == 2);
+    for (int t = 0; t < VIDEO_TABS_ALL; t++) for (int r = 0; r < video_tab_row_count[t]; r++) assert(video_tab_rows[t][r] != VROW_FLASHLIGHT_SENS || t == VIDEO_TAB_OBJECTS);
     assert(VIDEO_FLASH_SENS_COUNT == 6 && video_flash_sens_pct[VIDEO_FLASH_SENS_DEFAULT] == 125 && m.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
     assert(video_flashlight_sens(&m.video) > 1.2499f && video_flashlight_sens(&m.video) < 1.2501f);
     for (int p = 0; p < VIDEO_PRESETS; p++) {
@@ -1086,21 +1112,21 @@ int main(void) {
     assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced and up: 2X */
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* Performance: OFF (v25: cheapest first) */
     assert(m.video.res_index == VIDEO_RES_DEFAULT && video_draw_scale[m.video.draw_distance] == 0.3f && m.video.object_detail == VIDEO_OBJECT_PERFORMANCE && m.video.particles == 0 &&
-           !m.video.flash_objects && m.video.detail_distance == 1 && m.video.bump_distance == 0 &&   /* 3 wu detail (v25) */
+           m.video.flash_objects && m.video.detail_distance == 1 && m.video.bump_distance == 0 && m.video.shader_water == 0 &&   /* 3 wu detail (v25); LIGHT ON OBJECTS ON (v43) */
            m.video.reflection_environment == VIDEO_REFL_OFF && m.video.reflection_vehicles == VIDEO_REFL_OFF &&   /* no wall or vehicle chrome */
            m.video.reflection_armour == VIDEO_REFL_BASIC &&
            m.video.object_lighting == VIDEO_LIGHTING_SIMPLE && m.video.object_shadows == VIDEO_SHADOW_FAIRY &&   /* the fixed sun, FAIRY (2026-10-24; FOGGY HILL v31; 16 + SOFT LIMBS in v29-30) */
            video_object_distance[m.video.object_distance] == 16.0f && !m.video.armour_detail);   /* no Chief detail map; OBJECT DISTANCE 16 wu (her decision 2026-10-27) */
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
-    assert(video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == VIDEO_DRAW_INDEX(90) &&
-           m.video.object_detail == VIDEO_OBJECT_DYNAMIC && m.video.particles == 2 &&   /* OBJECT DETAIL FIDELITY: the Chief's high geometry; PARTICLES 128 */
-           m.video.flash_objects && video_detail_distance[m.video.detail_distance] == 16.0f &&
-           video_bump_distance[m.video.bump_distance] == 12.0f && m.video.reflection_environment == VIDEO_REFL_FULL &&   /* v25: bump 12 wu */
+    assert(video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == VIDEO_DRAW_INDEX(75) &&   /* v43: her Fidelity values */
+           m.video.object_detail == VIDEO_OBJECT_BALANCED && m.video.particles == 2 &&   /* OBJECT DETAIL MEDIUM; PARTICLES 128 */
+           m.video.flash_objects && video_detail_distance[m.video.detail_distance] == 24.0f &&
+           video_bump_distance[m.video.bump_distance] == 9.0f && m.video.reflection_environment == VIDEO_REFL_MEDIUM &&   /* bump 27 m; TINTED CHROME */
            m.video.reflection_vehicles == VIDEO_REFL_MEDIUM && m.video.reflection_armour == VIDEO_REFL_FULL &&   /* v25: REAL, NEAR */
-           video_reflection_distance[m.video.reflection_distance] == 16.0f &&
+           video_reflection_distance[m.video.reflection_distance] == 12.0f && m.video.campaign_fov == 60 && m.video.shader_water == VIDEO_WATER_RIPPLE_STEPS &&
            m.video.object_lighting == VIDEO_LIGHTING_LIGHTS && m.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH &&   /* LIGHTMAP + LIGHTS (HALOCFG v22); FOGGY HILL (HIGH) (2026-10-24) */
-           m.video.anti_aliasing == VIDEO_AA_2X && video_object_distance[m.video.object_distance] == 55.0f && m.video.armour_detail);
+           m.video.anti_aliasing == VIDEO_AA_2X && video_object_distance[m.video.object_distance] == 24.0f && m.video.armour_detail);
     tap(&m, INPUT_RIGHT);   /* Xtreme recommends 320x240 and waits for a choice. */
     assert(m.page == PAGE_VIDEO_CONFIRM && m.video.res_index == VIDEO_RES_DEFAULT);
     tap(&m, INPUT_ACCEPT);
@@ -1215,11 +1241,13 @@ int main(void) {
            !video_shadow_seated[VIDEO_SHADOW_VOLUME_4] && !video_shadow_seated[VIDEO_SHADOW_VOLUME_8] && !video_shadow_seated[VIDEO_SHADOW_VOLUME] &&   /* cutscenes only */
            !video_shadow_cast[VIDEO_SHADOW_VOLUME_4] && video_shadow_cap[VIDEO_SHADOW_VOLUME_4] == 8 && video_shadow_volume[VIDEO_SHADOW_VOLUME_8] == 1);
     assert(m.video_row == 0 && m.video.draw_distance == VIDEO_DRAW_DEFAULT && VIDEO_DRAW_DEFAULT == VIDEO_DRAW_DYNAMIC);   /* Balanced DYNAMIC (user 2026-10-28; 90% before) */
-    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC);   /* DYNAMIC is the last value */
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG);   /* v43: DYNAMIC (STRONG) is the last value */
+    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG);
+    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC);
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 1.0f);   /* 100% below it */
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_draw_scale[m.video.draw_distance] == 0.95f);   /* 5% steps */
     assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC);
-    assert(video_draw_percent(VIDEO_DRAW_DYNAMIC) == 90 && video_draw_percent(0) == 30 && video_draw_percent(VIDEO_DRAW_COUNT - 1) == 100);
+    assert(video_draw_percent(VIDEO_DRAW_DYNAMIC) == 90 && video_draw_percent(VIDEO_DRAW_DYNAMIC_STRONG) == 90 && video_draw_percent(0) == 30 && video_draw_percent(VIDEO_DRAW_COUNT - 1) == 100);
     for (int i = 0; i < 20; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.draw_distance == 0 && video_draw_scale[0] == 0.3f);   /* as low as 30% */
     vgo(&m, VROW_DETAIL_DISTANCE);
@@ -1246,13 +1274,14 @@ int main(void) {
     /* OBJECTS: object detail, object lighting, object shadows */
     m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 0;
     assert(m.video_tab == VIDEO_TAB_OBJECTS && m.video_row == 0);
-    assert(m.video.object_detail == VIDEO_OBJECT_DYNAMIC);   /* HALOCFG v39: DYNAMIC is the first value and Balanced's */
+    assert(m.video.object_detail == VIDEO_OBJECT_DYNAMIC);   /* HALOCFG v43: DYNAMIC (stored 5) is the first value and Balanced's */
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.object_detail == VIDEO_OBJECT_DYNAMIC);
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.object_detail == VIDEO_OBJECT_DYNAMIC_STRONG);   /* the v39-42 DYNAMIC (stored 0) */
     assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.object_detail == VIDEO_OBJECT_PERFORMANCE);   /* LOW */
-    tap(&m, INPUT_ACCEPT);   /* A cycles and wraps: DYNAMIC LOW MEDIUM HIGH SUPER HIGH */
+    tap(&m, INPUT_ACCEPT);   /* A cycles and wraps: DYNAMIC, DYNAMIC (STRONG), LOW, MEDIUM, HIGH, SUPER HIGH */
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_ACCEPT);
-    assert(m.video.object_detail == VIDEO_OBJECT_XTREME && VIDEO_OBJECT_XTREME == VIDEO_OBJECT_DETAIL_LEVELS - 1);
+    assert(m.video.object_detail == VIDEO_OBJECT_XTREME && video_object_order[VIDEO_OBJECT_DETAIL_LEVELS - 1] == VIDEO_OBJECT_XTREME);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);
     tap(&m, INPUT_ACCEPT);
     assert(m.video.object_detail == VIDEO_OBJECT_DYNAMIC);
@@ -1302,20 +1331,20 @@ int main(void) {
         assert(m.video.object_shadows == VIDEO_SHADOW_ITALIAN);
     }
     tap(&m, INPUT_DOWN);   /* ARMOUR DETAIL: the Chief's detail map, on / off; Balanced on */
-    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 7 && m.video.armour_detail);
+    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && m.video.armour_detail);
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.video.armour_detail);
     tap(&m, INPUT_RIGHT);
     assert(m.video.armour_detail);
-    vgo(&m, VROW_AGE);   /* CHEST MOTION: the AGE slider (v38), 0 = OFF .. 99, default 30, no QUALITY preset sets it, the last row */
-    assert(m.video_row == 6 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 7 && video_tab_rows[VIDEO_TAB_OBJECTS][6] == VROW_AGE &&
-           m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
+    vgo(&m, VROW_AGE);   /* CHEST MOTION: the AGE slider (v38), 0 = OFF .. 99, default 35 (v43; 30 before), no QUALITY preset sets it, the last row */
+    assert(m.video_row == 7 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 8 && video_tab_rows[VIDEO_TAB_OBJECTS][7] == VROW_AGE &&
+           m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
     {
         const int before = video_preset_of(&m.video);
-        assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.age == 31);   /* a tap steps 1 */
-        assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.age == 30 && video_preset_of(&m.video) == before);   /* never reads CUSTOM */
+        assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.age == 36);   /* a tap steps 1 */
+        assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.age == 35 && video_preset_of(&m.video) == before);   /* never reads CUSTOM */
         assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_OFF);   /* A toggles OFF ... */
         assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.age == 0);                   /* ... the left end stops */
-        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT); /* ... and back to 30 */
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT); /* ... and back to 35 */
         for (int p = 0; p < VIDEO_PRESETS; p++) { video_t t = m.video; t.age = 77; video_apply_preset(&t, p); assert(t.age == 77); }   /* a preset leaves it alone */
         /* A held direction repeats one precise step after 400 ms, every 140 ms. */
         menu_update(&m, 0, now += 100);
@@ -1466,7 +1495,7 @@ int main(void) {
     assert(m.page == PAGE_MAIN && m.launch_level == 7);   /* CREDITS runs the roll (main.c level_credits) ... */
     m.launch_level = 0;
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1;   /* a save that has answered the first start's questions */
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;   /* a save that has answered the first start's questions */
     assert(m.difficulty == 1 && !m.campaign_active);
     tap(&m, INPUT_ACCEPT);
     tap(&m, INPUT_ACCEPT);
@@ -1596,7 +1625,7 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==2);
     /* a campaign save on the VMU (her 2026-10-29 ruling): CAMPAIGN opens on CONTINUE / LEVEL SELECT first, not the flat list */
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1;
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;
     m.save_present=1;m.save_map=0;m.save_difficulty=2;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN_START && m.campaign_row==0 && !m.launch_level);   /* CONTINUE is the default row */
@@ -1618,14 +1647,14 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==1);           /* START still begins a new campaign (CONTINUE's launch_level 5 is tested on PAGE_CAMPAIGN_START below) */
     m.launch_level=0;
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1;
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;
     m.save_present=1;m.save_map=0;m.save_difficulty=2;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN_START && m.campaign_row==0);
     tap(&m,INPUT_ACCEPT);assert(m.launch_level==5 && m.page==PAGE_MAIN);          /* CONTINUE: load the VMU save */
     m.launch_level=0;
     menu_init(&m);
-    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1;
+    m.unlocks |= (int)MENU_FLAG_SCHEME_ASKED; m.theme_asked = 1; m.experience_asked = 1;
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN);                            /* no save: straight to the level list, no extra click */
     tap(&m,INPUT_UP);assert(m.campaign_row==3);               /* four rows as before */
@@ -1793,7 +1822,7 @@ int main(void) {
     {
         menu_t c;
         menu_init(&c);
-        c.unlocks = (int)MENU_FLAG_SCHEME_ASKED; c.theme_asked = 1;
+        c.unlocks = (int)MENU_FLAG_SCHEME_ASKED; c.theme_asked = 1; c.experience_asked = 1;
         tap(&c, INPUT_ACCEPT); c.main_row = menu_main_row_of(MAIN_SETTINGS); tap(&c, INPUT_ACCEPT);
         assert(c.page == PAGE_SETTINGS && menu_settings_rows(&c) == SETTINGS_ROWS);
         tap(&c, INPUT_UP);

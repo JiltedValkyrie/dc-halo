@@ -14582,7 +14582,10 @@ static void balanced_near_frame(void) {
  * without it, as before FRAME FAR existed. VERBOSE and up print "FRAME FAR n of m characters far" once a second. */
 static framefar_t ff_ctl;
 static unsigned frame_far_seen;   /* the characters FRAME FAR could draw far last frame (the VERBOSE row's m) */
-static int frame_far_on;   /* OBJECT DETAIL DYNAMIC (video_apply_options) */
+static int frame_far_on;   /* OBJECT DETAIL DYNAMIC or DYNAMIC (STRONG) (video_apply_options) */
+/* OBJECT DETAIL DYNAMIC (HALOCFG v43, her ask 2026-11-02): the character the aim assist has (aim_cur), or the last one it had until it finds another, is never drawn far by
+ * FRAME FAR, so it keeps the Balanced tier's MEDIUM geometry. DYNAMIC (STRONG) (the v39-42 rule) has no hold. frame_far_held: that character's key, -1 none. */
+static int frame_far_hold_aim, frame_far_held = -1;
 static uint32_t frame_far_row_tick;
 /* The first person arms are the LAST thing FRAME FAR drops (user 2026-10-28): once every character in view is far and frames are still slow, the hands take
  * Halo's low geometry (lod0, the halved hands, model_tier.h HERO_TIERS; no new cut) instead of OBJECT DETAIL Balanced's 0.8 source. They come back FIRST,
@@ -14622,6 +14625,7 @@ static int frame_far_key(const placement_t *pl) {   /* -1: no stable key */
 }
 static void frame_far_level_reset(void) {   /* a level load, a BSP switch or OBJECT DETAIL off: nothing far, the timers primed, the arms' cost taken again */
     framefar_reset(&ff_ctl);
+    frame_far_held = -1;
     frame_far_seen = 0; frame_far_arms_low = frame_far_sat = frame_far_hands_shed = 0;
 }
 /* An actor's persistent row is about to name another unit (campaign_dynamic_spawn*, a scripted erase): its key leaves the far set at once. */
@@ -14644,6 +14648,10 @@ static void frame_far_frame(void) {   /* once a frame (render_world, before dd_f
         }
         framefar_keep_listed(&ff_ctl, FF_KEY_ACTOR, live, live_n);
     }
+    if (frame_far_hold_aim && aim_has && aim_cur.actor >= 0 && aim_cur.actor < GP_MAX_ACTORS) {   /* a new aim target: held near from now on (out of the far set at once) */
+        const int key = (int)(FF_KEY_ACTOR | (gameplay.actors[aim_cur.actor].id & 0x3FFFu));
+        if (key != frame_far_held) { frame_far_held = key; framefar_forget(&ff_ctl, (unsigned)key); }
+    }
     frame_far_seen = ff_ctl.seen_n;
     framefar_step(&ff_ctl, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f, FRAME_FAR_ARMS_DROPPABLE, fp_arms_detail_pass && frame_far_hands_live(), !dd_on || dyndist_s1_may_recover(&dd_ctl));
     frame_far_arms_low = ff_ctl.arms_low;
@@ -14658,7 +14666,7 @@ static void frame_far_frame(void) {   /* once a frame (render_world, before dd_f
 static inline int frame_far(const model_t *m, const placement_t *pl, float dist2, int note) {
     if (!frame_far_eligible(m, pl)) return 0;
     const int key = frame_far_key(pl);   /* stable per character, never the frame's placement index */
-    if (key < 0) return 0;
+    if (key < 0 || (frame_far_hold_aim && key == frame_far_held)) return 0;   /* the held aim target: not noted, never far */
     const unsigned id = (unsigned)key;
     if (note) framefar_note(&ff_ctl, id, dist2, m->ff_cost_us);
     return framefar_in(&ff_ctl, id);
@@ -21175,9 +21183,14 @@ static void video_apply_options(const video_t *video) {
     hud_game_set_margin(video ? video->hud_margin : HUD_MARGIN_DEFAULT);
     hud_set_aspect(xsq);
     scenery_option = video_option(video ? video->draw_distance : -1, VIDEO_DRAW_VALUES, VIDEO_DRAW_DEFAULT);
-    dd_on = scenery_option == VIDEO_DRAW_DYNAMIC && !firefight_mode;
-    if (scenery_option == VIDEO_DRAW_DYNAMIC) scenery_option = firefight_mode ? 0 : VIDEO_DRAW_INDEX((int)dd_start_pct());   /* DYNAMIC starts at 90%; OUTPOST / FIREFIGHT keep their fixed 30% (user ruling 2026-10-28) */
-    if (dd_on) { dyndist_reset(&dd_ctl); dyndist_set_ceiling(&dd_ctl, dd_map_ceiling()); menu_dyndist_live_pct = (int)dd_ctl.pct; } else menu_dyndist_live_pct = 0;
+    const int dd_strong = scenery_option == VIDEO_DRAW_DYNAMIC_STRONG;   /* v43: DYNAMIC (STRONG) 30-90 % twice as fast, DYNAMIC 50-90 % (dyndist_mode) */
+    dd_on = video_draw_dynamic(scenery_option) && !firefight_mode;
+    if (video_draw_dynamic(scenery_option)) scenery_option = firefight_mode ? 0 : VIDEO_DRAW_INDEX((int)dd_start_pct());   /* DYNAMIC starts at 90%; OUTPOST / FIREFIGHT keep their fixed 30% (user ruling 2026-10-28) */
+    if (dd_on) {
+        dyndist_reset(&dd_ctl); dyndist_set_ceiling(&dd_ctl, dd_map_ceiling()); dyndist_mode(&dd_ctl, dd_strong);
+        scenery_option = VIDEO_DRAW_INDEX((int)dd_ctl.pct);   /* the mode may move the start (a ceiling under the 50 % floor) */
+        menu_dyndist_live_pct = (int)dd_ctl.pct;
+    } else menu_dyndist_live_pct = 0;
     dd_applied = -1.0f;
     if (firefight_mode && video_draw_scale[scenery_option] > FF_DRAW_SCALE) scenery_option = 0;   /* FIREFIGHT: the world at 30% whatever the quality (video_draw_scale[0]); the scenery goes low with it */
     draw_scale = video_draw_scale[scenery_option];
@@ -21189,11 +21202,12 @@ static void video_apply_options(const video_t *video) {
     /* OBJECT DETAIL (HALOCFG v39): the menu value is not the tier. DYNAMIC = the Balanced tier + FRAME FAR, 1..4 = tier 0..3 without it (video_object_tier) */
     object_detail = &impostor_detail_levels[video_object_tier(video ? video->object_detail : -1)];
     far_props_on = firefight_mode || (video && video->far_props);   /* FAR PROPS: OUTPOST / FIREFIGHT always (user ruling 2026-10-28); the campaign by the option, default ON */
-    frame_far_on = video && video->object_detail == VIDEO_OBJECT_DYNAMIC;   /* frame_far_frame clears its state while off */
+    frame_far_on = video && video_object_dynamic(video->object_detail);   /* frame_far_frame clears its state while off */
+    frame_far_hold_aim = video && video->object_detail == VIDEO_OBJECT_DYNAMIC;   /* v43 DYNAMIC: the aim target stays near; DYNAMIC (STRONG) takes it too */
     {
         const int cd = video ? video->cutscene_detail : IMPOSTOR_DETAIL_LEVELS - 1;
         cine_tier = (unsigned)(cd < 0 || cd >= IMPOSTOR_DETAIL_LEVELS ? IMPOSTOR_DETAIL_LEVELS - 1 : cd);
-        chief_cine_near = video && video->object_detail == VIDEO_OBJECT_DYNAMIC && cine_tier == MODEL_TIER_BALANCED;   /* the Balanced preset's pair: the Chief is High within 5 wu */
+        chief_cine_near = video && video_object_dynamic(video->object_detail) && cine_tier == MODEL_TIER_BALANCED;   /* the Balanced preset's pair: the Chief is High within 5 wu */
     }
     hero_tier = (unsigned)(object_detail - impostor_detail_levels);
     play_tier = hero_tier == MODEL_TIER_BALANCED ? MODEL_TIER_PERFORMANCE : hero_tier;   /* Performance lod0, Balanced / Fidelity / Xtreme the Chief's and the hands' tiers */

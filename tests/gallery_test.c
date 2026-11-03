@@ -645,7 +645,7 @@ int main(void) {
     CHECK(g.object_distance == VIDEO_OBJECT_DISTANCE_FAR && g.object_detail == VIDEO_OBJECT_XTREME, "objects FAR, XTREME");
     CHECK(g.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && g.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH, "lighting top, shadows FOGGY HILL (HIGH) (the viewer's fixed shadow)");
     CHECK(g.armour_detail == 1 && g.flash_objects == 1 && g.age == 55, "on / on / the player's AGE (CHEST MOTION), not forced to the top");
-    { video_t none; gallery_video_profile(&none, NULL); CHECK(none.age == VIDEO_AGE_DEFAULT, "no player: AGE 30"); }
+    { video_t none; gallery_video_profile(&none, NULL); CHECK(none.age == VIDEO_AGE_DEFAULT, "no player: AGE 35"); }
     CHECK(g.reflection_environment == VIDEO_REFL_FULL && g.reflection_vehicles == VIDEO_REFL_FULL && g.reflection_armour == VIDEO_REFL_FULL, "reflections FULL");
     CHECK(g.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 && g.particles == VIDEO_PARTICLE_XTREME, "reach / particles top");
     for (int preset = 0; preset < VIDEO_PRESETS; preset++) {   /* no preset sets a knob higher (the wall row by its cost order) */
@@ -656,7 +656,7 @@ int main(void) {
         for (unsigned k = 0; k < VIDEO_WALL_COUNT; k++) { if (video_wall_order[k] == q.reflection_environment) wq = k; if (video_wall_order[k] == g.reflection_environment) wg = k; }
         unsigned sq = 0, sg = 0;   /* the shadow by its cost position (video_shadow_order), not its enum value */
         for (unsigned k = 0; k < VIDEO_SHADOW_MENU; k++) { if (video_shadow_order[k] == q.object_shadows) sq = k; if (video_shadow_order[k] == g.object_shadows) sg = k; }
-        CHECK(g.res_index >= q.res_index && video_draw_percent(g.draw_distance) >= video_draw_percent(q.draw_distance) && g.object_detail >= q.object_detail && g.particles >= q.particles &&
+        CHECK(g.res_index >= q.res_index && video_draw_percent(g.draw_distance) >= video_draw_percent(q.draw_distance) && video_object_tier(g.object_detail) >= video_object_tier(q.object_detail) && g.particles >= q.particles &&
               g.flash_objects >= q.flash_objects && g.detail_distance >= q.detail_distance && g.bump_distance >= q.bump_distance && wg >= wq &&
               g.reflection_vehicles >= q.reflection_vehicles && g.reflection_armour >= q.reflection_armour && g.object_lighting >= q.object_lighting &&
               sg >= sq && g.reflection_distance >= q.reflection_distance && g.anti_aliasing >= q.anti_aliasing &&

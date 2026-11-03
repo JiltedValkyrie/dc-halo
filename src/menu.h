@@ -17,7 +17,7 @@
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_CAMPAIGN_START, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_DEFAULTS_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_THEME_ASK, PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_RECORDINGS, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS, PAGE_AUDIO, PAGE_CONSOLE, PAGE_DEBUG } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/archive/feature/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_THEME_ASK, PAGE_EXPERIENCE, PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_RECORDINGS, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS, PAGE_AUDIO, PAGE_CONSOLE, PAGE_DEBUG } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/archive/feature/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -66,7 +66,8 @@ typedef struct {
     int shader_snow;      /* SNOW 0 OFF, 1, 2 layers (NG_SNOW_VALUES): v41 byte 328. Not a QUALITY knob */
     int shader_water_z;   /* WATER DEPTH TEST (F-WATER-ZFIGHT) level.c WATER_Z_*: this session only, no save byte */
 #endif
-    int shader_water;     /* WATER RIPPLES 0..VIDEO_WATER_RIPPLE_STEPS (0 = OFF, 25 % a step; test row, her ask 2026-11-01): HALOCFG v41 byte 326. Not a QUALITY knob: no preset changes it */
+    int shader_water;     /* WATER RIPPLES 0..VIDEO_WATER_RIPPLE_STEPS (0 = OFF, 25 % a step; her ask 2026-11-01): HALOCFG v41 byte 326. A QUALITY knob since v43 (Performance and Balanced OFF,
+                           * Fidelity and Xtreme 100 %); VIDEO_WATER_ANY is settings_unpack's wildcard while it migrates an older save */
     int age;              /* AGE 0..99 (0 = OFF; user 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
                            * CHEST MOTION (secondary_motion.h age_to_chest, level.c jig_prepare). Default 30. Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM */
     int vehicle_particles;   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, her ruling 2026-10-25): index into video_vehicle_particle_pct[], the share of OpenCE's particles the vehicles' effects make (tyre dust and spray, damage smoke
@@ -188,7 +189,8 @@ typedef enum {
 #define VIDEO_FOV_MIN 40
 #define VIDEO_FOV_MAX 90
 #define VIDEO_FOV_ANY (-1)
-static inline int video_preset_fov(int preset) { return preset < 2 ? 60 : 70; }
+static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }   /* VIDEO_PRESET_XTREME 70, the others 60 (HALOCFG v43: Fidelity was 70) */
+#define VIDEO_WATER_ANY (-1)
 #define VIDEO_FLASH_SENS_COUNT 6
 #define VIDEO_FLASH_SENS_DEFAULT 3   /* 125 % */
 extern const int video_flash_sens_pct[VIDEO_FLASH_SENS_COUNT];
@@ -212,33 +214,42 @@ extern const int video_res_height[VIDEO_RES_COUNT];   /* 240 480 480: the menu s
 #define VIDEO_SHAPE_169 2
 #define VIDEO_SHAPE_COUNT 3
 float video_xsq(int res_index, int shape);
-#define VIDEO_DRAW_COUNT 15   /* the percent steps 30..100; DYNAMIC is the value after them (VIDEO_DRAW_DYNAMIC), so the arrays of steps stay this long */
-#define VIDEO_DRAW_DYNAMIC VIDEO_DRAW_COUNT   /* user 2026-10-28: the draw distance follows the frame time (dyndist.h); video_draw_scale[] has no entry for it */
-#define VIDEO_DRAW_VALUES (VIDEO_DRAW_COUNT + 1)
+#define VIDEO_DRAW_COUNT 15   /* the percent steps 30..100; the two DYNAMIC values come after them, so the arrays of steps stay this long */
+#define VIDEO_DRAW_DYNAMIC_STRONG VIDEO_DRAW_COUNT   /* "DYNAMIC (STRONG)": the v39-42 DYNAMIC (user 2026-10-28; byte 101), 30-90 %, steps twice as fast since v43 (dyndist.h dyndist_mode) */
+#define VIDEO_DRAW_DYNAMIC (VIDEO_DRAW_COUNT + 1)   /* "DYNAMIC" (HALOCFG v43, byte 102): 50-90 %, the v42 speed. video_draw_scale[] has no entry for either */
+#define VIDEO_DRAW_VALUES (VIDEO_DRAW_COUNT + 2)
+static inline int video_draw_dynamic(int draw_distance) { return draw_distance == VIDEO_DRAW_DYNAMIC || draw_distance == VIDEO_DRAW_DYNAMIC_STRONG; }
+/* The menu shows the steps, then DYNAMIC, then DYNAMIC (STRONG): the position of a value and back */
+static inline int video_draw_pos(int v) { return v == VIDEO_DRAW_DYNAMIC ? VIDEO_DRAW_COUNT : v == VIDEO_DRAW_DYNAMIC_STRONG ? VIDEO_DRAW_COUNT + 1 : v; }
+static inline int video_draw_at(int pos) { return pos == VIDEO_DRAW_COUNT ? VIDEO_DRAW_DYNAMIC : pos == VIDEO_DRAW_COUNT + 1 ? VIDEO_DRAW_DYNAMIC_STRONG : pos; }
 #define VIDEO_DRAW_PERCENT_MIN 30   /* video_draw_scale[0] in percent (the saved byte is the percent) */
 #define VIDEO_DRAW_INDEX(pct) (((pct) - VIDEO_DRAW_PERCENT_MIN) / 5)
 #define VIDEO_DRAW_60 VIDEO_DRAW_INDEX(60)
-#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(30)   /* the presets: 30 / 90 / 90 / 90% (Performance was 50%, above Balanced; 30% since 2026-10-25, lead 4d / her note 4) */
-#define VIDEO_DRAW_DEFAULT VIDEO_DRAW_DYNAMIC         /* the Balanced preset (user 2026-10-28: DYNAMIC, starting at 90%; 90% before that, 40% from HALOCFG v28, 60% before) */
-#define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(90)      /* user 2026-10-28: a fixed 90% (75% before; only Balanced is DYNAMIC) */
+#define VIDEO_DRAW_PERFORMANCE VIDEO_DRAW_INDEX(30)   /* the presets: 30 / DYNAMIC / 75 / 90% (Performance was 50%, above Balanced; 30% since 2026-10-25, lead 4d / her note 4) */
+#define VIDEO_DRAW_DEFAULT VIDEO_DRAW_DYNAMIC         /* the Balanced preset (HALOCFG v43: the 50-90 % DYNAMIC; v39-42 today's DYNAMIC (STRONG), 90% before that, 40% from HALOCFG v28, 60% before) */
+#define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(75)      /* HALOCFG v43 (her Fidelity values 2026-11-02): a fixed 75% (90% in v39-42) */
 #define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)        /* a fixed 90% (user 2026-10-28: it stays) */
 extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.30 to 1.00 in 0.05 steps (not indexed by DYNAMIC) */
-int video_draw_percent(int index);   /* the menu's percent for a value: the step, or 90 (where it starts) for DYNAMIC */
+int video_draw_percent(int index);   /* the menu's percent for a value: the step, or 90 (where it starts) for either DYNAMIC */
 extern int menu_dyndist_live_pct;   /* level.c: the percent DYNAMIC is at right now, 0 when none runs (the row's note) */
 #define VIDEO_DETAIL_LEVELS 4    /* the model tiers 0..3 (performance, balanced, fidelity, xtreme): CUTSCENE DETAIL's values, the engine tier of OBJECT DETAIL */
 #define VIDEO_DETAIL_BALANCED 1  /* the balanced tier (its far/card rules; the gameplay models are Low, level.c play_tier, user 2026-10-28) */
-/* OBJECT DETAIL's menu values (HALOCFG v39, user 2026-10-28): DYNAMIC first, then the four tiers one slot up. DYNAMIC = the balanced tier's model rules plus
- * level.c FRAME FAR (while frames run past 34 ms the furthest characters take their far geometry); with any other value FRAME FAR is off. */
-#define VIDEO_OBJECT_DETAIL_LEVELS 5
-#define VIDEO_OBJECT_DYNAMIC 0
+/* OBJECT DETAIL's stored values (HALOCFG v39, user 2026-10-28): 0 the first DYNAMIC, then the four tiers one slot up; v43 appends 5. Both DYNAMIC values = the balanced tier's
+ * model rules plus level.c FRAME FAR (while frames run past 34 ms the furthest characters take their far geometry); DYNAMIC (5) keeps the aim target (or the last one, until
+ * a new one) at MEDIUM, DYNAMIC (STRONG) (0, the v39-42 DYNAMIC) does not. With any other value FRAME FAR is off. The menu order is video_object_order. */
+#define VIDEO_OBJECT_DETAIL_LEVELS 6
+#define VIDEO_OBJECT_DYNAMIC_STRONG 0
 #define VIDEO_OBJECT_PERFORMANCE 1
 #define VIDEO_OBJECT_BALANCED 2
 #define VIDEO_OBJECT_FIDELITY 3
 #define VIDEO_OBJECT_XTREME 4
+#define VIDEO_OBJECT_DYNAMIC 5   /* HALOCFG v43 (her ask 2026-11-02) */
 #define VIDEO_OBJECT_DETAIL_DEFAULT VIDEO_OBJECT_DYNAMIC   /* the Balanced preset */
-/* The engine tier (0..3) of an OBJECT DETAIL menu value: DYNAMIC the balanced tier, 1..4 the tier one below; out of range the top tier (as level.c's fallback). */
+extern const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS];   /* the menu's order: DYNAMIC, DYNAMIC (STRONG), LOW, MEDIUM, HIGH, SUPER HIGH */
+static inline int video_object_dynamic(int object_detail) { return object_detail == VIDEO_OBJECT_DYNAMIC || object_detail == VIDEO_OBJECT_DYNAMIC_STRONG; }
+/* The engine tier (0..3) of an OBJECT DETAIL value: either DYNAMIC the balanced tier, 1..4 the tier one below; out of range the top tier (as level.c's fallback). */
 static inline int video_object_tier(int object_detail) {
-    if (object_detail == VIDEO_OBJECT_DYNAMIC) return VIDEO_DETAIL_BALANCED;
+    if (video_object_dynamic(object_detail)) return VIDEO_DETAIL_BALANCED;
     return object_detail >= 1 && object_detail < VIDEO_OBJECT_DETAIL_LEVELS ? object_detail - 1 : VIDEO_DETAIL_LEVELS - 1;
 }
 #define VIDEO_CUT_DEFAULT 1      /* CUTSCENE DETAIL of Performance and Balanced: MEDIUM */
@@ -283,8 +294,9 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_LIGHTING_LIGHTS_FULL 3   /* LIGHTS with no cap on the walls a lamp lights (the Xtreme preset; user ruling 2026-10-21; HALOCFG v26) */
 #define VIDEO_LIGHTING_COUNT 4
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
-#define VIDEO_AGE_OFF 0        /* AGE (video_t.age): 0 is off, 1..99 the setting (the CHEST MOTION row's slider); the default is 30 */
-#define VIDEO_AGE_DEFAULT 30
+#define VIDEO_AGE_OFF 0        /* AGE (video_t.age): 0 is off, 1..99 the setting (the CHEST MOTION row's slider); the default is 35 */
+#define VIDEO_AGE_DEFAULT 35   /* HALOCFG v43 (her ask 2026-11-02; 30 before: a v42 save at 30 loads 35) */
+#define VIDEO_AGE_DEFAULT_V42 30
 #define VIDEO_AGE_MAX 99
 #define VIDEO_SHADOW_COUNT 15
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
@@ -368,7 +380,7 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 #define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
-                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props; } video_preset_t;
+                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, shader_water; } video_preset_t;
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);
@@ -409,7 +421,8 @@ typedef struct {
     int campaign_active, difficulty; /* session only; no settings save migration */
     char help[640];                  /* PAGE_HELP: the screen's text, lines split by '\n' */
     int help_scroll;                 /* first wrapped help line; session only */
-    char objective[96];              /* the current objective's text (the level sets it when the pause screen opens), empty: none */
+    char objective[160];             /* the current objective's text (the level sets it when the pause screen opens), empty: none. 160: a30's dia_* objectives run 100-139
+                                      * characters (her a30b pause, 2026-11-02: cut at 95 after "> W"); every other map's are 73 or under */
     int level;                       /* level select: map.h index (OpenCE main.c:712 order), session only */
     int start_section;               /* a10: campaign.h CAMPAIGN_SECTIONS; an Alpha map: its start BSP (map_start_count), session only */
     controls_t controls;
@@ -420,6 +433,8 @@ typedef struct {
     int theme;                 /* F-THEME-DOSSIER: the menus' look, 0 FEET FIRST, 1 DOSSIER (settings byte 327 bit 0) */
     int theme_asked;           /* the first start's THEME question was answered (byte 327 bit 1) */
     int theme_row;             /* PAGE_THEME_ASK: the highlighted theme, drawn live; `theme` holds the one in use until A */
+    int experience_asked;      /* the first start's EXPERIENCE question was answered (byte 327 bit 2; a save older than v43 counts as answered) */
+    int experience_row;        /* PAGE_EXPERIENCE: the highlighted row = VIDEO_PRESET_* (0..3), session only */
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
     int rumble_strength;       /* RUMBLE STRENGTH: an index into menu_rumble_percent, 0..RUMBLE_STRENGTH_STEPS - 1 (OFF, 25, 50, 75, 100, 125, 150 %); HALOCFG byte 321 bits 5-7 (settings.c) */
