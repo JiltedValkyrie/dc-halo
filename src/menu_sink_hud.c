@@ -10,7 +10,7 @@
 #define DOSSIER_RESERVE (448u * 1024u)   /* VRAM LEDGER's gate: the pause never eats it */
 #define DOSSIER_VRAM_MAX (32u * 1024u)   /* both atlases (bake 24,576 B, tests/test_dossier_fonts.py): a bigger pak is refused, the gate below stays true */
 _Static_assert((256u * 128u + 256u * 64u) / 2u <= DOSSIER_VRAM_MAX, "the two atlases of the bake: Bold 256 x 128, Medium 256 x 64, 4 bits");
-#define DOSSIER_PAL_BANK 30              /* 4 bit bank 30, entries 480..495: no other palette in gameplay (only the title scene: banks 31, 61, 63 and 8 bit banks 2, 3, shut before a level) */
+#define DOSSIER_PAL_BANK 30              /* 4 bit bank 30, entries 480..495 (inside 8 bit bank 1, so no 8 bit palette may use bank 1). Gameplay holds only the a10 planet (8 bit bank 0) and the sun ramp (8 bit bank 2, sun_glow.h); the title scene (banks 31, 61, 63, 8 bit 2, 3) is shut before a level */
 #define DOSSIER_ATLASES 2
 typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t header; float w, h; } dossier_atlas_t;
 static dossier_atlas_t dossier_atlas[DOSSIER_ATLASES];
@@ -74,8 +74,11 @@ int menu_hud_dossier_open(void) {
         menu_hud_dossier_close();
         return -1;
     }
-    pvr_set_pal_format(PVR_PAL_ARGB4444);
-    for (unsigned n = 0; n < 16; n++) pvr_set_pal_entry(DOSSIER_PAL_BANK * 16 + n, n << 12 | 0x0fffu);   /* linear coverage */
+    /* The entry format is one PVR register (PVR_PALETTE_CFG), shared with the in-level sun ramp (ARGB8888, level.c): write the 16 entries in the format in force and
+     * never change it, or the sun would read as ARGB4444 after a pause. Only when no palette format is set yet (1555 / 565: nothing palettised is live then) take ARGB4444. */
+    if ((PVR_GET(PVR_PALETTE_CFG) & 3u) != PVR_PAL_ARGB8888 && (PVR_GET(PVR_PALETTE_CFG) & 3u) != PVR_PAL_ARGB4444) pvr_set_pal_format(PVR_PAL_ARGB4444);
+    const int wide = (PVR_GET(PVR_PALETTE_CFG) & 3u) == PVR_PAL_ARGB8888;
+    for (unsigned n = 0; n < 16; n++) pvr_set_pal_entry(DOSSIER_PAL_BANK * 16 + n, wide ? (n * 17u) << 24 | 0x00ffffffu : n << 12 | 0x0fffu);   /* linear coverage */
     mw_dossier_loaded = 1;
     printf("DOSSIER: pause fonts in %lu ms, VRAM %lu KB free\n", (unsigned long)(timer_ms_gettime64() - start), (unsigned long)(pvr_mem_available() / 1024));
     return 0;
