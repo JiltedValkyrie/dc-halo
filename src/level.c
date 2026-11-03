@@ -988,6 +988,8 @@ static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a fi
 #define MP_HUMAN_FIRED() (mp_human_fired = (int32_t)gameplay.tick)
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
+#include "mp_items.h"
+static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the netgame items as .pl rows after the map's own */
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
     if (mp_live && gameplay_mp_get() != &mp_live->hook) printf("MP: match hook lost at the level start\n");   /* level_multiplayer's assert (plan S2 notes) */
@@ -9221,6 +9223,13 @@ static int load_models(const char *name) {
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
     }
     if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * PL_ROW_BYTES);
+#if DCE_MULTIPLAYER
+    if (mp_mode) {   /* MULTIPLAYER: the netgame items (weapons, grenades, powerups) as .pl rows after the map's own (mp_item_rows): drawn, picked up and kept resident as the campaign's */
+        uint8_t *grown = realloc(rows, ((size_t)pcount + MP_ITEMS_MAX) * PL_ROW_BYTES + 1);
+        if (grown) { rows = grown; pcount += mp_item_rows(table, mcount, rows + (size_t)pcount * PL_ROW_BYTES); }
+        else printf("MULTIPLAYER items: no RAM for %d rows, none on the floor\n", MP_ITEMS_MAX);
+    }
+#endif
     free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_kept); free(placement_floor_far); free(placement_matcap); free(placement_light); free(placement_halo);
     placement_light = NULL;
     placement_halo = NULL;
@@ -38007,8 +38016,125 @@ typedef struct {
     mp_sound_queue_t sq;                   /* S6 HUD: the multiplayer sound queue (game_engine_multiplayer_sounds.c) */
     uint32_t sound_tag[MP_SOUND_COUNT];    /* matg multiplayer_information[0].sounds: the tag index of each (UINT32_MAX none) */
     uint64_t sound_said;                   /* a bit per sound whose "not resident" row was printed (once a match) */
+    mp_items_t items;                      /* the netgame items of Slayer (mp_items.h): a spot each, its placement and period */
+    uint32_t item_tag[32];                 /* each mpgame path's object tag (weap, else eqip; UINT32_MAX none): MP_ITEM_PATHS */
+    uint32_t item_model[MP_ITEMS_MAX];     /* each spot's model tag now (WPN_NONE: no row, its item or model is not on this map) */
+    uint8_t items_bound;                   /* the spots know their placements (the match's first tick) */
 } mp_run_t;
 static mp_run_t *mp_run;
+#define MP_ITEM_PATHS 32
+
+/* ---- netgame items (mp_items.h; OpenCE game/game_engine.c:8832 game_engine_update_item_spawn) ----
+ * Each Slayer spot is one placement (kind 4 weapon, 3 equipment) that load_models adds after the map's own rows (mp_item_rows), so populate_pickups, the pickup
+ * residency, the swap and the drawing are the campaign's. Every period (the start too) the spot is refilled: a taken item comes back (its taken record goes), a
+ * collection of two or more rolls again, and a grenade with 5 or more players stays only on game_engine_remap_equipment's roll (:3037, :3093-3101; mp_engine.h
+ * mp_grenade_pickup_kept). ADAPTATIONS (mp_items.h): an item still lying keeps its place, a partly used one keeps its rounds (OpenCE puts a fresh one); a pickup
+ * already resident by the player when its spot empties stays until the residency drops it; bots do not pick items up (bot DEPARTURE). */
+/* The weapons.bin item of object tag `tag` (a palette row, or in a multiplayer scenario a netgame item's object: export_weapons.py mp_item_objects), NULL none. */
+static const wpn_item_t *mp_item_of_object(uint32_t tag) {
+    for (unsigned i = 0, n = weapon_item_count(); i < n && tag != UINT32_MAX; i++) {
+        const wpn_item_t *it = weapon_item_at(i);
+        if (it && it->object_tag == tag) return it;
+    }
+    return NULL;
+}
+/* An mpgame path's model tag (its object's weapons.bin item), WPN_NONE. */
+static uint32_t mp_item_model(const mp_run_t *r, int path) {
+    const wpn_item_t *it = path >= 0 && path < MP_ITEM_PATHS ? mp_item_of_object(r->item_tag[path]) : NULL;
+    return it ? it->model_tag : WPN_NONE;
+}
+/* level_multiplayer, after the parse: the Slayer spots and each path's object tag by its name (the tag index is open). */
+static void mp_items_resolve(mp_run_t *r) {
+    mp_items_build(&r->items, &r->ng, MP_GT_SLAYER);
+    for (int k = 0; k < MP_ITEM_PATHS; k++) {
+        const char *path = k < (int)r->ng.h->paths ? mp_netgame_path(&r->ng, k) : NULL;
+        r->item_tag[k] = path ? named_tag("paew", path) : UINT32_MAX;   /* classes stored reversed: weap, eqip */
+        if (path && r->item_tag[k] == UINT32_MAX) r->item_tag[k] = named_tag("piqe", path);
+        if (path && r->item_tag[k] == UINT32_MAX) printf("MULTIPLAYER items: no tag %s\n", path);
+    }
+    if ((int)r->ng.h->paths > MP_ITEM_PATHS) printf("MULTIPLAYER items: %u paths, past %d none\n", (unsigned)r->ng.h->paths, MP_ITEM_PATHS);
+}
+static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows) {
+    mp_run_t *r = mp_run;
+    if (!r) return 0;
+    uint32_t count = 0;
+    unsigned none = 0;
+    r->items_bound = 0;
+    for (unsigned s = 0; s < r->items.count; s++) {
+        mp_item_spot_t *sp = &r->items.spot[s];
+        const mp_netgame_item_t *it = &r->ng.item[sp->item];
+        sp->placement = -1;
+        uint32_t model = mp_item_model(r, mp_item_roll(&r->ng, it->collection, &r->rng));
+        if (!ff_pak_has(table, mcount, model)) { none++; model = WPN_NONE; }
+        r->item_model[s] = model;
+        if (model == WPN_NONE) continue;
+        const wpn_item_t *wi = weapon_item(model);
+        const float f[6] = { it->pos[0], it->pos[1], it->pos[2], 0.0f, 0.0f, 0.0f };   /* the Xbox copies no facing (game_engine.c:8896-8899) */
+        uint8_t *row = rows + count * PL_ROW_BYTES;
+        memset(row, 0, PL_ROW_BYTES);
+        memcpy(row, &model, 4);
+        memcpy(row + 4, f, sizeof(f));
+        row[28] = wi && wi->kind == WPN_ITEM_WEAPON ? 4 : 3;   /* .pl kinds: 4 weapon, 3 equipment */
+        count++;
+    }
+    printf("MULTIPLAYER items: %u Slayer spots, %lu on the floor, %u with no item or model on this map, %u past %d dropped\n",
+           (unsigned)r->items.count, (unsigned long)count, none, (unsigned)r->items.dropped, MP_ITEMS_MAX);
+    return count;
+}
+/* The taken record of placement i (populate_pickups' id: the scenario position and the model tag) goes, so populate_pickups puts the item down again. */
+static void mp_item_forget(uint32_t i, const placement_t *p) {
+    uint32_t id = 2166136261u;
+    const uint8_t *bytes = (const uint8_t *)pickup_original_pos(i, p->pos);
+    for (unsigned k = 0; k < 12; k++) id = (id ^ bytes[k]) * 16777619u;
+    id ^= models[p->model].tag;
+    for (unsigned k = 0; k < gameplay.pickup_save_count; ) {
+        if (gameplay.pickup_save[k].id == id) { memmove(&gameplay.pickup_save[k], &gameplay.pickup_save[k + 1], (size_t)(gameplay.pickup_save_count - k - 1) * sizeof(gameplay.pickup_save[0])); gameplay.pickup_save_count--; }
+        else k++;
+    }
+}
+static void mp_item_refill(mp_run_t *r, unsigned s) {
+    mp_item_spot_t *sp = &r->items.spot[s];
+    placement_t *p = &placements[sp->placement];
+    const mp_netgame_item_t *it = &r->ng.item[sp->item];
+    const int taken = p->hidden;
+    if (taken) mp_item_forget((uint32_t)sp->placement, p);
+    if (taken && r->ng.coll[it->collection].count > 1) {   /* a new roll (random_item each refill), when this map's pak has its model */
+        const uint32_t model = mp_item_model(r, mp_item_roll(&r->ng, it->collection, &r->rng));
+        for (uint32_t m = 0; m < model_count && model != WPN_NONE; m++) {
+            if (models[m].tag != model) continue;
+            const wpn_item_t *wi = weapon_item(model);
+            p->model = (uint16_t)m;
+            p->kind = wi && wi->kind == WPN_ITEM_WEAPON ? 4 : 3;
+            r->item_model[s] = model;
+            break;
+        }
+    }
+    const wpn_item_t *wi = weapon_item(models[p->model].tag);
+    const int cut = wi && wi->kind == WPN_ITEM_GRENADE && !mp_grenade_pickup_kept((unsigned)r->match.game.count, mp_item_real_roll(&r->rng));
+    p->hidden = (uint8_t)cut;
+}
+/* mp_level_step, each game tick of a running match. */
+static void mp_items_tick(mp_run_t *r) {
+    if (!r->items_bound) {   /* the first tick: each spot's placement (load_models may skip a row, so it is found by its model and scenario position) */
+        r->items_bound = 1;
+        unsigned bound = 0;
+        for (unsigned s = 0; s < r->items.count; s++) {
+            if (r->item_model[s] == WPN_NONE) continue;
+            const float *at = r->ng.item[r->items.spot[s].item].pos;
+            for (uint32_t i = 0; i < static_placement_count; i++) {
+                const placement_t *p = &placements[i];
+                if ((p->kind == 3 || p->kind == 4) && models[p->model].tag == r->item_model[s] && !memcmp(pickup_original_pos(i, p->pos), at, 12)) {
+                    r->items.spot[s].placement = (int16_t)i;
+                    bound++;
+                    break;
+                }
+            }
+        }
+        printf("MULTIPLAYER items: %u of %u spots placed\n", bound, (unsigned)r->items.count);
+    }
+    for (unsigned s = 0; s < r->items.count; s++)
+        if (r->items.spot[s].placement >= 0 && mp_item_spot_due(&r->items.spot[s], r->match.game.tick)) mp_item_refill(r, s);
+}
 
 static float mp_level_rand(void *user) {   /* the start picker's random (xorshift32, [0, 1)) */
     mp_run_t *r = (mp_run_t *)user;
@@ -38251,6 +38377,7 @@ static void mp_level_step(mp_run_t *r) {
         if (++r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1;
         return;
     }
+    mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */
     if (m->game.p[0].alive && gameplay.player.dead) mp_level_died(r, 0);
     for (int p = 1; p < n; p++) if (m->game.p[p].alive && mp_level_bot_slot(p) < 0) mp_level_died(r, p);
     mp_level_bodies(r);
@@ -38352,6 +38479,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         if (r->match.dropped_starts) printf("MULTIPLAYER: %u Slayer starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
         if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
         if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
+        mp_items_resolve(r);
     }
     if (!campaign_error[0]) for (;;) {   /* one pass = one match; status 5 (a restart) is a fresh one */
         campaign_free(&campaign);
