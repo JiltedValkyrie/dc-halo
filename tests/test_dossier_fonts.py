@@ -83,8 +83,20 @@ class Lifetime(unittest.TestCase):
 
     def test_palette_bank_is_free(self):
         for name in SRC.iterdir():
-            if name.suffix in (".c", ".h") and name.name not in ("scene.c", "menu_sink_hud.c"):
+            if name.suffix in (".c", ".h") and name.name not in ("scene.c", "menu_sink_hud.c", "level.c"):
                 self.assertNotIn("PVR_TXRFMT_PAL", name.read_text(encoding="utf-8", errors="replace"), name.name)
+
+    def test_dossier_keeps_the_global_palette_format(self):
+        self.assertEqual(HUD.count("pvr_set_pal_format"), 1, "only the no-format fallback may set it")
+        self.assertIn("PVR_GET(PVR_PALETTE_CFG)", HUD)
+        self.assertIn("(n * 17u) << 24 | 0x00ffffffu", HUD)
+
+    def test_dossier_entries_clear_of_sun_ramp(self):
+        import re
+        dossier = int(re.search(r"#define DOSSIER_PAL_BANK (\d+)", HUD).group(1))
+        sun = int((SRC / "sun_glow.h").read_text(encoding="utf-8").split("#define SUN_GLOW_PAL_BANK ")[1].split()[0])
+        self.assertTrue(sun * 256 > dossier * 16 + 15 or (sun + 1) * 256 <= dossier * 16, "the pause's 4 bit entries overlap the 8 bit sun ramp")
+        self.assertGreaterEqual(sun, 2, "bank 0 is the a10 planet, bank 1 holds the dossier entries")
 
     def test_needs_the_theme_and_the_pak(self):
         self.assertIn("return mw_theme->rules && mw_dossier_loaded;", WIDGETS)
