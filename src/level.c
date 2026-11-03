@@ -3528,6 +3528,7 @@ static uint32_t bump_parameters;   /* zero outside native bump draws; constant e
 
 /* pack_rgb (alpha is draw_alpha << 24, hoisted by the caller) is in bsp_xform.h. */
 
+static int clip_floats = XF_STRIDE;   /* the floats a clipped record carries: XF_CLIP_STRIDE only inside clip_emit_alpha */
 static inline __attribute__((always_inline)) uint32_t pack_color(const float *v) {
     if (pfog_mode) {   /* draw_planar_fog: the fog colour at the vertex's density (pfog_fill put it in u) */
         const float a = v[3] < 0.0f ? 0.0f : v[3] > 1.0f ? 1.0f : v[3];
@@ -3573,7 +3574,7 @@ static void emit(const float *a, const float *b, const float *c) {
         float inv = shz_invf_fsrra(v[i][2]);   /* fsrra: 1/sqrt(z^2) */
         pvr_vertex_t *out = pvr_dr_target();
         out->flags = i == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        out->argb = pack_color(v[i]);
+        out->argb = clip_floats == XF_CLIP_STRIDE ? pack_rgb((uint32_t)(v[i][8] + 0.5f) << 24, v[i][5], v[i][6], v[i][7]) : pack_color(v[i]);   /* F-WATER-ALPHA-POP: not in pack_color, the strip passes read that per vertex */
         out->oargb = bump_parameters ? bump_parameters : si_oargb ? si_oargb : detail_offset_n > 0.0f ? detail_fade_offset(v[i][5], detail_offset_n) : ship_fog_oargb;
         out->x = scr_cx + v[i][0] * inv * scr_sx;
         out->y = scr_cy - v[i][1] * inv * scr_sy;
@@ -3641,9 +3642,9 @@ static inline void mstrip_put(uint32_t i) {
     frame_vertices++;
 }
 
-/* Clip a convex polygon (view space vertices, XF_STRIDE floats each) against one side plane of a widened frustum: keeps the part with
+/* Clip a convex polygon (view space vertices, clip_floats floats each) against one side plane of a widened frustum: keeps the part with
  * k*z - sgn*v[axis] >= 0. Attributes interpolate linearly in view space, which is exact for perspective. */
-static int clip_side(float in[][XF_STRIDE], int n, float out[][XF_STRIDE], int axis, float sgn, float k) {
+static int clip_side(float in[][XF_CLIP_STRIDE], int n, float out[][XF_CLIP_STRIDE], int axis, float sgn, float k) {
     int m = 0;
     const float *last = in[n - 1];
     float dl = k * last[2] - sgn * last[axis];
@@ -3652,12 +3653,12 @@ static int clip_side(float in[][XF_STRIDE], int n, float out[][XF_STRIDE], int a
         float dc = k * cur[2] - sgn * cur[axis];
         if ((dl >= 0) != (dc >= 0)) {
             float t = dl * shz_invf(dl - dc);
-            for (int c = 0; c < XF_STRIDE; c++)
+            for (int c = 0; c < clip_floats; c++)
                 out[m][c] = last[c] + (cur[c] - last[c]) * t;
             m++;
         }
         if (dc >= 0)
-            memcpy(out[m++], cur, XF_STRIDE * sizeof(float));
+            memcpy(out[m++], cur, (size_t)clip_floats * sizeof(float));
         last = cur;
         dl = dc;
     }
@@ -3670,7 +3671,7 @@ static int clip_side(float in[][XF_STRIDE], int n, float out[][XF_STRIDE], int a
 static void clip_emit(const float *p0, const float *p1, const float *p2) {
     prof_clip_emit++;
     const float *in[3] = { p0, p1, p2 };
-    float poly[8][XF_STRIDE], tmp[8][XF_STRIDE];
+    float poly[8][XF_CLIP_STRIDE], tmp[8][XF_CLIP_STRIDE];
     int count = 0;
     const float *last = in[2];
     for (int j = 0; j < 3; j++) {
@@ -3678,13 +3679,13 @@ static void clip_emit(const float *p0, const float *p1, const float *p2) {
         int last_in = last[2] >= near_z, cur_in = cur[2] >= near_z;
         if (last_in != cur_in) {
             float t = (near_z - last[2]) * shz_invf(cur[2] - last[2]);
-            for (int k = 0; k < XF_STRIDE; k++)
+            for (int k = 0; k < clip_floats; k++)
                 poly[count][k] = last[k] + (cur[k] - last[k]) * t;
             poly[count][2] = near_z;
             count++;
         }
         if (cur_in)
-            memcpy(poly[count++], cur, XF_STRIDE * sizeof(float));
+            memcpy(poly[count++], cur, (size_t)clip_floats * sizeof(float));
         last = cur;
     }
     if (count < 3)
@@ -3706,6 +3707,19 @@ static void clip_emit(const float *p0, const float *p1, const float *p2) {
     }
     for (int i = 1; i + 1 < count; i++)
         emit(poly[0], poly[i], poly[i + 1]);
+}
+
+/* F-WATER-ALPHA-POP: water's Fresnel and surf's mask alpha live per vertex in xf_argb; a clipped triangle packed draw_alpha (255) and turned solid whenever it crossed the
+ * near plane or the guard band. These chunks clip with the alpha as a ninth float, interpolated like the colour. Every other chunk keeps clip_emit's 8 floats. */
+static int xf_clip_alpha;   /* draw_chunk: this chunk's base pass has per vertex alpha */
+static void clip_emit_alpha(const float *a, const float *b, const float *c, uint32_t ia, uint32_t ib, uint32_t ic) {
+    float ra[XF_CLIP_STRIDE], rb[XF_CLIP_STRIDE], rc[XF_CLIP_STRIDE];
+    memcpy(ra, a, XF_STRIDE * sizeof(float)); ra[XF_STRIDE] = (float)(xf_argb[ia] >> 24);
+    memcpy(rb, b, XF_STRIDE * sizeof(float)); rb[XF_STRIDE] = (float)(xf_argb[ib] >> 24);
+    memcpy(rc, c, XF_STRIDE * sizeof(float)); rc[XF_STRIDE] = (float)(xf_argb[ic] >> 24);
+    clip_floats = XF_CLIP_STRIDE;
+    clip_emit(ra, rb, rc);
+    clip_floats = XF_STRIDE;
 }
 
 /* Cohen-Sutherland outcode of a view-space vertex against the six planes of the view (near, far, left, right, bottom, top). A triangle
@@ -4524,7 +4538,8 @@ static inline __attribute__((always_inline)) void strip_tri(strip_state *t, cons
     if ((oa | ob | oc) & (OUT_NEAR | OUT_GUARD)) {
         if (t->pending >= 0) { strip_send(&t->s, (uint32_t)t->pending, PVR_CMD_VERTEX_EOL, mode, m2); t->pending = -1; }
         verts_left = t->vl;   /* clip_emit -> emit sends through the global state */
-        if (odd) clip_emit(b, a, cc); else clip_emit(a, b, cc);
+        if (xf_clip_alpha && !detail_mode) { if (odd) clip_emit_alpha(b, a, cc, ib, ia, ic); else clip_emit_alpha(a, b, cc, ia, ib, ic); }
+        else if (odd) clip_emit(b, a, cc); else clip_emit(a, b, cc);
         t->vl = verts_left;
         return;
     }
@@ -4577,6 +4592,7 @@ static void __attribute__((noinline)) chunk_strips_generic_m2(const bsp_chunk *c
 
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
 static void draw_chunk(const bsp_chunk *c) {
+    if (surf_xf_chunk != c) xf_clip_alpha = 0;   /* an alpha chunk only once the transform below says so; surf layer B keeps layer A's */
     const bsp_vertex *src = &vertices[c->first_vertex];
     if (bsd_list) { bsd_t0 = timer_us_gettime64(); bsd_dst_chunk = 0; }   /* the VERBOSE BSP view times this chunk (bsd_chunk_end) */
     if (detail_mode) {
@@ -4649,6 +4665,7 @@ static void draw_chunk(const bsp_chunk *c) {
             water_sky[1] = (float)((wrow->flags >> 16) & 255u) * (1.0f / 255.0f);
             water_sky[2] = (float)((wrow->flags >> 24) & 255u) * (1.0f / 255.0f);
         }
+        xf_clip_alpha = !(kind == 4 || glass_tint_on) && (wrow || srow);
         if (kind == 4 || glass_tint_on) xform_chunk(c, src, XF_GLASS, 0, 0);
         else if (wrow) xform_chunk(c, src, XF_WATER, 0, 0);
         else if (srow) xform_chunk(c, src, XF_SURF, 0, 0);
@@ -4700,7 +4717,8 @@ static void draw_chunk(const bsp_chunk *c) {
             continue;
         if (cull && back_facing(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]))
             continue;
-        clip_emit(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]);
+        if (xf_clip_alpha && !detail_mode) clip_emit_alpha(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE], idx[i], idx[i + 1], idx[i + 2]);
+        else clip_emit(&xf[idx[i] * XF_STRIDE], &xf[idx[i + 1] * XF_STRIDE], &xf[idx[i + 2] * XF_STRIDE]);
     }
     if (bsd_list) bsd_chunk_end();
 }
@@ -21670,7 +21688,7 @@ static void space_planet_triangle(const float *a, const float *b, const float *c
         if (!(oc[0] | oc[1] | oc[2])) { space_emit(a, b, c, argb, depth); return; }
     }
     const float *in[3] = { a, b, c };
-    float poly[8][XF_STRIDE], tmp[8][XF_STRIDE];
+    float poly[8][XF_CLIP_STRIDE], tmp[8][XF_CLIP_STRIDE];
     int count = 0;
     const float *last = in[2];
     /* A Threshold corner starts behind the opening camera.  Clip it before
