@@ -1159,6 +1159,39 @@ def apply_windshield_sheen(m, img):
     return Image.fromarray(np.rint(out).clip(0, 255).astype(np.uint8), "RGBA")
 
 
+# WARTHOG WINDSHIELD FRESNEL (F-WARTHOG-GLASS-FRESNEL, DEPARTURE; her words 2026-11-02: "Warthog glass is weird ... no sheen ... It looks broken", her pick: fresnel only).
+# The pane (shader 4 of vehicles\warthog\warthog, 26 / 22 / 4 tris per LOD, no doors) leans up and the a30 object light comes from above, so it is lit at ~1.0: sheen A's even alpha
+# read as a flat pale veil. Every map but the frozen a10 (which keeps sheen A byte for byte) keeps sheen A's colour (the dark gray cube's mean, OpenCE's reflection colour) and
+# bakes a fresnel into the alpha in BOTH directions of the pane: clear at its lower middle, denser at its top edge and its sides. The pane's uv (raw x the model's base map scale,
+# wrapped; the same in every LOD): u runs from WINDSHIELD_U[0] (the middle) to WINDSHIELD_U[1] (both sides), v from WINDSHIELD_V[0] (the front, low edge) to WINDSHIELD_V[1] (the
+# top edge by the driver). Alpha = min(mask, the fresnel target): the hand mask (0.06 at the lower middle, 0.64 at the sides) caps it, never above it and zero where it is. Drawn LIT like OpenCE's sgla (rasterizer_xbox_transparent_geometry.c:3239-3252).
+# This is the BASE diffuse only: the runtime glass shine (level.c draw_glass_part, after the diffuse; WALL + GLASS SHINE, REFLECTION DISTANCE) still draws over it.
+# Leftover vs OpenCE: the diffuse holds the cube's mean colour and a fresnel alpha instead of OpenCE's black rgb + hand alpha (Parity 2026-11-02: DEPARTURE, small, logged).
+WINDSHIELD_V = (0.338, 0.597)
+WINDSHIELD_FRESNEL_MIN, WINDSHIELD_FRESNEL_MAX = 0.10, 0.40   # the target alpha: 0.10 at the lower middle .. 0.40 at the top edge and sides (capped by the mask)
+
+
+def windshield_fresnel_ramp(h, w):
+    """(h, w) ramp in 0..1 over the bitmap: 0 at the pane's lower middle, 1 at its top edge or its sides (clamped outside the pane's uv window)."""
+    tu = np.clip(((np.arange(w) + 0.5) / w - WINDSHIELD_U[0]) / (WINDSHIELD_U[1] - WINDSHIELD_U[0]), 0.0, 1.0)
+    tv = np.clip(((np.arange(h) + 0.5) / h - WINDSHIELD_V[0]) / (WINDSHIELD_V[1] - WINDSHIELD_V[0]), 0.0, 1.0)
+    return np.clip(0.65 * tv[:, None] + 0.55 * tu[None, :] ** 2, 0.0, 1.0)
+
+
+def apply_windshield_fresnel(m, img):
+    """img (the mask, RGBA) -> RGBA: rgb = the dark gray cube's mean (sheen A's colour), alpha = min(mask alpha, the lower middle .. top edge / sides fresnel target)."""
+    cube = [t for t in m.find("bitm") if t.path.lower() == WINDSHIELD_CUBE][0]
+    mean = np.asarray(er.read_cube(m, cube.node["bitmap data"][0]), np.float64).reshape(-1, 3).mean(0)
+    mean = mean / 255.0 if mean.max() > 1.5 else mean
+    a = np.asarray(img.convert("RGBA")).astype(np.float64)
+    h, w = a.shape[:2]
+    ramp = WINDSHIELD_FRESNEL_MIN + (WINDSHIELD_FRESNEL_MAX - WINDSHIELD_FRESNEL_MIN) * windshield_fresnel_ramp(h, w)
+    out = np.empty_like(a)
+    out[..., :3] = mean * 255.0
+    out[..., 3] = np.minimum(a[..., 3], 255.0 * ramp)
+    return Image.fromarray(np.rint(out).clip(0, 255).astype(np.uint8), "RGBA")
+
+
 def _vq_blocks(levels_px):
     """The 2 x 2 blocks of every mip level, largest first, in vq_encode's texel order."""
     out = []
@@ -1508,7 +1541,7 @@ def convert_tag(m, tag, cc=None):
             if bi == 0 and cc is not None:
                 img = apply_cc_copy(m, img.convert("RGBA"), cc[0], cc[1])
         if bi == 0 and tag.path.lower() == WINDSHIELD_MASK:
-            img = apply_windshield_sheen(m, img)   # her windshield sheen A: the reflection baked into the pane's own texture
+            img = apply_windshield_sheen(m, img) if MAP_ID == "a10" else apply_windshield_fresnel(m, img)   # a10 frozen: sheen A; every other map: her fresnel (F-WARTHOG-GLASS-FRESNEL)
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
