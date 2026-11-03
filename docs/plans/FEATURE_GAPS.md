@@ -14,7 +14,7 @@ Twelve read-only census agents, one topic each, traced OpenCE and our code. Noth
 
 | ID | Gap | Status | Where / tests | Owner | Bake and boot need |
 |---|---|---|---|---|---|
-| F-PVP-DC | Two-human DC baseline, preserving v1 transport and offline bots | OPEN 2026-11-03; plan only, host/join gameplay wiring pending | docs/archive/multiplayer/PVP_MODERN_PLAN.md S1/S3/S4; existing tests/test_net.py | contributor lead | No bake for plan/probes; paired Flycast and physical BBA/modem gates pending |
+| F-PVP-DC | Two-human DC baseline, preserving v1 transport and offline bots | PARTLY 2026-11-03; host UDP probe implemented, VALIDATION PENDING; game host/join wiring still open | tools/net/pvp_probe.py + pvp_session_bridge.c; tests/test_pvp_probe.py + existing tests/test_net.py; PVP_MODERN_PLAN.md | contributor lead | Host tooling adds 0 B game RAM/VRAM/AICA; no bake; paired Flycast and physical BBA/modem gates pending |
 | F-PVP-CROSSPLAY | Separate, opt-in OpenCE PC-host adapter feasibility | OPEN 2026-11-03; OpenCE revision pinned, no interoperability claimed | docs/archive/multiplayer/PVP_MODERN_PLAN.md S2/S5 | contributor lead | No bake for host probe; actual OpenCE + DCE shared-map match required; retail PC/MCC out of scope |
 
 ## Standing 2026-10-30 (image v0.5.0 b1 plus the uncommitted tree)
