@@ -5773,7 +5773,7 @@ static const soft_figure_t *soft_figure_of(uint32_t placement) {
 #define FAIRY_HEEL_BACK 0.7f      /* the cone's start: this x the foot sphere's radius behind its centre, along the character's facing (the heel; boot check) */
 typedef struct { uint16_t placement; uint8_t feet, lit, extra; float foot[2][3], radius[2], light[3];
                  float xlight[SHADOW_FOOT_LAYERS][3], xweight[SHADOW_FOOT_LAYERS]; } fairy_figure_t;   /* extra: the further lights' cones (shadow.h SHADOW_FOOT_LAYERS): world position and darkness share each */
-#define FAIRY_CAPTURES (FAIRY_CASTERS + 4)   /* + WS_HEROES: CALIBUR / WORLD SERIES stand up to WS_HEROES of the nearest on a volume, the cones belong to the characters beyond the range (the six nearest of those) */
+#define FAIRY_CAPTURES (FAIRY_CASTERS + 8)   /* + WS_HEROES: CALIBUR / WORLD SERIES stand up to ws_heroes_cap() of the nearest on a volume, the cones belong to the characters beyond the range (the six nearest of those) */
 static fairy_figure_t fairy_figures[FAIRY_CAPTURES];
 static uint8_t fairy_count;
 static const fairy_figure_t *fairy_figure_of(uint32_t placement) {
@@ -5781,6 +5781,16 @@ static const fairy_figure_t *fairy_figure_of(uint32_t placement) {
         if (fairy_figures[i].placement == placement) return &fairy_figures[i];
     return NULL;
 }
+#define MESH_CALIBUR 3            /* our look: shadow.h shadow_calibur_scale, no blue-grey tint, no halo blob under the body */
+#define CALIBUR_LEANS 1           /* CALIBUR's light (her yes 2026-11-03, over 30be8b6a's straight down for CALIBUR only): OpenCE's shadow vector (objlight shadow_dir, light 0's,
+                                   * never past 45 degrees from straight down: object_lights.c:2354-2375), as SoulCalibur leans its per stage light (1ST_READ.BIN 0x8c01fe00 ->
+                                   * 0x8c03da80; its 9.9 degree floor never binds over 45). 0: straight down */
+#define WS_LEANS 0                /* WORLD SERIES: straight down (her 2026-10-23 order) until she has seen the leaning sheet; 1: CALIBUR's vector */
+#define CALIBUR_PLAY_CASTERS 6    /* CALIBUR in play (her 2026-11-03: "characters in CALIBUR that have the nice shadows don't get foot cones. Everyone else still should"): the
+                                   * nearest 6 characters within CALIBUR_PLAY_RANGE that have a shadow proxy row cast the layer; every other one keeps FAIRY's cones. CPU about
+                                   * 0.17 ms a caster (boot gate: VERBOSE VOL's ms on c10 and d40, cut this past ~1.5 ms) */
+#define CALIBUR_PLAY_RANGE 10.0f  /* wu from the camera: shadow.h SHADOW_FOOT_LAYER_RANGE's 10 */
+static uint8_t calibur_play_n;    /* this frame's in-play CALIBUR casters (shadow_hero_of) */
 /* CALIBUR / WORLD SERIES (shadow.h SHADOW_VOLUME_RANGE): a character gets its volume only within the range of the camera, with a hysteresis band (a caster inside last
  * frame stays inside to SHADOW_VOLUME_HYSTERESIS x the range). sv_range_cur: this frame's, sv_range_prev: the last frame's (render() swaps them). */
 #define SV_RANGE_MAX 16
@@ -5792,8 +5802,11 @@ static uint8_t cine_lifepod_scene;   /* the cutscene being drawn has a lifepod (
 /* 0: no volume for this character; else SHADOW_CLASS_HERO or SHADOW_CLASS_OTHER (shadow.h shadow_character_class: the hero list, the enemies, Cortana, the extras), the character within
  * the range of its class with the hysteresis band. The volume values are cutscene only (user ruling 2026-10-21). */
 static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
-    if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated)) || pl->corpse)
+    const int calibur_play = shadow_mesh_mode == MESH_CALIBUR && !shadow_in_cutscene() && !pl->seated && m->proxy.nv && calibur_play_n < CALIBUR_PLAY_CASTERS &&
+                             dist2 < CALIBUR_PLAY_RANGE * CALIBUR_PLAY_RANGE;   /* the opaque pass runs nearest first: the first 6 are the nearest 6 */
+    if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated) || calibur_play) || pl->corpse)
         return 0;
+    if (calibur_play) { calibur_play_n++; return SHADOW_CLASS_OTHER; }   /* below the cutscene heroes and the vehicles in the slots; a lost slot keeps the cones (q->volume 0) */
     if (shadow_mesh_mode) {
         shadow_actor_t a = { 0 };
         a.cutscene = (cinema_mode || cinematic_on) ? 1 : 0; a.seated = pl->seated != 0;
@@ -5849,9 +5862,13 @@ static int shadow_vehicle_capture(uint32_t placement) {
     return 1;
 }
 /* WORLD SERIES (OBJECT SHADOWS value 11, shadow_mesh.h): a hero's posed far mesh as the volumes. ws_capture fills ws_hero[] in the opaque model pass (draw_ctx is that
- * placement's only then), draw_shadow_volumes sends them once the floor plane is known. WS_HEROES meshes a frame (the nearest; the rest keep their limb prisms):
- * ws_hero_t is about 10 KB, so 4 of them and ws_send's triangle scratch (SM_VOL_TRIS_MAX x 36 B = 27 KB) cost ~70 KB of RAM, no VRAM beyond the modifier bins. */
-#define WS_HEROES 4
+ * placement's only then), draw_shadow_volumes sends them once the floor plane is known. ws_heroes_cap() meshes a frame (the nearest; the rest keep their limb prisms):
+ * a slot keeps only the lit mesh (sm_lit_t, 3.1 KB), the walk is ws_tmp's (sm_t, 11.9 KB): 8 slots and the walk ~37 KB (4 whole sm_t slots and the walk were 59.7 KB),
+ * ws_send's triangle scratch (SM_VOL_TRIS_MAX x 36 B = 28.8 KB) beside, no VRAM beyond the modifier bins. WORLD SERIES keeps its 4 (WS_HEROES_WS); CALIBUR takes all 8:
+ * its in-play casters (CALIBUR_PLAY_CASTERS) beside the cutscene heroes and the vehicles. */
+#define WS_HEROES 8
+#define WS_HEROES_WS 4
+#define ws_heroes_cap() (shadow_mesh_mode == MESH_CALIBUR ? WS_HEROES : WS_HEROES_WS)
 _Static_assert(FAIRY_CAPTURES - FAIRY_CASTERS == WS_HEROES, "fairy_figures keeps one slot for each character a WORLD SERIES / CALIBUR volume can take");
 /* WORLD SERIES' softer grey (the user 2026-10-22: "softer grey that it uses"): Brooks lights a shadowed vertex with the ambient term alone (Ren_fAmbient 0.40,
  * Render.c:1940, in-shadow intensity), so a surface keeps 40% (facing the sun) to 100% (facing away) of its lit brightness, about 60% on a body. The one
@@ -5860,13 +5877,13 @@ _Static_assert(FAIRY_CAPTURES - FAIRY_CASTERS == WS_HEROES, "fairy_figures keeps
 /* ... and its colour on the bodies (WORLD SERIES (LOW): the PVR cheap shadow is grey): the soft limb shade (head_ss_part_vertices) darkens toward Brooks'
  * in-shadow face colour 0.41 / 0.41 / 0.45 (Render.c two-volume parameter), per channel relative to blue. */
 static const float ws_tint[3] = { 0.41f / 0.45f, 0.41f / 0.45f, 1.0f };
-typedef struct { sm_t mesh; float dir[3]; uint16_t owner; uint8_t prio; float dist2; } ws_hero_t;   /* dir: the light's travel direction, view space (the capture frame's); owner: the placement, prio: its SHADOW_CLASS_*, dist2 how far (the slot's claim) */
-static ws_hero_t ws_tmp;   /* a capture is walked here and copied into its slot only when it fits: a better candidate that does not must not cost a held one its mesh */
+typedef struct { sm_lit_t mesh; float dir[3]; uint16_t owner; uint8_t prio; float dist2; } ws_hero_t;   /* dir: the light's travel direction, view space (the capture frame's); owner: the placement, prio: its SHADOW_CLASS_*, dist2 how far (the slot's claim) */
+typedef struct { sm_t mesh; float dir[3]; } ws_walk_t;
+static ws_walk_t ws_tmp;   /* a capture is walked here and copied (sm_lit_copy) into its slot only when it fits: a better candidate that does not must not cost a held one its mesh */
 static ws_hero_t ws_hero[WS_HEROES];
 static uint32_t ws_hero_count;
 static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS: 1 WORLD SERIES (LOW), 2 (HIGH), 3 CALIBUR */
 #define WS_SELF_CAST 1             /* WORLD SERIES: the body receives the volumes too (user 2026-10-23); 0 = the floor and the world only */
-#define MESH_CALIBUR 3            /* our look: shadow.h shadow_calibur_scale, no blue-grey tint, no halo blob under the body */
 #define MESH_WORLD_SERIES (shadow_mesh_mode == 1 || shadow_mesh_mode == 2)   /* Brooks' look: WS_SHADE_MIN, ws_tint */
 static sm_t *ws_cur;               /* ws_capture is walking a far mesh: draw_regions hands the opaque parts to ws_part and draws nothing */
 static uint32_t prof_ws_us, ws_us_f;   /* VERBOSE: ws_capture's cost (the mesh walk, weld, lit test and walls) */
@@ -13340,15 +13357,15 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     if (!shadow_mesh_mode || (!draw_ctx.skinned && !shadow_is_vehicle(placement))) return -1;
     uint8_t sp[WS_HEROES]; float sd[WS_HEROES];   /* the slots by priority (shadow.h shadow_slot_pick): a hero takes the place of a vehicle or an other, a vehicle that of an other */
     for (unsigned i = 0; i < ws_hero_count; i++) { sp[i] = ws_hero[i].prio; sd[i] = ws_hero[i].dist2; }
-    const int slot = shadow_slot_pick(sp, sd, ws_hero_count, WS_HEROES, prio, dist2);
+    const int slot = shadow_slot_pick(sp, sd, ws_hero_count, ws_heroes_cap(), prio, dist2);
     if (slot < 0) return -1;   /* a vehicle may be unposed: its nodes are the placement's alone */
     const objlight_lighting_t *L = shadow_lighting(placement, m, pl);   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review) */
     if (!L) return -1;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
-    ws_hero_t *w = &ws_tmp;
-    static const float ws_down[3] = { 0.0f, 0.0f, -1.0f };   /* straight down, as World Series 2K2 and SoulCalibur (user 2026-10-23: "In WS is just go straight down. Direction only needed
+    ws_walk_t *w = &ws_tmp;
+    static const float ws_down[3] = { 0.0f, 0.0f, -1.0f };   /* WORLD SERIES straight down, as World Series 2K2 (WS_LEANS 0; CALIBUR leans, as SoulCalibur does, CALIBUR_LEANS) (user 2026-10-23: "In WS is just go straight down. Direction only needed
                                                               * for the extra FAIRY foot shadow"); was the room's shadow vector, leaning up to 45 degrees */
-    dir_to_camera(ws_down, w->dir);
+    dir_to_camera((shadow_mesh_mode == MESH_CALIBUR ? CALIBUR_LEANS : WS_LEANS) ? L->shadow_dir : ws_down, w->dir);
     float unit = 0.0f;   /* the cell is a multiple of the model's largest node sphere (sm_cell_size) */
     for (unsigned n = 0; m->node_r && n < m->nodes; n++)
         if (m->node_r[n] > unit) unit = m->node_r[n];
@@ -13377,8 +13394,10 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
     if ((unsigned)slot < ws_hero_count)   /* a better candidate takes a held slot: its owner loses its mesh (its box / cones / blob stay) */
         for (uint32_t j = 0; j < shadow_hero_count; j++)
             if (shadow_heroes[j].placement == ws_hero[slot].owner && shadow_heroes[j].mesh == slot) shadow_heroes[j].mesh = -1;
-    w->owner = (uint16_t)placement; w->prio = prio; w->dist2 = dist2;
-    ws_hero[slot] = *w;
+    ws_hero_t *h = &ws_hero[slot];
+    sm_lit_copy(&h->mesh, &w->mesh);
+    memcpy(h->dir, w->dir, sizeof(h->dir));
+    h->owner = (uint16_t)placement; h->prio = prio; h->dist2 = dist2;
     if ((unsigned)slot == ws_hero_count) ws_hero_count++;
     return slot;
 }
@@ -15633,7 +15652,7 @@ static void draw_models(int translucent) {
         if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);   /* after build_ctx: it reads her node rows; zero cost beyond 1.0 wu (the distance fade turns it off) */
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
         if (m->chief && show_stats > 0 && !translucent && !pl->seated) chief_light_log(m, pl, lightmap_lit ? light : NULL);   /* CHIEF LIGHT row (DEBUG INFO) */
-        if (!translucent && shadow_fairy && fairy_count < FAIRY_CAPTURES && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
+        if (!translucent && shadow_fairy && fairy_count < FAIRY_CASTERS + ws_heroes_cap() && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
             !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))
             fairy_capture(m, pl, placement_order[k].i, dist2);   /* FAIRY: the nearest characters' feet, the opaque pass order (nearest first) */
         if (m->ta) texanim_object(m, pl, placement_order[k].i);   /* texanim.h: this object's function values for its animated shaders */
@@ -18621,6 +18640,15 @@ static inline unsigned sv_out_bits(float x, float y, float z) {
 /* n view space triangles, already near clipped and closed, as ONE volume of the modifier list: projected as the vertices are (scr_*), the "other polygon" header
  * first, the "inclusion, last polygon" header before the last triangle. 0: under 4 triangles or over what the frame has left (tris_left). */
 /* The same volume already in screen space (x, y, 1/w): WORLD SERIES' apex lies far off the screen, past what a view space point projects to. */
+static void sv_mod_tri(float (*s)[3]) {   /* one screen space modifier triangle */
+    pvr_modifier_vol_t v;
+    v.flags = PVR_CMD_VERTEX_EOL;
+    v.ax = s[0][0]; v.ay = s[0][1]; v.az = s[0][2];
+    v.bx = s[1][0]; v.by = s[1][1]; v.bz = s[1][2];
+    v.cx = s[2][0]; v.cy = s[2][1]; v.cz = s[2][2];
+    v.d1 = v.d2 = v.d3 = v.d4 = v.d5 = v.d6 = 0;
+    pvr_prim(&v, sizeof(v));
+}
 static int sv_emit_screen(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_left) {
     if (n < 4 || (uint32_t)n > *tris_left) return 0;
     if (!*list_open) {
@@ -18630,14 +18658,7 @@ static int sv_emit_screen(float (*tris)[3][3], int n, int *list_open, uint32_t *
     for (int t = 0; t < n; t++) {
         if (t == 0) pvr_prim(&sv_hdr_other, sizeof(sv_hdr_other));
         if (t == n - 1) pvr_prim(&sv_hdr_last, sizeof(sv_hdr_last));
-        pvr_modifier_vol_t v;
-        float (*s)[3] = tris[t];
-        v.flags = PVR_CMD_VERTEX_EOL;
-        v.ax = s[0][0]; v.ay = s[0][1]; v.az = s[0][2];
-        v.bx = s[1][0]; v.by = s[1][1]; v.bz = s[1][2];
-        v.cx = s[2][0]; v.cy = s[2][1]; v.cz = s[2][2];
-        v.d1 = v.d2 = v.d3 = v.d4 = v.d5 = v.d6 = 0;
-        pvr_prim(&v, sizeof(v));
+        sv_mod_tri(tris[t]);
     }
     *tris_left -= (uint32_t)n;
     sv_frame_tris += (uint32_t)n;
@@ -18656,6 +18677,38 @@ static int sv_emit(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_le
     return sv_emit_screen(tris, n, list_open, tris_left);
 }
 
+/* CALIBUR's layer (sm_layer): n view space triangles sent as SoulCalibur sends them (0x8c03da98: ONE "inside last polygon" header, then every triangle, so each closes
+ * its own volume and they OR). A triangle with a corner before the near plane or wholly off one side is dropped by itself: a lone triangle needs no cover. 1: one sent. */
+static int sv_emit_layer(float (*tris)[3][3], unsigned n, int *list_open, uint32_t *tris_left) {
+    if (!n || n > *tris_left) return 0;
+    unsigned kept = 0;
+    for (unsigned t = 0; t < n; t++) {
+        unsigned out = 63u, behind = 0;
+        for (int k = 0; k < 3; k++) {
+            out &= sv_out_bits(tris[t][k][0], tris[t][k][1], tris[t][k][2]);
+            behind |= tris[t][k][2] < near_z;
+        }
+        if (out || behind) continue;
+        for (int k = 0; k < 3; k++) {   /* projected in place: kept <= t, and each corner reads its own three values before it writes them */
+            const float inv = shz_invf(tris[t][k][2]);
+            const float x = scr_cx + tris[t][k][0] * inv * scr_sx, y = scr_cy - tris[t][k][1] * inv * scr_sy;
+            tris[kept][k][0] = x; tris[kept][k][1] = y; tris[kept][k][2] = inv;
+        }
+        kept++;
+    }
+    if (!kept) return 0;
+    if (!*list_open) {
+        pvr_list_begin(PVR_LIST_OP_MOD);
+        *list_open = 1;
+    }
+    pvr_prim(&sv_hdr_last, sizeof(sv_hdr_last));
+    for (unsigned t = 0; t < kept; t++) sv_mod_tri(tris[t]);
+    *tris_left -= kept;
+    sv_frame_tris += kept;
+    sv_frame_volumes++;   /* one header (sv_vertex_units) */
+    return 1;
+}
+
 /* One view space volume: off-screen (every corner beyond one side plane or the far plane) is skipped; the rest is near clipped with its cover
  * (sv_clip_near), then sent (sv_emit). 1: sent. */
 static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
@@ -18667,18 +18720,20 @@ static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
     return sv_emit(tris, sv_clip_near(m, near_z, tris), list_open, tris_left);
 }
 
-/* WORLD SERIES / CALIBUR: hero w's posed-body mesh volume (sm_extrude, or sm_flatten when flat: CALIBUR's slab on the floor) down to the plane (point, normal) the caster's ray hit, all of it or none: the
- * frame's triangle budget must hold every volume, and no corner may lie behind the near plane (the limb prisms near clip, with a cover; these walls
- * need a cover, so a hero the camera has come that close to falls back to its limb prisms, which do). A volume wholly off-screen is skipped.
+/* WORLD SERIES / CALIBUR: hero w's posed-body mesh volume down to the plane (point, normal) the caster's ray hit. WORLD SERIES (flat 0): a prism per lit triangle (sm_prisms),
+ * all of it or none: the frame's triangle budget must hold every volume, and no corner may lie behind the near plane (these walls need a cover, so a hero the camera has come
+ * that close to falls back). A volume wholly off-screen is skipped. CALIBUR (flat 1): SoulCalibur's layer, one triangle per lit triangle (sm_layer, sv_emit_layer).
  * 1: at least one sent. */
 static int ws_send(const ws_hero_t *w, const float point[3], const float normal[3], int flat, int *list_open, uint32_t *tris_left) {
     static float tris[SM_VOL_TRIS_MAX][3][3];
     unsigned total = 0;
     for (unsigned v = 0; v < w->mesh.nvol; v++) {
-        const unsigned n = sm_prisms(&w->mesh, v, w->dir, point, normal, flat, tris + total);   /* Brooks: a closed prism per lit triangle (CALIBUR: laid flat on the floor) */
+        const unsigned n = flat ? sm_layer(&w->mesh, v, w->dir, point, normal, tris + total)   /* CALIBUR: flat on the floor, as SoulCalibur */
+                                : sm_prisms(&w->mesh, v, w->dir, point, normal, tris + total);   /* Brooks: a closed prism per lit triangle */
         if (!n) return 0;
         total += n;
     }
+    if (flat) return sv_emit_layer(tris, total, list_open, tris_left);
     if (!total || total > *tris_left) return 0;
     for (unsigned i = 0; i < total; i++)
         for (int k = 0; k < 3; k++)
@@ -23559,7 +23614,7 @@ static void render_world(void) {
     memcpy(sv_range_prev, sv_range_cur, sv_range_cur_count * sizeof(sv_range_cur[0]));   /* ... inside the volume range this frame / last (shadow_hero_of) */
     sv_range_prev_count = sv_range_cur_count;
     sv_range_cur_count = 0;
-    ws_hero_count = 0;
+    ws_hero_count = calibur_play_n = 0;
     hero512_frame();
     soft_casters = 0;   /* ... and its soft self-shadow characters (head_ss_prepare) */
     fairy_count = 0;    /* ... and its FAIRY feet (fairy_capture) */
