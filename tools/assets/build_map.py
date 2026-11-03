@@ -47,6 +47,7 @@ import player_body     # the Chief's third-person body: the player corpse (M4), 
 import outpost_roster   # OUTPOST roster data (docs/plans/OUTPOST.md): its file is staged beside the FIREFIGHT hosts
 import outpost_lines    # OUTPOST's authored chat lines and story texts: repo data too, packed by their tools and staged beside the hosts
 import outpost_story
+import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
 OUTPOST_REPO_FILES = {outpost_roster.BIN_NAME: outpost_roster.roster_bytes, outpost_lines.BIN_NAME: outpost_lines.lines_bytes, outpost_story.BIN_NAME: outpost_story.story_bytes}
 ROOT = Path(__file__).resolve().parents[2]
@@ -230,6 +231,13 @@ def steps(name):
         table["credits-audio"] = [T + "export_credits_audio.py", *m, "--rate", str(disc_profile.song_rate(CREDITS_RATE))]   # 44100; the gdrom profile's music_rates cut: 22050
         table["credits-art"] = [T + "build_credits_art.py", *m]   # the picture carousel behind the roll (src/credits_art.h): <map>/credits_art.pak, staged to the ROOT of every disc
     table["cutscene-cards"] = table.pop("cutscene-cards")   # last: it reads the placements' .pl rows and the campaign's cinematics.bin card rows
+    if name in mp_maps.MP_MAPS:   # MULTIPLAYER: mpgame.bin after map-info (it reads only the map), mpnav.bin after collision (the .dcc) and netgame (the starts)
+        order = list(table)
+        mp = mp_maps.mp_step_commands(name, T)
+        order.insert(order.index("map-info") + 1, "netgame")
+        order.insert(order.index("collision") + 1, "mp-nav")
+        table.update(mp)
+        table = {k: table[k] for k in order}
     return table
 
 
@@ -403,7 +411,7 @@ def stage_map(name, disc):
     if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
         import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
         body_mesh.fit(name)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin"):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin"):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():
@@ -1240,7 +1248,7 @@ def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--map", choices=list(MAPS))
+    parser.add_argument("--map", choices=list(MAPS) + list(mp_maps.MP_MAPS))
     parser.add_argument("--all", action="store_true", help="every map but a10")
     parser.add_argument("--effort", type=int, choices=(0, 1, 3), default=0,
                         help="map batches: 1 sequential, 3 at a time, 0 all concurrent (default)")
@@ -1249,7 +1257,7 @@ def main(argv=None):
     parser.add_argument("--refresh-stale", action="store_true", help="rebake the packs of any built map made by older generator files than this tree's (build-game.ps1 does it first)")
     parser.add_argument("--bake-impostors", action="store_true", help="a full Alpha map build keeps the impostors it already has; this rebakes them")
     parser.add_argument("--stage", nargs="?", const=str(B / "disc"), help="stage the built Alpha maps into this disc folder")
-    parser.add_argument("--disc", type=int, choices=(1, 2), help="with --stage: only that release disc's maps")
+    parser.add_argument("--disc", type=int, choices=(1, 2, mp_maps.DISC_MP), help="with --stage: only that release disc's maps (3: MULTIPLAYER)")
     a10 = parser.add_argument_group("a10 only (the full campaign; it always restages assets_build/disc)")
     a10.add_argument("--stage-only", action="store_true", help="stage existing converted assets without conversion")
     a10.add_argument("--bake-missing-cards", action="store_true", help="with the profile steps: bake static atlases the pinned version needs but lacks")
@@ -1267,7 +1275,7 @@ def main(argv=None):
     names = list(BUILDABLE if args.all else [args.map] if args.map and args.map != FULL_CAMPAIGN else [])
     build_batches(names, only, args.skip_audio, args.effort, args.bake_impostors)
     if args.stage:
-        maps = [m for m in BUILDABLE if args.disc is None or MAPS[m] == args.disc]
+        maps = [m for m in BUILDABLE + list(mp_maps.MP_MAPS) if args.disc is None or {**MAPS, **mp_maps.MP_MAPS}[m] == args.disc]
         sizes = stage_alpha_maps(Path(args.stage), maps)
         if args.disc == 1:   # disc 1 hosts FIREFIGHT's Flood on a FIREFIGHT-only copy (ffc40 when c40 is built, else the Maw's ffmaw); the dev folder (no --disc) has the maps themselves
             folder, n = stage_firefight_disc1(Path(args.stage), B)

@@ -9,7 +9,8 @@ At most MP_NAV_MAX nodes: the grid step grows (STEPS) until the graph fits. All 
 
 Format (little endian), version 1: header 12 B 'MPN1', u16 version, u16 nodes, u16 links, u16 pad; nodes 16 B (f32 pos[3], u16 first link, u16 count),
 links 8 B (u16 to, u8 kind, u8 pad, f32 cost) = mp_nav_node_t / mp_nav_link_t.
-Run: python tools/assets/mp_nav_bake.py <collision.bin> <mpgame.bin> <out mpnav.bin>"""
+Run: python tools/assets/mp_nav_bake.py <collision .dcc> <mpgame.bin> <out mpnav.bin>
+     python tools/assets/mp_nav_bake.py --map <name>   (build_map's mp-nav step: assets_build/<name>/bsp/<the one BSP>.dcc + mpgame.bin -> mpnav.bin)"""
 import math
 import struct
 import sys
@@ -138,7 +139,18 @@ def unpack(data):
     return nodes, [[(links[i][0], links[i][1], links[i][3]) for i in range(first, first + count)] for first, count in spans]
 
 
+def map_paths(name, root=None):
+    """(collision .dcc, mpgame.bin, mpnav.bin) of a built MP map. A CE multiplayer map has one BSP; more is an error (Midship is hosted, S4b)."""
+    base = Path(root or Path(__file__).resolve().parents[2] / "assets_build") / name
+    dccs = sorted((base / "bsp").glob("*.dcc"))
+    if len(dccs) != 1:
+        raise SystemExit(f"mp_nav_bake: {name}: {len(dccs)} collision BSPs in {base / 'bsp'} (one expected)")
+    return dccs[0], base / "mpgame.bin", base / "mpnav.bin"
+
+
 def main(argv):
+    if len(argv) == 2 and argv[0] == "--map":
+        argv = [str(p) for p in map_paths(argv[1])]
     if len(argv) != 3:
         print(__doc__)
         return 2
