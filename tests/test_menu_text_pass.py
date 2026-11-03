@@ -1,6 +1,6 @@
 """The menu text pass (user 2026-10-24, via the lead): the VIDEO notes, the README Video settings and docs/CONTROLS.md say only what an option DOES, in numbers a player can match.
 No RAM / VRAM / video memory / texture memory, no explanation of what the CPU or the GPU does or costs: the three pips on the card (src/video_costs.c) are the cost information.
-The removed wording and the engineering facts are in docs/PERF_NOTES.md "Video menu text pass". FOGGY HILL's note and README row carry 'SH4DOW-DC (c) 2026 Jilted Valkyrie'.
+The removed wording and the engineering facts are in docs/PERF_NOTES.md "Video menu text pass". The README row carries 'SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie'; since 2026-11-03 (Lead ruling A) the credits hold it, not the menu notes.
 Run: python tests/test_menu_text_pass.py"""
 import re
 import unittest
@@ -65,13 +65,9 @@ class MenuText(unittest.TestCase):
 
     def test_foggy_hill_credit(self):
         draw = read("src/menu_draw.c")
-        self.assertEqual(draw.count(CREDIT), 3)   # FAIRY, FOGGY HILL (LOW) and (HIGH): every SH4DOW-DC shadow says whose it is (2026-10-25, her order)
-        f = draw.index(CREDIT)
-        self.assertIn("up to 8 cones a character.", draw[f - 300:f])   # FAIRY's note (stored value 4 comes first)
-        i = draw.index(CREDIT, f + 1)
-        self.assertIn("the soft limb shade", draw[i - 300:i])   # FOGGY HILL (HIGH)'s note (stored value 9 comes next)
-        j = draw.index(CREDIT, i + 1)
-        self.assertIn("Soft limb shade in cutscenes", draw[j - 300:j])   # FOGGY HILL (LOW)'s note
+        self.assertEqual(draw.count(CREDIT), 0)   # the notes (MENU_WORDING.md G3, 2026-11-03) carry no credit: SH4DOW-DC's copyright is in the credits (Lead ruling A)
+        credits = read("src/credits_text.c")
+        self.assertIn('N("SH4DOW-DC"), N("(Rockfort/Fairy Shadows)"), N("Implementation: Jilted Valkyrie"), N("Copyright (c) 2026 Jilted Valkyrie"),', credits)
         row = next(line for line in read("docs/GAME_GUIDE.md").splitlines() if line.startswith("| Object shadows | off,"))
         self.assertIn(CREDIT, row)
         self.assertNotIn("Itagaki", read("docs/GAME_GUIDE.md"))

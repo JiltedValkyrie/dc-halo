@@ -368,8 +368,9 @@ static const char *const lighting_notes[] = { "One grey sun in every room.",
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
-static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "ITALIAN", "FAIRY", "", "", "",
-                                                                "", "FOGGY HILL (HIGH)", "FOGGY HILL (LOW)", "", "WORLD SERIES", "CALIBUR", "" };   /* by stored value; "" = deprecated */
+static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "CHAO", "FAIRY", "", "", "",
+                                                                "", "ROCKFORT (HIGH)", "ROCKFORT (LOW)", "", "WORLD SERIES", "CALIBUR", "", "YOKOSUKA" };   /* by stored value; "" = deprecated.
+                                                                 * CHAO was ITALIAN, ROCKFORT was FOGGY HILL (her 2026-11-03; identifiers keep the old names) */
 
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note);   /* below the pages marker */
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
@@ -459,16 +460,17 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
                     "No shadows at all.", "", "",
                     "A soft round blob under the 16 nearest characters.",
-                    "Foot cones to 61 m, up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
+                    "Foot cones to 61 m, up to 8 a character.",
                     "", "",
                     "",
                     "",
-                    "Fairy's cones and the soft limb shade (4 nearest). SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
-                    "Soft limb shade in cutscenes; Fairy's cones in play. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie",
+                    "Foot cones; the nearest few shade their own bodies, in play too.",
+                    "Foot cones; in cutscenes characters softly shade their own bodies.",
                     "",
-                    "Soft blue-grey hero shadows in cutscenes. Applies on the next load. Used with permission by John Brooks.",
-                    "Heroes near the camera cast dark, hard shadows, flat on the floor, in cutscenes. Applies on the next load.",
-                    "" };
+                    "Body-shaped blue-grey shadows. Next load. Used with permission by John" MW_HARD_SPACE_S "Brooks.",   /* the credit's name never splits (menu_layout_test) */
+                    "Hard floor shadows under those near you, vehicles too. Next load.",
+                    "",
+                    "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load." };   /* MENU_WORDING.md G3 (Gouache + Scholar 2026-11-03); SH4DOW-DC's copyright sits in the credits */
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
                 snprintf(value, cap, "< %s >", names[s]);

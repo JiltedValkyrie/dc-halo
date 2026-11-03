@@ -735,9 +735,9 @@ int main(void) {
         CHECK(after[0][0] < after[1][0] && after[1][0] < after[2][0], "a harder pull zooms out faster (%f %f %f)", after[0][0], after[1][0], after[2][0]);
     }
 
-    /* SHADOW: seven values in the menu's order (OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) / (HIGH), CALIBUR, WORLD SERIES); the viewer's shadow is fixed at FOGGY HILL (HIGH) (her ask 2026-10-26); each value asks for its passes with the floor, none without */
+    /* SHADOW: eight values in the menu's order (OFF, CHAO, FAIRY, ROCKFORT (LOW) / (HIGH), CALIBUR, WORLD SERIES, YOKOSUKA; CHAO / ROCKFORT the ITALIAN / FOGGY HILL identifiers); the viewer's shadow is fixed at FOGGY HILL (HIGH) (her ask 2026-10-26); each value asks for its passes with the floor, none without */
     {
-        CHECK(GALLERY_SHADOWS == 7 && GALLERY_SHADOW_DEFAULT == 4 && video_shadow_order[GALLERY_SHADOW_DEFAULT] == VIDEO_SHADOW_FOGGY_HILL_HIGH, "the fixed shadow is FOGGY HILL (HIGH)");
+        CHECK(GALLERY_SHADOWS == 8 && GALLERY_SHADOW_DEFAULT == 4 && video_shadow_order[GALLERY_SHADOW_DEFAULT] == VIDEO_SHADOW_FOGGY_HILL_HIGH, "the fixed shadow is FOGGY HILL (HIGH)");
         CHECK(video_shadow_order[0] == 0 && video_shadow_order[1] == VIDEO_SHADOW_ITALIAN && video_shadow_order[2] == VIDEO_SHADOW_FAIRY && video_shadow_order[3] == VIDEO_SHADOW_FOGGY_HILL && video_shadow_order[4] == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_shadow_order[5] == VIDEO_SHADOW_CALIBUR && video_shadow_order[6] == VIDEO_SHADOW_WORLD_SERIES, "the viewer lists the menu's values");
         for (int pos = 0; pos < GALLERY_SHADOWS; pos++) {
             CHECK(gallery_shadow_passes(pos, 0) == 0, "%s: no floor, no shadow pass", gallery_shadow_names[pos]);
@@ -753,8 +753,10 @@ int main(void) {
         CHECK(gallery_shadow_passes(5, 1) & GALLERY_SH_MESH && gallery_shadow_passes(5, 1) & GALLERY_SH_VOLUMES && !(gallery_shadow_passes(5, 1) & (GALLERY_SH_LIMBS | GALLERY_SH_TINT)) && gallery_shadow_passes(5, 1) & GALLERY_SH_FAIRY,
               "CALIBUR: the mesh volumes (no limb prisms, no tint, no range in the viewer), FAIRY's cones for what has no volume");
         CHECK(gallery_shadow_passes(6, 1) & GALLERY_SH_MESH && gallery_shadow_passes(6, 1) & GALLERY_SH_TINT, "WORLD SERIES: the mesh volumes with the two-volume tint");
-        for (int pos = 0; pos < GALLERY_SHADOWS; pos++)   /* the vehicles' volumes: CALIBUR and WORLD SERIES (user 2026-10-23) */
-            CHECK(!!(gallery_shadow_passes(pos, 1) & GALLERY_SH_VEHICLES) == (pos == 5 || pos == 6), "%s: vehicle volumes", gallery_shadow_names[pos]);
+        CHECK(gallery_shadow_passes(7, 1) & GALLERY_SH_MESH && gallery_shadow_passes(7, 1) & GALLERY_SH_VOLUMES && gallery_shadow_passes(7, 1) & GALLERY_SH_SOFT && gallery_shadow_passes(7, 1) & GALLERY_SH_FAIRY &&
+              !(gallery_shadow_passes(7, 1) & (GALLERY_SH_LIMBS | GALLERY_SH_TINT)), "YOKOSUKA (2026-11-03): CALIBUR's mesh volumes and ROCKFORT (LOW)'s soft limbs, FAIRY's cones, no tint");
+        for (int pos = 0; pos < GALLERY_SHADOWS; pos++)   /* the vehicles' volumes: CALIBUR, WORLD SERIES (user 2026-10-23) and YOKOSUKA */
+            CHECK(!!(gallery_shadow_passes(pos, 1) & GALLERY_SH_VEHICLES) == (pos == 5 || pos == 6 || pos == 7), "%s: vehicle volumes", gallery_shadow_names[pos]);
         float d[3];
         gallery_shadow_dir(d);
         const float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
