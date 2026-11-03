@@ -138,6 +138,7 @@ COLD_OBJS = build/savegame.o build/menu.o build/outpost_talk.o build/settings.o 
 # (controls, vmu, autosave, save_world run in play: left at -O2)
 COLD_OBJS += build/scene.o build/menu_widgets.o build/menu_cache.o build/credits.o build/credits_art.o build/credits_art_load.o build/credits_clock.o build/credits_draw.o build/credits_play.o
 COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/video_costs.o build/version.o
+COLD_OBJS += build/loading.o build/main.o build/menu_sink_frame.o build/menu_sink_hud.o build/outpost_voice.o   # Tier 2 (load screen, main glue, pause sink): the text offset of the monitor flight
 $(COLD_OBJS): EXTRA_CFLAGS += -Os
 $(COLD_OBJS): Makefile
 

@@ -328,7 +328,7 @@ class BspArena(unittest.TestCase):
         self.assertIn("static void campaign_bsp_level_end(void) {\n    if (!BSP_ARENA_MAP(map_current())) campaign_bsp_placeholder_free();\n}", LEVEL)
 
     def test_the_arena_goes_back_at_the_maps_end_and_the_map_change(self):
-        done = LEVEL[LEVEL.index("done:\n    free(loaded);"):]
+        done = LEVEL[LEVEL.index("done:\n    theatre_scene=-1;\n    free(loaded);"):]
         done = done[:done.index("campaign_body_placeholder_free();")]
         self.assertIn("campaign_bsp_placeholder_free();", done)             # every exit of the campaign
         change = LEVEL[LEVEL.index("campaign_bsp_placeholder_free();   /* BSP ARENA: the next map's BSPs"):]

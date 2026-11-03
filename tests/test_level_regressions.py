@@ -208,7 +208,7 @@ int main(void) {
         self.assertIn("vehicle_switch_clear();", restore)
         begin = source[source.index("static int campaign_begin_state(unsigned difficulty) {"):]
         self.assertIn("vehicle_switch_clear();", begin[:6000])
-        done = source[source.index("done:\n    free(loaded);"):]
+        done = source[source.index("done:\n    theatre_scene=-1;\n    free(loaded);"):]
         self.assertIn("vehicle_switch_clear();", done[:400])
         view = self._function(source, "int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {")
         fallback = view.index("an actor model did not load on the quick retry")   # the last fallback reload of the new BSP
@@ -244,7 +244,7 @@ int main(void) {
         # the real free lives in load_assets; level_campaign also hands an UNUSED hold back after level_view / play_campaign_scene returned (2026-10-30, an early failure), never between the reserve and the first view
         view_at = begin.index("status=forced_status ? forced_status : level_view(")
         self.assertNotIn("campaign_bsp_placeholder_free();", begin[begin.index("campaign_bsp_placeholder_reserve(map_current());"):begin.index('if(door_collision_load(map_file("campaign/doorcoll.pak"))')])
-        done_at = begin.index("done:\n    free(loaded);")
+        done_at = begin.index("done:\n    theatre_scene=-1;\n    free(loaded);")
         self.assertLess(done_at, begin.index("campaign_bsp_placeholder_free();", done_at))   # every goto done between reserve and load_assets' real free also frees it (a no-op once load_assets already did)
         assets = self._function(source, "static int load_assets(const char *name) {")
         free_at = assets.index("campaign_bsp_placeholder_free();")
