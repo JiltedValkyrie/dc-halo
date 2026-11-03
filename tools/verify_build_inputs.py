@@ -48,6 +48,8 @@ import disc_profile  # noqa: E402  (the disc-space cuts and what they were baked
 
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
+MP_H2_HOSTED = {"midship": "hangemhigh"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
+MP_HOSTED_BSP_FILES = (".dcb", ".dco", ".dcn", ".dcc", ".dcm", ".h2bm", ".pl")   # build_map.stage_mp_hosted: what level.c opens of a hosted match map
 DISC_OF = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}   # tools/assets/build_map.py MAPS
 CORTANA_MODELS = {   # map -> the retail model path the H2 package is built onto (apply_preferred_models.py PREFER_ALSO)
     "a10": "characters\\cortana\\cortana",
@@ -442,6 +444,17 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     # 0. the flag file: every build carries /devmode.bin = 'RELS' (tools/devmode.py, the Makefile disc target writes it). There are no dev builds.
     if devmode.read_magic(disc / devmode.NAME) != devmode.RELEASE:
         bad.append(f"devmode: {disc / devmode.NAME} is missing, not {devmode.SIZE} bytes or not '{devmode.RELEASE.decode()}'. Fix: python tools/devmode.py {disc} (make disc does it)")
+
+    # 0b. MULTIPLAYER disc 3: a hosted Halo 2 match map staged whole (her b3 boot 2026-11-03: MIDSHIP failed on a missing bsp/midship.pl)
+    for h2, host in MP_H2_HOSTED.items():
+        if (disc / host / "mpgame.bin").is_file():
+            gone = [h2 + s for s in MP_HOSTED_BSP_FILES if not (disc / host / "bsp" / (h2 + s)).is_file()]
+            pl = disc / host / "bsp" / (h2 + ".pl")
+            if not gone and (pl.read_bytes()[:4] != b"DCPL" or (pl.stat().st_size - 8) % 48):
+                gone.append(h2 + ".pl (not a DCPL file of 48-byte rows)")
+            if gone:
+                bad.append(f"multiplayer: {host} hosts {h2}, but {disc / host / 'bsp'} lacks {', '.join(gone)} (the match would not load). "
+                           f"Fix: python tools/assets/build_map.py --map {host} --stage-only, then python tools/stage_discs.py")
 
     staged_maps = [m for m in MAPS if (disc / m / "map.bin").is_file()]
     discs = {DISC_OF[m] for m in staged_maps}

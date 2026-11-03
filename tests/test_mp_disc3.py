@@ -296,6 +296,45 @@ class MpHostedArenaStage(unittest.TestCase):
         finally:
             build_map.B = old
 
+    def test_hosted_map_gets_an_empty_placements_file(self):   # her b3 boot 2026-11-03: "Opening object placements /cd/hangemhigh/bsp/midship.pl" failed the load
+        import stage_h2_arena
+        old_b, old_stage = build_map.B, stage_h2_arena.stage
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                build_map.B = Path(tmp)
+                tree(Path(tmp), ["h2/midship/midship.dcb"])
+                (Path(tmp) / "dst" / "bsp").mkdir(parents=True)
+                stage_h2_arena.stage = lambda src, host, name, force=False, objects=False: {}   # the arena's own files: stage_h2_arena's tests
+                self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), ["midship"])
+                pl = (Path(tmp) / "dst" / "bsp" / "midship.pl").read_bytes()
+                self.assertEqual(pl, b"DCPL\0\0\0\0")   # level.c load_models: 'DCPL', 0 rows, size 8 + 0 x PL_ROW_BYTES
+        finally:
+            build_map.B, stage_h2_arena.stage = old_b, old_stage
+
+    def test_level_needs_the_pl_outside_firefight(self):   # why the stage writes it: FIREFIGHT's arenas skip the .pl, a match opens it
+        src = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        body = src[src.index("static int load_models(const char *name) {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("if (firefight_mode) {   /* no .pl", body)
+        self.assertIn('snprintf(path, sizeof(path), "%s/bsp/%s.pl", map_root(), name);', body)
+
+    def test_verify_mirror_and_disc_check(self):
+        import verify_build_inputs as v
+        self.assertEqual(v.MP_H2_HOSTED, mp_maps.MP_H2_HOSTED)
+        import stage_h2_arena
+        self.assertEqual(set(v.MP_HOSTED_BSP_FILES), set(stage_h2_arena.BSP_SUFFIXES) | {".dcm", ".h2bm", ".pl"})
+        with tempfile.TemporaryDirectory() as tmp:
+            disc = Path(tmp)
+            tree(disc, ["hangemhigh/mpgame.bin"] + [f"hangemhigh/bsp/midship{s}" for s in v.MP_HOSTED_BSP_FILES if s != ".pl"])
+            bad, _ = v.check(disc, disc / "assets_build", ROOT)
+            self.assertTrue(any("midship.pl" in b and b.startswith("multiplayer:") for b in bad), bad)
+            (disc / "hangemhigh" / "bsp" / "midship.pl").write_bytes(b"DCPL\0\0\0\0")
+            bad, _ = v.check(disc, disc / "assets_build", ROOT)
+            self.assertFalse([b for b in bad if b.startswith("multiplayer:")], bad)
+            (disc / "hangemhigh" / "bsp" / "midship.pl").write_bytes(b"DCPL\1\0\0\0" + bytes(5))
+            bad, _ = v.check(disc, disc / "assets_build", ROOT)
+            self.assertTrue(any("48-byte rows" in b for b in bad), bad)
+
     def test_level_loads_the_h2_textures_in_a_match(self):
         src = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
         body = src[src.index("static void h2_arena_textures_prepare(const char *name) {"):]

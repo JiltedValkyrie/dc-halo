@@ -262,6 +262,13 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn("mp_items_resolve(r);", self.lv)
         self.assertIn("mp_grenade_pickup_kept((unsigned)r->match.game.count, mp_item_real_roll(&r->rng))", self.lv)   # game_engine_remap_equipment
 
+    def test_human_camouflage_reaches_the_bots(self):   # item 14 (her b3 note: "enemy still sees you"), Senior 2026-11-03: the human's camo into the bodies the bots sense
+        body = self.lv[self.lv.index("static void mp_level_bodies(mp_run_t *r) {"):]
+        body = body[:body.index("\n}\n")]
+        human = body[body.index("if (p == 0) {"):body.index("continue;")]
+        self.assertIn("b->camo = gameplay.player.camo > 0.5f;", human)   # actor_perception.c:4066; mp_bot_sees misses it at any range (:4183 prop->enemy), tests/mp_bot_test.c
+        self.assertEqual(body.count("b->camo"), 1)   # the bots carry no camouflage (no powerup pickup for a bot)
+
     def test_campaign_build_has_no_match(self):
         self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\nstatic int mp_mode;', self.lv)
         self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"

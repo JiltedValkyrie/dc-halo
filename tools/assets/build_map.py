@@ -501,7 +501,7 @@ def stage_h2_arenas(host, dst):
 
 def stage_mp_hosted(host, dst):
     """MULTIPLAYER (F15; mp_maps.MP_H2_HOSTED): the Halo 2 match maps `host` carries (MIDSHIP in hangemhigh) into the staged folder dst, as stage_h2_arenas stages a FIREFIGHT
-    arena: bsp/<name>.dcb .dco .dcn .dcc, the .dcm with the host's biped physics and the .h2bm texture pak (stage_map's bsp copy leaves .h2bm out; level.c
+    arena: bsp/<name>.dcb .dco .dcn .dcc, the .dcm with the host's biped physics, an empty .pl and the .h2bm texture pak (stage_map's bsp copy leaves .h2bm out; level.c
     h2_arena_textures_prepare reads it in a match too). RAISES when the hosted map is not converted or does not stage (Senior 2026-11-03): the menu offers the match
     (map.c MP rows), and a match on a missing map is worse than a failed build. A campaign map hosts nothing: its stage is as before."""
     import stage_h2_arena
@@ -516,6 +516,11 @@ def stage_mp_hosted(host, dst):
             stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True)
         except (ValueError, FileNotFoundError) as exc:
             raise SystemExit(f"MULTIPLAYER: {name} did not stage into {dst}: {exc}") from None
+        # bsp/<name>.pl: level.c load_models opens it outside FIREFIGHT and fails the load without it (her b3 boot 2026-11-03: "Opening object placements
+        # /cd/hangemhigh/bsp/midship.pl"). A Halo 2 map has no CE scenario placements (its scenery is not converted, as FIREFIGHT's Halo 2 arenas, which skip the
+        # .pl): an empty DCPL, 8 bytes (convert_placements.py format). The match items are mpgame_<name>.bin rows (level.c mp_item_rows), not .pl rows.
+        pl = Path(dst) / "bsp" / f"{name}.pl"
+        pl.write_bytes(b"DCPL" + struct.pack("<I", 0))
         done.append(name)
     return done
 
