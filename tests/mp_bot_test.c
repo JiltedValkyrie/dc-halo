@@ -203,7 +203,7 @@ int main(void) {
     /* retreat at 40 %, back at 65 %; a health pack is the goal */
     reset(2);
     body[1].pos[0] = 10.0f;
-    mp_item_t items[2] = { { { -6.0f, 3.0f, 0.0f }, MP_ITEM_HEALTH, 1, 5, 0 }, { { 30.0f, 0.0f, 0.0f }, MP_ITEM_WEAPON, 1, 9, 0 } };
+    mp_item_t items[2] = { { { -6.0f, 3.0f, 0.0f }, MP_ITEM_HEALTH, 1, 5, MP_PREF_NONE, 0 }, { { 30.0f, 0.0f, 0.0f }, MP_ITEM_WEAPON, 1, 9, WPN_RIFLE, 0 } };
     world.item = items; world.item_count = 2;
     mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
     self.health = 0.6f; self.shield = 0.0f;   /* 0.30 */
@@ -249,7 +249,7 @@ int main(void) {
     body[1].pos[0] = -100.0f; body[1].alive = 0;
     grid();
     world.nav = &nav;
-    mp_item_t rocket = { { 20.0f, 16.0f, 0.0f }, MP_ITEM_POWER, 1, 9, 0 };
+    mp_item_t rocket = { { 20.0f, 16.0f, 0.0f }, MP_ITEM_POWER, 1, 9, WPN_ROCKET, 0 };
     world.item = &rocket; world.item_count = 1;
     mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
     body[0].pos[0] = 0.2f; body[0].pos[1] = 0.1f;
@@ -325,7 +325,7 @@ int main(void) {
     nav.link_count = 0;   /* no links: every route fails */
     for (int i = 0; i < GW * GW; i++) nodes[i].count = 0;
     world.nav = &nav;
-    mp_item_t far_item = { { 20.0f, 16.0f, 0.0f }, MP_ITEM_POWER, 1, 9, 0 };
+    mp_item_t far_item = { { 20.0f, 16.0f, 0.0f }, MP_ITEM_POWER, 1, 9, WPN_ROCKET, 0 };
     world.item = &far_item; world.item_count = 1;
     mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
     world.tick = 0; think(&b, 8, &o);
@@ -388,6 +388,161 @@ int main(void) {
         if (world.tick > 1 && a1.aim_err[0] != e1 && redraw1 < 0) redraw1 = world.tick;
     }
     CHECK(redraw0 == 10 && redraw1 == 9, "aim redraw: bot 0 at tick 10, bot 1 at tick 9");
+
+    /* ---- personas (Scholar's table, MP_BOT_PERSONALITIES.md; Senior 2026-11-03) ---- */
+    CHECK(mp_bot_persona_row(0) && mp_bot_persona_row(6) && !mp_bot_persona_row(7) && !mp_bot_persona_row(MP_PERSONA_NONE), "seven rows, NONE has none");
+    CHECK(sizeof(mp_bot_persona_t) == 12, "a row is 12 B");
+    mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+    CHECK(b.persona == MP_PERSONA_NONE && b.follow == MP_NONE && b.anchor == MP_NAV_NONE && mp_bot_memory(&b) == MP_BOT_MEMORY_TICKS, "init: no persona, the skill alone");
+    b.persona = 0;   /* Zealot, aggression 90 */
+    CHECK(mp_bot_memory(&b) == MP_BOT_MEMORY_TICKS + MP_BOT_MEMORY_TICKS * 270 / 100, "hunter memory: x (1 + 3 x 0.9)");
+    CHECK(mp_bot_pref_mul(mp_bot_persona(&b), WPN_ROCKET) == 3.0f && mp_bot_pref_mul(mp_bot_persona(&b), WPN_PLASMA_RIFLE) == 1.25f &&
+          mp_bot_pref_mul(mp_bot_persona(&b), WPN_NEEDLER) == 1.0f && mp_bot_pref_mul(NULL, WPN_ROCKET) == 1.0f, "pref weights");
+
+    /* retreat: shield first, then the persona's health mark (Zealot 20 %, Kilo 70 %; LEGENDARY -10) */
+    self.shield = 0.0f; self.health = 0.25f;
+    CHECK(!mp_bot_retreats(&b, &self, 0), "Zealot at 25 % health: fights on");
+    self.health = 0.15f;
+    CHECK(mp_bot_retreats(&b, &self, 0), "Zealot at 15 %: breaks off");
+    self.shield = 0.5f;
+    CHECK(mp_bot_retreats(&b, &self, 1), "still away while the shield is under retreat_resume (0.65)");
+    self.shield = 0.7f;
+    CHECK(!mp_bot_retreats(&b, &self, 1), "shield back: returns");
+    self.shield = 0.1f; self.health = 0.05f;
+    CHECK(!mp_bot_retreats(&b, &self, 0), "any shield left: no retreat");
+    b.skill = MP_SKILL_LEGENDARY; self.shield = 0.0f; self.health = 0.15f;
+    CHECK(!mp_bot_retreats(&b, &self, 0), "LEGENDARY Zealot breaks off under 10 %");
+    b.skill = MP_SKILL_NORMAL; b.persona = 5;   /* Kilo */
+    self.health = 0.65f;
+    CHECK(mp_bot_retreats(&b, &self, 0), "Kilo at 65 %: runs");
+
+    /* accuracy: Bravo (120 %) against Echo (100 %), same seed, same draws */
+    {
+        mp_bot_t e1, e2;
+        reset(2);
+        body[1].pos[0] = 10.0f;
+        mp_bot_init(&e1, 0, MP_SKILL_NORMAL, 5); mp_bot_init(&e2, 0, MP_SKILL_NORMAL, 5);
+        e1.persona = 4; e2.persona = 3;
+        think(&e1, 8, &o); think(&e2, 8, &o);
+        const float r0 = e2.aim_err[0] / e1.aim_err[0], r1 = e2.aim_err[1] / e1.aim_err[1];
+        CHECK(e1.aim_err[0] != 0.0f && r0 > 1.199f && r0 < 1.201f && r1 > 1.199f && r1 < 1.201f, "Bravo's aim error is 1.2 x Echo's");
+    }
+
+    /* lost sight: a cautious persona holds, a hunter chases */
+    for (int k = 0; k < 2; k++) {
+        reset(2);
+        body[1].pos[0] = 10.0f; body[1].pos[1] = 1.0f;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        b.persona = k ? 0 : 2;   /* Zealot (90) : Ranger (40) */
+        world.tick = 100;
+        think(&b, 8, &o);
+        CHECK(b.state == MP_BOT_ENGAGE && b.target == 1, "seen");
+        wall_on = 1; wall_x = 5.0f;
+        world.tick = 100 + MP_BOT_FIRE_FRESH_TICKS + 4;
+        think(&b, 8, &o);
+        CHECK(b.state == MP_BOT_ENGAGE, "still known");
+        if (k) CHECK(o.move && o.move_to[0] == 10.0f && o.move_to[1] == 1.0f, "Zealot: to where it was seen");
+        else CHECK(!o.move && o.aim, "Ranger: holds, watches the spot");
+    }
+
+    /* hearing: off by default; on, a shot behind a wall and past the radar is known but never fired at */
+    for (int k = 0; k < 2; k++) {
+        reset(2);
+        body[1].pos[0] = 40.0f; body[1].firing = 1;
+        wall_on = 1; wall_x = 5.0f;
+        world.hear_range = k ? 50.0f : 0.0f;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick = 200;
+        think(&b, 8, &o);
+        if (k) CHECK(b.target == 1 && !b.target_eyes && b.react_tick == INT32_MAX && !o.fire, "heard: known, no shot");
+        else CHECK(b.target == MP_NONE, "hearing off: nothing");
+    }
+    world.hear_range = 0.0f;
+
+    /* weapon pref: same value, same distance; Zealot walks to the rocket launcher, Bravo to the rifle */
+    for (int k = 0; k < 2; k++) {
+        reset(2);
+        body[1].alive = 0;
+        mp_item_t two[2] = { { { 10.0f, 0.0f, 0.0f }, MP_ITEM_WEAPON, 1, 5, WPN_RIFLE, 0 }, { { -10.0f, 0.0f, 0.0f }, MP_ITEM_POWER, 1, 5, WPN_ROCKET, 0 } };
+        world.item = two; world.item_count = 2;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        b.persona = k ? 3 : 0;
+        world.tick = 0; think(&b, 8, &o);
+        world.tick = MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        CHECK(b.state == MP_BOT_ROAM && o.move && o.move_to[0] == (k ? 10.0f : -10.0f), k ? "Bravo: the rifle (x2)" : "Zealot: the rockets (x3)");
+    }
+
+    /* power timer: the rockets come back in 200 ticks: Zealot walks there now, Kilo does not; 400 ticks out is too early for anyone */
+    for (int k = 0; k < 3; k++) {
+        reset(2);
+        body[1].alive = 0;
+        mp_item_t pad = { { -10.0f, 0.0f, 0.0f }, MP_ITEM_POWER, 0, 9, WPN_ROCKET, 0 };
+        world.item = &pad; world.item_count = 1;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        b.persona = k == 1 ? 5 : 0;
+        world.tick = 0; think(&b, 8, &o);
+        world.tick = MP_BOT_SPAWN_TICKS;
+        pad.respawn_tick = world.tick + (k == 2 ? 400 : 200);
+        think(&b, 8, &o);
+        if (k == 0) CHECK(o.move && o.move_to[0] == -10.0f && b.goal_item == 0, "Zealot: back at the pad before it returns");
+        else CHECK(!o.move && b.goal_item < 0, k == 1 ? "Kilo: no timer" : "400 ticks out: not yet");
+    }
+    world.item = NULL; world.item_count = 0;
+
+    /* camper anchor: Ranger takes the highest node within 20 wu of his spawn and wanders only inside 20 wu of it; Zealot anchors at his spawn's node */
+    reset(2);
+    body[1].alive = 0;
+    grid();
+    nodes[4 * GW + 4].pos[2] = 1.0f;
+    world.nav = &nav;
+    body[0].pos[0] = 0.2f; body[0].pos[1] = 0.1f;
+    mp_bot_init(&b, 0, MP_SKILL_NORMAL, 9);
+    b.persona = 2;
+    world.tick = 0; think(&b, 8, &o);
+    CHECK(b.anchor == 4 * GW + 4, "Ranger: the high node is his spot");
+    {
+        int inside = 1;
+        for (int k = 0; k < 300; k++) {
+            const int n = mp_bot_wander_node(&b, &world);
+            if (shz_vec3_distance(mp_bot_v(nodes[n].pos), mp_bot_v(nodes[b.anchor].pos)) > 20.0f) inside = 0;
+        }
+        CHECK(inside, "Ranger wanders within 20 wu of it");
+    }
+    mp_bot_init(&b, 0, MP_SKILL_NORMAL, 9);
+    b.persona = 0;
+    world.tick = 0; think(&b, 8, &o);
+    CHECK(b.anchor == 0, "Zealot: his spawn's node");
+    nodes[4 * GW + 4].pos[2] = 0.0f;
+    world.nav = NULL;
+
+    /* Team Slayer: Bravo and Echo follow Ultra (a leader beats a nearer mate); an enemy is nobody's mate; FFA: nobody follows */
+    {
+        mp_bot_t t[3];
+        reset(4);
+        body[0].team = body[1].team = body[2].team = 0; body[3].team = 1;
+        body[0].pos[0] = 0.0f; body[1].pos[0] = 1.0f; body[2].pos[0] = 12.0f; body[3].pos[0] = 0.5f;
+        mp_bot_init(&t[0], 0, MP_SKILL_NORMAL, 1); t[0].persona = 3;   /* Bravo */
+        mp_bot_init(&t[1], 1, MP_SKILL_NORMAL, 2); t[1].persona = 4;   /* Echo */
+        mp_bot_init(&t[2], 2, MP_SKILL_NORMAL, 3); t[2].persona = 1;   /* Ultra */
+        mp_bots_follow(t, 3, &world);
+        CHECK(t[0].follow == 2 && t[1].follow == 2 && t[2].follow == MP_NONE, "followers take the leader, the leader follows nobody");
+        body[2].alive = 0;
+        mp_bots_follow(t, 3, &world);
+        CHECK(t[0].follow == 1 && t[1].follow == 0, "leader dead: the nearest mate");
+        body[2].alive = 1;
+        mp_bots_follow(t, 3, &world);
+        body[3].alive = 0;
+        t[0].state = MP_BOT_ROAM;
+        mp_bot_roam(&t[0], &world, &o);
+        CHECK(o.move && o.move_to[0] == 12.0f, "Bravo walks to Ultra");
+        body[0].pos[0] = 9.0f;
+        memset(&o, 0, sizeof(o));
+        mp_bot_roam(&t[0], &world, &o);
+        CHECK(!o.move, "within 4 wu: holds");
+        body[1].team = 1; body[2].team = 2; body[3].team = 3;
+        mp_bots_follow(t, 3, &world);
+        CHECK(t[0].follow == MP_NONE && t[1].follow == MP_NONE, "FFA: no mates");
+    }
 
     /* same seed, same bot */
     mp_bot_t b1, b2;
