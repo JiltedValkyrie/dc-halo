@@ -1433,6 +1433,12 @@ def apply_texture_override(tag, img):
     return new
 
 
+def opaque_flatten(img):
+    """An opaque_at_runtime texture (RGB565, alpha never read): the alpha made 255 so the LANCZOS / BOX resize of mip_chain weights every texel's own RGB
+    (PIL premultiplies RGBA before it resizes, so an alpha 0 texel with lit RGB went black or dotted into its neighbours). convert("RGB") first: P and LA modes work."""
+    return img.convert("RGB").convert("RGBA")
+
+
 def opaque_at_runtime(tag_index, cat, bi, veh, cc):
     """True when this base map's alpha is never read (opaque_runtime table) and no bake hook gives its alpha a job."""
     return (MAP_ID != "a10" and cat == "default" and bi == 0 and tag_index in OPAQUE_AT_RUNTIME and tag_index not in OPAQUE_EXCLUDE
@@ -1520,6 +1526,7 @@ def convert_tag(m, tag, cc=None):
             fmt = FMT_565
         elif opaque_at_runtime(tag.index, cat, bi, veh, cc):
             fmt = FMT_565
+            img = opaque_flatten(img)   # the alpha is never read at run time: PIL must not premultiply an alpha 0 texel's lit RGB to black in the resize
         elif ((a < 8) | (a > 247)).mean() > 0.98:
             fmt = FMT_1555
         else:
