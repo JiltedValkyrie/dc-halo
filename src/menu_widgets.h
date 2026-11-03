@@ -53,20 +53,25 @@ typedef struct {
 #define MW_BAND_ALPHA 26u         /* the slash band, steel */
 #define MW_BAND_RGB 0x007896aau
 #define MW_INK 0xff060a10u         /* text on the amber slab */
-#define MW_INK_DIM 0xff6b5a30u     /* a greyed row's text on it */
+#define MW_PAPER 0xffdee4e8u       /* FEET FIRST pass 1 (Gouache, 2026-11-03): every accent but the tick */
+#define MW_TICK 0xff8fb8d8u        /* ... and the tick of the selected row, ice (Gouache 2026-11-03, CE HUD blue; amber went on her word) */
 enum { MW_WASH_OFF, MW_WASH_LEFT, MW_WASH_ALL };
-/* F-THEME-DOSSIER: one table, no second draw path. rules 0: the amber slab; 1: a 1 px rule under every row, a tick and white text on the selected one */
+/* F-THEME-DOSSIER: one table, no second draw path. rules 0: the amber slab; 1: a 1 px rule under every row, a tick and white text on the selected one.
+ * DOSSIER v2 (Gouache, 2026-11-03): steel and white, no amber: the accent (rules, chips, thumbs) is paper, the tick slate, the warning red; numbered rows, the list to x 315 and the card 260 wide. */
 typedef struct {
     uint32_t head, body, item, mute, faint, value, selected, wash_rgb;
+    uint32_t accent, warn, hair, tick;   /* hair: an unselected row's rule (DOSSIER) */
     int16_t wash_hold_x, wash_end_x;
+    int16_t list_w, card_x, card_r, header_pct, pitch;
     uint8_t wash_peak, vignette, band_alpha, rules;
 } mw_theme_t;
-extern const mw_theme_t *mw_theme;        /* the colours: the theme during menu_draw_page, else FEET FIRST (FIREFIGHT, gallery, credits and the intro share these widgets) */
+extern const mw_theme_t *mw_theme;        /* the colours: the theme during menu_draw_page, else mw_themes[2], today's amber (FIREFIGHT overlays, terminal, picker, gallery, credits, intro) */
 extern const mw_theme_t *mw_wash_theme;   /* the wash under the page: the last menu page's, read later by scene.c */
 void mw_theme_set(int theme);   /* 0 FEET FIRST, 1 DOSSIER */
 void mw_theme_end(void);        /* the end of a menu page */
+#define MW_DOSSIER_SAIRA 0   /* DOSSIER v2 (Gouache, 2026-11-03): the Halo fonts; the Saira loads (main.c dossier_fonts_sync, level.c pause_fonts_sync) stay dormant, 1 brings them back */
 extern int mw_dossier_loaded;   /* F-DOSSIER-SAIRA: dossier_fonts.pak is in memory (the owner of the pak sets it) */
-int mw_dossier_text(void);      /* this page's text is Saira: the DOSSIER theme with the pak loaded */
+static inline int mw_dossier_text(void) { return MW_DOSSIER_SAIRA && mw_theme->rules && mw_dossier_loaded; }   /* this page's text is Saira: the DOSSIER theme with the pak loaded (MW_DOSSIER_SAIRA 0: never, the Saira paths compile out) */
 int mw_dossier_pct(mw_font_t font, int pct);   /* a caller's percent (of the Halo fonts' sizes) as a percent of Saira's atlas: its nominal size draws 1:1 */
 #define MW_HEADER_SCALE 150       /* page headers: INTERSTATE at 150 % */
 
@@ -138,7 +143,7 @@ void mw_text_right(const mw_sink_t *s, mw_font_t font, int right, int baseline, 
 
 /* ---- surfaces */
 extern int s_tab_tight;
-void mw_slab(const mw_sink_t *s, int x_end, int y, int h);   /* the selected row: solid accent from the screen's left edge to x_end, its end slanted as the wash's band */
+/* (mw_slab, the amber selected row, went with FEET FIRST pass 1: the menu pages draw a 3 px tick, menu_draw.c list_row_at) */
 void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse);   /* pulse 0..50: the accent glow of today's menu (only for a sink without glow) */
 int mw_glow_alpha(uint64_t now);   /* the glow's alpha at `now` ms: 0x38 .. 0x48 over 800 ms, the accent colour MW_ACCENT */
 void mw_card(const mw_sink_t *s, int x, int y, int w, int h);

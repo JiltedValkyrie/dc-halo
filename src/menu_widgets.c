@@ -1,15 +1,21 @@
 #include "menu_widgets.h"
 #include <string.h>
 
-static const mw_theme_t mw_themes[2] = {
-    { MW_HEAD, MW_BODY, MW_ITEM, MW_MUTE, MW_FAINT, MW_VALUE, MW_INK, MW_WASH_RGB, MW_WASH_HOLD_X, MW_WASH_END_X, MW_WASH_PEAK, MW_VIGNETTE, MW_BAND_ALPHA, 0 },
-    { 0xffecf0f4u, 0xffecf0f4u, 0xffc4ced8u, 0xff96a5b2u, 0xff6e7a86u, 0xffecf0f4u, 0xffecf0f4u, 0x00141c26u, 200, 360, 165, 100, 0, 1 },   /* DOSSIER */
+static const mw_theme_t mw_themes[3] = {
+    /* FEET FIRST pass 1 (Gouache, 2026-11-03): one ice line per screen, the 3 px tick of the selected row; every other accent paper, the selected text white, no slab, no slash band */
+    { MW_HEAD, MW_BODY, MW_ITEM, MW_MUTE, MW_FAINT, MW_VALUE, MW_WHITE, MW_WASH_RGB, MW_PAPER, MW_WARN, 0x5a96a5b2u, MW_TICK, MW_WASH_HOLD_X, MW_WASH_END_X,
+      249, 334, 604, MW_HEADER_SCALE, 40, MW_WASH_PEAK, MW_VIGNETTE, 0, 0 },   /* 249, 334, 604: menu_draw.h MD_LIST_W, MD_CARD_X, MD_CARD_R; 40: menu_draw.c ROW_PITCH */
+    /* DOSSIER v2: white header and selection, paper text #C8D2DC, slate #7F97B0 small type and tick, a red only for a failure */
+    { 0xffffffffu, 0xffc8d2dcu, 0xffc8d2dcu, 0xff7f97b0u, 0xff4a5866u, 0xffc8d2dcu, 0xffffffffu, 0x00141c26u, 0xffc8d2dcu, 0xffe0786cu, 0x667f97b0u, 0xff7f97b0u, 200, 360,
+      274, 339, 599, 105, 30, 165, 100, 0, 1 },
+    /* outside the menu pages (FIREFIGHT overlays, terminal, picker, gallery, credits, intro): today's widgets, amber, until their own pass */
+    { MW_HEAD, MW_BODY, MW_ITEM, MW_MUTE, MW_FAINT, MW_VALUE, MW_INK, MW_WASH_RGB, MW_ACCENT, MW_WARN, 0x5a96a5b2u, MW_ACCENT, MW_WASH_HOLD_X, MW_WASH_END_X,
+      249, 334, 604, MW_HEADER_SCALE, 40, MW_WASH_PEAK, MW_VIGNETTE, MW_BAND_ALPHA, 0 },
 };
-const mw_theme_t *mw_theme = &mw_themes[0], *mw_wash_theme = &mw_themes[0];
+const mw_theme_t *mw_theme = &mw_themes[2], *mw_wash_theme = &mw_themes[0];
 void mw_theme_set(int theme) { mw_theme = mw_wash_theme = &mw_themes[theme == 1]; }
-void mw_theme_end(void) { mw_theme = &mw_themes[0]; }
+void mw_theme_end(void) { mw_theme = &mw_themes[2]; }
 int mw_dossier_loaded;
-int mw_dossier_text(void) { return mw_theme->rules && mw_dossier_loaded; }
 int mw_dossier_pct(mw_font_t font, int pct) {
     static const int16_t nominal[3] = { MW_HEADER_SCALE, 84, 100 };
     const int p = pct * 100 / nominal[font];
@@ -94,7 +100,7 @@ void mw_draw_tabs(const mw_sink_t *s, const char *const *names, int count, int s
     if (lo > 0) mw_chevron_cap(s, x0, MW_FONT_SMALL, 100, baseline, 9, MW_LEFT, MW_ACCENT);
     for (int i = lo; i <= hi; i++) {
         s->text(s->user, MW_FONT_SMALL, x, baseline, names[i], i == sel ? MW_WHITE : MW_MUTE, 100);
-        if (i == sel) s->rect(s->user, x - 2, baseline + (s_tab_tight ? 2 : 6), widths[i] + 4, 2, MW_ACCENT);
+        if (i == sel) s->rect(s->user, x - 2, baseline + (s_tab_tight ? 2 : 6), widths[i] + 4, mw_theme->rules ? 1 : 2, MW_ACCENT);   /* DOSSIER: a hairline */
         x += widths[i] + TAB_GAP;
     }
     if (hi < count - 1) mw_chevron_cap(s, x1 - 5, MW_FONT_SMALL, 100, baseline, 9, MW_RIGHT, MW_ACCENT);
@@ -172,14 +178,18 @@ const char *mw_button_label(mw_button_t b) { return keyboard_keys ? key_labels[b
 static int isqrt(int v) { int r = 0; while ((r + 1) * (r + 1) <= v) r++; return r; }
 
 int mw_chip_width(const mw_sink_t *s, mw_button_t b) {
-    if (b <= MW_BTN_Y && !keyboard_keys) return 2 * CHIP_R;
+    if (b <= MW_BTN_Y && !keyboard_keys && !mw_theme->rules) return 2 * CHIP_R;
     int w = text_w(s, MW_FONT_SMALL, mw_button_label(b), 100) + 8;
     return w < 14 ? 14 : w;
 }
 
 int mw_chip(const mw_sink_t *s, mw_button_t b, int x, int baseline) {
     int w = mw_chip_width(s, b), top = baseline - 12;
-    if (b <= MW_BTN_Y && !keyboard_keys) {   /* a disc: one rect per row */
+    if (mw_theme->rules) {   /* DOSSIER v2: every key an outlined paper cap, its name in paper (no pad colours) */
+        s->rect(s->user, x, top, w, 1, MW_ACCENT); s->rect(s->user, x, top + CHIP_H - 1, w, 1, MW_ACCENT);
+        s->rect(s->user, x, top, 1, CHIP_H, MW_ACCENT); s->rect(s->user, x + w - 1, top, 1, CHIP_H, MW_ACCENT);
+        s->text(s->user, MW_FONT_SMALL, x + (w - text_w(s, MW_FONT_SMALL, mw_button_label(b), 100)) / 2, mw_text_centre_y(MW_FONT_SMALL, 100, top, CHIP_H), mw_button_label(b), MW_ACCENT, 100);
+    } else if (b <= MW_BTN_Y && !keyboard_keys) {   /* a disc: one rect per row */
         for (int dy = 0; dy < CHIP_H; dy++) {
             int d = 2 * dy - (CHIP_H - 1), hw = isqrt((4 * CHIP_R * CHIP_R - d * d) / 4);
             s->rect(s->user, x + CHIP_R - hw, top + dy, 2 * hw, 1, buttons[b].colour);
@@ -310,7 +320,6 @@ int mw_text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const c
 }
 
 /* ---- surfaces */
-#define MW_SLAB_STEP 1
 
 int mw_glow_alpha(uint64_t now) {
     unsigned g = (unsigned)((now / 8) % 100);
@@ -324,13 +333,6 @@ void mw_selected_bar(const mw_sink_t *s, int x, int y, int w, int h, int pulse) 
     if (s->glow) s->glow(s->user, x, y, w, h);
     else s->rect(s->user, x, y, w, h, ((uint32_t)(0x38 + pulse / 3) << 24) | MW_ACCENT_RGB);
     s->rect(s->user, x, y, 3, h, MW_ACCENT);
-}
-
-void mw_slab(const mw_sink_t *s, int x_end, int y, int h) {
-    for (int k = 0; k < h; k += MW_SLAB_STEP) {   /* steps, one rect each: frame pixels here, quads in the pause menu's sink */
-        const int rows = h - k < MW_SLAB_STEP ? h - k : MW_SLAB_STEP;
-        s->rect(s->user, 0, y + k, x_end - k * 5 / 8, rows, MW_ACCENT);
-    }
 }
 
 void mw_card(const mw_sink_t *s, int x, int y, int w, int h) {

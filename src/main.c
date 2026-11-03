@@ -172,7 +172,7 @@ static menu_frame_t glow_state = { NULL, W, H, 0, 0, 0, 0, 0 };
 static void dossier_fonts_free(void) { font_dossier_free(); mw_dossier_loaded = 0; }
 static void dossier_fonts_sync(const menu_t *m) {
     static int refused;
-    const int want = (m->page == PAGE_THEME_ASK ? m->theme_row : m->theme) == 1;
+    const int want = MW_DOSSIER_SAIRA && (m->page == PAGE_THEME_ASK ? m->theme_row : m->theme) == 1;
     if (!want) { dossier_fonts_free(); refused = 0; return; }
     if (mw_dossier_loaded || refused) return;
     if (font_dossier_load("/cd/dossier_fonts.pak")) { refused = 1; printf("MENU: dossier_fonts.pak not loaded, the Halo fonts\n"); }
