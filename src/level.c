@@ -6891,7 +6891,7 @@ static void xfar_load_meshes(void) {
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
     mp_female_free();
-    if (!mp_female_players) return;   /* no female player this match: no RAM */
+    if (!(mp_female_players & 0xFEu)) return;   /* no female BOT this match: no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
     const model_t *body = NULL;
     for (uint32_t i = 0; i < model_count && !body; i++) if (models[i].chief && models[i].data) body = &models[i];
     FILE *f = body ? fopen(map_file("spartan_f.bin"), "rb") : NULL;
@@ -38918,7 +38918,7 @@ static void mp_level_tick(void) {
     hud_game_mp_state(state);
 }
 
-int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win) {
+int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female) {
     campaign_error[0] = 0;
     release_menu_buffers();
     const unsigned map = MAP_MP_FIRST + mp_index;
@@ -38965,7 +38965,8 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         {
             uint8_t persona[MP_LEVEL_BOTS];
             for (int b = 0; b < MP_LEVEL_BOTS; b++) persona[b] = r->bot[b].persona;
-            mp_female_players = mp_loadout_female_mask(0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human male */
+            mp_female_players = mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human by main.c's profile bit
+                                                                                                          * (F-MP-HUMAN-GENDER; a remote human shows male until the wire carries it, part B) */
         }
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;

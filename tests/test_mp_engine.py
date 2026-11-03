@@ -418,10 +418,16 @@ class MpFemale(unittest.TestCase):
                    lv.index("    if (mp_mode) mp_female_load();"), lv.index("    mp_female_free();\n#endif\n    cryo_choreo_reset();")):
             self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # MP ELF only
         self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("int level_multiplayer("))   # each match, after the bots' personas
+        # F-MP-HUMAN-GENDER part A (2026-11-03): the human's bit from main.c, the OUTPOST profile's gender once the profile is finished; no profile: male
+        self.assertIn("int32_t score_to_win, int human_female) {", lv)
+        self.assertIn("mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);", lv)
+        self.assertIn("int32_t score_to_win, int human_female);", (ROOT / "src/level_mp.h").read_text(encoding="utf-8"))
+        self.assertIn("menu_mp_score(menu.mp_score),\n                                      (menu.op.flags&OPS_F_CREATED) && menu.op.gender==OPS_GENDER_FEMALE);",
+                      (ROOT / "src/main.c").read_text(encoding="utf-8"))
         load = lv[lv.index("static void mp_female_load(void) {"):]
         load = load[:load.index("\n}\n")]
         self.assertIn('map_file("spartan_f.bin")', load)
-        self.assertIn("if (!mp_female_players) return;", load)   # a match with no female player keeps the 36 KB
+        self.assertIn("if (!(mp_female_players & 0xFEu)) return;", load)   # a match with no female BOT keeps the 36 KB (the human's bit is the death voice only)
         self.assertIn("x->nodes != body->nodes", load)   # posed with the body's own skin: the same node count or no mesh
         self.assertIn("XFAR_RAM_MARGIN", load)
         self.assertIn(".tier = MODEL_TIER_PAK_ARENA", load)   # never the F85 slice: the blob is already lod0 + lod1
