@@ -361,6 +361,53 @@ class MpHearing(unittest.TestCase):
         self.assertNotIn("hear_range", bot + lv)
 
 
+class MpBotGrenade(unittest.TestCase):
+    """The bots throw frags (Lead phase 1 A, 2026-11-03): the brain asks (band, cooldown, OpenCE try_to_throw's 30 degree facing and no body damage,
+    actions.c:3311-3331; tests/mp_bot_test.c), the level counts them (the human's spawn count) and releases one on the cyborg's throw clock (grenade_throw.h)
+    through gameplay_mp_bot_throw, MP ELF only (campaign gameplay.o unchanged)."""
+
+    def test_level_wiring(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);", lv)
+        self.assertIn("sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : r->gren[b];", lv)
+        self.assertIn("sf->hurt = a->current_body_damage > 0.0f;", lv)
+        self.assertNotIn("sf->grenades = 0;", lv)
+        act = lv[lv.index("static void mp_level_bot_act(mp_run_t *r, int p) {"):]
+        act = act[:act.index("\n}\n")]
+        self.assertIn("r->gthrow[b].state = GTHROW_IDLE; return; }", act)   # a death in the wind-up cancels
+        self.assertIn("if (o->grenade && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);", act)
+        self.assertIn("gameplay_mp_bot_throw(&gameplay, s, eye, to)", act)
+        self.assertIn("o->fire && !throwing", act)   # the weapon is busy during the throw
+        bodies = lv[lv.index("static void mp_level_bodies(mp_run_t *r) {"):]
+        self.assertIn("|| gthrow_busy(&r->gthrow[p - 1]);", bodies[:bodies.index("\n}\n")])
+        gp = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
+        at = gp.index("int gameplay_mp_bot_throw(")
+        self.assertNotIn("#endif", gp[gp.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # MP ELF only
+        bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
+        self.assertIn("#define MP_BOT_GRENADE_COS 0.8660254f", bot)
+        self.assertIn("!s->hurt", bot)
+
+
+class MpFrameSkip(unittest.TestCase):
+    """A hitch in a match keeps the game time (her ask 2026-11-03, Lead phase 1 D; OpenCE game_time.c:419-420, up to 7 ticks a frame on a local game; :414-417 a network game, TICKS_PER_SECOND): the MP ELF runs up to 6 ticks a frame and the
+    match every tick gameplay ran, the frame's walk / look covers the same 200 ms; the campaign keeps 2 and 0.1 s."""
+
+    def test_caps(self):
+        gh = (ROOT / "src/gameplay.h").read_text(encoding="utf-8")
+        cap = gh[gh.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n/* MP ELF only; the campaign ELF keeps 2"):]
+        cap = cap[:cap.index("#endif")]
+        self.assertIn("#define GP_MAX_STEPS 6\n#else\n#define GP_MAX_STEPS 2\n", cap)
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("#if DCE_MULTIPLAYER\n        if (dt > GP_STEP * GP_MAX_STEPS) dt = GP_STEP * GP_MAX_STEPS;", lv)
+        self.assertIn("#else\n        if (dt > 0.1f) dt = 0.1f;\n#endif\n        fps_acc += dt; fps_frames++;", lv)
+        tick = lv[lv.index("static void mp_level_tick(void) {"):]
+        tick = tick[:tick.index("\n}\n")]
+        self.assertIn("if (due > GP_MAX_STEPS) due = 1u;", tick)
+        self.assertNotIn("due > 4u", tick)
+        self.assertIn('printf("MP HITCH: ', tick)
+        self.assertIn("r->hitch_said = 1;", tick)   # once a match
+
+
 class MpFemale(unittest.TestCase):
     """The female Spartan (her yes 2026-11-03; mp_loadout.h, tools/assets/mp_spartan_f.py): level.c loads spartan_f.bin in the MP ELF only and a female bot's
     actor draws it on the player body's nodes (campaign level.o compared on SH-4 by objdump -dr: identical). The mask: tests/mp_loadout_test.c."""
@@ -647,7 +694,7 @@ class LevelMatchWiring(unittest.TestCase):
         for used in ("campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, st->pos, st->facing, 1);",
                      "a->faction = (uint8_t)mp_faction_of(p);\n    gameplay_set_actor_variant(&gameplay, slot, 0);",
                      "a->ai_flags |= GP_AI_BRAINDEAD;", "a->target = -2; a->last_seen = 0.0f;", "actor_move_slot(NULL, s, a->pos, delta);",
-                     "mp_bot_trigger(&r->trig[b], &r->gun, o->fire, r->match.game.tick);", "mp_fire_as_actor(r->gun_kind, 0, eye, dir, s,",
+                     "mp_bot_trigger(&r->trig[b], &r->gun, o->fire && !throwing, r->match.game.tick);", "mp_fire_as_actor(r->gun_kind, 0, eye, dir, s,",
                      "mp_bots_think(", "mp_match_respawns(", "if (mp_bot_row_linked(wpn_variant_at(0), a->vlink)) printf(\"MP bot variant linked:",
                      "printf(\"MP bot variant NOT linked (vlink", "r->row_checked = 0;", "mp_match_bind(&r->match, p, slot);", "campaign_begin_state(1)",
                      "gameplay.friendly_damage = r->match.game.v.friendly_fire;", "game/game_engine.c:4151-4153"):

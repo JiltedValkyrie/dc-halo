@@ -45,6 +45,10 @@
 #define MP_BOT_GRENADE_MIN_WU 6.0f   /* grenade throws between these (HYPOTHESIS) */
 #define MP_BOT_GRENADE_MAX_WU 18.0f
 #define MP_BOT_GRENADE_TICKS 180     /* one throw every 6 s at most (HYPOTHESIS) */
+#define MP_BOT_DANGER_TICKS 45.0f    /* a grenade's danger line: its position to 45 ticks along its velocity (actor_perception.c:4913-4929) */
+#define MP_BOT_ESCAPE_WU 3.5f        /* a bot within the danger radius + 3.5 of that line steers away (actions.c:4530-4532 within_escape_radius) */
+#define MP_BOT_AVOID_TICKS 30        /* ... for 1 s (Lead 2026-11-03; HYPOTHESIS for action_avoid's run), and again while it is still that near */
+#define MP_BOT_GRENADE_COS 0.8660254f /* a throw only with the facing within 30 degrees of it (ACTOR_GRENADE_THROW_MINIMUM_COSINE, actions.c:318) */
 #define MP_BOT_PLAN_TICKS 30         /* a bot plans at most once a second; a failed plan is retried (or the goal given up) after this */
 #define MP_BOT_PLAN_EXPAND 256       /* closed-node cap of one A* (Senior 2026-11-03; Junior measures the ms on hardware) */
 
@@ -127,8 +131,15 @@ typedef struct {
     int32_t respawn_tick;           /* while not present: the tick it comes back (0: unknown); a power_timer persona goes to it MP_BOT_POWER_EARLY_TICKS before */
 } mp_item_t;
 
+typedef struct {   /* a live grenade (the level: gameplay_mp_dangers) */
+    float pos[3], vel[3];   /* wu, wu a tick */
+    float radius;           /* its blast radius (the detonation's jpt cutoff; DEPARTURE: OpenCE reads the projectile's danger_radius, not exported) */
+    int8_t stuck;           /* the match player it is stuck to, MP_NONE loose (handle_danger_avoidance skips a grenade attached to the actor itself, actions.c:4433-4460) */
+} mp_danger_t;
+
 typedef struct {
     const mp_body_t *body; int count;
+    const mp_danger_t *danger; int danger_count;   /* live grenades, NULL / 0 none */
     const mp_item_t *item; int item_count;
     const mp_nav_t *nav;                      /* NULL: steer straight at goals */
     float radar_range, radar_speed2;          /* hud globals motion_sensor_range, motion_sensor_velocity_sensitivity */
@@ -143,7 +154,8 @@ typedef struct {   /* the bot's own body, the level's numbers */
     float facing[3];        /* unit look vector */
     float health, shield;   /* 0..1 */
     float range, fight;     /* held weapon: firing range and the range it likes to fight from, wu */
-    uint8_t grenades;
+    uint8_t grenades;       /* frags in hand (0 while a throw runs) */
+    uint8_t hurt;           /* body damage this tick (current_body_damage > 0): no throw (actions.c:3326-3331) */
 } mp_bot_self_t;
 
 typedef struct {
@@ -164,6 +176,9 @@ typedef struct {
     uint32_t items_done[MP_BOT_ITEM_BITS / 32];   /* Lead ruling B: bit i = it stood on w->item[i] (a bot takes nothing, the item stays for the human); not
                                                    * wanted again until the spot refills (mp_bots_item_refill). Kept across its deaths: spot state, not unit state */
     uint32_t rng;
+    int32_t avoid_tick;             /* steering away from a grenade until this tick (mp_bot_avoid) */
+    int32_t notice_tick;            /* a target known by radar or hearing only is not turned to before this tick */
+    float avoid_from[3];            /* the nearest point of its danger line */
     uint16_t route[MP_BOT_ROUTE];
 } mp_bot_t;
 
@@ -277,7 +292,7 @@ static inline int mp_bot_sees(const mp_bot_world_t *w, const mp_bot_t *b, const 
     if (!w->los || *rays <= 0 || w->body[j].camo) return 0;   /* camouflaged enemy: invisible (actor_perception.c:4183) */
     const shz_vec3_t a = mp_bot_eye(w->body[b->self].pos), e = mp_bot_eye(w->body[j].pos);
     const shz_vec3_t d = shz_vec3_sub(e, a);
-    const float len = shz_vec3_magnitude(d);
+    const float len = shz_sqrtf(shz_vec3_magnitude_sqr(d));   /* zero-safe (tests/test_zero_vector.py) */
     if (len > 1.0f && shz_vec3_dot(d, mp_bot_v(s->facing)) < mp_bot_skill(b->skill).fov_cos * len) return 0;
     (*rays)--;
     const float pa[3] = { a.x, a.y, a.z }, pe[3] = { e.x, e.y, e.z };
@@ -309,7 +324,11 @@ static inline void mp_bot_sense(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     }
     const int changed = pick != b->target || fresh_target;
     if (eyes && (changed || w->tick - b->eyes_tick > MP_BOT_MEMORY_TICKS)) b->react_tick = w->tick + mp_bot_skill(b->skill).react_ticks;
-    else if (changed) b->react_tick = INT32_MAX;   /* heard only: no shot until the eyes find it */
+    else if (changed) {   /* heard / radar only: no shot until the eyes find it, and no turn toward it until it is noticed (OpenCE acknowledgement: a new prop is
+                           * unacknowledged -> becoming_acknowledged for its reaction time, actor_perception.c:1460-1475; ADAPT: the skill's react_ticks, Parity 11-03) */
+        b->react_tick = INT32_MAX;
+        b->notice_tick = w->tick + mp_bot_skill(b->skill).react_ticks;
+    }
     if (changed && !eyes) b->eyes_tick = w->tick - MP_BOT_MEMORY_TICKS - 1;
     if (changed) {   /* a new fight: a persona opens it with a grenade grenade_rate % of the time */
         const mp_bot_persona_t *p = mp_bot_persona(b);
@@ -494,6 +513,7 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     const float *me = w->body[b->self].pos;
     const float d = shz_vec3_distance(mp_bot_v(me), mp_bot_v(b->known));
     const mp_bot_skill_t sk = mp_bot_skill(b->skill);
+    if (w->tick < b->notice_tick && !b->target_eyes) return d;   /* not noticed yet: no aim, no shot, no throw (the body keeps its own heading) */
     if ((w->tick + b->self) % sk.aim_ticks == 0 || (b->aim_err[0] == 0.0f && b->aim_err[1] == 0.0f && b->aim_err[2] == 0.0f)) {
         const mp_bot_persona_t *p = mp_bot_persona(b);
         const float e = sk.aim_error * d * (p ? (float)p->accuracy * 0.01f : 1.0f);   /* small angle: error distance = angle x range; a persona's accuracy % */
@@ -505,11 +525,16 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     const int fresh = w->tick - b->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS;
     if (fresh && d <= s->range && w->tick >= b->react_tick) {
         const shz_vec3_t to = shz_vec3_sub(mp_bot_v(o->aim_at), mp_bot_eye(me));
-        const float len = shz_vec3_magnitude(to);
+        const float len = shz_sqrtf(shz_vec3_magnitude_sqr(to));
         o->fire = len < 0.01f || shz_vec3_dot(to, mp_bot_v(s->facing)) >= MP_BOT_FIRE_COS * len;
     }
-    if (fresh && s->grenades && d >= MP_BOT_GRENADE_MIN_WU && d <= MP_BOT_GRENADE_MAX_WU && w->tick >= b->grenade_tick && w->tick >= b->react_tick) {
-        o->grenade = 1;
+    if (fresh && s->grenades && !s->hurt && d >= MP_BOT_GRENADE_MIN_WU && d <= MP_BOT_GRENADE_MAX_WU && w->tick >= b->grenade_tick && w->tick >= b->react_tick) {
+        /* actions.c:3312, :3326-3331 try_to_throw: the facing within 30 degrees of the throw (flat, as gameplay.c grenade_consider); not until then */
+        const shz_vec2_t to = shz_vec2_init(b->known[0] - me[0], b->known[1] - me[1]), face = shz_vec2_init(s->facing[0], s->facing[1]);
+        const float len2 = shz_vec2_magnitude_sqr(to), fl2 = shz_vec2_magnitude_sqr(face), dot = shz_vec2_dot(to, face);
+        if (dot > 0.0f && dot * dot >= MP_BOT_GRENADE_COS * MP_BOT_GRENADE_COS * len2 * fl2) o->grenade = 1;
+    }
+    if (o->grenade) {
         b->grenade_tick = w->tick + MP_BOT_GRENADE_TICKS;
     }
     return d;
@@ -543,6 +568,44 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
 }
 
 /* One frame of one bot. *rays: the sight rays left this tick (shared by all bots; the caller refills it each tick). */
+/* Squared distance from p to the danger line of d, and its nearest point (point_to_line_distance_squared3d, actions.c:4517-4521; the segment, so a grenade flying away is not run from). */
+static inline float mp_bot_danger_line2(const float p[3], const mp_danger_t *d, shz_vec3_t *near) {
+    const shz_vec3_t a = mp_bot_v(d->pos), seg = shz_vec3_scale(mp_bot_v(d->vel), MP_BOT_DANGER_TICKS), ap = shz_vec3_sub(mp_bot_v(p), a);
+    const float l2 = shz_vec3_magnitude_sqr(seg);
+    const float t = l2 > 1.0e-8f ? shz_clampf(shz_vec3_dot(ap, seg) / l2, 0.0f, 1.0f) : 0.0f;
+    *near = shz_vec3_add(a, shz_vec3_scale(seg, t));
+    return shz_vec3_distance_sqr(mp_bot_v(p), *near);
+}
+
+/* DEPARTURE (OpenCE has no bots; its actors' rule, actions.c:4433-4788 handle_danger_avoidance -> action_avoid): a grenade the bot can see (the perception's line of
+ * sight, actor_perception.c:5069-5100) whose danger line passes within its radius + 3.5 wu sends it straight away from the line's nearest point for MP_BOT_AVOID_TICKS;
+ * it keeps aiming and firing. Not modelled: the dive (actor_action_try_to_dive), the escape direction search (find_escape_from_danger), the "grenade!" call. */
+static inline void mp_bot_avoid(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
+    const float *me = w->body[b->self].pos;
+    if (w->tick >= b->avoid_tick) {
+        for (int i = 0; i < w->danger_count; i++) {
+            const mp_danger_t *d = &w->danger[i];
+            if (d->stuck == b->self) continue;
+            shz_vec3_t near;
+            const float r = d->radius + MP_BOT_ESCAPE_WU;
+            if (mp_bot_danger_line2(me, d, &near) >= r * r) continue;
+            const shz_vec3_t eye = mp_bot_eye(me);
+            const float from[3] = { eye.x, eye.y, eye.z };
+            if (w->los && !w->los(w->user, from, d->pos)) continue;
+            b->avoid_tick = w->tick + MP_BOT_AVOID_TICKS;
+            b->avoid_from[0] = near.x; b->avoid_from[1] = near.y; b->avoid_from[2] = near.z;
+            break;
+        }
+    }
+    if (w->tick >= b->avoid_tick) return;
+    shz_vec2_t away = shz_vec2_init(me[0] - b->avoid_from[0], me[1] - b->avoid_from[1]);
+    if (shz_vec2_magnitude_sqr(away) < 1.0e-6f) away = shz_vec2_init(b->strafe * (me[1] - b->known[1]), b->strafe * (b->known[0] - me[0]));   /* on the line: sideways to the target */
+    if (shz_vec2_magnitude_sqr(away) < 1.0e-6f) away = shz_vec2_init(1.0f, 0.0f);
+    away = shz_vec2_normalize(away);
+    o->move = 1;
+    o->move_to[0] = me[0] + away.x * MP_BOT_ESCAPE_WU; o->move_to[1] = me[1] + away.y * MP_BOT_ESCAPE_WU; o->move_to[2] = me[2];
+}
+
 static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, int *rays, mp_bot_out_t *o) {
     memset(o, 0, sizeof(*o));
     if (b->self < 0 || b->self >= w->count) return;
@@ -567,6 +630,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     case MP_BOT_RETREAT: mp_bot_aim_fire(b, w, s, o); mp_bot_retreat(b, w, o); break;
     default: break;   /* SPAWN: stand and look */
     }
+    mp_bot_avoid(b, w, o);
 }
 
 /* Team Slayer: each follower persona takes the nearest living mate, a leader persona's bot first (Scholar: Ultra leads, Bravo and Echo follow the nearest
