@@ -38324,7 +38324,7 @@ static void mp_level_tick(void) {
     hud_game_mp_state(state);
 }
 
-int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, unsigned bots, int skill, int32_t score_to_win) {
+int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win) {
     campaign_error[0] = 0;
     const unsigned map = MAP_MP_FIRST + mp_index;
     const map_mp_t *mm = map_mp(map);
@@ -38358,7 +38358,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         campaign_valid = checkpoint_valid = 0;
         gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no map.bin", mm->info.id); break; }
-        mp_match_begin(&r->match, teams, bots, 0, score_to_win);
+        mp_match_begin(&r->match, teams, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
         r->match.hook.damage = mp_level_on_damage;
         r->match.hook.user = r;
         for (int p = 0; p < MP_MAX_PLAYERS; p++) r->blow[p] = GP_TARGET_NONE;
@@ -38388,8 +38388,9 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         mp_level_human_loadout();
         campaign_armed = 1;
         loading_bsp = 0;
-        printf("MULTIPLAYER %s: %s, %u bots skill %u, score %ld, %u Slayer starts, nav %lu B, match %u B, %lu KB RAM free, %lu KB VRAM free\n", mm->info.id,
-               r->match.game.v.teams ? "Team Slayer" : "Slayer", (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
+        printf("MULTIPLAYER %s: %s%s, %u bots skill %u, score %ld, %u Slayer starts, nav %lu B, match %u B, %lu KB RAM free, %lu KB VRAM free\n", mm->info.id,
+               r->match.game.v.teams ? "Team Slayer" : "Slayer", !r->match.game.v.teams ? "" : (team & 1) ? " (you blue)" : " (you red)",
+               (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
                (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
         const int status = level_view(map_bsp_name(0), controls, video, 1);
         if (status == 5) continue;
