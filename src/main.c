@@ -379,6 +379,16 @@ static int contract_disc_ready(menu_t *m) {
     }
     return 1;   /* an unknown map: level_firefight_contract refuses it with its own message */
 }
+/* F-FF-DISC-PROMPT: START on a FIGHT this disc cannot host (the card's "On disc n: START asks for it."): the INSERT DISC prompt for the side's host map, as a contract,
+ * then the sides and arenas are read again. 0: B, or the disc in the drive still cannot host it; nothing starts. OpenCE has no discs: ADAPT. */
+static int ff_disc_ready(menu_t *m) {
+    if (menu_ff_side_ok(m, m->ff_side)) return 1;
+    const int map = level_firefight_side_map(m->ff_side);
+    const int ok = map >= 0 && disc_prompt_ensure((unsigned)map);
+    m->ff_sides = level_firefight_sides();
+    ff_arenas_refresh(m);
+    return ok && menu_ff_side_ok(m, m->ff_side);
+}
 /* outpost_story.bin (30 KB) is resident only while STORY, CONTRACTS or the BRIEFING is on screen: the briefing lines are read from it. story_release before any level starts. */
 static void *story_data;
 static ost_img_t story_img;
@@ -508,6 +518,8 @@ int main(int argc, char **argv) {
                 level_gallery(&menu.controls,&menu.video,&menu.unlocks);
                 if(menu.unlocks!=unlocks_before) menu.dirty=1;   /* found the Halo 2 Chief: saved to HALOCFG on the main menu, as any setting */
                 menu.page=PAGE_MAIN;
+            } else if(action==9 && !ff_disc_ready(&menu)) {   /* F-FF-DISC-PROMPT: B on INSERT DISC: back to the FIREFIGHT page */
+                menu.page=PAGE_FIREFIGHT;
             } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes (FRAME RATE 60's video set is in memory only, level_firefight) */
                 const unsigned tier_before = oa_tier_for(menu.op.chain, menu.op.tier);   /* the armour tier the run starts from (ARMOUR UP; the story chain decides it) */
                 const int sim_before = menu.op.bot[OPS_ROSTER_REWARD].state != OPS_BOT_LOCKED;   /* the reward was there already */

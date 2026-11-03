@@ -111,6 +111,14 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("_Static_assert(MENU_FF_SIDES <= FF_SIDES", level)   # the menu's third side is QUARANTINE (MENU_FF_SIDES 3)
         self.assertIn("unsigned level_firefight_sides(void)", level)
         self.assertIn("menu.ff_sides = level_firefight_sides();", read("src/main.c"))
+        main = read("src/main.c")   # F-FF-DISC-PROMPT: START on a side the other disc hosts asks for it before the run, B goes back to the page
+        self.assertIn("} else if(action==9 && !ff_disc_ready(&menu)) {", main)
+        self.assertLess(main.index("action==9 && !ff_disc_ready(&menu)"), main.index("} else if(action==9) {"))
+        ready = main[main.index("static int ff_disc_ready(menu_t *m) {"):]
+        ready = ready[:ready.index("\n}\n")]
+        self.assertIn("disc_prompt_ensure((unsigned)map)", ready)
+        self.assertIn("return ok && menu_ff_side_ok(m, m->ff_side);", ready)
+        self.assertIn("firefight_map_index(ff_hosts[side][0].map, 0xFFFFu)", read("src/level.c"))   # the same map level_firefight_sides numbers the disc from
         self.assertIn("case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;", read("src/menu_draw.c"))
 
     def test_waves_docs_agree_with_the_numbers(self):

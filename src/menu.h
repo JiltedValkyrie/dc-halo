@@ -520,6 +520,8 @@ static inline void menu_imp_new_name(const menu_t *m, char out[8]) {
 static inline unsigned menu_ff_side_disc(const menu_t *m, int side) { return side >= 0 && side < MENU_FF_SIDES ? m->ff_sides >> (MENU_FF_DISC_SHIFT + 4 * side) & 15u : 0u; }
 /* FIGHT row: a side is offered when the disc can host it; QUARANTINE (side 2) only with OUTPOST_RELEASE */
 static inline int menu_ff_side_ok(const menu_t *m, int side) { return side >= 0 && side < MENU_FF_SIDES && (m->ff_sides >> side & 1u) && (OUTPOST_RELEASE || side < 2); }
+/* F-FF-DISC-PROMPT: the FIGHT row also offers a side another disc hosts (the card's "On disc n"); START asks for that disc (main.c ff_disc_ready), as a contract does */
+static inline int menu_ff_side_pickable(const menu_t *m, int side) { return menu_ff_side_ok(m, side) || menu_ff_side_disc(m, side) != 0; }
 /* FIREFIGHT's PLAYERS row (OUTPOST_RELEASE): a match seats the recruited bots of the ROSTER seats, in seat order (outpost_team.h ot_apply's rule), so the row offers 1 + that many players and no more.
  * ids[] gets the seated roster rows (up to three); without OUTPOST_RELEASE the three companions are always there. The stored choice (HALOFIRE) is kept as it is; what the page shows and steps is the choice clamped. */
 static inline unsigned menu_ff_bots_seated(const menu_t *m, uint8_t ids[OPS_SLOTS]) {

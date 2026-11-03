@@ -239,7 +239,7 @@ LONG ENCOUNTER or ENDING; every other page plays the reader's usual theme. A son
   Scoring is unchanged. High scores remember the arena.
 
 - **FIGHT / START**: the row opens a page. FIGHT (LEFT / RIGHT) picks what the waves are made of: **FLOOD** (both discs),
-  **COVENANT** or **QUARANTINE** (Covenant, Flood and a few sentinels together; both discs, on Two Betrayals, else the Maw; OUTPOST only); a side the inserted disc cannot host says NOT ON THIS DISC. START begins. The **host map** (its sky, floor, props, enemies, weapons, music): on disc 2 both sides fight on
+  **COVENANT** or **QUARANTINE** (Covenant, Flood and a few sentinels together; both discs, on Two Betrayals, else the Maw; OUTPOST only); a side the inserted disc cannot host says which disc has it (On disc 2: START asks for it.), and START then asks for that disc (B: back to the page); a side no disc has says Not on this disc. START begins. The **host map** (its sky, floor, props, enemies, weapons, music): on disc 2 both sides fight on
   Two Betrayals (c40); on disc 1 FLOOD fights on Two Betrayals too (disc 1 carries only the Two Betrayals data OUTPOST FIREFIGHT reads; it is still a disc 2 campaign map) and COVENANT on the
   Silent Cartographer.
 - **DIFFICULTY** (departure: Halo's four words, not Halo's difficulty code): **EASY**, **NORMAL** (the default), **HEROIC** or **LEGENDARY**, LEFT / RIGHT, remembered in HALOFIRE.

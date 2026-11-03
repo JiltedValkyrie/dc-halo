@@ -891,7 +891,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     if (m->ff_row == 0) {
         c.name = "FIGHT";
         c.value = sides[side];   /* the card's own arrows frame it (pass 2: no "< >" twice, as VIDEO) */
-        c.adjustable = ok;
+        c.adjustable = menu_ff_side_pickable(m, side);   /* F-FF-DISC-PROMPT: a side on the other disc is a pick too (still dim: not on this disc) */
         c.options = sides;
         c.option_count = MENU_FF_SIDES;
         c.option_current = side;
