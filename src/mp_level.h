@@ -108,6 +108,36 @@ static inline void mp_match_human_spawned(mp_match_t *m) {
     mp_spawned(&m->game, 0);
 }
 
+/* This tick's respawns (OpenCE game/players.c:4802-4816, players_update with a game engine running): every player without a unit asks
+ * game_engine_should_spawn_player (mp_should_spawn: the timer, the tick % 32 gate); a yes runs player_spawn, whose start is
+ * find_best_starting_location_index (players.c:1427, mp_pick_start). No start rates above 0: the spawn fails and respawn_timer = 1 (players.c:4816), asked
+ * again next tick. A spawn is seen by the next player's rating in the same tick (OpenCE makes the unit at once): pos / alive are copied and the new unit
+ * added. pos[i] / alive[i]: the units' origins now. who[k] / start[k]: the k-th spawn (start: index into m->start); the level makes the unit (the human:
+ * mp_match_human_spawned, a bot: an actor, then mp_match_bind). *human_sound: the human's countdown sound (MP_SND_*). Returns the spawn count. */
+static inline unsigned mp_match_respawns(mp_match_t *m, const float (*pos)[3], const uint8_t *alive, float (*rnd)(void *), void *user,
+                                         int8_t who[MP_MAX_PLAYERS], uint8_t start[MP_MAX_PLAYERS], int *human_sound) {
+    float lpos[MP_MAX_PLAYERS][3];
+    uint8_t lalive[MP_MAX_PLAYERS];
+    unsigned n = 0;
+    const int count = m->game.count < MP_MAX_PLAYERS ? m->game.count : MP_MAX_PLAYERS;
+    memcpy(lpos, pos, sizeof(lpos));
+    memcpy(lalive, alive, sizeof(lalive));
+    if (human_sound) *human_sound = MP_SND_NONE;
+    for (int i = 0; i < count; i++) {
+        if (m->game.p[i].alive) continue;
+        int snd = MP_SND_NONE;
+        const int yes = mp_should_spawn(&m->game, i, i == 0 ? &snd : NULL);
+        if (i == 0 && human_sound) *human_sound = snd;
+        if (!yes) continue;
+        const int k = mp_pick_start(&m->game, i, m->start, m->starts, (const float (*)[3])lpos, lalive, NULL, rnd, user);
+        if (k == MP_NONE) { m->game.p[i].respawn_timer = 1; continue; }   /* player_spawn made no unit */
+        who[n] = (int8_t)i; start[n] = (uint8_t)k; n++;
+        memcpy(lpos[i], m->start[k].pos, sizeof(lpos[i]));
+        lalive[i] = 1;
+    }
+    return n;
+}
+
 /* Player `dead` died; `blow`: gameplay's attacker of the killing hit (-1 the human, an actor slot, else none). The kill goes to the best attacker
  * (game_statistics_record_kill), then the score, speed, statistics and respawn timer (mp_player_killed). The dead unit's slot is freed from the map. */
 static inline mp_kill_msgs_t mp_match_died(mp_match_t *m, int dead, int blow, int *credited) {

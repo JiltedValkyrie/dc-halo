@@ -23,20 +23,46 @@ static const map_info_t maps[MAP_COUNT] = {
       { "d40a", "d40b", "d40c", "d40d", "d40e", "d40f", "d40g", "d40h", "d40_terrain", "d40_space" } },
 };
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D; the campaign never includes map_mp.h (its default lives in gameplay.h) */
+#define MAP_MP 1
+#include "map_mp.h"
+/* The match maps (map_mp.h MAP_MP_FIRST): disc 3, one BSP each. The titles are the CE names (the menu shows the ui string list's, S7). */
+static const map_mp_t mp_maps[MAP_MP_COUNT] = {
+    { { "bloodgulch", "BLOOD GULCH", 3, 0, 1, { "bloodgulch" } }, "bloodgulch", "mpgame.bin", "mpnav.bin" },
+    { { "hangemhigh", "HANG 'EM HIGH", 3, 0, 1, { "hangemhigh" } }, "hangemhigh", "mpgame.bin", "mpnav.bin" },
+    { { "midship", "MIDSHIP", 3, 0, 1, { "midship" } }, "hangemhigh", "mpgame_midship.bin", "mpnav_midship.bin" },   /* Halo 2 arena in the host's bsp/ (stage_h2_arena.py) */
+};
+_Static_assert(sizeof("/cd/hangemhigh") <= 16 && sizeof("/cd/bloodgulch") <= 16, "map.c root[16] holds every MP folder");
+const map_mp_t *map_mp(unsigned map) { return map >= MAP_MP_FIRST && map < MAP_ALL_COUNT ? &mp_maps[map - MAP_MP_FIRST] : NULL; }
+#define MAP_IDS MAP_ALL_COUNT
+#define MAP_ROW(m) map_info(m)   /* a campaign row or a match row */
+#else
+#define MAP_MP 0
+#define MAP_IDS MAP_COUNT
+#define MAP_ROW(m) (&maps[m])
+#endif
+
 static unsigned current = MAP_A10;
 static map_data_t data;
 static char root[16] = "/cd/a10";
 
+#if MAP_MP
+const map_info_t *map_info(unsigned map) { return map < MAP_COUNT ? &maps[map] : map < MAP_ALL_COUNT ? &mp_maps[map - MAP_MP_FIRST].info : NULL; }
+#else
 const map_info_t *map_info(unsigned map) { return map < MAP_COUNT ? &maps[map] : NULL; }
+#endif
 unsigned map_current(void) { return current; }
 const char *map_root(void) { return root; }
 
 int map_select(unsigned map) { return map_select_folder(map, NULL); }
 
 int map_select_folder(unsigned map, const char *folder) {
-    if (map >= MAP_COUNT) map = MAP_A10;
+    if (map >= MAP_IDS) map = MAP_A10;
     char want[sizeof(root)];
-    snprintf(want, sizeof(want), "/cd/%s", folder && folder[0] ? folder : maps[map].id);
+#if MAP_MP
+    if (!(folder && folder[0]) && map >= MAP_MP_FIRST) folder = mp_maps[map - MAP_MP_FIRST].folder;   /* Midship: hangemhigh's folder */
+#endif
+    snprintf(want, sizeof(want), "/cd/%s", folder && folder[0] ? folder : MAP_ROW(map)->id);
     if (map == current && !strcmp(want, root)) return 0;
     current = map;
     memcpy(root, want, sizeof(root));
@@ -96,7 +122,7 @@ int map_data_load(void) {
 }
 
 const char *map_bsp_name(unsigned bsp) {
-    const map_info_t *m = &maps[current];
+    const map_info_t *m = MAP_ROW(current);
     if (bsp >= m->bsp_count) return NULL;
     /* a10: the campaign loads only the gameplay sections (a10_space and x10hangar are cutscene sets) */
     if (current == MAP_A10 && bsp >= 7) return NULL;
@@ -106,7 +132,7 @@ const char *map_bsp_name(unsigned bsp) {
 /* A baked cutscene's BSP (cinematics.bin scene / CAMERA / BSP rows index the map's whole BSP list): the cutscene sets too (a10_space 7 and x10hangar 8 for x10,
  * d40_space for x70), which map_bsp_name keeps out of the gameplay. NULL past the list. */
 const char *map_scene_bsp_name(unsigned bsp) {
-    const map_info_t *m = &maps[current];
+    const map_info_t *m = MAP_ROW(current);
     return bsp < m->bsp_count ? m->bsps[bsp] : NULL;
 }
 

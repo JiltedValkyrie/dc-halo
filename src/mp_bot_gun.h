@@ -17,16 +17,16 @@
 enum { MP_GUN_REFUSED, MP_GUN_SHOTGUN, MP_GUN_ROCKET, MP_GUN_PISTOL, MP_GUN_RIFLE };   /* higher = picked first (Senior 2026-11-03: rifle, pistol, rocket, shotgun) */
 
 typedef struct {   /* one weapon as a bot sees it: the level's numbers from weapons.bin */
-    float rate_of_fire;          /* trigger shots a second (weapon.h trigger rate_of_fire) */
+    float rate_of_fire;          /* trigger shots a second: the SUSTAINED rate (a ramping trigger, the AR: its maximum; the fill code says which it took) */
     float heat_per_round;        /* > 0: a heat weapon (refused) */
     uint16_t charging_ticks;     /* > 0: a charge trigger (refused) */
     uint8_t zoom_levels;         /* >= 2: the sniper rifle (refused) */
     uint8_t automatic;           /* 1: held trigger repeats (rifle class); 0: a press a shot */
     int16_t magazine;            /* rounds loaded maximum; 0: no magazine (refused) */
-    int16_t rounds_per_shot;     /* 1 for every gun a bot keeps */
-    int16_t reload_ticks;        /* a reload, ticks */
-    uint8_t cls;                 /* MP_GUN_*: the level's kind table (the AR / pistol / rocket launcher / shotgun rows) */
-    uint8_t pad;
+    int16_t rounds_per_shot;     /* 1 for every gun a bot keeps (the shotgun too: fire_as_actor spawns its projectiles-per-shot pellets with spread for one round) */
+    int16_t reload_ticks;        /* a reload, ticks; per_round: a shell, ticks (the shotgun: shells missing x this) */
+    uint8_t cls;                 /* MP_GUN_*: the level's kind table (the AR / pistol / rocket launcher / shotgun rows; the rocket: magazine 2, about 3 s) */
+    uint8_t per_round;           /* 1: the reload loads one round at a time (the shotgun) */
 } mp_bot_gun_t;
 
 typedef struct {   /* one bot's trigger: 12 B a bot, 84 B for 7 */
@@ -42,7 +42,7 @@ static inline int mp_bot_gun_class(const mp_bot_gun_t *g) {
     return g->cls;
 }
 
-static inline void mp_bot_trigger_arm(mp_bot_trigger_t *t, int rounds, int reserve) {   /* a new gun in hand (spawn loadout or pickup) */
+static inline void mp_bot_trigger_arm(mp_bot_trigger_t *t, int rounds, int reserve) {   /* a new gun in hand (spawn loadout, pickup or swap): a running reload is dropped */
     memset(t, 0, sizeof(*t));
     t->rounds = (int16_t)rounds;
     t->reserve = (int16_t)reserve;
@@ -63,7 +63,11 @@ static inline int mp_bot_trigger(mp_bot_trigger_t *t, const mp_bot_gun_t *g, int
     }
     if (t->rounds < g->rounds_per_shot) {   /* empty: reload when the reserve can fill a shot */
         t->held = 0;
-        if (t->reserve >= g->rounds_per_shot) t->reload_left = (int16_t)(g->reload_ticks > 0 ? g->reload_ticks : 1);
+        if (t->reserve >= g->rounds_per_shot) {
+            const int missing = g->magazine - t->rounds < t->reserve ? g->magazine - t->rounds : t->reserve;
+            const int ticks = g->per_round ? missing * g->reload_ticks : g->reload_ticks;
+            t->reload_left = (int16_t)(ticks > 0 ? (ticks < 0x7fff ? ticks : 0x7fff) : 1);
+        }
         return 0;
     }
     const int was = t->held;

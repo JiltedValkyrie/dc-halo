@@ -1,6 +1,7 @@
 /* Host test of src/mp_bot_gun.h (MULTIPLAYER bot trigger, B7; docs/archive/multiplayer/MP_PORT_PLAN.md). Run by tests/test_mp_engine.py. */
 #include <stdio.h>
 #include "mp_bot_gun.h"
+#include "mp_bot_fill.h"
 
 static int failures;
 #define CHECK(c, msg) do { if (!(c)) { failures++; fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, msg); } } while (0)
@@ -65,6 +66,21 @@ int main(void) {
     CHECK(t.rounds == 20 && t.reserve == 0, "a short reserve: all of it");
     mp_bot_trigger_arm(&t, 0, 0);
     CHECK(hold(&t, &rifle, 0, 100) == 0 && t.reload_left == 0, "dry: nothing, no reload");
+    mp_bot_trigger_arm(&t, 0, 60); mp_bot_trigger(&t, &rifle, 1, 0); mp_bot_trigger_arm(&t, 12, 24);
+    CHECK(t.reload_left == 0 && mp_bot_trigger(&t, &pistol, 1, 1) == 1, "a swap during a reload drops it (Senior 2026-11-03)");
+    {   /* the shotgun: one shell at a time, shells missing x per-shell ticks; the rocket: magazine 2, about 3 s */
+        mp_bot_gun_t shotgun = gun(1.5f, 0, 12, 15, MP_GUN_SHOTGUN);
+        shotgun.per_round = 1;
+        mp_bot_trigger_arm(&t, 0, 60);
+        mp_bot_trigger(&t, &shotgun, 1, 0);
+        CHECK(t.reload_left == 12 * 15, "shotgun empty: 12 shells x 15 ticks");
+        mp_bot_trigger_arm(&t, 0, 5);
+        mp_bot_trigger(&t, &shotgun, 1, 0);
+        CHECK(t.reload_left == 5 * 15, "shotgun, 5 left in reserve: 5 shells");
+        const mp_bot_gun_t rocket = gun(1.0f, 0, 2, 90, MP_GUN_ROCKET);
+        mp_bot_trigger_arm(&t, 2, 6);
+        CHECK(hold(&t, &rocket, 0, 32) == 2 && t.reload_left == 90, "rocket: two (ticks 0, 30), then a 90 tick reload");
+    }
 
     /* semi: a press a shot, let go between, never above the gun's rate */
     mp_bot_trigger_arm(&t, 12, 0);
@@ -79,6 +95,25 @@ int main(void) {
     for (int32_t k = 0; k < 60; k++) idle += mp_bot_trigger(&t, &pistol, 0, k);
     CHECK(idle == 0 && t.rounds == 12, "no want: no shot");
     CHECK(mp_bot_trigger(&t, &pistol, 1, 60) == 1, "a press after waiting fires at once");
+
+    {   /* the fill from weapons.bin records (mp_bot_fill.h): sustained rate, latched = semi, the reload animation, the shotgun's shells */
+        wpn_def_t d; wpn_trigger_def_t tr; mp_bot_gun_t f;
+        memset(&d, 0, sizeof(d)); memset(&tr, 0, sizeof(tr));
+        d.rounds_loaded_maximum = 60; d.fp_ticks[WFP_RELOAD_EMPTY] = 58; tr.rof_initial = 9.0f; tr.rof_final = 15.0f; tr.rounds_per_shot = 1;
+        CHECK(mp_bot_gun_fill(&f, WPN_RIFLE, &d, &tr) == 0 && f.rate_of_fire == 15.0f && f.automatic && f.magazine == 60 && f.reload_ticks == 57 &&
+              !f.per_round && mp_bot_gun_class(&f) == MP_GUN_RIFLE, "AR: the ramp's end, automatic, 57 tick reload");
+        tr.flags = WPN_TRIGGER_LATCHED; tr.rof_final = 0.0f; tr.rof_initial = 3.0f; d.fp_ticks[WFP_RELOAD_EMPTY] = 0; d.rounds_loaded_maximum = 12;
+        CHECK(mp_bot_gun_fill(&f, WPN_PISTOL, &d, &tr) == 0 && !f.automatic && f.rate_of_fire == 3.0f && f.reload_ticks == 66 && mp_bot_gun_class(&f) == MP_GUN_PISTOL,
+              "pistol: latched = semi, rof_initial when no final, no animation = 66");
+        d.type = MP_BOT_FILL_SHOTGUN_TYPE; tr.projectiles_per_shot = 15; d.fp_ticks[WFP_RELOAD_EMPTY] = 16;
+        CHECK(mp_bot_gun_fill(&f, WPN_SHOTGUN, &d, &tr) == 0 && f.per_round && f.rounds_per_shot == 1 && f.reload_ticks == 15 && mp_bot_gun_class(&f) == MP_GUN_SHOTGUN,
+              "shotgun: one shell a cycle, one round a shot (15 pellets are fire_as_actor's)");
+        tr.heat_per_round = 0.04f;
+        CHECK(mp_bot_gun_fill(&f, WPN_PLASMA_RIFLE, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "plasma rifle: heat, refused");
+        tr.heat_per_round = 0.0f; d.zoom_levels = 2;
+        CHECK(mp_bot_gun_fill(&f, WPN_SNIPER, &d, &tr) == 0 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "sniper refused");
+        CHECK(mp_bot_gun_fill(&f, WPN_RIFLE, NULL, &tr) == -1 && mp_bot_gun_class(&f) == MP_GUN_REFUSED, "no record: refused");
+    }
 
     printf("mp_bot_gun: %d failures (mp_bot_trigger_t %u B, mp_bot_gun_t %u B)\n", failures, (unsigned)sizeof(mp_bot_trigger_t), (unsigned)sizeof(mp_bot_gun_t));
     return failures != 0;
