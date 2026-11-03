@@ -28,6 +28,7 @@
 #include "sh4zam/shz_sh4zam.h"
 #include "mp_engine.h"
 #include "mp_nav.h"
+#include "weapon.h"   /* WPN_* (the personas' weapon_pref) */
 
 #define MP_BOT_ROUTE 48              /* route nodes a bot keeps (a longer route is planned again from where it stops) */
 #define MP_BOT_EYE_WU 0.62f          /* eye above the feet (standing camera height, HYPOTHESIS from the cyborg tag) */
@@ -69,6 +70,47 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
     return s;
 }
 
+/* Personalities (her note 5; Scholar's table, docs/archive/multiplayer/MP_BOT_PERSONALITIES.md, Lead GO 2026-11-03; HYPOTHESIS, no OpenCE source: no bots).
+ * A persona is flavour on top of the skill row, never a new skill: the skill stays the difficulty. Its fields:
+ *   aggression    %: at 50 and over a bot that lost sight chases to where it last sensed the enemy, under it holds and watches; the target memory is
+ *                 MP_BOT_MEMORY_TICKS x (1 + 3 x aggression)
+ *   roam_radius   wu: wander nodes are drawn within this of the anchor (the spawn's node; a camper's anchor is the highest node that near)
+ *   accuracy      %: of the skill's aim error (90 = 0.9 x, better)
+ *   retreat_hp    %: health with the shield down at which it breaks off (EASY +10, LEGENDARY -10); back when the shield is at the skill's retreat_resume;
+ *                 0 = never retreats
+ *   grenade_rate  %: chance a fight opens with a grenade; otherwise the first throw waits MP_BOT_GRENADE_TICKS
+ *   power_timer   1: walks to a power item MP_BOT_POWER_EARLY_TICKS before it comes back
+ *   stick         Team Slayer: 1 follows the nearest mate (a leader first), 2 leads
+ *   pref          WPN_* most wanted first (x3, x2, x1.5, x1.25 on the item's value). Scholar's grenade entries (frag, plasma grenade) are grenade_rate's;
+ *                 Ranger's sniper is left out while mp_bot_gun.h refuses the sniper (he falls to the pistol, as the table says). */
+#define MP_PERSONA_NONE 0xFF        /* no persona: the skill row alone (every field neutral) */
+#define MP_PERSONA_COUNT 7
+#define MP_PREF_NONE 0xFF
+#define MP_BOT_POWER_EARLY_TICKS 300   /* 10 s (Scholar: leaders go back to the pad 10 s before it returns) */
+#define MP_BOT_FOLLOW_WU 4.0f          /* a follower closer than this to its mate holds */
+#define MP_BOT_WANDER_TRIES 8          /* random nodes drawn for one inside roam_radius, else the anchor */
+enum { MP_STICK_NONE, MP_STICK_FOLLOW, MP_STICK_LEAD };
+
+typedef struct {
+    uint8_t aggression, roam_radius, accuracy, retreat_hp, grenade_rate, power_timer, stick, camper;
+    uint8_t pref[4];
+} mp_bot_persona_t;   /* 12 B */
+
+/* Row i of the table (rodata, no state), NULL past it (MP_PERSONA_NONE). */
+static inline const mp_bot_persona_t *mp_bot_persona_row(unsigned i) {
+    static const mp_bot_persona_t rows[MP_PERSONA_COUNT] = {
+        /* aggr roam acc  ret  gren pow stick camp  pref */
+        { 90, 60,  90,  20,  30,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SHOTGUN, WPN_PISTOL, WPN_PLASMA_RIFLE } },          /* 1 Zealot: hunts, close range */
+        { 60, 40,  80,  50,  40,  1, MP_STICK_LEAD,   0, { WPN_PISTOL, WPN_ROCKET, WPN_PLASMA_RIFLE, WPN_RIFLE } },            /* 2 Ultra: mid range, leads */
+        { 40, 20,  85,  60,  20,  1, MP_STICK_NONE,   1, { WPN_PISTOL, WPN_PLASMA_RIFLE, MP_PREF_NONE, MP_PREF_NONE } },       /* 3 Ranger: high ground camper */
+        { 80, 50, 120,  30,  70,  0, MP_STICK_FOLLOW, 0, { WPN_SHOTGUN, WPN_RIFLE, MP_PREF_NONE, MP_PREF_NONE } },             /* 4 Bravo: charges, sprays */
+        { 50, 35, 100,  50,  50,  0, MP_STICK_FOLLOW, 0, { WPN_PISTOL, WPN_NEEDLER, WPN_PLASMA_PISTOL, MP_PREF_NONE } },       /* 5 Echo: kites */
+        { 30, 70, 130,  70,  60,  0, MP_STICK_NONE,   0, { WPN_PLASMA_PISTOL, MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE } },    /* 6 Kilo: whatever is nearest, wanders */
+        { 70, 45, 110,  40,  80,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SHOTGUN, MP_PREF_NONE, MP_PREF_NONE } },            /* 7 Tango: splash */
+    };
+    return i < MP_PERSONA_COUNT ? &rows[i] : NULL;
+}
+
 typedef struct {   /* one player of the match (the human or a bot), by player index */
     float pos[3], vel[3];   /* feet; wu a second */
     int8_t team;            /* mp team; FFA: the player's own index */
@@ -76,13 +118,20 @@ typedef struct {   /* one player of the match (the human or a bot), by player in
     uint8_t camo;           /* active camouflage > 0.5 (actor_perception.c:4066) */
 } mp_body_t;
 
-typedef struct { float pos[3]; uint8_t kind, present, value, pad; } mp_item_t;   /* value: how much this bot wants it (0: not at all); the caller weighs it */
+typedef struct {
+    float pos[3];
+    uint8_t kind, present, value;   /* value: how much a bot wants it (0: not at all); the caller weighs it, a persona's weapon_pref scales it */
+    uint8_t wpn;                    /* WPN_* of a weapon (MP_ITEM_WEAPON / MP_ITEM_POWER), MP_PREF_NONE otherwise */
+    int32_t respawn_tick;           /* while not present: the tick it comes back (0: unknown); a power_timer persona goes to it MP_BOT_POWER_EARLY_TICKS before */
+} mp_item_t;
 
 typedef struct {
     const mp_body_t *body; int count;
     const mp_item_t *item; int item_count;
     const mp_nav_t *nav;                      /* NULL: steer straight at goals */
     float radar_range, radar_speed2;          /* hud globals motion_sensor_range, motion_sensor_velocity_sensitivity */
+    float hear_range;                         /* an enemy firing this near is heard (known, no shot until the eyes find it); 0 = off. HYPOTHESIS until Parity
+                                               * cites OpenCE's sound audibility (ai/actor_perception.c); the level leaves it 0 until then */
     int (*los)(void *user, const float a[3], const float b[3]);   /* 1 when the segment is clear of the world (level: coll_trace) */
     void *user;
     int32_t tick;
@@ -107,6 +156,9 @@ typedef struct {
     float aim_err[3];
     float strafe;
     int32_t known_tick, eyes_tick, react_tick, state_tick, repos_tick, grenade_tick;
+    uint8_t persona;                /* mp_bot_personas row, MP_PERSONA_NONE (the level sets it after mp_bot_init) */
+    int8_t follow;                  /* Team Slayer: the mate it follows (mp_bots_think), MP_NONE */
+    int16_t anchor;                 /* nav node its wander centres on (set at each spawn), MP_NAV_NONE */
     uint32_t rng;
     uint16_t route[MP_BOT_ROUTE];
 } mp_bot_t;
@@ -128,6 +180,9 @@ static inline void mp_bot_init(mp_bot_t *b, int self, int skill, uint32_t seed) 
     b->self = (int8_t)self;
     b->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);
     b->target = MP_NONE;
+    b->persona = MP_PERSONA_NONE;
+    b->follow = MP_NONE;
+    b->anchor = MP_NAV_NONE;
     b->goal_node = MP_NAV_NONE;
     b->goal_item = -1;
     b->skip_item = -1;
@@ -139,6 +194,43 @@ static inline void mp_bot_init(mp_bot_t *b, int self, int skill, uint32_t seed) 
 
 static inline shz_vec3_t mp_bot_v(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2]); }
 static inline shz_vec3_t mp_bot_eye(const float p[3]) { return shz_vec3_init(p[0], p[1], p[2] + MP_BOT_EYE_WU); }
+
+static inline const mp_bot_persona_t *mp_bot_persona(const mp_bot_t *b) { return mp_bot_persona_row(b->persona); }
+
+/* How long a target not sensed is still known: MP_BOT_MEMORY_TICKS, x (1 + 3 x aggression) with a persona. */
+static inline int32_t mp_bot_memory(const mp_bot_t *b) {
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    return p ? MP_BOT_MEMORY_TICKS + MP_BOT_MEMORY_TICKS * 3 * (int32_t)p->aggression / 100 : MP_BOT_MEMORY_TICKS;
+}
+
+/* The persona's weight on an item of weapon kind wpn: x3, x2, x1.5, x1.25 by its place in pref, 1 otherwise (and with no persona). */
+static inline float mp_bot_pref_mul(const mp_bot_persona_t *p, unsigned wpn) {
+    static const float mul[4] = { 3.0f, 2.0f, 1.5f, 1.25f };
+    if (!p || wpn == MP_PREF_NONE) return 1.0f;
+    for (int k = 0; k < 4; k++)
+        if (p->pref[k] == wpn) return mul[k];
+    return 1.0f;
+}
+
+/* Retreat with a persona: the shield down and the health under retreat_hp (EASY +10, LEGENDARY -10; 0 never); held until the shield is back at the
+ * skill's retreat_resume. Without one: the skill's marks on (health + shield) / 2. */
+static inline int mp_bot_retreats(const mp_bot_t *b, const mp_bot_self_t *s, int retreating) {
+    const mp_bot_skill_t sk = mp_bot_skill(b->skill);
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    if (!p) {
+        const float vit = (s->health + s->shield) * 0.5f;
+        return vit < sk.retreat_at || (retreating && vit < sk.retreat_resume);
+    }
+    if (!p->retreat_hp) return 0;
+    int hp = p->retreat_hp + (b->skill == MP_SKILL_EASY ? 10 : b->skill == MP_SKILL_LEGENDARY ? -10 : 0);
+    if (retreating) return s->shield < sk.retreat_resume;
+    return s->shield <= 0.0f && s->health * 100.0f < (float)hp;
+}
+
+/* Hearing: an enemy firing within hear_range (0 = off). */
+static inline int mp_bot_hears(const mp_bot_world_t *w, const float me[3], const mp_body_t *e) {
+    return w->hear_range > 0.0f && e->firing && shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(e->pos)) <= w->hear_range * w->hear_range;
+}
 
 static inline int mp_bot_is_enemy(const mp_bot_world_t *w, const mp_bot_t *b, int j) {
     return j >= 0 && j < w->count && j != b->self && w->body[j].alive && w->body[j].team != w->body[b->self].team;
@@ -173,12 +265,12 @@ static inline void mp_bot_sense(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         for (int j = 0; j < w->count; j++) {
             if ((pass == 0) != (j == b->target) || !mp_bot_is_enemy(w, b, j)) continue;
             const int eyes = mp_bot_sees(w, b, s, j, rays);
-            if (!eyes && !mp_bot_on_radar(w, me, &w->body[j])) continue;
+            if (!eyes && !mp_bot_on_radar(w, me, &w->body[j]) && !mp_bot_hears(w, me, &w->body[j])) continue;
             const float d = shz_vec3_distance(mp_bot_v(me), mp_bot_v(w->body[j].pos)) + (eyes ? 0.0f : 1.0e6f);   /* seen beats heard */
             if (j == b->target) { cur_sensed = 1; cur_eyes = eyes; cur_d = d; }
             if (d < best_d) { best_d = d; best = j; best_eyes = eyes; }
         }
-    const int fresh_target = b->target == MP_NONE || !mp_bot_is_enemy(w, b, b->target) || w->tick - b->known_tick > MP_BOT_MEMORY_TICKS;
+    const int fresh_target = b->target == MP_NONE || !mp_bot_is_enemy(w, b, b->target) || w->tick - b->known_tick > mp_bot_memory(b);
     int pick = MP_NONE, eyes = 0;
     if (cur_sensed && !(best != b->target && best_d < cur_d * MP_BOT_SWITCH)) { pick = b->target; eyes = cur_eyes; }
     else if (best != MP_NONE) { pick = best; eyes = best_eyes; }
@@ -190,6 +282,10 @@ static inline void mp_bot_sense(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     if (eyes && (changed || w->tick - b->eyes_tick > MP_BOT_MEMORY_TICKS)) b->react_tick = w->tick + mp_bot_skill(b->skill).react_ticks;
     else if (changed) b->react_tick = INT32_MAX;   /* heard only: no shot until the eyes find it */
     if (changed && !eyes) b->eyes_tick = w->tick - MP_BOT_MEMORY_TICKS - 1;
+    if (changed) {   /* a new fight: a persona opens it with a grenade grenade_rate % of the time */
+        const mp_bot_persona_t *p = mp_bot_persona(b);
+        if (p && mp_bot_rand(b) * 100.0f >= (float)p->grenade_rate && b->grenade_tick < w->tick + MP_BOT_GRENADE_TICKS) b->grenade_tick = w->tick + MP_BOT_GRENADE_TICKS;
+    }
     b->target = (int8_t)pick;
     memcpy(b->known, w->body[pick].pos, sizeof(b->known));
     b->known_tick = w->tick;
@@ -237,10 +333,61 @@ static inline int mp_bot_plan(mp_bot_t *b, const mp_bot_world_t *w, mp_nav_work_
     return n;
 }
 
-/* Roam goal: the item it wants most for the walk (value over distance), else a random node; kept until reached or gone. */
+/* Is item i worth walking to: up, or (a power_timer persona) a power item back within MP_BOT_POWER_EARLY_TICKS. */
+static inline int mp_bot_item_wanted(const mp_bot_t *b, const mp_bot_world_t *w, int i) {
+    const mp_item_t *it = &w->item[i];
+    if (!it->value) return 0;
+    if (it->present) return 1;
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    const int32_t left = it->respawn_tick - w->tick;
+    return p && p->power_timer && it->kind == MP_ITEM_POWER && it->respawn_tick && left >= 0 && left <= MP_BOT_POWER_EARLY_TICKS;
+}
+
+/* Where a bot wanders around: the spawn's node, or for a camper the highest node within roam_radius of the spawn (Scholar: the base roof, the tombstones). */
+static inline void mp_bot_set_anchor(mp_bot_t *b, const mp_bot_world_t *w) {
+    b->anchor = MP_NAV_NONE;
+    if (!w->nav || !w->nav->node_count || b->self < 0 || b->self >= w->count) return;
+    const float *me = w->body[b->self].pos;
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    if (p && p->camper) {
+        const float r2 = (float)p->roam_radius * (float)p->roam_radius;
+        float top = -3.4e38f;
+        for (int i = 0; i < w->nav->node_count; i++) {
+            const float *q = w->nav->nodes[i].pos;
+            if (q[2] > top && shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(q)) <= r2) { top = q[2]; b->anchor = (int16_t)i; }
+        }
+    }
+    if (b->anchor < 0) b->anchor = (int16_t)mp_nav_nearest(w->nav, me);
+}
+
+/* A wander node: with a persona one within roam_radius of the anchor (MP_BOT_WANDER_TRIES draws, else the anchor itself), without one any node. */
+static inline int mp_bot_wander_node(mp_bot_t *b, const mp_bot_world_t *w) {
+    const int count = w->nav->node_count;
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    if (!p || b->anchor < 0 || b->anchor >= count) return (int)(mp_bot_rand(b) * (float)count) % count;
+    const float r2 = (float)p->roam_radius * (float)p->roam_radius;
+    const float *a = w->nav->nodes[b->anchor].pos;
+    for (int t = 0; t < MP_BOT_WANDER_TRIES; t++) {
+        const int n = (int)(mp_bot_rand(b) * (float)count) % count;
+        if (shz_vec3_distance_sqr(mp_bot_v(a), mp_bot_v(w->nav->nodes[n].pos)) <= r2) return n;
+    }
+    return b->anchor;
+}
+
+/* Roam goal: a Team Slayer follower keeps to its mate; else the item it wants most for the walk (value x the persona's pref over distance), else a
+ * wander node; kept until reached or gone. */
 static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_t *o) {
     const float *me = w->body[b->self].pos;
-    if (b->goal_item >= 0 && (b->goal_item >= w->item_count || !w->item[b->goal_item].present)) b->goal_item = -1;
+    if (b->follow >= 0 && b->follow < w->count && w->body[b->follow].alive) {
+        const float *m = w->body[b->follow].pos;
+        if (shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(m)) <= MP_BOT_FOLLOW_WU * MP_BOT_FOLLOW_WU) return;   /* close enough: holds, covers */
+        if (shz_vec3_distance_sqr(mp_bot_v(m), mp_bot_v(b->goal_pos)) <= MP_BOT_FOLLOW_WU * MP_BOT_FOLLOW_WU * 0.25f) mp_bot_go(b, w, b->goal_pos, o);   /* the mate moved little: same goal, no node search */
+        else mp_bot_go(b, w, m, o);
+        b->goal_item = -1;
+        return;
+    }
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    if (b->goal_item >= 0 && (b->goal_item >= w->item_count || !mp_bot_item_wanted(b, w, b->goal_item))) b->goal_item = -1;
     const int give_up = b->plan_failed && w->tick >= b->plan_tick;   /* no route a second ago: another goal */
     if (give_up) {
         b->plan_failed = 0;
@@ -250,15 +397,15 @@ static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_
         float best = 0.0f;
         for (int i = 0; i < w->item_count; i++) {
             const mp_item_t *it = &w->item[i];
-            if (!it->present || !it->value || i == b->skip_item) continue;
-            const float score = (float)it->value / (1.0f + shz_vec3_distance(mp_bot_v(me), mp_bot_v(it->pos)) * 0.1f);
+            if (i == b->skip_item || !mp_bot_item_wanted(b, w, i)) continue;
+            const float score = (float)it->value * mp_bot_pref_mul(p, it->wpn) / (1.0f + shz_vec3_distance(mp_bot_v(me), mp_bot_v(it->pos)) * 0.1f);
             if (score > best) { best = score; b->goal_item = (int16_t)i; }
         }
     }
     if (b->goal_item >= 0) { mp_bot_go(b, w, w->item[b->goal_item].pos, o); return; }
     if (w->nav && w->nav->node_count) {
         if (b->goal_node < 0 || give_up || (b->route_i >= b->route_n && !b->need_route && !b->route_more)) {   /* reached, never had or cannot reach a wander node: another */
-            const int n = (int)(mp_bot_rand(b) * (float)w->nav->node_count) % w->nav->node_count;
+            const int n = mp_bot_wander_node(b, w);
             mp_bot_go(b, w, w->nav->nodes[n].pos, o);
         } else mp_bot_go(b, w, w->nav->nodes[b->goal_node].pos, o);
     }
@@ -297,7 +444,8 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     const float d = shz_vec3_distance(mp_bot_v(me), mp_bot_v(b->known));
     const mp_bot_skill_t sk = mp_bot_skill(b->skill);
     if ((w->tick + b->self) % sk.aim_ticks == 0 || (b->aim_err[0] == 0.0f && b->aim_err[1] == 0.0f && b->aim_err[2] == 0.0f)) {
-        const float e = sk.aim_error * d;   /* small angle: error distance = angle x range */
+        const mp_bot_persona_t *p = mp_bot_persona(b);
+        const float e = sk.aim_error * d * (p ? (float)p->accuracy * 0.01f : 1.0f);   /* small angle: error distance = angle x range; a persona's accuracy % */
         for (int k = 0; k < 3; k++) b->aim_err[k] = (mp_bot_rand(b) * 2.0f - 1.0f) * e;
     }
     o->aim = 1;
@@ -320,7 +468,12 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
     const float *me = w->body[b->self].pos;
     const float d = mp_bot_aim_fire(b, w, s, o);
     const int fresh = w->tick - b->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS;
-    if (!fresh || d > s->range || d > s->fight * 1.5f) { mp_bot_go(b, w, b->known, o); return; }   /* hunt: to where it was last sensed */
+    if (!fresh || d > s->range || d > s->fight * 1.5f) {
+        const mp_bot_persona_t *p = mp_bot_persona(b);
+        if (!fresh && p && p->aggression < 50) return;   /* lost sight, a cautious persona: holds and watches where it was */
+        mp_bot_go(b, w, b->known, o);   /* hunt: to where it was last sensed */
+        return;
+    }
     const shz_vec3_t to = shz_vec3_normalize_safe(shz_vec3_sub(mp_bot_v(b->known), mp_bot_v(me)));
     if (d < MP_BOT_TOO_CLOSE_WU) {   /* back off */
         o->move = 1;
@@ -347,14 +500,13 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         b->goal_node = MP_NAV_NONE; b->goal_item = b->skip_item = -1;
         return;
     }
-    if (b->state == MP_BOT_DEAD) { b->state = MP_BOT_SPAWN; b->state_tick = w->tick; b->goal_pos[0] = 3.4e38f; }
+    if (b->state == MP_BOT_DEAD) { b->state = MP_BOT_SPAWN; b->state_tick = w->tick; b->goal_pos[0] = 3.4e38f; mp_bot_set_anchor(b, w); }
     mp_bot_sense(b, w, s, rays);
-    const float vit = (s->health + s->shield) * 0.5f;
     const int target = b->target != MP_NONE;
     int next = b->state;
     if (b->state == MP_BOT_SPAWN && !target && w->tick - b->state_tick < MP_BOT_SPAWN_TICKS) next = MP_BOT_SPAWN;
     else if (!target) next = MP_BOT_ROAM;
-    else if (vit < mp_bot_skill(b->skill).retreat_at || (b->state == MP_BOT_RETREAT && vit < mp_bot_skill(b->skill).retreat_resume)) next = MP_BOT_RETREAT;
+    else if (mp_bot_retreats(b, s, b->state == MP_BOT_RETREAT)) next = MP_BOT_RETREAT;
     else next = MP_BOT_ENGAGE;
     if (next != b->state) { b->state = (uint8_t)next; b->state_tick = w->tick; b->goal_item = -1; }
     switch (b->state) {
@@ -365,10 +517,32 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     }
 }
 
+/* Team Slayer: each follower persona takes the nearest living mate, a leader persona's bot first (Scholar: Ultra leads, Bravo and Echo follow the nearest
+ * mate); the human counts as a mate. FFA has no mates (team = the player's own index), so nobody follows. */
+static inline void mp_bots_follow(mp_bot_t *bots, int n, const mp_bot_world_t *w) {
+    for (int i = 0; i < n; i++) {
+        mp_bot_t *b = &bots[i];
+        const mp_bot_persona_t *p = mp_bot_persona(b);
+        b->follow = MP_NONE;
+        if (!p || p->stick != MP_STICK_FOLLOW || b->self < 0 || b->self >= w->count) continue;
+        const float *me = w->body[b->self].pos;
+        float best = 3.4e38f;
+        for (int j = 0; j < w->count; j++) {
+            if (j == b->self || !w->body[j].alive || w->body[j].team != w->body[b->self].team) continue;
+            int lead = 0;
+            for (int k = 0; k < n; k++)
+                if (bots[k].self == j) { const mp_bot_persona_t *q = mp_bot_persona(&bots[k]); lead = q && q->stick == MP_STICK_LEAD; break; }
+            const float d = shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(w->body[j].pos)) - (lead ? 1.0e30f : 0.0f);   /* a leader beats any distance */
+            if (d < best) { best = d; b->follow = (int8_t)j; }
+        }
+    }
+}
+
 /* All bots of a frame. The first bot moves on by the budget each tick, so a short ray budget is shared out over the ticks (Senior 2026-11-03: no
  * starvation; 7 bots, 2 rays: every bot gets a ray within 4 ticks). */
 static inline void mp_bots_think(mp_bot_t *bots, int n, const mp_bot_world_t *w, const mp_bot_self_t *selves, int rays, mp_bot_out_t *outs) {
     if (n <= 0) return;
+    mp_bots_follow(bots, n, w);
     const int first = (int)(((uint32_t)w->tick * (uint32_t)(rays > 0 ? rays : 1)) % (uint32_t)n);
     for (int k = 0; k < n; k++) {
         const int i = (first + k) % n;
