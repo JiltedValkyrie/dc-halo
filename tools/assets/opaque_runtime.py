@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 TABLES = Path(__file__).resolve().parent / "opaque_runtime"
 NO_TABLE = ("a10",)
-MAPS = ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
+MAPS = ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40", "bloodgulch", "hangemhigh")   # the two MULTIPLAYER maps too (her b3 shot 106: Blood Gulch ground blotches, the a30 spots again: no table, so no opaque_flatten)
 ENV_ALPHA_ROWS = 2 | 8 | 32
 NONE = 0xFFFFFFFF
 
