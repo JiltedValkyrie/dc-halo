@@ -513,7 +513,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             break;
         case VROW_TOOL_THEATRE:   /* F-THEATRE (dev images only) */
             *label = "PLAY SCENE";
-            *note = "LEFT / RIGHT picks a cutscene, A plays it. Writes no save. Not a memory test.";
+            *note = "LEFT / RIGHT picks a cutscene, A plays it. Writes no save.";
             if (m->campaign_active) snprintf(value, cap, "END THE GAME FIRST");
             else snprintf(value, cap, "< %s >", theatre_scenes[menu_theatre_pick].name);
             break;

@@ -21,7 +21,7 @@ static void s_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t a
     if (shown_n < 256) { shown_t *t = &shown[shown_n++]; t->x = x; t->base = b; t->w = s_width(u, f, s, pct); snprintf(t->text, sizeof(t->text), "%s", s); }
 }
 static const char *section_name(unsigned s) { return s ? "FINAL" : "BEGINNING"; }
-static const char *const version = "0.3.11 b598 37f61ba-sh4dow-review";   /* halo_version_string(): the hash stays in the serial log */
+static const char *const version = "v0.3.11 Build 598 (37f61ba)";   /* halo_version_string(): the hash stays in the serial log */
 static const char *const shown_version = "v0.3.11 b598";   /* menu_draw.c version_text: what the page draws */
 static const char *const full = "Level a30_a failed: Out of RAM: render buffers 11 KB free, 283 KB needed";
 

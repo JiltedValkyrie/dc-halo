@@ -13,7 +13,7 @@ def read(rel):
 class GodModePins(unittest.TestCase):
     def test_settings_has_no_god_row(self):
         menu_h, menu_c, draw = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c")
-        self.assertIn("#define SETTINGS_ROWS 5 ", menu_h)
+        self.assertIn("#define SETTINGS_ROWS 6 ", menu_h)
         self.assertNotIn("SROW_GOD", menu_h + menu_c + draw)
         self.assertNotIn('"GOD MODE"', draw)
         self.assertNotIn("god_mode", menu_h)   # the session field went with the row
