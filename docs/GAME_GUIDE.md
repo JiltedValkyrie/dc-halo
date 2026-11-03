@@ -403,8 +403,18 @@ MAIN MENU > MULTIPLAYER exists only when you boot from disc 3. The campaign disc
 | SCORE | 10, 15, 25, 50 kills to win; a new GAME TYPE takes its standard: SLAYER 15, TEAM SLAYER 50 | 15 |
 | BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s) | NORMAL |
 | START | begins the match; pause to quit | |
+| NETWORK | host/join connection lobby on `feature/pvp-modern`; network matches not yet playable | HOST |
 
 START asks for disc 3 if another disc is in the drive.
+
+NETWORK: one player selects HOST and CONNECT. Once connected to the network,
+the host sees YOUR ADDRESS. The second player selects JOIN, enters that address
+using ADDRESS 1 through ADDRESS 4, then selects CONNECT. Both must use the same
+build. A disconnects; B closes the connection before returning. Failed joins
+show the reason and require another CONNECT press to retry. Offline map, bots
+and score picks are retained. This branch checkpoint confirms a connection only;
+it does not start or synchronize a match. Network hosting currently accepts
+Slayer; the host's selected map is advertised but its data is not yet verified.
 
 In a match, START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes.
 

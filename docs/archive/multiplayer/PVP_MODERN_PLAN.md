@@ -26,9 +26,10 @@ S2 discovery is sufficient to checkpoint the optional crossplay exploration;
 finish its reliable join/settings/start feasibility separately, without holding
 the DC demo. This priority supersedes any older "resume S2 next" wording.
 
-**Current step:** inspect the host/join menu and `src/net_play.h` call sites,
-identify the smallest missing consumed session slice, and implement/test it
-without changing DC v1 or offline behavior. Checkpoint each slice to origin and
+**Current step:** menu -> session lobby is wired and host-tested. Next implement
+map/rules admission and a bounded ready/start exchange before connecting the
+authoritative match loop; do not launch two independent offline matches after
+WELCOME. Keep DC v1 and offline behavior intact. Checkpoint each slice to origin and
 verify its remote SHA. Keep the existing WSL resource hold until the competing
 build finishes; small Windows checks remain one CPU / BelowNormal. Recheck that
 condition before heavy builds. Preserve emulator, media, release and main-merge
@@ -60,6 +61,15 @@ its protocol or make it depend on a PC service. Preserve offline bot matches.
 Initially support two humans, one small CE map and Slayer, without bots or
 vehicles in the network match. Broader player counts and modes need new gates.
 Do not call the existing transport or the first spike a playable baseline.
+
+User UI requirement (2026-11-03): add a **CROSSPLAY** toggle to NETWORK, default
+**OFF** (DC v1 only); **ON** explicitly selects the experimental OpenCE adapter.
+Keep it unavailable until the pinned adapter passes join/settings/start and
+shared-map gameplay checks. Do not silently auto-detect/switch protocols or
+change mode during an open connection. Unsupported version/map/rules must produce
+a clear refusal. Use existing repo menu terms, list/card/footer, themes and
+controls; update GAME_GUIDE and CONTROLS when enabling the toggle. The current
+connection-only lobby does not expose a working crossplay option.
 
 For DC peers, retain explicit build/map/rules checks and documented failures.
 Existing v1 build equality is stricter than future wire compatibility; do not
@@ -150,6 +160,44 @@ Campaign version stays unchanged: networking probes add no campaign progress.
 | 2026-11-03 16:43 EST | S2 live discovery | Exact pinned CI Windows release, OpenCE build-337/network 41, replied on loopback: Blood Gulch, dedicated/distributed, 2 slots, 0 players; one search, 15.0 ms response | Live discovery PASS; server status confirmed lobby and next Slayer/Blood Gulch; quit exited 0. No join or gameplay attempted |
 | 2026-11-03 | Review | Required fresh Haiku review attempted using the installed Claude CLI; returned `Not logged in` before inference | Independent review PENDING; self-inspection and targeted tests do not replace it |
 | 2026-11-03 | Persistent demo goal | Replaced the blocked RE4 objective using the supported goal API; native goal readback ACTIVE | DC playable baseline first; next menu/session/gameplay wiring; no new runtime claim |
+| 2026-11-03 | DC lobby | Actual menu calls mp_lobby -> net_play -> net_proto; 13 targeted Windows checks PASS, including delayed cancel, refusal, timeout, leave/rejoin, offline setup and both existing themes through a synthetic-width recording sink | CODED, no SH-4 build/boot; map admission, ready/start and gameplay replication next; Haiku review still pending |
+
+### DC lobby checkpoint
+
+`src/mp_lobby.h` is consumed by the MP-only title loop, once per frame after
+`menu_update`. NETWORK uses the existing list/card/footer, HOST/JOIN terminology
+and FEET FIRST / DOSSIER themes; no custom palette or parallel UI framework.
+The original START continues to launch offline bots. Lobby cancellation polls
+the asynchronous close to completion, including cancellation during a modem dial.
+Errors are preserved for the player; failed joins do not redial automatically.
+The peer build ID hashes the existing stable `halo_version_long()` string.
+
+The OpenCE reference at the pinned revision is
+`source/networking/network_client_manager.c:network_game_client_accepted_into_game`
+(1888-1945): acceptance enters pregame and requests settings. Accordingly, this
+slice reports a connection and never treats WELCOME as permission to start a
+match. Map CRC is still zero, so map identity is **unverified**; this is an
+explicit next gate, not a checksum acceptance or gameplay compatibility claim.
+
+Measured Windows structure sizes: lobby 560 B (net_play 556 B plus 4 B control),
+menu 4472 -> 4568 B (+96 B per copy). Main has one menu plus the existing frame
+cache copy: 752 B combined increase, plus a 4 B build ID; transient renderer
+stack and linked text/rodata still need target measurement. Added heap allocation
+0 B, VRAM 0 B, AICA 0 B. Opening the existing KOS link still has its own roughly
+132 KiB admission minimum; no claim that the full loaded-map memory gates pass.
+
+Native campaign-off objects for menu.c, menu_draw.c and menu_cache.c retain
+identical non-debug sections and relocations against the pre-lobby checkpoint.
+Complete COFF files differ in source debug checksums. This is native isolation
+evidence, not the required SH-4 object comparison. main.c's integration is
+MP-guarded and checked by tests.test_net. Real-font layout, target build,
+paired Flycast and physical-console checks remain pending under the existing
+resource/runtime gates; synthetic text widths do not establish pixel QA.
+
+Reproduce the scoped checks with a host compiler in CC and SH4ZAM set:
+`python -m unittest tests.test_mp_lobby tests.test_net tests.test_mp_engine.MpEngineHost.test_mp_menu_page tests.test_menu_scope`.
+The shared mock link is in tests/net_link_mock.h and also drives the existing
+net_play tests. No game assets are used in these checks.
 
 ### Resume at the latest checkpoint
 

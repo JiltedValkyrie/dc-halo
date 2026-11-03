@@ -949,6 +949,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     list_row(p, MP_ROW_SCORE, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
     list_row(p, MP_ROW_SKILL, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL);
     list_row(p, MP_ROW_START, "START", NULL, m->mp_row == MP_ROW_START);
+    list_row(p, MP_ROW_NETWORK, "NETWORK", NULL, m->mp_row == MP_ROW_NETWORK);
     card_t c = { 0 };
     c.adjustable = 1;
     switch (m->mp_row) {
@@ -971,8 +972,38 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = MENU_MP_SCORES; c.option_current = score; c.note = note;
         break;
     case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
+    case MP_ROW_NETWORK: c.name = "NETWORK"; c.adjustable = 0; c.note = "Host or join a connection. Match play is not available yet."; break;
     default: c.name = "START"; c.adjustable = 0; c.note = "Begin the match. Pause to quit."; break;
     }
+    card_draw(p, &c);
+    footer(p, hints_adjust, 2, NULL, 0);
+}
+
+static void page_mp_net(page_t *p, const menu_t *m) {
+    static const char *const labels[MP_NET_ROWS] = {"ROLE", "ADDRESS 1", "ADDRESS 2", "ADDRESS 3", "ADDRESS 4", "CONNECT"};
+    static const char *const notes[4] = {"First number in the host's address.", "Second number in the host's address.",
+                                      "Third number in the host's address.", "Last number in the host's address."};
+    const int row = m->mp_net_busy ? MP_NET_CONNECT : m->mp_net_row;
+    const char *role = m->mp_net_role ? "< JOIN >" : "< HOST >";
+    begin(p, "NETWORK", 0, 0);
+    list_row_ex(p, MP_NET_ROLE, labels[0], role, row == MP_NET_ROLE, m->mp_net_busy ? LIST_DIM : 0);
+    for (int i = 0; i < 4; i++) {
+        char value[12];
+        snprintf(value, sizeof value, "< %u >", (unsigned)(m->mp_net_ip >> (24 - 8*i) & 255u));
+        list_row_ex(p, MP_NET_IP0+i, labels[MP_NET_IP0+i], value, row == MP_NET_IP0+i,
+                    !m->mp_net_role || m->mp_net_busy ? LIST_DIM : 0);
+    }
+    list_row(p, MP_NET_CONNECT, m->mp_net_busy ? "DISCONNECT" : "CONNECT", NULL, row == MP_NET_CONNECT);
+    card_t c = {0};
+    char address[32];
+    const uint32_t ip = m->mp_net_busy ? m->mp_net_local_ip : m->mp_net_ip;
+    snprintf(address, sizeof address, "%u.%u.%u.%u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 255u),
+             (unsigned)(ip >> 8 & 255u), (unsigned)(ip & 255u));
+    c.name = m->mp_net_busy ? "YOUR ADDRESS" : "HOST ADDRESS";
+    c.value = address;
+    c.note = m->mp_net_status[0] ? m->mp_net_status : "Use matching builds on both players. B returns.";
+    if (!m->mp_net_busy && row >= MP_NET_IP0 && row <= MP_NET_IP3) c.note = notes[row - MP_NET_IP0];
+    else if (!m->mp_net_busy && row == MP_NET_ROLE) c.note = "One player hosts. The other joins using the host's address.";
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
 }
@@ -2559,6 +2590,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page == PAGE_MP) { page_mp(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
+    if (m->page == PAGE_MP_NET) { page_mp_net(&p, m); return 1; }
 #endif
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;

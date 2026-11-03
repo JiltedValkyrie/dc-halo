@@ -489,6 +489,10 @@ typedef struct {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*), SLAYER 0 / TEAM SLAYER 1, the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
+    int mp_net_row, mp_net_role;       /* network lobby: HOST 0 / JOIN 1; session-only, never HALOCFG */
+    uint32_t mp_net_ip, mp_net_local_ip;
+    uint8_t mp_net_action, mp_net_busy;
+    char mp_net_status[80];
 #endif
 } menu_t;
 /* PAGE_OP_IMPORT: the 64 case-sensitive symbols on a grid of 8 columns x 8 rows (cell k is opsh_alphabet[k]); the stages */
@@ -619,7 +623,10 @@ unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four d
  * multiplayer_game_set_text_box_for_map_name :2409 the map name, teams_no_teams_mp_game_bitmap_update :2995 teams or not): this page is its offline adaptation (DEPARTURE: bots, no network). START: launch_level 17, main.c level_multiplayer.
  * Outside the menu_page_t list (its line is pinned and the campaign's enum stays as it is): the next value after it. */
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
-enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, BOTS, TEAM (TEAM SLAYER only), SCORE, BOT SKILL, START */
+#define PAGE_MP_NET ((menu_page_t)(PAGE_DEBUG + 2))
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_START, MP_ROW_NETWORK, MP_ROWS };
+enum { MP_NET_ROLE, MP_NET_IP0, MP_NET_IP1, MP_NET_IP2, MP_NET_IP3, MP_NET_CONNECT, MP_NET_ROWS };
+enum { MP_NET_NONE, MP_NET_OPEN, MP_NET_CANCEL, MP_NET_BACK };
 #define MENU_MP_BOTS_MAX 7     /* MP_MAX_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */
 #define MENU_MP_SCORES 4
