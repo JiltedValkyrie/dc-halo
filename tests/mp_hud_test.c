@@ -40,10 +40,10 @@ static void kill_feed(void) {
     mp_kill_msgs_t m = mp_player_killed(&g, 0, 2);
     CHECK(m.to_dead == MP_MSG_KILLED_BY_PLAYER && m.to_killer == MP_MSG_KILLED_ENEMY, "messages");
     mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 2, &snd);
-    SAME(out, "You killed Bot 2 (1)", "killer, with score");
+    SAME(out, "You killed Ultra (1)", "killer, with score");
     CHECK(snd == MP_NONE, "a single kill plays nothing");
     mp_hud_kill_text(out, sizeof(out), &g, m.to_dead, 2, 0, &snd);
-    SAME(out, "Bot 2 was killed by Player", "the dead's own name first");
+    SAME(out, "Ultra was killed by Spartan", "the dead's own name first");
     /* within 4 s: a double kill, its sound */
     g.tick += 30;
     m = mp_player_killed(&g, 0, 3);
@@ -59,22 +59,41 @@ static void kill_feed(void) {
     /* suicide, unknown */
     m = mp_player_killed(&g, 1, 1);
     mp_hud_kill_text(out, sizeof(out), &g, m.to_dead, 1, 1, &snd);
-    SAME(out, "Bot 1 committed suicide", "self");
+    SAME(out, "Zealot committed suicide", "self");
     CHECK(m.to_killer == MP_MSG_NONE && mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 1, 1, &snd) == 0 && out[0] == 0, "no killer message on a suicide");
     m = mp_player_killed(&g, MP_NONE, 0);
     mp_hud_kill_text(out, sizeof(out), &g, m.to_dead, 0, MP_NONE, &snd);
-    SAME(out, "Player died", "unknown");
+    SAME(out, "Spartan died", "unknown");
     /* team kill: betrayed / You betrayed, no score in the line */
     game(&g, 1, 4);   /* teams 0 1 0 1 */
     m = mp_player_killed(&g, 0, 2);
     mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 2, &snd);
-    SAME(out, "You betrayed Bot 2", "killed_friendly");
+    SAME(out, "You betrayed Zealot", "killed_friendly");
     mp_hud_kill_text(out, sizeof(out), &g, m.to_dead, 2, 0, &snd);
-    SAME(out, "Bot 2 was betrayed by Player", "killed_by_friendly_fire");
+    SAME(out, "Zealot was betrayed by Spartan", "killed_by_friendly_fire");
     /* team score in Team Slayer: the human's team has -1, a kill makes it 0 */
     m = mp_player_killed(&g, 0, 1);
     mp_hud_kill_text(out, sizeof(out), &g, m.to_killer, 0, 1, &snd);
-    SAME(out, "You killed Bot 1 (0)", "get_player_score(killer, TRUE): the team's");
+    SAME(out, "You killed Ultra (0)", "get_player_score(killer, TRUE): the team's");
+}
+
+static void names(void) {   /* Scholar's pick (docs/archive/multiplayer/MP_BOT_NAMES.md) */
+    mp_game_t g;
+    static const char *const ffa[8] = { "Spartan", "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };
+    game(&g, 0, 8);
+    for (int p = 0; p < 8; p++) SAME(mp_hud_name(&g, p), ffa[p], "free for all: row = slot");
+    mp_variant_t v;
+    int8_t team[MP_MAX_PLAYERS];
+    mp_variant_slayer(&v, 1);
+    mp_teams_fill(team, 8, 0);   /* the human on red: bots 1 3 5 7 blue, 2 4 6 red */
+    mp_game_init(&g, &v, 8, team);
+    static const char *const red_own[8] = { "Spartan", "Ultra", "Zealot", "Bravo", "Ranger", "Kilo", "Echo", "Tango" };
+    for (int p = 0; p < 8; p++) SAME(mp_hud_name(&g, p), red_own[p], "red odd rows, blue even; the fourth blue bot takes the free row");
+    mp_teams_fill(team, 8, 1);   /* the human on blue: bots 1 3 5 7 red */
+    mp_game_init(&g, &v, 8, team);
+    static const char *const blue_own[8] = { "Spartan", "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };
+    for (int p = 0; p < 8; p++) SAME(mp_hud_name(&g, p), blue_own[p], "four red bots on the odd rows, three blue on the even");
+    CHECK(mp_hud_name(&g, 8)[0] == 0 && mp_hud_name(&g, -1)[0] == 0, "not a player: empty");
 }
 
 static void places(void) {
@@ -179,7 +198,7 @@ static void sound_queue(void) {
 }
 
 int main(void) {
-    words(); kill_feed(); places(); outcomes(); state_line(); sound_queue();
+    words(); names(); kill_feed(); places(); outcomes(); state_line(); sound_queue();
     printf("mp_hud: %d failures\n", failures);
     return failures != 0;
 }

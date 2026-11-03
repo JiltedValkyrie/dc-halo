@@ -18,7 +18,7 @@
  *   - the sounds: game/game_engine_multiplayer_sounds.c (the matg multiplayer_information[0].sounds index enum, sound_is_queueable, the queue).
  *
  * DEPARTURES (tracker F15):
- *   - names: OpenCE prints each player's profile name. The human is MP_HUD_HUMAN_NAME, a bot "Bot <slot>" (HYPOTHESIS placeholders, Scholar asked via the Lead).
+ *   - names: OpenCE prints each player's profile name. The human is MP_HUD_HUMAN_NAME, the bots Scholar's seven (mp_hud_bot_names; docs/archive/multiplayer/MP_BOT_NAMES.md).
  *   - "Hold BACK for score" (string 100): the Dreamcast pad has no BACK and v1 has no scoreboard; the first 15 s show the score line (the scoreboard's title)
  *     in its place. The game-over outcome shows on the same line (OpenCE opens the scoreboard by itself then: post_rasterize_in_game, postgame_delay).
  *   - assists: the port keeps none (0 for every player), so the ranking's last tie break never splits.
@@ -35,7 +35,7 @@
 
 #define MP_HUD_TEXT_FIRST 36
 #define MP_HUD_TEXT_LAST 100
-#define MP_HUD_HUMAN_NAME "Player"   /* HYPOTHESIS placeholder (OpenCE: the profile name) */
+#define MP_HUD_HUMAN_NAME "Spartan"   /* Scholar's pick (MP_BOT_NAMES.md; OpenCE: the profile name) */
 
 enum {
     MP_STR_PLACE_1ST = 36,                                                   /* get_place_string: 36 + place, 0..15 */
@@ -146,11 +146,24 @@ static inline int mp_hud_format(char *out, int cap, const char *format, const mp
     return k;
 }
 
-/* A player's name (DEPARTURE: placeholders, the header). */
-static inline const char *mp_hud_name(int player, char *buf, int cap) {
+/* A player's name (DEPARTURE: OpenCE prints the profile name; Scholar's pick, docs/archive/multiplayer/MP_BOT_NAMES.md). The bots take the rows of
+ * mp_hud_bot_names: free for all, bot p row p; Team Slayer, the bots on red the odd rows (1, 3, 5, 7) and those on blue the even ones (2, 4, 6), in slot order,
+ * so each side mixes Covenant and UNSC names. A side with more bots than its rows (7 bots, the human on red: 4 blue bots) takes the first row nobody has. */
+static const char *const mp_hud_bot_names[MP_MAX_PLAYERS - 1] = { "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };
+static inline const char *mp_hud_name(const mp_game_t *g, int player) {
     if (player == 0) return MP_HUD_HUMAN_NAME;
-    snprintf(buf, (size_t)cap, "Bot %d", player);
-    return buf;
+    if (player < 0 || player >= g->count || player >= MP_MAX_PLAYERS) return "";
+    if (!g->v.teams) return mp_hud_bot_names[player - 1];
+    unsigned used = 0;
+    int row = 0;
+    for (int p = 1; p <= player; p++) {
+        int r = (g->p[p].team & 1) ? 1 : 0;   /* 0-based row: red 0, 2, 4, 6 (rows 1, 3, 5, 7), blue 1, 3, 5 */
+        while (r < MP_MAX_PLAYERS - 1 && (used >> r & 1u)) r += 2;
+        if (r >= MP_MAX_PLAYERS - 1) { r = 0; while (used >> r & 1u) r++; }
+        used |= 1u << r;
+        row = r;
+    }
+    return mp_hud_bot_names[row];
 }
 
 /* ---- the sounds (game/game_engine_multiplayer_sounds.c) ---- */
@@ -226,12 +239,11 @@ static inline int mp_hud_kill_string(int msg, int *sound) {
 /* One kill message for player `reader` (the dead one for KILLED_BY_*, the credited killer for the others); `other`: the killer (to the dead) or the dead
  * (to the killer). The score is get_player_score(reader, TRUE): the team's in Team Slayer. Returns the length (0: no message). */
 static inline int mp_hud_kill_text(char *out, int cap, const mp_game_t *g, int msg, int reader, int other, int *sound) {
-    char rb[12], ob[12];
     const int str = mp_hud_kill_string(msg, sound);
     if (cap > 0) out[0] = 0;
     if (str == MP_NONE || reader < 0 || reader >= g->count) return 0;
-    const char *rn = mp_hud_name(reader, rb, sizeof(rb));
-    const char *on = other >= 0 && other < g->count ? mp_hud_name(other, ob, sizeof(ob)) : "";
+    const char *rn = mp_hud_name(g, reader);
+    const char *on = other >= 0 && other < g->count ? mp_hud_name(g, other) : "";
     const int32_t score = mp_score(g, reader, 1);
     mp_hud_arg_t a[2];
     int n = 0;

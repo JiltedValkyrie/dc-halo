@@ -123,10 +123,12 @@ class MpHudSource(unittest.TestCase):
     def test_pure(self):
         self.assertNotRegex(self.text, r"#include <(kos|dc/|arch/)")
         self.assertNotRegex(self.text, r'#include "(level|gameplay|hud\w*|sfx)\.h"')
-        self.assertEqual(re.findall(r"^static (?!inline)(.*)", self.text, re.M), ["const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {"],
-                         "only the words are static data; every state is the caller's")
+        self.assertEqual(re.findall(r"^static (?!inline)(.*)", self.text, re.M), ["const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {",
+                         'const char *const mp_hud_bot_names[MP_MAX_PLAYERS - 1] = { "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };'],
+                         "only the words and the names are static data; every state is the caller's")
+        self.assertIn('#define MP_HUD_HUMAN_NAME "Spartan"', self.text)   # Scholar's pick, docs/archive/multiplayer/MP_BOT_NAMES.md
         for cite in ("text/text_group.c fallback_multiplayer_game_text_strings", "game/game_engine.c:5103-5200", "game/game_engine.c:9188 game_engine_get_state_message",
-                     "game_engine_generate_title_string", "game/game_engine_multiplayer_sounds.c", "DEPARTURES", "HYPOTHESIS placeholders"):
+                     "game_engine_generate_title_string", "game/game_engine_multiplayer_sounds.c", "DEPARTURES", "MP_BOT_NAMES.md"):
             self.assertIn(cite, self.text)
 
     def test_words_are_opence(self):
