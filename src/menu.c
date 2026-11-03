@@ -1007,6 +1007,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         after_scheme(m);
         return MENU_ACCEPT;
     }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_PAUSE && m->mp_pause) {   /* a match's pause (menu.h MP_PAUSE_*) */
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            m->pause_row=(m->pause_row+((movement&INPUT_DOWN)?1:MP_PAUSE_ROWS-1))%MP_PAUSE_ROWS;
+            return MENU_MOVE;
+        }
+        if (!(pressed&INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->pause_row==MP_PAUSE_SETTINGS) m->page=PAGE_SETTINGS;
+        else m->launch_level=m->pause_row==MP_PAUSE_QUIT?4:2;
+        return MENU_ACCEPT;
+    }
+#endif
     if (m->page == PAGE_PAUSE) {
         if (movement & (INPUT_UP|INPUT_DOWN)) {
             m->pause_row=(m->pause_row+((movement&INPUT_DOWN)?1:PAUSE_ROWS-1))%PAUSE_ROWS;

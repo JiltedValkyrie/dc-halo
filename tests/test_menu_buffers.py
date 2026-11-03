@@ -40,7 +40,8 @@ def strip_comments(text):
 
 # every function that starts a load: the menu (title buffers, scene) is gone and the level / roll / viewer takes the heap
 ENTRY_POINTS = ["level_view", "level_campaign", "level_firefight", "level_outpost_range", "level_gallery", "level_credits",
-                "level_outpost_intro", "level_outpost_reader_doc", "level_outpost_reader"]
+                "level_outpost_intro", "level_outpost_reader_doc", "level_outpost_reader",
+                "level_multiplayer"]   # F15 (MP ELF, #if DCE_MULTIPLAYER): releases first like level_firefight
 
 
 class MenuBuffersTest(unittest.TestCase):

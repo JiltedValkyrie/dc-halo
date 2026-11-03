@@ -986,6 +986,7 @@ static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
 static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a firing unit shows on the bots' radar (motion_sensor.c:1018) */
 #define MP_HUMAN_FIRED() (mp_human_fired = (int32_t)gameplay.tick)
+static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 #include "mp_items.h"
@@ -22742,6 +22743,49 @@ static int firefight_overlay_frame(void) {
     }
     return 0;
 }
+#if DCE_MULTIPLAYER
+/* A match's pause (her b3 note 7, MP_USER_NOTES_1): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3756-3759, 8268-8293) and only its player gets no input
+ * (game/player_control.c:606-621 player_control_port_menu_has_controller, :655-659 csmemset). The pause menu's own pages (PAGE_PAUSE with the MP_PAUSE_* rows, SETTINGS and its pages)
+ * run over the running game as FIREFIGHT's SETTINGS do (firefight_overlay_frame): the world, the bots, the match clock, the sound go on; none of resident_pause (no pause_active, no
+ * silence, no render_drain, no settings_save: HALOCFG's dirty flag waits for the main menu, as FIREFIGHT's). START or B closes it. */
+static void mp_pause_close(void) {
+    mp_pause_open = 0;
+    pause_menu->mp_pause = 0;
+    pause_menu->launch_level = 0;
+    video_apply_options(&pause_menu->video);   /* as the pause menu's resume: a bump or detail map switched off stops drawing, its textures stay until the match ends */
+    shadow_proxy_sync();
+    dialogue_set_volumes(255, pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0);
+}
+static void mp_pause_toggle(void) {
+    if (mp_pause_open) { mp_pause_close(); return; }
+    if (!mp_live || mp_live->game.over) return;   /* the match's end screen holds the pad */
+    pause_menu->page = PAGE_PAUSE; pause_menu->pause_row = MP_PAUSE_RESUME; pause_menu->mp_pause = 1;
+    pause_menu->campaign_active = 1; pause_menu->launch_level = 0; pause_menu->objective[0] = 0;
+    pause_menu->debug_info = show_stats; pause_menu->previous = ~0u; pause_menu->direction = 0;
+    mp_pause_open = 1;
+}
+/* Once a frame while open: 1 QUIT MATCH (level_view leaves, status 6, as the match's end does), 2 closed (level_view re-reads the look speed), 0 open. */
+static int mp_pause_frame(void) {
+    if (!mp_live || mp_live->game.over) { mp_pause_close(); return 2; }   /* the match ended under it */
+    int have_input = 0;
+    unsigned input = controls_dc_menu_input(&have_input);
+    controls_dc_service_capture(pause_menu, &input);
+    controller_missing = !have_input;
+    menu_update(pause_menu, input, timer_ms_gettime64());
+    if (pause_menu->launch_level == 8) { menu_save_failed(pause_menu, "No save in a match. The new resolution applies from the main menu."); pause_menu->previous = ~0u; }
+    if (pause_menu->page == PAGE_CAMPAIGN || pause_menu->page == PAGE_MAIN) pause_menu->page = PAGE_PAUSE;   /* no main menu in a match */
+    show_stats = pause_menu->debug_info;
+    const int action = pause_menu->launch_level;
+    if (!action) return 0;
+    mp_pause_close();
+    return action == 4 ? 1 : 2;
+}
+static void mp_pause_draw(void) {
+    if (!mp_pause_open || !hud_text_ready()) return;
+    rect(0, 0, 640, 480, 0xb0000810);   /* FIREFIGHT's settings dim: the match shows through */
+    if (pause_draw) pause_draw(pause_menu, !controller_missing, timer_ms_gettime64());
+}
+#endif
 /* A label on the left, its value on the right, as the report's rows (the overlay's own: the report's helpers are its internals). */
 static void ffo_row_c(const mw_sink_t *s, int x, int w, int base, const char *label, const char *value, uint32_t value_argb) {
     const int value_w = s->width(s->user, MW_FONT_SMALL, value, 100);
@@ -23435,6 +23479,9 @@ static void render_world(void) {
     PROFILE_JOB(FP_FX, FX_TIMED(3, draw_weapon_effects()));
     firefight_hud();   /* FIREFIGHT: the wave, the score, the callouts */
     firefight_overlay_draw();   /* ... and START's overlay over them: the game runs on behind it */
+#if DCE_MULTIPLAYER
+    mp_pause_draw();   /* a match's pause, over the running match */
+#endif
     firefight_terminal_draw();  /* BUY TERMINAL: its prompt, and its menu during a wave */
     if(campaign_mode && !cinema_mode) {
         /* M4: no red flash and no "YOU DIED - RETRYING" while dead (neither is in OpenCE; player_effect_update wipes the flash of the killing blow) */
@@ -32698,6 +32745,10 @@ resident_fallback:
         const int ff_overlay_was_open=ff_overlay.open || ff_term_menu.open;   /* the BUY TERMINAL's menu too: while it is open and on the frame it closes, no held button is the player's */
         if(firefight_mode && (ff.report_on || !ffo_player_input(&ff_overlay) || ff_chat_owns)) memset(&co,0,sizeof(co));   /* ... and none behind the CARNAGE REPORT (after VICTORY he is alive) */   /* FIREFIGHT's overlay holds the pad: none of the player's input, look included (OpenCE player_control.c:655-659 csmemset) */
         if(firefight_mode && ff_term_menu.open) memset(&co,0,sizeof(co));   /* BUY TERMINAL: its menu holds the pad as the overlay does (during a wave the world runs on) */
+#if DCE_MULTIPLAYER
+        const int mp_pause_was_open=mp_pause_open;
+        if(mp_pause_open) memset(&co,0,sizeof(co));   /* a match's pause holds the pad, the match runs on (player_control.c:655-659 csmemset) */
+#endif
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
         joystick_normal_now=scheme_eff==SCHEME_DUAL_STICK || scheme_eff==SCHEME_KEY_MOUSE;
@@ -32749,6 +32800,11 @@ resident_fallback:
             }
             int start_edge = cin.start && !previous_start;
             previous_start = cin.start;
+#if DCE_MULTIPLAYER
+            if (mp_mode && pause_menu && pause_draw) {   /* a match: START opens or closes the match pause over the running game, never resident_pause (player_control.c:606-621) */
+                if (start_edge && walk_mode && code_progress != 10) mp_pause_toggle();
+            } else
+#endif
             if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap (firefight_chat_input: a hold may be the chat wheel) opens the overlay, never resident_pause (OpenCE's multiplayer pause, player_control.c:606-621) */
                 if (ff_start_tap && walk_mode && code_progress != 10) { if (ff_term_menu.open) fft_close(&ff_term_menu); else firefight_overlay_start(); }   /* START closes the terminal's menu first */
             } else if (start_edge && walk_mode && code_progress != 10 && timer_ms_gettime64() >= pause_lock_until_ms) {
@@ -32775,6 +32831,14 @@ resident_fallback:
             if(ff_overlay_was_open && !ff_overlay.open) {   /* closed: no held button of the menu becomes a press for the player */
                 previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0;
             }
+#if DCE_MULTIPLAYER
+            if(mp_pause_open) {   /* the match pause's menu input; the frame goes on below (no continue) */
+                const int mp_pa=mp_pause_frame();
+                if(mp_pa==1) { paused=6;break; }
+                if(mp_pa==2) look_scale=0.4f+0.12f*ctl->look_sens;
+            }
+            if(mp_pause_was_open && !mp_pause_open) { previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0; }
+#endif
             if(campaign_mode && gthrow_busy(&player_throw) && (gameplay.player.dead || player_vehicle>=0)) {   /* the throw left early: a seat releases a grenade in the hand at its power (units.c:5963-5965, 11903-11916); a death cancels it (2847-2848) */
                 const float power=gthrow_interrupt(&player_throw,gameplay.tick);
                 if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,fwd_axis,power); }
@@ -38465,17 +38529,17 @@ static void mp_level_tick(void) {
 
 int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win) {
     campaign_error[0] = 0;
+    release_menu_buffers();
     const unsigned map = MAP_MP_FIRST + mp_index;
     const map_mp_t *mm = map_mp(map);
     if (!mm) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no match map %u", mp_index); return -1; }
-    release_menu_buffers();
     const unsigned entry_map = map_current();
     const int menu_campaign_active = pause_menu ? pause_menu->campaign_active : 0;
     loading_error = 0;
     mp_run_t *r = calloc(1, sizeof(*r));
     if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)sizeof(*r)); return -1; }
     campaign_mode = 1;
-    mp_mode = 1; mp_leave = 0; mp_human_fired = INT32_MIN / 2;
+    mp_mode = 1; mp_leave = 0; mp_pause_open = 0; mp_human_fired = INT32_MIN / 2;
     mp_run = r;
     r->rng = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
     r->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);
@@ -38542,7 +38606,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     mp_live = NULL;
     mp_run = NULL;
     campaign_mode = 0;
-    mp_mode = 0; mp_leave = 0;
+    mp_mode = 0; mp_leave = 0; mp_pause_open = 0; if (pause_menu) pause_menu->mp_pause = 0;
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
     if (result < 0) printf("MULTIPLAYER: %s\n", campaign_error[0] ? campaign_error : "the match did not load");

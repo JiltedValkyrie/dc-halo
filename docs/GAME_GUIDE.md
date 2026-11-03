@@ -404,6 +404,8 @@ MAIN MENU > MULTIPLAYER exists only when you boot from disc 3. The campaign disc
 
 START asks for disc 3 if another disc is in the drive.
 
+In a match, START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes.
+
 ## RECORDINGS (extras: scene replay)
 
 MAIN MENU > RECORDINGS is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE). The row appears after you have seen your first cutscene in the campaign, and is not listed over a running game. A plays a scene, B goes back. A scene you have not seen shows as ?????; a scene counts as seen even if you skipped it. CREDITS joins the list after the last level's ending. A replay plays alone: scene changes in the world around it are those of the map's start, and it writes no save.

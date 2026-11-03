@@ -269,6 +269,24 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn("b->camo = gameplay.player.camo > 0.5f;", human)   # actor_perception.c:4066; mp_bot_sees misses it at any range (:4183 prop->enemy), tests/mp_bot_test.c
         self.assertEqual(body.count("b->camo"), 1)   # the bots carry no camouflage (no powerup pickup for a bot)
 
+    def test_match_pause_never_stops_the_match(self):   # her b3 note 7: OpenCE's multiplayer pause pauses nothing (ui_widget.c:3756-3759), only its player's input is cleared (player_control.c:606-621, :655-659)
+        lv = self.lv
+        start = lv.index("if (mp_mode && pause_menu && pause_draw) {")
+        self.assertLess(start, lv.index("if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap"))
+        self.assertIn("mp_pause_toggle();\n            } else\n#endif\n            if (firefight_mode && pause_menu && pause_draw)", lv)   # a match never reaches resident_pause
+        self.assertIn("if(mp_pause_open) memset(&co,0,sizeof(co));", lv)
+        self.assertIn("if(mp_pa==1) { paused=6;break; }", lv)
+        self.assertIn("    mp_pause_draw();", lv)
+        body = lv[lv.index("static void mp_pause_close(void) {"):lv.index("static void mp_pause_draw(void) {")]
+        for stall in ("pause_active", "hud_game_silence", "ambient_set_paused", "render_drain", "settings_save", "pvr_wait_ready"):
+            self.assertNotIn(stall, body)   # none of resident_pause: the world, the bots, the sound and the clock run on
+        self.assertIn("mp_mode = 1; mp_leave = 0; mp_pause_open = 0;", lv)
+        for ifdef in ("static uint8_t mp_pause_open;", "static void mp_pause_close(void) {"):
+            at = lv.index(ifdef)
+            self.assertGreater(at, lv.rindex("#if DCE_MULTIPLAYER", 0, at))
+            self.assertLess(lv.rindex("#if DCE_MULTIPLAYER", 0, at), at)
+            self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # inside the MP ELF's block: the campaign level.o is as it was
+
     def test_campaign_build_has_no_match(self):
         self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\nstatic int mp_mode;', self.lv)
         self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"

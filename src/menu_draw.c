@@ -1743,6 +1743,21 @@ static void page_pause(page_t *p, const menu_t *m) {
     static const char *const labels[PAUSE_ROWS] = { "RESUME GAME", "RESTART CHECKPOINT", "RESTART LEVEL", "SETTINGS", "MAIN MENU", "QUIT TO TITLE" };
     static const char *const notes[PAUSE_ROWS] = { "Back to the level.", "Reload the last checkpoint.", "Start the level again from the beginning.", "Controls, video, audio and console.",
                                          "Open the main menu.", "Leave the level and the campaign for the title." };
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->mp_pause) {   /* a match's pause: the game runs on behind it (menu.h MP_PAUSE_*) */
+        static const char *const mp_labels[MP_PAUSE_ROWS] = { "RESUME GAME", "SETTINGS", "QUIT MATCH" };
+        static const char *const mp_notes[MP_PAUSE_ROWS] = { "Back to the match.", "Controls, video, audio and console.", "Leave the match." };
+        const int row = m->pause_row < MP_PAUSE_ROWS ? m->pause_row : 0;
+        begin(p, "MATCH", 0, 0);
+        for (int i = 0; i < MP_PAUSE_ROWS; i++) list_row(p, i, mp_labels[i], NULL, i == row);
+        card_t c = { 0 };
+        c.name = mp_labels[row];
+        c.note = mp_notes[row];
+        card_draw(p, &c);
+        footer(p, hints_pause, 2, NULL, 0);
+        return;
+    }
+#endif
     begin(p, "PAUSED", 0, 0);
     for (int i = 0; i < PAUSE_ROWS; i++) list_row(p, i, labels[i], NULL, i == m->pause_row);
     card_t c = { 0 };
