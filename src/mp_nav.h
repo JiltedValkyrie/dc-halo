@@ -132,4 +132,24 @@ static inline int mp_nav_route(const mp_nav_t *nav, mp_nav_work_t *w, int from, 
     return mp_nav_route_capped(nav, w, from, to, teleports, out, max, 0);
 }
 
+/* mpnav.bin v1 (tools/assets/mp_nav_bake.py): header 12 B 'MPN1', u16 version, u16 nodes, u16 links, u16 pad; then the node and link rows in place
+ * (the buffer 4-byte aligned). 0 and *nav filled, or -1 (bad magic / version / size, over MP_NAV_MAX nodes, a link span or target out of range). */
+_Static_assert(sizeof(mp_nav_node_t) == 16 && sizeof(mp_nav_link_t) == 8, "mpnav.bin v1 rows (mp_nav_bake.py NODE / LINK)");
+static inline int mp_nav_parse(const void *buf, uint32_t len, mp_nav_t *nav) {
+    memset(nav, 0, sizeof(*nav));
+    if (!buf || len < 12 || ((uintptr_t)buf & 3u)) return -1;
+    const uint8_t *b = (const uint8_t *)buf;
+    uint16_t version, nodes, links;
+    memcpy(&version, b + 4, 2); memcpy(&nodes, b + 6, 2); memcpy(&links, b + 8, 2);
+    if (memcmp(b, "MPN1", 4) != 0 || version != 1 || nodes > MP_NAV_MAX || len != 12u + nodes * 16u + links * 8u) return -1;
+    const mp_nav_node_t *n = (const mp_nav_node_t *)(b + 12);
+    const mp_nav_link_t *l = (const mp_nav_link_t *)(b + 12 + nodes * 16u);
+    for (unsigned i = 0; i < nodes; i++)
+        if ((uint32_t)n[i].first + n[i].count > links) return -1;
+    for (unsigned i = 0; i < links; i++)
+        if (l[i].to >= nodes || l[i].kind > MP_LINK_TELEPORT || !(l[i].cost >= 0.0f)) return -1;
+    nav->nodes = n; nav->links = l; nav->node_count = nodes; nav->link_count = links;
+    return 0;
+}
+
 #endif
