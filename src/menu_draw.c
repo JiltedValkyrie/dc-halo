@@ -379,8 +379,13 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
     switch (id) {
         case VROW_QUALITY:
             *label = "QUALITY";
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            *note = m->campaign_active ? "Sets all but RESOLUTION. In a match: 90% distance, no bump."   /* F15.d: level.c video_apply_options */
+                                       : "Sets every option. In a match: 90% distance, no bump.";
+#else
             *note = m->campaign_active ? "Sets every option but RESOLUTION and AGE. XTREME asks to save, then goes to the menu."
                                        : "Sets every option on every tab but AGE. Changing one reads CUSTOM.";
+#endif
             snprintf(value, cap, "%s", presets[video_preset_match(v, m->campaign_active)]); break;
         case VROW_WIDESCREEN:
             *label = "SCREEN SHAPE";
