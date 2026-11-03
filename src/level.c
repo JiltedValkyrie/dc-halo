@@ -987,6 +987,7 @@ static int mp_leave;             /* the match is over and its end shown: level_v
 static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a firing unit shows on the bots' radar (motion_sensor.c:1018) */
 #define MP_HUMAN_FIRED() (mp_human_fired = (int32_t)gameplay.tick)
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
+static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
     if (mp_live && gameplay_mp_get() != &mp_live->hook) printf("MP: match hook lost at the level start\n");   /* level_multiplayer's assert (plan S2 notes) */
@@ -996,6 +997,7 @@ static void mp_hook_attach(void) {   /* campaign_begin_state, right after gamepl
 #define mp_leave 0
 #define MP_HUMAN_FIRED() ((void)0)
 static inline void mp_level_tick(void) {}
+#define mp_level_sounds_load() ((void)0)   /* a macro, not an inline stub: a new declaration moved GCC's choices in an unrelated function (lamp_bake_apply, 14 B, SH-4 2026-11-03) */
 static inline void mp_hook_attach(void) {}
 #endif
 static float gameplay_half_fov(void) { return campaign_mode && !firefight_mode ? campaign_half_fov : BASE_HALF_FOV; }
@@ -32524,6 +32526,7 @@ resident_fallback:
             }
         if (campaign_mode)   /* shield hit / charge / low / depleted and the low-health heartbeat (hud_game.c) */
             for (unsigned i=0;i<5;i++) preload_sound(hud_game_sound_tags[i]);
+        if (mp_mode) mp_level_sounds_load();   /* MULTIPLAYER: the respawn countdown and respawn sounds (matg multiplayer_information) */
         if (campaign_mode) {
             for (uint32_t i=0;i<campaign.instruction_count;i++) {
                 const campaign_instruction_t *in=&campaign.instructions[i];
@@ -37963,12 +37966,14 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
  *     dormant, gameplay.c:4111), its target cleared every tick (firefight_range_spawn's idiom). The brain is mp_bot.h, its finger mp_bot_gun.h, its shot
  *     mp_fire_as_actor (the trigger's projectile spawn only). It moves by the level's mover (actor_move_slot), not waypoints: direction x the player's
  *     walk speed (the tag's forward speed, pm_desired) x the match's speed multiplier, one tick at a time. Jump and crouch: not in v1.
- * Owed (F15): the netgame items (weapons on the map), the bots' grenades, the respawn countdown sound and the score HUD (S7), the bots' held gun and walk
- * clip (boot check: the cyborg as an actor needs its MP bake rows, Note A). */
+ * S6 HUD (mp_hud.h): the kill feed into the message log, the state line (respawn count, the score line, the outcome), the respawn countdown sounds, the
+ * multiplayer sound queue. Owed (F15): the netgame items (weapons on the map), the bots' grenades, the announcer heard (S8: dialogue stream), the bots' held
+ * gun and walk clip (boot check: the cyborg as an actor needs its MP bake rows, Note A). */
 #include "level_mp.h"
 #include "map_mp.h"
 #include "mp_bot.h"
 #include "mp_bot_fill.h"
+#include "mp_hud.h"
 
 #define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
 #define MP_LEVEL_RAYS 4            /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
@@ -37999,6 +38004,9 @@ typedef struct {
     uint32_t rng;
     uint16_t end_ticks;
     uint8_t ready, skill, row_checked;
+    mp_sound_queue_t sq;                   /* S6 HUD: the multiplayer sound queue (game_engine_multiplayer_sounds.c) */
+    uint32_t sound_tag[MP_SOUND_COUNT];    /* matg multiplayer_information[0].sounds: the tag index of each (UINT32_MAX none) */
+    uint64_t sound_said;                   /* a bit per sound whose "not resident" row was printed (once a match) */
 } mp_run_t;
 static mp_run_t *mp_run;
 
@@ -38095,10 +38103,68 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     return 0;
 }
 
+/* S6 HUD sounds. The level's sound preload (level_view load, after the HUD sounds): the matg's multiplayer sound references (game_globals.h:201
+ * multiplayer_information at matg +0x164, its sounds block at +0x5C, tag_reference index at +12; game_engine_multiplayer_sounds.c reads the same), then the
+ * respawn countdown and respawn sounds made resident (sfx_play plays resident clips only; about 2 KB of AICA at 11 kHz, 97 ms + 261 ms). The kill sounds are
+ * the announcer's (sound\dialog\multiplayer1: the dialogue stream, not resident): the queue runs as OpenCE's and they are heard from S8. */
+static void mp_level_sounds_load(void) {
+    mp_run_t *r = mp_run;
+    if (!r) return;
+    for (int k = 0; k < MP_SOUND_COUNT; k++) r->sound_tag[k] = UINT32_MAX;
+    const uint32_t matg = named_tag("gtam", "globals\\globals");
+    asset_pak pak;
+    unsigned found = 0;
+    if (matg != UINT32_MAX && asset_pak_open(&pak, map_file("tags.pak")) == 0) {
+        const asset_entry *e = asset_pak_find(&pak, matg);
+        uint8_t *b = e ? asset_pak_load(&pak, e) : NULL;
+        uint32_t info_n = 0, info_off = 0, n = 0, off = 0;
+        if (b && e->size >= 0x16C) { memcpy(&info_n, b + 0x164, 4); memcpy(&info_off, b + 0x168, 4); }
+        if (info_n && info_off && info_off + 0xA0u <= e->size) { memcpy(&n, b + info_off + 0x5C, 4); memcpy(&off, b + info_off + 0x60, 4); }
+        if (n > MP_SOUND_COUNT) n = MP_SOUND_COUNT;
+        if (off && off + n * 16u <= e->size)
+            for (uint32_t k = 0; k < n; k++) { uint32_t t; memcpy(&t, b + off + k * 16u + 12u, 4); if (t < asset_tag_count()) { r->sound_tag[k] = t; found++; } }
+        free(b);
+        asset_pak_close(&pak);
+    }
+    static const int resident[] = { MP_SOUND_COUNTDOWN_FOR_RESPAWN, MP_SOUND_PLAYER_RESPAWN };
+    unsigned bad = 0;
+    for (unsigned k = 0; k < 2; k++) {
+        const uint32_t t = r->sound_tag[resident[k]];
+        if (t == UINT32_MAX) { bad++; continue; }
+        preload_sound(t);
+        bad += sfx_preload(t) < 0;   /* idempotent: -1 not resident */
+    }
+    printf("MULTIPLAYER sounds: %u of the matg's %d, countdown + respawn %s\n", found, MP_SOUND_COUNT, bad ? "NOT resident (no matg row, no sfx index row or no AICA room)" : "resident");
+}
+
+static void mp_level_sound_start(mp_run_t *r, int sound) {   /* _game_engine_play_multiplayer_sound: unspatialized_impulse_sound_new(tag, 1.0) */
+    if (sound < 0 || sound >= MP_SOUND_COUNT) return;
+    const uint32_t t = r->sound_tag[sound];
+    if (t != UINT32_MAX && sfx_play(t, 255, 128) >= 0) return;
+    if (!(r->sound_said & (1ull << sound))) { r->sound_said |= 1ull << sound; printf("MULTIPLAYER sound %d not played (%s)\n", sound, t == UINT32_MAX ? "no matg row" : "not resident"); }
+}
+
+static void mp_level_sound(mp_run_t *r, int sound) {   /* game_engine_play_multiplayer_sound; the length: the first permutation's (sfx_duration_ms; OpenCE the longest) */
+    if (sound < 0 || sound >= MP_SOUND_COUNT) return;
+    const uint32_t t = r->sound_tag[sound];
+    const int32_t len = t != UINT32_MAX ? (int32_t)(sfx_duration_ms(t) * MP_TICKS_PER_SECOND / 1000u) : 0;
+    mp_level_sound_start(r, mp_sound_queue_play(&r->sq, sound, len));
+}
+
+/* game_engine_player_killed's messages to the local player (multiplayer_message: local players only): to the dead one, then to the credited killer, with the
+ * kill's sound (internal_rasterize_score plays it). The bots read none. */
+static void mp_level_kill_feed(mp_run_t *r, const mp_kill_msgs_t *msgs, int dead, int killer) {
+    char line[96];
+    int sound = MP_NONE;
+    if (dead == 0 && mp_hud_kill_text(line, sizeof(line), &r->match.game, msgs->to_dead, 0, killer, &sound)) { hud_game_print(line); mp_level_sound(r, sound); }
+    if (killer == 0 && mp_hud_kill_text(line, sizeof(line), &r->match.game, msgs->to_killer, 0, dead, &sound)) { hud_game_print(line); mp_level_sound(r, sound); }
+}
+
 static void mp_level_died(mp_run_t *r, int p) {
     int credited = MP_NONE;
     const mp_kill_msgs_t msgs = mp_match_died(&r->match, p, r->blow[p], &credited);
     r->blow[p] = GP_TARGET_NONE;
+    mp_level_kill_feed(r, &msgs, p, credited);
     if (show_stats) printf("MP kill: player %d by %d (messages %u / %u), score %ld\n", p, credited, (unsigned)msgs.to_dead, (unsigned)msgs.to_killer,
                            credited >= 0 ? (long)mp_score(&r->match.game, credited, 1) : 0L);
 }
@@ -38175,6 +38241,7 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
 static void mp_level_step(mp_run_t *r) {
     mp_match_t *m = &r->match;
     const int n = m->game.count;
+    mp_level_sound_start(r, mp_sound_queue_update(&r->sq));   /* game_engine_update_multiplayer_sound, every game tick */
     if (m->game.over) {
         if (r->end_ticks == 0) {
             const int lead = mp_leader(&m->game);
@@ -38194,6 +38261,8 @@ static void mp_level_step(mp_run_t *r) {
     uint8_t at[MP_MAX_PLAYERS];
     int sound = MP_SND_NONE;
     const unsigned spawns = mp_match_respawns(m, (const float (*)[3])pos, alive, mp_level_rand, r, who, at, &sound);
+    if (sound == MP_SND_COUNTDOWN) mp_level_sound(r, MP_SOUND_COUNTDOWN_FOR_RESPAWN);   /* game_engine_should_spawn_player: 3, 2, 1 s, then the respawn (local player only) */
+    else if (sound == MP_SND_RESPAWN) mp_level_sound(r, MP_SOUND_PLAYER_RESPAWN);
     for (unsigned k = 0; k < spawns; k++) {
         if (who[k] == 0) mp_level_human_spawn(&m->start[at[k]]);
         else mp_level_bot_spawn(r, who[k], &m->start[at[k]]);
@@ -38250,6 +38319,9 @@ static void mp_level_tick(void) {
     if (due > 4u) due = 1u;   /* a load or a long frame: one tick, never a burst */
     r->last_tick = gameplay.tick;
     for (uint32_t k = 0; k < due && !mp_leave; k++) mp_level_step(r);
+    char state[96];   /* S6 HUD: the state line (hud.c:595 game_engine_get_state_message), once a frame */
+    mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);
+    hud_game_mp_state(state);
 }
 
 int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, unsigned bots, int skill, int32_t score_to_win) {
@@ -38293,6 +38365,9 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         for (int b = 0; b < MP_LEVEL_BOTS; b++) mp_bot_init(&r->bot[b], b + 1, r->skill, r->rng ^ (0x9e3779b9u * (uint32_t)(b + 1)));
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;
+        mp_sound_queue_init(&r->sq); r->sound_said = 0;   /* game_engine_intialize_queued_sounds: each match */
+        for (int k = 0; k < MP_SOUND_COUNT; k++) r->sound_tag[k] = UINT32_MAX;   /* the level's sound preload reads them (mp_level_sounds_load) */
+        hud_game_mp_state(NULL);
         campaign_point_t start;
         memset(&start, 0, sizeof(start));
         memcpy(start.pos, r->match.start[0].pos, sizeof(start.pos));   /* the level loads him here; the match's first tick spawns him at its pick */
@@ -38322,6 +38397,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         break;
     }
     gameplay_mp_set(NULL);   /* before the match struct goes (mp_level.h) */
+    hud_game_mp_state(NULL);
     mp_live = NULL;
     mp_run = NULL;
     campaign_mode = 0;

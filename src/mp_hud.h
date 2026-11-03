@@ -1,0 +1,333 @@
+/* MULTIPLAYER HUD text and sounds (docs/archive/multiplayer/MP_PORT_PLAN.md S6 HUD; tracker F15): the kill feed, the state line, the score line and the
+ * multiplayer sound queue, as OpenCE words them. Pure and portable (no KOS): host tested by tests/mp_hud_test.c (tests/test_mp_engine.py). MP ELF only: the
+ * campaign build never includes it. The caller owns every state (the queue lives in the match's heap block).
+ *
+ * Source (OPENCE_SOURCE):
+ *   - the words: ui\multiplayer_game_text on the disc holds only the shell's 36 strings; OpenCE serves indices 36..183 from its own table
+ *     (text/text_group.c fallback_multiplayer_game_text_strings, FIRST_FALLBACK_MULTIPLAYER_GAME_TEXT_STRING 36). The 36..100 the HUD reads are kept here as
+ *     they are there (tests/test_mp_engine.py compares them when OPENCE_SOURCE is set).
+ *   - the kill messages: game/game_engine.c:5103-5200 game_engine_player_killed (which message to whom: mp_player_killed), :8356 internal_rasterize_score
+ *     (the words and their arguments; Slayer's rasterize_score flag, game/game_engine_slayer.c slayer_test_flag, turns the killer's messages into the
+ *     *_with_score ones, the score get_player_score(killer, TRUE)), the kill sounds played there.
+ *   - the state line: game/game_engine.c:9188 game_engine_get_state_message (respawn timer / waiting for space; "Hold BACK for score" the first 15 s),
+ *     drawn by interface/hud.c:595 as the state text.
+ *   - the score line: game/game_engine.c game_engine_generate_title_string (the scoreboard's title: "In 1st place with 3", "Red leads Blue 12 to 9", the
+ *     outcome once the game is over), slayer's format_player_score / format_team_name (slayer_get_score_string, slayer_get_team_score_string: "%d").
+ *   - the place: populate_statistic_buffer + sort_statistic_buffer_ranking (game/game_engine.c:1503-1585, :3127; adjust_score_for_ranking :8755),
+ *     get_place_string (36 + place), game_engine_did_player_win_default :6995.
+ *   - the sounds: game/game_engine_multiplayer_sounds.c (the matg multiplayer_information[0].sounds index enum, sound_is_queueable, the queue).
+ *
+ * DEPARTURES (tracker F15):
+ *   - names: OpenCE prints each player's profile name. The human is MP_HUD_HUMAN_NAME, a bot "Bot <slot>" (HYPOTHESIS placeholders, Scholar asked via the Lead).
+ *   - "Hold BACK for score" (string 100): the Dreamcast pad has no BACK and v1 has no scoreboard; the first 15 s show the score line (the scoreboard's title)
+ *     in its place. The game-over outcome shows on the same line (OpenCE opens the scoreboard by itself then: post_rasterize_in_game, postgame_delay).
+ *   - assists: the port keeps none (0 for every player), so the ranking's last tie break never splits.
+ *   - the time left of a time limit (the title's secondary string): the menu offers no time limit (game_variant_options_default: none), so it is never shown. */
+#ifndef MP_HUD_H
+#define MP_HUD_H
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "mp_engine.h"
+
+/* ---- the words (text/text_group.c fallback_multiplayer_game_text_strings, indices 36..100) ---- */
+
+#define MP_HUD_TEXT_FIRST 36
+#define MP_HUD_TEXT_LAST 100
+#define MP_HUD_HUMAN_NAME "Player"   /* HYPOTHESIS placeholder (OpenCE: the profile name) */
+
+enum {
+    MP_STR_PLACE_1ST = 36,                                                   /* get_place_string: 36 + place, 0..15 */
+    MP_STR_DRAW = 55, MP_STR_TEAM_LOST, MP_STR_YOU_LOST, MP_STR_TEAM_WON, MP_STR_YOU_WON,
+    MP_STR_RED_LEADS = 60, MP_STR_BLUE_LEADS, MP_STR_TEAMS_TIED, MP_STR_TIED_FOR_PLACE, MP_STR_IN_PLACE,
+    MP_STR_KILLED_BY_UNKNOWN = 0x4B, MP_STR_KILLED_BY_PLAYER = 0x4E, MP_STR_KILLED_BY_FRIENDLY = 0x4F, MP_STR_KILLED_BY_SELF = 0x51,
+    MP_STR_KILLED_FRIENDLY = 0x52, MP_STR_MULTI = 0x53, MP_STR_TRIPLE = 0x54, MP_STR_DOUBLE = 0x55, MP_STR_TEN = 0x56, MP_STR_FIVE = 0x57,
+    MP_STR_KILLED_ENEMY = 0x58, MP_STR_MULTI_SCORE = 0x59, MP_STR_TRIPLE_SCORE = 0x5A, MP_STR_DOUBLE_SCORE = 0x5B, MP_STR_TEN_SCORE = 0x5C,
+    MP_STR_FIVE_SCORE = 0x5D, MP_STR_KILLED_ENEMY_SCORE = 0x5E,
+    MP_STR_REJOIN = 0x61, MP_STR_WAITING_FOR_SPACE = 0x62, MP_STR_HOLD_BACK = 0x64
+};
+
+static const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {
+    /* 36 */ "1st",
+    /* 37 */ "2nd",
+    /* 38 */ "3rd",
+    /* 39 */ "4th",
+    /* 40 */ "5th",
+    /* 41 */ "6th",
+    /* 42 */ "7th",
+    /* 43 */ "8th",
+    /* 44 */ "9th",
+    /* 45 */ "10th",
+    /* 46 */ "11th",
+    /* 47 */ "12th",
+    /* 48 */ "13th",
+    /* 49 */ "14th",
+    /* 50 */ "15th",
+    /* 51 */ "16th",
+    /* 52 */ "(no lives)",
+    /* 53 */ "(1 life)",
+    /* 54 */ "(%d lives)",
+    /* 55 */ "Game ends in a draw",
+    /* 56 */ "Your team lost",
+    /* 57 */ "You lost",
+    /* 58 */ "Your team won",
+    /* 59 */ "You won",
+    /* 60 */ "Red leads Blue %s to %s %s",
+    /* 61 */ "Blue leads Red %s to %s %s",
+    /* 62 */ "Teams tied at %s %s",
+    /* 63 */ "Tied for %s place with %s %s",
+    /* 64 */ "In %s place with %s %s",
+    /* 65 */ "\tRed Team\t%s",
+    /* 66 */ "\tBlue Team\t%s",
+    /* 67 */ "Place",
+    /* 68 */ "Name",
+    /* 69 */ "Kills",
+    /* 70 */ "Assists",
+    /* 71 */ "Deaths",
+    /* 72 */ "\t%b-button =quit    %a-button =pick game",
+    /* 73 */ "\t%b-button =quit",
+    /* 74 */ "Welcome %s",
+    /* 75 */ "%s died",
+    /* 76 */ "%s was killed by the guardians",
+    /* 77 */ "%s was killed by a vehicle",
+    /* 78 */ "%s was killed by %s",
+    /* 79 */ "%s was betrayed by %s",
+    /* 80 */ "%s quit",
+    /* 81 */ "%s committed suicide",
+    /* 82 */ "You betrayed %s",
+    /* 83 */ "Killtacular!",
+    /* 84 */ "Triple Kill!",
+    /* 85 */ "Double Kill!",
+    /* 86 */ "Running Riot!",
+    /* 87 */ "You are on a killing spree!",
+    /* 88 */ "You killed %s",
+    /* 89 */ "Killtacular! (%d)",
+    /* 90 */ "Triple Kill! (%d)",
+    /* 91 */ "Double Kill! (%d)",
+    /* 92 */ "Running Riot! (%d)",
+    /* 93 */ "You are on a killing spree! (%d)",
+    /* 94 */ "You killed %s (%d)",
+    /* 95 */ "You are the odd man out",
+    /* 96 */ "You are out of lives",
+    /* 97 */ "Rejoin in %d",
+    /* 98 */ "Waiting for space to clear",
+    /* 99 */ "You quit out of the game",
+    /* 100 */ "Hold BACK for score",
+};
+
+/* unicode_string_list_get_string over the fallback table: NULL past it (OpenCE: "<missing string>"). */
+static inline const char *mp_hud_text(int index) {
+    return index >= MP_HUD_TEXT_FIRST && index <= MP_HUD_TEXT_LAST ? mp_hud_strings[index - MP_HUD_TEXT_FIRST] : NULL;
+}
+
+/* usnprintf(ustring_format_checked(format, types), ...): each %s / %d takes the next argument (s: text, d: number); a missing argument prints nothing.
+ * Trailing spaces are cut (the title's empty secondary string leaves one). Returns the length. */
+typedef struct { const char *s; int32_t d; } mp_hud_arg_t;
+static inline int mp_hud_format(char *out, int cap, const char *format, const mp_hud_arg_t *args, int n) {
+    int k = 0, a = 0;
+    if (cap <= 0) return 0;
+    out[0] = 0;
+    if (!format) return 0;
+    for (const char *p = format; *p && k < cap - 1; p++) {
+        if (p[0] == '%' && (p[1] == 's' || p[1] == 'd')) {
+            if (a < n) {
+                const int w = p[1] == 's' ? snprintf(out + k, (size_t)(cap - k), "%s", args[a].s ? args[a].s : "") : snprintf(out + k, (size_t)(cap - k), "%ld", (long)args[a].d);
+                k += w < 0 ? 0 : w;
+                if (k > cap - 1) k = cap - 1;
+            }
+            a++; p++;
+            continue;
+        }
+        out[k++] = *p;
+    }
+    while (k > 0 && out[k - 1] == ' ') k--;
+    out[k] = 0;
+    return k;
+}
+
+/* A player's name (DEPARTURE: placeholders, the header). */
+static inline const char *mp_hud_name(int player, char *buf, int cap) {
+    if (player == 0) return MP_HUD_HUMAN_NAME;
+    snprintf(buf, (size_t)cap, "Bot %d", player);
+    return buf;
+}
+
+/* ---- the sounds (game/game_engine_multiplayer_sounds.c) ---- */
+
+enum {   /* enum multiplayer_information_sound: the matg multiplayer_information[0].sounds index */
+    MP_SOUND_GAME_OVER = 1, MP_SOUND_DOUBLE_KILL = 14, MP_SOUND_TRIPLE_KILL, MP_SOUND_KILLTACULAR, MP_SOUND_RUNNING_RIOT, MP_SOUND_KILLING_SPREE,
+    MP_SOUND_SLAYER = 21, MP_SOUND_COUNTDOWN_FOR_RESPAWN = 29, MP_SOUND_PLAYER_RESPAWN = 31, MP_SOUND_TEAM_SLAYER = 35, MP_SOUND_TING = 43,
+    MP_SOUND_COUNT = 44                                                   /* NUMBER_OF_MULTIPLAYER_INFORMATION_SOUNDS */
+};
+#define MP_SOUND_QUEUE_MAX 5                                              /* MAXIMUM_QUEUED_MULTIPLAYER_SOUNDS */
+#define MP_SOUND_QUEUE_INITIAL_DELAY (2 * MP_TICKS_PER_SECOND)           /* MULTIPLAYER_SOUND_QUEUE_INITIAL_DELAY_TICKS */
+
+/* sound_is_queueable (its table has _multiplayer_sound_ting entries: 0..25 yes, 26..31 no, 32..41 yes, 42 no; ting past it is played at once here). */
+static inline int mp_sound_queueable(int sound) {
+    return sound >= 0 && sound < MP_SOUND_TING && !(sound >= 26 && sound <= 31) && sound != 42;
+}
+
+typedef struct { int32_t sound, delay; } mp_queued_sound_t;
+typedef struct { int32_t count; mp_queued_sound_t q[MP_SOUND_QUEUE_MAX]; } mp_sound_queue_t;
+
+/* game_engine_intialize_queued_sounds: one empty entry 2 s long, so the first queued sound waits for the match to settle. */
+static inline void mp_sound_queue_init(mp_sound_queue_t *s) {
+    memset(s, 0, sizeof(*s));
+    s->count = 1;
+    s->q[0].sound = MP_NONE;
+    s->q[0].delay = MP_SOUND_QUEUE_INITIAL_DELAY;
+}
+
+/* game_engine_play_multiplayer_sound. length_ticks: get_sound_length_in_ticks (longest permutation ms x 30 / 1000; 0 no sound). Returns the sound to start
+ * now, MP_NONE none (a queueable one waits its turn; a full queue drops it, push_queued_sound). */
+static inline int mp_sound_queue_play(mp_sound_queue_t *s, int sound, int32_t length_ticks) {
+    if (sound < 0 || sound >= MP_SOUND_COUNT) return MP_NONE;
+    if (!mp_sound_queueable(sound)) return sound;
+    if (s->count < MP_SOUND_QUEUE_MAX) {
+        s->q[s->count].sound = sound;
+        s->q[s->count].delay = length_ticks + 5;
+        s->count++;
+    }
+    return s->count == 1 ? sound : MP_NONE;
+}
+
+/* game_engine_update_multiplayer_sound, once a game tick: the head's time runs out, the next one starts. Returns the sound to start now, MP_NONE none. */
+static inline int mp_sound_queue_update(mp_sound_queue_t *s) {
+    if (!s->count || --s->q[0].delay != 0) return MP_NONE;
+    for (int i = 1; i < s->count; i++) s->q[i - 1] = s->q[i];
+    return --s->count ? s->q[0].sound : MP_NONE;
+}
+
+/* ---- the kill feed (game_engine_player_killed -> multiplayer_message -> hud_print_message) ---- */
+
+/* The words and the sound of one kill message as a player of a Slayer game reads it (internal_rasterize_score with rasterize_score on). *sound: the
+ * multiplayer sound it plays (MP_NONE none). Returns the string index, MP_NONE for none. */
+static inline int mp_hud_kill_string(int msg, int *sound) {
+    int str = MP_NONE, snd = MP_NONE;
+    switch (msg) {
+    case MP_MSG_KILLED_BY_PLAYER:   str = MP_STR_KILLED_BY_PLAYER; break;
+    case MP_MSG_KILLED_BY_FRIENDLY: str = MP_STR_KILLED_BY_FRIENDLY; break;
+    case MP_MSG_KILLED_BY_SELF:     str = MP_STR_KILLED_BY_SELF; break;
+    case MP_MSG_KILLED_BY_UNKNOWN:  str = MP_STR_KILLED_BY_UNKNOWN; break;
+    case MP_MSG_KILLED_FRIENDLY:    str = MP_STR_KILLED_FRIENDLY; break;
+    case MP_MSG_KILLED_ENEMY:       str = MP_STR_KILLED_ENEMY_SCORE; break;
+    case MP_MSG_DOUBLE_KILL:        str = MP_STR_DOUBLE_SCORE; snd = MP_SOUND_DOUBLE_KILL; break;
+    case MP_MSG_TRIPLE_KILL:        str = MP_STR_TRIPLE_SCORE; snd = MP_SOUND_TRIPLE_KILL; break;
+    case MP_MSG_MULTI_KILL:         str = MP_STR_MULTI_SCORE; snd = MP_SOUND_KILLTACULAR; break;
+    case MP_MSG_FIVE_IN_ROW:        str = MP_STR_FIVE_SCORE; snd = MP_SOUND_KILLING_SPREE; break;
+    case MP_MSG_TEN_IN_ROW:         str = MP_STR_TEN_SCORE; snd = MP_SOUND_RUNNING_RIOT; break;
+    default: break;
+    }
+    if (sound) *sound = snd;
+    return str;
+}
+
+/* One kill message for player `reader` (the dead one for KILLED_BY_*, the credited killer for the others); `other`: the killer (to the dead) or the dead
+ * (to the killer). The score is get_player_score(reader, TRUE): the team's in Team Slayer. Returns the length (0: no message). */
+static inline int mp_hud_kill_text(char *out, int cap, const mp_game_t *g, int msg, int reader, int other, int *sound) {
+    char rb[12], ob[12];
+    const int str = mp_hud_kill_string(msg, sound);
+    if (cap > 0) out[0] = 0;
+    if (str == MP_NONE || reader < 0 || reader >= g->count) return 0;
+    const char *rn = mp_hud_name(reader, rb, sizeof(rb));
+    const char *on = other >= 0 && other < g->count ? mp_hud_name(other, ob, sizeof(ob)) : "";
+    const int32_t score = mp_score(g, reader, 1);
+    mp_hud_arg_t a[2];
+    int n = 0;
+    switch (str) {
+    case MP_STR_KILLED_BY_PLAYER: case MP_STR_KILLED_BY_FRIENDLY: a[0].s = rn; a[1].s = on; n = 2; break;   /* "ss": the dead's own name, the killer's */
+    case MP_STR_KILLED_BY_SELF: case MP_STR_KILLED_BY_UNKNOWN: a[0].s = rn; n = 1; break;                  /* "s": the dead's name */
+    case MP_STR_KILLED_FRIENDLY: a[0].s = on; n = 1; break;                                                  /* "s": the team mate's name */
+    case MP_STR_KILLED_ENEMY_SCORE: a[0].s = on; a[1].s = NULL; a[1].d = score; n = 2; break;               /* "sd" */
+    default: a[0].s = NULL; a[0].d = score; n = 1; break;                                                     /* "d" */
+    }
+    return mp_hud_format(out, cap, mp_hud_text(str), a, n);
+}
+
+/* ---- the place (populate_statistic_buffer with _postgame_statistic_ranking) ---- */
+
+/* sort_statistic_buffer_ranking of players a and b: < 0 a ranks first, > 0 b, 0 tied. custom = adjust_score_for_ranking(individual score) (no lives
+ * limit, nobody quits: the score clamped at -1000), then more kills, fewer deaths, more assists (none kept: equal). */
+static inline int mp_rank_compare(const mp_game_t *g, int a, int b) {
+    const int32_t sa = g->p[a].score < -1000 ? -1000 : g->p[a].score, sb = g->p[b].score < -1000 ? -1000 : g->p[b].score;
+    if (sa != sb) return sa > sb ? -1 : 1;
+    if (g->p[a].kills != g->p[b].kills) return g->p[a].kills > g->p[b].kills ? -1 : 1;
+    if (g->p[a].deaths != g->p[b].deaths) return g->p[a].deaths > g->p[b].deaths ? 1 : -1;
+    return 0;
+}
+
+/* game_engine_get_player_place: the player's place (0 first: the players ranked before it) and whether it shares it (the place's bit 31). */
+static inline int mp_rank_place(const mp_game_t *g, int i, int *tied) {
+    int place = 0, tie = 0;
+    for (int j = 0; j < g->count; j++) {
+        if (j == i || !g->p[j].in_game) continue;
+        const int c = mp_rank_compare(g, j, i);
+        if (c < 0) place++;
+        else if (c == 0) tie = 1;
+    }
+    if (tied) *tied = tie;
+    return place;
+}
+
+/* game_engine_did_player_win_default: 1 won, 0 lost, MP_NONE a draw. Team game: the team with more (multiple_teams_alive: TRUE with one player in the game,
+ * and both teams have players in every port match with bots; a lone team, never made by mp_teams_fill, wins); free for all: first place, a draw when shared. */
+static inline int mp_hud_did_player_win(const mp_game_t *g, int i) {
+    if (g->v.teams) {
+        int has[2] = { 0, 0 };
+        for (int j = 0; j < g->count; j++) if (g->p[j].in_game) has[g->p[j].team & 1] = 1;
+        int win;
+        if (g->count <= 1 || (has[0] && has[1])) win = g->team_score[0] == g->team_score[1] ? MP_NONE : g->team_score[0] > g->team_score[1] ? 0 : 1;
+        else win = has[0] ? 0 : 1;
+        return win == MP_NONE ? MP_NONE : g->p[i].team == win;
+    }
+    int tied;
+    const int place = mp_rank_place(g, i, &tied);
+    return place == 0 ? (tied ? MP_NONE : 1) : 0;
+}
+
+/* ---- the score line (game_engine_generate_title_string) ---- */
+
+static inline int mp_hud_score_line(char *out, int cap, const mp_game_t *g, int i) {
+    char a[12], b[12];
+    mp_hud_arg_t arg[3];
+    if (cap > 0) out[0] = 0;
+    if (i < 0 || i >= g->count) return 0;
+    if (g->over) {   /* postgame_delay: the outcome */
+        const int won = mp_hud_did_player_win(g, i);
+        const int str = won == MP_NONE ? MP_STR_DRAW : won ? (g->v.teams ? MP_STR_TEAM_WON : MP_STR_YOU_WON) : (g->v.teams ? MP_STR_TEAM_LOST : MP_STR_YOU_LOST);
+        return mp_hud_format(out, cap, mp_hud_text(str), NULL, 0);
+    }
+    if (g->v.teams) {   /* format_team_name: the team's score */
+        const int32_t t0 = g->team_score[0], t1 = g->team_score[1];
+        snprintf(a, sizeof(a), "%ld", (long)t0);
+        snprintf(b, sizeof(b), "%ld", (long)t1);
+        if (t0 > t1) { arg[0].s = a; arg[1].s = b; arg[2].s = ""; return mp_hud_format(out, cap, mp_hud_text(MP_STR_RED_LEADS), arg, 3); }
+        if (t0 < t1) { arg[0].s = b; arg[1].s = a; arg[2].s = ""; return mp_hud_format(out, cap, mp_hud_text(MP_STR_BLUE_LEADS), arg, 3); }
+        arg[0].s = b; arg[1].s = ""; return mp_hud_format(out, cap, mp_hud_text(MP_STR_TEAMS_TIED), arg, 2);
+    }
+    int tied;
+    const int place = mp_rank_place(g, i, &tied);
+    snprintf(b, sizeof(b), "%ld", (long)g->p[i].score);   /* format_player_score: the individual score */
+    arg[0].s = mp_hud_text(MP_STR_PLACE_1ST + (place > 15 ? 15 : place));   /* MP_MAX_PLAYERS 8: never past 16th */
+    arg[1].s = b; arg[2].s = "";
+    return mp_hud_format(out, cap, mp_hud_text(tied ? MP_STR_TIED_FOR_PLACE : MP_STR_IN_PLACE), arg, 3);
+}
+
+/* ---- the state line (game_engine_get_state_message; the score line where OpenCE says "Hold BACK for score", the header) ---- */
+
+/* The player's state text this tick; 0 none. alive: the player has a unit (OpenCE unit_index != NONE). */
+static inline int mp_hud_state_line(char *out, int cap, const mp_game_t *g, int i, int alive) {
+    if (cap > 0) out[0] = 0;
+    if (i < 0 || i >= g->count) return 0;
+    if (g->over) return mp_hud_score_line(out, cap, g, i);
+    if (!alive) {
+        const int32_t t = g->p[i].respawn_timer;
+        if (t > 0) { mp_hud_arg_t a = { NULL, t / MP_TICKS_PER_SECOND }; return mp_hud_format(out, cap, mp_hud_text(MP_STR_REJOIN), &a, 1); }
+        return mp_hud_format(out, cap, mp_hud_text(MP_STR_WAITING_FOR_SPACE), NULL, 0);
+    }
+    if (g->tick < 15 * MP_TICKS_PER_SECOND) return mp_hud_score_line(out, cap, g, i);
+    return 0;
+}
+
+#endif

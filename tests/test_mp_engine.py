@@ -5,12 +5,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from opence_path import UNAVAILABLE, opence_file  # noqa: E402
 
 
 def sh4zam_include():
@@ -76,6 +79,10 @@ class MpEngineHost(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, f"{b}: {run.stdout}{run.stderr}")
                 self.assertIn("mp_bot_actor solo: 0 failures", run.stdout)
 
+    def test_hud(self):   # S6 HUD src/mp_hud.h: kill feed, state / score line, place, sound queue
+        self.run_c([], "mp_hud_test.c", "mp_hud")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_hud_test.c", "mp_hud")
+
     def test_bot_trigger(self):   # B7 src/mp_bot_gun.h (Lead ruling 2026-11-03, Senior's shape)
         self.run_c([], "mp_bot_gun_test.c", "mp_bot_gun")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_gun_test.c", "mp_bot_gun")
@@ -105,6 +112,33 @@ class MpEngineSource(unittest.TestCase):
 
     def test_no_resident_state(self):
         self.assertIsNone(re.search(r"^static (?!inline)", self.text, re.M), "header holds no static data: the game state is the caller's (heap in an MP run)")
+
+
+class MpHudSource(unittest.TestCase):
+    """S6 HUD: src/mp_hud.h is pure, holds no state but OpenCE's words, and its words are OpenCE's (text/text_group.c fallback table, when OPENCE_SOURCE is set)."""
+
+    def setUp(self):
+        self.text = (ROOT / "src/mp_hud.h").read_text(encoding="utf-8")
+
+    def test_pure(self):
+        self.assertNotRegex(self.text, r"#include <(kos|dc/|arch/)")
+        self.assertNotRegex(self.text, r'#include "(level|gameplay|hud\w*|sfx)\.h"')
+        self.assertEqual(re.findall(r"^static (?!inline)(.*)", self.text, re.M), ["const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {"],
+                         "only the words are static data; every state is the caller's")
+        for cite in ("text/text_group.c fallback_multiplayer_game_text_strings", "game/game_engine.c:5103-5200", "game/game_engine.c:9188 game_engine_get_state_message",
+                     "game_engine_generate_title_string", "game/game_engine_multiplayer_sounds.c", "DEPARTURES", "HYPOTHESIS placeholders"):
+            self.assertIn(cite, self.text)
+
+    def test_words_are_opence(self):
+        src = opence_file("text/text_group.c")
+        if src is None:
+            self.skipTest(UNAVAILABLE)
+        theirs = dict((int(i), s) for i, s in re.findall(r'/\* (\d+) \*/ L"([^"]*)"', src.read_text(encoding="utf-8", errors="replace")))
+        ours = dict((int(i), s) for i, s in re.findall(r'/\* (\d+) \*/ "([^"]*)"', self.text))
+        self.assertEqual(sorted(ours), list(range(36, 101)))
+        for i, s in ours.items():
+            self.assertEqual(s, theirs.get(i), f"string {i}")
+        self.assertIn("#define FIRST_FALLBACK_MULTIPLAYER_GAME_TEXT_STRING 36", src.read_text(encoding="utf-8", errors="replace"))
 
 
 class MpBotSource(unittest.TestCase):
@@ -162,7 +196,8 @@ class LevelMatchWiring(unittest.TestCase):
     def test_campaign_build_has_no_match(self):
         self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\nstatic int mp_mode;', self.lv)
         self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"
-                      "static inline void mp_hook_attach(void) {}\n#endif", self.lv)
+                      "#define mp_level_sounds_load() ((void)0)", self.lv)   # a macro: an inline stub moved lamp_bake_apply's code (SH-4, S6)
+        self.assertIn("static inline void mp_hook_attach(void) {}\n#endif", self.lv)
         self.assertEqual(self.lv.count('#include "mp_level.h"'), 1)
 
     def test_one_default_switch(self):   # Lead 2026-11-03: DCE_MULTIPLAYER defaults to 0 in ONE header both level.c and gameplay.c see (-Wundef clean)
@@ -237,6 +272,24 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertTrue(hg.rstrip().endswith("#endif"))
         self.assertEqual(self.lv.count('#include "level_mp.h"'), 1)
         self.assertGreater(self.lv.index('#include "level_mp.h"'), self.lv.index("int level_firefight("))
+
+    def test_hud_wiring(self):   # S6 HUD: the level feeds mp_hud.h's words to the message log and the state line, the sounds through OpenCE's queue
+        body = self.level_block()
+        self.assertIn("if (mp_mode) mp_level_sounds_load();", self.lv)   # the level's sound preload, after the HUD sounds
+        for used in ('named_tag("gtam", "globals\\\\globals")', "b + 0x164", "b + info_off + 0x5C", "preload_sound(t);", "mp_level_kill_feed(r, &msgs, p, credited);",
+                     "if (dead == 0 && mp_hud_kill_text(", "if (killer == 0 && mp_hud_kill_text(", "mp_sound_queue_init(&r->sq);",
+                     "mp_level_sound_start(r, mp_sound_queue_update(&r->sq));", "if (sound == MP_SND_COUNTDOWN) mp_level_sound(r, MP_SOUND_COUNTDOWN_FOR_RESPAWN);",
+                     "else if (sound == MP_SND_RESPAWN) mp_level_sound(r, MP_SOUND_PLAYER_RESPAWN);", "hud_game_mp_state(state);"):
+            self.assertIn(used, body)
+        self.assertLess(body.index("hud_game_mp_state(NULL);\n    mp_live = NULL;"), body.index("free(r->ng_buf); free(r->nav_buf); free(r);"))
+        self.assertEqual(self.lv.count('#include "mp_hud.h"'), 1)
+        self.assertGreater(self.lv.index('#include "mp_hud.h"'), self.lv.index("int level_firefight("))
+        hg = (ROOT / "src/hud_game.c").read_text(encoding="utf-8")
+        draw = hg[hg.index("static void draw_messages(int now) {"):hg.index("void hud_game_swap_prompt(")]
+        self.assertIn("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n    if (!message[0] && mp_state_text[0]) {", draw)   # MP ELF only, under no action prompt
+        tail = hg[hg.index('#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n#include "level_mp.h"'):]
+        for fn in ("void hud_game_print(const char *text) {", "void hud_game_mp_state(const char *text) {"):
+            self.assertIn(fn, tail)
 
     def test_glue_is_pure(self):
         self.assertNotRegex(self.ml, r"#include <(kos|dc/|arch/)")

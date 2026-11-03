@@ -68,6 +68,9 @@ static int swap_item = -1;   /* items string of the weapon the player may swap f
 #define PROMPT_FALLBACK "activate"
 static int veh_prompt, veh_arg0 = -1, veh_arg1 = -1;   /* hud_game_vehicle_prompt: 0 none, 1 enter_vehicle, 2 exit_vehicle, 3 custom_device, 4 touch_device, 5 flip_vehicle, and the alternate icon text strings of its arguments */
 static struct { char text[192]; int start, valid, announced; } log_lines[MAX_LOG];
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static char mp_state_text[96];   /* MULTIPLAYER: the game engine's state text (hud_set_state_text), hud_game_mp_state; MP ELF only */
+#endif
 /* MSGDIAG: what the message layer did, kept for the VERBOSE row and printed to the serial line on a change (never per frame), so a real-hardware boot says whether a
  * message was queued, drawn or dropped and why. */
 static struct {
@@ -858,6 +861,13 @@ static void draw_messages(int now) {
             printf("MSG help DROPPED '%s': not in the level hmt (%s) nor the default hmt (%s)\n", message, diag.tags_missing & 1 ? "tag missing" : "loaded", diag.tags_missing & 2 ? "tag missing" : "loaded");
         }
     }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (!message[0] && mp_state_text[0]) {   /* hud.c:595: the game engine's state message where no action prompt is up, in the messaging colour; the item log below it */
+        hud_text((float)ox, y, mp_state_text, MESSAGE_SCALE, 60, hud_color_alpha(g->messaging.color.color));
+        y += line;
+        help_shown = 1;
+    }
+#endif
     /* the item log: four lines, newest first, up_time then fade_time (alpha * fade^1.9) */
     int order[MAX_LOG], n = 0;
     for (int i = 0; i < MAX_LOG; i++) if (log_lines[i].valid) order[n++] = i;
@@ -1393,5 +1403,28 @@ int hud_game_motion_sensor(float *range, float *velocity_sensitivity) {
     *range = hg->motion_sensor_range;
     *velocity_sensitivity = hg->motion_sensor_velocity_sensitivity;
     return 1;
+}
+
+/* S6 HUD: hud_print_message (interface/hud_messaging.c:1224): a line of the item log (find_free_hud_message: a free line, else the oldest), stamped now. Quiet:
+ * the draw prints its one "MSG item shown" row. */
+void hud_game_print(const char *text) {
+    if (!text || !text[0] || hud_game_ready() < 0) return;
+    const int now = (int)(timer_ms_gettime64() * 30 / 1000);   /* draw_messages' clock */
+    int slot = 0, oldest = now + 1;
+    for (int i = 0; i < MAX_LOG; i++) {
+        if (!log_lines[i].valid) { slot = i; break; }
+        if (log_lines[i].start < oldest) { oldest = log_lines[i].start; slot = i; }
+    }
+    snprintf(log_lines[slot].text, sizeof(log_lines[slot].text), "%s", text);
+    log_lines[slot].start = now;
+    log_lines[slot].valid = 1;
+    log_lines[slot].announced = 0;
+    diag.item_set++;
+}
+
+/* S6 HUD: hud_enable_custom_state_message + hud_set_state_text (interface/hud.c:595): the state line, NULL or "" none. */
+void hud_game_mp_state(const char *text) {
+    if (!text) text = "";
+    if (strncmp(mp_state_text, text, sizeof(mp_state_text) - 1)) snprintf(mp_state_text, sizeof(mp_state_text), "%s", text);   /* once a frame: a copy only on a change */
 }
 #endif
