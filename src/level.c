@@ -5957,7 +5957,8 @@ static void trim_scene_textures(void) {
         uint32_t tag = entries[i].tag;
         int keep = (map_current() == MAP_A10 && (tag == 5 || tag == 7 || tag == 9 || tag == 11 || tag == 17)) ||   /* a10 space backdrop */
                    (hud_keep && hud_keep[i]) ||   /* HUD sprite bitmaps (hud_keep_upload) */
-                   gsky_uses((int)i);   /* the resident sky model's textures */
+                   gsky_uses((int)i) ||   /* the resident sky model's textures */
+                   (tag && tag == sun_flare_tag(map_current()));   /* sun_flare_hdr holds these addresses until the next level; not uploaded yet stays not uploaded */
         for (uint32_t j = 0; !keep && material_texture && j < counts[0]; j++)   /* KEEP ACROSS BSP: between the BSPs (unload_bsp done) only the models keep theirs */
             keep = material_texture[j] == (int)i ||
                    (material_detail_texture &&
@@ -18015,17 +18016,20 @@ static void shadow_tex_forget(void) { shadow_tex = shadow_box_tex = shadow_foot_
 static pvr_ptr_t sun_tex;
 static pvr_poly_hdr_t sun_hdr;
 static uint8_t sun_tex_state;
-static void sun_tex_forget(void) { sun_tex = NULL; sun_tex_state = 0; }
+static uint8_t sun_flare_state;   /* the chain's flares_generic: 0 untried, 1 ready, 2 none (no VRAM, not on this map): the plain corona stays */
+static void sun_tex_forget(void) { sun_tex = NULL; sun_tex_state = 0; sun_flare_state = 0; }
 static int sun_tex_ready(void) {
     if (sun_tex_state == 0) {
-        static uint16_t texels[SUN_GLOW_TEX * SUN_GLOW_TEX] __attribute__((aligned(32)));
+        static uint8_t texels[SUN_GLOW_TEX * SUN_GLOW_TEX] __attribute__((aligned(32)));
         sun_tex_state = 2;
         sun_glow_texture(texels, SUN_GLOW_TEX);
         sun_tex = pvr_mem_malloc(sizeof(texels));
         if (sun_tex) {
             pvr_txr_load(texels, sun_tex, sizeof(texels));
+            pvr_set_pal_format(PVR_PAL_ARGB8888);   /* bank map: sun_glow.h */
+            for (int i = 0; i < 256; i++) pvr_set_pal_entry(SUN_GLOW_PAL_BANK * 256 + i, ((uint32_t)i << 24) | 0x00ffffffu);
             pvr_poly_cxt_t c;
-            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED,
+            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(SUN_GLOW_PAL_BANK) | PVR_TXRFMT_TWIDDLED,
                              SUN_GLOW_TEX, SUN_GLOW_TEX, sun_tex, PVR_FILTER_BILINEAR);
             c.gen.culling = PVR_CULLING_NONE;
             c.gen.fog_type = PVR_FOG_DISABLE;
@@ -22201,22 +22205,194 @@ static void update_fog(void) {
     }
 }
 
+static sun_occl_t sun_occ;
+static float sun_core_x, sun_core_y;     /* where last frame's core landed in the frame buffer */
+static uint8_t sun_core_full;            /* last frame drew the core at full strength */
+static uint32_t sun_probe_dark;          /* frames with clear rays and no lit sample, before the first lit one */
+static uint8_t sun_probe_said;
+static uint64_t sun_occ_last_ms;
+
+static int sun_occl_here(void) {
+    return sun_flare_tag(map_current()) && campaign_mode && walk_mode && !cinema_mode && !cinematic_on && !gallery_on && coll_loaded();
+}
+
+/* Rays stop at the BSP (through glass, as sight_ray_clear; its outer box is the sky, sun_ray_hit_is_sky), scenery with a coll tag, doors: world_trace_sight's three. */
+static int sun_ray_clear(int i) {
+    float ox, oy, end[3];
+    sun_occl_offset(i, &ox, &oy);
+    float dir[3];
+    sun_glow_direction(map_current(), sky_index, dir);
+    for (int k = 0; k < 3; k++)
+        end[k] = cam[k] + (dir[k] + (right_axis[k] * ox + up_axis[k] * oy) * SUN_OCC_SPREAD) * SUN_OCC_RAY_LEN;
+    float from[3] = { cam[0], cam[1], cam[2] };
+    coll_trace_t s;
+    float n[3];
+    for (int hop = 0;; hop++) {
+        if (!coll_trace_vision(from, end, &s) || sun_ray_hit_is_sky(s.material, s.normal)) break;
+        if ((s.material != 9 && s.material != 10) || hop == 2) return 0;
+        const float past = s.fraction + 0.02f / SUN_OCC_RAY_LEN;
+        for (int k = 0; k < 3; k++) from[k] += (end[k] - from[k]) * past;
+    }
+    if (objcoll_trace(cam, end, 0.0f, &s) && s.fraction < 1.0f) return 0;
+    return devices_trace(&devices, cam, end, 0.0f, n) >= 1.0f;
+}
+
+/* A recent frame: scene_first_list only waits for the render to START (pvr_wait_ready), so the front buffer may be an older frame or part way through; sun_core_still and SUN_PROBE_DARK_READS make that harmless. Its address is kept as KOS's 64-bit
+ * view (pvr_misc.c pvr_get_frame_buffer: addr * 2); a pixel is read at the plain frame address, the same mapping as video.c vram_s. RGB565 linear at any output: 480p, VGA, interlaced. */
+static int sun_probe_read(int *samples) {
+    const uintptr_t frame = ((uintptr_t)pvr_get_front_buffer() - (uintptr_t)PVR_RAM_BASE) >> 1;
+    const volatile uint16_t *fb = (const volatile uint16_t *)((uintptr_t)PVR_RAM_BASE + frame);
+    const int w = vid_mode->width, h = vid_mode->height;
+    const float rx = SUN_PROBE_SPREAD * focal * xsq * rscale, ry = SUN_PROBE_SPREAD * focal * rscale;
+    int lit = 0, n = 0;
+    for (int i = 0; i < SUN_OCC_POINTS; i++) {
+        int x, y;
+        if (!sun_probe_xy(sun_core_x, sun_core_y, rx, ry, i, w, h, &x, &y)) continue;
+        n++;
+        lit += sun_probe_lit(fb[y * w + x]);
+    }
+    *samples = n;
+    return lit;
+}
+
+/* This frame's visibility (0-255) from two more rays and last frame's pixels. Not while paused: the menu is in the frame and the tick stands still. */
+static void sun_occl_update(void) {
+    uint64_t t0 = timer_us_gettime64();
+    unsigned job = frame_profile_enter(&frame_profile, FP_PHYSICS, t0);
+    for (int r = 0; r < 2; r++) {
+        const int i = sun_occ.next;
+        sun_occl_ray(&sun_occ, i, sun_ray_clear(i));
+        sun_occ.next = (uint8_t)((i + 1) % SUN_OCC_POINTS);
+    }
+    frame_profile_enter(&frame_profile, job, timer_us_gettime64());
+    int samples = 0, lit = 0;
+    if (SUN_PROBE_CORE && sun_core_full && sun_core_still(&sun_occ, sun_core_x, sun_core_y)) lit = sun_probe_read(&samples);
+    if (samples && !sun_occ.proven && !sun_probe_said) {
+        if (lit) { sun_probe_said = 1; printf("SUN PROBE on: the frame shows the core\n"); }
+        else if (sun_occ.clear == (1u << SUN_OCC_POINTS) - 1u && ++sun_probe_dark >= SUN_PROBE_UNPROVEN) {
+            sun_probe_said = 1;
+            printf("SUN PROBE off: no lit sample in %u clear frames, rays only\n", SUN_PROBE_UNPROVEN);
+        }
+    }
+    const int latest = sun_occl_latest(&sun_occ, lit, samples);
+    const uint64_t now = timer_ms_gettime64();
+    const float ticks = sun_occ_last_ms ? (float)(now - sun_occ_last_ms) * 0.03f : 1.0f;
+    sun_occ_last_ms = now;
+    sun_occ.visibility = sun_occl_smooth(sun_occ.visibility, latest, ticks);
+}
+
+/* The chain's headers, one lazy upload, once a level. No depth test: OpenCE draws the reflections over the world, only the occlusion fraction gates them (rasterizer_lights.c:923-1192). */
+static pvr_poly_hdr_t sun_flare_hdr[SUN_FLARE_BITMAPS];
+static int sun_flare_ready(void) {
+    if (sun_flare_state) return sun_flare_state == 1;
+    sun_flare_state = 2;
+    for (int i = 0; i < SUN_FLARE_BITMAPS; i++) {
+        const int entry = find_entry(sun_flare_tag(map_current()), i);
+        gpu_texture *t = entry >= 0 ? texture_for(entry) : NULL;
+        if (!t) { printf("SUN FLARE off: bitmap %d not uploaded, plain corona\n", i); return 0; }
+        const pak_texture *e = &entries[entry];
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.gen.fog_type = PVR_FOG_DISABLE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+        c.blend.src = PVR_BLEND_SRCALPHA;
+        c.blend.dst = PVR_BLEND_ONE;
+        c.txr.env = PVR_TXRENV_MODULATEALPHA;
+        c.txr.uv_clamp = PVR_UVCLAMP_UV;
+        c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+        pvr_poly_compile(&sun_flare_hdr[i], &c);
+    }
+    sun_flare_state = 1;
+    printf("SUN FLARE on: %lu KB VRAM free\n", (unsigned long)(pvr_mem_available() / 1024));
+    return 1;
+}
+
+#define SUN_FLARE_Z 900.0f   /* over the world and the weapon, under the HUD (hud_game.c HUD_Z 1100) */
+static void draw_sun_flare(float x, float y, float facing, float fraction) {
+    if (verts_left <= (SUN_FLARE_ROWS + 1) * 4 + 8) return;
+    const float kx = focal * xsq * rscale_x, ky = focal * rscale;
+    for (int i = 0; i <= SUN_FLARE_ROWS; i++) {
+        sun_flare_row_t f;
+        if (i < SUN_FLARE_ROWS ? !sun_flare_row(map_current(), sky_index, i, x, y, facing, fraction, &f) : !sun_flare_hot(map_current(), sky_index, x, y, fraction, &f)) continue;
+        const float sx = scr_mid + f.x * kx, sy = (240.0f - f.y * focal) * rscale, hx = f.half * kx, hy = f.half * ky;
+        const uint32_t argb = pack_rgb((uint32_t)(f.alpha * 255.0f + 0.5f) << 24, f.r, f.g, f.b);
+        pvr_prim(&sun_flare_hdr[f.bitmap], sizeof(sun_flare_hdr[0]));
+        for (int k = 0; k < 4; k++) {
+            pvr_vertex_t v;
+            v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            v.oargb = 0; v.argb = argb;
+            v.x = sx + ((k & 1) ? hx : -hx); v.y = sy + ((k & 2) ? hy : -hy); v.z = SUN_FLARE_Z;
+            v.u = (k & 1) ? 1.0f : 0.0f; v.v = (k & 2) ? 1.0f : 0.0f;
+            pvr_prim(&v, sizeof(v));
+        }
+        verts_left -= 4;
+        frame_vertices += 4;
+        frame_triangles += 2;
+    }
+}
+
+static void sun_quad(float v[4][XF_STRIDE], uint32_t argb) {
+    pvr_prim(&sun_hdr, sizeof(sun_hdr));
+    space_planet_triangle(v[0], v[1], v[2], argb, SUN_GLOW_DEPTH);
+    space_planet_triangle(v[2], v[1], v[3], argb, SUN_GLOW_DEPTH);
+}
+
 /* One additive disc on the sky light (sun_glow.h). Submitted with the sky, on the translucent list, so opaque
- * world depth hides it. Four vertices. No fog: the sky glow is not a world surface. */
+ * world depth hides it and alpha-tested limbs, blended in this list and sorted nearer, cover it. Four vertices, flare maps' gameplay eight with the core. No fog: the sky glow is not a world surface. */
 static void draw_sun(void) {
     float corner[4][5], rgb[3], alpha;
-    if (!sun_glow_eval(map_current(), sky_index, right_axis, up_axis, fwd_axis, corner, rgb, &alpha))
+    const int occl = sun_occl_here();
+    /* Flare maps' gameplay: the ghosts show wherever the sun is on screen, past the corona's cutoff, so the occlusion runs there too */
+    /* A cutscene: the same projection through its camera, no rays (no occlusion, DEPARTURE: F-SUN-MAPS); the cluster's sky_index still says indoors */
+    const int cine = !occl && sun_flare_tag(map_current()) && (cinema_mode || cinematic_on) && !gallery_on;
+    float sv[3] = { 0, 0, 0 };
+    float share = 0.0f;
+    if (occl || cine) {
+        float d[3];
+        if (sun_glow_direction(map_current(), sky_index, d)) {
+            const shz_vec3_t dv = shz_vec3_init(d[0], d[1], d[2]);
+            sv[0] = shz_vec3_dot(dv, shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]));
+            sv[1] = shz_vec3_dot(dv, shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]));
+            sv[2] = shz_vec3_dot(dv, shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+            if (sv[2] > 0.001f) { const float inv = shz_invf(sv[2]); share = sun_box_share(sv[0] * inv, sv[1] * inv, frustum_x, frustum_y); }
+        }
+        if (!(share > 0.0f)) { sun_occl_reset(&sun_occ); sun_core_full = 0; sun_occ_last_ms = 0; return; }   /* no rays, no reads */
+        if (cine) { /* no rays: full, and sun_occ stays gameplay's */ }
+        else if (!pause_active) sun_occl_update();
+        else sun_occ_last_ms = 0;
+    }
+    const int chain = (occl || cine) && sun_flare_ready();   /* no VRAM: the plain corona */
+    if (chain) {
+        const float inv = shz_invf(sv[2]);
+        draw_sun_flare(sv[0] * inv, sv[1] * inv, sv[2], (cine ? 1.0f : (float)sun_occ.visibility * (1.0f / 255.0f)) * share);
+    }
+    if (!sun_glow_eval(map_current(), sky_index, right_axis, up_axis, fwd_axis, corner, rgb, &alpha)) {
+        sun_core_full = 0;
         return;
+    }
     if (!sun_tex_ready())
         return;
     float v[4][XF_STRIDE] = { 0 };
     for (int i = 0; i < 4; i++)
         for (int k = 0; k < 5; k++)
             v[i][k] = corner[i][k];
-    uint32_t argb = pack_rgb((uint32_t)(alpha * 255.0f + 0.5f) << 24, rgb[0], rgb[1], rgb[2]);
-    pvr_prim(&sun_hdr, sizeof(sun_hdr));
-    space_planet_triangle(v[0], v[1], v[2], argb, SUN_GLOW_DEPTH);
-    space_planet_triangle(v[2], v[1], v[3], argb, SUN_GLOW_DEPTH);
+    const float shown = occl ? alpha * (float)sun_occ.visibility * (1.0f / 255.0f) : alpha;
+    if (shown > 0.0f)
+        sun_quad(v, pack_rgb((uint32_t)(shown * 255.0f + 0.5f) << 24, rgb[0], rgb[1], rgb[2]));
+    if (occl && SUN_PROBE_CORE) {
+        const float mx = (corner[0][0] + corner[3][0]) * 0.5f, my = (corner[0][1] + corner[3][1]) * 0.5f, z = corner[0][2];
+        const float core = sun_core_alpha(alpha);
+        for (int i = 0; i < 4; i++) {
+            v[i][0] = mx + (corner[i][0] - mx) * (SUN_CORE_HALF * shz_invf(SUN_GLOW_HALF));
+            v[i][1] = my + (corner[i][1] - my) * (SUN_CORE_HALF * shz_invf(SUN_GLOW_HALF));
+        }
+        sun_quad(v, ((uint32_t)(core * 255.0f + 0.5f) << 24) | 0x00ffffffu);
+        const float inv = shz_invf(z);
+        sun_frame_xy(mx * inv, my * inv, scr_mid, focal, xsq, rscale_x, rscale, fsaa_x, &sun_core_x, &sun_core_y);
+        sun_core_full = core >= 1.0f;
+    }
 }
 
 /* CALIBUR / WORLD SERIES, first person on foot (her rule 6b, 2026-10-23: "In FIRST-PERSON GAMEPLAY the Chief gets a plain round blob under him (he has no shadow now)"): the player's own
