@@ -38070,6 +38070,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 #include "mp_bot.h"
 #include "mp_bot_fill.h"
 #include "mp_hud.h"
+#include "mp_bot_items.h"   /* the bots' item list and persona (F15.r wiring) */
 
 #define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
 #define MP_LEVEL_RAYS 4            /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
@@ -38108,6 +38109,7 @@ typedef struct {
     uint32_t item_tag[32];                 /* each mpgame path's object tag (weap, else eqip; UINT32_MAX none): MP_ITEM_PATHS */
     uint32_t item_model[MP_ITEMS_MAX];     /* each spot's model tag now (WPN_NONE: no row, its item or model is not on this map) */
     uint8_t items_bound;                   /* the spots know their placements (the match's first tick) */
+    mp_item_t bot_item[MP_ITEMS_MAX];      /* F15.r: the spots as the bots' brain reads them (mp_bot_items.h), rebuilt each game tick */
 } mp_run_t;
 static mp_run_t *mp_run;
 #define MP_ITEM_PATHS 32
@@ -38222,6 +38224,22 @@ static void mp_items_tick(mp_run_t *r) {
     }
     for (unsigned s = 0; s < r->items.count; s++)
         if (r->items.spot[s].placement >= 0 && mp_item_spot_due(&r->items.spot[s], r->match.game.tick)) mp_item_refill(r, s);
+}
+
+/* F15.r: the bots' item list, one row a spot (index = spot: a bot's goal_item stays the same spot), present while its placement shows. Weapon and power values
+ * stay 0 until the per-bot taken mask lands in mp_bot.h (Lead ruling B 2026-11-03: a bot takes nothing; without the mask it would stand on the item until the
+ * spot refills); health packs are listed for the retreat. */
+#define MP_LEVEL_BOT_ITEM_GOALS 0
+static int mp_level_bot_items(mp_run_t *r) {
+    const int n = r->items.count;
+    for (int s = 0; s < n; s++) {
+        const mp_item_spot_t *sp = &r->items.spot[s];
+        const placement_t *p = sp->placement >= 0 ? &placements[sp->placement] : NULL;
+        const wpn_item_t *wi = p ? weapon_item(models[p->model].tag) : NULL;
+        mp_bot_item_row(&r->bot_item[s], wi, r->ng.item[sp->item].pos, p && !p->hidden, sp->period, r->match.game.tick, MP_LEVEL_BOT_ITEM_GOALS);
+        if (!p) r->bot_item[s].value = 0;   /* no item or model on this map: never */
+    }
+    return n;
 }
 
 static float mp_level_rand(void *user) {   /* the start picker's random (xorshift32, [0, 1)) */
@@ -38528,6 +38546,7 @@ static void mp_level_step(mp_run_t *r) {
     mp_bot_world_t w;
     memset(&w, 0, sizeof(w));
     w.body = r->body; w.count = n;
+    w.item = r->bot_item; w.item_count = r->items_bound ? mp_level_bot_items(r) : 0;   /* F15.r: the netgame spots */
     w.nav = r->nav.node_count ? &r->nav : NULL;
     w.radar_range = r->radar_range; w.radar_speed2 = r->radar_speed2;
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
@@ -38604,7 +38623,10 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         r->match.hook.damage = mp_level_on_damage;
         r->match.hook.user = r;
         for (int p = 0; p < MP_MAX_PLAYERS; p++) r->blow[p] = GP_TARGET_NONE;
-        for (int b = 0; b < MP_LEVEL_BOTS; b++) mp_bot_init(&r->bot[b], b + 1, r->skill, r->rng ^ (0x9e3779b9u * (uint32_t)(b + 1)));
+        for (int b = 0; b < MP_LEVEL_BOTS; b++) {
+            mp_bot_init(&r->bot[b], b + 1, r->skill, r->rng ^ (0x9e3779b9u * (uint32_t)(b + 1)));
+            if (b + 1 < r->match.game.count) r->bot[b].persona = mp_bot_persona_of(mp_hud_name(&r->match.game, b + 1), mp_hud_bot_names, MP_MAX_PLAYERS - 1);   /* F15.r: its name's row (Zealot .. Tango) */
+        }
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;
         mp_sound_queue_init(&r->sq); r->sound_said = 0;   /* game_engine_intialize_queued_sounds: each match */

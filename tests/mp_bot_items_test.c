@@ -1,0 +1,88 @@
+/* tests/mp_bot_items_test.c (F15.r wiring): src/mp_bot_items.h, the bots' item rows from weapons.bin item records and the persona of a bot's name. Run by
+ * tests/test_mp_engine.py MpBotItems. */
+#include <stdio.h>
+#include "mp_bot_items.h"
+#include "mp_hud.h"
+
+static int failures;
+#define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
+
+static wpn_item_t item(unsigned kind, unsigned weapon_kind) {
+    wpn_item_t w;
+    memset(&w, 0, sizeof(w));
+    w.kind = (uint8_t)kind; w.weapon_kind = (uint8_t)weapon_kind;
+    return w;
+}
+
+int main(void) {
+    const float at[3] = { 1.0f, 2.0f, 3.0f };
+    mp_item_t r;
+    wpn_item_t w;
+
+    w = item(WPN_ITEM_WEAPON, WPN_ROCKET);
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
+    CHECK(r.kind == MP_ITEM_POWER && r.wpn == WPN_ROCKET && r.value == MP_BOT_ITEM_POWER_VALUE && r.present && r.respawn_tick == 0 && r.pos[2] == 3.0f);
+    w = item(WPN_ITEM_WEAPON, WPN_SNIPER);
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
+    CHECK(r.kind == MP_ITEM_POWER && r.wpn == WPN_SNIPER);
+    w = item(WPN_ITEM_WEAPON, WPN_SHOTGUN);
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
+    CHECK(r.kind == MP_ITEM_WEAPON && r.wpn == WPN_SHOTGUN && r.value == MP_BOT_ITEM_WEAPON_VALUE);
+    w = item(WPN_ITEM_POWERUP, 0);   /* active camouflage */
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
+    CHECK(r.kind == MP_ITEM_POWER && r.wpn == MP_PREF_NONE && r.value == MP_BOT_ITEM_POWER_VALUE);
+    w = item(WPN_ITEM_SHIELD, 0);    /* over shield */
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
+    CHECK(r.kind == MP_ITEM_POWER && r.value == MP_BOT_ITEM_POWER_VALUE);
+    w = item(WPN_ITEM_HEALTH, 0);
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
+    CHECK(r.kind == MP_ITEM_HEALTH && r.value == 0 && r.present);   /* the retreat finds it by kind */
+    w = item(WPN_ITEM_GRENADE, 0);
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
+    CHECK(r.kind == MP_ITEM_WEAPON && r.value == 0 && r.wpn == MP_PREF_NONE);
+    w = item(WPN_ITEM_AMMO, 0);
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
+    CHECK(r.value == 0);
+    mp_bot_item_row(&r, NULL, at, 1, 900, 10, 1);   /* no record: never wanted */
+    CHECK(r.value == 0 && r.kind == MP_ITEM_WEAPON);
+
+    /* the gate: weapons and power at 0, health packs listed as before */
+    w = item(WPN_ITEM_WEAPON, WPN_ROCKET);
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 0);
+    CHECK(r.value == 0 && r.kind == MP_ITEM_POWER);
+    w = item(WPN_ITEM_HEALTH, 0);
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 0);
+    CHECK(r.kind == MP_ITEM_HEALTH && r.present);
+
+    /* a taken spot: back at its next period tick (game_time % period == 0) */
+    w = item(WPN_ITEM_WEAPON, WPN_ROCKET);
+    mp_bot_item_row(&r, &w, at, 0, 2700, 100, 1);
+    CHECK(!r.present && r.respawn_tick == 2700);
+    mp_bot_item_row(&r, &w, at, 0, 2700, 2700, 1);
+    CHECK(r.respawn_tick == 5400);
+    mp_bot_item_row(&r, &w, at, 0, 0, 100, 1);
+    CHECK(r.respawn_tick == 0);
+
+    /* the persona is the name's row, Zealot .. Tango = mp_bot_persona_row 0 .. 6 */
+    for (unsigned k = 0; k < MP_MAX_PLAYERS - 1; k++) {
+        CHECK(mp_bot_persona_of(mp_hud_bot_names[k], mp_hud_bot_names, MP_MAX_PLAYERS - 1) == k);
+        CHECK(mp_bot_persona_row(k) != NULL);
+    }
+    CHECK(mp_bot_persona_of("Spartan", mp_hud_bot_names, MP_MAX_PLAYERS - 1) == MP_PERSONA_NONE);
+    CHECK(mp_bot_persona_of(NULL, mp_hud_bot_names, MP_MAX_PLAYERS - 1) == MP_PERSONA_NONE);
+    /* Team Slayer: every bot gets a row, no two the same */
+    static mp_game_t g;
+    memset(&g, 0, sizeof(g));
+    g.v.teams = 1; g.count = 8;
+    for (int p = 0; p < 8; p++) g.p[p].team = (int8_t)(p & 1);
+    unsigned seen = 0;
+    for (int p = 1; p < 8; p++) {
+        const uint8_t k = mp_bot_persona_of(mp_hud_name(&g, p), mp_hud_bot_names, MP_MAX_PLAYERS - 1);
+        CHECK(k < MP_PERSONA_COUNT && !(seen >> k & 1u));
+        seen |= 1u << k;
+    }
+    CHECK(seen == 0x7Fu);
+
+    printf("mp_bot_items: %d failures\n", failures);
+    return failures != 0;
+}
