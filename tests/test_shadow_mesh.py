@@ -76,8 +76,8 @@ class WiringTests(unittest.TestCase):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("VIDEO_SHADOW_WORLD_SERIES 12", menu_h)
-        self.assertIn("VIDEO_SHADOW_COUNT 15", menu_h)
-        self.assertIn("video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1 }", menu_c)   # 3: CALIBUR, 2: WORLD SERIES (COLOUR)
+        self.assertIn("VIDEO_SHADOW_COUNT 16", menu_h)
+        self.assertIn("video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1, 3 }", menu_c)   # 3: CALIBUR and YOKOSUKA, 2: WORLD SERIES (COLOUR)
         self.assertIn("WORLD SERIES", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c
 
     def test_collected_at_the_hero_and_sent_with_the_volumes(self):
@@ -120,11 +120,11 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(emit.count("pvr_prim(&sv_hdr_last, sizeof(sv_hdr_last));"), 1)
         self.assertNotIn("sv_hdr_other", emit)
         self.assertIn("behind |= tris[t][k][2] < near_z;", emit)   # a lone triangle needs no cover: dropped by itself
-        for text in ("#define CALIBUR_LEANS 1", "#define WS_LEANS 1", "#define CALIBUR_PLAY_CASTERS 6", "#define CALIBUR_PLAY_RANGE 10.0f", "#define WS_HEROES 8", "#define WS_HEROES_WS 4",
+        for text in ("#define CALIBUR_LEANS 1", "#define WS_LEANS 1", "static uint8_t shadow_play_cap;", "shadow_play_cap = video_shadow_play_cap[s];", "#define CALIBUR_PLAY_RANGE 10.0f", "#define WS_HEROES 8", "#define WS_HEROES_WS 4",
                      "ws_hero_count = calibur_play_n = 0;", "typedef struct { sm_lit_t mesh; float dir[3];"):
             self.assertIn(text, LEVEL)
         hero = function("shadow_hero_of")
-        for text in ("shadow_mesh_mode == MESH_CALIBUR && !shadow_in_cutscene() && !pl->seated && m->proxy.nv && calibur_play_n < CALIBUR_PLAY_CASTERS",
+        for text in ("shadow_mesh_mode == MESH_CALIBUR && !shadow_in_cutscene() && !pl->seated && m->proxy.nv && calibur_play_n < shadow_play_cap",
                      "dist2 < CALIBUR_PLAY_RANGE * CALIBUR_PLAY_RANGE", "|| calibur_play) || pl->corpse", "if (calibur_play) { calibur_play_n++; return SHADOW_CLASS_OTHER; }"):
             self.assertIn(text, hero)
         # the layer drawn: q->volume 1, the cones skip it; not drawn (no slot, a grazed plane, off the budget): q->volume 0, the cones as before
