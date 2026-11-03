@@ -11,6 +11,9 @@
 #include "campaign.h"
 #include <stdio.h>
 #include <string.h>
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#endif
 
 static void audio_defaults(menu_t *m) {
     m->music_enabled = 1;
@@ -295,6 +298,9 @@ void menu_init(menu_t *m) {
     m->difficulty = 1;
     m->con_present = OPC_ALL;   /* main.c sets the contracts whose map is on the disc in the drive */
     m->unlocks = (int)(MENU_FLAG_SHADOW_PRESETS | MENU_FLAG_DRAW30);   /* a new profile already has the 2026-10-24 shadow presets (settings_unpack) */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    m->mp_bots = 3; m->mp_score = menu_mp_score_default(0); m->mp_skill = 1;   /* MULTIPLAYER: SLAYER, the first map, 3 bots (4 players), 15 kills, NORMAL (MP_SKILL_NORMAL) */
+#endif
 }
 
 static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -1375,6 +1381,32 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->page = PAGE_MAIN;
         return MENU_ACCEPT;
     }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_MP) {   /* MULTIPLAYER: UP / DOWN the rows (TEAM only in TEAM SLAYER), LEFT / RIGHT the value, wrapping; A on START begins (B goes back, above) */
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
+            m->mp_row = (m->mp_row + step) % MP_ROWS;
+            if (m->mp_row == MP_ROW_TEAM && !m->mp_type) m->mp_row = (m->mp_row + step) % MP_ROWS;   /* SLAYER: no teams, the cursor never rests on TEAM */
+            return MENU_MOVE;
+        }
+        if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+            const int r = (movement & INPUT_RIGHT) ? 1 : -1;
+            switch (m->mp_row) {
+            case MP_ROW_TYPE: m->mp_type ^= 1; m->mp_score = menu_mp_score_default(m->mp_type); return MENU_MOVE;   /* a new type: its own score */
+            case MP_ROW_MAP: m->mp_map = (m->mp_map + r + MAP_MP_COUNT) % MAP_MP_COUNT; return MENU_MOVE;
+            case MP_ROW_BOTS: m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1); return MENU_MOVE;
+            case MP_ROW_TEAM: m->mp_team ^= 1; return MENU_MOVE;
+            case MP_ROW_SCORE: m->mp_score = (m->mp_score + r + MENU_MP_SCORES) % MENU_MP_SCORES; return MENU_MOVE;
+            case MP_ROW_SKILL: m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
+            default: return MENU_SILENT;
+            }
+        }
+        if (!(pressed & INPUT_ACCEPT) || m->mp_row != MP_ROW_START) return MENU_SILENT;
+        m->launch_level = 17;   /* main.c: INSERT DISC 3 if needed, then level_multiplayer; back to this page */
+        m->page = PAGE_MAIN;
+        return MENU_ACCEPT;
+    }
+#endif
     if (m->page == PAGE_VMU) {
         m->vmu_row = clamp(m->vmu_row, 0, VMU_ROWS - 1);
         if (movement & (INPUT_UP|INPUT_DOWN)) {
@@ -1406,13 +1438,24 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         const int wrapped_up = !(movement & INPUT_DOWN) && *row == 0;
         *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
         if (wrapped_up && m->page == PAGE_SETTINGS && menu_settings_row_id(m, *row) == SROW_DEFAULTS) (*row)--;   /* a wrap never lands on RESTORE ALL DEFAULTS */
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)   /* the MP ELF: the row is live */
         if (m->page == PAGE_MAIN && menu_main_id(m, *row) == MAIN_MULTIPLAYER) *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;   /* F-MP-GREY: the cursor never rests on it */
+#endif
         return MENU_MOVE;
     }
     if (m->page == PAGE_MAIN) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         const int id = menu_main_id(m, *row);   /* a row of the list shown now (a running campaign hides the modes) */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (id == MAIN_MULTIPLAYER) {   /* MULTIPLAYER (F15, DEPARTURE: offline, bots): its setup page, then main.c runs level_multiplayer; not over a campaign in progress (hidden there, main_hidden) */
+            if (m->campaign_active) return MENU_SILENT;
+            m->page = PAGE_MP;
+            m->mp_row = 0;
+            return MENU_ACCEPT;
+        }
+#else
         if (id == MAIN_MULTIPLAYER) return MENU_SILENT;
+#endif
         if (id == MAIN_GALLERY) {   /* DREAMCAST MAGIC: main.c runs level_gallery; not over a campaign in progress (it would drop that map's tables) */
             if (m->campaign_active) return MENU_SILENT;
             m->launch_level = 6;

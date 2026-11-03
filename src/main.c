@@ -38,6 +38,12 @@
 #include "menu_sink_frame.h"
 #include "menu_sink_hud.h"
 #include "menu_cache.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): MULTIPLAYER's launch (launch_level 17) */
+#include "map_mp.h"
+#include "level_mp.h"
+#include "mp_bot.h"
+_Static_assert(MENU_MP_BOTS_MAX == MP_MAX_PLAYERS - 1 && MENU_MP_SKILLS == MP_SKILL_COUNT, "the MULTIPLAYER page's BOTS and BOT SKILL rows (menu.h)");
+#endif
 #include "menu_icons.h"   /* the difficulty badge's icons, /cd/difficulty.argb */
 #include "discio.h"       /* ... read through the disc route (disc_fopen / disc_fread) */
 #include "outpost_story_art.h"   /* OUTPOST story pictures: the BRIEFING page's, the reader's document */
@@ -617,6 +623,14 @@ int main(int argc, char **argv) {
                     }
                 }
                 menu.page=PAGE_RECORDINGS;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            } else if(action==17) {   /* MULTIPLAYER (F15, level_mp.h; DEPARTURE: offline, bots): INSERT DISC 3 when the match map is not on this disc, then the match; back to its page */
+                if(disc_prompt_ensure(MAP_MP_FIRST+(unsigned)menu.mp_map)) {
+                    level_multiplayer(&menu.controls,&menu.video,(unsigned)menu.mp_map,menu.mp_type,menu.mp_team,(unsigned)menu.mp_bots,menu.mp_skill,menu_mp_score(menu.mp_score));
+                    if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the match could not start (no netgame, no RAM): the same pop-up */
+                }
+                menu.page=PAGE_MP;
+#endif
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG0",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);

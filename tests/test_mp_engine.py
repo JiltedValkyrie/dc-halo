@@ -58,6 +58,9 @@ class MpEngineHost(unittest.TestCase):
     def test_mp_map_table(self):   # S7 src/map_mp.h + src/map.c MP rows (the MP ELF's -D)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "map_mp_test.c", "map_mp", ("src/map.c",))
 
+    def test_mp_menu_page(self):   # S7 the MULTIPLAYER row and PAGE_MP through the real menu.c (the MP ELF's -D)
+        self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_menu_test.c", "mp_menu", ("src/menu.c", "src/controls.c", "src/map.c"))
+
     def test_bot_actor(self):   # S5b bot actor as data (Lead ruling 2026-11-03 A1) on a built MP weapons.bin: assets_build/<map>/weapons.bin or DCE_MP_WEAPONS_BIN
         bins = [Path(p) for p in os.environ.get("DCE_MP_WEAPONS_BIN", "").split(os.pathsep) if p]
         bins += [ROOT / "assets_build" / m / "weapons.bin" for m in ("bloodgulch", "hangemhigh")]
@@ -149,6 +152,16 @@ class MpBotSource(unittest.TestCase):
     def setUp(self):
         self.bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
         self.nav = (ROOT / "src/mp_nav.h").read_text(encoding="utf-8")
+
+    def test_skill_notes_follow_the_code(self):   # S7 BOT SKILL card + GAME_GUIDE: the seconds are react_ticks / 30 of mp_bot_skill (Parity: numbers only because the code uses them)
+        ticks = {k: int(v) for k, v in re.findall(r"case MP_SKILL_(EASY|HEROIC|LEGENDARY):\s+s\.react_ticks = (\d+);", self.bot)}
+        ticks["NORMAL"] = int(re.search(r"default:\s+s\.react_ticks = (\d+);", self.bot).group(1))
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        guide = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
+        for name in ("EASY", "NORMAL", "HEROIC", "LEGENDARY"):
+            sec = f"{ticks[name] / 30:.2f}".rstrip("0").rstrip(".")
+            self.assertIn(f"Bots react in {sec} s", draw, name)
+            self.assertIn(f"{name} (react in {sec} s)" if name == "EASY" else f"{name} ({sec} s)", guide, name)
 
     def test_pure_and_sh4zam(self):
         for text in (self.bot, self.nav):

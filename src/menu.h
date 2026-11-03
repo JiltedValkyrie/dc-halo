@@ -479,13 +479,16 @@ typedef struct {
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
     unsigned ff_sides;         /* the sides this disc can host, one bit each (main.c sets it from level_firefight_sides) */
     unsigned ff_arenas[MENU_FF_SIDES];     /* per side (FF_SIDE_*): the ARENA row's picks its host offers, one bit each (main.c, level_firefight_arenas); 0: PURGATORY and TERMINUS */
-    int launch_level;          /* 14 restart the running level (pause menu), 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight),
+    int launch_level;          /* 14 restart the running level (pause menu), 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight), 17 MULTIPLAYER (MP ELF, main.c level_multiplayer),
                                  * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
     unsigned previous, direction;
     uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
     uint32_t held_ms;                 /* how long the direction has been held */
     char load_error[160];             /* a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
+    int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*), SLAYER 0 / TEAM SLAYER 1, the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
+#endif
 } menu_t;
 /* PAGE_OP_IMPORT: the 64 case-sensitive symbols on a grid of 8 columns x 8 rows (cell k is opsh_alphabet[k]); the stages */
 #define IMP_COLS 8
@@ -610,4 +613,17 @@ unsigned menu_key_input(const controls_input_t *in);
  * gets no input (menu_update swallows every press but those). NULL or empty text shows nothing. */
 void menu_show_load_error(menu_t *m, const char *text);
 unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four directions as INPUT_* bits (the gallery's KEY LIGHT grab keeps these and drops the sticks') */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* MULTIPLAYER (F15, docs/archive/multiplayer/MP_PORT_PLAN.md S7; MP ELF only). OpenCE's own path is the network game setup (interface/ui_widget_game_data_input_functions.c:
+ * multiplayer_game_set_text_box_for_map_name :2409 the map name, teams_no_teams_mp_game_bitmap_update :2995 teams or not): this page is its offline adaptation (DEPARTURE: bots, no network). START: launch_level 17, main.c level_multiplayer.
+ * Outside the menu_page_t list (its line is pinned and the campaign's enum stays as it is): the next value after it. */
+#define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, BOTS, TEAM (TEAM SLAYER only), SCORE, BOT SKILL, START */
+#define MENU_MP_BOTS_MAX 7     /* MP_MAX_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
+#define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */
+#define MENU_MP_SCORES 4
+/* SCORE: kills to win (mp_match_begin score_to_win); the default by type: SLAYER 15, TEAM SLAYER 50 (the variants' own, mp_level.h). */
+static inline int32_t menu_mp_score(int index) { return index == 0 ? 10 : index == 1 ? 15 : index == 2 ? 25 : 50; }
+static inline int menu_mp_score_default(int type) { return type ? 3 : 1; }
+#endif
 #endif
