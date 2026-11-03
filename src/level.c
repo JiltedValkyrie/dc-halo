@@ -4885,6 +4885,8 @@ static uint8_t script_damage_scaled;
  * older one). controls_ui_edges supplies accept edges. Every revert (a skip, a retry from the pause menu, a death) sets campaign.reverted after its restore: game_state_reverted is true on the tick of ANY
  * game_state_revert (game_state.c:442), and the one script that reads it opens the window first, which clears it. */
 static uint8_t skip_window, skip_saved;
+static uint8_t scene_skip_prompt;     /* the running baked scene takes START (play_campaign_scene) */
+static float scene_skip_lock=-1.0f;   /* ... up to this second, -1: its end */
 
 /* CAMP_PLAYER: the script's hand on the player's unit and controls. unit_set_maximum_vitality (object_initialize_vitality, damage.c:414): the
  * maximums are set and the body and shield start full (a shield maximum of 0 takes the shield away); unit_set_current_vitality
@@ -23071,7 +23073,7 @@ static void render_world(void) {
             }
             hud_game_scene_title(now);
         }
-        hud_text(500,15,"START SKIP",.6f,12,0xffd0d0d0);
+        if(scene_skip_prompt && !(scene_skip_lock>=0.0f && frame && frame->elapsed>=scene_skip_lock)) hud_text(500,15,"START SKIP",.6f,12,0xffd0d0d0);   /* only while START skips (play_campaign_scene); OpenCE has no prompt */
         cperf_draw();   /* CINEMA PERF (X10PERF images only) */
     }
     upfails_draw();   /* DEBUG UPFAILS: nothing unless the row is on and something failed */
@@ -33577,7 +33579,8 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(cinematic_start(scene)<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u start failed",scene);campaign_fail(text);return -1; }
     cine_suppress_bsp_objects=cinematic_scene_suppresses_bsp_objects(scene);   /* OpenCE cinematic_suppress_bsp_object_creation (hs.c:10239): set again by every scene; read only while cinema_mode */
     const int skippable=cinematic_scene_skippable(scene);   /* a scene without cinematic_skip_start in OpenCE (d40's x70) plays to its end */
-    const float lock_at=cinematic_scene_lock_seconds(scene);   /* a10's x20 carries the Keyes handover on its end: outside OpenCE's skip window, START does nothing from there */
+    scene_skip_prompt=(uint8_t)skippable;
+    const float lock_at=scene_skip_lock=cinematic_scene_lock_seconds(scene);   /* a10's x20 carries the Keyes handover on its end: outside OpenCE's skip window, START does nothing from there */
     open_scene_animations(scene);
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
     stats_scene=scene;stats_previous_end=0;stats_valid=0;

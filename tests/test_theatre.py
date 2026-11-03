@@ -53,6 +53,10 @@ class Theatre(unittest.TestCase):
         for word in ("save_", "autosave", "checkpoint"):
             self.assertNotIn(word, cine)
 
+    def test_the_skip_prompt_follows_the_skip_rule(self):
+        self.assertIn('if(scene_skip_prompt && !(scene_skip_lock>=0.0f && frame && frame->elapsed>=scene_skip_lock)) hud_text(500,15,"START SKIP"', LEVEL)
+        self.assertIn("scene_skip_prompt=(uint8_t)skippable;", between("static int play_campaign_scene(", "\n}\n"))
+
     def test_the_request_never_outlives_a_load(self):
         self.assertIn("done:\n    theatre_scene=-1;", LEVEL)
 
