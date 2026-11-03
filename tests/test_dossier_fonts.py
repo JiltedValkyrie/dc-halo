@@ -89,6 +89,8 @@ class Lifetime(unittest.TestCase):
     def test_dossier_keeps_the_global_palette_format(self):
         self.assertEqual(HUD.count("pvr_set_pal_format"), 1, "only the no-format fallback may set it")
         self.assertIn("PVR_GET(PVR_PALETTE_CFG)", HUD)
+        call = [l for l in HUD.splitlines() if "pvr_set_pal_format" in l]
+        self.assertTrue(call and call[0].lstrip().startswith("if (") and "!= PVR_PAL_ARGB8888" in call[0] and "!= PVR_PAL_ARGB4444" in call[0], "the call sits only in the non-8888 / non-4444 branch")
         self.assertIn("(n * 17u) << 24 | 0x00ffffffu", HUD)
 
     def test_dossier_entries_clear_of_sun_ramp(self):
