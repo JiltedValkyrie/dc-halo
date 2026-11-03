@@ -12,12 +12,20 @@ int main(void) {
     assert(credits_line_count > 200);
     assert(credits_lines[0].kind == CREDITS_HEADER && !strcmp(credits_lines[0].text, "Halo: Dreamcast Evolved") && credits_lines[1].kind == CREDITS_BLANK);   /* the top category */
     assert(credits_lines[2].kind == CREDITS_HEADER && !strcmp(credits_lines[2].text, "Dreamcast Port"));
-    assert(credits_lines[3].kind == CREDITS_NAME && !strcmp(credits_lines[3].text, "Jilted Valkyrie (X@JiltedValkyrie)"));
+    assert(credits_lines[3].kind == CREDITS_NAME && !strcmp(credits_lines[3].text, "Jilted Valkyrie"));
     {   /* the DCE section credits the music: Jilted Valkyrie and Grimfel (the DISCOGRAPHY songs), a heading, two names, a blank */
         unsigned music = 0;
         while (music < credits_line_count && strcmp(credits_lines[music].text, "Music")) music++;
         assert(music == 5 && credits_lines[music].kind == CREDITS_HEADER && credits_lines[music - 1].kind == CREDITS_BLANK);
         assert(!strcmp(credits_lines[music + 1].text, "Jilted Valkyrie") && !strcmp(credits_lines[music + 2].text, "Grimfel") && credits_lines[music + 3].kind == CREDITS_BLANK);
+    }
+    {   /* names only, no social handles; Networking after Music, before Testers (Lead 2026-11-03) */
+        unsigned net = 0;
+        while (net < credits_line_count && strcmp(credits_lines[net].text, "Networking")) net++;
+        assert(net == 9 && credits_lines[net].kind == CREDITS_HEADER && credits_lines[net - 1].kind == CREDITS_BLANK);
+        assert(!strcmp(credits_lines[net + 1].text, "Steven Lamb") && !strcmp(credits_lines[net + 2].text, "CYPRESS") && credits_lines[net + 3].kind == CREDITS_BLANK);
+        assert(!strcmp(credits_lines[net + 4].text, "Testers") && !strcmp(credits_lines[net + 5].text, "Falco Girgis") && !strcmp(credits_lines[net + 6].text, "Sega Guru") && !strcmp(credits_lines[net + 7].text, "Esppiral"));
+        for (unsigned i = 0; i < credits_line_count; i++) assert(!strchr(credits_lines[i].text, '@'));
     }
     {   /* F-DOSSIER-SAIRA-DISC: the Saira credit rolls only when its pak ships (MW_DOSSIER_SAIRA 1) */
         int saira = 0;

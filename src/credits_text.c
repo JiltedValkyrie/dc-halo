@@ -13,9 +13,10 @@ const credits_line_t credits_lines[] = {
     /* the top category: the game itself (her ruling 2026-11-02), then the port's own credits */
     H("Halo: Dreamcast Evolved"), B,
     /* the Dreamcast port */
-    H("Dreamcast Port"), N("Jilted Valkyrie (X@JiltedValkyrie)"), B,
+    H("Dreamcast Port"), N("Jilted Valkyrie"), B,
     H("Music"), N("Jilted Valkyrie"), N("Grimfel"), B,
-    H("Testers"), N("Falco Girgis (X@falco_girgis)"), N("Sega Guru (X@thesegaguru)"), B,
+    H("Networking"), N("Steven Lamb"), N("CYPRESS"), B,
+    H("Testers"), N("Falco Girgis"), N("Sega Guru"), N("Esppiral"), B,
     H("Dreamcast Maths Library"), N("SH4ZAM by Falco Girgis"), B,
     H("Dreamcast SDK"), N("KallistiOS"), N("Megan Potter, Lawrence Sebald"), N("and the KallistiOS contributors"), B,
     H("Dreamcast Disc Tool"), N("mkdcdisc"), N("Luke Benstead (Simulant)"), N("and the mkdcdisc contributors"), B,
@@ -28,7 +29,7 @@ const credits_line_t credits_lines[] = {
     N("VScode"), B,
     H("Additional Staff"), N("AI sessions of Claude"), N("Meridian, Project Lead"), N("Keel, Senior Programmer"), N("Archivist Threshold, Lore"),
     N("Tinker, QA and Tools"), N("Plumbline, OpenCE Review"), N("Amber Construct, Graphics"), N("Gouache, Concept Design"), B,
-    H("Special Thank You"), N("John Brooks (X@JBrooksBSI)"), N("Jack Tulli (X@JackTullnation)"), N("The OpenCE team"), N("SnowyMouse and the Invader team"), N("The KallistiOS team"), N("Luke Benstead and the Simulant team"), N("Coffee"), B, B, B,
+    H("Special Thank You"), N("John Brooks"), N("Jack Tulli"), N("The OpenCE team"), N("SnowyMouse and the Invader team"), N("The KallistiOS team"), N("Luke Benstead and the Simulant team"), N("Coffee"), B, B, B,
     /* Halo: Combat Evolved (credits.bik): the second category, the original team (her ruling 2026-11-02) */
     H("Halo: Combat Evolved"), N("The Original Halo Team"), B,
     H("Project Lead"), N("Jason Jones"), B,
