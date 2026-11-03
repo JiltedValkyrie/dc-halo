@@ -1,6 +1,6 @@
 # Start here (new contributors)
 
-Halo: DCE ports Halo: Combat Evolved to the Sega Dreamcast by recompiling OpenCE's source onto a new platform layer, with our own tools baking the game data from your own Xbox discs (no game files are ever in the repo). The README says what it is; this page says how to get going and where to help.
+Halo: DCE ports Halo: Combat Evolved to the Sega Dreamcast by rewriting OpenCE's game logic in C for KallistiOS, with OpenCE as the reference, with our own tools baking the game data from your own Xbox discs (no game files are ever in the repo). The README says what it is; this page says how to get going and where to help.
 
 ## 1. Get a working checkout
 
