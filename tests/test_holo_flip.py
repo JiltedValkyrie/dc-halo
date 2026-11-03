@@ -175,5 +175,85 @@ int main(void) {
         self.assertIn("if (holo_flip_active && holo_flip_part == part && !ta_layer_rec)", part)
 
 
+class LayerGate(unittest.TestCase):
+    """F127 (her a30 cave shot 2026-11-02): the a30 bridge_control (b30 holo control, device-driven: ctrl inputs a / c / d = device position) drew its band and
+    readout layers full-surface over the face whenever its flipbook was off. draw_regions' extra layer block, compiled over stubs: a holo shader's layers follow the
+    HOLO knobs (off by default) in play and in cutscenes, device input or not; the bridge decks (device-driven, not holo) keep both layers."""
+
+    def test_layer_passes(self):
+        import os
+        import shutil
+        import subprocess
+        import tempfile
+        regions = function("static void draw_regions")
+        i = regions.index("            const int holo_layers =")
+        block = regions[i:regions.index("            part_z_scale = 1.0f;", i)]
+        self.assertIn("ta_layer_holo = holo_layers ? (L->rec.func[0] ? 1 : 2) : 0;", block)
+        self.assertNotIn("!texanim_device_driven(&m->ta_hdr) ? (L->rec.func[0]", block)
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host C compiler unavailable")
+        src = """#include <stdio.h>
+#include <stdint.h>
+typedef struct { int func[3]; uint16_t index; } texanim_record_t;
+typedef struct { texanim_record_t rec; int pad[2]; } texanim_layer_t;
+typedef struct { int add; } gpu_texture;
+typedef struct { int dev; } texanim_model_hdr_t;
+typedef struct { texanim_layer_t *ta_layer; unsigned ta_layer_count; texanim_model_hdr_t ta_hdr; int cull[2]; int holo; } model_t;
+enum { GH_HL_BAND, GH_HL_READ };
+static float knob[2];
+static float holo_knob(int k) { return knob[k]; }
+static int ta_layers_on = 1, ta_layer_holo, holo_flip_active, draw_holo_screen, passes;
+static const texanim_record_t *ta_layer_rec;
+static gpu_texture texs[2];
+static gpu_texture *texture_for(int e) { return &texs[e]; }
+static int texanim_device_driven(const texanim_model_hdr_t *h) { return h->dev; }
+static int shader_is_holo(const model_t *m, int shader) { (void)shader; return m->holo; }
+static void prim_world(const int *a) { (void)a; }
+static void draw_part(const model_t *m, int part, int lit, int cull, const void *h) { (void)m; (void)part; (void)lit; (void)cull; (void)h; passes++; }
+static texanim_layer_t layers[2] = { { { { 6, 0, 0 }, 0 }, { 0, 0 } }, { { { 0, 6, 0 }, 0 }, { 1, 0 } } };   /* band (u slide), readout (v slide) */
+static int run(int dev, int holo, int screen, int flip, float band, float read) {
+    model_t mm = { layers, 2, { dev }, { 0, 0 }, holo }, *m = &mm;
+    const int translucent = 1, shader = 0, part = 0, use_lighting = 1;
+    draw_holo_screen = screen; holo_flip_active = flip; knob[GH_HL_BAND] = band; knob[GH_HL_READ] = read; passes = 0;
+""" + block + """    return passes;
+}
+int main(void) {
+    printf("%d %d %d %d %d %d %d %d@N@",
+           run(1, 1, 1, 0, 0, 0),    /* bridge_control in play, flipbook refused: the face alone */
+           run(1, 1, 0, 0, 0, 0),    /* bridge_control in a cutscene (no flipbook there): the face alone */
+           run(1, 1, 1, 0, 1, 0),    /* HOLO tab BAND on: the band only */
+           run(1, 1, 1, 1, 1, 1),    /* flipbook drawn: no layer */
+           run(1, 0, 0, 0, 0, 0),    /* a30 bridge deck: both layers */
+           run(1, 0, 0, 0, 1, 1),    /* the knobs never reach a deck */
+           run(0, 1, 1, 0, 0, 0),    /* b30 / c10 display (no device input) in play: the face alone */
+           run(0, 1, 0, 0, 1, 1));   /* ... in a cutscene: no layer block */
+    return 0;
+}
+""".replace("@N@", "\\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            c, exe = Path(tmp) / "lg.c", Path(tmp) / "lg.exe"
+            c.write_text(src)
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual([int(v) for v in out], [0, 0, 1, 0, 2, 2, 0, 0])
+
+    def test_decks_are_not_holo_shaders(self):
+        """shader_is_holo's names never take a device-driven deck's shader (a30 torpedo bridge): its layers stay."""
+        f = function("static int shader_is_holo")
+        self.assertIn('return name && (strstr(name, "holo control") || strstr(name, "holo panel") || strstr(name, "holo state")) && !strstr(name, "ring") && !strstr(name, "halo");', f)
+        report = ROOT / "assets_build" / "a30" / "models.json"
+        if not report.exists():
+            self.skipTest("a30 not built")
+        def holo(n):
+            return ("holo control" in n or "holo panel" in n or "holo state" in n) and "ring" not in n and "halo" not in n
+        rows = json.loads(report.read_text(encoding="utf-8"))
+        decks = [s for r in rows if "bridge" in r["name"] for s in r.get("shaders", [])]
+        self.assertTrue(decks)
+        self.assertFalse([s for s in decks if holo(s)])
+        control = [r for r in rows if r["tag"] == 1947 or r["name"].endswith(chr(92) + "holo control")]
+        self.assertTrue(control and all(holo(s) for r in control for s in r["shaders"]))
+
+
 if __name__ == "__main__":
     unittest.main()
