@@ -214,3 +214,4 @@ FORCE:
 # SH4ZAM v0.10.0: build/libsh4zam.a is rebuilt from source/ when the sources are newer (tools/sh4zam_lib.mk, the one rule set: tools/build-sh4zam.sh runs it too).
 # A stale lib linked under new headers once shipped as the 0.9 build (10-25).
 -include tools/sh4zam_lib.mk
+-include mk/mp.mk
