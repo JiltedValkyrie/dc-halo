@@ -351,6 +351,11 @@ int scene_logo_ready(void) { return logo.data!=NULL; }
  * whole seconds (camera_scripting.c :283 camera_time = (short)ticks / 30). Angles are the point's, read with set_camera's convention as before. */
 static cam_observer_t title_obs;
 static uint64_t title_last;
+/* F-TITLE-PITCH (her ask 2026-11-03, Gouache GOOD; DEPARTURE from the ring_loop framing): the camera looks up this many degrees on every frame of the path, after the observer
+ * (its commands and easing unchanged). The ring drops out from under the logo, the sun crosses fully in frame (3.5 s a lap, was 1.5 s half cut at the edge). 0: the Xbox's. */
+#ifndef TITLE_PITCH_DEG
+#define TITLE_PITCH_DEG 7
+#endif
 
 static void title_command(const float p[7], float seconds) {
     cam_obs_params_t t;
@@ -381,6 +386,9 @@ static void update_camera(uint64_t now) {
     float f[3],u[3];
     cam_observer_result(&title_obs,current,f,u,&current[6]);
     cam_obs_angles(f,u,&current[3],&current[4],&current[5]);
+#if TITLE_PITCH_DEG
+    current[4]+=(float)TITLE_PITCH_DEG*(3.14159265f/180.0f);
+#endif
 }
 
 static float right_axis[3],up_axis[3],forward_axis[3],focal;
