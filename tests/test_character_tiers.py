@@ -155,9 +155,11 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("model_row(pakf, table, row_slot, 1, &row);", bodies)
         xfar = body("static void xfar_load_meshes(void) {")   # XFAR (2026-10-27): the far-far meshes of models_x.pak, its own DCMT side pak (model_tier_pak_find rows), never models.pak's index
         self.assertIn('fopen(map_file("models_x.pak"), "rb")', xfar)
+        female = body("static void mp_female_load(void) {")   # MULTIPLAYER female Spartan (2026-11-03): its own file spartan_f.bin, never models.pak's index
+        self.assertIn('fopen(map_file("spartan_f.bin"), "rb")', female)
         for c in calls:
             line = LEVEL[LEVEL.rindex("\n", 0, c) + 1:LEVEL.index("\n", c)]
-            self.assertTrue(line.startswith("static int load_model(") or line.strip() in slot or line.strip() in bodies or line.strip() in xfar, line)
+            self.assertTrue(line.startswith("static int load_model(") or line.strip() in slot or line.strip() in bodies or line.strip() in xfar or line.strip() in female, line)
         self.assertNotRegex(LEVEL, r"(?:loading_read|read_at)\(\s*(?:model_pak|pakf)\s*,\s*(?:table|model_index)")
 
     def test_latched_at_level_load(self):

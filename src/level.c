@@ -993,8 +993,11 @@ static unsigned mp_carnage_prev;
 static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
+static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's death sound (voice_event; below mp_level_step) */
 #include "mp_items.h"
 #include "mp_loadout.h"   /* the human's spawn loadout (mp_level_human_loadout) */
+static uint8_t mp_female_players;   /* bit p: match player p wears the female Spartan (mp_loadout_female_mask, each match) */
+static int mp_player_female(int p) { return mp_mode && p >= 0 && p < MP_MAX_PLAYERS && ((mp_female_players >> p) & 1u); }   /* p 0 the human, 1..7 the bots */
 #include "mp_body.h"      /* a bot's weapon in hand and its move clip (F15.h) */
 #include "mp_camo.h"      /* a shot's camo ding and the regrowth after it (F15.k) */
 static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the netgame items as .pl rows after the map's own */
@@ -1003,6 +1006,8 @@ static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *ro
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
+#include "mp_colours.h"   /* F15.c: each match player's change colour (team red / blue, else the profile row) */
+static uint8_t mp_colour_row[MP_MAX_PLAYERS];   /* the profile row of player p this match (mp_level_colours) */
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
     if (mp_live && gameplay_mp_get() != &mp_live->hook) printf("MP: match hook lost at the level start\n");   /* level_multiplayer's assert (plan S2 notes) */
@@ -2620,6 +2625,9 @@ static void h2_arena_textures_prepare(const char *name) {
 /* The tag index must be (re)read: none open, or a campaign load gave its names back (tag_names_drop): every loader reads names. */
 static int tag_index_needs_open(void) { return !asset_tag_count() || asset_tag_names_dropped(); }
 static void xfar_load_meshes(void);
+#if DCE_MULTIPLAYER
+static void mp_female_load(void);   /* the female Spartan (spartan_f.bin), after the level's models */
+#endif
 /* XFAR quad VRAM: pvr_mem_malloc, and while the pool is too fragmented to give the block, one more shrink of the largest world map (F112 ladder), up to 16 times. */
 static pvr_ptr_t xfar_vram_alloc(size_t bytes) {
     pvr_ptr_t p = pvr_mem_malloc(bytes);
@@ -2966,6 +2974,9 @@ static int load_assets(const char *name) {
     if (load_models(name) < 0)
         return -1;
     xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
+#if DCE_MULTIPLAYER
+    if (mp_mode) mp_female_load();
+#endif
     ram_step_row(RAM_STEP_XFAR_MESHES);
     if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
@@ -5939,7 +5950,20 @@ static void free_model(model_t *m) {
 static void close_anims(void);
 static void cryo_choreo_reset(void);
 
+#if DCE_MULTIPLAYER
+/* MULTIPLAYER female Spartan (mp_loadout.h; DEPARTURE, her yes 2026-11-03): one mesh for every female match player, the player body's 19 nodes (posed with
+ * its skin, its clips), freed with the level's models. No file, other nodes or no RAM: every player is the cyborg, as before. */
+static model_t *mp_female_mesh;
+static uint32_t mp_female_tag;   /* the player body's tag: the placements it stands in for */
+static void mp_female_free(void) {
+    if (mp_female_mesh) { free_model(mp_female_mesh); free(mp_female_mesh); mp_female_mesh = NULL; }
+    mp_female_tag = 0;
+}
+#endif
 static void unload_models(void) {
+#if DCE_MULTIPLAYER
+    mp_female_free();
+#endif
     cryo_choreo_reset();
     ram_l2_char_base = 0;   /* RAM LADDER L2 latches per load: never into the viewer or the next map */
     placed_resident_count = 0;   /* the bodies' models go with the BSP (actor_death_reset below empties the pool) */
@@ -6845,6 +6869,35 @@ static void xfar_load_meshes(void) {
     xfar_meshes_loaded = meshes + selfs;
     if (meshes || selfs) printf("XFAR: %u far-far meshes (%lu KB RAM), %u props on their own mesh, out to %.0f wu\n", meshes, (unsigned long)(ram / 1024), selfs, (double)XFAR_WU);
 }
+#if DCE_MULTIPLAYER
+static void mp_female_load(void) {
+    mp_female_free();
+    if (!mp_female_players) return;   /* no female player this match: no RAM */
+    const model_t *body = NULL;
+    for (uint32_t i = 0; i < model_count && !body; i++) if (models[i].chief && models[i].data) body = &models[i];
+    FILE *f = body ? fopen(map_file("spartan_f.bin"), "rb") : NULL;
+    long size = -1;
+    if (f && !fseek(f, 0, SEEK_END)) size = ftell(f);
+    if (f && size > 0 && size <= 256 * 1024 && sys_free_ram() >= (size_t)size + XFAR_RAM_MARGIN) {
+        model_t *x = calloc(1, sizeof(model_t));
+        const model_row_t row = { .file = f, .offset = 0, .size = (uint32_t)size, .crc = body->model_crc, .tier = MODEL_TIER_PAK_ARENA };
+        if (!x || load_model(x, &row) < 0 || x->nodes != body->nodes) { if (x) { free_model(x); free(x); } }
+        else {
+            x->tag = body->tag; x->chief = body->chief; x->character = body->character;   /* drawn as the body it stands in for */
+            mp_female_mesh = x; mp_female_tag = body->tag;
+        }
+    }
+    if (f) fclose(f);
+    if (mp_female_mesh) printf("MP FEMALE: tag %lu, %lu B, players 0x%02x\n", (unsigned long)mp_female_tag, (unsigned long)mp_female_mesh->data_bytes, (unsigned)mp_female_players);
+    else printf("MP FEMALE: none (%s)\n", !body ? "no player body" : size <= 0 ? "no spartan_f.bin" : "did not load");
+}
+/* draw_models: the mesh a match player draws with: a female bot's actor wears the female mesh. */
+static const model_t *mp_body_pick(const model_t *m, const placement_t *pl) {
+    if (!mp_mode || !mp_female_mesh || m->tag != mp_female_tag || pl->actor < 0 || pl->actor >= GP_MAX_ACTORS) return m;
+    const gameplay_actor_t *a = &gameplay.actors[pl->actor];
+    return a->occupied && a->id < MP_MAX_PLAYERS - 1u && mp_player_female((int)a->id + 1) ? mp_female_mesh : m;
+}
+#endif
 static void xfar_load_cross_quads(void) {
     if (dbg_all_cards) return;   /* DEBUG DISABLE ALL CARDS */
     xfar_quads_loaded = 0;
@@ -9972,9 +10025,41 @@ static void actor_tint_prepare(const model_t *m, const placement_t *pl) {
 static struct { const model_t *m; float rgb[WPN_CHANGE_COLORS][3]; uint8_t row[WPN_CHANGE_COLORS]; } cc_colour;   /* row: the palette row picked (step 2), 0xFF none */
 static const float *draw_cc;   /* draw_part: the change colour of the part being drawn (draw_regions), NULL none */
 
+#if DCE_MULTIPLAYER
+/* F15.c: the match player a drawn Spartan belongs to: a bot's actor (row p - 1) or its body, the human's body (player_body, on foot or seated) or his
+ * corpse; -1 none. */
+static int mp_cc_player(const model_t *m, const placement_t *pl) {
+    if (!mp_live) return -1;
+    uint32_t id;
+    if (pl->corpse) {
+        const corpse_t *c = &corpse_pool.c[pl->corpse - 1];
+        if (c->is_player) return 0;
+        id = c->actor_id;
+    } else if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS) {
+        id = gameplay.actors[pl->actor].id;
+    } else {
+        return player_body >= 0 && (uint32_t)player_body < model_count && m == &models[player_body] ? 0 : -1;
+    }
+    return id != CORPSE_NO_ACTOR && id + 1u < (uint32_t)mp_live->game.count ? (int)id + 1 : -1;
+}
+/* game_engine_player_get_change_color (game_engine.c:7149-7176) of that player into all four change colours (players.c:1143-1150, :1464); the vertex
+ * mask (tools/assets/mp_cc.py) puts it on the armour. 0: not a match player's body (the campaign path below). */
+static int mp_cc_prepare(const model_t *m, const placement_t *pl) {
+    const int p = mp_cc_player(m, pl);
+    if (p < 0) return 0;
+    float rgb[3];
+    mp_change_colour(mp_live->game.v.teams, mp_live->game.p[p].team, mp_colour_row[p], rgb);
+    for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) { memcpy(cc_colour.rgb[c], rgb, sizeof(rgb)); cc_colour.row[c] = 0xFFu; }
+    cc_colour.m = m;
+    return 1;
+}
+#endif
 static void cc_colour_prepare(const model_t *m, const placement_t *pl) {
     cc_colour.m = NULL;
     if (!ACTOR_CHANGE_COLOURS || !m || !pl || !m->has_cc) return;
+#if DCE_MULTIPLAYER
+    if (mp_mode && mp_cc_prepare(m, pl)) return;   /* F15.c: a match Spartan in its player's colour */
+#endif
     if (pl->bot) {   /* a FIREFIGHT Chief bot: its armour map's copy of its colour (step 2), whichever change colour the shader names; the rgb is for a vertex masked shader (none on the Chief) */
         const ob_slot_t *s = &ff_slot[pl->bot - 1u];   /* its look (ff_squad_prepare): a companion's copy row 45..47, a seeded Spartan's 30..44, a marine recruit none */
         for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) {
@@ -15539,7 +15624,12 @@ static void draw_models(int translucent) {
          * DATABASE keeps its live sliders), her near mesh only, not while she fades (as her code rain), no SOLID pass (the viewer's: her tier choice). */
         const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;   /* Performance: cutscenes too (her decision 2026-10-27: "cutscenes run smoothly on Balanced") */
         if (cortana_fx) cortana_inner_set(sh4der_knobs());
-        build_ctx(m, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
+#if DCE_MULTIPLAYER
+        const model_t *const mp_dm = mp_body_pick(m, pl);   /* a female match player: her mesh (same nodes: this skin; pose_cull_setup and draw_regions take it too) */
+#else
+#define mp_dm m   /* the campaign ELF: the level's mesh (a macro: a new declaration moved GCC's choices in lamp_bake_apply, SH-4 2026-11-03) */
+#endif
+        build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
         if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);   /* after build_ctx: it reads her node rows; zero cost beyond 1.0 wu (the distance fade turns it off) */
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
         if (m->chief && show_stats > 0 && !translucent && !pl->seated) chief_light_log(m, pl, lightmap_lit ? light : NULL);   /* CHIEF LIGHT row (DEBUG INFO) */
@@ -15559,7 +15649,7 @@ static void draw_models(int translucent) {
         draw_glass_vehicle = pl->vehicle != 0;   /* a vehicle's glass follows VEHICLE REFLECTIONS (draw_glass_part) */
         draw_glass_near = shz_sqrtf(dist2) - m->radius * pl->scale;   /* draw_glass_part: glass past REFLECTION DISTANCE is skipped */
         /* Posed node-sphere cull: after the pose and build_ctx (the capture_held and bookkeeping below still run), before any vertex work. */
-        const int pose_skip = pose_cull_setup(m, pl);
+        const int pose_skip = pose_cull_setup(mp_dm, pl);
         prof_pcull[PCULL_CINEMA] += pl->cinema_anim != 0;
         prof_pcull[PCULL_SKIPPED] += pose_skip;
         /* shadow volume heroes (items 7a / 7b): the limbs for draw_shadow_volumes, and the hero's own opaque parts receive (a labelled departure) */
@@ -15626,7 +15716,8 @@ static void draw_models(int translucent) {
         hero512_on = hero512_resident_n && (m->character || m->chief || m->cortana) && mode != IMPOSTOR_DRAW_FAR && hero512_cutscene();
         draw_hide_mask = interior_hide_mask(m, dist2);
         cine_watch_row(m, k, 1, translucent ? "drawn (translucent pass)" : "drawn (opaque pass)");
-        draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
+        draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
+#undef mp_dm   /* its last use (the campaign ELF's macro; a no-op in the MP ELF) */
         draw_hide_mask = 0;
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
         if (translucent && m->ta) jet_glow_draw_placement(m, pl);   /* JET GLOW (extrawork): draw_ctx is still this placement's */
@@ -25741,6 +25832,9 @@ static void voice_event(unsigned kind,uint32_t id,const float target[3]) {
     for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) { slot=i;break; }
     if(slot<0) return;
     const gameplay_actor_t *a=&gameplay.actors[slot];
+#if DCE_MULTIPLAYER
+    if(mp_mode) { if(kind==GP_EVENT_ACTOR_DEAD && a->death_kind!=GP_HIT_SCRIPTED && !(a->death_flags&GP_HITF_SILENT)) mp_deathvox_actor(a); return; }   /* F15.y: a match's bots speak only their death (src/mp_deathvox.h) */
+#endif
     aivox_who_t who={slot,id,a->variant_tag,a->faction};
     if(kind==GP_EVENT_ACTOR_HURT) aivox_hurt(&aivox,&who,target[0],target[1]);
     else if(kind==GP_EVENT_ACTOR_SIGHTED) aivox_sighted(&aivox,&who,(int)target[0],(unsigned)target[1]);
@@ -38108,6 +38202,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 #include "mp_hud.h"
 #include "mp_bot_items.h"   /* the bots' item list and persona (F15.r wiring) */
 #include "mp_carnage.h"   /* the CARNAGE REPORT (F15.e) */
+#include "mp_deathvox.h"  /* the players' death sounds (F15.y) */
+static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death sound's severe test) */
 
 #define MP_LEVEL_BOTS (MP_MAX_PLAYERS - 1)
 #define MP_LEVEL_RAYS 4            /* sight rays a tick for all the bots (mp_bots_think turns the first bot; HYPOTHESIS, Junior measures the ms on hardware) */
@@ -38384,6 +38480,16 @@ static void mp_level_human_fired(void) {
     mp_camo_fired(&gameplay.player.camo, &gameplay.player.camo_cause, mp_camo_decrease(mp_run && k < WPN_TYPES ? mp_run->camo_ding[k] : 0.0f, d ? d->flags : 0u));
 }
 
+/* F15.c: each player's profile row for the match (game_engine_player_get_change_color reads it in a free for all): the bots their persona's row
+ * (src/mp_colours.h, DEPARTURE), the human get_unique_random_color against them (network_server_manager.c:4138-4175: he has no profile colour). One row a match. */
+static void mp_level_colours(mp_run_t *r) {
+    uint32_t used = 0;
+    const int n = r->match.game.count < MP_MAX_PLAYERS ? r->match.game.count : MP_MAX_PLAYERS;
+    for (int p = 1; p < n; p++) { mp_colour_row[p] = (uint8_t)mp_bot_colour_row(r->bot[p - 1].persona); used |= 1u << mp_colour_row[p]; }
+    mp_colour_row[0] = (uint8_t)mp_unique_colour(used, mp_level_rand, r);
+    printf("MP colours: %s, you profile row %u\n", r->match.game.v.teams ? "team red / blue" : "free for all", (unsigned)mp_colour_row[0]);
+}
+
 /* mpcamo.bin (tools/assets/mp_weapons.py): each kind's ding and regrowth rate by its weap tag. No file or no row: 0, OpenCE's fallback (0.1, 1/120). One row a match. */
 static void mp_level_camo_load(mp_run_t *r) {
     uint32_t len = 0;
@@ -38488,10 +38594,52 @@ static void mp_level_kill_feed(mp_run_t *r, const mp_kill_msgs_t *msgs, int dead
     if (killer == 0 && mp_hud_kill_text(line, sizeof(line), &r->match.game, msgs->to_killer, 0, dead, &sound)) { hud_game_print(line); mp_level_sound(r, sound); }
 }
 
+/* F15.y: player p's death sound (unit_dialogue.c:733 unit_make_damage_sound, local on every machine: :1032): its body's voice (mp_player_female), the slot of
+ * `voc`, at `at` (a bot's head: aivox.c start_sound's volume and pan) or the human's own (`own`: full, centred). Out of earshot or no slot: nothing. */
+__attribute__((noinline)) static void mp_deathvox_play(int p, int voc, const float at[3], int own) {
+    const int s = mp_dv_slot(&aivox, mp_dv_voice(&aivox, mp_player_female(p)), voc);
+    if (s < 0) return;
+    int volume = 255, pan = 128;
+    if (!own) {
+        aivox_listener_t ears;
+        memcpy(ears.eye, cam, 12); memcpy(ears.right, right_axis, 12); memcpy(ears.forward, fwd_axis, 12);
+        const float d = shz_vec3_distance(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_init(at[0], at[1], at[2]));
+        volume = (int)(255.0f * aivox_volume(d) + 0.5f);
+        if (volume < 3) return;
+        pan = mp_dv_pan(at, &ears, d);
+    }
+    sfx_play(aivox.slots[s].tag, volume, pan);
+}
+/* voice_event's GP_EVENT_ACTOR_DEAD of a match bot (row p - 1): level.c's proxies of the damage definition (voice_event: instantaneous or an explosion, the
+ * headshot rule), the recent damage before the kill (mp_dv_severe), never a fall (HYPOTHESIS: the bots take no falling damage). */
+static void mp_deathvox_actor(const gameplay_actor_t *a) {
+    const int p = (int)a->id + 1;
+    if (!mp_live || p < 1 || p >= mp_live->game.count) return;
+    const float head[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.9f };   /* aivox.c head_of */
+    mp_deathvox_play(p, mp_dv_voc(0, (a->death_flags & GP_HITF_INSTANT) != 0 || a->death_kind == GP_HIT_EXPLOSION, (a->death_flags & GP_HITF_KILLED_INSTANTLY) != 0,
+                                  mp_dv_severe(&mp_dv, p)), head, 0);
+}
+/* One serial row a match (Parity 11-03): which death voices are resident (mp_dv_voice: a missing female block falls back to the male one). */
+static void mp_deathvox_report(void) {
+    const int m = mp_dv_voice(&aivox, 0), f = mp_dv_voice(&aivox, 1);
+    printf("MP DEATHVOX: male voice %d (%u slots), female voice %d (%u slots)%s\n", m, m >= 0 ? (unsigned)aivox.voices[m].count : 0u, f,
+           f >= 0 ? (unsigned)aivox.voices[f].count : 0u, m < 0 ? " (no table: silent)" : f == m ? " = male fallback" : "");
+}
+/* Every match tick, after the deaths are taken: each living player's body fraction into the recent damage record (damage.c:1293-1300, :2128-2147). */
+static void mp_deathvox_sample(const mp_run_t *r) {
+    const mp_match_t *m = &r->match;
+    if (m->game.p[0].alive && !gameplay.player.dead) mp_dv_sample(&mp_dv, 0, gameplay.player.health * 0.01f);
+    for (int p = 1; p < m->game.count && p < MP_MAX_PLAYERS; p++) {
+        const int s = mp_level_bot_slot(p);
+        if (s >= 0 && gameplay.actors[s].max_body > 0.0f) mp_dv_sample(&mp_dv, p, gameplay.actors[s].health / gameplay.actors[s].max_body);
+    }
+}
+
 static void mp_level_died(mp_run_t *r, int p) {
     int credited = MP_NONE;
     const mp_kill_msgs_t msgs = mp_match_died(&r->match, p, r->blow[p], &credited);
     r->blow[p] = GP_TARGET_NONE;
+    if (p == 0) mp_deathvox_play(0, mp_dv_voc(gameplay.player.hit_ownerless, 0, 0, mp_dv_severe(&mp_dv, 0)), cam, 1);   /* F15.y: the human's (a bot's: voice_event) */
     mp_level_kill_feed(r, &msgs, p, credited);
     if (show_stats) printf("MP kill: player %d by %d (messages %u / %u), score %ld\n", p, credited, (unsigned)msgs.to_dead, (unsigned)msgs.to_killer,
                            credited >= 0 ? (long)mp_score(&r->match.game, credited, 1) : 0L);
@@ -38584,6 +38732,7 @@ static void mp_level_step(mp_run_t *r) {
     mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */
     if (m->game.p[0].alive && gameplay.player.dead) mp_level_died(r, 0);
     for (int p = 1; p < n; p++) if (m->game.p[p].alive && mp_level_bot_slot(p) < 0) mp_level_died(r, p);
+    mp_deathvox_sample(r);
     mp_level_bodies(r);
     float pos[MP_MAX_PLAYERS][3];
     uint8_t alive[MP_MAX_PLAYERS];
@@ -38637,6 +38786,7 @@ static void mp_level_tick(void) {
     if (gameplay_mp_get() != &mp_live->hook) { printf("MP: match hook lost, put back\n"); gameplay_mp_set(&mp_live->hook); }
     if (!r->ready) {   /* the first frame: the map's tags are in */
         r->ready = 1;
+        mp_deathvox_report();
         float range = 0.0f, vs = 0.0f;
         if (hud_game_motion_sensor(&range, &vs)) { r->radar_range = range; r->radar_speed2 = vs * 30.0f * 30.0f; }   /* hud_game.c compares squared wu a tick; the bodies move in wu a second */
         bipmove_player_info_t pi;
@@ -38696,9 +38846,15 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         r->match.hook.damage = mp_level_on_damage;
         r->match.hook.user = r;
         for (int p = 0; p < MP_MAX_PLAYERS; p++) r->blow[p] = GP_TARGET_NONE;
+        mp_dv_reset_all(&mp_dv);
         for (int b = 0; b < MP_LEVEL_BOTS; b++) {
             mp_bot_init(&r->bot[b], b + 1, r->skill, r->rng ^ (0x9e3779b9u * (uint32_t)(b + 1)));
             if (b + 1 < r->match.game.count) r->bot[b].persona = mp_bot_persona_of(mp_hud_name(&r->match.game, b + 1), mp_hud_bot_names, MP_MAX_PLAYERS - 1);   /* F15.r: its name's row (Zealot .. Tango) */
+        }
+        {
+            uint8_t persona[MP_LEVEL_BOTS];
+            for (int b = 0; b < MP_LEVEL_BOTS; b++) persona[b] = r->bot[b].persona;
+            mp_female_players = mp_loadout_female_mask(0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human male */
         }
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;
@@ -38723,6 +38879,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         const wpn_def_t *gd = weapon_def(r->gun_kind);
         r->gun_reserve = (int16_t)(gd && gd->rounds_total_maximum > r->gun.magazine ? gd->rounds_total_maximum - r->gun.magazine : 0);   /* the human's give: the magazine from the total */
         mp_level_camo_load(r);
+        mp_level_colours(r);
         mp_level_human_loadout();
         campaign_armed = 1;
         loading_bsp = 0;

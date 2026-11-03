@@ -339,6 +339,52 @@ class MpBody(MpEngineHost):
         self.assertIsNone(re.search(r"^static (?!inline)", text, re.M), "no static data")
 
 
+class MpFemale(unittest.TestCase):
+    """The female Spartan (her yes 2026-11-03; mp_loadout.h, tools/assets/mp_spartan_f.py): level.c loads spartan_f.bin in the MP ELF only and a female bot's
+    actor draws it on the player body's nodes (campaign level.o compared on SH-4 by objdump -dr: identical). The mask: tests/mp_loadout_test.c."""
+
+    def test_level_wiring(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        for at in (lv.index("static int mp_player_female(int p)"), lv.index("static void mp_female_load(void) {"), lv.index("static const model_t *mp_body_pick("),
+                   lv.index("    if (mp_mode) mp_female_load();"), lv.index("    mp_female_free();\n#endif\n    cryo_choreo_reset();")):
+            self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # MP ELF only
+        self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("int level_multiplayer("))   # each match, after the bots' personas
+        load = lv[lv.index("static void mp_female_load(void) {"):]
+        load = load[:load.index("\n}\n")]
+        self.assertIn('map_file("spartan_f.bin")', load)
+        self.assertIn("if (!mp_female_players) return;", load)   # a match with no female player keeps the 36 KB
+        self.assertIn("x->nodes != body->nodes", load)   # posed with the body's own skin: the same node count or no mesh
+        self.assertIn("XFAR_RAM_MARGIN", load)
+        self.assertIn(".tier = MODEL_TIER_PAK_ARENA", load)   # never the F85 slice: the blob is already lod0 + lod1
+        pick = lv[lv.index("static const model_t *mp_body_pick("):]
+        pick = pick[:pick.index("\n}\n")]
+        self.assertIn("m->tag != mp_female_tag || pl->actor < 0", pick)   # the player body's placements, actors only
+        self.assertIn("mp_player_female((int)a->id + 1)", pick)   # actor row b is match player b + 1
+        self.assertIn("#else\n#define mp_dm m   /* the campaign ELF", lv)   # a macro: no new declaration in draw_models (SH-4: lamp_bake_apply moved with one)
+        self.assertIn("build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);", lv)
+        self.assertIn("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);", lv)
+        self.assertIn("const int pose_skip = pose_cull_setup(mp_dm, pl);", lv)
+        self.assertNotIn("mp_xfar", lv)   # XFAR Spartan PARKED (her lod1 band pick)
+
+    def test_bake_step(self):
+        import importlib
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        sys.path.insert(0, str(ROOT / "tools"))   # verify_build_inputs
+        import mp_maps
+        build_map = importlib.import_module("build_map")
+        for name in mp_maps.MP_MAPS:
+            self.assertEqual(build_map.steps(name)["models"][0], "tools/assets/mp_models.py", name)
+        for name in build_map.BUILDABLE:
+            self.assertEqual(build_map.steps(name)["models"][0], "tools/assets/convert_models.py", name)
+        text = (ROOT / "tools/assets/mp_models.py").read_text(encoding="utf-8")
+        self.assertIn("mp_spartan_f.add_row(name)", text)
+        self.assertNotIn("mp_xfar", text)
+        import verify_build_inputs as vbi
+        self.assertNotIn("tools/assets/mp_models.py", vbi.GALLERY_SOURCES)
+        self.assertNotIn("tools/assets/mp_spartan_f.py", vbi.GALLERY_SOURCES)
+        self.assertIn('"spartan_f.bin"', (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8"))   # staged beside models.pak
+
+
 class MpItemObjects(unittest.TestCase):
     """export_weapons.mp_item_objects (netgame items): a CE multiplayer map's empty palettes get the objects its item collections name; a solo map nothing.
     Reads the retail maps (HALO_XISO in config/config.local); skipped without them."""

@@ -42,4 +42,18 @@ static inline unsigned mp_loadout_give(weapon_t *w, unsigned primary, unsigned s
     return weapon_count(w);
 }
 
+/* The female Spartan (her yes 2026-11-03; DEPARTURE: CE has one cyborg body, docs/archive/multiplayer/MP_SPARTAN_COLOURS.md): Cortana's mesh
+ * (assets_build/<map>/spartan_f.bin, tools/assets/mp_spartan_f.py) on the cyborg's own 19 nodes, skin and clips; the gender picks the mesh and the death voice only.
+ * MP_FEMALE_PERSONAS: a bit per persona row (mp_hud_bot_names order: Zealot, Ultra, Ranger, Bravo, Echo, Kilo, Tango).
+ * The human: male until a profile row (owed; first person never draws the body). */
+#define MP_FEMALE_PERSONAS ((1u << 4) | (1u << 5) | (1u << 6))   /* Echo, Kilo, Tango (Scholar's pick, Lead 11-03: Zealot / Ultra / Ranger are Sangheili ranks, Bravo male) */
+
+/* The match's female mask, bit p for player p (0 the human, bot b is player b + 1), from each bot's persona row (MP_PERSONA_NONE or past the table: male). */
+static inline uint8_t mp_loadout_female_mask(int human_female, const uint8_t *persona, int bots) {
+    unsigned mask = human_female ? 1u : 0u;
+    for (int b = 0; b < bots && b < 7; b++)
+        if (persona[b] < 8u && ((MP_FEMALE_PERSONAS >> persona[b]) & 1u)) mask |= 1u << (b + 1);
+    return (uint8_t)mask;
+}
+
 #endif
