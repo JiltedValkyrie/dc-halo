@@ -101,7 +101,49 @@ class Lifetime(unittest.TestCase):
         self.assertGreaterEqual(sun, 2, "bank 0 is the a10 planet, bank 1 holds the dossier entries")
 
     def test_needs_the_theme_and_the_pak(self):
-        self.assertIn("return mw_theme->rules && mw_dossier_loaded;", WIDGETS)
+        header = (SRC / "menu_widgets.h").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("return MW_DOSSIER_SAIRA && mw_theme->rules && mw_dossier_loaded;", header)
+
+    def test_saira_dormant_under_dossier_v2(self):
+        # F-DOSSIER-SAIRA PARKED 11-03 (Gouache: DOSSIER in the Halo fonts): no load, the pause path compiled out; 1 brings it all back
+        header = (SRC / "menu_widgets.h").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("#define MW_DOSSIER_SAIRA 0", header)
+        self.assertIn("const int want = MW_DOSSIER_SAIRA &&", MAIN)
+        self.assertIn("const int want = MW_DOSSIER_SAIRA && open &&", LEVEL)
+        self.assertIn("#if MW_DOSSIER_SAIRA", HUD)
+        self.assertIn("int menu_hud_dossier_open(void) { return -1; }", HUD)
+
+    def test_the_pak_and_its_credit_ship_with_the_flag(self):
+        # F-DOSSIER-SAIRA-DISC (Lead 11-03): MW_DOSSIER_SAIRA 0 writes no dossier_fonts.pak, stages none (24,492 B off the disc) and rolls no Saira credit
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import convert_fonts as cf
+        self.assertFalse(cf.dossier_ships())
+        conv = (ROOT / "tools/assets/convert_fonts.py").read_text(encoding="utf-8")
+        self.assertIn("    if dossier_ships():\n        print(f\"DOSSIER fonts: {DOSSIER_OUT} ({write_pak(DOSSIER_OUT,", conv)
+        stage = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        stage = stage[stage.index("def stage_a10_disc("):stage.index("def main(")]
+        self.assertIn("skip = RETIRED_MENU_FILES + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK,))", stage)
+        self.assertIn("f.name not in skip:", stage)
+        credits = (SRC / "credits_text.c").read_text(encoding="utf-8")
+        self.assertLess(credits.index("#if MW_DOSSIER_SAIRA"), credits.index('H("Typeface"), N("Saira Semi Condensed")'))
+
+    def test_the_image_check_refuses_a_stray_pak(self):
+        # Makefile DISC_ASSETS can fall back to assets_build/menu, where an old pak stays: tools/verify_build_inputs.py refuses it at MW_DOSSIER_SAIRA 0
+        sys.path.insert(0, str(ROOT / "tools"))
+        import verify_build_inputs as vb
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            (tmp / "src").mkdir()
+            disc, built = tmp / "disc", tmp / "built"
+            disc.mkdir(); built.mkdir()
+            for flag, pak, refused in (("0", True, True), ("1", True, False), ("0", False, False), ("1", False, True)):   # the pak exactly when the flag is 1
+                (tmp / "src" / "menu_widgets.h").write_text("#define MW_DOSSIER_SAIRA %s   /* test */\n" % flag, encoding="utf-8")
+                if pak:
+                    (disc / "dossier_fonts.pak").write_bytes(b"DCFT")
+                elif (disc / "dossier_fonts.pak").exists():
+                    (disc / "dossier_fonts.pak").unlink()   # the test's own temporary file
+                bad, _warn = vb.check(disc, built, root=tmp, gallery_only=True)
+                self.assertEqual(any("dossier_fonts.pak" in line for line in bad), refused, (flag, pak, bad))
 
 
 if __name__ == "__main__":

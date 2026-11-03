@@ -23,6 +23,8 @@ TARGET  = $(DC_OUT)/$(NAME).elf
 CDI_OUT ?= $(DC_OUT)/$(if $(filter 1,$(GALLERY_ONLY)),gallery.cdi,$(shell "$(PYTHON)" tools/build_number.py name))
 CDI_TMP = $(basename $(CDI_OUT)).tmp.cdi
 SRCS    = $(wildcard src/*.c)
+# pass 2 (Lead 11-03): no cost pips, no VIDEO time key on the menu: video_costs.c is not linked; its source stays for the host tests (video_costs_test.c, menu_layout_test.c)
+SRCS   := $(filter-out src/video_costs.c,$(SRCS))
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
 # SH4DOW-DC (third_party/sh4dow-dc/, the standalone soft limb self-shadow library): the game is a client, its header on the include path, its one .c built with the game's flags
 SH4DOW_DC = third_party/sh4dow-dc
@@ -94,6 +96,17 @@ $(X10PERF_STAMP): FORCE
 build/level.o: $(X10PERF_STAMP)
 build/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
 
+# TITLE_PITCH (her ask 2026-11-03, Gouache GOOD; FEATURE_GAPS F-TITLE-PITCH, DEPARTURE): degrees the title / main menu camera looks up from the ring_loop path, every
+# frame (src/scene.c); 7 the shipped framing, 0 the Xbox one (scene.o byte-identical to before). No player setting. The stamp rebuilds scene.o whenever the value changes.
+TITLE_PITCH ?= 7
+TITLE_PITCH_STAMP = build/title_pitch_stamp.txt
+$(TITLE_PITCH_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(TITLE_PITCH)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/scene.o: $(TITLE_PITCH_STAMP)
+build/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
+
 # SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds the three objects whenever the value changes.
 SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 SERIAL_STAMP = build/serial_verbose_stamp.txt
@@ -132,13 +145,15 @@ $(GALLERY_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/main.o: $(GALLERY_STAMP)
 build/main.o: EXTRA_CFLAGS += -DHALO_GALLERY_ONLY=$(GALLERY_ONLY)
-# Cold files built for size (F-SIZE-COLD-OS, FEATURE_GAPS.md): save, settings and menu state, OUTPOST talk; not the simulation, not the render, not menu_draw.o (the pause menu's draw). EXTRA_CFLAGS comes after OPTFLAGS, so -Os wins.
+# Cold files built for size (F-SIZE-COLD-OS, FEATURE_GAPS.md): save, settings and menu state, OUTPOST talk; not the simulation, not the render. menu_draw.o (Tier 3, F-SIZE-COLD-OS; F-MENU-BANNERS offset, Lead 11-03) is -Os: the page draw costs +30 % on the host bench, paid on page change and per frame in the resident pause (boot check: pause frame time not worse than +1 ms). EXTRA_CFLAGS comes after OPTFLAGS, so -Os wins.
 COLD_OBJS = build/savegame.o build/menu.o build/outpost_talk.o build/settings.o build/outpost_intro_play.o
 # Tier 1 of the 0.5.5 offset (Lead 2026-11-03, about 8.3 KB): title scene, menu widgets, credits, VMU saves of OUTPOST / FIREFIGHT, OUTPOST documents, disc swap, menu pips; never a gameplay frame
 # (controls, vmu, autosave, save_world run in play: left at -O2)
-COLD_OBJS += build/scene.o build/menu_widgets.o build/menu_cache.o build/credits.o build/credits_art.o build/credits_art_load.o build/credits_clock.o build/credits_draw.o build/credits_play.o
-COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/video_costs.o build/version.o
+COLD_OBJS += build/scene.o build/menu_banner.o build/menu_widgets.o build/menu_cache.o build/credits.o build/credits_art.o build/credits_art_load.o build/credits_clock.o build/credits_draw.o build/credits_play.o
+COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/version.o
 COLD_OBJS += build/loading.o build/main.o build/menu_sink_frame.o build/menu_sink_hud.o build/outpost_voice.o   # Tier 2 (load screen, main glue, pause sink): the text offset of the monitor flight
+# Tier 3 (F-SIZE-COLD-OS, Lead 11-03, -13.6 KB text on menu_draw.o): the menu pages; the offset for F-MENU-BANNERS
+COLD_OBJS += build/menu_draw.o
 $(COLD_OBJS): EXTRA_CFLAGS += -Os
 $(COLD_OBJS): Makefile
 

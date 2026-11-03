@@ -13,7 +13,7 @@ static char texts[32][64]; static int text_count;
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; (void)argb; if (rect_count < 64) rects[rect_count++] = (rect_t){ x, y, w, h }; }
 static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; (void)f; return (int)strlen(s) * 8 * pct / 100; }
 static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) { (void)u; (void)f; (void)x; (void)b; (void)argb; (void)pct; if (text_count < 32) snprintf(texts[text_count++], 64, "%s", s); }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL };
 static int said(const char *s) { for (int i = 0; i < text_count; i++) if (!strcmp(texts[i], s)) return 1; return 0; }
 
 static int run(ffgo_t *g, float seconds, int a, int b, unsigned nav) {

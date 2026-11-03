@@ -21,7 +21,7 @@ static int drawn_x, drawn_w, drawn_calls;
 static void fake_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; (void)x; (void)y; (void)w; (void)h; (void)argb; }
 static void fake_text(void *u, mw_font_t f, int x, int baseline, const char *s, uint32_t argb, int scale) { (void)u; (void)f; (void)baseline; (void)s; (void)argb; (void)scale; drawn_x = x; drawn_calls++; }
 static int fake_width(void *u, mw_font_t f, const char *s, int scale) { (void)u; (void)f; return (int)(strlen(s) * 12 * scale / 100); }
-static const mw_sink_t sink = { 0, fake_rect, fake_text, fake_width, 0 };
+static const mw_sink_t sink = { 0, fake_rect, fake_text, fake_width, 0, NULL };
 
 static void check_row(const char *label, const char *value) {
     const float w = 270.0f;   /* the panel's row width (level.c gallery_hud_draw: w = 270) */

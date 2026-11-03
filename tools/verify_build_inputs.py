@@ -420,6 +420,19 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     bad, warn = [], []
     times = times or SourceTimes(root)
 
+    # F-DOSSIER-SAIRA-DISC: the disc carries dossier_fonts.pak (24,492 B) exactly when src/menu_widgets.h MW_DOSSIER_SAIRA is 1. At 0 Makefile DISC_ASSETS can
+    # fall back to assets_build/menu, where an old pak stays (nothing is deleted); at 1 a missing pak would leave DOSSIER in the Halo fonts with the Saira credit rolling
+    import convert_fonts
+    header = root / "src" / "menu_widgets.h"   # absent only in a fixture tree without sources: no check
+    known = header.is_file()
+    ships, staged = known and convert_fonts.dossier_ships(header), (disc / "dossier_fonts.pak").is_file()
+    if known and staged and not ships:
+        bad.append(f"menu: dossier_fonts.pak is in {disc} but src/menu_widgets.h MW_DOSSIER_SAIRA is 0 (the Halo fonts; the pak and its credit do not ship). "
+                   f"Fix: {stage_cmd()} (the stage skips it), or move the file out of {disc}")
+    elif known and ships and not staged:
+        bad.append(f"menu: src/menu_widgets.h MW_DOSSIER_SAIRA is 1 but dossier_fonts.pak is not in {disc} (DOSSIER would fall back to the Halo fonts). "
+                   f"Fix: python tools/assets/convert_fonts.py, then {stage_cmd()}")
+
     # the disc root: the gallery (her viewer, the H2 Chief and OUTPOST's bodies read it outside the viewer too)
     gpak = built / "gallery" / "disc1"
     stale = gallery_status(root, built, times)
@@ -569,6 +582,13 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             t, src = times.newest(pictures + ["tools/assets/story_art.py"])
             if t > art.stat().st_mtime:
                 bad.append(f"story art: story_art.pak ({stamp(art.stat().st_mtime)}) is older than {src} ({stamp(t)}). Fix: {art_fix}")
+    # level banners (tools/assets/build_menu_banners.py, F-MENU-BANNERS): menu_banners_sp.pak is optional (LEVEL SELECT shows no pictures without it, the text stays)
+    banner_pak = built / "menu" / "menu_banners_sp.pak"
+    banner_fix = f"python tools/assets/build_menu_banners.py, then {stage_cmd()}"
+    if banner_pak.is_file():   # absent = no pictures on LEVEL SELECT (not a stale build); present but older than the tool = stale
+        t, src = times.newest(["tools/assets/build_menu_banners.py"])
+        if t > banner_pak.stat().st_mtime:
+            warn.append(f"menu banners: menu_banners_sp.pak ({stamp(banner_pak.stat().st_mtime)}) is older than {src} ({stamp(t)}). Fix: {banner_fix}")
     if art.is_file() and staged_maps:
         if not staged_art.is_file():
             bad.append(f"story art: story_art.pak is built but not staged. Fix: {stage_cmd()}")

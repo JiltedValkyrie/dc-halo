@@ -100,7 +100,7 @@ LIFEPOD_DOCKS = dict(c=(-88.5, 44.5), n=(0.0, 1.0), half=1.6, z0=1.5, z1=5.5, ke
 # across the bank at x 12.4 (y -80 .. -69, floor 54 .. 62) so it cannot be entered (level.c ffsr_sweep honours it, so no enemy lane ends in the pocket); nothing is baked behind it (the keep-out box drops any spot there, there are none).
 PIT_SHIELD = dict(c=(12.4, -74.5), n=(1.0, 0.0), half=5.5, z0=54.0, z1=62.0, keep_out=(-20.0, -90.0, 12.4, -60.0))
 ARENAS = [
-    row("b30", 0, "b30a", -61.75, -13.75, 22.0, "b30a beach", "LANDFALL", 2, contract=9),
+    row("b30", 0, "b30a", -61.75, -13.75, 22.0, "b30a beach", "BEACHHEAD", 2, contract=9),   # Lead 11-03: pick 2 BEACHHEAD (contract 9 keeps its place LANDFALL)
     row("b30", 1, "b30a", 28.75, -15.75, 22.0, "b30a plateau", "HIGH GROUND", 3, contract=10),
     row("c40", 0, "c40_a", 46.84, -42.34, 22.0, "c40_a canyon", "ICEFALL", 4, contract=20),
     row("c40", 1, "c40_a", 162.84, -114.84, 22.0, "c40_a snow bowl", "WHITEOUT", 5, contract=21),
