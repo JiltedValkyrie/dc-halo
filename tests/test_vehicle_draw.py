@@ -107,6 +107,7 @@ static int vehicle_horn_want;   /* level.c: the horn's hold this frame (vehicle_
 static float vehicle_horn_at[3];   /* level.c: where it sounds */
 static int cinema_mode;   /* level.c: a scripted cutscene holds the camera (0 here) */
 static int firefight_mode;   /* level.c: FIREFIGHT (FFVEH: vehicles_reconcile leaves a FIREFIGHT run's vehicles alone); 0 here, the campaign */
+#define MP_VEH_OK(pi) 1   /* level.c: the campaign build's value (F15.v: only the MP ELF filters a match's placements, tests/mp_vehicles_test.c) */
 enum { OV_VEHICLE = 0 };   /* outpost_voice.h: the player's "getting in" line; vehicle_player_action says it only in FIREFIGHT */
 static void ff_say(unsigned who, unsigned what) { (void)who; (void)what; }
 static unsigned char actor_vehicle[32];   /* level.c: the vehicle each seated AI rider is in (OBJECT DISTANCE); vehicles_frame clears it */

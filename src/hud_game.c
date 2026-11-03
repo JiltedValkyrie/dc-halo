@@ -18,6 +18,9 @@
 #include "level.h"
 #include "sfx.h"
 #include "weapon.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "level_mp.h"   /* hud_game_motion_sensor (end of file, MP ELF only) */
+#endif
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define MAX_BLOBS 64   /* the globals, the unit / grenade huds and eight weapon hud chains (weapons.bin lists all WPN_TYPES) */
@@ -1392,7 +1395,6 @@ void hud_game_diag_row(char *out, int cap) {
 }
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-#include "level_mp.h"
 /* MULTIPLAYER (F15 S5b, MP ELF only; last in the file so the campaign's text is the same): the bots' radar reads what the player's motion tracker reads
  * (should_draw_object, interface/motion_sensor.c:1011; the hud globals tag, interface/hud_definitions.h:111). */
 int hud_game_motion_sensor(float *range, float *velocity_sensitivity) {
