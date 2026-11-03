@@ -149,6 +149,23 @@ class MpCamo(MpEngineHost):
         self.assertAlmostEqual(rows["weapons\\pistol\\pistol"][0], 0.65, places=5)
 
 
+class MpBotItems(MpEngineHost):
+    """F15.r wiring: src/mp_bot_items.h (the bots' item rows, the persona of a name) on the host, and level.c's use of it."""
+
+    def test_rows_and_persona(self):
+        self.run_c([], test="mp_bot_items_test.c", tag="mp_bot_items")
+
+    def test_rows_and_persona_dreamcast_math(self):
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], test="mp_bot_items_test.c", tag="mp_bot_items")
+
+    def test_level_wiring(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("w.item = r->bot_item; w.item_count = r->items_bound ? mp_level_bot_items(r) : 0;", lv)
+        self.assertIn("r->bot[b].persona = mp_bot_persona_of(mp_hud_name(&r->match.game, b + 1), mp_hud_bot_names, MP_MAX_PLAYERS - 1);", lv)
+        # Lead ruling B: weapon / power goals off until the per-bot taken mask is in mp_bot.h (a bot takes nothing)
+        self.assertIn("#define MP_LEVEL_BOT_ITEM_GOALS 0", lv)
+
+
 class MpLoadout(unittest.TestCase):
     """Her b3 note 15 (no way back to the assault rifle after the pistol): src/mp_loadout.h through the real weapon.c over a match map's weapons.bin."""
 
