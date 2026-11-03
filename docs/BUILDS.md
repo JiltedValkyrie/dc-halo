@@ -47,3 +47,4 @@ One row per image made (the build number is images made for that version, not co
 | 0.5.3 | 1 | ad4c657 | halo-dce-v0.5.3-b1-PARITYTEST.cdi | 6c4e6af24c983a8696529eb31e545ca6b1b40a576531e8b5ce718e40c990d292 | 2026-11-01 |
 | 0.5.3 | 2 | 0e68bc8 | halo-dce-v0.5.3-b2.cdi | e2692d0cefebc521b562be34dfaaea1fe795c7ed47f24f413d93a6751c9c8dd1 | 2026-11-01 |
 | 0.5.3 | 3 | eb061db | halo-dce-v0.5.3-b3-TITLEONLY.cdi | 3c8177509c35f1c02937474976da2c4086c156bf8f23bf3ccfdd80264bf4d572 | 2026-11-02 | feature/menus eb061db, title and menus test only, never to testers; gallery pak hybrid (Dreamcast Magic not tested) |
+| 0.5.3 | 4 | fe67989 | halo-dce-v0.5.3-b4-TITLEONLY.cdi | c0986cb23fea5221a730489d44ab99661a6a17271aee2bb4d32b35ee6dd52949 | 2026-11-02 | feature/menus fe67989, F-PRESETS-V43 menu test only, no maps no songs, never to testers |
