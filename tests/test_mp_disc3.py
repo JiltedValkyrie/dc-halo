@@ -50,13 +50,14 @@ class MpSteps(unittest.TestCase):
             self.assertIn(f'"{f}"', src)
         self.assertIn('f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED', src)   # a hosted Halo 2 map's rows (mpgame_midship.bin, mpnav_midship.bin)
 
-    def test_hosted_h2_steps(self):   # S4b: MIDSHIP in hangemhigh
-        self.assertEqual(mp_maps.MP_H2_HOSTED, {"midship": "hangemhigh"})
+    def test_hosted_h2_steps(self):   # S4b: MIDSHIP, LOCKOUT and IVORY TOWER in hangemhigh
+        self.assertEqual(mp_maps.MP_H2_HOSTED, {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh"})
         t = build_map.steps("hangemhigh")
         order = list(t)
-        self.assertEqual(order[-2:], ["netgame-midship", "mp-nav-midship"])   # after the host's own steps
-        self.assertEqual(t["netgame-midship"], ["tools/assets/export_netgame_h2.py", "midship", "assets_build/hangemhigh/mpgame_midship.bin"])
-        self.assertEqual(t["mp-nav-midship"], ["tools/assets/mp_nav_bake.py", "--map", "hangemhigh", "--arena", "midship"])
+        self.assertEqual(order[-6:], ["netgame-midship", "mp-nav-midship", "netgame-lockout", "mp-nav-lockout", "netgame-cyclotron", "mp-nav-cyclotron"])   # after the host's own
+        for h2 in mp_maps.MP_H2_HOSTED:
+            self.assertEqual(t[f"netgame-{h2}"], ["tools/assets/export_netgame_h2.py", h2, f"assets_build/hangemhigh/mpgame_{h2}.bin"])
+            self.assertEqual(t[f"mp-nav-{h2}"], ["tools/assets/mp_nav_bake.py", "--map", "hangemhigh", "--arena", h2])
         self.assertNotIn("netgame-midship", build_map.steps("bloodgulch"))
 
 
@@ -302,12 +303,13 @@ class MpHostedArenaStage(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 build_map.B = Path(tmp)
-                tree(Path(tmp), ["h2/midship/midship.dcb"])
+                tree(Path(tmp), [f"h2/{h2}/{h2}.dcb" for h2 in mp_maps.MP_H2_HOSTED])
                 (Path(tmp) / "dst" / "bsp").mkdir(parents=True)
                 stage_h2_arena.stage = lambda src, host, name, force=False, objects=False: {}   # the arena's own files: stage_h2_arena's tests
-                self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), ["midship"])
-                pl = (Path(tmp) / "dst" / "bsp" / "midship.pl").read_bytes()
-                self.assertEqual(pl, b"DCPL\0\0\0\0")   # level.c load_models: 'DCPL', 0 rows, size 8 + 0 x PL_ROW_BYTES
+                self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), ["midship", "lockout", "cyclotron"])
+                for h2 in mp_maps.MP_H2_HOSTED:
+                    pl = (Path(tmp) / "dst" / "bsp" / f"{h2}.pl").read_bytes()
+                    self.assertEqual(pl, b"DCPL\0\0\0\0", h2)   # level.c load_models: 'DCPL', 0 rows, size 8 + 0 x PL_ROW_BYTES
         finally:
             build_map.B, stage_h2_arena.stage = old_b, old_stage
 
@@ -325,7 +327,9 @@ class MpHostedArenaStage(unittest.TestCase):
         self.assertEqual(set(v.MP_HOSTED_BSP_FILES), set(stage_h2_arena.BSP_SUFFIXES) | {".dcm", ".h2bm", ".pl"})
         with tempfile.TemporaryDirectory() as tmp:
             disc = Path(tmp)
-            tree(disc, ["hangemhigh/mpgame.bin"] + [f"hangemhigh/bsp/midship{s}" for s in v.MP_HOSTED_BSP_FILES if s != ".pl"])
+            tree(disc, ["hangemhigh/mpgame.bin"] + [f"hangemhigh/bsp/{h2}{s}" for h2 in v.MP_H2_HOSTED for s in v.MP_HOSTED_BSP_FILES if s != ".pl"])
+            for h2 in ("lockout", "cyclotron"):   # staged whole: only MIDSHIP's .pl is missing
+                (disc / "hangemhigh" / "bsp" / f"{h2}.pl").write_bytes(b"DCPL\0\0\0\0")
             bad, _ = v.check(disc, disc / "assets_build", ROOT)
             self.assertTrue(any("midship.pl" in b and b.startswith("multiplayer:") for b in bad), bad)
             (disc / "hangemhigh" / "bsp" / "midship.pl").write_bytes(b"DCPL\0\0\0\0")

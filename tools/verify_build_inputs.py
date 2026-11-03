@@ -48,7 +48,7 @@ import disc_profile  # noqa: E402  (the disc-space cuts and what they were baked
 
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
-MP_H2_HOSTED = {"midship": "hangemhigh"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
+MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
 MP_HOSTED_BSP_FILES = (".dcb", ".dco", ".dcn", ".dcc", ".dcm", ".h2bm", ".pl")   # build_map.stage_mp_hosted: what level.c opens of a hosted match map
 DISC_OF = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}   # tools/assets/build_map.py MAPS
 CORTANA_MODELS = {   # map -> the retail model path the H2 package is built onto (apply_preferred_models.py PREFER_ALSO)

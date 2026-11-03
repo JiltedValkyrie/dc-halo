@@ -11,7 +11,8 @@
 
 #include "map.h"
 
-#define MAP_MP_COUNT 3
+#define MAP_MP_COUNT 16
+#define MAP_MP_DEFAULT 9   /* BLOOD GULCH (Xbox list index 9): the MAP row's first value, the baked and tested map (Lead 2026-11-03) */
 #define MAP_MP_FIRST MAP_COUNT
 #define MAP_ALL_COUNT (MAP_COUNT + MAP_MP_COUNT)
 

@@ -22,7 +22,7 @@ static menu_sound_t tap(menu_t *m, unsigned key) {
 int main(void) {
     static menu_t m;
     menu_init(&m);
-    CHECK(m.mp_type == 0 && m.mp_map == 0 && m.mp_bots == 3 && m.mp_team == 0 && menu_mp_score(m.mp_score) == 15 && m.mp_skill == 1);   /* SLAYER, 4 players, 15 kills, NORMAL */
+    CHECK(m.mp_type == 0 && m.mp_map == MAP_MP_DEFAULT && m.mp_bots == 3 && m.mp_team == 0 && menu_mp_score(m.mp_score) == 15 && m.mp_skill == 1);   /* SLAYER, 4 players, 15 kills, NORMAL */
     CHECK(menu_mp_score(0) == 10 && menu_mp_score(1) == 15 && menu_mp_score(2) == 25 && menu_mp_score(3) == 50);
     CHECK(menu_mp_score(menu_mp_score_default(0)) == 15 && menu_mp_score(menu_mp_score_default(1)) == 50);
     CHECK(PAGE_MP != PAGE_MAIN && PAGE_MP > PAGE_DEBUG);
@@ -40,11 +40,11 @@ int main(void) {
     /* GAME TYPE: TEAM SLAYER takes 50, SLAYER 15 again */
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE); CHECK(m.mp_type == 1 && menu_mp_score(m.mp_score) == 50);
     tap(&m, INPUT_LEFT); CHECK(m.mp_type == 0 && menu_mp_score(m.mp_score) == 15);
-    /* MAP wraps over the three match maps */
+    /* MAP starts on BLOOD GULCH and wraps over the match maps */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_MAP);
     for (int k = 0; k < MAP_MP_COUNT; k++) tap(&m, INPUT_RIGHT);
-    CHECK(m.mp_map == 0);
-    tap(&m, INPUT_LEFT); CHECK(m.mp_map == MAP_MP_COUNT - 1);
+    CHECK(m.mp_map == MAP_MP_DEFAULT);
+    tap(&m, INPUT_LEFT); CHECK(m.mp_map == MAP_MP_DEFAULT - 1);
     /* BOTS: 0..7, wrapping */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_BOTS);
     for (int k = 0; k < 4; k++) tap(&m, INPUT_LEFT);
@@ -79,7 +79,7 @@ int main(void) {
     tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_START);
     /* B: the main menu, the choices kept for the session */
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);
-    CHECK(m.mp_type == 1 && m.mp_team == 1 && m.mp_score == 0 && m.mp_skill == MENU_MP_SKILLS - 1 && m.mp_map == MAP_MP_COUNT - 1);
+    CHECK(m.mp_type == 1 && m.mp_team == 1 && m.mp_score == 0 && m.mp_skill == MENU_MP_SKILLS - 1 && m.mp_map == MAP_MP_DEFAULT - 1);
 
     /* a running campaign hides the row */
     static menu_t c;

@@ -906,10 +906,23 @@ static void page_mp(page_t *p, const menu_t *m) {
         "Bots react in 0.8 s and miss often.", "Bots react in 0.5 s.", "Bots react in 0.33 s and aim well.", "Bots react in 0.23 s and rarely miss."
     };
     static const char *const bot_counts[MENU_MP_BOTS_MAX + 1] = { "0", "1", "2", "3", "4", "5", "6", "7" };
-    static const char *const map_notes[MAP_MP_COUNT] = {   /* map.c mp_maps order */
+    static const char *const map_notes[MAP_MP_COUNT] = {   /* map.c mp_maps order. Scholar checked all 16 (2026-11-03) */
+        "A small canyon with a creek between two bases.",
+        "A frozen canyon that bends between two bases.",
+        "A Covenant plant of ledges, lifts and a waterfall.",
+        "A tight loop of corridors and ramps.",
+        "A tall indoor well of floors, ramps and ledges.",
+        "A high stone yard of ramps, pits and tombstones.",
+        "Small cool blue rooms, ramps and teleporters.",
+        "A dark ring of walkways around a central core.",
+        "Two facing ships joined only by teleporters.",
         "A wide canyon with two bases, long sight lines.",
-        "A high stone yard with ramps, pits and old tombstones.",
-        "A small Covenant hall around a raised centre."   /* Scholar's lines 2026-11-03 */
+        "A small square arena round a central pillar.",
+        "Small lab rooms joined only by teleporters.",
+        "A long narrow hall with a room at each end.",
+        "A small Covenant hall around a raised centre.",
+        "A snowy tower of walkways and long drops.",
+        "A tall white tower of floors joined by lifts."
     };
     const int type = m->mp_type & 1, map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
     const int bots = m->mp_bots >= 0 && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : 0, team = m->mp_team & 1;

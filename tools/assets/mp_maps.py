@@ -18,9 +18,9 @@ Bot fire (B7, RULED 2026-11-03 Lead): no actor variant row and no copy of a camp
 Disc 3 staging: tools/stage_discs.py (DISC_MP, these folders + the root files every disc takes + MP.BIN)."""
 
 DISC_MP = 3
-MP_MAPS = {"bloodgulch": DISC_MP, "hangemhigh": DISC_MP}   # map name (her ISO maps/<name>.map) -> disc; the folder is the name
+MP_MAPS = {"beavercreek": DISC_MP, "sidewinder": DISC_MP, "damnation": DISC_MP, "ratrace": DISC_MP, "prisoner": DISC_MP, "hangemhigh": DISC_MP, "chillout": DISC_MP, "carousel": DISC_MP, "boardingaction": DISC_MP, "bloodgulch": DISC_MP, "wizard": DISC_MP, "putput": DISC_MP, "longest": DISC_MP}   # map name (her ISO maps/<name>.map) -> disc; the folder is the name
 BODY_PATHS = ("characters\\cyborg_mp\\cyborg_mp", "characters\\cyborg\\cyborg")   # the MP player unit (matg multiplayer information, CONFIRMED) first, the campaign Chief's second
-MP_H2_HOSTED = {"midship": "hangemhigh"}   # Halo 2 map -> its CE host folder (Scholar 2026-11-02, plan section 1)
+MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh"}   # Halo 2 map -> its CE host folder (Scholar 2026-11-02, plan section 1)
 MP_STEPS = ("netgame", "mp-nav")
 
 

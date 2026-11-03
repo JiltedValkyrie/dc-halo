@@ -299,7 +299,7 @@ void menu_init(menu_t *m) {
     m->con_present = OPC_ALL;   /* main.c sets the contracts whose map is on the disc in the drive */
     m->unlocks = (int)(MENU_FLAG_SHADOW_PRESETS | MENU_FLAG_DRAW30);   /* a new profile already has the 2026-10-24 shadow presets (settings_unpack) */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    m->mp_bots = 3; m->mp_score = menu_mp_score_default(0); m->mp_skill = 1;   /* MULTIPLAYER: SLAYER, the first map, 3 bots (4 players), 15 kills, NORMAL (MP_SKILL_NORMAL) */
+    m->mp_map = MAP_MP_DEFAULT; m->mp_bots = 3; m->mp_score = menu_mp_score_default(0); m->mp_skill = 1;   /* MULTIPLAYER: SLAYER, BLOOD GULCH, 3 bots (4 players), 15 kills, NORMAL (MP_SKILL_NORMAL) */
 #endif
 }
 
