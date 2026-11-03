@@ -87,7 +87,7 @@ class Placement(unittest.TestCase):
                 folder = Path(tmp) / "out" / f"disc{disc}"
                 got = sorted("/" + p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
                 self.assertEqual(got, sorted(want[disc]), f"disc {disc}")
-                roots = {p.name for p in folder.iterdir() if p.is_file()}
+                roots = {p.name for p in folder.iterdir() if p.is_file()} - {"image.bin"}   # the release marker (F15.content): its own test in test_build_content
                 self.assertEqual(roots, set(BOTH) | set(DISC1_ONLY if disc == 1 else DISC2_ONLY))
             self.assertIn("/ffc40/bsp/c40_a.dcb", want[1])
             for disc in (1, 2):   # FIREFIGHT's fight music (tools/assets/outpost_music.py): the same folder on both discs

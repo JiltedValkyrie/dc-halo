@@ -2,6 +2,8 @@
 
 One row per image made (the build number is images made for that version, not commits; see [VERSIONING.md](VERSIONING.md)).
 `tools/build_number.py` reads and appends this table; `tools/build-game.ps1` calls it after a successful image.
+Build profiles (F15.content, Lead 2026-11-03): one counter for every image; the name says the content: `halo-dce-v<M.m.p>-b<N>.cdi` campaign + OUTPOST,
+`-b<N>-mp.cdi` MULTIPLAYER only, `-b<N>-full.cdi` both (after F15.exec). MP images carry `-PARITYTEST` until she approves MULTIPLAYER.
 
 | Version | Build | Commit | Image | sha256 | Date |
 |---|---|---|---|---|---|
