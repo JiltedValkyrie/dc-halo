@@ -924,7 +924,7 @@ int main(void) {
         menu_init(&h);
         h.page = PAGE_MAIN;
         assert(menu_main_rows(&h) == MAIN_ROWS && menu_main_shown_row_of(&h, MAIN_FIREFIGHT) == menu_main_row_of(MAIN_FIREFIGHT));
-        for (int i = 0; i < MAIN_ROWS; i++) assert(menu_main_id(&h, i) == menu_main_order[i]);
+        for (int i = 0; i < MAIN_ROWS; i++) assert(menu_main_row_of(menu_main_id(&h, i)) == i && menu_main_id(&h, i) != MAIN_RECORDINGS);   /* no scene seen: RECORDINGS is not listed */
         h.main_row = menu_main_row_of(MAIN_SETTINGS);
         h.campaign_active = 1;
         assert(menu_main_rows(&h) == MAIN_ROWS - modes - 2);   /* the three modes, MULTIPLAYER and CREDITS (the real roll is the title's) */

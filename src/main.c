@@ -590,6 +590,19 @@ int main(int argc, char **argv) {
                     if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());
                 }
                 menu.page=PAGE_DEBUG;
+            } else if(action==16) {   /* RECORDINGS (F-THEATRE, slice 2): a scene seen, or the roll; no game in memory (the row is hidden over one), no save; back to the list */
+                const recording_t *row=&recordings[menu_recording_id(&menu,menu.rec_row)];
+                const int music=menu.music_enabled?menu.music_volume*255/10:0;
+                if(row->map==RECORDING_NO_MAP) level_credits(&menu.video,music);
+                else {
+                    level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));
+                    if(disc_prompt_ensure(row->map)) {
+                        level_set_map(row->map);
+                        level_theatre(row->scene,(unsigned)menu.difficulty,&menu.controls,&menu.video,music);
+                        if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());
+                    }
+                }
+                menu.page=PAGE_RECORDINGS;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG0",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);

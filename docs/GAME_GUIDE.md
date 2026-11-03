@@ -383,6 +383,10 @@ LONG ENCOUNTER or ENDING; every other page plays the reader's usual theme. A son
 
 Controls: [CONTROLS.md](CONTROLS.md#outpost-firefight-controls).
 
+## RECORDINGS (extras: scene replay)
+
+MAIN MENU > RECORDINGS is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE). The row appears after you have seen your first cutscene in the campaign, and is not listed over a running game. A plays a scene, B goes back. A scene you have not seen shows as ?????; a scene counts as seen even if you skipped it. CREDITS joins the list after the last level's ending. A replay plays alone: scene changes in the world around it are those of the map's start, and it writes no save.
+
 ## DISCOGRAPHY (extras: music player)
 
 MAIN MENU > DISCOGRAPHY is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no music player). It plays music from the

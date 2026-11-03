@@ -141,6 +141,30 @@ const theatre_scene_t theatre_scenes[THEATRE_SCENES] = {
     { 8, 0, "D20 INSERTION" }, { 8, 2, "D20 LIFT" }, { 8, 3, "D20 FALL" }, { 8, 1, "D20 CAPTAIN" }, { 8, 4, "D20 OUTRO" },
     { 9, 2, "D40 INSERTION" }, { 9, 3, "D40 BRIDGE" }, { 9, 4, "D40 LOSE" }, { 9, 0, "D40 X70" }, { 9, 1, "D40 X70 LEGENDARY" },
 };
+const recording_t recordings[RECORDINGS] = {
+    { 0, 0, "COVENANT ATTACK" }, { 0, 1, "ABANDON SHIP" }, { 0, 2, "ESCAPE POD" },
+    { 1, 0, "LIGHT BRIDGE" },
+    { 2, 2, "GRAVITY LIFT" }, { 2, 1, "KEYES RESCUED" }, { 2, 0, "SHIP ESCAPE" },
+    { 3, 2, "MAP ROOM" }, { 3, 0, "THE LEDGE" }, { 3, 1, "CARTOGRAPHER FOUND" },
+    { 4, 1, "SNOWFIELD DROP" }, { 4, 0, "THE CONTROL ROOM" },
+    { 5, 0, "JENKINS' HELMET" }, { 5, 1, "THE LIBRARY CALLS" },
+    { 6, 0, "INTO THE LIBRARY" }, { 6, 1, "THE INDEX" },
+    { 7, 0, "CORTANA'S WARNING" }, { 7, 1, "THE PLAN" },
+    { 8, 0, "RETURN TO THE SHIP" }, { 8, 2, "THE LIFT" }, { 8, 3, "THE FALL" }, { 8, 1, "CAPTAIN KEYES" }, { 8, 4, "BANSHEE OUT" },
+    { 9, 2, "CRASH SITE" }, { 9, 3, "KEYES' IMPLANTS" }, { 9, 4, "ENGINE DOWN" }, { 9, 0, "THE LONG WALK HOME" }, { 9, 1, "THE LONG WALK HOME (LEGENDARY)" },
+    { RECORDING_NO_MAP, 0, "CREDITS" }
+};
+_Static_assert(RECORDINGS - 1 < 32, "the save holds 32 rows");
+uint32_t recording_mark(uint32_t played, unsigned map, unsigned scene) {
+    for (uint32_t i = 0; i < RECORDINGS; i++)
+        if (recordings[i].map == map && recordings[i].scene == scene) {
+            played |= 1u << i;
+            if (i == RECORDING_LEGENDARY || i == RECORDING_LEGENDARY - 1) played |= 1u << RECORDING_CREDITS;   /* the roll follows either ending */
+        }
+    return played;
+}
+int menu_recording_rows(const menu_t *m) { return RECORDINGS - !(m->played >> RECORDING_LEGENDARY & 1u); }
+int menu_recording_id(const menu_t *m, int row) { return row >= RECORDING_LEGENDARY && !(m->played >> RECORDING_LEGENDARY & 1u) ? row + 1 : row; }
 unsigned menu_debug_give;
 int (*menu_debug_cluster_valid)(int cluster);
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
@@ -637,11 +661,12 @@ static menu_sound_t discog_page(menu_t *m, unsigned pressed, unsigned movement) 
 int menu_codex_max_scroll;
 
 /* the display order of the MAIN MENU (menu.h main_id_t): CAMPAIGN, FIREFIGHT (play modes), DREAMCAST MAGIC, DISCOGRAPHY (extras), SETTINGS (CONTROLS, VIDEO, AUDIO, CONSOLE), CREDITS */
-const uint8_t menu_main_order[MAIN_ROWS] = {
+const uint8_t menu_main_order[MAIN_TABLE_ROWS] = {
     MAIN_CAMPAIGN, MAIN_MULTIPLAYER,
 #if FIREFIGHT_MODE
     MAIN_FIREFIGHT,
 #endif
+    MAIN_RECORDINGS,
 #if GALLERY_MODE
     MAIN_GALLERY,
 #endif
@@ -686,22 +711,28 @@ unsigned menu_key_input(const controls_input_t *in) {
 }
 
 int menu_main_row_of(int id) {
-    for (int i = 0; i < MAIN_ROWS; i++) if (menu_main_order[i] == id) return i;
+    int k = 0;
+    for (int i = 0; i < MAIN_TABLE_ROWS; i++) {
+        if (menu_main_order[i] == MAIN_RECORDINGS) continue;
+        if (menu_main_order[i] == id) return k;
+        k++;
+    }
     return -1;
 }
 
 /* Which ids a running campaign hides (menu.h menu_main_rows). */
 /* campaign: 0 title, 1 a campaign running, 2 an OUTPOST / FIREFIGHT run running (its pause menu has no VIDEO row either: the arena's props, world and objects are fixed, VIDEO stays on the title's main menu). */
-static int main_mode(const menu_t *m) { return m->campaign_active ? (m->run_active ? 2 : 1) : 0; }
-static int main_hidden(int id, int campaign) { return campaign && (id == MAIN_MULTIPLAYER || id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS); }
+/* 4: the title's list with RECORDINGS, once a scene was seen (F-THEATRE) */
+static int main_mode(const menu_t *m) { return m->campaign_active ? (m->run_active ? 2 : 1) : m->played ? 4 : 0; }
+static int main_hidden(int id, int campaign) { return id == MAIN_RECORDINGS ? campaign != 4 : (campaign & 3) && (id == MAIN_MULTIPLAYER || id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS); }
 static int main_rows_for(int campaign) {
     int n = 0;
-    for (int i = 0; i < MAIN_ROWS; i++) n += !main_hidden(menu_main_order[i], campaign);
+    for (int i = 0; i < MAIN_TABLE_ROWS; i++) n += !main_hidden(menu_main_order[i], campaign);
     return n;
 }
 static int main_id_for(int campaign, int row) {
     int k = 0;
-    for (int i = 0; i < MAIN_ROWS; i++) {
+    for (int i = 0; i < MAIN_TABLE_ROWS; i++) {
         if (main_hidden(menu_main_order[i], campaign)) continue;
         if (k++ == row) return menu_main_order[i];
     }
@@ -709,7 +740,7 @@ static int main_id_for(int campaign, int row) {
 }
 static int main_row_for(int campaign, int id) {
     int k = 0;
-    for (int i = 0; i < MAIN_ROWS; i++) {
+    for (int i = 0; i < MAIN_TABLE_ROWS; i++) {
         if (main_hidden(menu_main_order[i], campaign)) continue;
         if (menu_main_order[i] == id) return k;
         k++;
@@ -868,6 +899,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DISCOG) return discog_page(m, pressed, movement);
+    if (m->page == PAGE_RECORDINGS) {   /* F-THEATRE: A plays a row that was seen; main.c action 16 comes back here */
+        const int rows = menu_recording_rows(m);
+        if (pressed & INPUT_BACK) { m->page = PAGE_MAIN; return MENU_BACK; }
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->rec_row = (m->rec_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT) || !(m->played >> menu_recording_id(m, m->rec_row) & 1u)) return MENU_SILENT;
+        m->launch_level = 16;
+        return MENU_ACCEPT;
+    }
     if (m->page == PAGE_OP_IMPORT) return import_page(m, pressed, movement);   /* all of its own input, B included (before the general B, which would leave to the hub) */
     if (m->page == PAGE_OP_PROFILE && m->profile_edit) {   /* TAG: UP / DOWN change the letter, LEFT / RIGHT move to the next, A or B is done (before the general B, which would leave the page) */
         m->profile_pos = clamp(m->profile_pos, 0, OPS_TAG_LEN - 1);
@@ -1358,6 +1397,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->page = PAGE_DISCOG;
             m->dg_view = DG_VIEW_LIST;
             m->dg_row = 0;
+            return MENU_ACCEPT;
+        }
+        if (id == MAIN_RECORDINGS) {   /* listed only at the title, with a scene seen */
+            m->page = PAGE_RECORDINGS;
+            m->rec_row = 0;
             return MENU_ACCEPT;
         }
         if (id == MAIN_CREDITS && !m->campaign_active) {   /* CREDITS: the full roll (main.c level_credits); with a campaign in memory the short page, as DREAMCAST MAGIC cannot drop its tables */

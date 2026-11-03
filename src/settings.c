@@ -1,5 +1,6 @@
 #include "settings.h"
 #include <string.h>
+#include "theatre.h"
 
 #define VERSION 42   /* v42 (F-THEME-DOSSIER, 2026-11-02): byte 327 bit 0 theme, bit 1 theme asked; read by version, a v41 test save has GRASS there. Below v42: FEET FIRST, no question.
                       * v41 (user 2026-11-01): WATER RIPPLES in byte 326 (the blob grows to 327 bytes, 329 in the SHADERS_TEST image with GRASS and SNOW; still one VMU block); an older save loads OFF. An older build refuses a v41 save.
@@ -230,6 +231,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
     out[324] = (uint8_t)m->video.campaign_fov;
     out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0));
+    for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
     out[326] = (uint8_t)(m->video.shader_water < 0 ? 0 : m->video.shader_water > VIDEO_WATER_RIPPLE_STEPS ? VIDEO_WATER_RIPPLE_STEPS : m->video.shader_water);
 #if SHADERS_TEST
     out[328] = (uint8_t)(m->video.shader_grass < 0 || m->video.shader_grass >= VIDEO_GRASS_VALUES ? 0 : m->video.shader_grass);
@@ -296,13 +298,14 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         return -1;
     int version = data[4];
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
+    m->played = size >= SETTINGS_SIZE_RECORDINGS ? ((uint32_t)data[330] | (uint32_t)data[331] << 8 | (uint32_t)data[332] << 16 | (uint32_t)data[333] << 24) & RECORDING_MASK : 0;
     m->theme = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] & 1 : 0;
     m->theme_asked = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] >> 1 & 1 : 1;
     m->video.campaign_fov = VIDEO_FOV_ANY;
     m->video.shader_water = size >= SETTINGS_SIZE_V40 + 1 && data[326] <= VIDEO_WATER_RIPPLE_STEPS ? data[326] : 0;
 #if SHADERS_TEST
-    m->video.shader_grass = version >= 42 && size >= SETTINGS_SIZE && data[328] < VIDEO_GRASS_VALUES ? data[328] : 0;
-    m->video.shader_snow = version >= 42 && size >= SETTINGS_SIZE && data[329] < VIDEO_SNOW_VALUES ? data[329] : 0;
+    m->video.shader_grass = version >= 42 && size >= SETTINGS_SIZE_TEST && data[328] < VIDEO_GRASS_VALUES ? data[328] : 0;
+    m->video.shader_snow = version >= 42 && size >= SETTINGS_SIZE_TEST && data[329] < VIDEO_SNOW_VALUES ? data[329] : 0;
 #endif
     m->video.flash_sens = size >= SETTINGS_SIZE_V40 && data[325] < VIDEO_FLASH_SENS_COUNT ? data[325] : VIDEO_FLASH_SENS_DEFAULT;   /* FLASHLIGHT SENSITIVITY: byte 325, a shorter save (a v39 or older one never had it) takes 125 % */
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;

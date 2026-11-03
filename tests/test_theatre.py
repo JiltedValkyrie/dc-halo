@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
 MENU = (ROOT / "src/menu.c").read_text(encoding="utf-8", errors="replace")
 HEAD = (ROOT / "src/theatre.h").read_text(encoding="utf-8")
-ROWS = [(int(m), int(s), n) for m, s, n in re.findall(r'\{ (\d), (\d), "([^"]+)" \}', MENU)]
+ROWS = [(int(m), int(s), n) for m, s, n in re.findall(r'\{ (\d), (\d), "([^"]+)" \}', MENU[MENU.index("theatre_scenes[THEATRE_SCENES] = {"):MENU.index("const recording_t recordings")])]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 SAVES = ("save_write", "save_vmu_write", "save_checkpoint", "autosave_", "level_view(", "campaign_step(", "level_save_for_quit")
 
