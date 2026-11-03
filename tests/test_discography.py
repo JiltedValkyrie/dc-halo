@@ -198,11 +198,14 @@ class TrackTimes(unittest.TestCase):
         src = (ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("#define LIST_KEEP_VALUE 4", src)
         # the label gets the room left of the value (and may shrink to LIST_KEEP_MIN_PCT), and the value is drawn whatever the label's width
-        self.assertRegex(src, r"LIST_W - 8 - shift - \(keep \? value_w \+ LIST_KEEP_GAP : 0\), MD_ROW_SCALE, keep \? LIST_KEEP_MIN_PCT : 72")
-        self.assertIn("else if (keep || shift + label_width(s, it->label) + value_w < LIST_W - 22)", src)
+        # pass 2 (Gouache 11-03): the room is label_room (the time row's keep_w taken off first), the floor LIST_KEEP_MIN_PCT for a kept value
+        self.assertIn("int label_room = LIST_W - 8 - shift - keep_w;", src)
+        self.assertIn("label_room, MD_ROW_SCALE, keep ? LIST_KEEP_MIN_PCT : 72, 0);", src)
+        self.assertIn("if (!keep && room * 2 < tw(s, VALUE_FONT, it->value, VALUE_FLOOR)) return;", src)   # only a row without keep hides its value
+        self.assertIn("room, VALUE_PCT, keep ? VALUE_PCT : VALUE_FLOOR, 1);", src)   # a kept time never shrinks
         # only the time rows (no subtitle) ask for it; every other list keeps the old drop-the-value rule
         self.assertIn("tr->subtitle[0] ? 0 : LIST_KEEP_VALUE", src)
-        self.assertEqual(src.count("LIST_KEEP_VALUE"), 3)   # defined once, tested in list_row_at, set once (the track times only)
+        self.assertEqual(src.count("LIST_KEEP_VALUE"), 4)   # defined once, tested in list_row_at, named in its comment, set once (the track times only)
 
 
 if __name__ == "__main__":

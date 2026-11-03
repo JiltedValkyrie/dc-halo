@@ -38,6 +38,14 @@ static const char *const ffr_weapon_names[FFR_WEAPONS] = { "PISTOL", "ASSAULT RI
 /* DIFFICULTY of a row: its step (0..6) and the word's level (FF_DIFF_*); a row from before reads step 3, NORMAL. */
 static inline unsigned ffr_entry_step(const ffr_entry_t *e) { return e->step1 >= 1u && e->step1 <= FF_STEPS ? e->step1 - 1u : (unsigned)FF_STEP_TODAY; }
 static inline unsigned ffr_entry_level(const ffr_entry_t *e) { return e->level1 >= 1u && e->level1 <= FF_DIFFS ? e->level1 - 1u : (unsigned)FF_DIFF_NORMAL; }
+/* The hardest DIFFICULTY (FF_DIFF_*) of a won run (wave 10 cleared) in the table, -1: none won. FIREFIGHT's card badge (pass 2, Lead 11-03): the table keeps only
+ * the best sixteen runs by score, so a win that falls off it no longer counts (F-FF-BADGE-BEST PARTLY). */
+static inline int ffr_best_won_level(const ffr_table_t *t) {
+    const unsigned n = t->count > FFR_MAX ? FFR_MAX : t->count;
+    int best = -1;
+    for (unsigned i = 0; i < n; i++) if (t->e[i].won && (int)ffr_entry_level(&t->e[i]) > best) best = (int)ffr_entry_level(&t->e[i]);
+    return best;
+}
 /* Step 3 at NORMAL is written as 0 / 0, an old row's bytes, so a NORMAL free-play row still reads right in an older build (which reads bytes 6 and 7 whole as won and endless: there any other row reads won / endless). */
 static inline void ffr_entry_set_difficulty(ffr_entry_t *e, unsigned step, unsigned level, unsigned contract) {
     if (step >= FF_STEPS) step = FF_STEPS - 1u;

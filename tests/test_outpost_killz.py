@@ -46,13 +46,13 @@ class Numbers(unittest.TestCase):   # pure Python: runs without a compiler
 
     def test_arena_floors_are_pinned_for_the_four_ce_arenas(self):
         """The numbers (measured with the real collision, tests need no build): ground probed under the circle every 2 wu / the baked cells' lowest z -> the floor (4 wu lower).
-        LANDFALL -0.64 / -0.38 -> -4.64; HIGH GROUND 2.63 / 21.83 -> -1.37 (the plateau is at 22, the circle also holds ground down to 2.63); ICEFALL -1.04 / -0.92 -> -5.04;
+        BEACHHEAD -0.64 / -0.38 -> -4.64; HIGH GROUND 2.63 / 21.83 -> -1.37 (the plateau is at 22, the circle also holds ground down to 2.63); ICEFALL -1.04 / -0.92 -> -5.04;
         WHITEOUT -1.79 / -1.77 -> -5.79. The chunk boxes alone would give -10.00, -185.05, -5.14, -7.56. The Halo 2 arenas (picks 12-15) use the same probe and baked cells."""
-        pinned = {"LANDFALL": (-0.64, -4.64), "HIGH GROUND": (2.63, -1.37), "ICEFALL": (-1.04, -5.04), "WHITEOUT": (-1.79, -5.79)}
+        pinned = {"BEACHHEAD": (-0.64, -4.64), "HIGH GROUND": (2.63, -1.37), "ICEFALL": (-1.04, -5.04), "WHITEOUT": (-1.79, -5.79)}
         for name, (ground, floor) in pinned.items():
             self.assertAlmostEqual(ground - 4.0, floor, places=2, msg=name)
             self.assertLess(floor, ground)
-        self.assertEqual(sorted(pinned), sorted(["LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT"]))
+        self.assertEqual(sorted(pinned), sorted(["BEACHHEAD", "HIGH GROUND", "ICEFALL", "WHITEOUT"]))
         arenas = (ROOT / "src/firefight_arenas.h").read_text()
         for name in pinned:
             self.assertIn('"' + name + '"', arenas)

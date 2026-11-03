@@ -23,6 +23,8 @@ TARGET  = $(DC_OUT)/$(NAME).elf
 CDI_OUT ?= $(DC_OUT)/$(if $(filter 1,$(GALLERY_ONLY)),gallery.cdi,$(shell "$(PYTHON)" tools/build_number.py name))
 CDI_TMP = $(basename $(CDI_OUT)).tmp.cdi
 SRCS    = $(wildcard src/*.c)
+# pass 2 (Lead 11-03): no cost pips, no VIDEO time key on the menu: video_costs.c is not linked; its source stays for the host tests (video_costs_test.c, menu_layout_test.c)
+SRCS   := $(filter-out src/video_costs.c,$(SRCS))
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
 # SH4DOW-DC (third_party/sh4dow-dc/, the standalone soft limb self-shadow library): the game is a client, its header on the include path, its one .c built with the game's flags
 SH4DOW_DC = third_party/sh4dow-dc
@@ -137,7 +139,7 @@ COLD_OBJS = build/savegame.o build/menu.o build/outpost_talk.o build/settings.o 
 # Tier 1 of the 0.5.5 offset (Lead 2026-11-03, about 8.3 KB): title scene, menu widgets, credits, VMU saves of OUTPOST / FIREFIGHT, OUTPOST documents, disc swap, menu pips; never a gameplay frame
 # (controls, vmu, autosave, save_world run in play: left at -O2)
 COLD_OBJS += build/scene.o build/menu_banner.o build/menu_widgets.o build/menu_cache.o build/credits.o build/credits_art.o build/credits_art_load.o build/credits_clock.o build/credits_draw.o build/credits_play.o
-COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/video_costs.o build/version.o
+COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/version.o
 COLD_OBJS += build/loading.o build/main.o build/menu_sink_frame.o build/menu_sink_hud.o build/outpost_voice.o   # Tier 2 (load screen, main glue, pause sink): the text offset of the monitor flight
 # Tier 3 (F-SIZE-COLD-OS, Lead 11-03, -13.6 KB text on menu_draw.o): the menu pages; the offset for F-MENU-BANNERS
 COLD_OBJS += build/menu_draw.o

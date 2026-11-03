@@ -102,7 +102,7 @@ typedef struct {
     float spawns[FFAR_SPAWNS][3];
     float vehicles[FFAR_VEHICLES][4];    /* x y z yaw (towards the centre) */
     float drive[FFAR_DRIVE][3];
-    const char *name;                    /* the ARENA row's name (LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT), a contract piece's place (MESS HALL ...) */
+    const char *name;                    /* the ARENA row's name (BEACHHEAD, HIGH GROUND, ICEFALL, WHITEOUT), a contract piece's place (MESS HALL ...) */
     uint8_t pick;                        /* its index in the ARENA row (FF_PICKS), FF_PICK_CONTRACT: none (contract-only) */
     const ff_nogo_t *nogo;               /* the kill volumes and no-go cells (firefight_nogo.h), NULL none */
     uint8_t seal_count;                  /* SEALS: the doorways shut (see ff_seal_t), 0 none */
@@ -144,7 +144,7 @@ static inline int ff_bsp_near_spot(const ff_bsp_arena_t *a, float x, float y, fl
 #define FF_PICKS 16
 /* A row of the ARENA row (free play), not a contract-only piece (OUTPOST M2). */
 static inline int ff_bsp_arena_free_play(const ff_bsp_arena_t *a) { return a->pick < FF_PICKS && a->pick != FF_PICK_CONTRACT; }
-static const char *const ff_pick_names[FF_PICKS] = { "PURGATORY", "TERMINUS", "LANDFALL", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "LOCKOUT", "ZANZIBAR", "MIDSHIP", "IVORY TOWER" };
+static const char *const ff_pick_names[FF_PICKS] = { "PURGATORY", "TERMINUS", "BEACHHEAD", "HIGH GROUND", "ICEFALL", "WHITEOUT", "LANDFALL", "SALT PAN", "KESTREL YARD", "VARGA RING", "LOW CAIRN", "DEAD LIGHT", "LOCKOUT", "ZANZIBAR", "MIDSHIP", "IVORY TOWER" };
 /* A pick's flat arena row, -1 for a real-level pick; and a flat row's pick. */
 static inline int ff_pick_flat_row(int pick) { return pick == FF_ARENA_PURGATORY || pick == FF_ARENA_TERMINUS ? pick : pick >= FF_PICK_FLAT2 && pick < FF_PICK_FLAT2 + FF_ARENAS - 2 ? pick - FF_PICK_FLAT2 + 2 : -1; }
 static inline int ff_row_pick(int row) { return row < 2 ? row : row < FF_ARENAS ? row - 2 + FF_PICK_FLAT2 : FF_ARENA_PURGATORY; }

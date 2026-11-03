@@ -26,7 +26,7 @@ Status words are those of docs/plans/FEATURE_GAPS.md: DONE, CODED (in the tree, 
 | Music per side and arena | CODED; boot pending | `discography.h` `discog_fight_tag`, `level.c` `firefight_music` | none |
 | Ammo economy, floor picture | CODED; floor look unseen | `level.c` `firefight_pickup_amount`, `load_assets_firefight` | none |
 | Props (P70): kinds, all-live, unstick, body gap, collision | CODED; pop-in second pass unverified | `firefight.h`, `level.c` `ff_unstick` | none |
-| Real-level arenas on a BSP (69): LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT | CODED; ON by default in code (see Unclear 2) | `firefight_arenas.h`, `tools/assets/arena_bake.py`, `level.c` `firefight_bsp_arena_*` | none |
+| Real-level arenas on a BSP (69): BEACHHEAD (was LANDFALL, Lead 11-03), HIGH GROUND, ICEFALL, WHITEOUT | CODED; ON by default in code (see Unclear 2) | `firefight_arenas.h`, `tools/assets/arena_bake.py`, `level.c` `firefight_bsp_arena_*` | none |
 | OUTPOST contract arena model and 19 piece files (M2) | CODED; M3 hosting not in this file | `firefight_arenas.h`, `firefight_arena_file.h`, `level.c` `level_firefight_contract_arena` | none |
 | Sealed doorways, kill volumes, no-go steering | CODED | `firefight_nogo.h`, `ff_seal_t` in `firefight.h` | none |
 | Cover posts | CODED; host tested | `firefight.h` `ff_cover_place` | none |
@@ -76,7 +76,7 @@ Census (`tools/assets/arena_census.py`) picked one outdoor spot per host that th
 
 | Arena | Map / BSP | Spot | Centre (x, y) | Radius |
 |---|---|---|---|---|
-| PURGATORY (LANDFALL) | b30a | landing beach under the Forerunner pylons | (-61.75, -13.75) | 22 |
+| PURGATORY (BEACHHEAD) | b30a | landing beach under the Forerunner pylons | (-61.75, -13.75) | 22 |
 | TERMINUS (HIGH GROUND) | b30a | plateau with structure and slopes | (28.75, -15.75) | 22 |
 | PURGATORY (ICEFALL) | c40_a | canyon | (46.84, -42.34) | 22 |
 | TERMINUS (WHITEOUT) | c40_a | snow bowl | (162.84, -114.84) | 22 |

@@ -18,21 +18,26 @@
 #define H 480
 
 static uint16_t blob[MENU_ICONS_BYTES / 2u];
-static int last_icon = -1, last_x, last_y, hook_calls, lit_squares, dark_squares;
+static int last_icon = -1, last_x, last_y, hook_calls, lit_squares, dark_squares, slate_6x6;
+static char best_word[32];
 
 static int fake_hook(const mw_sink_t *s, unsigned icon, int x, int y) { (void)s; last_icon = (int)icon; last_x = x; last_y = y; hook_calls++; return 1; }
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
     (void)u;
+    if (w == 6 && h == 6 && y < 200 && x >= MD_CARD_X) slate_6x6++;   /* pass 1's squares: gone (the badge is a word) */
     if (w == 12 && h == 12 && y < 200 && x >= MD_CARD_R - 64) { if (argb == mw_wash_theme->accent) lit_squares++; else dark_squares++; }   /* the page's accent (FEET FIRST pass 1: paper) */
 }
-static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) { (void)u; (void)f; (void)x; (void)b; (void)s; (void)argb; (void)pct; }
+static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {   /* FIREFIGHT: "BEST HEROIC", slate, note size, on the card */
+    (void)u; (void)b; (void)pct;
+    if (!strncmp(s, "BEST ", 5) && f == MW_FONT_SMALL && x >= MD_CARD_X && argb == MW_MUTE) snprintf(best_word, sizeof(best_word), "%s", s);
+}
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }
 static const char *section_name(unsigned s) { (void)s; return "X"; }
 
 static void draw(const mw_sink_t *s, const menu_t *m) {
     menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.8", "", section_name, 0 };
-    last_icon = -1; hook_calls = lit_squares = dark_squares = 0;
+    last_icon = -1; hook_calls = lit_squares = dark_squares = slate_6x6 = 0; best_word[0] = 0;
     menu_draw_page(s, m, &info);
 }
 
@@ -88,13 +93,20 @@ int main(int argc, char **argv) {
     static menu_t m;
     const mw_sink_t rec = { NULL, rec_rect, rec_text, rec_width, NULL, NULL };
     menu_draw_set_icon_hook(fake_hook);
-    for (unsigned level = 0; level < FF_DIFFS; level++) {
+    for (unsigned level = 0; level < FF_DIFFS; level++) {   /* FIREFIGHT: the hardest DIFFICULTY beaten (a won run), whatever the DIFFICULTY row says */
         for (int row = 0; row <= MENU_FF_ROW_START; row++) {
-            menu_init(&m); m.page = PAGE_FIREFIGHT; m.ff_row = row; m.ff_table.flags = (uint8_t)ffd_flags_with_level(0, level);
+            menu_init(&m); m.page = PAGE_FIREFIGHT; m.ff_row = row; m.ff_table.flags = (uint8_t)ffd_flags_with_level(0, (level + 1u) % FF_DIFFS);
+            m.ff_table.count = 2;
+            m.ff_table.e[0].won = 1; ffr_entry_set_difficulty(&m.ff_table.e[0], FF_STEP_TODAY, level, 0);
+            m.ff_table.e[1].won = 0; ffr_entry_set_difficulty(&m.ff_table.e[1], FF_STEP_TODAY, FF_DIFFS - 1u, 0);   /* lost: never the badge */
             draw(&rec, &m);
-            CHECK(hook_calls == 1 && last_icon == (int)level && last_x == MD_CARD_R - MENU_ICON_W && lit_squares == 0);
+            static const char *const want[4] = { "BEST EASY", "BEST NORMAL", "BEST HEROIC", "BEST LEGENDARY" };
+            CHECK(hook_calls == 0 && lit_squares == 0 && slate_6x6 == 0 && !strcmp(best_word, want[level]));   /* the word, never the art or squares */
         }
     }
+    menu_init(&m); m.page = PAGE_FIREFIGHT; m.ff_table.count = 1; m.ff_table.e[0].won = 0;   /* none won: no badge */
+    draw(&rec, &m);
+    CHECK(hook_calls == 0 && lit_squares + dark_squares == 0 && slate_6x6 == 0 && !best_word[0]);
     for (unsigned n = 1; n <= OPC_CONTRACTS; n++) {
         menu_init(&m); m.page = PAGE_OP_CONTRACTS; m.con_row = (int)n - 1;
         draw(&rec, &m);
@@ -118,9 +130,10 @@ int main(int argc, char **argv) {
 
     /* no hook: the squares, lit up to the level */
     menu_draw_set_icon_hook(NULL);
-    menu_init(&m); m.page = PAGE_FIREFIGHT; m.ff_row = MENU_FF_ROW_DIFF; m.ff_table.flags = (uint8_t)ffd_flags_with_level(0, FF_DIFF_HEROIC);
+    menu_init(&m); m.page = PAGE_FIREFIGHT; m.ff_row = MENU_FF_ROW_DIFF; m.ff_table.count = 1; m.ff_table.e[0].won = 1;
+    ffr_entry_set_difficulty(&m.ff_table.e[0], FF_STEP_TODAY, FF_DIFF_HEROIC, 0);
     draw(&rec, &m);
-    CHECK(lit_squares == 3 && dark_squares == 1);
+    CHECK(!strcmp(best_word, "BEST HEROIC") && slate_6x6 == 0 && lit_squares == 0);
     menu_init(&m); m.page = PAGE_OP_CONTRACTS; m.con_row = 0;
     draw(&rec, &m);
     CHECK(lit_squares == (int)opc_stars(1) && lit_squares + dark_squares == 4);

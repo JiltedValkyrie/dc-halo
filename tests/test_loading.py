@@ -70,13 +70,18 @@ int main(void) {
         self.assertLess(draw.index("return;"), draw.index("text_rows=text_rows>64?64:text_rows>32?32:0"))
         self.assertIn("text_rows=text_rows>64?64:text_rows>32?32:0", draw)
         self.assertIn("text_rows=128", source)   # only a new session (calls 3 s apart) resets the choice
-        # no loading art any more (user 2026-10-24): no art file, no art texture, no art in the pool; the backdrop is a pulsing gradient of coloured quads, zero RAM
+        # no loading art any more (user 2026-10-24): no art file, no art texture, no art in the pool; G7 (Gouache / Lead 2026-11-03): the backdrop is the last menu page's flat ink, zero RAM
         for gone in ("loading.rgb565", "art_pixels", "art_small", "load_art", "512*512*2", "pvr_poly_cxt_txr(&ctx,PVR_LIST_OP_POLY"):
             self.assertNotIn(gone, source)
-        self.assertIn("backdrop(now_ms);", draw)
-        self.assertIn("backdrop_palettes", source)
+        self.assertIn("backdrop_quad(0,480,1,ink,ink);", draw)
+        self.assertNotIn("backdrop_palettes", source)
+        self.assertIn("const mw_theme_t *th=mw_wash_theme;", draw)   # the theme the player last saw
+        self.assertIn("quad(MW_LIST_X,LOADING_BAR_Y,bar_w,2,4,th->hair);", draw)   # a 2 px slate track at the list column's width
+        # Parity review 11-03: a plain load keeps its banner (the Alpha map, a dropped save); a message on a short sheet puts its first line in the title's place
+        self.assertIn("} else if(text_rows>=128 && banner[0]) {", draw)
+        self.assertIn("stage_as_title?current_stage:loading_title_now()", draw)
         # whole pixels: the text sheet 1:1 (not stretched 1.25 x with no filter) and the quads rounded
-        self.assertIn("quad(64,180,512,(float)text_rows", draw)
+        self.assertIn("quad(MW_LIST_X,LOADING_Y,512,(float)text_rows", draw)   # G7: the menu's left margin
         self.assertNotIn("quad(0,180,640,160", draw)
         self.assertIn("floorf(x*hud_scale_x+hud_off+0.5f)", source)
         self.assertIn("LOADING:", source)   # the serial diagnostics of the next real boot

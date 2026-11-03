@@ -157,8 +157,8 @@ class Wiring(unittest.TestCase):
     def test_page_asks_only_on_the_title_level_select(self):
         draw = read("src/menu_draw.c")
         self.assertIn("#define BANNER_X CARD_X", draw)
-        self.assertIn("#define BANNER_W (mw_theme->rules ? CARD_W : 270)", draw)   # DOSSIER v2: the card's width, 236 on LEVEL SELECT (Gouache 2026-11-03); FEET FIRST 270
-        self.assertIn("#define BANNER_H (mw_theme->rules ? (CARD_W * 152 + 135) / 270 : 152)", draw)
+        self.assertIn("#define BANNER_W CARD_W", draw)   # the card's width on both themes (pass 2, Gouache 2026-11-03): LEVEL SELECT 236 DOSSIER, 241 FEET FIRST
+        self.assertIn("#define BANNER_H ((CARD_W * 152 + 135) / 270)", draw)
         self.assertIn("#define BANNER_CARD_TOP 208", draw)
         self.assertIn("s->image(s->user, MW_IMAGE_SP, level, BANNER_X, BANNER_Y, BANNER_W, BANNER_H)", draw)
         self.assertIn("if (!active && !p->info->level_paused && page_banner(p, m->level)) p->card_top = BANNER_CARD_TOP;", draw)

@@ -9,14 +9,27 @@
 #include "font.h"
 #include <sh4zam/shz_sh4zam.h>
 #include "loading_fit.h"
+#include "map.h"            /* G7: the level's CE title */
+#include "menu_widgets.h"   /* G7: the last menu page's theme (mw_wash_theme): its ink, header size and colours */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 static char current_stage[96], current_asset[128];
-static char banner[96];   /* loading_set_banner: a fourth line under the status, e.g. the Alpha map warning */
+static char banner[96];   /* loading_set_banner: a note under the bar (the Alpha map warning, a dropped save) or a message's last line (B: BACK TO MENU) */
 static void (*loading_tick)(void);
+/* G7 (Gouache / Lead 2026-11-03): the screen's one line. title_level: the level being played (map_current's CE title, follows a map change); else title_text, NULL: LOADING */
+static int title_level;
+static const char *title_text;
+void loading_title_level(void) { title_level=1; }
+void loading_title(const char *text) { title_level=0; title_text=text; }
+static const char *loading_title_now(void) {
+    const map_info_t *mi=title_level ? map_info(map_current()) : NULL;
+    return mi ? mi->title : title_text && title_text[0] ? title_text : "LOADING";
+}
+static uint16_t argb4444(uint32_t c) { return (uint16_t)((c>>28&15u)<<12|(c>>20&15u)<<8|(c>>12&15u)<<4|(c>>4&15u)); }
 
 void loading_set_tick(void (*tick)(void)) { loading_tick=tick; asset_set_read_tick(tick); }   /* the tagindex read (assets.c) is one 200 KB read: it ticks too */
 
-static void line(uint16_t *pixels, unsigned y, const char *text, font_id_t font) {
+/* G7: a line of the sheet at its left x, top y, in its colour (ARGB4444) and size; too wide for max_w: squeezed to LOADING_MIN_PCT of pct, then the left end goes */
+static void line(uint16_t *pixels, int rows, int x, unsigned y, const char *text, font_id_t font, uint16_t colour, int pct) {
     char clipped[97];
     if(!text) text="";
     size_t length=strlen(text);
@@ -24,35 +37,17 @@ static void line(uint16_t *pixels, unsigned y, const char *text, font_id_t font)
     snprintf(clipped,sizeof(clipped),"%s",text);
     if(font_ready()) {
         const char *shown=clipped;
-        while(shown[1] && font_width_scaled(font,shown,LOADING_MIN_PCT)>LOADING_SAFE_W) shown++;   /* too long even squeezed (a file path): the left end goes */
-        const int pct=loading_fit_pct(font_width(font,shown));
-        const int x=(LOADING_SHEET_W-font_width_scaled(font,shown,pct))/2;
-        if(pct==100) font_draw(font,FONT_ARGB4444,pixels,512,512,128,x<0?0:x,y,0xffff,shown);
-        else font_draw_scaled(font,FONT_ARGB4444,pixels,512,512,128,x<0?0:x,y,0xffff,shown,pct);
+        while(shown[1] && font_width_scaled(font,shown,pct*LOADING_MIN_PCT/100)>LOADING_SAFE_W) shown++;   /* too long even squeezed (a file path): the left end goes */
+        pct=pct*loading_fit_pct(font_width_scaled(font,shown,pct))/100;
+        font_draw_scaled(font,FONT_ARGB4444,pixels,512,512,rows,x,y,colour,shown,pct);   /* clipped to the sheet's own rows */
         return;
     }
     if(strlen(clipped)>42) memmove(clipped,clipped+strlen(clipped)-42,43);
-    int x=(512-(int)strlen(clipped)*12)/2;
-    if(x<0) x=0;
-    bfont_draw_str_ex(pixels+y*512+x,512,0xffff,0,16,false,clipped);
+    if((int)y+24>rows) return;
+    bfont_draw_str_ex(pixels+y*512+x,512,colour,0,16,false,clipped);
 }
 
-/* The backdrop: a slowly pulsing vertical gradient, three colour bands that drift between three palettes (the Dreamcast Magic viewer's gradient look), made of two
- * untextured quads with a colour on each corner: no texture, no RAM, no VRAM, nothing to load or to fail on a full pool (user 2026-10-24: "remove the loading art ...
- * a pulsing background colour gradient ... zero RAM"). The colours are a function of the wall clock alone. */
-typedef struct { float top[3], mid[3], bot[3]; } backdrop_palette_t;
-static const backdrop_palette_t backdrop_palettes[3] = {
-    { { 0.03f, 0.07f, 0.16f }, { 0.10f, 0.26f, 0.38f }, { 0.01f, 0.03f, 0.07f } },   /* deep blue (the old flat colour's family) */
-    { { 0.02f, 0.10f, 0.12f }, { 0.08f, 0.34f, 0.36f }, { 0.01f, 0.04f, 0.05f } },   /* steel teal */
-    { { 0.08f, 0.04f, 0.16f }, { 0.26f, 0.16f, 0.40f }, { 0.03f, 0.02f, 0.07f } },   /* purple dusk */
-};
-#define BACKDROP_SECONDS_PER_PALETTE 7.0f   /* a palette to the next in this long, smoothly */
-#define BACKDROP_PULSE_SECONDS 3.5f         /* the brightness breathes at this period (+-12 %) */
-static uint32_t backdrop_argb(const float c[3], float k) {
-    unsigned v[3];
-    for(int i=0;i<3;i++) { float x=c[i]*k; x=x<0.0f?0.0f:x>1.0f?1.0f:x; v[i]=(unsigned)(x*255.0f+0.5f); }
-    return 0xff000000u|v[0]<<16|v[1]<<8|v[2];
-}
+/* G7 (Gouache 2026-11-03): the screen is the last menu page's ink, flat: two untextured triangles, no texture, no RAM, no VRAM (the 2026-10-24 pulsing gradient's zero cost kept). */
 static void backdrop_quad(float y,float h,float z,uint32_t top,uint32_t bottom) {
     pvr_vertex_t v={0};
     const float x0=floorf(0*hud_scale_x+hud_off+0.5f),x1=floorf(640*hud_scale_x+hud_off+0.5f),y0=floorf(y*hud_scale+0.5f),y1=floorf((y+h)*hud_scale+0.5f);
@@ -60,22 +55,6 @@ static void backdrop_quad(float y,float h,float z,uint32_t top,uint32_t bottom) 
     v.x=x1;pvr_prim(&v,sizeof(v));
     v.x=x0;v.y=y1;v.argb=bottom;pvr_prim(&v,sizeof(v));
     v.flags=PVR_CMD_VERTEX_EOL;v.x=x1;pvr_prim(&v,sizeof(v));
-}
-static void backdrop(uint32_t ms) {
-    const float t=(float)(ms%(uint32_t)(3u*BACKDROP_SECONDS_PER_PALETTE*1000.0f))*0.001f;
-    const unsigned a=(unsigned)(t/BACKDROP_SECONDS_PER_PALETTE)%3u,b=(a+1u)%3u;
-    float f=t/BACKDROP_SECONDS_PER_PALETTE-(float)(unsigned)(t/BACKDROP_SECONDS_PER_PALETTE);
-    f=f*f*(3.0f-2.0f*f);   /* smoothstep: the colours linger and then move */
-    const float pulse=1.0f+0.12f*shz_sinf((float)(ms%(uint32_t)(BACKDROP_PULSE_SECONDS*1000.0f))*(2.0f*(float)M_PI/(BACKDROP_PULSE_SECONDS*1000.0f)));
-    float top[3],mid[3],bot[3];
-    for(int i=0;i<3;i++) {
-        top[i]=backdrop_palettes[a].top[i]+(backdrop_palettes[b].top[i]-backdrop_palettes[a].top[i])*f;
-        mid[i]=backdrop_palettes[a].mid[i]+(backdrop_palettes[b].mid[i]-backdrop_palettes[a].mid[i])*f;
-        bot[i]=backdrop_palettes[a].bot[i]+(backdrop_palettes[b].bot[i]-backdrop_palettes[a].bot[i])*f;
-    }
-    const uint32_t ct=backdrop_argb(top,pulse),cm=backdrop_argb(mid,pulse),cb=backdrop_argb(bot,pulse);
-    backdrop_quad(0,240,1,ct,cm);     /* the sky to the horizon */
-    backdrop_quad(240,240,1,cm,cb);   /* the horizon to the floor */
 }
 
 static void quad(float x,float y,float w,float h,float z,uint32_t color) {
@@ -88,6 +67,15 @@ static void quad(float x,float y,float w,float h,float z,uint32_t color) {
     v.x=x;v.y=y+h;v.u=0;v.v=1;pvr_prim(&v,sizeof(v));
     v.flags=PVR_CMD_VERTEX_EOL;v.x=x+w;v.u=1;pvr_prim(&v,sizeof(v));
 }
+
+/* G7 geometry, menu pixels (menu_draw.c begin_tab): the title on the header line at the left margin (FEET FIRST 4 px in, base 59; DOSSIER base 60), the bar under it,
+ * a message's lines under the bar. The sheet's top is LOADING_Y. */
+#define MW_LIST_X 41
+#define LOADING_Y 34   /* the title (31 px at 150 %) fits the 32 row sheet of the lowest VRAM step */
+#define LOADING_HEAD_X(th) ((th)->rules ? 0 : 4)
+#define LOADING_HEAD_BASE(th) ((th)->rules ? 60 : 59)
+#define LOADING_BAR_Y 76
+#define LOADING_NOTE_BASE 106
 
 /* Overall bar: stage count + cumulative bytes, saturating toward full. */
 static size_t overall_bytes;
@@ -128,7 +116,7 @@ void loading_screen_split(loading_split_t *s) {
  * Every call still runs the tick (the streams) and the bar's bookkeeping; the next drawn screen shows the latest stage, asset and bar. loading_show_now draws at once:
  * a message nothing follows (the INSERT DISC prompt, a note read during a sleep). */
 static uint64_t last_draw_ms;
-static int force_draw;
+static int force_draw, message;   /* message: this screen is loading_show_now's (its stage and asset lines show, G7) */
 static uint64_t wait_us_since(uint64_t t0) { const uint64_t us=timer_us_gettime64()-t0;split_wait_us+=us;return us; }
 
 static void progress_draw(size_t done,size_t total,int known);
@@ -156,6 +144,7 @@ static void progress(size_t done,size_t total,int known) {
     split_tick_us+=t1-t0;
     const uint64_t now_ms=t1/1000;
     if(force_draw || now_ms-last_draw_ms>=LOADING_DRAW_MS) {
+        message=force_draw;
         force_draw=0;
         const uint64_t wait0=split_wait_us;
         progress_draw(done,total,known);
@@ -225,24 +214,22 @@ static void progress_draw(size_t done,size_t total,int known) {
     if(texture) {
         {
             memset(pixels,0,512*(unsigned)text_rows*2);
-            line(pixels,0,current_stage,FONT_LARGE);
-            char status[64];
-            /* No per-file KB / percent line (her b19 ruling: it goes by too fast to read); the serial LOADTIME rows keep the numbers. */
-            (void)total;
-            if(known) status[0]=0;
-            else if (strstr(current_stage,"Opening"))
-                snprintf(status,sizeof(status),"Finding file on disc...");
-            else if (strstr(current_stage,"Allocating"))
-                snprintf(status,sizeof(status),"Reserving Dreamcast RAM...");
-            else
-                status[0]=0;
-            if(text_rows<64) {   /* 32 rows: the stage line alone */
-            } else if(text_rows>=128) {
-                line(pixels,32,current_asset,FONT_SMALL);
-                line(pixels,64,status,FONT_SMALL);
-                if(banner[0]) line(pixels,96,banner,FONT_SMALL);
-            } else {   /* 64 rows: the stage and the status */
-                line(pixels,32,status,FONT_SMALL);
+            /* G7 (Gouache 2026-11-03): a menu page with nothing on it. The title at the header's size, left margin and line; the stage and asset stay on the serial log
+             * (LOADRAM / LOADTIME rows), the screen shows them only for a message nothing follows (loading_show_now: INSERT DISC, a reload, the 768 note), at note size. */
+            (void)total;(void)known;
+            const mw_theme_t *th=mw_wash_theme;
+            const int head_pct=th->header_pct,head_top=LOADING_HEAD_BASE(th)-LOADING_Y-font_ascent(FONT_INTERSTATE)*head_pct/100;
+            /* A message on a short sheet (64 / 32 rows: VRAM ran low, the note lines do not fit): its first line takes the title's place (Parity review 11-03) */
+            const int stage_as_title=message && text_rows<128 && current_stage[0];
+            line(pixels,text_rows,LOADING_HEAD_X(th),head_top<0?0:(unsigned)head_top,stage_as_title?current_stage:loading_title_now(),FONT_INTERSTATE,argb4444(th->head),head_pct);
+            const unsigned top=(unsigned)(LOADING_NOTE_BASE-LOADING_Y-font_ascent(FONT_SMALL));
+            if(message && text_rows>=128) {
+                line(pixels,text_rows,LOADING_HEAD_X(th),top,current_stage,FONT_SMALL,argb4444(th->body),100);
+                const unsigned next=current_asset[0] ? top+40 : top+20;   /* no empty line between (the INSERT DISC prompt: its level is the title) */
+                if(current_asset[0]) line(pixels,text_rows,LOADING_HEAD_X(th),top+20,current_asset,FONT_SMALL,argb4444(th->mute),100);
+                if(banner[0]) line(pixels,text_rows,LOADING_HEAD_X(th),next,banner,FONT_SMALL,argb4444(th->mute),100);
+            } else if(text_rows>=128 && banner[0]) {   /* a plain load keeps its notice under the bar (the Alpha map, a save from another build dropped; Parity review 11-03) */
+                line(pixels,text_rows,LOADING_HEAD_X(th),top,banner,FONT_SMALL,argb4444(th->mute),100);
             }
             pvr_txr_load(pixels,texture,512*(unsigned)text_rows*2);
             free(pixels);
@@ -266,8 +253,9 @@ static void progress_draw(size_t done,size_t total,int known) {
         ctx.depth.write=PVR_DEPTHWRITE_DISABLE;
         pvr_poly_compile(&text,&ctx);
     }
-    const float bar=floorf(459.0f*fraction);
-    const uint32_t now_ms=(uint32_t)timer_ms_gettime64();   /* the gradient follows the wall clock: the screen is redrawn between disc reads, at no fixed rate */
+    const mw_theme_t *th=mw_wash_theme;
+    const float bar_w=(float)th->list_w,bar=floorf(bar_w*fraction);
+    const uint32_t ink=0xff000000u|((th->wash_rgb>>16&255u)*th->wash_peak/255u)<<16|((th->wash_rgb>>8&255u)*th->wash_peak/255u)<<8|(th->wash_rgb&255u)*th->wash_peak/255u;   /* the page's dim over black: no ring is resident in a load */
     /* Submit twice so the completed screen is flipped before blocking I/O. */
     for(unsigned frame=0;frame<2;frame++) {
         w0=timer_us_gettime64();
@@ -276,16 +264,15 @@ static void progress_draw(size_t done,size_t total,int known) {
         pvr_scene_begin();
         pvr_list_begin(PVR_LIST_OP_POLY);
         pvr_prim(&background,sizeof(background));
-        backdrop(now_ms);
-        quad(89,404,459,12,3,0xff10283c);
-        if(bar>0) quad(89,404,bar,12,4,0xff70c8e8);
+        backdrop_quad(0,480,1,ink,ink);
         pvr_list_finish();
         pvr_list_begin(PVR_LIST_TR_POLY);
         pvr_prim(&panel,sizeof(panel));
-        quad(0,172,640,136,4,0xa0000000);
+        quad(MW_LIST_X,LOADING_BAR_Y,bar_w,2,4,th->hair);                 /* G7: a 2 px slate track, square ends, the list column's width */
+        if(bar>0) quad(MW_LIST_X,LOADING_BAR_Y,bar,2,5,th->accent);      /* ... and the paper fill */
         if(texture) {
             pvr_prim(&text,sizeof(text));
-            quad(64,180,512,(float)text_rows,5,0xffffffff);
+            quad(MW_LIST_X,LOADING_Y,512,(float)text_rows,6,0xffffffff);
         }
         pvr_list_finish();
         pvr_scene_finish();

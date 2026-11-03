@@ -784,9 +784,9 @@ int main(void) {
         assert(m.ff_arena == 0);   /* wraps */
         tap(&m, INPUT_LEFT);
         assert(m.ff_arena == 1);
-        m.ff_arenas[1] = 0x0Fu;   /* the side's host (b30) offers the flat two and LANDFALL, HIGH GROUND (69, addendum 3 A) */
+        m.ff_arenas[1] = 0x0Fu;   /* the side's host (b30) offers the flat two and BEACHHEAD, HIGH GROUND (69, addendum 3 A) */
         tap(&m, INPUT_RIGHT);
-        assert(m.ff_arena == 2);   /* LANDFALL */
+        assert(m.ff_arena == 2);   /* BEACHHEAD */
         tap(&m, INPUT_RIGHT);
         assert(m.ff_arena == 3);   /* HIGH GROUND */
         tap(&m, INPUT_RIGHT);
