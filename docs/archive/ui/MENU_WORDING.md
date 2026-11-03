@@ -125,6 +125,8 @@ Any VIDEO line that ships also lands in docs/GAME_GUIDE.md Video settings + docs
 |---|---|---|
 | QUALITY (in a game) | Sets every option but RESOLUTION and AGE. XTREME asks to save, then goes to the menu. | Sets every option but resolution and AGE. XTREME asks first. |
 | QUALITY (menu) | Sets every option on every tab but AGE. Changing one reads CUSTOM. | Sets every tab at once, AGE aside. Change one and it reads CUSTOM. |
+| QUALITY (MP image, in a match) | Sets all but RESOLUTION. In a match: 90% distance, no bump. | Sets all but resolution and AGE. XTREME asks first. In a match: 90% distance, no bump. (88; XTREME confirm is live in the MP image too, Cortana 11-03; her F15.d sentence verbatim) |
+| QUALITY (MP image, title) | Sets every option. In a match: 90% distance, no bump. | Sets every tab, AGE aside. In a match: 90% distance, no bump. (Parity line, Gouache OK 11-03) |
 | SCREEN SHAPE | Your TV's shape. 16:10 or 16:9: stretch the picture on the TV to match. | Match your TV. Widescreen: set the TV to stretch. |
 | SCREEN SHAPE (wide) | Your TV's shape. Set the TV to stretch to match. No 4:3 at 768x480. | Set the TV to stretch. No 4:3 at 768x480. |
 | RESOLUTION (locked) | Locked in a running game. Quit to the title to change it. | keep |
@@ -147,11 +149,11 @@ Any VIDEO line that ships also lands in docs/GAME_GUIDE.md Video settings + docs
 | OBJECT DETAIL: HIGH | Rounder models up close; Cortana glows. Applies on the next load. | Rounder models up close. Cortana glows. Next load. |
 | OBJECT DETAIL: SUPER HIGH | Sharpest models up close; Cortana glows. Applies on the next load. | Sharpest models up close. Cortana glows. Next load. |
 | OBJECT SHADOWS: blob | A soft round blob under the 16 nearest characters. | keep |
-| OBJECT SHADOWS: OFF / ITALIAN | No shadows at all. / A soft round blob under the 16 nearest characters. | keep both |
+| OBJECT SHADOWS: OFF / CHAO (was ITALIAN) | No shadows at all. / A soft round blob under the 16 nearest characters. | keep both |
 | OBJECT SHADOWS: FAIRY | Foot cones to 61 m, up to 8 cones a character. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie | Foot cones to 61 m, up to 8 a character. (copyright line to CREDITS, Lead 11-03) |
-| OBJECT SHADOWS: FOGGY HILL (LOW) | Soft limb shade in cutscenes; Fairy's cones in play. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie | Fairy's cones; in cutscenes characters softly shade their own bodies. |
-| OBJECT SHADOWS: FOGGY HILL (HIGH) | Fairy's cones and the soft limb shade (4 nearest). SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie | Fairy's cones; the 4 nearest shade their own bodies, in play too. |
-| OBJECT SHADOWS: CALIBUR | Heroes near the camera cast dark, hard shadows, flat on the floor, in cutscenes. Applies on the next load. | PROVISIONAL (Lead 11-03: Senior may change what CALIBUR does, SoulCalibur method): Hard flat floor shadows: heroes in cutscenes, vehicles in play. Next load. Re-check after Senior reports. |
+| OBJECT SHADOWS: ROCKFORT (LOW) (was FOGGY HILL (LOW)) | Soft limb shade in cutscenes; Fairy's cones in play. SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie | Foot cones; in cutscenes characters softly shade their own bodies. (no other value's name; Parity PASS 11-03) |
+| OBJECT SHADOWS: ROCKFORT (HIGH) (was FOGGY HILL (HIGH)) | Fairy's cones and the soft limb shade (4 nearest). SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie | Foot cones; the nearest few shade their own bodies, in play too. (no other value's name, no play-only number; Parity PASS 11-03) |
+| OBJECT SHADOWS: CALIBUR | Heroes near the camera cast dark, hard shadows, flat on the floor, in cutscenes. Applies on the next load. | Hard floor shadows under those near you, vehicles too. Next load. (65; Parity 11-03: "six" is play only, cutscenes use range and class, so no number; vehicles true in both) |
 | OBJECT SHADOWS: WORLD SERIES | Soft blue-grey hero shadows in cutscenes. Applies on the next load. Used with permission by John Brooks. | Body-shaped blue-grey shadows. Next load. Used with permission by John Brooks. (78; Parity 11-03; same change updates GAME_GUIDE.md:131 and CONTROLS.md if it carries the old text) |
 | ARMOUR DETAIL | Extra fine detail on the armour. OFF: plain. | Fine detail on the armour. OFF: plain. |
 | AGE | The "Tomonobu Itagaki would be proud" option. | keep (hers) |
@@ -162,7 +164,7 @@ Any VIDEO line that ships also lands in docs/GAME_GUIDE.md Video settings + docs
 | FLASHLIGHT SENSITIVITY | When the flashlight and Warthog lights switch on alone. 100% original, higher sooner. Default 125%. | How dark it must be before lights come on by themselves. Higher: sooner. |
 | ANTI-ALIASING 2X | Smooths upright edges, HUD included. Applies on the next load. | Smooths edges, HUD too. Next load. |
 | ANTI-ALIASING off / wide | No edge smoothing. / Off at 768x480. | keep |
-| WALL + GLASS SHINE (5) | No shine; glass is only tinted. / Chrome slides on metal walls and on glass. / Chrome tinted to each level's colour, on twice as many walls and all glass. / Real reflections on walls and glass in cutscenes; in play, tinted chrome. / Chrome on all glass only, no wall shine. | No shine; glass only tinted. / Chrome on metal walls and glass. / Tinted chrome on more walls and all glass. / Real reflections in cutscenes, tinted chrome in play. / Chrome on glass only. |
+| WALL + GLASS SHINE (5) | (old names and notes) | SUPERSEDED 11-03 by G3g: OFF / LOW / MEDIUM / HIGH / MAX with new notes. |
 | VEHICLE SHINE (4) | No shine on vehicle bodies. / Chrome on the vehicle you ride. / Real reflections on your vehicle and nearby ones in cutscenes. In play: chrome on yours. / Real reflections on every vehicle in cutscenes. In play: chrome on yours. | keep / keep / Real reflections nearby in cutscenes; chrome on yours in play. / Real reflections on every vehicle in cutscenes; chrome on yours in play. |
 | CHARACTER SHINE | Finer shine (4x), foes too. / Finest shine (16x), foes too. | keep |
 | OBJECT LIGHTING (4) | One grey sun in every room. / Characters and props take the light and colour of the floor under them. / Also lights from alarms, fires, screens and energy swords, on characters and near walls. / Every lamp lights every wall in its reach, not just the nearest. | keep / Characters take the light and colour around them. / Alarms, fires, screens and swords light characters too. / Every lamp lights every wall it reaches. |
@@ -191,7 +193,7 @@ Any VIDEO line that ships also lands in docs/GAME_GUIDE.md Video settings + docs
 | XTREME confirm | XTREME recommends 320x240. The resolution changes when you reload. | keep |
 | XTREME in game | XTREME uses 320x240. Saves, then goes to the main menu. RESUME loads it at 320x240. / XTREME applies at the current resolution. You stay in your game. | Saves, then goes to the main menu. RESUME plays at 320x240. / Stays at this resolution. You stay in your game. |
 | 768 test | If you can read this, press UP then A. Otherwise do nothing: it goes back to 640x480 in 10 s. | keep |
-| THEME ask: FEET FIRST | Amber bars on dark glass. | Dark glass, one amber line. |
+| THEME ask: FEET FIRST | Amber bars on dark glass. | Dark glass, one ice-blue line. (her 11-03: the tick is ice #8FB8D8, amber gone) |
 | THEME ask: DOSSIER | Steel and white, thin lines. | keep |
 | THEME ask / CONTROLS ask | WHICH THEME DO YOU WANT? / SETTINGS changes it later. / WHICH CONTROLS DO YOU HAVE? / CONTROLS in the menu changes it later. | keep (first start is the one place a question earns its line) |
 | status line | Saved to VMU. / No VMU: settings not saved. | Show only the warning. "Saved to VMU." is silence. |
@@ -203,11 +205,11 @@ Any VIDEO line that ships also lands in docs/GAME_GUIDE.md Video settings + docs
 | FIGHT: FLOOD | Flood infection, combat forms and carriers. Their guns drop for you. Hosted on both discs. | Infection, combat and carrier forms. Their guns drop for you. |
 | FIGHT: COVENANT | Grunts, jackals, elites and hunters; their guns drop for you. The host map differs by disc. | Grunts, Jackals, Elites and Hunters. Their guns drop for you. |
 | FIGHT: QUARANTINE | Covenant, Flood and rare Forerunner sentinels together. Sentinels are worth three times the points. | Covenant, Flood and the odd Sentinel. Sentinels pay three times. |
-| FIGHT not on disc | value "NOT ON THIS DISC" | value = the fight name, dim; note "Not on this disc." (layout, Cortana) |
+| FIGHT / START side not on this disc | value "NOT ON THIS DISC" / "This disc has no map to host that side." | value = the fight name, dimmed; card note muted, three cases (Lead order, Gouache yes 11-03): other disc "On disc 2: START asks for it."; single image (GDemu / emulator) "Not on this image."; no disc to ask "Not on this disc." Coded. The away side is pickable (START asks for the disc, F-FF-DISC-PROMPT): its card arrows STAY (Gouache 11-03: a reachable value shows its control; dim + note say the rest). |
 | ARENA (16 lines, :663-678) | as today | Scholar's; one line each, barrier distance stays. Over 60 chars today: 1, 3, 4, 5, 6, 10, 12, 13, 14, 15, 16. "Barrier 67 m out." can become a value: ARENA  PURGATORY  67 m |
 | DIFFICULTY | How hard the waves are. NORMAL is standard; easier earns fewer points, harder more. Points x1.00. / Harder waves pay more: score x1.00 at this setting. Place, enemy and objective never change. | Harder waves pay more. Points x1.00. (one line, both places) |
-| START | Clear each wave to end it, rest and take the loot, then the next comes. 10 waves, then endless. | Clear a wave, rest, take the loot. 10 waves, then endless. |
-| START (no map) | This disc has no map to host that side. | Not on this disc. |
+| START | Clear each wave to end it, rest and take the loot, then the next comes. 10 waves, then endless. | Clear a wave, rest, take the loot. Ten waves, then endless. (11-03: "Ten" not "10"; the SMALL font space before a digit reads closed on FF, wording avoids a fonts.pak rebake) |
+| START (no map) | This disc has no map to host that side. | same three-case note as the FIGHT row |
 | ROSTER | Who fights beside you: the three bots, their armour colours, names and backstories. | Who fights beside you: the three bots. |
 | HIGH SCORES | Your best sixteen runs: score, players, wave, difficulty (E N H L), time and favourite weapon. | Your best sixteen runs. |
 | HIGH SCORES (none) | No runs yet. Survive a wave to be on the list. | keep |
@@ -249,9 +251,9 @@ Any VIDEO line that ships also lands in docs/GAME_GUIDE.md Video settings + docs
 | indicator words | ONLINE / CONNECTION LOST / LEAVING / CONNECTING / OFFLINE | keep; waiting words paper, failure red |
 | footer (address edit) | UP/DOWN DIGIT  LEFT/RIGHT MOVE  B BACK | UP/DOWN CHANGE  LEFT/RIGHT NEXT  B BACK |
 
-## G7. Loading screen (src/loading.c loading_show(stage, asset); 57 call sites in level.c)
+## G7. Loading screen (src/loading.c loading_show(stage, asset); 57 call sites in level.c). CODED, Gouache GOOD 11-03 on real renders both themes; INSERT DISC page drops the repeated level name.
 
-Today the player reads "Loading actor texture" + "weapons\pistol\fp\bitmaps\pistol". Ship: the level title (CE name, section 2), or LOADING on a fresh boot, one bar, nothing else. Stage and asset strings stay on the serial log (useful there). DRAW ONLY: loading_show args and current_stage untouched, LOADRAM serial rows read them (Parity). Cutscene load: the level title too, never the scene name (spoiler).
+Today the player reads "Loading actor texture" + an asset path. Ship (final 11-03 with Cortana): one line = the level title (CE name, campaign and cutscene replays), the arena name for FIREFIGHT / OUTPOST, LOADING for boot / ONI DATABASE / credits; one bar; nothing else. Look: a menu page with nothing on it. Theme ink full screen (FF: 65 % dim over the ring when resident, else flat ink; DOSSIER ink), no teal band, no centring; title in header size at the menu left margin, bar under it at list-column width, 2 px paper on slate track, square ends. Exceptions kept as text on the same axis, note size: INSERT DISC n (+ B BACK TO MENU), "Reloading everything", the 768 note. Stage and asset strings stay on the serial log. DRAW ONLY: loading_show args and current_stage untouched, LOADRAM serial rows read them (Parity). Cutscene load: the level title, never the scene name (spoiler).
 
 ## G8. Credits additions from G3
 
@@ -328,3 +330,126 @@ All five are status lines, not notes: card foot, warn colour (FEET FIRST warn, D
 
 
 Parity 11-03: campaign save states are NONE / FULL / ERROR (level.c:24180-24182); add the ERROR (write failed) line, Lead's words: "Not saved: the VMU in port 1 failed." (37). FIREFIGHT / OUTPOST / settings return only 0 / -1 today, so their "full" wording needs Parity's small code (a-d to Lead) first; until then they show the "no VMU" line only.
+
+## G3b. New OBJECT SHADOWS value (her order 11-03; Senior codes after CALIBUR; Parity checks the note against final code)
+
+| value | label | note |
+|---|---|---|
+| ROCKFORT (LOW) + CALIBUR mix, experimental | YOKOSUKA (Gouache; Scholar canon OK 11-03; fallback DOBUITA) | Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load. (90; Lead 11-03: "three" and "foot cones" were play only) |
+
+Behaviour (code truth, Lead 11-03): play = nearest 3 characters get the CALIBUR shadow, no self-shading, everyone else FAIRY foot cones; cutscenes = CALIBUR on heroes by range and class (no 3) plus ROCKFORT (LOW) soft self-shading. The cutscene self-shading sentence goes to GAME_GUIDE, not the row. Senior coding (Lead GO 11-03); Parity confirms the note against the final code.
+
+## G3c. MEMORY block labels (Cortana 11-03, real figures; Gouache words)
+
+| where | line |
+|---|---|
+| pause VIDEO, right of MEMORY | THIS LEVEL |
+| title menu VIDEO, right of MEMORY (figures from the last level played) | LAST LEVEL |
+| no level loaded since power on, in place of the meters | After a level loads. |
+
+Parity: "last level" = last level played, not last BSP.
+
+## G3d. OBJECT SHADOWS value renames (her call 11-03, direct to Gouache; label only, stored values unchanged)
+
+| today | ship | why |
+|---|---|---|
+| FOGGY HILL (LOW) / (HIGH) | ROCKFORT (LOW) / (HIGH) | Code: Veronica (Dreamcast-first, soft character shadows, foggy mood); Silent Hill was PlayStation. Her yes. |
+| ITALIAN | CHAO | Sonic Adventure (chao garden), round blob under characters; STATION SQUARE too long, her note 11-03. Her yes 11-03. |
+| FAIRY | keep | OoT's foot cones; the name is honest, nothing on Dreamcast did it better. Her agreement. |
+
+Scholar canon OK 11-03 on CHAO and ROCKFORT (same trademark standing as CALIBUR / WORLD SERIES / YOKOSUKA, her call). Same change renames: menu_draw.c shadow_names, GAME_GUIDE.md row 128 + preset table, CONTROLS.md, every G3 shadow row above. Scholar canon, Parity sites.
+
+## G3e. Game nods: labels only, never in notes (her ask 11-03, Gouache call, she gave override)
+
+Rule kept: a note says what the option does, one sentence, no names. The label is the nod, the note the fact. A sideways label is a wink; a title inside a sentence is a claim about another company's game. The nods go in docs/GAME_GUIDE.md Object shadows row as one prose line per value (Scholar checked 11-03; her legal call):
+
+| value | GAME_GUIDE line |
+|---|---|
+| CHAO | after Sonic Adventure's round blob under every character |
+| FAIRY | a wink at Ocarina of Time's fairy light at your feet; the cone itself is ours (Scholar: Ocarina drew a flat disc) |
+| ROCKFORT | after Code: Veronica, Dreamcast-first, soft shadows on the characters in a foggy island |
+| CALIBUR | after SoulCalibur's hard floor shadows under the fighters |
+| WORLD SERIES | after World Series Baseball 2K2's blue-grey shadow on the field. Used with permission by John Brooks. (exact sentence, nothing on provenance) |
+| YOKOSUKA | after Shenmue, a technical marvel on the system: its hero got a real shadow, the crowd a simpler one |
+
+## Pass 2 state (11-03): look passes GOOD in code (DOSSIER v2, FF pass 1 + ICE tick + 65 % dim, pass 2). Two small fixes ride the wording pass: VIDEO OBJECTS AGE value reads "AGE 35" -> "35"; FIREFIGHT badge = small slate badge right of the card title (best difficulty beaten), old art out. Rules set: a label never truncates (value shrinks first, then shortens); MEMORY block on both themes wherever it appears (VIDEO tabs, EXPERIENCE).
+
+## G3f. Short row forms (wording pass render 11-03: no label or value ever truncates; label squeezes to 85 % first, then these row values go short, the card keeps the long form)
+
+| row | row value (short) | card value (long) |
+|---|---|---|
+| CHARACTER SHINE | LIGHT / FINER / FINEST | Light / Finer, foes too / Finest, foes too |
+| CONTROL SCHEME | SOUTHPAW (and each scheme's first word alone) | SOUTHPAW (STICK LOOKS) etc. |
+| OBJECT SHADOWS | ROCKFORT (LOW) fits after the rename | same |
+| WALL + GLASS SHINE | GLASS ONLY must fit once the label squeezes | same |
+
+FIREFIGHT START badge: not squares; the word "BEST HEROIC" (best difficulty beaten) in slate, note size, right of the card title; nothing when nothing is beaten.
+
+## G3g. WALL + GLASS SHINE relabel (her ask 11-03: "OFF LOW MED HIGH MAX"; labels only, stored values unchanged, display order by cost; Parity confirms order vs video_costs.c:57 / presets)
+
+| display order | stored | today | label | note |
+|---|---|---|---|---|
+| 1 | 0 | OFF | OFF | No shine; glass only tinted. |
+| 2 | 4 | GLASS ONLY | LOW | Shine on glass only. |
+| 3 | 1 | CHROME | MEDIUM | Shine on metal walls and glass. |
+| 4 | 2 | TINTED CHROME | HIGH | Shine on more walls, in each level's own colour. |
+| 5 | 3 | REAL MAP | MAX | Real reflections in cutscenes; in play it looks as HIGH. (Parity 11-03: sphere cap in play, level.c:958; real map in cutscenes + ONI DATABASE) |
+
+Scholar words OK 11-03; mapping 0, 4, 1, 2, 3 is display order only, saved byte keeps meaning (a saved 4 reads LOW), Parity confirms. MEDIUM not MED: OBJECT DETAIL chips already say LOW / MEDIUM / HIGH / SUPER HIGH, one word set across the menu. MAX note promises no real map in play (her 10-27 cap). Parity CONFIRMED order 11-03 (video_costs.c:57-63, video_wall_order menu.c:135 already 0,4,1,2,3, labels only). Presets (menu.c:249): Performance OFF, Balanced LOW, Fidelity HIGH (play and cutscenes), Xtreme MAX (HIGH look in play, real map in cutscenes). Same change: GAME_GUIDE Video settings + preset table, CONTROLS.md, the SHINE short-form row in G3f (values now one word). Sites: level.c:21555, :21477, menu.c:135-137.
+
+## G3h. VIDEO tab label (her shot 11-03: CHARACTERS + OBJECTS too long)
+
+CHARACTERS + OBJECTS -> OBJECTS. Strip: DISPLAY  DISTANCE  OBJECTS  SHINE  EFFECTS. Every row on the tab is an object row (characters are objects in Halo's word); GAME_GUIDE line 102 already names the tab OBJECTS. Scholar OK 11-03 (CE object types). Parity 11-03: rows unchanged (campaign 8 rows, MP ELF 6), enum already VIDEO_TAB_OBJECTS; sites: src/menu_draw.c:2293 tab_names (+ themes worktree copy), GAME_GUIDE.md:14 and :108, CONTROLS.md:291 :361 :373 :374, FEATURE_GAPS F-MENU-REDO :311 and F-PRESETS-V43 :320 mentions; no test pins the string (menu_layout_test.c:229, menu_widgets_test.c:51 stay green). GAME_GUIDE keeps "Chest motion" for the AGE row. Cortana after pass-2 commit.
+
+## 10. VMU LOADOUT screen codes (her mock "AR 459 / SPNKR 08 / FG-3  PG-4"; 48x32 LCD, 4 lines x 12 chars). Names from OpenCE items weapon list enum (_weapon_list_*); Parity confirms.
+
+Line format (her rule, Lead 11-03): ONE number per weapon = TOTAL rounds remaining (magazine + reserve), zero-padded to the width of the weapon's maximum total (AR 600 -> 3 digits, SPNKR 10 -> 2 digits); energy weapon `PR 100%` (HUD battery, heat not shown); grenades last line in her dash form `FG-3  PG-4` (max 4 each); the held weapon marked (Gouache's mark). Why: the HUD already shows mag / reserve for the gun in hand; the loadout is about the stowed gun and the grenades. Her SPNKR is CE-true after all: the M19 SSM launcher's own side texture reads "SPNKr" (Gouache), so code SPNKR (her "SPNKR 08" -> "SPNKR 2/8"); RL is the fallback if 5 chars crowd the line.
+
+| OpenCE list name | CE tag / HUD name | code | count style | example line | holdable |
+|---|---|---|---|---|---|
+| assault_rifle | MA5B assault rifle | AR | total, 3 digits (max 600) | `AR 459` | yes |
+| pistol | M6D pistol | PISTL | total, 3 digits (max 132) | `PISTL 096` | yes |
+| shotgun | M90 shotgun | SHOTG | total, 2 digits (max 72) | `SHOTG 48` | yes |
+| sniper_rifle | S2 AM sniper rifle | SNIPR | total, 2 digits (max 28) | `SNIPR 16` | yes |
+| rocket_launcher | M19 SSM rocket launcher, "SPNKr" on the model | SPNKR | total, 2 digits (max 10) | `SPNKR 08` | yes |
+| plasma_rifle | plasma rifle | PR | battery % | `PR 100%` | yes |
+| plasma_pistol | plasma pistol | PP | battery % | `PP 100%` | yes |
+| needler | needler | NEEDL | total, 3 digits (max 100) | `NEEDL 060` | yes |
+| flamethrower | flamethrower (cut on Xbox, PC MP only; OpenCE remaps it out of MP) | FLAME | fuel % | `FLAME 100%` | tag only, never held on this port |
+| gravity_rifle | gravity rifle (cut) | - | - | - | never |
+| fuel rod gun | not in the weapon list: Xbox CE has no hand-held fuel rod (vehicle gun only) | - | - | - | never |
+| ball | oddball skull (MP) | BALL | no count | `BALL` | MP only, not Slayer |
+| flag | CTF flag (MP) | FLAG | no count | `FLAG` | MP only, not Slayer |
+| frag_grenade | fragmentation grenade | FG | count 0-4 | `FG-3  PG-4` | grenade line |
+| plasma_grenade | plasma grenade | PG | count 0-4 | (same line) | grenade line |
+
+Max totals above = magazine + maximum reserve from CE's weap tags as I recall them (AR 60 + 540, pistol 12 + 120, shotgun 12 + 60, sniper 4 + 24, rockets 2 + 8, needler 20 + 80); Parity reads the real values off the baked weapons.bin and sets each width from them, not from this table. Empty slot: line blank. One weapon held: line 2 blank. Vehicle seat: `WARTHOG` / `GHOST` / `BANSHEE` / `SCORP` on line 1 (the seat's gun has no count), lines 2-3 the stowed weapons.
+
+Model-number variant if she prefers nicknames to words: MA5B (assault rifle), M6D (pistol), M90 (shotgun), S2AM (sniper), SPNKR (rockets), PR / PP / NEEDL stay (Covenant guns have no model numbers in CE). Mixed is fine: the player reads the code off the gun in hand.
+
+Menu rows (SETTINGS > VMU SCREENS values and their notes; what, not where):
+
+| screen name | note |
+|---|---|
+| LOADOUT | Your weapons and ammo, as the HUD counts them. |
+| CORTANA | Cortana keeps you company. |
+| FPS COUNTER | Frames a second, live. |
+| HALO LOGO | The Halo mark. |
+| TRIS / VERTS, POSITION, FRAME TIME (test rows) | as today, testers' screens |
+| VMU page note | What each VMU shows in a level. (G3 line) |
+| VMU n row note | Any screen on any VMU. |
+
+## G3i. VMU SCREENS page (her order 11-03: two VMUs only, LOADOUT default on VMU 1, CORTANA on VMU 2, FPS optional, logo not selectable, debug hidden unless the debug flag; no OFF, no VMU 3 / 4 rows: Lead 11-03)
+
+| row | values (LEFT / RIGHT) | note (card) |
+|---|---|---|
+| VMU 1 | LOADOUT (default), CORTANA, FPS | Your guns, ammo and grenades on the little screen. |
+| VMU 2 | CORTANA (default), LOADOUT, FPS | Cortana keeps you company. |
+| FPS value note | | Frames a second, big digits. |
+| page status line (card foot, slate, every row) | VMU 1 is the first found, port A first. Any screen on any VMU. | VMU 1 is the first found, port A first. (Senior 11-03, about 40 B) |
+| debug screens (TRIS / VERTS, POSITION, FRAME TIME; debug code only) | | For testers. |
+| RESTORE DEFAULTS | | VMU 1 LOADOUT, VMU 2 CORTANA. (Parity: one table, menu.c:74; CONTROLS.md:10 and GAME_GUIDE VMU section take the same change) |
+
+Not selectable: HALO LOGO (title and loading screens only), TRIS / VERTS and the other debug screens (shown only with the debug flag, then listed after FPS). Scholar OK on tone 11-03. CODED by Senior 11-03, Gouache GOOD on the vmu_loadout_render bits (D:/dc-halo-tmp/senior/vmu/render/vmu_loadout_sheet_3x.png). Layout of the LOADOUT screen itself: docs/archive/ui/VMU_LOADOUT.md.
+
+## G6b. MP version line (her shape 11-03, CANCELS the placement job): the existing version line swaps in place, campaign version normally, MP version ("MP 0.1.5") while in the MULTIPLAYER menu and in a match; same spot, same ink, no new line. Her 11-03 formats in order: "c0.5.5, m0.1.5 b999" (Senior render), then "v0.5.5 b2 (MP 0.1.5)" (hers), then "too long and soupy": PENDING LEAD (her words in Gouache chat 11-03, "do it, separate the two"; Lead takes versioning only from her directly, asked her yes/no in his chat) = swap one at a time, same spot: campaign pages "v0.55 b2", MULTIPLAYER pages and match pause "MP 0.15 b2"; title footer may carry both dim "v0.55 b2  MP 0.15". Version spelling changes to two digits after the point (v0.55 = 55 %, v1.00 = done), Lead + Parity batch at a version bump: VERSIONING.md, version.h, build_number.py, image names, BUILDS rows. Senior render GOOD on length and place (4 sites, both themes); ink = the breadcrumb slate on every site, not white (Gouache 11-03); title footer stays dim. DOSSIER: no version on inner pages by design (Parity: the version draws only in the FF inner header, MAIN and the title footer), so the MP version swaps in on the DOSSIER MAIN page and title only, keyed on MULTIPLAYER being the selected row (Gouache call (a), 11-03).
