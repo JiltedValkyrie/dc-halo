@@ -102,7 +102,7 @@ In the Warthog's **passenger** seat the Chief keeps his own weapon when the seat
 Pistol: 12-round magazine. Rifle: 60-round magazine. Ammo, health and grenades
 collect nearby. Shield recharges after four seconds without damage. Death uses
 checkpoint retry. Session checkpoints survive pause and BSP loading; the last one is saved to the VMU on quit and win, and the CAMPAIGN page's
-CONTINUE loads it ([docs/archive/feature/SAVEGAME.md](archive/feature/SAVEGAME.md)). Settings VMU save remains separate.
+CONTINUE loads it ([docs/archive/feature/SAVEGAME.md](archive/feature/SAVEGAME.md)). Settings VMU save remains separate. All saves go to the VMU in port 1 (port A, first slot), the first card the console finds; keep 35 free blocks on it, 36 once the planned friend list lands (checkpoint 30, settings 1, FIREFIGHT scores 2, OUTPOST 2, friend list 1 planned; docs/GAME_GUIDE.md "Saving").
 
 The a10 campaign uses in-engine opening, bridge and escape cinematic sequences. Skip and
 watched paths keep same mission handoff. Hardware input/timing checks still needed.
