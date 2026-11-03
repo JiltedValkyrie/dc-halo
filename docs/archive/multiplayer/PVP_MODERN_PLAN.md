@@ -107,7 +107,41 @@ Campaign version stays unchanged: networking probes add no campaign progress.
 
 | Date | Step | Evidence | Status / next action |
 |---|---|---|---|
-| 2026-11-03 | S0 | Networking and multiplayer tips inspected; plan prepared | Commit/push plan, then S1; no runtime claim |
+| 2026-11-03 | S0 | Plan commit `9bf5e203` pushed and remote SHA verified | COMPLETE; no runtime claim |
+| 2026-11-03 | Integration | Multiplayer tip `729a7592` merged without conflicts in `b685e3cd` | Source merge only; combined game build/boot not tested |
+| 2026-11-03 | S1 checkpoint | `tools/net/pvp_probe.py`, C bridge and `tests/test_pvp_probe.py` prepared | VALIDATION PENDING; no transport pass claimed yet |
+
+### Resume at the latest checkpoint
+
+Fetch and check out `origin/feature/pvp-modern`; do not resume from main or
+feature/networking. The active contributor checkout is native Windows. Another
+WSL build has priority: **do not start Halo WSL jobs, asset conversion, image
+builds or two Flycasts while it is active**. No recurring automation is authorized.
+Use one CPU core and below-normal priority for the small Windows host checks.
+
+S1 uses two OS processes, the unchanged `src/net_proto.h`, loopback UDP sockets,
+and a synthetic marker payload. The C bridge is a host-only shared library.
+Build hashes and fixture CRCs are synthetic; no player simulation is present.
+New tests cover data/leave/rejoin, build rejection, map rejection, foreign and
+oversized packets, and a bounded silent-peer deadline. Existing `tests.test_net`
+supplies deterministic loss/reorder/duplicate/clock/sequence cases.
+
+Compiler: any working host GCC, or this repo's `tools/cc_shim` with Zig.
+Set `CC` to the compiler executable, then run serially:
+
+```text
+python -m unittest tests.test_net tests.test_pvp_probe tests.test_mp_makefile tests.test_no_local_paths
+python tools/net/pvp_probe.py build --cc <host-compiler> --output <owned-scratch>
+python tools/net/pvp_probe.py host --library <built-library> --sessions 2
+python tools/net/pvp_probe.py guest --library <built-library> --peer-port <ready-port>
+```
+
+Run the guest twice to complete the two-session host probe. Endpoint tools bind
+loopback only and stop at a deadline; do not use them as a game server. First
+finish these checks and record results, then proceed to S2's real OpenCE wire
+contract/discovery probe. No OpenCE peer has participated. Campaign version
+unchanged; new tooling adds 0 B to Dreamcast RAM, VRAM and AICA. The merged
+upstream multiplayer changes have not been newly budgeted or booted here.
 
 Sources: [OpenCE README](https://github.com/OpenCommunityEdition/OpenCE),
 [OpenCE netcode](https://github.com/OpenCommunityEdition/OpenCE/blob/main/port/linux/NETCODE.md),
