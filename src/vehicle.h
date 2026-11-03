@@ -295,7 +295,9 @@ typedef struct {
     uint16_t attempt_q;                                 /* 9c P3, an impromptu walk (vehicle_board_impromptu): state_data->attempt_distance in 1/8 wu, VEHICLE_ATTEMPT_UNLIMITED none; was a zero pad */
     float point[2];                                     /* stuck_detection_point */
     float dest[3];                                      /* where it walks to: the floor under the seat marker, valid when has_dest */
-    uint8_t has_dest, impromptu, pad2[2];               /* impromptu: state_data->impromptu (9c P3, action_vehicle_setup_impromptu); 0 a scripted walk (ai_go_to_vehicle) */
+    uint8_t has_dest, impromptu;
+    uint16_t seat_q;                                    /* last distance to the seat in 1/8 wu, 0 not yet known (was a pad) */
+                /* impromptu: state_data->impromptu (9c P3, action_vehicle_setup_impromptu); 0 a scripted walk (ai_go_to_vehicle) */
 } vehicle_board_t;                                      /* 36 */
 #define VEHICLE_ATTEMPT_UNLIMITED 0xFFFFu
 
@@ -589,6 +591,10 @@ typedef struct {
 int vehicle_exit_position(const vehicle_defs_t *defs, const vehicle_t *v, int seat, const vehicle_marker_t *marker, const float hint[3], const vehicle_body_t *body,
                           float out[3]);
 
+/* unit_exit_seat_end's speed, wu/s: objects.c:2061-2062 object_detach takes the vehicle's velocity; units.c:10403-10416 adds the exit clip's root step of its last frame, turned by the seated unit's frame.
+ * root_step: that step in the seat marker's frame, wu/tick, NULL when no clip played. */
+void vehicle_exit_velocity(const vehicle_defs_t *defs, const vehicle_t *v, const vehicle_marker_t *marker, const float root_step[3], float out[3]);
+
 /* The following camera. camera_track_splut: pitch -> the camera track's offset (uniform_cubic_spline_vector3d over a window of four control
  * points, evaluated here as the cubic Hermite segment of the same interpolating cubic, so it uses shz_vec3_cubic_hermite). track < 0 or out of range: zero. */
 void vehicle_camera_offset(const vehicle_defs_t *defs, int track, float pitch, float out[3]);
@@ -810,6 +816,8 @@ int vehicle_impromptu_seat(const vehicles_t *vs, const vehicle_defs_t *defs, int
  * (:775): the vehicle origin must stay within the ATTEMPT distance of the unit (desirable with already_attempting_entry TRUE reads attempt_start_distance, :234), more than 5 path
  * failures end it. Returns the row or -1 (the unit already walks or rides, the seat is taken, the table is full). */
 int vehicle_board_impromptu(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int seat, unsigned spawn, float attempt);
+/* action_vehicle.c:326-360: a closer unit takes the seat; a farther impromptu walker's row ends on the next vehicle_board_step (its done callback). Call before vehicle_board_impromptu. */
+void vehicle_board_yield(vehicles_t *vs, const vehicle_defs_t *defs, int vi, int seat, const float pos[3]);
 /* actor->state.certain_combat_timer (actor_perception.c :1601-1608): +1 a tick while the slot's actor is engaged (combat_status >= certain; the port: a target perceived now), else 0 */
 void vehicle_ai_certain_tick(vehicles_t *vs, int slot, int engaged);
 int vehicle_ai_certain(const vehicles_t *vs, int slot);

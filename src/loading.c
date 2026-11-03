@@ -98,7 +98,7 @@ static uint64_t last_call;
  * textures load, and a choice that flipped back and forth with the free VRAM was the jump the real console showed. */
 static int text_rows=128;   /* text: texture rows 128 (4 lines), 64 (2 lines), 0 (none) */
 static unsigned session_draws,session_skips,session_worst_ms;
-#define LOADING_DRAW_MS 200   /* LOAD SPEED (F141): a loading screen at most this often (progress below) */
+#define LOADING_DRAW_MS 500   /* LOAD SPEED (F141): a loading screen at most this often (progress below) */
 static unsigned long session_min_free_kb=~0ul;
 
 static void session_end(void) {
@@ -169,11 +169,35 @@ static void progress(size_t done,size_t total,int known) {
     screen_us+=timer_us_gettime64()-t0;
 }
 
+static int hold_fill_on;
+static uint32_t hold_fill;
+void loading_set_hold_fill(int on,uint32_t argb) { hold_fill_on=on;hold_fill=0xff000000u|((argb>>24) ? argb : 0u); }
+
 static void progress_draw(size_t done,size_t total,int known) {
     /* No persistent texture: level transitions destroy and recreate PVR. */
     uint64_t w0=timer_us_gettime64();
     pvr_wait_ready();
     wait_us_since(w0);
+    if(hold_fill_on) {
+        pvr_poly_cxt_t fill_ctx;
+        pvr_poly_hdr_t fill_header;
+        pvr_poly_cxt_col(&fill_ctx,PVR_LIST_OP_POLY);
+        fill_ctx.gen.culling=PVR_CULLING_NONE;
+        pvr_poly_compile(&fill_header,&fill_ctx);
+        (void)overall_fraction(done,known);
+        for(unsigned frame=0;frame<2;frame++) {
+            pvr_wait_ready();
+            pvr_scene_begin();
+            pvr_list_begin(PVR_LIST_OP_POLY);
+            pvr_prim(&fill_header,sizeof(fill_header));
+            quad(0,0,768,480,3,hold_fill);
+            pvr_list_finish();
+            pvr_scene_finish();
+        }
+        pvr_wait_ready();
+        pvr_wait_render_done();
+        return;
+    }
     const uint64_t t0=timer_ms_gettime64();
     const float fraction=overall_fraction(done,known);   /* before the choices below: it ends a session and resets them */
     const unsigned long free_kb=(unsigned long)(pvr_mem_available()/1024);

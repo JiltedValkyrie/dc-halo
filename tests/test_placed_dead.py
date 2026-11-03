@@ -599,7 +599,7 @@ class ConverterSourceTests(unittest.TestCase):
         self.assertIn("ACTOR_DESTROY = 4", source)
         self.assertRegex(source, r'self\.event\("actor", self\.nodes\[owner_args\[0\]\]\["data"\], ACTOR_DESTROY, float\(element\)\)')
         header = (ROOT / "src/campaign.h").read_text(encoding="utf8")
-        self.assertRegex(header, r"CAMP_ACTOR_HEALTH,[^}]*CAMP_ACTOR_DESTROY \}")
+        self.assertRegex(header, r"CAMP_ACTOR_HEALTH,[^}]*CAMP_ACTOR_DESTROY[,\s}]")   # later actor ops (F157 CAMP_ACTOR_FLASHLIGHT) follow it
         import convert_campaign as cc
         self.assertEqual(4, cc.ACTOR_DESTROY)
         self.assertNotIn("object_destroy", cc.ACTOR_AUX)

@@ -29,6 +29,20 @@ class WorldLadder(unittest.TestCase):
         self.assertEqual(len(set(rungs.values())), 3)            # no two passes share a scale
         self.assertEqual(int(const("BSP_RANK_MAX")), 200)
 
+    def test_layer_rung_over_its_base_under_the_reflection(self):
+        layer, refl = const("BSP_LAYER_Z_BIAS"), const("BSP_REFLECT_Z_BIAS")
+        self.assertGreater(layer - 1.0, 4.8e-7)
+        self.assertLess(layer - 1.0, const("BSP_RANK_STEP"))
+        self.assertLess(layer, refl)
+        err = 1.0 + 2.0 ** -21
+        for d in (1.0, 10.0, 50.0, 90.0, 120.0, 200.0, 260.0, 400.0):
+            for rank in (0, 1, 10, 200):
+                base = np.float32(np.float32(1.0) / np.float32(d) * np.float32(1.0 + rank * const("BSP_RANK_STEP")))
+                lay = np.float32(base * np.float32(layer))
+                r_ = np.float32(base * np.float32(refl))
+                self.assertGreater(float(lay) / err, float(base) * err, f"the layer ties its base at {d} wu")
+                self.assertGreater(float(r_) / err, float(lay) * err, f"the reflection ties the layer at {d} wu")
+
     def test_float32_separation_at_the_far_clips(self):
         step, refl, glass = const("BSP_RANK_STEP"), const("BSP_REFLECT_Z_BIAS") - 1.0, const("BSP_GLASS_Z_BIAS") - 1.0
         err = 1.0 + 2.0 ** -21
@@ -50,7 +64,8 @@ class WorldLadder(unittest.TestCase):
         self.assertIn("mat_zs[i] = 1.0f + (float)(rank < BSP_RANK_MAX ? rank : BSP_RANK_MAX) * BSP_RANK_STEP;", LEVEL)
         i = LEVEL.index("static void draw_chunk_ranked(const bsp_chunk *c) {")
         wrapper = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn("strip_z_scale = sz * ms; emit_z_scale = ez * ms;", wrapper)
+        self.assertIn("strip_z_scale = sz * rung; emit_z_scale = ez * rung;", wrapper)
+        self.assertIn("const float rung = detail_mode && !cinema_mode && map_current() != MAP_A10 ? ms * BSP_LAYER_Z_BIAS : ms;", wrapper)   # a10 frozen (F78, F82): its 1/w is the old one
         self.assertIn("draw_chunk(c);", wrapper)
         self.assertNotIn("draw_chunk(c);", LEVEL.replace(wrapper, ""))   # every pass goes through the ranked wrapper
         self.assertIn("strip_z_scale = sz; emit_z_scale = ez;", wrapper)

@@ -22,6 +22,7 @@ int main(int argc, char **argv) {
     }
 
     for (int id = 0; id < FONT_COUNT; id++) {
+        if (id == FONT_SYSTEM) continue;   /* heap diet: the system font has no reader in the port, an empty row (convert_fonts.py SYSTEM_FONT) */
         CHECK(font_ascent(id) > 0 && font_line_height(id) >= font_ascent(id));
         CHECK(font_width(id, "HALO") > font_width(id, "I"));
         CHECK(font_width(id, "AB\nA") == font_width(id, "AB"));

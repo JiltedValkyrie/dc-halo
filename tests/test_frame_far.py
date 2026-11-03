@@ -60,7 +60,10 @@ class FrameFarTests(unittest.TestCase):
         far = body("static inline int frame_far(")
         self.assertNotIn("(unsigned)(pl - placements)", far)   # never the frame's placement index (sync_actor_models rebuilds the actors' every frame)
         self.assertIn("const int key = frame_far_key(pl);", far)
-        self.assertIn("if (key < 0) return 0;", far)
+        self.assertIn("if (key < 0 || (frame_far_hold_aim && key == frame_far_held)) return 0;", far)
+        # v43 DYNAMIC: the aim target (or the last one) is taken out of the far set at once and never noted
+        self.assertIn("if (key != frame_far_held) { frame_far_held = key; framefar_forget(&ff_ctl, (unsigned)key); }", frame)
+        self.assertIn("frame_far_held = -1;", body("static void frame_far_level_reset(void) {"))
         self.assertIn("return framefar_in(&ff_ctl, id);", far)
         self.assertIn("if ((f->far[i].unseen_s += dt) >= FF_PRUNE_S) framefar_remove(f, i);", FRAMEFAR)
 
@@ -111,13 +114,15 @@ class FrameFarTests(unittest.TestCase):
         for term in ("framefar_reset(&ff_ctl);", "frame_far_seen = 0; frame_far_arms_low = frame_far_sat = frame_far_hands_shed = 0;"):
             self.assertIn(term, reset)
         apply = body("static void video_apply_options(const video_t *video) {")
-        self.assertIn("frame_far_on = video && video->object_detail == VIDEO_OBJECT_DYNAMIC;", apply)
+        self.assertIn("frame_far_on = video && video_object_dynamic(video->object_detail);", apply)
         # the tier the engine reads is never the menu value: DYNAMIC -> Balanced tier, 1..4 -> 0..3 (menu.h video_object_tier)
         self.assertIn("object_detail = &impostor_detail_levels[video_object_tier(video ? video->object_detail : -1)];", apply)
         self.assertIn("hero_tier = (unsigned)(object_detail - impostor_detail_levels);", apply)
         menu_h = (ROOT / "src" / "menu.h").read_text(encoding="utf-8")
-        self.assertIn("#define VIDEO_OBJECT_DYNAMIC 0", menu_h)
-        self.assertIn("if (object_detail == VIDEO_OBJECT_DYNAMIC) return VIDEO_DETAIL_BALANCED;", menu_h)
+        self.assertIn("#define VIDEO_OBJECT_DYNAMIC_STRONG 0", menu_h)
+        self.assertIn("#define VIDEO_OBJECT_DYNAMIC 5", menu_h)
+        self.assertIn("frame_far_hold_aim = video && video->object_detail == VIDEO_OBJECT_DYNAMIC;", apply)   # STRONG: no hold
+        self.assertIn("if (video_object_dynamic(object_detail)) return VIDEO_DETAIL_BALANCED;", menu_h)
 
     def test_verbose_row(self):
         frame = body("static void frame_far_frame(void) {")

@@ -2999,3 +2999,18 @@ Halo: DCE DEPARTURE (OpenCE draws every chunk its cluster flood reaches). Lead's
   - Cost: RAM ~40 B static + a model_count-byte K array during the switch, VRAM 0, AICA 0. No rebake.
 - **Boot checks:** a10a..g, a30, a50, b30 switches: `KEEP:` rows (kept/freed KB), `KEEP: <bsp> loaded in N ms`, `KEEP CHECK`, UPFAIL 0, HEAP after load >= 2 MB free on gameplay maps; DEBUG COMPARE 'KEEP ACROSS BSP OFF' for the old timing. LOADING row `N skipped`; the bar moves; INSERT DISC prompt visible on a release disc.
 - **Measured:** her b19/b20 boot good (A ships; B on: all of Pillar of Autumn, most of Halo, death reloads fine). Her b30 serial (A on, B OFF, lead's read): b30a first load 9,042 ms (screen 640 ms: 31 drawn, 1,509 skipped, vsync wait 570 ms); b30a->b30b switch 6,067 ms (models 3,149, anims 1,746, textures 434: the real work B removes when ON); b30b->b30a 22 screens drawn, 1,138 skipped. Before (b15 a30): 46-52 s a load, 49 s a switch. Its 'Hitch #1 6410ms: update 5942' was the load counted as the first frame (b15: 'Hitch #2 49333ms' after a 49,059 ms load): the frame clock now restarts after load_files_report. KEEP: rows (B ON) not yet in a log.
+
+## First person hands: fingers cut one by one (F158, her pick 2026-11-01)
+
+- **Wording fix.** Notes above that say "Halo's low hands" are wrong for the arms: `characters\cyborg\fp\fp` has ONE geometry in every LOD slot, cutoffs 0. Lod0 is our own cut. Older figures (990 triangles, 1042 vertices, 115,236 B blob) are the cut before this one.
+- **Cause.** `decimate_part` spent one 0.5 budget over the whole rubber part: fingertips of 4 vertices, stakes and flat slabs.
+- **Change.** `convert_models.py HAND_PART_CUTS` (0, 38, 313): each of 10 fingers cut alone from source to 38 triangles, rest of the part to 313. Same `decimate.py`, open edges locked, so pieces meet without moving a vertex. Armour part keeps the 0.5 cut. Balanced, Fidelity read raw source, unchanged.
+- **Cost.** 1067 triangles (+77), 1093 vertices (+51), lod0 32,634 B (+1,686 B RAM on every map with hands), blob 116,932 B (+1,696 B). VRAM 0, audio 0. No offset yet. Vertex time not measured.
+- **Quality, host.** Finger distance to source, mean / max: 0.00031 / 0.00268 wu (old 0.00118 / 0.00423). Open edges 20, same as source. Not booted.
+- **OpenCE.** Departure: OpenCE draws whole source (`first_person_weapons.c:583-596`, cited from converter comment, Parity to confirm).
+
+## 2026-11-01 DYNAMIC recovery, S3 off (F-DYNAMIC-RECOVERY; host tested, not booted)
+
+- **Stuck down.** The 29-33 ms dead band reset the up wait, so a scene at 30 ms never recovered (Junior: a30_a b17, 55 of 122 DYNDIST rows at the floor, no recovery). Now up under 31 ms; the band 31-33 ms holds and keeps the wait. S1's own headroom law (framefar.h, 30 ms budget) is unchanged: S1 can stay down at 30 ms by design (hands, far characters), restore needs 30 ms - EMA > its cost + 1.5 ms; her call later. Its gate opens when S2 is back. Possible pump: one 5 % step about every 17 s at the doubled wait.
+- **S3 off.** DYN_S3_ENABLE 0 (Lead's ruling). OpenCE fades detail in the mips (bitmaps/bitmap_extract.c:1672-1674, Parity). work_ms counts AI and collision, S3 cuts render only. The 3 wu floor in the b17 log is the old floor (6 wu since 2026-11-01). Back only with over 1 ms measured, a render-only trigger, a floor one step under the menu value, her call.
+- **Is the blur S3?** Not proven. SHADERS_TEST row DYNPOS (position, ms, live detail, detail vertices spent of avail, list left, resolution, hand detail shed) every 2 s on SERIAL LOG FULL or VERBOSE; DYNSTEP one row a step, 40 a level, all images. Test rows FORCE DETAIL, DETAIL FADE, MIP BIAS: session only, default OFF, no release code.

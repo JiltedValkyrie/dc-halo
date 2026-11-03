@@ -19,6 +19,7 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
 
    This extracts/converts menu audio and graphics before compiling. Set `HALO_XISO` to your Halo CE Xbox XISO or extracted disc.
    Install the Python packages with `python -m pip install -r requirements.txt` if needed (Numba is optional and makes the bake several times faster; `tools/build-game.ps1` installs it for you when it is missing).
+   A bake runs at BelowNormal priority and leaves CPU threads free: `BAKE_RESERVE_THREADS` in `config/config.local` (empty = 6 threads left free, her rule 2026-11-02). The budget (threads - reserve) is TOTAL across all parallel bake processes: nine maps at once get budget / 9 threads each; `build-game.ps1` runs the whole build BelowNormal and lowers `make -jN` to the budget. RGB565 stragglers (opaque-at-runtime map textures, `tools/assets/opaque_runtime.py`, F-RGB565-STRAGGLERS): bitmaps step input, same bytes as 4444.
 6. Double-click `dc-halo.bat` (it finds Python through `py -3` or `python`, and says so when neither exists). Build from the **Start here** tab (the build runs in
    the window, step by step, and stops at the first failing step with its exit code); on the **Play** tab, **Use newest build**, then **Play**.
    Browse also accepts another CDI/GDI; only an image you chose yourself is remembered, so a later build is never ignored in favour of a stale path.
@@ -27,17 +28,22 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
    (portable: `emu.cfg` and `data/` beside the exe, your own `dc_boot.bin` in `data/`) and keeps Demul exactly as before:
    it selects Demul's `gdrImage` plugin automatically, backing up changed
    settings to `Demul.ini.launcher-backup` (it prints a line when it changes that file). Close an existing emulator game first.
-   **Open Flycast's serial console window** (Play tab, beside the Emulator box; greyed out when Play starts Demul): with it ticked the launcher runs
-   `flycast.exe -config config:Debug.SerialConsoleEnabled=yes <image.cdi>`. Flycast then opens its own console window and prints the game's serial lines there
-   (the same switch as Flycast's Settings, Serial Console). The `-config` value lasts for that one run: `emu.cfg` is never read for it or written, so nothing is backed up.
+   **Save Flycast's serial console to a log file** (Play tab, beside the Emulator box; greyed out when Play starts Demul): with it ticked the launcher runs
+   `flycast.exe -config config:Debug.SerialConsoleEnabled=yes <image.cdi>` with its output redirected to a new file (like `> log.txt 2>&1`), so no console window opens and no line is lost.
+   The file goes in the log folder (`FLYCAST_LOG_DIR` in `config.local`; default: a `dc-halo-logs` folder beside the repo folder) and is named like the existing logs,
+   `<date>-v<M.m.p>b<N>-<HHMM>.txt` (`20261101-v0.5.3b3-2358.txt`; `-2`, `-3` if that minute is taken, an existing log is never overwritten). The launcher prints the path.
+   A plain `>` on `flycast.exe` stays empty: the stock exe is a windowed program and its serial code swaps stdout for a new console window. So the launcher runs a copy
+   of the exe, `flycast-serial-<size>-<time>.exe` beside it (one 20 MB file per Flycast version, made once, the original untouched), with the PE subsystem set to console and
+   started hidden; Flycast then keeps the redirected stdout. An old copy is not deleted when Flycast updates: recycle it by hand. If the copy cannot be made, the launch stops with the error.
+   The `-config` value lasts for that one run: `emu.cfg` is never read for it or written, so nothing is backed up.
    The tick is saved as `FLYCAST_CONSOLE=1` (or `0`) in `config.local`; unticked the command line is exactly `flycast.exe <image.cdi>`.
    Configure a controller in the emulator's own input settings.
    **How to play** (saved as `PLAY_MODE` in `config.local`; `setup` asks it too): **Emulator** and **GDemu** build one image (`halo-dce-v<M.m.p>-b<N>.cdi`, no disc swap; for GDemu copy the image: it is the Emulator image byte for byte, all ten maps, so the game never asks for a disc and drops its disc numbers, by the single-image rule in `src/disc_prompt.c`; the serial log's boot row reads `Disc swap: SINGLE IMAGE: all 10 maps present, disc prompts off`); **GD-ROM (CD-R)** builds two images
    (`halo-dce-disc1.cdi`, `halo-dce-disc2.cdi`: the build, then `tools/stage_discs.py`, then `make disc` per disc, as in "The two release discs" below) and the game asks you to swap discs. It needs the converted campaign maps
    and no `assets_build/discs/` from an earlier run (the launcher never deletes or overwrites). The **Emulator** step appears only for Emulator; keep Flycast and Demul both set up and choose which one Play starts (`EMU`: flycast, demul or ask).
    Halo discs: only Xbox ISOs/folders are build input. **MCC (PC)** is shown greyed out ("not supported yet"); **Purchase Master Chief Collection (Steam)** (one button, top of Start here) opens the Steam store page in your browser (nothing is downloaded).
-   CLI: `python launcher/launcher.py run` (asks Flycast or Demul when both are found and `EMU` is not saved), `run --emu demul`, `run --console` (Flycast with its serial window, this run only), or `run "path/to/game.cdi"`.
-   Config keys: `EMU=flycast|demul`, `FLYCAST_EXE`, `DC_EMU` (Demul), `FLYCAST_CONSOLE=1|0` (the serial window tick); `setup` finds sibling `flycast*` and `demul*` folders.
+   CLI: `python launcher/launcher.py run` (asks Flycast or Demul when both are found and `EMU` is not saved), `run --emu demul`, `run --console` (Flycast with its serial console saved to a log file, this run only), or `run "path/to/game.cdi"`.
+   Config keys: `EMU=flycast|demul`, `FLYCAST_EXE`, `DC_EMU` (Demul), `FLYCAST_CONSOLE=1|0` (the serial log tick), `FLYCAST_LOG_DIR` (where those logs go); `setup` finds sibling `flycast*` and `demul*` folders.
    **Missing tools:** `python launcher/launcher.py install` (or the **Get missing tools** button, or `doctor`'s hints) offers, one question at a time and
    never silently, to fetch Flycast (the official release zip, or `git clone --recursive` plus cmake), to explain where to get Demul (closed source: no automatic download; official site
    https://demul.emulation64.com/), and to clone and build KallistiOS with its toolchain, SH4ZAM and mkdcdisc with the scripts above. Existing folders are never overwritten or deleted. It never downloads a BIOS:
@@ -83,11 +89,11 @@ The chant plays once (33.3s), then the theme loops (108.3s). Music streams from 
 menu effects are small mono AICA samples. Runtime buffers do not hold the whole song.
 Settings adjust music enable/volume and menu sounds; values last until reset.
 
-`python tools/extract-menu-graphics.py` extracts original graphics and rebuilds
-the logo texture. Edit **assets_editable/halo-logo.png**, keep 640x256 and alpha,
-then rebuild. It is created only when missing and never overwritten by extraction.
-Keep `halo-logo-original.png` as the untouched reference. Both assets_editable/
-and assets_build/ contain private game-derived files and are git-ignored.
+`python tools/extract-menu-graphics.py` extracts original graphics and bakes the
+logo. Its source is **tools/assets/data/menu_logo_white.png** (tracked), baked to
+PAL4 512x64; `--logos-only` bakes it alone and needs no game files.
+Title ring build keys, no player setting: RING_RELIEF: unset or 1 = on, 0 = off (any other value = off); RING_SKY: unset or 1 = on, 0 = off; RING_SUN: unset or 1 = on, 0 = off; RING_SHEEN: unset or 1 = on, 0 = off; RING_GLINT: unset = off, test images only. assets_build/
+contains private game-derived files and is git-ignored.
 
 Direct make users must run both extraction commands first. The disc packs
 `assets_build/disc` at its root using mkdcdisc `-D` once `assets_build/disc/a10/map.bin`
@@ -103,7 +109,24 @@ Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R (mkdcdisc sti
 to one disc only (`stage_discs.ROOT_ONE_DISC`; the game lists only the songs the disc has). `python tools/stage_discs.py --sizes` prints both discs'
 sectors without copying; the split prints them too and fails when a disc cannot burn. The single image (Emulator, GDemu) keeps every file.
 Details and numbers: [plans/DISC_LOAD_PLAN.md](archive/campaign/DISC_LOAD_PLAN.md) "CD-R fit".
-World base maps at 256 px (`convert_bitmaps.py WORLD_TEXTURE_LIMIT`, F80) add 0.36 to 0.77 MB to each map's `bitmaps.pak`; disc 2 is already 1,983 sectors over a CD-R, so the growth only matters in the `gdrom` profile (Emulator and GDemu keep the single image at full quality).
+World base maps at 256 px (`convert_bitmaps.py WORLD_TEXTURE_LIMIT`, F80) add 0.36 to 0.77 MB to each map's `bitmaps.pak`; disc 2 is 18,025 sectors (36.9 MB) over a CD-R and 30,175 sectors (61.8 MB) over the 3 % release limit (stage_discs --sizes, 2026-11-01), so the growth only matters in the `gdrom` profile (Emulator and GDemu keep the single image at full quality).
+
+
+**Disc profile** (`tools/assets/disc_profile.py`; AGENTS.md "Disc profiles"). Size cuts are named options in `DISC_CUTS` (environment or `config/config.local`, a comma list; unset = the
+defaults (`map_mono`), empty = none, full quality). GDemu and the emulators keep full quality: the `gdrom` cuts are ignored outside `PLAY_MODE=gdrom`, never applied silently.
+
+| Cut | Modes | What it does | Saves (single image) |
+| --- | --- | --- | --- |
+| `map_mono` | all | the missions' map music (`audio/music.bin`) is an L+R mono downmix, played centred (the stereo track played its left channel only); title/menu music, root songs and every other pak unchanged | 92.5 MB (disc 1 31, disc 2 61) |
+| `music_rates` | gdrom | root songs and menu music above 22050 Hz are baked at 22050 Hz (stereo kept; soxr resample with its own low pass), credits included; the four OUTPOST songs (`tools/assets/outpost_music.py`) are 44100 Hz in full mode and 22050 Hz here | 61 MB, almost all disc 2, plus 64 MB for the four OUTPOST songs (128 MB at 44100 vs 64 MB) |
+| `voice_rates` | gdrom | cutscene voice at most 33000 Hz, dialogue at most 16000 Hz | 14.6 MB |
+
+**gdrom disc 2:** set `DISC_CUTS=map_mono,music_rates` (`voice_rates` as needed); without it disc 2 does not fit and `stage_discs --sizes` fails (disc 2 was 36.9 MB over at full before the OUTPOST songs went to 44100, about 101 MB over after).
+
+The audio bake keeps the active profile in `audio_manifest.json` (`encoding.profile`, only when it is not "full", so a default bake is byte-identical to a bake made before the profile existed);
+the song tools keep it in `assets_build/menu/profile_record.json` and `<map>/audio/profile_record.json` (PC only, never staged). `tools/verify_build_inputs.py` refuses an image whose audio or songs were baked
+with other cuts than the build uses, and prints the rebake command: switching `PLAY_MODE` or `DISC_CUTS` rebakes the audio steps (`--only audio,stitch-music,dialogue,aivox,footsteps,ambient,weapon-audio,vehicle-audio,outpost-voices,sfx`
+per map) and the song tools. `python tools/stage_discs.py --sizes` shows what a profile leaves on each disc.
 
 The disc build also writes a load-order sort file next to the image (`<image>.sort.txt`, `tools/disc_sort.py`, passed to mkdcdisc as `-S`):
 every staged file once, each map's files in the order the game reads them. `DISC_SORT=0` (environment or `make ... DISC_SORT=0`) builds in mkdcdisc's own
@@ -153,6 +176,12 @@ The target refuses an existing `CDI_OUT`. Name a new file (`out/gallery-2.cdi`, 
 It is a test image, not a numbered release: it gets no `docs/BUILDS.md` row, and its version hash is that of the tree it was built from (`-dirty` with uncommitted edits).
 Never give it to a tester as a game build.
 
+## Serial log tier
+
+`SERIAL_VERBOSE` picks the image's default (`src/serial_tier.h`, tracker F-SERIAL-TIER). `1`, FULL: every row. `0`, QUIET: errors and one line summaries, about 4 KB of the 40 KB a map load prints (a30, b25 log). Rows leave at 115200 baud, about 87 us a byte (measured in Flycast, 1081 B 94 ms; on a console with no cable it is read from KOS `scif.c`, not measured), so FULL costs about 3 s a load.
+
+A `CDI_OUT` name holding `PARITYTEST` is FULL, every other image QUIET; `make disc SERIAL_VERBOSE=1` or the environment overrides. DEBUG > SERIAL LOG flips it for one session without a new image. The boot sheet's `LOADRAM` rows are FULL only: a boot read for them needs a PARITYTEST image or SERIAL LOG FULL.
+
 ## Strict build requirements (the user's rules, 2026-10-23)
 
 Every image that leaves the machine, tester or dev, obeys all of these. They exist because an image once shipped with the wrong Cortana, in the wrong place, under a name nobody could place.
@@ -171,6 +200,7 @@ Every image that leaves the machine, tester or dev, obeys all of these. They exi
 `tools/build-game.ps1` and `make disc` check their own inputs, so an image is never made from a stale or hand-patched asset. Each failure names the map, the file, why, and the exact command that fixes it; nothing is bypassed.
 
 - **Self-repair, then preflight (the user's ruling 2026-10-28: the launcher's bake / build / image must succeed every time):** `build-game.ps1` first runs `build_map.py --refresh-stale`, which rebakes any map's `models.pak` / `bitmaps.pak` / `vehcoll.pak` / `matfx.bin` made by other generator files than the tree's (and what must follow them), and restages. `--all` never rebakes a10, so this is what keeps a10 current after a converter change. Just before the compile it runs `verify_build_inputs.py` on the staged disc (the check `make disc` runs again), so a refusal costs seconds, not a finished bake and compile.
+- **Rebake order (2026-11-02):** a bitmaps rebake runs the chain `verify_build_inputs.rebake_cmd` prints, never a bare `--only bitmaps`: bitmaps -> (a10) custom-models -> preferred-models -> (FIREFIGHT maps) ff-terminal. The later steps append to `bitmaps.pak` / `models.pak`, so a bare bitmaps run drops the Cortana textures (about 125 KB on a10, b40, c40, d40), a10's imported actor and the terminal copy; the dither-stale check prints the full chain.
 - **Cortana package:** the package is tracked in git, so the build never rewrites it. `build-game.ps1` runs `tools/assets/h2_cortana.py --no-preview --out build/cortana_check.dcactor` and stops when those bytes differ from `import/prefer/characters/cortana/cortana.dcactor` (the zip has fixed timestamps: the same code and disc give the same bytes). Fix: `python tools/assets/h2_cortana.py --no-preview`, then commit the regenerated package.
 - **gallery.pak:** no map build makes it. `build-game.ps1` asks `tools/verify_build_inputs.py --gallery-status`; when an input changed it runs `python tools/assets/build_gallery.py --all`, and it copies `assets_build/gallery/disc1/gallery.pak` + `gallery_shadow_proxy.pak` into `assets_build/disc` after the restage. A full gallery build writes `assets_build/gallery/gallery_inputs.json` (the hashes of its tools, `src/gallery.h`, the Cortana package and the built map files it reads, and which Halo 2 scene maps were there); without that record the file times decide.
 - **`make disc` (`tools/verify_build_inputs.py`, standard library only, read only, a few seconds) refuses the image when:**
@@ -185,5 +215,5 @@ Every image that leaves the machine, tester or dev, obeys all of these. They exi
 
 ## Logo and menu labels
 
-Edit `assets_editable/halo-logo.png` (640x256 transparent PNG), then rebuild. Extraction preserves edits; `halo-logo-original.png` is the untouched backup.
+Edit `tools/assets/data/menu_logo_white.png`, then run `python tools/extract-menu-graphics.py --logos-only` and rebuild.
 Menu labels and the separate DREAMCAST EVOLVED text remain editable in `src/menu_draw.c` (the pages) and `src/main.c` (the title).

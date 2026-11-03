@@ -320,8 +320,44 @@ class BudgetTests(unittest.TestCase):
             self.assertEqual(sa.floor_calibration("a50", p), 64 * 1024)
             self.assertEqual(sa.floor_calibration("d40", p), 0)
             self.assertEqual(sa.floor_calibration("a50", Path(d) / "missing.json"), 0)
-        self.assertEqual(json.loads(sa.FLOOR_CALIBRATION.read_text(encoding="utf-8"))["maps"], {})   # shipped empty: the model is trusted until a boot
+        self.assertEqual(json.loads(sa.FLOOR_CALIBRATION.read_text(encoding="utf-8"))["maps"], {"c40": -24})   # F142 option 2, the lead's call: only c40, its gun fire keeps tier A
         self.assertIn("line -= calibration", (ROOT / "tools/assets/sfx_areas.py").read_text(encoding="utf-8"))
+
+    def test_pinned_sounds_weapons_json_does_not_name(self):   # F142: the b25 boots pinned 288-322 KB more than the plan saw (src/level.c detonation, grenade, melee preloads)
+        import struct
+        import sfx_use
+        psize, gsize = struct.calcsize(sfx_use.PROJECTILE), struct.calcsize(sfx_use.GRENADE)
+        self.assertEqual(gsize, sfx_use.GRENADE_SIZE)
+        p_off, g_off, m_off = 128, 128 + psize, 128 + psize + gsize
+        blob = bytearray(m_off + sfx_use.MELEE_KINDS * sfx_use.MELEE_SIZE + 33 * 4)
+        blob[:4] = b"DCWP"
+        struct.pack_into("<6H", blob, 4, 14, 0, 0, 1, 0, 0)
+        struct.pack_into("<5I", blob, 16, 0, 0, g_off, 0, 0)
+        struct.pack_into("<H", blob, 36, 1)
+        struct.pack_into("<I", blob, 40, p_off)
+        struct.pack_into("<I", blob, 76, m_off)
+        struct.pack_into("<2I", blob, p_off + 152, 101, sfx_use.NONE)   # detonation_sound, started_sound: the last two of the record's four u32
+        row = [0] * 22
+        row[17], row[20], row[21] = 201, 202, sfx_use.NONE
+        struct.pack_into(sfx_use.GRENADE, blob, g_off, *row)
+        for k in range(sfx_use.MELEE_KINDS):
+            struct.pack_into("<2I", blob, m_off + k * sfx_use.MELEE_SIZE, sfx_use.NONE, sfx_use.NONE)
+        struct.pack_into("<2I", blob, m_off, 301, 302)
+        struct.pack_into("<2I", blob, m_off + sfx_use.MELEE_SIZE, 311, 312)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "weapons.bin"
+            path.write_bytes(bytes(blob))
+            full, once = sfx_use.pinned_sounds(path)
+            self.assertEqual(full, {101, 301, 302, 311, 312})
+            self.assertEqual(once, {201, 202})
+            self.assertEqual(sfx_use.pinned_sounds(path, 2)[0] & {311, 312}, set())   # a kind this map skips (sfxuse.bin) pins no melee
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        for pin in ("PRELOAD_ONCE(pd[i].detonation_sound)", "PRELOAD_ONCE(pd[i].started_sound)", "PRELOAD_ONCE(gd->explosion_sound)", "preload_sound(mel->anim_sound)"):
+            self.assertIn(pin, level)
+        self.assertIn("if (tag != 0xFFFFFFFFu && !earlier) sfx_preload(tag);", (ROOT / "src/vehsound.c").read_text(encoding="utf-8"))
+
+    def test_a10_keeps_its_booted_plan(self):   # F142: a10 is booted and approved, its bake stays byte identical
+        self.assertEqual(sa.UNSEEN_PINS_OLD_PLAN, {"a10"})
 
     def test_runtime_report_floor_and_yield(self):   # R1 (AUDIO_TIERS.md): response perms past 1, footstep perms past 1, ambd and chatter blocks yield
         p = sa.PlayGroup()

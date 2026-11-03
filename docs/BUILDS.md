@@ -41,3 +41,12 @@ One row per image made (the build number is images made for that version, not co
 | 0.5.0 | 20 | 704ec3d-dirty | halo-dce-v0.5.0-b20.cdi | 3eabeaf15cf7df5d07343eeb5bbfef1a3eb118afd37c5d6356b78f15bc82a9c3 | 2026-11-01 |
 | 0.5.0 | 21 | 704ec3d-dirty | halo-dce-v0.5.0-b21.cdi | 12407fd3527aedfae35a919922273d3c0380ece74f44f22b8b20b9f0e9694cf7 | 2026-11-01 |
 | 0.5.0 | 22 | 196af63 | halo-dce-v0.5.0-b22.cdi | 552f2fd3108e89332e5266d7c6fbe5370615faf7965fb801f396c558e120f1b8 | 2026-11-01 |
+| 0.5.0 | 23 | c031dc9 | halo-dce-v0.5.0-b23-PARITYTEST.cdi | 5419f05cdff1807158eb91194d40e74085980324e9a62589be66cbbf8ec9ac16 | 2026-11-01 |
+| 0.5.0 | 24 | bdbda56 | halo-dce-v0.5.0-b24-PARITYTEST.cdi | a111e0518f3339730ff18525b1e24aa6788b37db9074a73eff75a754c5406dea | 2026-11-01 |
+| 0.5.0 | 25 | 471242e | halo-dce-v0.5.0-b25-PARITYTEST.cdi | d1c573bfdd4cb0bb37a8a5063871a67bee2ef62ed292dea6ce683cd5c0ca6109 | 2026-11-01 |
+| 0.5.3 | 1 | ad4c657 | halo-dce-v0.5.3-b1-PARITYTEST.cdi | 6c4e6af24c983a8696529eb31e545ca6b1b40a576531e8b5ce718e40c990d292 | 2026-11-01 |
+| 0.5.3 | 2 | 0e68bc8 | halo-dce-v0.5.3-b2.cdi | e2692d0cefebc521b562be34dfaaea1fe795c7ed47f24f413d93a6751c9c8dd1 | 2026-11-01 |
+| 0.5.3 | 3 | eb061db | halo-dce-v0.5.3-b3-TITLEONLY.cdi | 3c8177509c35f1c02937474976da2c4086c156bf8f23bf3ccfdd80264bf4d572 | 2026-11-02 | feature/menus eb061db, title and menus test only, never to testers; gallery pak hybrid (Dreamcast Magic not tested) |
+| 0.5.3 | 4 | fe67989 | halo-dce-v0.5.3-b4-TITLEONLY.cdi | c0986cb23fea5221a730489d44ab99661a6a17271aee2bb4d32b35ee6dd52949 | 2026-11-02 | feature/menus fe67989, F-PRESETS-V43 menu test only, no maps no songs, never to testers |
+| 0.5.5 | 1 | 7a7a4f1 | halo-dce-v0.5.5-b1.cdi | a8edadd57b0db4388404c28465c184fd3f057a8fae8c72b8e77710288b8eabee | 2026-11-03 | feature/release-0.5.5 7a7a4f1, v0.5.5 release candidate (menus v43, DOSSIER, sun, cutscene detail, MIP BIAS 0.75, Fidelity retune, Tier 1+2 -Os, F-MONITOR-FLY); not booted; audio: map_mono (995 of 1468 a10 manifest entries differ, sfx_common -3,105 B); H2 Cortana +116 KB b40 / d40, ff terminal +6.4 KB a30 / c40 / d20; a10 baked with the 11-02 13:35 editor pin; Junior 10 shards green except the a10 anims_whole fixture rerun |
+| 0.5.5 | 2 | 0b85d0e | halo-dce-v0.5.5-b1-PARITYTEST.cdi | b56ca2afb92dfab794123c2467b172ef0845cc2d654cede77c8ab513da5e50e2 | 2026-11-03 feature/release-0.5.5 0b85d0e, PARITYTEST copy of v0.5.5 b1 for Parity's boot (full serial log), title reads Build 2, never to testers |

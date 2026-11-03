@@ -27,8 +27,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "launcher"))
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import dcmfile  # noqa: E402
+import disc_profile  # noqa: E402  (the disc-space cuts, default none)
 
-RATE = 32000
+RATE = disc_profile.song_rate(32000)   # 32000; the gdrom profile's music_rates cut: 22050 (tools/assets/disc_profile.py)
 # short name -> (config key, output file, game title); src/discography.h lists the same output files (tests/test_discography.py pins that)
 SONGS = {
     "no_god": ("DISCOGRAPHY_NO_GOD", "dce_no_god_amongst_men.dcm", "No God Amongst Men"),
@@ -44,7 +45,8 @@ def source_of(key, config):
 def decode(source, rate, ffmpeg, work):
     """The PCM16 stereo bytes of the source at `rate` (whole stereo frames)."""
     out = Path(work) / "song.pcm"
-    subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(source), "-vn", "-ar", str(rate), "-ac", "2", "-f", "s16le", str(out)], check=True,
+    subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(source), "-vn", *disc_profile.resample_args(rate, 32000, disc_profile.ffmpeg_has_soxr(ffmpeg)),
+                    "-ac", "2", "-f", "s16le", str(out)], check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pcm = out.read_bytes()
     if not pcm or len(pcm) % 4:
@@ -67,6 +69,7 @@ def import_song(name, config, output, rate, ffmpeg):
         tmp = Path(work) / file_name
         tmp.write_bytes(data)
         os.replace(tmp, output / file_name)
+    disc_profile.write_record(output, "discography")   # PC only: verify_build_inputs refuses a disc whose songs were baked with another profile
     return title, len(data), len(pcm) / (rate * 4)
 
 

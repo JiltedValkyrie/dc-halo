@@ -80,7 +80,9 @@ enum { CAMP_PLAYER_INPUT, CAMP_PLAYER_HUD_SHOW, CAMP_PLAYER_HUD_BLINK, CAMP_PLAY
        CAMP_PLAYER_GRENADES, /* ai_grenades on / off: arg 1 / 0, ai.c:1905 ai_globals->grenades_enabled (the AI throws no grenade while off; the default is on) */
        CAMP_PLAYER_PREFERRED, /* ai_prefer_target (players) on / off: arg 1 / 0, ai_script.c:4073 (_unit_preferred_target_bit, actor_perception.c:3816 prop->preferred_target) */
        CAMP_PLAYER_NO_DAMAGE, /* object_cannot_take_damage (players) / object_can_take_damage: arg 1 / 0, damage.c:774 _object_cannot_take_damage_bit (the player's shield and body take no damage, :955, :1229) */
-       CAMP_PLAYER_DIALOGUE_TRIGGERS /* ai_dialogue_triggers on / off: arg 1 / 0, ai.c:566 ai_globals->dialogue_triggers_enabled (off: no idle chatter, no ai_communication_event line; ai_communication.c :3041, :6198; the default is on) */ };
+       CAMP_PLAYER_DIALOGUE_TRIGGERS, /* ai_dialogue_triggers on / off: arg 1 / 0, ai.c:566 ai_globals->dialogue_triggers_enabled (off: no idle chatter, no ai_communication_event line; ai_communication.c :3041, :6198; the default is on) */
+       CAMP_PLAYER_DAMAGE_SCALE, /* the next CAMP_PLAYER_DAMAGE of this script: arg the shield modifier (float bits), value the body modifier (0: only_hurts_shields), damage.c:917, :1222, :1824 */
+       CAMP_PLAYER_UNZOOM /* players_unzoom_all (player_control.c:917): the zoom level goes to none, the zoom sound watcher plays the zoom out */ };
 enum { CAMP_HUD_CROSSHAIR, CAMP_HUD_HEALTH, CAMP_HUD_SHIELD, CAMP_HUD_MOTION };
 /* CAMP_CAMERA aux. CINEMATIC: arg 0 / 1, cinematic_start / _stop (cinematics.c:188, :242). CONTROL: arg 0 / 1, camera_control (the scripted camera
  * replaces the player's view). SET: camera_set, arg the cutscene camera point (campaign/cameras.bin), value the transition in ticks
@@ -171,10 +173,13 @@ enum { CAMP_ACT_PRIMARY = 1, CAMP_ACT_GRENADE = 2, CAMP_ACT_JUMP = 4, CAMP_ACT_A
 enum { CAMP_ACTOR_INVULNERABLE, CAMP_ACTOR_VULNERABLE, CAMP_ACTOR_NO_DROP, CAMP_ACTOR_HEALTH,
        /* object_destroy (hs_library_external.c:474 -> object_delete) of (list_get (ai_actors ref) n): the nth living unit of the reference is deleted,
         * no death, no body, no drop, the slot is freed (value = n, campaign_nth_living_spawn). The a30 cont_*_kill scripts use n = 0. */
-       CAMP_ACTOR_DESTROY };
+       CAMP_ACTOR_DESTROY,
+       /* units_set_desired_flashlight_state (units.c:1562) over (ai_actors ref): value 1 on, 0 off, on the living units of the reference (CAMPAIGN_SPAWN_F_FLASHLIGHT; src/actor_flashlight.h) */
+       CAMP_ACTOR_FLASHLIGHT };
 #define CAMPAIGN_SPAWN_F_INVULNERABLE 1u
 #define CAMPAIGN_SPAWN_F_NO_DROP 2u
 #define CAMPAIGN_SPAWN_F_HEALTH 4u   /* spawn_health is waiting for an actor that has not been created yet */
+#define CAMPAIGN_SPAWN_F_FLASHLIGHT 8u   /* the unit's integrated light is on (CAMP_ACTOR_FLASHLIGHT) */
 enum { CAMP_PLAYING, CAMP_CINEMATIC, CAMP_FINISHED, CAMP_FAILED };
 enum { CAMP_OP_END, CAMP_OP_WAIT, CAMP_OP_DELAY, CAMP_OP_SET, CAMP_OP_EVENT,
        CAMP_OP_BRANCH, CAMP_OP_JUMP };
@@ -312,6 +317,7 @@ typedef struct { uint32_t op, a, b, c; float value; } campaign_instruction_t;
  * (type, reference_index) as the identity (:286, :383), here the one word `flag` carries both, so a flag and an object never collide. The word keeps
  * its place and size in campaign_snapshot_t: no format change (CAMPAIGN_VERSION and the save are untouched). */
 #define CAMP_NAV_OBJECT 0x80000000u
+#define CAMP_NAV_ACTOR 0x40000000u   /* the reference is the first living unit of an ai reference: its kind in bits 24-25, its low 24 bits (a50 gun_runner, F102b) */
 typedef struct { uint32_t used, flag, arrow; float z; } campaign_nav_t;
 typedef struct { uint32_t op, arg; float value; } campaign_predicate_t;
 typedef struct {
@@ -376,6 +382,7 @@ typedef struct {
     const float (*spawn_pos)[3];  /* per spawn id, set by the level each frame: where the unit is (NULL: its start position) */
     float view_eye[3], view_dir[3];   /* the player's head and looking vector, set by the level each frame (unit_can_see_point) */
     int saving;                   /* main_saving_map: set by the level each frame */
+    uint8_t opening_in_place;     /* campaign_opening_bsp: this map's scene comes before its first BSP switch and needs no level under it (level.c: d20 only). Not in the snapshot */
     int reverted;                 /* game_reverted: the level has just reverted the game to a checkpoint (a cinematic skip, a retry, a death); not part of the snapshot, cleared when the skip window opens or closes */
     int (*cl_status)(void *user, uint32_t ref);   /* src/ai.c ai_command_list_status; NULL (no AI): every list is finished */
     void *cl_user;
@@ -500,7 +507,13 @@ const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp);
  * but level-independent events (spawn rows, fades, camera, checkpoint, music, a teleport inside that BSP), the BSP switch is the script's first act and the scene follows: returns that BSP, and
  * the caller starts the level there, so the script's own switch is a no-op (campaign.c: a switch to the loaded BSP does nothing) and one load goes. CAMPAIGN_NONE otherwise (no change). The
  * state is restored to what campaign_start made; only the returned index is new. */
+/* opening_in_place (F-D20-OPENING, Halo: DCE DEPARTURE for load cost): no BSP switch is needed before the scene, the sleeps of the VM's ticks are allowed and ai_spawn_actor counts as level-independent: still CAMPAIGN_NONE (the level's
+ * BSP stays the start's, so the save of the skip window and a revert land there), *headless 1. The scene loads its own first BSP. */
 #define CAMPAIGN_OPENING_TICKS 90
+/* F-START-POINT-OPENING (DEPARTURE, developer tool: level select past a map's beginning; OpenCE has no such start): the opening runs in the loaded level with its presentation dropped.
+ * Acks a dropped event, the BSP left as it was. Returns 0 not dropped (the caller applies it as usual), 1 dropped, 2 dropped and the opening is over (its scene or cinematic_stop), -1 ack refused. */
+#define CAMPAIGN_QUIET_TICKS 4000
+int campaign_quiet_ack(campaign_t *c, const campaign_event_t *e);
 uint32_t campaign_opening_bsp(campaign_t *c, int *headless);   /* *headless (may be NULL): 1 when every event before the scene was a spawn row, checkpoint request, fade or letterbox/skip/control camera, teleport inside the BSP or wake, i.e. all the level's headless opening pump (level.c campaign_headless_opening) applies without a loaded level */
 /* The scenario's second player starting location of that BSP (the package's __startalt_<bsp>), NULL if it has none. OpenCE game/players.c:1275 find_best_starting_location_index rates
  * every location and keeps the best of rating * sqrt(random): with no game engine every location is eligible (game_engine.c:3598 match_game_type) at rating 1, so a single player

@@ -17,6 +17,11 @@ ALL_MAPS = ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 SEAT_FIELDS = ("enter", "exit", "idle", "acc_fb", "acc_lr", "acc_ud", "look")
 
 
+def ca_diet():
+    import convert_anims
+    return convert_anims.DIET_MAPS
+
+
 def available(name):
     if not (ROOT / "assets_build" / name / "tags.pak").exists():
         return False
@@ -32,7 +37,7 @@ def clip_table(blob):
     import convert_anims as ca
     nodes, count = struct.unpack_from("<HH", blob, 4)
     table = 64 + ((nodes * 2 + 3) & ~3)
-    sizes = ca.clip_bytes(blob)
+    sizes = ca.baked_clip_bytes(blob)
     rows = []
     for i in range(count):
         name, frames, loop, nxt, kind, off, left, right = struct.unpack_from("<32sHHhHIBBxx", blob, table + 48 * i)
@@ -69,6 +74,8 @@ class Bake:
         ca.CRYO_MAP = any(t.path.lower().endswith("devices" + BS + "cryotube" + BS + "cryotube") for t in m.tags)   # as convert_anims.main: F117, only a map with a cryotube machine keeps the CT-driver clips
         keep = ca.body_keep(node, anims, fields, keys, index, melee, labels)
         safe = ca.body_keep(node, anims, fields, keys, index, melee, labels, locomotion=True)
+        if name in ca.DIET_MAPS:   # the heap diet: the campaign pak's lean graph (tests/test_heap_diet.py resolves its readers)
+            keep &= ca.reader_keep(node, anims, fields, keys, index, labels, set(), ca.READER_NAMES[name].get(BODY, ()), True)
         mouth = {ca.mouth_source_clip(node)}
         full, _, _ = ca.bake_graph(pak[at][1], tag_flag_clips=mouth)
         lean, _, _ = ca.bake_graph(pak[at][1], tag_flag_clips=mouth, keep=keep)
@@ -90,7 +97,8 @@ class BodyGraphTrim(unittest.TestCase):
             for row in b["lean_rows"]:
                 ref = full[row[0]]
                 self.assertEqual(row[1:3] + row[4:], ref[1:3] + ref[4:], f"{name} {row[0]}: record and frame data byte for byte")
-                self.assertEqual(row[3], ref[3], f"{name} {row[0]}: the permutation chain follows (next) by name")
+                if name not in ca_diet() or row[0].split("%")[0].rsplit(" ", 1)[-1] != "idle":   # the heap diet: a looped idle's chain is not walked (anim_update)
+                    self.assertEqual(row[3], ref[3], f"{name} {row[0]}: the permutation chain follows (next) by name")
             self.assertLess(len(b["lean"]), len(b["full"]), name)
 
     def test_seat_clips_of_every_palette_seat_survive(self):
@@ -207,7 +215,8 @@ class BodyGraphTrim(unittest.TestCase):
             self.assertTrue(b["keep"] <= b["safe"], name)
             for old in b["keep"]:
                 nxt = b["anims"][old].next
-                if nxt is not None and nxt in b["index"]:
+                looped = b["anims"][old].name.split("%")[0].rsplit(" ", 1)[-1] in ("idle", "move-front", "move-back", "move-left", "move-right")   # the heap diet: anim_update walks no `next` of a looping animator
+                if nxt is not None and nxt in b["index"] and not (looped and name in ca_diet()):
                     self.assertIn(nxt, b["keep"], f"{name}: the chain of {b['anims'][old].name} stays whole")
 
     def test_the_lean_graph_is_much_smaller(self):
@@ -223,12 +232,16 @@ class BodyGraphTrim(unittest.TestCase):
             if not built.exists():
                 continue
             import player_body
+            import convert_anims as ca
             anims, data = player_body.read_index(built, b"DCAP")
             key = 0x80000000 | b["at"]
             self.assertIn(key, anims)
             off, size = anims[key]
             blob = data[off:off + size]
-            self.assertIn(blob, (b["full"], b["lean"]), f"{name}: anims.pak holds the whole body graph or the lean one, nothing in between (rebuild: convert_anims.py --map {name})")
+            allowed = [b["full"], b["lean"]]
+            if name in ca.SHARE_CLIP_MAPS:   # F-HEAP-GATE: byte-equal clips stored once (convert_anims.share_equal_clips), a30 only
+                allowed += [ca.share_equal_clips(b["full"]), ca.share_equal_clips(b["lean"])]
+            self.assertIn(blob, allowed, f"{name}: anims.pak holds the whole body graph or the lean one (clip-shared on a share map), nothing in between (rebuild: convert_anims.py --map {name})")
 
 
 def seat_clip_names(seat, anims):
@@ -260,7 +273,8 @@ class EveryTrimmedMapKeepsWhatTheChiefRides(unittest.TestCase):
                     ridden += 1
                     clips = seat_clip_names(have[label], b["anims"])
                     self.assertTrue(clips, f"{name} {label}: the cyborg seat names a clip")
-                    self.assertEqual(sorted(c for c in clips if c not in lean), [], f"{name} {label}: a clip of the Chief's seat is gone from the lean graph")
+                    if name not in ca_diet():   # the heap diet keeps what DCVS reads: test_seat_clips_of_every_palette_seat_survive, tests/test_heap_diet.py
+                        self.assertEqual(sorted(c for c in clips if c not in lean), [], f"{name} {label}: a clip of the Chief's seat is gone from the lean graph")
             if b["labels"]:
                 self.assertGreater(ridden, 0, f"{name}: the palette's vehicles have seats and the Chief rides none of them")
 
@@ -276,12 +290,14 @@ class EveryTrimmedMapKeepsWhatTheChiefRides(unittest.TestCase):
                 for label in ("p-driver", "p-riderlf", "p-riderrf"):   # the extraction Pelican loads the player into p-riderlf (convert_campaign.py vehicle_load_magic player0)
                     self.assertIn(label, have, f"{name}: the cyborg graph has the Pelican seat {label}")
                     self.assertIn(label, b["labels"], f"{name}: the palette's Pelican names {label}")
-                    self.assertLessEqual(seat_clip_names(have[label], b["anims"]) - lean, set(), f"{name} {label}")
+                    if name not in ca_diet():
+                        self.assertLessEqual(seat_clip_names(have[label], b["anims"]) - lean, set(), f"{name} {label}")
             if any("lifepod" in p for p in paths):
                 lifepods += 1
                 for label in ("driver lifepod",):
                     self.assertIn(label, have, f"{name}: the cyborg graph has the lifepod seat")
-                    self.assertLessEqual(seat_clip_names(have[label], b["anims"]) - lean, set(), f"{name} {label}")
+                    if name not in ca_diet():
+                        self.assertLessEqual(seat_clip_names(have[label], b["anims"]) - lean, set(), f"{name} {label}")
         self.assertGreaterEqual(pelicans, 4, "a30, a50, b30, b40, c10 and d40 carry a Pelican")
         self.assertGreaterEqual(lifepods, 1, "a30 and b30 carry the lifepod")
 
@@ -416,7 +432,11 @@ class AnimsStepArguments(unittest.TestCase):
     def test_only_a_host_campaign_pak_takes_the_safe_body_trim(self):
         import build_map as bm
         for name in bm.FIREFIGHT_HOSTS:
-            self.assertIn("--body-trim-safe", bm.steps(name)["anims"], name)
+            if name in bm.LEAN_BODY_HOSTS:   # the heap diet: as a contract map, its anims_ff.pak has the walk clips
+                self.assertNotIn("--body-trim-safe", bm.steps(name)["anims"], name)
+                self.assertIn("--body-trim-safe", bm.steps(name)["anims-ff"], name)
+            else:
+                self.assertIn("--body-trim-safe", bm.steps(name)["anims"], name)
             self.assertIn("--actor-trim-ff", bm.steps(name)["anims"], name)
         for name in bm.OUTPOST_CONTRACT_MAPS:
             if name in bm.FIREFIGHT_HOSTS:

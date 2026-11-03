@@ -94,12 +94,14 @@ static int level_ping_clip(void *user,int actor,unsigned kind,unsigned side,unsi
 static void amove_reset_all(void) {}   /* level.c: the OpenCE mover keeps per actor state (src/actor_mover.c, tests/test_actor_mover.py) */
 static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst queued (tests/test_carrier_burst.py runs the real one) */
 static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_leaks.py runs the real one) */
+static uint8_t opening_quiet;   /* level.c: F-START-POINT-OPENING (ef84bbe): the quiet opening's flag, declared before campaign_events */
 static void heap_leak_row(const char *where) { (void)where; }   /* level.c HEAPLEAK diagnostic */
 static void heap_census_row(const char *where) { (void)where; }   /* level.c HEAPCENSUS diagnostic (F128) */
 static void campaign_bsp_hold_early(unsigned map) { (void)map; }   /* level.c: the early BSP hold (tests/test_bsp_hold.py); the host heap has no holes to hold */
 static void campaign_bsp_hold_named(const char *bsp_name) { (void)bsp_name; }
 static void *campaign_bsp_placeholder;   /* level.c: F the BSP heap-fragmentation placeholder (campaign_bsp_placeholder_reserve/_free are copied below) */
 static size_t campaign_bsp_placeholder_size;   /* level.c: its bytes (BSP ARENA) */
+static char arena_bsp_path[96];   /* level.c: what the arena holds */
 #define BSP_ARENA_MAP(m) 0   /* level.c: the arena maps; none in the host harness */
 static void *campaign_body_placeholder;   /* level.c: the Chief's body hole (campaign_body_placeholder_reserve/_free are copied below) */
 #define PLAYER_BODY_HOLE (1024u * 1024u)
@@ -132,6 +134,7 @@ static void release_menu_buffers(void) {}   /* level.c: F1-F4 menu buffers (src/
 static void player_death_reset(void) { player_death_resets++; }   /* level.c M4: the revert clock, the dead camera and the player body */
 static float player_head=COLL_HEAD, player_fall;
 static int player_grounded;
+static float walk_vel[2];   /* level.c: F47-RIDER-AIR, object_reset zeroes the walk's carried speed */
 static char campaign_error[128];
 static const char *package_path, *scene_path;
 static int scene_skip, scene_runs, audio_live, stop_calls, fail_scene_load;
@@ -197,6 +200,8 @@ static void vehicle_script_event(const campaign_event_t *e) { (void)e; }
 static void script_spawn_actor(uint32_t ref) { (void)ref; }   /* ai_spawn_actor (c40 / d20): a10 compiles none */
 #include "death_timer.h"
 static death_timer_t death_clock;   /* level.c: the death / game_lost revert clock */
+static int populate_waiting;   /* level.c SPAWN CAP: no body waits in the harness (tests/test_spawn_cap.py) */
+static void populate_actors(void) {}
 static int map_lost;               /* game_lost (CAMP_LOST, d40): a10 compiles none */
 static unsigned char cryo_hatch_open[CAMPAIGN_MAX_OBJECTS], cryo_exit_active[CAMPAIGN_MAX_OBJECTS], cryo_seated[CAMPAIGN_MAX_OBJECTS];   /* the a10 cryotube choreography (level.c): not under test here */
 static void cryo_choreo_stop_exits(void) {}
@@ -214,6 +219,9 @@ static void loading_show(const char *stage,const char *asset) { (void)stage;(voi
 static int disc_prompt_ensure(unsigned map) { (void)map; return 1; }   /* src/disc_prompt.c (6409e51): the map is on the inserted disc */
 static const char *loading_last_stage(void) { return ""; }   /* level_campaign's done: summary (c09c177) */
 static const char *loading_last_asset(void) { return ""; }
+static int theatre_scene=-1;   /* level.c: the theatre's single scene (F-THEATRE); this harness never plays one */
+static struct { uint32_t played; int dirty; } *pause_menu;   /* level.c: the pause menu (RECORDINGS mark); NULL here, so the mark is skipped */
+static uint32_t recording_mark(uint32_t played, unsigned map, unsigned scene) { (void)map;(void)scene; return played; }
 static void campaign_fail(const char *text) { if(!campaign_error[0]) snprintf(campaign_error,sizeof(campaign_error),"%s",text); }   /* level.c: a failing step names itself (c09c177) */
 static void rumble_scripted_values(float low,float high) { (void)low;(void)high; }
 static void rumble_scripted_start(float maximum,float attack) { (void)maximum;(void)attack; }

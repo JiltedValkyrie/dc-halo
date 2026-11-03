@@ -29,4 +29,24 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-23 | RAM degrade ladder: tight maps shed OUR additions, never gameplay | RAM degrade ladder; tight maps shed our additions (partly coded) | LIVING | 2026-10-27 | [RAM_DEGRADE_LADDER.md](../archive/campaign/RAM_DEGRADE_LADDER.md) |
 | CMP-24 | b10 / b11 status (brief for Codex) | b10/b11 per-piece history (AGENTS names it) | LIVING | 2026-10-30 | [b10block.md](../b10block.md) |
 | CMP-25 | Campaign feature gaps: census of 2026-10-29 (standing updated 2026-10-30) | Living gap tracker (HARD RULE, fixed path) | LIVING | 2026-10-31 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |
+| CMP-27 | a50 cinematic + sequence audit | Lore vs OpenCE compile, a50; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_a50.md](../archive/campaign/CINEMATIC_AUDIT_a50.md) |
+| CMP-29 | b30 cinematic + sequence audit | Lore vs OpenCE compile, b30; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_b30.md](../archive/campaign/CINEMATIC_AUDIT_b30.md) |
+| CMP-30 | b40 cinematic + sequence audit | Lore vs OpenCE compile, b40; clean | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_b40.md](../archive/campaign/CINEMATIC_AUDIT_b40.md) |
+| CMP-31 | c10 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_c10.md](../archive/campaign/CINEMATIC_AUDIT_c10.md) |
+| CMP-32 | c20 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_c20.md](../archive/campaign/CINEMATIC_AUDIT_c20.md) |
+| CMP-33 | c40 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_c40.md](../archive/campaign/CINEMATIC_AUDIT_c40.md) |
+| CMP-34 | d20 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_d20.md](../archive/campaign/CINEMATIC_AUDIT_d20.md) |
+| CMP-35 | d40 cinematic + sequence audit | Lore vs OpenCE compile; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_d40.md](../archive/campaign/CINEMATIC_AUDIT_d40.md) |
+| CMP-36 | a50 boot playback checklist | Ordered beats SEE/HEAR for Parity Flycast boot | LIVING | 2026-11-01 | [PLAYBACK_CHECKLIST_a50.md](../archive/campaign/PLAYBACK_CHECKLIST_a50.md) |
+| CMP-37 | b30 boot playback checklist | Ordered beats SEE/HEAR for Parity Flycast boot | LIVING | 2026-11-01 | [PLAYBACK_CHECKLIST_b30.md](../archive/campaign/PLAYBACK_CHECKLIST_b30.md) |
+| CMP-38 | Disc 2 dialog play order | In-level lines per map, play order, seconds; voices staged, boot HEAR reference | LIVING | 2026-11-01 | [DISC2_DIALOG_PRIORITY.md](../archive/campaign/DISC2_DIALOG_PRIORITY.md) |
+| CMP-39 | b40 boot playback checklist | Ordered beats SEE/HEAR | LIVING | 2026-11-01 | [PLAYBACK_CHECKLIST_b40.md](../archive/campaign/PLAYBACK_CHECKLIST_b40.md) |
+| CMP-40 | c10 boot playback checklist | Ordered beats SEE/HEAR | LIVING | 2026-11-01 | [PLAYBACK_CHECKLIST_c10.md](../archive/campaign/PLAYBACK_CHECKLIST_c10.md) |
+| CMP-41 | d40 Echo 419 shoot-down data | Sequence, timings, gating, options A/B/C for Senior | OPEN | 2026-11-01 | [D40_TRENCH_PELICAN.md](../archive/campaign/D40_TRENCH_PELICAN.md) |
+| CMP-42 | b30 F142 audio loss ranked | Lost AICA blocks, KB, story weight; story lines streamed = safe | OPEN | 2026-11-01 | [B30_F142_AUDIO_LOSS.md](../archive/campaign/B30_F142_AUDIO_LOSS.md) |
+| CMP-43 | HER BOOT SHEET | One page: what to check first per map, serial rows | LIVING | 2026-11-01 | [HER_BOOT_SHEET.md](../archive/campaign/HER_BOOT_SHEET.md) |
+| CMP-44 | a10 cinematic audit (light) | Faces (unit_set_emotion) + x30 filters only | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_a10.md](../archive/campaign/CINEMATIC_AUDIT_a10.md) |
+| CMP-45 | a30 cinematic audit + start dropship/Banshee trace | Route-dependent chain; H1 conv status, H2 object_create refused | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_a30.md](../archive/campaign/CINEMATIC_AUDIT_a30.md) |
+| CMP-46 | Story static audit, all maps | Win chains, hard gates, loss paths, missing statements per map (Parity, unbooted) | DONE | 2026-11-02 | [STORY_STATIC_AUDIT_2026-11-02.md](../archive/campaign/STORY_STATIC_AUDIT_2026-11-02.md) |
+| CMP-47 | Cutscene hookup rank vs OpenCE | 28 baked + 17 in-level rows, status and OpenCE script, ranked 1-9 for Senior | OPEN | 2026-11-02 | [CUTSCENE_HOOKUP_RANK.md](../archive/campaign/CUTSCENE_HOOKUP_RANK.md) |
 | CMP-26 | docs/cutscenes/ | Generated scene tables per map, plus the credits roll text | GENERATED | 2026-10-30 | [cutscenes/](../cutscenes/) |

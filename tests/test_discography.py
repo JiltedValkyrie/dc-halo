@@ -65,7 +65,9 @@ class Pins(unittest.TestCase):
         self.assertEqual([v[2] for v in om.SONGS.values()], ["A ROOM WITH A DOOR", "HOLD THE DOOR", "THE WELD GIVES WAY", "THE LONG WATCH"])
         self.assertIn('{ "DC EVOLVED", "",', table)   # one album now (her ruling 2026-10-28)
         self.assertNotIn("Copyright", table)   # no credit line on her songs: the artist name only
-        self.assertEqual(om.DCM_RATE, 22050)   # what fits disc 2 (docs/archive/audio/AUDIO.md "OUTPOST songs and FIREFIGHT's fight music")
+        self.assertEqual(om.FULL_DCM_RATE, 44100)   # her WAVs' own rate: the emulator / GDemu image keeps it
+        self.assertEqual(om.disc_profile.song_rate(om.FULL_DCM_RATE, frozenset({"music_rates"})), 22050)   # the gdrom cut: what fits disc 2 (docs/archive/audio/AUDIO.md "OUTPOST songs and FIREFIGHT's fight music")
+        self.assertEqual(om.disc_profile.song_rate(om.FULL_DCM_RATE, frozenset()), 44100)
 
     def test_config_keys_carry_no_path(self):
         example = read("config/paths.example.cfg")
@@ -81,7 +83,7 @@ class Pins(unittest.TestCase):
     def test_main_row_and_wiring(self):
         menu_h, menu_c, draw, main_c, audio = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c"), read("src/main.c"), read("src/audio.c")
         self.assertIn("#define DISCOGRAPHY_MODE 1", menu_h)
-        self.assertIn("#define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)
+        self.assertIn("#define MAIN_ROWS (4 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)
         self.assertIn('"DISCOGRAPHY"', draw)
         self.assertIn("id == MAIN_DISCOGRAPHY", menu_c)   # the row is found by id (menu_main_order is the display order)
         self.assertIn("if (m->campaign_active) return MENU_SILENT;", menu_c)
@@ -175,7 +177,7 @@ class Importer(unittest.TestCase):
             self.assertEqual(len(data), size)
             for needle in (b"private folder", b"Some Artist", b"Some Song", str(t).encode()):
                 self.assertNotIn(needle, data)
-            self.assertEqual([p.name for p in out.iterdir()], ["dce_no_god_amongst_men.dcm"])   # no temp left behind
+            self.assertEqual(sorted(p.name for p in out.iterdir()), ["dce_no_god_amongst_men.dcm", "profile_record.json"])   # no temp left behind (the disc profile record sits beside the track)
 
     def test_a_missing_file_fails_and_keeps_the_old_one(self):
         mod = load_importer()
@@ -196,7 +198,7 @@ class TrackTimes(unittest.TestCase):
         src = (ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("#define LIST_KEEP_VALUE 4", src)
         # the label gets the room left of the value (and may shrink to LIST_KEEP_MIN_PCT), and the value is drawn whatever the label's width
-        self.assertRegex(src, r"LIST_W - 8 - shift - \(keep \? value_w \+ LIST_KEEP_GAP : 0\), MW_ITEM_SCALE, keep \? LIST_KEEP_MIN_PCT : 72")
+        self.assertRegex(src, r"LIST_W - 8 - shift - \(keep \? value_w \+ LIST_KEEP_GAP : 0\), MD_ROW_SCALE, keep \? LIST_KEEP_MIN_PCT : 72")
         self.assertIn("else if (keep || shift + label_width(s, it->label) + value_w < LIST_W - 22)", src)
         # only the time rows (no subtitle) ask for it; every other list keeps the old drop-the-value rule
         self.assertIn("tr->subtitle[0] ? 0 : LIST_KEEP_VALUE", src)

@@ -34,6 +34,9 @@ sys.path.insert(0, str(HERE))
 from halomap import HaloMap  # noqa: E402
 from xiso import XIso  # noqa: E402
 import sfx_quality as sfxq  # noqa: E402  (per-class sfx rates, docs/AUDIO.md "Sound effect quality")
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+import disc_profile  # noqa: E402  (the disc-space cuts, default none: AGENTS.md "Disc profiles")
+import bake_limits  # noqa: E402  (BAKE_RESERVE_THREADS)
 
 
 def audio_dir(name):
@@ -65,6 +68,8 @@ def pak_rate(pak, enc):
 
 def pak_channels(pak, source_channels, enc):
     """Channels of the encoded clip: a cutscene clip is downmixed to mono (L+R) unless --cutscene-stereo; every other pak keeps the source's."""
+    if pak == "music" and enc.get("music_mono"):   # disc_profile map_mono: the missions' music is an L+R downmix (dialogue.c plays a mono clip centred, a stereo one as its left channel)
+        return 1
     return 1 if pak == "cutscene" and enc["cutscene_mono"] else source_channels
 
 
@@ -96,7 +101,7 @@ def ima_wav(raw, rate, channels):
             + fmt + b"data" + struct.pack("<I", len(raw)) + raw), len(raw) // align * 64
 
 
-def convert_one(job, ffmpeg, wav2adpcm, tmp):
+def convert_one(job, ffmpeg, wav2adpcm, tmp, soxr=True):
     """job: (key, raw, compression, rate, source channels, max rate[, output channels]). An output of one channel from a stereo source is ffmpeg's L+R downmix."""
     key, raw, comp, rate, channels, max_rate, *extra = job
     out_channels = extra[0] if extra else channels
@@ -109,7 +114,7 @@ def convert_one(job, ffmpeg, wav2adpcm, tmp):
     else:  # 0: 16 bit little endian PCM
         src.write_bytes(raw)
         args = [ffmpeg, "-v", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", str(channels), "-i", str(src)]
-    subprocess.run([*args, "-ar", str(out_rate), "-ac", str(out_channels), "-c:a", "pcm_s16le",
+    subprocess.run([*args, *disc_profile.resample_args(out_rate, rate, soxr), "-ac", str(out_channels), "-c:a", "pcm_s16le",
                     "-fflags", "+bitexact", "-flags:a", "+bitexact", str(pcm)], check=True)
     flags = ["-n", "-i", "-t"] if out_channels == 2 else ["-n", "-t"]
     subprocess.run([wav2adpcm, *flags, str(pcm), str(out)], check=True, capture_output=True)
@@ -143,7 +148,7 @@ def main():
                     help="per-class sfx rates (tools/audio/sfx_tiers.json): record = the map's assets_build/<map>/sfx/sfx_quality.json (written by tools/assets/sfx_areas.py, "
                          "every step when there is none), max = every step, off = every sfx at --sfx-rate")
     ap.add_argument("--sfx-tiers", help="tier table (default tools/audio/sfx_tiers.json)")
-    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--jobs", type=int, default=bake_limits.worker_threads())
     ap.add_argument("--out")
     ap.add_argument("--limit", type=int, default=0, help="only first N sounds (testing)")
     a = ap.parse_args()
@@ -159,6 +164,8 @@ def main():
     class_rates = sfxq.start_rates(tiers, None if a.out else ROOT / "assets_build" / a.map / "sfx", a.sfx_quality)
     encoding = dict(max_rate=a.max_rate, dialog_rate=a.dialog_rate, cutscene_rate=a.cutscene_rate, cutscene_mono=not a.cutscene_stereo, sfx_rate=a.sfx_rate,
                     aivox_rate=a.aivox_rate or a.dialog_rate, sfx_classes=class_rates, sfx_tiers=tiers["digest"])
+    encoding = disc_profile.encoding_extra(encoding)   # nothing active (the default): the same dict, a byte-identical manifest
+    soxr = disc_profile.ffmpeg_has_soxr(ffmpeg)
     out.mkdir(parents=True, exist_ok=True)
 
     m = HaloMap(XIso(image).read_file(f"maps/{a.map}.map"))
@@ -187,7 +194,7 @@ def main():
     entries = []
     with tempfile.TemporaryDirectory(prefix="haloaudio_") as t, ThreadPoolExecutor(a.jobs) as ex:
         tmp = Path(t)
-        for n, (key, data, rate, samples, rms, peak) in enumerate(ex.map(lambda j: convert_one(j, ffmpeg, str(wav2adpcm), tmp), jobs)):
+        for n, (key, data, rate, samples, rms, peak) in enumerate(ex.map(lambda j: convert_one(j, ffmpeg, str(wav2adpcm), tmp, soxr), jobs)):
             e = meta[key]
             pak = paks[e["pak"]]
             pad = -len(pak) % 32  # keep every sample 32-byte aligned for SH4 DMA
@@ -224,4 +231,5 @@ def main():
 
 
 if __name__ == "__main__":
+    bake_limits.apply()   # the desktop stays usable during a bake
     main()

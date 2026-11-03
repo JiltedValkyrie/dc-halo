@@ -893,11 +893,55 @@ def read_riders(blob):
     return out
 
 
-def clip_bytes(dcn2):
-    """DCN2 blob -> [bytes of each clip's data] (node flags, defaults and frames; a clip ends where the next one starts)"""
+def share_equal_clips(dcn2):
+    """DCN2 blob -> the same blob with byte-equal clip data of equal frame count stored once, the rows sharing its offset. The runtime reads a clip by row (src/anim.c), never by the next offset."""
+    nn, count = struct.unpack_from("<HH", dcn2, 4)
+    table = 64 + ((nn * 2 + 3) & ~3)
+    start = table + 48 * count
+    order = sorted(range(count), key=lambda i: struct.unpack_from("<I", dcn2, table + 48 * i + 40)[0])
+    out, data, seen = bytearray(dcn2[:start]), bytearray(), {}
+    for at, i in enumerate(order):
+        off = struct.unpack_from("<I", dcn2, table + 48 * i + 40)[0]
+        end = struct.unpack_from("<I", dcn2, table + 48 * order[at + 1] + 40)[0] if at + 1 < count else len(dcn2)
+        if off < start or (end - off) & 3:
+            return dcn2   # not the plain layout of bake_values: left whole
+        key = (struct.unpack_from("<H", dcn2, table + 48 * i + 32)[0], dcn2[off:end])
+        if key not in seen:
+            seen[key] = start + len(data)
+            data += key[1]
+        struct.pack_into("<I", out, table + 48 * i + 40, seen[key])
+    return bytes(out + data)
+
+
+def check_shared_clips(whole, shared):
+    """Raise unless every row of the shared graph reads the bytes it read in the whole graph; -> bytes saved."""
+    nn, count = struct.unpack_from("<HH", whole, 4)
+    table = 64 + ((nn * 2 + 3) & ~3)
+    at = [struct.unpack_from("<I", whole, table + 48 * i + 40)[0] for i in range(count)]
+    ends = sorted(at) + [len(whole)]
+    for i in range(count):
+        off = struct.unpack_from("<I", shared, table + 48 * i + 40)[0]
+        size = ends[ends.index(at[i]) + 1] - at[i]
+        if off & 3 or whole[at[i]:at[i] + size] != shared[off:off + size] or len(shared) < off + size:
+            raise ValueError(f"share_equal_clips: clip {i} changed")
+    return len(whole) - len(shared)
+
+
+def baked_clip_bytes(dcn2):
+    """clip_bytes of a graph that may be shared (a baked pak): each row's size to the next higher offset."""
     nn, count = struct.unpack_from("<HH", dcn2, 4)
     table = 64 + ((nn * 2 + 3) & ~3)
     offsets = [struct.unpack_from("<I", dcn2, table + 48 * i + 40)[0] for i in range(count)]
+    ends = sorted(set(offsets)) + [len(dcn2)]
+    return [ends[ends.index(off) + 1] - off for off in offsets]
+
+
+def clip_bytes(dcn2):
+    """DCN2 blob -> [bytes of each clip's data] (node flags, defaults and frames; a clip ends where the next one starts). Not for a shared graph (share_equal_clips)."""
+    nn, count = struct.unpack_from("<HH", dcn2, 4)
+    table = 64 + ((nn * 2 + 3) & ~3)
+    offsets = [struct.unpack_from("<I", dcn2, table + 48 * i + 40)[0] for i in range(count)]
+    assert all(a < b for a, b in zip(offsets, offsets[1:])), "clip_bytes: offsets do not rise, a shared graph"
     return [(offsets[i + 1] if i + 1 < count else len(dcn2)) - offsets[i] for i in range(count)]
 
 
@@ -1130,12 +1174,13 @@ def actor_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, la
     return keep
 
 
-def actor_graph_labels(scn):
+def actor_graph_labels(scn, rows=None):
     """antr tag index -> the lower case weapon labels the scenario's actor palette (and each variant's major variant) gives actors of that graph; '' (unarmed) is added by the caller.
+    rows: only these palette rows (used_actor_rows); None every row.
     The campaign's spawn rows name only these variants (src/level.c spawn: weapon_variant(s->variant_tag), tools/assets/export_weapons.py variant_records walks the same palette)."""
     out = {}
     seen = set()
-    todo = [e["reference"] for e in scn["actor palette"] if e["reference"]]
+    todo = [e["reference"] for i, e in enumerate(scn["actor palette"]) if e["reference"] and (rows is None or i in rows)]
     while todo:
         dep = todo.pop()
         if dep.tag.index in seen:
@@ -1153,6 +1198,148 @@ def actor_graph_labels(scn):
         out.setdefault(graph.tag.index, set()).add(label)
     return out
 
+
+# Heap diet (2026-11-01, b30 and a30 under the 2 MB gate, Lead's call in docs/EXECUTIVEACTIONS.md): on DIET_MAPS the campaign pak narrows actor_keep / body_keep to what a reader in the port resolves
+# (reader_keep).  The clips stay byte identical; FIREFIGHT reads anims_ff.pak, which this never touches (--out-name).  tests/test_heap_diet.py resolves every reader on the lean graph.
+DIET_MAPS = frozenset({"a30", "b30"})
+SHARE_CLIP_MAPS = frozenset({"a30"})   # F-HEAP-GATE: a30_b under the 2 MB gate; byte-equal clips stored once
+# The AI's action clips.  The port plays none of them yet, OpenCE does (ai/actions.c:3495, :673, :3466, :1601; units/units.c:8532-8545): kept for F-PARITY-EVADE (Lead: held in the pak).
+HELD_ACTIONS = ("dive-", "evade-", "surprise-", "throw-grenade", "land-", "celebrate", "signal-", "warn", "berserk", "melee-airborne", "panic")
+# The base-graph clips other data names by exact name, per graph: cinematic_paths.bin (build_cinematics.py fails on a name that is not here), bodies.bin poses, customanim.bin.
+# DEPARTURE (RAM, Lead, b30 only, F-PARITY-EVADE): these held clips leave b30's campaign pak, what the map needs over the gate.  OpenCE plays them, the port plays none today: if F-PARITY-EVADE codes them, this list and b30's offset come back to the Lead.
+DIET_CUT = {"b30": ("stand sword surprise-", "stand sword dive-", "stand sword evade-", "stand sword land-", "celebrate", "warn", "signal-", "panic")}
+READER_NAMES = {"a30": {}, "b30": {"characters\\cyborg\\cyborg": ("alert unarmed idle%1", "alert unarmed move-front")}}
+LOOPED_ACTIONS = ("idle", "move-front", "move-back", "move-left", "move-right")
+
+
+def runtime_pick(names, family):
+    """src/anim.c find_name_or_permutation: the exact name, else %0, else the first permutation; -1 none.  The looped idle and move clips play this one clip: anim_update walks no `next` of a looping animator."""
+    found = name_or_permutations(names, family)
+    if not found:
+        return -1
+    for i in found:
+        if names[i] == family:
+            return i
+    for i in found:
+        if names[i] == family + "%0":
+            return i
+    return found[0]
+
+
+def reader_keep(antr, anims, fields, clip_key_rows, index, seat_labels, labels, extra_names, body, cut=()):
+    """The clips a reader in the port resolves, as antr indices.  labels: what the map's used squads carry (actor_graph_labels with rows); body: the player's graph.
+    DCVS (seat_clips, seat_weapons: not every slot of every class of a palette seat), DCWC (src/level.c load_anims_graph), the default idle and its moves, anim_find_in_seat crouch,
+    aim-still / aim-move of a kept idle (level.c load of aim_cache, anim_find_related), DCDA, DCFA, DCMC, the mouth and emotion overlays, extra_names; the `next` closure only through
+    what a one-shot or a damage / fire / melee chain walks.  A stand-seat idle stays for every class: cinematic_stance_idle reads it for the weapon a scene gives an actor."""
+    names = [a.name for a in anims]
+    inv = {new: old for old, new in index.items()}
+    roots, chained = set(), set()
+    idles = set()
+    for seat in antr["units"]:
+        label = (seat["label"] or "").lower()
+        if label not in seat_labels and not (body and label == CRYO_SEAT and CRYO_MAP):
+            continue
+        slots = [x["animation"] for x in seat["animations"]]
+        for k in (SEAT_ENTER, SEAT_EXIT, SEAT_ACC_FB, SEAT_ACC_LR, SEAT_ACC_UD, SEAT_LOOK):
+            if k < len(slots):
+                chained.add(slots[k])
+        first = True
+        for cls in seat["weapons"]:
+            clips = [x["animation"] for x in cls["animations"]]
+            armed = any(ty["label"] for ty in cls["weapon types"])
+            if clips and (first or armed):
+                if clips[0] is not None and 0 <= clips[0] < len(names):
+                    roots.add(clips[0])
+                    for action in ("aim-still", "aim-move"):
+                        found = related_clips(names, names[clips[0]], action)
+                        if found:
+                            roots.add(runtime_pick(names, base_name(names[found[0]])))
+                if armed and len(clips) > SEAT_CLASS_AIMING_STILL:
+                    roots.add(clips[SEAT_CLASS_AIMING_STILL])
+            first = False
+            if label == CRYO_SEAT:
+                chained.update(clips)
+    chained.update(x["animation"] for x in antr["unit damage"])
+    chained.update(stand_seat(antr))
+    _, rows = bake_stances(antr, index, airborne=True)
+    for label, clips in rows.items():
+        for k, c in enumerate(clips):
+            if c < 0:
+                continue
+            if k == 0:
+                roots.add(inv[c])
+            if not body and label in labels:
+                roots.add(inv[c])
+                if k == 0:
+                    idles.add(inv[c])
+    for n in IDLE_NAMES:
+        found = runtime_pick(names, n)
+        if found >= 0:
+            roots.add(found)
+            idles.add(found)
+            break
+    for idle in idles:
+        for action in ("move-front", "move-back", "move-left", "move-right", "aim-still", "aim-move"):
+            found = related_clips(names, names[idle], action)
+            if found and not body:
+                roots.add(runtime_pick(names, base_name(names[found[0]])))
+        found = in_seat_clips(names, names[idle], "crouch")
+        if found and not body:
+            roots.add(runtime_pick(names, base_name(names[found[0]])))
+    for clip in (mouth_source_clip(antr), emotion_source_clip(antr)):
+        if clip >= 0:
+            roots.add(clip)
+    fire_blob, fire_rep = bake_fire(antr, anims, fields, index)
+    if fire_rep["with_clips"]:
+        for label, clips in read_fire(fire_blob)["labels"].items():
+            if body or label in labels:
+                chained.update(inv[c] for c in clips if c >= 0)
+    melee_blob, melee_rep = bake_melee(antr, anims, fields, clip_key_rows, index)
+    if melee_rep["with_clips"]:
+        for label, c in read_melee(melee_blob)["labels"].items():
+            if c >= 0:   # every label: src/gameplay.c melee_def_of names the graph's melee classes outright (the sword class of a map whose elites carry none too), and DCMC keeps their rows
+                chained.add(inv[c])
+    roots.update(i for i, n in enumerate(names) if n in extra_names)
+    roots.update(i for i, n in enumerate(names) if any(a in n for a in HELD_ACTIONS) and not any(c in n for c in cut))
+    keep = {c for c in roots | chained if c is not None and c in index}
+    todo = [c for c in keep if c in chained or base_name(names[c]).rsplit(" ", 1)[-1] not in LOOPED_ACTIONS]
+    while todo:
+        nxt = anims[todo.pop()].next
+        if nxt is not None and nxt in index and nxt not in keep:
+            keep.add(nxt)
+            todo.append(nxt)
+    return keep
+
+
+def base_name(name):
+    return name.split("%")[0]
+
+
+def used_actor_rows(scn):
+    """The actor palette rows a squad names, and the rows its starting locations override it with (convert_campaign.py package: k < max(counts), squad_location_row; encounters.c:3218): a row in neither never
+    carries its weapon on this map."""
+    rows = set()
+    for enc in scn["encounters"]:
+        for sq in enc["squads"]:
+            rows.add(sq["actor type"])
+            locations = sorted(sq["starting locations"], key=lambda location: not location["flags"] & 1)   # convert_campaign.squad_locations, required first
+            placed = max(sq["normal diff count"], sq["insane diff count"])
+            rows.update(location["actor type"] for location in (locations[:placed] if placed < len(locations) else locations) if placed > 0)
+    rows.discard(-1)
+    return rows
+
+
+def pak_clip_names(path):
+    """anims.pak -> the set of clip names of its DCN2 graphs (build_cinematics.py: a recorded path's clip must exist)."""
+    d = Path(path).read_bytes()
+    out = set()
+    for i in range(struct.unpack_from("<I", d, 4)[0]):
+        key, off, size = struct.unpack_from("<III", d, 8 + 12 * i)
+        if (key & 0xF0000000) == 0x80000000 and d[off:off + 4] == b"DCN2":
+            nn, cnt = struct.unpack_from("<HH", d, off + 4)
+            table = off + 64 + ((nn * 2 + 3) & ~3)
+            out.update(d[table + 48 * c:table + 48 * c + 32].split(b"\0")[0].decode("latin-1") for c in range(cnt))
+    return out
 
 # TP2b (FIREFIGHT's third person Chief; Halo: DCE DEPARTURE): the clips of the player's graph the lean body graph leaves out and FIREFIGHT plays, in their own file assets_build/<map>/ffbody.bin
 # ('DCFB' | antr u32 | a DCN2 of the same node tree holding only them; src/level.c ff_body_merge appends it to the graph for a FIREFIGHT run, src/anim.c anim_set_append). The campaign never reads it, so its
@@ -1309,6 +1496,8 @@ def main(argv):
 
     palette_labels = {(seat["label"] or "").lower() for e in scn["vehicle palette"] for seat in e["name"].tag.node["seats"] if seat["label"]} - {"stand", "crouch"}
     actor_labels = actor_graph_labels(scn)   # antr tag -> the weapon labels its actors carry on this map
+    diet = name in DIET_MAPS and "--out-name" not in argv   # the campaign pak only: anims_ff.pak stays whole
+    used_labels = actor_graph_labels(scn, used_actor_rows(scn)) if diet else {}
     keep_of = {}   # antr tag -> the clips of the player's body graph that are baked (body_keep); None: the whole graph
 
     def keep_for(at):
@@ -1317,6 +1506,9 @@ def main(argv):
         if at not in keep_of and actor_trim and at in actor_labels and at not in player_graphs and at in {t.node["animation graph"].tag.index for t in actor_units}:
             keep_of[at] = actor_keep(by_index[at].node, clips_of(at), clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(clips_of(at)), melee, palette_labels,
                                      actor_labels[at] | {""})
+            if diet:
+                keep_of[at] &= reader_keep(by_index[at].node, clips_of(at), clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(clips_of(at)), palette_labels,
+                                           used_labels.get(at, set()) | {""}, READER_NAMES[name].get(by_index[at].path, ()), False, DIET_CUT.get(name, ()))
             if A10_TRIM: print(f"  actor trim {by_index[at].path}: keeps {len(keep_of[at])} of {len(clips_of(at))} clips")
         if at not in keep_of:
             lean = (trim and at in player_graphs and len(by_index[at].node["unit damage"])
@@ -1327,6 +1519,9 @@ def main(argv):
                 anims = clips_of(at)
                 keep_of[at] = body_keep(by_index[at].node, anims, clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(anims), melee, palette_labels,
                                          "--body-trim-safe" in argv)
+                if diet:
+                    keep_of[at] &= reader_keep(by_index[at].node, anims, clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(anims), palette_labels, set(),
+                                               READER_NAMES[name].get(by_index[at].path, ()), True)
         return keep_of[at]
 
     def index_of(at):
@@ -1335,6 +1530,9 @@ def main(argv):
     def add(key, blob):
         if any(r[0] == key for r in rows):
             raise ValueError(f"anims.pak key {key:#x} is already taken (DCVS shares the DCDV prefix: one antr cannot be a machine and a vehicle)")
+        if name in SHARE_CLIP_MAPS and "--out-name" not in argv and blob[:4] == b"DCN2":
+            whole, blob = blob, share_equal_clips(blob)
+            print(f"  shared clips {key:#x}: {check_shared_clips(whole, blob)} B saved")
         while len(blobs) % 32:
             blobs.append(0)
         rows.append((key, len(blobs), len(blob)))

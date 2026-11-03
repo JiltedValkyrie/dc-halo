@@ -238,7 +238,7 @@ static float player_eye_height(const gameplay_t *g) {
  * body bands are fractions of, when the unit has none). autoaim: `autoaim width` (bipeds.c:1070). speed: the move-front clip's root motion over its length (antr frame info dx
  * summed, x 30 / frames) over the marines' 2.175 wu/s (mean of the rifle 2.1 and pistol 2.25 clips), because the port walks a marine at 1.0 wu/s: combat
  * form 1.875 / 1.842 -> 0.85, infection 1.293 -> 0.6, carrier 1.0 -> 0.46. turn: `moving turning speed` in radians per second. aim: the unit flag bits the
- * aim assist reads (infection 0xc7ca2 holds bit 19, inconsequential). Dreamcast: the sentinel and the monitor never move (move_actor), so they have no speed. */
+ * aim assist reads (infection 0xc7ca2 holds bit 19, inconsequential). Dreamcast: the sentinel never moves (move_actor), the monitor flies only a command list's destination (monitor_fly: bipd tag numbers), so neither has a walk speed. */
 typedef struct { float health, shield, height, radius, autoaim, speed, turn; uint8_t aim_flags, armed; } kind_def_t;
 static const kind_def_t kind_defs[GP_KINDS - GP_FLOODCOMBAT] = {
     [GP_FLOODCOMBAT - GP_FLOODCOMBAT] = { 100.0f, 0.0f, 0.60f, 0.18f, 0.06f, 0.85f, 5.894f, 0, 1 },   /* floodcombat_human: stand 0.6, radius 0.18; the elite form is refined at the variant link */
@@ -393,6 +393,7 @@ void gameplay_forget_actor(gameplay_t *g, uint32_t id) {
         if (g->persistent[i].id == id) g->persistent[i].id = GP_INVALID_ID;
 }
 
+static uint8_t bombard_miss[GP_MAX_ACTORS];   /* the miss direction of the burst, eighths of a turn; 0x80: this gunner's firing variant bombards */
 int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
                    uint32_t model_tag, uint8_t kind, uint8_t faction,
                    const float pos[3], float yaw) {
@@ -411,6 +412,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     if (record >= 0 && g->persistent[record].dead) return GP_SPAWN_DEAD;
     if (slot < 0 || (record < 0 && free_record < 0 && g->persistent_count >= g->persistent_cap)) return GP_SPAWN_FULL;
     gameplay_actor_t *a = &g->actors[slot];
+    bombard_miss[slot] = 0;   /* a reused slot: no stale 0x80 */
     memset(a, 0, sizeof(*a));
     perception_forget(slot);
     actor_speed_scale[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
@@ -594,6 +596,8 @@ typedef struct {
     uint8_t bypass;               /* CE fidelity F: _damage_bypasses_shields_bit (the pass-through to an AI driver, damage.c:1612) */
     uint8_t no_route;             /* CE fidelity F: already the vehicle's share (a pass-through): not walked to the parent again */
     const float *point;           /* the hit on the actor's capsule (a shot or a blow): the per-shot mesh test starts here (body_test); NULL: the bands */
+    uint8_t scaled;               /* a script's effect on the player: its cyborg material modifiers (damage.c:917, :1222; only_hurts_shields :1824 is body_scale 0) */
+    float shield_scale, body_scale;
 } dmg_t;
 static int vehicle_cause_damage(gameplay_t *g, int vehicle, const dmg_t *d, const gameplay_hit_t *hit, const gameplay_world_t *world);
 static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehicle_info_t *vi, const gameplay_world_t *world);   /* below, with area_damage */
@@ -668,6 +672,12 @@ int gameplay_set_player_max(gameplay_t *g, float body, float shield) {
 
 void gameplay_damage_player(gameplay_t *g, float damage, const gameplay_world_t *world) {
     dmg_t d = { .amount = damage, .attacker = GP_TARGET_NONE, .falling = 1, .raw = 1 };
+    cause_damage(g, -1, &d, NULL, NULL, GP_INVALID_ID, world);
+}
+
+/* object_cause_damage of a non-falling effect from a script: the pools keep the friend rows (damage.c:836 tests the falling category), no causer, so no friendly bit. */
+void gameplay_damage_player_scaled(gameplay_t *g, float damage, float shield_scale, float body_scale, const gameplay_world_t *world) {
+    dmg_t d = { .amount = damage, .attacker = GP_TARGET_NONE, .raw = 1, .scaled = 1, .shield_scale = shield_scale, .body_scale = body_scale };
     cause_damage(g, -1, &d, NULL, NULL, GP_INVALID_ID, world);
 }
 
@@ -980,6 +990,8 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         }
 #endif
     }
+
+    if (d->scaled) { shield_mult = d->shield_scale; body_mult = d->body_scale; }
 
     /* ---- the shield step (damage.c:816) ---- */
     float shield_new = shield_abs, shield_damage = 0.0f;
@@ -1810,6 +1822,33 @@ static int world_move(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t
     return world->move ? world->move(world->user, a->pos, delta) : 0;
 }
 
+/* The monitor flying a command list's destination. OpenCE units/bipeds.c:3889 gives a flying biped the desired velocity flying_velocity x throttle / 30 per tick, and
+ * bipeds.c:2390 (the flying branch of biped_physics_update) changes its velocity by at most flying_acceleration / 30 per tick, flying_deceleration while it slows. The
+ * monitor bipd tag (c10 c20 d40, tools/assets/campaign flying read): max velocity 4.0, acceleration 0.2, deceleration 0.25 (wu/s, wu/s per tick). Same step as the baked
+ * flight (tools/assets/build_cinematics.py command_list_fly): straight at the point in 3D, stopping on it. DEPARTURE: no flying path navigation, no flying collision
+ * (Dreamcast correctness + CPU); the list points are authored in free air. */
+#define MONITOR_FLY_VMAX (4.0f / 30.0f)
+#define MONITOR_FLY_ACCEL (0.2f / 30.0f)
+#define MONITOR_FLY_DECEL (0.25f / 30.0f)
+static void monitor_fly(gameplay_actor_t *a) {
+    const shz_vec3_t to = shz_vec3_sub(shz_vec3_init(a->goal[0], a->goal[1], a->goal[2]), shz_vec3_init(a->pos[0], a->pos[1], a->pos[2]));
+    const float dist = shz_sqrtf(shz_vec3_magnitude_sqr(to)), speed = shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_init(a->vel[0], a->vel[1], a->vel[2])));
+    if (dist < 0.05f && speed < 0.01f) {   /* on the point */
+        for (int k = 0; k < 3; k++) { a->pos[k] = a->goal[k]; a->vel[k] = 0.0f; }
+        if (a->state != GP_ATTACK) a->state = GP_IDLE;
+        return;
+    }
+    const int braking = speed * speed >= 2.0f * MONITOR_FLY_DECEL * dist;
+    const float want = braking || dist < 1.0e-4f ? 0.0f : (dist < MONITOR_FLY_VMAX ? dist : MONITOR_FLY_VMAX) / dist;
+    shz_vec3_t change = shz_vec3_sub(shz_vec3_scale(to, want), shz_vec3_init(a->vel[0], a->vel[1], a->vel[2]));
+    const float size = shz_sqrtf(shz_vec3_magnitude_sqr(change)), limit = braking ? MONITOR_FLY_DECEL : MONITOR_FLY_ACCEL;
+    if (size > limit) change = shz_vec3_scale(change, limit / size);
+    a->vel[0] += change.x; a->vel[1] += change.y; a->vel[2] += change.z;
+    for (int k = 0; k < 3; k++) a->pos[k] += a->vel[k];
+    if (dist > 1.0e-4f) turn_toward(&a->yaw, shz_atan2f(to.y, to.x), turn_step_of(a->kind));
+    if (a->state != GP_ATTACK) a->state = GP_IDLE;   /* no walk clip, and no a->moving: its countdown (update) zeroes vel, which the flight keeps */
+}
+
 static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     const float *goal = NULL;
     float contact[3];
@@ -1819,6 +1858,8 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         /* Dreamcast adaptation (the lane brief: "minimal = stationary hover"): OpenCE flies the sentinel (actr flag `flying`, free flying sidestep 2.0, bipd max
          * velocity 2.25) and the monitor (4.0) along the path and command lists; the port has no flight navigation or flying collision, so they hover
          * where they were placed, turn to what they perceive and fire from there. Difference: no patrol, no evasion, no pursuit. */
+        if (a->kind == GP_MONITOR && (a->ai_flags & GP_AI_OBEY) && a->goal_valid) { a->blocked = 0; monitor_fly(a); remember(g, a); return; }   /* a command list's order: fly it */
+        a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
         if (a->state != GP_ATTACK) a->state = GP_IDLE;
         a->blocked = 0;
         face_target(a);
@@ -2082,6 +2123,32 @@ int gameplay_aifire_worst(uint16_t *shots) {
     return aifire_worst_slot;
 }
 
+/* projectile_aim (items/projectiles.c:2061) -> projectile_aim_ballistic (:1878), low arc: a projectile with the aim ballistic flag and gravity (the fuel rod) leaves on the arc through the
+ * burst target at its initial velocity, deceleration not counted, so it can land short as in OpenCE (actor_combat.c:2296 weapon_aim, :1125 burst_aim_by_vector). Anything else flies straight.
+ * Never the lob: actor_combat.c:1882 needs a weapon_super_ballistic_range, no shipped fuel rod variant has one (not exported). */
+static shz_vec3_t ballistic_forward(const wpn_projectile_def_t *d, const float from[3], const float to[3], shz_vec3_t straight) {
+    if (!d || !(d->flags & 2u)) return straight;
+    const float acceleration = d->grav_per_tick2 * gravity_scale;
+    if (!(acceleration > 0.0f)) return straight;
+    const float dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+    const float a = acceleration * acceleration * 0.25f, c = dx * dx + dy * dy + dz * dz;
+    const float root_ac = shz_sqrtf(4.0f * a * c);
+    const float height = acceleration * dz, v = d->v0;
+    float t2 = root_ac / (2.0f * a);                        /* no solution: t_max with v_min (:1973-1978) */
+    if (height + root_ac >= 0.0f && v >= shz_sqrtf(height + root_ac)) {
+        const float b = height - v * v, discriminant = b * b - 4.0f * a * c;
+        if (b < 0.0f && discriminant >= 0.0f) {
+            const float low = (-shz_sqrtf(discriminant) - b) / (2.0f * a);
+            if (low > 0.0f) t2 = low;
+        }
+    }
+    if (!(t2 > 0.0f)) return straight;
+    const float t = shz_sqrtf(t2), inv_t = 1.0f / t;
+    const shz_vec3_t arc = shz_vec3_init(dx * inv_t, dy * inv_t, dz * inv_t + t * acceleration * 0.5f);
+    const float m2 = shz_vec3_dot(arc, arc);
+    return m2 > 1.0e-12f ? shz_vec3_scale(arc, shz_inv_sqrtf(m2)) : straight;
+}
+
 /* One trigger pull (weapons.c:2480 actor_aim_projectile, :2514 projectile loop): projectiles_per_shot shots, each the burst target's
  * direction turned by a random angle between the trigger's inner error and the burst error. A hitscan trigger traces its bullet now,
  * a projectile trigger enters the pool (homing on the target), no trigger is the flat fallback ray. */
@@ -2095,6 +2162,9 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
     if (l2 < 1.0e-8f) return;
     float inv = shz_inv_sqrtf(l2);
     shz_vec3_t forward = shz_vec3_init(toward[0] * inv, toward[1] * inv, toward[2] * inv);
+#if GP_AI_PROJECTILES
+    if (t && !t->hitscan && t->projectile_def != WPN_NO_PROJECTILE) forward = ballistic_forward(pdef(t->projectile_def), from, aim, forward);
+#endif
     float error = a->fire.error, inner = t ? t->error_inner : 0.0f;
     if (error == 0.0f && t) error = (t->error_lo + t->error_hi) * 0.5f;   /* weapons.c:2531: the trigger's own error */
     int n = t && t->projectiles_per_shot > 0 ? t->projectiles_per_shot : 1;
@@ -2145,6 +2215,24 @@ static int melee_only_weapon(const gameplay_actor_t *a) {
 static const gameplay_gunner_ops_t *gunner_ops;
 void gameplay_set_gunner_ops(const gameplay_gunner_ops_t *ops) { gunner_ops = ops; }
 
+/* actors.c:1630 vehicle_gunner_bombardment, actor_combat.c:1350-1376, actor_perception.c:6700, action_uncover.c:199: a gunner whose firing variant has a bombardment range keeps shelling
+ * where it last saw the target, within that range of the spot. Halo: DCE DEPARTURE (RAM, text; b40 only, Lead 11-02): one variant a map, no +1.5 up or floor trace at the spot, no uncover action
+ * (it fires any time it has no sight in range), memory 10 s (HYPOTHESIS: OpenCE's :6700 300 is an inspection count, its window runs to about 900 ticks). */
+static uint32_t bombard_tag;
+static float bombard_range;
+void gameplay_set_bombard(uint32_t firing_tag, float range) {
+    bombard_tag = firing_tag; bombard_range = range;
+    memset(bombard_miss, 0, sizeof(bombard_miss));
+    if (!(range > 0.0f)) return;
+    unsigned matched = 0;
+    for (unsigned i = 0; i < 255u; i++) { const wpn_ai_fire_t *f = wpn_ai_fire_at(i); if (f && f->firing_tag == firing_tag) matched++; }
+    for (unsigned i = 0; i < wpn_vehicle_weapon_count(); i++) { const wpn_ai_fire_t *f = wpn_vehicle_ai_fire(WPN_TYPES + i); if (f && f->firing_tag == firing_tag) matched++; }
+    printf("BOMBARD tag %u range %.1f matched %u\n", (unsigned)firing_tag, (double)range, matched);
+}
+static float actor_bombard_range(const gameplay_actor_t *a, int slot) {
+    return (a->ai_flags & GP_AI_SEATED) && a->vlink == GP_VLINK_LINKED && (bombard_miss[slot] & 0x80u) ? bombard_range : 0.0f;
+}
+
 static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     unsigned kind = 0;
     float muzzle[3];
@@ -2161,6 +2249,7 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     else if (a->target_ticks < 0xFFFFu) a->target_ticks++;
     const wpn_ai_fire_t *p = wpn_vehicle_ai_fire(kind);
     if (!p) p = fire_profile(a);   /* the weapon has no firing parameters: the actor's own variant (:441) */
+    bombard_miss[slot] = (uint8_t)((bombard_miss[slot] & 7u) | (bombard_range > 0.0f && p->firing_tag == bombard_tag ? 0x80u : 0u));   /* :441: the weapon's variant, not the actor's */
     int fire = 1;
     if (a->fire.state != AIF_BURSTING) {
         if (((g->tick + (unsigned)slot) & 3u) == 0) {
@@ -2168,6 +2257,14 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
             a->vis = distance2(muzzle, to) < maximum * maximum && sight_clear(world, slot, a->target, muzzle, to);
         }
         fire = a->vis;
+    }
+    const float shell = a->vis || !a->seen_ever ? 0.0f : actor_bombard_range(a, slot);
+    if (shell > 0.0f) {
+        const float maximum = p->maximum_firing_range > 0.0f ? p->maximum_firing_range : 14.0f;
+        if (a->fire.state != AIF_BURSTING) bombard_miss[slot] = (uint8_t)((bombard_miss[slot] & 0x80u) | ((aif_next(&g->rng) >> 8) & 7u));   /* actor_combat.c:519: drawn for each burst */
+        const shz_sincos_t miss = shz_sincosf((float)(bombard_miss[slot] & 7u) * 0.78539816f);
+        fire = distance2(muzzle, a->last_target) < maximum * maximum;
+        to[0] = a->last_target[0] + miss.cos * shell; to[1] = a->last_target[1] + miss.sin * shell; to[2] = a->last_target[2];
     }
     const wpn_trigger_def_t *t = weapon_trigger_any(kind, 0);
     const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? pdef(t->projectile_def) : NULL;
@@ -2186,13 +2283,14 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     in.target_ticks = a->target_ticks;
     memcpy(in.head, muzzle, sizeof(in.head));
     memcpy(in.target, to, sizeof(in.target));
-    if (a->target == -1) memcpy(in.target_velocity, g->player_vel, sizeof(in.target_velocity));
+    if (shell > 0.0f) { /* the spot does not move */ }
+    else if (a->target == -1) memcpy(in.target_velocity, g->player_vel, sizeof(in.target_velocity));
     else if (a->target >= 0 && a->target < GP_MAX_ACTORS) memcpy(in.target_velocity, g->actors[a->target].vel, sizeof(in.target_velocity));
     if (pd && pd->v0 > 0.0f) in.lead_ticks = shz_sqrtf(distance2(muzzle, to)) / pd->v0;
     if (t) {
         float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
         in.min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
-        in.charge_ticks = t->charging_ticks > 255u ? 255u : (uint8_t)t->charging_ticks;   /* the Hunter's fuel rod charges 37 ticks and fires once on release (ai_fire.h) */
+        in.charge_ticks = ai_fire_charge_ticks(p, t);
     }
     fire_line_t line = { g, slot, { muzzle[0], muzzle[1], muzzle[2] } };
     float aim[3];
@@ -2281,6 +2379,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     if (t) {
         float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
         in.min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
+        in.charge_ticks = ai_fire_charge_ticks(p, t);   /* the Hunter's and specops grunt's fuel rod: a shot per charge cycle (ai_fire.h), not one every 3 ticks */
     }
     fire_line_t line = { g, slot, { from[0], from[1], from[2] } };
     float aim[3];
@@ -3915,7 +4014,7 @@ __attribute__((noinline)) static void track_sight(gameplay_t *g, gameplay_actor_
             a->seen_ever = 1;
         }
         a->unseen = 0;
-        a->last_seen -= GP_STEP;
+        a->last_seen -= actor_bombard_range(a, (int)(a - g->actors)) > 0.0f ? GP_STEP * 0.2f : GP_STEP;   /* the 2 s memory x5: see actor_bombard_range */
         if (a->last_seen <= 0.0f) { a->sighted = 0; a->unseen = 60; }   /* the two seconds of memory that just ran down */
     } else if (a->sighted) { a->sighted = 0; a->unseen = 60; }   /* the target was dropped (gameplay_suspend_actor) */
     else if (a->seen_ever && a->unseen < 0xFFFEu) a->unseen++;

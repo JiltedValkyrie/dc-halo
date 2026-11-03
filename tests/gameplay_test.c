@@ -2247,6 +2247,36 @@ static void melee_ai(void) {
     ticks(110, &gw);
     CHECK(g.melees == 0 && game.actors[h].melee_state == GP_MELEE_NONE, "no charge from 8 wu (%d)", g.melees);
     CHECK(g.shots > 0, "it fires its fuel rod gun instead (%d)", g.shots);
+    /* the real attack() over b30's hunter: the fuel rod's charge cycle bounds its shots. Before attack() fed the charge (only the seated gunner did) it fired every 3 ticks of a burst */
+    gameplay_init(&game, 1, 24);
+    float rod_at[3] = { 12.0f, 0, 0 };
+    h = spawn_melee(88, GP_HUNTER, B30_HUNTER, rod_at, 3.14159f);
+    fixture_t rod = {0}; gameplay_world_t rw = world(&rod);
+    int rod_shots = 0, rod_last = -1, rod_gap = 1000, one_shot_loss = -1, burst_start = -1, first_shot = -1;
+    for (int t = 0; t < 300; t++) {
+        ticks(1, &rw);
+        if (burst_start < 0 && game.actors[h].fire.state == AIF_BURSTING) burst_start = t;
+        if (rod.shots > rod_shots) {
+            if (first_shot < 0) first_shot = t;
+            if (rod_last >= 0 && t - rod_last < rod_gap) rod_gap = t - rod_last;
+            rod_last = t; rod_shots = rod.shots;
+        }
+        if (one_shot_loss < 0 && player_loss() > 0.0f) one_shot_loss = (int)player_loss();
+        game.player.health = game.player.shield = 100.0f;   /* the player stands in the fire for the count */
+    }
+    CHECK(rod_shots >= 1 && rod_shots <= 6, "b30's hunter fires 1..6 fuel rods in 10 s, not 10 a second (%d)", rod_shots);
+    CHECK(rod_gap >= 41, "its fuel rods are at least a charge cycle (41 ticks) apart (%d)", rod_gap);
+    CHECK(first_shot >= 0 && first_shot - burst_start == 40, "the first rod leaves on the 41st tick of the burst (%d after %d)", first_shot, burst_start);
+    CHECK(one_shot_loss > 0 && one_shot_loss <= 80, "the arc reaches the player from 11 wu; one rod costs at most its 75 area damage, no kill from full health (%d of 150)", one_shot_loss);
+    const wpn_trigger_def_t *rod_trigger = weapon_trigger_at(game.actors[h].ai_trigger);
+    CHECK(rod_trigger && ai_fire_charge_ticks(hf, rod_trigger) == 37, "the hunter fuel rod charges 37 ticks in the AI model");
+    wpn_trigger_def_t two_trigger;
+    memset(&two_trigger, 0, sizeof(two_trigger));
+    two_trigger.charging_ticks = 18;   /* the plasma pistol's first trigger: rate 0, fires on release */
+    CHECK(ai_fire_charge_ticks(hf, &two_trigger) == 0, "a two-trigger weapon's charge stays out of the AI model: one pull, one shot");
+    wpn_ai_fire_t pulsed = *hf;
+    pulsed.rate_of_fire = 5.0f;   /* a pulsed variant never holds the trigger */
+    CHECK(ai_fire_charge_ticks(&pulsed, rod_trigger) == 0, "a pulsed variant has no charge cycle");
     /* the sword elite has no trigger: it never shoots, closes from 6 wu (melee range 12) and cuts for 30..35 */
     gameplay_init(&game, 1, 23);
     float sw_at[3] = { 6.0f, 0, 0 };
@@ -2436,6 +2466,31 @@ static void seated_gunner(void) {
     w = world(&f2);
     ticks(300, &w);
     CHECK(g_pulls == 0 && f2.shots == 0, "a passenger (no gun) never fires");
+    /* actors.c:1630, actor_combat.c:1350-1376, actor_perception.c:6700: a bombarding gunner keeps shelling near the last seen spot after the sight is lost; another one stops */
+    for (int shell = 0; shell < 2; shell++) {
+        fixture_t f3 = {0};
+        w = world(&f3);
+        gameplay_init(&game, 1, 3);
+        g_slot = gameplay_spawn(&game, 1, 1, 400, GP_GRUNT, GP_COVENANT, start, 0);
+        gameplay_actor_t *ga = &game.actors[g_slot];
+        ga->ai_flags |= GP_AI_SEATED; ga->vlink = GP_VLINK_LINKED; ga->variant = 0;
+        const wpn_ai_fire_t *vf = wpn_vehicle_ai_fire(turret);   /* the weapon's variant, b6 boot: matched 0 on the actor's */
+        CHECK(vf->firing_tag != wpn_ai_fire_at(0)->firing_tag, "bombard: the weapon's variant is not the actor's");
+        gameplay_set_bombard(shell ? vf->firing_tag : 0u, shell ? 7.0f : 0.0f);
+        ticks(120, &w);
+        float spot[3];
+        memcpy(spot, ga->last_target, 12);
+        f3.blocked = 1;
+        ticks(60, &w);   /* the burst under way ends */
+        g_pulls = 0;
+        ticks(120, &w);
+        if (shell) {
+            const float d = sqrtf((g_aim[0] - spot[0]) * (g_aim[0] - spot[0]) + (g_aim[1] - spot[1]) * (g_aim[1] - spot[1]));
+            CHECK(g_pulls > 0 && fabsf(d - 7.0f) < 3.0f, "bombard: pulls go on with no sight (%d), %.2f wu from the spot", g_pulls, d);
+        } else CHECK(g_pulls == 0, "no bombard row: no pulls with no sight (%d)", g_pulls);
+    }
+    gameplay_set_bombard(0u, 0.0f);
+    g_slot = -1;
     gameplay_set_gunner_ops(NULL);
 }
 
@@ -2861,6 +2916,32 @@ static void flood_no_bin(void) {
     CHECK(game.actors[monitor].health == 200.0f && game.actors[monitor].shield == 100.0f, "and takes no damage from the player");
     ticks(120, &mw);
     CHECK(m.shots == 0 && game.player.shield == 100.0f && game.actors[monitor].target == -2, "it never fights");
+    /* a command list's order flies the monitor (monitor_fly: bipd tag max velocity 4.0 wu/s, acceleration 0.2, deceleration 0.25); sentinel and un-ordered monitor stay */
+    {
+        gameplay_init(&game, 1, 44);
+        game.player.dead = 1;
+        const float from[3] = { 0, 0, 1 }, to[3] = { 12, 6, 3 };
+        int fly = gameplay_spawn(&game, 1, 1, 1, GP_MONITOR, GP_NEUTRAL, from, 0);
+        int still = gameplay_spawn(&game, 2, 1, 1, GP_MONITOR, GP_NEUTRAL, (const float[3]){ 0, 20, 1 }, 0);
+        int snt = gameplay_spawn(&game, 3, 1, 1, GP_SENTINEL_K, GP_SENTINEL, (const float[3]){ 0, 40, 1 }, 0);
+        memcpy(game.actors[fly].goal, to, sizeof(to)); game.actors[fly].goal_valid = 1; game.actors[fly].ai_flags |= GP_AI_OBEY;
+        memcpy(game.actors[snt].goal, to, sizeof(to)); game.actors[snt].goal_valid = 1; game.actors[snt].ai_flags |= GP_AI_OBEY;
+        fixture_t ff = {0}; gameplay_world_t fw = world(&ff);
+        float top = 0.0f, flown_yaw = 0.0f;
+        for (int t = 0; t < 300; t++) {
+            ticks(1, &fw);
+            const float *v = game.actors[fly].vel, sp = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            if (sp > top) top = sp;
+            if (t == 100) flown_yaw = game.actors[fly].yaw;
+            if (sp > 4.0f / 30.0f + 1.0e-4f) { CHECK(0, "the monitor never exceeds 4.0 wu/s (%f at tick %d)", sp * 30.0f, t); break; }
+        }
+        const float *p = game.actors[fly].pos;
+        CHECK(fabsf(p[0] - to[0]) < 0.05f && fabsf(p[1] - to[1]) < 0.05f && fabsf(p[2] - to[2]) < 0.05f, "the monitor reaches the point of its order (%f %f %f)", p[0], p[1], p[2]);
+        CHECK(top > 3.5f / 30.0f, "at its flying velocity (%f wu/s)", top * 30.0f);
+        CHECK(fabsf(flown_yaw - atan2f(6.0f, 12.0f)) < 0.1f, "facing the way it flies (yaw %f)", flown_yaw);
+        CHECK(game.actors[still].pos[0] == 0.0f && game.actors[still].pos[1] == 20.0f && game.actors[still].pos[2] == 1.0f, "a monitor with no order stays");
+        CHECK(game.actors[snt].pos[0] == 0.0f && game.actors[snt].pos[1] == 40.0f && game.actors[snt].pos[2] == 1.0f, "and a sentinel with an order stays put (it hovers)");
+    }
     /* the sentinel hovers: it fires from where it was placed, and a script's ai_allegiance silences it */
     gameplay_init(&game, 1, 45);
     float hover[3] = { 6, 2, 1.5f };
@@ -3871,7 +3952,24 @@ static void backstab(void) {
     CHECK(result[0] > result[1] + 10.0f, "a blow from behind kills outright, one from the front only hurts (%f vs %f)", result[0], result[1]);
 }
 
+/* damage.c:917, :1222, :1824: a script's effect through its cyborg modifiers. */
+static void player_damage_scaled(void) {
+    gameplay_t game;
+    gameplay_init(&game, 1, 7);
+    float body, shield;
+    gameplay_player_pools(&game, &body, &shield);
+    gameplay_damage_player_scaled(&game, 500.0f, 0.5f, 0.0f, NULL);   /* the pulse: shield empty, body untouched however large */
+    CHECK(game.player.shield <= 0.0f && game.player.health == 100.0f && !game.player.dead);
+    gameplay_init(&game, 1, 7);
+    gameplay_damage_player_scaled(&game, 10.0f, 0.5f, 1.0f, NULL);    /* half of it counts against the shield */
+    CHECK(shield > 5.0f && fabsf(game.player.shield - 100.0f * (shield - 5.0f) / shield) < 0.01f && game.player.health == 100.0f);
+    gameplay_init(&game, 1, 7);
+    gameplay_damage_player_scaled(&game, shield * 2.0f + body * 0.25f, 0.5f, 1.0f, NULL);   /* the excess of the scaled shield damage reaches the body (:937) */
+    CHECK(game.player.shield <= 0.0f && game.player.health < 100.0f && !game.player.dead);
+}
+
 int main(int argc, char **argv) {
+    player_damage_scaled();
     vitals(); shooting_and_persistence(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();

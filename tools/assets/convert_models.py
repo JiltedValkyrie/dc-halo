@@ -137,9 +137,14 @@ def read_part(m, p):
 
 
 DECIMATE = None  # (ratio, max_deviation) for the part being converted: --decimate, or MODEL_DECIMATE for single models
-MODEL_DECIMATE = {   # decimated even without --decimate: the first-person hands (their fingers are 37 nodes, so no cross-node collapse)
-    "characters\\cyborg\\fp\\fp": (0.5, None),
+MODEL_DECIMATE = {   # decimated even without --decimate: the first-person hands (their fingers are 37 nodes, so no cross-node collapse); the tag has ONE geometry, no Halo LODs
+    "characters\\cyborg\\fp\\fp": (0.5, None),   # the armour part; the rubber part (fingers) is HAND_PART_CUTS below
 }
+# The hands' Performance lod0 (her pick 2026-11-01, tracker F158; DCE DEPARTURE from OpenCE, which draws the whole source: first_person_weapons.c:583-596). One budget over
+# the whole part left fingertips of 4 vertices, stakes and flat slabs. Here each finger is cut alone from the source to an equal share. Balanced and Fidelity read the raw source, untouched.
+# path -> (part index, triangles per finger, triangles of the rest of the part)
+HAND_PART_CUTS = {"characters\\cyborg\\fp\\fp": (0, 38, 313)}
+HAND_FINGERS = ("index", "middle", "pinky", "ring", "thumb")
 DECIMATE_MIN_TRIS = 48
 # First-person weapons (halo-64's FIRST_PERSON_BUDGET / _DEVIATION): drawn first in every frame, the pistol alone was 1558 triangles
 # of the 10000 a list holds. Down to this many, each collapse kept within FP_DEVIATION of the part's size (with the budget alone
@@ -164,6 +169,28 @@ def decimate_part(v, tris, spec=None):
     used = sorted({i for t in out for i in t})
     remap = {old: new for new, old in enumerate(used)}
     return v[used], [remap[i] for t in out for i in t]
+
+
+def hand_part_cut(v, tris, node_names, spec):
+    """HAND_PART_CUTS: the part's fingers one by one, then the rest; each piece's open edges stay put, so the pieces still meet without moving a vertex. -> (v, tris)"""
+    per_finger, rest = spec
+    finger = {}
+    for i, name in enumerate(node_names):
+        hit = next((f for f in HAND_FINGERS if f in name), None)
+        if hit:
+            finger[i] = (name.split()[1], hit)   # 'frame l index low' -> ('l', 'index')
+    pieces = {}
+    for i in range(0, len(tris), 3):
+        corner = tris[i:i + 3]
+        key = next((finger[int(v["n0"][c])] for c in corner if int(v["n0"][c]) in finger), None)
+        pieces.setdefault(key, []).append(tuple(corner))
+    verts = [(int(v["n0"][i]), tuple(float(c) for c in v["p"][i]), tuple(int(c) for c in v["uv"][i])) for i in range(len(v))]
+    out = []
+    for key in sorted(pieces, key=lambda k: k or ()):
+        out += [i for t in decimate_mod.decimate(verts, pieces[key], rest if key is None else per_finger, False, None, True) for i in t]
+    used = sorted(set(out))
+    remap = {old: new for new, old in enumerate(used)}
+    return v[used], [remap[i] for i in out]
 
 
 # ---- polygon budgets, after halo-64 (tools/n64/models.py) ----
@@ -241,7 +268,7 @@ def halo_lods_of(path):
 # Hero detail tiers (user ruling 2026-10-20, the first person hands): extra near geometries the runtime draws instead of lod0 at OBJECT DETAIL
 # Balanced / Fidelity (level.c hero_tier, src/model_tier.h). Per tier the hands' decimate_part ratio (no cross-node collapse, as MODEL_DECIMATE);
 # None = the undecimated source. Fidelity is OpenCE: the hands draw with 0 pixels (first_person_weapons.c:583-596) over all-zero cutoffs and one
-# geometry, so the whole source. Performance keeps lod0 (the 0.5 hands), a Dreamcast departure for the SH4's vertex cost (PERF_NOTES character
+# geometry, so the whole source. Performance keeps lod0 (HAND_PART_CUTS), a Dreamcast departure for the SH4's vertex cost (PERF_NOTES character
 # LOD). Xtreme falls back to the last tier (model_tier.h).
 HERO_TIERS = {"characters\\cyborg\\fp\\fp": (0.8, None)}
 TIER_NAMES = ("balanced", "fidelity", "xtreme")
@@ -944,6 +971,8 @@ def convert(m, tag, only_low=False):
                             cut_two_sided.add(p["shader index"])
                         if getattr(cut, "base_bitmap", None) is not None:   # lily_quads.py: the quad's own baked bitmap (a bitmaps.pak entry of its own)
                             cut_base[p["shader index"]] = cut.base_bitmap
+                    elif not raw and DECIMATE == MODEL_DECIMATE.get(tag.path) and HAND_PART_CUTS.get(tag.path, (None,))[0] == pi:
+                        v, tris = hand_part_cut(v, tris, [x["name"] for x in n["nodes"]], HAND_PART_CUTS[tag.path][1:])
                     elif DECIMATE and not raw:
                         v, tris = decimate_part(v, tris)
                     read[(gi, raw, far)].append((p, v, tris))

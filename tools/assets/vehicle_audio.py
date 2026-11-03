@@ -73,6 +73,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import bake_limits  # total threads of all bakes <= cpu - reserve
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
@@ -830,7 +832,7 @@ def build(name, plan_only=False, jobs=None):
     sounds = {s["index"]: s for s in hm.sounds() if s["index"] in wanted or s["index"] in shots}
     baked, shot_audio, chosen = {}, {}, {}
     horn_audio = None
-    with tempfile.TemporaryDirectory(prefix="halovehsnd_") as t, ThreadPoolExecutor(jobs or os.cpu_count() or 4) as ex:
+    with tempfile.TemporaryDirectory(prefix="halovehsnd_") as t, ThreadPoolExecutor(jobs or bake_limits.worker_threads()) as ex:
         tmp = Path(t)
         tags = sorted(wanted)
         jobs_list = []
@@ -961,4 +963,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    bake_limits.apply()   # BelowNormal and the thread share when run alone
     main()

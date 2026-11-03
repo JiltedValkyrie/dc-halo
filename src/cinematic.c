@@ -391,8 +391,9 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_VELOCITY && (e->arg >= 65536 || e->aux)) return 0;
     if (e->op == OP_EFFECT && (e->arg >= 65536 || e->aux || e->value[3] < -100 || e->value[3] > 100 || e->value[4] < -100 || e->value[4] > 100)) return 0;
     if (e->op == OP_FOCUS && e->arg >= 65536 && e->arg != UINT32_MAX) return 0;
+    const int own_range = e->op == OP_TITLE ? 5 : e->op == OP_COUNTDOWN ? 0 : -1;   /* the title's packed colour and the countdown's value: their own checks above and below */
     for (int i = 0; i < 8; ++i)
-        if (!finite_value(e->value[i]) || e->value[i] < -1000000 || e->value[i] > 1000000) return 0;
+        if (!finite_value(e->value[i]) || (i != own_range && (e->value[i] < -1000000 || e->value[i] > 1000000))) return 0;
     if (e->op == OP_ATTACH && (e->value[7] < -1 || e->value[7] >= 64 || e->value[7] != (int)e->value[7])) return 0;
     if (e->op == OP_BSP && e->arg >= MAP_MAX_BSPS) return 0;
     if (e->op == OP_CAMERA && (e->aux >= MAP_MAX_BSPS || e->value[6] < 0.05f || e->value[6] > 3.14f ||
@@ -556,6 +557,7 @@ int cinematic_load(const char *path) {
     if (load_paths(path ? path : fallback) < 0 || load_vpaths(path ? path : fallback) < 0) goto invalid;
     for (uint32_t n = 0; n < event_count; ++n) {   /* OpenCE's camera angles, once: cinematic_camera_angles */
         event_t *e = &events[n];
+        if (e->op == OP_CAMERA && e->value[6] == 0.0f) e->value[6] = 1.22173047f;   /* a point with no field of view (d20 outro_1, outro_2): camera_scripting.c:292-295 scripted_camera_set */
         if (e->op == OP_CAMERA && finite_value(e->value[3]) && finite_value(e->value[4]) && finite_value(e->value[5]) &&
             e->value[3] >= -100 && e->value[3] <= 100 && e->value[4] >= -100 && e->value[4] <= 100 && e->value[5] >= -100 && e->value[5] <= 100)
             cinematic_camera_angles(e->value[3], e->value[4], e->value[5], e->value + 3);
@@ -565,7 +567,7 @@ int cinematic_load(const char *path) {
         const scene_t *scene = &scenes[i];
         if (scene->first != expected_first || !scene->count || scene->first > event_count ||
             scene->count > event_count - scene->first || !scene->ticks || scene->ticks > 108000 || (scene->bsp & CINEMATIC_SCENE_BSP) >= MAP_MAX_BSPS ||
-            (scene->bsp & 0xe00u) ||
+            (scene->bsp & 0xc00u) ||
             (((scene->bsp & CINEMATIC_SCENE_MERGED_MASK) >> CINEMATIC_SCENE_MERGED_SHIFT) > scene_count) ||
             (scene->bsp >> CINEMATIC_SCENE_LOCK_SHIFT) > scene->ticks)
             goto invalid;

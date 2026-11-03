@@ -479,11 +479,11 @@ int devices_box_at_rest(const devices_t *d, unsigned box) {
 
 /* level.c door_open_hidden hides the mesh of a door (a model whose tag name says door) at position 1 and not closing, and a graph-less model
  * is never re-posed (devices_refresh_poses skips it), so its baked collision would stand in an invisible doorway. The same condition removes the box:
- * a valid type 0 device at position 1 with velocity >= 0. Plain boxes never set open_hidden (the plain-box rule below stays as it was). */
+ * a valid type 0 device, not reversed, at position 1 with velocity >= 0. Plain boxes never set open_hidden (the plain-box rule below stays as it was). */
 int devices_box_open_passable(const devices_t *d, unsigned box) {
     if (box >= d->count || !d->boxes[box].open_hidden || d->boxes[box].id >= DEVICE_NAMES) return 0;
     const device_t *dev = &d->dev[d->boxes[box].id];
-    return dev->valid && dev->type == 0 && dev->position >= 1.0f && dev->position_velocity >= 0.0f;
+    return dev->valid && dev->type == 0 && !(dev->dflags & DEVICE_F_REVERSED) && dev->position >= 1.0f && dev->position_velocity >= 0.0f;
 }
 
 static float trace_boxes(const devices_t *d, const float a[3], const float b[3], float radius, float normal[3], int *hit_id, int skip_featured) {
@@ -623,7 +623,7 @@ int device_control_examine(const devices_t *d, const device_controls_t *t, const
     shz_vec3_t body = shz_vec3_init(body_centre[0], body_centre[1], body_centre[2]);
     for (unsigned i = 0; i < t->count; i++) {
         const device_control_t *c = &t->c[i];
-        if (!c->bound || c->id >= DEVICE_NAMES || !d->dev[c->id].valid || !d->dev[c->id].bound) continue;
+        if (!c->bound || c->id >= DEVICE_NAMES || !d->dev[c->id].valid || !d->dev[c->id].bound || d->dev[c->id].absent) continue;   /* absent: no object yet, nothing to act on */
         const device_t *dev = &d->dev[c->id];
         float reach = dev->bound_radius + body_radius;   /* objects_in_sphere: point_in_sphere(centre, object centre, object radius + radius) */
         float d2 = shz_vec3_distance_sqr(body, shz_vec3_init(dev->centre[0], dev->centre[1], dev->centre[2]));

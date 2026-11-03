@@ -70,7 +70,7 @@ class FirefightPins(unittest.TestCase):
     def test_menu_wiring(self):
         menu_h = read("src/menu.h")
         self.assertIn("#define FIREFIGHT_MODE 1", menu_h)
-        self.assertIn("#define MAIN_ROWS (5 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)   # DISCOGRAPHY is the row after FIREFIGHT
+        self.assertIn("#define MAIN_ROWS (4 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)   # DISCOGRAPHY is the row after FIREFIGHT
         self.assertIn("m->launch_level = 9;", read("src/menu.c"))
         main_c = read("src/main.c")
         self.assertIn("level_firefight(&menu.controls,&menu.video,", main_c)
@@ -93,7 +93,7 @@ class FirefightPins(unittest.TestCase):
         body = level[start:]
         for forbidden in ("save_write(", "save_vmu_write(", "settings_save("):
             self.assertNotIn(forbidden, body)   # the mode writes nothing
-        self.assertIn("#define VERSION 40", read("src/settings.c"))   # HALOCFG is untouched
+        self.assertIn("#define VERSION 43", read("src/settings.c"))   # HALOCFG is untouched
 
     def test_ring_only_what_the_host_has(self):
         level = read("src/level.c")
@@ -131,7 +131,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("firefight_vmu_load(&menu.ff_table)", main_c)
         self.assertIn("case PAGE_FF_SCORES: page_ff_scores(&p, m); return 1;", read("src/menu_draw.c"))
         self.assertIn('#define FFR_FILE_NAME "HALOFIRE"', read("src/firefight_record.h"))
-        self.assertIn("#define VERSION 40", read("src/settings.c"))   # HALOCFG untouched
+        self.assertIn("#define VERSION 43", read("src/settings.c"))   # HALOCFG untouched
         self.assertNotIn("settings_save(", read("src/firefight_vmu.c"))
         self.assertIn("**best sixteen runs**", read("docs/GAME_GUIDE.md"))
         record = read("src/firefight_record.h")
@@ -307,7 +307,7 @@ class FirefightPins(unittest.TestCase):
             self.assertNotIn(forbidden, body, forbidden)
         self.assertIn("player_control_port_menu_has_controller", level)   # the OpenCE citation
         for needle in ("if (ff.report_on) return;", "pause_menu->page = PAGE_MAIN;", "video_apply_options(&pause_menu->video);",
-                       "menu_save_failed(pause_menu, \"No save in OUTPOST FIREFIGHT", "static const ffa_t *ff_overlay_allies(void)", "static const ffc_t *ff_overlay_chat(void)", "static int ff_overlay_report(ffrep_t *out)"):
+                       "menu_save_failed(pause_menu, \"No save in FIREFIGHT. The new resolution applies from the main menu.\"", "static const ffa_t *ff_overlay_allies(void)", "static const ffc_t *ff_overlay_chat(void)", "static int ff_overlay_report(ffrep_t *out)"):
             self.assertIn(needle, body, needle)
         self.assertIn("firefight_overlay_draw();", level)
         self.assertIn("memset(&ff_overlay, 0, sizeof(ff_overlay));", level)

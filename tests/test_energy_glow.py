@@ -120,7 +120,7 @@ class Wiring(unittest.TestCase):
         row = 'snprintf(line,sizeof(line),"ENERGY shots %lu  verts %lu  drops: core %lu halo %lu tip %lu trail %lu  FILL sprites %lu skip %lu  EMIT ran %lu cull: cluster %lu dist %lu"'
         self.assertIn(row, self.level)
         self.assertIn("vb_row(y+308,line);", self.level)
-        self.assertIn("#define VB_ROWS 50", self.level)   # the ENERGY row is the last: 48 rows can be built on a campaign screen
+        self.assertIn("#define VB_ROWS 49", self.level)   # the ENERGY row is the last: 48 rows can be built on a campaign screen
 
     def test_the_budget_is_unchanged(self):
         self.assertIn("#define FX_VERTEX_RESERVE 1800", self.level)

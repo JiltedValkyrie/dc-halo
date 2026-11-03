@@ -23,7 +23,7 @@ class Numbers(unittest.TestCase):
             self.skipTest("no gcc")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "dyndist_test.exe"
-            build = subprocess.run([cc, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-I" + str(ROOT / "src"), str(ROOT / "tests/dyndist_test.c"), "-lm", "-o", str(exe)],
+            build = subprocess.run([cc, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-DDYN_S3_ENABLE=1", "-I" + str(ROOT / "src"), str(ROOT / "tests/dyndist_test.c"), "-lm", "-o", str(exe)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
@@ -47,8 +47,10 @@ class OneBudget(unittest.TestCase):
         self.assertEqual(num("DYN_FLOOR_PCT"), 30.0)
         self.assertEqual(num("DYN_VEHICLE_FLOOR_PCT"), 50.0)
         self.assertEqual(num("DYN_PIN_PCT"), 90.0)
-        self.assertEqual(num("DYN_DETAIL_MIN_IDX"), 1)   # 3 wu, never OFF
+        self.assertEqual(num("DYN_DETAIL_MIN_IDX"), 2)   # 6 wu (18 m), never OFF
         self.assertEqual(num("DYN_DETAIL_WU_S"), 4.0)    # 1 wu per 0.25 s
+        self.assertEqual(num("DYN_S3_ENABLE"), 0)        # F-DYNAMIC-RECOVERY: S3 off until measured
+        self.assertEqual(num("DYN_FAST_MS"), 31.0)
 
     def test_dd_frame_wiring(self):
         frame = body("static void dd_frame(void) {")
@@ -60,7 +62,10 @@ class OneBudget(unittest.TestCase):
         self.assertIn("dyndist_detail(&dd_ctl, video_detail_distance,", apply)
         self.assertLess(apply.index("dyndist_reset(&dd_ctl)"), apply.index("dyndist_detail(&dd_ctl"))
         # no new menu value, no settings byte: S3 rides on DRAW DISTANCE DYNAMIC
-        self.assertIn("dd_on = scenery_option == VIDEO_DRAW_DYNAMIC && !firefight_mode;", apply)
+        self.assertIn("dd_on = video_draw_dynamic(scenery_option) && !firefight_mode;", apply)
+        # v43: the mode after the ceiling (it caps the top at 90 %), STRONG = the v39-42 DYNAMIC
+        self.assertLess(apply.index("dyndist_set_ceiling(&dd_ctl, dd_map_ceiling());"), apply.index("dyndist_mode(&dd_ctl, dd_strong);"))
+        self.assertIn("const int dd_strong = scenery_option == VIDEO_DRAW_DYNAMIC_STRONG;", apply)
 
     def test_underground_latch(self):
         frame = body("static int ug_frame(void) {")

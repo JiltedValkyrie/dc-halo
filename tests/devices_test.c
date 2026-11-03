@@ -303,6 +303,10 @@ int main(void) {
         t.c[0].bound = 0;
         assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, toward) == -1);     /* not bound into the loaded BSP */
         t.c[0].bound = 1;
+        devices_set_absent(d, 5, 1);
+        assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, toward) == -1);     /* not object_created yet: no object, no offer */
+        devices_set_absent(d, 5, 0);
+        assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, toward) == 0);      /* its object_create: on offer */
         /* device_frontfacing: without "usable from both sides" and with a front marker facing +x, the player must look against it (from the +x side) */
         t.c[0].flags = 0; t.c[0].has_front = 1; t.c[0].front[0] = 1;
         assert(device_control_examine(d, &t, body, DEVICE_BIPED_RADIUS, cam, toward) == -1);     /* looking along the front: from behind */

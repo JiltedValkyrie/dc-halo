@@ -8,7 +8,7 @@
 #include "body_motion.h"
 
 #define PX_PER_UNIT 1400.0f
-#define MIN_PX 4.0f
+#define MIN_PX 2.5f   /* was 4.0 until 2026-11-02: the slider top is now the curve's AGE 60 (JIG_AGE_TOP_EQUIV), the viewer chest peak 3.0 px at 99 */
 #define HAIR_MIN_PX 1.0f
 
 static int fails;
@@ -76,7 +76,7 @@ int main(void) {
             CHECK(body_tuning(&q).hair_cap <= t.hair_cap + 1e-9f, "AGE %d hair cap falls", age);
         }
     }
-    CHECK(body_tuning(&(jig_params_t){ jig_age_params(JIG_AGE_MAX).gain, jig_age_params(JIG_AGE_MAX).turn, JIG_L99 }).hair_cap == BODY_HAIR_CAP, "AGE 99: the whole hair cap");
+    CHECK(body_tuning(&(jig_params_t){ jig_age_params(JIG_AGE_MAX).gain, jig_age_params(JIG_AGE_MAX).turn, JIG_L_TOP }).hair_cap == BODY_HAIR_CAP, "AGE 99: the whole hair cap");
     CHECK(BODY_HIP_AXIS_X == JIG_AXIS_GAIN_X && BODY_HIP_AXIS_Y == JIG_AXIS_GAIN_Y && BODY_HIP_AXIS_Z == JIG_AXIS_GAIN_Z, "the hips push along the upper pair's axis gains");
 
     for (int m = 0; m < 3; m++) {

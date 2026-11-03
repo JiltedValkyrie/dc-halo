@@ -1,0 +1,247 @@
+# Executive actions
+
+Lead final calls when Parity, Senior, Scholar, Junior no agree. One entry per call. Newest on top.
+
+Format: date | question | sides (who say what) | CALL | why | tracker row.
+
+## 2026-11-01 | Shader test rows (grass, snow): resident RAM waiver for the TEST image only
+
+- Data (Cortana): grass + snow runtime +7,156 B resident with the rows OFF (level text +6,229, bss +551, menu_draw +292, menu +52, settings +32); no named offset; ON: RAM 2.4 KB, VRAM grass 2.5 KB + snow 2-4 KB; SHARP grass +131 KB bin (262 KB AA 2X), next level load, refused on a50/b30/c20. Audio 0. OpenCE: no such pass (DEPARTURE, F-NEAR-GROUND).
+- Sides: gate says resident growth with no offset = BACK. Her order: test image with the effects to look at them and read real RAM/VRAM there.
+- CALL (Lead): the shader rows build ONLY in a test image (Makefile switch SHADERS_TEST=1); release builds carry 0 B of it until she rules on the look. The test image is the only waiver (b30 margin about 75 KB covers 8.5 KB). Tracker row says test-only. Reserve: SHARP stays refused by the 448 KB reserve; SOFT/LOW may dip up to 8 KB under it in the test image only, loud once-only serial row, so she sees the effect on a30/b40; Parity boot watches UPFAIL. A refused row shows one short on-screen line once, so it is not mistaken for broken. Real RAM/VRAM numbers come from her test image.
+
+## 2026-11-01 | Water row (SHADERS tab): Graphics (Cortana) vs Parity
+
+- Sides: Graphics: Dreamcast strength, play to PVR, OpenCE-first too narrow for look. Parity: OpenCE rasterizer_xbox_water.c allows up to 4 ripples per tag (:77, :254), weighted, no player/distance gate on count; port one ripple is further from OpenCE than two; rule stands. NO PASS yet (no PVR ms, no memory table, look needs her yes).
+- CALL (Lead): OpenCE-first rule stands (only she or Lead change it; she asked Graphics to argue it, not to overrule it). Water row proceeds under Parity's conditions: values from tag only; near-player limit = DEPARTURE row (performance); RAM/VRAM/AICA per map + a30 PVR ms (her hardware boot); a10 byte-compare if shared path touched; her ruling on look. Cortana brings per-map tag ripple count first. Default OFF. Grass not reviewed, after water.
+- Update (Graphics tag read): every swat water has 4 ripple rows (a30 water dusk, river_fronta; d20 covenant coolant; b30 water; c10 swamp_a/b_water). a30 river_a/b/c, hub, falls start are schi (no ripple block): out of scope. Disc data holds ONE angle + speed today, so row values need a convert_bsp edit + bsp-step rebake (est 16 B per row, 16-48 B per map, not measured). CALL (Lead): scope b30, c10, d20, a30 swat only; tools/ edit joins the next rebake window (not now); Graphics runs 2-row vs 4-row vertex sim on b30 + c10 first; byte cost measured at landing (RAM gate: b30 margin ~75 KB).
+- Update 2 (Graphics ripple budget): extra strip verts per added row max 631 (b30a) = 7.9 % of DETAIL_VERTEX_BUDGET 8000 (2 rows), 1,893 = 23.7 % (4 rows). Near-player fade fails on b30 (median water edge 55 wu, fade at 12 wu cannot live on one triangle). CALL (Lead): 2 rows, not 4 (Graphics vote; the other 2 rows stay unported, DEPARTURE: PVR fill). NO near-player reach limit, added row out to FLOW_REACH like today's layer (drops that departure, closer to OpenCE). Row pick: largest contribution sum, then angle nearest 90, then fastest; two rows renormalised .5/.5; Parity checks the weight formula against OpenCE. Default OFF so she tests fill on hardware (b30 sea 68.7 % of screen = the PVR test). Shots are not evidence. Still owed: row bytes measured, a10 byte compare, bake stale rule.
+
+## 2026-11-01 | PRIORITY 0: heap gate fails on b30 and a30 (Parity boot of PARITYTEST b23, image recycled)
+
+- Data (Flycast, Normal, image built at c031dc9 BEFORE F128 fixes 3a/3b): b30 cold HEAP free 1283 KB (largest 1012); a30 cold 1946 KB (largest 1700; CORRECTION by Junior: a30 cold was 1937-1951 KB in b12, b14, b17 too, so NOT a regression; the 2.6-4.0 MB rows were per-model-step rows, not map end; a30 needs only +54 KB); a50 3193 KB OK; c20 3554, c40 3584 OK. Gate: 2 MB. VRAM end of load a50/b30/c20 448 free = reserve (fit levels save 720/656/144 KB). UPFAIL 0.
+- Hunter Q1-Q5 not testable by Parity (teleport clusters did not wake the area volumes); stay for her boot.
+- Other: c40 ai_spawn_actor 80000038/80000021 "no unit made" x5 each after scene skip; "Out of memory. Requested sbrk_base" rows at load and some in play; pause footer "Music unavailable" in a50.
+- CALL (Lead): release blocker. Order: (1) [done: a30 is not a regression, needs +54 KB; b30 needs +720 KB] (2) heap diet to put b30 and a30 over 2 MB free after load (Senior, using the HEAPCENSUS rows in the Parity serial logs of the b23 boot (runs 3 to 5)), (3) item 7 waiver revised: NO waiver on maps under 2 MB (b30 +1.9 KB needs an offset or waits), (4) verify with a second PARITYTEST image once fixes land (Q6 only, cold b30, a30, a50), (5) c40 spawn failures and sbrk rows: Parity + Senior trace.
+- Image b23-PARITYTEST recycled (her standing yes).
+
+## 2026-11-01 | Heap diet plan b30 and a30 (Senior, measured by dry run of the real keep code)
+
+- Plan: A drop --body-trim-safe from campaign pak (cyborg 391 -> ~242, -149 KB), B actor reader trim without AI-action clips (marine, elite, grunt, hunter, jackal, about -407), C needler rig skipped in campaign only (-130, FF keeps it), D hunter "alert unarmed idle%1" (-80, estimate). b30 sum -766 KB vs need 720 KB + 593 B; a30 about -527 KB vs need 54 KB. E (AI-action clips dive/evade/surprise/throw/land/celebrate/signal/warn/berserk, -348 KB) HELD IN PAK (blocks F-PARITY-EVADE later; take only what is short, with DEPARTURE row).
+- CALL (Lead): A+B+C+D APPROVED, E held. Conditions: subset of today's keep only, clips byte identical; hard test that every runtime-resolved name is present (idle, move dirs, crouch idle, stance rows, aim, DCDA/DCFA/DCMC/DCVS, customanim.bin); build_cinematics fails hard on a missing path clip; a10 out of scope (F78/F82 golden tests); Parity reviews; lands in the rebake window (tools edit, all-map rebake). D is an estimate: if b24 census shows b30 short, Lead decides on E pieces.
+- Placement trim SKIPPED (35.8 KB total, silent drop risk).
+
+## 2026-11-01 | d40 Echo 419 Pelican: stay C (leave)
+
+- Senior (b25 d40 boot, first load): heap after load 4534 KB (fine), VRAM end of load 463 KB free vs reserve 448 = 15 KB spare. Option B1 kinematic mesh needs about 39 KB VRAM (estimate): breaks the hard VRAM gate. 8+ printed "no AICA room" clips on d40 = 38 KB of extra impact permutations only (variety, no silent impact); audio resident 1738 of 1787 KB.
+- CALL (Lead): C leave for now. Revisit only if a texture offset of 24 KB+ VRAM is found (Scholar/Senior) or her boot shows the beat matters. Tracker: d40 Echo 419 row stays OPEN (DEPARTURE: Pelican not simulated, effects and voice play).
+
+## 2026-11-01 | a30 "random" dropship/Banshees and non-blocking ai_conversation (Parity F156)
+
+- Finding: a30 start dropship needs the player to enter plant_trigger or lz_bridge (no timeout); Banshees need lz_search dead or lz_ledge_safe. OpenCE route design, port matches. NOT a bug. CONV log row cancelled (H1 refuted).
+- Finding: port ai_conversation BLOCKS its thread, OpenCE starts and returns (ai_script.c:2794, hs.c:15107). Calls directly followed by action: a30 23, a50 16, b30 9, b40 4, c10 2, c40 2. Timing parity gap (e.g. a30 input returns late, waking later).
+- CALL (Lead): REBAKE WINDOW item 7 YES for a30, a50, b30, b40, c10, c40: own dormant track only for those calls (reuse F103b polled path), track tables stay under max 192, RAM 0. a10 keeps inline (she approved its timing, F78/F82 frozen): tracker DEPARTURE row for a10. Run a10 golden tests. Boot check a30 opening input return time. If the a30 boot regresses, revert a30 only.
+
+## 2026-11-01 | Rebake window scope and Parity test boot (Parity list)
+
+- Items IN: (1) player damage with shield/armor modifiers + only-hurts-shields bit (c40 pulse, d40 oven; F31 "left on purpose" REOPENED, no RAM/hardware reason), (2) F102a unzoom, (3) F102b nav over actor, (4) marine flashlight converter event, (5) stale limitation strings (c20/c10/d40), (6) disc profile patch (map_mono default ON) from Junior, (7) dialogue_census.py constant.
+- Item OUT: tnr hull / walk-flag format (no spec or numbers, tnr session not running). Stays parked; joins a later window.
+- Order: commit Senior batches 1-3 (no tools edit) -> PARITYTEST image -> Parity boot -> THEN tools edits + one all-map rebake. Run tests/test_a10_frozen_golden.py and test_a10_bridge_isolation.py after any convert_campaign.py edit.
+- Voice log: Senior adds 2 serial lines (VOICE start / VOICE drop) at level.c:~30468, log only, ~100 B code, no gameplay change. Parity cannot hear; start row = stream started, her ear stays final.
+- Parity boot: Q1-Q9 as listed by Parity; extras only where they overlap. One image, then recycle.
+
+## 2026-11-01 | Disc 2 in-level scripted voices silent (Scholar all-level audit)
+
+- Question: c10 73, c20 33 (Spark narration), c40 75, d20 36, d40 83 scripted dialog lines silent; cutscene voices are staged.
+- Sides: Scholar: cross-map #1 MISSING. Senior: cost not known yet.
+- CALL (Lead): priority AFTER a50 and b30 beat blockers, BEFORE flavour. Senior first reports per-map RAM/AICA/disc MB for streaming scripted dialog like cutscene voice (stream from disc, not resident). Disc cuts (rate, voice count) only in gdrom profile; GDemu/emulator full quality. Core story lines (Spark narration c20, Cortana plan c40, Foehammer d40) first, ambient last.
+- REVISION (Senior read of src/map.c:134, build_map.py:71, staged dialog.bin): disc 2 dialog IS staged and indexed on all maps; "silent" came from stale tools/assets/dialogue_census.py:29 (a10..b40 only). Cost 0 new. Open: voice poll may drop silently when no stream is free (level.c:30447-30480, shares 4 stream channels with music). Boot check by Parity (c20 Spark, c40 Cortana). No streaming work needed.
+- Disc size: disc 2 is 36.9 MB over CD-R (405000 sectors), 61.8 MB over release limit. Lever = music map_mono default ON (her ruling, F-DISCPROFILE, ~-61 MB) lands in the rebake window; voice-rate cut saves max 8 MB (gdrom only). GDemu/emulator unaffected.
+- Also: d40 Echo 419 fly-in (Pelican sim), c40 EMP shield drain: Senior cost, Parity check OpenCE, then Lead call. Not before a50/b30.
+
+## 2026-11-01 | b30 audio loss and b30 AI Banshee/Ghost (Scholar b30 audit)
+
+- Question: b30 voices + ambient bed lost at runtime (she parked it earlier: "not a priority"); beach_banshee / beach_ghost encounters never created.
+- Sides: Scholar: biggest player hit, OpenCE data true. Senior: cost unknown yet.
+- CALL (Lead): she parked audio when she could still test around it; goal now is full beatable story with Keyes radio and voices. Senior root-causes b30 AICA loss AFTER a50 fixes, inside the existing 1788 KB budget (floor/yield planner), no new resident. AI Banshee/Ghost pilots on b30: Senior gives RAM/CPU numbers first; do it if it fits, vehicle AI already exists (F140). Park with reason if not.
+- Tracker: F145, F142.
+- REVISION: Scholar retracted b30 AI Banshee/Ghost (scenario squads have count 0 on every difficulty, no script names them, lore says none on the island). No pilot AI work. b30 audio loss stays: Senior root cause after a50 fixes, Scholar ranks which lines matter.
+
+## 2026-11-01 | Standing orders while user away (from her)
+
+- Lead has executive authority on blockers until she returns.
+- Numbered image ONLY on a minor version bump (e.g. v0.5.0 -> v0.6.0). No increment images (storage).
+- Parity may boot Flycast now and then for one specific check. No other session boots.
+- CORRECTION (her, later same day): Parity MAY get test images, built by Lead, filename must carry `-PARITYTEST`, Recycle Bin when Parity is done. Other images still only on minor bump.
+- No prompting her. Blocker or question for her: Lead take executive action, log it here, move on. Never wait for her return.
+- Work lands on feature/campaign. Nothing merges to main until she boots and approves.
+
+## 2026-11-02 | Standing orders (from her, going to bed after b3 boot)
+
+- Lead is executive decision maker again. Menu work: finish and wrap (every step by Cortana + Parity), then back to campaign and Parity playtest.
+- Campaign: finish remaining maps (walks, cutscenes, wiring), all vehicles work for player AND AI, follow OpenCE.
+- Idle 3 h rule OFF for Senior, Cortana, Parity, Junior, Scholar (the current sessions). Keep working, no wake needed.
+- Tests: Lead does not run them. Junior runs (10 shards), others offload to Junior.
+- Her b3 comments: AGE slider 99 = old curve 60, default 35 (done, c776e9c, F-AGE-RANGE); a10 command display radar looks 128, wants 512 (Senior investigating, F78 frozen, golden tests gate any change); serial log by launcher (done, 7a8df5b, F-LAUNCHER-SERIAL-LOG).
+
+## 2026-11-02 | a10 command display radar 128 in gameplay
+
+- QUESTION: her b3 boot, radar looks 128, wants 512 (F78 frozen map). Senior: `level.c fit_shrink_one` halves the largest base map first with no KEEP512 exclusion; a10 gameplay "fit levels 22 saved 400 KB" matches radar 512 -> 128 exactly. Performance cap reaches characters only; cutscene already 512.
+- SIDES: Senior YES (skip KEEP512 while another pick exists, last resort still shrink; 80 KB VRAM kept, 3 other maps blur more). F78 freeze: bake and look untouched, runtime shrink order only.
+- CALL (Lead): YES, her order 10-30 and 11-02. Gate: test_a10_frozen_golden, test_a10_bridge_isolation, Parity review with numbers, once-per-load KEEP512 row. Tracker row same change.
+
+## 2026-11-02 | b3 log priorities (Scholar read)
+
+- CALL (Lead): order after menu step 3 and radar KEEP512: (1) a10 x10 opening BSP swaps (4 holds 3.7-5.4 s, 2,472 B short, OOM sbrk); (2) b30 ambd0 ambient loads first (her ambient rule), cuts snow_hits + woodhit then v_bisenti/v_fitzgerald only if short; (3) a30_b voices: grunt, elite first, inside 1787 KB, no new resident. b30 cutscene 512 (2 of 17) stays: own budget.
+- Campaign % for next commit: Scholar 52 (Parity answers at commit).
+
+## 2026-11-02 | priorities: menus + story first, performance later
+
+- QUESTION: after b6 (Parity: a30_b first load 1988 KB, b40_a 626 KB, b40_b 1315 KB, all under the 2048 KB gate), she was shown an all-map anims.pak dedupe plan and the b40 heap list.
+- HER ORDER: no all-map rebake now. Finish the menus and the other nice things, then finish the story, performance later.
+- CALL (Lead): YES. Park: b40 dedupe, all-map dedupe measure, b40 heap list items 1-5 (F-HEAP-GATE rows stay OPEN, no code). Keep: committed a30 dedupe (6865557, b140366), bombard fix (2738622) and its slot-clear nit. Queue: F-MENU-REDO steps (Cortana look gate + Parity review each), story gaps per map ranked by campaign percent (Scholar, Parity, Senior lists), no new rebake unless a story item needs one (say map and why first).
+- WHY: she wants the product finished before it is tuned; gate blockers stay recorded, not forgotten. Release blocker still stands: heap under 2048 KB on a30_b, b40_a, b40_b (her call before release: fix, DEPARTURE, or scenery cut).
+
+## 2026-11-02 | menu row pitch on long pages (Cortana vs Senior)
+
+- QUESTION: selected-row slab geometry (3a/3b). Mock: slab 36 px high, row pitch 40, first slab y 104, 8 rows end y 420 on the tab page. Port: slab 25, pitch 28. Senior asked pitch 30/27 on long pages (8 rows do not fit under the low header).
+- SIDES: Cortana (look, holds the mock): pitch 40 is the design, move header, tabs, first row, detail x and footer y with the slab, remove the card fill (mock has none, rule: no plates beyond the wash). Her own risk: footer bottom ~462, header top ~22 vs 5 % safe area (24 px), up to 6 px over, CRT boot check. Senior: cost and fit of 8 rows.
+- CALL (Lead): Cortana's mock wins: one layout step builds to pitch 40 / slab 36 / end x ~300 and the moved header, tabs, detail x, footer; card fill removed. Safe-area overshoot stays a listed risk for her boot check, no change before boot (mock locked). Senior states text/RAM cost at the gate; Parity reviews code; Scholar reads strings.
+- WHY: her order (11-02) that Cortana and Scholar hold the developers to their designs; the mock is the approved look.
+
+## 2026-11-02 | RGB565 for opaque textures (her question, team debate)
+
+- QUESTION: should every opaque texture (title scene and map bitmaps) go ARGB4444/1555 -> RGB565 at 0 KB, bilinear where nearest (her: online banding complaint; she asked the team to decide, edge cases exist).
+- SIDES: Parity (OpenCE, F67): title yes; maps only proven-opaque, never a10 (F78/F82 byte tests); first asked a narrow class, then conceded most to Senior's numbers. Senior (code): loader handles 565 per entry, 0 B; maps already 565 for opaque sources (a10 6,046 KB 565 vs 1,635 KB 4444; c40 7,375 vs 1,699); banding on maps is the VQ codebook grid, F67 dither is the fix. Cortana (look): title opaque yes, alpha no; boot check red/blue 5-bit ramps on dark gradients. Scholar (canon): 79 % of Xbox bitmaps (DXT1/3/5, R5G6B5) are 565-born, 565 is the closest match; pick by WHO READS ALPHA. Junior: per-map audit pending.
+- CALL (Lead): title scene to RGB565 now (backdrop done, hull/land/galaxy/shadow next, 0 KB). Maps: no map-wide rule; Junior's list of proven-opaque 4444/1555 stragglers converts in the next bake window (all-map rebakes stay parked), never a10, exclusion list stays in the bake as code, Parity reviews the bake rule first. Dither: her call (she dislikes dither on the sky).
+- WHY: team agrees on the rule; the title is scene.bin only (no rebake), maps are already mostly 565 and a10 is frozen.
+
+## 2026-11-02 | title scene looks universal; sun flare (her rulings)
+
+- HER RULINGS: no slider/preset tie for the ring relief, metallic sheen, glint or any title scene look ("first impressions"); the title may spend menu-time VRAM/disc (freed on unload). Sun flare ships in the game on every map where OpenCE shows it, no slider, cheap even on PERFORMANCE.
+- CALL (Lead): build-time keys only (RING_RELIEF, RING_GLINT, RING_SKY) for the byte-identical OFF tests; shipped default ON except the test glint star (off). Title gas giant facing card PARKED (Xbox squishes the flat card the same way: render_sky.c:88 + render.c:325-331, same camera and frustum). Title sun flare DROPPED: Cortana's observer run: sun on screen once per ~73 s lap for about 0.5 s at the top right edge (587-626, 2-6), occlusion there untested; flare is at most a brief edge blink, faithful loss tiny; shown only if a later ruling asks (departure row then). Earlier "never shows (20 deg cutoff)" was wrong (all 13 reflections have scale function none) and is corrected here. In-game flare: Senior prices universal gating + PERFORMANCE cost before code.
+- WHY: her order; faithful to Xbox where it matters.
+
+## 2026-11-02 | sun flare: parity, reduced scope, cutscene runtime (Lead calls)
+
+- HER RULINGS: title flare wanted at PARITY (faithful tags/timing; white-core and 4 s camera tweak parked until she sees faithful). Core looked dim: restore Xbox T^6 centre.
+- CALL (Lead): row 13 big glare fades within 20 deg on a30/b30/d40 skyofdoom, space lens no fade (rasterizer_lights.c:1022-1025; Senior + Parity agree). 6-quad bloom stack (option B) SKIPPED: the card is the OpenCE sun glow stand-in (card half ~97 px vs OpenCE bloom ~107 px), dimmed by ray fraction; PAL8 card tint, probe off, T^6 as a 0 VRAM second additive quad on space row 0 only (DEPARTURE: fake of the OpenCE (1-tint)*T^6 term, white-tint lenses have none). Stack returns only if her boot shows the card too small. Cutscene sun = runtime projection through the live camera (gate !cinematic_on in gameplay, plain corona in cutscene), no baked table; no cutscene occlusion (DEPARTURE), off-list per scene from her boot only.
+- WHY: Parity PASS on lens/tags (conditional on b7 boot: VRAM LEDGER >= 448 KB, UPFAIL 0, no "SUN FLARE off"); cheaper (~-1 KB VRAM, ~0 B text net) and keeps the look at parity. Cutscene windows: Parity table (a10 x10/x30, b30 extraction_exit, d40 x70/insertion; a30 bridge, a10 x20, d40 lose never).
+
+## 2026-11-02 | OUTPOST documents: early close rule (Lead call after Scholar)
+
+- QUESTION: option B (closed before the end = stays NEW, 25 EARNED kept) only on the new auto-play after a contract, or on every door (opening, CODEX reads too)?
+- SIDES: Lead first held the split (keeps the tester b8 fix at main.c:556: READ on leave). Scholar: B everywhere, one rule the player can learn (READ = read to the end), a split makes one document behave two ways, an accidental B press at the first line of THE RUBBLE or THE LONG WATCH must not bury it as READ. Her words: "Option B is the better option", "Ask Scholar for their opinion and you decide."
+- CALL (Lead): B everywhere. Reverses the b8 rule (opening and CODEX reads no longer mark READ on an early close). Auto-play: first clear only, one document per run, 29 and 30 NEW only, documents before armour-up/reward.
+- WHY: one learnable rule, no accidental burial of story text; cost ~0 B (no separate path). Risk: a tester who opens a document and leaves sees NEW again; the 25 EARNED nudge back is the point. Boot check: close early from CODEX and from auto-play, both stay NEW.
+
+## 2026-11-02 | OUTPOST documents pay SUPPLY (her yes to Lead recommendation B)
+
+- QUESTION: reading a document to the end paid only 25 EARNED (lifetime tally, buys nothing: armour tier comes from the story chain, outpost_armour.h:29). Help text "earn SUPPLY" would be false. Keep and say EARNED (A) or pay SUPPLY too (B)?
+- CALL (Lead, her yes): B. Reading to the end pays 25 SUPPLY and 25 EARNED, once per document, every document including the opening. Help text says SUPPLY.
+- WHY: only honest reward; at most 775 SUPPLY (15 % of BASE 5,100), paced by the story, no farming (read bit pays once); about +35 B text. Parity checks the economy; old saves: documents already read pay nothing retroactively.
+
+## 2026-11-02 | b7 link map: resident +1,516 B over b6 (Parity gate NOT MET), accepted with offset plan
+
+- QUESTION: b7 merged text+bss is 3,901,100 B vs b6 3,899,584 B (text +2,252, data 0, bss -736 = +1,516 B). Rule: resident growth with no offset goes BACK. Accept or send back?
+- SIDES: Parity: reviewed items net -703 B (autoplay +336, sun bss -1,038), the rest +2,219 B text is menus/title code (load_logo +736, scene_render +700, scene_init +608, footer, draw_version) and sun rodata +448/+160; next image adds about +3 KB (title sun +1,180, sheen +840, hero +670). 0.07 % of the 2.11 MB image text; the a10 end-load heap, not the ELF, is the real gate. Rule says offset or accept: Lead call. Lead: menus are her first priority; growth is small and bought visible work she approved.
+- CALL (Lead): ACCEPT for b7 and the next image, no send back. Conditions: Senior reports REAL SH-4 text per menus commit (est. were off); Parity reruns the same size line on every image; every image boot must show a10 end-load heap >= 2 MB, UPFAIL 0, VRAM LEDGER >= 448 KB; offsets booked: bomber remake -110 KB a10 (RAM while loaded, est), sun bss -1,038 B; Junior/Senior look for resident text to cut (rarely used paths) before the next merge to main.
+- WHY: no RAM gate at risk (heap, not ELF); a send back would hold approved menu work for 0.07 %. Tracker: F-BUILD-SIZE note, Parity reruns.
+
+## 2026-11-02 | MULTIPLAYER goes on disc 3 (her call)
+
+- QUESTION: where do the 13 Xbox CE multiplayer maps live on CD-R: disc 1 (shared pack) or a third disc?
+- SIDES: Junior (measure, estimates only, no MP map converted): disc 1 has 112.2 MiB free under the 3 % margin (136 MiB to full CD-R); disc 2 already 157 sectors over; 13 self-contained maps about 296 / 352 / 407 MiB (lo/mid/hi); shared MP pack about 68 MiB all 13 (needs a loader change, sizes guesses). Lead: disc 3 is lower risk (no loader change, room to spare, existing "not on this disc" pop-up), costs a third disc and a swap; shared pack cheaper to ship, riskier. Single image (GDemu/emulator) carries everything either way.
+- CALL (her): MULTIPLAYER on disc 3; single image has it all. Maps stay self-contained. Menu: selector page (13 names + pictures, OpenCE order) on discs 1-2, nothing launches yet.
+- WHY: no loader change, big margin on 405,000 sectors, disc 2 stays untouched. Boot check later: disc 3 prompt wording, CD-R fit test for 3 discs. Tracker F-MP-DISC3.
+
+## 2026-11-02 | Next image (v0.5.5 b1): resident text +~11 KB over b7, accepted with conditions
+
+- QUESTION: the merge adds real SH-4 text: scene.c +2,020, hero +946, THEATRE +1,452, MP grey +265, DOSSIER +1,612, water clip alpha +1,756, RECORDINGS +1,588, skip/load/shotgun -188 (running sum about 11 KB, bss +~30 B). Offsets booked: sun bss -1,038 B, bomber a10 about -110 KB while loaded (est). Parity gate: resident growth with no offset goes BACK. Accept?
+- SIDES: Parity: gate says BACK for growth with no offset, asks Lead to decide if the b7 accept covers it; PASS on every cut's code. Lead: all of it is approved visible work (menus, scenes, water bug she reported), 0.3 % of the image text; the real gate is the gameplay end-load heap, not the ELF; the bomber offset is large on a10 but not on other maps.
+- CALL (Lead): ACCEPT for the next image, same conditions as the b7 entry: Senior real SH-4 text per commit (done for all), Parity reruns the link-map size line on the image, every boot shows end-load heap >= 2 MB (all maps, a10 first), UPFAIL 0, VRAM LEDGER >= 448 KB. If any map ends under 2 MB, the cut list is: RECORDINGS and DOSSIER code paths first (rare paths), then THEATRE tool. Junior/Senior keep looking for resident text to cut before the merge to main.
+- WHY: no RAM gate at risk by data; sending back would hold approved work for 0.3 %. Tracker: F-BUILD-SIZE note, Parity reruns.
+
+## 2026-11-02 | Rocks: lift the 10-29 cross-quad rule on all rock maps (her call)
+
+- QUESTION: players say the cross-quad rocks (b30 Silent Cartographer, others) "look bad". a30 already draws far rock meshes. Replace cross-quads with tiny far meshes on all rock maps?
+- SIDES: Cortana: hand cuts of 16-58 tris keep the silhouette, UV fit exact on the granite cuts (pos diff < 2e-6). Senior/Junior: cost is RAM per far kind (about 2.5-3 KB each, welded verts), XFAR vertex share 1,800 per map, a50 may go over (rock_large 91 verts). Parity: OpenCE draws real LOD, so a mesh is closer to OpenCE than a cross-quad; trees stay cross-quads. Scholar: no lore objection.
+- CALL (her, Lead enacts): lift the 10-29 rule for ALL rock maps at once (b30 a50 b40 c40 c10 d20), far mesh at most about 50 tris ("close to 50"; a50 rock_large 58 and rock_sharphole 54 accepted). Trees stay cross-quads. d40 keeps the full bomber. Hand cuts as import/3d/<map>/scenery/<key>/<key>_xfar.obj (17 kinds, Cortana).
+- WHY: public look complaint, a30 precedent, about 3 KB per kind (est a50 18 KB, b30 6 KB, c10/b40/c40 about 9 KB each), VRAM 0. Gate on the real bake: end-load heap >= 2 MB all maps, UPFAIL 0, XFAR vertex share not exceeded (else Cortana recuts the named kind). Not booted. Tracker rows follow with the bake.
+
+## 2026-11-02 | Chief ramp / floaty collision: no code change, OpenCE-true
+
+- QUESTION: after the collision changes Chief struggles on small ramps and non-flat surfaces (her c10 pad report). Revert to the earlier Chief collision?
+- SIDES: her: feels floaty and hard; "Parity needs to be the judge". Parity: biped mover (bipeds.c, collisions.c, collision_features.c) is identical to the port bipmove.c line by line; the pad crest launch is OpenCE physics (no ground snap, climbable-neighbour stick only); c10_interiorb has 0 climbable of 15,421. Junior: pieces (618c62a) and walk_vel (0bb3652) cleared as cause; harness first read "blocked" from a bad start point, retracted. Senior: no divergence found.
+- CALL (Lead, on Parity's ruling): no change to Chief's mover. Tag speed and jump stay. If she still feels it on the next boot, the lever is a ground-follow DEPARTURE (not recommended, not OpenCE) and goes to her first. Per-surface dashes are a separate cause (detail layer depth tie, F-DETAIL-TIE).
+- WHY: OpenCE is the bible, no code differs, evidence cleared both suspect commits. Tracker: F-PLAYER-CREST.
+
+## 2026-11-02 | Warthog windshield: baked fresnel diffuse, DEPARTURE (diffuse only)
+
+- QUESTION: her a30 shots (103-105): Warthog glass "weird, no sheen, looks broken". Fog the pane, draw it unlit, or change the bake?
+- SIDES: Cortana: the pane is lit at about 1.0 (Junior's a30_a light grid, pane tilted up), so a lighter fog (165/175/192) makes it paler and flatter; a fresnel alpha ramp (clear middle about 0.10, veiled top edge and sides about 0.40) reads as glass. Parity: OpenCE draws the sgla diffuse pass LIT (rasterizer_xbox_transparent_geometry.c:3239-3252), so an unlit draw is a departure; the port already has a runtime glass reflection pass (level.c draw_glass_part, WALL + GLASS SHINE), the bake does not replace it. Senior: two-sided pane takes the outside normal's light, no flip (level.c part_vertices).
+- CALL (Lead, her pick of the middle mock row): fresnel only, no glint, no unlit flag, no fog. Same 7,510 B bitmap, windshield only (26 / 22 / 4 triangles per LOD), a10 keeps sheen A (MAP_ID gate, byte-identical). Departure from OpenCE in the diffuse only: alpha no longer the authored mask, rgb cube mean vs OpenCE black.
+- WHY: her "looks broken" ask; RAM / VRAM / AICA 0. Tracker: F-WARTHOG-GLASS-FRESNEL (DEPARTURE). Boot: a30 driver view at FULL and below FULL, pane clear in the middle, veiled at the sides.
+
+## 2026-11-02 | Overnight autonomous mode (her sleep): v0.5.5 b1 image, push main, campaign hookup, Multiplayer on Disc 3
+
+- QUESTION: she is asleep and cannot test. What runs overnight, who tests, what ships?
+- SIDES: her (direct): "push changes to main", "Parity has full control over testing once the image is done", "full autonomous mode with executive control", hook up the rest of the campaign (cutscenes like OpenCE), one free session starts Multiplayer on Disc 3 (maps, menus, bots, Slayer + Team Slayer, Blood Gulch + Scholar's second map + Halo 2's smallest map, 7 bots, 8 players, no split-screen). Parity: boots PARITYTEST only, reports to Lead. Lead: AGENTS main rule says only what she booted and approved.
+- CALL (Lead, her durable grant): (1) Release branch feature/release-0.5.5 = campaign + menus + sun + cutscene-detail + MIP BIAS 0.75 (her call) -> 10 shards green, Parity PASS, image halo-dce-v0.5.5-b1.cdi plus a -PARITYTEST copy for Parity (never to testers), BUILDS row, then merge to main and push origin main, no force push. (2) Parity boots the PARITYTEST copy unassisted, one specific check per boot, no config left behind. (3) Campaign hookup on feature branches, Senior codes, Scholar lists gaps vs OpenCE, Parity cites OpenCE. (4) Multiplayer: free session dc-halo-multiplayer (worktree wt-mp, branch feature/multiplayer), plan first (docs/archive/multiplayer/MP_PORT_PLAN.md). Bots = DEPARTURE (CE has no bots; her ask), campaign AI distance cap not applied to bots.
+- WHY: she gave durable authority and cannot boot; main takes the build only after green tests + Parity PASS so it stays releasable. Memory gates unchanged (end-load heap >= 2 MB, UPFAIL 0, VRAM LEDGER >= 448 KB).
+
+## 2026-11-02 | Multiplayer graphics: one fixed profile, no save
+
+- QUESTION: her: should Multiplayer have its own graphics settings save, or stay consistent with single player? Her idea: low player models and arms, low weapons on the map and on other players (own weapon stays as Balanced), everything else Balanced, custom and unchangeable for fairness.
+- SIDES: her: fixed profile for fairness. Cost side: 8 characters (7 bots) on a CPU-bound frame need cheap models; a per-player save adds bytes and a settings page for no gain.
+- CALL (Lead): ONE FIXED profile in code, not saved, not changeable: Balanced values; other players' and bots' models and arms LOW tier; map and other-player weapons LOW tier; own arms and weapon at Balanced. No Video page in Multiplayer. Hardware display options (output, resolution, widescreen, brightness) stay the player's: no gameplay advantage. Entering Multiplayer applies the profile, leaving restores single-player settings. HALOCFG stays 334 B, no new save byte.
+- WHY: frame time with 8 characters, same look for every player (netplay later), zero save growth. Tracker: F15 multiplayer row.
+
+## 2026-11-02 | Images overnight: only on a version increment
+
+- QUESTION: may Lead keep building images while she sleeps?
+- CALL (her, Lead enacts): yes, whenever the version steps up (campaign percent from Scholar + Parity, Lead alone changes src/version.h). Build-number-only increments (same version) wait for her. Same rules: clean committed tree, BUILDS row, never overwrite, -PARITYTEST copy for Parity only, never to testers.
+- WHY: her words before bed; AGENTS: other images only on a minor version bump while she is away.
+
+## 2026-11-02 | Resident text of the v0.5.5 b1 merge: accepted on one condition
+
+- QUESTION: merged release tree vs campaign 579ad7a: real SH-4 text grows about +19.0 KB (all feature/menus work: v43 presets +3.9, DOSSIER / theme +3.3, title scene +5.0, menu +3.6, menu_draw +4.8 (incl. v43), settings +1.2, menu_widgets +0.6, level +2.9, main +0.6, d20 opening in campaign.c +0.1), data +28 B, bss about +430 B, VRAM 0, AICA 0, 0 warnings. Earlier accepted growth was about +11 KB; the main-tree cuts add +1.47 KB. Accept?
+- SIDES: Parity: inside the budget only while end-load heap >= 2 MB holds, about 2.3 KB headroom was left before this sum, no more text without an offset. Senior: all of it is user-visible menu / title / opening work she asked for and checked (menus look approved by her 2026-11-02). Lead: text is resident RAM, the gate is measured, not estimated.
+- CALL (Lead): accepted for v0.5.5 b1 ONLY IF Parity's boot shows end-load heap >= 2 MB on every gameplay map, UPFAIL 0, VRAM LEDGER >= 448 KB. If any map fails, the first offset is -Os on cold menu files (the feature/size branch) before any gameplay cut. No more resident text on the release branch.
+- WHY: her menu and title work is the point of the release; the measurement decides, not the sum.
+
+- UPDATE (sun merge, same night): feature/sun adds real SH-4 text +5,335 B (level +3,048, sun_glow +2,287), bss -775 B, VRAM flares_generic 15 KB lazy per flare map (a10 a30 b30 d40), AICA 0. Running resident text vs campaign 579ad7a: about +24.4 KB. Same condition: Parity's boot gate (end-load heap >= 2 MB every gameplay map, UPFAIL 0, VRAM LEDGER >= 448 KB, flare maps checked with the 15 KB lazy upload); offset list from Senior ready first (cold-file -Os).
+
+- UPDATE (cutscene-detail merge, same night): +970 B text (level +990, menu_draw -20), data / bss 0, a10 bomber blob about -110 KB while loaded (estimate, needs the a10 bake), non-hero cutscene models drop to the Performance tier (RAM down at High+), VRAM / AICA 0. Running resident text vs campaign 579ad7a about +25.4 KB, same Parity boot gate. Bake note: the release image needs one consistent bake FROM the release tree (c20 + d20 campaign_maps code, cinematic_table, a10 bomber), not the earlier campaign-tree bake alone.
+
+## 2026-11-03 | Stop the campaign-tree bake, bake the release tree now
+
+- QUESTION: the campaign-tree 9-map bake (579ad7a) was still running (chunk-vis, about 1.5 h CPU per map, single-thread numba) while the release bake from the release tree (menus + sun + cutscene-detail + MIP BIAS + Tier 1 -Os, c20 / d20 code, cinematic table, a10 bomber) must also run. Wait for it, or stop it?
+- SIDES: Senior: waits per Lead's earlier order (CPU), estimate +40-70 min then 60-90 min for the release bake. Lead: the release bake rebuilds every map from release code, so the campaign-tree output has no consumer in the version image.
+- CALL (Lead, executive control, her sleep): stop the campaign-tree bake (its own process tree only, no file removed, logs kept) and start the release bake at once: 9 maps + a10 last, 30 threads, hidden, BelowNormal.
+- WHY: saves about an hour of wall time on the b1 image; campaign-tree output kept on disk as reference only.
+
+## 2026-11-03 Hookup triage rulings (Lead, autonomous night)
+- Question: Senior triage of hookup queue. d20 outro Banshees: nothing to code (F-D20-END-ELITES CODED), waits d20 rebake + boot. unit_set_emotion: coded (F33), only a10 gated in build_cinematics.py:1375.
+- Call: a10 emotion gate stays for v0.5.5 b1 (a10 bake byte-identical); lift later as own change after a10 boot clean. d40 Echo 419 (F151): option A (pelican in d40 SIMULATED_VEHICLES), code ok, no d40 bake until b1 built and Parity boot data in; gate d40 end-load heap >= 2 MB. Order for small gaps: a50 camera_set_dead, b40 seats, x10 render_lights, a30 pilot attach.
+- Why: a10 frozen (F78/F82 spirit); d40 bsp round trip risk needs boot data before a new bake.
+
+## 2026-11-03 Multiplayer bot actor body (Lead, autonomous night)
+- Question: how does an MP bot get a body with no actv row (gameplay.c:646 needs LINKED + AI fire row)? Options: A1 LINKED row as data, A2 reorder vlink tests in gameplay.c, spartan_actor_fn.
+- Senior: A1 as data (one synthetic variant + ai_fire row in MP weapons.bin only, ~400 B, gameplay.c untouched, campaign text 0), own level mover, BRAINDEAD + WPN_NO_PROJECTILE. Parity: least actv semantics (CE MP player is a plain biped), same shield/health path, hostile/sense from the match team table only.
+- Call: A1 as data, per Senior. Why: campaign gameplay.o hash stays equal, no new engine mechanism, bots stay biped-like. Bots remain a DEPARTURE (OpenCE has no bots, her ask). Also: MP commits 09c0bbe, d6f60a5 on feature/multiplayer (Parity + Senior PASS each); MP maps built only after the release image, never into release assets_build.
+
+## 2026-11-03 Multiplayer friendly fire (Lead, autonomous night)
+- Question: Team Slayer friendly fire on or off? Review note said off; MP code had MP_FRIENDLY_DAMAGE 0.
+- Parity: OpenCE default is ON (game_engine.c:4151-4153; game_engine_friendly_damage :7654-7691), paired with betrayal rules (friendly kill scores nothing game_engine_slayer.c:480-481; penalty game_engine.c:5088-5098, default 0). Lead lean: OpenCE.
+- Call: ON, with betrayal scoring; penalty default 0 (field or "not ported" row). Why: OpenCE is bible; off would be an extra DEPARTURE with no reason. Bots stay a DEPARTURE (no bots in CE, her ask).
+
+## 2026-11-03 Release b1 blocked on fresh-tree bake order (Lead, autonomous night)
+- Finding (Junior triage of 10 shards, 36 failures, all pass on baseline 579ad7a; Senior root cause): on a fresh tree some steps ran before campaign/*.json existed (vehicle-paths: 43 paths not 48, fixed in 23 s; a10 attachments scripted effects 0; cutscene profile record; a10 anims.pak 112 B different, cause open).
+- Call: no image until every step that reads a later-written file is rerun in dependency order on all 9 maps and the a10 data is byte-identical to the approved main-tree a10 bake (or each diff explained). a10 stays frozen; step-order fix goes into build_map.py so a fresh tree bakes right in one pass (hookup branch). No a30 chunk-vis rerun.
+- Why: shipping a10 with missing scripted effects or different anim frames would change the approved a10 look; image bytes must match the booted truth.
+
+## 2026-11-03 a10 bakes with her newest cutscene editor pin (Lead, autonomous night)
+- Finding (Senior): main's approved a10 bake used cutscene build "Saved 2026-10-29 22:35" (05335915). Her project.json pins "Saved 2026-11-02 13:35" (88124f74). With the pin, 11 a10 crewman spawns are disabled (ids 19,20, 34,36-41, 44,45: last_crewman, pod_crewman_1,3..8, wander_crewman_1,2; convert_campaign.py disabled_spawn_ids); cinematics events change (hide 16->33, lod 50->36, representation 42->33). Every other a10 delta ties to the bomber remake 97116a3 or the map_mono ruling 1e7b2fe. a10 golden + bridge isolation 13/13.
+- Question: ship a10 with her newest pin or keep the older approved version?
+- Call: her newest pin (her own editor data, pinned for shipping). Why: the editor save is her explicit choice, and every other map bakes with the same pin; F78/F82 (command display layers, nav wall screens) are unaffected (tests identical). Morning report item: crewmen are not placed on a10 in b1; revert = repin 05335915 in assets_editable project.json and rebake the a10 profile group.

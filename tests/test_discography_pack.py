@@ -239,14 +239,14 @@ class Fight(unittest.TestCase):
             om.build(out, src, ffmpeg, w2a, log=log.append)
             for _wav, dcm, _title in om.SONGS.values():
                 version, r, loop, payload, offset = dcmfile.parse((out / dcm).read_bytes())
-                self.assertEqual((version, r, loop, offset), (2, 22050, 0, 2048))
+                self.assertEqual((version, r, loop, offset), (2, om.DCM_RATE, 0, 2048))   # the profile's rate: 44100 full, 22050 under the gdrom music_rates cut
                 self.assertAlmostEqual(payload / 4 / r, 1.5, delta=0.01)
             entries, loops, alts = validate_fight((out / "ffmusic" / "dialogue_index.bin").read_bytes(), (out / "ffmusic" / "music.bin").stat().st_size)
             self.assertEqual([e[0] for e in entries], [0xFFE4, 0xFFE5])   # no No God Amongst Men DCM here: its row is left out
             for e in entries:
                 self.assertAlmostEqual(e[3] / 32000, 1.1, delta=0.01)   # the second of tone and TAIL_KEEP_S of its silence
                 self.assertEqual(e[3] % 8, 0)
-            self.assertEqual(sorted(p.name for p in out.iterdir()), sorted([v[1] for v in om.SONGS.values()] + ["ffmusic"]))   # no temp left
+            self.assertEqual(sorted(p.name for p in out.iterdir() if p.name != "profile_record.json"), sorted([v[1] for v in om.SONGS.values()] + ["ffmusic"]))   # no temp left
             for line in log:
                 self.assertNotIn(str(t), line)   # no path in the log
 

@@ -13,20 +13,30 @@
 typedef struct {
     uint16_t ascent, descent, line, count, atlas_w, atlas_h, space;
     const uint8_t *map, *glyphs, *atlas;   /* little-endian blob data (SH4 is little-endian too) */
+    uint16_t packed;   /* the atlas is 4 bits a pixel (tools/assets/convert_fonts.py): 1 font_levels, 2 linear coverage (Saira: its soft edges have no place in Halo's levels) */
 } font_t;
 
-static font_t fonts[FONT_COUNT];
-static uint8_t *owned;
+static font_t fonts[FONT_ALL];
+static uint8_t *owned, *dossier_owned;
 static int ready;
 
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static uint32_t rd32(const uint8_t *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24); }
 
+static const uint8_t font_levels[16] = { 0, 104, 124, 140, 154, 167, 178, 189, 199, 208, 217, 225, 233, 240, 248, 255 };   /* convert_fonts.py ATLAS_LEVELS */
+static unsigned atlas_read(const font_t *f, unsigned x, unsigned y) {
+    if (!f->packed) return f->atlas[y * f->atlas_w + x];
+    const uint8_t b = f->atlas[y * ((f->atlas_w + 1u) / 2u) + x / 2u];
+    const unsigned n = x & 1u ? b >> 4 : b & 15u;
+    return f->packed == 2 ? n * 17u : font_levels[n];
+}
+
 static int parse_font(font_t *f, const uint8_t *b, size_t size) {
     if (size < HEAD + MAP_BYTES) return -1;
-    font_t t = {rd16(b), rd16(b + 2), rd16(b + 4), rd16(b + 6), rd16(b + 8), rd16(b + 10), rd16(b + 12), 0, 0, 0};
+    font_t t = {rd16(b), rd16(b + 2), rd16(b + 4), rd16(b + 6), rd16(b + 8), rd16(b + 10), rd16(b + 12), 0, 0, 0, 0};
     size_t glyph_end = HEAD + MAP_BYTES + (size_t)t.count * GLYPH_BYTES;
-    size_t atlas_bytes = (size_t)t.atlas_w * t.atlas_h;
+    t.packed = rd16(b + 14);
+    size_t atlas_bytes = (size_t)(t.packed ? (t.atlas_w + 1) / 2 : t.atlas_w) * t.atlas_h;
     if (glyph_end > size || atlas_bytes > size - glyph_end || !t.atlas_w) return -1;
     t.map = b + HEAD;
     t.glyphs = b + HEAD + MAP_BYTES;
@@ -42,53 +52,92 @@ static int parse_font(font_t *f, const uint8_t *b, size_t size) {
     return 0;
 }
 
-int font_parse(const uint8_t *pak, size_t size) {
-    if (!pak || size < 8 || memcmp(pak, "DCFT", 4) || rd32(pak + 4) != FONT_COUNT) return -1;
-    if (size < 8 + (size_t)FONT_COUNT * 12) return -1;
+static int parse_pak(const uint8_t *pak, size_t size, font_t *out, unsigned count) {
+    if (!pak || size < 8 || memcmp(pak, "DCFT", 4) || rd32(pak + 4) != count) return -1;
+    if (size < 8 + (size_t)count * 12) return -1;
     font_t next[FONT_COUNT];
-    for (unsigned i = 0; i < FONT_COUNT; i++) {
+    for (unsigned i = 0; i < count; i++) {
         const uint8_t *e = pak + 8 + i * 12;
         uint32_t id = rd32(e), off = rd32(e + 4), len = rd32(e + 8);
         if (id != i || off > size || len > size - off || parse_font(&next[i], pak + off, len)) return -1;
     }
-    memcpy(fonts, next, sizeof(fonts));
+    memcpy(out, next, count * sizeof(font_t));
+    return 0;
+}
+
+int font_parse(const uint8_t *pak, size_t size) {
+    if (parse_pak(pak, size, fonts, FONT_COUNT)) return -1;
     ready = 1;
     return 0;
 }
 
-int font_load(const char *path) {
+static uint8_t *read_pak(const char *path, size_t *got) {
     FILE *f = fopen(path, "rb");
-    if (!f) return -1;
+    if (!f) return NULL;
     uint8_t *data = NULL;
     long size = -1;
     if (!fseek(f, 0, SEEK_END)) size = ftell(f);
-    if (size > 8 && size < (4 << 20) && !fseek(f, 0, SEEK_SET) && (data = malloc((size_t)size)) &&
-        fread(data, 1, (size_t)size, f) == (size_t)size && !font_parse(data, (size_t)size)) {
-        fclose(f);
-        free(owned);
-        owned = data;
-        return 0;
+    if (size > 8 && size < (4 << 20) && !fseek(f, 0, SEEK_SET) && (data = malloc((size_t)size)) && fread(data, 1, (size_t)size, f) != (size_t)size) {
+        free(data);
+        data = NULL;
     }
     fclose(f);
-    free(data);
-    return -1;
+    *got = (size_t)size;
+    return data;
+}
+
+int font_load(const char *path) {
+    size_t size;
+    uint8_t *data = read_pak(path, &size);
+    if (!data) return -1;
+    if (font_parse(data, size)) { free(data); return -1; }
+    free(owned);
+    owned = data;
+    return 0;
+}
+
+/* dossier_fonts.pak: the DCFT layout of fonts.pak with two rows, bold and medium */
+int font_dossier_load(const char *path) {
+    size_t size;
+    uint8_t *data = read_pak(path, &size);
+    if (!data) return -1;
+    if (parse_pak(data, size, fonts + FONT_COUNT, FONT_ALL - FONT_COUNT)) { free(data); return -1; }
+    free(dossier_owned);
+    dossier_owned = data;
+    return 0;
+}
+
+void font_dossier_free(void) {
+    free(dossier_owned);
+    dossier_owned = NULL;
+}
+
+int font_dossier_ready(void) { return dossier_owned != NULL; }
+
+const uint8_t *font_atlas(font_id_t id, int *w, int *h) {
+    if (id < FONT_COUNT ? !ready : id >= FONT_ALL || !dossier_owned) return NULL;
+    *w = fonts[id].atlas_w; *h = fonts[id].atlas_h;
+    return fonts[id].atlas;
 }
 
 int font_ready(void) { return ready; }
+
+static int usable(font_id_t id) { return id < FONT_COUNT ? ready : id < FONT_ALL && dossier_owned; }
 
 void font_shutdown(void) {
     ready = 0;
     memset(fonts, 0, sizeof(fonts));
     free(owned);
     owned = NULL;
+    font_dossier_free();
 }
 
-int font_ascent(font_id_t id) { return ready && id < FONT_COUNT ? fonts[id].ascent : 0; }
-int font_line_height(font_id_t id) { return ready && id < FONT_COUNT ? fonts[id].line : 0; }
+int font_ascent(font_id_t id) { return usable(id) ? fonts[id].ascent : 0; }
+int font_line_height(font_id_t id) { return usable(id) ? fonts[id].line : 0; }
 
 const font_glyph_t *font_glyph(font_id_t id, unsigned char c, const uint8_t **atlas, int *atlas_w) {
     static font_glyph_t g;
-    if (!ready || id >= FONT_COUNT) return NULL;
+    if (!usable(id)) return NULL;
     const font_t *f = &fonts[id];
     unsigned i = rd16(f->map + c * 2);
     if (i == NONE) i = rd16(f->map + '?' * 2);
@@ -133,7 +182,7 @@ static uint16_t blend4444(uint16_t d, uint16_t s, unsigned a) {
 
 int font_draw(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_w, int clip_h, int x, int y,
               uint16_t color, const char *text) {
-    if (!ready || id >= FONT_COUNT || !dst || !text) return 0;
+    if (!usable(id) || !dst || !text) return 0;
     const font_t *f = &fonts[id];
     int pen = x, baseline = y + f->ascent;
     for (; *text; text++) {
@@ -146,12 +195,12 @@ int font_draw(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_
         for (int row = 0; row < g->h; row++) {
             int py = gy + row;
             if (py < 0 || py >= clip_h) continue;
-            const uint8_t *src = atlas + (g->y + row) * atlas_w + g->x;
             for (int col = 0; col < g->w; col++) {
                 int px = gx + col;
-                if (px < 0 || px >= clip_w || !src[col]) continue;
+                const unsigned ink = px < 0 || px >= clip_w ? 0 : atlas_read(f, g->x + (unsigned)col, g->y + (unsigned)row);
+                if (!ink) continue;
                 uint16_t *d = dst + py * stride + px;
-                *d = src[col] == 255 ? color : fmt == FONT_ARGB4444 ? blend4444(*d, color, src[col]) : blend(*d, color, src[col]);
+                *d = ink == 255 ? color : fmt == FONT_ARGB4444 ? blend4444(*d, color, ink) : blend(*d, color, ink);
             }
         }
         pen += g->advance;
@@ -172,14 +221,14 @@ int font_width_scaled(font_id_t id, const char *text, int scale_pct) {
     return best / 100;
 }
 
-static unsigned coverage_at(const uint8_t *atlas, int atlas_w, const font_glyph_t *g, int sx, int sy) {
+static unsigned coverage_at(const font_t *f, const font_glyph_t *g, int sx, int sy) {
     if (sx < 0 || sy < 0 || sx >= g->w || sy >= g->h) return 0;
-    return atlas[(g->y + sy) * atlas_w + g->x + sx];
+    return atlas_read(f, g->x + (unsigned)sx, g->y + (unsigned)sy);
 }
 
 int font_draw_scaled(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_w, int clip_h, int x, int y,
                      uint16_t color, const char *text, int scale_pct) {
-    if (!ready || id >= FONT_COUNT || !dst || !text || scale_pct < 25 || scale_pct > 400) return 0;
+    if (!usable(id) || !dst || !text || scale_pct < 25 || scale_pct > 400) return 0;
     const font_t *f = &fonts[id];
     const int step = (100 << 16) / scale_pct;            /* source pixels per destination pixel, 16.16 */
     int pen = x * 100, baseline = y + f->ascent * scale_pct / 100;
@@ -199,8 +248,8 @@ int font_draw_scaled(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, in
                 int px = left + col;
                 if (px < 0 || px >= clip_w) continue;
                 int fx = col * step + (step >> 1) - (1 << 15), x0 = fx >> 16, wx = (fx & 0xffff) >> 8;
-                unsigned top_row = (coverage_at(atlas, atlas_w, g, x0, y0) * (256 - wx) + coverage_at(atlas, atlas_w, g, x0 + 1, y0) * wx) >> 8;
-                unsigned bot_row = (coverage_at(atlas, atlas_w, g, x0, y0 + 1) * (256 - wx) + coverage_at(atlas, atlas_w, g, x0 + 1, y0 + 1) * wx) >> 8;
+                unsigned top_row = (coverage_at(f, g, x0, y0) * (256 - wx) + coverage_at(f, g, x0 + 1, y0) * wx) >> 8;
+                unsigned bot_row = (coverage_at(f, g, x0, y0 + 1) * (256 - wx) + coverage_at(f, g, x0 + 1, y0 + 1) * wx) >> 8;
                 unsigned a = (top_row * (256 - wy) + bot_row * wy) >> 8;
                 if (!a) continue;
                 uint16_t *d = dst + py * stride + px;

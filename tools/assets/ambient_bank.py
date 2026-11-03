@@ -54,6 +54,8 @@ import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import bake_limits  # total threads of all bakes <= cpu - reserve
+
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
@@ -294,6 +296,38 @@ def dep_index(d):
     return d.tag.index if d else None
 
 
+# DEPARTURE (F-B40-SILENT-BEDS, her ruling 2026-11-01: no dead-silent moments): these retail BSPs have an empty background sound palette (OpenCE game_sound.c:836 then plays none);
+# the same rooms in c40 name beds, and their tags are in the b40 map. Each cluster takes the bed of the same cluster in the twin.
+BED_TWINS = {"b40": {"b40_a3": "c40_a3", "b40_b1": "c40_b1", "b40_b2": "c40_b2", "b40_c2": "c40_c2"}}
+BED_TWIN_MAP = "c40"
+TWIN_CENTRE_TOLERANCE = 1.0      # wu: a cluster's bounds centre against the twin's; further is another room (the four twins: 0 but one cluster of b40_b1 at 0.70, one of b40_c2 at 0.45)
+
+
+def cluster_centres(clusters):
+    """(C,3) centre of each cluster's subcluster world bounds (convert_bsp.subcluster_bounds)."""
+    import convert_bsp as cb
+    out = []
+    for c in clusters:
+        b = cb.subcluster_bounds(c)
+        out.append((b[:, :3].min(0) + b[:, 3:].max(0)) * 0.5 if len(b) else (0.0, 0.0, 0.0))
+    return np.array(out, np.float32).reshape(-1, 3)
+
+
+def twin_cluster_beds(short, own_centres, twin_centres, twin_cluster_bg, twin_paths, tag_of_path):
+    """BED_TWINS: (palette of tag indices of this map, cluster palette index per cluster) from the twin BSP. ValueError (the bake fails) when the clusters are not the same rooms or a tag is not in this map."""
+    if len(own_centres) != len(twin_centres):
+        raise ValueError(f"{short}: {len(own_centres)} clusters, its bed twin has {len(twin_centres)}")
+    far = float(np.abs(np.asarray(own_centres) - np.asarray(twin_centres)).max()) if len(own_centres) else 0.0
+    if far > TWIN_CENTRE_TOLERANCE:
+        raise ValueError(f"{short}: a cluster centre is {far:.2f} wu from its bed twin's, the rooms differ")
+    palette = []
+    for path in twin_paths:
+        if path is not None and path not in tag_of_path:
+            raise ValueError(f"{short}: bed twin sound {path} is not in this map")
+        palette.append(None if path is None else tag_of_path[path])
+    return palette, list(twin_cluster_bg)
+
+
 def census(m, name, index, by_tag, boxes):
     """Everything the map says about ambient sound, without any audio. m: halotags map; index: bsp_index.json; by_tag: manifest
     entries per snd! tag; boxes: {bsp: (lo, hi)} per-cluster union boxes of the converted .dcb (sfx_areas.chunk_boxes)."""
@@ -382,10 +416,22 @@ def census(m, name, index, by_tag, boxes):
         bn = cb.bsp_node(m, entry)
         clusters = bn["clusters"]
         bg = [dep_index(e["background sound"]) for e in bn["background sound palette"]]
-        used = sorted({c["background sound"] for c in clusters if c["background sound"] >= 0})
+        cluster_bg = [c["background sound"] for c in clusters]
+        twin = BED_TWINS.get(name, {}).get(short)
+        if twin:
+            if bg:
+                raise ValueError(f"{short}: has its own background sounds, BED_TWINS is stale")
+            twin_map = ht.load_map(BED_TWIN_MAP)
+            twin_entry = next(e for e in twin_map.find("scnr")[0].node["structure bsps"] if e["structure bsp"].path.split("\\")[-1] == twin)
+            tn = cb.bsp_node(twin_map, twin_entry)
+            twin_paths = [e["background sound"].path if e["background sound"] else None for e in tn["background sound palette"]]
+            bg, cluster_bg = twin_cluster_beds(short, cluster_centres(clusters), cluster_centres(tn["clusters"]), [c["background sound"] for c in tn["clusters"]],
+                                               twin_paths, {t.path: t.index for t in m.find("lsnd")})
+            notes.append(f"{short}: beds from {twin} (DEPARTURE, F-B40-SILENT-BEDS)")
+        used = sorted({b for b in cluster_bg if b >= 0})
         palette = [lsnd(bg[i]) if i in used and 0 <= i < len(bg) and bg[i] is not None else None for i in range(len(bg))]
         bsps[short] = dict(name=short, clusters=len(clusters), palette=palette, used=used,
-                           pas=bn["sound pas data"].bytes(), cluster_bg=[c["background sound"] for c in clusters], ssce=[])
+                           pas=bn["sound pas data"].bytes(), cluster_bg=cluster_bg, ssce=[])
     for pos, lids in placements:
         if not lids:
             continue
@@ -562,7 +608,7 @@ def build(name, plan_only=False, jobs=None):
     hm = HaloMap(XIso(cfg["HALO_XISO"]).read_file(f"maps/{name}.map"))
     sounds = {s["index"]: s for s in hm.sounds() if s["index"] in loops_use}
     baked = {}
-    with tempfile.TemporaryDirectory(prefix="haloamb_") as t, ThreadPoolExecutor(jobs or os.cpu_count() or 4) as ex:
+    with tempfile.TemporaryDirectory(prefix="haloamb_") as t, ThreadPoolExecutor(jobs or bake_limits.worker_threads()) as ex:
         tmp = Path(t)
         tags = sorted(loops_use)
         for tag, r in zip(tags, ex.map(lambda tag: bake_loop(sounds[tag], ffmpeg, str(wav2adpcm), tmp, hm.data) if tag in sounds else None, tags)):
@@ -691,4 +737,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    bake_limits.apply()   # BelowNormal and the thread share when run alone
     main()

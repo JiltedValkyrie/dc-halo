@@ -65,6 +65,8 @@ typedef struct {
     const ai_conversation_t *conversations;
     const ai_participant_t *participants;
     const ai_gate_t *gates;   /* conversation_count rows, NULL for a version 1 file */
+    uint32_t bombard_tag;     /* version 3: the firing actv of the map's bombarding variant (b40's wraith pilot), range 0: none */
+    float bombard_range;
 } ai_data_t;
 
 int ai_load(ai_data_t *d, const char *path);          /* 0 ok; a damaged or missing file leaves d empty (the AI then only does what gameplay.c does) */
