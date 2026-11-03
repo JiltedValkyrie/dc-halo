@@ -34,6 +34,16 @@ class NetProtoHost(unittest.TestCase):
         self.run_c([], "net_play_test.c", "net_play")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "net_play_test.c", "net_play")
 
+    def test_input(self):   # src/net_input.h (F-NET-SNAPSHOT 5a): INPUT wire, the host's checks, missing ticks, silence, rtt, a lossy 15 Hz stream
+        inc = ["-I", str(ROOT / "third_party/sh4zam/include")]
+        self.run_c(inc, "net_input_test.c", "net_input")
+        self.run_c([*inc, "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "net_input_test.c", "net_input")
+
+    def test_snap(self):   # src/net_snap.h (F-NET-SNAPSHOT 5b): SNAP wire, OpenCE's packing, the guest's tick rule and checks, a lossy 10 Hz stream
+        inc = ["-I", str(ROOT / "third_party/sh4zam/include")]
+        self.run_c(inc, "net_snap_test.c", "net_snap")
+        self.run_c([*inc, "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "net_snap_test.c", "net_snap")
+
 
 def mp_guarded_lines(text):
     """Line numbers (1-based) that sit inside a block only the MP ELF compiles: an #if / #ifdef naming DCE_MULTIPLAYER, not negated, or the #else of a negated one."""

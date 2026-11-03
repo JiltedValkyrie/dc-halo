@@ -34,8 +34,8 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 4 | PING | both | sender ms u32 (4 B) | once a second when joined (also the keep-alive) |
 | 5 | PONG | both | the PING's ms echoed (4 B) | answer to PING; rtt = now - echoed ms, smoothed 1/8; a sample over 15 s or from the future is dropped |
 | 6 | BYE | both | reason u8 (1 B; none = quit) | leaving (quit, map data differs). The sender sends it 3 times (BYE is not acked; the copies drop as dups), only while joined or joining |
-| 7 | INPUT | guest -> host | game input (format with step 5) | each tick (BBA 30 Hz, modem 15 Hz); the host takes it once joined |
-| 8 | SNAP | host -> guest | match snapshot (format with step 5) | BBA 30 Hz, modem 10 Hz; the guest takes it once joined, never while joining |
+| 7 | INPUT | guest -> host | player u8, weapon s8, grenade s8, zoom s8, tick u32, host_time u32, buttons u16 x 4 (newest first), yaw u16, pitch u16, throttle i / j s8, trigger u8, pad u8 (28 B; see INPUT below) | BBA every tick (30 Hz), modem every 2nd tick (15 Hz); the host takes it once joined |
+| 8 | SNAP | host -> guest | game tick u32, then 37 B a player (see SNAP below; 2 players 78 B) | BBA 30 Hz, modem 10 Hz; the guest takes it once joined, never while joining |
 
 Callsign: the player's profile name, at most 11 characters in a 12 byte field, zero padded, the last byte always 0 (OpenCE's network player name, players.c:1249-1250, max 0xB; Parity 2026-11-03); empty is sent as SPARTAN (CE has no default player name; SPARTAN is the human default of MP_BOT_NAMES.md, Lead 2026-11-03); a byte outside ' '..'~' reads as '?' (the menu font has no glyph for it). Colour: a HUE 0-255 now (outpost_profile.h opp_colour_argb): the team's in team games (RED 0, BLUE 170; OpenCE `game_engine.c:7150`), else the profile's; the sender picks it. The CUSTOMISE slice changes its meaning to an armour index 0-17 (OpenCE profile_color_table) + gender in bit 7: a wire change, so from the first shipped image it bumps `NET_PROTO`, and the receiver then clamps the index to 17 (Parity 2026-11-03). The JOIN page shows the host's game type, map and score limit from WELCOME, before START (a query before joining is a later item).
 
@@ -96,11 +96,51 @@ The MULTIPLAYER pages reach it through src/net/menu_net.c (MP ELF only): one net
 
 - Mixed (one end on each): both ends use the DIAL-UP table. Drops two windows running cap it at OKAY. Worse shows at once, better only after 2 s steady. A host with no guest yet reads GOOD (nothing to measure).
 
+## INPUT (step 5a, src/net_input.h)
+
+OpenCE `struct distributed_player_input` (port/linux/game/network_distributed.c:330-348) with the action in `distributed_relayed_action`'s smaller form (:354-369): 28 B in place of 52 B (Parity PASS 2026-11-03).
+
+| Field | Bytes | OpenCE | Note |
+|---|---|---|---|
+| player | 1 | C | the guest's own slot; the host drops any other (distributed_machine_has_player :2428) |
+| weapon, grenade, zoom | 3 | ADAPT | s8, -1 none (player_action shorts) |
+| tick | 4 | C | the guest's game tick |
+| host_time | 4 | C | newest host tick the guest has had a SNAP of, 0xFFFFFFFF none: the host's rtt in ticks (avg 1/8, dev 1/4, clamp 0..60, :2455-2476) |
+| buttons x 4 | 8 | C | control_flags of this tick and the 3 before, newest first (DISTRIBUTED_INPUT_HISTORY 4) |
+| yaw, pitch | 4 | ADAPT | turns x 65536 (distributed_angle_pack :850) |
+| throttle i / j, trigger | 3 | ADAPT | s8 of 127, u8 of 255, floor(x * scale + 0.5); the host PINs -1..1 / 0..1 |
+| pad | 1 | | 0 |
+| structure_bsp_index | 0 | DEPARTURE | co-op only; MP has one BSP |
+
+The host (player_queues_new.c:1089-1138, 441-463): a tick not newer than the last is dropped whole; else the buttons of every tick since the last (at most 4, the first message its own tick only) are ORed into pending and the action is the newest, held for a tick with no message (so the modem's 15 Hz is OpenCE's own rule). An action out of range (weapon not -1 / 0..3, grenade not -1 / 0..1, zoom below -1) is ignored whole. No input for 10 ticks: the player stands still, buttons and trigger let go, facing kept.
+
+## SNAP (step 5b, src/net_snap.h)
+
+OpenCE `struct distributed_unit_state` (port/linux/game/network_distributed.c:295-326, filled at :1355-1420), one entry a player after the game tick; the count is the payload length (5 entries fit at most). Parity PASS 2026-11-03.
+
+| Field | Bytes | OpenCE | Note |
+|---|---|---|---|
+| player, flags, killer, unit flags | 4 | C | flags in OpenCE's bit order (:207-224: alive, placed, friendly fire, killed by vehicle, shield depleted / charging / over charging, predicted); killer 0xFF none; unit flags camouflaged, super camouflaged |
+| position | 12 | C | f32 x 3; the guest skips an entry not finite or past 32768 wu (distributed_point_valid) |
+| velocity | 6 | C | s16 x 3 of 1/1024 wu a tick, clamp +-32767 |
+| yaw, pitch | 4 | ADAPT | turns x 65536 in place of forward (+ up) vectors: bipeds; vehicles keep the vectors when they go on the net |
+| body, shield | 4 | C | u16 FRACTION x 16384 (body 0..1, shield 0..3 overshield); ours is a percent, sent as percent / 100 |
+| weapon | 1 | ADAPT | s8 held weapon -1 / 0..3, in place of _distributed_message_inventories |
+| buttons | 2 | ADAPT | the control_flags the host ran, in place of _distributed_message_relayed_actions: others' jump / crouch / melee / grenade / flashlight / fire (Lead 2026-11-03) |
+| predicted_time | 2 | C | low 16 bits of the guest tick (step 5c) |
+| camouflage | 1 | C | of 255, floor(x * 255 + 0.5) |
+| pad | 1 | | 0 |
+| current / recent body / shield damage | 0 | DEPARTURE | visual only (shield flare, HUD flash); 8 B a player to restore. The guest never runs its own shield recharge |
+
+The guest takes the newest host tick only (an older or repeated SNAP is dropped whole) and skips an entry whose player, killer or weapon is out of range.
+
 ## Budget (2 players)
 
 | Link | Host -> guest | Guest -> host |
 |---|---|---|
-| BBA, 30 Hz | about 86 B payload + 42 B Ethernet / IP / UDP = 3.8 KB/s | 24 B + 42 B = 2.0 KB/s |
-| Modem, 10 / 15 Hz | about 100 B + 36 B PPP / IP / UDP = 1.4 KB/s | 24 B + 36 B = 0.9 KB/s |
+| BBA, 30 Hz | SNAP 78 B + 10 B header + 42 B Ethernet / IP / UDP = 3.9 KB/s | INPUT 28 B + 10 B + 42 B = 2.4 KB/s |
+| Modem, SNAP 10 Hz / INPUT 15 Hz | 78 B + 10 B + 36 B PPP / IP / UDP = 1.2 KB/s | 28 B + 10 B + 36 B = 1.1 KB/s |
+
+Gate (NETPLAY_TEST_PLAN sec 5, Parity 2026-11-03): payload + session header, both ways, 5.2 KB/s at most. BBA: (28 + 10) x 30 + (78 + 10) x 30 = 3.8 KB/s. The NET rows' txB/s count the same. OpenCE sends both every tick; the modem rates are an ADAPT for bandwidth (F-NET-SNAPSHOT).
 
 A 33.6k modem carries about 3 KB/s each way.
