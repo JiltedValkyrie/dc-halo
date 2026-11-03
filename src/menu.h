@@ -111,7 +111,7 @@ extern int menu_dev_image;
 #define GALLERY_MODE 1
 /* FIREFIGHT (src/firefight.h, level.c level_firefight): the wave mode of the main menu, after DREAMCAST MAGIC. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define FIREFIGHT_MODE 1
-#define MENU_FF_ARENAS 16   /* firefight.h FF_PICKS (level.c asserts it): PURGATORY, TERMINUS, the real-level LANDFALL, HIGH GROUND (b30), ICEFALL, WHITEOUT (c40), then OUTPOST's six flat missions LANDFALL, SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT, then the Halo 2 war games LOCKOUT, ZANZIBAR, MIDSHIP, IVORY TOWER */
+#define MENU_FF_ARENAS 16   /* firefight.h FF_PICKS (level.c asserts it): PURGATORY, TERMINUS, the real-level BEACHHEAD, HIGH GROUND (b30), ICEFALL, WHITEOUT (c40), then OUTPOST's six flat missions LANDFALL, SALT PAN, KESTREL YARD, VARGA RING, LOW CAIRN, DEAD LIGHT, then the Halo 2 war games LOCKOUT, ZANZIBAR, MIDSHIP, IVORY TOWER */
 #define MENU_FF_SIDES 3   /* FLOOD, COVENANT, QUARANTINE (OUTPOST section 11: the side is offered only with OUTPOST_RELEASE and only when level_firefight_sides has its bit); level.c asserts the order */
 #define MENU_FF_ROWS (OUTPOST_RELEASE ? 7 : 8)    /* FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START, HIGH SCORES; non-release only: CODEX */
 #define MENU_FF_ROW_DIFF 2   /* EASY / NORMAL / HEROIC / LEGENDARY (src/firefight_difficulty.h, docs/archive/outpost/OUTPOST_MISSIONS.md 3.1), default NORMAL = today's waves, kept in HALOFIRE (ffd_level_from_flags) */
@@ -477,7 +477,7 @@ typedef struct {
     int train_new;             /* the check merged a character: its report is shown on the next OUTPOST visit, then cleared (session only) */
     ffr_table_t ff_table;      /* PAGE_FF_SCORES: the best sixteen runs (firefight_record.h), read from HALOFIRE at start by main.c, updated by level_firefight, saved by main.c */
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
-    unsigned ff_sides;         /* the sides this disc can host, one bit each (main.c sets it from level_firefight_sides) */
+    unsigned ff_sides;         /* the sides this disc can host, one bit each; above MENU_FF_DISC_SHIFT 4 bits per side: the disc that hosts a side not here, 0 none (main.c sets it from level_firefight_sides) */
     unsigned ff_arenas[MENU_FF_SIDES];     /* per side (FF_SIDE_*): the ARENA row's picks its host offers, one bit each (main.c, level_firefight_arenas); 0: PURGATORY and TERMINUS */
     int launch_level;          /* 14 restart the running level (pause menu), 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight),
                                  * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
@@ -515,6 +515,9 @@ static inline void menu_imp_new_name(const menu_t *m, char out[8]) {
     memcpy(tag, m->imp_decoded.tag, OPS_TAG_LEN);
     opsh_name(tag, c, out);
 }
+#define MENU_FF_DISC_SHIFT 8
+/* The disc whose host map a side needs when this disc cannot host it (the FIGHT card's note, pass 2: "On disc 2: ..."), 0 none to ask for */
+static inline unsigned menu_ff_side_disc(const menu_t *m, int side) { return side >= 0 && side < MENU_FF_SIDES ? m->ff_sides >> (MENU_FF_DISC_SHIFT + 4 * side) & 15u : 0u; }
 /* FIGHT row: a side is offered when the disc can host it; QUARANTINE (side 2) only with OUTPOST_RELEASE */
 static inline int menu_ff_side_ok(const menu_t *m, int side) { return side >= 0 && side < MENU_FF_SIDES && (m->ff_sides >> side & 1u) && (OUTPOST_RELEASE || side < 2); }
 /* FIREFIGHT's PLAYERS row (OUTPOST_RELEASE): a match seats the recruited bots of the ROSTER seats, in seat order (outpost_team.h ot_apply's rule), so the row offers 1 + that many players and no more.

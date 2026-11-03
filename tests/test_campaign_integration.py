@@ -216,6 +216,7 @@ static void scripted_effect(const float pos[3],uint32_t sound,float radius) { (v
 static void hud_game_item(int string_index,int quantity,int ticks) { (void)string_index;(void)quantity;(void)ticks; }
 static void loading_set_tick(void (*tick)(void)) { (void)tick; }
 static void loading_show(const char *stage,const char *asset) { (void)stage;(void)asset; }
+static void loading_title_level(void) {}   /* G7: level_campaign names the level on the loading screen (draw only) */
 static int disc_prompt_ensure(unsigned map) { (void)map; return 1; }   /* src/disc_prompt.c (6409e51): the map is on the inserted disc */
 static const char *loading_last_stage(void) { return ""; }   /* level_campaign's done: summary (c09c177) */
 static const char *loading_last_asset(void) { return ""; }

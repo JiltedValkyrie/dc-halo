@@ -134,7 +134,7 @@ int main(int argc, char **argv) {
     m.theme = 0;
     on = page_draw(&m, 0, &requested_set, &requested_id, rect);
     CHECK(on == 1 && rules_drawn == 0);                                         /* FEET FIRST: the picture, no rule */
-    CHECK(rect[0] == 334 && rect[1] == 76 && rect[2] == 270 && rect[3] == 152);
+    CHECK(rect[0] == 363 && rect[1] == 76 && rect[2] == 241 && rect[3] == 136);   /* FEET FIRST pass 2: LEVEL SELECT's card too, 241 wide */
     CHECK(card_min > 228 && card_max <= 440);                                   /* the card's text sits under the picture and above the help strip */
     m.level = 9;
     on = page_draw(&m, 0, &requested_set, &requested_id, rect);

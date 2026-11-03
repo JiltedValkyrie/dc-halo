@@ -54,6 +54,8 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row);
 #define MD_CARD_X 334
 #define MD_ROW_SCALE 84   /* list rows and the card's name, the mock's width */
 #define MD_CARD_R 604
+#define MD_LEVEL_LIST_W 298     /* LEVEL SELECT, both themes (pass 2): the list to x 339 holds the longest level name on one line, the card from 363 */
+#define MD_LEVEL_CARD_X 363
 #define MD_STRIP_Y 480          /* the help strip: chips on baseline 432, one status line on 454 (inside the 456 action safe line) */
 
 #endif

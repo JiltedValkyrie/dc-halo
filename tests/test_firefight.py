@@ -65,7 +65,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("not in the original Halo", read("docs/GAME_GUIDE.md"))
         self.assertIn("DEPARTURE, not in OpenCE", read("docs/CONTROLS.md"))
         self.assertIn("DEPARTURE, not OpenCE", read("docs/archive/ui/MENU_LAYOUT.md"))
-        self.assertIn("Survive waves of the Flood", read("src/menu_draw.c"))
+        self.assertIn("Waves of Flood or Covenant in an arena.", read("src/menu_draw.c"))   # MENU_WORDING.md G3 MAIN: FIREFIGHT
 
     def test_menu_wiring(self):
         menu_h = read("src/menu.h")
@@ -417,7 +417,7 @@ class FirefightPins(unittest.TestCase):
         body = level[level.index("int level_firefight("):]
         self.assertLess(body.index("level_set_map_folder((unsigned)host, host_folder);"), body.index("level_set_map(entry_map);"))   # the menu's map and folder come back
         self.assertNotIn("disc 2 only", read("src/menu_draw.c"))
-        self.assertIn("Hosted on both discs.", read("src/menu_draw.c"))
+        self.assertIn("Infection, combat and carrier forms. Their guns drop for you.", read("src/menu_draw.c"))   # G4: the note no longer names discs (the FIGHT card names a disc only when it must)
         self.assertIn("int map_select_folder(unsigned map, const char *folder);", read("src/map.h"))
         readme = read("docs/GAME_GUIDE.md")
         self.assertIn("**FLOOD** (both discs", readme)

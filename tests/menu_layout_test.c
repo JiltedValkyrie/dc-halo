@@ -1,6 +1,6 @@
 /* tests/menu_layout_test <fonts.pak>: the list + card layout rules with the real fonts, measured on what the pages draw (a recording sink):
- *  - a list row whose values do not all fit beside its label shows its value on a second line, right aligned, small, in the value colour, in EVERY state (OBJECT SHADOWS:
- *    all nine); a row whose values all fit stays one line; no second line touches the next row; the window of mixed height rows keeps the selected row whole;
+ *  - a list row is ONE line (pass 2, Gouache 2026-11-03): the label whole, the value right aligned beside it, shrunk (to VALUE_FLOOR) then shortened to fit, in EVERY
+ *    state (OBJECT SHADOWS: all seven); the window of mixed height rows keeps the selected row whole;
  *  - the chips of the card are ONE row, or TWO when one would shrink them, inside the card's inner width, on every row of every VIDEO tab at every preset, at 640 x 480 and 768 x 480 WIDE;
  *  - the vertical centring: chevrons, chips and the selected bar sit within 1 pixel of the middle of the CAPITALS of their text (measured on the font's own glyphs). */
 #include <stdio.h>
@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
         CHECK(7 >= first && 7 < first + shown);
     }
 
-    /* --- OBJECT SHADOWS: two lines in all seven states; OBJECT DETAIL stays one line */
+    /* --- OBJECT SHADOWS: one line in all seven states, the label whole, the value beside it inside the list column (pass 2: never a second line) */
     static const int shadow_values[7] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES };
     static const char *const shadow_text[7] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR", "WORLD SERIES" };
     int shadows_row = -1;
@@ -108,14 +108,17 @@ int main(int argc, char **argv) {
             draw(&m);
             const text_t *label = find_text("OBJECT SHADOWS");
             CHECK(label);
-            const text_t *value = NULL;
-            for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].base == label->base + 16 && !strcmp(texts[i].text, shadow_text[k])) value = &texts[i];
             { int in_card = 0; for (int i = 0; i < text_count; i++) if (texts[i].x >= MD_CARD_X && !strcmp(texts[i].text, shadow_text[k])) in_card = 1; CHECK(in_card); }   /* the card has it */
-            CHECK(!value);                                                                       /* selected: a long value is in the card only */
-            for (int i = 0; i < text_count; i++) if (texts[i].x < MD_CARD_X - 10 && texts[i].font == MW_FONT_SMALL && texts[i].base == label->base) CHECK(0);   /* nothing beside the label */
-            /* the next row starts below the value line */
-            for (int i = 0; i < text_count; i++)
-                if (texts[i].font == MW_FONT_ITEM && texts[i].x < MD_CARD_X - 10 && texts[i].base > label->base) CHECK(texts[i].base - 18 >= label->base + 16 + 3);
+            int beside = 0;
+            for (int i = 0; i < text_count; i++) {
+                const text_t *t = &texts[i];
+                if (t->x >= MD_CARD_X - 10 || t == label) continue;
+                CHECK(t->base != label->base + 16);                                               /* never a second line */
+                if (t->base != label->base) continue;
+                CHECK(t->x >= label->x + label->width && t->x + t->width <= MD_LIST_X + MD_LIST_W && t->pct >= 70);   /* beside the whole label, inside the column */
+                beside++;
+            }
+            CHECK(beside == 1);
         }
     menu_init(&m);
     m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 4;   /* ARMOUR DETAIL (OFF / ON): every value fits: one line */
@@ -324,53 +327,36 @@ int main(int argc, char **argv) {
             }
         fprintf(stderr, "menu_layout: %d notes checked whole, the smallest note text is drawn at %d %%\n", checked, smallest);
     }
-    /* --- the cost pips: a row with a figure shows CPU / GPU / VRAM and the caption in the card, the others none; at every value of every such row */
+    /* --- FIREFIGHT: a side this disc cannot host names the disc that has it (contracts' pattern, Lead 2026-11-03); a single image and no disc say so; FIGHT and START alike */
+    for (int row = 0; row < 2; row++) {
+        static const char *const want[3] = { "On disc 2: START asks for it.", "Not on this image.", "Not on this disc." };
+        for (int k = 0; k < 3; k++) {
+            menu_init(&m);
+            m.page = PAGE_FIREFIGHT; m.ff_row = row ? MENU_FF_ROW_START : 0; m.ff_side = 1;
+            m.ff_sides = 1u | (k == 2 ? 0u : 2u << (MENU_FF_DISC_SHIFT + 4));   /* FLOOD here, COVENANT on disc 2 */
+            m.single_image = k == 1;
+            snprintf(g_what, sizeof(g_what), "firefight away row %d case %d", row, k);
+            CHECK(menu_ff_side_disc(&m, 1) == (k == 2 ? 0u : 2u) && menu_ff_side_disc(&m, 0) == 0u && !menu_ff_side_ok(&m, 1));
+            draw(&m);
+            CHECK(find_text(want[k]));
+        }
+    }
+    /* --- no cost pips (pass 2, Gouache 2026-11-03: the MEMORY block replaces them): no CPU / GPU / VRAM line, no caption, no 6 x 6 pip on any row of any tab */
     {
-        int rows_with = 0, rows_without = 0, states = 0;
+        int rows = 0;
         for (int tab = 0; tab < VIDEO_TABS_ALL; tab++)
             for (int row = 0; row < video_tab_row_count[tab]; row++) {
-                const video_row_id_t id = video_tab_rows[tab][row];
-                const int values = video_cost_values(id) ? video_cost_values(id) : 1;
-                for (int value = 0; value < values; value++) {
-                    menu_init(&m);
-                    m.page = PAGE_VIDEO; m.video_tab = tab; m.video_row = row;
-                    switch (id) {   /* the stored value, through the same field the menu reads */
-                        case VROW_RESOLUTION: m.video.res_index = value; break;
-                        case VROW_FRAME_RATE: m.video.frame_rate = value; break;
-                        case VROW_ANTI_ALIASING: m.video.anti_aliasing = value; break;
-                        case VROW_DRAW_DISTANCE: m.video.draw_distance = value; break;
-                        case VROW_DETAIL_DISTANCE: m.video.detail_distance = value; break;
-                        case VROW_BUMP: m.video.bump_distance = value; break;
-                        case VROW_OBJECT_DISTANCE: m.video.object_distance = value; break;
-                        case VROW_FAR_PROPS: m.video.far_props = value; break;
-                        case VROW_OBJECT_DETAIL: m.video.object_detail = value; break;
-                        case VROW_CUTSCENE_DETAIL: m.video.cutscene_detail = value; break;
-                        case VROW_OBJECT_LIGHTING: m.video.object_lighting = value; break;
-                        case VROW_OBJECT_SHADOWS: m.video.object_shadows = value; break;
-                        case VROW_WALL_REFLECTIONS: m.video.reflection_environment = value; break;
-                        case VROW_REFLECTION_DISTANCE: m.video.reflection_distance = value; break;
-                        case VROW_VEHICLE_REFLECTIONS: m.video.reflection_vehicles = value; break;
-                        case VROW_ARMOUR_REFLECTIONS: m.video.reflection_armour = value; break;
-                        case VROW_PARTICLES: m.video.particles = value; break;
-                        default: break;
-                    }
-                    snprintf(g_what, sizeof(g_what), "pips tab %d row %d value %d", tab, row, value);
-                    draw(&m);
-                    const int shown = find_text("CPU") && find_text("GPU") && find_text("VRAM") && find_text(VIDEO_COST_CAPTION);
-                    if (video_cost_values(id)) {
-                        CHECK(shown);
-                        video_cost_t c; CHECK(video_cost_animate(&m.video, id, 1000, &c));   /* the draw runs at info.now = 1000 ms */
-                        int filled = 0;   /* the filled pips (accent 6x6) in the card */
-                        for (int i = 0; i < rect_count; i++) if (rects[i].argb == PAGE_ACCENT && rects[i].w == 6 && rects[i].h == 6 && rects[i].x >= MD_CARD_X) filled++;
-                        CHECK(filled == (c.cpu > 0 ? c.cpu : 0) + (c.gpu > 0 ? c.gpu : 0) + (c.vram > 0 ? c.vram : 0));
-                        states++;
-                    } else { CHECK(!shown); rows_without++; }
-                }
-                if (video_cost_values(id)) rows_with++;
+                menu_init(&m);
+                m.page = PAGE_VIDEO; m.video_tab = tab; m.video_row = row;
+                snprintf(g_what, sizeof(g_what), "no pips tab %d row %d", tab, row);
+                draw(&m);
+                CHECK(!find_text("CPU") && !find_text("GPU") && !find_text(VIDEO_COST_CAPTION));
+                for (int i = 0; i < rect_count; i++) CHECK(!(rects[i].w == 6 && rects[i].h == 6 && rects[i].x >= MD_CARD_X));
+                rows++;
             }
-        fprintf(stderr, "menu_layout: pips on %d rows (%d values drawn), none on %d rows\n", rows_with, states, rows_without);
+        fprintf(stderr, "menu_layout: no pips on %d rows\n", rows);
     }
-    /* --- the credit line (John Brooks asked for it, she could not see it): the WORLD SERIES note ends with it, drawn as their last line, on the screen, above the status line */
+    /* --- the credit line (John Brooks asked for it, she could not see it): the WORLD SERIES note ends with it, drawn as their last line, on the screen, above the MEMORY block */
     for (int wide = 0; wide < 2; wide++)
         for (int k = 6; k < 7; k++) {
             menu_init(&m);
@@ -379,9 +365,9 @@ int main(int argc, char **argv) {
             snprintf(g_what, sizeof(g_what), "brooks %d wide %d", k, wide);
             draw(&m);
             const text_t *last = NULL;
-            for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 424 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
+            for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 368 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
             CHECK(last && strstr(last->text, "John Brooks.") != NULL);
-            CHECK(last->base <= 418 && last->x + last->width <= MD_CARD_R);
+            CHECK(last->base <= 356 && last->x + last->width <= MD_CARD_R);   /* above the MEMORY block (pass 2: from 368) */
         }
     /* --- DISCOGRAPHY: the list, an album, the player on every track, both widths: the card stays inside its box, a title is never cut ("..."), "THE WELD GIVES WAY" (the longest
      * title) is drawn exactly, and so is the Grimfel song's artist line (her songs carry no credit line any more) */
@@ -422,7 +408,7 @@ int main(int argc, char **argv) {
         snprintf(g_what, sizeof(g_what), "foggy credit wide %d", wide);
         draw(&m);
         const text_t *last = NULL;
-        for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 424 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
+        for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 368 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
         const text_t *before = NULL;   /* the line above the last */
         for (int i = 0; i < text_count; i++) if (last && texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < last->base && !strstr(texts[i].text, "VMU") && (!before || texts[i].base > before->base)) before = &texts[i];
         char tail[200];
@@ -479,10 +465,12 @@ int main(int argc, char **argv) {
                     snprintf(g_what, sizeof(g_what), "card page %d row %d wide %d", page, row, wide);
                     draw(&m);
                     if (m.theme && page == PAGE_VIDEO) { states++; continue; }   /* DOSSIER v2 VIDEO: a ledger, the card is a foot block under the rows and MEMORY sits at its right to 422 (checked below) */
+                    const int memory = page == PAGE_EXPERIENCE || page == PAGE_VIDEO;   /* pass 2: the MEMORY block from 380 at the card's foot; the card's own text stays above 368 */
                     for (int i = 0; i < text_count; i++)
                         if (texts[i].x >= mw_wash_theme->card_x && texts[i].x < mw_wash_theme->card_r && texts[i].base > 140 && texts[i].base < 404) {   /* the page's theme's card */
                             CHECK(texts[i].x + texts[i].width <= mw_wash_theme->card_r + 10);
-                            CHECK(texts[i].base <= 400);
+                            if (memory && texts[i].base >= 380) continue;
+                            CHECK(texts[i].base <= (memory ? 368 : 400));
                         }
                     states++;
                 }
@@ -570,7 +558,7 @@ int main(int argc, char **argv) {
                         snprintf(g_what, sizeof(g_what), "load error pop-up page %d wide %d keyboard %d error %d", (int)pages[pg], wide, kb, e);
                         int first = -1;
                         for (int i = 0; i < text_count; i++) if (!strcmp(texts[i].text, "COULD NOT LOAD LEVEL")) first = i;
-                        CHECK(first >= 0 && texts[first].argb == MW_WARN);
+                        CHECK(first >= 0 && texts[first].argb == mw_wash_theme->warn);   /* the page's warning colour (FEET FIRST pass 2: the red) */
                         const rect_t *card = NULL, *button = NULL;
                         for (int i = 0; i < rect_count; i++) {
                             if (rects[i].argb == MW_CARD && rects[i].w == 440) card = &rects[i];

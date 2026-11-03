@@ -72,7 +72,8 @@ class MenuIcons(unittest.TestCase):
         draw = (ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8")
         self.assertNotIn("star_row", draw)   # the squares are only the fallback of badge_draw
         self.assertEqual(draw.count("c.badge = contract_badge(k->stars);"), 3)   # CONTINUE, CONTRACTS, the briefing
-        self.assertIn("c.badge = (int)menu_icon_of_level(diff) + 1;", draw)       # FIREFIGHT: the player's DIFFICULTY
+        self.assertIn("c.badge = best < 0 ? 0 : (int)menu_icon_of_level((unsigned)best) + 1;", draw)   # FIREFIGHT: the hardest DIFFICULTY beaten (pass 2)
+        self.assertIn("c.badge_slate = 1;", draw)                                                     # small slate squares right of the title
 
 
 if __name__ == "__main__":

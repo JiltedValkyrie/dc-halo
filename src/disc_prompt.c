@@ -1,8 +1,8 @@
 /* INSERT DISC N: the Dreamcast side of the disc swap (src/disc_swap.h; docs/archive/campaign/MAPS.md "Two discs"). OpenCE has no disc swap (the Xbox game is one DVD): a
  * Dreamcast adaptation, the user's requirement: all ten maps are selectable on both discs, and starting a map that is on the other disc asks for it.
  *
- * The prompt is the loading screen (loading_show: the same art and font as every other wait, see loading.c) with the stage line "INSERT DISC N", the map's
- * title under it and the hint line. The menu scene and the title music are NOT kept alive: the music is read from /cd/music.dat, which the swap breaks
+ * The prompt is the loading screen (loading_show: the same art and font as every other wait, see loading.c) with the map's title as its title (G7), the line "INSERT DISC N",
+ * and the hint line. The menu scene and the title music are NOT kept alive: the music is read from /cd/music.dat, which the swap breaks
  * (iso_break_all closes every open /cd handle), and main.c shuts both down before a level starts anyway; the cancel path (B) brings them back as it does
  * after any campaign. By the time this runs no /cd handle is open: the menu music is shut down, the previous level's paks, sfx groups and dialogue
  * streams are closed by level_view's cleanup, the credits and videos close their own. DREAMCAST MAGIC does not come here (its gallery.pak is on both discs).
@@ -65,7 +65,8 @@ static void show(void *user, unsigned map, int wrong) {
     if (wrong) snprintf(hint, sizeof(hint), "NOT DISC %u  -  B: BACK TO MENU", mi ? (unsigned)mi->disc : 1u);
     else snprintf(hint, sizeof(hint), "B: BACK TO MENU");
     loading_set_banner(hint);
-    loading_show_now(stage, mi ? mi->title : "");   /* drawn at once: the prompt waits for the player, no load call redraws it */
+    loading_title(mi ? mi->title : NULL);   /* G7 (Gouache 11-03): the screen's title is the level asked for, its name not repeated under it */
+    loading_show_now(stage, "");   /* drawn at once: the prompt waits for the player, no load call redraws it */
 }
 
 static void wait_frame(void *user) { (void)user; thd_sleep(33); }

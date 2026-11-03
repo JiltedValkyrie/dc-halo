@@ -49,10 +49,11 @@ static void rec_text(void *u, mw_font_t f, int x, int baseline, const char *s, u
     snprintf(g_text, sizeof(g_text), "%.90s", s);
     if (x < 0 || x + w > 608 || baseline < 8 || baseline > 466) { g_fail = 1; return; }   /* the right safe edge: 608 (a 5 % margin) */
     if (baseline > 440 && baseline < 444) { g_fail = 1; return; }                          /* between the list and the footer: nothing */
-    if (g_card && baseline < 428 && baseline > 120 && x < MD_CARD_X - 10 && x + w > MD_LIST_X + MD_LIST_W + 4 && !(f == MW_FONT_SMALL && baseline > 400)) {
+    const int level = g_page == PAGE_CAMPAIGN || g_page == PAGE_CAMPAIGN_START, card_x = level ? MD_LEVEL_CARD_X : MD_CARD_X, list_r = MD_LIST_X + (level ? MD_LEVEL_LIST_W : MD_LIST_W);   /* LEVEL SELECT: the wide list */
+    if (g_card && baseline < 428 && baseline > 120 && x < card_x - 10 && x + w > list_r + 4 && !(f == MW_FONT_SMALL && baseline > 400)) {
         g_fail = 1; return;                                                                  /* list text must stop before the card */
     }
-    if (g_card && baseline < 428 && baseline > 120 && x >= MD_CARD_X - 10 && x + w > MD_CARD_R + 4) g_fail = 1;   /* card text must stop at the card's edge (chevrons aside) */
+    if (g_card && baseline < 428 && baseline > 120 && x >= card_x - 10 && x + w > MD_CARD_R + 4) g_fail = 1;   /* card text must stop at the card's edge (chevrons aside) */
 }
 static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL };
 
@@ -116,7 +117,7 @@ int main(int argc, char **argv) {
                 m.ff_table.count = (uint8_t)(variant == 0 ? 0 : variant == 1 ? 1 : 10);
                 for (int q = 0; q < 10; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 255; m.ff_table.e[q].won = 1; m.ff_table.e[q].endless = 1; m.ff_table.e[q].side = (uint8_t)((q & 1) | (q & 2) << 3); m.ff_table.e[q].seconds = 65535; m.ff_table.e[q].kills = 65535; m.ff_table.e[q].shots[q % 8] = 9; }
                 m.ff_row = row % MENU_FF_ROWS; m.ff_table.flags = (uint8_t)(variant >> 1 & 1); m.ff_arena = variant & 1; m.ff_side = variant & 1; m.ff_sides = (unsigned)(variant & 3);   /* FIREFIGHT's page: both rows, both sides, the discs that host one, both or none */
-                m.ff_arenas[0] = 0x33u; m.ff_arenas[1] = 0x0Fu;   /* the ARENA card with four chips: c40's ICEFALL, WHITEOUT; b30's LANDFALL, HIGH GROUND (the longest name) */
+                m.ff_arenas[0] = 0x33u; m.ff_arenas[1] = 0x0Fu;   /* the ARENA card with four chips: c40's ICEFALL, WHITEOUT; b30's BEACHHEAD, HIGH GROUND (the longest name) */
                 if (variant & 2) m.ff_arena = (variant & 1) ? 3 : 5;
                 for (int q = 0; q < 10; q++) m.ff_table.e[q].side = (uint8_t)((m.ff_table.e[q].side & 15u) | (unsigned)(q % MENU_FF_ARENAS) << 4);   /* every arena's name in a HIGH SCORES note */
                 for (int q = 0; q < 10; q++) ffr_entry_set_difficulty(&m.ff_table.e[q], (unsigned)(q % FF_STEPS), (unsigned)((q + variant) % FF_DIFFS), q & 1 ? 127u : 0u);   /* DIFFICULTY: every word, the widest contract number */
