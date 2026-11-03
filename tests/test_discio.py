@@ -15,6 +15,25 @@ SRC = ROOT / "src"
 # credits_art_load.c: the credits roll's picture reads, 64 KB chunks spaced between the roll's music refills on the same disc (credits_play.c): timed and logged as part of the stream.
 STREAMS = {"audio.c", "credits_play.c", "credits_art_load.c", "outpost_story_art_dc.c", "dialogue.c", "sfx.c", "video.c", "aivox.c", "ambient.c", "vehsound.c"}   # outpost_story_art_dc.c: the story pictures are read in chunks beside the reader's music stream, as credits_art_load.c
 ROUTE = '#include "discio_route.h"'
+MP_IF = ("#if DCE_MULTIPLAYER", "#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER")   # the MP ELF's two guard spellings (level.c, main.c)
+
+
+def includes(text):
+    """[(line, MP ELF only)] of a source's #include lines; MP only = inside an MP_IF block (nested #if counted, its #else branch is the campaign's)."""
+    got, depth, other = [], 0, False
+    for line in text.splitlines():
+        head = line.lstrip()
+        if depth:
+            depth += head.startswith("#if") - head.startswith("#endif")
+            if depth == 1 and head.startswith(("#else", "#elif")):
+                other = True
+            if not depth:
+                other = False
+        elif head.startswith(MP_IF):
+            depth = 1
+        if line.startswith("#include"):
+            got.append((line, bool(depth) and not other))
+    return got
 
 
 def build_run(flags, size):
@@ -61,8 +80,16 @@ class DiscReadTests(unittest.TestCase):
             if ROUTE not in text:
                 missing.append(path.name)
                 continue
-            last = [m.start() for m in re.finditer(r"^#include\b", text, re.M)][-1]
-            self.assertTrue(text.startswith(ROUTE, last), path.name + ": discio_route.h must be the last include")
+            rows = includes(text)
+            self.assertTrue([r for r, mp in rows if not mp][-1].startswith(ROUTE), path.name + ": discio_route.h must be the last include")
+            # MP ELF only (F15): an MP block's own header may follow the route (level.c's MP blocks sit beside the code they use) when it is a project
+            # header that neither opens nor reads a file, so the route's fopen / fread macros change nothing in it
+            at = next(i for i, (r, _) in enumerate(rows) if r.startswith(ROUTE))
+            for r, mp in rows[at + 1:]:
+                self.assertTrue(mp, f"{path.name}: {r} after discio_route.h outside an MP block")
+                name = re.match(r'#include "([^"]+)"', r)
+                self.assertTrue(name, f"{path.name}: {r} after discio_route.h is not a project header")
+                self.assertIsNone(re.search(r"\b(fopen|fread)\s*\(", (SRC / name.group(1)).read_text(encoding="utf-8")), f"{path.name}: {r} reads files")
         self.assertEqual(missing, [], "a file opens disc files without discio_route.h (or add it to STREAMS with the reason)")
 
     def test_loadtime_rows_count_reads(self):

@@ -3,6 +3,8 @@
 
   python tools/stage_discs.py [SRC] [DEST]       SRC default assets_build/disc (build_map.py --map a10 + build_map.py --stage), DEST default assets_build/discs
   python tools/stage_discs.py --sizes [SRC]      copies nothing: each disc's size as mkdcdisc counts it (sectors, MiB) against the 800 MB CD-R
+  python tools/stage_discs.py --marker FOLDER --content campaign|multiplayer|both   a single image's /image.bin (F15.content), after the content check
+  python tools/stage_discs.py --mp-stage [DEST] [--release]   the MULTIPLAYER-only single image (assets_build/disc_mp) or release disc 3 from the built MP maps
 
 Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R, the user's ruling 2026-10-28 (mkdcdisc's own warning stays at 80 minutes, 360,000 sectors,
 third_party/mkdcdisc/src/disc_layout.hpp CD_80MIN_SECTORS) and the release keeps 3 % of the 800 MB disc free (DISC_LIMIT, 392,850 sectors). DEST/disc1 and DEST/disc2 each get:
@@ -179,7 +181,101 @@ def plan(src):
     folder, files = firefight_plan(src)
     for rel, size in files.items():
         out[1][f"/{folder}/{rel}"] = size
+    for disc in discs:   # F15.content: each release disc's own marker (stage writes it over any single-image marker of src)
+        out[disc]["/" + MARKER] = len(image_marker(False, CONTENTS["both"]))
     return out
+
+
+# ------------------------------------------------------------------------------------------------ build content profiles (F15.content, Lead 2026-11-03)
+# docs/archive/multiplayer/MP_PORT_PLAN.md sec 14: a build holds the CAMPAIGN half (campaign, OUTPOST, FIREFIGHT), the MULTIPLAYER half, or both. Each staged
+# folder gets the image marker /image.bin (src/disc_swap.h disc_image_parse): a single image says which halves it holds, so the MULTIPLAYER-only image is a
+# single image with no campaign map (the old presence rule would read it as release disc 3); every release disc says single 0 (prompts on), and is the same
+# disc in every profile.
+CONTENTS = {"campaign": 1, "multiplayer": 2, "both": 3}   # src/disc_swap.h DISC_IMAGE_CAMPAIGN | DISC_IMAGE_MP
+MARKER = "image.bin"
+MARKER_MAGIC = b"DCEIMG"
+# The MULTIPLAYER-only SINGLE image leaves out what only the campaign half reads (Lead 2026-11-03 call 4 and 5): OUTPOST's opening and end theme, OUTPOST's
+# story pictures, and the CREDITS roll's music and pictures (the row is hidden there, menu.c). Release disc 3 keeps today's root set (root_on_disc).
+MP_SINGLE_DROP = ("dce_outpost_opening.dcm", "dce_outpost_endtheme.dcm", "story_art.pak", "credits.dcm", "credits_art.pak")
+MP_SINGLE = ROOT / "assets_build" / "disc_mp"   # the MULTIPLAYER-only single image's stage (the campaign's is assets_build/disc, release discs assets_build/discs)
+RECYCLE = "move {path} to the Recycle Bin (the build never deletes or overwrites a staged folder), then build again"
+
+
+def image_marker(single, content):
+    """The 16 bytes of /image.bin (tests/disc_swap_test.c holds the same bytes)."""
+    if content not in (1, 2, 3):
+        raise ValueError(f"content bits {content}: 1 campaign, 2 multiplayer, 3 both")
+    return MARKER_MAGIC + bytes((1, 1 if single else 0, content)) + bytes(7)
+
+
+def write_marker(folder, single, content):
+    """Write the marker into a staged folder (the stager's own output: rewritten on every stage)."""
+    (Path(folder) / MARKER).write_bytes(image_marker(single, content))
+
+
+def content_problem(folder, content):
+    """Why `folder` cannot be staged as `content` (a half it must not hold is there), or None. Nothing is removed: the person moves it."""
+    folder = Path(folder)
+    if content == "campaign":
+        extra = [m for m in mp_maps.MP_MAPS if (folder / m).exists()] + [n for n in ("MP.BIN",) if (folder / n).exists()]
+    elif content == "multiplayer":
+        extra = [m for m in build_map.MAPS if (folder / m).exists()] + [n for n in ("HALO.BIN",) if (folder / n).exists()]
+    else:
+        extra = []
+    if not extra:
+        return None
+    return (f"{folder} is staged for a {content} image but holds {', '.join(extra[:4])}{' ...' if len(extra) > 4 else ''} from another build: "
+            + RECYCLE.format(path=folder))
+
+
+def content_missing(folder, content):
+    """The maps of `content`'s halves with no map.bin in `folder` (build_map.MAPS for the campaign half, mp_maps.MP_MAPS for MULTIPLAYER). A single 1 marker
+    turns the disc prompts off, so it is written only over a whole half (Parity 2026-11-03)."""
+    folder = Path(folder)
+    want = (list(build_map.MAPS) if CONTENTS[content] & 1 else []) + (list(mp_maps.MP_MAPS) if CONTENTS[content] & 2 else [])
+    return [m for m in want if not (folder / m / "map.bin").is_file()]
+
+
+def mp_root_files(single, build=None):
+    """{name: source path} of the root files a MULTIPLAYER stage takes: the menu's boot files and songs (assets_build/menu, as stage_a10_disc), the gallery
+    pak and its proxies, OUTPOST's story pictures and the credits pictures when built. Single image: less MP_SINGLE_DROP; release disc 3: root_on_disc(name, 3)."""
+    build = Path(build) if build else build_map.B
+    got = {}
+    menu = build / "menu"
+    for f in sorted(menu.glob("*")) if menu.is_dir() else ():
+        if f.is_file() and build_map.disc_file(f) and f.name not in build_map.RETIRED_MENU_FILES:
+            got[f.name] = f
+    gallery = build / "gallery" / "disc1"
+    for name in ("gallery.pak", "gallery_shadow_proxy.pak"):
+        if (gallery / name).is_file():
+            got[name] = gallery / name
+    for f in (build / "story_art.pak", build / build_map.CREDITS_MAP / "credits_art.pak"):
+        if f.is_file():
+            got[f.name] = f
+    keep = (lambda n: n not in MP_SINGLE_DROP) if single else (lambda n: root_on_disc(n, mp_maps.DISC_MP))
+    return {n: p for n, p in got.items() if keep(n)}
+
+
+def stage_mp(dest, single, build=None):
+    """Stage a MULTIPLAYER folder from the built MP maps: the single image (dest assets_build/disc_mp, marker single 1, content 2) or release disc 3
+    (dest <discs>/disc3, marker single 0, content 3). Refuses an existing dest and a build with no MP map; returns {"files": n, "maps": [...]}."""
+    dest = Path(dest)
+    if dest.exists():
+        raise ValueError(f"{dest} exists: " + RECYCLE.format(path=dest))
+    maps = [m for m in mp_maps.MP_MAPS if build_map.built(m)]
+    unbuilt = [m for m in mp_maps.MP_MAPS if m not in maps]
+    if unbuilt:   # the image says it holds every MP map (marker); a missing one would be a dead row, never a disc to ask for
+        raise ValueError(f"MULTIPLAYER map{'s' if len(unbuilt) > 1 else ''} {', '.join(unbuilt)} not built: python tools/assets/build_map.py --mp-all")
+    dest.mkdir(parents=True)
+    files = 0
+    for name, src in mp_root_files(single, build).items():
+        shutil.copy2(src, dest / name)
+        files += 1
+    for m in maps:
+        build_map.stage_map(m, dest)
+    files += sum(1 for p in dest.rglob("*") if p.is_file()) - files
+    write_marker(dest, single, CONTENTS["multiplayer"] if single else CONTENTS["both"])
+    return {"files": files + 1, "maps": maps}
 
 
 def stage(src, dest):
@@ -208,7 +304,8 @@ def stage(src, dest):
             folder, _ = build_map.stage_firefight_disc1(target, src)
             if folder:
                 files += sum(1 for _ in (target / folder).rglob("*") if _.is_file())
-        made[disc] = files
+        write_marker(target, False, CONTENTS["both"])   # F15.content: a release disc, prompts on; the same disc in every build profile
+        made[disc] = files + 1
     return made
 
 
@@ -221,6 +318,34 @@ def size_report(src, boot_bytes=BOOT_BYTES):
 
 
 def main(argv):
+    if argv and argv[0] == "--marker":   # --marker FOLDER --content campaign|multiplayer|both: a single image's marker, after the content check
+        if len(argv) != 4 or argv[2] != "--content" or argv[3] not in CONTENTS:
+            sys.exit("usage: stage_discs.py --marker FOLDER --content campaign|multiplayer|both")
+        problem = content_problem(argv[1], argv[3])
+        if problem:
+            sys.exit(f"stage_discs: {problem}")
+        missing = content_missing(argv[1], argv[3])
+        if missing and argv[3] != "campaign":
+            sys.exit(f"stage_discs: {argv[1]} is staged for a {argv[3]} image but has no {', '.join(missing)} (map.bin): stage the whole half, then build again")
+        if missing:   # a partly staged campaign disc: single 0 = the INSERT DISC prompts as before F15.content (the old presence rule), and a stale marker is replaced
+            write_marker(argv[1], False, CONTENTS["campaign"])
+            print(f"stage_discs: {Path(argv[1]) / MARKER}: NOT a single image, {', '.join(missing)} not staged (map.bin): INSERT DISC prompts stay on")
+            return 0
+        write_marker(argv[1], True, CONTENTS[argv[3]])
+        print(f"stage_discs: {Path(argv[1]) / MARKER}: single image, {argv[3]}")
+        return 0
+    if argv and argv[0] == "--mp-stage":   # --mp-stage [DEST] [--release]: the MULTIPLAYER-only single image (default assets_build/disc_mp) or release disc 3
+        release = "--release" in argv
+        rest = [a for a in argv[1:] if a != "--release"]
+        dest = Path(rest[0]) if rest else (ROOT / "assets_build" / "discs" / "disc3" if release else MP_SINGLE)
+        try:
+            got = stage_mp(dest, single=not release)
+        except ValueError as e:
+            sys.exit(f"stage_discs: {e}")
+        files = {"/" + p.relative_to(dest).as_posix(): p.stat().st_size for p in dest.rglob("*") if p.is_file()}
+        print(f"stage_discs: {dest}: {got['files']} files, maps {', '.join(got['maps'])}, {sum(files.values()) / 1048576:.1f} MiB data, "
+              f"{'release disc 3' if release else 'MULTIPLAYER-only single image'}")
+        return 0
     if argv and argv[0] == "--sizes":
         src = Path(argv[1]) if len(argv) > 1 else ROOT / "assets_build" / "disc"
         elf = ROOT / "out" / "halo-dce.elf"

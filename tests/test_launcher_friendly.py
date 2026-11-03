@@ -44,7 +44,7 @@ class Sandbox(unittest.TestCase):
 class ChecklistTests(Sandbox):
     def test_first_run_starts_with_the_discs_and_names_one_next_step(self):
         steps = launcher.checklist({"DC_OUT": str(self.root / "out")})
-        self.assertEqual([s["id"] for s in steps], ["disc_ce", "disc_h2", "tools", "mode", "emulator", "build", "play"])
+        self.assertEqual([s["id"] for s in steps], ["disc_ce", "disc_h2", "tools", "mode", "content", "emulator", "build", "play"])
         self.assertFalse(steps[0]["ok"])
         self.assertIn("setup", steps[0]["fix"])
         self.assertEqual(launcher.next_step(steps)["id"], "disc_ce")
@@ -99,7 +99,7 @@ class DoctorTests(Sandbox):
 
 class SetupTests(Sandbox):
     def test_setup_asks_for_the_discs_and_does_not_persist_environment_values(self):
-        answers = iter([str(self.iso1), str(self.iso2), "", "n"])   # the third answer is "How do you want to play?": Enter
+        answers = iter([str(self.iso1), str(self.iso2), "", "", "n"])   # "How do you want to play?" and "What do you want to build?": Enter
         asked = []
 
         def ask(prompt):
@@ -113,6 +113,7 @@ class SetupTests(Sandbox):
         self.assertEqual(saved["HALO_XISO"], str(self.iso1))
         self.assertEqual(saved["HALO2_XISO"], str(self.iso2))
         self.assertEqual(saved["PLAY_MODE"], "emulator")
+        self.assertEqual(saved["BUILD_CONTENT"], "campaign")   # F15.content: Enter keeps the campaign build
         self.assertNotIn("/from/env", launcher.CFG.read_text())
         self.assertEqual(sum("Halo" in a and "disc" in a for a in asked), 2)   # discs asked in plain words
         self.assertTrue(any("How do you want to play?" in a for a in asked))

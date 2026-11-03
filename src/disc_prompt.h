@@ -6,4 +6,7 @@ int disc_prompt_ensure(unsigned map);
 /* 1: every map's /cd/<id>/map.bin is on the inserted disc (the emulator / GDemu single image): disc_prompt_ensure never prompts and the menus drop their
  * disc numbers (menu.single_image). Probed once (the first call; main.c at boot prints the "Disc swap:" row), then cached. 0 on a release CD-R. */
 int disc_single_image(void);
+/* The halves this image holds (src/disc_swap.h DISC_IMAGE_CAMPAIGN | DISC_IMAGE_MP): a single image's marker bits, else DISC_IMAGE_ALL (a release disc, or
+ * an image made before the marker: nothing is known missing). F15.content: the menu's "... is not on this image" note and the CREDITS row read it. */
+unsigned disc_image_halves(void);
 #endif

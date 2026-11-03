@@ -43,6 +43,7 @@ if arena_bake:
             return 29.1 <= x <= 38.9 and 2.9 <= y <= 9.1 and z < 2.0
 
 SEEDS = [(2.0, 2.0, 0.0), (34.0, 6.0, 2.0)]
+FROM_2 = nb.STEPS[nb.STEPS.index(2.0):] if nb else ()   # this yard's checks were written for the 2 wu grid (the steps before 1.0 / 1.5 joined)
 TELEPORT = [((6.0, 6.0, 0.0), (34.0, 6.0, 2.0))]
 
 
@@ -50,7 +51,7 @@ TELEPORT = [((6.0, 6.0, 0.0), (34.0, 6.0, 2.0))]
 class Bake(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.nodes, cls.out, cls.step = nb.build(World(), SEEDS, arena_bake.standable, TELEPORT)
+        cls.nodes, cls.out, cls.step = nb.build(World(), SEEDS, arena_bake.standable, TELEPORT, steps=FROM_2)
 
     def test_graph(self):
         self.assertEqual(self.step, 2.0, "the finest step fits")
@@ -69,7 +70,7 @@ class Bake(unittest.TestCase):
                     self.assertFalse(a[0] < 19.0 < b[0] or b[0] < 19.0 < a[0], f"link {a} -> {b} through the wall")
 
     def test_cap_coarsens(self):
-        nodes, _, step = nb.build(World(), SEEDS, arena_bake.standable, TELEPORT, max_nodes=80)
+        nodes, _, step = nb.build(World(), SEEDS, arena_bake.standable, TELEPORT, max_nodes=80, steps=FROM_2)
         self.assertLessEqual(len(nodes), 80)
         self.assertGreater(step, 2.0)
 
@@ -95,7 +96,7 @@ class Bake(unittest.TestCase):
             drop = lines[2].split()
             self.assertTrue(int(drop[3]) & (1 << nb.LINK_DROP), "a drop")
             # no teleporter: round the wall by the gap, walks only (with it, teleport + drop is shorter than the straight line)
-            nodes, out, _ = nb.build(World(), SEEDS, arena_bake.standable, ())
+            nodes, out, _ = nb.build(World(), SEEDS, arena_bake.standable, (), steps=FROM_2)
             f.write_bytes(nb.pack(nodes, out))
             walk = subprocess.run([str(exe), str(f), "2", "2", "0", "26", "2", "0"], capture_output=True, text=True, check=True).stdout.splitlines()[1].split()
             self.assertGreater(int(walk[1]), 0)
@@ -106,6 +107,114 @@ class Bake(unittest.TestCase):
             self.assertEqual(subprocess.run([str(exe), str(f)], capture_output=True, text=True, check=True).stdout.strip(), "parse -1")
             f.write_bytes(b"MPN2" + data[4:])
             self.assertEqual(subprocess.run([str(exe), str(f)], capture_output=True, text=True, check=True).stdout.strip(), "parse -1")
+
+
+if arena_bake:
+    class Ramp(arena_bake.Coll):
+        """Yard 20 x 10 wu, floor z 0; a ramp x 6-10, y 3-7 rising 0.5 per wu to a block top z 2 (x 10-16, y 3-7); a pit x 16.5-20 crossed by a 0.5 wu
+        bridge (y 5.3-5.8, off the grid's lines) to a landing x 20-24, all at z 0."""
+        def __init__(self):
+            pass
+
+        def solid(self, p):
+            x, y, z = p
+            if not (0.0 <= x <= 24.0 and 0.0 <= y <= 10.0) or z < -10.0:
+                return True
+            if 16.5 < x < 20.0:   # the pit, and its bridge
+                return 5.3 <= y <= 5.8 and -0.5 < z < 0.0
+            if z < 0.0:
+                return True
+            if 3.0 <= y <= 7.0 and 6.0 <= x <= 10.0:
+                return z < (x - 6.0) * 0.5
+            return 3.0 <= y <= 7.0 and 10.0 <= x <= 16.5 and z < 2.0
+
+
+@unittest.skipIf(nb is None, "tools/assets/arena_bake.py needs numpy")
+class NavRules(unittest.TestCase):
+    """Senior 2026-11-03 (Chiron 7 nodes, Lockout 15, Boarding Action / Damnation ramps one-way): the body's own footprint, a node anywhere in its cell, ramps,
+    every netgame point a seed, the finest step first."""
+
+    def test_standable_is_the_body(self):
+        w = Ramp()
+        self.assertTrue(nb.standable(w, 18.0, 5.55, 0.0), "a 0.5 wu bridge: the body stands on its centre")
+        self.assertFalse(arena_bake.standable(w, 18.0, 5.55, 0.0), "the 0.4 wu square falls off it")
+        self.assertFalse(nb.standable(w, 2.0, 0.1, 0.0), "a wall inside the 0.2 wu ring")
+        self.assertTrue(nb.standable(w, 2.0, 0.3, 0.0))
+        self.assertFalse(nb.standable(w, 8.0, 2.95, 0.0), "the ramp's side wall inside the ring at the waist")
+        self.assertEqual(nb.NAV_FOOT, 0.2)   # cyborg_mp collision radius (tag)
+        self.assertLess(max(nb.NAV_HEAD), 0.7)   # its standing collision height (tag)
+
+    def test_ramp_walks_up(self):
+        def tops_by_walk(nodes, out):
+            start = nb.nearest(nodes, (2.0, 5.0, 0.0))
+            seen, todo = {start}, [start]
+            while todo:
+                n = todo.pop()
+                for to, kind, _ in out[n]:
+                    if kind == nb.LINK_WALK and to not in seen:
+                        seen.add(to); todo.append(to)
+            return [n for n in seen if abs(nodes[n][2] - 2.0) < 0.05]
+        nodes, out, step = nb.build(Ramp(), [(2.0, 5.0, 0.0)], nb.standable, steps=(2.0,), ramps=True)
+        self.assertEqual(step, 2.0)
+        self.assertTrue(tops_by_walk(nodes, out), "up the ramp on WALK links (1 wu a 2 wu cell, over STEP_UP)")
+        nodes, out, _ = nb.build(Ramp(), [(2.0, 5.0, 0.0)], nb.standable, steps=(2.0,))
+        self.assertFalse([n for n in nodes if abs(n[2] - 2.0) < 0.05], "STEP_UP alone: the top is never reached")
+        self.assertFalse(nb.walkable(Ramp(), (16.0, 2.0, 0.0), (16.0, 5.0, 2.0)), "a 2 wu wall is no ramp")
+
+    def test_slope_is_the_bipeds(self):
+        """45 degrees walks, 50 does not (cyborg_mp maximum_slope_angle 0.7854; OpenCE units/bipeds.c:2843-2884, Parity 11-03): NAV_RISE per NAV_SAMPLE."""
+        class Slope(arena_bake.Coll):
+            def __init__(self, k):
+                self.k = k
+            def solid(self, p):
+                x, y, z = p
+                return not (0.0 <= x <= 10.0 and 0.0 <= y <= 4.0) or z < max(0.0, (x - 2.0) * self.k)
+        for k, ok in ((1.0, True), (1.19, False)):   # tan 45, tan 50
+            top = 2.0 * k
+            self.assertEqual(nb.walkable(Slope(k), (1.0, 2.0, 0.0), (4.0, 2.0, top)), ok, k)
+        self.assertLessEqual(nb.NAV_RISE / nb.NAV_SAMPLE, 1.05)
+        self.assertTrue(nb.walkable(Ramp(), (5.0, 5.0, 0.0), (11.0, 5.0, 2.0)))
+
+    def test_bridge_off_the_grid(self):
+        far = lambda nodes: [n for n in nodes if n[0] > 20.0]
+        nodes, _, _ = nb.build(Ramp(), [(14.0, 5.0, 2.0)], nb.standable, steps=(1.0,), ramps=True, offsets=nb.NAV_OFFSETS)
+        self.assertTrue(far(nodes), "a node on the bridge (y 5.75), so the landing is reached")
+        nodes, _, _ = nb.build(Ramp(), [(14.0, 5.0, 2.0)], nb.standable, steps=(1.0,), ramps=True)
+        self.assertFalse(far(nodes), "cell centres only: y 5 and 6 miss the bridge")
+
+    def test_host_skips_its_hosted_arenas(self):   # hangemhigh/bsp holds midship.dcc too (staged H2 arena): the host's nav bake takes its own
+        import mp_maps
+        with tempfile.TemporaryDirectory() as tmp:
+            host, h2 = next((host, h2) for h2, host in mp_maps.MP_H2_HOSTED.items())
+            (Path(tmp) / host / "bsp").mkdir(parents=True)
+            for n in (host, h2):
+                (Path(tmp) / host / "bsp" / f"{n}.dcc").write_bytes(b"x")
+            self.assertEqual(nb.map_paths(host, root=tmp)[0].name, f"{host}.dcc")
+
+    def test_cap_is_the_readers(self):
+        import re
+        h = (ROOT / "src/mp_nav.h").read_text(encoding="utf-8")
+        self.assertEqual(int(re.search(r"#define MP_NAV_MAX (\d+)", h).group(1)), nb.MP_NAV_MAX)
+
+    def test_map_node_cap(self):
+        """Blood Gulch keeps its 512 cap (Lead 11-03: the finer grid reaches no more, 30 KB heap); a hosted arena reads its own name; never over the reader's."""
+        self.assertEqual(nb.node_cap(Path("assets_build/bloodgulch/mpnav.bin")), 512)
+        self.assertEqual(nb.node_cap(Path("assets_build/sidewinder/mpnav.bin")), nb.MP_NAV_MAX)
+        self.assertEqual(nb.node_cap(Path("assets_build/hangemhigh/mpnav_midship.bin")), nb.MP_NAV_MAX)
+        self.assertTrue(all(c <= nb.MP_NAV_MAX for c in nb.MAP_NODE_CAP.values()))
+
+    def test_seeds_and_finest_step(self):
+        starts = [((1.0, 2.0, 3.0), 0.0, 0, 0, (0, 0, 0, 0))]
+        flags = [((4.0, 5.0, 6.0), 0.0, 7, 0)]
+        items = [((7.0, 8.0, 9.0), 0.0, (0, 0, 0, 0), -1, 0, 0, 0)]
+        self.assertEqual(nb.seed_points(starts, flags, items), [(1.0, 2.0, 3.0), (4.0, 5.0, 6.0), (7.0, 8.0, 9.0)])
+        self.assertEqual(nb.STEPS[:3], (1.0, 1.5, 2.0))
+        self.assertEqual(list(nb.STEPS), sorted(nb.STEPS))
+        _, _, step = nb.build(Ramp(), [(2.0, 5.0, 0.0)], nb.standable, ramps=True, offsets=nb.NAV_OFFSETS)
+        self.assertEqual(step, 1.0, "the finest step that fits")
+        nodes, _, step = nb.build(Ramp(), [(2.0, 5.0, 0.0)], nb.standable, max_nodes=60, ramps=True, offsets=nb.NAV_OFFSETS)
+        self.assertGreater(step, 1.0)
+        self.assertLessEqual(len(nodes), 60)
 
 
 if __name__ == "__main__":

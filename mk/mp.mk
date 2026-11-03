@@ -4,6 +4,7 @@
 #
 #   make mp-elf                                  out/halo-dce-mp.elf: every object built again in build/mp/ with -DDCE_MULTIPLAYER=1, same flags and -Os list
 #   make mp-disc MP_DISC_ASSETS=<DEST>/disc3     the PARITYTEST image of disc 3 (tools/stage_discs.py makes DEST/disc3): the MP ELF is its 1ST_READ.BIN
+#   make mp-disc MP_DISC_ASSETS=assets_build/disc_mp MP_PADDING=0   the MULTIPLAYER-only single image (stage_discs.py --mp-stage), unpadded
 #   make mp-clean                                removes the MP objects, their .d files, the MP serial stamp and the MP ELF (never a CDI)
 # Run make from an MSYS2 shell (C:/msys64/usr/bin/bash.exe, tools/build-game.ps1) or from Windows Python / PowerShell, never from Git Bash: Git Bash and MSYS2 are
 # two msys runtimes, and MSYS2's make started from Git Bash loses its arguments and environment.
@@ -24,7 +25,10 @@ MP_ONLY_OBJS = build/mp/net_kos.o build/mp/menu_net.o
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
 MP_LIBS      = -lppp
 MP_DISC_ASSETS ?= assets_build/discs/disc3
-MP_CDI_OUT   ?= $(DC_OUT)/$(patsubst %.cdi,%-PARITYTEST.cdi,$(shell "$(PYTHON)" tools/build_number.py name))
+MP_CDI_OUT   ?= $(DC_OUT)/$(shell "$(PYTHON)" tools/build_number.py name --content multiplayer)
+# F15.content (MP_PORT_PLAN.md sec 14.7): MP_PADDING=0 for the MULTIPLAYER-only SINGLE image (emulator / GDemu): no data-track padding (it only speeds a real
+# drive; HYPOTHESIS GDemu does not care, her check), so a 0.3 GB image is not padded to 0.65 GB. Release disc 3 keeps the padding (1, the default).
+MP_PADDING   ?= 1
 MP_CDI_TMP    = $(basename $(MP_CDI_OUT)).tmp.cdi
 MP_SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
 
@@ -86,7 +90,7 @@ mp-disc: $(MP_TARGET)
 	"$(PYTHON)" tools/devmode.py "$(MP_DISC_ASSETS)"
 	"$(PYTHON)" tools/verify_build_inputs.py "$(MP_DISC_ASSETS)" --cdi "$(MP_CDI_OUT)"
 	"$(PYTHON)" tools/scrub_build_identity.py "$(MP_TARGET)"
-	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" --allow-overwrite
+	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite
 	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"
 
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output

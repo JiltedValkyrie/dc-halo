@@ -989,6 +989,20 @@ int hud_message_name(const uint8_t *b, uint32_t size, int index, char name[33]) 
     return 1;
 }
 
+int hud_ascii_unit(unsigned u, char out[3]) {
+    switch (u) {
+    case 0x2018: case 0x2019: out[0] = '\''; return 1;
+    case 0x201c: case 0x201d: out[0] = '"'; return 1;
+    case 0x2013: case 0x2014: out[0] = '-'; return 1;
+    case 0x00a0: out[0] = ' '; return 1;
+    case 0x2026: out[0] = out[1] = out[2] = '.'; return 3;
+    case 0x00ab: out[0] = '<'; return 1;
+    case 0x00bb: out[0] = '>'; return 1;
+    }
+    out[0] = u >= 32 && u < 127 ? (char)u : '?';
+    return 1;
+}
+
 int hud_string_get(const uint8_t *b, uint32_t size, int index, const uint16_t **text, int *length) {
     if (!b || size < 12) return 0;
     int32_t count; uint32_t offset;

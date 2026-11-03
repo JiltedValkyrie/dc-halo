@@ -107,7 +107,7 @@ class Disc3(unittest.TestCase):
             tree(src, ROOT_FILES + CAMPAIGN + mp)
             p = stage_discs.plan(src)
             self.assertEqual(set(p), {0, 1, 2, 3})
-            want3 = {"/" + n for n in mp} | {"/" + n for n in ROOT_FILES if stage_discs.root_on_disc(n, 3)}
+            want3 = {"/" + n for n in mp} | {"/" + n for n in ROOT_FILES if stage_discs.root_on_disc(n, 3)} | {"/image.bin"}   # the release marker (F15.content)
             self.assertEqual(set(p[3]), want3)
             self.assertNotIn("/gallery_night.dcm", p[3])      # disc 1's song
             self.assertNotIn("/credits.dcm", p[3])            # disc 2's songs

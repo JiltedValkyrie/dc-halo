@@ -3,6 +3,7 @@
 
   python tools/assets/build_map.py --map a30 [--only step,step] [--skip-audio]   convert one Alpha map into assets_build/<map>
   python tools/assets/build_map.py --all [--skip-audio]                            convert every Alpha map
+  python tools/assets/build_map.py --mp-all [--effort N]                           convert every MULTIPLAYER map (F15.content; with --all: both halves)
   python tools/assets/build_map.py --stage [DIR] [--disc N]                        stage built maps into DIR (default assets_build/disc)
   python tools/assets/build_map.py --map a10 [--only step,group] [--stage-only] [--bake-missing-cards] [--skip-audio] [--skip-video] [--force-audio]
 
@@ -246,7 +247,12 @@ def steps(name):
         order += [k for k in mp if k not in order]   # a hosted Halo 2 map's netgame / nav steps (mp_maps.MP_H2_HOSTED): last, after the host's own
         table.update(mp)
         table["anims"] = [T + "mp_anims.py"] + table["anims"][1:]   # convert_anims + the match's player unit's rig map (mp_anims.py; convert_anims.py untouched)
+        table["models"] = [T + "mp_models.py"] + table["models"][1:]   # convert_models + the female Spartan (mp_spartan_f.py: spartan_f.bin; convert_models.py untouched)
         table["weapons"] = [T + "mp_weapons.py"] + table["weapons"][1:]   # export_weapons + mpcamo.bin, the weapons' camo ding / regrowth (F15.k; export_weapons.py untouched)
+        table["bitmaps"] = [T + "mp_bitmaps.py"] + table["bitmaps"][1:]   # F15.c team colours: the armour base map untinted (mp_cc.py; convert_bitmaps.py untouched)
+        # F15.y death voices: the player unit's death sounds (sound class 19 -> the aivox pak) and the MP table (mp_deathvox.py; aivox.py untouched)
+        table["audio"] = table["audio"][:table["audio"].index("--categories") + 1] + ["sfx,aivox"]
+        table["aivox"] = [T + "mp_deathvox.py", "--map", name]
         table = {k: table[k] for k in order}
     return table
 
@@ -421,7 +427,7 @@ def stage_map(name, disc):
     if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
         import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
         body_mesh.fit(name)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin", "mpcamo.bin", *(f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav"))):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin", "mpcamo.bin", "spartan_f.bin", *(f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav"))):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():
@@ -1287,6 +1293,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--map", choices=list(MAPS) + list(mp_maps.MP_MAPS))
     parser.add_argument("--all", action="store_true", help="every map but a10")
+    parser.add_argument("--mp-all", action="store_true", help="every MULTIPLAYER map (mp_maps.MP_MAPS; F15.content: the multiplayer build profile), at once like --all")
     parser.add_argument("--effort", type=int, choices=(0, 1, 3), default=0,
                         help="map batches: 1 sequential, 3 at a time, 0 all concurrent (default)")
     parser.add_argument("--only", help="comma-separated steps (a10: also groups, profile-bake)")
@@ -1310,6 +1317,8 @@ def main(argv=None):
         build_a10_map(args.only.split(",") if args.only else None, args.stage_only, args.bake_missing_cards, args.skip_audio, args.skip_video, args.force_audio)
     only = set(args.only.split(",")) if args.only else None
     names = list(BUILDABLE if args.all else [args.map] if args.map and args.map != FULL_CAMPAIGN else [])
+    if args.mp_all:   # F15.content: the MULTIPLAYER half; with --all both halves in one batch run
+        names += [m for m in mp_maps.MP_MAPS if m not in names]
     build_batches(names, only, args.skip_audio, args.effort, args.bake_impostors)
     if args.stage:
         maps = [m for m in BUILDABLE + list(mp_maps.MP_MAPS) if args.disc is None or {**MAPS, **mp_maps.MP_MAPS}[m] == args.disc]

@@ -301,4 +301,8 @@ int hud_message_name(const uint8_t *hmt, uint32_t size, int index, char name[33]
 /* ustr (string list) tag: string `index` as UTF-16 (the tag's terminating 0 not counted). Returns 0 when absent. */
 int hud_string_get(const uint8_t *ustr, uint32_t size, int index, const uint16_t **text, int *length);
 
+/* One UTF-16 unit of a HUD string as the ASCII the HUD font has (hud.c atlas: 32..126 only): itself, the typographic quotes, dashes, no-break space,
+ * ellipsis and guillemets as their plain forms (b30's "door" U+2019 "s"), anything else '?'. Writes 1..3 chars to out, returns the count. */
+int hud_ascii_unit(unsigned u, char out[3]);
+
 #endif
