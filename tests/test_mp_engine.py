@@ -103,6 +103,52 @@ class MpEngineHost(unittest.TestCase):
             self.assertIn(word, t)
 
 
+class MpCamo(MpEngineHost):
+    """F15.k (her camo check: shooting reveals the player over a gradient): src/mp_camo.h on the host (game_engine.c:5378-5417, units.c:5621-5670), the MP-only
+    wiring in gameplay.c / level.c, and tools/assets/mp_weapons.py's mpcamo.bin rows (retail maps, HALO_XISO; skipped without them)."""
+
+    def test_ding_and_regrowth(self):
+        self.run_c([], test="mp_camo_test.c", tag="mp_camo")
+
+    def test_ding_and_regrowth_dreamcast_math(self):
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], test="mp_camo_test.c", tag="mp_camo")
+
+    def test_wiring_is_mp_only(self):
+        gp = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
+        at = gp.index("mp_camo_grow(&p->camo, &p->camo_cause, p->camo_regrowth);")
+        self.assertIn("#if DCE_MULTIPLAYER", gp[gp.rindex("\n#", 0, at):at])
+        self.assertIn("p->camo += 1.0f / 120.0f;", gp)   # the campaign line kept, verbatim, in the #else
+        gh = (ROOT / "src/gameplay.h").read_text(encoding="utf-8")
+        self.assertIn("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n    float camo_regrowth;", gh)   # above gameplay.h's default: -Wundef clean
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        fired = lv[lv.index("static void mp_level_human_fired(void) {"):]
+        fired = fired[:fired.index("\n}\n")]
+        self.assertIn("mp_camo_decrease(", fired)   # the ding of the weapon in hand
+        self.assertIn("d ? d->flags : 0u", fired)   # _weapon_does_not_depower_active_camo_bit from weapons.bin
+        self.assertIn("#define MP_HUMAN_FIRED() mp_level_human_fired()", lv)
+        self.assertIn("gameplay.player.camo_regrowth = weapon.kind < WPN_TYPES ? r->camo_rate[weapon.kind] : 0.0f;", lv)
+        self.assertIn('mp_level_read("mpcamo.bin", &len)', lv)
+        bm = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
+        self.assertIn('table["weapons"] = [T + "mp_weapons.py"] + table["weapons"][1:]', bm)
+        self.assertIn('"mpcamo.bin"', bm)   # staged to disc 3
+
+    def test_mpcamo_rows(self):
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        import mp_weapons
+        self.assertEqual(mp_weapons.pack([(160, 0.25, 0.04)]), b"DCMC" + bytes([1, 0, 0, 0]) + __import__("struct").pack("<Iff", 160, 0.25, 0.04))
+        try:
+            import halotags as ht
+            m = ht.load_map("bloodgulch")
+        except (Exception, SystemExit):
+            self.skipTest("needs the retail maps (HALO_XISO)")
+        rows = {m.tags[t].path: (d, r) for t, d, r in mp_weapons.camo_rows(m)}
+        self.assertEqual(len(rows), 8)
+        ar = rows["weapons\\assault rifle\\assault rifle"]
+        self.assertAlmostEqual(ar[0], 0.25, places=5)
+        self.assertAlmostEqual(ar[1], 0.04, places=5)
+        self.assertAlmostEqual(rows["weapons\\pistol\\pistol"][0], 0.65, places=5)
+
+
 class MpLoadout(unittest.TestCase):
     """Her b3 note 15 (no way back to the assault rifle after the pistol): src/mp_loadout.h through the real weapon.c over a match map's weapons.bin."""
 

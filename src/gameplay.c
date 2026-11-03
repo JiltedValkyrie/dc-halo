@@ -6,6 +6,9 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "held_muzzle.h"
 #include "gameplay.h"
+#if DCE_MULTIPLAYER
+#include "mp_camo.h"   /* F15.k: a match's camo regrowth (tick_player_shield) */
+#endif
 
 /* placed here, not beside its users: gameplay_test is layout-sensitive (see the tracker F64 row) */
 int gameplay_pickup_trace;   /* DEBUG INFO >= 2: the pickup contact / refusal lines (gameplay_collect_inventory) */
@@ -4060,7 +4063,11 @@ static void tick_player_shield(gameplay_t *g) {
     if (p->dead) { p->camo_ticks = 0; p->over_charging = 0; }
     if (p->stun_ticks) { p->stun_ticks--; if (!p->stun_ticks) p->body_stun = 0.0f; }   /* units.c :5692 */
     if (p->dead) { p->stun_ticks = 0; p->body_stun = 0.0f; }
+#if DCE_MULTIPLAYER
+    if (p->camo_ticks) { p->camo_ticks--; mp_camo_grow(&p->camo, &p->camo_cause, p->camo_regrowth); }   /* F15.k: units.c:5627-5665, the regrowth of the weapon in hand after a shot (src/mp_camo.h) */
+#else
     if (p->camo_ticks) { p->camo_ticks--; p->camo += 1.0f / 120.0f; if (p->camo > 1.0f) p->camo = 1.0f; }
+#endif
     else if (p->camo > 0.0f) { p->camo -= 1.0f / 120.0f; if (p->camo < 0.0f) p->camo = 0.0f; }
     if (p->dead && p->shield > 100.0f) p->shield = 100.0f;
     if (!p->dead && shield > 0.0f && p->over_charging) {   /* damage.c :2043-2058 +1/30 a tick up to 3.0 */
