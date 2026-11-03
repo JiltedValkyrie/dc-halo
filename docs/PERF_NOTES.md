@@ -3021,12 +3021,20 @@ Her yes 2026-11-03 via the lead. CALIBUR flat (above) was a slab prism per lit t
 - **Confirmed.** Shadow matrix 0x8c03ebd6..0x8c03ec48: planar projection onto y = 0, slide Lx/m, Lz/m with m = max(|Ly|, 0.5). Light 0x8c01fe00 -> 0x8c03da80: per stage angles, elevation floor about 9.9 degrees (inert here: OpenCE's shadow vector stays within 45 degrees of down). Emit 0x8c03da98 -> 0x8c03cd18: ONE header (PCW 0x81800031, ISP 0x20000000, INCLUDE_LAST_POLY, no cull), then one 64 B triangle record each, one winding kept.
 - **Hypothesis.** Each triangle closes its own volume (OR); boot check.
 - **Ours.** `shadow_mesh.c sm_layer`: one triangle per lit triangle, lifted 2 cm (`SM_LAYER_LIFT`, DEPARTURE: our floor is the ray's plane, not exact y = 0), slide capped at 1 / max(facing, `SM_LAYER_STRETCH` 0.5). `level.c sv_emit_layer`: clip per triangle (off screen, before near z), ONE `sv_hdr_last`. Light: OpenCE `shadow_dir` (`CALIBUR_LEANS` 1). WORLD SERIES unchanged (`WS_LEANS` 0, `sm_prisms`), output-identical host check.
-- **In play.** Nearest `CALIBUR_PLAY_CASTERS` 6 unseated characters within `CALIBUR_PLAY_RANGE` 10 wu with a proxy row get the layer; the rest keep FAIRY cones (never both, never neither). Mesh slots 8 on CALIBUR (`ws_heroes_cap`), 4 on WORLD SERIES.
+- **In play.** Nearest `video_shadow_play_cap` 6 (`CALIBUR_PLAY_CASTERS` until 2026-11-03) unseated characters within `CALIBUR_PLAY_RANGE` 10 wu with a proxy row get the layer; the rest keep FAIRY cones (never both, never neither). Mesh slots 8 on CALIBUR (`ws_heroes_cap`), 4 on WORLD SERIES.
 - **Cost.** Modifier triangles a 78-lit caster: 624 -> 78. SH-4 text: level.o +844 B campaign / +776 B MP, shadow_mesh.o -968 B: net -124 / -192 B. BSS -22,343 B (compact `sm_lit_t` slot + one `ws_walk_t` scratch). CPU about 0.17 ms a proxy caster (78 v skin + light); 6 in play about 1 ms worst, estimate.
-- **Boot gate.** VERBOSE VOL ms on c10 and d40 crowds; over about 1.5 ms: cut `CALIBUR_PLAY_CASTERS`.
+- **Boot gate.** VERBOSE VOL ms on c10 and d40 crowds; over about 1.5 ms: cut CALIBUR's `video_shadow_play_cap`.
 
 ## 2026-11-03 WORLD SERIES leans (F-WS-LEAN; host tested, not booted)
 
 Her call from the leaning sheet (straight / 30 / 45 degrees; Keyes, Johnson, crewman, pilot): `level.c WS_LEANS` 1, the WORLD SERIES prisms along OpenCE's shadow vector (object_lights.c:2354-2375, port objlight.c:173-186, at most 45 degrees from down), as CALIBUR. DEPARTURE from Brooks: World Series 2K2 has no light vector (Render.c Ren_ShadowStrips :412-497 extrudes each triangle straight down the screen); credit kept.
 - **Cost.** SH-4 level.o text -28 B, data / bss 0, RAM / VRAM / AICA 0. Lit triangles (bind pose) straight / 30 / 45: Keyes 78 / 81 / 83, Johnson 73 / 83 / 83, crewman 65 / 83 / 83, pilot 83 / 79 / 81: worst +144 modifier triangles a hero (8 a lit triangle), about +9 KB TA a hero, +37 KB for 4 heroes against about 80 KB headroom (HYPOTHESIS: bind-pose counts; boot is the gate). Characters and vehicles alike (ws_capture). Longer prisms on screen: more ISP fill.
 - **Boot gate.** VERBOSE VOL ms on c10 and d40, WORLD SERIES, cutscenes with 4 heroes; TA overflow none.
+
+## 2026-11-03 YOKOSUKA: ROCKFORT (LOW) + CALIBUR (F-SHADOW-YOKOSUKA; host tested, not booted)
+
+Her order via the lead. Stored value 15, appended (no HALOCFG step, in no preset; an older image clamps it to 14, WORLD SERIES). Labels ITALIAN -> CHAO, FOGGY HILL -> ROCKFORT the same day; identifiers unchanged.
+- **Play.** `video_shadow_play_cap` 3 (CALIBUR 6): the nearest 3 characters with a proxy row get CALIBUR's layer, no soft shade (`video_shadow_soft_actors` 0); the rest FAIRY cones.
+- **Cutscenes.** CALIBUR's heroes by range and class get the layer; ROCKFORT (LOW)'s soft columns (`video_shadow_soft` 3) run beside it, `shadow_soft_hero` does not look at the volume.
+- **Cost.** SH-4 text: level.o +24 B (campaign and MP), bss +1 B; menu.o +4, menu_draw.o +28, credits_text.o +8. RAM / VRAM / AICA 0 beyond CALIBUR (same modifier list, next load). CPU in play about 3 x 0.17 ms. Cutscenes: CALIBUR's mesh walks plus the soft columns (HYPOTHESIS: the sum of each measured alone; never measured together).
+- **Boot gate.** VERBOSE VOL ms and the FOGGY tier on a c10 / d40 cutscene with YOKOSUKA; TA overflow none.
