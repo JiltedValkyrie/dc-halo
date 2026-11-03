@@ -103,7 +103,8 @@ class NetCampaignPins(unittest.TestCase):
             text = path.read_text(encoding="utf-8", errors="replace")
             guarded = mp_guarded_lines(text)
             for line_no, line in enumerate(text.splitlines(), 1):
-                if '#include "net' in line or '#include "mp_lobby.h"' in line or "mp_lobby_tick(" in line:
+                if ('#include "net' in line or '#include "mp_lobby.h"' in line or
+                        '#include "mp_net.h"' in line or "mp_lobby_tick(" in line or "mp_net_poll(" in line):
                     self.assertIn(line_no, guarded, f"{path.name}:{line_no} includes a net header outside #if DCE_MULTIPLAYER")
 
     def test_net_backend_outside_campaign_wildcard(self):

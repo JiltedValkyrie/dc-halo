@@ -13,6 +13,7 @@
 #include "../menu.h"
 #include "../net_play.h"
 #include "../mp_lobby.h"
+#include "../mp_net.h"
 #include <string.h>
 
 #ifndef SERIAL_VERBOSE
@@ -35,9 +36,13 @@ static void menu_net_me(const menu_t *m, net_player_t *me) {
 /* a new HOST / JOIN: what the last link left on the page goes */
 static void menu_net_fresh(menu_t *m) { m->mp_net.error = 0; m->mp_net.lost = 0; m->mp_net.reason = 0; }
 
+int mp_net_poll(mp_net_data_fn on_data, void *user) {
+    return mp_lobby_poll(&lobby, on_data, user);
+}
+
 void menu_net_tick(menu_t *m) {
     menu_net_view_t *v = &m->mp_net;
-    const int st = mp_lobby_tick(&lobby);
+    const int st = mp_net_poll(NULL, NULL);
     if (st == NET_PLAY_LINK_FAILED) {
         v->error = (uint8_t)net_link_error();
         mp_lobby_end(&lobby, NET_R_QUIT, 1);   /* closes the FAILED link: the next HOST / JOIN is a new open */

@@ -57,7 +57,20 @@ static inline void mp_lobby_data(void *user, int kind, const uint8_t *data, unsi
     if (kind == NET_K_PREGAME && l->preparing != 1 && l->preparing != 3 && !l->data_error)
         net_pregame_recv(&l->pending.game, &l->play.s, data, len);
 }
-static inline int mp_lobby_tick(mp_lobby_t *l) {
+/* A frame-local dispatcher avoids retaining a game callback or user pointer in
+ * the resident controller. Rebinding before dispatch rejects gameplay from a
+ * replacement connection in the same receive drain as its HELLO/WELCOME. */
+typedef struct { mp_lobby_t *lobby; net_play_data_fn game; void *user; } mp_lobby_dispatch_t;
+static inline void mp_lobby_dispatch(void *user, int kind, const uint8_t *data, unsigned len) {
+    mp_lobby_dispatch_t *d = user;
+    mp_lobby_t *l = d->lobby;
+    if (kind == NET_K_PREGAME) mp_lobby_data(l, kind, data, len);
+    else if (d->game && l->checked && !l->preparing && !l->data_error &&
+             (kind == NET_K_INPUT || kind == NET_K_SNAP) &&
+             net_pregame_bind(&l->pending.game, &l->play.s) && l->pending.game.phase == NET_PRE_RUN)
+        d->game(d->user, kind, data, len);
+}
+static inline int mp_lobby_poll(mp_lobby_t *l, net_play_data_fn on_data, void *user) {
     net_play_t *p = &l->play;
     if (l->preparing == 3) {
         mp_data_result_t ignored;
@@ -81,7 +94,8 @@ static inline int mp_lobby_tick(mp_lobby_t *l) {
         }
     }
     /* Continue keep-alives during a map read, even past the 15 s drop timer. */
-    const int st = net_play_poll(p, mp_lobby_data, l);
+    mp_lobby_dispatch_t dispatch = { l, on_data, user };
+    const int st = net_play_poll(p, mp_lobby_dispatch, &dispatch);
     if (p->role == NET_ROLE_GUEST && net_play_joined(p) && p->opened &&
         !l->checked && !l->data_error && l->preparing != 3) {
         const net_match_t *m = net_play_match(p);
@@ -117,6 +131,7 @@ static inline int mp_lobby_tick(mp_lobby_t *l) {
     }
     return st;
 }
+static inline int mp_lobby_tick(mp_lobby_t *l) { return mp_lobby_poll(l, NULL, NULL); }
 /* Match-loop API: poll throughout loading; consume one LOAD, then mark success
  * only after all assets loaded. Load failure uses mp_lobby_end, never LOADED.
  * The menu cannot expose START until a real network match consumes these APIs. */

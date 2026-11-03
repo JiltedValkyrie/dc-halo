@@ -25,6 +25,7 @@ HARNESS = r'''
 #include <stdint.h>
 #include <stdio.h>
 #include <stddef.h>
+#include "loading_service.h"
 #define LOADING_DRAW_MS 200
 static uint64_t clock_us;
 static unsigned ticks, draws, fractions;
@@ -70,7 +71,7 @@ class Throttle(unittest.TestCase):
             c = Path(tmp) / "t.c"
             c.write_text(src)
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True)
+            subprocess.run([CC, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(c), "-o", str(exe)], check=True)
             r = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual("ok", r.stdout.strip(), r.stdout)
 

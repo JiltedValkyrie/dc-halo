@@ -8,6 +8,7 @@
 #include "menu.h"
 #include "net_mock.h"
 #include "mp_data.h"
+#include "loading_service.h"
 
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
 #error "mp_net_menu_test needs -DDCE_MULTIPLAYER=1 (the MP ELF's menu)"
@@ -29,6 +30,8 @@ void mp_data_cancel(void) { data_cancelled=1; }
 static menu_t m;
 static net_play_t peer;
 static int st_peer;
+static unsigned audio_pumps;
+static void audio_pump(void) { audio_pumps++; }
 
 /* ms of 33 ms frames: the menu (console 0) then the peer (console 1) */
 static void frames(uint32_t ms) {
@@ -74,6 +77,15 @@ int main(void) {
     CHECK(!strcmp(m.mp_net.slots[1].name, "ZEALOT") && m.mp_net.slots[1].colour == 40 && m.mp_net.slots[1].ping_ms != NET_PING_NONE);
     CHECK(st_peer == NET_PLAY_JOINED && !strcmp(peer.s.peer.name, "VALK") && net_play_match(&peer)->map == (uint8_t)m.mp_map && net_play_match(&peer)->score == 15);
     CHECK(tap(INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_HOST);   /* START: the network match is step 5 */
+    /* Leave menu_update for 20 seconds, as a cooperative asset load does.
+     * Changing/clearing its audio callback must not stop the same session. */
+    for (unsigned i = 0; i < 610; i++, mock_now += 33) {
+        mock_cur = 0; loading_service(i & 1u ? audio_pump : NULL);
+        mock_cur = 1; st_peer = net_play_poll(&peer, NULL, NULL);
+    }
+    CHECK(audio_pumps==305 && st_peer==NET_PLAY_JOINED);
+    CHECK(mock_opens[0]==1 && mock_opens[1]==1);
+    frames(66); CHECK(m.mp_net.status==NET_PLAY_JOINED && !m.mp_net.lost);
     /* B: the session ends (the peer sees it), the link stays up, no second dial */
     CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);
     frames(300);
