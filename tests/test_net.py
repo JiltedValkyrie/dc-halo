@@ -44,6 +44,15 @@ class NetProtoHost(unittest.TestCase):
         self.run_c(inc, "net_snap_test.c", "net_snap")
         self.run_c([*inc, "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "net_snap_test.c", "net_snap")
 
+    def test_pc_demo_builds(self):   # tools/net_pc (the network developer's localhost demo, net_demo.py): compiles warning-free; not run here (real ports 5150 / 5151)
+        if not CC:
+            self.skipTest("needs a host compiler")
+        libs = ["-lws2_32", "-lwinmm"] if os.name == "nt" else ["-lm"]
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            str(ROOT / "tools/net_pc/net_demo.c"), str(ROOT / "tools/net_pc/net_udp_pc.c"), "-o", str(Path(tmp) / "net_demo.exe"), *libs],
+                           check=True)
+
 
 def mp_guarded_lines(text):
     """Line numbers (1-based) that sit inside a block only the MP ELF compiles: an #if / #ifdef naming DCE_MULTIPLAYER, not negated, or the #else of a negated one."""
