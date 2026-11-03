@@ -11,18 +11,14 @@ A hosted Halo 2 map (MP_H2_HOSTED: MIDSHIP in hangemhigh, her pick; Halo: DCE DE
 BODY ALIAS (S5, CODED): in a game engine the player unit is matg `multiplayer information` unit, characters\\cyborg_mp\\cyborg_mp on both CE maps (CONFIRMED,
   ISO 2026-11-03; OpenCE game/players.c:1357 player_spawn); export_weapons.mp_player_body adds its body to a multiplayer scenario's weapons.bin (a solo
   scenario: nothing, byte for byte). Its collision model is the cyborg's (same 75 / 75 vitality).
-Not here yet, and why:
-  - BOT FIRE ROW (S5 + export_weapons): an MP scenario has no character actor palette (Blood Gulch: vehicle gunner / pilot rows only), so
-    weapons.bin has no actor variant row a bot can fire with. The plan: copy the firing / perception numbers of BOT_ACTV_SOURCE from that map's
-    weapons.json into an MP variant row at bake time. Tag indices are map-local (unit, weapon, actv), so the copy is by values, re-pointed at the MP
-    map's own cyborg unit and weapons; it needs export_weapons' row layout (VARIANT / aifire / percep) and lands with S5 when the level reads it.
+Bot fire (B7, RULED 2026-11-03 Lead): no actor variant row and no copy of a campaign actv. A bot fires like the player (the weapon tag's trigger, damage
+  1.0) through fire_as_actor (gameplay.c, S5b); its rounds / reload are src/mp_bot_gun.h. So the MP bake adds nothing for bot fire.
 Disc 3 staging: tools/stage_discs.py (DISC_MP, these folders + the root files every disc takes + MP.BIN)."""
 
 DISC_MP = 3
 MP_MAPS = {"bloodgulch": DISC_MP, "hangemhigh": DISC_MP}   # map name (her ISO maps/<name>.map) -> disc; the folder is the name
 BODY_PATHS = ("characters\\cyborg_mp\\cyborg_mp", "characters\\cyborg\\cyborg")   # the MP player unit (matg multiplayer information, CONFIRMED) first, the campaign Chief's second
 MP_H2_HOSTED = {"midship": "hangemhigh"}   # Halo 2 map -> its CE host folder (Scholar 2026-11-02, plan section 1)
-BOT_ACTV_SOURCE = ("b30", "marine_armored")   # the map and the actv path part whose firing / perception numbers a bot's row copies (plan section 5)
 MP_STEPS = ("netgame", "mp-nav")
 
 

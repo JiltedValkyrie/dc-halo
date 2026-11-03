@@ -122,6 +122,50 @@ static void match(void) {
     CHECK(m.player_of_actor[4] == -1 && m.actor_of[3] == -1);
 }
 
+static float half(void *user) { (void)user; return 0.5f; }
+
+/* players.c:4802-4816: who spawns this tick, where, and the retry when no start rates */
+static void respawns(void) {
+    static mp_match_t m;
+    memset(&m, 0, sizeof(m));
+    m.starts = 4;
+    for (int k = 0; k < 4; k++) { m.start[k].pos[0] = (float)(k * 30); m.start[k].types[0] = MP_GT_ALL; m.start[k].team = 0; }
+    mp_match_begin(&m, 0, 3, 0, 15);   /* free for all, the human + 3 bots */
+    float pos[MP_MAX_PLAYERS][3] = { { 0 } };
+    uint8_t alive[MP_MAX_PLAYERS] = { 0 };
+    int8_t who[MP_MAX_PLAYERS];
+    uint8_t at[MP_MAX_PLAYERS];
+    int snd = -5;
+    unsigned n = mp_match_respawns(&m, (const float (*)[3])pos, alive, half, NULL, who, at, &snd);
+    CHECK(n == 4 && who[0] == 0 && who[3] == 3);   /* the first spawn of everyone: no timer, no gate before tick 3 */
+    int distinct = 1;
+    for (unsigned a = 0; a < n; a++) for (unsigned b = a + 1; b < n; b++) if (at[a] == at[b]) distinct = 0;
+    CHECK(distinct);   /* each spawn is seen by the next one's rating: four players, four starts */
+    CHECK(snd == MP_SND_NONE);
+    mp_match_human_spawned(&m);
+    for (int i = 1; i <= 3; i++) mp_match_bind(&m, i, 10 + i);
+    CHECK(mp_match_respawns(&m, (const float (*)[3])pos, alive, half, NULL, who, at, &snd) == 0);   /* all alive: nobody */
+    int credited = -1;
+    mp_match_on_damage(&m, -1, 11, 50.0f);   /* bot 1 hits the human, then the human dies */
+    mp_match_died(&m, 0, 11, &credited);
+    CHECK(credited == 1 && !m.game.p[0].alive && m.game.p[0].respawn_timer > 0);
+    const int32_t timer = m.game.p[0].respawn_timer;
+    int countdown = 0, spawned_tick = -1;
+    for (int32_t t = 0; t < timer + 64 && spawned_tick < 0; t++) {
+        n = mp_match_respawns(&m, (const float (*)[3])pos, alive, half, NULL, who, at, &snd);
+        countdown += snd == MP_SND_COUNTDOWN;
+        if (n) { CHECK(n == 1 && who[0] == 0); spawned_tick = m.game.tick; }
+        mp_tick(&m.game);
+    }
+    CHECK(spawned_tick >= 0 && spawned_tick % 32 == 0);   /* the human (slot 0) on the tick % 32 == 0 gate */
+    CHECK(countdown == (timer >= 90 ? 3 : timer >= 60 ? 2 : timer >= 30 ? 1 : 0));   /* the 3 / 2 / 1 s beeps */
+    /* no start rates (none of this game type): no spawn, timer 1, asked again */
+    static mp_match_t e;
+    memset(&e, 0, sizeof(e));
+    mp_match_begin(&e, 0, 1, 0, 15);
+    CHECK(mp_match_respawns(&e, (const float (*)[3])pos, alive, half, NULL, who, at, &snd) == 0 && e.game.p[0].respawn_timer == 1 && !e.game.p[0].alive);
+}
+
 static void video(void) {
     video_t saved, v;
     memset(&saved, 0, sizeof(saved));
@@ -148,6 +192,7 @@ static void video(void) {
 int main(void) {
     starts();
     match();
+    respawns();
     video();
     printf("mp_level: %d failures\n", failures);
     return failures != 0;

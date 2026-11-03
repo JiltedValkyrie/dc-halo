@@ -29487,6 +29487,33 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
         }
     }
 }
+#if DCE_MULTIPLAYER
+/* MULTIPLAYER B7 (Lead ruling 2026-11-03, shape per Senior; DEPARTURE, no OpenCE source: OpenCE has no bots): one shot of a bot. ONLY the trigger's projectile
+ * spawn of fire_player_shot (weapons.c:2373 trigger_create_projectiles): each pellet a hitscan (gameplay_hitscan_def) or a projectile into the pool
+ * (gameplay_fire_projectile_from), the owner the bot's actor slot (its faction: the match's team; its damage the player's 1.0, the match's one multiplier
+ * gameplay_mp_t.damage_scale, gameplay.c). NOT the player singleton path: no view model, HUD, recoil, camera, listener, tracer or the player's weapon_t.
+ * The pellets and their spread are weapon_shot_directions on a scratch weapon_t (kind, trigger, error 1 = a held automatic at the end of its ramp, 0 = a latched
+ * gun's press: HYPOTHESIS, the player's error ramp is not run for a bot), seeded by the caller. The rounds and the reload are the bot's (mp_bot_gun.h).
+ * The world impact is the player's hitscan impact (fx_impact_ex), no new look. Returns the pellets fired. */
+__attribute__((unused))   /* until the bot tick calls it (S5b body, owed) */
+static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[3], const float dir[3], int slot, uint32_t seed, int automatic) {
+    const wpn_trigger_def_t *t = weapon_trigger(kind, trigger);
+    if (!t || t->projectile_def == WPN_NO_PROJECTILE || slot < 0 || slot >= GP_MAX_ACTORS) return 0;   /* no weapons.bin row: no bot shot (the built-in table is the player's) */
+    weapon_t w;
+    memset(&w, 0, sizeof(w));
+    w.kind = kind; w.last_trigger = (uint8_t)trigger; w.error = automatic ? 1.0f : 0.0f; w.seed = seed ? seed : 1u;
+    float dirs[16][3];
+    const int n = weapon_shot_directions(&w, dir, 0, dirs, 16);
+    for (int i = 0; i < n; i++) {
+        if (t->hitscan) {
+            gameplay_shot_t shot;
+            gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot, &combat_world, &shot);
+            if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]));
+        } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:540-541) */
+    }
+    return n;
+}
+#endif
 
 /* ---- weapon swap and drops (players.c:4261 player_examine_nearby_item, :3768 player_handle_weapon_swap, units.c:7743) ----
  * A weapon on the ground the player cannot pick up (two are carried) is offered with the swap prompt. The action button (the reload

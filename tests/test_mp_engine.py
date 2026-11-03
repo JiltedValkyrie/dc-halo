@@ -52,6 +52,9 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_bot_test.c", "mp_bot")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_test.c", "mp_bot")
 
+    def test_mp_map_table(self):   # S7 src/map_mp.h + src/map.c MP rows (the MP ELF's -D)
+        self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "map_mp_test.c", "map_mp", ("src/map.c",))
+
     def test_bot_trigger(self):   # B7 src/mp_bot_gun.h (Lead ruling 2026-11-03, Senior's shape)
         self.run_c([], "mp_bot_gun_test.c", "mp_bot_gun")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_gun_test.c", "mp_bot_gun")
@@ -144,9 +147,24 @@ class LevelMatchWiring(unittest.TestCase):
         gh = (ROOT / "src/gameplay.h").read_text(encoding="utf-8")
         self.assertIn("#ifndef DCE_MULTIPLAYER\n#define DCE_MULTIPLAYER 0 ", gh)
         self.assertLess(self.lv.index('#include "gameplay.h"'), self.lv.index("#if DCE_MULTIPLAYER"))
+        # map.c does not include gameplay.h: it tests the -D itself (defined() first, so -Wundef stays clean) and map.h stays byte for byte
+        mc = (ROOT / "src/map.c").read_text(encoding="utf-8")
+        self.assertIn('#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER', mc)
+        self.assertNotIn("#if DCE_MULTIPLAYER", mc)
+        self.assertNotIn("MULTIPLAYER", (ROOT / "src/map.h").read_text(encoding="utf-8"))
         for f in (ROOT / "src").glob("*.[ch]"):
             if f.name != "gameplay.h":
                 self.assertNotIn("define DCE_MULTIPLAYER", f.read_text(encoding="utf-8", errors="replace"), f.name)
+
+    def test_fire_as_actor_is_projectile_spawn_only(self):   # B7 Senior shape: no player singleton state in a bot's shot
+        start = self.lv.index("static int mp_fire_as_actor(")
+        body = self.lv[start:self.lv.index("\n}\n", start)]
+        pre = self.lv[:start]
+        self.assertGreater(pre.rindex("#if DCE_MULTIPLAYER"), pre.rindex("#endif"))   # MP ELF only
+        for banned in ("weapon.", "&weapon", "cam[", "aim_cur", "aim_has", "zoom_level", "add_tracer", "sfx_", "player_hand_muzzle"):
+            self.assertNotIn(banned, body, banned)
+        for used in ("weapon_shot_directions(&w,", "gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot,", "gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot,"):
+            self.assertIn(used, body)
 
     def test_no_distance_cap_in_a_match(self):   # her rule: AI_AWAKE_RANGE off in a match (plan section 5 gate table)
         self.assertIn("gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode", self.lv)

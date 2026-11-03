@@ -29,7 +29,8 @@ class MapTableTests(unittest.TestCase):
     def test_runtime_table_matches_the_build(self):
         """src/map.c's BSP names are each built map's scenario structure bsps (bsp/<name>.dcb)."""
         import re
-        source = (ROOT / "src/map.c").read_text(encoding="utf-8")
+        whole = (ROOT / "src/map.c").read_text(encoding="utf-8")
+        source = whole[whole.index("static const map_info_t maps[MAP_COUNT]"):whole.index("};", whole.index("static const map_info_t maps[MAP_COUNT]"))]   # the campaign table (the MP ELF's match rows follow it)
         rows = re.findall(r'\{ "(\w+)", "[^"]+", (\d), (\d), (\d+),(?:\s*/\*.*?\*/)?\s*\{([^}]*)\} \}', source)
         self.assertEqual([r[0] for r in rows], list(bm.MAPS))
         for name, disc, alpha, count, bsps in rows:
@@ -37,6 +38,21 @@ class MapTableTests(unittest.TestCase):
             self.assertEqual((int(disc), int(alpha), int(count)), (bm.MAPS[name], int(name not in bm.CAMPAIGN), len(names)), name)
             if bm.built(name):   # a map being converted has only some of its BSPs yet
                 self.assertEqual(sorted(names), sorted(p.stem for p in (B / name / "bsp").glob("*.dcb")), name)
+
+    def test_match_rows_match_the_mp_set(self):
+        """src/map.c's MP rows (MP ELF only) are tools/assets/mp_maps.py's set: each CE map in its own folder, each hosted Halo 2 map in its host's."""
+        import re
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        import mp_maps
+        whole = (ROOT / "src/map.c").read_text(encoding="utf-8")
+        block = whole[whole.index("static const map_mp_t mp_maps[MAP_MP_COUNT]"):]
+        block = block[:block.index("};")]
+        rows = re.findall(r'\{ \{ "(\w+)", "[^"]+", (\d), 0, 1, \{ "(\w+)" \} \}, "(\w+)", "(\w+\.bin)", "(\w+\.bin)" \}', block)
+        want = [(m, str(d), m, m, "mpgame.bin", "mpnav.bin") for m, d in mp_maps.MP_MAPS.items()]
+        want += [(h2, str(mp_maps.MP_MAPS[host]), h2, host, f"mpgame_{h2}.bin", f"mpnav_{h2}.bin") for h2, host in mp_maps.MP_H2_HOSTED.items()]
+        self.assertEqual(rows, want)
+        self.assertIn(f"#define MAP_MP_COUNT {len(want)}", (ROOT / "src/map_mp.h").read_text(encoding="utf-8"))
+        self.assertFalse(set(mp_maps.MP_MAPS) & set(bm.MAPS))   # never in the campaign build list
 
 
 class StagingTests(unittest.TestCase):
