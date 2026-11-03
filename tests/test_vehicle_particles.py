@@ -65,7 +65,7 @@ class Wiring(unittest.TestCase):
         settings = source("src/settings.c")
         self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
         self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)
-        self.assertIn("SETTINGS_SIZE 328", source("src/settings.h"))   # VEHICLE PARTICLES took no byte; byte 322 is the dev DEBUG rows (2026-10-27), byte 324 the CAMPAIGN FOV (2026-10-28), no new version
+        self.assertIn("SETTINGS_SIZE 334", source("src/settings.h")); self.assertIn("SETTINGS_SIZE_V42 328", source("src/settings.h"))   # VEHICLE PARTICLES took no byte (334: RECORDINGS bytes 330-333); byte 322 is the dev DEBUG rows (2026-10-27), byte 324 the CAMPAIGN FOV (2026-10-28), no new version
         self.assertIn("v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;", source("src/gallery.h"))   # the extras viewer: everything on
 
     def test_readme_and_controls_say_the_same_table(self):
