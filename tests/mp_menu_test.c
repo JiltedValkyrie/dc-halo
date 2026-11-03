@@ -88,6 +88,27 @@ int main(void) {
     tap(&c, 0);
     CHECK(menu_main_shown_row_of(&c, MAIN_MULTIPLAYER) == -1);
 
+    /* a match's pause (her b3 note 7, menu.h MP_PAUSE_*): RESUME GAME / SETTINGS / QUIT MATCH, wrapping; no checkpoint, level restart or main menu */
+    static menu_t p;
+    menu_init(&p);
+    p.page = PAGE_PAUSE; p.pause_row = MP_PAUSE_RESUME; p.mp_pause = 1; p.campaign_active = 1; p.launch_level = 0;
+    tap(&p, INPUT_UP); CHECK(p.pause_row == MP_PAUSE_QUIT);
+    tap(&p, INPUT_DOWN); CHECK(p.pause_row == MP_PAUSE_RESUME);
+    CHECK(tap(&p, INPUT_ACCEPT) == MENU_ACCEPT && p.launch_level == 2);   /* RESUME */
+    p.launch_level = 0;
+    tap(&p, INPUT_DOWN); CHECK(p.pause_row == MP_PAUSE_SETTINGS);
+    CHECK(tap(&p, INPUT_ACCEPT) == MENU_ACCEPT && p.page == PAGE_SETTINGS && p.launch_level == 0);
+    CHECK(tap(&p, INPUT_BACK) == MENU_BACK && p.page == PAGE_PAUSE);   /* SETTINGS goes back to the match's pause */
+    p.pause_row = MP_PAUSE_SETTINGS;
+    tap(&p, INPUT_DOWN); CHECK(p.pause_row == MP_PAUSE_QUIT);
+    CHECK(tap(&p, INPUT_ACCEPT) == MENU_ACCEPT && p.launch_level == 4);   /* QUIT MATCH */
+    p.launch_level = 0;
+    CHECK(tap(&p, INPUT_BACK) == MENU_ACCEPT && p.launch_level == 2);   /* B resumes */
+    for (int k = 0; k < 8; k++) { tap(&p, INPUT_DOWN); CHECK(p.pause_row >= 0 && p.pause_row < MP_PAUSE_ROWS); }
+    /* the campaign pause in the MP ELF is unchanged: 6 rows */
+    p.mp_pause = 0; p.pause_row = 0; p.page = PAGE_PAUSE;
+    tap(&p, INPUT_UP); CHECK(p.pause_row == PAUSE_ROWS - 1);
+
     printf("mp_menu: %d failures\n", failures);
     return failures != 0;
 }
