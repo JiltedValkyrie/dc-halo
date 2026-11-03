@@ -382,6 +382,7 @@ typedef struct {
     const float (*spawn_pos)[3];  /* per spawn id, set by the level each frame: where the unit is (NULL: its start position) */
     float view_eye[3], view_dir[3];   /* the player's head and looking vector, set by the level each frame (unit_can_see_point) */
     int saving;                   /* main_saving_map: set by the level each frame */
+    uint8_t opening_in_place;     /* campaign_opening_bsp: this map's scene comes before its first BSP switch and needs no level under it (level.c: d20 only). Not in the snapshot */
     int reverted;                 /* game_reverted: the level has just reverted the game to a checkpoint (a cinematic skip, a retry, a death); not part of the snapshot, cleared when the skip window opens or closes */
     int (*cl_status)(void *user, uint32_t ref);   /* src/ai.c ai_command_list_status; NULL (no AI): every list is finished */
     void *cl_user;
@@ -506,6 +507,8 @@ const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp);
  * but level-independent events (spawn rows, fades, camera, checkpoint, music, a teleport inside that BSP), the BSP switch is the script's first act and the scene follows: returns that BSP, and
  * the caller starts the level there, so the script's own switch is a no-op (campaign.c: a switch to the loaded BSP does nothing) and one load goes. CAMPAIGN_NONE otherwise (no change). The
  * state is restored to what campaign_start made; only the returned index is new. */
+/* opening_in_place (F-D20-OPENING, Halo: DCE DEPARTURE for load cost): no BSP switch is needed before the scene, the sleeps of the VM's ticks are allowed and ai_spawn_actor counts as level-independent: still CAMPAIGN_NONE (the level's
+ * BSP stays the start's, so the save of the skip window and a revert land there), *headless 1. The scene loads its own first BSP. */
 #define CAMPAIGN_OPENING_TICKS 90
 uint32_t campaign_opening_bsp(campaign_t *c, int *headless);   /* *headless (may be NULL): 1 when every event before the scene was a spawn row, checkpoint request, fade or letterbox/skip/control camera, teleport inside the BSP or wake, i.e. all the level's headless opening pump (level.c campaign_headless_opening) applies without a loaded level */
 /* The scenario's second player starting location of that BSP (the package's __startalt_<bsp>), NULL if it has none. OpenCE game/players.c:1275 find_best_starting_location_index rates

@@ -1128,7 +1128,7 @@ uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
     campaign_save(c, &probe);
     const uint32_t first = c->state.bsp, difficulty = c->state.difficulty;
     uint32_t target = CAMPAIGN_NONE, result = CAMPAIGN_NONE, pre_spawn[8], pre_spawns = 0;
-    int done = 0;
+    int done = 0, in_place = 0;
     for (unsigned tick = 0; tick < CAMPAIGN_OPENING_TICKS && !done; tick++) {
         campaign_update(c, 1.0f / 30.0f, player);
         int raised = 0;
@@ -1143,7 +1143,12 @@ uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
                     for (uint32_t i = 0; i < c->spawn_count; ++i)
                         if (campaign_spawn_matches(c->spawns + i, pre_spawn[k]) && c->spawns[i].bsp != target) { done = 1; break; }
                 break;
-            case CAMP_MOVIE: if (target != CAMPAIGN_NONE && target != first) result = target; done = 1; break;
+            case CAMP_MOVIE:
+                if (target != CAMPAIGN_NONE && target != first) result = target;
+                else if (target == CAMPAIGN_NONE && c->opening_in_place) in_place = 1;
+                done = 1;
+                break;
+            case CAMP_AI: if (!c->opening_in_place || e->value != (float)CAMP_AI_OP_SPAWN_ACTOR) done = 1; break;   /* level.c campaign_headless_opening runs it: campaign state and the AI table, no level */
             case CAMP_TELEPORT:   /* the player or an actor placed in a BSP: only inside the one the opening switches to (or no BSP named) */
                 if (e->arg >= c->point_count || (c->points[e->arg].bsp != CAMPAIGN_NONE && (target == CAMPAIGN_NONE || c->points[e->arg].bsp != target))) done = 1;   /* the headless pump (level.c) also refuses a point naming another BSP than the one the level starts in */
                 break;
@@ -1158,10 +1163,10 @@ uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
             }
             if (campaign_ack(c, id) < 0) done = 1;
         }
-        if (!raised && target == CAMPAIGN_NONE) done = 1;   /* a quiet tick before the switch: a wait on something the level answers; the real run would stand in the start BSP meanwhile */
+        if (!raised && target == CAMPAIGN_NONE && !c->opening_in_place) done = 1;   /* a quiet tick before the switch: a wait on something the level answers; the real run would stand in the start BSP meanwhile */
     }
     if (campaign_restore(c, &probe) < 0) { campaign_start(c, difficulty); return CAMPAIGN_NONE; }   /* never leave the probe's state behind */
-    if (headless) *headless = result != CAMPAIGN_NONE && plain;
+    if (headless) *headless = (result != CAMPAIGN_NONE || in_place) && plain;
     return result;
 }
 

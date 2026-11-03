@@ -102,7 +102,7 @@ class Openings(unittest.TestCase):
         if not (BUILD / "d20/campaign/d20.dccp").exists():
             self.skipTest("d20 package not built")
         rows = [(t, a) for t, ty, a, _ in trace(self.exe, "d20", 100) if ty == CAMP_BSP]
-        self.assertEqual([(25, 1), (31, 0)], rows)
+        self.assertEqual([(27, 1), (33, 0)], rows)   # 2 ticks later since the skip window (F-D20-BOOT)
 
 
 if __name__ == "__main__":

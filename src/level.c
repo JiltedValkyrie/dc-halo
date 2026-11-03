@@ -34029,6 +34029,10 @@ static void campaign_headless_opening(void) {
                 if(e.aux==0 && e.arg<campaign.track_count) printf("SCRIPT WAKE %.24s t%lu\n",campaign.tracks[e.arg].name,(unsigned long)gameplay.tick);
                 break;
             case CAMP_CHECKPOINT: if(e.aux==3) autosave_cancel(&autosave); else autosave_request(&autosave,(int)e.aux); break;
+            case CAMP_AI:   /* F-D20-OPENING: as campaign_events; populate_actors places the rows when their BSP loads */
+                if((int)e.value!=AI_OP_SPAWN_ACTOR || !ai_data.storage) return;
+                script_spawn_actor(e.arg);
+                break;
             case CAMP_SCREEN:
                 if(e.aux==CAMP_SCREEN_TITLE) return;
                 if(e.aux==CAMP_SCREEN_HUD) { if(e.arg) hud_hide&=(uint8_t)~HUD_PIECE_ALL; else hud_hide|=HUD_PIECE_ALL; }
@@ -34143,6 +34147,7 @@ static int campaign_begin_state(unsigned difficulty) {
     }
     if(start_section==0 && !section) {   /* F61: an opening that is a scene starts at the BSP its first switch names, so the level loads once instead of twice (campaign_opening_bsp); a save or checkpoint restore replaces this state */
         int headless=0;
+        campaign.opening_in_place=map_current()==8u;   /* F-D20-OPENING: d20 only. The level's first load goes; OpenCE loads BSP 0 here */
         const uint32_t opening=campaign_opening_bsp(&campaign,&headless);
         if(opening!=CAMPAIGN_NONE) campaign.state.bsp=opening;
         opening_headless=(uint8_t)headless;   /* consumed by the campaign loop's first pass; a saved game clears it */
