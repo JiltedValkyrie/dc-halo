@@ -38235,6 +38235,7 @@ typedef struct {
     float camo_ding[WPN_TYPES], camo_rate[WPN_TYPES];   /* F15.k: each kind's active camo ding and regrowth rate (mpcamo.bin; 0: OpenCE's fallback) */
     float speed;                           /* the player's forward walk speed, wu a second */
     float radar_range, radar_speed2;
+    float hearing;                         /* the bots' hearing distance, wu (the bot row's perception row, else MP_BOT_HEARING_WU) */
     uint32_t last_tick;
     uint32_t rng;
     uint16_t end_ticks;
@@ -38645,7 +38646,13 @@ static void mp_level_died(mp_run_t *r, int p) {
                            credited >= 0 ? (long)mp_score(&r->match.game, credited, 1) : 0L);
 }
 
-/* The bodies the bots sense (mp_bot.h): feet, wu a second, team, alive, firing. */
+/* A weapon's firing noise (its first trigger's, weapon_definitions.h:126; weapons.c:2813 hands it to ai_handle_unit_effect): an OpenCE ai sound volume. */
+static uint8_t mp_level_noise(unsigned kind) {
+    const wpn_trigger_def_t *t = kind < WPN_TYPES ? weapon_trigger(kind, 0) : NULL;
+    return t ? t->firing_noise : (uint8_t)MP_SOUND_SILENT;
+}
+
+/* The bodies the bots sense (mp_bot.h): feet, wu a second, team, alive, firing, its gun's noise. */
 static void mp_level_bodies(mp_run_t *r) {
     const mp_match_t *m = &r->match;
     memset(r->body, 0, sizeof(r->body));
@@ -38658,6 +38665,7 @@ static void mp_level_bodies(mp_run_t *r) {
             for (int k = 0; k < 3; k++) b->vel[k] = gameplay.player_vel[k] * 30.0f;
             b->firing = (int32_t)gameplay.tick - mp_human_fired <= 1;
             b->camo = gameplay.player.camo > 0.5f;   /* actor_perception.c:4066 prop->active_camouflage; mp_bot_sees reads it (:4183) */
+            b->noise = mp_level_noise(weapon.kind);
             continue;
         }
         const int s = mp_level_bot_slot(p);
@@ -38667,6 +38675,7 @@ static void mp_level_bodies(mp_run_t *r) {
         memcpy(b->pos, a->pos, 12);
         for (int k = 0; k < 3; k++) b->vel[k] = a->vel[k] * 30.0f;
         b->firing = r->trig[p - 1].held;
+        b->noise = mp_level_noise(r->gun_kind);
     }
 }
 
@@ -38771,6 +38780,7 @@ static void mp_level_step(mp_run_t *r) {
     w.item = r->bot_item; w.item_count = r->items_bound ? mp_level_bot_items(r) : 0;   /* F15.r: the netgame spots */
     w.nav = r->nav.node_count ? &r->nav : NULL;
     w.radar_range = r->radar_range; w.radar_speed2 = r->radar_speed2;
+    w.hearing = r->hearing;   /* actor_audibility_at_point (mp_bot_hears) */
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
     w.tick = m->game.tick;
     mp_bots_think(r->bot, n - 1, &w, r->self, MP_LEVEL_RAYS, r->out);
@@ -38794,9 +38804,11 @@ static void mp_level_tick(void) {
         float f = 0.0f, side = 0.0f, accel = 0.0f;
         if (amove_player_tags(&pi, &pk)) pm_desired(&pi, 1.0f, 0.0f, 0.0f, &f, &side, &accel);
         r->speed = f > 0.0f ? f : 1.6f;   /* no tag numbers: level_view's own walk speed */
+        const wpn_percep_t *pc = wpn_percep_at(0);   /* the bots' variant (mp_level_bot_spawn links row 0): no actr, so MP_BOT_HEARING_WU */
+        r->hearing = pc && pc->hearing_distance > 0.0f ? pc->hearing_distance : MP_BOT_HEARING_WU;
         r->last_tick = gameplay.tick;
-        printf("MULTIPLAYER bots: radar %.1f wu, walk %.2f wu/s, gun kind %u class %d, %u nav nodes\n", (double)r->radar_range, (double)r->speed, r->gun_kind,
-               mp_bot_gun_class(&r->gun), (unsigned)r->nav.node_count);
+        printf("MULTIPLAYER bots: radar %.1f wu, hearing %.1f wu, walk %.2f wu/s, gun kind %u class %d noise %u, %u nav nodes\n", (double)r->radar_range,
+               (double)r->hearing, (double)r->speed, r->gun_kind, mp_bot_gun_class(&r->gun), (unsigned)mp_level_noise(r->gun_kind), (unsigned)r->nav.node_count);
     }
     uint32_t due = gameplay.tick - r->last_tick;
     if (due > 4u) due = 1u;   /* a load or a long frame: one tick, never a burst */

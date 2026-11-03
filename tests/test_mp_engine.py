@@ -55,6 +55,9 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_bot_test.c", "mp_bot")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_test.c", "mp_bot")
 
+    def test_bot_angle(self):   # her ask 2026-11-03: does a bot shoot a target off its facing (field of view, turn, react), tests/mp_bot_angle_test.c prints the table
+        self.run_c([], "mp_bot_angle_test.c", "mp_bot_angle")
+
     def test_mp_map_table(self):   # S7 src/map_mp.h + src/map.c MP rows (the MP ELF's -D)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "map_mp_test.c", "map_mp", ("src/map.c",))
 
@@ -337,6 +340,25 @@ class MpBody(MpEngineHost):
         self.assertIn("sh4zam/shz_sh4zam.h", text)
         self.assertIsNone(re.search(r"\b(sinf|cosf|sqrtf)\(", text), "SH4ZAM first")
         self.assertIsNone(re.search(r"^static (?!inline)", text, re.M), "no static data")
+
+
+class MpHearing(unittest.TestCase):
+    """The bots hear a shot (OpenCE actor_perception.c:2601 actor_audibility_at_point; src/mp_bot.h mp_bot_hears, tests/mp_bot_test.c): level.c hands the brain the
+    hearing distance and each body's gun noise (its first trigger's firing_noise, weapons.c:2813)."""
+
+    def test_level_wiring(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("w.hearing = r->hearing;", lv)
+        self.assertIn("r->hearing = pc && pc->hearing_distance > 0.0f ? pc->hearing_distance : MP_BOT_HEARING_WU;", lv)
+        bodies = lv[lv.index("static void mp_level_bodies(mp_run_t *r) {"):]
+        bodies = bodies[:bodies.index("\n}\n")]
+        self.assertIn("b->noise = mp_level_noise(weapon.kind);", bodies)   # the human: the weapon in hand
+        self.assertIn("b->noise = mp_level_noise(r->gun_kind);", bodies)   # a bot: the gun every bot carries
+        noise = lv[lv.index("static uint8_t mp_level_noise(unsigned kind) {"):]
+        self.assertIn("weapon_trigger(kind, 0)", noise[:noise.index("\n}\n")])
+        bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
+        self.assertIn("#define MP_BOT_HEARING_WU 40.0f", bot)   # docs/archive/feature/PERCEPTION.md: every shipped infantry actr
+        self.assertNotIn("hear_range", bot + lv)
 
 
 class MpFemale(unittest.TestCase):

@@ -117,6 +117,7 @@ typedef struct {   /* one player of the match (the human or a bot), by player in
     int8_t team;            /* mp team; FFA: the player's own index */
     uint8_t alive, firing;  /* firing: trigger held or a grenade throw running (motion_sensor.c:1018) */
     uint8_t camo;           /* active camouflage > 0.5 (actor_perception.c:4066) */
+    uint8_t noise;          /* the held weapon's firing noise, an OpenCE ai sound volume (MP_SOUND_*: weapon_definitions.h:126 firing_noise, weapons.c:2813) */
 } mp_body_t;
 
 typedef struct {
@@ -131,8 +132,8 @@ typedef struct {
     const mp_item_t *item; int item_count;
     const mp_nav_t *nav;                      /* NULL: steer straight at goals */
     float radar_range, radar_speed2;          /* hud globals motion_sensor_range, motion_sensor_velocity_sensitivity */
-    float hear_range;                         /* an enemy firing this near is heard (known, no shot until the eyes find it); 0 = off. HYPOTHESIS until Parity
-                                               * cites OpenCE's sound audibility (ai/actor_perception.c); the level leaves it 0 until then */
+    float hearing;                            /* the bots' actv hearing distance, wu (actor_definitions.h:95 perception.hearing_distance: the weapons.bin
+                                               * perception row of the bots' variant); 0 = deaf */
     int (*los)(void *user, const float a[3], const float b[3]);   /* 1 when the segment is clear of the world (level: coll_trace) */
     void *user;
     int32_t tick;
@@ -230,9 +231,34 @@ static inline int mp_bot_retreats(const mp_bot_t *b, const mp_bot_self_t *s, int
     return s->shield <= 0.0f && s->health * 100.0f < (float)hp;
 }
 
-/* Hearing: an enemy firing within hear_range (0 = off). */
-static inline int mp_bot_hears(const mp_bot_world_t *w, const float me[3], const mp_body_t *e) {
-    return w->hear_range > 0.0f && e->firing && shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(e->pos)) <= w->hear_range * w->hear_range;
+/* Hearing a shot (OpenCE: weapons.c:2813 ai_handle_unit_effect(owner, shooting, the trigger's firing_noise) -> ai.c:1433 -> actors.c:4041
+ * actors_handle_unit_effect -> actor_perception.c:2601 actor_audibility_at_point, line_of_sight 0; heard = known, never seen, actors.c:3497).
+ * The farthest a sound of `volume` is heard: hearing_distance, x 0.8 when it comes from behind the facing, x 0.7 alert (actor state.mode 2) / x 0.4 (mode 1),
+ * x 0.2 quiet / 0.45 medium / 0.7 shout (loud x 1). Silent: never (ai.c:1444 volume > 0). */
+enum { MP_SOUND_SILENT = 0, MP_SOUND_MEDIUM, MP_SOUND_LOUD, MP_SOUND_SHOUT, MP_SOUND_QUIET };   /* OpenCE ai sound volumes (actors.c:404-414) */
+#define MP_BOT_HEAR_CLUSTER_WU 40.0f   /* actors.c:4080-4087: only the clusters within 40 wu sound distance of the source hear it */
+#define MP_BOT_HEARING_WU 40.0f   /* the bots' hearing distance: every shipped infantry actr's (marines, grunts, jackals, elites; the a10 / a30 actr tags,
+                                    * docs/archive/feature/PERCEPTION.md). DEPARTURE: the bot row has no actr (export_weapons.mp_bot_rows), an MP map has none */
+static inline float mp_bot_hear_distance(float hearing, unsigned volume, int behind, int mode) {
+    if (volume == MP_SOUND_SILENT || volume > MP_SOUND_QUIET || hearing <= 0.0f) return 0.0f;
+    float d = hearing;
+    if (behind) d *= 0.8f;
+    if (mode == 2) d *= 0.7f;
+    else if (mode == 1) d *= 0.4f;
+    if (volume == MP_SOUND_QUIET) d *= 0.2f;
+    else if (volume == MP_SOUND_MEDIUM) d *= 0.45f;
+    else if (volume == MP_SOUND_SHOUT) d *= 0.7f;
+    return d;
+}
+/* An enemy's shot this tick heard by bot b. ADAPTATIONS: the straight distance from the bot's eye (the disc has no cluster sound distances: OpenCE takes the
+ * larger of the two, so a shot behind a wall may be heard a little farther here); no deafening locations (scenario data not exported); the bot's mode
+ * (HYPOTHESIS: the port's bot has no actor state): a target = combat (3, x 1), else alert (2, x 0.7). */
+static inline int mp_bot_hears(const mp_bot_world_t *w, const mp_bot_t *b, const mp_bot_self_t *s, const mp_body_t *e) {
+    if (w->hearing <= 0.0f || !e->firing) return 0;
+    const shz_vec3_t d = shz_vec3_sub(mp_bot_v(e->pos), mp_bot_eye(w->body[b->self].pos));
+    const float dist2 = shz_vec3_magnitude_sqr(d);
+    const float reach = mp_bot_hear_distance(w->hearing, e->noise, shz_vec3_dot(d, mp_bot_v(s->facing)) < 0.0f, b->target != MP_NONE ? 3 : 2);
+    return dist2 < reach * reach && dist2 < MP_BOT_HEAR_CLUSTER_WU * MP_BOT_HEAR_CLUSTER_WU;
 }
 
 static inline int mp_bot_is_enemy(const mp_bot_world_t *w, const mp_bot_t *b, int j) {
@@ -268,7 +294,7 @@ static inline void mp_bot_sense(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         for (int j = 0; j < w->count; j++) {
             if ((pass == 0) != (j == b->target) || !mp_bot_is_enemy(w, b, j)) continue;
             const int eyes = mp_bot_sees(w, b, s, j, rays);
-            if (!eyes && !mp_bot_on_radar(w, me, &w->body[j]) && !mp_bot_hears(w, me, &w->body[j])) continue;
+            if (!eyes && !mp_bot_on_radar(w, me, &w->body[j]) && !mp_bot_hears(w, b, s, &w->body[j])) continue;
             const float d = shz_vec3_distance(mp_bot_v(me), mp_bot_v(w->body[j].pos)) + (eyes ? 0.0f : 1.0e6f);   /* seen beats heard */
             if (j == b->target) { cur_sensed = 1; cur_eyes = eyes; cur_d = d; }
             if (d < best_d) { best_d = d; best = j; best_eyes = eyes; }

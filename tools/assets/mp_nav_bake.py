@@ -40,7 +40,7 @@ NAV_OFFSETS = ((0.0, 0.0), (0.25, 0.0), (-0.25, 0.0), (0.0, 0.25), (0.0, -0.25),
 RING = ((NAV_FOOT, 0.0), (-NAV_FOOT, 0.0), (0.0, NAV_FOOT), (0.0, -NAV_FOOT), (0.7071 * NAV_FOOT, 0.7071 * NAV_FOOT), (-0.7071 * NAV_FOOT, -0.7071 * NAV_FOOT),
         (0.7071 * NAV_FOOT, -0.7071 * NAV_FOOT), (-0.7071 * NAV_FOOT, 0.7071 * NAV_FOOT))
 NAV_SAMPLE = 0.25    # wu between the floor samples of a ramp walk (walkable)
-NAV_RISE = 0.3       # wu the floor may rise or fall from one sample to the next: a 50 degree ramp, a 0.3 wu stair (HYPOTHESIS until a boot)
+NAV_RISE = 0.26      # wu the floor may rise or fall from one sample to the next: 45 degrees (0.25 per 0.25 wu, the cyborg_mp biped maximum_slope_angle 0.7854: OpenCE units/bipeds.c:2843-2884 walks a floor with normal k >= 0.7071, Parity 11-03) + 1 cm of Coll.floor probe error; a vertical riser never walks (no step height in OpenCE). Lead 11-03
 NEIGHBOURS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 HEADER = struct.Struct("<4s4H")
 NODE = struct.Struct("<3fHH")
