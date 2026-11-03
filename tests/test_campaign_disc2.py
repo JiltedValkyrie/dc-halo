@@ -333,7 +333,25 @@ class RealD20Tests(_MapCase, unittest.TestCase):
         blob = path.read_bytes()
         self.assertEqual(5, struct.unpack_from("<I", blob, 8)[0])
         for i in range(5):
-            self.assertTrue(struct.unpack_from("<4I", blob, 24 + 16 * i)[3] & 0x100)   # CINEMATIC_SCENE_LOCKED: OpenCE has no skip window around them
+            self.assertEqual(i != 0, bool(struct.unpack_from("<4I", blob, 24 + 16 * i)[3] & 0x100))   # CINEMATIC_SCENE_LOCKED: only the opening (scene 0) has OpenCE's skip window
+
+    def test_the_opening_has_the_skip_window(self):
+        """F-D20-BOOT: mission wraps cinematic_intro in cinematic_skip_start: the window, the save, the wait, the revert test, before the first movie; closed after it. Nothing else opens one."""
+        comp = self.report["compiler"]
+        camera = cc.EVENT["camera"]
+        skip = cc.CAMERA_AUX["skip"]
+        at = [(n, i[2]) for n, i in enumerate(comp.code) if i[0] == cc.OPS["event"] and i[1] == camera and i[3] == skip]
+        movie = next(n for n, i in enumerate(comp.code) if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["movie"] and i[2] == 0)
+        self.assertEqual([1, 0], [state for _, state in at])
+        self.assertLess(at[0][0], movie)
+        self.assertLess(movie, at[1][0])
+        self.assertEqual(("cinematic_intro",), campaign_maps.load("d20").SKIPPABLE_BODIES)
+        # (not (game_reverted)) guards the body: after a skip or a revert to the window's save the intro does not play again. The branch jumps past the movie, to the window's close
+        branches = [i for i in comp.code[at[0][0]:movie] if i[0] == cc.OPS["branch"]]
+        self.assertEqual(1, len(branches))
+        self.assertEqual([cc.PRED["reverted"], cc.PRED["not"]], [t[0] for t in comp.pred[branches[0][1]:branches[0][1] + branches[0][2]]])
+        self.assertGreater(branches[0][3], movie)
+        self.assertLessEqual(branches[0][3], at[1][0])
 
 
 @needs("c10")
