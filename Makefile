@@ -134,6 +134,10 @@ build/main.o: $(GALLERY_STAMP)
 build/main.o: EXTRA_CFLAGS += -DHALO_GALLERY_ONLY=$(GALLERY_ONLY)
 # Cold files built for size (F-SIZE-COLD-OS, FEATURE_GAPS.md): save, settings and menu state, OUTPOST talk; not the simulation, not the render, not menu_draw.o (the pause menu's draw). EXTRA_CFLAGS comes after OPTFLAGS, so -Os wins.
 COLD_OBJS = build/savegame.o build/menu.o build/outpost_talk.o build/settings.o build/outpost_intro_play.o
+# Tier 1 of the 0.5.5 offset (Lead 2026-11-03, about 8.3 KB): title scene, menu widgets, credits, VMU saves of OUTPOST / FIREFIGHT, OUTPOST documents, disc swap, menu pips; never a gameplay frame
+# (controls, vmu, autosave, save_world run in play: left at -O2)
+COLD_OBJS += build/scene.o build/menu_widgets.o build/menu_cache.o build/credits.o build/credits_art.o build/credits_art_load.o build/credits_clock.o build/credits_draw.o build/credits_play.o
+COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/video_costs.o build/version.o
 $(COLD_OBJS): EXTRA_CFLAGS += -Os
 $(COLD_OBJS): Makefile
 
