@@ -1,5 +1,7 @@
 #include "disc_swap.h"
 
+#include <string.h>
+
 disc_swap_result_t disc_swap_run(const disc_swap_io_t *io, unsigned map, unsigned *prompts) {
     unsigned shown = 0;
     if (io->present(io->user, map)) {
@@ -35,6 +37,25 @@ int disc_swap_all_present(const disc_swap_io_t *io, unsigned count) {
     for (unsigned map = 0; map < count; map++)
         if (!io->present(io->user, map)) return 0;
     return 1;
+}
+
+void disc_image_parse(const uint8_t *bytes, unsigned n, disc_image_t *out) {
+    static const char magic[6] = { 'D', 'C', 'E', 'I', 'M', 'G' };
+    out->ok = 0; out->single = 0; out->content = 0;
+    if (!bytes || n < DISC_IMAGE_MARKER_BYTES || memcmp(bytes, magic, sizeof(magic)) || bytes[6] != 1u) return;
+    if (!(bytes[8] & DISC_IMAGE_ALL) || (bytes[8] & ~DISC_IMAGE_ALL)) return;   /* no half, or a bit this build does not know */
+    out->ok = 1;
+    out->single = (uint8_t)(bytes[7] & 1u);
+    out->content = bytes[8];
+}
+
+int disc_image_single(const disc_image_t *marker, int (*all_present)(void *user), void *user) {
+    if (marker && marker->ok) return marker->single;
+    return all_present ? all_present(user) : 0;
+}
+
+unsigned disc_image_content(const disc_image_t *marker) {
+    return marker && marker->ok && marker->single ? marker->content : DISC_IMAGE_ALL;
 }
 
 disc_swap_result_t disc_swap_ensure(const disc_swap_io_t *io, unsigned map, int single_image, unsigned *prompts) {

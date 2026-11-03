@@ -55,6 +55,9 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_bot_test.c", "mp_bot")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_test.c", "mp_bot")
 
+    def test_bot_angle(self):   # her ask 2026-11-03: does a bot shoot a target off its facing (field of view, turn, react), tests/mp_bot_angle_test.c prints the table
+        self.run_c([], "mp_bot_angle_test.c", "mp_bot_angle")
+
     def test_mp_map_table(self):   # S7 src/map_mp.h + src/map.c MP rows (the MP ELF's -D)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "map_mp_test.c", "map_mp", ("src/map.c",))
 
@@ -344,6 +347,118 @@ class MpBody(MpEngineHost):
         self.assertIsNone(re.search(r"^static (?!inline)", text, re.M), "no static data")
 
 
+class MpHearing(unittest.TestCase):
+    """The bots hear a shot (OpenCE actor_perception.c:2601 actor_audibility_at_point; src/mp_bot.h mp_bot_hears, tests/mp_bot_test.c): level.c hands the brain the
+    hearing distance and each body's gun noise (its first trigger's firing_noise, weapons.c:2813)."""
+
+    def test_level_wiring(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("w.hearing = r->hearing;", lv)
+        self.assertIn("r->hearing = pc && pc->hearing_distance > 0.0f ? pc->hearing_distance : MP_BOT_HEARING_WU;", lv)
+        bodies = lv[lv.index("static void mp_level_bodies(mp_run_t *r) {"):]
+        bodies = bodies[:bodies.index("\n}\n")]
+        self.assertIn("b->noise = mp_level_noise(weapon.kind);", bodies)   # the human: the weapon in hand
+        self.assertIn("b->noise = mp_level_noise(r->gun_kind);", bodies)   # a bot: the gun every bot carries
+        noise = lv[lv.index("static uint8_t mp_level_noise(unsigned kind) {"):]
+        self.assertIn("weapon_trigger(kind, 0)", noise[:noise.index("\n}\n")])
+        bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
+        self.assertIn("#define MP_BOT_HEARING_WU 40.0f", bot)   # docs/archive/feature/PERCEPTION.md: every shipped infantry actr
+        self.assertNotIn("hear_range", bot + lv)
+
+
+class MpBotGrenade(unittest.TestCase):
+    """The bots throw frags (Lead phase 1 A, 2026-11-03): the brain asks (band, cooldown, OpenCE try_to_throw's 30 degree facing and no body damage,
+    actions.c:3311-3331; tests/mp_bot_test.c), the level counts them (the human's spawn count) and releases one on the cyborg's throw clock (grenade_throw.h)
+    through gameplay_mp_bot_throw, MP ELF only (campaign gameplay.o unchanged)."""
+
+    def test_level_wiring(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);", lv)
+        self.assertIn("sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : r->gren[b];", lv)
+        self.assertIn("sf->hurt = a->current_body_damage > 0.0f;", lv)
+        self.assertNotIn("sf->grenades = 0;", lv)
+        act = lv[lv.index("static void mp_level_bot_act(mp_run_t *r, int p) {"):]
+        act = act[:act.index("\n}\n")]
+        self.assertIn("r->gthrow[b].state = GTHROW_IDLE; return; }", act)   # a death in the wind-up cancels
+        self.assertIn("if (o->grenade && r->gren[b] && !gthrow_busy(gt)) gthrow_begin(gt, now);", act)
+        self.assertIn("gameplay_mp_bot_throw(&gameplay, s, eye, to)", act)
+        self.assertIn("o->fire && !throwing", act)   # the weapon is busy during the throw
+        bodies = lv[lv.index("static void mp_level_bodies(mp_run_t *r) {"):]
+        self.assertIn("|| gthrow_busy(&r->gthrow[p - 1]);", bodies[:bodies.index("\n}\n")])
+        gp = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
+        at = gp.index("int gameplay_mp_bot_throw(")
+        self.assertNotIn("#endif", gp[gp.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # MP ELF only
+        bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
+        self.assertIn("#define MP_BOT_GRENADE_COS 0.8660254f", bot)
+        self.assertIn("!s->hurt", bot)
+
+
+class MpFrameSkip(unittest.TestCase):
+    """A hitch in a match keeps the game time (her ask 2026-11-03, Lead phase 1 D; OpenCE game_time.c:419-420, up to 7 ticks a frame on a local game; :414-417 a network game, TICKS_PER_SECOND): the MP ELF runs up to 6 ticks a frame and the
+    match every tick gameplay ran, the frame's walk / look covers the same 200 ms; the campaign keeps 2 and 0.1 s."""
+
+    def test_caps(self):
+        gh = (ROOT / "src/gameplay.h").read_text(encoding="utf-8")
+        cap = gh[gh.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n/* MP ELF only; the campaign ELF keeps 2"):]
+        cap = cap[:cap.index("#endif")]
+        self.assertIn("#define GP_MAX_STEPS 6\n#else\n#define GP_MAX_STEPS 2\n", cap)
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("#if DCE_MULTIPLAYER\n        if (dt > GP_STEP * GP_MAX_STEPS) dt = GP_STEP * GP_MAX_STEPS;", lv)
+        self.assertIn("#else\n        if (dt > 0.1f) dt = 0.1f;\n#endif\n        fps_acc += dt; fps_frames++;", lv)
+        tick = lv[lv.index("static void mp_level_tick(void) {"):]
+        tick = tick[:tick.index("\n}\n")]
+        self.assertIn("if (due > GP_MAX_STEPS) due = 1u;", tick)
+        self.assertNotIn("due > 4u", tick)
+        self.assertIn('printf("MP HITCH: ', tick)
+        self.assertIn("r->hitch_said = 1;", tick)   # once a match
+
+
+class MpFemale(unittest.TestCase):
+    """The female Spartan (her yes 2026-11-03; mp_loadout.h, tools/assets/mp_spartan_f.py): level.c loads spartan_f.bin in the MP ELF only and a female bot's
+    actor draws it on the player body's nodes (campaign level.o compared on SH-4 by objdump -dr: identical). The mask: tests/mp_loadout_test.c."""
+
+    def test_level_wiring(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        for at in (lv.index("static int mp_player_female(int p)"), lv.index("static void mp_female_load(void) {"), lv.index("static const model_t *mp_body_pick("),
+                   lv.index("    if (mp_mode) mp_female_load();"), lv.index("    mp_female_free();\n#endif\n    cryo_choreo_reset();")):
+            self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # MP ELF only
+        self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("int level_multiplayer("))   # each match, after the bots' personas
+        load = lv[lv.index("static void mp_female_load(void) {"):]
+        load = load[:load.index("\n}\n")]
+        self.assertIn('map_file("spartan_f.bin")', load)
+        self.assertIn("if (!mp_female_players) return;", load)   # a match with no female player keeps the 36 KB
+        self.assertIn("x->nodes != body->nodes", load)   # posed with the body's own skin: the same node count or no mesh
+        self.assertIn("XFAR_RAM_MARGIN", load)
+        self.assertIn(".tier = MODEL_TIER_PAK_ARENA", load)   # never the F85 slice: the blob is already lod0 + lod1
+        pick = lv[lv.index("static const model_t *mp_body_pick("):]
+        pick = pick[:pick.index("\n}\n")]
+        self.assertIn("m->tag != mp_female_tag || pl->actor < 0", pick)   # the player body's placements, actors only
+        self.assertIn("mp_player_female((int)a->id + 1)", pick)   # actor row b is match player b + 1
+        self.assertIn("#else\n#define mp_dm m   /* the campaign ELF", lv)   # a macro: no new declaration in draw_models (SH-4: lamp_bake_apply moved with one)
+        self.assertIn("build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);", lv)
+        self.assertIn("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);", lv)
+        self.assertIn("const int pose_skip = pose_cull_setup(mp_dm, pl);", lv)
+        self.assertNotIn("mp_xfar", lv)   # XFAR Spartan PARKED (her lod1 band pick)
+
+    def test_bake_step(self):
+        import importlib
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        sys.path.insert(0, str(ROOT / "tools"))   # verify_build_inputs
+        import mp_maps
+        build_map = importlib.import_module("build_map")
+        for name in mp_maps.MP_MAPS:
+            self.assertEqual(build_map.steps(name)["models"][0], "tools/assets/mp_models.py", name)
+        for name in build_map.BUILDABLE:
+            self.assertEqual(build_map.steps(name)["models"][0], "tools/assets/convert_models.py", name)
+        text = (ROOT / "tools/assets/mp_models.py").read_text(encoding="utf-8")
+        self.assertIn("mp_spartan_f.add_row(name)", text)
+        self.assertNotIn("mp_xfar", text)
+        import verify_build_inputs as vbi
+        self.assertNotIn("tools/assets/mp_models.py", vbi.GALLERY_SOURCES)
+        self.assertNotIn("tools/assets/mp_spartan_f.py", vbi.GALLERY_SOURCES)
+        self.assertIn('"spartan_f.bin"', (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8"))   # staged beside models.pak
+
+
 class MpItemObjects(unittest.TestCase):
     """export_weapons.mp_item_objects (netgame items): a CE multiplayer map's empty palettes get the objects its item collections name; a solo map nothing.
     Reads the retail maps (HALO_XISO in config/config.local); skipped without them."""
@@ -584,7 +699,7 @@ class LevelMatchWiring(unittest.TestCase):
         for used in ("campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, st->pos, st->facing, 1);",
                      "a->faction = (uint8_t)mp_faction_of(p);\n    gameplay_set_actor_variant(&gameplay, slot, 0);",
                      "a->ai_flags |= GP_AI_BRAINDEAD;", "a->target = -2; a->last_seen = 0.0f;", "actor_move_slot(NULL, s, a->pos, delta);",
-                     "mp_bot_trigger(&r->trig[b], &r->gun, o->fire, r->match.game.tick);", "mp_fire_as_actor(r->gun_kind, 0, eye, dir, s,",
+                     "mp_bot_trigger(&r->trig[b], &r->gun, o->fire && !throwing, r->match.game.tick);", "mp_fire_as_actor(r->gun_kind, 0, eye, dir, s,",
                      "mp_bots_think(", "mp_match_respawns(", "if (mp_bot_row_linked(wpn_variant_at(0), a->vlink)) printf(\"MP bot variant linked:",
                      "printf(\"MP bot variant NOT linked (vlink", "r->row_checked = 0;", "mp_match_bind(&r->match, p, slot);", "campaign_begin_state(1)",
                      "gameplay.friendly_damage = r->match.game.v.friendly_fire;", "game/game_engine.c:4151-4153"):

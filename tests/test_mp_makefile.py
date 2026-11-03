@@ -114,6 +114,16 @@ class MpMakefile(unittest.TestCase):
         self.assertIn("never overwritten", out)
         self.assertIn("tools/devmode.py", out)
         self.assertIn("tools/scrub_build_identity.py", out)
+        self.assertNotIn("--no-padding", out)   # release disc 3: padded (a real drive reads the outer edge faster)
+
+    def test_mp_only_single_image_is_unpadded_and_named_mp(self):
+        """F15.content (MP_PORT_PLAN.md sec 14.7): MP_PADDING=0 (the MULTIPLAYER-only single image) adds mkdcdisc --no-padding; the default name is the
+        build counter's -mp name, still -PARITYTEST until her MP approval."""
+        out = dry("mp-disc", None, "MP_PADDING=0", "MP_DISC_ASSETS=assets_build/disc_mp")
+        m = re.search(r'-e "(\S+)" -D "(\S+)" -o "(\S+)\.tmp\.cdi" .*--no-padding', out)
+        self.assertTrue(m, out[-1500:])
+        self.assertEqual(m.group(2), "assets_build/disc_mp")
+        self.assertRegex(m.group(3), r"halo-dce-v\d+\.\d+\.\d+-b\d+-mp-PARITYTEST$")
 
 
 if __name__ == "__main__":

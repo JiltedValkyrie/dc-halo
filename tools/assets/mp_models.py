@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""MULTIPLAYER models step: convert_models.py for a multiplayer map, then the female Spartan (mp_spartan_f.py: assets_build/<map>/spartan_f.bin from the
+map's baked cyborg, read by level.c mp_female_load in the MP ELF only).
+
+  python tools/assets/mp_models.py --map bloodgulch [convert_models.py arguments]    (build_map.steps: the MP maps' "models" step)
+
+spartan_f.bin is cut from this step's models.pak, so it is made in the same step (a later `--only models` keeps them together). A separate module, as
+mp_anims.py: convert_models.py is a gallery input (verify_build_inputs GALLERY_SOURCES) and the campaign maps never run this step. The XFAR Spartan row (its own
+bake module) is PARKED (her lod1 band pick, 2026-11-03)."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import convert_models  # noqa: E402
+import mp_cc  # noqa: E402
+import mp_spartan_f  # noqa: E402
+
+
+def main(argv):
+    name = argv[argv.index("--map") + 1]
+    undo = mp_cc.patch_models(convert_models)   # F15.c team colours (Option B): the cyborg's armour mask in the vertex pad byte (mp_cc.py)
+    try:
+        convert_models.main(argv)
+    finally:
+        undo()
+    mp_spartan_f.add_row(name)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

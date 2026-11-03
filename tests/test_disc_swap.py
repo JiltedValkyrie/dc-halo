@@ -38,13 +38,15 @@ class Staging(unittest.TestCase):
             made = stage_discs.stage(src, Path(tmp) / "out")
             for disc in (1, 2):
                 got = sorted(p.name for p in (Path(tmp) / "out" / f"disc{disc}").iterdir())
-                want = sorted(["music.dat", "scene.bin"] + [m for m, d in build_map.MAPS.items() if d == disc])
+                want = sorted(["music.dat", "scene.bin", "image.bin"] + [m for m, d in build_map.MAPS.items() if d == disc])   # image.bin: the release marker (F15.content)
                 self.assertEqual(got, want, f"disc {disc}: the menu root and its five maps")
             self.assertTrue((Path(tmp) / "out/disc1/a10/bsp/a10a.dcb").exists() and (Path(tmp) / "out/disc2/d40/audio/x.bin").exists())
-            self.assertEqual(made, {1: 2 + 5 + 1, 2: 2 + 5 + 1})   # the two root files + map.bin x5 + the one extra file
+            self.assertEqual(made, {1: 2 + 5 + 1 + 1, 2: 2 + 5 + 1 + 1})   # the two root files + map.bin x5 + the one extra file + the marker
+            for disc in (1, 2):
+                self.assertEqual((Path(tmp) / "out" / f"disc{disc}" / "image.bin").read_bytes(), stage_discs.image_marker(False, 3))
             with self.assertRaises(ValueError):   # nothing is overwritten
                 stage_discs.stage(src, Path(tmp) / "out")
-            self.assertEqual(sorted(p.name for p in (Path(tmp) / "out/disc1").iterdir()), sorted(["music.dat", "scene.bin", "a10", "a30", "a50", "b30", "b40"]))
+            self.assertEqual(sorted(p.name for p in (Path(tmp) / "out/disc1").iterdir()), sorted(["music.dat", "scene.bin", "image.bin", "a10", "a30", "a50", "b30", "b40"]))
 
 
     def test_disc1_gets_the_firefight_maw(self):

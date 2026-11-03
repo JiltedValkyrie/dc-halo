@@ -165,7 +165,8 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, volumes)
         self.assertIn("prim_mod_cmd = sv_hero && (!shadow_mesh_mode || (WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR)) ? shadow_mod_cmd : 0;", level)
         self.assertIn("shadow_tint = shadow_mesh_mode == 2;", level)   # CALIBUR (3) has no two-volume receivers
-        self.assertIn("#define FAIRY_CAPTURES (FAIRY_CASTERS + 4)", level)
+        self.assertIn("#define FAIRY_CAPTURES (FAIRY_CASTERS + 8)", level)   # 8: CALIBUR's slots (2026-11-03); WORLD SERIES still captures FAIRY_CASTERS + 4 (ws_heroes_cap)
+        self.assertIn("fairy_count < FAIRY_CASTERS + ws_heroes_cap()", level)
         draws = level[level.index("static void draw_shadows(void) {"):]
         draws = draws[:draws.index("\n}\n")]
         self.assertIn("shadow_fairy && q->volume != 2 && !box", draws)
@@ -190,7 +191,7 @@ class HeroRangeTests(unittest.TestCase):
         self.assertIn("shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, hull * hull, was)", vehicle)
         capture = level[level.index("static int ws_capture("):]
         capture = capture[:capture.index("\n}\n")]
-        for text in ("shadow_slot_pick(sp, sd, ws_hero_count, WS_HEROES, prio, dist2)", "ws_hero_t *w = &ws_tmp;", "shadow_heroes[j].mesh = -1;"):
+        for text in ("shadow_slot_pick(sp, sd, ws_hero_count, ws_heroes_cap(), prio, dist2)", "ws_walk_t *w = &ws_tmp;", "sm_lit_copy(&h->mesh, &w->mesh);", "shadow_heroes[j].mesh = -1;"):
             self.assertIn(text, capture)
         volumes = level[level.index("static void draw_shadow_volumes(void) {"):]
         volumes = volumes[:volumes.index("\n}\n")]
@@ -211,7 +212,7 @@ class HeroRangeTests(unittest.TestCase):
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         self.assertIn("Heroes near the camera cast dark, hard shadows", draw)   # the 9 m / 15 m ranges are in the guide (checked below)
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        for text in ("the heroes within 9 m of the camera", "within 15 m of its hull", "Enemies (Covenant, Flood, sentinels) get no volume"):
+        for text in ("the heroes within 9 m of the camera", "within 15 m of its hull", "In cutscenes enemies get no volume"):
             self.assertIn(text, readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         for text in ("shadow_character_class", "SHADOW_VEHICLE_RANGE", "shadow_slot_pick"):

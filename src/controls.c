@@ -412,6 +412,35 @@ void controls_hint_text(const controls_map_t *map, int action, char *out, size_t
     else snprintf(out, size, "%s%s", hold ? "HOLD " : "", a);
 }
 
+void controls_device_text(const controls_map_t *map, int action, char *out, size_t size) {
+    const unsigned in = map->slot[action][0].input ? map->slot[action][0].input : map->slot[action][1].input;
+    int second = 0;
+    for (int a = 0; a < ACT_COUNT; a++)
+        for (int s = 0; s < CONTROLS_SLOTS; s++)
+            if (map->slot[a][s].input >= IN_PAD + PAD_RS_UP && map->slot[a][s].input <= IN_PAD + PAD_RS_RIGHT) second = 1;
+    const char *word = NULL;
+    if (in >= IN_PAD + PAD_LS_UP && in <= IN_PAD + PAD_LS_RIGHT) word = second ? "the left stick" : "the stick";
+    else if (in >= IN_PAD + PAD_RS_UP && in <= IN_PAD + PAD_RS_RIGHT) word = "the right stick";
+    else if (in >= IN_PAD + PAD_DUP && in <= IN_PAD + PAD_DRIGHT) word = "the D-pad";
+    else if (in >= IN_PAD + PAD_A && in <= IN_PAD + PAD_Y) word = "the face buttons";
+    else if (in >= IN_MOUSE && in < IN_MOUSE + MOUSE_INPUTS) word = "the mouse";
+    if (word) { snprintf(out, size, "%s", word); return; }
+    if (in >= IN_KEY && in < IN_KEY + 256) {   /* the group's four keys in W A S D order */
+        static const uint8_t group[2][4] = { { ACT_FORWARD, ACT_STRAFE_LEFT, ACT_BACK, ACT_STRAFE_RIGHT }, { ACT_LOOK_UP, ACT_LOOK_LEFT, ACT_LOOK_DOWN, ACT_LOOK_RIGHT } };
+        const uint8_t *g = group[action >= ACT_LOOK_UP];
+        size_t used = (size_t)snprintf(out, size, "the");
+        for (int k = 0; k < 4 && used < size; k++) {
+            const unsigned key = map->slot[g[k]][0].input >= IN_KEY && map->slot[g[k]][0].input < IN_KEY + 256 ? map->slot[g[k]][0].input : map->slot[g[k]][1].input;
+            char name[24];
+            controls_input_name(key, name, sizeof(name));
+            used += (size_t)snprintf(out + used, size - used, " %s", name);
+        }
+        if (used < size) snprintf(out + used, size - used, " keys");
+        return;
+    }
+    controls_binding_text(map, action, out, size);
+}
+
 int controls_input_icon(unsigned input) {
     switch (input) {
     case IN_PAD + PAD_A: return 0;

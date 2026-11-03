@@ -154,61 +154,85 @@ int main(void) {
     }
     CHECK(s.full, "vertex limit");
 
-    /* CALIBUR's flat volume (user 2026-10-23: "Calibur should NOT self cast ... just takes the shadow and puts it flat over the ground"): the lit triangles projected onto the plane, a thin slab */
+    /* CALIBUR's layer (her ask 2026-11-03: as SoulCalibur, 1ST_READ.BIN 0x8c03ebd6 / 0x8c03cd18): one triangle per lit triangle, flat on the plane plus SM_LAYER_LIFT */
     {
+        static sm_lit_t L;
         cube(&s, one);
-        CHECK(sm_light(&s, down) == 1, "flat: the top face lit");
-        n = sm_flatten(&s, 0, down, floor_pt, up, out);
-        CHECK(n == 12 && n == sm_volume_tris(&s, 0) && closed(out, (int)n), "flat volume closed, same triangle count as the prism: %u", n);
-        float vol_flat = 0, lo = 1e9f, hi = -1e9f;
+        CHECK(sm_light(&s, down) == 1, "layer: the top face lit");
+        sm_lit_copy(&L, &s);
+        CHECK(L.nv == s.nv && L.nlit == s.nlit && L.nvol == 1 && L.vol[0].lit_n == s.vol[0].lit_n, "lit copy: %d v %d lit", L.nv, L.nlit);
+        n = sm_layer(&L, 0, down, floor_pt, up, out);
+        CHECK(n == 2 && n == L.nlit, "layer: one triangle per lit triangle (%u)", n);
+        float area = 0, lo = 1e9f, hi = -1e9f;
         for (unsigned i = 0; i < n; i++) {
-            vol_flat += tri_volume(out[i]);
+            const float *A = out[i][0], *B = out[i][1], *C = out[i][2];
+            area += fabsf((B[0] - A[0]) * (C[2] - A[2]) - (C[0] - A[0]) * (B[2] - A[2])) * 0.5f;
             for (int k = 0; k < 3; k++) { if (out[i][k][1] < lo) lo = out[i][k][1]; if (out[i][k][1] > hi) hi = out[i][k][1]; }
         }
-        CHECK(fabsf(fabsf(vol_flat) - 4.0f * (SM_FLAT_TOP + SM_MARGIN)) < 0.01f, "flat volume: the 2 x 2 footprint times the slab (%f)", vol_flat);
-        CHECK(fabsf(hi - (-5.0f + SM_FLAT_TOP)) < 1e-4f && fabsf(lo - (-5.0f - SM_MARGIN)) < 1e-4f, "every corner inside the slab around the plane: %f .. %f", lo, hi);
-        /* a leaning light: the footprint slides along it, still a closed slab on the plane */
+        CHECK(fabsf(area - 4.0f) < 1e-3f, "layer: the 2 x 2 footprint (%f)", area);
+        CHECK(fabsf(hi - (-5.0f + SM_LAYER_LIFT)) < 1e-4f && fabsf(lo - (-5.0f + SM_LAYER_LIFT)) < 1e-4f, "layer: every corner at the lift: %f .. %f", lo, hi);
+        /* the light leaning 45 degrees: the footprint slides along it (facing 0.71, over the cap: SoulCalibur's m is |L.y| itself) */
         cube(&s, one);
-        CHECK(sm_light(&s, lean) == 1, "flat lean");
-        n = sm_flatten(&s, 0, lean, floor_pt, up, out);
-        CHECK(n == 20 && closed(out, (int)n), "flat lean closed %u", n);
-        lo = 1e9f; hi = -1e9f;
+        CHECK(sm_light(&s, lean) == 1, "layer lean");
+        sm_lit_copy(&L, &s);
+        n = sm_layer(&L, 0, lean, floor_pt, up, out);
         float xlo = 1e9f, xhi = -1e9f;
+        lo = 1e9f; hi = -1e9f;
         for (unsigned i = 0; i < n; i++)
             for (int k = 0; k < 3; k++) {
-                if (out[i][k][1] < lo) lo = out[i][k][1];
-                if (out[i][k][1] > hi) hi = out[i][k][1];
                 if (out[i][k][0] < xlo) xlo = out[i][k][0];
                 if (out[i][k][0] > xhi) xhi = out[i][k][0];
+                if (out[i][k][1] < lo) lo = out[i][k][1];
+                if (out[i][k][1] > hi) hi = out[i][k][1];
             }
-        CHECK(fabsf(hi - (-5.0f + SM_FLAT_TOP)) < 1e-4f && fabsf(lo - (-5.0f - SM_MARGIN)) < 1e-4f, "flat lean: still only the slab: %f .. %f", lo, hi);
-        CHECK(fabsf(xlo - 3.0f) < 1e-3f && fabsf(xhi - 7.0f) < 1e-3f, "flat lean: the footprint slid along the light (x %f .. %f)", xlo, xhi);   /* 45 degrees: the top face (y 1) lands 6 units along, x 5 .. 7, the lit -x side (y 1 .. -1) 4 to 6, x 3 .. 5 */
-        /* two nodes: two slabs, each its own volume (the PVR ORs them: an overlap darkens once) */
+        CHECK(n == 4 && n == L.nlit, "layer lean: the top and the lit side, %u", n);
+        CHECK(fabsf(xlo - 3.0f) < 1e-3f && fabsf(xhi - 7.0f) < 1e-3f, "layer lean: slid along the light (x %f .. %f)", xlo, xhi);
+        CHECK(fabsf(hi - lo) < 1e-4f && fabsf(lo - (-5.0f + SM_LAYER_LIFT)) < 1e-4f, "layer lean: flat at the lift");
+        /* a low light (20 degrees over the floor, facing 0.34): the slide is capped at height / SM_LAYER_STRETCH (SoulCalibur's max(|L.y|, 0.5)), not height / 0.34 */
+        const float low[3] = { 0.93969262f, -0.34202014f, 0.0f };
+        cube(&s, one);
+        CHECK(sm_light(&s, low) == 1, "layer low light");
+        sm_lit_copy(&L, &s);
+        n = sm_layer(&L, 0, low, floor_pt, up, out);
+        xhi = -1e9f;
+        for (unsigned i = 0; i < n; i++)
+            for (int k = 0; k < 3; k++) if (out[i][k][0] > xhi) xhi = out[i][k][0];
+        CHECK(fabsf(xhi - (1.0f + 6.0f * 0.93969262f / SM_LAYER_STRETCH)) < 1e-3f, "layer: the cap holds the slide to 2 x the height (x %f)", xhi);   /* the top corner x 1, 6 over the floor */
+        /* two nodes: a layer each */
         cube(&s, halves);
         s.group[8] = 7;
-        CHECK(sm_light(&s, down) == 2, "flat: two volumes");
-        for (unsigned v = 0; v < 2; v++) {
-            n = sm_flatten(&s, v, down, floor_pt, up, out);
-            CHECK(n == 8 && closed(out, (int)n), "flat group volume %u: %u", v, n);
-        }
+        CHECK(sm_light(&s, down) == 2, "layer: two volumes");
+        sm_lit_copy(&L, &s);
+        for (unsigned v = 0; v < 2; v++) CHECK(sm_layer(&L, v, down, floor_pt, up, out) == 1, "layer group %u", v);
         /* a plane the light grazes gives nothing */
         cube(&s, one);
         sm_light(&s, graze);
-        CHECK(sm_flatten(&s, 0, graze, floor_pt, up, out) == 0, "flat: grazing plane");
-        /* a triangle that stands UNDER the plane (a sole through the floor) still lands on it, at the slab, never below it */
+        sm_lit_copy(&L, &s);
+        CHECK(sm_layer(&L, 0, graze, floor_pt, up, out) == 0, "layer: grazing plane");
+        /* a triangle UNDER the plane (a sole through the floor) lands on it at the lift */
         sm_begin(&s);
         {
             const float pa[3] = { -1, -5.2f, 9 }, pb[3] = { 1, -5.2f, 9 }, pc[3] = { 0, -5.1f, 11 };
             const int a = sm_vertex(&s, pa, pa), b = sm_vertex(&s, pb, pb), c = sm_vertex(&s, pc, pc);
-            sm_triangle(&s, (unsigned)a, (unsigned)c, (unsigned)b, 1);
+            sm_triangle(&s, (unsigned)a, (unsigned)b, (unsigned)c, 1);   /* its top faces up: lit by a light going down */
         }
         if (sm_light(&s, down) == 1) {
-            n = sm_flatten(&s, 0, down, floor_pt, up, out);
-            lo = 1e9f; hi = -1e9f;
-            for (unsigned i = 0; i < n; i++)
-                for (int k = 0; k < 3; k++) { if (out[i][k][1] < lo) lo = out[i][k][1]; if (out[i][k][1] > hi) hi = out[i][k][1]; }
-            CHECK(n > 0 && fabsf(hi - (-5.0f + SM_FLAT_TOP)) < 1e-4f && fabsf(lo - (-5.0f - SM_MARGIN)) < 1e-4f, "flat: under the plane, projected up into the slab: %f .. %f", lo, hi);
+            sm_lit_copy(&L, &s);
+            n = sm_layer(&L, 0, down, floor_pt, up, out);
+            CHECK(n == 1 && fabsf(out[0][0][1] - (-5.0f + SM_LAYER_LIFT)) < 1e-4f && fabsf(out[0][2][1] - (-5.0f + SM_LAYER_LIFT)) < 1e-4f, "layer: under the plane, lifted onto it");
+        } else CHECK(0, "layer: the sole triangle is lit");
+        /* Keyes' proxy: 78 lit triangles -> 78 modifier triangles (the prisms sent 624): a strip of 39 quads facing up */
+        sm_begin(&s);
+        for (int q = 0; q < 39; q++) {
+            const float x0 = (float)q * 0.1f, x1 = x0 + 0.1f;
+            const float p0[3] = { x0, 0, 9 }, p1[3] = { x1, 0, 9 }, p2[3] = { x1, 0, 10 }, p3[3] = { x0, 0, 10 };
+            const int a = sm_vertex(&s, p0, p0), b = sm_vertex(&s, p1, p1), c = sm_vertex(&s, p2, p2), d = sm_vertex(&s, p3, p3);
+            sm_triangle(&s, (unsigned)a, (unsigned)b, (unsigned)c, 1);
+            sm_triangle(&s, (unsigned)a, (unsigned)c, (unsigned)d, 1);
         }
+        CHECK(sm_light(&s, down) == 1 && s.nlit == 78, "strip: %d lit", s.nlit);
+        sm_lit_copy(&L, &s);
+        CHECK(sm_layer(&L, 0, down, floor_pt, up, out) == 78 && sm_prisms(&L, 0, down, floor_pt, up, out) == 78 * SM_PRISM_TRIS, "78 lit: the layer 78, the prisms 624");
     }
 
     /* WORLD SERIES clustering (a character whose far mesh is over the caps: Keyes' 208 lit triangles, the Halo 2 Chief's 4253 vertices): the cell ladder, the key, the mean,
@@ -277,22 +301,24 @@ int main(void) {
         CHECK(c.full, "vertex limit in a clustered walk");
     }
 
-    if (failures) return 1;
-    printf("shadow_mesh_test: ok\n");
     /* sm_prisms (2026-10-23, Brooks' Ren_ShadowStrips: one closed volume per lit triangle, so overlapping layers never cancel): 8 triangles per lit
      * triangle, each group closed on its own; extruded from the body to the floor, or laid flat as a slab on it */
-    cube(&s, one);
-    CHECK(sm_light(&s, down) == 1 && s.nlit == 2, "prisms: down lit %d", s.nlit);
-    for (int flat = 0; flat < 2; flat++) {
-        n = sm_prisms(&s, 0, down, floor_pt, up, flat, out);
-        CHECK(n == SM_PRISM_TRIS * s.nlit, "prisms flat %d: %u triangles", flat, n);
+    {
+        static sm_lit_t L;
+        cube(&s, one);
+        CHECK(sm_light(&s, down) == 1 && s.nlit == 2, "prisms: down lit %d", s.nlit);
+        sm_lit_copy(&L, &s);
+        n = sm_prisms(&L, 0, down, floor_pt, up, out);
+        CHECK(n == SM_PRISM_TRIS * s.nlit, "prisms: %u triangles", n);
         for (unsigned g = 0; g < n; g += SM_PRISM_TRIS)
-            CHECK(closed(out + g, (int)SM_PRISM_TRIS), "prism %u closed (flat %d)", g / SM_PRISM_TRIS, flat);
+            CHECK(closed(out + g, (int)SM_PRISM_TRIS), "prism %u closed", g / SM_PRISM_TRIS);
         float pv = 0;
         for (unsigned k = 0; k < n; k++) pv += tri_volume(out[k]);
-        const float h = flat ? SM_FLAT_TOP + SM_MARGIN : (1.0f - SM_BIAS) - (-5.0f - SM_MARGIN);
-        CHECK(fabsf(fabsf(pv) - 4.0f * h) < 0.02f, "prisms flat %d volume %f want %f", flat, pv, 4.0f * h);
+        const float h = (1.0f - SM_BIAS) - (-5.0f - SM_MARGIN);
+        CHECK(fabsf(fabsf(pv) - 4.0f * h) < 0.02f, "prisms volume %f want %f", pv, 4.0f * h);
+        CHECK(sm_prisms(&L, 0, (const float[3]){ 1, 0, 0 }, floor_pt, up, out) == 0, "prisms: grazing plane");
     }
-    CHECK(sm_prisms(&s, 0, (const float[3]){ 1, 0, 0 }, floor_pt, up, 0, out) == 0, "prisms: grazing plane");
+    if (failures) return 1;
+    printf("shadow_mesh_test: ok\n");
     return 0;
 }

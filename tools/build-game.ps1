@@ -2,13 +2,18 @@
 #   -SkipProfileBake  do not bake the pinned dce-map-editor version before building
 #   -DryRun           show the Python and the commands, run nothing
 #   -BakeOnly         bake the pinned version (placements, cinematics, scripted cards) and stop; no make
+#   -Content multiplayer   the MULTIPLAYER half (F15.content, docs/archive/multiplayer/MP_PORT_PLAN.md sec 14): no campaign bake; build_map.py --mp-all, the
+#                     MP stage (stage_discs.py --mp-stage: assets_build\disc_mp, or with -MpRelease release disc 3 in assets_build\discs\disc3), make mp-disc.
+#                     The default (campaign) is the build as before, plus the image marker (stage_discs.py --marker) in assets_build\disc.
 # A disc build first bakes the pinned dce-map-editor version with WINDOWS Python (numpy + Pillow), because the MSYS2
 # python that make would use has neither. Make is told it is done (PROFILE_BAKED=1).
 # The image is the next numbered one, $DC_OUT/halo-dce-v<M.m.p>-b<N>.cdi (tools/build_number.py name); CDI_OUT names another file. There are no dev builds.
 # Self-checks (docs/BUILD.md "Build self-checks"): the tracked Cortana package must be what h2_cortana.py makes (else stop), gallery.pak is
 # rebuilt when stale and staged after the restage, and make disc runs tools/verify_build_inputs.py (a numbered CDI_OUT = release rules).
 param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly,
-      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0)
+      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer")][string]$Content = "campaign", [switch]$MpRelease)
+# The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
+if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
 $root = Split-Path -Parent $PSScriptRoot
 # Her rule (2026-11-02): a build leaves at least 6 logical cores free. BelowNormal here is inherited by every child (bake, python, make, gcc, ffmpeg);
 # the thread budget (tools/assets/bake_limits.py: logical - BAKE_RESERVE_THREADS, default 6) caps the bake workers and make -j below.
@@ -148,6 +153,13 @@ if ($BakeOnly) { exit 0 }
 # the built pak into the staged disc AFTER every restage above (tools/stage_discs.py takes both release discs' root files from there).
 # make disc refuses an image whose staged gallery.pak is not the current build.
 # The default image name is the next numbered one (docs/VERSIONING.md "CDI file names"), set here so make, the gallery check and the BUILDS row all see the same file.
+if (($MakeArgs -contains "mp-disc") -and -not $DryRun -and -not $env:MP_CDI_OUT -and -not ($MakeArgs -match '^MP_CDI_OUT=')) {   # F15.content: one counter, -mp suffix
+    if (-not $py) { $py = Find-WindowsPython }
+    $imageName = (& $py "$PSScriptRoot/build_number.py" name --content multiplayer).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $imageName) { throw "tools/build_number.py name --content multiplayer failed (exit $LASTEXITCODE): no image name" }
+    $env:MP_CDI_OUT = Join-Path $(if ($env:DC_OUT) { $env:DC_OUT } else { "out" }) $imageName
+    $mpCdiSetByUs = $true
+}
 if (($MakeArgs -contains "disc") -and -not $DryRun -and -not $env:CDI_OUT -and -not ($MakeArgs -match '^CDI_OUT=')) {
     $imageName = (& $py "$PSScriptRoot/build_number.py" name).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $imageName) { throw "tools/build_number.py name failed (exit $LASTEXITCODE): no image name" }
@@ -157,7 +169,7 @@ if (($MakeArgs -contains "disc") -and -not $DryRun -and -not $env:CDI_OUT -and -
 $cdiTarget = $null
 foreach ($a in $MakeArgs) { if ($a -match '^CDI_OUT=(.+)$') { $cdiTarget = $Matches[1] } }
 if (-not $cdiTarget) { $cdiTarget = $env:CDI_OUT }
-if ($MakeArgs -contains "disc") {
+if (($MakeArgs -contains "disc") -or ($MakeArgs -contains "mp-disc")) {   # DREAMCAST MAGIC is a row of both halves' menus
     $galleryArgs = @((Join-Path $root "tools\verify_build_inputs.py"), "--gallery-status", "--root", $root)
     if ($cdiTarget) { $galleryArgs += @("--cdi", $cdiTarget) }
     if ($DryRun) { Write-Host "[dry run] <Windows Python> $($galleryArgs -join ' '); on exit 3 build_gallery.py --all; copy assets_build\gallery\disc1\gallery*.pak into assets_build\disc" }
@@ -179,6 +191,34 @@ if ($MakeArgs -contains "disc") {
         }
     }
 }
+# F15.content: the MULTIPLAYER half: bake every MP map at once (Numba, the thread budget), then stage its folder from them (never over an existing one).
+if ($MakeArgs -contains "mp-disc") {
+    $mpDest = if ($MpRelease) { Join-Path $root "assets_build\discs\disc3" } else { Join-Path $root "assets_build\disc_mp" }
+    $mpStage = @((Join-Path $root "tools\stage_discs.py"), "--mp-stage", $mpDest) + $(if ($MpRelease) { @("--release") } else { @() })
+    if ($DryRun) { Write-Host "[dry run] <Windows Python> build_map.py --mp-all --effort $BakeEffort; <Windows Python> $($mpStage -join ' ')" }
+    else {
+        if (-not $py) { $py = Find-WindowsPython }
+        if (-not $SkipProfileBake) {
+            & $py (Join-Path $root "tools\assets\build_map.py") --mp-all --effort $BakeEffort
+            if ($LASTEXITCODE -ne 0) { throw "MULTIPLAYER map bake failed (exit $LASTEXITCODE)" }
+        }
+        & $py @mpStage
+        if ($LASTEXITCODE -ne 0) { throw "MULTIPLAYER staging refused (see above; exit $LASTEXITCODE)" }
+    }
+    $MakeArgs += @("MP_DISC_ASSETS=$($mpDest -replace '\\', '/')")
+    if (-not $MpRelease) { $MakeArgs += @("MP_PADDING=0") }   # the single image: no data-track padding (mk/mp.mk)
+}
+# F15.content: the campaign single image says what it holds (/image.bin, src/disc_swap.h); refused when assets_build\disc holds an MP map from another build.
+if (($MakeArgs -contains "disc") -and -not ($MakeArgs -match '^DISC_ASSETS=') -and (Test-Path (Join-Path $root "assets_build\disc\a10\map.bin"))) {
+    $markArgs = @((Join-Path $root "tools\stage_discs.py"), "--marker", (Join-Path $root "assets_build\disc"), "--content", "campaign")
+    if ($DryRun) { Write-Host "[dry run] <Windows Python> $($markArgs -join ' ')" }
+    else {
+        if (-not $py) { $py = Find-WindowsPython }
+        & $py @markArgs
+        if ($LASTEXITCODE -ne 0) { throw "The image marker step refused the staged disc (see above; exit $LASTEXITCODE)" }
+    }
+}
+if ($DryRun -and ($MakeArgs -contains "mp-disc")) { Write-Host "[dry run] make $($MakeArgs -join ' ') with MP_CDI_OUT=$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-v<M.m.p>-b<N>-mp-PARITYTEST.cdi (the next numbered name)"; exit 0 }
 if ($DryRun) { Write-Host "[dry run] make $($MakeArgs -join ' ') with CDI_OUT=$(if ($env:CDI_OUT) { $env:CDI_OUT } else { "$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-v<M.m.p>-b<N>.cdi (the next numbered name)" })"; exit 0 }
 # Preflight: the same input check make disc runs (tools/verify_build_inputs.py), now, before the compile, so a refusal costs seconds and not a 25 minute build.
 # make runs it again and writes the same flag file first (tools/devmode.py), so nothing changes between the two.
@@ -208,6 +248,11 @@ if ($buildExit -eq 0) {
     $cdi = $null
     foreach ($a in $MakeArgs) { if ($a -match '^CDI_OUT=(.+)$') { $cdi = $Matches[1] } }
     if (-not $cdi) { $cdi = $env:CDI_OUT }
+    if ($MakeArgs -contains "mp-disc") {   # F15.content: the MP image's name is MP_CDI_OUT (mk/mp.mk)
+        $cdi = $null
+        foreach ($a in $MakeArgs) { if ($a -match '^MP_CDI_OUT=(.+)$') { $cdi = $Matches[1] } }
+        if (-not $cdi) { $cdi = $env:MP_CDI_OUT }
+    }
     if (-not $cdi) { Write-Host "No CDI_OUT named: no row in docs/BUILDS.md" }
     else {
         if (-not [System.IO.Path]::IsPathRooted($cdi)) { $cdi = Join-Path (Split-Path $PSScriptRoot -Parent) $cdi }
@@ -218,4 +263,5 @@ if ($buildExit -eq 0) {
     }
 }
 if ($cdiSetByUs) { Remove-Item Env:CDI_OUT -ErrorAction SilentlyContinue }
+if ($mpCdiSetByUs) { Remove-Item Env:MP_CDI_OUT -ErrorAction SilentlyContinue }
 exit $buildExit

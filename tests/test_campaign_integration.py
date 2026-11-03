@@ -50,6 +50,8 @@ class CampaignIntegrationTests(unittest.TestCase):
 #include "map.h"
 #include "vehicle.h"
 #define map_data_load() 0   /* the a10 package needs no map.bin here: the harness passes its own paths */
+#define mp_mode 0   /* level.c: the campaign ELF's value (F15: only the MP ELF hosts a match) */
+static inline void mp_hook_attach(void) {}   /* level.c: the campaign ELF's stub */
 static const char *banner_text;   /* the last notice level_campaign put on the loading screen */
 static void loading_set_banner(const char *text) { if (text) banner_text = text; }
 static campaign_t campaign;
