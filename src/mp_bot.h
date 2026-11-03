@@ -324,7 +324,7 @@ static inline int mp_bot_plan(mp_bot_t *b, const mp_bot_world_t *w, mp_nav_work_
     b->plan_tick = w->tick + MP_BOT_PLAN_TICKS;
     if (!w->nav || b->goal_node < 0) return -1;
     const int from = mp_nav_nearest(w->nav, w->body[b->self].pos);
-    uint16_t full[MP_NAV_MAX];
+    uint16_t *const full = work->route;   /* the work's buffer, not 2 KB of stack (Parity 11-03) */
     const int n = mp_nav_route_capped(w->nav, work, from, b->goal_node, teleports, full, MP_NAV_MAX, MP_BOT_PLAN_EXPAND);
     if (n < 0) { b->plan_failed = 1; return -1; }
     b->plan_failed = 0;
