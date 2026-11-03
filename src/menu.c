@@ -177,6 +177,32 @@ int menu_recording_rows(const menu_t *m) { return RECORDINGS - !(m->played >> RE
 int menu_recording_id(const menu_t *m, int row) { return row >= RECORDING_LEGENDARY && !(m->played >> RECORDING_LEGENDARY & 1u) ? row + 1 : row; }
 unsigned menu_debug_give;
 int (*menu_debug_cluster_valid)(int cluster);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* The MULTIPLAYER ELF (F15.d, her b3 item 1, Cortana's list 2026-11-03): no row that changes nothing in a match. Not listed: DRAW DISTANCE (fixed 90 %) and BUMP MAP
+ * (off) (level.c video_apply_options), CUTSCENE DETAIL and PLAY SCENE (no cutscenes), AGE (Cortana's chest: she is not in a match), GRASS and SNOW (a30 / b40 ground
+ * shaders only: level.c ng_resolve), ENEMY HIDE/SLEEP (a match neither hides by range nor sleeps: level.c veil_on, gameplay_set_awake_range). Kept: WATER
+ * RIPPLES (match maps have water). The saved values stay as they are. */
+const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS },
+    { VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
+    { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS },
+    { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
+#if SHADERS_TEST
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_SHADER_MIP_BIAS },
+#else
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER },
+#endif
+    { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER },   /* INFO */
+    { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS },   /* RENDER */
+    { VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
+    { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO },   /* TOOLS */
+};
+#if SHADERS_TEST
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4, 6, 3, 7, 7, 2, 8, 8 };
+#else
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4, 6, 3, 3, 7, 2, 8, 8 };
+#endif
+#else
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS },
     { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_REFLECTION_DISTANCE },
@@ -196,6 +222,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
 const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 8, 3, 9, 7, 2, 9, 9 };
 #else
 const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 8, 3, 3, 7, 2, 9, 9 };
+#endif
 #endif
 const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };

@@ -996,6 +996,7 @@ static void mp_level_sounds_load(void);   /* the level's sound preload: the matg
 #include "mp_camo.h"      /* a shot's camo ding and the regrowth after it (F15.k) */
 static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the netgame items as .pl rows after the map's own */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
+#define MP_DRAW_OPTION VIDEO_DRAW_XTREME   /* F15.d (her b3 item 2): a match draws at 90 %, BUMP MAP off (video_apply_options); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
@@ -14043,7 +14044,11 @@ static void veil_step(int slot, uint32_t id, int want, float step) {
 static void actor_veil_frame(float dt) {
     const float reach = object_reach(), reach2 = reach * reach, step = dt * (1.0f / VEIL_FADE_S);
     const int hide_off = (dbg_bits & MENU_DBG_HIDE_OFF) != 0;   /* DEBUG COMPARE: ENEMY HIDE/SLEEP OFF */
-    veil_on = campaign_mode && !cinema_mode && !firefight_mode && reach < far_gameplay && !hide_off;
+#if DCE_MULTIPLAYER
+    veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && reach < far_gameplay && !hide_off;   /* a match: no player hidden by range (her b3 note 8, F15.d) */
+#else
+    veil_on = campaign_mode && !cinema_mode && !firefight_mode && reach < far_gameplay && !hide_off;   /* the campaign ELF as before (a folded !mp_mode moved GCC's code, SH-4 2026-11-03) */
+#endif
     gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (her rule; plan section 5) */
     gameplay_set_perception((dbg_bits & MENU_DBG_PERCEPTION) != 0);   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
     bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF));   /* DEBUG COMPARE: SURFACE REJECT OFF (session only, default off = the reject is ON): the exact early out of q_test_surface */
@@ -14228,6 +14233,9 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
     if (pl->vehicle) {
         if (m->enemy_ship)   /* ENEMY_SHIP_MODELS: OpenCE's z_far, not the sliders; no fade (OpenCE fades nothing in; by then it is a fogged card) */
             return map_far > far_gameplay ? map_far : far_gameplay;
+#if DCE_MULTIPLAYER
+        if (mp_mode) return far_gameplay;   /* F15.d (Cortana 11-03): a match culls no vehicle by range, parked or driven (OpenCE culls no object by range), as its actors below */
+#endif
         if (firefight_mode ? vehicle_player_aboard(pl->vehicle - 1) : vehicle_reach_exempt(pl->vehicle - 1)) return far_gameplay;   /* FIREFIGHT fades a shooting vehicle too (it is inside the arena) */
         *fades = 1;
         return object_reach();
@@ -21359,6 +21367,9 @@ static void video_apply_options(const video_t *video) {
     hud_game_set_margin(video ? video->hud_margin : HUD_MARGIN_DEFAULT);
     hud_set_aspect(xsq);
     scenery_option = video_option(video ? video->draw_distance : -1, VIDEO_DRAW_VALUES, VIDEO_DRAW_DEFAULT);
+#if DCE_MULTIPLAYER
+    if (mp_mode) scenery_option = MP_DRAW_OPTION;   /* F15.d: a match's fixed DRAW DISTANCE (no DYNAMIC); the saved set is not touched (as FIREFIGHT's 30 %) */
+#endif
     const int dd_strong = scenery_option == VIDEO_DRAW_DYNAMIC_STRONG;   /* v43: DYNAMIC (STRONG) 30-90 % twice as fast, DYNAMIC 50-90 % (dyndist_mode) */
     dd_on = video_draw_dynamic(scenery_option) && !firefight_mode;
     if (video_draw_dynamic(scenery_option)) scenery_option = firefight_mode ? 0 : VIDEO_DRAW_INDEX((int)dd_start_pct());   /* DYNAMIC starts at 90%; OUTPOST / FIREFIGHT keep their fixed 30% (user ruling 2026-10-28) */
@@ -21452,6 +21463,9 @@ static void video_apply_options(const video_t *video) {
 #endif
     bump_far =video_bump_distance[video_option(video ? video->bump_distance : -1, VIDEO_BUMP_DISTANCE_COUNT,
                                                 VIDEO_BUMP_DISTANCE_DEFAULT)];
+#if DCE_MULTIPLAYER
+    if (mp_mode) bump_far = 0.0f;   /* F15.d: BUMP MAP off in a match (no bump texture is uploaded: texture_for_scope) */
+#endif
     object_far = video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,
                                                     VIDEO_OBJECT_DISTANCE_DEFAULT)];   /* 0 = the far clip (object_reach) */
     if (firefight_mode) {   /* FIREFIGHT: nothing in the arena is hidden by distance (FF_OBJECT_REACH): enemies and bots (MODEL_FAR), props and allies (the slider), the far clip under them */

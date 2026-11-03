@@ -170,6 +170,46 @@ class MpBotItems(MpEngineHost):
         self.assertNotIn("items_done", lv)   # the level never sets the bits: the brain does
 
 
+class MpVideo(unittest.TestCase):
+    """F15.d (her b3 items 1 + 2): a match draws at 90 % with BUMP MAP off (level.c video_apply_options, MP ELF only), and the MP ELF's VIDEO tabs list no row
+    that changes nothing in a match (menu.c, Cortana's list). The campaign tables and notes stay as they are (SH-4 compared)."""
+
+    def test_fixed_profile(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("#define MP_DRAW_OPTION VIDEO_DRAW_XTREME", lv)
+        self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) scenery_option = MP_DRAW_OPTION;", lv)   # before DYNAMIC is read: no DYNAMIC in a match
+        self.assertLess(lv.index("if (mp_mode) scenery_option = MP_DRAW_OPTION;"), lv.index("    dd_on = video_draw_dynamic(scenery_option) && !firefight_mode;"))
+        self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) bump_far = 0.0f;", lv)
+        # Parity 11-03: no player hidden by range in a match (veil: alpha 0 and no reticle / shot / melee / projectile, gameplay.c:1391, :1416, :2518, :3048)
+        self.assertIn("veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && reach < far_gameplay && !hide_off;", lv)
+        self.assertIn("gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode &&", lv)   # nor asleep
+        rule = lv[lv.index("static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) {"):]
+        rule = rule[:rule.index("\n}\n")]
+        veh = rule[rule.index("    if (pl->vehicle) {"):rule.index("    if (pl->seated) return far_gameplay;")]
+        self.assertIn("#if DCE_MULTIPLAYER\n        if (mp_mode) return far_gameplay;", veh)   # Cortana 11-03: no vehicle culled by range in a match
+        self.assertLess(veh.index("if (mp_mode) return far_gameplay;"), veh.index("*fades = 1;"))
+
+    def test_mp_rows(self):
+        menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        a = menu.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n/* The MULTIPLAYER ELF (F15.d")
+        mp = menu[a:menu.index("#else\n", menu.index("const int video_tab_row_count", a) + 200)]
+        rows = mp[mp.index("video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {"):mp.index("};")]
+        for gone in ("VROW_DRAW_DISTANCE", "VROW_BUMP,", "VROW_CUTSCENE_DETAIL", "VROW_AGE", "VROW_SHADER_GRASS", "VROW_SHADER_SNOW", "VROW_TOOL_THEATRE", "VROW_CMP_HIDE"):
+            self.assertNotIn(gone, rows, gone)
+        for kept in ("VROW_SHADER_WATER", "VROW_OBJECT_DISTANCE", "VROW_FLASHLIGHT_SENS"):
+            self.assertIn(kept, rows, kept)
+        # each count is its row list's length (both SHADERS_TEST builds)
+        lists = re.findall(r"^    \{ (VROW_[^}]*) \},", rows, re.M)
+        shaders_test = [len(re.findall(r"VROW_\w+", l)) for l in lists[:4] + [lists[4]] + lists[6:]]
+        shaders_off = [len(re.findall(r"VROW_\w+", l)) for l in lists[:4] + [lists[5]] + lists[6:]]
+        counts = re.findall(r"const int video_tab_row_count\[VIDEO_TABS_ALL\] = \{ ([\d, ]+) \};", mp)
+        self.assertEqual([[int(x) for x in c.split(",")] for c in counts], [shaders_test, shaders_off])
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        for note in ("Sets all but RESOLUTION. In a match: 90% distance, no bump.", "Sets every option. In a match: 90% distance, no bump."):
+            self.assertIn(note, draw)
+            self.assertLessEqual(len(note), 60)
+
+
 class MpVehicles(MpEngineHost):
     """F15.v (her b3 item 13): src/mp_vehicles.h (game_engine.c:7548-7588, :7617-7648) on the host, level.c's MP-only filter, and the MP vehicle maps' bake steps."""
 
