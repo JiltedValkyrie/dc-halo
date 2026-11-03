@@ -15,6 +15,7 @@
 typedef struct { float x, y, z, u, v, lu, lv; uint32_t argb; } bsp_vertex;
 
 #define XF_STRIDE 8                /* transformed vertex: x y z u v r g b */
+#define XF_CLIP_STRIDE 9           /* the clipper's record: + the vertex alpha 0..255 on water and surf (clip_emit_alpha) */
 #define GUARD 2.0f
 #define OUT_PLANES 63   /* the six view planes; a triangle with one of them shared by all three corners is not drawn */
 #define OUT_NEAR 1

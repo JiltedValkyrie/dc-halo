@@ -18,6 +18,14 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("menu_audio", Path(__file__).with_name("extract-menu-audio.py"))
 audio = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audio)
+sys.path.insert(0, str(Path(__file__).resolve().parent/"assets"))
+import disc_profile  # noqa: E402  (config_value: environment, then config.local)
+
+
+def ring_flag(name):
+    """F-RING-RELIEF, build time only, no player setting (her ruling 11-02). RING_RELIEF: unset is on, 0 is the byte-identical export (tests/test_ring_relief_off.py). RING_SKY (F-TITLE-SKY), RING_SUN (F-TITLE-SUN), RING_SHEEN (F-RING-SHEEN) likewise. RING_GLINT, the star test: unset is off."""
+    value=(disc_profile.config_value(name) or "").strip()
+    return value in ("1","ON","on") if value or name not in ("RING_RELIEF","RING_SKY","RING_SUN","RING_SHEEN") else True
 
 
 def argb4444(image):
@@ -43,6 +51,10 @@ def euler_rotate(v, angles):
     y, z = math.cos(roll)*y-math.sin(roll)*z, math.sin(roll)*y+math.cos(roll)*z
     x, z = math.cos(pitch)*x+math.sin(pitch)*z, -math.sin(pitch)*x+math.cos(pitch)*z
     return math.cos(yaw)*x-math.sin(yaw)*y, math.sin(yaw)*x+math.cos(yaw)*y, z
+
+
+FLARE_BITMAPS,FLARE_ROWS=7,14   # src/scene.c: 13 reflections + the T^6 centre
+HULL_VERTICES=870   # scenery\\halo\\halo's hull part, F-RING-SHEEN
 
 
 class Scene:
@@ -110,12 +122,15 @@ class Scene:
             return Image.frombytes("L",(w,h),data).convert("RGBA")
         raise ValueError(f"Unimplemented uncompressed scene bitmap {fmt}")
 
-    def texture(self, image, max_size=512):
+    def texture(self, image, max_size=512, opaque=False):
         w,h = image.size
         while w > max_size or h > max_size:
             w,h = max(8,w//2),max(8,h//2)
         image = image.resize((w,h),Image.Resampling.LANCZOS)
         index = len(self.textures)
+        if opaque and ring_flag("RING_SKY"):   # F-TITLE-SKY: alpha never read, same 2 B/px
+            self.textures.append((w|1<<16,h,rgb565(image)))
+            return index
         self.textures.append((w,h,argb4444(image)))
         return index
 
@@ -123,7 +138,11 @@ class Scene:
         u = self.g.unpack
         if cls == b"soso":
             _,_,bitmap = self.dependency(off+164)
-            return self.texture(self.bitmap(bitmap),1024),0,u("<2f",off+156)
+            image=self.bitmap(bitmap)
+            if self.relief:
+                import ring_relief
+                image=ring_relief.apply(image)
+            return self.texture(image,1024,True),0,u("<2f",off+156)
         count, maps = self.reflexive(off+84)
         if cls not in (b"schi",b"sotr") or count < 1:
             raise ValueError(f"Unsupported scene shader {cls!r}")
@@ -136,6 +155,9 @@ class Scene:
         if name.endswith("\\space"):
             # Bake the three fixed Xbox shader layers into one PowerVR texture.
             mask,stars,space = [im.convert("RGB") for im in images]
+            if ring_flag("RING_SKY"):
+                self.textures.append((1024|1<<16,512,sky_rgb565((mask,stars,space),scales)))   # w | format << 16: F-TITLE-SKY
+                return len(self.textures)-1,0,(1,1)
             result = Image.new("RGBA",(1024,512))
             src = [im.load() for im in (mask,stars,space)]
             dims = [im.size for im in (mask,stars,space)]
@@ -148,7 +170,7 @@ class Scene:
             result.putdata(pixels)
             return self.texture(result,1024),0,(1,1)
         blend = 2 if "shadow" in name else (1 if name.endswith("\\galaxy") else 3)
-        return self.texture(images[0]),blend,scales[0]
+        return self.texture(images[0],opaque=blend in (1,2)),blend,scales[0]   # 1 ONE/ONE, 2 DESTCOLOR/ZERO: source alpha unused
 
     def model(self, name, position=(0,0,0), angles=(0,0,0)):
         u,bias = self.g.unpack,self.g.bias
@@ -190,12 +212,15 @@ class Scene:
                     if len(set(tri))==3: triangles.extend(tri)
                 self.parts.append((texture,blend,output,triangles))
 
+    relief=False
     def export(self):
         self.model(r"sky\sky_ui\sky_ui")
         scenario=self.g.tags[(b"scnr",r"levels\ui\ui")]
         count,scenery=self.reflexive(scenario+528)
         if count != 1: raise ValueError("Expected the UI Halo ring scenery")
+        self.relief=ring_flag("RING_RELIEF")
         self.model(r"scenery\halo\halo",self.g.unpack("<3f",scenery+8),self.g.unpack("<3f",scenery+20))
+        self.relief=False
         count,cameras=self.reflexive(scenario+1264)
         points={}
         for i in range(count):
@@ -218,6 +243,8 @@ class Scene:
             point=self.g.unpack("<7f",cameras+index*104+40)
             steps.append((*point,(duration[-1]&65535)/30,(sleep[-1]&65535)/30))
         if len(steps)!=11: raise ValueError("Unsupported UI camera script")
+        flare=self.flare() if ring_flag("RING_SUN") else b""
+        flare+=self.sheen() if ring_flag("RING_SHEEN") else b""
         data=bytearray(struct.pack("<4sIII",b"DCS1",len(self.textures),len(self.parts),len(steps)))
         data.extend(struct.pack("<7f",*camera_list[0]))
         for step in steps: data.extend(struct.pack("<9f",*step))
@@ -227,7 +254,50 @@ class Scene:
             data.extend(struct.pack("<4I",texture,blend,len(vertices),len(indices)))
             for vertex in vertices: data.extend(struct.pack("<5f",*vertex))
             data.extend(struct.pack("<"+str(len(indices))+"H",*indices))
-        return data
+        return data+flare
+
+    def sheen(self):
+        """F-RING-SHEEN: 'DCSH', the hull's part index, its area-weighted unit vertex normals (src/scene.c load_sheen)."""
+        import numpy as np
+        hull=[i for i,p in enumerate(self.parts) if len(p[2])==HULL_VERTICES and not p[1]]
+        if len(hull)!=1: raise ValueError("Unsupported title ring hull")
+        _,_,vertices,indices=self.parts[hull[0]]
+        position=np.array(vertices)[:,:3]
+        triangles=np.array(indices).reshape(-1,3)
+        face=np.cross(position[triangles[:,1]]-position[triangles[:,0]],position[triangles[:,2]]-position[triangles[:,0]])
+        normal=np.zeros_like(position)
+        for k in range(3): np.add.at(normal,triangles[:,k],face)
+        normal/=np.maximum(np.linalg.norm(normal,axis=1,keepdims=True),1e-9)
+        return b"DCSH"+struct.pack("<I",hull[0])+normal.astype("<f4").tobytes()
+
+    def flare(self):
+        """F-TITLE-SUN: 'DCFL', first texture, the sky light's direction (3f), 14 rows (src/scene.c flare_row_t). flares_generic joins the scene textures, RGB565, level 0, 23,552 B VRAM."""
+        u=self.g.unpack
+        count,light=self.reflexive(self.g.tags[(b"sky ",r"sky\sky_ui\sky_ui")]+196)
+        cls,name,lens=self.dependency(light)
+        if count<1 or (cls,name)!=(b"lens",r"sky\space\sun in space"): raise ValueError("Unsupported title sun")
+        yaw,pitch=u("<2f",light+104)
+        direction=(math.cos(yaw)*math.cos(pitch),math.sin(yaw)*math.cos(pitch),math.sin(pitch))
+        tag=self.g.tags[(b"bitm",r"effects\particles\lens flare\bitmaps\flares_generic")]
+        first=len(self.textures)
+        for i in range(FLARE_BITMAPS):
+            image=self.bitmap(tag,i)
+            self.textures.append((image.width|1<<16,image.height,rgb565(image)))
+        count,rows=self.reflexive(lens+196)
+        if count!=FLARE_ROWS-1: raise ValueError("Unsupported title sun reflections")
+        def row(position,half,alpha,tint,bitmap):
+            r,g,b=(int(c*255+.5) for c in tint)
+            return struct.pack("<3fI",position,half,alpha,bitmap<<24|r<<16|g<<8|b)
+        out=bytearray(b"DCFL"+struct.pack("<I3f",first,*direction))
+        for i in range(count):
+            at=rows+i*128
+            bitmap=u("<H",at+4)[0]
+            position,half,brightness=u("<f",at+28)[0],u("<f",at+40)[0],u("<f",at+52)[0]
+            tint=u("<3f",at+68)
+            if not any(tint) and not u("<f",at+64)[0]: tint=(1,1,1)   # no tint: the light's white
+            if not i: first_brightness,first_tint,first_half,first_bitmap=brightness,tint,half,bitmap
+            out+=row(position,half,brightness*(first_brightness if i else 1),tint,bitmap)
+        return bytes(out+row(0,first_half*.3,first_brightness,tuple(1-c for c in first_tint),first_bitmap))   # T^6 centre: bitmap 0 again, colour 1 - tint, half .3 (F-TITLE-SUN)
 
 
 # The difficulty icons of Halo CE's difficulty select (EASY, NORMAL, HEROIC, LEGENDARY: the empty shield, one blade, two blades, the skull), for the OUTPOST
@@ -251,37 +321,133 @@ def difficulty_icons(scene):
     return bytes(data)
 
 
+# The menu logos: tracked sources, never a local working file or the game files. (file, source, canvas, format): any PNG, any of LOGO_FORMATS; the art stays 1:1 at the canvas's top left.
+LOGO_DATA=Path(__file__).resolve().parent/"assets"/"data"
+LOGOS=(("logo.argb",LOGO_DATA/"menu_logo_white.png",(512,64),"PAL4"),("logo_title.argb",LOGO_DATA/"menu_logo_title.png",(1024,128),"PAL4"))   # logo_title.argb: the title page's own art (src/scene.c), 800x120 for its 400x60 box
+LOGO_FORMATS={"ARGB4444":(0,16),"PAL4":(1,4),"PAL8":(2,8)}   # id, bits per texel
+
+
+def twiddle_index(x,y,w,h):
+    """PVR twiddled position: a rectangle is a row or column of twiddled squares of the shorter side."""
+    side=min(w,h)
+    out=0
+    for bit in range(10):
+        out|=((y%side>>bit)&1)<<(2*bit)|((x%side>>bit)&1)<<(2*bit+1)
+    return out+(x//side+y//side)*side*side
+
+
+def bake_logo(source,canvas,fmt):
+    """'DCLG', canvas w h, art w h, format, palette count (u16), the ARGB4444 palette, the texels (ARGB4444 linear; PAL twiddled). src/scene.c load_logo."""
+    source=Path(source)
+    if not source.is_file(): raise ValueError(f"Menu logo source missing: {source}")
+    if fmt not in LOGO_FORMATS: raise ValueError(f"Menu logo format {fmt}")
+    art=Image.open(source).convert("RGBA")
+    w,h=canvas
+    if art.width>w or art.height>h or w&(w-1) or h&(h-1): raise ValueError(f"{source.name} {art.size} does not fit the {canvas} texture")
+    image=Image.new("RGBA",canvas,(0,0,0,0))
+    image.paste(art,(0,0))
+    ident,bits=LOGO_FORMATS[fmt]
+    if not ident:
+        return b"DCLG"+struct.pack("<6H",w,h,art.width,art.height,ident,0)+argb4444(image)
+    colours=1<<bits
+    rgba=image.tobytes()
+    grey={rgba[i:i+3] for i in range(0,len(rgba),4) if rgba[i+3]}
+    if len(grey)==1 and colours==16:   # one colour: its alpha ramp, nothing lost at 4 bits
+        r,g,b=next(iter(grey))
+        palette=[(a,r,g,b) for a in range(0,256,17)]
+        index=[rgba[i+3]>>4 for i in range(0,len(rgba),4)]
+    else:
+        q=image.quantize(colors=colours,method=Image.Quantize.FASTOCTREE)
+        raw=q.getpalette("RGBA")
+        palette=[(raw[i+3],raw[i],raw[i+1],raw[i+2]) for i in range(0,len(raw),4)]
+        palette+=[(0,0,0,0)]*(colours-len(palette))
+        index=list(q.tobytes())
+    words=struct.pack(f"<{colours}H",*(((a>>4)<<12)|((r>>4)<<8)|((g>>4)<<4)|(b>>4) for a,r,g,b in palette))
+    texels=bytearray(w*h*bits//8)
+    for y in range(h):
+        for x in range(w):
+            at=twiddle_index(x,y,w,h)
+            if bits==8: texels[at]=index[y*w+x]
+            else: texels[at>>1]|=index[y*w+x]<<(4*(at&1))
+    return b"DCLG"+struct.pack("<6H",w,h,art.width,art.height,ident,colours)+words+bytes(texels)
+
+
+def rgb565(image):
+    """F-TITLE-SKY: 8-bit RGB rounded to 5/6/5, no dither."""
+    import numpy as np
+    return rgb565_float(np.asarray(image.convert("RGB"),np.float32)/255)
+
+
+def rgb565_float(c):
+    import numpy as np
+    r,g,b=np.rint(c[...,0]*31).astype(np.uint16),np.rint(c[...,1]*63).astype(np.uint16),np.rint(c[...,2]*31).astype(np.uint16)
+    return ((r<<11)|(g<<5)|b).astype("<u2").tobytes()
+
+
+def sky_rgb565(layers,scales):
+    """F-TITLE-SKY: the space sky as RGB565: each layer sampled by wrapping bilinear at texel centres, space + stars * mask in float, rounded, no dither."""
+    import numpy as np
+    def sample(image,scale):
+        a=np.asarray(image,np.float32)/255
+        h,w=a.shape[:2]
+        x=(np.arange(1024)+.5)/1024*scale[0]*w-.5
+        y=(np.arange(512)+.5)/512*scale[1]*h-.5
+        x0,y0=np.floor(x).astype(int),np.floor(y).astype(int)
+        fx,fy=(x-x0)[None,:,None],(y-y0)[:,None,None]
+        x1,y1=(x0+1)%w,(y0+1)%h
+        x0,y0=x0%w,y0%h
+        top=a[y0][:,x0]*(1-fx)+a[y0][:,x1]*fx
+        bottom=a[y1][:,x0]*(1-fx)+a[y1][:,x1]*fx
+        return top*(1-fy)+bottom*fy
+    mask,stars,space=[sample(im,s) for im,s in zip(layers,scales)]
+    return rgb565_float(np.clip(space+stars*mask,0,1))
+
+
+def glint_block():
+    """F-RING-RELIEF, at the end of scene.bin: 'DCGL', the anchor (3f), 16 ARGB4444 entries, 32x32 PAL4 twiddled (low nibble = even texel), 512 B."""
+    import ring_relief
+    levels=ring_relief.glint_levels()
+    texels=bytearray(512)
+    for y in range(32):
+        for x in range(32):
+            i=twiddle_index(x,y,32,32)
+            texels[i>>1]|=int(levels[y,x])<<(4 if i&1 else 0)
+    return b"DCGL"+struct.pack("<3f",*ring_relief.GLINT_POINT)+struct.pack("<16H",*(0xf000|i*0x111 for i in range(16)))+bytes(texels)
+
+
+def write_logos(output):
+    for name,source,canvas,fmt in LOGOS:
+        (output/name).write_bytes(bake_logo(source,canvas,fmt))
+
+
 def main():
+    if "--logos-only" in sys.argv:   # no game files needed
+        output=ROOT/"assets_build"/"menu"
+        output.mkdir(parents=True,exist_ok=True)
+        write_logos(output)
+        return
     source=audio.load().get("HALO_XISO")
     if not source: raise ValueError("Set HALO_XISO through launcher setup")
     raw=audio.read_ui(Path(source))
     game=audio.XboxMap(raw)
     scene=Scene(game)
-    editable=ROOT/"assets_editable"
-    editable.mkdir(exist_ok=True)
-    original=editable/"halo-logo-original.png"
-    working=editable/"halo-logo.png"
-    if not original.exists():
-        scene.bitmap(game.tags[(b"bitm",r"ui\shell\main_menu\halo_logo")]).crop((0,0,640,256)).save(original)
-    if not working.exists(): working.write_bytes(original.read_bytes())
     output=ROOT/"assets_build"/"menu"
     output.mkdir(parents=True,exist_ok=True)
-    logo=Image.open(working).convert("RGBA")
-    if logo.size!=(640,256): raise ValueError("Keep editable logo 640x256 RGBA")
-    # Preserve a predictable editable canvas; PowerVR gets a power-of-two copy.
-    (output/"logo.argb").write_bytes(argb4444(logo.resize((512,256),Image.Resampling.LANCZOS)))
+    write_logos(output)
     (output/"difficulty.argb").write_bytes(difficulty_icons(scene))   # 9 KB, the title menu's CPU frame blits it: no VRAM
-    fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()).hexdigest()
+    flags=f"relief={ring_flag('RING_RELIEF')} glint={ring_flag('RING_GLINT')} sky={ring_flag('RING_SKY')} sun={ring_flag('RING_SUN')} sheen={ring_flag('RING_SHEEN')}"
+    relief_files=[ROOT/"tools"/"assets"/"ring_relief.py",ROOT/"tools"/"assets"/"data"/"ring_hull_shade.png"]
+    fingerprint=hashlib.sha256(raw+Path(__file__).read_bytes()+flags.encode()+b"".join(f.read_bytes() for f in relief_files)).hexdigest()
     stamp=output/"scene-manifest.json"
     if stamp.exists() and json.loads(stamp.read_text()).get("fingerprint")==fingerprint and (output/"scene.bin").exists():
-        print(f"Scene up to date; logo converted from {working}")
+        print("Scene up to date; logos converted")
         return
     data=scene.export()
+    if ring_flag("RING_GLINT"): data+=glint_block()
     (output/"scene.bin").write_bytes(data)
-    stamp.write_text(json.dumps({"fingerprint":fingerprint,"textures":len(scene.textures),
+    stamp.write_text(json.dumps({"fingerprint":fingerprint,"flags":flags,"textures":len(scene.textures),
                                "parts":len(scene.parts),"bytes":len(data)},indent=2)+"\n")
     print(f"Exported original sky/ring ({len(scene.parts)} parts), 11 camera moves, and logo")
-    print(f"Edit logo: {working}")
 
 
 if __name__=="__main__":

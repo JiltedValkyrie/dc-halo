@@ -19,8 +19,8 @@ class FirstStart(unittest.TestCase):
         self.assertIn('mw_keyboard_keys() ? "PRESS ENTER" : "PRESS START"', draw)
         self.assertIn("mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);", draw)
         self.assertIn("#define MENU_FLAG_SCHEME_ASKED 2u", menu_h)
-        self.assertIn("m->unlocks", settings)   # the answer rides the unlocks byte: no new byte, no version step
-        self.assertIn("#define VERSION 41", settings)
+        self.assertIn("m->unlocks", settings)   # the scheme answer rides the unlocks byte; the theme answer is byte 327 (v42)
+        self.assertIn("#define VERSION 43", settings)
 
     def test_guide_shows_only_the_selected_scheme_from_the_live_map(self):
         draw = text("src/menu_draw.c")

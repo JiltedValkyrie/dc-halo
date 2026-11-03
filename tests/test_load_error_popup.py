@@ -37,7 +37,7 @@ class LoadErrorPopupTests(unittest.TestCase):
 
     def test_main_shows_it_after_a_failed_load(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        self.assertEqual(main.count("menu_show_load_error(&menu,level_campaign_error())"), 4)   # level_campaign, level_firefight, an OUTPOST contract (level_firefight_contract) and the range (a level_firefight run)
+        self.assertEqual(main.count("menu_show_load_error(&menu,level_campaign_error())"), 6)   # level_campaign, level_firefight, an OUTPOST contract (level_firefight_contract), the range (a level_firefight run) and level_theatre (the dev tool, RECORDINGS)
         self.assertIn("campaign_error[0] = 0;   /* first: no older", (ROOT / "src/level.c").read_text(encoding="utf-8"))   # level_firefight clears the old error before any early return
         self.assertNotIn("campaign_error", (ROOT / "src/menu_draw.h").read_text(encoding="utf-8"))   # the footer carries no error any more
 

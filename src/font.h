@@ -5,7 +5,7 @@
 
 /* Original Halo UI fonts (tools/assets/convert_fonts.py -> fonts.pak). Pen model: glyph drawn at
  * (pen_x - origin_x, baseline - origin_y), pen_x += advance. Latin-1 only. */
-typedef enum { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL, FONT_SYSTEM, FONT_COUNT } font_id_t;
+typedef enum { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL, FONT_SYSTEM, FONT_COUNT, FONT_DOSSIER_TITLE = FONT_COUNT, FONT_DOSSIER_TEXT, FONT_ALL } font_id_t;   /* FONT_DOSSIER_*: dossier_fonts.pak, while font_dossier_ready */
 
 typedef struct {
     uint16_t x, y;       /* atlas position */
@@ -18,6 +18,10 @@ int font_parse(const uint8_t *pak, size_t size);   /* pak must stay alive; 0 = o
 int font_load(const char *path);                   /* read whole pack from disc; 0 = ok */
 int font_ready(void);                              /* all fonts available */
 void font_shutdown(void);
+int font_dossier_load(const char *path);           /* F-DOSSIER-SAIRA: 0 = ok; never resident: loaded for the DOSSIER theme, freed before a level */
+void font_dossier_free(void);
+const uint8_t *font_atlas(font_id_t id, int *w, int *h);   /* the raw atlas of a packed font (its row is (w + 1) / 2 bytes), for a PVR copy */
+int font_dossier_ready(void);
 
 int font_ascent(font_id_t id);
 int font_line_height(font_id_t id);

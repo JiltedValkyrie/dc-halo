@@ -656,7 +656,7 @@ int main(void) {
         for (unsigned k = 0; k < VIDEO_WALL_COUNT; k++) { if (video_wall_order[k] == q.reflection_environment) wq = k; if (video_wall_order[k] == g.reflection_environment) wg = k; }
         unsigned sq = 0, sg = 0;   /* the shadow by its cost position (video_shadow_order), not its enum value */
         for (unsigned k = 0; k < VIDEO_SHADOW_MENU; k++) { if (video_shadow_order[k] == q.object_shadows) sq = k; if (video_shadow_order[k] == g.object_shadows) sg = k; }
-        CHECK(g.res_index >= q.res_index && video_draw_percent(g.draw_distance) >= video_draw_percent(q.draw_distance) && g.object_detail >= q.object_detail && g.particles >= q.particles &&
+        CHECK(g.res_index >= q.res_index && video_draw_percent(g.draw_distance) >= video_draw_percent(q.draw_distance) && video_object_tier(g.object_detail) >= video_object_tier(q.object_detail) && g.particles >= q.particles &&
               g.flash_objects >= q.flash_objects && g.detail_distance >= q.detail_distance && g.bump_distance >= q.bump_distance && wg >= wq &&
               g.reflection_vehicles >= q.reflection_vehicles && g.reflection_armour >= q.reflection_armour && g.object_lighting >= q.object_lighting &&
               sg >= sq && g.reflection_distance >= q.reflection_distance && g.anti_aliasing >= q.anti_aliasing &&

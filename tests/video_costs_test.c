@@ -51,12 +51,16 @@ int main(void) {
     }
     /* the ordered rows never get cheaper going up the menu's order (the stored order of every row but the shadows and the wall shine, which the menu steps differently) */
     static const video_row_id_t ordered[] = { VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,
-                                              VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, VROW_PARTICLES };
+                                              VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, VROW_PARTICLES };
     for (unsigned k = 0; k < sizeof(ordered) / sizeof(ordered[0]); k++)
         for (int v = 1; v < video_cost_values(ordered[k]); v++) {
             video_cost_t a, b; video_cost_value(ordered[k], v - 1, &a); video_cost_value(ordered[k], v, &b);
             CHECK(b.cpu >= a.cpu && b.gpu >= a.gpu && b.vram >= a.vram);
         }
+    for (int i = 1; i < VIDEO_OBJECT_DETAIL_LEVELS; i++) {   /* OBJECT DETAIL in the menu's order (video_object_order: the two DYNAMIC values first) */
+        video_cost_t a, b; video_cost_value(VROW_OBJECT_DETAIL, video_object_order[i - 1], &a); video_cost_value(VROW_OBJECT_DETAIL, video_object_order[i], &b);
+        CHECK(b.cpu >= a.cpu && b.gpu >= a.gpu && b.vram >= a.vram);
+    }
     /* shadows in the menu's cheapest-first order; wall shine in video_wall_order */
     for (int i = 1; i < VIDEO_SHADOW_MENU; i++) {
         video_cost_t a, b; video_cost_value(VROW_OBJECT_SHADOWS, video_shadow_order[i - 1], &a); video_cost_value(VROW_OBJECT_SHADOWS, video_shadow_order[i], &b);

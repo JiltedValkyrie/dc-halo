@@ -59,7 +59,8 @@ static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)
 static unsigned env_resident_level(void) { return 3; }
 typedef struct { uint16_t model; uint8_t representation, hidden, card_far; } placement_t;
 typedef struct { uint32_t tag; } pak_texture;
-typedef struct { void *mem; int tried; unsigned char shrink_ok; } gpu_texture;
+typedef struct { void *mem; int tried; unsigned char shrink_ok, shrink_last; } gpu_texture;
+static int vehicle_hull_map(uint32_t tag) { (void)tag; return 0; }   /* level.c (F-VEHICLE-HULL-FIT): no vehicle hull here */
 static model_t *models; static uint32_t model_count;
 static placement_t *placements; static uint32_t static_placement_count;
 static pak_texture *entries; static gpu_texture *textures;

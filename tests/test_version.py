@@ -55,14 +55,32 @@ class VersionTests(unittest.TestCase):
         for line in compiles:
             self.assertNotIn("HALO_BUILD_NUMBER", line)   # never on every object
 
+    def test_shown_short(self):
+        """F-VERSION-VV: the screen's version_text: "v0.5.3 b6", one v, whatever follows the number."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        i = draw.index("static int version_text(")
+        fn = draw[i:draw.index("\n}\n", i) + 3]
+        src = ('#include <stdio.h>\ntypedef struct { const char *version; } menu_draw_info_t;\n' + fn +
+               'int main(int c, char **a) { char o[40]; menu_draw_info_t i = { a[1] }; (void)c; if (version_text(&i, o, sizeof(o))) puts(o); return 0; }\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "s.c").write_text(src, encoding="utf-8")
+            exe = Path(tmp) / "s.exe"
+            subprocess.run([cc, "-std=c11", str(Path(tmp) / "s.c"), "-o", str(exe)], check=True)
+            for full, short in (("v0.5.3 Build 7 (abc1234)", "v0.5.3 b7"), ("v0.5.3 Build 12 Debug Mode (abc1234-dirty)", "v0.5.3 b12")):
+                self.assertEqual(subprocess.run([str(exe), full], capture_output=True, text=True, check=True).stdout.strip(), short)
+
     def test_drawn_on_title_and_pause(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         self.assertIn("halo_version_string()", main)                                   # main.c hands the string to the pages
         self.assertIn("if (version_w) mw_text_right(", draw)       # the footer line draws it at the right
         self.assertIn('footer(p, NULL, 0, "HALO: DREAMCAST EVOLVED", 1);', draw)       # the title page asks for it
-        self.assertIn("footer(p, hints_pause, 2, NULL, 1);", draw)                     # the pause page asks for it
-        self.assertEqual(len(re.findall(r"footer\(p, [^;]*, 1\);", draw)), 2)          # no other page does
+        self.assertIn("footer(p, hints_pause, 2, NULL, 0);", draw)                     # the pause page: no version in its footer (F-MENU-REDO: the headers carry it, draw_version)
+        self.assertIn("draw_version(p);", draw)
+        self.assertEqual(len(re.findall(r"footer\(p, [^;]*, 1\);", draw)), 1)          # only the title page puts it in the footer
 
     def test_version_is_campaign_percent(self):
         """v0.M.P = 10*M + P percent of the campaign (her ruling 2026-10-26): one digit each, v0.3.5 is 35 %."""

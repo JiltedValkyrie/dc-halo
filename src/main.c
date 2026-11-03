@@ -27,6 +27,7 @@
 #include "outpost_profile.h"
 #include "level.h"
 #include "disc_prompt.h"
+#include "theatre.h"
 #include "video.h"
 #include "settings.h"
 #include "font.h"
@@ -167,9 +168,20 @@ static void difficulty_icons_load(void) {
  * menu is HUD quads drawn every frame, no frame. */
 static menu_frame_t glow_state = { NULL, W, H, 0, 0, 0, 0, 0 };
 
+/* F-DOSSIER-SAIRA: dossier_fonts.pak while the title menu's theme is DOSSIER (THEME ASK: the row it previews). FEET FIRST loads nothing; a missing pak is the Halo fonts, asked once. */
+static void dossier_fonts_free(void) { font_dossier_free(); mw_dossier_loaded = 0; }
+static void dossier_fonts_sync(const menu_t *m) {
+    static int refused;
+    const int want = (m->page == PAGE_THEME_ASK ? m->theme_row : m->theme) == 1;
+    if (!want) { dossier_fonts_free(); refused = 0; return; }
+    if (mw_dossier_loaded || refused) return;
+    if (font_dossier_load("/cd/dossier_fonts.pak")) { refused = 1; printf("MENU: dossier_fonts.pak not loaded, the Halo fonts\n"); }
+    else mw_dossier_loaded = 1;
+}
+
 static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     menu_draw_info_t info = { controller, resident_menu, level_paused, saved_ok, audio_music_ready(), !m->music_enabled || !m->music_volume, now,
-                              halo_version_string(), level_save_message(), campaign_section_name };
+                              halo_version_string(), level_save_message(), campaign_section_name, 0 };
     mw_sink_t sink;
     menu_hud_t hud;
     if (resident_menu) {
@@ -177,6 +189,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         menu_draw_page(&sink, m, &info);
         return;
     }
+    dossier_fonts_sync(m);
     if (!menu_cache_changed(&frame_cache, m, &info)) { scene_hold_ui(); return; }   /* the frame in memory is what this page looks like */
     /* SH4ZAM (shz_mem.h): frame and backdrop are memalign(32) buffers of 600 KB, a multiple of 32 */
     if (scene_ready()) shz_memset8(frame,0,W * H * sizeof(*frame));
@@ -185,6 +198,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     menu_frame_sink(&sink, &surface);
     if (!font_ready()) { sink.text = bios_text; sink.width = bios_width; }
     if (m->page == PAGE_TITLE) title(0);   /* the BIOS font logo, only when the scene has no logo art */
+    info.on_scene = scene_ready();
     menu_draw_page(&sink, m, &info);
     glow_state = surface;
 }
@@ -222,7 +236,8 @@ static int wide_live_test(menu_t *m) {
             audio_update(m, MENU_SILENT);   /* the music stream keeps filling */
             draw_menu(m, have_input, now);
             scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
-            scene_render(frame, 1, now, xsq);
+            scene_set_wash(menu_page_wash(m));
+            scene_render(frame, m->page==PAGE_TITLE ? 0 : m->page==PAGE_MAIN ? 1 : 2, now, xsq);
         }
         pvr_wait_ready();
     }
@@ -471,7 +486,8 @@ int main(int argc, char **argv) {
         }
         draw_menu(&menu, have_input, now);
         scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
-        scene_render(frame,menu.page!=PAGE_TITLE,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
+        scene_set_wash(menu_page_wash(&menu));
+        scene_render(frame,menu.page==PAGE_TITLE ? 0 : menu.page==PAGE_MAIN ? 1 : 2,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();
@@ -484,6 +500,7 @@ int main(int argc, char **argv) {
             scene_shutdown();
             if(!keep_audio) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
             title_buffers_shutdown();
+            dossier_fonts_free();   /* F-DOSSIER-SAIRA: gameplay resident 0 */
             release_menu_buffers();   /* F1-F4: the hard release as the menu goes (the viewer's stream keeps its fill buffer); its HEAP row is the free RAM the level starts from. Every level entry calls it again, idempotent */
             level_set_debug_info(menu.debug_info);
             if(action==6) {   /* DREAMCAST MAGIC (src/gallery.h): its own mode, back to the main menu; no save, no setting changes */
@@ -578,6 +595,28 @@ int main(int argc, char **argv) {
                 if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the range is a level_firefight run: the same pop-up when it could not start */
                 ot_clear();
                 menu.page=PAGE_OP_BASE;
+            } else if(action==15) {   /* DEBUG > TOOLS > PLAY SCENE (F-THEATRE): one baked scene, no game left in memory, no save; back to the row */
+                const theatre_scene_t *scene=&theatre_scenes[menu_theatre_pick];
+                level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));
+                if(disc_prompt_ensure(scene->map)) {
+                    level_set_map(scene->map);
+                    level_theatre(scene->scene,(unsigned)menu.difficulty,&menu.controls,&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
+                    if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());
+                }
+                menu.page=PAGE_DEBUG;
+            } else if(action==16) {   /* RECORDINGS (F-THEATRE, slice 2): a scene seen, or the roll; no game in memory (the row is hidden over one), no save; back to the list */
+                const recording_t *row=&recordings[menu_recording_id(&menu,menu.rec_row)];
+                const int music=menu.music_enabled?menu.music_volume*255/10:0;
+                if(row->map==RECORDING_NO_MAP) level_credits(&menu.video,music);
+                else {
+                    level_set_alt_chief((menu.unlocks&(int)MENU_UNLOCK_H2_CHIEF) && (menu.unlocks&(int)MENU_FLAG_ALT_CHIEF));
+                    if(disc_prompt_ensure(row->map)) {
+                        level_set_map(row->map);
+                        level_theatre(row->scene,(unsigned)menu.difficulty,&menu.controls,&menu.video,music);
+                        if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());
+                    }
+                }
+                menu.page=PAGE_RECORDINGS;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG0",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);
