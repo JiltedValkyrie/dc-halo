@@ -1,5 +1,7 @@
 # Midship (Halo 2) Slayer layout for hand placement (Scholar, 2026-11-02)
 
+**SUPERSEDED 2026-11-03:** the Halo 2 scnr netgame equipment block is decoded (21 rows, 48 Slayer starts, spawn time s16 at +0x0E in seconds: sword 15 s). The decode wins wherever this table differs: no SMG rows (SMG is the start weapon), no Brute Shot on vanilla Midship, every respawn second below is HYPOTHESIS. Keep for callouts and the CE swap column only.
+
 From memory of Halo 2 (2004) default Slayer on Midship + MLG callouts. The H2 netgame equipment block in our data is not decoded; when it is, THAT beats this file (Halo 2 address rule: log the decode in the dce-notes clone same day). Confidence per row.
 
 Map frame: symmetric Covenant cruiser hold. Two bases on opposite ends, each a two-floor block: PINK base ("P1 bottom, P2 mid, P3 top" callouts) and the opposite base (BLUE / "Blue side", same floors). Between them: TOP MID (raised centre platform with the SWORD), BOTTOM MID / STREET (floor under it), two side lanes: CARBINE SIDE (open ledges, "Carbine 1 / Carbine 2") and RAMP SIDE (open ramp / closed ramp). Ring walkway round the outer wall at mid height.

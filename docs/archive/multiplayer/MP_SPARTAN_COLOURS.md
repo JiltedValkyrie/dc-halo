@@ -30,7 +30,7 @@ Rule (game_engine.c:7150 game_engine_player_get_change_color): Team game = Red (
 Canon: CE's playable cyborg is one model (John-117 body). No female Spartan model exists in CE, H2 or their shared tags; Halo 3 (2007) is the first game with a female Spartan body (voice + model), Reach the first with full choice. Our H2 library (tools/assets/h2_chief.py: masterchief + SMG; h2_objects.py: MP scenery / machines; h2_cortana.py): male Chief only. So "Female" = a NEW asset, not a swap.
 
 Options, cheapest first:
-1. **Voice only**: female Spartan grunt / death set, same model. Canon-safe (Halo 3 does exactly this on the same armour shape). AICA cost = one extra 11 kHz set, about 20-30 KB; no VRAM.
+1. **Voice only**: female Spartan death set, same model. Canon-safe (Halo 3 does exactly this on the same armour shape). CE's own set is death only (sound\dialog\chief\deathquiet 7 perms + deathviolent 16 perms, about 150 KB at 11 kHz ADPCM; no pain lines at all, unit_dialogue.c:733). A female mirror: 2 + 4 perms about 40 KB minimum, full 23 perms about 150 KB; no VRAM.
 2. **Proportions on the same mesh**: scale the CE cyborg skeleton (shoulders -6 %, hips +4 %, height -3 %) at load, same textures, same anims. VRAM 0, RAM 0 if done as node scale on the bind pose. Cortana says if it reads at 640x480; animation foot sliding risk.
 3. **New body mesh**: a Cortana cut (Blender) of the cyborg with a female torso, own texture page. Second resident biped body: about the cyborg's cost again (models_x + bitmaps, Cortana numbers). Not for Disc 3 b-series.
 
