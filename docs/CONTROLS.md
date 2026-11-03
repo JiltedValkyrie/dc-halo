@@ -12,7 +12,7 @@
 - B: back. Credits/guide: A/START returns.
 - The build version shows small at the bottom of the title screen and the pause menu, e.g. `v0.3.8 Build 12 (d68b288)` (version = campaign percent, build number = images made at that version, commit; `-dirty` = a dev build with uncommitted changes). Quote it when reporting a bug. Rules: [VERSIONING.md](VERSIONING.md).
 - Campaign with a save on the VMU and no game running (her 2026-10-29 ruling, after watching new players get confused by the old flat list): offers RESUME <level name> (the saved level, or the next one after a win) or LEVEL SELECT first. RESUME loads the save at once; LEVEL SELECT opens today's list below. With no save at all, LEVEL SELECT opens directly (no extra click).
-- Campaign LEVEL SELECT: START (the chosen level), LEVEL (left/right, all ten maps), DIFFICULTY (left/right, Easy through Legendary) and START POINT. B returns to CONTINUE / LEVEL SELECT when a save exists, else to the main menu.
+- Campaign LEVEL SELECT: START (the chosen level), LEVEL (left/right, all ten maps) and DIFFICULTY (left/right, Easy through Legendary). The chosen level's picture shows above its card (the pause menu has none). B returns to CONTINUE / LEVEL SELECT when a save exists, else to the main menu.
 - The pause menu rows are RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL (the level again from its start, no checkpoint), SETTINGS, MAIN MENU and QUIT TO TITLE. DIFFICULTY shows what each setting means and warns when it would replace the saved progress of that level. The active-campaign page adds RESUME, RESTART CHECKPOINT, NEW CAMPAIGN and ABANDON TO TITLE; it does not go through CONTINUE / LEVEL SELECT.
 - Difficulty selection applies to new campaign. Resume keeps current difficulty.
 - Controller may be connected after boot. Title stays running until reset.
@@ -240,7 +240,7 @@ text lists your own bindings):
 # Level select
 
 CAMPAIGN > LEVEL SELECT > LEVEL (LEFT/RIGHT) picks the map a new campaign loads: all ten, in OpenCE order. The nine maps other than a10 are Alpha
-maps (walkable, no AI, scripts, vehicles or cutscenes yet); on them, and on the compiled maps after a10, START POINT picks the area the map starts in; the story begins again from its start. See docs/archive/campaign/MAPS.md.
+maps (walkable, no AI, scripts, vehicles or cutscenes yet); on them, and on the compiled maps after a10, a new campaign begins at the map's own start. See docs/archive/campaign/MAPS.md. The START POINT row (the area a campaign begins in) was removed from LEVEL SELECT on 2026-11-03 (her order: it did not work right).
 
 **Two discs.** Every map is selectable on both discs (for now; later a save game will unlock them). A map on the other disc asks for it before
 anything loads: the screen reads **INSERT DISC 1** (or 2) with the map's name. Open the lid, change the disc, close it; the game looks by itself and loads
@@ -249,12 +249,8 @@ the map when it finds that map's files. A disc that is not the right one (the ot
 and the map after a win: winning b40 saves, then asks for disc 2 before c10 loads. The title music stops while the screen waits and comes back with the menu.
 The single image (Emulator and GDemu) holds all ten maps: it never asks, and the LEVEL note and the OUTPOST contract list name no disc.
 
-On a10, CAMPAIGN > LEVEL SELECT > START POINT (below DIFFICULTY, LEFT/RIGHT) picks where a NEW CAMPAIGN begins: BEGINNING, BRIDGE, AIRLOCK, LIFEPOD,
-TUNNEL or FINAL. The points are a10's own developer teleports, the `cheat_bridge_flag`, `cheat_airlock_1_flag`, `cheat_lifepod_1_flag`,
-`cheat_tunnel_flag_1` and `cheat_final_flag` cutscene flags. The player arrives armed (pistol, and the rifle from AIRLOCK on) with
-grenades and the full HUD, the cryo tutorial and the bridge scripts counted as done, and the later mission scripts running. Retrying
-before the first checkpoint restarts at the same point. Scripts that depend on flags set earlier in the mission (an encounter that was
-meant to be triggered in a part you skipped) may behave differently from a full playthrough; this is a shortcut, not a save.
+Removed 2026-11-03 (her order, START POINT did not work right): LEVEL SELECT has START, LEVEL and DIFFICULTY only. A new campaign always begins at the map's own start; the a10 developer teleports to BRIDGE, AIRLOCK, LIFEPOD, TUNNEL and FINAL are no longer reachable from the menu.
+
 
 # Debug viewer controls
 

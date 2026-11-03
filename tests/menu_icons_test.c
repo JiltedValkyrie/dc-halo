@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < MENU_ICONS * MENU_ICON_W * MENU_ICON_H; i++) px[i] = (uint16_t)(0xf000u | (unsigned)(i / (MENU_ICON_W * MENU_ICON_H)));   /* icon k: opaque, blue k */
     CHECK(menu_icons_parse(b, sizeof(blob), &icons) == 0);
     menu_frame_set_icons(&icons);
-    const mw_sink_t other = { NULL, rec_rect, rec_text, rec_width, NULL };
+    const mw_sink_t other = { NULL, rec_rect, rec_text, rec_width, NULL, NULL };
     CHECK(menu_frame_icon(&other, 0, 10, 10) == 0);
     CHECK(menu_frame_icon(&fs, MENU_ICONS, 10, 10) == 0);
     memset(frame, 0, sizeof(frame));
@@ -86,7 +86,7 @@ int main(int argc, char **argv) {
 
     /* the pages: the hook gets the right icon at the card's top right */
     static menu_t m;
-    const mw_sink_t rec = { NULL, rec_rect, rec_text, rec_width, NULL };
+    const mw_sink_t rec = { NULL, rec_rect, rec_text, rec_width, NULL, NULL };
     menu_draw_set_icon_hook(fake_hook);
     for (unsigned level = 0; level < FF_DIFFS; level++) {
         for (int row = 0; row <= MENU_FF_ROW_START; row++) {

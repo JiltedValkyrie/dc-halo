@@ -40,7 +40,7 @@ static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t
     }
 }
 static void rec_glow(void *u, int x, int y, int w, int h) { (void)u; glow = (rect_t){ x, y, w, h, 0 }; glow_on = 1; }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow, NULL };
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "FINAL"; }
 
 static void draw(const menu_t *m) {

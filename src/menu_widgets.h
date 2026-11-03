@@ -18,7 +18,15 @@ typedef struct {
     /* The glowing bar behind the selected row (optional: NULL draws it as a plain rect). The title menu's CPU frame cannot animate it without redrawing the page, so its
      * sink only records the rectangle and the PVR draws the bar under the frame with the pulse of mw_glow_alpha (scene.c): the page is drawn when it changes, not every frame. */
     void (*glow)(void *user, int x, int y, int w, int h);
+    /* A level banner (menu_sink_frame.c, src/menu_banner.c): the title menu's frame sink only; NULL (the resident pause and gallery sinks) = no pictures, the page keeps its text.
+     * set MW_IMAGE_BEGIN starts a page (the last request is forgotten), MW_IMAGE_END ends it (no request this page: the banners are freed). Any other set asks for
+     * banner `id` of that set at x, y, w, h: returns 1 when it is drawn this page (the page moves its card for it), 0 when not. */
+    int (*image)(void *user, int set, int id, int x, int y, int w, int h);
 } mw_sink_t;
+#define MW_IMAGE_BEGIN (-1)
+#define MW_IMAGE_END (-2)
+#define MW_IMAGE_SP 0   /* the campaign's level banners (menu_banners_sp.pak, id = map index) */
+#define MW_IMAGE_MP 1   /* the match maps' banners (menu_banners_mp.pak, id = mp_maps order) */
 
 /* palette: FEET FIRST (docs/archive/ui/SETTINGS_REARRANGE.md section 9): one accent, amber */
 #define MW_ACCENT   0xffffba38u

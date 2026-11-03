@@ -1021,17 +1021,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_CAMPAIGN) {
-        /* idle: START, LEVEL, DIFFICULTY, START POINT; a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL,
-         * DIFFICULTY, START POINT, ABANDON. LEVEL picks the map a new campaign loads (map.h, every level unlocked: docs/archive/campaign/MAPS.md).
-         * CONTINUE now lives on PAGE_CAMPAIGN_START (her 2026-10-29 ruling): this page is reached either with no save at all (base
-         * stays 0, as before) or via LEVEL SELECT (never with CONTINUE to show), so base is always 0 here now. */
-        int base=0;
-        int rows=m->campaign_active?7:4+base;
-        int level_row=m->campaign_active?3:1+base,difficulty_row=m->campaign_active?4:2+base,section_row=m->campaign_active?5:3+base;
+        /* idle: START, LEVEL, DIFFICULTY; a game in progress: RESUME, RESTART CHECKPOINT, NEW CAMPAIGN, LEVEL, DIFFICULTY, ABANDON. LEVEL picks the map a
+         * new campaign loads (map.h, every level unlocked: docs/archive/campaign/MAPS.md). CONTINUE lives on PAGE_CAMPAIGN_START (her 2026-10-29 ruling).
+         * START POINT is gone (her 2026-11-03 order: it did not work right): start_section stays 0, the map's first section (main.c level_set_start_section). */
+        int rows=m->campaign_active?6:3;
+        int level_row=m->campaign_active?3:1,difficulty_row=m->campaign_active?4:2;
         if(m->campaign_row>=rows) m->campaign_row=0;
         if(m->level<0 || m->level>=MAP_COUNT) m->level=0;
-        int sections=(int)map_start_count((unsigned)m->level);
-        if(m->start_section<0 || m->start_section>=sections) m->start_section=0;
+        m->start_section=0;
         if(movement&(INPUT_UP|INPUT_DOWN)) {
             m->campaign_row=(m->campaign_row+((movement&INPUT_DOWN)?1:rows-1))%rows;
             return MENU_MOVE;
@@ -1042,7 +1039,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                     m->level=(m->level+((movement&INPUT_RIGHT)?1:MAP_COUNT-1))%MAP_COUNT;
                     if(menu_map_unlocked((unsigned)m->level)) break;
                 }
-                m->start_section=0;   /* the start points are the new map's */
                 if(m->save_present && m->level==m->save_map && m->save_difficulty>=0 && m->save_difficulty<4) m->difficulty=m->save_difficulty;   /* ui_widget_event_handler_functions.c:3219 difficulty_menu_initialize: the saved game's difficulty is preselected for its own map */
                 return MENU_MOVE;
             }
@@ -1055,15 +1051,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             return MENU_SILENT;
         }
-        if(m->campaign_row==section_row) {   /* level select: wraps */
-            if(movement&(INPUT_LEFT|INPUT_RIGHT)) {
-                m->start_section=(m->start_section+((movement&INPUT_RIGHT)?1:sections-1))%sections;
-                return MENU_MOVE;
-            }
-            return MENU_SILENT;
-        }
         if(pressed&INPUT_ACCEPT) {
-            /* only the action rows get here (LEVEL / DIFFICULTY / START POINT returned above): resume 2, checkpoint 3, new 1, abandon 4 */
+            /* only the action rows get here (LEVEL / DIFFICULTY returned above): resume 2, checkpoint 3, new 1, abandon 4 */
             m->launch_level=m->campaign_active?(m->campaign_row==0?2:m->campaign_row==1?3:m->campaign_row==2?1:4):1;
             m->page=PAGE_MAIN;
             return MENU_ACCEPT;

@@ -146,4 +146,5 @@ void menu_hud_sink(mw_sink_t *sink, menu_hud_t *state, menu_hud_rect_fn rect) {
     sink->text = hud_line;
     sink->width = hud_width;
     sink->glow = hud_glow;
+    sink->image = NULL;   /* the resident pause: no banners (VRAM for the gameplay), the text and chips only */
 }
