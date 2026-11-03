@@ -7,7 +7,7 @@ Status: 2026-11-03, branch `feature/multiplayer`. Everything below is host-teste
 Halo: DCE is a port of Halo CE (Xbox) to the Dreamcast on KallistiOS, following the OpenCE decompilation. Multiplayer here is a separate executable (the "MP ELF") built from the same source with `-DDCE_MULTIPLAYER=1`, shipped on its own disc (Disc 3). It plays Slayer and Team Slayer, offline against up to 7 bots, on 16 maps (13 Halo CE maps plus Midship, Lockout and Ivory Tower from Halo 2). Networking is the next step and is yours.
 
 - The campaign ELF is untouched by multiplayer: with the flag off, every campaign object file must stay byte-identical (we check this on real SH-4 flags). Keep all MP code behind `DCE_MULTIPLAYER`.
-- OpenCE is the reference. The Halo CE netgame is system link / Xbox Live, so the Dreamcast net layer is a departure; the replication model we adapt is written up in `OPENCE_REPLICATION_MODEL.md`.
+- OpenCE is the reference. The Halo CE netgame is system link / Xbox Live, so the Dreamcast net layer is a departure; the replication model we adapt is written up in `docs/archive/multiplayer/OPENCE_REPLICATION_MODEL.md`.
 
 ## 2. What you need
 
@@ -41,7 +41,7 @@ Notes:
 - The MP image name always ends in `-PARITYTEST` and `make mp-disc` refuses any other name and any existing file: images are never overwritten. A PARITYTEST image prints every serial row (`SERIAL_VERBOSE 1`).
 - `make mp-clean` removes only the MP objects, stamps and ELF; it never touches an image. `make disc` / `make all` build exactly what they built before (`tests/test_mp_makefile.py` compares their `make -n` output).
 - GDemu and emulator get one full-quality image. The CD-R size cuts (lower music rates, `docs/BUILD.md` "Disc profiles") apply only when `PLAY_MODE` is `gdrom`.
-- Boot flow and every serial row to check after a boot: `MP_PORT_PLAN.md` section 13.
+- Boot flow and every serial row to check after a boot: `docs/archive/multiplayer/MP_PORT_PLAN.md` section 13.
 
 ## 5. Run it
 
@@ -78,10 +78,10 @@ python -m unittest tests.test_mp_engine tests.test_mp_makefile tests.test_mp_dis
 ## 8. Network work: where to start
 
 Nothing is coded; the design and a test plan are written:
-- `NETPLAY_SPIKE.md`: BBA over UDP, host-authoritative snapshots, about 5 KB/s for 2 players.
-- `OPENCE_REPLICATION_MODEL.md`: how OpenCE replicates, with source cites, and what we adapt.
-- `NETPLAY.md`: the first design (modem co-op for Firefight), with what KOS gives you (net stack, BBA driver, non-blocking UDP).
-- `NETPLAY_TEST_PLAN.md`: 1-on-1 on Midship with two Flycast copies, the serial log rows to add, and the offline comparison of the two logs.
+- `docs/archive/multiplayer/NETPLAY_SPIKE.md`: BBA over UDP, host-authoritative snapshots, about 5 KB/s for 2 players.
+- `docs/archive/multiplayer/OPENCE_REPLICATION_MODEL.md`: how OpenCE replicates, with source cites, and what we adapt.
+- `docs/archive/multiplayer/NETPLAY.md`: the first design (modem co-op for Firefight), with what KOS gives you (net stack, BBA driver, non-blocking UDP).
+- `docs/archive/multiplayer/NETPLAY_TEST_PLAN.md`: 1-on-1 on Midship with two Flycast copies, the serial log rows to add, and the offline comparison of the two logs.
 
 First target agreed: a 1-on-1 match on a small map with two Flycast instances talking over the emulated BBA. Serial (cable) is two players only and is not planned for the first version; the LAN option over the broadband adapter is the one that scales to more players.
 
@@ -102,4 +102,4 @@ Seams to keep in mind:
 
 ## 10. Coming later
 
-The main (campaign) image will also offer MULTIPLAYER on its title menu, so GDemu and emulator can play everything from one disc. That needs the campaign ELF to start the MP ELF from the menu (the plan is in `MP_PORT_PLAN.md` section 12, with memory and size gates). Until then, MP lives on Disc 3, which boots the MP ELF directly. Do not assume the two are linked yet.
+The main (campaign) image will also offer MULTIPLAYER on its title menu, so GDemu and emulator can play everything from one disc. That needs the campaign ELF to start the MP ELF from the menu (the plan is in `docs/archive/multiplayer/MP_PORT_PLAN.md` section 12, with memory and size gates). Until then, MP lives on Disc 3, which boots the MP ELF directly. Do not assume the two are linked yet.
