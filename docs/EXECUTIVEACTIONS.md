@@ -161,3 +161,17 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - SIDES: Parity: gate says BACK for growth with no offset, asks Lead to decide if the b7 accept covers it; PASS on every cut's code. Lead: all of it is approved visible work (menus, scenes, water bug she reported), 0.3 % of the image text; the real gate is the gameplay end-load heap, not the ELF; the bomber offset is large on a10 but not on other maps.
 - CALL (Lead): ACCEPT for the next image, same conditions as the b7 entry: Senior real SH-4 text per commit (done for all), Parity reruns the link-map size line on the image, every boot shows end-load heap >= 2 MB (all maps, a10 first), UPFAIL 0, VRAM LEDGER >= 448 KB. If any map ends under 2 MB, the cut list is: RECORDINGS and DOSSIER code paths first (rare paths), then THEATRE tool. Junior/Senior keep looking for resident text to cut before the merge to main.
 - WHY: no RAM gate at risk by data; sending back would hold approved work for 0.3 %. Tracker: F-BUILD-SIZE note, Parity reruns.
+
+## 2026-11-02 | Rocks: lift the 10-29 cross-quad rule on all rock maps (her call)
+
+- QUESTION: players say the cross-quad rocks (b30 Silent Cartographer, others) "look bad". a30 already draws far rock meshes. Replace cross-quads with tiny far meshes on all rock maps?
+- SIDES: Cortana: hand cuts of 16-58 tris keep the silhouette, UV fit exact on the granite cuts (pos diff < 2e-6). Senior/Junior: cost is RAM per far kind (about 2.5-3 KB each, welded verts), XFAR vertex share 1,800 per map, a50 may go over (rock_large 91 verts). Parity: OpenCE draws real LOD, so a mesh is closer to OpenCE than a cross-quad; trees stay cross-quads. Scholar: no lore objection.
+- CALL (her, Lead enacts): lift the 10-29 rule for ALL rock maps at once (b30 a50 b40 c40 c10 d20), far mesh at most about 50 tris ("close to 50"; a50 rock_large 58 and rock_sharphole 54 accepted). Trees stay cross-quads. d40 keeps the full bomber. Hand cuts as import/3d/<map>/scenery/<key>/<key>_xfar.obj (17 kinds, Cortana).
+- WHY: public look complaint, a30 precedent, about 3 KB per kind (est a50 18 KB, b30 6 KB, c10/b40/c40 about 9 KB each), VRAM 0. Gate on the real bake: end-load heap >= 2 MB all maps, UPFAIL 0, XFAR vertex share not exceeded (else Cortana recuts the named kind). Not booted. Tracker rows follow with the bake.
+
+## 2026-11-02 | Chief ramp / floaty collision: no code change, OpenCE-true
+
+- QUESTION: after the collision changes Chief struggles on small ramps and non-flat surfaces (her c10 pad report). Revert to the earlier Chief collision?
+- SIDES: her: feels floaty and hard; "Parity needs to be the judge". Parity: biped mover (bipeds.c, collisions.c, collision_features.c) is identical to the port bipmove.c line by line; the pad crest launch is OpenCE physics (no ground snap, climbable-neighbour stick only); c10_interiorb has 0 climbable of 15,421. Junior: pieces (618c62a) and walk_vel (0bb3652) cleared as cause; harness first read "blocked" from a bad start point, retracted. Senior: no divergence found.
+- CALL (Lead, on Parity's ruling): no change to Chief's mover. Tag speed and jump stay. If she still feels it on the next boot, the lever is a ground-follow DEPARTURE (not recommended, not OpenCE) and goes to her first. Per-surface dashes are a separate cause (detail layer depth tie, F-DETAIL-TIE).
+- WHY: OpenCE is the bible, no code differs, evidence cleared both suspect commits. Tracker: F-PLAYER-CREST.
