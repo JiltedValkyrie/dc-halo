@@ -6,7 +6,7 @@ For the network developer taking over online play. Status 2026-11-03. Read this 
 
 On `feature/pvp-modern`, continue from [PVP_MODERN_PLAN.md](PVP_MODERN_PLAN.md).
 This branch layers its OpenCE crossplay spike, float-codec fixes, modem cadence
-policy and actual-byte admission on upstream `5a23bd34`. `menu_net.c` owns the
+policy and actual-byte admission on upstream `63232b14`. `menu_net.c` owns the
 single `mp_lobby` coordinator; protocol v3 adds a repeated ready/load barrier,
 with explicit v1/v2 modes retained for compatibility probes. Guest slot is 1, host slot is 0.
 Admission allows the 13 CE maps, Slayer/Team Slayer and the menu's score choices;

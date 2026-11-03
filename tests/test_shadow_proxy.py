@@ -27,12 +27,28 @@ class SourceTests(unittest.TestCase):
         self.pts, self.names, self.tris = sp.load_proxy()
 
     def test_the_numbers_dc_halo_4a_gave(self):
-        self.assertEqual(len(self.pts), 84)
-        self.assertEqual(len(self.tris), 164)   # 80 quads + a hexagon cap, fanned (2026-10-23: a neck ring added under a slimmer head)
+        self.assertEqual(len(self.pts), 78)
+        self.assertEqual(len(self.tris), 152)   # 72 quads + 4 triangles + a hexagon cap, fanned (2026-11-03 F-WS-PROXY-TRIM: her Blender edit, Cortana's trim2; was 84 / 164)
         self.assertEqual(set(self.names), REQUIRED)
-        self.assertEqual(len({tuple(np.round(p, 6)) for p in self.pts}), 84, "no two vertices share a position (the runtime welds by it)")
+        self.assertEqual(len({tuple(np.round(p, 6)) for p in self.pts}), 78, "no two vertices share a position (the runtime welds by it)")
         self.assertAlmostEqual(float(self.pts[:, 2].min()), 0.0, places=6)   # the sole is the floor
-        self.assertAlmostEqual(float(self.pts[:, 2].max()), 0.634, places=2)
+        self.assertAlmostEqual(float(self.pts[:, 2].max()), 0.610, places=3)   # the trimmed head's top (the model is 0.634 tall)
+
+    def test_the_lit_cap_holds_on_the_source(self):
+        # F-WS-PROXY-TRIM: every light the runtime can give (straight down to OpenCE's 45 deg lean, 16 azimuths) lights at most SM_MAX_LIT triangles and
+        # SM_MAX_EDGES wall edges, else sm_light gives up and the body takes FAIRY cones. Source shell at bind: worst 87 lit / 101 edges (the 84 v shell: 93 / 95).
+        # The retargeted rows of every map and Junior's poses are the bake gate (worst 91 bind, 97 in motion); this is the floor under it.
+        import math
+        order = sorted(REQUIRED)
+        node = np.array([order.index(n) for n in self.names])
+        engine = sp.engine_triangles(self.tris)
+        for tilt in range(0, 46, 5):
+            for az in range(16):
+                s, a = math.sin(math.radians(tilt)), math.radians(az * 22.5)
+                light = np.array([s * math.cos(a), s * math.sin(a), -math.cos(math.radians(tilt))])
+                _groups, lit, edges = sp._lit_groups(self.pts, node, engine, light)
+                self.assertLessEqual(lit, 90, (tilt, az, lit))   # 10 of headroom under 100 for the other bodies' boxes
+                self.assertLessEqual(edges, sp.CAPS["edges"], (tilt, az, edges))
 
     def test_one_closed_shell(self):
         edges = {}
@@ -125,16 +141,16 @@ class RowTests(unittest.TestCase):
         node = np.array([order.index(n) for n in names], np.uint8)
         engine = sp.engine_triangles(tris)
         row = sp.encode_row(pts.astype(np.float32), node, engine)
-        self.assertEqual(len(row), 4 + 84 * 16 + 164 * 8)
+        self.assertEqual(len(row), 4 + 78 * 16 + 152 * 8)
         verts, nodes, back = sp.decode_row(row)
         self.assertEqual(list(nodes), sorted(nodes), "sorted by node: one matrix load a node at run time")
-        self.assertEqual(len(back), 164)
+        self.assertEqual(len(back), 152)
         # the same shell: each triangle's corners are the same points as before the sort
         key = lambda p: tuple(round(float(x), 4) for x in p)   # noqa: E731  (float32 in the row, float64 in the source)
         want = sorted(tuple(sorted(key(pts[i]) for i in t)) for t in engine)
         got = sorted(tuple(sorted(key(verts[i]) for i in t)) for t in back)
         self.assertEqual(want, got)
-        self.assertTrue(all(max(t) < 84 for t in back))
+        self.assertTrue(all(max(t) < 78 for t in back))
 
     def test_over_the_limits_is_refused(self):
         with self.assertRaises(ValueError):
@@ -165,7 +181,7 @@ class HostTests(unittest.TestCase):
             (tmp / "p.pak").write_bytes(sp.write_pak([(402, row), (1386, row)]))
             exe = tmp / "t.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests" / "shadow_proxy_test.c"), "-lm", "-o", str(exe)], check=True)
-            out = subprocess.run([str(exe), str(tmp / "p.pak"), "1386", "84", "164"], capture_output=True, text=True)
+            out = subprocess.run([str(exe), str(tmp / "p.pak"), "1386", "78", "152"], capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
             self.assertIn("shadow_proxy_test: ok", out.stdout)
 

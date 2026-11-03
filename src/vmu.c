@@ -13,6 +13,9 @@
 #define LCD_H 32
 #define LCD_BYTES (LCD_W * LCD_H / 8)
 
+#define VMU_DARK VMU_SCREEN_COUNT   /* an LCD past VMU_SLOTS in a level: blank */
+#define LCD_MAX 8                    /* four ports, two LCDs each: what the notes below remember */
+
 /* scale 1: 3x5; scale 3: 9x15 (the FPS digits). Clipped to the LCD. */
 static void put_char(uint8_t *bmp, int x, int y, char ch, int scale) {
     const uint8_t *g = vmu_font_glyph(ch);
@@ -21,18 +24,11 @@ static void put_char(uint8_t *bmp, int x, int y, char ch, int scale) {
         for (int col = 0; col < 3; col++) {
             if (!(g[row] & (4 >> col))) continue;
             for (int sy = 0; sy < scale; sy++)
-                for (int sx = 0; sx < scale; sx++) {
-                    int px = x + col * scale + sx, py = y + row * scale + sy;
-                    if (px >= 0 && px < LCD_W && py >= 0 && py < LCD_H)
-                        bmp[py * (LCD_W / 8) + (px >> 3)] |= 0x80 >> (px & 7);
-                }
+                for (int sx = 0; sx < scale; sx++) vmu_lcd_pixel(bmp, x + col * scale + sx, y + row * scale + sy, 1);
         }
 }
 
-static void put_text(uint8_t *bmp, int x, int y, const char *s) {
-    for (; *s && x + 3 <= LCD_W; s++, x += 4)
-        put_char(bmp, x, y, *s, 1);
-}
+static void put_text(uint8_t *bmp, int x, int y, const char *s) { vmu_lcd_text(bmp, x, y, s, 1); }
 
 static void put_centred(uint8_t *bmp, int y, const char *s) {
     int w = (int)strlen(s) * 4 - 1;
@@ -41,10 +37,16 @@ static void put_centred(uint8_t *bmp, int y, const char *s) {
 
 static vmu_cortana_t cortana;   /* one Cortana: every VMU showing her shows the same frame */
 
+static vmu_loadout_t loadout;               /* the newest sample (zero: no player yet, LOADOUT centred) */
+static vmu_loadout_t loadout_shown[VMU_SLOTS];   /* what each LOADOUT LCD last showed */
+
 static void render(int screen, const vmu_stats_t *st, int frame, uint8_t bmp[LCD_BYTES]) {   /* frame: the Cortana frame, read once by the caller */
     char line[16];
     memset(bmp, 0, LCD_BYTES);
     switch (screen) {
+        case VMU_SCREEN_LOADOUT:
+            vmu_loadout_render(&loadout, bmp);   /* vmu_loadout.h */
+            break;
         case VMU_SCREEN_CORTANA:
             memcpy(bmp, vmu_cortana_frames[frame], LCD_BYTES);
             break;
@@ -88,11 +90,11 @@ static void render(int screen, const vmu_stats_t *st, int frame, uint8_t bmp[LCD
     }
 }
 
-static int showing_frame[VMU_SLOTS * 2];   /* the Cortana frame an LCD last drew */
-static int showing[VMU_SLOTS * 2];   /* what each LCD last drew, -1 unknown (two VMUs per controller slot at most matter: logo past 4) */
+static int showing_frame[LCD_MAX];   /* the Cortana frame an LCD last drew */
+static int showing[LCD_MAX];   /* what each LCD last drew (VMU_SCREEN_*, VMU_DARK), -1 unknown */
 static int showing_valid;
-/* What each LCD shows now, for vmu_text_restore (DREAMCAST MAGIC puts its own text up and gives the screen back on leaving). */
-#define LCD_KEPT (VMU_SLOTS * 2)
+/* What VMU 1 and 2 show now, for vmu_text_restore (DREAMCAST MAGIC puts its own text up and gives the screen back on leaving; an LCD past them gets blank). */
+#define LCD_KEPT VMU_SLOTS
 static uint8_t kept[LCD_KEPT][LCD_BYTES] __attribute__((aligned(4)));
 static uint8_t kept_valid[LCD_KEPT];
 static void keep(int i, const uint8_t *bmp) {
@@ -104,41 +106,70 @@ static void keep(int i, const uint8_t *bmp) {
 void vmu_screens_show(const int *screens, const vmu_stats_t *stats) {
     static uint8_t bmp[LCD_BYTES] __attribute__((aligned(4)));   /* vmu_draw_lcd_rotated: byte 0 = top-left; 4-byte aligned */
     static const vmu_stats_t zero;
-    int defaults[VMU_SLOTS];
     maple_device_t *dev;
     if (!showing_valid) { memset(showing, -1, sizeof(showing)); showing_valid = 1; }
-    if (!screens) { vmu_screens_defaults(defaults); screens = defaults; }
     if (!stats) stats = &zero;
     int cortana_now = vmu_cortana_frame(&cortana, (uint32_t)timer_ms_gettime64());   /* one clock read for every LCD */
     for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
-        int screen = i < VMU_SLOTS ? screens[i] : VMU_SCREEN_LOGO;
-        int remembered = i < (int)(sizeof(showing) / sizeof(showing[0]));
-        if (screen == VMU_SCREEN_LOGO && remembered && showing[i] == VMU_SCREEN_LOGO) continue;   /* static: already there */
+        int screen = i < VMU_SLOTS ? vmu_screen_effective(screens, i) : VMU_DARK;
+        int remembered = i < LCD_MAX;
+        if ((screen == VMU_SCREEN_LOGO || screen == VMU_DARK) && remembered && showing[i] == screen) continue;   /* static: already there */
+        if (screen == VMU_SCREEN_LOADOUT && remembered && showing[i] == screen && !memcmp(&loadout_shown[i], &loadout, sizeof(loadout))) continue;   /* unchanged */
         int frame = screen == VMU_SCREEN_CORTANA ? cortana_now : -1;
         if (frame >= 0 && remembered && showing[i] == VMU_SCREEN_CORTANA && showing_frame[i] == frame) continue;   /* the same picture: no maple write */
         render(screen, stats, frame, bmp);
         int written = vmu_draw_lcd_rotated(dev, bmp) == MAPLE_EOK;   /* a busy maple frame writes nothing: then it is not noted and the next call tries again */
         if (written) keep(i, bmp);
+        if (written && screen == VMU_SCREEN_LOADOUT) loadout_shown[i] = loadout;
         if (remembered) vmu_lcd_note(written, &showing[i], &showing_frame[i], screen, frame);
     }
 }
 
+int vmu_screens_loadout(const int *screens) {
+    for (int i = 0; i < VMU_SLOTS; i++) if (vmu_screen_effective(screens, i) == VMU_SCREEN_LOADOUT) return 1;
+    return 0;
+}
+
+void vmu_loadout_tick(const int *screens, const vmu_loadout_t *l) {
+    static uint8_t bmp[LCD_BYTES] __attribute__((aligned(4)));
+    maple_device_t *dev;
+    loadout = *l;
+    if (!showing_valid) return;   /* vmu_screens_show has not drawn yet: it draws this sample */
+    for (int i = 0; i < VMU_SLOTS && (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
+        if (vmu_screen_effective(screens, i) != VMU_SCREEN_LOADOUT || (showing[i] == VMU_SCREEN_LOADOUT && !memcmp(&loadout_shown[i], &loadout, sizeof(loadout)))) continue;
+        memset(bmp, 0, LCD_BYTES);
+        vmu_loadout_render(&loadout, bmp);
+        int written = vmu_draw_lcd_rotated(dev, bmp) == MAPLE_EOK;   /* not written (maple busy): the next tick tries again */
+        if (written) { keep(i, bmp); loadout_shown[i] = loadout; }
+        vmu_lcd_note(written, &showing[i], &showing_frame[i], VMU_SCREEN_LOADOUT, -1);
+    }
+}
+
+void vmu_logo_all(void) {
+    static uint8_t logo[LCD_BYTES] __attribute__((aligned(4)));
+    maple_device_t *dev;
+    if (!showing_valid) { memset(showing, -1, sizeof(showing)); showing_valid = 1; }
+    for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
+        if (i < LCD_MAX && showing[i] == VMU_SCREEN_LOGO) continue;   /* already up: no maple write */
+        memcpy(logo, vmu_icon_halo, LCD_BYTES);
+        int written = vmu_draw_lcd_rotated(dev, logo) == MAPLE_EOK;
+        if (written) keep(i, logo);
+        if (i < LCD_MAX) vmu_lcd_note(written, &showing[i], &showing_frame[i], VMU_SCREEN_LOGO, -1);
+    }
+}
+
 int vmu_screens_animated(const int *screens) {
-    int defaults[VMU_SLOTS];
-    if (!screens) { vmu_screens_defaults(defaults); screens = defaults; }
-    for (int i = 0; i < VMU_SLOTS; i++) if (screens[i] == VMU_SCREEN_CORTANA) return 1;
+    for (int i = 0; i < VMU_SLOTS; i++) if (vmu_screen_effective(screens, i) == VMU_SCREEN_CORTANA) return 1;
     return 0;
 }
 
 void vmu_screens_animate(const int *screens) {
     static uint8_t bmp[LCD_BYTES] __attribute__((aligned(4)));
-    int defaults[VMU_SLOTS];
     maple_device_t *dev;
     if (!showing_valid) return;   /* vmu_screens_show has not drawn yet */
-    if (!screens) { vmu_screens_defaults(defaults); screens = defaults; }
     int frame = vmu_cortana_frame(&cortana, (uint32_t)timer_ms_gettime64());
     for (int i = 0; i < VMU_SLOTS && (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
-        if (screens[i] != VMU_SCREEN_CORTANA || (showing[i] == VMU_SCREEN_CORTANA && showing_frame[i] == frame)) continue;
+        if (vmu_screen_effective(screens, i) != VMU_SCREEN_CORTANA || (showing[i] == VMU_SCREEN_CORTANA && showing_frame[i] == frame)) continue;
         memcpy(bmp, vmu_cortana_frames[frame], LCD_BYTES);
         int written = vmu_draw_lcd_rotated(dev, bmp) == MAPLE_EOK;   /* not written (maple busy): retry on the next tick */
         if (written) keep(i, bmp);

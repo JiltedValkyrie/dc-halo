@@ -21,6 +21,32 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
+### Upstream follow-up checkpoint (2026-11-03, after 32289e0d)
+
+Merged `feature/multiplayer` through `63232b14` on our ready/load checkpoint.
+This carries upstream's networking merge history, VMU loadout/picker/save
+migration, source shadow-proxy trim and corrected test stubs/pins. The tracker
+conflict was documentation only: retain newer upstream rows and our F-PVP rows.
+Our v3 barrier, explicit v1/v2 compatibility, codec fixes, admission worker,
+modem rate policy and OpenCE spike remain. No second session owner was added.
+Corrected NETPLAY_TEST_PLAN's stream calculation to the actual 37 B snapshot
+entry and 4 B snapshot header; target throughput still needs measurement.
+
+Verification: **31 focused checks PASS, zero skipped**, Windows native Zig 0.16 /
+Clang 21.1, one CPU, BelowNormal, 66.417 s. Covers VMU renderer/wiring/Cortana,
+menu/save migration, proxy source/row/parser, the held-weapon pin, production
+lobby/menu, ready/load, legacy codec and private-path checks. No full suite,
+font-pack overlap run, asset rebake, SH-4 build or runtime acceptance claimed.
+The proxy change still needs its bake gate. Upstream VMU cost/offset numbers
+are inherited reports, not a fresh measurement of this contributor branch.
+
+Current step stays the real loading/frame pump and remote gameplay consumer,
+then native OpenCE join/settings/start and its explicit adapter. The shared
+machine still has another WSL workload and Flycast active; no Halo WSL job,
+conversion, image build or emulator was launched. All owned tests finished.
+Formal Haiku review remains unavailable; this is a pushed checkpoint, not a
+finished gameplay feature. Version stays 0.5.5, no image increment.
+
 ### Ready/load barrier checkpoint (2026-11-03, after 2338e104)
 
 The production lobby now exchanges actual verification readiness. Protocol v3

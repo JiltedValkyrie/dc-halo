@@ -38,25 +38,31 @@ VMU TRIS and VERT count submitted world, model and particle triangles and vertic
 Vertices count strip sharing and particle quads directly. HUD and backdrop geometry
 are excluded from these geometry counters.
 
-SETTINGS / VMU SCREENS picks what each controller VMU LCD shows while a level
-plays. VMU 1 is the first LCD in Maple enumeration (port A first), VMU 4 the
-fourth; LEFT/RIGHT or A cycles a VMU's screen. Each VMU picks any screen on its
-own; the same screen may show on several VMUs. Saved with the settings. Screens:
+SETTINGS / VMU SCREENS picks what VMU 1 and VMU 2 show while a level plays
+(two VMUs since F-VMU-LOADOUT, her 2026-11-03; an LCD past them is dark in a level).
+VMU 1 is the first LCD in Maple enumeration (port A first); LEFT/RIGHT or A cycles
+a VMU's screen. Each VMU picks any offered screen on its own; the same screen may
+show on both. Saved with the settings. The test screens (TRIS / VERTS, POSITION,
+FRAME TIME) are offered only with menu_dev_image (the title debug code); a saved
+one shows the VMU's default otherwise. The Halo logo is on every LCD at the title,
+while loading and at INSERT DISC. Screens:
 
-- CORTANA (VMU 1 default): chibi Cortana on the LCD. She stands and sways her hips
+- LOADOUT (VMU 1 default): the guns and grenades (docs/archive/ui/VMU_LOADOUT.md,
+  src/vmu_loadout.h), sampled every 250 ms, written only when it changed.
+- CORTANA (VMU 2 default): chibi Cortana on the LCD. She stands and sways her hips
   (every 0.8 s), and every 2 to 6 seconds does something: a blink about 2 times in
   3, otherwise a wink, a smile, two double knocks on the glass, a wave or a spin on
   the spot with a short settle after it. Drawn about ten times a second, written to
   the LCD only when her picture changes.
 
-- FPS (VMU 2 default): `HALO: DCE`, `-FPS-`, then the frame rate in large digits.
-- HALO LOGO (VMU 3 default): the logo, written once.
-- TRIS / VERTS (VMU 4 default): title, TRIS, VERT, then RAM/VRAM percentages
+- FPS COUNTER: `HALO: DCE`, `-FPS-`, then the frame rate in large digits.
+- HALO LOGO: title, loading and INSERT DISC only (not offered in the list).
+- TRIS / VERTS (test): title, TRIS, VERT, then RAM/VRAM percentages
   from the same `sys_usage` sampler as the screen overlay.
-- POSITION: four rows `X-0.0`, `Y-0.0`, `Z-0.0`, `R0.0` (minus
+- POSITION (test): four rows `X-0.0`, `Y-0.0`, `Z-0.0`, `R0.0` (minus
   only for negative values). XYZ are camera coordinates rounded to one decimal;
   R is yaw in degrees, wrapped to 0–359.9.
-- FRAME TIME: mean frame ms, worst frame ms, CPU and GPU busy % (the SIMPLE
+- FRAME TIME (test): mean frame ms, worst frame ms, CPU and GPU busy % (the SIMPLE
   overlay's numbers) and the level's peak triangles.
 
 Updates remain twice per second; a fifth or later LCD shows the logo.
