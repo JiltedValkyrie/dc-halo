@@ -28569,6 +28569,12 @@ static void populate_actors(void) {
                 a->weapon=v->weapon_tag==WPN_NONE ? GP_NO_WEAPON : k>=0 ? (uint8_t)k : GP_WEAPON_UNKNOWN;
                 a->grenade_type=v->grenade_type<GP_GRENADE_TYPES ? (uint8_t)v->grenade_type : GP_NO_WEAPON;
                 a->ai_trigger=v->ai_trigger;
+                if(k>=0 && weapon_def((unsigned)k) && weapon_def((unsigned)k)->type==1) {   /* her d20 report: Flood shotguns fire without pause. Once per spawn, 16 rows a boot */
+                    static unsigned shotgun_rows;
+                    const wpn_trigger_def_t *t=weapon_trigger_at(a->ai_trigger);
+                    const wpn_ai_fire_t *f=wpn_ai_fire_at(a->variant);
+                    if(shotgun_rows<16) { shotgun_rows++;printf("AI SHOTGUN slot %d kind %d variant %lu trigger %u trigger rof %.2f actor rate %.2f\n",slot,(int)a->kind,(unsigned long)vtag,(unsigned)a->ai_trigger,t?(double)t->rof_final:-1.0,f?(double)f->rate_of_fire:-1.0); }
+                }
                 unsigned span=v->grenade_max>=v->grenade_min ? v->grenade_max-v->grenade_min+1u : 1u;
                 a->grenades=a->grenade_type==GP_NO_WEAPON ? 0 : (uint8_t)(v->grenade_min+(s->id*2654435761u>>16)%span);
             }
