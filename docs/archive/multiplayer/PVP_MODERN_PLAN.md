@@ -4,6 +4,37 @@ Owner: contributor lead. Started 2026-11-03. Branch: `feature/pvp-modern`.
 User authorized this branch, this plan commit, pushing the branch to origin,
 and iterative spikes. This is not approval to merge main or publish an image.
 
+## Persistent demo goal (2026-11-03)
+
+The user requested a persistent goal until a playable demo exists. The active
+thread goal now targets this Halo PvP work, replacing the old blocked RE4
+objective without claiming RE4 completion. Goal readback confirmed ACTIVE.
+No token budget was requested. Recurring monitors and progress emails remain
+stopped; this goal does not reinstate them.
+
+Completion requires **two actual DCE instances playing a complete Slayer match
+on one small CE map**, with matching build/map/rules, host/join, spawn, movement,
+firing/damage, score, death/respawn, match end, rematch and leave/rejoin. Preserve
+offline bot matches. Deliver reproducible private demo instructions/package and
+paired runtime evidence; source, host tests, SH-4 build and runtime acceptance
+must stay distinct. Discovery and synthetic traffic cannot close this goal.
+Physical-console, modem and WAN acceptance remain separate gates.
+
+Priority is the DC baseline: trace and wire menu -> session -> gameplay in
+bounded slices, test faults and lifecycle, then validate actual paired runtime.
+S2 discovery is sufficient to checkpoint the optional crossplay exploration;
+finish its reliable join/settings/start feasibility separately, without holding
+the DC demo. This priority supersedes any older "resume S2 next" wording.
+
+**Current step:** inspect the host/join menu and `src/net_play.h` call sites,
+identify the smallest missing consumed session slice, and implement/test it
+without changing DC v1 or offline behavior. Checkpoint each slice to origin and
+verify its remote SHA. Keep the existing WSL resource hold until the competing
+build finishes; small Windows checks remain one CPU / BelowNormal. Recheck that
+condition before heavy builds. Preserve emulator, media, release and main-merge
+gates; a blocked runtime gate does not block independent source work. The required
+fresh Haiku review remains pending because the installed CLI is not signed in.
+
 ## Starting point
 
 Start from `origin/feature/networking` at `50b155978318fd1073e45d36b32d292f38ecff50`.
@@ -94,8 +125,10 @@ or replay fixture must be labelled synthetic, never an OpenCE interoperability p
   spike, verify routing/NAT rather than assuming emulator netplay supplies it.
 - Targeted protocol tests first. The full suite, when required, uses ten shards.
   Source, host tests, SH-4 build, Flycast, hardware and WAN evidence stay separate.
-- No asset conversion, visible-look changes, SD writes, release images, public
-  servers, automatic schedules or main merge are part of this first spike.
+- The initial spike needed no asset conversion or image. The persistent demo
+  now includes the necessary private build/package once resource and build gates
+  permit it. Visible-look changes, SD writes, public releases/servers, recurring
+  schedules and main merges still require their existing authority/gates.
 
 ## Checkpoint and handback
 
@@ -116,6 +149,7 @@ Campaign version stays unchanged: networking probes add no campaign progress.
 | 2026-11-03 | S2 pre-host endpoint | Probe against loopback port 5150 returned exit 1, no UDP listener, join_attempted=false | Correct failure before starting a host; superseded by the live discovery row |
 | 2026-11-03 16:43 EST | S2 live discovery | Exact pinned CI Windows release, OpenCE build-337/network 41, replied on loopback: Blood Gulch, dedicated/distributed, 2 slots, 0 players; one search, 15.0 ms response | Live discovery PASS; server status confirmed lobby and next Slayer/Blood Gulch; quit exited 0. No join or gameplay attempted |
 | 2026-11-03 | Review | Required fresh Haiku review attempted using the installed Claude CLI; returned `Not logged in` before inference | Independent review PENDING; self-inspection and targeted tests do not replace it |
+| 2026-11-03 | Persistent demo goal | Replaced the blocked RE4 objective using the supported goal API; native goal readback ACTIVE | DC playable baseline first; next menu/session/gameplay wiring; no new runtime claim |
 
 ### Resume at the latest checkpoint
 
@@ -149,8 +183,9 @@ python tools/net/pvp_probe.py guest --library <built-library> --peer-port <ready
 
 Run the guest twice to complete the two-session host probe. Endpoint tools bind
 loopback only and stop at a deadline; do not use them as a game server. Resume
-with S2's reliable join/settings/start boundary; the codec and live native OpenCE
-discovery are now tested. No DCE player has joined. On a host with GNU make,
+the DC menu/session/gameplay wiring under the persistent demo goal above. S2's
+reliable join/settings/start boundary is a separate optional next step; its codec
+and live native discovery are tested, but no DCE player has joined. With GNU make,
 also run the seven deferred dry-run checks
 without invoking a full build. Complete the required Haiku review when that
 reviewer is available; do not silently substitute a different model. Campaign version
