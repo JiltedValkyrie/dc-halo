@@ -18,7 +18,9 @@ firing/damage, score, death/respawn, match end, rematch and leave/rejoin. Preser
 offline bot matches. Deliver reproducible private demo instructions/package and
 paired runtime evidence; source, host tests, SH-4 build and runtime acceptance
 must stay distinct. Discovery and synthetic traffic cannot close this goal.
-Physical-console, modem and WAN acceptance remain separate gates.
+Physical-console, modem and WAN acceptance remain separate gates. The user's
+2026-11-03 clarification makes **DreamPi compatibility mandatory for DC mode**;
+a BBA/Flycast demo alone cannot close that compatibility requirement.
 
 Priority is the DC baseline: trace and wire menu -> session -> gameplay in
 bounded slices, test faults and lifecycle, then validate actual paired runtime.
@@ -26,12 +28,13 @@ S2 discovery is sufficient to checkpoint the optional crossplay exploration;
 finish its reliable join/settings/start feasibility separately, without holding
 the DC demo. This priority supersedes any older "resume S2 next" wording.
 
-**Current step:** review the newer upstream multiplayer handoff before extending
-the overlapping lobby or wiring gameplay (see Upstream refresh below). Our menu
--> session lobby is wired and host-tested; map/rules admission, ready/start and
-the authoritative match loop remain open. Do not launch two independent offline
-matches after WELCOME. Keep DC v1 and offline behavior intact until the upstream
-v2 compatibility boundary is reconciled deliberately. Checkpoint each slice to origin and
+**Current step:** upstream codecs are ported selectively to our v1 session;
+strict/fast-math host checks pass (see Codec checkpoint below). Next finish the
+host-only map manifest, then wire real build/map/rules admission and ready/start
+before the authoritative match loop. Our menu -> session lobby is host-tested;
+do not launch two independent offline matches after WELCOME. Keep DC v1 and
+offline behavior intact; the overlapping upstream v2 lobby is not merged.
+Checkpoint each slice to origin and
 verify its remote SHA. Keep the existing WSL resource hold until the competing
 build finishes; small Windows checks remain one CPU / BelowNormal. Recheck that
 condition before heavy builds. Preserve emulator, media, release and main-merge
@@ -90,8 +93,86 @@ had passed. Rechecking only those two fast-math harnesses with that diagnostic
 disabled, without changing upstream source, produced one failed non-finite
 sanitization assertion each (`net_input_test.c:53`, `net_snap_test.c:98`). Do not
 count this as a green upstream run, or as a proven SH-4/GCC runtime defect.
-Reproduce with the intended GCC toolchain and inspect the non-finite handling
-before integrating the codecs. No full game build, image or emulator was run.
+Reproduce with the intended GCC toolchain before target acceptance. The source
+correction and its host evidence are recorded below. No full game build, image
+or emulator was run.
+
+### Codec checkpoint and DreamPi requirement (2026-11-03)
+
+Imported INPUT/SNAP headers and their tests from upstream `5a23bd34` (original
+codec commit `b85fe089`, follow-up `bbde2966`). Existing v1 control packets remain
+byte-identical: HELLO 6 B, WELCOME 12 B, header 10 B, payload cap 200 B. The codec
+tests exchange them through the existing v1 session, including loss, duplicates,
+reordering, match reset and leave/rejoin. These are synthetic peers, not a level.
+The upstream v2 menu/metadata/nonce changes remain unmerged; neither branch can
+be advertised as interoperable with the other. Build/map admission still needs
+real fingerprints instead of the lobby's placeholder map CRC.
+
+The non-finite failure also reproduced with runtime integer bits copied into
+float fields, so it was not only a NAN/INFINITY literal fixture problem. Read
+integer bits from struct storage before passing a value to float math; sanitize
+invalid action/snapshot fields to zero, retain raw received-position rejection,
+and clamp velocity/vitality before scaling to prevent finite overflow. Keep
+valid-value rounding and layouts unchanged. Also make the input-silence clock
+subtraction unsigned before its signed age comparison. OpenCE reference remains
+`899219cc0a14b03bc12f0517a1e9ee4c37158af8`: `distributed_action_valid`,
+`distributed_add_new_ticks`, `update_server_handle_distributed_input` in
+`source/game/player_queues_new.c`, and `distributed_vector_pack`,
+`distributed_vitality_pack`, `distributed_angle_pack` in
+`port/linux/game/network_distributed.c`.
+
+`python -m unittest -v tests.test_net`: **11 PASS**, 44.359 s, native
+Zig/Clang 21.1, one CPU / BelowNormal. Codec and v1-exchange harnesses passed
+both strict and fast-math builds. Only Clang's diagnostic about SH4ZAM's unused
+INFINITY declarations is disabled; assertions and fast-math remain enabled.
+Real GCC/SH-4 compilation and physical runtime remain pending. This is a
+checkpoint, not completed networking or a substitute for the required review.
+
+Checkpoint regressions: **13 PASS**, 35.725 s, covering `tests.test_mp_lobby`,
+`tests.test_pvp_probe` (two OS processes with real loopback UDP),
+`tests.test_menu_scope`, the MP menu-page test and `tests.test_no_local_paths`.
+Together with the 11 network checks, 24 targeted tests passed. These do not
+replace the full sharded suite or target gates. No campaign gameplay evidence
+changed; version remains 0.5.5, with no image/build-number increment.
+
+`src/net_rate.h` supplies a caller-owned scheduler: 30 Hz INPUT/SNAP only when
+both ends are known BBA; otherwise 15 Hz INPUT and 10 Hz SNAP, while simulation
+stays at 30 Hz. Unknown peer type is conservative: v1 WELCOME has no host-link
+field. No catch-up burst after a stall. Tests cover mixed/unknown links, repeated
+ticks, wrap and reset. This policy is **not wired into gameplay yet**. For two
+players, stream traffic is 1,450 B/s including session headers, or 2,150 B/s with
+IPv4/UDP headers, both directions combined; PPP framing, control and reliable
+events are extra. See NET_PROTOCOL's exact table; these are calculations, not
+measured modem throughput.
+
+Caller-state estimates: input guest 8 B, input host 52 B, snapshot guest 8 B,
+rate scheduler 8 B per outgoing stream. Headers allocate no global storage or
+heap; no new VRAM/AICA. They are not wired into the game yet, so final resident
+text/stack and the integration's memory offset must be measured on SH-4 before
+acceptance; upstream text numbers do not establish this branch's budget.
+
+| Required DreamPi check | Evidence needed before compatibility is accepted |
+|---|---|
+| Physical link | Actual Dreamcast modem + working DreamPi, compatible USB modem/phone wiring and saved ISP settings; record dial/PPP success and assigned console address |
+| Peer matrix | DreamPi-to-DreamPi and mixed DreamPi/BBA; exercise each host role with identical build/map/rules and paired logs |
+| Complete match | Same Slayer acceptance as the baseline, plus input responsiveness, traffic/ring-drop counts and frame-time evidence with PPP active |
+| Lifecycle | Cancel dial, absent carrier, dropped line, explicit reconnect, leave/rejoin, rematch without redial; three open/close cycles with recovered heap |
+| Memory and pacing | End-load heap >= 2 MiB, VRAM reserve >= 448 KiB, UPFAIL 0; measure PPP CPU share and frame starvation, no per-packet serial logging |
+| WAN separately | Verify host reachability and a narrowly scoped UDP forward to the console's assigned address where needed; no router configuration changes are implicit |
+
+DreamPi supplies the dial-up bridge, not a Halo protocol adapter. Its official
+[port-forwarding code](https://github.com/Kazade/dreampi/blob/master/port_forwarding.py)
+targets the Dreamcast address and currently does not list our UDP 5150/5151.
+Do not assume automatic port opening or forward to the Pi's management address.
+Hardware availability and an agreed test window are runtime prerequisites;
+independent code and host validation continue while those gates are pending.
+
+Upstream's multiplayer-only build support is already in this branch via
+`de5bc205`: `tools/build-game.ps1 -Content multiplayer` skips campaign-map baking;
+`make mp-elf` rebuilds the MP executable without baking maps. Follow
+[MULTIPLAYER_BUILD.md](../../MULTIPLAYER_BUILD.md) for prerequisites/staging.
+This avoids unnecessary campaign conversion but does not lift the current WSL
+resource hold or establish the upstream quoted build time on this machine.
 
 ## Two modes
 

@@ -34,8 +34,8 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 4 | PING | both | sender ms u32 (4 B) | once a second when joined (also the keep-alive) |
 | 5 | PONG | both | the PING's ms echoed (4 B) | answer to PING; rtt = now - echoed ms, smoothed 1/8; a sample over 15 s or from the future is dropped |
 | 6 | BYE | both | reason u8 (1 B; none = quit) | leaving (quit, map data differs). The sender sends it 3 times (BYE is not acked; the copies drop as dups), only while joined or joining |
-| 7 | INPUT | guest -> host | game input (format with step 5) | each tick (BBA 30 Hz, modem 15 Hz); the host takes it once joined |
-| 8 | SNAP | host -> guest | match snapshot (format with step 5) | BBA 30 Hz, modem 10 Hz; the guest takes it once joined, never while joining |
+| 7 | INPUT | guest -> host | 28 B player input (see INPUT below) | each tick (BBA 30 Hz, modem 15 Hz); the host takes it once joined |
+| 8 | SNAP | host -> guest | 4 B tick + 37 B per player (see SNAP below) | BBA 30 Hz, modem 10 Hz; the guest takes it once joined, never while joining |
 
 Reasons: 1 old proto, 2 new proto, 3 build differs, 4 full, 5 closed, 6 map data differs, 7 game type, 8 quit (0 = none). Sent today: 1-4 in REJECT, 6 and 8 in BYE; 5 and 7 are reserved (a host that quit answers 4).
 
@@ -77,11 +77,79 @@ A host takes a new guest while waiting, and again after LOST (guest silent) or a
 
 - Mixed (one end on each): both ends use the DIAL-UP table. Drops two windows running cap it at OKAY. Worse shows at once, better only after 2 s steady. A host with no guest yet reads GOOD (nothing to measure).
 
+## INPUT (step 5a, src/net_input.h)
+
+OpenCE `struct distributed_player_input` (port/linux/game/network_distributed.c:330-348) with the action in `distributed_relayed_action`'s smaller form (:354-369): 28 B in place of 52 B (upstream review; this branch's adapted codec review remains pending).
+
+| Field | Bytes | OpenCE | Note |
+|---|---|---|---|
+| player | 1 | C | the guest's own slot; the host drops any other (distributed_machine_has_player :2428) |
+| weapon, grenade, zoom | 3 | ADAPT | s8, -1 none (player_action shorts) |
+| tick | 4 | C | the guest's game tick |
+| host_time | 4 | C | newest host tick the guest has had a SNAP of, 0xFFFFFFFF none: the host's rtt in ticks (avg 1/8, dev 1/4, clamp 0..60, :2455-2476) |
+| buttons x 4 | 8 | C | control_flags of this tick and the 3 before, newest first (DISTRIBUTED_INPUT_HISTORY 4) |
+| yaw, pitch | 4 | ADAPT | turns x 65536 (distributed_angle_pack :850) |
+| throttle i / j, trigger | 3 | ADAPT | s8 of 127, u8 of 255, floor(x * scale + 0.5); the host PINs -1..1 / 0..1 |
+| pad | 1 | | 0 |
+| structure_bsp_index | 0 | DEPARTURE | co-op only; MP has one BSP |
+
+The host (player_queues_new.c:1089-1138, 441-463): a tick not newer than the last is dropped whole; else the buttons of every tick since the last (at most 4, the first message its own tick only) are ORed into pending and the action is the newest, held for a tick with no message (so the modem's 15 Hz is OpenCE's own rule). An action out of range (weapon not -1 / 0..3, grenade not -1 / 0..1, zoom below -1) is ignored whole. No input for 10 ticks: the player stands still, buttons and trigger let go, facing kept.
+
+## SNAP (step 5b, src/net_snap.h)
+
+OpenCE `struct distributed_unit_state` (port/linux/game/network_distributed.c:295-326, filled at :1355-1420), one entry a player after the game tick; the count is the payload length (5 entries fit at most). Parity PASS 2026-11-03.
+
+| Field | Bytes | OpenCE | Note |
+|---|---|---|---|
+| player, flags, killer, unit flags | 4 | C | flags in OpenCE's bit order (:207-224: alive, placed, friendly fire, killed by vehicle, shield depleted / charging / over charging, predicted); killer 0xFF none; unit flags camouflaged, super camouflaged |
+| position | 12 | C | f32 x 3; the guest skips an entry not finite or past 32768 wu (distributed_point_valid) |
+| velocity | 6 | C | s16 x 3 of 1/1024 wu a tick, clamp +-32767 |
+| yaw, pitch | 4 | ADAPT | turns x 65536 in place of forward (+ up) vectors: bipeds; vehicles keep the vectors when they go on the net |
+| body, shield | 4 | C | u16 FRACTION x 16384 (body 0..1, shield 0..3 overshield); ours is a percent, sent as percent / 100 |
+| weapon | 1 | ADAPT | s8 held weapon -1 / 0..3, in place of _distributed_message_inventories |
+| buttons | 2 | ADAPT | the control_flags the host ran, in place of _distributed_message_relayed_actions: others' jump / crouch / melee / grenade / flashlight / fire (Lead 2026-11-03) |
+| predicted_time | 2 | C | low 16 bits of the guest tick (step 5c) |
+| camouflage | 1 | C | of 255, floor(x * 255 + 0.5) |
+| pad | 1 | | 0 |
+| current / recent body / shield damage | 0 | DEPARTURE | visual only (shield flare, HUD flash); 8 B a player to restore. The guest never runs its own shield recharge |
+
+The guest takes the newest host tick only (an older or repeated SNAP is dropped whole) and skips an entry whose player, killer or weapon is out of range.
+
 ## Budget (2 players)
 
-| Link | Host -> guest | Guest -> host |
-|---|---|---|
-| BBA, 30 Hz | about 86 B payload + 42 B Ethernet / IP / UDP = 3.8 KB/s | 24 B + 42 B = 2.0 KB/s |
-| Modem, 10 / 15 Hz | about 100 B + 36 B PPP / IP / UDP = 1.4 KB/s | 24 B + 36 B = 0.9 KB/s |
+Exact stream calculation, decimal bytes/s. Excludes control packets, reliable
+match events, link framing and retransmission. No measured throughput claim.
 
-A 33.6k modem carries about 3 KB/s each way.
+| Profile | Host SNAP + session header | Guest INPUT + session header | Combined | Combined with IPv4/UDP (28 B per packet) |
+|---|---|---|---|---|
+| Known BBA/BBA, both 30 Hz | (78 + 10) x 30 = 2,640 B/s | (28 + 10) x 30 = 1,140 B/s | 3,780 B/s | 5,460 B/s |
+| Either modem or unknown peer, SNAP 10 / INPUT 15 Hz | (78 + 10) x 10 = 880 B/s | (28 + 10) x 15 = 570 B/s | 1,450 B/s | 2,150 B/s |
+
+The modem row's IPv4/UDP totals split into 1,160 B/s host-to-guest and 990 B/s
+guest-to-host. PPP framing/escaping/compression and actual line quality require
+measurement. The 5.2 KB/s session-byte gate is not an on-wire bandwidth result;
+control and reliable-event traffic need budget before the match loop is accepted.
+
+`net_rate.h` implements these send intervals at a 30 Hz simulation tick. Both
+links must be known BBA to use the fast profile; never infer that from RTT. v1
+WELCOME has no host-link field, so its guest initially stays on the slow profile.
+Reset the scheduler and codec states at each match. A late tick produces at most
+one send, not a catch-up burst. This scheduler and these codecs are host-tested,
+not yet called by the game match loop.
+
+### Branch compatibility and validation
+
+The INPUT/SNAP message kinds were already reserved by v1. This checkpoint ports
+upstream's payload codecs into those slots without changing v1 control bytes;
+golden-byte tests pin HELLO, WELCOME, the header and 200 B ceiling. It does not
+make our branch compatible with upstream NET_PROTO 2. A future change to a
+published layout needs explicit version/capability negotiation, and gameplay
+admission must identify the actual executable, codecs and map/rules together.
+
+Sanitize outbound non-finite values by integer reads from struct storage before
+float arithmetic (Clang fast-math regression). Reject invalid raw position words
+on receive. Clamp velocity/vitality before multiplying; use unsigned tick
+subtraction for elapsed input age. Tests retain normal rounding, invalid sender
+and action rejection, lost-button history, silence, duplicates, reorder, wrap,
+rematch reset and v1 session leave/rejoin. SH-4/GCC and actual modem tests remain
+pending; source citations and checkpoint results are in PVP_MODERN_PLAN.md.
