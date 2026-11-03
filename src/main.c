@@ -626,7 +626,8 @@ int main(int argc, char **argv) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
             } else if(action==17) {   /* MULTIPLAYER (F15, level_mp.h; DEPARTURE: offline, bots): INSERT DISC 3 when the match map is not on this disc, then the match; back to its page */
                 if(disc_prompt_ensure(MAP_MP_FIRST+(unsigned)menu.mp_map)) {
-                    level_multiplayer(&menu.controls,&menu.video,(unsigned)menu.mp_map,menu.mp_type,menu.mp_team,(unsigned)menu.mp_bots,menu.mp_skill,menu_mp_score(menu.mp_score));
+                    level_multiplayer(&menu.controls,&menu.video,(unsigned)menu.mp_map,menu.mp_type,menu.mp_team,(unsigned)menu.mp_bots,menu.mp_skill,menu_mp_score(menu.mp_score),
+                                      (menu.op.flags&OPS_F_CREATED) && menu.op.gender==OPS_GENDER_FEMALE);   /* F-MP-HUMAN-GENDER: the OUTPOST profile's gender once it is finished; no profile: male (temporary: CUSTOMISE's own byte replaces it) */
                     if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the match could not start (no netgame, no RAM): the same pop-up */
                 }
                 menu.page=PAGE_MP;

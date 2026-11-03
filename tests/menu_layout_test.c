@@ -92,14 +92,15 @@ int main(int argc, char **argv) {
         CHECK(7 >= first && 7 < first + shown);
     }
 
-    /* --- OBJECT SHADOWS: two lines in all seven states; OBJECT DETAIL stays one line */
-    static const int shadow_values[7] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES };
-    static const char *const shadow_text[7] = { "OFF", "ITALIAN", "FAIRY", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR", "WORLD SERIES" };
+    /* --- OBJECT SHADOWS: two lines in all eight states; OBJECT DETAIL stays one line (CHAO / ROCKFORT were ITALIAN / FOGGY HILL, YOKOSUKA appended: her 2026-11-03) */
+    static const int shadow_values[8] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES,
+                                          VIDEO_SHADOW_YOKOSUKA };
+    static const char *const shadow_text[8] = { "OFF", "CHAO", "FAIRY", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "CALIBUR", "WORLD SERIES", "YOKOSUKA" };
     int shadows_row = -1;
     for (int r = 0; r < video_tab_row_count[VIDEO_TAB_OBJECTS]; r++) if (video_tab_rows[VIDEO_TAB_OBJECTS][r] == VROW_OBJECT_SHADOWS) shadows_row = r;
     CHECK(shadows_row >= 0);
     for (int wide = 0; wide < 2; wide++)
-        for (int k = 0; k < 7; k++) {
+        for (int k = 0; k < 8; k++) {
             menu_init(&m);
             m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = shadow_values[k];
             if (wide) m.video.res_index = VIDEO_RES_WIDE;
@@ -413,12 +414,14 @@ int main(int argc, char **argv) {
         fprintf(stderr, "menu_layout: %d DISCOGRAPHY states drawn, THE WELD GIVES WAY exact %d + %d times, her credit %d times\n", states, exact_player, exact_row, credit);
         CHECK(exact_player >= 2 && exact_row >= 2 && credit >= 2);
     }
-    /* --- FOGGY HILL's note carries the SH4DOW-DC credit (her words, 2026-10-24 and 2026-10-25: "SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie"): it ends the note, whole over its last two lines, inside the card, at 4:3 and wide */
-    for (int wide = 0; wide < 2; wide++) {
+    /* --- the two longest shadow notes (MENU_WORDING.md G3, 2026-11-03; SH4DOW-DC's copyright moved to the credits) end whole over their last two lines, inside the card, at 4:3 and wide:
+     * ROCKFORT (LOW) (stored 10) and YOKOSUKA (15) */
+    static const struct { int value; const char *end; } long_notes[2] = { { 10, "softly shade their own bodies." }, { VIDEO_SHADOW_YOKOSUKA, "self-shading. Next load." } };
+    for (int wide = 0; wide < 4; wide++) {
         menu_init(&m);
-        m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = 10;   /* the stored value of FOGGY HILL */
-        if (wide) m.video.res_index = VIDEO_RES_WIDE;
-        snprintf(g_what, sizeof(g_what), "foggy credit wide %d", wide);
+        m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = long_notes[wide >> 1].value;
+        if (wide & 1) m.video.res_index = VIDEO_RES_WIDE;
+        snprintf(g_what, sizeof(g_what), "long shadow note %d", wide);
         draw(&m);
         const text_t *last = NULL;
         for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 424 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
@@ -426,9 +429,9 @@ int main(int argc, char **argv) {
         for (int i = 0; i < text_count; i++) if (last && texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < last->base && !strstr(texts[i].text, "VMU") && (!before || texts[i].base > before->base)) before = &texts[i];
         char tail[200];
         snprintf(tail, sizeof(tail), "%s %s", before ? before->text : "", last ? last->text : "");
-        if (!last || !strstr(tail, "SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie"))   /* say what the card drew */
+        if (!last || !strstr(tail, long_notes[wide >> 1].end))   /* say what the card drew */
             for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].base > 200) fprintf(stderr, "  [%d %d %d%%] %s\n", texts[i].base, texts[i].font, texts[i].pct, texts[i].text);
-        CHECK(last && strstr(tail, "SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie") != NULL && strstr(last->text, "Valkyrie") != NULL);
+        CHECK(last && strstr(tail, long_notes[wide >> 1].end) != NULL && strstr(last->text, wide >> 1 ? "load." : "bodies.") != NULL);
         CHECK(last->base <= 378 && last->x + last->width <= MD_CARD_R);
     }
     /* --- the CODEX: every bot, scrolled from the top to the end: its text stays inside the card, nothing is cut with "...", the name, the full name and the namesake are all reachable;

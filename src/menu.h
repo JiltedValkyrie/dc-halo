@@ -319,7 +319,7 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_AGE_DEFAULT 35   /* HALOCFG v43 (her ask 2026-11-02; 30 before: a v42 save at 30 loads 35) */
 #define VIDEO_AGE_DEFAULT_V42 30
 #define VIDEO_AGE_MAX 99
-#define VIDEO_SHADOW_COUNT 15
+#define VIDEO_SHADOW_COUNT 16
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
 #define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_SOFT_LIGHT   /* Balanced: FOGGY HILL (user 2026-10-23: "Set Foggy Hills as default Balanced shadow"); FAIRY in v37-38 (v37, user 2026-10-22; FOGGY HILL = 16 + LIGHT LIMBS in v29-36, 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
@@ -336,6 +336,9 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_CALIBUR 13   /* "CALIBUR" (user 2026-10-25: CALIBUR (LOW) removed, the HIGH one is the only CALIBUR, "(HIGH)" dropped from the label; its stored value never moved). Was "CALIBUR (HIGH)" (user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both", appended: no saved index moved, no
                                         * HALOCFG step): CALIBUR (LOW) and the vehicles' own body outline as volumes too */
 #define VIDEO_SHADOW_WORLD_SERIES_HIGH 14   /* DEPRECATED 2026-10-25 (loads as WORLD SERIES). Was "WORLD SERIES (HIGH)" (user 2026-10-23, appended): WORLD SERIES (LOW) and the vehicle volumes */
+#define VIDEO_SHADOW_YOKOSUKA 15   /* "YOKOSUKA" (her order 2026-11-03, appended: no saved index moved, no HALOCFG step, in no preset; an older image clamps it to 14 and
+                                    * reads WORLD SERIES): EXPERIMENTAL, ROCKFORT (LOW) + CALIBUR. In play the nearest video_shadow_play_cap 3 characters with a shadow proxy
+                                    * get CALIBUR's layer, no soft shade; in cutscenes CALIBUR's heroes get the layer and ROCKFORT (LOW)'s soft columns; everyone else FAIRY's cones */
 /* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 16 VOLUME CALIBUR (HEDGEHOG (HIGH) until
  * 2026-10-23), 16 + LIGHT LIMBS FOGGY HILL. 4 and 8 blobs, 4 and 8 VOLUME (HEDGEHOG (LOW) / (MED)), 16 + SOFT LIMBS and 16 + FULL LIMBS are DEPRECATED: kept in the
  * code and the tables, never offered by the menu; menu_sanitize moves a saved one to the value that replaced it (video_shadow_kept). */
@@ -347,7 +350,8 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_SHADOW_HEDGEHOG_MED VIDEO_SHADOW_VOLUME_8
 #define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT   /* "FOGGY HILL (LOW)" since 2026-10-24: a saved FOGGY HILL reads as it, no step */
 #define VIDEO_SHADOW_FOGGY_HILL_HIGH VIDEO_SHADOW_SOFT_FULL   /* "FOGGY HILL (HIGH)" (user 2026-10-24): LOW, and the nearest 4 characters' soft limb shade in gameplay */
-#define VIDEO_SHADOW_MENU 7   /* the values the menu steps through, cheapest first (video_shadow_order): OFF, ITALIAN, FAIRY, FOGGY HILL (LOW), FOGGY HILL (HIGH), CALIBUR, WORLD SERIES (user 2026-10-25) */
+#define VIDEO_SHADOW_MENU 8   /* the values the menu steps through (video_shadow_order): OFF, CHAO, FAIRY, ROCKFORT (LOW), ROCKFORT (HIGH), CALIBUR, WORLD SERIES (user 2026-10-25), YOKOSUKA
+                              * (appended 2026-11-03). Labels CHAO / ROCKFORT since 2026-11-03 (her call): the code keeps the ITALIAN / FOGGY_HILL identifiers */
 extern const uint8_t video_shadow_order[VIDEO_SHADOW_MENU];
 extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, 4 / 8 VOLUME CALIBUR, SOFT / FULL LIMBS FOGGY HILL) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */
@@ -361,6 +365,9 @@ extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
 /* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2354-2368: the "16 CAST" value); 0: straight
  * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
 extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
+/* CALIBUR's layer in play (level.c shadow_hero_of): the nearest this many characters with a shadow proxy row within CALIBUR_PLAY_RANGE; 0: cutscenes only. CALIBUR 6,
+ * YOKOSUKA 3 (her 2026-11-03). */
+extern const uint8_t video_shadow_play_cap[VIDEO_SHADOW_COUNT];
 /* 1 (FAIRY, user 2026-10-22): the nearest 6 characters cast two foot cones each, set by the nearest light (level.c fairy_capture, shadow.h shadow_foot_quad);
  * characters past the sixth cast none, vehicles keep their box. 2 (FOGGY HILL): the same cones for the nearest six, and the round blob for everything else
  * (shadow.h shadow_fairy_choice), on top of its soft limb shade (video_shadow_soft 3). */

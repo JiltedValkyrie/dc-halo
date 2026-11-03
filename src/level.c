@@ -5787,9 +5787,10 @@ static const fairy_figure_t *fairy_figure_of(uint32_t placement) {
                                    * 0x8c03da80; its 9.9 degree floor never binds over 45). 0: straight down */
 #define WS_LEANS 1                /* WORLD SERIES's light (her call 2026-11-03 from the leaning sheet, over her 2026-10-23 straight down; F-WS-LEAN DEPARTURE): CALIBUR's vector,
                                    * OpenCE's shadow vector. Brooks' World Series 2K2 has none: it extrudes straight down the screen (Render.c Ren_ShadowStrips :412-497). 0: straight down */
-#define CALIBUR_PLAY_CASTERS 6    /* CALIBUR in play (her 2026-11-03: "characters in CALIBUR that have the nice shadows don't get foot cones. Everyone else still should"): the
-                                   * nearest 6 characters within CALIBUR_PLAY_RANGE that have a shadow proxy row cast the layer; every other one keeps FAIRY's cones. CPU about
-                                   * 0.17 ms a caster (boot gate: VERBOSE VOL's ms on c10 and d40, cut this past ~1.5 ms) */
+static uint8_t shadow_play_cap;   /* menu.h video_shadow_play_cap: CALIBUR's layer in play (her 2026-11-03: "characters in CALIBUR that have the nice shadows don't get foot
+                                   * cones. Everyone else still should"): the nearest this many characters within CALIBUR_PLAY_RANGE that have a shadow proxy row cast the layer;
+                                   * every other one keeps FAIRY's cones. CALIBUR 6, YOKOSUKA 3 (her 2026-11-03), 0 cutscenes only. CPU about 0.17 ms a caster (boot gate:
+                                   * VERBOSE VOL's ms on c10 and d40, cut this past ~1.5 ms) */
 #define CALIBUR_PLAY_RANGE 10.0f  /* wu from the camera: shadow.h SHADOW_FOOT_LAYER_RANGE's 10 */
 static uint8_t calibur_play_n;    /* this frame's in-play CALIBUR casters (shadow_hero_of) */
 /* CALIBUR / WORLD SERIES (shadow.h SHADOW_VOLUME_RANGE): a character gets its volume only within the range of the camera, with a hysteresis band (a caster inside last
@@ -5803,7 +5804,7 @@ static uint8_t cine_lifepod_scene;   /* the cutscene being drawn has a lifepod (
 /* 0: no volume for this character; else SHADOW_CLASS_HERO or SHADOW_CLASS_OTHER (shadow.h shadow_character_class: the hero list, the enemies, Cortana, the extras), the character within
  * the range of its class with the hysteresis band. The volume values are cutscene only (user ruling 2026-10-21). */
 static int shadow_hero_of(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
-    const int calibur_play = shadow_mesh_mode == MESH_CALIBUR && !shadow_in_cutscene() && !pl->seated && m->proxy.nv && calibur_play_n < CALIBUR_PLAY_CASTERS &&
+    const int calibur_play = shadow_mesh_mode == MESH_CALIBUR && !shadow_in_cutscene() && !pl->seated && m->proxy.nv && calibur_play_n < shadow_play_cap &&
                              dist2 < CALIBUR_PLAY_RANGE * CALIBUR_PLAY_RANGE;   /* the opaque pass runs nearest first: the first 6 are the nearest 6 */
     if (!shadow_volume_mode || !shadow_mod_cmd || m->cortana || !m->character || !(shadow_in_cutscene() || (pl->seated && shadow_hero_seated) || calibur_play) || pl->corpse)
         return 0;
@@ -5866,7 +5867,7 @@ static int shadow_vehicle_capture(uint32_t placement) {
  * placement's only then), draw_shadow_volumes sends them once the floor plane is known. ws_heroes_cap() meshes a frame (the nearest; the rest keep their limb prisms):
  * a slot keeps only the lit mesh (sm_lit_t, 3.1 KB), the walk is ws_tmp's (sm_t, 11.9 KB): 8 slots and the walk ~37 KB (4 whole sm_t slots and the walk were 59.7 KB),
  * ws_send's triangle scratch (SM_VOL_TRIS_MAX x 36 B = 28.8 KB) beside, no VRAM beyond the modifier bins. WORLD SERIES keeps its 4 (WS_HEROES_WS); CALIBUR takes all 8:
- * its in-play casters (CALIBUR_PLAY_CASTERS) beside the cutscene heroes and the vehicles. */
+ * its in-play casters (shadow_play_cap) beside the cutscene heroes and the vehicles. */
 #define WS_HEROES 8
 #define WS_HEROES_WS 4
 #define ws_heroes_cap() (shadow_mesh_mode == MESH_CALIBUR ? WS_HEROES : WS_HEROES_WS)
@@ -6890,7 +6891,7 @@ static void xfar_load_meshes(void) {
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
     mp_female_free();
-    if (!mp_female_players) return;   /* no female player this match: no RAM */
+    if (!(mp_female_players & 0xFEu)) return;   /* no female BOT this match: no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
     const model_t *body = NULL;
     for (uint32_t i = 0; i < model_count && !body; i++) if (models[i].chief && models[i].data) body = &models[i];
     FILE *f = body ? fopen(map_file("spartan_f.bin"), "rb") : NULL;
@@ -20090,12 +20091,12 @@ static void draw_assets(float y) {
 static void foggy_build(float y) {
     char line[160];
     if (shadow_fairy != 2) {
-        vb_row(y, "FOGGY HILL off");
+        vb_row(y, "ROCKFORT off");
         return;
     }
     const double tubes = (foggy_prep_f + soft_us_f) * 0.001;
     const double floor = foggy_floor_f * 0.001;
-    vb_row(y, "FOGGY HILL");
+    vb_row(y, "ROCKFORT");
     snprintf(line, sizeof(line), "tubes %u  chars %u  verts %u", foggy_tubes_f, foggy_chars_f, foggy_verts_f);
     vb_row(y + 14, line);
     snprintf(line, sizeof(line), "ms tubes %.2f  floor %.2f  total %.2f", tubes, floor, tubes + floor);
@@ -21469,6 +21470,7 @@ static void shadow_options_set(int s) {
     shadow_tint = shadow_mesh_mode == 2;   /* WORLD SERIES (HIGH): two-volume receivers (prim_world, ta_mod2) */
     shadow_hero_cap = video_shadow_heroes[s];
     shadow_hero_seated = video_shadow_seated[s];
+    shadow_play_cap = video_shadow_play_cap[s];
     shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
 }
 
@@ -38916,7 +38918,7 @@ static void mp_level_tick(void) {
     hud_game_mp_state(state);
 }
 
-int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win) {
+int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female) {
     campaign_error[0] = 0;
     release_menu_buffers();
     const unsigned map = MAP_MP_FIRST + mp_index;
@@ -38963,7 +38965,8 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         {
             uint8_t persona[MP_LEVEL_BOTS];
             for (int b = 0; b < MP_LEVEL_BOTS; b++) persona[b] = r->bot[b].persona;
-            mp_female_players = mp_loadout_female_mask(0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human male */
+            mp_female_players = mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human by main.c's profile bit
+                                                                                                          * (F-MP-HUMAN-GENDER; a remote human shows male until the wire carries it, part B) */
         }
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;
