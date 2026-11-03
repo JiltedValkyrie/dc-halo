@@ -1,6 +1,6 @@
 # NETPLAY TEST PLAN: 1-on-1 on Midship, two Flycast instances (Parity, 2026-11-03, docs only, nothing built or booted)
 
-Ready for the day she gives the go for (a) the net code in the MP ELF, (b) the PARITYTEST image, (c) the script hook. Inputs: NETPLAY_SPIKE.md (Junior: BBA over loopback UDP, host-authoritative snapshots, ~5 KB/s), OPENCE_REPLICATION_MODEL.md (cites), AUTOPLAY_HOOK_SPEC_v2.md (scratch D:\dc-halo-tmp\parity, pad shim + VMU script). Rules: PARITYTEST image only, command line only, her emu.cfg and flycast\data untouched (hashed before/after), report to Lead. C = confirmed by source, H = hypothesis, proven by a row below.
+Ready for the day she gives the go for (a) the net code in the MP ELF, (b) the PARITYTEST image, (c) the script hook. Inputs: NETPLAY_SPIKE.md (Junior: BBA over loopback UDP, host-authoritative snapshots, ~5 KB/s), OPENCE_REPLICATION_MODEL.md (cites), AUTOPLAY_HOOK_SPEC_v2.md (Parity's scratch folder, pad shim + VMU script). Rules: PARITYTEST image only, command line only, her emu.cfg and flycast\data untouched (hashed before/after), report to Lead. C = confirmed by source, H = hypothesis, proven by a row below.
 
 ## 1. Roles and setup
 - Host = instance A (player 1, runs the whole match: bots 0, one human on each side, damage, spawns, pickups, scores; OpenCE port model, host decides: replication model 2.x, `network_game_distributed_client()` guards). Guest = instance B (predicts own player, receives snapshots). Parity drives A, a second session drives B. Each author reads only own log.
