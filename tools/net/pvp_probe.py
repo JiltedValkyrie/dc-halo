@@ -122,7 +122,15 @@ def endpoint(args):
             readable, _, _ = select.select([sock], [], [], 0.01)
             if readable:
                 # +1 preserves the protocol's oversized-datagram rejection.
-                packet, sender = sock.recvfrom(session.cap + 1)
+                try:
+                    packet, sender = sock.recvfrom(session.cap + 1)
+                except OSError as exc:
+                    # Winsock discards an oversized datagram with WSAEMSGSIZE;
+                    # POSIX instead returns the truncated cap+1 bytes. Both
+                    # must drop this packet and keep the listening peer alive.
+                    if getattr(exc, "winerror", None) == 10040:
+                        continue
+                    raise
                 result, kind, data, reply = session.receive(packet, sender, now)
                 send(reply, sender)
                 if result == RX_DATA:
