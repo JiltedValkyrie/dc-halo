@@ -1,10 +1,10 @@
 # NET PROTOCOL: the MULTIPLAYER wire format (F-NET-TRANSPORT, 2026-11-03)
 
-Source of truth: `src/net_proto.h` (pure C: no socket, no clock; host tested by `tests/test_net.py`). The link (socket, BBA / modem bring-up) is `src/net.h`. Change the code and this table in the same change; any wire change bumps `NET_PROTO` (now 1).
+Source of truth: `src/net_proto.h` (pure C: no socket, no clock; host tested by `tests/test_net.py`). The link (socket, BBA / modem bring-up) is `src/net.h`. Change the code and this table in the same change; any wire change bumps `NET_PROTO` (now 2: HELLO 6 -> 23 B and WELCOME 12 -> 27 B, 2026-11-03, Senior). The host checks proto and build on the first 6 bytes of any HELLO (`NET_HELLO_MIN`) before its length, so an older guest is told DIFFERENT VERSION, never silence.
 
 ## Topology and transport
 
-- One host, one guest in v1 (star: the guest talks only to the host). One UDP socket each side, non-blocking, drained once per frame. Host port 5150, guest port 5151: OpenCE's own (`NETWORK_GAME_SERVER_PORT` 0x141E, `NETWORK_GAME_CLIENT_PORT` 0x141F, `networking/network_game_protocol.h:15-16`); editable on the JOIN / HOST page.
+- One host, one guest in v1 (star: the guest talks only to the host). Player count is one constant, `NET_MAX_PLAYERS` (2): nothing on the wire assumes 2 (WELCOME carries the guest's slot and the host's count), so a host for more players (OpenCE allows more machines; LAN with several players is the goal) keeps one session per guest. One UDP socket each side, non-blocking, drained once per frame. Host port 5150, guest port 5151: OpenCE's own (`NETWORK_GAME_SERVER_PORT` 0x141E, `NETWORK_GAME_CLIENT_PORT` 0x141F, `networking/network_game_protocol.h:15-16`); editable on the JOIN / HOST page.
 - Same packets over the BBA (Ethernet, DHCP or static) and the modem (PPP through DreamPi). A host behind a router or DreamPi needs UDP 5150 forwarded to the console.
 - Unreliable datagrams. Every packet carries a sequence number and acks the last 16 it got, so the game can see loss and resend what must arrive (events, later).
 - Why not OpenCE's TCP + UDP pair (`network_connection.c:239-267`): a lost TCP segment stalls everything behind it, which a 33.6k modem cannot hide (F-NET-SNAPSHOT row, DEPARTURE).
@@ -28,14 +28,16 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 
 | Kind | Name | Dir | Payload | When |
 |---|---|---|---|---|
-| 1 | HELLO | guest -> host | proto u8, link u8 (BBA / modem), build hash u32 (6 B) | every 500 ms until WELCOME / REJECT; give up after 10 s. A host accepts it from a stranger (join) and from the joined guest (WELCOME was lost) |
-| 2 | WELCOME | host -> guest | slot u8, map u8, game type u8, score u8, seed u32, map crc u32 (12 B) | answer to a good HELLO (again if HELLO repeats); a guest takes it only while joining |
+| 1 | HELLO | guest -> host | proto u8, link u8 (BBA / modem), build hash u32, colour u8, callsign 12 B, session nonce u32 (23 B) | every 500 ms until WELCOME / REJECT; give up after 10 s. A host accepts it from a stranger (join) and from the joined guest (WELCOME was lost) |
+| 2 | WELCOME | host -> guest | slot u8, map u8, game type u8, score u8, seed u32, map crc u32, players u8 (the host's `NET_MAX_PLAYERS`), host link u8, host colour u8, host callsign 12 B (27 B) | answer to a good HELLO (again if HELLO repeats); a guest takes it only while joining |
 | 3 | REJECT | host -> guest | reason u8 (1 B) | proto old / new, build differs, host full or quit. Sent to the sender of the HELLO, also to a stranger while a guest is joined (it does not disturb that guest); a guest takes it only while joining |
 | 4 | PING | both | sender ms u32 (4 B) | once a second when joined (also the keep-alive) |
 | 5 | PONG | both | the PING's ms echoed (4 B) | answer to PING; rtt = now - echoed ms, smoothed 1/8; a sample over 15 s or from the future is dropped |
 | 6 | BYE | both | reason u8 (1 B; none = quit) | leaving (quit, map data differs). The sender sends it 3 times (BYE is not acked; the copies drop as dups), only while joined or joining |
 | 7 | INPUT | guest -> host | game input (format with step 5) | each tick (BBA 30 Hz, modem 15 Hz); the host takes it once joined |
 | 8 | SNAP | host -> guest | match snapshot (format with step 5) | BBA 30 Hz, modem 10 Hz; the guest takes it once joined, never while joining |
+
+Callsign: the player's profile name, at most 11 characters in a 12 byte field, zero padded, the last byte always 0 (OpenCE's network player name, players.c:1249-1250, max 0xB; Parity 2026-11-03); empty is sent as SPARTAN (CE has no default player name; SPARTAN is the human default of MP_BOT_NAMES.md, Lead 2026-11-03); a byte outside ' '..'~' reads as '?' (the menu font has no glyph for it). Colour: a HUE 0-255 now (outpost_profile.h opp_colour_argb): the team's in team games (RED 0, BLUE 170; OpenCE `game_engine.c:7150`), else the profile's; the sender picks it. The CUSTOMISE slice changes its meaning to an armour index 0-17 (OpenCE profile_color_table) + gender in bit 7: a wire change, so from the first shipped image it bumps `NET_PROTO`, and the receiver then clamps the index to 17 (Parity 2026-11-03). The JOIN page shows the host's game type, map and score limit from WELCOME, before START (a query before joining is a later item).
 
 Reasons: 1 old proto, 2 new proto, 3 build differs, 4 full, 5 closed, 6 map data differs, 7 game type, 8 quit (0 = none). Sent today: 1-4 in REJECT, 6 and 8 in BYE; 5 and 7 are reserved (a host that quit answers 4).
 
@@ -52,11 +54,11 @@ The guest compares WELCOME's map crc with its own disc's map data and leaves wit
 
 A host takes a new guest while waiting, and again after LOST (guest silent) or after the guest's BYE. It answers REJECT 4 (full) while a guest is joined, and after it sent its own BYE.
 
-- Rejoin: a guest whose line dropped and came back inside the host's 15 s drop timer sends HELLO with a restarted seq, older than the host's window. The host takes a HELLO from its joined guest that is more than 16 behind as a new join (build check again, window restarts).
+- Rejoin: a guest whose line dropped and came back inside the host's 15 s drop timer starts a new session: a restarted seq and a new nonce (from its ms clock, never 0). The host takes a HELLO from its joined guest with a nonce other than the one it joined with as a new join (build check again, window restarts), at any seq distance: a seq-only rule (more than 16 behind) missed a guest that dropped after a handful of packets (haiku review 2026-11-03). The same nonce is a repeat (WELCOME lost) or a late packet. Known limit (haiku review 2026-11-03, accepted): a copy of the old session's HELLO delayed past the new session's WELCOME (a redial inside the drop timer, then a very late datagram) resets the host to the old nonce; the guest is dropped at 15 s and joins again.
 
 ## Link lifetime (src/net.h, src/net/net_kos.c)
 
-- Opened at HOST / JOIN (DHCP on the BBA, or dial + PPP on the modem, on a work thread; the frame never waits). Kept across net matches: on dial-up the phone line stays busy for the whole session.
+- Opened at HOST / JOIN (DHCP on the BBA, or dial + PPP on the modem, on a work thread; the frame never waits). Kept across net matches, across HOST <-> JOIN and across B on those pages (Lead ruling 2026-11-03): only the socket moves to the other role's port (`net_link_set_port`, no second dial). On dial-up the phone line stays busy while the player is on the MULTIPLAYER page.
 - Closed when the player leaves MULTIPLAYER, starts an offline (bots) match, or on an error (also a dropped modem line). One open per player action, never a redial loop.
 - The close also runs on a thread (the modem hang-up alone sleeps up to 7 s): state `NET_L_CLOSING`, then `NET_L_DOWN` when a later `net_link_state()` sees it done. Send and recv refuse from `CLOSING` on; a new open waits for `DOWN`. Asked during the bring-up (a dial waits up to 60 s) the close starts once the bring-up is done.
 - The keep-alive is the session's PING (1 s), so it exists only while a session exists (joined, between matches too). In the lobby, or a host waiting for a guest, nothing is sent: a DreamPi has no idle timer, a real ISP may hang up after some minutes idle (the line drop shows as `NET_E_LINK_LOST`).
@@ -64,6 +66,23 @@ A host takes a new guest while waiting, and again after LOST (guest silent) or a
 - Modem sends go through our own PPP device: KOS's loops forever on a dropped line (`ppp_modem.c:42`). A send runs on the game thread, so ours never waits: one write into the modem's 1 KB ring, a packet that does not fit (or no carrier) is dropped at once. Drops are counted and shown in the `NET link: closed` serial row. The sender keeps the modem rate under the ring: SNAP 10 Hz, INPUT 15 Hz.
 - Open refuses with `NET_E_NOMEM` under about 132 KB heap free (BBA 116 KB + the work thread's 16 KB). A close whose thread cannot start stays `CLOSING` and tries again each frame; the hang-up never runs on the game thread.
 - KOS libppp never joins its thread on shutdown (`ppp.c:686-715`): the link finds that thread, ends it (PPP dead phase) and joins it, so its 32 KB stack comes back. If it is not found, 32 KB stays per dial (the `NET link: up` serial row says which). The work thread and the PPP thread run one priority below the game thread, so their busy waits (dial, PPP poll) take the frame's idle time, not the frame.
+
+## What the menu reads (src/net_play.h)
+
+The MULTIPLAYER pages reach it through src/net/menu_net.c (MP ELF only): one net_play_t, polled once a frame into `menu_t.mp_net`.
+
+| Call | Gives |
+|---|---|
+| `net_play_poll` | once a frame: `NET_PLAY_*` (CONNECTING, LINK_FAILED, WAITING, JOINING, JOINED, PEER_QUIET, REFUSED, NO_ANSWER, LOST, ENDED, CLOSING) |
+| `net_play_indicator` | the dot: `NET_IND_*` (NONE, CONNECTING, WAITING, JOINING, ONLINE, LOST, LEAVING), quality, ping ms |
+| `net_play_slots` | the plates, `NET_MAX_PLAYERS` of them: present, host, you, link, colour, quality, ping, callsign; slot 0 the host |
+| `net_play_take_lost` | CONNECTION LOST, once: the link failed or dropped in a session, or the guest lost the host |
+| `net_play_link_busy`, `net_play_joined` | the LEAVE MULTIPLAYER confirm (a link to close; the other player is dropped too) |
+| `net_play_end` / `net_play_leave` | B on HOST / JOIN (BYE, the link stays) / leaving MULTIPLAYER or an offline match (BYE, then the link closes) |
+
+- After `NET_PLAY_LINK_FAILED` the menu calls `net_play_leave()` before HOST / JOIN again (Senior): host / join refuse a failed link, so a dead line never redials in a loop.
+- Status map (Lead ruling 2026-11-03): link failed / lost = CONNECTION LOST, back to the lobby (no auto retry); joining = waiting up to 10 s for the host; the peer silent over 5 s while joined (`NET_PLAY_PEER_QUIET`) = waiting for the other player, until the 15 s drop.
+- Serial rows: one per session event, plus `NET <r> link lost: error <n>, in session yes|no` once when the link fails after the session started (a dead PPP shows in the log); the 1 Hz traffic row (verbose only) `NET <r> ms=<link clock> rtt=<srtt> q=<quality> txB/s rxB/s pkts lost late dup drop` (`ms=` is the link clock; the test plan's `t=` is the game tick).
 
 ## Link quality (menu indicator, Lead ruling 2026-11-03)
 

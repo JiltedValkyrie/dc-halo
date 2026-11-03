@@ -327,10 +327,37 @@ void menu_init(menu_t *m) {
     m->unlocks = (int)(MENU_FLAG_SHADOW_PRESETS | MENU_FLAG_DRAW30);   /* a new profile already has the 2026-10-24 shadow presets (settings_unpack) */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     m->mp_map = MAP_MP_DEFAULT; m->mp_bots = 3; m->mp_score = menu_mp_score_default(0); m->mp_skill = 1;   /* MULTIPLAYER: SLAYER, BLOOD GULCH, 3 bots (4 players), 15 kills, NORMAL (MP_SKILL_NORMAL) */
+    static const uint8_t join_default[MENU_MP_JOIN_DIGITS] = { 1, 9, 2, 1, 6, 8, 0, 0, 1, 0, 0, 0, 0, 5, 1, 5, 0 };   /* JOIN: 192.168.001.000 : 05150 (NET_PORT_DEFAULT), the home LAN's usual start */
+    memcpy(m->mp_join_digits, join_default, sizeof join_default);
 #endif
 }
 
 static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* JOIN: the typed digits as numbers. Octet k is digits 3k..3k+2, the port the last 5. */
+static unsigned mp_join_field(const menu_t *m, int at, int n) {
+    unsigned v = 0;
+    for (int i = 0; i < n; i++) v = v * 10u + m->mp_join_digits[at + i];
+    return v;
+}
+uint32_t menu_mp_join_ip(const menu_t *m) {
+    uint32_t ip = 0;
+    for (int k = 0; k < 4; k++) ip = ip << 8 | mp_join_field(m, 3 * k, 3);
+    const unsigned a = ip >> 24, d = ip & 0xFFu;
+    return a == 0 || d == 0 || d == 255u ? 0 : ip;   /* no host has a network's own number or a broadcast address */
+}
+uint16_t menu_mp_join_port(const menu_t *m) { return (uint16_t)mp_join_field(m, MENU_MP_JOIN_ADDR, MENU_MP_JOIN_PORT); }
+/* UP / DOWN on a digit: 0..9 wrapping; an octet over 255 reads 255, a port over 65535 reads 65535 (the digits change to say so) */
+static void mp_join_digit(menu_t *m, int step) {
+    const int pos = m->mp_join_pos, port = pos >= MENU_MP_JOIN_ADDR, at = port ? MENU_MP_JOIN_ADDR : pos / 3 * 3, n = port ? MENU_MP_JOIN_PORT : 3;
+    m->mp_join_digits[pos] = (uint8_t)((m->mp_join_digits[pos] + step + 10) % 10);
+    unsigned v = mp_join_field(m, at, n);
+    const unsigned max = port ? 65535u : 255u;
+    if (v <= max) return;
+    v = max;
+    for (int i = n - 1; i >= 0; i--, v /= 10u) m->mp_join_digits[at + i] = (uint8_t)(v % 10u);
+}
+#endif
 
 void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
@@ -510,6 +537,13 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
         m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->unlocks, m->rumble_strength, m->controls, m->video,
         { m->vmu_screen[0], m->vmu_screen[1], m->vmu_screen[2], m->vmu_screen[3] }
     };
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (menu_net_tick) menu_net_tick(m);   /* the link and the session (src/net/menu_net.c), every frame: none of it waits */
+    if (m->mp_start_wait && !m->mp_net.busy) {   /* START with bots asked while a link was up: the match once it is down */
+        m->mp_start_wait = 0;
+        if (m->page == PAGE_MP) { m->launch_level = 17; m->page = PAGE_MAIN; }
+    }
+#endif
     menu_sound_t sound = update(m, input, now);
     if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->unlocks || before.f != m->rumble_strength ||   /* e: SETTINGS > MASTER CHIEF (byte 321) */
        
@@ -985,8 +1019,24 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->profile_pos = (m->profile_pos + ((movement & INPUT_RIGHT) ? 1 : OPS_TAG_LEN - 1)) % OPS_TAG_LEN; return MENU_MOVE; }
         return MENU_SILENT;
     }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_MP_JOIN && m->mp_join_edit) {   /* ADDRESS / PORT: UP / DOWN the digit, LEFT / RIGHT the next one (wrapping in the field), A or B is done */
+        const int port = m->mp_join_row == MP_JOIN_PORT, lo = port ? MENU_MP_JOIN_ADDR : 0, n = port ? MENU_MP_JOIN_PORT : MENU_MP_JOIN_ADDR;
+        m->mp_join_pos = (uint8_t)clamp(m->mp_join_pos, lo, lo + n - 1);
+        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->mp_join_edit = 0; return MENU_ACCEPT; }
+        if (movement & (INPUT_UP | INPUT_DOWN)) { mp_join_digit(m, (movement & INPUT_UP) ? 1 : -1); return MENU_MOVE; }
+        if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->mp_join_pos = (uint8_t)(lo + (m->mp_join_pos - lo + ((movement & INPUT_RIGHT) ? 1 : n - 1)) % n); return MENU_MOVE; }
+        return MENU_SILENT;
+    }
+#endif
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial) */
+        if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP; return MENU_BACK; }   /* as STAY CONNECTED */
+        if (m->page == PAGE_MP && m->mp_net.busy && m->mp_net.ind.state != NET_IND_LEAVING && !m->mp_start_wait) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
+        if (m->page == PAGE_MP) m->mp_start_wait = 0;   /* B on MULTIPLAYER calls off a START waiting for the close: no match */
+#endif
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
         if (m->page == PAGE_OP_PROFILE && !(m->op.flags & OPS_F_PROFILE)) { m->op.flags |= OPS_F_PROFILE; m->op_dirty = 1; }   /* seen once: the first visit does not ask again */
@@ -1440,9 +1490,37 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             default: return MENU_SILENT;
             }
         }
-        if (!(pressed & INPUT_ACCEPT) || m->mp_row != MP_ROW_START) return MENU_SILENT;
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_row == MP_ROW_HOST || m->mp_row == MP_ROW_JOIN) {   /* HOST opens the link at once (a dial takes about 30 s); JOIN first asks for the address */
+            if (!menu_net_host) return MENU_SILENT;   /* a build without the link */
+            if (m->mp_row == MP_ROW_HOST) { if (menu_net_host(m) != 0) return MENU_SILENT; m->page = PAGE_MP_HOST; }   /* -1: the link is still closing */
+            else { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; }
+            m->mp_start_wait = 0;   /* HOST calls off a close START asked for; JOIN leaves the page the match would start from */
+            return MENU_ACCEPT;
+        }
+        if (m->mp_row != MP_ROW_START) return MENU_SILENT;
+        if (m->mp_net.busy) {   /* a match with bots on this console: the link closes first (its heap back before the load), then menu_update starts it */
+            if (menu_net_leave) menu_net_leave();
+            m->mp_start_wait = 1;
+            return MENU_ACCEPT;
+        }
         m->launch_level = 17;   /* main.c: INSERT DISC 3 if needed, then level_multiplayer; back to this page */
         m->page = PAGE_MAIN;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_MP_HOST) return MENU_SILENT;   /* START: the network match is the next step (F-NET step 5); B goes back, above */
+    if (m->page == PAGE_MP_JOIN) {   /* ADDRESS, PORT, JOIN: UP / DOWN, wrapping; A on a field edits it, A on JOIN asks the host */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_join_row = (uint8_t)((m->mp_join_row + ((movement & INPUT_DOWN) ? 1 : MP_JOIN_ROWS - 1)) % MP_JOIN_ROWS); return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_join_row != MP_JOIN_GO) { m->mp_join_edit = 1; m->mp_join_pos = m->mp_join_row == MP_JOIN_PORT ? MENU_MP_JOIN_ADDR : 0; return MENU_ACCEPT; }
+        if (!menu_net_join || !menu_mp_join_ip(m) || !menu_mp_join_port(m)) return MENU_SILENT;   /* the card says to set the address first */
+        return menu_net_join(m) == 0 ? MENU_ACCEPT : MENU_SILENT;   /* -1: the link is still closing */
+    }
+    if (m->page == PAGE_MP_LEAVE) {   /* STAY CONNECTED / DISCONNECT */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_leave_row ^= 1u; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_leave_row == MP_LEAVE_DISCONNECT) { if (menu_net_leave) menu_net_leave(); m->page = PAGE_MAIN; }
+        else m->page = PAGE_MP;
         return MENU_ACCEPT;
     }
 #endif
