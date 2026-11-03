@@ -101,7 +101,17 @@ class Lifetime(unittest.TestCase):
         self.assertGreaterEqual(sun, 2, "bank 0 is the a10 planet, bank 1 holds the dossier entries")
 
     def test_needs_the_theme_and_the_pak(self):
-        self.assertIn("return mw_theme->rules && mw_dossier_loaded;", WIDGETS)
+        header = (SRC / "menu_widgets.h").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("return MW_DOSSIER_SAIRA && mw_theme->rules && mw_dossier_loaded;", header)
+
+    def test_saira_dormant_under_dossier_v2(self):
+        # F-DOSSIER-SAIRA PARKED 11-03 (Gouache: DOSSIER in the Halo fonts): no load, the pause path compiled out; 1 brings it all back
+        header = (SRC / "menu_widgets.h").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("#define MW_DOSSIER_SAIRA 0", header)
+        self.assertIn("const int want = MW_DOSSIER_SAIRA &&", MAIN)
+        self.assertIn("const int want = MW_DOSSIER_SAIRA && open &&", LEVEL)
+        self.assertIn("#if MW_DOSSIER_SAIRA", HUD)
+        self.assertIn("int menu_hud_dossier_open(void) { return -1; }", HUD)
 
 
 if __name__ == "__main__":

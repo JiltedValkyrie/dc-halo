@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if MW_DOSSIER_SAIRA
 #define DOSSIER_RESERVE (448u * 1024u)   /* VRAM LEDGER's gate: the pause never eats it */
 #define DOSSIER_VRAM_MAX (32u * 1024u)   /* both atlases (bake 24,576 B, tests/test_dossier_fonts.py): a bigger pak is refused, the gate below stays true */
 _Static_assert((256u * 128u + 256u * 64u) / 2u <= DOSSIER_VRAM_MAX, "the two atlases of the bake: Bold 256 x 128, Medium 256 x 64, 4 bits");
@@ -108,6 +109,10 @@ static void dossier_text(mw_font_t font, int x, float baseline, const char *s, u
         pen += g->advance * k;
     }
 }
+#else   /* DOSSIER v2 (Gouache, 2026-11-03): the Halo fonts; the Saira pause path compiles out (F-DOSSIER-SAIRA PARKED), menu_widgets.h MW_DOSSIER_SAIRA 1 brings it back */
+void menu_hud_dossier_close(void) { mw_dossier_loaded = 0; }
+int menu_hud_dossier_open(void) { return -1; }
+#endif
 
 static void hud_rect(void *user, int x, int y, int w, int h, uint32_t argb) {
     ((menu_hud_t *)user)->rect((float)x, (float)y, (float)w, (float)h, argb);
@@ -125,7 +130,9 @@ void menu_hud_text_f(mw_font_t font, int x, float baseline, const char *s, uint3
 
 static void hud_line(void *user, mw_font_t font, int x, int baseline, const char *s, uint32_t argb, int pct) {
     (void)user;
+#if MW_DOSSIER_SAIRA
     if (mw_dossier_text()) { dossier_text(font, x, (float)baseline, s, argb, pct); return; }
+#endif
     menu_hud_text_f(font, x, (float)baseline, s, argb, pct);
 }
 

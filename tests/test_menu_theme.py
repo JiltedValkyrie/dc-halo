@@ -32,6 +32,15 @@ class MenuTheme(unittest.TestCase):
         self.assertIn("mw_wash_theme->wash_rgb", scene)
         self.assertNotIn("mw_theme->", scene)
 
+    def test_memory_figures_set_as_one_pair(self):
+        """level.c: menu_memory (DOSSIER VIDEO MEMORY) is written in one place, the HEAP after load row, pool and free together (Parity 11-03: level_pvr_start runs for credits / cutscenes too)."""
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        writes = [line for line in level.splitlines() if "menu_memory" in line and "=" in line and not line.lstrip().startswith(("/*", "*", "#"))]
+        self.assertEqual(len(writes), 1, writes)
+        self.assertIn("menu_memory=(menu_memory_t){ (uint32_t)(ram_free/1024), (uint32_t)(vram_pool/1024), (uint32_t)(pvr_mem_available()/1024) };", writes[0])
+        heap = level.index("HEAP after load: free")
+        self.assertLess(abs(level.index(writes[0].strip()) - heap), 600)   # beside the gate's row
+
 
 if __name__ == "__main__":
     unittest.main()

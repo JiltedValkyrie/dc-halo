@@ -3,6 +3,7 @@
 #include <string.h>
 #include "font.h"
 #include "div255.h"
+#include "menu_widgets.h"   /* MW_DOSSIER_SAIRA */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define HEAD 16u
@@ -17,7 +18,7 @@ typedef struct {
 } font_t;
 
 static font_t fonts[FONT_ALL];
-static uint8_t *owned, *dossier_owned;
+static uint8_t *owned;
 static int ready;
 
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
@@ -96,7 +97,10 @@ int font_load(const char *path) {
     return 0;
 }
 
-/* dossier_fonts.pak: the DCFT layout of fonts.pak with two rows, bold and medium */
+/* dossier_fonts.pak: the DCFT layout of fonts.pak with two rows, bold and medium. The Dreamcast build carries the loader only with MW_DOSSIER_SAIRA on
+ * (F-DOSSIER-SAIRA PARKED 11-03: DOSSIER in the Halo fonts); the host build keeps it, so its tests keep the dormant path honest. */
+#if MW_DOSSIER_SAIRA || !defined(_arch_dreamcast)
+static uint8_t *dossier_owned;
 int font_dossier_load(const char *path) {
     size_t size;
     uint8_t *data = read_pak(path, &size);
@@ -113,6 +117,12 @@ void font_dossier_free(void) {
 }
 
 int font_dossier_ready(void) { return dossier_owned != NULL; }
+#else
+#define dossier_owned ((const uint8_t *)NULL)
+int font_dossier_load(const char *path) { (void)path; return -1; }
+void font_dossier_free(void) {}
+int font_dossier_ready(void) { return 0; }
+#endif
 
 const uint8_t *font_atlas(font_id_t id, int *w, int *h) {
     if (id < FONT_COUNT ? !ready : id >= FONT_ALL || !dossier_owned) return NULL;
@@ -135,6 +145,16 @@ void font_shutdown(void) {
 int font_ascent(font_id_t id) { return usable(id) ? fonts[id].ascent : 0; }
 int font_line_height(font_id_t id) { return usable(id) ? fonts[id].line : 0; }
 
+int font_tabular_digits;
+static unsigned digit_advance(const font_t *f) {   /* the widest figure's advance (the fonts are proportional) */
+    unsigned best = 0;
+    for (unsigned c = '0'; c <= '9'; c++) {
+        const unsigned i = rd16(f->map + c * 2);
+        if (i != NONE && f->glyphs[i * GLYPH_BYTES + 8] > best) best = f->glyphs[i * GLYPH_BYTES + 8];
+    }
+    return best;
+}
+
 const font_glyph_t *font_glyph(font_id_t id, unsigned char c, const uint8_t **atlas, int *atlas_w) {
     static font_glyph_t g;
     if (!usable(id)) return NULL;
@@ -145,6 +165,11 @@ const font_glyph_t *font_glyph(font_id_t id, unsigned char c, const uint8_t **at
     const uint8_t *p = f->glyphs + i * GLYPH_BYTES;
     g.x = rd16(p); g.y = rd16(p + 2); g.w = p[4]; g.h = p[5];
     g.origin_x = (int8_t)p[6]; g.origin_y = (int8_t)p[7]; g.advance = p[8]; g.pad = 0;
+    if (font_tabular_digits && c >= '0' && c <= '9') {   /* a figure in the widest figure's cell, centred */
+        const int cell = (int)digit_advance(f);
+        if (cell > g.advance) g.origin_x = (int8_t)(g.origin_x - (cell - (int)g.advance) / 2);   /* a '?' wider than the figures, or no figures: as it is */
+        if (cell > g.advance) g.advance = (uint8_t)cell;
+    }
     if (atlas) *atlas = f->atlas;
     if (atlas_w) *atlas_w = f->atlas_w;
     return &g;

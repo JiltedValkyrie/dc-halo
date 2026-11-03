@@ -23,6 +23,9 @@ typedef struct {
 } menu_draw_info_t;
 
 /* Draws the page m->page. Returns 1 when it is a menu page (every menu_page_t value is). */
+/* DOSSIER VIDEO's MEMORY block: the last level's end of load, set by level.c (HEAP after load row; the texture pool at the PVR init row). 0: no level loaded since power on. */
+typedef struct { uint32_t ram_free_kb, vram_pool_kb, vram_free_kb; } menu_memory_t;
+extern menu_memory_t menu_memory;
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info);
 int menu_page_wash(const menu_t *m);   /* MW_WASH_* for scene_set_wash */
 

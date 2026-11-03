@@ -29,12 +29,13 @@ static int rules_drawn, rects_total;
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
     (void)u; (void)argb;
     rects_total++;
-    if ((x == 333 && y == 75 && w == 272 && h == 1) || (x == 333 && y == 228 && w == 272 && h == 1) || (x == 333 && y == 76 && w == 1 && h == 152) || (x == 604 && y == 76 && w == 1 && h == 152)) rules_drawn++;
+    /* DOSSIER v2: the picture 236 x 133 at (363, 76), the card's width (Gouache 2026-11-03: the level's name is the row, the list to x 339) */
+    if ((x == 362 && y == 75 && w == 238 && h == 1) || (x == 362 && y == 209 && w == 238 && h == 1) || (x == 362 && y == 76 && w == 1 && h == 133) || (x == 599 && y == 76 && w == 1 && h == 133)) rules_drawn++;
 }
 static int card_min, card_max;   /* the baselines of the card's text (x from the card's left edge, above the help strip) */
 static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
     (void)u; (void)f; (void)s; (void)argb; (void)pct;
-    if (x >= MD_CARD_X && b > 120 && b < 440) { if (b < card_min) card_min = b; if (b > card_max) card_max = b; }
+    if (x >= mw_theme->card_x && b > 120 && b < 440) {   /* the theme's own card */ if (b < card_min) card_min = b; if (b > card_max) card_max = b; }
 }
 static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; (void)f; (void)pct; return (int)strlen(s) * 7; }
 
@@ -128,11 +129,12 @@ int main(int argc, char **argv) {
     int requested_set, requested_id, rect[4];
     int on = page_draw(&m, 0, &requested_set, &requested_id, rect);
     CHECK(on == 1 && requested_set == MW_IMAGE_SP && requested_id == 2);       /* the selected map's picture (a50) */
-    CHECK(rect[0] == 334 && rect[1] == 76 && rect[2] == 270 && rect[3] == 152);
+    CHECK(rect[0] == 363 && rect[1] == 76 && rect[2] == 236 && rect[3] == 133);   /* DOSSIER v2: the card's 236 */
     CHECK(rules_drawn == 4);                                                    /* DOSSIER: the 1 px rule round the picture */
     m.theme = 0;
     on = page_draw(&m, 0, &requested_set, &requested_id, rect);
     CHECK(on == 1 && rules_drawn == 0);                                         /* FEET FIRST: the picture, no rule */
+    CHECK(rect[0] == 334 && rect[1] == 76 && rect[2] == 270 && rect[3] == 152);
     CHECK(card_min > 228 && card_max <= 440);                                   /* the card's text sits under the picture and above the help strip */
     m.level = 9;
     on = page_draw(&m, 0, &requested_set, &requested_id, rect);

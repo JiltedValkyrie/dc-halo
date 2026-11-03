@@ -23,7 +23,7 @@ static int last_icon = -1, last_x, last_y, hook_calls, lit_squares, dark_squares
 static int fake_hook(const mw_sink_t *s, unsigned icon, int x, int y) { (void)s; last_icon = (int)icon; last_x = x; last_y = y; hook_calls++; return 1; }
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
     (void)u;
-    if (w == 12 && h == 12 && y < 200 && x >= MD_CARD_R - 64) { if (argb == MW_ACCENT) lit_squares++; else dark_squares++; }
+    if (w == 12 && h == 12 && y < 200 && x >= MD_CARD_R - 64) { if (argb == mw_wash_theme->accent) lit_squares++; else dark_squares++; }   /* the page's accent (FEET FIRST pass 1: paper) */
 }
 static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) { (void)u; (void)f; (void)x; (void)b; (void)s; (void)argb; (void)pct; }
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };

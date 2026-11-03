@@ -16,6 +16,7 @@
 #include "hud_game.h"
 #include "texcap.h"
 #include "menu_sink_hud.h"   /* mw_text_fit through the HUD quads (gallery_row_draw) */
+#include "menu_draw.h"       /* menu_memory: the DOSSIER VIDEO MEMORY figures, set at end of load */
 #include "firefight_report.h"   /* the CARNAGE REPORT: counters and the end of run screen */
 #include "firefight_overlay.h"  /* FIREFIGHT's pause overlay: START opens it over the running game */
 #include "firefight_tp.h"
@@ -24061,7 +24062,7 @@ static void vehicle_damage_smoke(float dt) {
 /* F-DOSSIER-SAIRA: Saira on the pause pages under the DOSSIER theme, gameplay resident 0: called before each menu frame (open 1) and at the end of the modal loop (open 0); THEME may change while paused. FIREFIGHT's overlay stays on the HUD fonts: the world runs under it, no disc read. */
 static void pause_fonts_sync(int open) {
     static int refused;
-    const int want = open && (pause_menu->page == PAGE_THEME_ASK ? pause_menu->theme_row : pause_menu->theme) == 1;
+    const int want = MW_DOSSIER_SAIRA && open && (pause_menu->page == PAGE_THEME_ASK ? pause_menu->theme_row : pause_menu->theme) == 1;
     if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open() != 0; }   /* no upload under a frame in flight */
     else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* both TA banks may still hold the atlases */
     if (!open) refused = 0;
@@ -32588,7 +32589,10 @@ resident_fallback:
         struct mallinfo mi=mallinfo();
         char frag[112];
         heap_frag_text(frag,sizeof(frag));   /* D0: the largest block next to the total */
-        printf("HEAP after load: free %lu KB, arena free %lu KB, %s\n",(unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024),frag);
+        const size_t ram_free=sys_free_ram();
+        printf("HEAP after load: free %lu KB, arena free %lu KB, %s\n",(unsigned long)(ram_free/1024),(unsigned long)(mi.fordblks/1024),frag);
+        /* DOSSIER VIDEO's MEMORY: one set, one moment (Parity 11-03: level_pvr_start also runs for the credits, OUTPOST intro / reader, cutscenes, so the pool is taken here, from vram_pool, never there) */
+        menu_memory=(menu_memory_t){ (uint32_t)(ram_free/1024), (uint32_t)(vram_pool/1024), (uint32_t)(pvr_mem_available()/1024) };
         heap_census_row("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
     }
     float fps_acc = 0;
