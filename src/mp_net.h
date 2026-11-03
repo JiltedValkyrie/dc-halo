@@ -14,4 +14,25 @@ typedef void (*mp_net_data_fn)(void *user, int kind, const uint8_t *data, unsign
  * gameplay payloads (menu/loading); it never means simulation is ready. */
 int mp_net_poll(mp_net_data_fn on_data, void *user);
 
+/* Caller-owned load ticket: an old loader must never enter a replacement
+ * session, even when it uses the same map. Names/colours are wire slot order
+ * (host 0, guest 1). No pointers into the mutable menu/session controller. */
+typedef struct {
+    net_match_t match;
+    uint32_t nonce;
+    net_player_t player[NET_MAX_PLAYERS];
+    uint8_t role;
+} mp_net_ticket_t;
+_Static_assert(sizeof(mp_net_ticket_t) == 48, "load ticket stack budget");
+
+int mp_net_can_start(void);
+int mp_net_start(void); /* host only, both verified READY; does not load */
+int mp_net_take_load(mp_net_ticket_t *ticket); /* exactly once per LOAD */
+/* -1 lost/replaced/invalid, 0 still loading, 1 both loaded (RUN).
+ * RUN alone does not give the guest an authoritative simulation clock. */
+int mp_net_match_state(const mp_net_ticket_t *ticket);
+int mp_net_loaded(const mp_net_ticket_t *ticket); /* successful asset load only */
+/* A stale loader cannot end a replacement session. Link stays up for the menu. */
+void mp_net_finish(const mp_net_ticket_t *ticket, int reason);
+
 #endif

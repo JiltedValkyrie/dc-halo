@@ -21,6 +21,65 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
+### Online load-ticket checkpoint (2026-11-03, after 89b6e907)
+
+The menu-owned controller now issues one 48 B caller-owned ticket per LOAD:
+agreed map/rules/score/seed/CRC, guest nonce, role and both wire-slot identities.
+`mp_net_match_state` rejects a dropped/replaced connection or changed match;
+stale cleanup cannot close the replacement session. `mp_net_loaded` is valid
+only for a consumed current LOAD. It is idempotent after successful completion.
+No extra session, controller state or worker was added.
+
+`level_multiplayer_online` consumes the ticket and calls the real level loader
+with the agreed settings. `level_view_match` waits after the final asset/setup
+and HEAP boundary, before simulation. The wait services loading audio/network,
+yields, accepts a fresh B/Backspace cancellation, and follows normal cleanup on
+failure. Failed assets never announce LOADED. Offline entry points still use
+the same loader with NULL ticket; online rematch cannot take the offline retry.
+
+**Still not playable:** HOST START and main-loop online dispatch are not enabled.
+After successful RUN, the new online entry currently unwinds with an explicit
+"network player simulation is not connected" error; it cannot impersonate an
+online match by running bots. This temporary stop must be replaced by the real
+remote-input/snapshot consumer, then connected to HOST/JOIN and main dispatch.
+Do not describe the loading entry or mock checks as a Flycast session.
+
+Cost: **0 B added resident controller RAM, match heap, VRAM or AICA**. Ticket is
+48 B stack, compile-time bounded; native controller remains 676 B. Wait uses a
+temporary controls input and scalar locals; total target stack/text and loaded
+map budgets are unmeasured. No map conversion, SH-4 build or image was run.
+
+Evidence: **15 unique focused checks PASS, zero skips**, Windows Zig/Clang,
+one CPU/BelowNormal. Initial 13-check selection had 12 PASS and a new fixture
+compile error (missing menu types and disabled host assertions); fixed the
+fixture with actual menu types and always-on checks. Seven affected checks
+then PASS in 15.291 s. Production menu/controller tests run strict and fast-math
+and cover host/guest tickets, 20.13 s live loading, rejoin during load, bad
+tickets, link failure and cleanup; extracted production entry/wait tests cover
+RUN, disconnect, failed assets, held/released B and keyboard cancel. Three final
+entry/campaign checks PASS in 5.212 s (entry overlaps). Campaign level_view's
+preprocessed source matches 89b6e907 byte-for-byte at DCE_MULTIPLAYER=0
+(SHA256 e8e55e6295758ac7516c1e5f2811142c93f276217f569152c9b3fae2ab45587e).
+This is host/source evidence only, not SH-4 object identity, a real asset load
+or runtime acceptance.
+
+**Next action:** reuse offline bot-only storage for online input/snapshot state,
+pass the ticket into the frame receiver, drive host slot 1 from decoded input
+and reconcile guest objects/vitality from validated authoritative snapshots.
+Keep guest damage/death/respawn/items/scores authoritative to host and keep
+sampling/sending out of fixed-step catch-up. Replace the temporary post-RUN stop
+only with that real consumer, then wire the menu/main launch and paired runtime
+path. Remaining human-body parity and reliable event gaps are listed below.
+Then native OpenCE reliable join/settings/start and the opt-in adapter.
+
+OpenCE source checked: `source/networking/network_client_manager.c:1702-1781`
+creates objects then reports loaded, while its distributed client clock waits
+for host updates; `network_server_manager.c:2449-2565` gates the start on loaded
+machines. The DCE repeated-UDP barrier is the already documented adaptation.
+Another WSL job was verified compiling/linking this turn; heavy Halo work stays
+held. Formal Haiku review and current Scholar/Parity sessions unavailable;
+version remains 0.5.5 with no image increment. All owned tests are terminal.
+
 ### Loading/frame service checkpoint (2026-11-03, after 96e124bd)
 
 The production loading boundaries now pump the same session as the menu:

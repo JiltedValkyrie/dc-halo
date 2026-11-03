@@ -14,8 +14,11 @@ Admission allows the 13 CE maps, Slayer/Team Slayer and the menu's score choices
 and RUN; its 24 B state reuses opening-request storage. The controller remains
 676 B in native tests. Cooperative loading and the MP frame head now pump this
 same controller through mp_net_poll; INPUT/SNAP callbacks are gated on RUN.
-START stays disabled until actual load-ticket consumption and player replication
-are wired. Audio callbacks retain their own lifecycle; networking runs alongside.
+The online level entry now consumes a connection-bound ticket and waits after
+asset loading for both peers, with cancellation and cleanup. START/main dispatch
+stay disabled while player replication is wired; the online entry currently
+stops explicitly after RUN instead of running an offline bot match. Audio
+callbacks retain their own lifecycle; networking runs alongside.
 
 Upstream build/test reports below describe its earlier revision. This merged
 branch still needs target build, campaign identity checks, memory qualification
