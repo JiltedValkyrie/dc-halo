@@ -112,6 +112,8 @@ Campaign version stays unchanged: networking probes add no campaign progress.
 | 2026-11-03 | S1 checkpoint | Probe implementation pushed in `7148f8ab` before running it | Superseded by the validation row below; checkpoint retained for recovery |
 | 2026-11-03 | S1 validation | Windows x64, Zig 0.16.0 / Clang 21.1.0: 21 selected tests, 14 passed, 7 skipped (GNU make absent), 0 failures, 5.877 s | Host UDP transport PASS, including two-process rejoin and build/map rejection; no game/Flycast/console/OpenCE proof |
 | 2026-11-03 | S2 inspection | DCE DN v1 versus OpenCE message header, discovery decode, advertisement version and reliable join inspected at the pinned source | Different wire formats confirmed; actual OpenCE discovery/handshake is the next implementation step |
+| 2026-11-03 | S2 codec | Windows Zig/Clang built six unmodified OpenCE codec C units at the pinned revision; Python search bytes match C encoding and decode through C; C advertisements decode in Python | 33 selected tests PASS, 0 skipped, 7.467 s, including 19 discovery tests; synthetic fixture/socket tests are not an OpenCE host |
+| 2026-11-03 | S2 local endpoint | Probe against loopback port 5150 returned exit 1, no UDP listener, join_attempted=false | Live native OpenCE peer still PENDING; checking pinned Windows artifact availability before any full build |
 | 2026-11-03 | Review | Required fresh Haiku review attempted using the installed Claude CLI; returned `Not logged in` before inference | Independent review PENDING; self-inspection and targeted tests do not replace it |
 
 ### Resume at the latest checkpoint
@@ -146,7 +148,7 @@ python tools/net/pvp_probe.py guest --library <built-library> --peer-port <ready
 
 Run the guest twice to complete the two-session host probe. Endpoint tools bind
 loopback only and stop at a deadline; do not use them as a game server. Resume
-with S2's real OpenCE wire contract/discovery probe. No OpenCE peer has
+with S2's live native OpenCE peer check; its discovery codec is now tested. No OpenCE peer has
 participated. On a host with GNU make, also run the seven deferred dry-run checks
 without invoking a full build. Complete the required Haiku review when that
 reviewer is available; do not silently substitute a different model. Campaign version
@@ -170,13 +172,51 @@ bytes. A discovery response alone is not an accepted player connection.
 The join/settings/start sequence still uses the OpenCE connection/message
 machinery, not a DCE HELLO/WELCOME exchange.
 
-Next bounded experiment: implement a host-side, source-pinned OpenCE LAN
-discovery encoder/parser, validate against the upstream codec or known-good
-captures, then query one local native OpenCE host. Record actual version/flags
-and reject unsupported replies. No public service, WebRTC, raw game data upload,
-or false-success fallback to a mock. If a native host cannot be run within the
-current resource hold, finish codec tests and leave the live-peer gate pending.
-Do not change the DCE protocol simply to make it answer this probe.
+Implemented `tools/net/opence_discovery.py`: 16-byte search, exact 280-byte
+advertisement parser, codec version 1 / discovery version 2 / native network
+version 41 checked separately. Outer header and search shorts are big-endian;
+the 276-byte advertisement is raw little-endian. Nonce and source endpoint
+must match. Bad lengths, types, flags, text and counts are rejected. One IPv4
+loopback endpoint only, ephemeral client port (upstream replies directly), at
+most three searches, bounded timeout and 256 received datagrams. Output excludes
+keys/join tokens and explicitly says discovery only, peer identity unverified,
+join not attempted. No game code or Dreamcast memory cost.
+
+`tools/net/build_opence_reference.py` reads exact pinned Git objects into owned
+scratch; it compiles the upstream encoder, decoder, packet tables, byte-swapping
+and header routines unchanged with a small cseries host-services shim. The C
+oracle extracts upstream structs and asserts their 32-bit layout/offsets. The
+fixture `tests/fixtures/opence_discovery_v41.json` is synthetic C-generated data,
+with source SHA-256 receipts, not a network capture. Reproduce on Windows with
+the repo's Zig/Clang host compiler (32-bit executable, no WSL):
+
+```text
+python -m tools.net.build_opence_reference --source <OPENCE_SOURCE> --cc <host-compiler> --output <owned-scratch>
+```
+
+Set `OPENCE_REFERENCE_EXE` to that scratch directory's `opence_reference.exe`,
+and `CC` to the host compiler. Then:
+
+```text
+python -m unittest tests.test_opence_discovery tests.test_net tests.test_pvp_probe tests.test_no_local_paths
+python -m tools.net.opence_discovery --host 127.0.0.1 --port 5150 --timeout 3
+```
+
+Without `OPENCE_REFERENCE_EXE`, three upstream-oracle tests are explicitly
+skipped; the fixture/parser/socket checks still run. Exit 0 from the probe means
+an advertisement only, 2 means unsupported version/platform/netcode, and 1 means
+timeout/invalid input/transport failure. No network response is never success.
+
+Next live gate needs the pinned native OpenCE Windows binary plus its runtime
+dependencies, private Xbox maps (`maps/ui.map` and the chosen multiplayer map),
+an isolated config/log directory and an available loopback UDP 5150. Upstream
+`port/linux/README.md` / `docs/dedicated_server.md` describe headless `--server`.
+Keep `network.online=false` and `server.public=false`; no public listing or
+account credentials. Use a matching prebuilt artifact if available; no full
+game/WSL build or asset conversion under the resource hold. If unavailable,
+record the exact missing prerequisite and retain this codec checkpoint.
+After discovery, reliable join/settings/start and replication remain separate
+gates. Do not change the DCE protocol simply to make it answer this probe.
 
 Sources: [OpenCE README](https://github.com/OpenCommunityEdition/OpenCE),
 [OpenCE netcode](https://github.com/OpenCommunityEdition/OpenCE/blob/main/port/linux/NETCODE.md),
