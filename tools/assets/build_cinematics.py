@@ -390,6 +390,7 @@ class Compiler:
         self.inventory = inventory
         # the map module's CINEMATIC_WAKE_INLINE (script name prefixes), else a10's WAKE_INLINE
         self.wake_inline = tuple(getattr(campaign_maps.load(map_name), "CINEMATIC_WAKE_INLINE", WAKE_INLINE))
+        self.baked_places = getattr(campaign_maps.load(map_name), "CINEMATIC_BAKED_PLACES", {})   # F-C10-X50: scene name -> ai_place rows baked as actors
         self.scenes = scenes if scenes is not None else campaign_maps.cinematic_scenes(campaign_maps.load(map_name))
         self.scene_names = [row[0] for row in self.scenes]
         self.scene_options, self.difficulty = {}, 1
@@ -763,7 +764,30 @@ class Compiler:
         self.fire_length = max([o + t for o, t, _ in out] + [offset])
         return out
 
-    def command_list_walk(self, index, number):
+    def baked_place(self, options):
+        """F-C10-X50: the next ai_place of this scene as options["waves"] says: scene actors of the template's model at the squad's own starting locations, each walking its location's command list."""
+        wave = options["waves"][self.baked_place_count] if self.baked_place_count < len(options["waves"]) else ()
+        self.baked_place_count += 1
+        squad = next(s for e in self.inventory["encounters"] if e["name"] == options["encounter"] for s in e["squads"] if s["name"] == options["squad"])
+        template = next(i for i, row in enumerate(self.inventory["object names"]) if row["name"] == options["template"])
+        for start in wave:
+            location = squad["starting locations"][start]
+            index = PART_OBJECT_BASE + self.part_objects
+            self.part_objects = (self.part_objects + 1) % 0x1000
+            self.templates[index] = (self.templates[template][0], [*location["position"], location["facing"], 0.0, 0.0, 1.0, 1.0], 0)
+            self.object_tags[index] = self.object_tags[template]
+            self.exists.discard(index)
+            self.create(index)
+            self.baked_forms.append(index)
+            number = location["command list"]
+            if number not in self.baked_walks:   # the first form of the list bakes it; the others take the same path from their own start
+                self.baked_walks[number] = self.command_list_walk(index, number, moves=True)
+            for offset, path, _ in self.baked_walks[number] or ():
+                self.emit_at(self.tick + offset, PATH, index, path, (*location["position"], location["facing"]))
+            if not self.baked_walks[number]:
+                self.approximations["baked_form_stands"] += 1
+
+    def command_list_walk(self, index, number, moves=False):
         """hs ai_command_list_by_unit on a biped of the scene (an ai_attach_free actor: d40 x70's marching and running Flood) -> [(tick offset, path number, start pose)]
         (a long walk is cut into consecutive paths: a DCRP path holds at most MAX_PATH_TICKS ticks within 32 wu of its start), or None.
         OpenCE (ai/ai_script.c ai_command_list_by_unit -> actor command list, ai/actions.c command list atoms) has the actor walk to each "go to" point, then
@@ -799,7 +823,7 @@ class Compiler:
             return c
         for atom in lists[number].get("commands", []):
             kind, p = atom.get("atom type"), atom.get("point 1", -1)
-            if kind == "go to" and 0 <= p < len(points):
+            if (kind == "go to" or (moves and kind == "move in direction")) and 0 <= p < len(points):
                 tx, ty = points[p]["position"][0], points[p]["position"][1]
                 distance = math.hypot(tx - x, ty - y)
                 if distance > 1e-3:
@@ -808,6 +832,8 @@ class Compiler:
                     x, y = tx, ty
             elif kind == "wait" and atom.get("parameter1", 0) > 0 and controls:
                 controls += [control((0.0, 0.0), controls[-1].facing)] * round(atom["parameter1"] * 30)
+            elif moves and kind == "move immediate":
+                continue   # the forms' free run before and after the route: not baked
             elif kind in ("animation mode", "set radius", "crouch", "look", "look object", "look player"):
                 continue   # posture and gaze: not baked
             else:
@@ -1496,6 +1522,15 @@ class Compiler:
                 row = self.recordings[recording]
                 self.unreplayed.append(f"{self.inventory['object names'][index]['name']}: {row[5] if len(row) > 5 else recording} (tick {self.tick})")
             return True
+        elif name == "ai_place" and self.scene_names[self.scene_index] in self.baked_places:
+            self.baked_place(self.baked_places[self.scene_names[self.scene_index]])
+            self.approximations["ai_place_baked"] += 1
+        elif name == "ai_erase" and self.baked_forms:   # (the_horror's free forms go with the script's object_destroy_containing)
+            for index in self.baked_forms:
+                self.emit(DESTROY, index)
+                self.active.pop(index, None); self.active_models.pop(index, None); self.exists.discard(index)
+            self.baked_forms = []
+            self.approximations[name] += 1
         elif name == "ai_command_list_by_unit" and self.animations:
             index, number = val(0), val(1)
             fly = self.command_list_fly(index, number) if index != -1 else None
@@ -1765,6 +1800,7 @@ class Compiler:
         self.seats, self.seat_loop = {}, {}
         self.recording_end, self.next_recording_token = {}, 0
         self.teleported, self.live_vehicle = {}, {}
+        self.baked_place_count, self.baked_forms, self.baked_walks = 0, [], {}
         self.command_list_end = {}   # unit -> the scene tick its command list's baked walk / flight ends (ai_command_list_status)
         self.path_later = []         # simulate_recording: the later segments of the walk it just baked
         self.first_person = None     # camera_set_first_person's unit until the next camera_set
