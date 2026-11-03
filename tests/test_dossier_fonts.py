@@ -1,0 +1,94 @@
+"""F-DOSSIER-SAIRA: dossier_fonts.pak is never resident in gameplay, FEET FIRST loads nothing, every width and draw of a page take one font."""
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "src"
+MSYS_GCC = Path("C:/msys64/mingw64/bin/gcc.exe")
+MAIN = (SRC / "main.c").read_text(encoding="utf-8", errors="replace")
+SINK = (SRC / "menu_sink_frame.c").read_text(encoding="utf-8", errors="replace")
+HUD = (SRC / "menu_sink_hud.c").read_text(encoding="utf-8", errors="replace")
+LEVEL = (SRC / "level.c").read_text(encoding="utf-8", errors="replace")
+WIDGETS = (SRC / "menu_widgets.c").read_text(encoding="utf-8", errors="replace")
+
+
+class Pak(unittest.TestCase):
+    def test_real_pak(self):
+        cc = shutil.which(os.environ.get("CC", "gcc")) or (str(MSYS_GCC) if MSYS_GCC.exists() else None)
+        if not cc:
+            self.skipTest("no gcc")
+        try:
+            sys.path.insert(0, str(ROOT / "tools/assets"))
+            import convert_fonts as cf
+            import PIL  # noqa: F401
+        except ImportError:
+            self.skipTest("needs the font tools")
+        if not (cf.SAIRA / "OFL.txt").exists():
+            self.skipTest("needs third_party/saira-semi-condensed")
+        env = dict(os.environ, PATH=str(Path(cc).parent) + os.pathsep + os.environ.get("PATH", ""))
+        with tempfile.TemporaryDirectory() as directory:
+            pak = Path(directory) / "dossier_fonts.pak"
+            cf.write_pak(pak, [cf.build_saira(cf.SAIRA / (name + ".ttf"), size, track) for name, size, track in cf.DOSSIER_FONTS])
+            data = pak.read_bytes()
+            vram = 0
+            for i in range(2):
+                off = struct.unpack_from("<I", data, 8 + i * 12 + 4)[0]
+                w, h = struct.unpack_from("<2H", data, off + 8)
+                th = 8
+                while th < h:
+                    th *= 2
+                self.assertGreaterEqual(w, th)
+                vram += w * th // 2
+            self.assertLessEqual(vram, 32 * 1024)   # menu_sink_hud.c DOSSIER_VRAM_MAX
+            exe = Path(directory) / "t.exe"
+            subprocess.run([cc, "-std=c11", "-w", "-I", str(SRC), str(ROOT / "tests/font_dossier_test.c"), str(SRC / "font.c"), "-o", str(exe), "-lm"], check=True, env=env)
+            result = subprocess.run([str(exe), str(pak)], capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+class Lifetime(unittest.TestCase):
+    def test_freed_before_a_level(self):
+        self.assertLess(MAIN.index("dossier_fonts_free();   /* F-DOSSIER-SAIRA: gameplay resident 0 */"), MAIN.index("release_menu_buffers();   /* F1-F4:"))
+
+    def test_feet_first_loads_nothing(self):
+        self.assertIn("if (!want) { dossier_fonts_free(); refused = 0; return; }", MAIN)
+
+    def test_one_font_per_page(self):
+        self.assertEqual(SINK.count("menu_page_font(font, &scale_pct)"), 2)
+        self.assertEqual(HUD.count("menu_page_font(font, &pct)"), 2)
+
+    def test_pause_opens_and_closes(self):
+        body = LEVEL[LEVEL.index("static int resident_pause(void) {"):]
+        self.assertLess(body.index("pause_fonts_sync(1);"), body.index("render();"))
+        self.assertIn("pvr_wait_ready();\n    pause_fonts_sync(0);", body)
+        for fn in ("static int resident_pause(void) {", "static void resident_help_screen(int index) {"):
+            start = LEVEL.index(fn)
+            text = LEVEL[LEVEL.index("pause_fonts_sync(1);", start):LEVEL.index("pause_fonts_sync(0);", start)]
+            self.assertNotIn("return", text, fn)   # no way out of the modal loop past the close
+            self.assertNotIn("goto", text, fn)
+        self.assertIn("else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }", LEVEL)
+
+    def test_refused_keeps_the_hud_fonts_and_the_reserve(self):
+        self.assertIn("pvr_mem_available() < DOSSIER_RESERVE + DOSSIER_VRAM_MAX", HUD)
+        self.assertIn("if (bytes > DOSSIER_VRAM_MAX - dossier_vram) return -1;", HUD)
+        self.assertIn("{ render_drain(); refused = menu_hud_dossier_open() != 0; }", LEVEL)
+        self.assertIn("#define DOSSIER_RESERVE (448u * 1024u)", HUD)
+        self.assertIn("if (mw_dossier_text()) { dossier_text(", HUD)
+
+    def test_palette_bank_is_free(self):
+        for name in SRC.iterdir():
+            if name.suffix in (".c", ".h") and name.name not in ("scene.c", "menu_sink_hud.c"):
+                self.assertNotIn("PVR_TXRFMT_PAL", name.read_text(encoding="utf-8", errors="replace"), name.name)
+
+    def test_needs_the_theme_and_the_pak(self):
+        self.assertIn("return mw_theme->rules && mw_dossier_loaded;", WIDGETS)
+
+
+if __name__ == "__main__":
+    unittest.main()

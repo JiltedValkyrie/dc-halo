@@ -98,6 +98,8 @@ static void wash(uint16_t *px, int mode) {
 int main(int argc, char **argv) {
     if (argc < 4) { fprintf(stderr, "usage: menu_draw_render fonts.pak logo.argb|- outdir [now_ms]\n"); return 2; }
     if (font_load(argv[1]) != 0) { fprintf(stderr, "fonts.pak not loaded\n"); return 1; }
+    if (getenv("DOSSIER_PAK") && font_dossier_load(getenv("DOSSIER_PAK"))) { fprintf(stderr, "dossier_fonts.pak not loaded\n"); return 1; }   /* F-DOSSIER-SAIRA, with THEME */
+    mw_dossier_loaded = font_dossier_ready();
     {   /* the difficulty icons beside fonts.pak (assets_build/menu/difficulty.argb, tools/extract-menu-graphics.py), as main.c loads them; missing: the squares */
         static uint16_t icons_blob[MENU_ICONS_BYTES / 2u];
         char path[512];

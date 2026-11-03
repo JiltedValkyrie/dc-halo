@@ -1,7 +1,110 @@
 #include "menu_sink_hud.h"
 #include "font.h"
 #include "hud.h"
+#include "menu_sink_frame.h"
 #include <kos.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define DOSSIER_RESERVE (448u * 1024u)   /* VRAM LEDGER's gate: the pause never eats it */
+#define DOSSIER_VRAM_MAX (32u * 1024u)   /* both atlases (bake 24,576 B, tests/test_dossier_fonts.py): a bigger pak is refused, the gate below stays true */
+_Static_assert((256u * 128u + 256u * 64u) / 2u <= DOSSIER_VRAM_MAX, "the two atlases of the bake: Bold 256 x 128, Medium 256 x 64, 4 bits");
+#define DOSSIER_PAL_BANK 30              /* 4 bit bank 30, entries 480..495: no other palette in gameplay (only the title scene: banks 31, 61, 63 and 8 bit banks 2, 3, shut before a level) */
+#define DOSSIER_ATLASES 2
+typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t header; float w, h; } dossier_atlas_t;
+static dossier_atlas_t dossier_atlas[DOSSIER_ATLASES];
+static size_t dossier_vram;
+
+static int pow2_at_least(int v) { int p = 8; while (p < v) p <<= 1; return p; }
+/* PowerVR twiddle, as credits_art.c: x on the odd bits, y on the even bits; a rectangle is a row of twiddled squares of its shorter side (w >= h here) */
+static uint32_t spread(uint32_t v) {
+    v = (v | v << 8) & 0x00ff00ffu;
+    v = (v | v << 4) & 0x0f0f0f0fu;
+    v = (v | v << 2) & 0x33333333u;
+    return (v | v << 1) & 0x55555555u;
+}
+static int dossier_upload(dossier_atlas_t *a, font_id_t id) {
+    int w, h;
+    const uint8_t *src = font_atlas(id, &w, &h);
+    if (!src) return -1;
+    const int th = pow2_at_least(h);
+    if (w < th) return -1;
+    const size_t bytes = (size_t)w * th / 2;
+    if (bytes > DOSSIER_VRAM_MAX - dossier_vram) return -1;
+    dossier_vram += bytes;
+    uint8_t *buf = memalign(32, bytes);
+    if (!buf) return -1;
+    memset(buf, 0, bytes);
+    const int stride = (w + 1) / 2;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        const uint8_t b = src[y * stride + x / 2];
+        const unsigned n = x & 1 ? b >> 4 : b & 15u;
+        if (!n) continue;
+        const uint32_t i = spread((uint32_t)x % th) << 1 | spread((uint32_t)y) | (uint32_t)(x / th) * th * th;
+        buf[i / 2] |= (uint8_t)(i & 1 ? n << 4 : n);   /* low nibble first */
+    }
+    a->mem = pvr_mem_malloc(bytes);
+    if (a->mem) {
+        pvr_txr_load(buf, a->mem, bytes);
+        pvr_poly_cxt_t ctx;
+        pvr_poly_cxt_txr(&ctx, PVR_LIST_TR_POLY, PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(DOSSIER_PAL_BANK), w, th, a->mem, PVR_FILTER_BILINEAR);
+        ctx.gen.culling = PVR_CULLING_NONE;
+        ctx.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+        ctx.depth.write = PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&a->header, &ctx);
+        a->w = (float)w; a->h = (float)th;
+    }
+    free(buf);
+    return a->mem ? 0 : -1;
+}
+
+void menu_hud_dossier_close(void) {
+    mw_dossier_loaded = 0;
+    dossier_vram = 0;
+    for (int i = 0; i < DOSSIER_ATLASES; i++) { if (dossier_atlas[i].mem) pvr_mem_free(dossier_atlas[i].mem); dossier_atlas[i].mem = NULL; }
+    font_dossier_free();
+}
+
+int menu_hud_dossier_open(void) {
+    const uint64_t start = timer_ms_gettime64();
+    if (pvr_mem_available() < DOSSIER_RESERVE + DOSSIER_VRAM_MAX || font_dossier_load("/cd/dossier_fonts.pak") ||
+        dossier_upload(&dossier_atlas[0], FONT_DOSSIER_TITLE) || dossier_upload(&dossier_atlas[1], FONT_DOSSIER_TEXT)) {
+        printf("DOSSIER: pause keeps the HUD fonts (VRAM %lu KB free)\n", (unsigned long)(pvr_mem_available() / 1024));
+        menu_hud_dossier_close();
+        return -1;
+    }
+    pvr_set_pal_format(PVR_PAL_ARGB4444);
+    for (unsigned n = 0; n < 16; n++) pvr_set_pal_entry(DOSSIER_PAL_BANK * 16 + n, n << 12 | 0x0fffu);   /* linear coverage */
+    mw_dossier_loaded = 1;
+    printf("DOSSIER: pause fonts in %lu ms, VRAM %lu KB free\n", (unsigned long)(timer_ms_gettime64() - start), (unsigned long)(pvr_mem_available() / 1024));
+    return 0;
+}
+
+/* One quad per glyph, as hud.c text_draw; texel edges on whole pixels at 100 %: Saira draws 1:1. */
+static void dossier_text(mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct) {
+    const font_id_t id = menu_page_font(font, &pct);
+    const dossier_atlas_t *a = &dossier_atlas[id == FONT_DOSSIER_TITLE ? 0 : 1];
+    const float k = (float)pct / 100.0f, aspect = hud_get_aspect();
+    float pen = (float)x;
+    pvr_prim(&a->header, sizeof(a->header));
+    for (; *s; s++) {
+        const font_glyph_t *g = font_glyph(id, (unsigned char)*s, NULL, NULL);
+        if (!g) continue;
+        if (g->w) {
+            const float u0 = g->x / a->w, v0 = g->y / a->h, u1 = (g->x + g->w) / a->w, v1 = (g->y + g->h) / a->h;
+            const float gx = 320.0f + (pen - g->origin_x * k - 320.0f) * aspect, gy = baseline - g->origin_y * k;
+            const float sx = gx * hud_scale_x + hud_off, sy = gy * hud_scale, w = g->w * k * aspect * hud_scale_x, h = g->h * k * hud_scale;
+            pvr_vertex_t v = {0};
+            v.argb = argb; v.z = 2000;
+            v.flags = PVR_CMD_VERTEX; v.x = sx; v.y = sy; v.u = u0; v.v = v0; pvr_prim(&v, sizeof(v));
+            v.x = sx + w; v.u = u1; pvr_prim(&v, sizeof(v));
+            v.x = sx; v.y = sy + h; v.u = u0; v.v = v1; pvr_prim(&v, sizeof(v));
+            v.flags = PVR_CMD_VERTEX_EOL; v.x = sx + w; v.u = u1; pvr_prim(&v, sizeof(v));
+        }
+        pen += g->advance * k;
+    }
+}
 
 static void hud_rect(void *user, int x, int y, int w, int h, uint32_t argb) {
     ((menu_hud_t *)user)->rect((float)x, (float)y, (float)w, (float)h, argb);
@@ -19,11 +122,13 @@ void menu_hud_text_f(mw_font_t font, int x, float baseline, const char *s, uint3
 
 static void hud_line(void *user, mw_font_t font, int x, int baseline, const char *s, uint32_t argb, int pct) {
     (void)user;
+    if (mw_dossier_text()) { dossier_text(font, x, (float)baseline, s, argb, pct); return; }
     menu_hud_text_f(font, x, (float)baseline, s, argb, pct);
 }
 
 static int hud_width(void *user, mw_font_t font, const char *s, int pct) {
     (void)user;
+    if (mw_dossier_text()) { const font_id_t id = menu_page_font(font, &pct); return font_width_scaled(id, s, pct); }
     return font == MW_FONT_SMALL ? font_width_scaled(FONT_SMALL, s, pct) : (int)(hud_text_width(s, (float)pct / 150.0f) + 0.5f);
 }
 

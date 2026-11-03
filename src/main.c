@@ -168,6 +168,17 @@ static void difficulty_icons_load(void) {
  * menu is HUD quads drawn every frame, no frame. */
 static menu_frame_t glow_state = { NULL, W, H, 0, 0, 0, 0, 0 };
 
+/* F-DOSSIER-SAIRA: dossier_fonts.pak while the title menu's theme is DOSSIER (THEME ASK: the row it previews). FEET FIRST loads nothing; a missing pak is the Halo fonts, asked once. */
+static void dossier_fonts_free(void) { font_dossier_free(); mw_dossier_loaded = 0; }
+static void dossier_fonts_sync(const menu_t *m) {
+    static int refused;
+    const int want = (m->page == PAGE_THEME_ASK ? m->theme_row : m->theme) == 1;
+    if (!want) { dossier_fonts_free(); refused = 0; return; }
+    if (mw_dossier_loaded || refused) return;
+    if (font_dossier_load("/cd/dossier_fonts.pak")) { refused = 1; printf("MENU: dossier_fonts.pak not loaded, the Halo fonts\n"); }
+    else mw_dossier_loaded = 1;
+}
+
 static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     menu_draw_info_t info = { controller, resident_menu, level_paused, saved_ok, audio_music_ready(), !m->music_enabled || !m->music_volume, now,
                               halo_version_string(), level_save_message(), campaign_section_name, 0 };
@@ -178,6 +189,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         menu_draw_page(&sink, m, &info);
         return;
     }
+    dossier_fonts_sync(m);
     if (!menu_cache_changed(&frame_cache, m, &info)) { scene_hold_ui(); return; }   /* the frame in memory is what this page looks like */
     /* SH4ZAM (shz_mem.h): frame and backdrop are memalign(32) buffers of 600 KB, a multiple of 32 */
     if (scene_ready()) shz_memset8(frame,0,W * H * sizeof(*frame));
@@ -488,6 +500,7 @@ int main(int argc, char **argv) {
             scene_shutdown();
             if(!keep_audio) audio_shutdown();   /* DREAMCAST MAGIC keeps the title music looping through its loads (level_gallery feeds it) */
             title_buffers_shutdown();
+            dossier_fonts_free();   /* F-DOSSIER-SAIRA: gameplay resident 0 */
             release_menu_buffers();   /* F1-F4: the hard release as the menu goes (the viewer's stream keeps its fill buffer); its HEAP row is the free RAM the level starts from. Every level entry calls it again, idempotent */
             level_set_debug_info(menu.debug_info);
             if(action==6) {   /* DREAMCAST MAGIC (src/gallery.h): its own mode, back to the main menu; no save, no setting changes */

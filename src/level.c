@@ -23718,6 +23718,15 @@ static void vehicle_damage_smoke(float dt) {
 
 /* OpenCE ui_widget.c: opening/closing a pause widget changes game-time state,
  * not map residency. Only explicit restart/quit returns to the campaign driver. */
+/* F-DOSSIER-SAIRA: Saira on the pause pages under the DOSSIER theme, gameplay resident 0: called before each menu frame (open 1) and at the end of the modal loop (open 0); THEME may change while paused. FIREFIGHT's overlay stays on the HUD fonts: the world runs under it, no disc read. */
+static void pause_fonts_sync(int open) {
+    static int refused;
+    const int want = open && (pause_menu->page == PAGE_THEME_ASK ? pause_menu->theme_row : pause_menu->theme) == 1;
+    if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open() != 0; }   /* no upload under a frame in flight */
+    else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* both TA banks may still hold the atlases */
+    if (!open) refused = 0;
+}
+
 static int resident_pause(void) {
     pause_menu->page=PAGE_PAUSE;pause_menu->pause_row=0;
     pause_menu->campaign_active=1;pause_menu->launch_level=0;
@@ -23757,10 +23766,12 @@ static int resident_pause(void) {
         if(pause_menu->page==PAGE_CAMPAIGN) pause_menu->page=PAGE_PAUSE;
         show_stats=pause_menu->debug_info;
         if(campaign_mode) PROFILE_JOB(FP_AUDIO, dialogue_poll());
+        pause_fonts_sync(1);
         render();
     }
     int action=pause_menu->launch_level;pause_menu->launch_level=0;
     pvr_wait_ready();
+    pause_fonts_sync(0);
     /* The video mode (resolution) changes the PVR set-up, so it applies when the next level or cutscene starts; the other video
      * options apply on every resume without a stall. */
     video_apply_options(&pause_menu->video);
@@ -23804,6 +23815,7 @@ static void resident_help_screen(int index) {
     weapon_audio_silence(); ambient_set_paused(1);
     vehsound_set_paused(1);
     rumble_pause(1);   /* as resident_pause: no motor output while paused */
+    pause_fonts_sync(1);
     while(!pause_menu->launch_level) {
         int have_input=0;
         unsigned input=controls_dc_menu_input(&have_input);
@@ -23813,6 +23825,7 @@ static void resident_help_screen(int index) {
         render();
     }
     pause_menu->launch_level=0;
+    pause_fonts_sync(0);
     pvr_wait_ready();
     ambient_set_paused(0);
     vehsound_set_paused(0);
