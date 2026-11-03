@@ -14,7 +14,7 @@
 #include <string.h>
 #include "sh4zam/shz_sh4zam.h"
 
-#define MP_NAV_MAX 512
+#define MP_NAV_MAX 1024   /* was 512 (Lead 2026-11-03): the reader's cap; a map's own cap is the bake's (mp_nav_bake.py MAP_NODE_CAP: Blood Gulch 512); work arrays 17 KB, heap, one per match */
 #define MP_NAV_NONE (-1)
 #define MP_NAV_Z_WEIGHT 3.0f   /* mp_nav_nearest: height counts 3x (a node on the floor above or below is not "near") */
 
@@ -24,12 +24,13 @@ typedef struct { float pos[3]; uint16_t first, count; } mp_nav_node_t;   /* its 
 typedef struct { uint16_t to; uint8_t kind, pad; float cost; } mp_nav_link_t;   /* cost: wu of travel (a teleporter: its own small cost) */
 typedef struct { const mp_nav_node_t *nodes; const mp_nav_link_t *links; uint16_t node_count, link_count; } mp_nav_t;
 
-typedef struct {   /* the search's work arrays: MP_NAV_MAX x 15 B = 7.5 KB, the caller's (heap, one per match) */
+typedef struct {   /* the search's work arrays: MP_NAV_MAX x 17 B = 17 KB, the caller's (heap, one per match) */
     float g[MP_NAV_MAX], f[MP_NAV_MAX];
     int16_t parent[MP_NAV_MAX];
     uint16_t heap[MP_NAV_MAX];
     int16_t heappos[MP_NAV_MAX];   /* where a node sits in heap[] while open */
     uint8_t state[MP_NAV_MAX];     /* 0 unseen, 1 open, 2 closed */
+    uint16_t route[MP_NAV_MAX];    /* the caller's whole route buffer (mp_bot_plan: off the stack, 2 KB) */
     int expanded, partial;         /* last search: nodes closed; 1 when the expansion cap stopped it (the route then ends at the node nearest the goal) */
 } mp_nav_work_t;
 

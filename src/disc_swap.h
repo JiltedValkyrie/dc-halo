@@ -42,4 +42,20 @@ int disc_swap_all_present(const disc_swap_io_t *io, unsigned count);
  * caller's load error, never a prompt that cannot end); else disc_swap_run exactly. */
 disc_swap_result_t disc_swap_ensure(const disc_swap_io_t *io, unsigned map, int single_image, unsigned *prompts);
 
+/* The IMAGE MARKER (F15.content, Lead 2026-11-03, docs/archive/multiplayer/MP_PORT_PLAN.md sec 14.5 S1): /cd/image.bin, 16 bytes, written by the stager
+ * (tools/stage_discs.py image_marker): "DCEIMG", version 1, flags (bit 0: single image), content bits (DISC_IMAGE_CAMPAIGN: the campaign, OUTPOST and
+ * FIREFIGHT maps; DISC_IMAGE_MP: the MULTIPLAYER maps), 7 zero bytes. A single image of one half (the MULTIPLAYER-only build has no campaign map) is a
+ * single image all the same; a release disc says single 0. An image without the file (every image made before it) keeps the presence rule. */
+#define DISC_IMAGE_MARKER_BYTES 16u
+#define DISC_IMAGE_CAMPAIGN 1u
+#define DISC_IMAGE_MP 2u
+#define DISC_IMAGE_ALL (DISC_IMAGE_CAMPAIGN | DISC_IMAGE_MP)   /* no marker or a release disc: no half is known missing, no warning */
+typedef struct { uint8_t ok, single, content; } disc_image_t;
+/* The n bytes read from the marker -> *out (ok 0 on a short, foreign or newer-version file: the caller keeps the old rule). */
+void disc_image_parse(const uint8_t *bytes, unsigned n, disc_image_t *out);
+/* The single-image decision: the marker's flag when it was read, else all_present() (the old rule, called only then). */
+int disc_image_single(const disc_image_t *marker, int (*all_present)(void *user), void *user);
+/* The halves the image holds: the marker's bits on a single image, else DISC_IMAGE_ALL (a release disc's other half is a disc swap away). */
+unsigned disc_image_content(const disc_image_t *marker);
+
 #endif

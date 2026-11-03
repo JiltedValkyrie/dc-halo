@@ -98,8 +98,8 @@ class LevelWiring(unittest.TestCase):
         regions = self.function("static void draw_regions(")
         self.assertIn("draw_part_missing = 1", regions)
         record = models[models.index("draw_part_missing = 0;"):]
-        self.assertLess(record.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"), record.index("door_drawn[placement_order[k].i] = door_stamp"))
-        guard = record[record.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR"):record.index("door_drawn[placement_order[k].i] = door_stamp")]
+        self.assertLess(record.index("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"), record.index("door_drawn[placement_order[k].i] = door_stamp"))
+        guard = record[record.index("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR"):record.index("door_drawn[placement_order[k].i] = door_stamp")]
         for needle in ("!translucent", "pl->kind == 5", "!draw_part_missing", "verts_left > 6"):
             self.assertIn(needle, guard)
         self.assertIn("door_stamp++", models[:models.index("for (uint32_t k = 0; k < placement_count; k++)")], "one stamp per opaque pass")

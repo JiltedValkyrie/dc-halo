@@ -445,19 +445,38 @@ int main(void) {
         else CHECK(!o.move && o.aim, "Ranger: holds, watches the spot");
     }
 
-    /* hearing: off by default; on, a shot behind a wall and past the radar is known but never fired at */
-    for (int k = 0; k < 2; k++) {
-        reset(2);
-        body[1].pos[0] = 40.0f; body[1].firing = 1;
-        wall_on = 1; wall_x = 5.0f;
-        world.hear_range = k ? 50.0f : 0.0f;
-        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
-        world.tick = 200;
-        think(&b, 8, &o);
-        if (k) CHECK(b.target == 1 && !b.target_eyes && b.react_tick == INT32_MAX && !o.fire, "heard: known, no shot");
-        else CHECK(b.target == MP_NONE, "hearing off: nothing");
+    /* hearing (actor_perception.c:2601 actor_audibility_at_point): hearing 50 wu, no target = alert x 0.7 = 35 wu; behind x 0.8 = 28; medium x 0.45; silent
+     * never; past 40 wu never (actors.c:4080 clusters). A shot behind a wall and past the radar (25) is known but never fired at. */
+    CHECK(mp_bot_hear_distance(50.0f, MP_SOUND_LOUD, 0, 3) == 50.0f && mp_bot_hear_distance(50.0f, MP_SOUND_LOUD, 0, 2) == 35.0f, "loud: combat x 1, alert x 0.7");
+    CHECK(mp_bot_hear_distance(50.0f, MP_SOUND_LOUD, 1, 2) == 50.0f * 0.8f * 0.7f && mp_bot_hear_distance(50.0f, MP_SOUND_LOUD, 0, 1) == 50.0f * 0.4f, "behind x 0.8, mode 1 x 0.4");
+    CHECK(mp_bot_hear_distance(50.0f, MP_SOUND_QUIET, 0, 3) == 50.0f * 0.2f && mp_bot_hear_distance(50.0f, MP_SOUND_MEDIUM, 0, 3) == 50.0f * 0.45f &&
+          mp_bot_hear_distance(50.0f, MP_SOUND_SHOUT, 0, 3) == 50.0f * 0.7f, "quiet x 0.2, medium x 0.45, shout x 0.7");
+    CHECK(mp_bot_hear_distance(50.0f, MP_SOUND_SILENT, 0, 3) == 0.0f && mp_bot_hear_distance(50.0f, 9, 0, 3) == 0.0f && mp_bot_hear_distance(0.0f, MP_SOUND_LOUD, 0, 3) == 0.0f,
+          "silent, a bad volume or deaf: never");
+    {
+        const struct { float x, hearing; uint8_t noise, firing; int heard; const char *what; } cases[] = {
+            { 30.0f, 0.0f, MP_SOUND_LOUD, 1, 0, "deaf (no perception row): nothing" },
+            { 30.0f, 50.0f, MP_SOUND_LOUD, 1, 1, "loud ahead at 30 (< 35): heard" },
+            { -30.0f, 50.0f, MP_SOUND_LOUD, 1, 0, "loud behind at 30 (> 28): not heard" },
+            { 30.0f, 50.0f, MP_SOUND_MEDIUM, 1, 0, "medium at 30 (> 15.75): not heard" },
+            { 30.0f, 50.0f, MP_SOUND_SILENT, 1, 0, "silent weapon: not heard" },
+            { 30.0f, 50.0f, MP_SOUND_LOUD, 0, 0, "not firing: nothing" },
+            { 39.5f, 80.0f, MP_SOUND_LOUD, 1, 1, "under 40 wu: heard" },
+            { 41.0f, 80.0f, MP_SOUND_LOUD, 1, 0, "past 40 wu (the cluster cut): never" },
+        };
+        for (unsigned k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+            reset(2);
+            body[1].pos[0] = cases[k].x; body[1].firing = cases[k].firing; body[1].noise = cases[k].noise;
+            wall_on = 1; wall_x = cases[k].x > 0.0f ? 5.0f : -5.0f;
+            world.hearing = cases[k].hearing;
+            mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+            world.tick = 200;
+            think(&b, 8, &o);
+            if (cases[k].heard) CHECK(b.target == 1 && !b.target_eyes && b.react_tick == INT32_MAX && !o.fire, cases[k].what);
+            else CHECK(b.target == MP_NONE, cases[k].what);
+        }
     }
-    world.hear_range = 0.0f;
+    world.hearing = 0.0f;
 
     /* weapon pref: same value, same distance; Zealot walks to the rocket launcher, Bravo to the rifle */
     for (int k = 0; k < 2; k++) {

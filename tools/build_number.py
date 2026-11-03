@@ -3,6 +3,8 @@ starts at 1 again when the version changes. docs/BUILDS.md is the record, one ta
   build_number.py next                      print the number the next image gets (highest recorded for this version + 1)
   build_number.py record CDI [--hash H]     append a row after the image was made (sha256 of CDI, today's date)
   build_number.py name                      print the image file name the next build writes: halo-dce-v<M.m.p>-b<N>.cdi
+  build_number.py name --content C          C = campaign (the name above), multiplayer (-b<N>-mp.cdi) or both (-b<N>-full.cdi); one counter for all
+                                            three (docs/VERSIONING.md); an MP image carries -PARITYTEST until her MP approval (MP_APPROVED)
 Run from anywhere; paths are relative to the repository. Use only after a successful image: a failed build leaves no row, so no gap."""
 import argparse
 import datetime
@@ -18,6 +20,8 @@ HEADER = """# Builds
 
 One row per image made (the build number is images made for that version, not commits; see [VERSIONING.md](VERSIONING.md)).
 `tools/build_number.py` reads and appends this table; `tools/build-game.ps1` calls it after a successful image.
+Build profiles (F15.content, Lead 2026-11-03): one counter for every image; the name says the content: `halo-dce-v<M.m.p>-b<N>.cdi` campaign + OUTPOST,
+`-b<N>-mp.cdi` MULTIPLAYER only, `-b<N>-full.cdi` both (after F15.exec). MP images carry `-PARITYTEST` until she approves MULTIPLAYER.
 
 | Version | Build | Commit | Image | sha256 | Date |
 |---|---|---|---|---|---|
@@ -29,10 +33,17 @@ def version():
     return ".".join(re.search(r"#define HALO_VERSION_%s (\d+)" % k, h).group(1) for k in ("MAJOR", "MINOR", "PATCH"))
 
 
-def image_name(ver=None, text=None):
-    """The numbered image file name for the next build: halo-dce-v<M.m.p>-b<N>.cdi (docs/VERSIONING.md "CDI file names")."""
+# F15.content (Lead 2026-11-03): the build profiles share one build counter; the suffix names the content. An image with the MULTIPLAYER half stays a
+# Parity test image (-PARITYTEST, never to testers) until she approves MULTIPLAYER: then this turns True (and mk/mp.mk mp-disc's name rule with it).
+CONTENT_SUFFIX = {"campaign": "", "multiplayer": "-mp", "both": "-full"}
+MP_APPROVED = False
+
+
+def image_name(ver=None, text=None, content="campaign"):
+    """The numbered image file name for the next build: halo-dce-v<M.m.p>-b<N><suffix>.cdi (docs/VERSIONING.md "CDI file names")."""
     ver = ver or version()
-    return "halo-dce-v%s-b%d.cdi" % (ver, next_build(ver, text))
+    suffix = CONTENT_SUFFIX[content] + ("-PARITYTEST" if content != "campaign" and not MP_APPROVED else "")
+    return "halo-dce-v%s-b%d%s.cdi" % (ver, next_build(ver, text), suffix)
 
 
 def rows(text=None):
@@ -84,11 +95,12 @@ if __name__ == "__main__":
     ap.add_argument("cmd", choices=("next", "record", "name"))
     ap.add_argument("cdi", nargs="?")
     ap.add_argument("--hash")
+    ap.add_argument("--content", choices=tuple(CONTENT_SUFFIX), default="campaign")
     a = ap.parse_args()
     if a.cmd == "next":
         print(next_build())
     elif a.cmd == "name":
-        print(image_name())
+        print(image_name(content=a.content))
     else:
         if not a.cdi:
             sys.exit("record needs the image path")

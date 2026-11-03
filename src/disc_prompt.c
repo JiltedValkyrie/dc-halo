@@ -79,17 +79,35 @@ static void show(void *user, unsigned map, int wrong) {
 static void wait_frame(void *user) { (void)user; thd_sleep(33); }
 static uint32_t now_ms(void *user) { (void)user; return (uint32_t)timer_ms_gettime64(); }
 
-/* The SINGLE-IMAGE RULE (disc_swap_all_present): decided once, at the first call (main.c at boot, before any level), and kept: a single image is never
- * swapped for a release disc mid-session, and a release disc can never hold all ten maps. No marker file and no compile flag: one binary, one rule. */
+/* The SINGLE-IMAGE RULE: decided once, at the first call (main.c at boot, before any level), and kept: a single image is never swapped for a release disc
+ * mid-session. The image marker /cd/image.bin (src/disc_swap.h, F15.content S1) says it when the stager wrote one: a single image of one half (the
+ * MULTIPLAYER-only image holds no campaign map) is still a single image. Without the file (every older image) the presence rule decides as before:
+ * all ten maps (disc_swap_all_present). No compile flag: one binary, one rule. */
 static int single_image = -1;
+static disc_image_t image_marker;
+static int all_present(void *user) {
+    (void)user;
+    const disc_swap_io_t io = { NULL, present, reset_fs, lid, cancel, show, wait_frame, now_ms };
+    return disc_swap_all_present(&io, MAP_COUNT);
+}
 int disc_single_image(void) {
     if (single_image < 0) {
-        const disc_swap_io_t io = { NULL, present, reset_fs, lid, cancel, show, wait_frame, now_ms };
-        single_image = disc_swap_all_present(&io, MAP_COUNT);
-        if (single_image) printf("Disc swap: SINGLE IMAGE: all %u maps present, disc prompts off\n", (unsigned)MAP_COUNT);
+        uint8_t b[DISC_IMAGE_MARKER_BYTES];
+        int n = 0;
+        const file_t f = fs_open("/cd/image.bin", O_RDONLY);
+        if (f != FILEHND_INVALID) { n = (int)fs_read(f, b, sizeof(b)); fs_close(f); }
+        disc_image_parse(b, n > 0 ? (unsigned)n : 0u, &image_marker);
+        single_image = disc_image_single(&image_marker, all_present, NULL);
+        if (image_marker.ok) printf("Disc swap: image marker: single %d, content %u\n", single_image, (unsigned)image_marker.content);
+        else if (single_image) printf("Disc swap: SINGLE IMAGE: all %u maps present, disc prompts off\n", (unsigned)MAP_COUNT);
         else printf("Disc swap: release disc: not every map is on this disc, INSERT DISC prompts on\n");
     }
     return single_image;
+}
+
+unsigned disc_image_halves(void) {
+    (void)disc_single_image();
+    return disc_image_content(&image_marker);
 }
 
 int disc_prompt_ensure(unsigned map) {

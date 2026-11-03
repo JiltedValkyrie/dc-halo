@@ -18,6 +18,28 @@ def self_env(cc):
     return env
 
 
+MP_IF = ("#if DCE_MULTIPLAYER", "#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER")   # the MP ELF's two guard spellings (level.c, main.c)
+
+
+def split_mp(text):
+    """(campaign lines, MP-only lines) of a source: the lines between MP_IF and its own #else / #endif (nested #if counted) are the MP ELF's only."""
+    campaign, mp, depth, other = [], [], 0, False
+    for line in text.splitlines(keepends=True):
+        head = line.lstrip()
+        if depth:
+            depth += head.startswith("#if") - head.startswith("#endif")
+            if depth == 1 and head.startswith(("#else", "#elif")):
+                other = True   # the campaign build's branch
+            (mp if depth and not other else campaign).append(line)
+            if not depth:
+                other = False
+        elif head.startswith(MP_IF):
+            depth = 1
+        else:
+            campaign.append(line)
+    return "".join(campaign), "".join(mp)
+
+
 class LoadErrorPopupTests(unittest.TestCase):
     def test_popup_shows_the_whole_error_and_swallows_input(self):
         cc = shutil.which(os.environ.get("CC", "gcc")) or (str(MSYS_GCC) if MSYS_GCC.exists() else None)   # gcc not on PATH but msys is installed: use it, never skip silently
@@ -37,6 +59,9 @@ class LoadErrorPopupTests(unittest.TestCase):
 
     def test_main_shows_it_after_a_failed_load(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
+        campaign, mp = split_mp(main)   # the campaign build's main.c shape stays as it was; the MP ELF adds the match's own pop-up (action 17, F15)
+        self.assertEqual(mp.count("menu_show_load_error(&menu,level_campaign_error())"), 1)
+        main = campaign
         self.assertEqual(main.count("menu_show_load_error(&menu,level_campaign_error())"), 6)   # level_campaign, level_firefight, an OUTPOST contract (level_firefight_contract), the range (a level_firefight run) and level_theatre (the dev tool, RECORDINGS)
         self.assertIn("campaign_error[0] = 0;   /* first: no older", (ROOT / "src/level.c").read_text(encoding="utf-8"))   # level_firefight clears the old error before any early return
         self.assertNotIn("campaign_error", (ROOT / "src/menu_draw.h").read_text(encoding="utf-8"))   # the footer carries no error any more

@@ -48,8 +48,17 @@ Between bumps version stays. Build number tells images apart. Same `vX.Y.Z`, dif
 Every image named `halo-dce-v<MAJOR.MINOR.PATCH>-b<N>.cdi` (for example `halo-dce-v0.3.8-b3.cdi`), version and build on title screen. Never `batch##`:
 batch not a release identity. Hash stays on title screen, in `docs/BUILDS.md` and release notes.
 
-MULTIPLAYER disc 3 image (`make mp-disc`, mk/mp.mk): name ALWAYS `halo-dce-v<M.m.p>-b<N>-PARITYTEST.cdi` (default from `tools/build_number.py name`).
-mp-disc refuse any other name and any existing file. Parity test only, never to testers, until MP boot-approved (F15).
+Build profiles (F15.content, Lead 2026-11-03; MP_PORT_PLAN.md sec 14): SAME build counter for all three, suffix = content:
+
+| Content | Name | Made by |
+|---|---|---|
+| campaign + OUTPOST + FIREFIGHT | `halo-dce-v<M.m.p>-b<N>.cdi` | `make disc` (as before) |
+| MULTIPLAYER only | `halo-dce-v<M.m.p>-b<N>-mp.cdi` | `make mp-disc` (`tools/build_number.py name --content multiplayer`) |
+| both, one image | `halo-dce-v<M.m.p>-b<N>-full.cdi` | after F15.exec (the hop); until then both = the two images above, two numbers |
+
+An image with the MULTIPLAYER half ALWAYS ends `-PARITYTEST.cdi` until she approves MULTIPLAYER (`tools/build_number.py MP_APPROVED`, launcher
+`MP_APPROVED`): mp-disc refuse any other name and any existing file. Parity test only, never to testers, until then (F15). GD-ROM disc images keep
+`halo-dce-disc1/2/3.cdi` (disc 3 `-PARITYTEST` until then). Each image is one BUILDS row.
 
 ## No dev builds (the flag file is always `RELS`)
 

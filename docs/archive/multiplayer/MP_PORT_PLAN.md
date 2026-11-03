@@ -285,6 +285,79 @@ Parity test (PARITYTEST image, Lead builds; Flycast sparingly, no config left):
 Boot numbers owed (Parity condition 4): nav graph bytes per map in RAM (serial `MP NAV: <map> <nodes> nodes <links> links <bytes> B`), A* ms with 8 players (7 bots) worst frame, actor slots used vs GP_MAX_ACTORS 32, UPFAIL 0, Blood Gulch end-load heap >= 2 MB.
 Unknowns (HYPOTHESIS until boot): `arch_auto_shutdown` leaves the GD drive in a state the new KOS `cdrom_init` accepts (KOS dcload / menu loaders rely on this); heap free at menu exec time.
 
+### 12.1 MULTIPLAYER live on the main image: arch_exec cost and gates (2026-11-03, her ask; DOCS ONLY, no code yet)
+
+Her ask: MAIN > MULTIPLAYER selectable on the main image (campaign `1ST_READ.BIN`), not only by booting disc 3. Route = the hop above: the campaign ELF reads the
+plain MP image and `arch_exec`s it. The campaign ELF never links MP code (it stays `-DDCE_MULTIPLAYER=0`); it only gains the row, the read and the jump.
+OpenCE has no hop (one Xbox binary, main_menu -> network_game): the hop is a Dreamcast ADAPTATION (RAM: one ELF with MP costs +18-25 KB resident, sec 11 B),
+same row, same setup page after the jump. Tracker row owed with the code (DEPARTURE: binary hop + about 3-5 s black between menus, see Time).
+
+Measured 2026-11-03 (sh-elf-size / readelf / nm on ELFs on disk; read only):
+| ELF | Built | text | data | bss | PT_LOAD span | plain image (32 pad) | sectors |
+|---|---|---|---|---|---|---|---|
+| MP (`out/halo-dce-mp.elf`, the b3 PARITYTEST) | 11-03 | 2,144,608 | 15,488 | 1,770,612 | 2,167,436 B | 2,167,456 B (2,116.7 KB) | 1,059 |
+| campaign (menus lane `out/halo-dce.elf`) | 11-02 | 2,105,440 | 15,484 | 1,771,060 | 2,128,552 B | 2,128,576 B (2,078.7 KB) | 1,040 |
+The old 2.03 MB figure (ELF of 11-01) is stale: MP.BIN is 2.12 MB now and grows with each MP slice (F15.y +2,632 B, F15.c +836 B in level.o since). Gates
+below use the MP.BIN size AT THE BUILD, not a fixed number.
+
+RAM overlap with today's numbers (CONFIRMED by arithmetic): copy range 0x8C010000 .. 0x8C2212A0 (MP image); campaign .bss ends 0x8C3C80F4, the heap (source
+buffer) is above it: 1.65 MB gap, no overlap at all (the forward-copy rule above is not even needed today). Trampoline on the kernel stack near 0x8D000000: no.
+
+Cost table, campaign ELF (the main image's `1ST_READ.BIN`):
+| Item | Bytes | Status |
+|---|---|---|
+| KOS `exec.o` + `execasm.o` (`arch_exec`, `arch_exec_at`, trampoline template) | 292 + 60 = 352 B text | MEASURED (sh-elf-size on the members of KOS `libkallisti.a`); not in the campaign ELF today (nm: 0 `_arch_exec`); `arch_shutdown`, `memcpy`, icache sync already linked |
+| our stub: `stat` / `fs_open` / `memalign(32)` / one `fs_read` / close / size and pad check / one serial row / free + "Not enough memory" on failure / `arch_exec` | about 300-500 B text | HYPOTHESIS (every callee already linked; compile owed) |
+| menu: row live (drop F-MP-GREY cursor skip menu.c:1481 and faint draw menu_draw.c:707), launch id for the hop in main.c | about -150 .. +100 B | HYPOTHESIS (the grey code goes, a launch case comes) |
+| disc prompt (`disc_swap_ensure`, `disc_prompt.c`) | 0 B | reused as is |
+| .data / .bss | 0 B | no new static; the buffer is heap, freed on failure, gone with the jump on success |
+| **total resident text** | **about +0.5-0.9 KB** | gate 3 below: <= +1 KB |
+Campaign heap at every map end load: minus the same 0.5-0.9 KB (text). VRAM 0, AICA 0 (nothing resident; `pvr_shutdown` / `snd_shutdown` at the jump, the MP ELF
+inits both from zero). VMU 0 bytes (HALOCFG 334 B read again on the MP boot).
+
+Cost at the row (transient, not resident): one heap block of MP.BIN size (2,116.7 KB today), only between A on the row and the jump. Heap at the menu MEASURED:
+b12 free 7,224 / 7,384 KB at every menu (docs/plans/RESOURCE_AUDIT_b12.md); worst `largest` measured 3,576 KB (G1, the fragmented menu after the a10
+tunnel reload, PERF_NOTES `HEAPFRAG menu buffers: free 11452 KB, largest 3576 KB`). So even the worst measured menu has 1,459 KB over today's image. HYPOTHESIS
+until the row prints it for the b-image that ships.
+
+Disc cost:
+| Image | Adds | Note |
+|---|---|---|
+| main single image (emulator / GDemu) | `MP.BIN` 1,059 sectors (2.07 MB) + `HALO.BIN` 1,040 sectors (2.03 MB) for the way back | no size limit |
+| CD-R release disc 1 | `HALO.BIN` 1,040 sectors | 49,501 sectors spare measured (sec 12) |
+| CD-R release disc 3 | `MP.BIN` 1,059 sectors next to its own `1ST_READ.BIN` (scrambled copy cannot be exec'd) | disc 3 total vs 392,850 limit: stager check owed |
+| disc 2 | 0 | already over the limit mid release bake (sec 12 note), not MP's |
+
+Way back (CAMPAIGN on the MP ELF's main menu): **R1 chosen, her ok 2026-11-03, Lead call** (exec HALO.BIN back, +2.03 MB disc, campaign memory untouched). R2 dropped. The two options as weighed:
+| Option | Cost | Risk |
+|---|---|---|
+| R1 (recommended): exec `HALO.BIN` (same stub, MP ELF has it too) | +2.03 MB disc; one more hop (about 3-5 s) | campaign always runs in the campaign ELF: every campaign heap / UPFAIL gate already measured stays true |
+| R2: run the campaign in the MP ELF (v1 ruling for disc 3) | 0 disc | MP ELF has +38,884 B span over the campaign (table above, two trees, so about): every map end-load heap about 38 KB lower; a50 / c40 end-load 2 MB gates would need re-measuring in the MP ELF. Not recommended for the main image |
+
+Time (HYPOTHESIS, the row measures): read 2.07 MB (GD-ROM about 1-2 s, CD-R slower), KOS shutdown + new boot + title assets about 2-3 s. Black screen
+between; the existing INSERT DISC / loading screen covers the read on the CD-R set, single image shows a "Loading" frame before the read (existing screen).
+
+Gates for Lead / Parity (all four must hold on a PARITYTEST image before the main image ships the live row):
+1. **Heap at the row**: the `MP EXEC:` row prints `largest` (src/heap_probe.h, the HEAPFRAG probe) not only `free`; PASS if `largest >= MP.BIN + 128 KB`
+   (2,245 KB today). Read only after `release_menu_buffers()` (frees the 64 KB fill buffer + credits) and the title music stream stop. Under it: the existing
+   "Not enough memory" screen, back to the menu, no exec (never a half read). Row: `MP EXEC: /cd/MP.BIN <n> B, heap free <m> KB, largest <l> KB` once.
+2. **No mp_ symbol in the campaign ELF**: stager check `sh-elf-nm <campaign ELF>` lines matching ` _mp_` = 0 AND `strings` lines starting `MP ` = 0.
+   MEASURED today: campaign ELFs (menus lane 11-02, b3 lane 11-02) 0 and 0; MP ELF 29 and 3 (so the check sees them). `_arch_exec` = 1 expected in both ELFs
+   after the change.
+3. **Campaign resident text <= +1 KB**: `sh-elf-size` text of the campaign ELF vs the BUILDS row before the change, same tree otherwise; .data and .bss
+   delta 0. Over 1 KB: BACK.
+4. **GD state after `arch_auto_shutdown` = P0 on the boot sheet.** Source read (KOS `hardware/cdrom.c`): `cdrom_shutdown` (:822) only removes the vblank
+   handler and the G1 DMA IRQ hooks; it does not reset or stop the drive. The new binary's `cdrom_init` (:764) sees the G1 bus protection already passed
+   (skips the 2 MB BIOS re-read), calls `syscall_gdrom_init` (`hardware/syscalls.c:158`) and `cdrom_reinit` (:326). CONFIRMED: no KOS step leaves the
+   drive locked. HYPOTHESIS: a CD read or CDDA command still in flight at the jump is abandoned mid transfer, so the stub runs only with every stream
+   closed and the drive idle (music stream stopped, no loader thread; `cdrom_get_status` not busy). Boot sheet P0: real GD-ROM drive, GDemu, Flycast; three
+   round trips each (campaign -> MP -> campaign), then a10 loads and a Blood Gulch match starts; serial both boot banners, no `Texture upload failed`, UPFAIL 0.
+Also on the sheet (not gates): settings changed in OPTIONS before the hop survive (HALOCFG written first if dirty, else HYPOTHESIS they are lost), pad and
+VMU found after the hop, music plays (AICA re-init proof).
+
+Not changed by this: OpenCE gameplay (the MP ELF is the same code as disc 3), FIREFIGHT / OUTPOST / campaign rows, a10 F78/F82 (no level.c change in the
+campaign ELF: level.o stays byte-identical; menu.o / main.o change).
+
 ## 13. Disc 3 PARITYTEST boot prep (2026-11-03, Lead ask; after the release image, Note A)
 
 What a Disc 3 PARITYTEST image needs, in order. Times and CPU are ESTIMATES (no MP map was ever baked; the BUILD.md numbers are campaign maps): measure on the run.
@@ -312,3 +385,93 @@ Boot checks for Parity (serial rows each once a load / match):
 - `MULTIPLAYER items: N Slayer spots, K on the floor, 0 with no item or model, 0 past 64 dropped` and `K of K spots placed`; a taken weapon back after its period; with 5+ players some grenade spots empty (remap roll).
 - Midship: swapped weapons on the floor (CE stand-ins), its Slayer spot count non-zero (HYPOTHESIS: Halo 2 game type values match CE's in export_netgame_h2).
 - 7 bots x 4 rays on Midship: worst frame under the Hitch cap 40 ms (Junior measures), A* ms, actor slots vs 32.
+
+## 14. Build content profiles: CAMPAIGN + OUTPOST, MULTIPLAYER, or BOTH (her ask 2026-11-03; PLAN, no code)
+
+Her ask: the builder / launcher lets a person build (a) Campaign + Outpost only, (b) Multiplayer only (disc 3, no campaign / outpost), (c) both, sharing
+assets. Why: emulator / GDemu people who skip one half should not store it; GD-ROM people burn only the discs they want. The menu rows stay: a row whose
+content is not built shows a warning (multi-disc: change disc; single image: not on this image). No gameplay change, OpenCE untouched (build + menu only).
+Sizes in MB as `stage_discs.py --sizes` prints them (MiB, mkdcdisc sector model). Status of every number is in its row.
+
+### 14.1 What exists now (read 2026-11-03)
+| Piece | Does now | Profile gap |
+|---|---|---|
+| launcher/launcher.py | one key PLAY_MODE (emulator / gdemu / gdrom, `MODES` :110). `build_steps` (:1098): Cortana prep, menu audio, menu graphics, build-game.ps1; gdrom adds `stage_discs.py` + `make disc` for disc 1 and 2 only. `built_images` (:1156): one numbered image, or halo-dce-disc1/2.cdi. `build_problem` (:1064) needs a10/map.bin for gdrom, refuses old disc folders / images (never deletes) | no content key; never builds MP maps, disc 3 or the MP ELF |
+| tools/build-game.ps1 | with `disc` in MakeArgs always runs `build_map.py --all` (campaign maps but a10) + a10 bake / restage, gallery.pak, `make disc` | campaign always; no MP path |
+| tools/assets/build_map.py | `--all` = BUILDABLE (campaign only, :120); MP maps only by `--map <name>`; `--stage --disc 3` stages MP folders; a10's stage (stage_alpha_maps) = campaign maps + credits + story art | MP bake is manual |
+| tools/stage_discs.py | splits assets_build/disc into disc1 / disc2, and disc3 when an MP map.bin is staged (`release_discs` :144); disc 3 gets every root file but the one-disc songs, no ffmusic/. `stage_exec_image` (:154) ready for MP.BIN / HALO.BIN, not called yet | no profile; disc 3 carries OUTPOST's two songs (71.7 MB) and story_art.pak (2.8 MB) it never needs |
+| mk/mp.mk | `mp-elf` (out/halo-dce-mp.elf), `mp-disc` (disc 3 CDI, name MUST end -PARITYTEST, refuses an existing file), `mp-clean` | no player MP image target |
+| src/disc_prompt.c :82-93 | SINGLE-IMAGE RULE: single image = all 10 campaign maps present ("no marker file, no compile flag") | an MP-only single image has no campaign map: it would read as release disc 3 and ask INSERT DISC 1 on a GDemu (wrong: her text says "not on this image") |
+| Makefile :170, mk/mp.mk :74 | mkdcdisc with default data-track padding (pads to 74 min = 333,000 sectors) | MP-only image padded: the b3 PARITYTEST disc 3 is a 740 MB CDI for 168.6 MB of data |
+
+### 14.2 Sizes per profile (MB)
+MEASURED: main stage (assets_build/disc, 11-03 release bake, no MP): single 1,212.5 MB data, 1,252.9 MB disc (CDI file b1 1,447 MB); disc 1 668.6, disc 2
+829.0 (OVER the CD-R limit, not MP's, flagged before). MP stage (this worktree, 2 maps): bloodgulch 18 MB, hangemhigh 18 MB (Midship / Lockout / Cyclotron
+inside), disc 3 root 133.4 MB of which OUTPOST songs 71.7 MB + story_art 2.8 MB. MP.BIN 2.07 MB, HALO.BIN 2.03 MB (sec 12.1).
+HYPOTHESIS: 13 CE match maps at about 18 MB each = about 234 MB (range 150-330; each bake prints its own).
+
+| Profile | Single image (emulator / GDemu) | GD-ROM (CD-R) | Saved vs BOTH |
+|---|---|---|---|
+| (a) CAMPAIGN + OUTPOST | today's image: 1,252.9 MB (+0 MB; no MP.BIN) | disc 1 + disc 2 (668.6 + 829.0) (+ HALO.BIN 2.03 on disc 1, see 14.4) | single about 238 MB (MP maps + MP.BIN + HALO.BIN); GD-ROM one CD-R not burned (disc 3) |
+| (b) MULTIPLAYER | about 295 MB data (root 58.9 trimmed + 234 maps + 2.1 1ST_READ); 654 MB disc / about 740 MB CDI with today's padding, about 300 MB with mkdcdisc `--no-padding` | disc 3 only, padded to 654 MB on the CD-R (padding kept: real drive speed) | single about 1,195 MB (no padding) or about 835 MB (padded); GD-ROM two CD-Rs not burned |
+| (c) BOTH | about 1,491 MB disc (1,252.9 + 234 + MP.BIN 2.07 + HALO.BIN 2.03) | discs 1, 2, 3 | - |
+Bake time saved (HYPOTHESIS, the bake prints its own): (a) skips 13 MP map bakes (Blood Gulch 105 s measured; all 13 about 25-40 min wall); (b) skips
+`--all` + a10 (the long part of a build, hours).
+
+### 14.3 Shared asset set (built once, every profile)
+Menu boot files: fonts.pak, dossier_fonts.pak, *.pcm sounds, music.dat (24 MB title music), scene.bin, logo.argb, logo_title.argb, difficulty.argb,
+devmode.bin. Extras that are rows on both ELFs' main menu: gallery.pak + gallery_shadow_proxy.pak + gallery_h2sky.bin (DREAMCAST MAGIC), DISCOGRAPHY songs
+(dce_*.dcm, gallery_*.dcm; one-disc split unchanged on GD-ROM). Inputs both need: HALO_XISO and HALO2_XISO (MP: Midship / Lockout / Cyclotron and the female
+death voice come from Halo 2). Campaign-only: a10..d40, FIREFIGHT hosts + ffmusic/, story_art.pak, OUTPOST songs, credits.dcm + credits_art.pak (made from the
+credits map, a campaign map). MP-only: the 13 MP folders, MP ELF. On (b) the CREDITS roll plays silent over its drawn backdrop (stage_credits' existing
+fallback) unless the row is hidden: Lead call. Cortana prep step (h2_cortana.py --prepare-map): campaign Cortana; (b) skips it (HYPOTHESIS: no MP reader, check owed).
+
+### 14.4 The arch_exec hop per profile (sec 12.1 R1)
+| Profile | 1ST_READ.BIN | MP.BIN | HALO.BIN | MULTIPLAYER row | CAMPAIGN / OUTPOST / FIREFIGHT rows |
+|---|---|---|---|---|---|
+| (a) single | campaign ELF | no | no | `stat("/cd/MP.BIN")` fails -> "MULTIPLAYER is not on this image" | live |
+| (b) single | MP ELF | no | no | live (setup page) | no HALO.BIN / maps -> "CAMPAIGN is not on this image" (same for OUTPOST, FIREFIGHT, THEATRE) |
+| (c) single | campaign ELF | yes | yes | exec MP.BIN, no prompt | live; from the MP ELF exec HALO.BIN |
+| GD-ROM disc 1 / 2 | campaign ELF | - | disc 1 | INSERT DISC 3 (existing prompt, B back), then exec /cd/MP.BIN | live |
+| GD-ROM disc 3 | MP ELF | yes (for the hop from disc 1) | - | live | INSERT DISC 1, then exec /cd/HALO.BIN |
+Recommend: GD-ROM discs are the SAME in every profile (HALO.BIN on disc 1 and MP.BIN on disc 3 always, 2 MB each): a person who burns (a) today and (b)
+later gets a working three-disc set; nothing is re-burned. Single images differ per profile.
+Until F15.exec lands (code + PARITYTEST + her boot), (c) single = campaign image with the MP row warning + a separate MP image; and (b) ships only after
+her MP boot approval (mp-disc stays -PARITYTEST until then).
+
+### 14.5 Single-image rule (the one engine change, both ELFs, small)
+Now: single = all 10 campaign maps present. (b) breaks it (no campaign map, yet one image). Options:
+| Option | Cost | Note |
+|---|---|---|
+| S1 (recommended): stager writes one root marker `image.bin` (16 B: magic, content bits campaign / mp, single 1 / release 0); `disc_single_image` = marker says single, else the old presence rule | about +100 B text each ELF (HYPOTHESIS), 1 sector disc, RAM 0 | old images (no marker) behave as now; release discs carry `single 0` |
+| S2: read the ISO volume label (mkdcdisc -n) from the PVD | about +300 B, a raw sector read at boot | more code, label is free text |
+| S3: MP ELF only: single = all MP maps AND a10 missing ... | 0 B | cannot tell (b) from a lone release disc 3: wrong prompt on one of them |
+Campaign ELF campaign level.o identical under S1 (disc_prompt.o / main.o change only); a10 F78/F82 untouched.
+
+### 14.6 Menu warning (player text: what, not where)
+Single image: "%s is not on this image" (the gallery's existing note, level.c:35994): "MULTIPLAYER is not on this image" (32 chars), "CAMPAIGN is not on this
+image". Multi-disc: the existing INSERT DISC N screen (disc_prompt.c), B back to the menu, no new text. The row stays selectable and drawn normal (F-MP-GREY
+grey look goes when the row is live on the campaign ELF: her F-MP-GREY row changes, her say). Cortana + Parity review the look (menu rule).
+
+### 14.7 PLAY_MODE interplay
+New launcher key `BUILD_CONTENT` = campaign | multiplayer | both, orthogonal to PLAY_MODE (3 x 3). Default campaign (today's build, MP not released) until her
+MP approval, then both (Lead call). CD-R cuts stay gdrom-only (docs/BUILD.md); MP adds no cut. Padding: emulator / gdemu single images get mkdcdisc
+`--no-padding` only for (b) (a and c are past 74 min, unpadded today, byte-identical); HYPOTHESIS GDemu load speed does not care (SD card, no seek), her check.
+Stage record: content kept in a PC-only record next to the stage (assets_build/stage_content.json, never on the disc), so a switch is seen: a switch that
+would leave other-profile files in a staged folder refuses with "move <folder> to the Recycle Bin, then build again" (the launcher's existing gdrom
+pattern, launcher.py:1082-1085); per-profile stage folders (assets_build/disc = a/c, assets_build/disc_mp = b) so (a) <-> (b) never collide.
+Image names: launcher builds `halo-dce-v<M.m.p>-b<N>.cdi` (a), `...-b<N>-mp.cdi` (b), `...-b<N>-full.cdi` (c); GD-ROM halo-dce-disc1/2/3.cdi. VERSIONING.md
+change = Lead. Launcher checklist: "What to build" step with the size per choice in MB, burn step says how many CD-Rs (2, 1 or 3).
+
+### 14.8 Work list (when Lead / her say go; lanes)
+1. launcher.py: BUILD_CONTENT key, setup question, checklist step, build_steps / built_images / build_problem per (mode x content) (MP lane).
+2. build-game.ps1: `-Content` switch: campaign bake only for a / c, MP maps (`build_map.py --map` x 13, at once, Numba) for b / c (MP lane; Lead approves).
+3. build_map.py: `--mp-all` (all MP_MAPS), stage to the profile folder (MP lane).
+4. stage_discs.py: content argument; disc 3 root without OUTPOST songs / story_art (74.5 MB) = Lead call (her songs in DISCOGRAPHY on disc 3?); MP.BIN /
+   HALO.BIN staged with stage_exec_image; marker image.bin (MP lane).
+5. mk/mp.mk: player MP image target (non-PARITYTEST name) after her MP approval; `--no-padding` for (b) single (MP lane, Lead).
+6. disc_prompt.c S1 marker + menu warning (Senior / MP, Parity review); F15.exec hop (sec 12.1) for (c).
+Tests: test_launcher (9 mode x content combos: steps, image names, problems; default campaign = today's steps byte for byte), test_stage_discs (plan per
+profile: (a) no disc 3 / MP.BIN, (b) disc3 root set, (c) MP.BIN + HALO.BIN; refuse a mixed stage), test_disc_swap + disc_swap_test.c (marker: single /
+release / missing = old rule), test_mp_makefile (make disc / all unchanged), menu warning length <= 60 and no disc number on a single image, verify_build_inputs
+(the marker matches the staged content), test_no_local_paths.

@@ -54,6 +54,8 @@ static disc_swap_io_t set_io(set_t *s) {
     return i;
 }
 
+static int set_all_present(void *u) { const disc_swap_io_t i = set_io(u); return disc_swap_all_present(&i, 10); }
+
 int main(void) {
     unsigned prompts;
     {   /* the dev image / the right disc: nothing is shown, nothing reset */
@@ -129,6 +131,40 @@ int main(void) {
         drive_t e = { .disc_before = 1, .map_disc = 1 };
         const disc_swap_io_t j = io(&e);
         CHECK(disc_swap_ensure(&j, 0, 0, &prompts) == DISC_SWAP_OK && prompts == 0 && e.shows == 0, "release disc, map present: no prompt");
+    }
+    {   /* F15.content image marker (tools/stage_discs.py image_marker writes these bytes; tests/test_disc_swap.py checks the Python side against them) */
+        static const uint8_t mp_single[16] = { 'D', 'C', 'E', 'I', 'M', 'G', 1, 1, DISC_IMAGE_MP };
+        static const uint8_t camp_single[16] = { 'D', 'C', 'E', 'I', 'M', 'G', 1, 1, DISC_IMAGE_CAMPAIGN };
+        static const uint8_t release[16] = { 'D', 'C', 'E', 'I', 'M', 'G', 1, 0, DISC_IMAGE_ALL };
+        static const uint8_t newer[16] = { 'D', 'C', 'E', 'I', 'M', 'G', 2, 1, DISC_IMAGE_MP };
+        static const uint8_t no_half[16] = { 'D', 'C', 'E', 'I', 'M', 'G', 1, 1, 0 };
+        static const uint8_t odd_bit[16] = { 'D', 'C', 'E', 'I', 'M', 'G', 1, 1, 4 };
+        static const uint8_t foreign[16] = { 'H', 'A', 'L', 'O', 0 };
+        disc_image_t mk;
+        set_t none = { 0x000u, 0 }, all = { 0x3FFu, 0 };
+        disc_image_parse(mp_single, 16, &mk);
+        CHECK(mk.ok && mk.single && mk.content == DISC_IMAGE_MP, "MP-only single image parses");
+        CHECK(disc_image_single(&mk, NULL, NULL) == 1, "the MP-only image is a single image with no campaign map");
+        CHECK(disc_image_content(&mk) == DISC_IMAGE_MP, "its halves: MP only");
+        disc_image_parse(camp_single, 16, &mk);
+        CHECK(disc_image_single(&mk, NULL, NULL) == 1 && disc_image_content(&mk) == DISC_IMAGE_CAMPAIGN, "campaign-only single image");
+        disc_image_parse(release, 16, &mk);
+        CHECK(mk.ok && disc_image_single(&mk, NULL, NULL) == 0 && disc_image_content(&mk) == DISC_IMAGE_ALL, "release disc: prompts on, no half missing");
+        const uint8_t *bad[] = { newer, no_half, odd_bit, foreign };
+        for (unsigned k = 0; k < 4; k++) {
+            disc_image_parse(bad[k], 16, &mk);
+            CHECK(!mk.ok && disc_image_content(&mk) == DISC_IMAGE_ALL, "bad marker %u is ignored", k);
+        }
+        disc_image_parse(mp_single, 15, &mk);
+        CHECK(!mk.ok, "a short file is ignored");
+        disc_image_parse(NULL, 0, &mk);
+        CHECK(!mk.ok, "no file: no marker");
+        CHECK(disc_image_content(&mk) == DISC_IMAGE_ALL, "no marker: nothing is known missing (every older image)");
+        CHECK(disc_image_single(&mk, set_all_present, &none) == 0 && none.calls == 1, "no marker: the old rule, a release disc");
+        CHECK(disc_image_single(&mk, set_all_present, &all) == 1 && all.calls == 10, "no marker: the old rule, all ten maps");
+        all.calls = 0;
+        disc_image_parse(mp_single, 16, &mk);
+        CHECK(disc_image_single(&mk, set_all_present, &all) == 1 && all.calls == 0, "a marker: the presence probe is not run");
     }
     printf(failures ? "FAILED %d\n" : "disc_swap ok\n", failures);
     return failures != 0;
