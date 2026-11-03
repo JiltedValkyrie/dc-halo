@@ -182,7 +182,7 @@ Never give it to a tester as a game build.
 `make mp-disc` makes the disc 3 image from `assets_build/discs/disc3` (`tools/stage_discs.py` after the MP bake), with the MP ELF as its boot file. Its name always ends in `-PARITYTEST.cdi`, and it refuses any other name or an existing file.
 `make mp-clean` removes only the MP objects, their `.d` files, the MP serial stamp and the MP ELF. It never removes an image, and plain `clean` does not touch them.
 Run these from an MSYS2 shell (`tools/build-game.ps1`) or from Windows Python / PowerShell. Never run them from Git Bash: MSYS2's make started there loses its arguments and environment.
-Steps, times and boot checks: docs/archive/multiplayer/MP_PORT_PLAN.md section 13.
+Full step-by-step for a new developer (bake, stage, build, run, tests, source map): [MULTIPLAYER_BUILD.md](MULTIPLAYER_BUILD.md). Steps, times and boot checks: docs/archive/multiplayer/MP_PORT_PLAN.md section 13.
 
 ## Serial log tier
 
