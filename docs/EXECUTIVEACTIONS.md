@@ -220,3 +220,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - SIDES: Senior: waits per Lead's earlier order (CPU), estimate +40-70 min then 60-90 min for the release bake. Lead: the release bake rebuilds every map from release code, so the campaign-tree output has no consumer in the version image.
 - CALL (Lead, executive control, her sleep): stop the campaign-tree bake (its own process tree only, no file removed, logs kept) and start the release bake at once: 9 maps + a10 last, 30 threads, hidden, BelowNormal.
 - WHY: saves about an hour of wall time on the b1 image; campaign-tree output kept on disk as reference only.
+
+## 2026-11-03 Hookup triage rulings (Lead, autonomous night)
+- Question: Senior triage of hookup queue. d20 outro Banshees: nothing to code (F-D20-END-ELITES CODED), waits d20 rebake + boot. unit_set_emotion: coded (F33), only a10 gated in build_cinematics.py:1375.
+- Call: a10 emotion gate stays for v0.5.5 b1 (a10 bake byte-identical); lift later as own change after a10 boot clean. d40 Echo 419 (F151): option A (pelican in d40 SIMULATED_VEHICLES), code ok, no d40 bake until b1 built and Parity boot data in; gate d40 end-load heap >= 2 MB. Order for small gaps: a50 camera_set_dead, b40 seats, x10 render_lights, a30 pilot attach.
+- Why: a10 frozen (F78/F82 spirit); d40 bsp round trip risk needs boot data before a new bake.
