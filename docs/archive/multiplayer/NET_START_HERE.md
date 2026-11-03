@@ -85,7 +85,7 @@ The model is OpenCE's port netcode, `port/linux/game/network_distributed.c` (und
 **The guest's body on the host: choice A (agreed as the first step) or B.**
 - **A.** The guest's player is a campaign actor driven down the same path as a bot (`mp_level_bot_act` in `level.c`), fed from the guest's input instead of the bot brain. It is cheap and keeps all changes multiplayer-only. The cost is that the guest gets what a bot body can do: turn, walk, the rifle, frag grenades. No pickups, no weapon swap, no jump, no crouch, no melee, and the guest's score reads 0 until 5d. This is a gameplay departure and needs a `DEPARTURE` tracker row listing exactly those gaps.
 - **B.** A second full player in the game code. `gameplay.player` is one struct used throughout `gameplay.c` and `level.c`, and both are shared with the campaign, which must stay byte-identical. Estimated two to three weeks, with high risk to the campaign build.
-- Senior was asked for a short note on adding jump, crouch, melee and swap to the actor path (multiplayer-only additions), a middle road between A and B. Ask the project lead for it.
+- A middle road between A and B, adding the missing moves to the actor path one at a time: see "Closing the guest-body gaps (choice A)" below.
 
 **Cost estimate for A (2026-11-03; nothing measured yet):**
 - About 10 KB of code in the MP ELF: host side 3 KB, guest side 3 KB, glue 1.5 KB, the encoders inlined 2.8 KB.
@@ -113,6 +113,22 @@ The model is OpenCE's port netcode, `port/linux/game/network_distributed.c` (und
 - 5c: prediction and correction for the guest's own player. OpenCE's blend distances are host 0.25 / vehicle 0.5, remote 1.0 / vehicle 2.0 world units, tolerance 0.05 (`network_distributed.h:146-153`).
 - 5d: reliable events (kill, death, spawn, pickup, score, game over). They ride the existing sequence and ack bits instead of OpenCE's TCP channel, an agreed departure because TCP stalls a modem link.
 - Friend list (`F-NET-FRIENDS`): planned as 1 VMU block, `HALOFRND`. 16 friends of 20 bytes each (flags, an 8-character name, IPv4 address, port). Reuse the JOIN page's digit editor.
+
+**Closing the guest-body gaps (choice A).** Senior's scoping note, 2026-11-03. Every number is an ESTIMATE; no code has been written.
+
+- The frame is the host's multiplayer bot row: `mp_level_bot_act` drives the body, `actor_move_slot` moves it, `mp_fire_as_actor` fires, and `mp_body_weapon` sets its weapon and animation class.
+- Rule: additions go only in the multiplayer block of `level.c`, or behind `#if DCE_MULTIPLAYER` (as `gameplay.c` already does). Prove the campaign objects are unchanged by comparing the preprocessed source before and after.
+- Suggested order, cheapest and safest first:
+
+| # | Gap | Estimated cost | OpenCE / where | Note |
+|---|---|---|---|---|
+| 1 | Weapon swap | +0.3-0.5 KB text, about 100 B per guest | `units.c:7696` | |
+| 2 | Pickups | +0.6-1 KB text | `game_engine.c:8832` | |
+| 3 | Melee | +0.4-0.8 KB text | `melee_try_strike`, `gameplay.c:2786` | Check that the `cyborg_mp` model has the melee animation. |
+| 4 | Crouch | +0.5-1 KB text | | A separate multiplayer path, not a parameter on the shared one. |
+| 5 | Jump | +1-2 KB text | the player mover's step, on the guest's body only | Read `docs/plans/PERF_PLAN.md` first. |
+
+- Total: 3-5 KB of text, under 0.3 KB of static memory per guest, no heap, no VRAM or sound-chip memory.
 
 ## Review notes before wiring
 
