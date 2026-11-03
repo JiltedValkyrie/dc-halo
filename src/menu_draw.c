@@ -2203,7 +2203,7 @@ static void page_remap(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
     begin(p, "REMAP", 0, 0);
     p->pitch = REMAP_PITCH;
-    mw_text_fit(s, MW_FONT_SMALL, LIST_X + p->header_w + 12, HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, LIST_X + LIST_W + 14 - 8 - (LIST_X + p->header_w + 12), 100, 80, 0);   /* beside the header, inside the panel */
+    mw_text_fit(s, MW_FONT_SMALL, LIST_X + p->header_w + 12, HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, LIST_X + LIST_W + 14 - 8 - (LIST_X + p->header_w + 12), 100, 70, 0);   /* beside the header, inside the panel */
     const int first = mw_window_first(m->remap_row, REMAP_VISIBLE, REMAP_ROWS);
     for (int k = 0; k < REMAP_VISIBLE && first + k < REMAP_ROWS; k++) {
         const int row = first + k;

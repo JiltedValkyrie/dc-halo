@@ -8,6 +8,13 @@ static const mw_theme_t mw_themes[2] = {
 const mw_theme_t *mw_theme = &mw_themes[0], *mw_wash_theme = &mw_themes[0];
 void mw_theme_set(int theme) { mw_theme = mw_wash_theme = &mw_themes[theme == 1]; }
 void mw_theme_end(void) { mw_theme = &mw_themes[0]; }
+int mw_dossier_loaded;
+int mw_dossier_text(void) { return mw_theme->rules && mw_dossier_loaded; }
+int mw_dossier_pct(mw_font_t font, int pct) {
+    static const int16_t nominal[3] = { MW_HEADER_SCALE, 84, 100 };
+    const int p = pct * 100 / nominal[font];
+    return p >= 95 && p <= 111 ? 100 : p;
+}
 #include "menu_theme_colours.h"
 
 static int text_w(const mw_sink_t *s, mw_font_t font, const char *t, int scale_pct) { return s->width(s->user, font, t, scale_pct); }
@@ -32,7 +39,8 @@ void mw_chevron(const mw_sink_t *s, int x, int y, int h, mw_dir_t dir, uint32_t 
 }
 
 /* ---- vertical centring */
-int mw_cap_height(mw_font_t font, int pct) {
+__attribute__((noinline)) int mw_cap_height(mw_font_t font, int pct) {
+    if (mw_dossier_text()) return ((font == MW_FONT_HEADER ? 19 : 11) * mw_dossier_pct(font, pct) + 50) / 100;
     const int cap = font == MW_FONT_SMALL ? 10 : 13;
     return (cap * pct + 50) / 100;
 }

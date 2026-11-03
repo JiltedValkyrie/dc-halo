@@ -11,6 +11,12 @@ uint16_t menu_argb4444(uint32_t argb) {
 
 int menu_font_ascent(mw_font_t font) { return font_ascent(font_of[font]); }
 
+font_id_t menu_page_font(mw_font_t font, int *pct) {
+    if (!mw_dossier_text()) return font_of[font];
+    *pct = mw_dossier_pct(font, *pct);
+    return font == MW_FONT_HEADER ? FONT_DOSSIER_TITLE : FONT_DOSSIER_TEXT;
+}
+
 /* n 16 bit pixels set to v: the head up to an 8 byte boundary and the tail a pixel at a time, the body through SH4ZAM's 8 byte fill (shz_memset8: dst 8 aligned, a multiple
  * of 8 bytes) when there are 16 pixels or more. */
 static void fill16(uint16_t *d, int n, uint16_t v) {
@@ -57,7 +63,7 @@ static void frame_rect(void *user, int x, int y, int w, int h, uint32_t argb) {
 
 static void frame_text(void *user, mw_font_t font, int x, int baseline, const char *s, uint32_t argb, int scale_pct) {
     menu_frame_t *f = user;
-    font_id_t id = font_of[font];
+    font_id_t id = menu_page_font(font, &scale_pct);
     int top = baseline - font_ascent(id) * scale_pct / 100;
     if (scale_pct == 100) font_draw(id, FONT_ARGB4444, f->pixels, f->w, f->w, f->h, x, top, menu_argb4444(argb), s);
     else font_draw_scaled(id, FONT_ARGB4444, f->pixels, f->w, f->w, f->h, x, top, menu_argb4444(argb), s, scale_pct);
@@ -65,7 +71,8 @@ static void frame_text(void *user, mw_font_t font, int x, int baseline, const ch
 
 static int frame_width(void *user, mw_font_t font, const char *s, int scale_pct) {
     (void)user;
-    return font_width_scaled(font_of[font], s, scale_pct);
+    font_id_t id = menu_page_font(font, &scale_pct);
+    return font_width_scaled(id, s, scale_pct);
 }
 
 static void frame_glow(void *user, int x, int y, int w, int h) {

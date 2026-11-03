@@ -57,6 +57,9 @@ extern const mw_theme_t *mw_theme;        /* the colours: the theme during menu_
 extern const mw_theme_t *mw_wash_theme;   /* the wash under the page: the last menu page's, read later by scene.c */
 void mw_theme_set(int theme);   /* 0 FEET FIRST, 1 DOSSIER */
 void mw_theme_end(void);        /* the end of a menu page */
+extern int mw_dossier_loaded;   /* F-DOSSIER-SAIRA: dossier_fonts.pak is in memory (the owner of the pak sets it) */
+int mw_dossier_text(void);      /* this page's text is Saira: the DOSSIER theme with the pak loaded */
+int mw_dossier_pct(mw_font_t font, int pct);   /* a caller's percent (of the Halo fonts' sizes) as a percent of Saira's atlas: its nominal size draws 1:1 */
 #define MW_HEADER_SCALE 150       /* page headers: INTERSTATE at 150 % */
 
 /* Text metrics every layout shares (menu pixels): line heights of the three fonts at their drawn scale, and the row pitches. */
