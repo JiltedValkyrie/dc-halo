@@ -109,7 +109,10 @@ Campaign version stays unchanged: networking probes add no campaign progress.
 |---|---|---|---|
 | 2026-11-03 | S0 | Plan commit `9bf5e203` pushed and remote SHA verified | COMPLETE; no runtime claim |
 | 2026-11-03 | Integration | Multiplayer tip `729a7592` merged without conflicts in `b685e3cd` | Source merge only; combined game build/boot not tested |
-| 2026-11-03 | S1 checkpoint | `tools/net/pvp_probe.py`, C bridge and `tests/test_pvp_probe.py` prepared | VALIDATION PENDING; no transport pass claimed yet |
+| 2026-11-03 | S1 checkpoint | Probe implementation pushed in `7148f8ab` before running it | Superseded by the validation row below; checkpoint retained for recovery |
+| 2026-11-03 | S1 validation | Windows x64, Zig 0.16.0 / Clang 21.1.0: 21 selected tests, 14 passed, 7 skipped (GNU make absent), 0 failures, 5.877 s | Host UDP transport PASS, including two-process rejoin and build/map rejection; no game/Flycast/console/OpenCE proof |
+| 2026-11-03 | S2 inspection | DCE DN v1 versus OpenCE message header, discovery decode, advertisement version and reliable join inspected at the pinned source | Different wire formats confirmed; actual OpenCE discovery/handshake is the next implementation step |
+| 2026-11-03 | Review | Required fresh Haiku review attempted using the installed Claude CLI; returned `Not logged in` before inference | Independent review PENDING; self-inspection and targeted tests do not replace it |
 
 ### Resume at the latest checkpoint
 
@@ -122,9 +125,14 @@ Use one CPU core and below-normal priority for the small Windows host checks.
 S1 uses two OS processes, the unchanged `src/net_proto.h`, loopback UDP sockets,
 and a synthetic marker payload. The C bridge is a host-only shared library.
 Build hashes and fixture CRCs are synthetic; no player simulation is present.
-New tests cover data/leave/rejoin, build rejection, map rejection, foreign and
-oversized packets, and a bounded silent-peer deadline. Existing `tests.test_net`
-supplies deterministic loss/reorder/duplicate/clock/sequence cases.
+All five new tests passed: data/leave/rejoin, build rejection, map rejection,
+foreign/oversized packets, and a bounded silent-peer deadline. Existing
+`tests.test_net` passed all seven tests, including C compiled with strict and
+Dreamcast math flags; it supplies deterministic loss/reorder/duplicate/clock/
+sequence cases. Two private-path tests passed. Seven GNU-make dry-run tests
+were skipped, so combined campaign/MP build-rule execution is still pending.
+The first UDP run caught Windows WSAEMSGSIZE on an oversized packet: the probe
+now drops only that specific error and keeps listening. DC source is unchanged.
 
 Compiler: any working host GCC, or this repo's `tools/cc_shim` with Zig.
 Set `CC` to the compiler executable, then run serially:
@@ -137,11 +145,38 @@ python tools/net/pvp_probe.py guest --library <built-library> --peer-port <ready
 ```
 
 Run the guest twice to complete the two-session host probe. Endpoint tools bind
-loopback only and stop at a deadline; do not use them as a game server. First
-finish these checks and record results, then proceed to S2's real OpenCE wire
-contract/discovery probe. No OpenCE peer has participated. Campaign version
+loopback only and stop at a deadline; do not use them as a game server. Resume
+with S2's real OpenCE wire contract/discovery probe. No OpenCE peer has
+participated. On a host with GNU make, also run the seven deferred dry-run checks
+without invoking a full build. Complete the required Haiku review when that
+reviewer is available; do not silently substitute a different model. Campaign version
 unchanged; new tooling adds 0 B to Dreamcast RAM, VRAM and AICA. The merged
 upstream multiplayer changes have not been newly budgeted or booted here.
+
+### S2 source findings and next experiment
+
+At the pinned OpenCE revision, `source/bungie_net/common/message_header.h`
+defines a 16-bit header carrying size/type/flags, whereas DCE expects its
+10-byte DN header. `source/memory/data_packet_groups.c` appends a message-kind
+byte; `source/memory/data_packets.c` handles the packet-definition version.
+That per-message codec version is distinct from network version 41: do not
+substitute one for the other.
+
+`network_game_server_handle_datagram` in
+`source/networking/network_server_message_handler.c` accepts discovery/ping
+packets through the OpenCE decoder. Its advertisement writer places the native
+network version and distributed-simulation flag into reserved advertisement
+bytes. A discovery response alone is not an accepted player connection.
+The join/settings/start sequence still uses the OpenCE connection/message
+machinery, not a DCE HELLO/WELCOME exchange.
+
+Next bounded experiment: implement a host-side, source-pinned OpenCE LAN
+discovery encoder/parser, validate against the upstream codec or known-good
+captures, then query one local native OpenCE host. Record actual version/flags
+and reject unsupported replies. No public service, WebRTC, raw game data upload,
+or false-success fallback to a mock. If a native host cannot be run within the
+current resource hold, finish codec tests and leave the live-peer gate pending.
+Do not change the DCE protocol simply to make it answer this probe.
 
 Sources: [OpenCE README](https://github.com/OpenCommunityEdition/OpenCE),
 [OpenCE netcode](https://github.com/OpenCommunityEdition/OpenCE/blob/main/port/linux/NETCODE.md),

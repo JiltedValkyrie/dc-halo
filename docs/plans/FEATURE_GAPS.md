@@ -14,8 +14,8 @@ Twelve read-only census agents, one topic each, traced OpenCE and our code. Noth
 
 | ID | Gap | Status | Where / tests | Owner | Bake and boot need |
 |---|---|---|---|---|---|
-| F-PVP-DC | Two-human DC baseline, preserving v1 transport and offline bots | PARTLY 2026-11-03; host UDP probe implemented, VALIDATION PENDING; game host/join wiring still open | tools/net/pvp_probe.py + pvp_session_bridge.c; tests/test_pvp_probe.py + existing tests/test_net.py; PVP_MODERN_PLAN.md | contributor lead | Host tooling adds 0 B game RAM/VRAM/AICA; no bake; paired Flycast and physical BBA/modem gates pending |
-| F-PVP-CROSSPLAY | Separate, opt-in OpenCE PC-host adapter feasibility | OPEN 2026-11-03; OpenCE revision pinned, no interoperability claimed | docs/archive/multiplayer/PVP_MODERN_PLAN.md S2/S5 | contributor lead | No bake for host probe; actual OpenCE + DCE shared-map match required; retail PC/MCC out of scope |
+| F-PVP-DC | Two-human DC baseline, preserving v1 transport and offline bots | PARTLY 2026-11-03; real two-process Windows UDP probe PASS (5 tests), existing net tests 7 PASS, path checks 2 PASS; 7 make dry-runs skipped (make absent); game host/join wiring open; Haiku review pending (CLI not signed in) | tools/net/pvp_probe.py + pvp_session_bridge.c; tests/test_pvp_probe.py + tests/test_net.py; PVP_MODERN_PLAN.md | contributor lead | Host tooling adds 0 B game RAM/VRAM/AICA; no bake; paired Flycast and physical BBA/modem gates pending |
+| F-PVP-CROSSPLAY | Separate, opt-in OpenCE PC-host adapter feasibility | OPEN 2026-11-03; source-pinned packet/discovery/version differences recorded; no OpenCE peer or interoperability claimed | docs/archive/multiplayer/PVP_MODERN_PLAN.md S2/S5 and resume experiment | contributor lead | No bake for host probe; actual OpenCE + DCE shared-map match required; retail PC/MCC out of scope |
 
 ## Standing 2026-10-30 (image v0.5.0 b1 plus the uncommitted tree)
 

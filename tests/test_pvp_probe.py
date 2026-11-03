@@ -92,7 +92,8 @@ class PvpUdpProbe(unittest.TestCase):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
             for payload in (b"", b"not-DCE-v1", b"DN" + bytes(500)):
                 sender.sendto(payload, ("127.0.0.1", port))
-        self.assertEqual(self.guest(port)[0], 0)
+        code, result = self.guest(port)
+        self.assertEqual(code, 0, result)
         self.finish_host(host)
 
     def test_silent_peer_fails_bounded_deadline(self):
