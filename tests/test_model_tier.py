@@ -49,10 +49,10 @@ class RuleTests(unittest.TestCase):
         # OpenCE render_objects.c:454-469: a cinematic movie star never switches (the argument of both calls above, `cinema_mode && pl->movie_star`)
         self.assertIn("mode = lod_far ? IMPOSTOR_DRAW_FAR : IMPOSTOR_DRAW_NEAR;", body)
         # the cinematic Chief (user ruling 2026-10-21): OpenCE's movie star / ladder pick; gameplay and every other model OBJECT DETAIL
-        self.assertIn("const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief", body)   # CUTSCENE DETAIL (cine_tier), not OBJECT DETAIL, picks the cutscene Chief (commit e0f5888)
+        self.assertIn("const unsigned tier = camera_in_hull ? MODEL_TIER_XTREME : johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief", body)   # CUTSCENE DETAIL (cine_tier), not OBJECT DETAIL, picks the cutscene Chief (commit e0f5888)
         self.assertIn("fwd_axis[2])), pl->movie_star))\n            : chief_low_only(m) ? MODEL_TIER_PERFORMANCE", body)   # F85 (her ruling 2026-10-31): the Chief draws Halo's low outside a baked cutscene and the viewer, at every OBJECT DETAIL
         self.assertIn(": (cinema_mode || cinematic_on) && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;", body)   # every other character as before; F83: an in-level cinematic is not a baked cutscene   # F83 (her directive 2026-10-31): an in-level cinematic (x30) draws the Chief as gameplay does; only the baked cutscenes pick his tier
-        self.assertIn("const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY", body)
+        self.assertIn("const unsigned tier = camera_in_hull ? MODEL_TIER_XTREME : johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY", body)
         self.assertLess(body.index("draw_tier = drawn_tier;"), body.index("draw_regions(m, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"))
         self.assertIn("q->tier = (uint8_t)drawn_tier;", body)   # the detail layer lies on the same geometry
         # the Chief seated in a gameplay vehicle or dead: Halo's low; cutscenes keep their pick (user ruling 2026-10-24)

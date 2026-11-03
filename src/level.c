@@ -121,6 +121,7 @@ static int fx_scorch_surface(const float pos[3], const float into[3], float reac
 #include "placement_lod.h"
 #include "model_tier.h"
 #include "model_slim.h"
+#include "spawn_cap.h"
 #include "balanced_near.h"
 #include "flashlight.h"
 #include "detail_fade.h"
@@ -4763,7 +4764,8 @@ static void draw_chunk_ranked(const bsp_chunk *c) {
 #else
     const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;   /* a baked scene keeps b10's flat world ladder (her order 2026-10-30: x10 unchanged) */
 #endif
-    strip_z_scale = sz * ms; emit_z_scale = ez * ms;
+    const float rung = detail_mode && !cinema_mode && map_current() != MAP_A10 ? ms * BSP_LAYER_Z_BIAS : ms;   /* F-DETAIL-TIE: env_reflect.h */
+    strip_z_scale = sz * rung; emit_z_scale = ez * rung;
     draw_chunk(c);
     strip_z_scale = sz; emit_z_scale = ez;
 }
@@ -5625,6 +5627,17 @@ static inline int shadow_in_cutscene(void) { return cinema_mode || cinematic_on 
 static uint8_t soft_casters;   /* this frame's count: head_ss_prepare counts, render() resets */
 static uint8_t shadow_soft_limbs;   /* menu.h video_shadow_soft of OBJECT SHADOWS */
 static uint8_t shadow_soft_actors;   /* menu.h video_shadow_soft_actors: FOGGY HILL (HIGH) 4, the nearest characters in gameplay too (user 2026-10-24); 0 cutscenes only */
+/* F-CINEMA-INSIDE: the camera within the model's bounding sphere, about its box centre (OpenCE object_get_bounding_sphere): a hull's origin need not be its middle. */
+static int camera_in_model_sphere(const model_t *m, const placement_t *pl, const float cam[3]) {
+    const float s = pl->scale * 0.5f;
+    const float c[3] = { (m->hi[0] + m->lo[0]) * s, (m->hi[1] + m->lo[1]) * s, (m->hi[2] + m->lo[2]) * s };
+    const float d[3] = { (m->hi[0] - m->lo[0]) * s, (m->hi[1] - m->lo[1]) * s, (m->hi[2] - m->lo[2]) * s };
+    const shz_vec3_t v = shz_vec3_init(pl->pos[0] + pl->r[0] * c[0] + pl->r[1] * c[1] + pl->r[2] * c[2] - cam[0],
+                                       pl->pos[1] + pl->r[3] * c[0] + pl->r[4] * c[1] + pl->r[5] * c[2] - cam[1],
+                                       pl->pos[2] + pl->r[6] * c[0] + pl->r[7] * c[1] + pl->r[8] * c[2] - cam[2]);
+    const shz_vec3_t e = shz_vec3_init(d[0], d[1], d[2]);
+    return shz_vec3_dot(v, v) <= shz_vec3_dot(e, e);
+}
 /* dist2: the camera to the placement's origin squared (the viewer passes 0: no range). Past SHADOW_SOFT_END (shadow.h) a character takes no tubes and no soft slot. */
 static int shadow_soft_hero(const model_t *m, const placement_t *pl, float dist2) {
     if (!shadow_cap || !shadow_soft_limbs || m->cortana || !m->character || pl->corpse || !(shadow_soft_strength(dist2) > 0.0f)) return 0;
@@ -15461,7 +15474,9 @@ static void draw_models(int translucent) {
         /* Tier pick, in order. Johnson: his hand-cut high row. The Chief in a baked cutscene (cinema_mode): the cutscene pick above (F83: an in-level cinematic such as x30 takes the gameplay tier below, as the
          * player's own Chief). The Chief in gameplay, in-level scenes, the player's body and the corpse: Halo's low at every OBJECT DETAIL (F85, her ruling 2026-10-31). Any other character in a scene: cine_tier,
          * else play_tier; anything that is not a character: hero_tier. */
-        const unsigned tier = johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief
+        /* F-CINEMA-INSIDE (a10 frozen): in a baked scene the camera within a vehicle's or prop's bounding sphere sees its top tier: a lower cut has no interior (x50's Pelican bay). OpenCE picks by projected size, so top level inside a hull (render_objects.c:454, render_cameras.c:340) */
+        const int camera_in_hull = cinema_mode && !m->character && m->tier.rows && map_current() != MAP_A10 && camera_in_model_sphere(m, pl, cam);
+        const unsigned tier = camera_in_hull ? MODEL_TIER_XTREME : johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY : cinema_mode && m->chief
             ? chief_balanced_pick(m->tier.rows ? (int)placement_order[k].i + 1 : 0, dist2, model_tier_cinematic(&m->tier, cine_tier, focal, pl->scale,
                                    shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]),
                                                 shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2])), pl->movie_star))
@@ -28600,8 +28615,10 @@ static uint32_t spawn_variant_tag(const campaign_spawn_t *s) {
     }
 }
 
+static int populate_capped,populate_waiting;   /* SPAWN CAP (spawn_cap.h): this call is the tick refresh; a body waited on its last call */
 static void populate_actors(void) {
-    chunk_key_t *candidates=populate_candidates;unsigned count=0;
+    chunk_key_t *candidates=populate_candidates;unsigned count=0,bodies_made=0;
+    populate_waiting=0;
     uint8_t *riding=populate_riding;uint16_t riders[VEHICLE_MAX*VEHICLE_MAX_SEATS];
     if(!candidates || !riding || campaign.spawn_count>populate_rows) return;   /* no tables (an Alpha map spawns nothing) */
     memset(riding,0,populate_rows);
@@ -28628,6 +28645,11 @@ static void populate_actors(void) {
         const campaign_spawn_t *s=&campaign.spawns[candidates[j].i];
         int had_record=0;
         for(unsigned k=0;k<gameplay.persistent_count;k++) if(gameplay.persistent[k].id==s->id) { had_record=1;break; }
+        if(populate_capped) {
+            int has_body=0;
+            for(int k=0;k<GP_MAX_ACTORS;k++) if(gameplay.actors[k].occupied && gameplay.actors[k].id==s->id) { has_body=1;break; }
+            if(!has_body && !spawn_cap_allow(1,s->id>=campaign_package_spawns(&campaign) || candidates[j].d<0.0f || had_record,&bodies_made,&populate_waiting)) continue;
+        }
         float at[3];campaign_spawn_start_pos(&campaign,s->id,at);
         const uint32_t vtag=spawn_variant_tag(s);   /* ai.c ai_get_major_upgrade_chance + encounters.c :3216: the squad's major upgrade */
         int slot=gameplay_spawn(&gameplay,s->id,(uint16_t)s->encounter,s->model_tag,(uint8_t)s->kind,(uint8_t)s->faction,at,s->yaw);
@@ -31514,6 +31536,7 @@ static int campaign_events(float dt) {
             objective_banner_index=(int)e.arg;
             objective_banner_until=(int)(timer_ms_gettime64()*30/1000)+OBJECTIVE_BANNER_TICKS;
         }
+        if(populate_waiting && (e.type==CAMP_AI || e.type==CAMP_ACTOR || e.type==CAMP_ANIM || e.type==CAMP_VEHICLE)) populate_actors();   /* SPAWN CAP: an op on a unit is never lost: what waits gets its body first */
         if(destroy_id>=0) forget_actor((uint32_t)destroy_id);
         else if(e.type==CAMP_ACTOR && e.aux!=CAMP_ACTOR_DESTROY) apply_actor_op(&e);
         if(e.type==CAMP_AI && ai_data.storage) {
@@ -33011,7 +33034,13 @@ after_input:
             /* every 8th tick: the test used to be (tick&7)==0 once per frame, which skips the multiple when a slow frame steps 2-3 ticks and
              * runs twice when a fast frame stays on it. Run once per 8-tick block instead (a tick that went backwards, a restart, runs at once). */
             static uint32_t populate_last=0xFFFFFFF8u;
-            if(gameplay.tick-populate_last>=8u) { populate_last=gameplay.tick&~7u;PROFILE_JOB(FP_ACTORS, populate_actors());PROFILE_JOB(FP_ACTORS, populate_pickups()); }
+            static uint32_t populate_wait_last;
+            const int populate_due=gameplay.tick-populate_last>=8u;
+            if(populate_due || (populate_waiting && gameplay.tick-populate_wait_last>=SPAWN_CAP_WAIT_TICKS)) {
+                populate_wait_last=gameplay.tick;
+                populate_capped=campaign_mode&&!firefight_mode&&!cinema_mode;PROFILE_JOB(FP_ACTORS, populate_actors());populate_capped=0;
+                if(populate_due) { populate_last=gameplay.tick&~7u;PROFILE_JOB(FP_ACTORS, populate_pickups()); }
+            }
             UPD_MARK("populate");
             PROFILE_JOB(FP_ACTORS, sync_actor_models());
             UPD_MARK("sync_models");
