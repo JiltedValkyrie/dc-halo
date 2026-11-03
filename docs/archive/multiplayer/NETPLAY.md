@@ -234,11 +234,11 @@ At 10 Hz that is 1.6 KB/s, inside 3 KB/s. MAYHEM's 16 enemies: +28 B, which is 1
 
 ## 4. Connection
 
-- **Topology:** one host, up to 3 clients, UDP on one port (proposed default 4730, unregistered with IANA, to check), star (clients talk only to the host). No relay or rendezvous server (out of scope). No host migration: host leaves = session ends with the CARNAGE REPORT.
+- **Topology:** one host, up to 3 clients, UDP on host port 5150 (guest 5151); the current two-player v1 specification is NET_PROTOCOL.md, star (clients talk only to the host). No relay or rendezvous server (out of scope). No host migration: host leaves = session ends with the CARNAGE REPORT.
 - **Join by IP:**
   - The host's NETWORK page shows its address and port.
-  - On PPP that is the address IPCP gave it. Behind DreamPi it is the DreamPi's side of the link, NOT the public IP.
-  - The public IP and port-forward are the host player's job: forward UDP 4730 on the router to the DreamPi / BBA console. DreamPi needs the forward to the Pi plus its own routing; this is to verify on her setup.
+  - On PPP that is the console address IPCP assigned, not the Pi management address or the public IP.
+  - For a WAN host, verify the public endpoint and forward UDP 5150 to the console's assigned LAN/PPP address where needed. DreamPi's [official forwarding code](https://github.com/Kazade/dreampi/blob/master/port_forwarding.py) targets the Dreamcast address, not the Pi management address; its current game list omits 5150/5151. Do not assume automatic forwarding. No router changes have been made.
   - A BBA host on a LAN behind a router needs the same forward. Two consoles on one LAN (BBA, or two Flycasts) need nothing: the first test.
 - **State machine:**
   - **Host:** OFFLINE → LINK (BBA DHCP, or dial + PPP) → HOSTING (listen; shows IP:port; lobby of up to 3) → host presses START → IN GAME (snapshots) → END (CARNAGE REPORT to all) → HOSTING or OFFLINE.
