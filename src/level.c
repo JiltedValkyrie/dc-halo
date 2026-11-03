@@ -13065,13 +13065,19 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             chief_part_set(m, (unsigned)shader, translucent);   /* CHARM */
             draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
             chief_part_on = 0;
+            /* F127 (her a30 cave shot 2026-11-02: stripes and tiled orange over the bridge control): a holo shader's band / readout layers follow the HOLO knobs by the
+             * shader, not by the device input. bridge_control (b30 holo control, ctrl inputs a / c / d = device position) is device-driven, so with no flipbook (refused
+             * for VRAM, or a cutscene) it added both full-surface; the shader's tag stages add the readout only inside the face alpha and the band only times the face
+ * (stage 0 readout x face alpha, stage 1 + face x band: tools/assets/holo_merge.py:8-10).
+             * The bridge decks are not holo shaders and keep their layers. */
+            const int holo_layers = draw_holo_screen || (ta_layers_on && m->ta_layer && translucent && texanim_device_driven(&m->ta_hdr) && shader_is_holo(m, shader));
             if (ta_layers_on && m->ta_layer && translucent && (texanim_device_driven(&m->ta_hdr) || draw_holo_screen))   /* CE PULSE: a device-driven model's extra layers (the bridge decks), each its own added pass */
                 for (unsigned li = 0; li < m->ta_layer_count; li++) {
                     if (holo_flip_active) break;   /* HOLO FLIPBOOKS: the frame is the whole display, no added layer */
                     const texanim_layer_t *L = &m->ta_layer[li];
                     gpu_texture *lt = L->rec.index == (uint16_t)shader && L->pad[0] >= 0 ? texture_for(L->pad[0]) : NULL;
                     if (!lt) continue;
-                    ta_layer_holo = draw_holo_screen && !texanim_device_driven(&m->ta_hdr) ? (L->rec.func[0] ? 1 : 2) : 0;   /* a u slide is the band, else the readout */
+                    ta_layer_holo = holo_layers ? (L->rec.func[0] ? 1 : 2) : 0;   /* a u slide is the band, else the readout */
                     if (ta_layer_holo && holo_knob(ta_layer_holo == 1 ? GH_HL_BAND : GH_HL_READ) <= 0.5f) { ta_layer_holo = 0; continue; }   /* HOLO: BAND / READOUT off (the game's default) */
                     ta_layer_rec = &L->rec;
                     prim_world(&lt->add);
