@@ -164,7 +164,9 @@ static inline void net_input_host_reset(net_input_host_t *h) {
 
 static inline int net_weapon_valid(int8_t w) { return w == NET_INPUT_NONE || (w >= 0 && w < NET_INPUT_WEAPONS); }
 
-/* distributed_action_valid (PQ:1075-1085) on what the wire can carry (the floats are made from integers: always finite) */
+/* distributed_action_valid (PQ:1075-1085) on what the wire can carry (the floats are made from integers: always finite). Zoom has no upper bound here, as in
+ * OpenCE: a guest may send 0..127. The HOST MUST BOUND IT AT USE against the held weapon's zoom level count, as weapon_get_zoom_magnification does
+ * (items/weapons.c:1226: a level past the weapon's count is magnification 1, unzoomed). Never index a table with it unchecked. */
 static inline int net_input_valid(const net_input_t *in) {
     return net_weapon_valid(in->weapon) &&
            (in->grenade == NET_INPUT_NONE || (in->grenade >= 0 && in->grenade < NET_INPUT_GRENADES)) &&

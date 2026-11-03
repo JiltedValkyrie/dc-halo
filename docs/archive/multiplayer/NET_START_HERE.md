@@ -114,6 +114,17 @@ The model is OpenCE's port netcode, `port/linux/game/network_distributed.c` (und
 - 5d: reliable events (kill, death, spawn, pickup, score, game over). They ride the existing sequence and ack bits instead of OpenCE's TCP channel, an agreed departure because TCP stalls a modem link.
 - Friend list (`F-NET-FRIENDS`): planned as 1 VMU block, `HALOFRND`. 16 friends of 20 bytes each (flags, an 8-character name, IPv4 address, port). Reuse the JOIN page's digit editor.
 
+## Review notes before wiring
+
+Senior's code review passed the encoders (2026-11-03). These notes are for whoever wires them into the match:
+
+- **Zoom (medium).** `net_input_valid` checks zoom exactly as OpenCE does (`player_queues_new.c:1075-1085`): -1 for none, otherwise 0 or more, with no upper bound, so a guest can send up to 127. OpenCE bounds it where it is used: `weapon_get_zoom_magnification` (`items/weapons.c:1226`) treats a level past the weapon's zoom level count as unzoomed. Do the same: bound it against the held weapon before it reaches any table. A test pins the current behaviour.
+- **Player ids and packet size (medium).** A snapshot entry's player id must be below `NET_MAX_PLAYERS` (2 today), and one snapshot holds at most 5 entries (200-byte payload cap). A network match with bots needs either an id range for them or a second packet, plus a `NET_PROTO` bump. Decide that before network play and bots meet.
+- **Pitch (low).** The input carries pitch from -pi to pi. On the host, clamp it to the unit's look limits before it drives a body.
+- **Vitality range (low).** The wire can read up to 3.99 for both values. At use, clamp body to at most 1 and shield to at most 3.
+- **Held buttons (low, confirmed as OpenCE).** On a host tick with no new input (the modem sends every second tick), the guest's last buttons are held, not cleared. OpenCE does the same: the update copies `queue->current_action`, whose `control_flags` are the latest message's, then ORs in the pending buttons (`player_queues_new.c:441-447`). A held fire button keeps firing for that tick, as in OpenCE. Only after 10 silent ticks are the buttons let go.
+- **Forged far-future tick (low).** A guest that sends a huge tick number makes every later input of its own look old, so only its own player freezes. Nobody else is affected. Optional hardening: drop an input whose tick is more than `NET_INPUT_RTT_MAX_TICKS x 4` past the last one.
+
 ## 7. Wire format and budget
 
 Everything on the wire is in [NET_PROTOCOL.md](NET_PROTOCOL.md): the header, every message with its bytes, which fields follow OpenCE exactly (C), which are a smaller form of the same meaning (ADAPT), and which depart (DEPARTURE), each with a source cite. Changing anything on the wire means changing that table in the same commit and bumping `NET_PROTO` in `src/net_proto.h`, so an older build refuses cleanly.
