@@ -213,3 +213,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - UPDATE (sun merge, same night): feature/sun adds real SH-4 text +5,335 B (level +3,048, sun_glow +2,287), bss -775 B, VRAM flares_generic 15 KB lazy per flare map (a10 a30 b30 d40), AICA 0. Running resident text vs campaign 579ad7a: about +24.4 KB. Same condition: Parity's boot gate (end-load heap >= 2 MB every gameplay map, UPFAIL 0, VRAM LEDGER >= 448 KB, flare maps checked with the 15 KB lazy upload); offset list from Senior ready first (cold-file -Os).
 
 - UPDATE (cutscene-detail merge, same night): +970 B text (level +990, menu_draw -20), data / bss 0, a10 bomber blob about -110 KB while loaded (estimate, needs the a10 bake), non-hero cutscene models drop to the Performance tier (RAM down at High+), VRAM / AICA 0. Running resident text vs campaign 579ad7a about +25.4 KB, same Parity boot gate. Bake note: the release image needs one consistent bake FROM the release tree (c20 + d20 campaign_maps code, cinematic_table, a10 bomber), not the earlier campaign-tree bake alone.
+
+## 2026-11-03 | Stop the campaign-tree bake, bake the release tree now
+
+- QUESTION: the campaign-tree 9-map bake (579ad7a) was still running (chunk-vis, about 1.5 h CPU per map, single-thread numba) while the release bake from the release tree (menus + sun + cutscene-detail + MIP BIAS + Tier 1 -Os, c20 / d20 code, cinematic table, a10 bomber) must also run. Wait for it, or stop it?
+- SIDES: Senior: waits per Lead's earlier order (CPU), estimate +40-70 min then 60-90 min for the release bake. Lead: the release bake rebuilds every map from release code, so the campaign-tree output has no consumer in the version image.
+- CALL (Lead, executive control, her sleep): stop the campaign-tree bake (its own process tree only, no file removed, logs kept) and start the release bake at once: 9 maps + a10 last, 30 threads, hidden, BelowNormal.
+- WHY: saves about an hour of wall time on the b1 image; campaign-tree output kept on disk as reference only.
