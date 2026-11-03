@@ -135,6 +135,18 @@ int main(int argc, char **argv) {
             check_page(&m, wide);
         }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        /* Network lobby uses the same fonts/cards, including long failure text. */
+        for (int row = 0; row < MP_NET_ROWS; row++)
+            for (int v = 0; v < 8; v++) {
+                menu_init(&m);
+                if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                m.page = PAGE_MP_NET; m.mp_net_row = row; m.mp_net_role = v & 1;
+                m.mp_net_busy = (uint8_t)((v >> 1) & 1); m.theme = (v >> 2) & 1;
+                m.mp_net_ip = m.mp_net_local_ip = 0xC8C8C8C8u;
+                snprintf(m.mp_net_status, sizeof m.mp_net_status, "No answer from the host. Check its address and connection.");
+                snprintf(what, sizeof what, "NETWORK wide %d row %d state %d", wide, row, v);
+                check_page(&m, wide);
+            }
         /* MULTIPLAYER (F15 S7): every row, both types, every map, 0 / 1 / 7 bots, a release disc and the single image; the main menu with its live row */
         for (int row = 0; row < MP_ROWS; row++)
             for (int type = 0; type < 2; type++)

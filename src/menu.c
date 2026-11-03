@@ -987,6 +987,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (m->page == PAGE_MP_NET) { m->mp_net_action = MP_NET_BACK; return MENU_BACK; }
+#endif
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
         if (m->page == PAGE_OP_PROFILE && !(m->op.flags & OPS_F_PROFILE)) { m->op.flags |= OPS_F_PROFILE; m->op_dirty = 1; }   /* seen once: the first visit does not ask again */
@@ -1421,6 +1424,29 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_MP_NET) {
+        if (m->mp_net_busy) {
+            if (pressed & INPUT_ACCEPT) { m->mp_net_action = MP_NET_CANCEL; return MENU_ACCEPT; }
+            return MENU_SILENT;
+        }
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            const int step = (movement & INPUT_DOWN) ? 1 : MP_NET_ROWS - 1;
+            do { m->mp_net_row = (m->mp_net_row + step) % MP_NET_ROWS; }
+            while (!m->mp_net_role && m->mp_net_row >= MP_NET_IP0 && m->mp_net_row <= MP_NET_IP3);
+            return MENU_MOVE;
+        }
+        if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+            if (m->mp_net_row == MP_NET_ROLE) { m->mp_net_role ^= 1; return MENU_MOVE; }
+            if (m->mp_net_role && m->mp_net_row >= MP_NET_IP0 && m->mp_net_row <= MP_NET_IP3) {
+                const unsigned shift = 24u - 8u * (unsigned)(m->mp_net_row - MP_NET_IP0);
+                const unsigned octet = ((m->mp_net_ip >> shift) + ((movement & INPUT_RIGHT) ? 1u : 255u)) & 255u;
+                m->mp_net_ip = (m->mp_net_ip & ~(255u << shift)) | (octet << shift);
+                return MENU_MOVE;
+            }
+        }
+        if ((pressed & INPUT_ACCEPT) && m->mp_net_row == MP_NET_CONNECT) { m->mp_net_action = MP_NET_OPEN; return MENU_ACCEPT; }
+        return MENU_SILENT;
+    }
     if (m->page == PAGE_MP) {   /* MULTIPLAYER: UP / DOWN the rows (TEAM only in TEAM SLAYER), LEFT / RIGHT the value, wrapping; A on START begins (B goes back, above) */
         if (movement & (INPUT_UP|INPUT_DOWN)) {
             const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
@@ -1439,6 +1465,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case MP_ROW_SKILL: m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
             default: return MENU_SILENT;
             }
+        }
+        if ((pressed & INPUT_ACCEPT) && m->mp_row == MP_ROW_NETWORK) {
+            m->page = PAGE_MP_NET; m->mp_net_row = MP_NET_ROLE;
+            return MENU_ACCEPT;
         }
         if (!(pressed & INPUT_ACCEPT) || m->mp_row != MP_ROW_START) return MENU_SILENT;
         m->launch_level = 17;   /* main.c: INSERT DISC 3 if needed, then level_multiplayer; back to this page */

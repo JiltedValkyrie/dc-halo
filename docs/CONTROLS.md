@@ -1,5 +1,12 @@
 # Title controls
 
+On `feature/pvp-modern`, MULTIPLAYER > NETWORK opens the connection lobby.
+Up/down selects ROLE, the four address numbers, or CONNECT; left/right changes
+the selected value. HOST skips address entry. JOIN uses the address shown on
+the host. A connects, or disconnects while connected. B closes the connection
+before returning. This checkpoint connects peers; network matches are not yet
+playable. START on the original MULTIPLAYER page still starts an offline match.
+
 - START or A: open menu; select highlighted item.
 - D-pad or stick up/down: select Campaign, Outpost Firefight, Recordings (once you have seen a scene), ONI DATABASE, DISCOGRAPHY, Settings, Credits; MULTIPLAYER is shown greyed out and the cursor skips it when booted from disc 1 or 2 (no way in); booted from disc 3 it opens the MULTIPLAYER page: up/down pick a row (TEAM only in TEAM SLAYER), left/right change it, A on START begins, B goes back ([GAME_GUIDE.md](GAME_GUIDE.md#multiplayer-disc-3-against-bots)) (over a running campaign the main menu lists only Resume and Settings: the three modes and the credits are not listed; over an OUTPOST or FIREFIGHT run SETTINGS does not list VIDEO) (OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).
 - Hold direction: repeat after 400 ms, then every 140 ms.
