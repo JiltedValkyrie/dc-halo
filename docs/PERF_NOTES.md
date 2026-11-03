@@ -3024,3 +3024,9 @@ Her yes 2026-11-03 via the lead. CALIBUR flat (above) was a slab prism per lit t
 - **In play.** Nearest `CALIBUR_PLAY_CASTERS` 6 unseated characters within `CALIBUR_PLAY_RANGE` 10 wu with a proxy row get the layer; the rest keep FAIRY cones (never both, never neither). Mesh slots 8 on CALIBUR (`ws_heroes_cap`), 4 on WORLD SERIES.
 - **Cost.** Modifier triangles a 78-lit caster: 624 -> 78. SH-4 text: level.o +844 B campaign / +776 B MP, shadow_mesh.o -968 B: net -124 / -192 B. BSS -22,343 B (compact `sm_lit_t` slot + one `ws_walk_t` scratch). CPU about 0.17 ms a proxy caster (78 v skin + light); 6 in play about 1 ms worst, estimate.
 - **Boot gate.** VERBOSE VOL ms on c10 and d40 crowds; over about 1.5 ms: cut `CALIBUR_PLAY_CASTERS`.
+
+## 2026-11-03 WORLD SERIES leans (F-WS-LEAN; host tested, not booted)
+
+Her call from the leaning sheet (straight / 30 / 45 degrees; Keyes, Johnson, crewman, pilot): `level.c WS_LEANS` 1, the WORLD SERIES prisms along OpenCE's shadow vector (object_lights.c:2354-2375, port objlight.c:173-186, at most 45 degrees from down), as CALIBUR. DEPARTURE from Brooks: World Series 2K2 has no light vector (Render.c Ren_ShadowStrips :412-497 extrudes each triangle straight down the screen); credit kept.
+- **Cost.** SH-4 level.o text -28 B, data / bss 0, RAM / VRAM / AICA 0. Lit triangles (bind pose) straight / 30 / 45: Keyes 78 / 81 / 83, Johnson 73 / 83 / 83, crewman 65 / 83 / 83, pilot 83 / 79 / 81: worst +144 modifier triangles a hero (8 a lit triangle), about +9 KB TA a hero, +37 KB for 4 heroes against about 80 KB headroom (HYPOTHESIS: bind-pose counts; boot is the gate). Characters and vehicles alike (ws_capture). Longer prisms on screen: more ISP fill.
+- **Boot gate.** VERBOSE VOL ms on c10 and d40, WORLD SERIES, cutscenes with 4 heroes; TA overflow none.

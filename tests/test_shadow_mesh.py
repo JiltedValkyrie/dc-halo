@@ -120,7 +120,7 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(emit.count("pvr_prim(&sv_hdr_last, sizeof(sv_hdr_last));"), 1)
         self.assertNotIn("sv_hdr_other", emit)
         self.assertIn("behind |= tris[t][k][2] < near_z;", emit)   # a lone triangle needs no cover: dropped by itself
-        for text in ("#define CALIBUR_LEANS 1", "#define WS_LEANS 0", "#define CALIBUR_PLAY_CASTERS 6", "#define CALIBUR_PLAY_RANGE 10.0f", "#define WS_HEROES 8", "#define WS_HEROES_WS 4",
+        for text in ("#define CALIBUR_LEANS 1", "#define WS_LEANS 1", "#define CALIBUR_PLAY_CASTERS 6", "#define CALIBUR_PLAY_RANGE 10.0f", "#define WS_HEROES 8", "#define WS_HEROES_WS 4",
                      "ws_hero_count = calibur_play_n = 0;", "typedef struct { sm_lit_t mesh; float dir[3];"):
             self.assertIn(text, LEVEL)
         hero = function("shadow_hero_of")
