@@ -146,6 +146,21 @@ described above, at 100% too, except where the map's own fog is already solid in
 The thick smoke fog inside the Pillar of Autumn (the Covenant decks of a10a) is drawn at **Object detail
 High and Super high only (Fidelity and Xtreme)**; Performance and Balanced keep just the distance fog.
 
+## Saving (VMU)
+
+Put a VMU with at least **35 free blocks** (36 once the friend list lands) in **port 1** (controller port A, the first slot) before you play: every save goes to the first memory card the console finds, and the game never asks which. With no card, settings and progress last until you switch off.
+
+| save | file | blocks (max) | written when |
+|---|---|---|---|
+| Campaign checkpoint | HALOSAV | 30 | quit or win a level; CONTINUE / RESUME loads it |
+| Settings (controls, video, audio, theme) | HALOCFG | 1 | leaving a settings page |
+| FIREFIGHT high scores | HALOFIRE | 2 | a run changes the table |
+| OUTPOST progress | HALOPOST | 2 | after each run, profile change, unlock |
+| Friend list (multiplayer, planned) | HALOFRND | 1 | your saved friends, up to 16 (not in this build yet) |
+| Total | | **35** today, 36 with the friend list | a VMU has 200 blocks |
+
+Multiplayer saves nothing yet; the friend list is planned. A full card: the game plays on, the page that tried to save says so (campaign: the VIDEO page or the save prompt; FIREFIGHT / OUTPOST: "No VMU: ... not saved"), and the save is lost on power off. Free blocks on the Dreamcast's own file manager (the swirl screen with no disc) or delete old saves there; the game deletes nothing.
+
 ## ONI DATABASE (extras: model viewer)
 
 MAIN MENU > ONI DATABASE shows one model at a time on its own, outside any game. It is an extra, not part of Halo

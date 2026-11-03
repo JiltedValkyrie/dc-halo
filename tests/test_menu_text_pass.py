@@ -31,7 +31,7 @@ class MenuText(unittest.TestCase):
 
     def test_readme_video_settings(self):
         readme = read("docs/GAME_GUIDE.md")
-        section = readme[readme.index("## Video settings"):readme.index("## ONI DATABASE")]
+        section = readme[readme.index("## Video settings"):readme.index("## Saving (VMU)")]   # Saving (VMU) follows Video settings and says "memory card" on purpose
         legend_start = section.index("### MEMORY on the card")   # pass 2 (2026-11-03): the measured MEMORY block replaced the cost pips
         legend_end = section.index("### Every row, by tab")
         text = section[:legend_start] + section[legend_end:]
