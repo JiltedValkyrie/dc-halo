@@ -33,7 +33,7 @@ class VramMin(unittest.TestCase):
 
     def test_reset_before_and_end_after_the_match_view(self):
         a = SRC.index("mp_vram_min_reset();\n        const int status = level_view(")
-        self.assertIn("mp_vram_min_end();\n        if (status == 5) continue;", SRC[a:a + 200])
+        self.assertIn("mp_vram_min_end();\n        mp_fonts_close();   /* F-MP-SAIRA: before the next load's PVR set-up */\n        if (status == 5) continue;", SRC[a:a + 260])
 
     def test_campaign_build_folds_it_away(self):
         tail = SRC[SRC.index("static uint32_t mp_vram_min_kb"):]
