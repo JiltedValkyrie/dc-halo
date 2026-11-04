@@ -1011,9 +1011,6 @@ static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over
 static unsigned mp_carnage_prev;
 static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
-#if SERIAL_VERBOSE
-static void mp_level_net_row(void); /* test images: 1 Hz match row */
-#endif
 static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
 static int mp_level_guest(void);
 static int mp_level_pickup_peer(float out[3]);
@@ -32728,6 +32725,9 @@ static void debug_teleport_frame(void) {
 }
 
 #if DCE_MULTIPLAYER
+#if SERIAL_VERBOSE
+static void mp_level_net_row(void); /* declared here: earlier lines shift campaign codegen */
+#endif
 /* No simulation until all assets and both machines are loaded. OpenCE:
  * network_client_manager.c:1702-1781, network_server_manager.c:2449-2565.
  * loading_show services the existing audio callback and the same session;
