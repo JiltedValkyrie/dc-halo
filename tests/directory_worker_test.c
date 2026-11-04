@@ -16,14 +16,41 @@ static int running,joins,closed,opens,fetches,link_state;
 static unsigned clock_ms;
 static uint32_t expected_build,expected_crc;
 static int incompatible;
+static unsigned passes,sleeps,boot_reads,catalog_reads,boot_opens,catalog_opens;
+static unsigned cancel_boot_read,cancel_sleep;
+static int fail_boot_open;
+static FILE *boot_file,*catalog_file;
+disc_stats_t disc_stats;
+FILE *disc_fopen(const char *path,const char *mode) {
+    if(strstr(path,"1ST_READ.BIN")) {
+        boot_opens++;if(fail_boot_open)return NULL;
+        return boot_file=fopen(path,mode);
+    }
+    assert(strstr(path,"pvp_manifest.bin"));catalog_opens++;
+    return catalog_file=fopen(path,mode);
+}
+size_t disc_fread(void *p,size_t size,size_t count,FILE *f) {
+    if(f==catalog_file)catalog_reads++;
+    else {assert(f==boot_file&&size*count==8192);boot_reads++;}
+    size_t n=fread(p,size,count,f);
+    if(f==boot_file&&cancel_boot_read==boot_reads)directory_runtime_cancel();
+    return n;
+}
 kthread_t *thd_create_ex(const kthread_attr_t *a,void *(*fn)(void *),void *arg) {
     assert(!running&&a->stack_size==32768&&!a->create_detached);
     thread=(kthread_t){fn,arg,0};running=1;return &thread;
 }
 int thd_join(kthread_t *t,void **ret){(void)ret;assert(t==&thread&&t->done&&running);joins++;running=0;return 0;}
 uint64_t timer_ms_gettime64(void){return clock_ms;}
-void thd_pass(void) {}
-void thd_sleep(unsigned n) {clock_ms+=n;}
+void thd_pass(void) {passes++;}
+void thd_sleep(unsigned n) {
+    assert(n==1);clock_ms+=n;sleeps++;
+    /* Real reader: first yield after31 CRC chunks plus pre-open callback.
+     * Second yield crosses boot/catalog boundary, before first record read. */
+    if(sleeps==1)assert(boot_reads==8&&!catalog_reads);
+    if(sleeps==2)assert(boot_reads==16&&catalog_reads==1);
+    if(cancel_sleep==sleeps)directory_runtime_cancel();
+}
 maple_device_t *maple_enum_type(int n,int f){static maple_device_t device;(void)n;(void)f;return &device;}
 int mutex_lock_timed(mutex_t *m,unsigned t){(void)m;(void)t;return 0;}
 int mutex_unlock(mutex_t *m){(void)m;return 0;}
@@ -42,9 +69,6 @@ const map_mp_t *map_mp(unsigned id) {
     static const map_mp_t map={.info={.title="TEST MAP"},.folder="test"};
     return id==MAP_MP_FIRST+9?&map:NULL;
 }
-int net_manifest_read_open(FILE *f,uint32_t *size,uint32_t *crc,net_manifest_continue_fn more,void *context) {
-    (void)f;if(!more(context))return NET_DATA_CANCEL;*size=1;*crc=123;return NET_DATA_OK;
-}
 int directory_https(directory_request_t *r,const directory_endpoint_t *e,const directory_fetch_ops_t *o,
                     const directory_http_request_t *http,directory_http_reply_t *reply) {
     (void)r;assert(e->network_version==NET_PROTO&&e->advertised_port==45150);
@@ -57,17 +81,17 @@ int directory_dce_read(directory_dce_response_t *out,const uint8_t *b,size_t n,c
     (void)b;(void)n;(void)h;(void)c;(void)s;
     memset(out,0,sizeof *out);out->count=1;directory_dce_entry_t *e=&out->entries[0];
     strcpy(e->id,"0123456789abcdef");strcpy(e->name,"Known host");
-    e->build=expected_build+(unsigned)incompatible;e->map_crc=expected_crc;e->map=9;e->mode=1;e->score=25;
+    e->build=expected_build+(incompatible==1);e->map_crc=expected_crc+(incompatible==2);e->map=9;e->mode=1;e->score=25;
     e->ip=0x0a000001;e->port=45150;e->players=1;e->capacity=2;e->updated=t->now;e->expires=t->now+90;return 1;
 }
 static void fixture_catalog(void) {
-    FILE *f=fopen(DIRECTORY_CONFIG_ROOT "/1ST_READ.BIN","wb");assert(f);fputc(1,f);fclose(f);
-    uint8_t suffix[8]={'D','C','V','1'};net_put32(suffix+4,1);expected_build=net_manifest_crc(123,suffix,8);
+    expected_build=TEST_BUILD_CRC; /* independent Python zlib oracle */
     const char *names[]={"test/bsp/test.dcc","test/map.bin","test/mpgame.bin","test/tagindex.bin","test/weapons.bin"};
     uint8_t records[5][NET_MANIFEST_RECORD]={{0}},header[16]={'D','P','M','1'};
-    expected_crc=0;for(unsigned i=0;i<5;i++){strcpy((char *)records[i],names[i]);net_put32(records[i]+128,1);expected_crc=net_manifest_crc(expected_crc,records[i],sizeof records[i]);}
+    expected_crc=TEST_CATALOG_CRC;
+    for(unsigned i=0;i<5;i++){strcpy((char *)records[i],names[i]);net_put32(records[i]+128,1);}
     net_put16(header+4,1);net_put16(header+6,5);net_put32(header+8,expected_crc);net_put32(header+12,5);
-    f=fopen(DIRECTORY_CONFIG_ROOT "/test/pvp_manifest.bin","wb");assert(f);
+    FILE *f=fopen(DIRECTORY_CONFIG_ROOT "/test/pvp_manifest.bin","wb");assert(f);
     assert(fwrite(header,1,sizeof header,f)==sizeof header);assert(fwrite(records,1,sizeof records,f)==sizeof records);fclose(f);
 }
 int net_link_open(uint16_t p,const net_static_t *s){(void)p;(void)s;opens++;link_state=NET_L_UP;return 0;}
@@ -84,6 +108,20 @@ int directory_fetch(directory_request_t *r,const directory_endpoint_t *e,const d
     return 0;
 }
 static void finish_worker(void){assert(running&&!thread.done);thread.run(thread.argument);thread.done=1;}
+static void reset_reads(void) {
+    passes=sleeps=boot_reads=catalog_reads=boot_opens=catalog_opens=0;
+    cancel_boot_read=cancel_sleep=0;fail_boot_open=0;boot_file=catalog_file=NULL;
+}
+static void begin_dce(void) {
+    reset_reads();directory_runtime_refresh(DB_PROTOCOL_DCE);
+    directory_runtime_poll();directory_runtime_poll();assert(running&&!directory_runtime_drained());
+}
+static void finish_dce(void) {finish_worker();directory_runtime_poll();assert(!running&&!passes);}
+static void end_dce(void) {directory_runtime_cancel();directory_runtime_poll();assert(directory_runtime_drained());}
+static void assert_catalog_ready(void) {
+    assert(directory_runtime_view()->state==DB_READY&&directory_runtime_view()->rows[0].joinable);
+    assert(sleeps==2&&boot_reads==16&&catalog_reads==7&&boot_opens==1&&catalog_opens==1);
+}
 int main(void) {
     directory_runtime_refresh(DB_PROTOCOL_NATIVE);directory_runtime_poll();directory_runtime_poll();
     assert(running&&!directory_runtime_drained()&&opens==1);
@@ -105,13 +143,35 @@ int main(void) {
     directory_runtime_refresh(DB_PROTOCOL_NATIVE);directory_runtime_poll();directory_runtime_poll();
     finish_worker();directory_runtime_poll();assert(fetches==3&&directory_runtime_view()->error==DB_ERR_CONFIG);
     directory_runtime_cancel();directory_runtime_poll();assert(directory_runtime_drained());
-    fixture_catalog();directory_runtime_refresh(DB_PROTOCOL_DCE);directory_runtime_poll();directory_runtime_poll();
-    finish_worker();directory_runtime_poll();assert(directory_runtime_view()->state==DB_READY);
-    assert(directory_runtime_view()->rows[0].joinable);
+    fixture_catalog();begin_dce();finish_dce();assert_catalog_ready();
     directory_dce_entry_t dce;assert(directory_runtime_select_dce(0,&dce));assert(dce.map==9&&dce.mode==1&&dce.score==25&&dce.port==45150);
     clock_ms+=90000;assert(!directory_runtime_select_dce(0,&dce));
-    incompatible=1;directory_runtime_refresh(DB_PROTOCOL_DCE);directory_runtime_poll();finish_worker();directory_runtime_poll();
+    incompatible=1;begin_dce();finish_dce();
     assert(!directory_runtime_view()->rows[0].joinable&&!directory_runtime_select_dce(0,&dce));
-    directory_runtime_cancel();directory_runtime_poll();assert(directory_runtime_drained());
-    puts("directory worker cancel/drain/refresh/sanitize/protocol/catalog/select checks PASS");return 0;
+    assert(sleeps==1&&!catalog_opens);end_dce();
+    incompatible=2;begin_dce();finish_dce();
+    assert(!directory_runtime_view()->rows[0].joinable&&!directory_runtime_select_dce(0,&dce));end_dce();incompatible=0;
+    /* Same immutable expected fingerprint, one changed actual boot byte. */
+    FILE *boot=fopen(DIRECTORY_CONFIG_ROOT "/1ST_READ.BIN","r+b");assert(boot);fputc(255,boot);fclose(boot);
+    begin_dce();finish_dce();assert(!directory_runtime_view()->rows[0].joinable&&!catalog_opens);end_dce();
+    boot=fopen(DIRECTORY_CONFIG_ROOT "/1ST_READ.BIN","r+b");assert(boot);fputc(0,boot);fclose(boot);
+    begin_dce();fail_boot_open=1;finish_dce();
+    assert(directory_runtime_view()->state==DB_ERROR&&directory_runtime_view()->error==DB_ERR_CONFIG);
+    assert(!boot_reads&&!catalog_opens&&!sleeps);end_dce();
+    /* Cancellation within a32-call batch, before any voluntary sleep. */
+    begin_dce();cancel_boot_read=2;unsigned prior_joins=(unsigned)joins;
+    finish_worker();assert((unsigned)joins==prior_joins&&running&&!directory_runtime_drained());
+    directory_runtime_poll();assert(directory_runtime_drained()&&directory_runtime_view()->state==DB_CANCELLED);
+    assert(boot_reads==2&&!sleeps&&!catalog_opens&&!passes);
+    /* Cancel inside sleep at catalog boundary: no following record read. */
+    begin_dce();cancel_sleep=2;finish_dce();
+    assert(directory_runtime_drained()&&directory_runtime_view()->state==DB_CANCELLED);
+    assert(sleeps==2&&catalog_reads==1);
+    begin_dce();finish_dce();assert_catalog_ready();end_dce(); /* clean retry owns fresh cadence */
+    /* Malformed catalog still cannot become joinable; retry re-reads it. */
+    FILE *catalog=fopen(DIRECTORY_CONFIG_ROOT "/test/pvp_manifest.bin","r+b");assert(catalog);
+    fputc('X',catalog);fclose(catalog);
+    begin_dce();finish_dce();assert(!directory_runtime_view()->rows[0].joinable);end_dce();
+    fixture_catalog();begin_dce();finish_dce();assert_catalog_ready();end_dce();
+    puts("directory worker cancel/drain/refresh/sanitize/protocol/catalog/select/read-cadence checks PASS");return 0;
 }
