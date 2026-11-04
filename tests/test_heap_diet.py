@@ -68,7 +68,7 @@ class Graphs:
         _, anims = ca.al.load_antr(pak[at][1])
         node = by_index[at].node
         index, fields, keys = ca.usable_index(anims), ca.clip_fields(pak[at][1]), ca.clip_keys(pak[at][1])
-        old = ca.body_keep(node, anims, fields, keys, index, True, seats)
+        old = ca.body_keep(node, anims, fields, keys, index, True, seats, extra_names=ca.CINE_BODY_CLIPS.get(name, ()))
         new = old & ca.reader_keep(node, anims, fields, keys, index, seats, set(), ca.READER_NAMES[name].get(by_index[at].path, ()), True)
         rows.append(dict(path=by_index[at].path, at=at, node=node, anims=anims, index=index, fields=fields, keys=keys, old=old, new=new, labels=set(), body=True))
         out = cls.cache[name] = dict(ca=ca, m=m, scn=scn, pak=pak, seats=seats, rows=rows)

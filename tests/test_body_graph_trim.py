@@ -72,15 +72,18 @@ class Bake:
         melee = name in ca.MELEE_MAPS
         BS = chr(92)
         ca.CRYO_MAP = any(t.path.lower().endswith("devices" + BS + "cryotube" + BS + "cryotube") for t in m.tags)   # as convert_anims.main: F117, only a map with a cryotube machine keeps the CT-driver clips
-        keep = ca.body_keep(node, anims, fields, keys, index, melee, labels)
+        keep = ca.body_keep(node, anims, fields, keys, index, melee, labels, extra_names=ca.CINE_BODY_CLIPS.get(name, ()))   # as convert_anims.main: the Chief's cutscene walk clips
+        before = ca.body_keep(node, anims, fields, keys, index, melee, labels)   # the lean graph before CINE_BODY_CLIPS (2026-11-05): a pak baked then is still a lean bake
         safe = ca.body_keep(node, anims, fields, keys, index, melee, labels, locomotion=True)
         if name in ca.DIET_MAPS:   # the heap diet: the campaign pak's lean graph (tests/test_heap_diet.py resolves its readers)
             keep &= ca.reader_keep(node, anims, fields, keys, index, labels, set(), ca.READER_NAMES[name].get(BODY, ()), True)
+            before &= ca.reader_keep(node, anims, fields, keys, index, labels, set(), ca.READER_NAMES[name].get(BODY, ()), True)
         mouth = {ca.mouth_source_clip(node)}
         full, _, _ = ca.bake_graph(pak[at][1], tag_flag_clips=mouth)
         lean, _, _ = ca.bake_graph(pak[at][1], tag_flag_clips=mouth, keep=keep)
+        lean_before, _, _ = ca.bake_graph(pak[at][1], tag_flag_clips=mouth, keep=before)
         out = cls.cache[name] = dict(ca=ca, m=m, scn=scn, by_index=by_index, pak=pak, at=at, node=node, anims=anims, index=index, fields=fields, keys=keys,
-                                     labels=labels, cryo=ca.CRYO_MAP, melee=melee, keep=keep, safe=safe, full=full, lean=lean, full_rows=clip_table(full), lean_rows=clip_table(lean),
+                                     labels=labels, cryo=ca.CRYO_MAP, melee=melee, keep=keep, safe=safe, full=full, lean=lean, lean_before=lean_before, full_rows=clip_table(full), lean_rows=clip_table(lean),
                                      lean_index=ca.usable_index(anims, keep), mouth=mouth)
         return out
 
@@ -238,9 +241,9 @@ class BodyGraphTrim(unittest.TestCase):
             self.assertIn(key, anims)
             off, size = anims[key]
             blob = data[off:off + size]
-            allowed = [b["full"], b["lean"]]
+            allowed = [b["full"], b["lean"], b["lean_before"]]   # lean_before: a pak baked before CINE_BODY_CLIPS (build_cinematics.py then refuses the walk paths: rebake anims)
             if name in ca.SHARE_CLIP_MAPS:   # F-HEAP-GATE: byte-equal clips stored once (convert_anims.share_equal_clips), a30 only
-                allowed += [ca.share_equal_clips(b["full"]), ca.share_equal_clips(b["lean"])]
+                allowed += [ca.share_equal_clips(b["full"]), ca.share_equal_clips(b["lean"]), ca.share_equal_clips(b["lean_before"])]
             self.assertIn(blob, allowed, f"{name}: anims.pak holds the whole body graph or the lean one (clip-shared on a share map), nothing in between (rebuild: convert_anims.py --map {name})")
 
 
@@ -335,6 +338,29 @@ class EveryTrimmedMapKeepsWhatTheChiefRides(unittest.TestCase):
                 for clip in entry["clips"]:
                     if clip["name"].lower() in full:
                         self.assertIn(clip["name"].lower(), lean, f"{name} scene {entry['scene']}: cinematic clip {clip['name']} is in the whole body graph")
+
+    def test_the_chiefs_cutscene_walk_clips_are_in_his_lean_graph(self):
+        """2026-11-05, her boot ("the Chief's walk doesn't play in some cutscenes"): a baked recording_play walks the Chief by clip name on his OWN graph (level.c anim_find on cyborg /
+        cyborg_unarmed), and body_keep dropped every move and turn clip (the Chief is never an AI actor), so he stood in his idle: a50 rescue / energy_lift, b30 ledge, b40 extraction,
+        c10 x50, d20 captain.  convert_anims.CINE_BODY_CLIPS names them per map; they are in the whole graph and in the lean one."""
+        import convert_anims as ca
+        self.assertEqual(set(ca.CINE_BODY_CLIPS), {"a50", "b30", "b40", "c10", "d20"})
+        self.assertNotIn("a10", ca.CINE_BODY_CLIPS, "a10 is FROZEN: its pak does not change")
+        for name in self.maps:
+            names = ca.CINE_BODY_CLIPS.get(name, ())
+            b = Bake.of(name)
+            full = {r[0] for r in b["full_rows"]}
+            lean = {r[0] for r in b["lean_rows"]}
+            for clip in names:
+                self.assertIn(clip, full, f"{name}: {clip} is a clip of the whole Chief graph")
+                self.assertIn(clip, lean, f"{name}: {clip} is in the lean Chief graph")
+            if names:
+                self.assertGreater(len(lean), len({r[0] for r in b["lean_rows"]} - set(names)), name)
+
+    def test_the_cinematic_bake_checks_every_path_against_its_own_graph(self):
+        src = (ROOT / "tools/assets/build_cinematics.py").read_text(encoding="utf-8")
+        self.assertIn("ca.pak_graph_clips(pak_file)", src)
+        self.assertIn("convert_anims.CINE_BODY_CLIPS", src)
 
     def test_a_placed_dead_body_is_never_the_chief_and_its_pose_survives(self):
         import player_body
