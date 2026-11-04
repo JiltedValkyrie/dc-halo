@@ -168,5 +168,97 @@ class Baked(unittest.TestCase):
                 self.assertFalse([e for e in json.loads(path.read_text(encoding="utf-8"))["entries"] if e["pak"] == "sfx" and e["sound"].lower().startswith(ANN)], name)
 
 
+# F15.aica (Lead ruling 2026-11-04): the plan read 1448 KB on Sidewinder, the b6 Slayer boot needed 1981 KB of the 1851 KB budget. Fixture = Parity's b6 Slayer boots of every map
+# (serial_mp_slayer_m1..m15 + bg_slayer: AICA TIERS T1 + T2 + T3), the cap-2 saving and the one-shots moved last measured on the baked manifests (tools: Junior's reconcile 11-04).
+BUDGET_KB = 1851
+RULE_KB = 64
+SET_KB = {"slayer": 48.0, "king": 77.0, "ctf": 88.1, "oddball": 52.8, "race": 20.6}   # resident per type incl. the rows already in the index, mono 11 kHz
+TELEPORTER_KB = 7.4
+RUNTIME_B6 = {   # map: (demand KB: T1 + T2 + T3 of the boot, Sidewinder + 138 KB of the 3 blocks that did not load; cap-2 saving KB; vehicle one-shots KB moved last)
+    "wizard": (1447, 234, 0), "ratrace": (1180, 214, 0), "prisoner": (1490, 234, 0), "hangemhigh": (1546, 234, 0), "chillout": (1599, 234, 0), "carousel": (1660, 234, 0),
+    "boardingaction": (1586, 226, 0), "putput": (1400, 234, 0), "longest": (1140, 222, 0), "beavercreek": (1585, 234, 0), "sidewinder": (1981, 250, 112),
+    "damnation": (1578, 234, 0), "bloodgulch": (1745, 250, 112),
+}
+
+
+class RuntimeHeadroom(unittest.TestCase):
+    def after(self, name):
+        demand, save, shots = RUNTIME_B6[name]
+        return BUDGET_KB - (demand - save - shots)
+
+    def test_fixture_covers_every_mp_map(self):
+        self.assertEqual(set(RUNTIME_B6), set(mp_maps.MP_MAPS))
+
+    def test_b6_failed_only_on_the_two_vehicle_maps(self):   # what the ruling fixes
+        short = sorted(n for n, (d, _, _) in RUNTIME_B6.items() if BUDGET_KB - d - SET_KB["ctf"] - TELEPORTER_KB < RULE_KB)
+        self.assertEqual(short, ["bloodgulch", "sidewinder"])
+
+    def test_rule_holds_with_the_heaviest_set_and_the_ambience_loaded(self):
+        for name in RUNTIME_B6:
+            room = self.after(name)
+            for kind, kb in SET_KB.items():
+                self.assertGreaterEqual(room - kb - TELEPORTER_KB, RULE_KB, f"{name} {kind}")   # ambl0 (T3) is in the demand: 'ambient every map'
+        self.assertGreaterEqual(self.after("sidewinder") - SET_KB["ctf"], 143)   # Lead's target (the teleporter 7.4 KB only where the map has one)
+        self.assertGreaterEqual(self.after("bloodgulch") - SET_KB["ctf"] - TELEPORTER_KB, 372)
+
+    def test_plan_tracks_the_runtime(self):   # needs a baked, re-planned map; the plan is conservative where a map spawns fewer weapon kinds and 162 KB short on Sidewinder (effects, device and HUD sounds it does not list)
+        seen = 0
+        for name, (demand, save, shots) in RUNTIME_B6.items():
+            path = ROOT / "assets_build" / name / "sfx" / "sfx_areas.json"
+            if not path.exists():
+                continue
+            run = json.loads(path.read_text(encoding="utf-8"))["report"]["runtime"]
+            if "mp_weapon_perms" not in json.loads(path.read_text(encoding="utf-8"))["report"]:
+                continue   # planned before F15.aica
+            seen += 1
+            floor = max(v["floor"] for v in run.values()) / 1024
+            self.assertGreaterEqual(floor, demand - save - shots - 170, name)
+        if not seen:
+            self.skipTest("no MP map re-planned with F15.aica")
+
+
+class WeaponCaps(unittest.TestCase):
+    def test_plan_and_level_agree_on_the_cap(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn(f"#define MP_WEAPON_PERMS {sfx_areas.MP_WEAPON_PERMS}u", lv)
+        self.assertEqual(sfx_areas.MP_WEAPON_PERMS, 2)
+        self.assertEqual(sfx_areas.MP_MAP_NAMES, frozenset(mp_maps.MP_MAPS))
+
+    def test_level_caps_weapon_sounds_in_a_match_only(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("#define preload_weapon_sound(t_) (mp_mode ? mp_preload_weapon(t_) : preload_sound(t_))", lv)
+        self.assertIn("#define mp_preload_weapon(t_) preload_sound(t_)", lv)   # the campaign ELF: the macro folds to the old call
+        block = lv[lv.index("/* These are the effects gameplay can emit."):lv.index("#undef PRELOAD_ONCE")]
+        for call in ("preload_weapon_sound(x->fire_sound)", "preload_weapon_sound(x->empty_sound)", "preload_weapon_sound(d->fp_sound[s])", "preload_weapon_sound(t__)"):
+            self.assertIn(call, block)
+        self.assertNotIn("preload_sound(x->", block)
+        self.assertNotIn("preload_sound(d->fp_sound", block)
+
+    def test_vehicle_one_shots_come_last_in_a_match(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
+        hd = (ROOT / "src/vehsound.h").read_text(encoding="utf-8")
+        self.assertLess(lv.index("vehsound_defer_shots(mp_mode);"), lv.index("CAMPAIGN vehicle sound first"))
+        self.assertLess(lv.index('load_sound_row("variety/chatter");'), lv.index("if (mp_mode && camp_vs_early) {"))
+        self.assertIn("vehsound_preload_shots()", lv[lv.index("if (mp_mode && camp_vs_early) {"):][:400])
+        self.assertIn("if (!MASKED && !VS_DEFER) vs_preload_shots();", vs)
+        self.assertIn("if (!vs_ready || !(MASKED || VS_DEFER)) return 0;", vs)
+        self.assertIn("#define VS_DEFER 0", vs)                       # the campaign ELF: the constant
+        self.assertIn("#define vehsound_defer_shots(on) ((void)0)", hd)   # ... and no call
+        self.assertIn("static int vs_defer_shots;", vs[vs.index("#if defined(DCE_MULTIPLAYER)"):])
+        # the flag is cleared where a match ends (a cutscene or a map without vehicles after it keeps its one-shots in place)
+        self.assertEqual(lv.count("vehsound_defer_shots(0);"), 1)
+        self.assertLess(lv.index("vehsound_defer_shots(0);"), lv.index("mp_mode = 0; mp_leave = 0;"))
+        self.assertLess(lv.index("vehsound_defer_shots(0);") + 200, lv.index("mp_mode = 0; mp_leave = 0;") + 400)
+
+    def test_plan_counts_the_match_pins_for_mp_maps_only(self):
+        src = (ROOT / "tools/assets/sfx_areas.py").read_text(encoding="utf-8")
+        self.assertIn("if name in MP_MAP_NAMES and (root / name / \"weapons.bin\").exists():", src)
+        self.assertIn("mp_caps = {t: MP_WEAPON_PERMS for t in full | grenade_tags | weapon_sound_tags(", src)
+        self.assertIn("perm_caps = {**mp_caps, **{t: DEVICE_SOUND_PERMS", src)
+        self.assertIn("floor_perms.update({t: 0 for t in mp_shots - set(mp_caps)})", src)
+        self.assertIn("if name in CAMPAIGN_MAPS or name in MP_MAP_NAMES else {}", src)
+
+
 if __name__ == "__main__":
     unittest.main()

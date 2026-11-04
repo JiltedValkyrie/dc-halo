@@ -66,6 +66,7 @@ FLAG_UNPLAYABLE, FLAG_LOOP = 1, 2   # src/sfx.h SFX_ENTRY_UNPLAYABLE / SFX_ENTRY
 AICA_RECLAIM_BASE = 0x21100     # src/sfx.h SFX_AICA_RECLAIM_BASE (R2): the KOS driver uses 0x0-0x21003; its reserve up to 0x30000 is reclaimed at boot
 AICA_POOL = 2048 * 1024 - AICA_RECLAIM_BASE   # src/sfx.h SFX_AICA_POOL_RECLAIMED_BYTES: 1915.75 KB (b17 boot: 'AICA pool 1915 KB ... reserve reclaimed')
 MARGIN = 64 * 1024              # allocator safety margin
+MP_WEAPON_PERMS = 2             # permutations of a weapon / projectile / grenade sound kept resident in a MULTIPLAYER match (src/level.c MP_WEAPON_PERMS, F15.aica DEPARTURE)
 DEVICE_SOUND_PERMS = 2            # permutations of a machine's effect sound kept resident (src/level.c DEVICE_SOUND_PERMS); c10 / c40 lifts have 8 or 9 of 21-31 KB
 ESTIMATE_SLACK = 4 * 1024         # sfx quality plan: bytes kept clear of the line for the rounding of the rate-scaled size estimates
 DIALOGUE_STREAMS = 64 * 1024    # dialogue_aica_reserved_bytes(): two KOS streams of 2 x 16 KB, started by campaign maps only
@@ -600,6 +601,7 @@ def resident_sound_tags(base, manifest):
     return weapon_sound_tags(base / "weapons.json") | hud
 
 
+MP_MAP_NAMES = frozenset(("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput", "longest"))   # tools/assets/mp_maps.MP_MAPS (a test pins the two equal)
 SCENARIO_MULTIPLAYER = 1   # scenario `type` (export_weapons.SCENARIO_MULTIPLAYER: singleplayer 0, multiplayer 1)
 MP_RESPAWN_SOUNDS = (29, 31, 27)   # matg multiplayer_information[0].sounds: countdown_for_respawn, player_respawn, teleporter_activate (OpenCE game/game_engine_multiplayer_sounds.c enum)
 MP_MODE_SOUNDS = {   # the announcer set src/level.c mp_level_sounds_load makes resident per type (the MUST lines, Lead call 11-04): matg rows, 0-based; docs/archive/multiplayer/MP_MODE_*.md
@@ -925,6 +927,13 @@ def main(argv):
     script_sfx = script_sound_tags(root / name / "campaign" / "events.json") & set(by_tag) if name in CAMPAIGN_MAPS else set()
     pickups = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in PICKUP_SOUNDS} if name in CAMPAIGN_MAPS else set()
     full_perms = set()
+    mp_caps, mp_shots = {}, set()
+    if name in MP_MAP_NAMES and (root / name / "weapons.bin").exists():   # F15.aica: what a match pins (src/level.c) and the plan did not count: the projectile / grenade sounds, at MP_WEAPON_PERMS permutations; the vehicles' one-shots come last (yield)
+        import sfx_use
+        full, grenade_tags = sfx_use.pinned_sounds(root / name / "weapons.bin", sfx_use.kind_skip_mask(name, root.parent)[0])
+        mp_shots = vehicle_shot_tags(sfx_dir / "vehsfx.bin")
+        mp_caps = {t: MP_WEAPON_PERMS for t in full | grenade_tags | weapon_sound_tags(root / name / "weapons.json")}
+        resident_tags |= full | grenade_tags | mp_shots
     if name in CAMPAIGN_MAPS and name not in UNSEEN_PINS_OLD_PLAN and (root / name / "weapons.bin").exists():   # F142: what src/level.c and src/vehsound.c pin that weapons.json does not name
         import sfx_use
         full_perms, grenade_tags = sfx_use.pinned_sounds(root / name / "weapons.bin", sfx_use.kind_skip_mask(name, root.parent)[0])
@@ -952,11 +961,14 @@ def main(argv):
         resident_tags.update(mp_pins[row] for row in MP_MODE_SOUNDS[heaviest])
         print(f"MP announcer sets (KB): {', '.join(f'{k} {v / 1024:.1f}' for k, v in sorted(weight.items()))}; planned resident: {heaviest}")
     floor_perms = {t: 1 for t in response_tags - full_perms}
-    play_caps = {e["tag"]: GAMEPLAY_FOOT_PERMS for b in play.blocks if b["name"] == FOOTSTEP_BLOCK for e, _ in play.block_entries(b)} if name in CAMPAIGN_MAPS else {}
+    floor_perms.update({t: 0 for t in mp_shots - set(mp_caps)})   # the vehicles' suspension / crash one-shots load after everything else (vehsound_defer_shots): all of them yield
+    play_caps = {e["tag"]: GAMEPLAY_FOOT_PERMS for b in play.blocks if b["name"] == FOOTSTEP_BLOCK for e, _ in play.block_entries(b)} if name in CAMPAIGN_MAPS or name in MP_MAP_NAMES else {}   # a match keeps one footstep permutation too
+    if mp_caps:
+        report["mp_weapon_perms"] = MP_WEAPON_PERMS   # F15.aica: planned with the match pins and caps (tests/test_mp_announcer_audio.py reads it)
     report["tier_inputs"] = dict(responses=len(response_tags), melee=len(melee_tags), script_sfx=len(script_sfx), pickups=len(pickups))
     report["runtime_budget_bytes"] = budget
     devfx_path = root / name / "campaign" / "devfx.bin"
-    perm_caps = {t: DEVICE_SOUND_PERMS for t in device_sound_tags(devfx_path)}
+    perm_caps = {**mp_caps, **{t: DEVICE_SOUND_PERMS for t in device_sound_tags(devfx_path)}}
     area_tags = device_sound_tags_by_area(devfx_path, areas, scenario_bsp_names(name))
     report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget, perm_caps=perm_caps, area_tags=area_tags, floor_perms=floor_perms, play_caps=play_caps)
     report["runtime_over_budget"] = [k for k, v in report["runtime"].items() if v["floor"] > budget]

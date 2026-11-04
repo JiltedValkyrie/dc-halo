@@ -268,3 +268,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Senior took the cheap offset (shared logo_words, -78 B), no more trimmable; Parity: no cheaper way, MEMORY is Lead's call, wants census proof.
 - Call: cap 1,400 B (used 1,398 B). Her morning look call (Gouache). b7 ELF text <= 2,107,876 B; census must show end-load heap >= 2 MB on every map.
 - Why: 236 B is about 0.015 % of the gate, look is requested by her.
+
+## 2026-11-05 AICA headroom basis: 96 KB plan margin dropped (F15.aica)
+- Question: Sidewinder CTF headroom is 136 KB against the runtime budget 1,851 KB, but 40 KB against the old plan line 1,755.75 KB (96 KB margin).
+- Sides: Parity (condition 1): the old line makes Sidewinder 40 KB, under the 64 KB rule; Junior: the runtime check measures demand, the margin only covered plan error.
+- Call: margin dropped, runtime-measured demand against 1,851 KB, must-have sounds leave >= 64 KB. Vehicle one-shots (112 KB) load last and take what is free (Sidewinder about 24 KB after load); those that do not fit are silent. All savings PREDICTED: Parity's b7 serial (vehicle one-shots row, AICA x of 1851) confirms.
+- Why: the margin hid a plan-vs-runtime gap, the runtime check is the real gate; nothing audible is lost (cap 2 keeps every shot).

@@ -1530,6 +1530,7 @@ static long file_size(FILE *f) {
 #define AICA_LAZY_HEADROOM (48u * 1024u)   /* P0: AICA bytes the gameplay ambience, variety and chatter leave free for lazy clips. A floor, not a tax (b17 a30_a: 128 KB refused
                                             * ambl0 124 KB with 218 KB free and left 130 KB unused); HUD, devices, melee and 1 perm of each response are T1 resident since F130 */
 #define AICA_DETAIL_HEADROOM (24u * 1024u)   /* the ambient details (her rule: ambient every map) may take half of it: b30 ambd0 39 KB was 2 KB short */
+#define MP_WEAPON_PERMS 2u   /* MULTIPLAYER (F15.aica, Lead ruling 11-04; Halo: DCE DEPARTURE, AICA RAM: Sidewinder needed 1981 of 1851 KB, Blood Gulch 1745): a weapon, projectile or grenade sound keeps its first 2 permutations resident; OpenCE picks a random one of all (sound.c). Gameplay unchanged: the variety of the shot / reload sound only */
 #define GAMEPLAY_FOOT_PERMS 1u   /* the campaign's gameplay footsteps (P0 AICA budget): one permutation of every footstep sound */
 #define CAMP_FOOT_PERMS 2u   /* footstep_preload_or_some's fallback: 2 permutations of every footstep sound, each one loaded on its own (Dreamcast sound RAM) */
 /* The footsteps block in one read; when it does not fit the sound budget (footstep_preload -1: the block is all or nothing), every footstep sound of every
@@ -1573,6 +1574,12 @@ static void preload_sound_n(uint32_t tag, uint32_t permutations) {
     loading_show("Loading sound effect", name);
     sfx_preload_n(tag, permutations);
 }
+#if DCE_MULTIPLAYER
+static void mp_preload_weapon(uint32_t tag) { preload_sound_n(tag, MP_WEAPON_PERMS); }   /* one out-of-line copy: the weapon block has six call sites */
+#else
+#define mp_preload_weapon(t_) preload_sound(t_)
+#endif
+#define preload_weapon_sound(t_) (mp_mode ? mp_preload_weapon(t_) : preload_sound(t_))   /* mp_mode is the constant 0 in the campaign ELF: the call folds to preload_sound */
 
 static pvr_ptr_t upload_texture(const pak_texture *e) {
     void *tmp = memalign(32, (e->size + 31) & ~31u);
@@ -1716,6 +1723,30 @@ static size_t vram_free_now(void) {
     if (!pvr_free_valid) { pvr_free_cache = pvr_mem_available(); pvr_free_valid = 1; }
     return pvr_free_cache;
 }
+
+#if DCE_MULTIPLAYER
+/* The lowest free VRAM since the match began, so the lazy-load peak can be read (PARITYTEST image / DEBUG SERIAL LOG only: a QUIET release image never samples). One row every 5 s, 40 at most, one at the match's end. */
+static uint32_t mp_vram_min_kb = 0xffffffffu, mp_vram_t0_ms;
+static uint8_t mp_vram_rows;
+static void mp_vram_min_reset(void) { mp_vram_min_kb = 0xffffffffu; mp_vram_rows = 0; }
+static void mp_vram_min_sample(void) {
+    const uint32_t now = (uint32_t)timer_ms_gettime64(), kb = (uint32_t)(vram_free_now() / 1024);   /* the per-frame copy: no second free-list walk */
+    if (mp_vram_min_kb == 0xffffffffu) mp_vram_t0_ms = now;
+    if (kb < mp_vram_min_kb) mp_vram_min_kb = kb;
+    if (mp_vram_rows < 40 && now - mp_vram_t0_ms >= 5000u * (mp_vram_rows + 1u)) {
+        mp_vram_rows++;
+        printf("MULTIPLAYER VRAM min free %lu KB (%lu s)\n", (unsigned long)mp_vram_min_kb, (unsigned long)((now - mp_vram_t0_ms) / 1000u));
+    }
+}
+static void mp_vram_min_end(void) {
+    if (mp_vram_min_kb != 0xffffffffu)
+        printf("MULTIPLAYER VRAM min free %lu KB over %lu s\n", (unsigned long)mp_vram_min_kb, (unsigned long)(((uint32_t)timer_ms_gettime64() - mp_vram_t0_ms + 500u) / 1000u));
+}
+#else
+#define mp_vram_min_reset() ((void)0)
+#define mp_vram_min_sample() ((void)0)
+#define mp_vram_min_end() ((void)0)
+#endif
 
 /* Serial diagnosis of a full texture pool: printed at the first failed upload of a load. Totals by kind and the largest residents, so a
  * 1.8 MB pool (640x480: both TA banks sit below it) can be read instead of guessed. hud_keep marks the HUD sprite sheets. */
@@ -32794,6 +32825,7 @@ resident_fallback:
              * attachment is a game_looping_sound of the object): the maps with gameplay vehicles load their loops first. Dreamcast AICA budget departure; a10 (no vehicles) unchanged. */
             loading_show("Loading vehicle sound","vehsfx.bin");
             camp_vs_early = 1;
+            vehsound_defer_shots(mp_mode);   /* MULTIPLAYER (F15.aica, Lead ruling 11-04; DEPARTURE, AICA RAM): the suspension / crash one-shots (112 KB on Sidewinder and Blood Gulch) load after everything else, best effort; the loops stay first */
             vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
             printf("CAMPAIGN vehicle sound first: %lu B resident (AICA %lu of %lu B)\n", (unsigned long)vehsound_loaded_bytes(), (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
         }
@@ -32824,10 +32856,10 @@ resident_fallback:
             const wpn_def_t *d=weapon_def(k);
             for (unsigned t=0;t<d->trigger_count;t++) for (unsigned e=0;e<2;e++) {
                 const wpn_effect_t *x=&weapon_trigger(k,t)->effects[e];
-                if (x->fire_sound!=WPN_NONE) preload_sound(x->fire_sound);
-                if (x->empty_sound!=WPN_NONE) preload_sound(x->empty_sound);
+                if (x->fire_sound!=WPN_NONE) preload_weapon_sound(x->fire_sound);
+                if (x->empty_sound!=WPN_NONE) preload_weapon_sound(x->empty_sound);
             }
-            for (unsigned s=0;s<WFP_COUNT;s++) if (s!=WFP_PUT_AWAY && s!=WFP_OVERCHARGED && d->fp_sound[s]!=WPN_NONE) preload_sound(d->fp_sound[s]);   /* the reloads and the other first person animation sounds (ready, overheating, ...: weapon_fp_state_sound) */
+            for (unsigned s=0;s<WFP_COUNT;s++) if (s!=WFP_PUT_AWAY && s!=WFP_OVERCHARGED && d->fp_sound[s]!=WPN_NONE) preload_weapon_sound(d->fp_sound[s]);   /* the reloads and the other first person animation sounds (ready, overheating, ...: weapon_fp_state_sound) */
             if (campaign_mode && d->tag!=WPN_NONE && k<WPN_TYPES) {   /* the player's melee: the swing's sound and the damage effect's (units.c:8821) */
                 const wpn_melee_t *mel=weapon_melee(k);
                 if (mel->fp_ticks) {
@@ -32842,7 +32874,7 @@ resident_fallback:
              * grenades' explosion, throw and pickup sounds (units.c:4575, equipment.c:64). A sound many rows share loads once. */
             static uint32_t seen[192]; unsigned nseen=0;
             #define PRELOAD_ONCE(t_) do { uint32_t t__=(t_); if (t__!=WPN_NONE) { unsigned k__=0; while (k__<nseen && seen[k__]!=t__) k__++; \
-                if (k__==nseen) { if (nseen<sizeof(seen)/sizeof(seen[0])) seen[nseen++]=t__; preload_sound(t__); } } } while (0)
+                if (k__==nseen) { if (nseen<sizeof(seen)/sizeof(seen[0])) seen[nseen++]=t__; preload_weapon_sound(t__); } } } while (0)
             for (unsigned v=0;v<wpn_variant_count();v++) {
                 const wpn_variant_t *va=wpn_variant_at(v);
                 const wpn_trigger_def_t *tr=va ? weapon_trigger_at(va->ai_trigger) : NULL;
@@ -32942,6 +32974,10 @@ resident_fallback:
         if (campaign_mode && aivox.loaded) aivox_prepare_chatter(&aivox);
         sfx_set_preload_headroom(0);
         load_sound_row("variety/chatter");
+        if (mp_mode && camp_vs_early) {   /* F15.aica: the vehicles' one-shots, last of the sounds: what does not fit is silent (a crash is heard late or not), never a bed, a voice or a weapon */
+            const uint32_t shot_bytes = vehsound_preload_shots();
+            printf("MULTIPLAYER vehicle one-shots: %lu B resident last (AICA %lu of %lu B)\n", (unsigned long)shot_bytes, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
+        }
         if (campaign_mode)
             printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 beds %lu KB, variety %lu KB, details %lu KB, T4a allies %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
                    (unsigned long)((aica_t2 - aica_t1) / 1024), (unsigned long)((aica_t3 - aica_t2) / 1024), (unsigned long)((aica_var - aica_first) / 1024),
@@ -33130,6 +33166,7 @@ resident_fallback:
                 if(mp_pa==1) { paused=6;break; }
                 if(mp_pa==2) look_scale=0.4f+0.12f*ctl->look_sens;
             }
+            if(mp_mode && serial_verbose) mp_vram_min_sample();
             if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;   /* F15.e: the postgame report's A or B (no timeout) */
             if(mp_pause_was_open && !mp_pause_open) { previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0; }
 #endif
@@ -39694,7 +39731,9 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
                mp_type_names[r->type], !r->match.game.v.teams ? "" : (team & 1) ? " (you blue)" : " (you red)",
                (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
                (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+        mp_vram_min_reset();
         const int status = level_view(map_bsp_name(0), controls, video, 1);
+        mp_vram_min_end();
         if (status == 5) continue;
         result = status == 6 || status == 1 ? 0 : -1;
         break;
@@ -39704,6 +39743,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     mp_live = NULL;
     mp_run = NULL;
     campaign_mode = 0;
+    vehsound_defer_shots(0);   /* the next load (a cutscene, a map without vehicles) keeps its one-shots in place */
     mp_mode = 0; mp_leave = 0; mp_pause_open = 0; mp_move_scale = 1.0f; if (pause_menu) pause_menu->mp_pause = 0;
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
