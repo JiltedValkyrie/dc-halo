@@ -986,6 +986,7 @@ static int firefight_mode;
 #include "mp_weapon.h"
 #include "mp_snapshot.h"
 #include "mp_authority.h"
+#include "mp_guest.h"
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
@@ -998,6 +999,8 @@ static unsigned mp_carnage_prev;
 static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
+static int mp_level_guest(void);
+static void mp_level_guest_apply(float *fall_speed, int *grounded);
 static void mp_level_snapshot_send(const controls_out_t *co);   /* one latest state after the frame's ticks */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's death sound (voice_event; below mp_level_step) */
@@ -8789,6 +8792,9 @@ static uint32_t vehicle_armed_types(void) {
 
 /* One frame of the vehicles: reconcile, then the 30 Hz solver (vehicles_advance accumulates, 4 ticks at most). The focus is the player. */
 static void vehicles_frame(float dt, float focus[3]) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     vehicle_traces_frame = 0;
     if (!vehicle_ready || !coll_loaded()) { memset(actor_vehicle, 0, sizeof(actor_vehicle)); return; }
     vehicle_defs.armed_mask = vehicle_armed_types();   /* CE fidelity G / V1: an armed gun turret takes the player (vehicle_find_seat) */
@@ -24517,6 +24523,9 @@ static void resident_help_screen(int index) {
  * and "Checkpoint... done" shown on the next tick (main.c:3443). */
 static void save_checkpoint(void);
 static void autosave_frame(float dt) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     for(autosave_acc+=dt;autosave_acc>=GP_STEP;autosave_acc-=GP_STEP) {
         int ticks=(int)(timer_ms_gettime64()*30/1000);
         int safe=!campaign.busy && player_grounded && !gameplay.player.dead && !vehicle_moving_near_player();   /* game_safe_to_save, vehicle_moving_near_any_player included */
@@ -25224,6 +25233,9 @@ static int settle_slot_of(void *user,unsigned body,amove_slot_t *out) {
 static void actor_fall_kills(void);   /* below, with combat_world */
 static void firefight_kill_volumes(void);   /* OUTPOST M2: below, with combat_world */
 static void actor_settle(void) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     if(!amove_on()) return;
     uint64_t t0=timer_us_gettime64();
     if(amove_settle(gameplay.tick,settle_slot_of,NULL)) amove_add_us((uint32_t)(timer_us_gettime64()-t0));
@@ -25912,6 +25924,9 @@ static void actor_drop_weapon(uint32_t id, unsigned delay, unsigned kind, unsign
 }
 
 static void weapon_drops_update(uint32_t now) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     for (unsigned i = 0; i < weapon_drop_count; ) {
         if ((int32_t)(now - weapon_drops[i].due) < 0) { i++; continue; }
         drop_weapon_now(&weapon_drops[i]);
@@ -26252,6 +26267,9 @@ static int burst_record_room(void) {
 
 static void populate_actors(void);
 static void carrier_burst_flush(void) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     if(!burst_pending) return;
     uint32_t made[BURST_QUEUE];unsigned made_count=0;
     for(unsigned k=0;k<burst_pending;k++) {
@@ -28309,6 +28327,9 @@ static void firefight_lost_tick(void) {
 /* The walking player's falling damage (src/fall_damage.h; OpenCE biped_falling_damage :803-870): campaign only (FIREFIGHT has its kill volumes), not in a scene or under the GODMODE tool.
  * `air_time` is the seconds airborne before this landing: a spawn, checkpoint or teleport that puts the feet on the floor again is no fall (a harmful 3 wu fall takes 1.4 s). */
 static void player_fall_damage(float impact) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     if (!campaign_mode || firefight_mode || cinema_mode || cinematic_on || gameplay.player.dead || god_active() || air_time < 0.25f) return;
     const float damage = fall_damage_amount(impact);
     if (damage <= 0.0f) return;
@@ -29173,6 +29194,9 @@ static void firefight_separate(void) {
 
 /* One or more 30 Hz AI ticks before the combat update. */
 static void ai_frame(float dt) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     if(!ai_data.storage) { campaign.cl_status=NULL;campaign.ai_status=NULL;return; }
     campaign.cl_status=level_cl_status;campaign.ai_status=level_ai_status;campaign.cl_user=NULL;
     ai_nav_build();
@@ -29901,6 +29925,9 @@ static item_phys_t pickup_phys[GP_MAX_PICKUPS];
 static uint32_t pickup_phys_id[GP_MAX_PICKUPS], pickup_phys_tick;
 static struct { uint32_t id; float vel[3]; } pickup_launch;   /* the velocity of the drop spawned next (unit_drop_item), id 0 none */
 static void pickups_physics_frame(void) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     uint32_t steps = gameplay.tick - pickup_phys_tick;
     pickup_phys_tick = gameplay.tick;
     if (steps > 4u) steps = 4u;   /* a long hitch replays at most 4 ticks (as vehicles_advance) */
@@ -29948,6 +29975,9 @@ static void update_weapon_remind(void) {
 }
 
 static void update_weapon_swap(const float feet[3]) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     hud_game_swap_prompt(-1);
     swap_slot=-1;
     if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0 || (firefight_mode && ff_term.offer)) { reload_hold=0;return; }   /* (the BUY TERMINAL's offer too) player_set_action_result: enter_vehicle (8), touch_device (10) and flip_vehicle (11, G / V2) outrank swap_for_weapon (6) */
@@ -30088,6 +30118,9 @@ static void control_offer_update(void) {
 
 /* players.c player_handle_action, _player_action_result_touch_device -> device_touched -> control_touched -> control_toggle on the press of the action key. */
 static void control_player_touch(void) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     if (control_offer < 0 || control_offer >= (int)device_controls.count) return;
     const device_control_t *c = &device_controls.c[control_offer];
     int changed = device_control_touch(&devices, c);
@@ -30296,6 +30329,9 @@ static void vehicle_player_enter(int vi, int seat) {
 /* 9c P1, players.c:1932-1959 player_handle_action, _enter_vehicle and _evict_from_vehicle alike: unit_can_enter_seat -> unit_enter_seat; else an occupant that is an actor gets
  * ai_try_vehicle_eviction(.., TRUE) (the stimulus; the rider gets out on its next decision, vehicle_riders_tick). No swap: the seat is free for the NEXT press. Any seat, the driver's too. */
 static void vehicle_player_action(void) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     const int vi = vehicle_offer.object, seat = vehicle_offer.seat;
     if (vi < 0 || vi >= VEHICLE_MAX || !vehicles.v[vi].created) return;
     vehicle_entrant_t rule;
@@ -32015,6 +32051,9 @@ static int scene_merged_done;   /* defined with level_campaign's scene state bel
 static int opening_quiet_result;   /* what the burst's campaign_events returned, handed to the frame's transition */
 static uint8_t opening_quiet;   /* F-START-POINT-OPENING: level select past the beginning, set by campaign_begin_state, ended by the burst in level_view */
 static int campaign_events(float dt) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return 0;
+#endif
     for(int budget=0;budget<24;budget++) {
         const campaign_event_t *event=campaign_event(&campaign);
         if(!event) return 0;
@@ -33025,6 +33064,7 @@ resident_fallback:
 #if DCE_MULTIPLAYER
         if (mp_mode) {   /* validated remote input before controls/simulation; not per catch-up tick */
             mp_level_poll();
+            if (!mp_leave) mp_level_guest_apply(&fall_speed, &grounded);
             if (mp_leave) { paused = campaign_error[0] ? -1 : 6; break; }
         }
 #endif
@@ -33158,6 +33198,9 @@ resident_fallback:
             }
             if(mp_pause_was_open && !mp_pause_open) { previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0; }
 #endif
+#if DCE_MULTIPLAYER
+            if (!mp_level_guest())
+#endif
             if(campaign_mode && gthrow_busy(&player_throw) && (gameplay.player.dead || player_vehicle>=0)) {   /* the throw left early: a seat releases a grenade in the hand at its power (units.c:5963-5965, 11903-11916); a death cancels it (2847-2848) */
                 const float power=gthrow_interrupt(&player_throw,gameplay.tick);
                 if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,fwd_axis,power); }
@@ -33165,6 +33208,9 @@ resident_fallback:
             if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=0.0f;previous=st->buttons;goto after_input; }
             if(campaign_mode && player_vehicle<0) {
                 /* shared crouch/swap button (controls.c): tap crouches (toggle), hold swaps. Dedicated crouch also toggles. */
+#if DCE_MULTIPLAYER
+                if (!mp_level_guest())
+#endif
                 if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* not during a throw (units.c:5742-5743) */
                 if((co.pressed>>ACT_CROUCH)&1) crouch_latched=(uint8_t)!crouch_latched;
                 /* OpenCE bipeds.c ~3925: crouch moves toward its target by runtime_crouch_transition_velocity, the pill height and
@@ -33185,6 +33231,9 @@ resident_fallback:
                 player_head=desired;cam[2]=feet_z+coll_eye_offset(player_head);
                 gameplay.player.crouched=player_head<COLL_HEAD;
             }
+#if DCE_MULTIPLAYER
+            if (!mp_level_guest())
+#endif
             if(campaign_mode && campaign_armed && player_vehicle<0) {
                 /* Melee, grenade and zoom are actions of the control scheme (controls.c): by default a melee tap, the melee button
                  * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
@@ -33248,6 +33297,9 @@ resident_fallback:
                 vehicle_player_action();   /* players.c player_handle_action: enter_vehicle / evict_from_vehicle -> unit_enter_seat, or the occupant's eviction (9c P1) */
                 entered_now=player_vehicle>=0;
             }
+#if DCE_MULTIPLAYER
+            if (!mp_level_guest())
+#endif
             if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && control_offer<0 && vehicle_offer.result==VEH_ACT_FLIP_VEHICLE && ((co.pressed>>ACT_RELOAD)&1))
                 vehicle_flip(&vehicles,&vehicle_defs,vehicle_offer.object,(const float[3]){cam[0],cam[1],cam[2]-coll_eye_offset(player_head)});   /* CE fidelity G / V2: players.c player_handle_action :1962 flip_vehicle (the player's origin: his feet) */
             if(campaign_mode && player_vehicle>=0) {   /* seated (vehicles spec D8, D10): no walking; the look turns the facing, the sticks drive; a seat that can use the weapon fires it (after_input) */
@@ -33539,9 +33591,17 @@ after_input:
                 }
             }
             /* players.c:4858-4866: the action press reloads only a unit on foot (parent_object_index NONE); seated it is the exit, the magazine reloads itself when empty */
-            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
+            int ev =
+#if DCE_MULTIPLAYER
+                mp_level_guest() ? 0 :
+#endif
+                weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
             if (seat_fire_unlimited(firefight_mode, seated_fire)) seat_fire_keep_ammo(&ammo_before, &weapon.mag, &weapon.reserve, &weapon.age);   /* Halo: DCE DEPARTURE (FIREFIGHT, her playtest 2 item 5): a passenger's ammo is unlimited */
-            int melee_ev = weapon_melee_update(&weapon, dt);
+            int melee_ev =
+#if DCE_MULTIPLAYER
+                mp_level_guest() ? 0 :
+#endif
+                weapon_melee_update(&weapon, dt);
             if (melee_ev & WPN_MELEE_SOUND) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
@@ -33605,6 +33665,9 @@ after_input:
         if(campaign_mode) {
             player_fall=fall_speed;player_grounded=grounded;
             float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
+#if DCE_MULTIPLAYER
+            if (!mp_level_guest())
+#endif
             {   /* OpenCE order: devices tick, then the pose follows (collision sees this frame's panels), then script state reads them */
                 device_biped_t list[1+GP_MAX_ACTORS];unsigned listed=0;
                 memcpy(list[0].centre,feet,12);list[0].radius=DEVICE_BIPED_RADIUS;list[0].enemy=0;listed++;
@@ -33646,6 +33709,10 @@ after_input:
             PROFILE_JOB(FP_AI, ai_frame(dt));
             UPD_MARK("ai_frame");
             gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
+#if DCE_MULTIPLAYER
+            if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);
+            else
+#endif
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             pickups_physics_frame();   /* F124: the dropped pickups fall to the floor, one trace a falling pickup a tick */
             aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (her c40 "infinite fire" report) */
@@ -33673,6 +33740,9 @@ after_input:
                 room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_can_autopick(&weapon,k) && !(hud_trigger && (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED)) ? weapon_pickup_room(&weapon,k) : 0;   /* players.c :4309-4312: a held trigger blocks the auto pickup of a must-be-readied weapon */
                 room.carried[k]=(uint8_t)weapon_has(&weapon,k);
             }
+#if DCE_MULTIPLAYER
+            if (!mp_level_guest())
+#endif
             if(campaign_armed && player_vehicle<0 && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
                 {   /* hud_add_item_message: hud_item_messages strings of the picked up item */
                     int ticks=(int)(timer_ms_gettime64()*30/1000),amount=(int)pickup.amount;
@@ -38415,6 +38485,8 @@ typedef struct {
     uint8_t local_slots[NET_INPUT_WEAPONS];
     uint8_t dead_killer[NET_MAX_PLAYERS], dead_flags[NET_MAX_PLAYERS];
     mp_authority_t authority;            /* host life serials / guest atomically received rules and inventory */
+    uint32_t guest_tick, guest_life[NET_MAX_PLAYERS]; /* applied tick and local-slot life identities */
+    uint8_t guest_valid;
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -38457,6 +38529,10 @@ typedef struct {
     mp_item_t bot_item[MP_ITEMS_MAX];      /* F15.r: the spots as the bots' brain reads them (mp_bot_items.h), rebuilt each game tick */
 } mp_run_t;
 static mp_run_t *mp_run;
+
+static int mp_level_guest(void) {
+    return mp_mode == 2 && mp_run && mp_run->online.ticket.role == NET_ROLE_GUEST;
+}
 
 static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned len) {
     mp_run_t *r = user;
@@ -39012,6 +39088,87 @@ static void mp_level_snapshot_authority(mp_run_t *r) {
         const int zoom = i ? r->online.arms.zoom : zoom_level;
         d->zoom = zoom >= -1 && zoom <= 127 ? (int8_t)zoom : NET_INPUT_NONE;
     }
+}
+
+/* OpenCE distributed_handle_unit_state: a new host unit replaces the old life;
+ * death presentation never calls mp_match_died (the host already scored it).
+ * The first correction is direct; prediction replay/interpolation remain a
+ * launch gate. Apply before frame-local controls, including their fall state. */
+static void mp_level_guest_apply(float *fall_speed, int *grounded) {
+    mp_run_t *r = mp_run;
+    if (!mp_level_guest() || mp_leave || r->online.ticket.proto != NET_PROTO ||
+            mp_net_match_state(&r->online.ticket) != 1 || !r->online.snapshot.clock.valid) return;
+    const mp_snapshot_t *snap = &r->online.snapshot;
+    if (r->online.guest_valid && r->online.guest_tick == snap->clock.tick) return;
+    const net_snap_player_t *local = mp_snapshot_local(snap, NET_ROLE_GUEST, 0);
+    const net_snap_player_t *remote = mp_snapshot_local(snap, NET_ROLE_GUEST, 1);
+    const mp_authority_player_t *la = mp_authority_local(&r->online.authority, snap, NET_ROLE_GUEST, 0);
+    const mp_authority_player_t *ra = mp_authority_local(&r->online.authority, snap, NET_ROLE_GUEST, 1);
+    const int local_new = la->life != r->online.guest_life[0];
+    const int remote_new = ra->life != r->online.guest_life[1];
+    int slot = mp_level_bot_slot(1);
+    if (remote->flags & NET_SNAP_ALIVE) {
+        if (remote_new || slot < 0) {
+            mp_start_t start; memset(&start, 0, sizeof start);
+            memcpy(start.pos, remote->pos, sizeof start.pos); start.facing = remote->yaw;
+            if (mp_level_bot_spawn(r, 1, &start) < 0) return; /* retry this inbox if the body pool was full */
+            slot = mp_level_bot_slot(1);
+            if (slot < 0) return;
+        }
+        gameplay_actor_t *a = &gameplay.actors[slot];
+        mp_guest_actor(a, remote); r->pitch[0] = remote->pitch;
+        (void)mp_guest_inventory(&r->online.arms.weapon, r->online.arms.slot_kind, ra, remote->weapon);
+        r->online.arms.zoom = ra->zoom; a->weapon = (uint8_t)r->online.arms.weapon.kind;
+        r->gren[0] = ra->grenades;
+    } else if (slot >= 0) {
+        gameplay_actor_t *a = &gameplay.actors[slot];
+        a->state = GP_DEAD; a->health = a->shield = 0.0f; a->death_age = 0.0f;
+        memset(a->death_dir, 0, sizeof a->death_dir); /* damage direction is not in this packet */
+        unsigned unused_delay;
+        (void)actor_death_start(slot, a, &unused_delay);
+        campaign_set_dead(&campaign, a->id);
+        r->match.player_of_actor[slot] = -1; r->match.actor_of[1] = -1;
+        mp_attackers_clear(&r->match.att[1]);
+    }
+    if (local->flags & NET_SNAP_ALIVE) {
+        if (local_new || !r->online.guest_valid) {
+            player_head = (local->buttons & NET_INPUT_CROUCH) ? COLL_CROUCH_HEAD : COLL_HEAD;
+            crouch_latched = (local->buttons & NET_INPUT_CROUCH) != 0;
+            mp_start_t start; memset(&start, 0, sizeof start);
+            memcpy(start.pos, local->pos, sizeof start.pos); start.facing = local->yaw;
+            mp_level_human_spawn(&start);
+            amove_reset(AMOVE_PLAYER_BODY);
+            memset(&player_throw, 0, sizeof player_throw);
+            land_freeze = grounded_ticks = walk_speed_ticks = 0.0f;
+        }
+        /* This baseline does not claim prediction or remote smoothing. Do not
+         * reset look every snapshot: the local input owns its view within a life. */
+        memcpy(gameplay.player_pos, local->pos, sizeof local->pos);
+        memcpy(gameplay.player_vel, local->vel, sizeof local->vel);
+        memcpy(cam, local->pos, sizeof local->pos); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
+        if (local_new || !r->online.guest_valid) { yaw = local->yaw; pitch = local->pitch; }
+        if (mp_guest_inventory(&weapon, r->online.local_slots, la, local->weapon)) viewmodel_init();
+        campaign_armed = local->weapon != NET_INPUT_NONE;
+        zoom_level = la->zoom;
+        /* Preserve the frame variables as well as the globals; otherwise the
+         * later frame write-back would undo a respawn's reset. */
+        if (local_new || !r->online.guest_valid) { *fall_speed = player_fall; *grounded = player_grounded; }
+    } else if (!gameplay.player.dead) {
+        gameplay.player.dead = 1;
+        memcpy(gameplay.player.hit_source, gameplay.player_pos, sizeof gameplay.player_pos);
+        player_died(gameplay.player_pos);
+        weapon_audio_silence();
+    }
+    mp_guest_player(&gameplay.player, local, la);
+    mp_guest_rules(&r->match, &r->online.authority, snap);
+    r->end_ticks = r->online.authority.end_ticks;
+    r->online.remote_buttons = remote->buttons;
+    /* These are state references, not a reliable event stream or a kill feed. */
+    r->online.dead_killer[0] = (uint8_t)mp_snapshot_slot(NET_ROLE_GUEST, local->killer);
+    r->online.dead_killer[1] = (uint8_t)mp_snapshot_slot(NET_ROLE_GUEST, remote->killer);
+    r->online.guest_life[0] = la->life; r->online.guest_life[1] = ra->life;
+    r->online.guest_tick = snap->clock.tick; r->online.guest_valid = 1;
+    if (r->match.game.over && r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1;
 }
 
 /* Once per rendered frame after all due simulation steps: send only the newest

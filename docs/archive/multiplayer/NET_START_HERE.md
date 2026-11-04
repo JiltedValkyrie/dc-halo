@@ -24,19 +24,23 @@ The contributor branch also exposes `amove_human_step` and matching post-clip
 helpers: the real player capsule/physics in a reserved existing actor slot,
 with independent state and identity/reset checks. AI/idle gravity skip that
 slot. No additional body allocation. Validated guest INPUT now drives the host
-remote human movement consumer; its 900 B context reuses existing bot-nav work
+remote human movement consumer; its 916 B context reuses existing bot-nav work
 storage. Sending and valid-gameplay acknowledgement require the current RUN
 ticket. Persistent human weapon state now drives host-owned shots with real
 ammo/reload/heat and validated inventory slots. Human melee/grenade/pickup and
 sound/pose events and guest sampling remain unwired. The host now sends current
 two-player SNAP at the modem/BBA cadence after frame simulation; the guest
-validates the whole pair into an inbox before advancing its tick. Applying that
-inbox still needs separation of guest presentation/prediction from host
-damage/recharge/pickup authority. v3 now carries a repeated 200 B pose/authority
+validates the whole pair into an inbox before advancing its tick. The guest now
+applies life, body, inventory and rules state before local controls, with a
+presentation-only clock and guards against local combat/recharge/pickup rules.
+v3 carries a repeated 200 B pose/authority
 envelope with life identity, two-weapon inventory, scores, respawn and game-over
 state. Its atomic receiver repairs missed death intervals and rejects stale
 session/match/life data. Legacy v1/v2 remain 78 B; no implicit downgrade. Reliable
-transient events, item presence and guest application remain pending.
+transient events, item presence, real guest input sending and prediction remain
+pending. Corrections are currently direct; remote interpolation and OpenCE's
+round-trip holdback for local ammo/weapon choice still need input history.
+Player profile mapping and reliable postgame teardown/rematch also remain gates.
 This remains host-tested preparation behind the post-RUN stop,
 not a playable network gameplay loop. See the latest plan checkpoint for tests.
 
@@ -48,7 +52,7 @@ checks are also required; no compatibility acceptance is implied by a host test.
 
 ## In one paragraph
 
-Multiplayer is its own executable (the "MP ELF", built with `-DDCE_MULTIPLAYER=1`, Disc 3), with an existing offline bot mode. On this contributor branch the online loader, host remote movement/weapons and host snapshot stream have native fixture coverage. Guest input sending, applying host state, prediction, reliable lifecycle/inventory/rules events and remaining human combat still prevent a network match. Online launch stays disabled. The latest checkpoint above and PVP_MODERN_PLAN.md supersede the original upstream implementation-status and cost estimates below.
+Multiplayer is its own executable (the "MP ELF", built with `-DDCE_MULTIPLAYER=1`, Disc 3), with an existing offline bot mode. On this contributor branch the online loader, host remote movement/weapons and host snapshot stream have native fixture coverage. Guest state application and presentation separation are coded; input sending, prediction/interpolation, reliable events and teardown, and remaining human combat still prevent a network match. Online launch stays disabled. The latest checkpoint above and PVP_MODERN_PLAN.md supersede the original upstream implementation-status and cost estimates below.
 
 ## 1. Branch and who commits
 

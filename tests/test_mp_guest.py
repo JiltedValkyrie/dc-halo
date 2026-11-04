@@ -1,0 +1,112 @@
+"""Guest application with real gameplay storage/clock and platform lifecycle stubs.
+
+This does not establish animation, interpolation, prediction, or emulator play.
+"""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def function(source, signature):
+    start = source.index(signature)
+    while source.index(";", start) < source.index("{", start):
+        start = source.index(signature, start + 1)
+    return source[start:source.index("\n}\n", start) + 3]
+
+
+class GuestState(unittest.TestCase):
+    def test_production_consumer_and_clock(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        self.assertIsNotNone(cc)
+        version = subprocess.check_output([cc, "--version"], text=True).lower()
+        clang = "clang" in version or "zig" in version
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        self.assertTrue((sh4zam / "sh4zam/shz_sh4zam.h").is_file())
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        start = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
+        generated = level[start:level.index("} mp_online_t;", start) + len("} mp_online_t;")]
+        generated += r'''
+_Static_assert(sizeof(mp_online_t)==916,"online context");
+_Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
+typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t gren[7];uint16_t end_ticks;} mp_run_t;
+static mp_run_t *mp_run;
+static int mp_level_bot_slot(int p) {
+    int slot=mp_run->match.actor_of[p];
+    return slot>=0 && gameplay.actors[slot].occupied && gameplay.actors[slot].state!=GP_DEAD ? slot : -1;
+}
+static int mp_level_bot_spawn(mp_run_t *r,int p,const mp_start_t *s) {
+    if(fail_spawn) return -1;
+    CHECK(p==1); born_remote++;
+    gameplay.actors[5]=(gameplay_actor_t){.id=0,.occupied=1,.state=GP_IDLE,.max_body=75,.max_shield=90};
+    memcpy(gameplay.actors[5].pos,s->pos,12); mp_match_bind(&r->match,p,5); return 0;
+}
+static void mp_level_human_spawn(const mp_start_t *s) {
+    born_local++; gameplay.player.dead=0;
+    memcpy(gameplay.player_pos,s->pos,12); player_fall=0; player_grounded=0;
+    mp_match_human_spawned(&mp_run->match);
+}
+'''
+        generated += function(level, "static int mp_level_guest(")
+        generated += function(level, "static void mp_level_guest_apply(")
+        with tempfile.TemporaryDirectory(prefix="mp-guest-") as temp:
+            directory = Path(temp)
+            (directory / "mp_guest_generated.h").write_text(generated, encoding="utf-8")
+            for fast in (False, True):
+                flags = ["-Wno-unknown-attributes"] if clang else []
+                if fast:
+                    flags += ["-ffast-math"] + (["-Wno-nan-infinity-disabled"] if clang else [])
+                exe = directory / f"guest-{int(fast)}.exe"
+                build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                    "-DDCE_MULTIPLAYER=1", "-Dmemalign(a,n)=malloc(n)", "-Isrc", f"-I{directory}", f"-I{sh4zam}",
+                    "tests/mp_guest_test.c", "src/gameplay.c", "src/collision.c", "-lm", "-o", str(exe)],
+                    cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+                run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertIn("PASS guest state:", run.stdout)
+                print(f"fast={int(fast)}: {run.stdout.strip()}")
+
+    def test_campaign_preprocessed_identity(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        self.assertIsNotNone(cc)
+        for file in ("src/level.c", "src/gameplay.c", "src/gameplay.h"):
+            old = subprocess.check_output(["git", "show", f"4a7fe614:{file}"], cwd=ROOT).decode("utf-8")
+            new = (ROOT / file).read_text(encoding="utf-8")
+            outputs = []
+            for text in (old, new):
+                # Preprocess project conditionals without platform headers. Same
+                # input macros on both sides; compare all resulting C tokens.
+                text = re.sub(r"^\s*#\s*include\b[^\n]*", "", text, flags=re.MULTILINE)
+                out = subprocess.run([cc, "-E", "-P", "-x", "c", "-DDCE_MULTIPLAYER=0", "-"],
+                    input=text, capture_output=True, text=True, cwd=ROOT)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                outputs.append(out.stdout.split())
+            self.assertEqual(outputs[0], outputs[1], file)
+
+    def test_guest_authority_boundaries(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        for name in ("player_fall_damage", "weapon_drops_update", "update_weapon_swap", "vehicle_player_action",
+                     "control_player_touch", "vehicles_frame", "ai_frame", "pickups_physics_frame", "actor_settle", "carrier_burst_flush", "autosave_frame"):
+            body = function(level, f"static void {name}(")
+            self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_level_guest()) return;\n#endif", body, name)
+        self.assertIn("if (mp_level_guest()) return 0;", function(level, "static int campaign_events("))
+        apply = function(level, "static void mp_level_guest_apply(")
+        self.assertNotIn("mp_match_died", apply[apply.index("{"):])
+        self.assertNotIn("mp_player_killed", apply)
+        self.assertIn("mp_level_guest_apply(&fall_speed, &grounded)", level)
+        self.assertIn("if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);", level)
+        self.assertEqual(level.count("mp_level_guest() ? 0 :"), 2)  # weapon and melee updates
+        for call in ("gthrow_busy(&player_throw)", "ACT_SWITCH_WEAPON", "campaign_armed && player_vehicle<0) {",
+                     "VEH_ACT_FLIP_VEHICLE", "gameplay_collect_inventory"):
+            self.assertRegex(level, r"if \(!mp_level_guest\(\)\)\n#endif\n[^\n]*" + re.escape(call))
+        self.assertIn("network player simulation is not connected", level)
+
+
+if __name__ == "__main__":
+    unittest.main()

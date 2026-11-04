@@ -153,8 +153,11 @@ the previous frame. Host wire 0 / guest wire 1 are unchanged; the guest maps wir
 1 to local human 0 and wire 0 to remote actor 1, including killer references.
 
 The match captures and sends actual host body state after its frame's ticks;
-the guest accepts a complete pair into its inbox. Guest application remains
-pending. The legacy 78 B payload has no unit/life generation, inventory
+the guest accepts a complete pair into its inbox. The v3 guest applies host life,
+body, inventory and rules state before controls, without running local combat,
+recharge or pickup rules. Position correction is direct; input prediction,
+remote interpolation and round-trip inventory holdback are still pending.
+The legacy 78 B payload has no unit/life generation, inventory
 kinds/ammo, scores or item presence. v3 adds identity/inventory/rules below;
 item presence and reliable transient events are still pending.
 PREDICTED remains clear until genuine prediction reconciliation supplies its tick.

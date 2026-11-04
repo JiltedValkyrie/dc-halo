@@ -4245,6 +4245,31 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
     CP_POP();
 }
 
+#if DCE_MULTIPLAYER
+/* OpenCE damage.c:159-166 does not run client shield simulation; distributed
+ * clients advance presentation independently of received game/rules state.
+ * Keep this separate from gameplay_update so no combat callback slips through. */
+void gameplay_update_guest(gameplay_t *g, float dt) {
+    if (!finite_float(dt) || dt <= 0.0f) return;
+    if (dt > GP_STEP * GP_MAX_STEPS) { g->dropped_ticks++; dt = GP_STEP * GP_MAX_STEPS; }
+    g->accumulator += dt;
+    unsigned steps = 0;
+    while (g->accumulator + 0.000001f >= GP_STEP && steps++ < GP_MAX_STEPS) {
+        g->accumulator -= GP_STEP;
+        if (g->accumulator < 0.0f) g->accumulator = 0.0f;
+        g->tick++;
+        if (g->player.damage_flash > 0.0f) g->player.damage_flash = fmaxf(0.0f, g->player.damage_flash - GP_STEP);
+        for (unsigned i = 0; i < GP_MAX_ACTORS; i++) {
+            gameplay_actor_t *a = &g->actors[i];
+            if (!a->occupied) continue;
+            if (a->state == GP_DEAD) a->death_age += GP_STEP;
+            if (a->flash > 0.0f) a->flash = fmaxf(0.0f, a->flash - GP_STEP);
+            if (a->hurt > 0.0f) a->hurt = fmaxf(0.0f, a->hurt - GP_STEP);
+        }
+    }
+}
+#endif
+
 static int is_weapon_pickup(unsigned kind) { return kind >= GP_PICKUP_WEAPON && kind < GP_PICKUP_AMMO; }
 
 static int spawn_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag, unsigned kind, unsigned amount,
