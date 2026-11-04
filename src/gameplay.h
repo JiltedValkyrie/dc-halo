@@ -794,6 +794,12 @@ int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
                       gameplay_collected_t *out, const gameplay_world_t *world);
 int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
                                 gameplay_collected_t *out, const gameplay_world_t *world);
+#if DCE_MULTIPLAYER
+/* Host remote human: same ammo/weapon/grenade transaction, at its actor's feet
+ * with its tag-derived eye. Vitality/camo and FIREFIGHT supply are not taken. */
+int gameplay_mp_human_collect_inventory(gameplay_t *g, int owner, const float eye[3], uint8_t *frags, uint8_t *plasmas,
+                                const gameplay_inventory_room_t *room, gameplay_collected_t *out, const gameplay_world_t *world);
+#endif
 /* A wall health/shield kit (above the walk-over band). take 0: report the nearest in reach. take 1: apply it
  * (OpenCE player_handle_action / _button_action_reload). 0 if none. */
 /* ---- projectiles (docs/archive/feature/WEAPONS_SPEC.md W4; items/projectiles.c) ----

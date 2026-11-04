@@ -459,8 +459,96 @@ static void human_grenades(void) {
     gameplay_mp_set(NULL);gameplay_release(&gameplay);
 }
 
+static int pickup_blocked, pickup_traces;
+static float pickup_eye[3];
+static float pickup_sight(void *u,const float from[3],const float to[3],float radius) {
+    (void)u;(void)to;(void)radius;pickup_traces++;
+    CHECK(!memcmp(from,pickup_eye,sizeof pickup_eye));return pickup_blocked?0.0f:1.0f;
+}
+static void human_inventory_pickups(void) {
+    fixture_tags();throw_tags();gameplay_init(&gameplay,1,17);
+    mp_run_t run={0};mp_run=&run;mp_mode=2;mp_leave=0;
+    mp_match_begin(&run.match,0,1,0,10);gameplay_mp_set(&run.match.hook);
+    run.online.ticket.role=NET_ROLE_HOST;
+    const float pos[3]={10,0,0};memcpy(pickup_eye,pos,12);pickup_eye[2]=.35f;
+    actor_slot=gameplay_spawn(&gameplay,0,0,0,GP_MARINE,GP_HUMAN,pos,0);CHECK(actor_slot>=0);
+    gameplay_actor_t *body=&gameplay.actors[actor_slot];
+    body->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;body->faction=(uint8_t)mp_faction_of(1);
+    mp_match_bind(&run.match,1,actor_slot);mp_match_human_spawned(&run.match);
+    CHECK(mp_weapon_spawn(&run.online.arms,WPN_RIFLE,WPN_PISTOL,77)==2);
+    weapon_t *w=&run.online.arms.weapon;
+    mp_authority_player_t *inv=&run.online.authority.player[1];
+    net_action_t a={.weapon=-1,.grenade=-1,.zoom=-1};
+    gameplay.player.dead=1;gameplay.player.grenades=2;gameplay.player.plasma_grenades=1;
+    const gameplay_player_t local=gameplay.player;
+    const int cap=weapon_def(WPN_RIFLE)->rounds_total_maximum;
+    w->reserve=cap-3;
+    int item=gameplay_spawn_pickup(&gameplay,400,1,GP_PICKUP_AMMO+WPN_RIFLE,10,pos);CHECK(item>=0);
+    combat_world.trace=pickup_sight;pickup_blocked=1;pickup_traces=0;
+    mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(w->reserve==cap-3 && gameplay.pickups[item].amount==10 && pickup_traces==1);
+    pickup_blocked=0;
+    /* Real production weapon consumer calls the collection after its tick. */
+    mp_level_remote_weapon(&run,&a);
+    CHECK(w->reserve==cap && gameplay.pickups[item].amount==7 && !memcmp(&local,&gameplay.player,sizeof local));
+    mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(gameplay.pickups[item].amount==7);
+    gameplay_remove_pickup(&gameplay,item);
+    /* A carried dropped weapon supplies reserve first, then loaded rounds. */
+    w->slots[WPN_PISTOL].reserve=weapon_def(WPN_PISTOL)->rounds_total_maximum-3;
+    item=gameplay_spawn_weapon_pickup(&gameplay,401,0,WPN_PISTOL,2,4,0,pos);CHECK(item>=0);
+    mp_level_remote_pickup(&run,&a,pickup_eye);
+    CHECK(w->slots[WPN_PISTOL].reserve==weapon_def(WPN_PISTOL)->rounds_total_maximum);
+    CHECK(gameplay.pickups[item].amount==1 && gameplay.pickups[item].loaded==3 && gameplay.pickups[item].occupied);
+    gameplay_remove_pickup(&gameplay,item);
+    run.gren[0]=3;inv->plasma=3;inv->grenade_type=1;
+    item=gameplay_spawn_pickup(&gameplay,402,1,GP_PICKUP_GRENADE,3,pos);CHECK(item>=0);
+    mp_level_remote_pickup(&run,&a,pickup_eye);
+    CHECK(run.gren[0]==4 && inv->plasma==3 && inv->grenade_type==0 && gameplay.pickups[item].amount==2);
+    const int plasma=gameplay_spawn_pickup(&gameplay,403,1,GP_PICKUP_GRENADE+1,3,pos);CHECK(plasma>=0);
+    mp_level_remote_pickup(&run,&a,pickup_eye);
+    CHECK(inv->plasma==4 && inv->grenade_type==1 && gameplay.pickups[plasma].amount==2);
+    mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(gameplay.pickups[plasma].amount==2 && gameplay.pickups[item].amount==2);
+    gameplay_remove_pickup(&gameplay,item);gameplay_remove_pickup(&gameplay,plasma);
+    item=gameplay_spawn_weapon_pickup(&gameplay,404,0,WPN_PLASMA_PISTOL,0,0,128,pos);CHECK(item>=0);
+    mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(gameplay.pickups[item].occupied && !weapon_has(w,WPN_PLASMA_PISTOL));
+    unsigned dropped;int loaded,reserve;float age;
+    CHECK(weapon_drop_current(w,&dropped,&loaded,&reserve,&age)==1 && dropped==WPN_RIFLE);
+    table.weapons[WPN_PLASMA_PISTOL].flags|=WPN_FLAG_MUST_BE_READIED;
+    a.flags=NET_INPUT_FIRE;mp_level_remote_pickup(&run,&a,pickup_eye);
+    CHECK(gameplay.pickups[item].occupied && !weapon_has(w,WPN_PLASMA_PISTOL));
+    a.flags=NET_INPUT_SECONDARY|NET_INPUT_GRENADE;mp_level_remote_pickup(&run,&a,pickup_eye);
+    CHECK(gameplay.pickups[item].occupied && !weapon_has(w,WPN_PLASMA_PISTOL));
+    a.flags=0;mp_level_remote_pickup(&run,&a,pickup_eye);
+    CHECK(!gameplay.pickups[item].occupied && weapon_has(w,WPN_PLASMA_PISTOL));
+    CHECK(w->kind==WPN_PLASMA_PISTOL && w->age>0.5f && w->age<0.51f);
+    CHECK(run.online.arms.slot_kind[0]==WPN_PLASMA_PISTOL && run.online.arms.slot_kind[1]==WPN_PISTOL);
+    CHECK(body->weapon==WPN_PLASMA_PISTOL && run.online.arms.zoom==NET_INPUT_NONE);
+    CHECK(gameplay_spawn_weapon_pickup(&gameplay,404,0,WPN_PLASMA_PISTOL,0,0,128,pos)==GP_SPAWN_DEAD);
+    /* Powerups and non-CE supplies remain pending; never silently consume them. */
+    const unsigned pending[]={GP_PICKUP_HEALTH,GP_PICKUP_SHIELD,GP_PICKUP_CAMO,GP_PICKUP_SUPPLY};
+    for(unsigned i=0;i<4;i++) CHECK(gameplay_spawn_pickup(&gameplay,410+i,1,pending[i],1,pos)>=0);
+    run.gren[0]=0;item=gameplay_spawn_pickup(&gameplay,420,1,GP_PICKUP_GRENADE,1,pos);CHECK(item>=0);
+    run.online.ticket.role=NET_ROLE_GUEST;mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(run.gren[0]==0);
+    run.online.ticket.role=NET_ROLE_HOST;run.match.game.p[1].in_game=0;
+    mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(run.gren[0]==0);run.match.game.p[1].in_game=1;
+    body->state=GP_DEAD;mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(run.gren[0]==0);body->state=GP_IDLE;
+    body->ai_flags&=~GP_AI_REMOTE_HUMAN;mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(run.gren[0]==0);body->ai_flags|=GP_AI_REMOTE_HUMAN;
+    uint32_t nan=0x7fc00000;float bad_eye[3];memcpy(bad_eye,pickup_eye,12);memcpy(bad_eye,&nan,4);
+    mp_level_remote_pickup(&run,&a,bad_eye);CHECK(run.gren[0]==0);
+    memcpy(body->pos,&nan,4);mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(run.gren[0]==0);memcpy(body->pos,pos,12);
+    body->pos[0]+=2;mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(run.gren[0]==0);memcpy(body->pos,pos,12);
+    mp_level_remote_pickup(&run,&a,pickup_eye);CHECK(run.gren[0]==1 && !gameplay.pickups[item].occupied);
+    for(unsigned i=0;i<4;i++) {
+        int found=0;for(unsigned j=0;j<GP_MAX_PICKUPS;j++) found|=gameplay.pickups[j].occupied && gameplay.pickups[j].id==410+i;
+        CHECK(found);
+    }
+    CHECK(!memcmp(&local,&gameplay.player,sizeof local));
+    mp_authority_inventory(inv,w,run.online.arms.slot_kind);
+    CHECK(inv->weapon[0].kind==WPN_PLASMA_PISTOL && inv->weapon[1].kind==WPN_PISTOL && inv->weapon[0].age==128);
+    combat_world.trace=clear_trace;gameplay_mp_set(NULL);gameplay_release(&gameplay);
+}
+
 int main(void) {
-    fixture_tags();inventory_and_timing();production_tick();melee_controls();melee_owner_and_keyframe();human_grenades();
-    printf("PASS remote weapon: inventory, shared input, FIRE2, human melee, grenade timing/count/type/owner; state %u B\n",(unsigned)sizeof(mp_online_t));
+    fixture_tags();inventory_and_timing();production_tick();melee_controls();melee_owner_and_keyframe();human_grenades();human_inventory_pickups();
+    printf("PASS remote weapon: inventory pickups, shared input, FIRE2, human melee, grenade timing/count/type/owner; state %u B\n",(unsigned)sizeof(mp_online_t));
     return 0;
 }

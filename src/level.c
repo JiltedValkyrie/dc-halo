@@ -39689,6 +39689,36 @@ static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
      * required for demo acceptance. */
 }
 
+/* Same inventory room and must-be-readied rule as the local collection path.
+ * The host consumes one shared pickup; the next authority snapshot carries the
+ * resulting inventory. Item visibility and pickup feedback need replication. */
+static void mp_level_remote_pickup(mp_run_t *r, const net_action_t *action, const float eye[3]) {
+    if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST ||
+            !r->match.game.p[1].in_game || !r->match.game.p[1].alive) return;
+    const int slot = mp_level_bot_slot(1);
+    if (slot < 0) return;
+    weapon_t *w = &r->online.arms.weapon;
+    gameplay_inventory_room_t room;
+    for (unsigned k = 0; k < WPN_TYPES; ++k) {
+        room.ammo[k] = weapon_ammo_room(w, k);
+        room.weapon[k] = weapon_can_autopick(w, k) && !((action->flags & (NET_INPUT_FIRE | NET_INPUT_SECONDARY)) &&
+            (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED)) ? weapon_pickup_room(w, k) : 0;
+        room.carried[k] = (uint8_t)weapon_has(w, k);
+    }
+    mp_authority_player_t *inventory = &r->online.authority.player[1];
+    gameplay_collected_t c;
+    if (!gameplay_mp_human_collect_inventory(&gameplay, slot, eye, &r->gren[0], &inventory->plasma, &room, &c, &combat_world)) return;
+    if (c.kind >= GP_PICKUP_AMMO) weapon_add_ammo(w, c.kind - GP_PICKUP_AMMO, c.amount);
+    else if (c.kind >= GP_PICKUP_WEAPON) {
+        const unsigned kind = c.kind - GP_PICKUP_WEAPON;
+        const wpn_def_t *d = weapon_def(kind);
+        const unsigned loaded = c.loaded == GP_LOADED_FULL ? (unsigned)(d->rounds_loaded_maximum > 0 ? d->rounds_loaded_maximum : 0) : c.loaded;
+        if (weapon_take(w, kind, (int)loaded, (int)c.amount, (float)c.age_q / 255.0f)) r->online.arms.zoom = NET_INPUT_NONE;
+        mp_weapon_slots_sync(r->online.arms.slot_kind, w);
+        gameplay.actors[slot].weapon = (uint8_t)w->kind;
+    } else inventory->grenade_type = (uint8_t)(c.kind - GP_PICKUP_GRENADE);
+}
+
 static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
     const uint16_t pressed = (uint16_t)(action->flags & ~r->online.remote_buttons);
     r->online.remote_buttons = action->flags;
@@ -39751,8 +39781,9 @@ static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
             if (melee->damage_sound != WPN_NONE) world_sound(a->pos, melee->damage_sound, 200);
         }
     }
-    /* Human pickup ownership, replicated shot/swing/grenade presentation and
-     * camo events still need wiring; entering RUN is not demo acceptance. */
+    mp_level_remote_pickup(r, action, eye);
+    /* Human vitality/camo, swaps, item visibility and shot/swing/grenade
+     * presentation still need wiring; entering RUN is not demo acceptance. */
 }
 
 static void mp_level_remote_tick(mp_run_t *r) {

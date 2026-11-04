@@ -4549,6 +4549,15 @@ int gameplay_nearest_weapon(const gameplay_t *g, const float pos[3], float reach
 }
 
 #if DCE_MULTIPLAYER
+static int pickup_point_valid(const float pos[3]) {
+    if (!pos) return 0;
+    /* Inspect storage before float arguments/arithmetic under fast-math. */
+    for (unsigned k = 0; k < 3; ++k) {
+        uint32_t bits; memcpy(&bits, &pos[k], sizeof bits);
+        if ((bits & UINT32_C(0x7f800000)) == UINT32_C(0x7f800000)) return 0;
+    }
+    return 1;
+}
 static int pickup_outside(const float item[3], const float pos[3], const float peer[3], float radius2) {
     return distance2(item, pos) > radius2 && (!peer || distance2(item, peer) > radius2);
 }
@@ -4593,13 +4602,7 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
     pickup_residency(g, pos, NULL, range);
 }
 void gameplay_update_pickup_residency_pair(gameplay_t *g, const float pos[3], const float peer[3], float range) {
-    /* Validate storage before passing floats by value: fast-math can assume
-     * those arguments are finite and erase valid_pos's nonfinite test. */
-    if (peer) for (unsigned k = 0; k < 3; ++k) {
-        uint32_t bits; memcpy(&bits, &peer[k], sizeof bits);
-        if ((bits & UINT32_C(0x7f800000)) == UINT32_C(0x7f800000)) { peer = NULL; break; }
-    }
-    pickup_residency(g, pos, peer, range);
+    pickup_residency(g, pos, pickup_point_valid(peer) ? peer : NULL, range);
 }
 #endif
 
@@ -4634,12 +4637,24 @@ int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
     return gameplay_collect_inventory(g, pos, &room, out, world);
 }
 
+#if DCE_MULTIPLAYER
+typedef struct { const float *eye; uint8_t *frags, *plasmas; } pickup_inventory_peer_t;
+static int collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
+                                gameplay_collected_t *out, const gameplay_world_t *world, const pickup_inventory_peer_t *peer) {
+    if (!valid_pos(pos) || !out || !room || (!peer && g->player.dead)) return 0;
+#else
 int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
                                 gameplay_collected_t *out, const gameplay_world_t *world) {
     if (!valid_pos(pos) || !out || !room || g->player.dead) return 0;
+#endif
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         gameplay_pickup_t *p = &g->pickups[i];
         if (!p->occupied) continue;
+#if DCE_MULTIPLAYER
+        /* Inventory only. Human vitality/camo need their own authoritative
+         * state, not the AI pack helper or a temporary global-player swap. */
+        if (peer && (p->kind < GP_PICKUP_GRENADE || p->kind >= GP_PICKUP_SUPPLY)) continue;
+#endif
         if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD || p->kind == GP_PICKUP_CAMO) {
             /* players.c:4494 player_examine_nearby_objects: objects_in_sphere (objects.c:2234) hands over the powerup whose bounding
              * sphere touches the unit's, no sight test, and player_handle_powerup_equipment takes it at once (no button): cyborg 0.45
@@ -4652,6 +4667,9 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
         } else {
             if (distance2(pos, p->pos) > 0.55f * 0.55f) continue;
             float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
+#if DCE_MULTIPLAYER
+            if (peer) memcpy(from, peer->eye, sizeof from);
+#endif
             float to[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.12f };
             if (trace(world, from, to, 0.0f) < 0.999f) continue;
         }
@@ -4700,6 +4718,9 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             if (take > room_left) take = room_left;
         } else if (p->kind >= GP_PICKUP_GRENADE) {   /* players.c:4229: one at a time below the matg maximum count */
             uint8_t *count = p->kind == GP_PICKUP_GRENADE ? &g->player.grenades : &g->player.plasma_grenades;
+#if DCE_MULTIPLAYER
+            if (peer) count = p->kind == GP_PICKUP_GRENADE ? peer->frags : peer->plasmas;
+#endif
             unsigned room_left = *count < GP_GRENADE_MAX ? GP_GRENADE_MAX - *count : 0;
             if (take > room_left) take = room_left;
             *count += (uint8_t)take;
@@ -4722,4 +4743,20 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
     }
     return 0;
 }
+
+#if DCE_MULTIPLAYER
+int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay_inventory_room_t *room,
+                                gameplay_collected_t *out, const gameplay_world_t *world) {
+    return collect_inventory(g, pos, room, out, world, NULL);
+}
+int gameplay_mp_human_collect_inventory(gameplay_t *g, int owner, const float eye[3], uint8_t *frags, uint8_t *plasmas,
+                                const gameplay_inventory_room_t *room, gameplay_collected_t *out, const gameplay_world_t *world) {
+    if (!g || !mp_match || owner < 0 || owner >= GP_MAX_ACTORS || !frags || !plasmas ||
+            *frags > GP_GRENADE_MAX || *plasmas > GP_GRENADE_MAX || !pickup_point_valid(eye)) return 0;
+    const gameplay_actor_t *a = &g->actors[owner];
+    if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_REMOTE_HUMAN) || !pickup_point_valid(a->pos)) return 0;
+    const pickup_inventory_peer_t peer = {eye, frags, plasmas};
+    return collect_inventory(g, a->pos, room, out, world, &peer);
+}
+#endif
 
