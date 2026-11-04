@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../worker.mjs';
+import { readFile } from 'node:fs/promises';
+const origin = 'https://test.invalid';
+const username = 'test-team', password = 'fixture-password-only-not-deployed';
+function env(){return {TEST_USERNAME:username,TEST_PASSWORD:password,ASSETS:{async fetch(r){assert.equal(r.headers.get('Cookie'),null);assert.equal(r.headers.get('Authorization'),null);return new Response(new URL(r.url).pathname);}}};}
+const request = (path, init={})=>new Request(origin+path,init);
+const sign = (value={},headers={})=>request('/signin',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...headers},body:JSON.stringify({username,password,...value})});
+const cookie = response=>response.headers.get('Set-Cookie').split(';')[0];
+
+test('login assets public, application and files still protected',async()=>{
+ const e=env();
+ for(const p of ['/signin','/signin.html','/signin.mjs','/signin.css'])assert.equal((await worker.fetch(request(p),e)).status,200);
+ const nav=await worker.fetch(request('/',{headers:{Accept:'text/html'}}),e);assert.equal(nav.status,302);assert.equal(nav.headers.get('Location'),'/signin');
+ for(const p of ['/app.mjs','/runtime-frame.html','/files/image.cdi','/files/core.wasm'])assert.equal((await worker.fetch(request(p),e)).status,401);
+});
+test('native form fallback never puts credentials in a URL',async()=>{
+ const html=await readFile(new URL('../public/signin.html',import.meta.url),'utf8');
+ assert.match(html,/<form\b[^>]*method="post"[^>]*action="\/signin"/);
+ const fallback=request('/signin',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'username=fixture&password=fixture'});
+ const res=await worker.fetch(fallback,env());assert.equal(res.status,400);assert.equal(res.headers.get('Location'),null);assert.equal(res.headers.get('Set-Cookie'),null);
+});
+test('same-origin login creates secure HttpOnly session; auth headers never reach assets',async()=>{
+ const e=env(), res=await worker.fetch(sign(),e);assert.equal(res.status,200);
+ const field=res.headers.get('Set-Cookie');for(const expected of ['HttpOnly','Secure','SameSite=Strict','Max-Age=28800','Path=/'])assert.ok(field.includes(expected));
+ assert.ok(!(await res.text()).includes(password));
+ const asset=await worker.fetch(request('/app.mjs',{headers:{Cookie:cookie(res)}}),e);assert.equal(asset.status,200);
+ assert.equal(asset.headers.get('Vary'),'Authorization, Cookie');
+});
+test('wrong credentials, cross-origin login and oversized input cannot issue a session',async()=>{
+ for(const [req,code] of [[sign({password:'wrong'}),401],[sign({}, {Origin:'https://elsewhere.invalid'}),403],[sign({padding:'x'.repeat(1100)}),400]]){
+  const r=await worker.fetch(req,env());assert.equal(r.status,code);assert.equal(r.headers.get('Set-Cookie'),null);
+ }
+});
+test('tampered, expired and credential-rotated sessions rejected',async()=>{
+ const e=env(), r=await worker.fetch(sign(),e), c=cookie(r);
+ const i=c.length-3, forged=c.slice(0,i)+(c[i]==='A'?'B':'A')+c.slice(i+1);
+ assert.equal((await worker.fetch(request('/app.mjs',{headers:{Cookie:forged}}),e)).status,401);
+ assert.equal((await worker.fetch(request('/app.mjs',{headers:{Cookie:c}}),{...e,TEST_PASSWORD:password+'rotated'})).status,401);
+ const now=Date.now;try{Date.now=()=>now()+28801000;assert.equal((await worker.fetch(request('/app.mjs',{headers:{Cookie:c}}),e)).status,401);}finally{Date.now=now;}
+});
+test('only authenticated runtime frame allows same-origin embedding',async()=>{
+ const e=env(), r=await worker.fetch(sign(),e), headers={Cookie:cookie(r)};
+ assert.match((await worker.fetch(request('/runtime-frame.html',{headers}),e)).headers.get('Content-Security-Policy'),/frame-ancestors 'self'/);
+ assert.match((await worker.fetch(request('/runtime-frame',{headers}),e)).headers.get('Content-Security-Policy'),/frame-ancestors 'self'/);
+ assert.match((await worker.fetch(request('/index.html',{headers}),e)).headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
+ for(const path of ['/runtime-frame.html','/runtime-frame'])assert.match((await worker.fetch(request(path,{headers}),e)).headers.get('Content-Security-Policy'),/script-src 'self' 'wasm-unsafe-eval' blob:;/);
+ for(const path of ['/index.html','/signin'])assert.match((await worker.fetch(request(path,{headers}),e)).headers.get('Content-Security-Policy'),/script-src 'self' 'wasm-unsafe-eval';/);
+});
