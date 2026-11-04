@@ -64,7 +64,7 @@ int __wrap_mbedtls_ssl_read(void *p,unsigned char *b,size_t n){
     const char *ok="HTTP/1.1 200 OK\r\nSignature: fixture\r\nSignature-Key: fixture\r\nSignature-Time: 1000\r\nContent-Length: 2\r\n\r\n{}";
     const char *bad="HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
     const char *s=fail_at==21?bad:ok;
-    if(fail_at==36){size_t size=strlen(s)-read_bytes;if(size>7)size=7;assert(size&&size<=n);memcpy(b,s+read_bytes,size);read_bytes+=(unsigned)size;return (int)size;}
+    if(fail_at==36||fail_at==41){size_t size=strlen(s)-read_bytes;if(size>7)size=7;assert(size&&size<=n);memcpy(b,s+read_bytes,size);read_bytes+=(unsigned)size;return (int)size;}
     assert(strlen(s)<=n);memcpy(b,s,strlen(s));return (int)strlen(s);
 }
 void __wrap_mbedtls_platform_zeroize(void *p,size_t n){memset(p,0,n);}

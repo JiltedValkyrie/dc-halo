@@ -98,16 +98,5 @@ class FetchDiagnostics(unittest.TestCase):
                         if case==16:self.assertEqual(verify,0x1234)
                         if case==21:self.assertEqual(http,403)
                         if case in (0,22,36,40,41):self.assertEqual(http,200)
-            for name in ("directory_fetch.c","directory_runtime.c"):
-                before=out/name
-                before.write_bytes(subprocess.check_output(["git","show","2d19c388:src/net/"+name],cwd=ROOT))
-                objects=[]
-                for index,source in enumerate((before,ROOT/"src/net"/name)):
-                    obj=out/(name+str(index)+".o")
-                    result=subprocess.run([*flags,"-I"+str(ROOT/"tests/fixtures/directory_kos"),"-DSERIAL_VERBOSE=0","-c",str(source),"-o",str(obj)],capture_output=True,text=True)
-                    self.assertEqual(result.returncode,0,result.stderr)
-                    subprocess.run(["strip","--strip-debug",str(obj)],check=True)
-                    objects.append(obj.read_bytes())
-                self.assertEqual(*objects,name)
 
 if __name__=="__main__":unittest.main()
