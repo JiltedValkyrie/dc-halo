@@ -352,3 +352,10 @@ Scholar: campaign55/MP15 unchanged; no physics, weapons, life execution or
 live gameplay proof. Parity: campaign55/MP15 unchanged; unlinked prerequisite
 only. Lead retains55/15. Linked RAM/VRAM/AICA0B; planned state52B/token28B
 inside existing union, full link/stack and completed simulation gates OPEN.
+
+### 2026-11-04 - authenticated directory response
+
+Scholar and Parity: campaign55/MP15 unchanged; signed-response validation is
+an unlinked prerequisite, with no Find Games, TLS runtime or hosted join proof.
+Lead retains55/15. Linked RAM/VRAM/AICA0B; future known storage plus module
+stack21928B excludes crypto/TLS/worker costs and is not accepted integration.

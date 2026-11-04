@@ -4,8 +4,8 @@ _Static_assert(sizeof(directory_request_t) < 20u * 1024u,
                "menu directory staging must stay below 20 KiB");
 static void clear(directory_request_t *r, directory_status_t status) {
     memset(r->response, 0, sizeof r->response);
-    memset(r->rows, 0, sizeof r->rows);
-    r->length = 0; r->count = 0; r->status = status;
+    memset(&r->result, 0, sizeof r->result);
+    r->length = 0; r->status = status;
 }
 static int current(const directory_request_t *r, uint32_t g) {
     return r && g && r->generation == g && r->status == DIRECTORY_PENDING;
@@ -29,22 +29,14 @@ int directory_request_append(directory_request_t *r, uint32_t g,
     if (n) memcpy(r->response + r->length, bytes, n);
     r->length += n; return 1;
 }
-int directory_request_finish(directory_request_t *r, uint32_t g, int verified,
-                             const directory_row_t *rows, unsigned n) {
+int directory_request_finish(directory_request_t *r, uint32_t g,
+    const directory_headers_t *headers, const directory_trust_t *trust, const directory_crypto_t *crypto) {
     if (!current(r, g)) return 0;
-    if (!verified || !r->length || n > DIRECTORY_ROWS_MAX || (!rows && n)) {
+    if (!directory_response_read(&r->result, r->response, r->length, headers, trust, crypto)) {
         clear(r, DIRECTORY_FAILED); return 0;
     }
-    for (unsigned i = 0; i < n; ++i) {
-        if (!rows[i].port || !rows[i].capacity || rows[i].players > rows[i].capacity ||
-            !memchr(rows[i].name, 0, sizeof rows[i].name) ||
-            !memchr(rows[i].map, 0, sizeof rows[i].map)) {
-            clear(r, DIRECTORY_FAILED); return 0;
-        }
-    }
-    if (n) memmove(r->rows, rows, n * sizeof *rows);
     memset(r->response, 0, sizeof r->response);
-    r->length = 0; r->count = n; r->status = DIRECTORY_READY; return 1;
+    r->length = 0; r->status = DIRECTORY_READY; return 1;
 }
 void directory_request_cancel(directory_request_t *r) {
     if (r) clear(r, DIRECTORY_CANCELLED);

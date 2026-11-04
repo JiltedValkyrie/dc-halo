@@ -18,7 +18,9 @@ class DirectoryRequest(unittest.TestCase):
             subprocess.run([cc, "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror",
                             "-fsanitize=address,undefined", "-I", str(ROOT / "src"),
                             str(ROOT / "tests/directory_request_test.c"),
-                            str(ROOT / "src/net/directory_request.c"), "-o", str(exe)],
+                            str(ROOT / "src/net/directory_request.c"),
+                            str(ROOT / "src/net/directory_response.c"),
+                            str(ROOT / "src/net/directory_listing.c"), "-o", str(exe)],
                            check=True, timeout=60)
             result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
