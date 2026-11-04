@@ -77,6 +77,11 @@ class MatchSource(unittest.TestCase):
         self.assertGreater(at, menu.index("#if SERIAL_VERBOSE", menu.index("int mp_net_poll(")))
         self.assertLess(at, menu.index("const int status=mp_lobby_poll"))
 
+    def test_no_vehicle_entry_online(self):
+        start = self.level.index("static void vehicle_player_action(void) {")
+        self.assertIn("if (mp_mode == 2) return;", self.level[start:start + 200])
+        self.assertIn("if (mp_mode == 2) vehicle_offer.object = -1;", self.level)
+
     def test_load_drains_publisher(self):
         self.assertIn("!mp_net_directory_drained()", self.level)
         menu = (ROOT / "src/net/menu_net.c").read_text(encoding="utf-8")
