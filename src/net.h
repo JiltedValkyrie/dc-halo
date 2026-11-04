@@ -47,6 +47,13 @@ int net_link_type(void);    /* NET_LINK_*: the adapter found (sent in HELLO); NO
 /* This console's IPv4 address (host byte order, a.b.c.d = a << 24 | ...) once NET_L_UP, else 0; the HOST page shows it with the port. */
 uint32_t net_link_ip(void);
 uint16_t net_link_port(void);   /* the bound local UDP port */
+/* The BBA's gateway (host byte order), 0 on the modem / PPP (no gateway to ask) or when not NET_L_UP. For the public-address lookup (src/net/pubaddr.h). */
+uint32_t net_link_gateway(void);
+/* A second UDP socket for one-off lookups beside the game socket (opened on the first send, any local port, non-blocking; closed by net_aux_close and by the link close).
+ * send returns bytes or -1 (also when not NET_L_UP); recv returns bytes, 0 when nothing waits, -1 on error. Host byte order. */
+int net_aux_send(uint32_t ip, uint16_t port, const void *buf, unsigned len);
+int net_aux_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port);
+void net_aux_close(void);
 /* Moves the socket to another local port while NET_L_UP (HOST 5150 <-> JOIN 5151), the line stays up: no second dial. -1 when not up, or the bind failed
  * (then NET_L_FAILED, NET_E_BIND). */
 int net_link_set_port(uint16_t port);

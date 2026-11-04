@@ -24,7 +24,9 @@ typedef struct {
     uint8_t reason, lost, players, busy;    /* REJECT / BYE reason; CONNECTION LOST, kept until the next HOST / JOIN; plates present; a link to close (LEAVE asks) */
     uint16_t port;                          /* this console's port, once up */
     uint8_t xb_state, xb_count;             /* F-MP-XBOX-PROBE: the search (MENU_XB_*) and the Xbox consoles that answered */
-    uint32_t ip;                            /* this console's address, once up */
+    uint32_t ip;                            /* this console's address, once up (never drawn: the HOST page shows pub_ip) */
+    uint32_t pub_ip;                        /* F-MP-PUBADDR: the PUBLIC address (a << 24 | ...), 0 = none; never a private range (pubaddr_shown) */
+    uint8_t pub_state;                      /* PA_* (src/net/pubaddr.h): the HOST page's ADDRESS row */
     uint32_t xb_ip[4];                      /* the addresses that answered (a << 24 | ...), xb_count of them (the search keeps 4) */
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
     net_play_slot_t slots[NET_MAX_PLAYERS];

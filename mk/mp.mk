@@ -21,7 +21,7 @@ MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
 # MP-only objects (no campaign counterpart, built from src/net/, not src/*.c): the network link (F-NET-TRANSPORT, API src/net.h) and the MULTIPLAYER
 # HOST / JOIN pages' use of it (F-NET-JOIN-UI, menu.h's weak menu_net_* hooks), the passive Xbox probe (F-MP-XBOX-PROBE) and FIND MATCH's two hook points (F-MP-FIND-HOOKS)
-MP_ONLY_OBJS = build/mp/net_kos.o build/mp/menu_net.o build/mp/xbox_probe.o build/mp/find_hooks.o
+MP_ONLY_OBJS = build/mp/net_kos.o build/mp/menu_net.o build/mp/xbox_probe.o build/mp/find_hooks.o build/mp/pubaddr.o
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
 MP_LIBS      = -lppp
 MP_DISC_ASSETS ?= assets_build/discs/disc3
@@ -82,7 +82,7 @@ build/mp/net_kos.o: src/net/net_kos.c $(SHADERS_STAMP)
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
 # The passive Xbox probe (src/net/xbox_probe.c, F-MP-XBOX-PROBE) and FIND MATCH's hook points (src/net/find_hooks.c, F-MP-FIND-HOOKS): as net_kos.o
-build/mp/xbox_probe.o build/mp/find_hooks.o: build/mp/%.o: src/net/%.c $(SHADERS_STAMP)
+build/mp/xbox_probe.o build/mp/find_hooks.o build/mp/pubaddr.o: build/mp/%.o: src/net/%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
