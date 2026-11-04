@@ -55,6 +55,23 @@ static inline void mp_camo_tick(float *camo, uint16_t *ticks, uint8_t *cause, fl
     else if (*camo > 0.0f) { *camo -= MP_CAMO_REGROWTH_DEFAULT; if (*camo < 0.0f) *camo = 0.0f; }
 }
 
+/* F15.camo, the cloak's look (DEPARTURE: OpenCE refracts the frame behind the unit, rasterizer_xbox_active_camouflage.c; the PVR cannot): a cloaked body is drawn at this opacity
+ * at full camo, the viewmodel's rule (level.c camo_viewmodel_alpha) on the body. ONE constant, no player setting. 0.20 not 0.15 (Cortana 11-05: at 0.15 the body against the
+ * background falls under the RGB565 dither and reads fully invisible); the boot can retune it. */
+#define CLOAK_MIN_ALPHA 0.20f
+static inline float mp_camo_cloak_alpha(float camo) {
+    if (camo <= 0.0f) return 1.0f;
+    if (camo >= 1.0f) return CLOAK_MIN_ALPHA;
+    return 1.0f - camo * (1.0f - CLOAK_MIN_ALPHA);
+}
+
+/* units.c:7050-7062: a hit lowers a camouflaged unit's value by the damage's `active camouflage damage` (the flag: the powerup timer runs), to 0 at the lowest. */
+static inline void mp_camo_hit(float *camo, uint16_t ticks, float damage) {
+    if (!ticks || damage <= 0.0f) return;
+    *camo -= damage;
+    if (*camo < 0.0f) *camo = 0.0f;
+}
+
 /* mpcamo.bin ("DCMC", u32 row count, rows): the ding and regrowth rate of weap tag `tag`. 1 found, 0 not (both 0: OpenCE's fallback), -1 a bad file. */
 static inline int mp_camo_find(const void *blob, uint32_t len, uint32_t tag, float *ding, float *rate) {
     const uint8_t *b = (const uint8_t *)blob;

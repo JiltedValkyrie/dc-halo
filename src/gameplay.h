@@ -528,6 +528,9 @@ typedef struct {
     uint8_t actor_veiled[GP_MAX_ACTORS];
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
     struct { uint8_t trying, wind; uint32_t check; float aim[3]; } gren[GP_MAX_ACTORS];   /* per actor slot (gameplay_actor_t keeps its size): grenade_trying_to_throw (actions.c :3302), the wind-up ticks left of a throw (0 none), the tick + 1 of the last check (:3352), the planned throw velocity in wu a tick */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    float actor_camo_damage[GP_MAX_ACTORS];   /* MP (F15.camo): the `active camouflage damage` the hits dealt an actor since level.c last took it (units.c :7050), level.c mp_bots_camo_tick */
+#endif
     float knock_actor[GP_MAX_ACTORS][3];   /* damage.c :1040-1110: the velocity (wu a tick) a hit's `instantaneous acceleration` gives an actor; gameplay.c actor_knock walks it off, decaying by the run acceleration */
     uint32_t grenade_throw_tick[GP_GRENADE_ENCOUNTERS];   /* encounter->last_grenade_throw_time + 1 (actions.c :2066 test_grenade), indexed by the actor's encounter id mod the table */
     uint8_t grenades_enabled_off;   /* ai_grenades false (ai.c:1905: enabled by default) */

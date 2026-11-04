@@ -98,6 +98,23 @@ int main(void) {
         CHECK(NEAR(bc, 0.6f - 1.0f / 120.0f));
     }
 
+    /* F15.camo, the cloak's look and a hit (units.c:7050): CLOAK_MIN_ALPHA 0.20 at full camo, linear up from none; a hit lowers a camouflaged unit only */
+    CHECK(NEAR(CLOAK_MIN_ALPHA, 0.20f));
+    CHECK(mp_camo_cloak_alpha(0.0f) == 1.0f && mp_camo_cloak_alpha(-0.5f) == 1.0f);
+    CHECK(NEAR(mp_camo_cloak_alpha(1.0f), 0.20f) && NEAR(mp_camo_cloak_alpha(2.0f), 0.20f));
+    CHECK(NEAR(mp_camo_cloak_alpha(0.5f), 0.60f));
+    {
+        float hc = 1.0f;
+        mp_camo_hit(&hc, 100, 0.3f);
+        CHECK(NEAR(hc, 0.7f));
+        mp_camo_hit(&hc, 100, 0.0f);                        /* a damage with no camo damage: nothing */
+        CHECK(NEAR(hc, 0.7f));
+        mp_camo_hit(&hc, 0, 0.3f);                          /* the flag is off (timer over): the value is falling anyway, a hit does not touch it */
+        CHECK(NEAR(hc, 0.7f));
+        mp_camo_hit(&hc, 100, 5.0f);                        /* to 0 at the lowest */
+        CHECK(hc == 0.0f);
+    }
+
     printf("mp_camo: %d failures\n", failures);
     return failures != 0;
 }

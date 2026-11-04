@@ -206,6 +206,36 @@ class MpCamo(MpEngineHost):
         self.assertIn("r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0;", mp)   # a new unit
         self.assertNotIn("bot_camo", lv[:lv.index('#if DCE_MULTIPLAYER\n#include "mp_level.h"')])   # nothing in the campaign half
 
+    def test_bot_cloak_draw_and_hits(self):   # F15.camo: the cloaked body on the translucent list (ENEMY HIDE veil) and units.c:7050, MP ELF only
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        veil = lv[lv.index("static float placement_veil(const placement_t *pl) {"):]
+        veil = veil[:veil.index("\n}\n")]
+        at = veil.index("mp_camo_cloak_alpha(mp_body_camo(pl->actor))")
+        self.assertIn("#if DCE_MULTIPLAYER", veil[:at])            # the campaign's veil is unchanged
+        self.assertIn("if (mp_mode && pl->actor >= 0 && pl->actor < GP_MAX_ACTORS)", veil[:at])
+        self.assertIn("if (cloak < a) a = cloak;", veil[at:])      # it only lowers the veil's alpha
+        self.assertIn("\n#endif\n", veil[at:])
+        body = lv[lv.index("static float mp_body_camo(int slot) {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("a->state == GP_DEAD", body)                 # a dead body is the corpse path's
+        self.assertIn("a->id >= (uint32_t)MP_LEVEL_BOTS", body)
+        self.assertIn("return mp_player_camo(mp_run, (int)a->id + 1);", body)
+        tick = lv[lv.index("static void mp_bots_camo_tick(mp_run_t *r) {"):]
+        tick = tick[:tick.index("\n}\n")]
+        self.assertIn("mp_camo_hit(&r->bot_camo[b], r->bot_camo_ticks[b], gameplay.actor_camo_damage[s]);", tick)
+        self.assertIn("gameplay.actor_camo_damage[s] = 0.0f;", tick)
+        self.assertLess(tick.index("mp_camo_hit("), tick.index("mp_camo_tick("))
+        self.assertIn("gameplay.actor_camo_damage[slot] = 0.0f;", lv[lv.index("static int mp_level_bot_spawn("):])
+        gc = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
+        at = gc.index("g->actor_camo_damage[body] += def->camo_damage;")
+        self.assertIn("#if DCE_MULTIPLAYER", gc[gc.rindex("\n#", 0, at):at])
+        self.assertIn("def->camo_damage > 0.0f && body >= 0 && body < GP_MAX_ACTORS", gc[at - 120:at])
+        gh = (ROOT / "src/gameplay.h").read_text(encoding="utf-8")
+        self.assertIn("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n    float actor_camo_damage[GP_MAX_ACTORS];", gh)
+        ch = (ROOT / "src/mp_camo.h").read_text(encoding="utf-8")
+        self.assertEqual(ch.count("CLOAK_MIN_ALPHA 0.20f"), 1)     # ONE constant (Cortana 11-05), no player setting
+        self.assertNotIn("CLOAK_MIN_ALPHA", lv.replace("mp_camo.h CLOAK_MIN_ALPHA", ""))   # level.c only names it in a comment
+
     def test_mpcamo_rows(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
         import mp_weapons

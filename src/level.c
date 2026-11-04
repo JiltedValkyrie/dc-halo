@@ -14303,6 +14303,9 @@ static void actor_veil_body(int corpse_slot, uint32_t actor_id) {
     veil[s].valid = 1; veil[s].id = b->actor_id ^ b->start_tick; veil[s].alpha = alpha;
 }
 /* The placement's veil alpha: 1 drawn, 0 hidden, between: fading. */
+#if DCE_MULTIPLAYER
+static float mp_body_camo(int slot);   /* a bot body's active camouflage (the MP block, below) */
+#endif
 static float placement_veil(const placement_t *pl) {
     const int s = pl->actor >= 0 && pl->actor < GP_MAX_ACTORS ? pl->actor : pl->corpse ? GP_MAX_ACTORS + pl->corpse - 1 : -1;
     float a = veil_on && s >= 0 && s < VEIL_SLOTS && veil[s].valid ? veil[s].alpha : 1.0f;
@@ -14316,6 +14319,12 @@ static float placement_veil(const placement_t *pl) {
             if (left < a) a = left > 0.0f ? left : 0.0f;
         }
     }
+#if DCE_MULTIPLAYER
+    if (mp_mode && pl->actor >= 0 && pl->actor < GP_MAX_ACTORS) {   /* F15.camo: a cloaked bot body, the translucent list at the cloak's opacity (mp_camo.h CLOAK_MIN_ALPHA) */
+        const float cloak = mp_camo_cloak_alpha(mp_body_camo(pl->actor));
+        if (cloak < a) a = cloak;
+    }
+#endif
     return a;
 }
 
@@ -39044,6 +39053,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     a->grenades = 0;   /* the campaign actor's own count stays 0: gameplay.c grenade_update never runs for the braindead bot; its frags are r->gren */
     r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);   /* as the human (mp_level_human_loadout) */
     memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
+    gameplay.actor_camo_damage[slot] = 0.0f;
     r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */
     mp_match_bind(&r->match, p, slot);
     r->blow[p] = GP_TARGET_NONE;
@@ -39212,6 +39222,8 @@ static void mp_bots_camo_tick(mp_run_t *r) {
     for (int b = 0; b + 1 < n; b++) {
         const int s = mp_level_bot_slot(b + 1);
         if (s < 0) { r->bot_camo[b] = 0.0f; r->bot_camo_ticks[b] = 0; r->bot_camo_cause[b] = 0; continue; }
+        mp_camo_hit(&r->bot_camo[b], r->bot_camo_ticks[b], gameplay.actor_camo_damage[s]);   /* units.c:7050: the hits since the last tick (gameplay.c cause_damage) */
+        gameplay.actor_camo_damage[s] = 0.0f;
         if (!r->bot_camo_ticks[b] && r->items_bound) {   /* players.c:3830: a camouflaged unit does not take another */
             for (unsigned k = 0; k < r->items.count; k++) {
                 const mp_item_spot_t *sp = &r->items.spot[k];
@@ -39382,6 +39394,13 @@ static float mp_player_camo(const mp_run_t *r, int i) {   /* the unit's active_c
      * game_engine_update_player_always_invis, mp_level_mode_units): the variant's always invisible and the ball carrier's invisible trait. CTF's depower is 0.5, not above it. */
     const int invisible = g->v.always_invisible || (g->v.mode == MP_MODE_ODDBALL && mp_oddball_trait(&r->mode_st.oddball, i) == MP_TRAIT_INVISIBLE);
     return invisible ? 1.0f : r->bot_camo[i - 1];
+}
+/* The camouflage of the bot body in actor slot `slot` (placement_veil): its row is the actor's id (mp_level_bot_spawn), 0 for a dead body or a slot that is no bot's. */
+static float mp_body_camo(int slot) {
+    if (!mp_run || slot < 0 || slot >= GP_MAX_ACTORS) return 0.0f;
+    const gameplay_actor_t *a = &gameplay.actors[slot];
+    if (!a->occupied || a->state == GP_DEAD || a->id >= (uint32_t)MP_LEVEL_BOTS) return 0.0f;
+    return mp_player_camo(mp_run, (int)a->id + 1);
 }
 static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS]) {
     const mp_game_t *g = &r->match.game;
