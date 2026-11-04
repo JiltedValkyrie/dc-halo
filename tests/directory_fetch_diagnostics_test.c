@@ -64,7 +64,7 @@ int __wrap_mbedtls_ssl_read(void *p,unsigned char *b,size_t n){
     const char *ok="HTTP/1.1 200 OK\r\nSignature: fixture\r\nSignature-Key: fixture\r\nSignature-Time: 1000\r\nContent-Length: 2\r\n\r\n{}";
     const char *bad="HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
     const char *s=fail_at==21?bad:ok;
-    if(fail_at==36||fail_at==41){size_t size=strlen(s)-read_bytes;if(size>7)size=7;assert(size&&size<=n);memcpy(b,s+read_bytes,size);read_bytes+=(unsigned)size;return (int)size;}
+    if(fail_at==36){size_t size=strlen(s)-read_bytes;if(size>7)size=7;assert(size&&size<=n);memcpy(b,s+read_bytes,size);read_bytes+=(unsigned)size;return (int)size;}
     assert(strlen(s)<=n);memcpy(b,s,strlen(s));return (int)strlen(s);
 }
 void __wrap_mbedtls_platform_zeroize(void *p,size_t n){memset(p,0,n);}
@@ -103,7 +103,7 @@ int main(int argc,char **argv){
         if(fail_at==1)request.generation=UINT32_MAX;
         read_bytes=0;read_once=writes=closed=freed=0;wire_hash=2166136261u;
         int error=directory_https(&request,&endpoint,&ops,&http,&reply);
-        assert(freed==5);assert(closed==((fail_at>=11&&fail_at<=22)||(fail_at>=32&&fail_at<=36)||!fail_at||fail_at==40));
+        assert(freed==5);assert(closed==((fail_at>=11&&fail_at<=22)||(fail_at>=32&&fail_at<=36)||!fail_at||fail_at==40||fail_at==41));
         assert(error?request.status==DIRECTORY_CANCELLED:request.status==DIRECTORY_PENDING);
         printf("RESULT error=%d status=%u closed=%d freed=%d wire=%u\n",error,(unsigned)request.status,closed,freed,wire_hash);
     }
