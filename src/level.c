@@ -987,6 +987,7 @@ static int firefight_mode;
 #include "mp_snapshot.h"
 #include "mp_authority.h"
 #include "mp_guest.h"
+#include "mp_input.h"
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
@@ -1001,6 +1002,7 @@ static void mp_level_tick(void);   /* level_view, once a frame: the match's game
 static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
 static int mp_level_guest(void);
 static void mp_level_guest_apply(float *fall_speed, int *grounded);
+static void mp_level_input_send(const controls_out_t *co, int blocked);
 static void mp_level_snapshot_send(const controls_out_t *co);   /* one latest state after the frame's ticks */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's death sound (voice_event; below mp_level_step) */
@@ -33120,9 +33122,17 @@ resident_fallback:
             float half=aw?aim_field_of_view(aw,base_half*2.0f,zoom_level)*.5f:base_half;
             shz_sincos_t sc=shz_sincosf(half);focal=320.0f*sc.cos*shz_invf(sc.sin);
         }
+#if DCE_MULTIPLAYER
+        if(campaign_mode && controller_missing && mp_mode != 2) { weapon_audio_silence(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
+#else
         if(campaign_mode && controller_missing) { weapon_audio_silence(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
+#endif
         ambient_set_paused(0);vehsound_set_paused(0);
+#if DCE_MULTIPLAYER
+        if (!controller_missing || mp_mode == 2) {
+#else
         if (!controller_missing) {
+#endif
             unsigned pressed = st->buttons & ~previous;
             if (pressed && !campaign_mode) {   /* viewer-only fly code; campaign progression uses normal movement */
                 static const unsigned code[] = { CONT_DPAD_UP, CONT_DPAD_UP, CONT_DPAD_DOWN, CONT_DPAD_DOWN, CONT_DPAD_LEFT,
@@ -33813,6 +33823,7 @@ after_input:
                 PROFILE_JOB(FP_SCRIPT, mp_level_tick());
                 if(mp_leave) { paused=campaign_error[0] ? -1 : 6;break; }
 #if DCE_MULTIPLAYER
+                mp_level_input_send(&co, controller_missing || mp_pause_open || mp_pause_was_open || player_input_off);
                 mp_level_snapshot_send(&co);
 #endif
             }
@@ -38487,6 +38498,7 @@ typedef struct {
     mp_authority_t authority;            /* host life serials / guest atomically received rules and inventory */
     uint32_t guest_tick, guest_life[NET_MAX_PLAYERS]; /* applied tick and local-slot life identities */
     uint8_t guest_valid;
+    mp_input_t outgoing;                 /* guest controls/history/cadence, no separate allocation */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -38538,8 +38550,8 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
     mp_run_t *r = user;
     if (!r || mp_mode != 2 || mp_net_match_state(&r->online.ticket) != 1) return;
     if (r->online.ticket.role == NET_ROLE_HOST && kind == NET_K_INPUT) {
-        net_input_t in;
-        if (net_input_get(&in, data, len) && net_input_host_take(&r->online.input, &in, 1, r->match.game.tick))
+        if (mp_input_take(&r->online.input, r->online.ticket.proto, r->online.ticket.nonce,
+                r->online.ticket.match.seed, r->online.authority.player[1].life, data, len, r->match.game.tick))
             (void)mp_net_playing(&r->online.ticket);
     }
     if (r->online.ticket.role == NET_ROLE_GUEST && kind == NET_K_SNAP) {
@@ -38549,8 +38561,8 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
             (proto == NET_PROTO_LEGACY || proto == NET_PROTO_V2) && mp_snapshot_take(&r->online.snapshot, data, len);
         if (accepted) (void)mp_net_playing(&r->online.ticket);
     }
-    /* Applying the inbox still needs guest authority/presentation separation.
-     * Do not turn this into local damage, score, recharge or respawn simulation. */
+    /* The frame applies this inbox before controls. Reception itself never
+     * runs damage, score, recharge or respawn simulation. */
 }
 
 static void mp_level_poll(void) {
@@ -38865,7 +38877,10 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
         r->online.fired = INT32_MIN / 2;
         r->online.remote_buttons = 0;
         r->online.dead_killer[1] = NET_SNAP_NO_PLAYER; r->online.dead_flags[1] = 0;
-        if (r->online.ticket.role == NET_ROLE_HOST) mp_authority_spawn(&r->online.authority, 1);
+        if (r->online.ticket.role == NET_ROLE_HOST) {
+            mp_authority_spawn(&r->online.authority, 1);
+            net_input_host_reset(&r->online.input); /* old-life held/pending actions cannot drive the new unit */
+        }
     }
     return 0;
 }
@@ -39171,6 +39186,33 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     if (r->match.game.over && r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1;
 }
 
+/* Sample every rendered frame, including zero-tick frames. The completed
+ * presentation clock determines new input ticks; modem/BBA cadence permits at
+ * most one send. Menu ownership/disconnect/death release pending buttons. */
+static void mp_level_input_send(const controls_out_t *co, int blocked) {
+    mp_run_t *r = mp_run;
+    if (!co || !mp_level_guest() || mp_leave || !r->ready || r->match.game.count != NET_MAX_PLAYERS ||
+            r->online.ticket.proto != NET_PROTO || mp_net_match_state(&r->online.ticket) != 1) return;
+    const net_snap_player_t *pose = mp_snapshot_local(&r->online.snapshot, NET_ROLE_GUEST, 0);
+    const mp_authority_player_t *a = mp_authority_local(&r->online.authority, &r->online.snapshot, NET_ROLE_GUEST, 0);
+    uint8_t zooms[MP_AUTH_WEAPONS] = {0};
+    if (a) for (unsigned i = 0; i < MP_AUTH_WEAPONS; i++) {
+        const unsigned kind = a->weapon[i].kind;
+        if (kind < WPN_TYPES) zooms[i] = weapon_def(kind)->zoom_levels;
+    }
+    net_action_t action;
+    mp_input_sample(&r->online.outgoing, co, pose, a, zooms, yaw, pitch, crouch_latched,
+        blocked || !r->online.guest_valid || gameplay.player.dead || r->match.game.over, &action);
+    net_input_t input;
+    const uint32_t host_time = r->online.snapshot.clock.valid ? (uint32_t)r->online.authority.rules_tick : NET_INPUT_NO_TIME;
+    if (!mp_input_advance(&r->online.outgoing, gameplay.tick, host_time, &action,
+            r->online.ticket.local_link, r->online.ticket.peer_link, &input)) return;
+    uint8_t data[MP_INPUT_BYTES];
+    const unsigned len = mp_input_put(data, r->online.ticket.proto, &input,
+        r->online.ticket.nonce, r->online.ticket.match.seed, r->online.outgoing.life);
+    if (len) (void)mp_net_send(&r->online.ticket, NET_K_INPUT, data, len);
+}
+
 /* Once per rendered frame after all due simulation steps: send only the newest
  * pair, never a catch-up burst. A failed send consumes its interval too; the next
  * interval carries fresh state. Ticket/role checks prevent stale match sends. */
@@ -39444,6 +39486,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     if (online) {
         r->online.ticket = *online; net_input_host_reset(&r->online.input); mp_motion_reset(&r->online.motion);
         mp_snapshot_reset(&r->online.snapshot); net_rate_reset(&r->online.snapshot_rate);
+        mp_input_reset(&r->online.outgoing);
         memset(r->online.dead_killer, NET_SNAP_NO_PLAYER, sizeof r->online.dead_killer);
     }
     r->rng = online ? online->match.seed : (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;

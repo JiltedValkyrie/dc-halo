@@ -25,6 +25,68 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
+### Guest input checkpoint (2026-11-03, after 982e99f1)
+
+The frame now samples real guest controls and transmits completed input ticks
+through the existing ticket-gated sender. Directions use OpenCE's forward/left
+axes, facing uses the current local view, crouch uses the port's existing toggle,
+and desired weapon/grenade/zoom selections persist through delayed host state.
+Carried-weapon rotation does not set the pickup-swap bit; a seven-tick action
+hold does. Host rules still decide whether an action is allowed. Remote melee,
+grenade, contextual pickup/device/vehicle handling remain unfinished.
+
+Zero-tick render frames retain presses. Catch-up generates bounded four-tick
+button history and attaches a newly observed press once to the newest completed
+tick, avoiding loss solely because a render frame completed six simulation
+steps. This is a DCE render-sampling adaptation, not input prediction replay.
+At most one current packet is sent per frame: 15 Hz modem/unknown, 30 Hz only
+when both links are known BBA. Failed sends consume their cadence interval;
+four ticks of buttons provide bounded recovery, not reliable events. Pause,
+controller removal, death and game over clear pending controls/history. Online
+controller removal keeps the match/frame clock and network pump alive instead
+of entering the campaign's disconnected-controller pause.
+
+v3 INPUT is now **40 B**: unchanged 28 B input prefix plus nonce, match seed and
+life serial (u32 each). Identity is checked before queue/RTT mutation, and host
+respawn clears old held/pending input. Explicit v1/v2 retain the original 28 B
+wire form; v3 rejects it. Both peers still need the exact matching executable.
+This is DCE session/life protection, not OpenCE wire compatibility. Host SNAP
+remains 200 B. Calculated modem IPv4/UDP stream budget is now **2,380 B/s down +
+1,170 B/s up**, before PPP/control/events; actual DreamPi throughput is unmeasured.
+
+OpenCE sources: `source/game/player_control.c:698-727` desired inventory,
+`:1403-1477` controls/action and pickup hold; `source/units/units.h:103-119`
+control bits; `port/linux/game/network_distributed.c:2766-2798,3898-3908`
+completed-tick input sending; `source/game/player_queues_new.c:1089-1138,441-463`
+host history and silence. The port's existing seven-tick pickup threshold is
+reused. The host still needs contextual action priority before gameplay launch.
+
+Memory: **32 B** guest sender state; online context **948 B**, still inside the
+existing **17,416 B** navigation union: **0 B added match allocation/VRAM/AICA**.
+No new resident allocation. Target text/stack and loaded-map budgets remain open.
+Native regression: **29 checks PASS, zero skips**, 278.344 s, Windows one-core
+BelowNormal, Zig 0.16/Clang 21.1. New `test_mp_input` exercises the production
+sender/receiver with synthetic controls/tags and a copied-datagram transport,
+strict and fast math: zero-tick presses, catch-up, drop recovery, selectors,
+neutral input, tick wrap, match/life rejection and legacy bytes. Guest-state,
+snapshot, real remote-weapon/mover, campaign guards and start-barrier checks
+also pass. Room/ramp local traces match with/without the remote mover; this is
+native fixture evidence, not a complete game loop, SH-4 or Flycast evidence.
+The two tracked-text path checks also pass after staging all new files
+(16.369 s). Logs: `mp-input-regression.log` and `mp-input-paths.log` under the
+private evidence root; no raw/private data is committed.
+
+**Next:** trace OpenCE own-position history and correction
+(`network_distributed.c:2004-2055`) and wire bounded guest movement history with
+host acknowledgement; then remote interpolation, reliable combat/item/lifecycle
+events and remaining host human actions. Desired selectors currently persist
+without acknowledgement-based reconciliation; forced host dezoom and local
+ammo/weapon holdback remain part of that work. HOST START/main dispatch and the
+post-RUN stop remain.
+The competing WSL build remains live; only one-core BelowNormal Windows tests
+are admitted. Full shards, formal Haiku review and runtime gates stay open.
+Version stays 0.5.5, no image increment; recurring automations remain stopped.
+
 ### Guest state application checkpoint (2026-11-03, after 4a7fe614)
 
 The frame now consumes the guest's validated v3 inbox before local controls.
