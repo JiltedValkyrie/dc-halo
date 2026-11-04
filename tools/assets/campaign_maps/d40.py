@@ -6,6 +6,7 @@ Unsupported operations are skipped and logged (spec D1). VEHICLES is True for th
 NAME = "d40"
 PLAYABLE = True
 STRICT = False
+NOTE_UNRESOLVED = True  # the one squad with a NONE actor palette entry (enc2_2_cov/squad2: squad type -1, 2 of its 3 starting locations -1): runtime_audit.json says why OpenCE places nothing for those (encounters.c:3234)
 PRUNE_UNUSED_GLOBALS = True
 # The escape: the scenario places 8 Warthogs (trench_jeep1..4, asspain_1..3 and one unnamed); OpenCE's finale is a drive through the trench. The runtime simulates the Warthog
 # (docs/VEHICLES.md P-B, the same tag as a30 / b30), so it is placed and drivable. The Banshees, banshee_cinematic, pelican_crashing, c_dropship and gun turrets are not
