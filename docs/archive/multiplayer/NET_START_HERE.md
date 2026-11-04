@@ -24,7 +24,7 @@ The contributor branch also exposes `amove_human_step` and matching post-clip
 helpers: the real player capsule/physics in a reserved existing actor slot,
 with independent state and identity/reset checks. AI/idle gravity skip that
 slot. No additional body allocation. Validated guest INPUT now drives the host
-remote human movement consumer; its 948 B context reuses existing bot-nav work
+remote human movement consumer; its 2,500 B context reuses existing bot-nav work
 storage. Sending and valid-gameplay acknowledgement require the current RUN
 ticket. Persistent human weapon state now drives host-owned shots with real
 ammo/reload/heat and validated inventory slots. Human melee/grenade/pickup and
@@ -40,9 +40,12 @@ v3 carries a repeated 200 B pose/authority
 envelope with life identity, two-weapon inventory, scores, respawn and game-over
 state. Its atomic receiver repairs missed death intervals and rejects stale
 session/match/life data. Legacy v1/v2 remain 78 B; no implicit downgrade. Reliable
-transient events, item presence and prediction remain pending. Corrections are
-currently direct; remote interpolation and OpenCE's
-round-trip holdback for local ammo/weapon choice still need input history.
+transient events and item presence remain pending. Guest position history now
+supports correction against a host-accepted position while retaining later
+movement. The host still leaves PREDICTED clear until bounded on-foot prediction
+acceptance is implemented; current real packets use the direct tolerance
+fallback. Remote interpolation and OpenCE's round-trip holdback for local
+ammo/weapon choice remain open.
 Player profile mapping and reliable postgame teardown/rematch also remain gates.
 This remains host-tested preparation behind the post-RUN stop,
 not a playable network gameplay loop. See the latest plan checkpoint for tests.

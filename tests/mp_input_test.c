@@ -4,15 +4,19 @@
 #include <stdlib.h>
 #include <string.h>
 #include "mp_input.h"
+#include "mp_prediction.h"
+#include "elevator.h"
 #include "mp_net.h"
 #include "mp_motion.h"
 #include "mp_weapon.h"
 #include "mp_nav.h"
 #include "mp_level.h"
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#c); exit(1); } } while(0)
-static struct { uint32_t tick; gameplay_player_t player; } gameplay;
+static struct { uint32_t tick; gameplay_player_t player; float player_pos[3]; } gameplay;
 static float yaw,pitch;
 static uint8_t crouch_latched;
+static int player_grounded,player_vehicle=-1;
+static elevator_rider_t player_lift={-1,0};
 static int mp_mode,mp_leave,run_state=1,accepts,send_fail;
 static unsigned sends,packet_len;
 static uint8_t packet[NET_MAX_PAYLOAD];
@@ -31,7 +35,7 @@ static void setup(mp_run_t *r) {
     memset(r,0,sizeof *r);memset(&gameplay,0,sizeof gameplay);
     mp_run=r;mp_mode=2;mp_leave=0;run_state=1;send_fail=0;sends=accepts=0;packet_len=0;
     yaw=.8f;pitch=-.2f;crouch_latched=0;
-    r->ready=1;r->match.game.count=2;r->online.guest_valid=1;
+    r->ready=1;r->match.game.count=2;r->online.guest_valid=1;r->online.guest_life[0]=1;
     r->online.ticket=(mp_net_ticket_t){.nonce=7,.role=NET_ROLE_GUEST,.proto=NET_PROTO,
         .local_link=NET_LINK_MODEM,.peer_link=NET_LINK_BBA};
     r->online.ticket.match.seed=99;
@@ -52,7 +56,9 @@ static void sender_and_host(void) {
     controls_out_t c={0};c.value[ACT_FORWARD]=.75f;c.value[ACT_STRAFE_LEFT]=.5f;
     c.pressed=1u<<ACT_JUMP;
     mp_level_input_send(&c,0);CHECK(!sends); /* zero-tick press persists */
-    c.pressed=0;gameplay.tick=1;mp_level_input_send(&c,0);CHECK(sends==1);
+    c.pressed=0;gameplay.tick=1;gameplay.player_pos[0]=5;mp_level_input_send(&c,0);CHECK(sends==1);
+    CHECK(guest.online.prediction.own[1].pos[0]==5 && guest.online.prediction.own[1].life==1);
+    gameplay.player_pos[0]=6;mp_level_input_send(&c,0);CHECK(guest.online.prediction.own[1].pos[0]==5);
     net_input_t in=decode();CHECK(in.player==1 && in.tick==1 && in.host_time==100);
     CHECK(in.flags[0]&NET_INPUT_JUMP);CHECK(in.throttle_i>0 && in.throttle_j>0);
     CHECK(net_get32(packet+28)==7 && net_get32(packet+32)==99 && net_get32(packet+36)==1);

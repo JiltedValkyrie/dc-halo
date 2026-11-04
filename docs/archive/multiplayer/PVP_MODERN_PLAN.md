@@ -25,6 +25,64 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
+### Guest position correction (2026-11-03, after 6571b3a7)
+
+The guest records 64 actual local tick endpoints in the existing match work
+area. On a host-accepted prediction echo, correction compares the host position
+with the matching recorded tick and life, then moves by that error, retaining
+movement since. Applied displacement also shifts stored positions of that life
+so later echoes cannot repeat the same correction. The low-16 tick resolves
+against the current full tick; missing, evicted, future or 64-plus-tick-old
+samples fall back to direct correction. New lives/death reset history. Zero-tick renders do not
+overwrite an already recorded endpoint. Catch-up records only its real final
+position, not invented intermediate positions: this is a DCE frame-sampling
+adaptation; fixed-step prediction and its exact input/position phase remain open.
+
+OpenCE source: `port/linux/game/network_distributed.c:1994-2116`, 64 positions,
+3.0 wu correction tolerance, same currently-supported lift phase tolerance of
+4.0 wu; `network_objects.c:848-910` state reconciliation. Within tolerance,
+local position and velocity stay untouched. On correction the port updates
+the camera, velocity and frame fall state and invalidates old mover contact
+planes. Local look remains input-owned. Lift history uses current floor contact,
+not the sticky post-jump lift reference. No replicated lift motion is claimed.
+Impossible composed positions are rejected before history/RTT mutation; invalid
+local positions can recover from a valid host position.
+
+**Critical remaining gate:** `NET_SNAP_PREDICTED` still stays clear on the host.
+OpenCE `network_distributed.c:1740-1748` echoes a client tick only after the host
+accepts its position, valid for fewer than three host ticks; INPUT receipt is
+not that acceptance. Guest correction is wired, but the host prediction
+validation path is not. Current real packets use the direct tolerance fallback.
+Round-trip history is stored but not yet used for inventory holdback.
+
+Budget: **1,552 B** history; online context **2,500 B**, inside the existing
+**17,416 B** navigation union. **0 B added match allocation/VRAM/AICA**, no wire
+growth (INPUT 40 B, SNAP 200 B). Target code/stack and loaded-map budgets remain
+unmeasured. No SH-4/Flycast/console evidence.
+
+Validation: **30 scoped native checks PASS, zero skips**, 793.348 s, including
+input, guest application, snapshots, remote weapons, real mover room/ramp
+traces, campaign guards and the held launch boundary. After switching vector
+math to SH4ZAM helpers and adding the explicit history age bound, **6 final
+checks PASS**, 82.851 s: prediction traces, the three guest tests and the two
+staged-file path checks. The four repeated tests do not increase coverage count:
+**32 unique checks total**. Clang 21.1/Zig 0.16, strict and fast math, one CPU,
+BelowNormal. Logs: `mp-prediction-regression.log`, `mp-prediction-final.log`
+under the private evidence root. Synthetic delayed positions and production
+function fixtures establish neither host prediction acceptance nor a live match.
+
+**Next:** trace and implement the host's bounded on-foot prediction acceptance and echo from
+`network_distributed.c:2153-2606` (identity, speed/height/anchor/time bounds),
+including the DCE input/position tick phase. Do not substitute last INPUT tick
+for an accepted-position acknowledgement. Host action/presentation follow-up:
+`mp_level_snapshot_players` still maps local carried-weapon rotation to
+`NET_INPUT_SWAP`; align that with the pickup-hold bit when completing contextual
+actions (`player_control.c:1403-1477`, `units.h:103-119`). Remote interpolation, reliable
+events/items, remaining human actions, profiles and teardown/rematch still gate
+launch. Competing WSL work remains active; only one-core BelowNormal native
+checks. Full shards, formal Haiku review and runtime acceptance remain pending.
+Version 0.5.5 unchanged; no image increment; automations remain stopped.
+
 ### Guest input checkpoint (2026-11-03, after 982e99f1)
 
 The frame now samples real guest controls and transmits completed input ticks

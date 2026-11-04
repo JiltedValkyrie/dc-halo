@@ -168,8 +168,11 @@ the previous frame. Host wire 0 / guest wire 1 are unchanged; the guest maps wir
 The match captures and sends actual host body state after its frame's ticks;
 the guest accepts a complete pair into its inbox. The v3 guest applies host life,
 body, inventory and rules state before controls, without running local combat,
-recharge or pickup rules. Position correction is direct; input prediction,
-remote interpolation and round-trip inventory holdback are still pending.
+recharge or pickup rules. Guest position history/correction is wired: an echoed
+accepted position corrects the matching local tick/life while retaining movement
+since; missing history uses the direct 3.0 wu tolerance fallback. The host still
+has no bounded prediction-acceptance path, so current real packets use that
+fallback. Remote interpolation and round-trip inventory holdback remain pending.
 The legacy 78 B payload has no unit/life generation, inventory
 kinds/ammo, scores or item presence. v3 adds identity/inventory/rules below;
 item presence and reliable transient events are still pending.
