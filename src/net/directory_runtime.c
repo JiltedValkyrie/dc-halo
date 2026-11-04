@@ -334,7 +334,7 @@ void directory_runtime_poll(void) {
     job=calloc(1,sizeof *job);
     if(!job){view.state=DB_ERROR;view.error=DB_ERR_MEMORY;view.revision++;wanted=0;return;}
     job->protocol=(uint8_t)pending_protocol;job->started=net_link_ms();
-    const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT+1,.label="directory"};
+    const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT,.label="directory"};
     job->thread=thd_create_ex(&attr,fetch_worker,job);
     if(!job->thread){release_job();view.state=DB_ERROR;view.error=DB_ERR_MEMORY;view.revision++;wanted=0;}
 }
