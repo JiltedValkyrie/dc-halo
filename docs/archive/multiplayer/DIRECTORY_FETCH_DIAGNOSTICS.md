@@ -6,7 +6,7 @@ Error reporting and handshake budget unchanged until runtime row confirm cause.
 
 ## Requested rows
 
-`DIR stage=<cfg|dns|connect|hs|verify|http|auth> tls=%d flags=%x http=%u ms_dns=%u ms_hs=%u ms_total=%u active=%d heap=%u phase=%u error=%d sys=%d`
+`DIR stage=<cfg|dns|connect|hs|verify|http|auth> tls=%d flags=%x http=%u ms_dns=%u ms_hs=%u ms_total=%u active=%d heap=%u phase=%u error=%d sys=%d ms_setup=%u ms_auth=%u`
 
 `DIR read=%d now=%u sigtime=%u body=%zu rows=%u`
 
@@ -32,6 +32,8 @@ cancel check; 9 DNS; 10 socket; 11 nonblocking flags; 12 connect; 13 connect pol
 14 connect completion; 15 handshake; 16 certificate flags/deadline; 17 request format;
 18 header write; 19 body write; 20 read; 21 HTTP parser; 22 signed response auth.
 Early argument/allocation failures precede logging and return CONFIG/MEMORY, not VERIFY.
+
+ms_setup: request start to DNS start (certificate parse, DRBG seed, TLS setup). ms_auth: signed response check. Added after the first guest row (ms_total 20471, only 13406 in DNS + handshake).
 
 ## Bounds and cost
 

@@ -41,7 +41,8 @@ enum {
 };
 void directory_fetch_diagnostic(unsigned phase,int error,int result,uint32_t verify,
                                 unsigned status,uint32_t elapsed,uint32_t dns_ms,
-                                uint32_t handshake_ms,int is_active,int system_error);
+                                uint32_t handshake_ms,int is_active,int system_error,
+                                uint32_t setup_ms,uint32_t auth_ms);
 void directory_read_diagnostic(int read,uint32_t now,const char *signature_time,
                                size_t bytes,unsigned rows);
 #endif

@@ -62,11 +62,12 @@ static unsigned diagnostic_heap(void) {
 }
 void directory_fetch_diagnostic(unsigned phase,int error,int result,uint32_t verify,
                                 unsigned status,uint32_t elapsed,uint32_t dns_ms,
-                                uint32_t handshake_ms,int is_active,int system_error) {
+                                uint32_t handshake_ms,int is_active,int system_error,
+                                uint32_t setup_ms,uint32_t auth_ms) {
     if(!diagnostic_reserve())return;
-    printf("DIR stage=%s tls=%d flags=%lx http=%u ms_dns=%u ms_hs=%u ms_total=%u active=%d heap=%u phase=%u error=%d sys=%d\n",
+    printf("DIR stage=%s tls=%d flags=%lx http=%u ms_dns=%u ms_hs=%u ms_total=%u active=%d heap=%u phase=%u error=%d sys=%d ms_setup=%u ms_auth=%u\n",
         diagnostic_stage(phase),result,(unsigned long)verify,status,(unsigned)dns_ms,
-        (unsigned)handshake_ms,(unsigned)elapsed,is_active,diagnostic_heap(),phase,error,system_error);
+        (unsigned)handshake_ms,(unsigned)elapsed,is_active,diagnostic_heap(),phase,error,system_error,(unsigned)setup_ms,(unsigned)auth_ms);
 }
 void directory_read_diagnostic(int read,uint32_t now,const char *signature_time,
                                size_t bytes,unsigned rows) {
@@ -146,7 +147,7 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
     int error=DB_ERR_CONFIG,fd=-1,r=0;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     unsigned phase=DF_REQUEST;
-    uint32_t phase_started=0,dns_ms=0,handshake_ms=0;
+    uint32_t phase_started=0,dns_ms=0,handshake_ms=0,setup_ms=0,auth_ms=0;
 #endif
     struct addrinfo *addresses=NULL;
     uint32_t utc=0,started=ops->milliseconds(ops->context);
@@ -167,6 +168,9 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
     mbedtls_ssl_conf_ca_chain(&f->config,&f->ca,NULL);
     mbedtls_ssl_conf_rng(&f->config,mbedtls_ctr_drbg_random,&f->drbg);
     if(FETCH_CALL(DF_SETUP,mbedtls_ssl_setup(&f->ssl,&f->config))||FETCH_CALL(DF_HOSTNAME,mbedtls_ssl_set_hostname(&f->ssl,endpoint->hostname)))goto done;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    setup_ms=(uint32_t)(ops->milliseconds(ops->context)-started);
+#endif
     error=DB_ERR_NETWORK;
     if(!active(ops,started))goto done;
     struct addrinfo hints={0};hints.ai_socktype=SOCK_STREAM;hints.ai_family=AF_INET;
@@ -230,7 +234,13 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
     directory_crypto_t crypto;directory_crypto_native(&crypto);
     char key_id[17];
     FETCH_PHASE(DF_AUTH);
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    phase_started=ops->milliseconds(ops->context);
+#endif
     error=directory_response_authenticate(request->response,request->length,&headers,endpoint->master_key,&crypto,key_id)?DB_ERR_NONE:DB_ERR_VERIFY;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    auth_ms=(uint32_t)(ops->milliseconds(ops->context)-phase_started);
+#endif
     if(!error) {
         reply->utc=utc+(uint32_t)(ops->milliseconds(ops->context)-started)/1000;
         strcpy(reply->signature_time,f->http.signature_time);
@@ -244,7 +254,7 @@ done:
     const int is_active=active(ops,started);
     directory_fetch_diagnostic(phase,error,r,
         phase>=DF_HANDSHAKE?mbedtls_ssl_get_verify_result(&f->ssl):0,
-        f->http.status,(uint32_t)(ops->milliseconds(ops->context)-started),dns_ms,handshake_ms,is_active,system_error);
+        f->http.status,(uint32_t)(ops->milliseconds(ops->context)-started),dns_ms,handshake_ms,is_active,system_error,setup_ms,auth_ms);
 #endif
     if(fd>=0)close(fd);
     if(addresses)freeaddrinfo(addresses);
