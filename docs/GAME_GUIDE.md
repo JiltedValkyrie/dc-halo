@@ -412,8 +412,8 @@ MAIN MENU > MULTIPLAYER starts the multiplayer half: from disc 1 or 2 it asks fo
 
 | Row | What it does |
 |---|---|
-| FIND MATCH | internet matches: PC CROSSPLAY (OFF / ON, saved), JOIN and HOST shown faint, "Not in this build." |
-| LOCAL (LAN) | consoles on the same network: CROSSPLAY (NONE: Dreamcast consoles only, bots and every map; PC: no bots, only maps PC players have; XBOX, EXPERIMENTAL: no bots, the 13 Halo maps, HOST faint, "This build cannot host for Xbox consoles."; saved, its own), JOIN (JOIN BY ADDRESS: type the other console's address), HOST (SET UP MATCH) |
+| FIND MATCH | internet matches: PC CROSSPLAY (OFF / ON, saved), JOIN, HOST (SET UP MATCH, no bots); JOIN and HOST's START show "This build has no online match service." |
+| LOCAL (LAN) | consoles on the same network: CROSSPLAY (NONE: Dreamcast consoles only, bots and every map; PC: no bots, only maps PC players have; XBOX, EXPERIMENTAL: no bots, the 13 Halo maps, HOST faint, "This build cannot host for Xbox consoles."; saved, its own), JOIN (JOIN BY ADDRESS: type the other console's address; with XBOX it searches your network for Xbox consoles for 30 seconds over the broadband adapter and shows the addresses that answered, then "This build cannot join Xbox matches.", or "No Xbox answered."), HOST (SET UP MATCH) |
 | HEAD-TO-HEAD (IP) | one other console by its address: ADDRESS, PORT, JOIN, HOST (SET UP MATCH) |
 | CUSTOMISE | opens your page: NAME (up to 8 characters, its own: your OUTPOST callsign is not changed; SPARTAN when empty), COLOUR (WHITE, BLACK, RED, BLUE, GRAY, YELLOW, GREEN, PINK, PURPLE, CYAN, COBALT, ORANGE, TEAL, SAGE, BROWN, TAN, MAROON, SALMON; team games use the team colour; default a random one of the first three), SEX (MALE, FEMALE: your voice; the OUTPOST profile's, fixed once that is made), DONE. The name and colour are saved |
 | GAME OPTIONS | DEFAULT or CUSTOM: opens the hub (below) |

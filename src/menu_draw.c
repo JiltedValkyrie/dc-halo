@@ -1343,7 +1343,7 @@ static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_
 #define MP_XPLAY_NOTE "No bots. Only maps PC players have."   /* Gouache 11-05: what the switch does in this build (no PC traffic: Parity) */
 /* LOCAL (LAN) CROSSPLAY NONE / PC / XBOX (her order 11-05; Gouache words): the value and its note */
 static const char *const lan_xplay_names[MENU_LAN_XPLAYS] = { "NONE", "PC", "XBOX" };
-static const char *const lan_xplay_notes[MENU_LAN_XPLAYS] = { "Dreamcast consoles only. Bots and every map.", MP_XPLAY_NOTE, "EXPERIMENTAL. Xbox consoles only." };   /* Lead 11-05: true until the search is wired */
+static const char *const lan_xplay_notes[MENU_LAN_XPLAYS] = { "Dreamcast consoles only. Bots and every map.", MP_XPLAY_NOTE, "EXPERIMENTAL. Searches your network for Xbox consoles." };   /* Lead 11-05 */
 #define MP_XBOX_NO_HOST "This build cannot host for Xbox consoles."   /* Lead 11-05; Parity: the Xbox joins over its secure layer (XNet), which a Dreamcast has not */
 
 /* HOST: STATUS, this console's ADDRESS (the guest types it), START (lit once a player joined; the match is step 5). The plates once the link is up. */
@@ -1563,7 +1563,7 @@ static void page_mp(page_t *p, const menu_t *m) {
 static void page_mp_hub(page_t *p, const menu_t *m) {
     static const char *const names[MP_HUB_ROWS] = { "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
     static const char *const notes[MP_HUB_ROWS] = {
-        "Internet matches. Join and host are not in this build.", "Consoles on the same network.", "One other console, by its address.",
+        "Internet matches.", "Consoles on the same network.", "One other console, by its address.",
         "Your callsign and armour, as others see them.", "Rules, players, items and indicators for matches you host."
     };
     char callsign[MP_CALLSIGN_CAP];
@@ -1583,23 +1583,36 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* FIND MATCH / LOCAL (LAN) (UI-13): PC CROSSPLAY (its own saved bit), JOIN, HOST. FIND MATCH has no service in this build: JOIN and HOST faint. */
+/* FIND MATCH / LOCAL (LAN) (UI-13): CROSSPLAY (FIND MATCH: PC OFF / ON, its own saved bit; LOCAL (LAN): NONE / PC / XBOX), JOIN, HOST. FIND MATCH's JOIN and HOST ask the
+ * service's hooks (find_hooks.c: this build has none, its pop-up). LOCAL (LAN) JOIN with XBOX is the Xbox search (F-MP-XBOX-PROBE): its note follows the search. */
+/* The JOIN note during and after the Xbox search: what it found, never more (Lead 11-05: never found / joined / play) */
+static const char *mp_xbox_note(const menu_net_view_t *v, char *buf, size_t cap) {
+    if (v->xb_state == MENU_XB_SEARCHING) return "Searching your network...";
+    if (v->xb_count == 1) {
+        const uint32_t a = v->xb_ip;
+        snprintf(buf, cap, "%03u.%03u.%03u.%03u answered.", (unsigned)(a >> 24), (unsigned)(a >> 16 & 255u), (unsigned)(a >> 8 & 255u), (unsigned)(a & 255u));
+        return buf;
+    }
+    if (v->xb_count) { snprintf(buf, cap, "%u Xbox consoles answered.", (unsigned)v->xb_count); return buf; }
+    return v->xb_state == MENU_XB_DONE ? "No Xbox answered." : "Searches your network for Xbox consoles.";
+}
 static void page_mp_kind(page_t *p, const menu_t *m) {
     const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : 0;
     const int on = (m->mp_crossplay & (find ? MENU_XPLAY_FIND : MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX)) != 0, lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), xbox = lx == MENU_LAN_XBOX;
     const char *const xname = find ? "PC CROSSPLAY" : "CROSSPLAY", *const xvalue = find ? on_off[on] : lan_xplay_names[lx];
     mp_title(p, "MULTIPLAYER", find ? "FIND MATCH" : "LOCAL (LAN)", "CONNECTION LOST");
     list_row_ex(p, MP_KIND_XPLAY, xname, xvalue, row == MP_KIND_XPLAY, LIST_ADJUST);
-    list_row_ex(p, MP_KIND_JOIN, "JOIN", find ? "Not in this build." : NULL, row == MP_KIND_JOIN, find ? LIST_DIM : 0);
-    list_row_ex(p, MP_KIND_HOST, "HOST", find ? "Not in this build." : NULL, row == MP_KIND_HOST, find || xbox ? LIST_DIM : 0);
+    list_row_ex(p, MP_KIND_JOIN, "JOIN", NULL, row == MP_KIND_JOIN, 0);
+    list_row_ex(p, MP_KIND_HOST, "HOST", NULL, row == MP_KIND_HOST, xbox ? LIST_DIM : 0);
+    char xnote[40];
     card_t c = { 0 };
     switch (row) {
     case MP_KIND_XPLAY: c.name = xname; c.value = xvalue; c.adjustable = 1; c.note = find ? MP_XPLAY_NOTE : lan_xplay_notes[lx]; break;
-    case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Open matches are not in this build." : "Type the other console's address."; break;
-    default: c.name = "HOST"; c.note = find ? "Hosting on the internet is not in this build." : xbox ? MP_XBOX_NO_HOST : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
+    case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Pick an open match from the list." : xbox ? mp_xbox_note(&m->mp_net, xnote, sizeof xnote) : "Type the other console's address."; break;   /* Gouache 11-05 */
+    default: c.name = "HOST"; c.note = find ? "Set up a match and open it to the internet." : xbox ? MP_XBOX_NO_HOST : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
     }
     card_draw(p, &c);
-    if (row == MP_KIND_XPLAY) footer(p, hints_adjust, 2, NULL, 0); else if (find || (xbox && row == MP_KIND_HOST)) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
+    if (row == MP_KIND_XPLAY) footer(p, hints_adjust, 2, NULL, 0); else if (xbox && row == MP_KIND_HOST) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
 }
 
 /* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub, and the page a hub row opens. A value row is "< VALUE >"; a row the engine does not read yet is faint with

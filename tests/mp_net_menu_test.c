@@ -7,6 +7,8 @@
 #include <string.h>
 #include "menu.h"
 #include "net_mock.h"
+#include "net/xbox_probe.h"   /* XBP_RUN_MS */
+#include "map_mp.h"           /* MAP_MP_DEFAULT */
 
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
 #error "mp_net_menu_test needs -DDCE_MULTIPLAYER=1 (the MP ELF's menu)"
@@ -42,6 +44,26 @@ static menu_sound_t tap(unsigned key) {
 /* her rule 11-05: a failure is a pop-up with its reason (menu_mp_fail); A or B closes it with the menu tick */
 static int popup(int kind, const char *text) { return m.load_error[0] && m.load_error_back == kind && !strcmp(m.load_error, text); }
 static int close_popup(unsigned key) { return tap(key) == MENU_MOVE && !m.load_error[0]; }
+#define XBOX_IP 0xC0A8011Eu   /* 192.168.1.30: a fake Xbox on the wire */
+/* frames as frames(), and a fake Xbox: takes each broadcast search off the wire and, if answer, echoes its nonce from 5150 to the search's 5151; returns the searches seen */
+static int xbox_frames(uint32_t ms, int answer) {
+    int seen = 0;
+    for (uint32_t t = 0; t < ms; t += 33, mock_now += 33) {
+        mock_cur = 0; menu_update(&m, 0, mock_now);
+        for (int i = 0; i < nwire; i++) {
+            if (wire[i].to_ip != 0xFFFFFFFFu) continue;
+            const mock_dg_t s = wire[i];
+            wire[i--] = wire[--nwire];
+            seen++;
+            if (!answer || nwire >= 256) continue;
+            mock_dg_t *r = &wire[nwire++];
+            memset(r, 0, sizeof *r);
+            r->at = mock_now + 20; r->from_ip = XBOX_IP; r->from_port = 5150; r->to_ip = s.from_ip; r->to_port = s.from_port; r->len = 48;
+            memcpy(r->b, s.b + 7, 8);   /* an advert starts with the client's nonce */
+        }
+    }
+    return seen;
+}
 static void reset(uint32_t dial_ms) {
     memset(links, 0, sizeof links); nwire = 0; mock_dial_ms = dial_ms; mock_fail = 0; mock_port_fail = 0; mock_opens[0] = mock_opens[1] = 0;
     memset(&peer, 0, sizeof peer);
@@ -230,6 +252,37 @@ int main(void) {
     reset(0);
     mock_cur = 0; CHECK(menu_mp_fail(&m, MP_FAIL_XBOX_JOIN) == MENU_MOVE && popup(MENU_POP_JOIN, "This build cannot join Xbox matches.") && close_popup(INPUT_ACCEPT));
     CHECK(menu_mp_fail(&m, MP_FAIL_COUNT) == MENU_SILENT && !m.load_error[0]);
+
+    /* F-MP-XBOX-PROBE through the page (Lead 11-05): LOCAL (LAN) JOIN with CROSSPLAY XBOX runs the search on 5151; the first answer is one pop-up, the run goes on to its end */
+    reset(100);
+    m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_LAN; m.mp_kind_row = MP_KIND_JOIN; m.mp_crossplay = MENU_XPLAY_LAN_XBOX;
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_net.xb_state == MENU_XB_SEARCHING && mock_opens[0] == 1 && links[0].port == 5151 && m.page == PAGE_MP_KIND);
+    links[0].type = NET_LINK_BBA;   /* the mock dials a modem; this one is a BBA */
+    CHECK(tap(INPUT_ACCEPT) == MENU_SILENT);   /* A again while it runs: nothing */
+    CHECK(xbox_frames(3000, 1) >= 1);
+    CHECK(m.mp_net.xb_count == 1 && m.mp_net.xb_ip == XBOX_IP && popup(MENU_POP_JOIN, "This build cannot join Xbox matches.") && close_popup(INPUT_ACCEPT));
+    xbox_frames(XBP_RUN_MS, 1);
+    CHECK(m.mp_net.xb_state == MENU_XB_DONE && m.mp_net.xb_count == 1 && !m.load_error[0]);   /* the same Xbox again: no second pop-up */
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_net.xb_state == MENU_XB_SEARCHING && m.mp_net.xb_count == 0 && mock_opens[0] == 1);   /* a new run on the kept link */
+    xbox_frames(XBP_RUN_MS + 500, 0);
+    CHECK(m.mp_net.xb_state == MENU_XB_DONE && popup(MENU_POP_JOIN, "No Xbox answered.") && close_popup(INPUT_ACCEPT));
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_net.xb_state == MENU_XB_SEARCHING);
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB);
+    xbox_frames(100, 1);
+    CHECK(m.mp_net.xb_state == MENU_XB_IDLE && xbox_frames(4000, 1) == 0 && !m.load_error[0]);   /* off the page: stopped, nothing more sent, no pop-up */
+    reset(0);   /* a modem has no broadcast: NO NETWORK, nothing sent */
+    m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_LAN; m.mp_kind_row = MP_KIND_JOIN; m.mp_crossplay = MENU_XPLAY_LAN_XBOX;
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT);
+    CHECK(xbox_frames(200, 1) == 0 && m.mp_net.xb_state == MENU_XB_IDLE && popup(MENU_POP_NET, "No network link. Check the cable and the adapter.") && close_popup(INPUT_ACCEPT));
+    reset(0);
+
+    /* F-MP-FIND-HOOKS (find_hooks.c as the MP ELF links it): FIND MATCH JOIN and SET UP MATCH START give the service's pop-up, CANNOT JOIN / CANNOT HOST */
+    m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_FIND; m.mp_kind_row = MP_KIND_JOIN;
+    CHECK(tap(INPUT_ACCEPT) == MENU_MOVE && popup(MENU_POP_JOIN, "This build has no online match service.") && close_popup(INPUT_ACCEPT) && m.page == PAGE_MP_KIND);
+    m.mp_kind_row = MP_KIND_HOST;
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP);
+    m.mp_row = MP_ROW_START; m.mp_map = MAP_MP_DEFAULT;
+    CHECK(tap(INPUT_ACCEPT) == MENU_MOVE && popup(MENU_POP_HOST, "This build has no online match service.") && close_popup(INPUT_ACCEPT) && m.page == PAGE_MP && mock_opens[0] == 0);
 
     printf("mp_net_menu: %d failures\n", failures);
     return failures != 0;

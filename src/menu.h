@@ -23,10 +23,13 @@ typedef struct {
     uint8_t status, trying, link, error;    /* NET_PLAY_*; the link being tried while connecting and the one up (NET_LINK_*); the NET_E_* that ended the last link (0 none) */
     uint8_t reason, lost, players, busy;    /* REJECT / BYE reason; CONNECTION LOST, kept until the next HOST / JOIN; plates present; a link to close (LEAVE asks) */
     uint16_t port;                          /* this console's port, once up */
+    uint8_t xb_state, xb_count;             /* F-MP-XBOX-PROBE: the search (MENU_XB_*) and the Xbox consoles that answered */
     uint32_t ip;                            /* this console's address, once up */
+    uint32_t xb_ip;                         /* the first that answered (a << 24 | ...), 0 none */
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
     net_play_slot_t slots[NET_MAX_PLAYERS];
 } menu_net_view_t;
+enum { MENU_XB_IDLE, MENU_XB_SEARCHING, MENU_XB_DONE };   /* menu_net_view_t xb_state: none (or stopped, or failed: its pop-up), the link coming up or searching, the 30 s run over */
 #define MENU_MP_JOIN_ADDR 12     /* JOIN: 4 octets x 3 digits ("192.168.001.020") */
 #define MENU_MP_JOIN_PORT 5      /* the port: 5 fixed digits ("05150") */
 #define MENU_MP_JOIN_DIGITS (MENU_MP_JOIN_ADDR + MENU_MP_JOIN_PORT)
@@ -725,6 +728,9 @@ int menu_net_host(menu_t *m) __attribute__((weak));     /* HOST: open or keep th
 int menu_net_join(menu_t *m) __attribute__((weak));     /* JOIN: the address and port typed (m->mp_join_digits) */
 void menu_net_end(void) __attribute__((weak));          /* B on HOST / JOIN: the session ends (BYE), the link stays */
 void menu_net_leave(void) __attribute__((weak));        /* DISCONNECT, or START with bots: the session ends, the link closes */
+int menu_net_xbox(menu_t *m) __attribute__((weak));     /* F-MP-XBOX-PROBE: LOCAL (LAN) JOIN with CROSSPLAY XBOX: the passive search (src/net, MP ELF only); -1 started, else an MP_FAIL_* */
+int find_join(menu_t *m) __attribute__((weak));         /* F-MP-FIND-HOOKS (net/find_hooks.c, the network developer's): FIND MATCH > JOIN; -1 under way, else an MP_FAIL_* */
+int find_host(menu_t *m) __attribute__((weak));         /* FIND MATCH > SET UP MATCH > START; -1 listed / hosting, else an MP_FAIL_* */
 uint32_t menu_mp_join_ip(const menu_t *m);              /* the typed address (a << 24 | ...), 0 when it is not one a host can have */
 uint16_t menu_mp_join_port(const menu_t *m);            /* the typed port, 0 when none */
 /* Her rule 11-05: every MULTIPLAYER failure is a pop-up with the plain reason (Gouache's box and words, docs/archive/ui/MP_OPTIONS_TREE.md "MULTIPLAYER failure
@@ -732,7 +738,7 @@ uint16_t menu_mp_join_port(const menu_t *m);            /* the typed port, 0 whe
  * reason's title (MENU_POP_*) in load_error_back, its words in load_error. Returns the menu tick (MENU_MOVE) for the press that caused it. */
 enum { MP_FAIL_ADDRESS, MP_FAIL_PORT, MP_FAIL_CLOSING_JOIN, MP_FAIL_CLOSING_HOST, MP_FAIL_NO_LINK, MP_FAIL_DHCP, MP_FAIL_DIALTONE, MP_FAIL_CARRIER, MP_FAIL_LOGIN,
        MP_FAIL_PORT_BUSY_HOST, MP_FAIL_PORT_BUSY_JOIN, MP_FAIL_NOMEM, MP_FAIL_NET_START, MP_FAIL_LINK_LOST, MP_FAIL_NO_ANSWER, MP_FAIL_REFUSED, MP_FAIL_VERSION,
-       MP_FAIL_HOST_LOST, MP_FAIL_XBOX_NONE, MP_FAIL_XBOX_REFUSED, MP_FAIL_XBOX_JOIN, MP_FAIL_COUNT };
+       MP_FAIL_HOST_LOST, MP_FAIL_XBOX_NONE, MP_FAIL_XBOX_REFUSED, MP_FAIL_XBOX_JOIN, MP_FAIL_FIND_SERVICE, MP_FAIL_FIND_SERVICE_HOST, MP_FAIL_COUNT };
 menu_sound_t menu_mp_fail(menu_t *m, int why);
 #define MENU_MP_BOTS_MAX 7     /* MP_MAX_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */

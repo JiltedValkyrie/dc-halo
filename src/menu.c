@@ -404,6 +404,8 @@ static const struct { uint8_t kind; const char *text; } mp_fails[MP_FAIL_COUNT] 
     [MP_FAIL_XBOX_NONE] = { MENU_POP_JOIN, "No Xbox answered." },
     [MP_FAIL_XBOX_REFUSED] = { MENU_POP_JOIN, "The Xbox refused." },
     [MP_FAIL_XBOX_JOIN] = { MENU_POP_JOIN, "This build cannot join Xbox matches." },   /* Parity 11-05: true about us, claims nothing about the Xbox */
+    [MP_FAIL_FIND_SERVICE] = { MENU_POP_JOIN, "This build has no online match service." },   /* find_join (Gouache 11-05) */
+    [MP_FAIL_FIND_SERVICE_HOST] = { MENU_POP_HOST, "This build has no online match service." },   /* find_host */
 };
 /* LOCAL (LAN) CROSSPLAY one step (A or RIGHT +1, LEFT -1), wrapping NONE, PC, XBOX: bit 5 PC, bit 6 XBOX */
 static void mp_lan_xplay_step(menu_t *m, int r) {
@@ -1709,7 +1711,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_MP_KIND) {   /* FIND MATCH / LOCAL (LAN): PC CROSSPLAY (LEFT / RIGHT or A), JOIN, HOST; FIND MATCH's JOIN and HOST are faint (no service in this build) */
+    if (m->page == PAGE_MP_KIND) {   /* FIND MATCH / LOCAL (LAN): CROSSPLAY (LEFT / RIGHT or A), JOIN, HOST; FIND MATCH's JOIN and HOST go through find_hooks.c (the service's) */
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_kind_row = (uint8_t)((m->mp_kind_row + ((movement & INPUT_DOWN) ? 1 : MP_KIND_ROWS - 1)) % MP_KIND_ROWS); return MENU_MOVE; }
         if (m->mp_kind_row == MP_KIND_XPLAY) {
             if (!(movement & (INPUT_LEFT|INPUT_RIGHT)) && !(pressed & INPUT_ACCEPT)) return MENU_SILENT;
@@ -1718,8 +1720,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->dirty = 1;
             return MENU_MOVE;
         }
-        if (!(pressed & INPUT_ACCEPT) || m->mp_kind == MP_KIND_FIND) return MENU_SILENT;
-        if (m->mp_kind_row == MP_KIND_JOIN) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; }   /* JOIN BY ADDRESS (no LAN search in this build) */
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_kind == MP_KIND_FIND && m->mp_kind_row == MP_KIND_JOIN) {   /* F-MP-FIND-HOOKS: the service's list, or its pop-up */
+            if (!find_join) return MENU_SILENT;
+            const int r = find_join(m);
+            return r < 0 ? MENU_ACCEPT : menu_mp_fail(m, r);
+        }
+        if (m->mp_kind_row == MP_KIND_JOIN && menu_mp_lan_xplay(m) == MENU_LAN_XBOX) {   /* F-MP-XBOX-PROBE: the search; its outcome is a pop-up (menu_net.c) */
+            if (!menu_net_xbox || m->mp_net.xb_state == MENU_XB_SEARCHING) return MENU_SILENT;   /* A again while it runs: nothing */
+            const int r = menu_net_xbox(m);
+            return r < 0 ? MENU_ACCEPT : menu_mp_fail(m, r);
+        }
+        if (m->mp_kind_row == MP_KIND_JOIN) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; }   /* JOIN BY ADDRESS */
         else if (menu_mp_lan_xplay(m) == MENU_LAN_XBOX) return MENU_SILENT;   /* HOST faint: an Xbox cannot join a Dreamcast (no XNet, Parity 11-05) */
         else { m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; }
         return MENU_ACCEPT;
@@ -1748,6 +1760,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->mp_row == MP_ROW_XPLAY) { mp_lan_xplay_step(m, 1); m->dirty = 1; return MENU_MOVE; }
         if (m->mp_row == MP_ROW_OPTIONS) { m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 1; return MENU_ACCEPT; }   /* UI-12 */
         if (m->mp_row != MP_ROW_START || (menu_mp_crossplay(m) && !menu_mp_map_shared(m->mp_map)) || (m->mp_kind == MP_KIND_LAN && menu_mp_lan_xplay(m) == MENU_LAN_XBOX)) return MENU_SILENT;   /* a map the other side lacks, or XBOX: nothing */
+        if (m->mp_kind == MP_KIND_FIND) {   /* F-MP-FIND-HOOKS: list the match on the service; this build has none (the pop-up) */
+            if (!find_host) return MENU_SILENT;
+            const int r = find_host(m);
+            if (r >= 0) return menu_mp_fail(m, r == MP_FAIL_FIND_SERVICE ? MP_FAIL_FIND_SERVICE_HOST : r);
+            m->page = PAGE_MP_HOST; m->mp_start_wait = 0;
+            return MENU_ACCEPT;
+        }
         if (!menu_net_host) { m->launch_level = 17; m->page = PAGE_MAIN; return MENU_ACCEPT; }   /* a build without the link: the match with bots at once (main.c: INSERT DISC 3 if needed, then level_multiplayer) */
         if (menu_net_host(m) != 0) return menu_mp_fail(m, MP_FAIL_CLOSING_HOST);   /* -1: the link is still closing */
         m->page = PAGE_MP_HOST; m->mp_start_wait = 0;   /* the lobby: a dial takes about 30 s */
