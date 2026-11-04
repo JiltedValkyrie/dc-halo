@@ -17,7 +17,7 @@ case $stage in
 base)
   [ -n "$(resolve "directory.$domain")" ] || { echo "DNS not ready: directory.$domain" >&2; exit 2; }
   apt-get update -qq
-  apt-get install -y -qq python3 python3-cryptography caddy nftables
+  apt-get install -y -qq python3 python3-cryptography caddy ufw libglib2.0-0t64
   id halo >/dev/null 2>&1 || useradd --system --home /var/lib/halo --shell /usr/sbin/nologin halo
   install -d -m 755 /opt/halo
   cp -r "$here"/payload/. /opt/halo/
@@ -36,10 +36,15 @@ base)
   install -d /etc/systemd/system/caddy.service.d
   printf '[Service]\nEnvironmentFile=/etc/caddy/halo.env\n' > /etc/systemd/system/caddy.service.d/halo.conf
   umask 022
-  install -m 644 "$here"/nftables.conf /etc/nftables.conf
+  # Exact ports. ufw stays the only firewall: 22 already allowed, directory UDP 5399 stays closed.
+  ufw allow 22/tcp
+  ufw allow 80/tcp
+  ufw allow 443/tcp
+  ufw allow 5400:5464/udp
+  ufw --force enable
   sed "s/DOMAIN/$domain/g" "$here"/Caddyfile > /etc/caddy/Caddyfile
+  HALO_INGRESS_KEY=$(cat "$private/ingress.key") caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile
   systemctl daemon-reload
-  systemctl enable --now nftables
   systemctl restart caddy
   ;;
 directory)
