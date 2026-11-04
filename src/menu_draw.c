@@ -1457,7 +1457,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         break;
     case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Your side in a team game."; break;
     case MP_ROW_SCORE:
-        snprintf(note, sizeof(note), "%s to win. Standard is %s.", mp_type_score_unit(type), scores[menu_mp_score_default(type)]);
+        snprintf(note, sizeof(note), "%s to win. Standard is %s.", mpo_score_unit(type), scores[menu_mp_score_default(type)]);
         c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = score_n; c.option_current = score; c.note = note;
         break;
     case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
