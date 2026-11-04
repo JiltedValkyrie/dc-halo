@@ -21,6 +21,63 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
+### Host remote controls checkpoint (2026-11-03, after d75ab719)
+
+Validated slot-1 INPUT now reaches the production host movement consumer once
+per match tick. It uses the real human capsule, player tag speeds/acceleration,
+aim, held crouch, jump recovery and landing recovery. Online host ticks bypass
+bot steering, navigation and firing. Respawn resets the remote motion/body;
+malformed, stale or foreign-player input is rejected, silence releases controls,
+and connection/physics failures leave through the error path. Guest match-rule
+ticks return without advancing host rules; other guest authority paths remain
+unfinished. The frame receiver drains once before simulation, not per catch-up tick.
+
+The existing controller now exposes ticket-checked INPUT/SNAP sending, bounded
+to 200 payload bytes, plus a valid-gameplay acknowledgement to stop RUN retries.
+Negotiated link types fit the existing 48 B ticket padding. Online state is
+128 B inside the existing 17,416 B bot-nav work union; compile-time size/alignment
+checks prevent growth. **0 B added resident data, match heap, VRAM or AICA**;
+the native body pool remains 3,604 B. Target text/stack and loaded-map budgets
+are still unmeasured. SH4ZAM is already used by the wire-input codec and motion;
+it is a math dependency, not a crossplay service or a setup blocker.
+
+OpenCE trace: `source/input/input_abstraction.c:262-275` and
+`source/units/bipeds.c:3831-3836` establish positive throttle j as left;
+`source/game/player_control.c:1423-1431,1482-1485` carries held crouch/jump;
+`source/units/bipeds.c:2208-2218,3050-3065,3914-3944,4027-4052` supplies jump
+recovery, standing clearance and crouch behavior. Existing DCE player-motion
+adaptations remain. Its local edge/toggle input still needs reconciliation with
+held network controls; this slice does not establish complete human parity.
+
+**Still disabled:** HOST START/main dispatch and the post-RUN stop. The remote
+consumer is host-tested preparation, not an online game or a Flycast session.
+Human weapon state, damage stun/knockback, landing damage/pose/sounds, guest
+sampling/sending and authoritative snapshots/events still need wiring. Do not
+substitute the bot trigger/aim-error path or let the guest resolve combat/items.
+
+Evidence: **22 unique focused native checks PASS after affected-test reruns,
+zero skips**, Windows Zig/Clang, one CPU/BelowNormal. The 22-check rerun passed
+21 in 46.437 s; the remaining source assertion still expected a successful
+exit on every leave. Updated it for error exits. Supplemental review caught
+initial aim overwriting spawn facing before the first packet; fixed and covered
+with nonzero facing plus neutral gravity. Both affected checks then PASS in
+34.996 s. The real mover runs strict/fast-math room/ramp fixtures; local traces
+still match campaign binaries and the pool remains 3,604 B. Real controller
+checks exercise send roles, payload bounds, loading, stale tickets and link loss.
+The extracted level fixture exercises production receive/poll/move functions,
+but substitutes tag/actor lookup and does not execute production spawn/reset;
+that lifecycle and the complete loop still need runtime qualification.
+
+The full ten-shard suite, SH-4 build, Flycast, native OpenCE play and physical
+DreamPi/WAN qualification remain pending. Formal Haiku review is unavailable;
+supplemental source review does not fulfill that gate. The competing WSL build
+is still active; no Halo WSL build, conversion, image or emulator was launched.
+
+**Next:** add actual remote human weapon state using existing online storage,
+then validated authoritative guest snapshots and guest input sampling. Keep
+START blocked until the real consumer/authority path is connected. Finish the
+DC paired demo, then the required DCE/Flycast-to-native-OpenCE demonstration.
+
 ### Remote human mover checkpoint (2026-11-03, after 39720458)
 
 `amove_human_step` now runs the same player capsule/physics as the local player

@@ -21,7 +21,7 @@ typedef struct {
     net_match_t match;
     uint32_t nonce;
     net_player_t player[NET_MAX_PLAYERS];
-    uint8_t role;
+    uint8_t role, local_link, peer_link; /* negotiated link types, in existing padding */
 } mp_net_ticket_t;
 _Static_assert(sizeof(mp_net_ticket_t) == 48, "load ticket stack budget");
 
@@ -32,6 +32,11 @@ int mp_net_take_load(mp_net_ticket_t *ticket); /* exactly once per LOAD */
  * RUN alone does not give the guest an authoritative simulation clock. */
 int mp_net_match_state(const mp_net_ticket_t *ticket);
 int mp_net_loaded(const mp_net_ticket_t *ticket); /* successful asset load only */
+/* Current RUN only: guest sends INPUT, host sends SNAP; 0 on refusal, else
+ * packet bytes sent. Payloads are bounded by NET_MAX_PAYLOAD (200 B). */
+unsigned mp_net_send(const mp_net_ticket_t *ticket, int kind, const void *data, unsigned len);
+/* Stop RUN retries only after the caller accepts valid gameplay input/state. */
+int mp_net_playing(const mp_net_ticket_t *ticket);
 /* A stale loader cannot end a replacement session. Link stays up for the menu. */
 void mp_net_finish(const mp_net_ticket_t *ticket, int reason);
 

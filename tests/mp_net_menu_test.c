@@ -57,9 +57,12 @@ static void reset(uint32_t dial_ms) {
 /* Complete the peer's real pregame state while the production controller on
  * side 0 runs through the exported match API, with no menu updates. */
 static net_pregame_t peer_game;
+static unsigned peer_bytes;
+static int peer_kind;
 static void peer_pregame(void *user, int kind, const uint8_t *b, unsigned n) {
     (void)user;
     if (kind == NET_K_PREGAME) net_pregame_recv(&peer_game, &peer.s, b, n);
+    else { peer_kind = kind; peer_bytes = n; CHECK(n && b[0] == 37); }
 }
 static void network_frames(uint32_t ms) {
     for (uint32_t t=0; t<ms; t+=33, mock_now+=33) {
@@ -82,21 +85,31 @@ static void ticket_checks(const net_player_t *other) {
     mock_cur=1; CHECK(net_play_join(&peer, build_hash(), other, IPS[0], NET_PORT_DEFAULT, 0)==0);
     network_frames(1000);
     mp_net_ticket_t ticket={0}, again={0}, bad={0};
+    uint8_t payload[NET_MAX_PAYLOAD] = {37};
     CHECK(mp_net_can_start() && !mp_net_take_load(&ticket));
     CHECK(mp_net_match_state(&ticket)<0 && !mp_net_loaded(&ticket));
     CHECK(mp_net_start() && !mp_net_start()); network_frames(500);
     CHECK(mp_net_take_load(&ticket) && !mp_net_take_load(&again));
     CHECK(ticket.role==NET_ROLE_HOST && ticket.match.map==2 && ticket.match.gametype==0);
+    CHECK(ticket.local_link==peer.s.peer_link && ticket.peer_link==peer.s.link);
     CHECK(ticket.match.score==menu_mp_score(2) && ticket.match.seed==peer.s.match.seed);
     CHECK(!strcmp(ticket.player[0].name,"VALK") && !strcmp(ticket.player[1].name,other->name));
     m.mp_map=4; m.mp_type=1; m.mp_score=0;
     CHECK(ticket.match.map==2 && mp_net_match_state(&ticket)==0);
+    CHECK(!mp_net_send(&ticket,NET_K_SNAP,payload,sizeof payload) && !mp_net_playing(&ticket));
     bad=ticket; bad.match.score^=1; CHECK(mp_net_match_state(&bad)<0 && !mp_net_loaded(&bad));
     bad=ticket; bad.nonce^=2; mp_net_finish(&bad,NET_R_QUIT); CHECK(mp_net_match_state(&ticket)==0);
     CHECK(mp_net_loaded(&ticket) && mp_net_loaded(&ticket));
     network_frames(20130); CHECK(mp_net_match_state(&ticket)==0 && st_peer==NET_PLAY_JOINED);
     CHECK(net_pregame_take_load(&peer_game) && net_pregame_loaded(&peer_game,peer.role));
     network_frames(500); CHECK(mp_net_match_state(&ticket)==1 && peer_game.phase==NET_PRE_RUN);
+    CHECK(!mp_net_send(&ticket,NET_K_INPUT,payload,sizeof payload));
+    CHECK(!mp_net_send(&ticket,NET_K_SNAP,NULL,1) && !mp_net_send(&ticket,NET_K_SNAP,payload,0));
+    CHECK(!mp_net_send(&ticket,NET_K_SNAP,payload,NET_MAX_PAYLOAD+1));
+    CHECK(!mp_net_send(NULL,NET_K_SNAP,payload,1) && !mp_net_playing(&bad));
+    peer_bytes=0; CHECK(mp_net_send(&ticket,NET_K_SNAP,payload,sizeof payload));
+    network_frames(100); CHECK(peer_kind==NET_K_SNAP && peer_bytes==sizeof payload);
+    CHECK(mp_net_playing(&ticket));
     CHECK(!mp_net_take_load(&again));
     mp_net_finish(&ticket,NET_R_QUIT); network_frames(200);
     CHECK(mp_net_match_state(&ticket)<0 && st_peer==NET_PLAY_ENDED && links[0].state==NET_L_UP);
@@ -112,6 +125,7 @@ static void ticket_checks(const net_player_t *other) {
     CHECK(net_play_join(&peer, build_hash(), other, IPS[0], NET_PORT_DEFAULT, 0)==0);
     net_pregame_reset(&peer_game); network_frames(1000);
     CHECK(mp_net_match_state(&ticket)<0 && !mp_net_loaded(&ticket));
+    CHECK(!mp_net_send(&ticket,NET_K_SNAP,payload,1) && !mp_net_playing(&ticket));
     mp_net_finish(&ticket,NET_R_CLOSED);
     CHECK(mp_net_can_start() && mp_net_start()); network_frames(400);
     CHECK(mp_net_take_load(&again) && again.nonce!=ticket.nonce);
@@ -132,8 +146,14 @@ static void ticket_checks(const net_player_t *other) {
     CHECK(mp_net_loaded(&ticket)); network_frames(400); CHECK(mp_net_match_state(&ticket)==0);
     CHECK(net_pregame_take_load(&peer_game) && net_pregame_loaded(&peer_game,peer.role));
     network_frames(500); CHECK(mp_net_match_state(&ticket)==1);
+    CHECK(ticket.local_link==peer.s.peer_link && ticket.peer_link==peer.s.link);
+    CHECK(!mp_net_send(&ticket,NET_K_SNAP,payload,1));
+    peer_bytes=0; CHECK(mp_net_send(&ticket,NET_K_INPUT,payload,28));
+    network_frames(100); CHECK(peer_kind==NET_K_INPUT && peer_bytes==28);
+    CHECK(mp_net_playing(&ticket));
     /* A link failure before the next poll is already a failed ticket. */
     links[0].state=NET_L_FAILED; CHECK(mp_net_match_state(&ticket)<0 && !mp_net_loaded(&ticket));
+    CHECK(!mp_net_send(&ticket,NET_K_INPUT,payload,1) && !mp_net_playing(&ticket));
     menu_net_leave(); frames(200);
 }
 

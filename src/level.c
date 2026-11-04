@@ -982,6 +982,7 @@ static int firefight_mode;
 #if DCE_MULTIPLAYER
 #include "mp_level.h"
 #include "mp_net.h"
+#include "mp_motion.h"
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
@@ -993,6 +994,7 @@ static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over
 static unsigned mp_carnage_prev;
 static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
+static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's death sound (voice_event; below mp_level_step) */
 #include "mp_items.h"
@@ -32999,7 +33001,10 @@ resident_fallback:
     int fps_frames = 0;
     for (;;) {
 #if DCE_MULTIPLAYER
-        if (mp_mode) (void)mp_net_poll(NULL, NULL);   /* once per frame before controls/simulation; gameplay receiver follows in the replication slice */
+        if (mp_mode) {   /* validated remote input before controls/simulation; not per catch-up tick */
+            mp_level_poll();
+            if (mp_leave) { paused = campaign_error[0] ? -1 : 6; break; }
+        }
 #endif
         static cont_state_t blank_pad;
         maple_device_t *dev = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
@@ -33714,7 +33719,7 @@ after_input:
             }
             if(mp_mode) {   /* MULTIPLAYER: the match's ticks (deaths, respawns, the bots); its end leaves */
                 PROFILE_JOB(FP_SCRIPT, mp_level_tick());
-                if(mp_leave) { paused=6;break; }
+                if(mp_leave) { paused=campaign_error[0] ? -1 : 6;break; }
             }
             int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
             if(opening_quiet_result) { transition=opening_quiet_result;opening_quiet_result=0; }
@@ -38374,6 +38379,14 @@ static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death soun
 #define MP_LEVEL_FILE_MAX (256u * 1024u)
 
 typedef struct {
+    mp_net_ticket_t ticket;
+    net_input_host_t input;
+    mp_motion_t motion;
+} mp_online_t;
+_Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
+_Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
+
+typedef struct {
     mp_match_t match;                      /* first: mp_live points at it */
     mp_bot_t bot[MP_LEVEL_BOTS];           /* bot b is match player b + 1 */
     mp_bot_self_t self[MP_LEVEL_BOTS];
@@ -38388,7 +38401,7 @@ typedef struct {
     unsigned gun_kind;
     int16_t gun_reserve;
     mp_nav_t nav;
-    mp_nav_work_t work;
+    union { mp_nav_work_t work; mp_online_t online; };   /* online has two humans, no bot navigation */
     mp_netgame_t ng;
     void *ng_buf, *nav_buf;
     uint32_t model_tag;                    /* the bots' model: the player body's (the cyborg) */
@@ -38411,6 +38424,26 @@ typedef struct {
     mp_item_t bot_item[MP_ITEMS_MAX];      /* F15.r: the spots as the bots' brain reads them (mp_bot_items.h), rebuilt each game tick */
 } mp_run_t;
 static mp_run_t *mp_run;
+
+static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned len) {
+    mp_run_t *r = user;
+    if (!r || mp_mode != 2 || mp_net_match_state(&r->online.ticket) != 1) return;
+    if (r->online.ticket.role == NET_ROLE_HOST && kind == NET_K_INPUT) {
+        net_input_t in;
+        if (net_input_get(&in, data, len) && net_input_host_take(&r->online.input, &in, 1, r->match.game.tick))
+            (void)mp_net_playing(&r->online.ticket);
+    }
+    /* Guest authoritative snapshot/event consumer remains the next slice. */
+}
+
+static void mp_level_poll(void) {
+    if (mp_mode != 2 || !mp_run) { (void)mp_net_poll(NULL, NULL); return; }
+    (void)mp_net_poll(mp_level_receive, mp_run);
+    if (mp_net_match_state(&mp_run->online.ticket) < 0) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost");
+        mp_leave = 1;
+    }
+}
 /* F15.e: the CARNAGE REPORT of the running match: the pause's (in_pause: its B BACK strip) or the postgame one (once the 7 s outcome is over). */
 static void mp_carnage_frame_draw(int in_pause) {
     if (!mp_live || !hud_text_ready()) return;
@@ -38698,6 +38731,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     r->blow[p] = GP_TARGET_NONE;
     mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
     r->pitch[p - 1] = 0.0f;
+    if (mp_mode == 2) { mp_motion_reset(&r->online.motion); amove_reset((unsigned)slot); }
     return 0;
 }
 
@@ -38898,8 +38932,38 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     }
 }
 
+/* Host slot 1 uses player controls, never the bot steering/trigger path. */
+static void mp_level_remote_move(mp_run_t *r) {
+    net_action_t action;
+    net_input_host_action(&r->online.input, r->match.game.tick, &action);
+    const int slot = mp_level_bot_slot(1);
+    if (slot < 0 || !r->match.game.p[1].alive) return;
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    if (!r->online.input.valid) { action.yaw = a->yaw; action.pitch = r->pitch[0]; }   /* preserve spawn facing until the first input */
+    bipmove_player_info_t pi;
+    bipmove_kind_t kind;
+    if (!amove_player_tags(&pi, &kind)) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: player physics unavailable"); mp_leave = 1; return;
+    }
+    const float before[3] = {a->pos[0], a->pos[1], a->pos[2]};
+    float impact;
+    if (mp_motion_step(&r->online.motion, (unsigned)slot, a->id, &action, &pi, &kind,
+            r->match.game.p[1].speed, 0.0f, a->pos, player_clip, NULL, &impact) < 0) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote player move failed"); mp_leave = 1; return;
+    }
+    a->yaw = action.yaw; r->pitch[0] = shz_clampf(action.pitch, -1.4922565f, 1.4922565f);
+    a->target = GP_TARGET_NONE; a->last_seen = 0.0f;
+    for (int k = 0; k < 3; k++) a->vel[k] = a->pos[k] - before[k];
+    a->move_dir = mp_body_move_dir(a->vel[0], a->vel[1], a->yaw);
+    a->moving = shz_vec2_magnitude_sqr(shz_vec2_init(a->vel[0], a->vel[1])) > 1.0e-8f;
+    a->state = a->moving ? GP_MOVE : GP_IDLE;
+    /* Remote weapon, damage stun/knockback, landing damage and pose events are
+     * still required before enabling HOST START. Do not substitute bot fire. */
+}
+
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
 static void mp_level_step(mp_run_t *r) {
+    if (mp_mode == 2 && r->online.ticket.role != NET_ROLE_HOST) return;   /* guest authority is received, never simulated here */
     mp_match_t *m = &r->match;
     const int n = m->game.count;
     mp_level_sound_start(r, mp_sound_queue_update(&r->sq));   /* game_engine_update_multiplayer_sound, every game tick */
@@ -38931,6 +38995,7 @@ static void mp_level_step(mp_run_t *r) {
         else mp_level_bot_spawn(r, who[k], &m->start[at[k]]);
     }
     if (spawns) mp_level_bodies(r);
+    if (mp_mode == 2) { mp_level_remote_move(r); if (!mp_leave) mp_tick(&m->game); return; }
     const wpn_trigger_def_t *t = weapon_trigger(r->gun_kind, 0);
     const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
     const float range = mp_bot_gun_class(&r->gun) == MP_GUN_REFUSED ? 0.0f : pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;   /* its projectile's reach (60 wu: fire_player_shot's tracer default) */
@@ -39023,8 +39088,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     mp_run_t *r = calloc(1, sizeof(*r));
     if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)sizeof(*r)); return -1; }
     campaign_mode = 1;
-    mp_mode = 1; mp_leave = 0; mp_pause_open = 0; mp_human_fired = INT32_MIN / 2;
+    mp_mode = online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_human_fired = INT32_MIN / 2;
     mp_run = r;
+    if (online) { r->online.ticket = *online; net_input_host_reset(&r->online.input); mp_motion_reset(&r->online.motion); }
     r->rng = online ? online->match.seed : (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
     r->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);
     int result = -1;
@@ -39037,8 +39103,10 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     else if (!mp_match_load_starts(&r->match, &r->ng, MP_GT_SLAYER)) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no Slayer start", mm->info.id);
     else {
         if (r->match.dropped_starts) printf("MULTIPLAYER: %u Slayer starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
-        if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
-        if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
+        if (!online) {
+            if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
+            if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
+        }
         mp_items_resolve(r);
     }
     if (!campaign_error[0]) for (;;) {   /* one pass = one match; status 5 (a restart) is a fresh one */

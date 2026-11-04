@@ -23,8 +23,12 @@ callbacks retain their own lifecycle; networking runs alongside.
 The contributor branch also exposes `amove_human_step` and matching post-clip
 helpers: the real player capsule/physics in a reserved existing actor slot,
 with independent state and identity/reset checks. AI/idle gravity skip that
-slot. No additional body allocation. The match must still supply validated
-controls and its own motion state; this API is not a network gameplay loop.
+slot. No additional body allocation. Validated guest INPUT now drives the host
+remote human movement consumer; its 128 B context reuses existing bot-nav work
+storage. Sending and valid-gameplay acknowledgement require the current RUN
+ticket. Human weapons/events, guest sampling and authoritative snapshots are
+still unwired. This remains host-tested preparation behind the post-RUN stop,
+not a playable network gameplay loop. See the latest plan checkpoint for tests.
 
 Upstream build/test reports below describe its earlier revision. This merged
 branch still needs target build, campaign identity checks, memory qualification
