@@ -256,7 +256,26 @@ void directory_runtime_cancel(void) {
     else if(view.protocol==DB_PROTOCOL_NATIVE&&net_link_state()!=NET_L_DOWN)net_link_close();
     view.state=DB_CANCELLED;view.count=0;view.revision++;
 }
+/* Signed lifetime is checked at join; this shows it. An expired row stops
+ * reading joinable, and a list with no live row left says so explicitly. */
+static void expire_rows(void) {
+    if(!job||!job->done||job->cancel||view.state!=DB_READY||!job->trusted_utc)return;
+    const uint32_t elapsed=(uint32_t)(net_link_ms()-job->trusted_ms)/1000;
+    if(elapsed>UINT32_MAX-job->trusted_utc)return;
+    const uint32_t now=job->trusted_utc+elapsed;
+    int live=0;
+    for(unsigned i=0;i<view.count;i++) {
+        const int expired=job->protocol==DB_PROTOCOL_DCE?job->dce.entries[i].expires<=now:
+            job->request.result.entries[i].updated<=now&&now-job->request.result.entries[i].updated>=90;
+        if(expired)view.rows[i].joinable=0;else live=1;
+    }
+    if(!live){view.state=DB_STALE;view.revision++;}
+}
+void directory_runtime_fail(unsigned error) {
+    view.state=DB_ERROR;view.error=(uint8_t)error;view.count=0;view.revision++;
+}
 void directory_runtime_poll(void) {
+    expire_rows();
     if(job&&job->done) {
         __sync_synchronize();
         if(job->cancel||!wanted)release_job();

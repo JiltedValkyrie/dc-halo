@@ -1286,7 +1286,7 @@ static void page_mp_leave(page_t *p, const menu_t *m) {
 static void page_mp_hub(page_t *p, const menu_t *m) {
     static const char *const names[MP_HUB_ROWS] = { "FIND MATCH", "LOCAL", "HEAD-TO-HEAD", "CUSTOMISE", "GAME OPTIONS" };
     static const char *const notes[MP_HUB_ROWS] = {
-        "Join by address or host a Dreamcast match.", "Play against bots on this console.",
+        "Find a match, join by address or host one.", "Play against bots on this console.",
         "Not available in this build.", "Player customisation is not available yet.",
         "Set the map, rules and bots for your next match."
     };
@@ -1306,7 +1306,9 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     net_indicator(p, &m->mp_net, "CONNECTION LOST");
     card_t c = { 0 }; c.name = names[row]; c.note = notes[row];
     card_draw(p, &c);
-    footer(p, hints_select, 2, NULL, 0);
+    /* Guarded rows do nothing on A, so they offer BACK alone. */
+    if (row == MP_HUB_HEAD_TO_HEAD || row == MP_HUB_CUSTOMISE) footer(p, hints_select + 1, 1, NULL, 0);
+    else footer(p, hints_select, 2, NULL, 0);
 }
 
 static void page_mp_find(page_t *p, const menu_t *m) {
@@ -1383,21 +1385,26 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     list_rows(p, rows, (int)count + 2, selected);
     card_t c = {0}; c.name = rows[selected].label;
     c.value = menu_mp_crossplay_on(m) ? "PC MATCHES" : "DREAMCAST MATCHES";
-    if (!v || v->state == DB_IDLE) c.note = "Select REFRESH to find matches.";
+    /* Direct connect is the fallback and always works from here: its own note wins. */
+    if (selected == 1) c.note = "Enter the host address and port.";
+    else if (!v || v->state == DB_IDLE) c.note = "Select REFRESH to find matches.";
     else if (v->state == DB_LOADING) c.note = "Finding matches...";
     else if (v->state == DB_EMPTY) c.note = "No compatible matches found.";
+    else if (v->state == DB_STALE) c.note = "This list is out of date. Try REFRESH.";
     else if (v->state == DB_ERROR) {
         c.note = v->error == DB_ERR_VERIFY ? "Could not verify the match list." :
                  v->error == DB_ERR_ENTROPY ? "Secure connection setup is unavailable." :
                  v->error == DB_ERR_CLOCK ? "Set the console clock before connecting." :
                  v->error == DB_ERR_CONFIG ? "No match directory is configured." :
                  v->error == DB_ERR_PROTOCOL ? "Dreamcast match listings are not available yet." :
+                 v->error == DB_ERR_MEMORY ? "Not enough memory to load matches." :
+                 v->error == DB_ERR_JOIN ? "Could not join this match. Try REFRESH." :
                  "Could not load matches. Try REFRESH.";
     } else if (selected >= 2) {
         const directory_browser_row_t *r = &v->rows[selected-2];
         c.value = r->map; c.note = r->players >= r->capacity ? "This match is full." :
             !r->joinable ? "This match is not available to join." : r->mode;
-    } else c.note = selected ? "Enter the host address and port." : "Check for available matches.";
+    } else c.note = "Check for available matches.";
     char online_slot[16],online_note[96];
     const int setup=selected==0?online_setup_card(&c,online_slot,online_note):0;
     card_draw(p, &c);

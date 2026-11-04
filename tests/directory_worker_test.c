@@ -160,7 +160,12 @@ int main(void) {
     directory_runtime_cancel();directory_runtime_poll();assert(directory_runtime_drained());
     fixture_catalog();begin_dce();finish_dce();assert_catalog_ready();
     directory_dce_entry_t dce;assert(directory_runtime_select_dce(0,&dce));assert(dce.map==9&&dce.mode==1&&dce.score==25&&dce.port==45150);
-    clock_ms+=90000;assert(!directory_runtime_select_dce(0,&dce));
+    clock_ms+=89000;directory_runtime_poll();assert(directory_runtime_view()->state==DB_READY&&directory_runtime_view()->rows[0].joinable);
+    clock_ms+=1000;assert(!directory_runtime_select_dce(0,&dce));
+    const unsigned before_stale=directory_runtime_view()->revision;directory_runtime_poll();
+    assert(directory_runtime_view()->state==DB_STALE&&directory_runtime_view()->count==1&&!directory_runtime_view()->rows[0].joinable);
+    assert(directory_runtime_view()->revision==before_stale+1);directory_runtime_poll();assert(directory_runtime_view()->revision==before_stale+1);
+    directory_runtime_fail(DB_ERR_JOIN);assert(directory_runtime_view()->state==DB_ERROR&&directory_runtime_view()->error==DB_ERR_JOIN&&!directory_runtime_view()->count);
     incompatible=1;begin_dce();finish_dce();
     assert(!directory_runtime_view()->rows[0].joinable&&!directory_runtime_select_dce(0,&dce));
     assert(sleeps==1&&!catalog_opens);end_dce();

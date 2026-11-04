@@ -11,6 +11,8 @@ void directory_runtime_poll(void);
 void directory_runtime_cancel(void);
 int directory_runtime_drained(void);
 const directory_browser_view_t *directory_runtime_view(void);
+/* Menu thread: a selected row could not start admission; the list was already released. */
+void directory_runtime_fail(unsigned error);
 /* Returns a copied authenticated entry only; transport-family admission is
  * still mandatory. Native key/token is NOT an IPv4 endpoint. */
 int directory_runtime_select(unsigned row, directory_entry_t *);
