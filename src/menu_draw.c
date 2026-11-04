@@ -1482,19 +1482,19 @@ static void page_mp_opt(page_t *p, const menu_t *m) {
     if (m->page == PAGE_MP_OPT) {
         begin(p, "GAME OPTIONS", 0, 0);
         for (int i = 0; i < MPO_HUB_ROWS; i++)
-            list_row(p, i, hub_names[i], i == MPO_HUB_RESTORE ? NULL : i == MPO_HUB_DREAMCAST ? (video_preset_match(&m->video, m->campaign_active) == VIDEO_PRESET_CUSTOM ? "CUSTOM" : "DEFAULT") : mpo_page_custom(MP_MODE_SLAYER, i) ? "CUSTOM" : "DEFAULT", m->mp_opt_row == i);
+            list_row(p, i, i == MPO_HUB_MODE ? mp_type_names[m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0] : hub_names[i], i == MPO_HUB_RESTORE ? NULL : i == MPO_HUB_DREAMCAST ? (video_preset_match(&m->video, m->campaign_active) == VIDEO_PRESET_CUSTOM ? "CUSTOM" : "DEFAULT") : mpo_page_custom(mpo_mode(m->mp_type), i) ? "CUSTOM" : "DEFAULT", m->mp_opt_row == i);
         c.note = hub_notes[m->mp_opt_row < MPO_HUB_ROWS ? m->mp_opt_row : 0];
         card_draw(p, &c);
         footer(p, m->mp_opt_row == MPO_HUB_RESTORE ? hints_select : hints_hub, 2, NULL, 0);
         return;
     }
-    const int page = m->mp_opt_page < MPO_PAGES ? m->mp_opt_page : 0, mode = MP_MODE_SLAYER;
+    const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, page = m->mp_opt_page < MPO_PAGES ? m->mp_opt_page : 0, mode = mpo_mode(type);
     uint8_t ids[MPO_MAX_ROWS];
     int n;
     if (page == MPO_PAGE_DREAMCAST) { n = MPO_DC_ROWS; for (int i = 0; i < n; i++) ids[i] = (uint8_t)(MPO_DC_BASE + i); }
     else n = mpo_page_rows(mode, page, ids);
     mp_variant_t cur;
-    mpo_variant(&cur, m->mp_type & 1);
+    mpo_variant(&cur, type);
     begin(p, page == MPO_PAGE_MODE ? "GAME OPTIONS" : hub_names[page], 0, 0);   /* a breadcrumb "GAME OPTIONS / X" collides with the version at the header right */
     const int sub = m->mp_opt_sub, restore = page != MPO_PAGE_DREAMCAST;
     const char *note = NULL, *status = NULL;
@@ -1510,10 +1510,11 @@ static void page_mp_opt(page_t *p, const menu_t *m) {
             if (mpo_dc_rows[ids[i] - MPO_DC_BASE] == VROW_OBJECT_SHADOWS) label = "SHADOWS";   /* the long value would shrink the label */
         } else if (ids[i] == MPO_SCORE_MIRROR) {
             label = mpo_score_label(mode);
-            snprintf(value, sizeof(value), "%s", mpo_word(mpo_score_vals(mode), m->mp_score, word, sizeof(word)));
+            mpo_score_word(type, m->mp_score, value, sizeof(value));
         } else if (ids[i] == MPO_TEAM_MIRROR) {
             label = "TEAM PLAY";
-            snprintf(value, sizeof(value), "%s", mpo_word("OFF|ON", m->mp_type & 1, word, sizeof(word)));
+            snprintf(value, sizeof(value), "%s", mpo_word("OFF|ON", mp_type_teams(type), word, sizeof(word)));
+            if (mode != MP_MODE_SLAYER) flags = LIST_DIM;
         } else {
             const mpo_def_t *d = mpo_def(ids[i]);
             const int idx = mp_setting_get(&cur, ids[i]);

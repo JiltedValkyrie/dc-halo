@@ -10,6 +10,8 @@
 #define MENU_MP_OPT_H
 
 #include "mp_settings.h"
+#include <stdio.h>
+#include "mp_types.h"
 #include "menu.h"
 
 extern uint8_t menu_mp_opt_store[MP_SET_COUNT];
@@ -55,9 +57,13 @@ static inline const char *mpo_word(const char *vals, int n, char *out, int cap) 
     return out;
 }
 
-/* the mode page's score row: its label and values (SLAYER: the top page's four kills, the others: OpenCE's lists through MP_SET_SCORE) */
+/* the mode of a game type (MP_MODE_*), and the mode page's score row: its label and the value word of the type's own SCORE list (the first page's SCORE, same index) */
+static inline int mpo_mode(int type) { mp_variant_t v; mp_type_variant(&v, type); return v.mode; }
 static inline const char *mpo_score_label(int mode) { return mode == MP_MODE_SLAYER ? "KILLS TO WIN" : mode == MP_MODE_CTF ? "CAPTURES TO WIN" : mode == MP_MODE_RACE ? "LAPS TO WIN" : "SCORE TO WIN"; }
-static inline const char *mpo_score_vals(int mode) { return mode == MP_MODE_SLAYER ? "10|15|25|50" : mode == MP_MODE_RACE ? "1|3|5|10|15|25" : mode == MP_MODE_CTF ? "1|3|5|10|15" : "1 MIN|2 MIN|5 MIN|10 MIN|15 MIN"; }
+static inline void mpo_score_word(int type, int idx, char *out, int cap) {
+    const int n = mp_type_score_value(type, idx), mode = mpo_mode(type);
+    snprintf(out, (size_t)cap, (mode == MP_MODE_KING || mode == MP_MODE_ODDBALL) ? "%d MIN" : "%d", n);
+}
 
 /* The rows of a page (ids), RESTORE DEFAULTS excluded; for the mode page the game type's. Returns the count. */
 static inline int mpo_page_rows(int mode, int page, uint8_t *ids) {
@@ -90,9 +96,9 @@ static inline int mpo_page_rows(int mode, int page, uint8_t *ids) {
     return n;
 }
 
-/* The variant the match would run with: the type's own, then every choice on it. */
-static inline void mpo_variant(mp_variant_t *v, int teams) {
-    mp_variant_slayer(v, teams);
+/* The variant the match would run with: the game type's own (mp_types.h), then every choice on it. */
+static inline void mpo_variant(mp_variant_t *v, int type) {
+    mp_type_variant(v, type);
     for (int f = 0; f < MP_SET_COUNT; f++) if (menu_mp_opt_store[f]) mp_setting_set(v, f, menu_mp_opt_store[f] - 1);
 }
 
@@ -102,10 +108,10 @@ static inline void menu_mp_opt_apply(mp_variant_t *v) {
 }
 
 /* one row's choice: LEFT / RIGHT steps it (wrapping); a choice equal to the type's own is stored as the default again */
-static inline int mpo_step(int teams, int set, int dir) {
+static inline int mpo_step(int type, int set, int dir) {
     mp_variant_t base, cur;
-    mp_variant_slayer(&base, teams);
-    mpo_variant(&cur, teams);
+    mp_type_variant(&base, type);
+    mpo_variant(&cur, type);
     const int n = mp_setting_count(&cur, set);
     if (n < 2) return 0;
     int idx = mp_setting_get(&cur, set);
