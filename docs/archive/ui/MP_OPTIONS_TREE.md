@@ -71,105 +71,51 @@ A on a hub row opens the page on row 1; B returns to the row you left; B on the 
 
 Tree ACCEPTED. SAVE GAME TYPE: stored in the existing HALOCFG, no new VMU file; new block only if the config passes its current block count (then back to Lead); cap 8 named types, 8-char tag; Senior gives the byte count per type before code. Mocks (hub, PLAYERS, ODDBALL) after her morning yes on the panel frame.
 
-## FINAL: MULTIPLAYER by type (her orders 2026-11-05, Lead rulings, Scholar + Parity co-signed; Senior wires from THIS section only; the night's iterations were removed 11-05 on Lead's order, mocks in <scratch>/cortana/mp_type/)
+## FINAL: MULTIPLAYER by type (shipped strings, checked against src/menu_draw.c, src/menu.c, src/net/menu_net.c at 2a8f924b, 2026-11-05; Senior reads THIS section only; mocks in <scratch>/cortana/mp_type/)
 
-Rules that apply everywhere: panel frame as above; version on the FOOTER line right-aligned x 288 dim SMALL on every MP page (never in the header); faint row = cursor lands, bar half tone, A / LEFT / RIGHT do nothing, footer B BACK only; rows never hidden except the XBOX row below; no promise word in any player text (no coming / later / yet / soon / will / update); bare LOCAL nowhere on screen.
+Rules everywhere: panel frame as above; version on the FOOTER line right-aligned x 288, mute SMALL, every MP page, never in the header (a link indicator owns the header right, then the page name draws alone); faint row = cursor lands, bar half tone, A / LEFT / RIGHT do nothing, footer B BACK only (TEAM in a type without teams: faint, cursor skips, old rule); no promise word in any player text; bare LOCAL nowhere on screen.
 
-MULTIPLAYER (hub; MP ELF only; campaign MAIN row unchanged). Cursor FIND MATCH first visit, remembered; wrap; B = MAIN.
+MULTIPLAYER hub (MP ELF only; cursor FIND MATCH first visit, remembered; wrap; B = MAIN)
 | row | value | note |
 |---|---|---|
 | FIND MATCH | | Matches on the internet, with Crossplay if you want it. |
 | LOCAL (LAN) | | Consoles on the same network. |
 | HEAD-TO-HEAD (IP) | | One other console, by its address. |
-| hairline (gap pitch + 8) | | |
+| hairline | | |
 | CUSTOMISE | callsign | Your callsign and armour, as others see them. |
 | GAME OPTIONS | DEFAULT / CUSTOM | Rules, players, items and indicators for matches you host. |
 
-FIND MATCH (crumb MULTIPLAYER / FIND MATCH; B = hub on FIND MATCH)
+FIND MATCH (crumb MULTIPLAYER / FIND MATCH)
 | row | value | note |
 |---|---|---|
-| PC CROSSPLAY | OFF / ON, own saved bit, default OFF | No bots. Only maps PC players have. |
-| JOIN | | Pick an open match from the list. (opens OPEN MATCHES; service unreachable = pop-up with the reason) |
-| HOST | | Set up a match and open it to the internet. (SET UP MATCH, LISTING lit) |
+| PC CROSSPLAY | OFF / ON (saved bit) | No bots. Only maps PC players have. |
+| JOIN | | Pick an open match from the list. |
+| HOST | | Set up a match and open it to the internet. |
+No online match service in this build: JOIN / HOST raise the pop-up "This build has no online match service." (CANNOT JOIN / CANNOT HOST).
 
-LOCAL (LAN) (crumb MULTIPLAYER / LOCAL (LAN); B = hub on LOCAL (LAN))
+LOCAL (LAN) (crumb MULTIPLAYER / LOCAL (LAN))
 | row | value | note |
 |---|---|---|
-| PC CROSSPLAY | OFF / ON, own saved bit, default OFF | No bots. Only maps PC players have. |
-| JOIN | | b7 (no LAN FINDER client): opens JOIN BY ADDRESS, note "Type the other console's address." / with a client: Matches on your network show up on their own. (opens LAN MATCHES) |
-| HOST | | crossplay OFF: Set up a match for your network. Alone, it is you and the bots. / crossplay ON: Set up a match for your network. (SET UP MATCH, LISTING faint) |
-XBOX CROSSPLAY row: NOT in b7 (design kept below, ships only with a real attempt).
+| CROSSPLAY | NONE / PC / XBOX (saved) | NONE "Dreamcast consoles only. Bots and every map." / PC "No bots. Only maps PC players have." / XBOX "EXPERIMENTAL. Searches your network for Xbox consoles." |
+| JOIN | | NONE / PC: "Type the other console's address." (opens the ADDRESS / PORT rows; no LAN search client). XBOX: idle "Looks for Xbox consoles and lists what answers."; running "Searching your network..."; one answer "192.168.001.030 answered."; several "2 Xbox consoles answered." + up to 4 addresses listed; none "No Xbox answered." |
+| HOST | XBOX: faint | NONE "Set up a match for your network. Alone, it is you and the bots." / PC "Set up a match for your network." / XBOX "This build cannot host for Xbox consoles." |
 
-HEAD-TO-HEAD (IP) (crumb MULTIPLAYER / HEAD-TO-HEAD (IP); B = hub)
-| row | value | note |
-|---|---|---|
-| friends 01..16, ADD FRIEND | address | FRIENDS_BRIEF.md (A joins, X edits; empty line "No friends saved.") |
-| hairline | | |
-| ADDRESS | 192.168.001.020 | The other console's address. |
-| PORT | 05150 | Leave it unless your friend says otherwise. |
-| JOIN | | Join that console's match. |
-| HOST | | Set up a match and wait for one console. (SET UP MATCH, LISTING faint) |
-JOIN BY ADDRESS (the LAN fallback page) = these ADDRESS / PORT / JOIN rows under the name JOIN BY ADDRESS, crumb LOCAL (LAN) / JOIN BY ADDRESS, same code.
+HEAD-TO-HEAD (IP): friends list (FRIENDS_BRIEF.md; empty "No friends saved."), hairline, ADDRESS "The other console's address.", PORT "Leave it unless your friend says otherwise.", JOIN, HOST; no crossplay row.
 
-SET UP MATCH (one page; crumb <type> / SET UP MATCH; B = the type page on HOST)
+SET UP MATCH (crumb <type> / SET UP MATCH; B = the type page on HOST)
 | row | value | note |
 |---|---|---|
-| GAME TYPE | SLAYER .. RACE | (G9) |
-| MAP | spinner | with crossplay ON the spinner SKIPS maps the other side lacks (Halo 2 arenas); if such a map was already set when crossplay went ON: value faint, note "Not available during crossplay.", next LEFT / RIGHT leaves it, START does nothing on it, nothing moves by itself |
-| PC CROSSPLAY | mirror of the type page's row (from FIND MATCH or LAN only) | same note as its page |
-| BOTS | faint 0 when hosting from FIND MATCH ("No bots in open matches.") or PC CROSSPLAY ON ("No bots during crossplay."); live otherwise | 4 players in all. (today's note) |
-| TEAM | faint when n/a | Pick your side. |
+| GAME TYPE | | type notes (G9) |
+| MAP | spinner skips maps the other side lacks while crossplay is on | map note (+ " Some weapons swapped for their closest match." on a Halo 2 arena); a map already set when crossplay went on: value faint, note "Not available during crossplay." |
+| CROSSPLAY | LOCAL (LAN) only, mirror of the type page's NONE / PC / XBOX | same notes |
+| BOTS | faint 0 while locked | locked: FIND "No bots in open matches." / LAN "No bots during crossplay."; 0 "No bots: you alone on the map."; n "n players in all." / "n players in all, split across both teams." |
+| TEAM | faint when the type has no teams | Pick your side. |
 | SCORE | | Reach it and the match ends. |
 | BOT SKILL | faint with BOTS | |
-| LISTING | PUBLIC / PRIVATE, lit only from FIND MATCH | Public: anyone can find it. Private: by address only. |
-| GAME OPTIONS | DEFAULT / CUSTOM | same page as the hub's |
-| hairline | | |
-| START | | Start the match. / Open the match and wait. (LAN, HEAD-TO-HEAD, FIND MATCH host) |
-NETWORK row gone; HOST / JOIN rows under START gone. Saved bot count untouched; match start forces bots 0 with any remote non-DCE client. Lobby, STATUS, LEAVE, prompts unchanged.
+| GAME OPTIONS | DEFAULT / CUSTOM | |
+| hairline, START | faint while a greyed map is set | |
+Lobby START alone: bots live "Alone, it is you and the bots." / bots locked "Nobody has joined."
 
-List pages (LAN MATCHES, crumb LOCAL (LAN) / LAN MATCHES; OPEN MATCHES, crumb FIND MATCH / OPEN MATCHES): table in SMALL 11, NAME 76 (x 16) / MAP 96 (x 92) / MODE 70 (x 188) / slots right 288 ("2/8", header blank), heads NAME / MAP / MODE dim; row note "Hosted by <name>. Version 0.30." (player MP number; the join check compares NET_PROTO); different version = row faint, note "Different version. Cannot join.", footer B BACK; searching "Searching your network..." / "Searching the internet..." only while a real search runs; empty after a real search "No matches on your network." / "No open matches." / crossplay OFF "No open matches. Turn Crossplay on to see PC players."; footer A JOIN  B BACK. Lobby STATUS: "Open on your network." / "n players joined."; "Open to the internet." / "Private. Give friends your address." Mock names (KILN, QUILL, REEF) are OUTPOST squad names, mock only, never defaults.
+Failure pop-ups (box centred, title CANNOT JOIN / CANNOT HOST / NO NETWORK / CONNECTION LOST, reason, A CLOSE; page dimmed behind): "The address is not valid. Check all four numbers." / "The port must be between 1 and 65535." / "No network link. Check the cable and the adapter." / "The network gave no address. Check the router." / "No dial tone. Check the phone cable." / "The number did not answer." / "The dial-up connection failed." / "The port is in use." / "Not enough memory for the network." / "The network could not start." / "The connection dropped." / "The last connection is still closing. Try again." / "No answer from the host." / "The host refused the join." / "Different version. Both sides need the same build." / "The host stopped answering." / "No Xbox answered." / "The Xbox refused." / "This build cannot join Xbox matches." / "This build has no online match service."
 
-Saved bits: 2 (FIND MATCH PC CROSSPLAY, LAN PC CROSSPLAY) in the MP settings block (HALOCFG, 41 B free; Senior picks). Never in the armour wire byte.
-
-Docs word: LAN FINDER (F-MP-LAN-FINDER, PARTLY: shell + JOIN BY ADDRESS in b7, broadcast client = OpenCE's LAN search, port 5150). OpenCE parity: LOCAL (LAN) = OpenCE "LAN", HEAD-TO-HEAD (IP) = "Direct Link", FIND MATCH = Lamb's service.
-
-XBOX CROSSPLAY, EXPERIMENTAL (design only, NOT in b7; ships only with a real best-effort attempt, Lead's word): row under PC CROSSPLAY on LOCAL (LAN) and mirrored on SET UP MATCH; label XBOX CROSSPLAY + tag EXPERIMENTAL (SMALL cap 8, mute, 8 px after the label, same baseline, no chip); value OFF / ON, own bit; note "Tries to play with Xbox consoles on your network."; join status "No Xbox answered." / "The Xbox refused." / "The Xbox did not finish joining."; host lobby "Waiting for an Xbox."; map rule as above ("Not available during crossplay."); BOTS faint 0 "Halo CE on Xbox has no bots." (Scholar: CONFIRMED, retail CE has no bot code). Mock v4_6_local_lan.
-
-Her correction 11-05: the internet service code exists (the dev's pvp-modern), so FIND MATCH JOIN and HOST are LIVE rows with the real notes; the "Not in this build." shell for FIND MATCH is withdrawn. A service that cannot be reached = pop-up with the real reason (NO NETWORK / CANNOT JOIN). Parity keeps the honesty check on which rows have code. MP version in b7 is 0.30 (header "MP 0.30 b7").
-
-Lobby waiting line (shot 13): crossplay OFF "Alone, it is you and the bots." / crossplay ON "Nobody has joined." (Lead 11-05: the bots line is false with bots locked). PC CROSSPLAY note on both pages = "No bots. Only maps PC players have." (what the switch does today, 35 chars).
-
-## MULTIPLAYER failure pop-ups (her rule 11-05: every failure shows on screen with the plain reason; Gouache, Senior codes)
-
-Look: the hop pop-up box as it exists (menu_draw_load_error style), in the panel look: box centred x 168..472, black 70 %, hairline top and bottom, title line cap 12 white, reason one or two lines cap 8 (~60 chars a line, wraps at the box), footer line "A CLOSE" mute SMALL left. A closes, back to the row you were on; B does the same. No icon, no colour, no sound beyond the menu tick. Both themes the same (DOSSIER ink / paper swap as every panel).
-
-| when | title | reason |
-|---|---|---|
-| address not four numbers 0-255 | CANNOT JOIN | The address is not valid. Check all four numbers. |
-| port 0 or above 65535 | CANNOT JOIN | The port must be between 1 and 65535. |
-| no network link (join or host) | NO NETWORK | No network link. Check the cable and the adapter. |
-| no answer from host | CANNOT JOIN | No answer from the host. |
-| host refused | CANNOT JOIN | The host refused the join. |
-| different version | CANNOT JOIN | Different version. Both sides need the same build. |
-| host could not start | CANNOT HOST | The match could not start. Try again. |
-| Xbox probe, nothing answered (EXPERIMENTAL row only) | CANNOT JOIN | No Xbox answered. |
-| Xbox refused | CANNOT JOIN | The Xbox refused. |
-| Xbox join failed at a step | CANNOT JOIN | The Xbox did not finish joining. |
-| match lost mid-game (already exists as LOST LINK) | unchanged | unchanged |
-
-XBOX CROSSPLAY row note (when the row ships): "EXPERIMENTAL. Tries to play with Xbox consoles on your network." (63 chars; the tag word is in the note too so a player who misses the label reads it).
-Scholar co-sign 11-05: "host" / "sides" not "console" (a FIND MATCH host can be a PC); Xbox lines = networking's three. "The match could not start. Try again." stays unless Senior has a cause to name.
-
-## LOCAL (LAN) CROSSPLAY as one row (Lead GO b7, Senior 11-05; supersedes the two-row PC / XBOX design)
-
-| row | values | note per value |
-|---|---|---|
-| CROSSPLAY | NONE / PC / XBOX (saved 2 bits, default NONE) | NONE "Dreamcast consoles only. Bots and every map." / PC "No bots. Only maps PC players have." / XBOX "EXPERIMENTAL. Tries to join Xbox matches on your network." |
-FIND MATCH keeps PC CROSSPLAY OFF / ON. No EXPERIMENTAL tag beside the label (the word lives in the XBOX note).
-XBOX on LOCAL (LAN): JOIN runs the search on the page (1 every 2 s for 30 s, OpenCE rate): JOIN note "Looks for Xbox consoles on your network."; while searching "Searching your network..."; each answer a line "192.168.001.030 answered." (padded as the ADDRESS row); none after 30 s = pop-up "No Xbox answered."; A on an answer = pop-up "This build cannot join Xbox matches." (no join attempted; no XNet secure layer on DC, Parity). HOST with XBOX: FAINT, note "Xbox consoles cannot join a Dreamcast." ("Waiting for an Xbox." withdrawn.)
-Pop-up extra causes (Senior's real link causes, words final): "The network gave no address. Check the router." / "No dial tone. Check the phone cable." / "The number did not answer." / "The dial-up connection failed." / "The port is in use." / "Not enough memory for the network." / "The network could not start." / "The connection dropped." / "The last connection is still closing. Try again." / CONNECTION LOST "The host stopped answering."
-Pop-up look fix: the page behind dims (black 40 %) while the box is up; rows must not read through the box.
-Lead 11-05 (Scholar fixes): XBOX note "EXPERIMENTAL. Tries to join Xbox matches on your network."; after-answer pop-up "Joining an Xbox match does not work."; answer address padded. "The Xbox did not finish joining." withdrawn.
-Lead 11-05: after-answer pop-up "This build cannot join Xbox matches."; dial-up login line "The dial-up connection failed."
-| FIND MATCH JOIN / HOST with no online match service in the build (MP_FAIL_FIND_SERVICE) | CANNOT JOIN / CANNOT HOST | This build has no online match service. |
-Senior lines judged 11-05: hub FIND MATCH note stays "Matches on the internet, with Crossplay if you want it."; XBOX JOIN idle note "Looks for Xbox consoles and lists what answers."; several answers "2 Xbox consoles answered." + addresses listed; CROSSPLAY XBOX note = Lead's "EXPERIMENTAL. Searches your network for Xbox consoles."
+Saved: FIND MATCH PC CROSSPLAY bit, LAN CROSSPLAY value, in the MP settings block. Docs word LAN FINDER (F-MP-LAN-FINDER, PARTLY: no broadcast client; OpenCE "LAN" = broadcast 5150). OpenCE parity: LOCAL (LAN) = "LAN", HEAD-TO-HEAD (IP) = "Direct Link", FIND MATCH = the dev's service. Bots: OpenCE has no bot feature in MP (Scholar, full grep), so the locked notes are facts.

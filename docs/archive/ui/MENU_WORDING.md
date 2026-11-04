@@ -494,3 +494,7 @@ SCORE units (CE / Xbox steps): SLAYER kills 5 10 15 25 50 -> "15 KILLS"; CTF fla
 ### G9 addendum (Parity OpenCE spinner lists 2026-11-04; Gouache call)
 
 SCORE steps as shown: SLAYER 5 10 15 25 50 75 100 150 200 250 500 (Parity OpenCE, 11 values; default 15, team 50), CTF 1 3 5 10 15 (3), KING / ODDBALL minutes 1 2 5 10 15 (2, shown 1:00 .. 15:00), RACE 1 3 5 10 15 25 (3). MOVING HILL on/off (CE King off, Crazy King on): NOT a row (eleven rows end at 438 on a 440 card bottom); it is a GAME TYPE value in CE's own variant name: SLAYER, TEAM SLAYER, CTF, KING, CRAZY KING, ODDBALL, RACE. Note CRAZY KING: "The hill moves. Time on it wins." (32). Chip row grows to 7: Cortana checks the wrap (three lines allowed on the card, never a smaller chip). Juggernaut / Stalker / Rally only if they ship, same rule: a variant is a value, never a row.
+
+## G10 shipped MULTIPLAYER by-type strings (2026-11-05, src at 2a8f924b)
+
+The MULTIPLAYER page is now type-first (MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type" holds every row, value and note as shipped). G9 rows superseded: JOIN "Join a friend's match." (JOIN now lives on each type page), NETWORK OFFLINE / HOST ONLINE (row gone; the type page decides), START (HOST ONLINE) "Open the match to other consoles and wait." (START notes now "Start the match." and the type pages' HOST notes). G9 game-type notes, SCORE units and TEAM note unchanged.
