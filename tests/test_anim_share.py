@@ -57,8 +57,8 @@ class Share(unittest.TestCase):
         a, b = b"\1" * 16, b"\2" * 8
         self.assertEqual(ca.baked_clip_bytes(ca.share_equal_clips(graph([(2, a), (1, b), (2, a)]))), [16, 8, 16])
 
-    def test_only_a30(self):
-        self.assertEqual(ca.SHARE_CLIP_MAPS, frozenset({"a30"}))
+    def test_only_the_heap_gate_maps(self):   # a30 (a30_b), b40 (b40_a / b40_b): F-HEAP-GATE; a10 and the rest keep their bytes
+        self.assertEqual(ca.SHARE_CLIP_MAPS, frozenset({"a30", "b40"}))
 
 
 if __name__ == "__main__":

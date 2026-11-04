@@ -848,6 +848,15 @@ def convert(m, tag, only_low=False):
     nodes = n["nodes"]
     geoms = n["geometries"]
     shaders = n["shaders"]
+    # d40's space shader (convert_bsp.sky_space_split) is two additive layers: the nebula as the shader itself, the stars as a shader entry of their own at the end; every part of the
+    # space shader is stored a second time under it (emit_part).  Empty for every other model and map, whose shader table is untouched.
+    star_of = {}
+    for i, s in enumerate(list(shaders)):
+        for pick in cb.sky_extra_picks(s["shader"]):
+            if not star_of:
+                shaders = list(shaders)
+            star_of[i] = len(shaders)
+            shaders.append(dict(s, shader=cb.SkyPick(s["shader"], pick)))
     # A multi-map sky shader draws its last stage (convert_bsp.sky_stage), at that map's own scale: folded into the stored uv, the header scales
     # carry the largest so a part with a smaller scale stores uv / (largest / its own). 1 everywhere for every other model.
     sky_scale = {i: st for i, s in enumerate(shaders) for st in [cb.sky_uv_scale(s["shader"])] if st}
@@ -1062,6 +1071,7 @@ def convert(m, tag, only_low=False):
         no two sided vote and no tessellated alternatives."""
         nonlocal vcount, icount
         sh = p["shader index"]
+        v_in, tris_in = v, tris
         tris, weak = orient(v, tris, not (0 <= sh < len(shaders) and (shader_two_sided(shaders[sh]["shader"]) or sh in cut_two_sided)))
         if 0 <= sh < len(shaders) and not tier:   # a hero tier leaves the two sided vote to the base geometries (Performance stays byte-identical)
             w = wind.setdefault(sh, [0, 0])
@@ -1097,6 +1107,8 @@ def convert(m, tag, only_low=False):
         I.append(np.array(tris, np.uint16))
         vcount += nv
         icount += len(tris)
+        if sh in star_of and not tier:   # the stars layer of d40's space shader: the same triangles again under the second shader entry (own vertices, own uv scale)
+            emit_part(dict(p, **{"shader index": star_of[sh]}), v_in, tris_in, role, tier)
 
     for key in sorted(need):
         if key in alias:
@@ -1592,6 +1604,7 @@ def replace_model_blobs(archive, replacements):
 
 def main(argv):
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    cb.BUILD_MAP = name   # convert_bsp.sky_space_split: d40's space shader draws its stars and nebula as two layers; a10 and every other map keep SKY_A10 out of the stage rule
     ta.FADE_PARALLEL_ON = name != "a10"   # the volume lights' fade-when-parallel bit: every map but the frozen a10 (her ruling 2026-10-30)
     global DECIMATE, ARENA_BLOB, XFAR_BLOB
     everything = None

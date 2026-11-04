@@ -1202,8 +1202,8 @@ def actor_graph_labels(scn, rows=None):
 
 # Heap diet (2026-11-01, b30 and a30 under the 2 MB gate, Lead's call in docs/EXECUTIVEACTIONS.md): on DIET_MAPS the campaign pak narrows actor_keep / body_keep to what a reader in the port resolves
 # (reader_keep).  The clips stay byte identical; FIREFIGHT reads anims_ff.pak, which this never touches (--out-name).  tests/test_heap_diet.py resolves every reader on the lean graph.
-DIET_MAPS = frozenset({"a30", "b30"})
-SHARE_CLIP_MAPS = frozenset({"a30"})   # F-HEAP-GATE: a30_b under the 2 MB gate; byte-equal clips stored once
+DIET_MAPS = frozenset({"a30", "b30", "b40"})   # b40 since 2026-11-05 (F-HEAP-GATE: b40_a and b40_b under the 2 MB gate; Lead: reader_keep narrowing, no DIET_CUT)
+SHARE_CLIP_MAPS = frozenset({"a30", "b40"})   # F-HEAP-GATE: a30_b / b40 under the 2 MB gate; byte-equal clips stored once
 # The AI's action clips.  The port plays none of them yet, OpenCE does (ai/actions.c:3495, :673, :3466, :1601; units/units.c:8532-8545): kept for F-PARITY-EVADE (Lead: held in the pak).
 HELD_ACTIONS = ("dive-", "evade-", "surprise-", "throw-grenade", "land-", "celebrate", "signal-", "warn", "berserk", "melee-airborne", "panic")
 # The base-graph clips other data names by exact name, per graph: cinematic_paths.bin (build_cinematics.py fails on a name that is not here), bodies.bin poses, customanim.bin.
@@ -1220,7 +1220,8 @@ CINE_BODY_CLIPS = {
     "c10": ("stand rifle move-front",),                                                           # x50 chief_crouch_walk
     "d20": ("alert rifle move-front",),                                                           # captain chief_walk_1
 }
-READER_NAMES = {"a30": {}, "b30": {"characters\\cyborg\\cyborg": ("alert unarmed idle%1", "alert unarmed move-front")}}
+READER_NAMES = {"a30": {}, "b30": {"characters\\cyborg\\cyborg": ("alert unarmed idle%1", "alert unarmed move-front")},
+                "b40": {"characters\\cyborg\\cyborg": ("alert unarmed idle%1", "alert unarmed move-front", "crouch pistol idle", "crouch pistol move-front")}}   # b40: the Chief's recorded paths (cinematic_paths.bin)
 LOOPED_ACTIONS = ("idle", "move-front", "move-back", "move-left", "move-right")
 
 
