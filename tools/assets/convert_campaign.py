@@ -2368,7 +2368,11 @@ class Compiler:
                         "ai_conversation_advance", "cinematic_skip_stop", "print", "vehicle_load_magic",
                         # J1 (a50), console and loading hints with no gameplay effect: hs.c "cls" (terminal_clear_evaluate, clears console text), "inspect" (hs_evaluate_inspect,
                         # prints a value for debugging), "object_type_predict" (object_definition_predict_evaluate, loads the textures of an object about to come on screen)
-                        "cls", "inspect", "object_type_predict"}
+                        "cls", "inspect", "object_type_predict",
+                        # d40 (mission, cutscene_insertion, x70_bridge): hs.c:14161 / :14283 breakable_surfaces_reset / _enable -> physics/breakable_surfaces.c:153-168 (globals->enabled; reset = initialize_for_new_map).
+                        # d40 mission calls reset then enable false: no glass breaks in the level. The port has no break at all (bipmove.c breakable_flags is never set, every breakable surface stays solid), so
+                        # the level state is the same as OpenCE's with nothing to compile; x70_bridge enable true runs in a baked scene (no damage). cinematic_table.py already ruled both DEPARTURE.
+                        "breakable_surfaces_reset", "breakable_surfaces_enable"}
             if name in optional or (name == "ai_berserk" and self.strict):
                 self.note(datum, "Omitted staging/presentation; simplified combat AI and preplaced world used")
             elif name in self.statics and name in self.roots:
