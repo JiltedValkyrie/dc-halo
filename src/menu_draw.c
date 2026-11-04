@@ -129,7 +129,7 @@ static int version_text(const menu_draw_info_t *info, int which, char *out, size
 /* MULTIPLAYER's pages and every page over a match's pause (its SETTINGS too) show the MP version; MAIN stays the campaign's (MP ELF only) */
 static int version_which(const menu_t *m) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (m && (m->page == PAGE_MP || menu_mp_net_page(m->page) || m->mp_pause)) return VERSION_MP;
+    if (m && (menu_mp_page(m->page) || m->mp_pause)) return VERSION_MP;
 #else
     (void)m;
 #endif
@@ -1218,9 +1218,6 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     begin(p, "JOIN", 0, 0);
     list_row(p, MP_JOIN_ADDRESS, "ADDRESS", addr, row == MP_JOIN_ADDRESS);
     list_row(p, MP_JOIN_PORT, "PORT", port, row == MP_JOIN_PORT);
-#if DCE_OPENCE
-    list_row_ex(p, MP_JOIN_CROSSPLAY, "CROSSPLAY", m->mp_crossplay ? "< ON >" : "< OFF >", row == MP_JOIN_CROSSPLAY, v->busy ? LIST_DIM : 0);
-#endif
     list_row_ex(p, MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
     const int st_base = p->list_top + MP_JOIN_ROWS * p->pitch;
     const int two = net_line(p, st_base, "STATUS", st, 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
@@ -1236,17 +1233,6 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #endif
         break;
     case MP_JOIN_PORT: c.name = "PORT"; c.value = port; c.note = "Leave as is unless the host changed it."; break;
-#if DCE_OPENCE
-    case MP_JOIN_CROSSPLAY:
-        c.name = "CROSSPLAY"; c.value = m->mp_crossplay ? "ON" : "OFF";
-        c.note = v->busy ? "Disconnect before changing this setting." :
-#if DCE_OPENCE_WORLD_PROBE
-            "PC map test. Gameplay is incomplete.";
-#else
-            "PC connection test. Gameplay is not available yet.";
-#endif
-        break;
-#endif
     default:
         c.name = "JOIN";
         c.note = !menu_mp_join_ip(m) || !menu_mp_join_port(m) ? "Set the host's address first." :
@@ -1293,8 +1279,71 @@ static void page_mp_leave(page_t *p, const menu_t *m) {
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }
-/* MULTIPLAYER (F15, MP ELF only; a DEPARTURE: offline, against bots): the match setup; START begins (menu.c PAGE_MP, main.c launch 17 level_multiplayer). */
-static void page_mp(page_t *p, const menu_t *m) {
+/* User's hub hierarchy, existing theme primitives and state. Unavailable entries
+ * remain visible with truthful help; neither invents an action or a save field. */
+static void page_mp_hub(page_t *p, const menu_t *m) {
+    static const char *const names[MP_HUB_ROWS] = { "FIND MATCH", "LOCAL", "HEAD-TO-HEAD", "CUSTOMISE", "GAME OPTIONS" };
+    static const char *const notes[MP_HUB_ROWS] = {
+        "Join by address or host a Dreamcast match.", "Play against bots on this console.",
+        "Not available in this build.", "Player customisation is not available yet.",
+        "Set the map, rules and bots for your next match."
+    };
+    const int row = m->mp_row >= 0 && m->mp_row < MP_HUB_ROWS ? m->mp_row : 0;
+    const int defaults = !m->mp_type && m->mp_map == MAP_MP_DEFAULT && m->mp_bots == 3 &&
+                         !m->mp_team && m->mp_score == menu_mp_score_default(0) && m->mp_skill == 1;
+    begin(p, "MULTIPLAYER", 0, 0);
+    for (int i = 0; i < MP_HUB_ROWS; ++i) {
+        if (i == MP_HUB_CUSTOMISE) {
+            p->s->rect(p->s->user, LIST_X, p->list_top + i * p->pitch - 12, LIST_W, 1, mw_theme->hair);
+            p->list_top += 12;
+        }
+        list_row_ex(p, i, names[i], i == MP_HUB_CUSTOMISE ? (m->op.tag[0] ? m->op.tag : "SPARTAN") :
+                    i == MP_HUB_OPTIONS ? (defaults ? "DEFAULT" : "CUSTOM") : NULL,
+                    row == i, i == MP_HUB_CUSTOMISE || i == MP_HUB_HEAD_TO_HEAD ? LIST_DIM : 0);
+    }
+    net_indicator(p, &m->mp_net, "CONNECTION LOST");
+    card_t c = { 0 }; c.name = names[row]; c.note = notes[row];
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+static void page_mp_find(page_t *p, const menu_t *m) {
+    static const char *const names[MP_FIND_ROWS] = { "CROSSPLAY", "JOIN", "HOST" };
+    const int row = m->mp_row >= 0 && m->mp_row < MP_FIND_ROWS ? m->mp_row : 0;
+    const int crossplay = menu_mp_crossplay_on(m);
+    begin(p, "MULTIPLAYER / FIND MATCH", 0, 1);
+    list_row_ex(p, MP_FIND_CROSSPLAY, names[MP_FIND_CROSSPLAY], crossplay ? "< ON >" : "< OFF >", row == MP_FIND_CROSSPLAY,
+#if DCE_OPENCE
+                m->mp_net.busy ? LIST_DIM : 0);
+#else
+                LIST_DIM);
+#endif
+    list_row(p, MP_FIND_JOIN, names[MP_FIND_JOIN], NULL, row == MP_FIND_JOIN);
+    list_row_ex(p, MP_FIND_HOST, names[MP_FIND_HOST], NULL, row == MP_FIND_HOST, crossplay ? LIST_DIM : 0);
+    net_indicator(p, &m->mp_net, "CONNECTION LOST");
+    card_t c = { 0 }; c.name = names[row];
+    if (row == MP_FIND_CROSSPLAY) {
+        c.value = crossplay ? "ON" : "OFF"; c.adjustable = 1;
+#if DCE_OPENCE
+        c.note = m->mp_net.busy ? "Disconnect before changing this setting." :
+#if DCE_OPENCE_WORLD_PROBE
+            "PC map test. Gameplay is incomplete.";
+#else
+            "Tests a PC connection; PC gameplay is not available yet.";
+#endif
+#else
+        c.note = "PC connections are not available in this build.";
+#endif
+    } else if (row == MP_FIND_HOST) c.note = crossplay ? "PC hosting is not available yet." : "Set up a match for another console to join.";
+    else c.note = "Enter a host address; server browsing is not available yet.";
+    card_draw(p, &c);
+    if (row == MP_FIND_CROSSPLAY) footer(p, hints_adjust, 2, NULL, 0);
+    else footer(p, hints_select, 2, NULL, 0);
+}
+
+/* One setup handler/render path and one set of values for LOCAL, GAME OPTIONS
+ * and HOST. Only LOCAL starts offline bots; HOST opens the existing lobby. */
+static void page_mp_setup(page_t *p, const menu_t *m) {
     static const char *const types[2] = { "SLAYER", "TEAM SLAYER" };
     static const char *const type_notes[2] = { "Every player for themselves. The most kills wins.", "Red against Blue. The team with most kills wins." };
     static const char *const teams[2] = { "RED", "BLUE" };
@@ -1334,17 +1383,16 @@ static void page_mp(page_t *p, const menu_t *m) {
     snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
     snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
     snprintf(skill_value, sizeof(skill_value), "< %s >", skills[skill]);
-    begin(p, "MULTIPLAYER", 0, 0);
-    p->pitch = 36;   /* 9 rows (HOST, JOIN): 40 runs into the help strip */
+    const int host = m->page == PAGE_MP_HOST_SETUP, options = m->page == PAGE_MP_OPTIONS;
+    begin(p, host ? "MULTIPLAYER / HOST" : options ? "MULTIPLAYER / GAME OPTIONS" : "MULTIPLAYER / LOCAL", 0, 1);
+    p->pitch = 36;
     list_row(p, MP_ROW_TYPE, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
     list_row(p, MP_ROW_MAP, "MAP", map_value, m->mp_row == MP_ROW_MAP);
     list_row(p, MP_ROW_BOTS, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS);
     list_row_ex(p, MP_ROW_TEAM, "TEAM", type ? team_value : NULL, m->mp_row == MP_ROW_TEAM, type ? 0 : LIST_DIM);   /* SLAYER: no teams, faint (the cursor skips it) */
     list_row(p, MP_ROW_SCORE, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
     list_row(p, MP_ROW_SKILL, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL);
-    list_row(p, MP_ROW_START, "START", NULL, m->mp_row == MP_ROW_START);
-    list_row(p, MP_ROW_HOST, "HOST", NULL, m->mp_row == MP_ROW_HOST);
-    list_row(p, MP_ROW_JOIN, "JOIN", NULL, m->mp_row == MP_ROW_JOIN);
+    if (!options) list_row_ex(p, MP_ROW_START, host ? "HOST" : "START", NULL, m->mp_row == MP_ROW_START, host && menu_mp_crossplay_on(m) ? LIST_DIM : 0);
     net_indicator(p, &m->mp_net, "CONNECTION LOST");
     card_t c = { 0 };
     c.adjustable = 1;
@@ -1368,21 +1416,8 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = MENU_MP_SCORES; c.option_current = score; c.note = note;
         break;
     case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
-    case MP_ROW_HOST: c.name = "HOST"; c.adjustable = 0;
-#if DCE_OPENCE
-        c.note = m->mp_crossplay ? "Turn off CROSSPLAY to host a Dreamcast match." : "Let another console join this game.";
-#else
-        c.note = "Let another console join this game.";
-#endif
-        break;
-    case MP_ROW_JOIN: c.name = "JOIN"; c.adjustable = 0;
-#if DCE_OPENCE
-        c.note = m->mp_crossplay ? "Connect to a compatible PC host." : "Play in a game another console started.";
-#else
-        c.note = "Play in a game another console started.";
-#endif
-        break;
-    default: c.name = "START"; c.adjustable = 0; c.note = "Play against bots on this console."; break;
+    default: c.name = host ? "HOST" : "START"; c.adjustable = 0;
+        c.note = host ? (menu_mp_crossplay_on(m) ? "PC hosting is not available yet." : "Let another console join this game.") : "Play against bots on this console."; break;
     }
     card_draw(p, &c);
     if (m->mp_row >= MP_ROW_START) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
@@ -2598,7 +2633,7 @@ static unsigned title_pulse(uint64_t now) {
 unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
     if (m->page == PAGE_TITLE) return title_pulse(now) / 10;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if ((m->page == PAGE_MP || menu_mp_net_page(m->page)) && net_blinks(&m->mp_net)) return 1u + (unsigned)((now / NET_BLINK_MS) & 1u);   /* the dot blinks: 2 redraws a second */
+    if (menu_mp_page(m->page) && net_blinks(&m->mp_net)) return 1u + (unsigned)((now / NET_BLINK_MS) & 1u);   /* the dot blinks: 2 redraws a second */
 #endif
     if (m->page == PAGE_WIDE_TEST) return now < m->wide_deadline ? (unsigned)((m->wide_deadline - now + 999) / 1000) : 0;   /* the seconds the page shows */
     return 0;
@@ -3006,7 +3041,9 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     font_tabular_digits = mw_theme->rules;   /* DOSSIER v2: figures in columns */
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (m->page == PAGE_MP) { page_mp(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
+    if (m->page == PAGE_MP) { page_mp_hub(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
+    if (m->page == PAGE_MP_FIND) { page_mp_find(&p, m); return 1; }
+    if (menu_mp_setup_page(m->page)) { page_mp_setup(&p, m); return 1; }
     if (m->page == PAGE_MP_HOST) { page_mp_host(&p, m); return 1; }
     if (m->page == PAGE_MP_JOIN) { page_mp_join(&p, m); return 1; }
     if (m->page == PAGE_MP_LEAVE) { page_mp_leave(&p, m); return 1; }

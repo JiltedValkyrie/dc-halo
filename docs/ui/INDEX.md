@@ -17,3 +17,4 @@ Menus, pause, button labels, pregame theme, player guide and controls. One row p
 | UI-11 | ODST + Reach menu reference | Layout and tone reference for the themes (no art copied) | LIVING | 2026-11-03 | [ODST_MENU_REFERENCE.md](../archive/ui/ODST_MENU_REFERENCE.md) |
 | UI-12 | VMU LOADOUT screen | Gouache layout of the VMU loadout LCD; CODED, Gouache GOOD | LIVING | 2026-11-03 | [VMU_LOADOUT.md](../archive/ui/VMU_LOADOUT.md) |
 | UI-13 | Menu timing probe | Default OFF, capped wall-time buckets for title stalls | CODED | 2026-11-04 | [MENU_TIMING_PROBE.md](../archive/ui/MENU_TIMING_PROBE.md) |
+| UI-14 | Multiplayer navigation | Hub, FIND MATCH and shared setup; guarded unfinished entries; host checks only | CODED | 2026-11-04 | [MULTIPLAYER_NAVIGATION.md](../archive/ui/MULTIPLAYER_NAVIGATION.md) |

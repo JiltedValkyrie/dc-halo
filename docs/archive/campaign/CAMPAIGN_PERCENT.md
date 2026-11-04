@@ -402,3 +402,13 @@ Known bring-up heap167040B plus metadata;192KiB preflight is provisional.
 VRAM/AICA0B. User authorized feature implementation with memory costs and
 remaining risks raised in final PR; no offset required for this feature work.
 Runtime startup/reconnect and loaded-map memory gates remain open.
+
+
+### 2026-11-04 - multiplayer navigation
+
+Parity and Scholar: campaign55/MP15 unchanged; menu navigation adds no booted
+match or campaign progress. Designer host-render PASS for both themes and final
+PC limitation copy. Lead retains55/15. Native MP objecttext/rodata+1982B,
+DC-only+1928B; data/BSS/menu state/heap/VRAM/AICA0. Campaign allocated objects
+identical, draw dispatcher stack+4B. User authorized feature growth with costs
+and actual fit risks in final PR. Server list and live gameplay remain open.

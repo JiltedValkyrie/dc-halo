@@ -1,16 +1,20 @@
 # Title controls
 
-On `feature/pvp-modern`, MULTIPLAYER > HOST or JOIN opens the network lobby.
+The menu navigation candidate uses MULTIPLAYER > FIND MATCH > HOST or JOIN.
+Console acceptance remains pending. HOST first opens shared match settings;
+A on HOST opens the network lobby.
 HOST displays its address; JOIN enters ADDRESS and PORT digit by digit. A edits
 or accepts, up/down changes a digit, and left/right selects the next digit.
 HOST START becomes available after both players pass the game-data check. A on
 START loads the agreed match on both consoles. B on either lobby page cancels
 the session and keeps the link; during the loading wait, B/Backspace cancels on
-a fresh press. START on the original MULTIPLAYER page starts an offline match.
+a fresh press. MULTIPLAYER > LOCAL > START starts an offline match.
+GAME OPTIONS edits the same six match settings. B returns one level and keeps
+those choices. HEAD-TO-HEAD and CUSTOMISE remain unavailable in this candidate.
 This source branch has launch wiring and native checks; the playable paired
 demo, DreamPi and hardware qualification remain pending.
 
-Private native test images built with `MP_OPENCE=1` add CROSSPLAY on JOIN.
+Private native test images built with `MP_OPENCE=1` add CROSSPLAY on FIND MATCH.
 It starts OFF; A or left/right toggles it while disconnected. ON connects to
 the supplied native OpenCE PC address for admission and roster testing only;
 shared gameplay is still pending. HOST requires OFF. B cancels the native
@@ -18,7 +22,7 @@ connection; leaving MULTIPLAYER waits for cleanup before returning to MAIN.
 The ordinary DC mode remains available in the same image.
 
 - START or A: open menu; select highlighted item.
-- D-pad or stick up/down: select Campaign, Outpost Firefight, Recordings (once you have seen a scene), ONI DATABASE, DISCOGRAPHY, Settings, Credits; MULTIPLAYER is shown greyed out and the cursor skips it when booted from disc 1 or 2 (no way in); booted from disc 3 it opens the MULTIPLAYER page: up/down pick a row (TEAM only in TEAM SLAYER), left/right change it, A on START begins, A on HOST or JOIN opens that network page (JOIN: A on ADDRESS or PORT edits it, up/down the digit, left/right the next digit, A or B done; A on JOIN joins), B on HOST / JOIN keeps the connection and goes back, B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER (up/down, A: STAY CONNECTED or DISCONNECT), B goes back ([GAME_GUIDE.md](GAME_GUIDE.md#multiplayer-disc-3-against-bots)) (over a running campaign the main menu lists only Resume and Settings: the three modes and the credits are not listed; over an OUTPOST or FIREFIGHT run SETTINGS does not list VIDEO) (OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).
+- D-pad or stick up/down: select Campaign, Outpost Firefight, Recordings (once you have seen a scene), ONI DATABASE, DISCOGRAPHY, Settings, Credits; MULTIPLAYER is shown greyed out and the cursor skips it when booted from disc 1 or 2 (no way in); booted from disc 3 it opens the MULTIPLAYER hub: FIND MATCH opens CROSSPLAY, JOIN and HOST; LOCAL opens offline setup; GAME OPTIONS edits shared settings. In setup, up/down pick a row (TEAM only in TEAM SLAYER), left/right change it, A on START begins offline play, A on HOST opens the host lobby (JOIN: A on ADDRESS or PORT edits it, up/down the digit, left/right the next digit, A or B done; A on JOIN joins), B on HOST / JOIN keeps the connection and goes back, B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER (up/down, A: STAY CONNECTED or DISCONNECT), B goes back ([GAME_GUIDE.md](GAME_GUIDE.md#multiplayer-disc-3-against-bots)) (over a running campaign the main menu lists only Resume and Settings: the three modes and the credits are not listed; over an OUTPOST or FIREFIGHT run SETTINGS does not list VIDEO) (OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).
 - Hold direction: repeat after 400 ms, then every 140 ms.
 - Settings is a hub: CONTROLS, VIDEO, AUDIO, CONSOLE, RESTORE ALL DEFAULTS (asks first, KEEP MY SETTINGS is the default; DEBUG too after the title code; without it no DEBUG INFO row: a saved panel reads OFF). AUDIO: MUSIC VOLUME (OFF, 10 to 100 %), MENU SOUNDS. Left/right adjust a value, A opens a page or toggles.
 - DEBUG INFO VERBOSE (the perf overlay, [docs/archive/build/PROFILING.md](archive/build/PROFILING.md) "VERBOSE perf overlay"): in a level or a cutscene, HOLD LT + RT (both triggers past 25 %), then press X for the next view (Frame, BSP, Pie, Memory, Report) or Y to freeze / resume the numbers. BSP shows what the slowest and the last slow frame spent ([docs/archive/build/PROFILING.md](archive/build/PROFILING.md) "VERBOSE: the BSP view"). While LT + RT are held the game gets no input (fire and zoom included), so the chord changes nothing in play; let go and the game is yours again. Nothing is bound to it, it only reads the pad while DEBUG INFO is VERBOSE or KOS.

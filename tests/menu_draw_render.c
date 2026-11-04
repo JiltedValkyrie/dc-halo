@@ -138,17 +138,40 @@ int main(int argc, char **argv) {
     mw_sink_t sink;
     menu_frame_t shown = { frame, W, H, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &shown);
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "v0.5.5 Build 999 Debug Mode (abcdef0-dirty)", "", section_name, 0 };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "v0.5.5 Build 8 (host-preview)", "", section_name, 0 };
     static menu_t m;
     char name[64];
     static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";
-    for (int n = 0; n < 24; n++) {
+    #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const int first = 24, count = 36; /* focused multiplayer previews */
+#else
+    const int first = 0, count = 24;
+#endif
+    for (int n = first; n < count; n++) {
         menu_init(&m);
         m.theme = m.theme_row = getenv("THEME") != NULL;   /* the DOSSIER shots */
         m.controls.look_sens = 5;
         info.level_paused = 0;
         const char *label = "main";
         switch (n) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            case 24: m.page = PAGE_MP; m.mp_row = MP_HUB_FIND; label = "mp_hub"; break;
+            case 25: m.page = PAGE_MP; m.mp_row = MP_HUB_CUSTOMISE; label = "mp_customise_guard"; break;
+            case 26: m.page = PAGE_MP; m.mp_row = MP_HUB_OPTIONS; label = "mp_options_default"; break;
+            case 27: m.page = PAGE_MP_FIND; m.mp_row = MP_FIND_CROSSPLAY; label = "mp_find_off"; break;
+            case 28: m.page = PAGE_MP_FIND; m.mp_row = MP_FIND_JOIN; label = "mp_find_join"; break;
+            case 29: m.page = PAGE_MP_FIND; m.mp_row = MP_FIND_HOST; label = "mp_find_host_on";
+#if DCE_OPENCE
+                m.mp_crossplay = 1;
+#endif
+                break;
+            case 30: m.page = PAGE_MP_LOCAL; m.mp_row = MP_ROW_START; label = "mp_local"; break;
+            case 31: m.page = PAGE_MP_OPTIONS; m.mp_row = MP_ROW_TYPE; label = "mp_options"; break;
+            case 32: m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START; label = "mp_host_setup"; break;
+            case 33: m.page = PAGE_MP_JOIN; label = "mp_join"; break;
+            case 34: m.page = PAGE_MP; m.mp_row = MP_HUB_HEAD_TO_HEAD; label = "mp_head_guard"; break;
+            case 35: m.page = PAGE_MP; m.mp_row = MP_HUB_OPTIONS; m.mp_bots = 7; label = "mp_options_custom"; break;
+#endif
             case 0: m.page = PAGE_TITLE; label = "title"; break;
             case 23: m.page = PAGE_THEME_ASK; label = "theme_ask"; break;
             case 1: m.page = PAGE_MAIN; m.main_row = 5; label = "main"; break;

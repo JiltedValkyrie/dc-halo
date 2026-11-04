@@ -528,7 +528,7 @@ typedef struct {
     uint32_t held_ms;                 /* how long the direction has been held */
     char load_error[160];             /* a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
-    int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*), SLAYER 0 / TEAM SLAYER 1, the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
+    int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* page-local row (MP_HUB_*, MP_FIND_* or MP_ROW_*); shared match setup, session only (HALOCFG unchanged) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
     uint8_t mp_start_wait;            /* START (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
@@ -668,21 +668,25 @@ unsigned menu_key_input(const controls_input_t *in);
 void menu_show_load_error(menu_t *m, const char *text);
 unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four directions as INPUT_* bits (the gallery's KEY LIGHT grab keeps these and drops the sticks') */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-/* MULTIPLAYER (F15, docs/archive/multiplayer/MP_PORT_PLAN.md S7; MP ELF only). OpenCE's own path is the network game setup (interface/ui_widget_game_data_input_functions.c:
- * multiplayer_game_set_text_box_for_map_name :2409 the map name, teams_no_teams_mp_game_bitmap_update :2995 teams or not): this page is its offline adaptation (DEPARTURE: bots, no network). START: launch_level 17, main.c level_multiplayer.
+/* MULTIPLAYER hub and shared setup (MP ELF only). User-requested navigation around
+ * existing offline and network paths; OpenCE port/linux/game/menu_functions.c:
+ * multiplayer_mode_set / multiplayer_host keep mode selection separate from setup.
+ * LOCAL remains the offline-bot adaptation, launch_level 17 in main.c.
  * Outside the menu_page_t list (its line is pinned and the campaign's enum stays as it is): the next value after it. */
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
-enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_START, MP_ROW_HOST, MP_ROW_JOIN, MP_ROWS };   /* GAME TYPE, MAP, BOTS, TEAM (TEAM SLAYER only), SCORE, BOT SKILL, START (bots), HOST, JOIN */
+enum { MP_HUB_FIND, MP_HUB_LOCAL, MP_HUB_HEAD_TO_HEAD, MP_HUB_CUSTOMISE, MP_HUB_OPTIONS, MP_HUB_ROWS };
+enum { MP_FIND_CROSSPLAY, MP_FIND_JOIN, MP_FIND_HOST, MP_FIND_ROWS };
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_START, MP_ROWS };
 /* HOST / JOIN (F-NET-JOIN-UI, a DEPARTURE: OpenCE joins from a LAN broadcast list, network_client_manager.c:585 / :648; a broadcast never crosses a modem or a
  * router, so the address is typed) and LEAVE MULTIPLAYER (the confirm when leaving would close the link). Look: her sheet 3 (2026-11-03). */
 #define PAGE_MP_HOST ((menu_page_t)(PAGE_DEBUG + 2))
 #define PAGE_MP_JOIN ((menu_page_t)(PAGE_DEBUG + 3))
 #define PAGE_MP_LEAVE ((menu_page_t)(PAGE_DEBUG + 4))
-enum { MP_JOIN_ADDRESS, MP_JOIN_PORT,
-#if DCE_OPENCE
-       MP_JOIN_CROSSPLAY,
-#endif
-       MP_JOIN_GO, MP_JOIN_ROWS };   /* STATUS is a line, not a row */
+#define PAGE_MP_LOCAL ((menu_page_t)(PAGE_DEBUG + 5))
+#define PAGE_MP_FIND ((menu_page_t)(PAGE_DEBUG + 6))
+#define PAGE_MP_OPTIONS ((menu_page_t)(PAGE_DEBUG + 7))
+#define PAGE_MP_HOST_SETUP ((menu_page_t)(PAGE_DEBUG + 8))
+enum { MP_JOIN_ADDRESS, MP_JOIN_PORT, MP_JOIN_GO, MP_JOIN_ROWS };   /* CROSSPLAY belongs to FIND MATCH; STATUS is a line, not a row */
 #if DCE_OPENCE
 /* Native admission status, separate from DN refusal codes. No launch implied. */
 enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
@@ -690,6 +694,15 @@ enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
 #endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
+static inline int menu_mp_page(menu_page_t p) { return p >= PAGE_MP && p <= PAGE_MP_HOST_SETUP; }
+static inline int menu_mp_setup_page(menu_page_t p) { return p == PAGE_MP_LOCAL || p == PAGE_MP_OPTIONS || p == PAGE_MP_HOST_SETUP; }
+static inline int menu_mp_crossplay_on(const menu_t *m) {
+#if DCE_OPENCE
+    return m->mp_crossplay != 0;
+#else
+    (void)m; return 0;
+#endif
+}
 /* The link for those pages: src/net/menu_net.c (MP ELF only, over net_play.h). Weak: NULL in a host test that links menu.c alone, where HOST / JOIN do
  * nothing. Game thread only; none of them waits (the bring-up and the close run on the link's work thread). */
 /* Definitions must be strong: COFF/Clang otherwise leaves these weak hooks

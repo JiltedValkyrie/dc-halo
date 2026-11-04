@@ -26,9 +26,12 @@ int main(void) {
     menu_draw_info_t info = {0}; info.version = "test"; info.save_message = "";
     for (int theme = 0; theme < 2; theme++) {
         m.theme = theme;
-        m.page = PAGE_MP; m.mp_row = MP_ROW_HOST; text[0] = 0;
+        m.page = PAGE_MP; m.mp_row = MP_HUB_FIND; text[0] = 0;
         CHECK(menu_draw_page(&sink, &m, &info) == 1);
-        CHECK(strstr(text,"HOST") && strstr(text,"JOIN") && strstr(text,"START"));
+        CHECK(strstr(text,"FIND MATCH") && strstr(text,"LOCAL") && strstr(text,"HEAD-TO-HEAD"));
+        m.page = PAGE_MP_FIND; text[0] = 0;
+        CHECK(menu_draw_page(&sink, &m, &info) == 1);
+        CHECK(strstr(text,"CROSSPLAY") && strstr(text,"JOIN") && strstr(text,"HOST"));
         const menu_page_t pages[] = {PAGE_MP_HOST,PAGE_MP_JOIN};
         for (unsigned i=0; i<2; i++) {
             m.page=pages[i]; m.mp_join_row=MP_JOIN_GO;

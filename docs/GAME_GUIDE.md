@@ -406,8 +406,9 @@ Controls: [CONTROLS.md](CONTROLS.md#outpost-firefight-controls).
 
 ## MULTIPLAYER (disc 3: against bots)
 
-MAIN MENU > MULTIPLAYER exists only when you boot from disc 3. The campaign discs (1 and 2) show the row greyed out, with no way in. Halo's own multiplayer is a network game; here it is offline, you against bots
-(a departure from OpenCE). Not over a running campaign. Your picks last until the console is switched off; nothing is saved.
+MAIN MENU > MULTIPLAYER exists only when you boot from disc 3. The campaign discs (1 and 2) show the row greyed out, with no way in. LOCAL is the offline mode, you against bots (a departure from OpenCE). Not over a running campaign. Your picks last until the console is switched off; nothing is saved.
+
+The navigation candidate opens a hub: FIND MATCH, LOCAL, HEAD-TO-HEAD, CUSTOMISE and GAME OPTIONS. Console acceptance remains pending; this is not a claim about existing images. FIND MATCH contains CROSSPLAY, JOIN and HOST. JOIN still takes an address; a server browser is not wired here. LOCAL and GAME OPTIONS share the six settings below; HOST uses them before opening its lobby. GAME OPTIONS has no launch action. HEAD-TO-HEAD and CUSTOMISE remain guarded and unavailable. The shown callsign comes from the current profile. GAME OPTIONS reads DEFAULT only when all six values match their defaults, otherwise CUSTOM. B returns one level with values retained.
 
 | Row | Values | Default |
 |---|---|---|
@@ -418,18 +419,16 @@ MAIN MENU > MULTIPLAYER exists only when you boot from disc 3. The campaign disc
 | SCORE | 10, 15, 25, 50 kills to win; a new GAME TYPE takes its standard: SLAYER 15, TEAM SLAYER 50 | 15 |
 | BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s) | NORMAL |
 | START | a match against bots on this console; pause to quit | |
-| HOST | opens the host connection page | |
-| JOIN | opens the page for entering a host address | |
 
-START asks for disc 3 if another disc is in the drive.
+LOCAL > START asks for disc 3 if another disc is in the drive.
 
-**Network play (two consoles, a departure: Halo lists games on the local network; here you enter the host address).** Use a Broadband Adapter, or the modem through a DreamPi. HOST or JOIN opens the link; dial-up can take about 30 seconds. HOST shows this console's ADDRESS and port (5150). JOIN enters ADDRESS and PORT digit by digit; A edits or accepts, up/down changes a digit, left/right selects the next digit. The address lasts until the console is switched off. An internet host must arrange UDP 5150 forwarding to the Dreamcast through its router / DreamPi path.
+**Network play (two consoles, a departure: Halo lists games on the local network; here you enter the host address).** Use a Broadband Adapter, or the modem through a DreamPi. FIND MATCH > HOST > HOST or FIND MATCH > JOIN > JOIN opens the link; dial-up can take about 30 seconds. HOST shows this console's ADDRESS and port (5150). JOIN enters ADDRESS and PORT digit by digit; A edits or accepts, up/down changes a digit, left/right selects the next digit. The address lasts until the console is switched off. An internet host must arrange UDP 5150 forwarding to the Dreamcast through its router / DreamPi path.
 
 The network lobby is designed for two humans and no bots. HOST selects SLAYER or TEAM SLAYER, one of the 13 Halo CE maps, and a score limit of 10, 15, 25 or 50. JOIN takes guest slot 1; the host is slot 0 and the session has two players. Both players need the same executable build. Admission checks the selected map's actual data asynchronously; missing, corrupt or mismatched map data and unsupported rules are refused. HOST supplies the setup and JOIN sees it after connection. On `feature/pvp-modern`, HOST START becomes available when both players pass the data check. Selecting START loads the agreed match on both machines; play waits until both finish loading. A fresh B/Backspace press cancels the loading wait. This source wiring is not yet a qualified playable demo; replicated items and combat presentation still need work. The lobby shows connection status, ping and player plates. B on HOST or JOIN cancels a pending map-data check; menu ticks clean up its worker without blocking navigation, and the link stays up. DISCONNECT on LEAVE MULTIPLAYER returns to the main page while cleanup continues. Offline START waits for worker and link cleanup. The connected dial-up line stays busy while MULTIPLAYER is open. The tested menu/admission cases pass on the host; SH-4, Flycast and hardware acceptance remain pending.
 
 The link dot is green, amber or red, with the round-trip time in milliseconds. CONNECTION LOST appears when the link fails or the peer is silent; there is no automatic redial. Reconnect by returning to HOST / JOIN and starting a new attempt. The menu keeps the offline map, bot and score picks.
 
-Private native test images built with `MP_OPENCE=1` include CROSSPLAY on JOIN, initially OFF. ON connects to the entered native OpenCE PC host for game-file verification, admission and roster display. Shared gameplay is still pending; the page says so and cannot start a match. HOST requires OFF, and ordinary DC mode remains available in the same image. Disconnect before changing modes. B cancels a native connection; returning to MAIN waits for cleanup. This is not retail Halo PC or MCC compatibility, and no native gameplay, WAN or DreamPi acceptance is claimed.
+Private native test images built with `MP_OPENCE=1` include CROSSPLAY on FIND MATCH, initially OFF. ON connects to the entered native OpenCE PC host for game-file verification, admission and roster display. Shared gameplay is still pending; the page says so and cannot start a match. HOST requires OFF, and ordinary DC mode remains available in the same image. Disconnect before changing modes. B cancels a native connection; returning to MAIN waits for cleanup. This is not retail Halo PC or MCC compatibility, and no native gameplay, WAN or DreamPi acceptance is claimed.
 
 In a match, START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes.
 
