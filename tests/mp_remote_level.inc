@@ -5,8 +5,9 @@
 #include "mp_nav.h"
 #include "mp_body.h"
 #include "mp_motion.h"
+#include "mp_weapon.h"
 /* ONLINE_TYPE */
-_Static_assert(sizeof(mp_online_t) == 128, "current online state uses 128 B of bot-nav storage");
+_Static_assert(sizeof(mp_online_t) == 640, "current online state uses 640 B of bot-nav storage");
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "existing storage fits");
 typedef struct { mp_match_t match; mp_online_t online; float pitch[7]; } mp_run_t;
 static mp_run_t *mp_run;
@@ -36,6 +37,12 @@ static int test_player_tags(bipmove_player_info_t *pi, bipmove_kind_t *kind) {
 /* LEVEL_FUNCTIONS */
 #undef amove_player_tags
 
+static void move_remote(mp_run_t *r) {
+    net_action_t action;
+    net_input_host_action(&r->online.input, r->match.game.tick, &action);
+    mp_level_remote_move(r, &action);
+}
+
 static void remote_level_checks(void) {
     amove_reset_all();
     mp_run_t run;
@@ -53,7 +60,7 @@ static void remote_level_checks(void) {
     M.player.jump_velocity = 0.07f; M.player.crouch_transition_time = 0.2f;
     /* Before the first valid packet, neutral gravity retains spawn facing. */
     actor->yaw = 1.25f; run.pitch[0] = 0.2f;
-    mp_level_remote_move(&run);
+    move_remote(&run);
     CHECK(actor->yaw == 1.25f && run.pitch[0] == 0.2f && !run.online.input.valid);
     CHECK(actor->pos[2] < 1.3f && !mp_leave);
     net_input_guest_t guest = {0}; net_input_t packet;
@@ -71,14 +78,14 @@ static void remote_level_checks(void) {
         action.throttle_j = tick >= 40 ? 1.0f : 0.0f;
         net_input_guest_tick(&guest, 1, (uint32_t)tick, (uint32_t)tick, &action, &packet);
         incoming_len = net_input_put(incoming, &packet); mp_level_poll();
-        mp_level_remote_move(&run);
+        move_remote(&run);
         CHECK(!mp_leave && accepts == tick + 1);
     }
     CHECK(actor->pos[1] > 0.5f && actor->moving && actor->move_dir == GP_MOVE_FACE_RIGHT);
     const int accepted = accepts;
     incoming_len = net_input_put(incoming, &packet); mp_level_poll(); CHECK(accepts == accepted);
     /* Silence releases controls; the normal acceleration model brakes. */
-    for (int tick = 70; tick < 120; tick++) { run.match.game.tick = tick; mp_level_remote_move(&run); }
+    for (int tick = 70; tick < 120; tick++) { run.match.game.tick = tick; move_remote(&run); }
     CHECK(shz_vec2_magnitude_sqr(shz_vec2_init(run.online.motion.velocity[0], run.online.motion.velocity[1])) < 1.0e-6f);
     /* Held jump has the OpenCE recovery gate. Held crouch blends at tag time. */
     float impact, pos[3] = {0, 0, 0.01f};
@@ -105,9 +112,9 @@ static void remote_level_checks(void) {
     incoming_len=net_input_put(incoming,&packet); mp_level_poll(); CHECK(accepts==accepted && mp_leave);
     run.online.ticket.nonce=7; mp_leave=0;
     run.match.game.p[1].alive=0; float saved[3]; memcpy(saved,actor->pos,sizeof saved);
-    mp_level_remote_move(&run); CHECK(!memcmp(saved,actor->pos,sizeof saved));
+    move_remote(&run); CHECK(!memcmp(saved,actor->pos,sizeof saved));
     run.match.game.p[1].alive=1; tags_available=0;
-    mp_level_remote_move(&run); CHECK(mp_leave && strstr(campaign_error,"physics unavailable"));
+    move_remote(&run); CHECK(mp_leave && strstr(campaign_error,"physics unavailable"));
     mp_leave=0; link_run=-1; mp_level_poll(); CHECK(mp_leave && strstr(campaign_error,"connection lost"));
     mp_run=NULL;
 }

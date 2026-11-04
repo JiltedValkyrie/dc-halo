@@ -983,6 +983,7 @@ static int firefight_mode;
 #include "mp_level.h"
 #include "mp_net.h"
 #include "mp_motion.h"
+#include "mp_weapon.h"
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
@@ -29815,6 +29816,24 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
     }
 }
 #if DCE_MULTIPLAYER
+/* A remote human's already-fired weapon: retain its real error ramp, selected
+ * trigger, zoom and random stream. The actor slot owns damage/projectiles.
+ * No local camera, weapon singleton or fabricated bot trigger state. */
+static int mp_fire_human_weapon(weapon_t *w, int zoomed, const float origin[3], const float dir[3], int slot) {
+    const wpn_trigger_def_t *t = weapon_trigger(w->kind, w->last_trigger);
+    if (!t || t->projectile_def == WPN_NO_PROJECTILE || slot < 0 || slot >= GP_MAX_ACTORS) return 0;
+    float dirs[16][3];
+    const int n = weapon_shot_directions(w, dir, zoomed, dirs, 16);
+    for (int i = 0; i < n; i++) {
+        if (t->hitscan) {
+            gameplay_shot_t shot;
+            gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot, &combat_world, &shot);
+            if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]));
+        } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);
+    }
+    return n;
+}
+
 /* MULTIPLAYER B7 (Lead ruling 2026-11-03, shape per Senior; DEPARTURE, no OpenCE source: OpenCE has no bots): one shot of a bot. ONLY the trigger's projectile
  * spawn of fire_player_shot (weapons.c:2373 trigger_create_projectiles): each pellet a hitscan (gameplay_hitscan_def) or a projectile into the pool
  * (gameplay_fire_projectile_from), the owner the bot's actor slot (its faction: the match's team; its damage the player's 1.0, the match's one multiplier
@@ -38382,6 +38401,8 @@ typedef struct {
     mp_net_ticket_t ticket;
     net_input_host_t input;
     mp_motion_t motion;
+    mp_weapon_t arms;
+    int32_t fired;                       /* last successful remote shot, gameplay tick */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -38731,7 +38752,15 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     r->blow[p] = GP_TARGET_NONE;
     mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
     r->pitch[p - 1] = 0.0f;
-    if (mp_mode == 2) { mp_motion_reset(&r->online.motion); amove_reset((unsigned)slot); }
+    if (mp_mode == 2) {
+        mp_motion_reset(&r->online.motion); amove_reset((unsigned)slot);
+        if (!weapon_defs_loaded() || mp_weapon_spawn(&r->online.arms, WPN_RIFLE, WPN_PISTOL,
+                r->rng ^ (uint32_t)r->match.game.tick ^ 0x9e3779b9u) != 2) {
+            snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote loadout unavailable"); mp_leave = 1; return -1;
+        }
+        a->weapon = (uint8_t)r->online.arms.weapon.kind;
+        r->online.fired = INT32_MIN / 2;
+    }
     return 0;
 }
 
@@ -38871,8 +38900,8 @@ static void mp_level_bodies(mp_run_t *r) {
         b->alive = m->game.p[p].alive;
         memcpy(b->pos, a->pos, 12);
         for (int k = 0; k < 3; k++) b->vel[k] = a->vel[k] * 30.0f;
-        b->firing = r->trig[p - 1].held || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
-        b->noise = mp_level_noise(r->gun_kind);
+        b->firing = (mp_mode == 2 ? (int32_t)gameplay.tick - r->online.fired <= 1 : r->trig[p - 1].held) || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
+        b->noise = mp_level_noise(mp_mode == 2 ? r->online.arms.weapon.kind : r->gun_kind);
     }
 }
 
@@ -38933,9 +38962,8 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
 }
 
 /* Host slot 1 uses player controls, never the bot steering/trigger path. */
-static void mp_level_remote_move(mp_run_t *r) {
-    net_action_t action;
-    net_input_host_action(&r->online.input, r->match.game.tick, &action);
+static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
+    net_action_t action = *input;
     const int slot = mp_level_bot_slot(1);
     if (slot < 0 || !r->match.game.p[1].alive) return;
     gameplay_actor_t *a = &gameplay.actors[slot];
@@ -38957,8 +38985,40 @@ static void mp_level_remote_move(mp_run_t *r) {
     a->move_dir = mp_body_move_dir(a->vel[0], a->vel[1], a->yaw);
     a->moving = shz_vec2_magnitude_sqr(shz_vec2_init(a->vel[0], a->vel[1])) > 1.0e-8f;
     a->state = a->moving ? GP_MOVE : GP_IDLE;
-    /* Remote weapon, damage stun/knockback, landing damage and pose events are
-     * still required before enabling HOST START. Do not substitute bot fire. */
+    /* Damage stun/knockback, landing damage and pose events remain required
+     * before enabling HOST START. */
+}
+
+static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
+    const int slot = mp_level_bot_slot(1);
+    if (slot < 0 || !r->match.game.p[1].alive) return;
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    bipmove_player_info_t pi;
+    bipmove_kind_t kind;
+    if (!amove_player_tags(&pi, &kind)) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: player physics unavailable"); mp_leave = 1; return;
+    }
+    const float height = kind.standing_camera_height + r->online.motion.crouch * (kind.crouching_camera_height - kind.standing_camera_height);
+    const float eye[3] = {a->pos[0], a->pos[1], a->pos[2] + height};
+    const shz_sincos_t yaw_sc = shz_sincosf(a->yaw), pitch_sc = shz_sincosf(r->pitch[0]);
+    const float dir[3] = {pitch_sc.cos * yaw_sc.cos, pitch_sc.cos * yaw_sc.sin, pitch_sc.sin};
+    const int ev = mp_weapon_step(&r->online.arms, action, gthrow_busy(&r->gthrow[0]), eye, dir);
+    weapon_t *w = &r->online.arms.weapon;
+    a->weapon = (uint8_t)w->kind;
+    if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
+        if (mp_fire_human_weapon(w, r->online.arms.zoom >= 0, eye, dir, slot) > 0)
+            r->online.fired = (int32_t)gameplay.tick;
+    }
+    /* Human melee/grenade/pickup ownership, remote sounds/pose/camo events and
+     * guest snapshots still need wiring. START remains disabled. */
+}
+
+static void mp_level_remote_tick(mp_run_t *r) {
+    if (mp_leave) return;
+    net_action_t action;
+    net_input_host_action(&r->online.input, r->match.game.tick, &action);   /* consumes pending once, shared by both systems */
+    mp_level_remote_move(r, &action);
+    if (!mp_leave) mp_level_remote_weapon(r, &action);
 }
 
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
@@ -38995,7 +39055,7 @@ static void mp_level_step(mp_run_t *r) {
         else mp_level_bot_spawn(r, who[k], &m->start[at[k]]);
     }
     if (spawns) mp_level_bodies(r);
-    if (mp_mode == 2) { mp_level_remote_move(r); if (!mp_leave) mp_tick(&m->game); return; }
+    if (mp_mode == 2) { mp_level_remote_tick(r); if (!mp_leave) mp_tick(&m->game); return; }
     const wpn_trigger_def_t *t = weapon_trigger(r->gun_kind, 0);
     const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
     const float range = mp_bot_gun_class(&r->gun) == MP_GUN_REFUSED ? 0.0f : pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;   /* its projectile's reach (60 wu: fire_player_shot's tracer default) */

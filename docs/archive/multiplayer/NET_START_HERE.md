@@ -24,10 +24,12 @@ The contributor branch also exposes `amove_human_step` and matching post-clip
 helpers: the real player capsule/physics in a reserved existing actor slot,
 with independent state and identity/reset checks. AI/idle gravity skip that
 slot. No additional body allocation. Validated guest INPUT now drives the host
-remote human movement consumer; its 128 B context reuses existing bot-nav work
+remote human movement consumer; its 640 B context reuses existing bot-nav work
 storage. Sending and valid-gameplay acknowledgement require the current RUN
-ticket. Human weapons/events, guest sampling and authoritative snapshots are
-still unwired. This remains host-tested preparation behind the post-RUN stop,
+ticket. Persistent human weapon state now drives host-owned shots with real
+ammo/reload/heat and validated inventory slots. Human melee/grenade/pickup and
+sound/pose events, guest sampling and authoritative snapshots are still unwired.
+This remains host-tested preparation behind the post-RUN stop,
 not a playable network gameplay loop. See the latest plan checkpoint for tests.
 
 Upstream build/test reports below describe its earlier revision. This merged

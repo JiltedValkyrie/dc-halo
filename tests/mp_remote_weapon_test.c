@@ -1,0 +1,180 @@
+/* Synthetic tags, real weapon/gameplay code and extracted production level
+ * functions. Platform rendering, physics-tag lookup and motion are boundaries;
+ * the human capsule has its own real-mover fixture. No private assets. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../src/weapon.c"
+#include "mp_weapon.h"
+#include "mp_motion.h"
+#include "mp_net.h"
+#include "mp_level.h"
+#include "mp_nav.h"
+#include "grenade_throw.h"
+
+#define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#c); exit(1); } } while (0)
+static gameplay_t gameplay;
+static int mp_leave, tags_available=1, motion_calls;
+static uint16_t motion_flags;
+static char campaign_error[128];
+static int fx_pool;
+static float clear_trace(void *u,const float a[3],const float b[3],float radius) {
+    (void)u;(void)a;(void)b;(void)radius;return 1.0f;
+}
+static gameplay_world_t combat_world = {.trace=clear_trace};
+static void fx_impact_ex(void *p,const float a[3],const float b[3],int scorch) { (void)p;(void)a;(void)b;(void)scorch; }
+static int fx_scorch_on_structure(const float a[3],const float b[3]) { (void)a;(void)b;return 0; }
+int amove_player_tags(bipmove_player_info_t *pi,bipmove_kind_t *kind) {
+    memset(pi,0,sizeof *pi); memset(kind,0,sizeof *kind);
+    kind->standing_camera_height=.35f;kind->crouching_camera_height=.2f;return tags_available;
+}
+static int actor_slot;
+static int mp_level_bot_slot(int p) { return p==1 ? actor_slot : -1; }
+#include "mp_remote_weapon_generated.h"
+
+static const float eye[3]={0,0,.35f}, direction[3]={1,0,0};
+static void fixture_tags(void) {
+    builtin_init();
+    memset(&table,0,sizeof table);
+    for(unsigned k=0;k<WPN_TYPES;k++) table.weapons[k].tag=WPN_NONE;
+    for(int k=0;k<2;k++) {
+        table.weapons[k]=builtin[k]; table.weapons[k].first_trigger=(uint8_t)k;
+        table.weapons[k].tag=(uint32_t)(100+k);
+        table.weapons[k].rounds_total_initial=48;table.weapons[k].rounds_loaded_maximum=12;
+        table.weapons[k].rounds_reloaded=12;
+        table.triggers[k]=builtin_triggers[k];table.triggers[k].projectile_def=0;
+        table.triggers[k].hitscan=1;table.triggers[k].projectiles_per_shot=1;
+        table.triggers[k].rof_initial=table.triggers[k].rof_final=10;
+        table.triggers[k].error_lo=table.triggers[k].error_hi=0;
+    }
+    table.weapons[WPN_PISTOL].zoom_levels=2;
+    table.triggers[WPN_PISTOL].flags|=WPN_TRIGGER_LATCHED;
+    table.weapons[WPN_PLASMA_PISTOL]=table.weapons[WPN_PISTOL];
+    wpn_def_t *d=&table.weapons[WPN_PLASMA_PISTOL];
+    d->tag=102;d->first_trigger=2;d->trigger_count=2;d->zoom_levels=0;
+    d->rounds_loaded_maximum=0;d->rounds_total_initial=0;
+    d->heat_overheated=.8f;d->heat_recovery=.4f;
+    table.triggers[2]=table.triggers[1];table.triggers[2].magazine=-1;table.triggers[2].charging_ticks=2;
+    table.triggers[2].charged_ticks=10;table.triggers[2].heat_per_round=.1f;table.triggers[2].age_per_round=.05f;
+    table.triggers[3]=table.triggers[2];table.triggers[3].charging_ticks=0;
+    table.triggers[3].projectile_def=1;table.triggers[3].hitscan=0;
+    table.triggers[3].heat_per_round=.3f;table.triggers[3].age_per_round=.2f;
+    table.projectiles[0]=(wpn_projectile_def_t){.tag=200,.v0=1,.vf=1,.max_range=20,
+        .impact_min=20,.impact_lo=20,.impact_hi=20,.model_tag=WPN_NONE,.contrail_tag=WPN_NONE};
+    table.projectiles[1]=table.projectiles[0];table.projectiles[1].tag=201;
+    memset(table.projectile_damage,WPN_NO_DAMAGE,sizeof table.projectile_damage);
+    for(int i=0;i<WPN_DIFF_ROWS;i++) for(int j=0;j<4;j++) table.difficulty.rows[i][j]=1;
+    table.trigger_count=4;table.projectile_count=2;table.loaded=1;
+    gameplay_set_projectile_defs(table.projectiles,2,NULL,0);
+}
+
+static void inventory_and_timing(void) {
+    mp_weapon_t m,other;
+    const uint32_t pistol_tag=table.weapons[WPN_PISTOL].tag;
+    table.weapons[WPN_PISTOL].tag=WPN_NONE;
+    CHECK(mp_weapon_spawn(&m,WPN_RIFLE,WPN_PISTOL,7)==0);
+    table.weapons[WPN_PISTOL].tag=pistol_tag;
+    table.weapons[WPN_PISTOL].trigger_count=0;
+    CHECK(mp_weapon_spawn(&m,WPN_RIFLE,WPN_PISTOL,7)==0);
+    table.weapons[WPN_PISTOL].trigger_count=1;
+    table.triggers[WPN_PISTOL].projectile_def=WPN_NO_PROJECTILE;
+    CHECK(mp_weapon_spawn(&m,WPN_RIFLE,WPN_PISTOL,7)==0);
+    table.triggers[WPN_PISTOL].projectile_def=0;
+    CHECK(mp_weapon_spawn(&m,WPN_TYPES,WPN_PISTOL,7)==0);
+    CHECK(mp_weapon_spawn(&m,WPN_RIFLE,WPN_PISTOL,7)==2);
+    CHECK(m.weapon.kind==WPN_RIFLE && m.slot_kind[0]==WPN_RIFLE && m.slot_kind[1]==WPN_PISTOL);
+    CHECK(m.slot_kind[2]==WPN_TYPES && m.slot_kind[3]==WPN_TYPES && m.zoom==-1);
+    weapon_t local=m.weapon;
+    mp_weapon_spawn(&other,WPN_PISTOL,WPN_RIFLE,13);
+    net_action_t a={.weapon=-1,.grenade=-1,.zoom=-1};
+    for(int tick=0;tick<180;tick++) {
+        a.flags=tick<65 || tick>150 ? NET_INPUT_FIRE : tick==80 ? NET_INPUT_RELOAD : 0;
+        const int expected=weapon_update(&local,1.0f/30.0f,a.flags&NET_INPUT_FIRE,a.flags&NET_INPUT_RELOAD,eye,direction);
+        const int got=mp_weapon_step(&m,&a,0,eye,direction);
+        CHECK(got==expected && !memcmp(&m.weapon,&local,sizeof local));
+        (void)mp_weapon_step(&other,&a,tick%3==0,eye,direction);
+    }
+    a.flags=0;a.weapon=1;
+    mp_weapon_step(&m,&a,0,eye,direction);CHECK(m.weapon.kind==WPN_PISTOL);
+    a.weapon=2;mp_weapon_step(&m,&a,0,eye,direction);CHECK(m.weapon.kind==WPN_PISTOL);
+    a.weapon=-1;a.zoom=5;mp_weapon_step(&m,&a,0,eye,direction);CHECK(m.zoom==-1);
+    a.zoom=0;mp_weapon_step(&m,&a,0,eye,direction);CHECK(m.zoom==0);
+    m.weapon.mag=3;m.weapon.reserve=20;a.flags=NET_INPUT_RELOAD;
+    CHECK(mp_weapon_step(&m,&a,0,eye,direction)&WPN_EV_RELOAD);CHECK(m.zoom==-1);
+    for(int tick=0;tick<100;tick++) mp_weapon_step(&m,&a,0,eye,direction);
+    CHECK(m.weapon.mag==12 && m.weapon.reserve==11);
+    a.flags=NET_INPUT_FIRE;a.zoom=-1;m.weapon.cooldown=0;
+    CHECK(mp_weapon_step(&m,&a,0,eye,direction)&WPN_EV_FIRE);
+    for(int tick=0;tick<20;tick++) CHECK(!(mp_weapon_step(&m,&a,0,eye,direction)&WPN_EV_FIRE));
+    a.flags=0;mp_weapon_step(&m,&a,0,eye,direction);a.flags=NET_INPUT_FIRE;
+    CHECK(mp_weapon_step(&m,&a,0,eye,direction)&WPN_EV_FIRE);
+    const int mag=m.weapon.mag;
+    for(int tick=0;tick<20;tick++) mp_weapon_step(&m,&a,1,eye,direction);
+    CHECK(m.weapon.mag==mag);
+    CHECK(mp_weapon_spawn(&m,WPN_RIFLE,WPN_PISTOL,29)==2);
+    CHECK(m.weapon.mag==12 && m.weapon.reserve==36 && m.weapon.heat==0 && m.zoom==-1);
+}
+
+static int seen_calls,seen_owner,seen_victim;
+static void damage_seen(void *u,int victim,int owner,float amount) {
+    (void)u;CHECK(amount>0);seen_calls++;seen_owner=owner;seen_victim=victim;
+}
+static void production_tick(void) {
+    gameplay_init(&gameplay,1,7);
+    mp_run_t run;memset(&run,0,sizeof run);
+    mp_match_begin(&run.match,0,1,0,10);
+    run.match.hook.damage=damage_seen;run.match.hook.user=NULL;
+    gameplay_mp_set(&run.match.hook);
+    const float pos[3]={0,0,0};
+    actor_slot=gameplay_spawn(&gameplay,0,0,0,GP_MARINE,GP_HUMAN,pos,0);
+    CHECK(actor_slot>=0);gameplay.actors[actor_slot].faction=(uint8_t)mp_faction_of(1);
+    gameplay.actors[actor_slot].ai_flags|=GP_AI_BRAINDEAD;
+    mp_match_bind(&run.match,1,actor_slot);mp_match_human_spawned(&run.match);
+    gameplay.player_pos[0]=3;gameplay.player_pos[1]=gameplay.player_pos[2]=0;
+    mp_weapon_spawn(&run.online.arms,WPN_RIFLE,WPN_PISTOL,77);
+    run.online.fired=-1000;
+    net_input_host_reset(&run.online.input);
+    net_input_guest_t guest={0};net_input_t packet;
+    net_action_t a={.weapon=-1,.grenade=-1,.zoom=-1,.flags=NET_INPUT_FIRE};
+    net_input_guest_tick(&guest,1,0,0,&a,&packet);
+    CHECK(net_input_host_take(&run.online.input,&packet,1,0));
+    /* Newest flag is clear, recovered history still contains the quick shot.
+     * A second read for weapons would clear pending and lose this press. */
+    a.flags=0;net_input_guest_tick(&guest,1,1,0,&a,&packet);
+    CHECK(net_input_host_take(&run.online.input,&packet,1,0));
+    const float shield=gameplay.player.shield;
+    mp_level_remote_tick(&run);
+    CHECK(motion_calls==1 && (motion_flags&NET_INPUT_FIRE) && !run.online.input.pending);
+    CHECK(run.online.arms.weapon.mag==11 && seen_calls>0 && seen_owner==actor_slot && seen_victim==-1);
+    CHECK(gameplay.player.shield<shield && run.online.fired==(int32_t)gameplay.tick);
+    /* A dead or unavailable body cannot advance its weapon. */
+    run.online.motion.crouch=1;
+    run.match.game.p[1].alive=0;weapon_t before=run.online.arms.weapon;
+    mp_level_remote_weapon(&run,&a);CHECK(!memcmp(&before,&run.online.arms.weapon,sizeof before));
+    run.match.game.p[1].alive=1;tags_available=0;mp_leave=0;
+    mp_level_remote_weapon(&run,&a);CHECK(mp_leave && !memcmp(&before,&run.online.arms.weapon,sizeof before));
+    const int calls=motion_calls;
+    mp_level_remote_tick(&run);CHECK(motion_calls==calls && !memcmp(&before,&run.online.arms.weapon,sizeof before));
+    tags_available=1;mp_leave=0;
+    /* Charged release must run FIRE2 and preserve the charged projectile owner. */
+    mp_weapon_spawn(&run.online.arms,WPN_PLASMA_PISTOL,WPN_PISTOL,19);
+    a.flags=NET_INPUT_FIRE;
+    for(int tick=0;tick<3;tick++) mp_level_remote_weapon(&run,&a);
+    CHECK(run.online.arms.weapon.trigger_state==WPN_TRIGGER_CHARGED);
+    a.flags=0;mp_level_remote_weapon(&run,&a);
+    CHECK(run.online.arms.weapon.last_trigger==1 && run.online.arms.weapon.age>0 && run.online.arms.weapon.heat>0);
+    int bolts=0;
+    for(int i=0;i<GP_MAX_PROJECTILES;i++) if(gameplay.projectiles[i].active) {
+        CHECK(gameplay.projectiles[i].owner==actor_slot);
+        CHECK(shz_fabsf(gameplay.projectiles[i].pos[2]-.2f)<.00001f);   /* live crouched shot uses the tag's camera height */
+        bolts++;
+    }
+    CHECK(bolts==1);
+    gameplay_mp_set(NULL);gameplay_release(&gameplay);
+}
+
+int main(void) {
+    fixture_tags();inventory_and_timing();production_tick();
+    printf("PASS remote weapon: inventory, real trigger/rounds/reload, shared input, owner damage, FIRE2; state %u B\n",(unsigned)sizeof(mp_online_t));
+    return 0;
+}
