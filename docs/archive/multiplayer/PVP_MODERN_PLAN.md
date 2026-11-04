@@ -38,6 +38,21 @@ movement, combat, load-memory budget, WAN or native PC crossplay acceptance
 is claimed. Exact hashes, failed attempts and captures remain in the private
 execution record; no SD copy or public release.
 
+### Native host clock prerequisite (2026-11-04)
+
+The unlinked packet20 decoder and client clock gate preserve the pinned native
+wire layout and require a valid first host time before releasing the clock.
+They request only forward corrections and do not manufacture simulation ticks.
+The caller must connect this after real loading and invalidate prediction/input
+history on a correction. No actual gameplay or host connection is implied.
+
+Two focused tests pass without skips; strict, fast and sanitizer runs each pass
+250,435 assertions. An independent pinned-source codec and handler oracle covers
+129 packet counts and 392 clock cases. Its host build adapts native integer
+widths because 32-bit libraries are unavailable; it is not a native runtime
+test. SH-4 text is 436 B, caller state 8 B and decode stack 20 B; data/BSS,
+heap, VRAM and AICA allocations are 0 B. Formal Haiku review remains open.
+
 ### Native tick observation seam (2026-11-04)
 
 An optional native-build observer now brackets each actual DCE simulation loop

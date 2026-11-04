@@ -259,6 +259,13 @@ synthetic readiness are protocol evidence. No new booted gameplay credit.
 No image build increment until a private image is created. Formal Haiku review
 and runtime gates remain open. Tandem delivery requirement remains active.
 
+### 2026-11-04 - native clock prerequisite (after 1dc0aa96)
+
+Scholar: unavailable; no new campaign assessment.
+Parity: unavailable; no new campaign assessment.
+Lead: unlinked decoder and clock gate have source/test evidence only. Campaign
+remains 55 percent and multiplayer 15 percent; no playable progress credited.
+
 ### 2026-11-04 - native tick seam (after d06a9abf)
 
 Scholar: unavailable; no new campaign assessment.
