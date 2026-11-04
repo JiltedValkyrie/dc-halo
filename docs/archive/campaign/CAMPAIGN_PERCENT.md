@@ -345,3 +345,10 @@ Parity: scoped PASS, upstream public vectors and bounds; no runtime link.
 Scholar: campaign55 / MP15 unchanged; no campaign content, Find Games UI or
 playable networking acceptance. Lead retains55/15. Linked RAM/VRAM/AICA0B;
 future known request/output/stack18512B before TLS/crypto, integration not approved.
+
+### 2026-11-04 - native completed-tick scheduler
+
+Scholar: campaign55/MP15 unchanged; no physics, weapons, life execution or
+live gameplay proof. Parity: campaign55/MP15 unchanged; unlinked prerequisite
+only. Lead retains55/15. Linked RAM/VRAM/AICA0B; planned state52B/token28B
+inside existing union, full link/stack and completed simulation gates OPEN.

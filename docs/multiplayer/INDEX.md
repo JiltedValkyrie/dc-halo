@@ -17,3 +17,4 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | MP-08 | MP percent log (MP version label) | Scholar + Parity percent per commit, Lead's MP version (0.M.P); the label in the MP image names | LIVING | 2026-11-03 | [MP_PERCENT.md](../archive/multiplayer/MP_PERCENT.md) |
 | MP-09 | MP percent basis (Scholar) | 11 milestones with weights, count only booted and proven | LIVING | 2026-11-03 | [MP_PERCENT_BASIS.md](../archive/multiplayer/MP_PERCENT_BASIS.md) |
 | MP-10 | DC baseline and OpenCE crossplay | DC host/join and actual-byte admission checks; gameplay and target/runtime integration pending; crossplay plan and gates | PARTLY | 2026-11-03 | [PVP_MODERN_PLAN.md](../archive/multiplayer/PVP_MODERN_PLAN.md) |
+| MP-11 | Native tick scheduler | Bounded clock/life reset and completed-tick contract; unlinked, gameplay integration pending | CODED | 2026-11-04 | [NATIVE_TICK_SCHEDULER.md](../archive/multiplayer/NATIVE_TICK_SCHEDULER.md) |
