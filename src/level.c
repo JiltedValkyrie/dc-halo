@@ -73,7 +73,6 @@
 #include "ff_beacon.h"
 #include "ff_terminal.h"      /* FIREFIGHT / OUTPOST buy terminal: prices, the menu's rules (Halo: DCE DEPARTURE) */
 #include "outpost_pit.h"      /* OUTPOST contract 3: an enemy in the river pocket behind the pit shield is killed (Halo: DCE DEPARTURE) */
-#include "outpost_recover.h"  /* OUTPOST ledge recovery: a player stuck low under a ledge goes back up (Halo: DCE DEPARTURE) */
 #include "ff_sprites.h"
 #include "ff_loot.h"       /* a dead enemy's loot roll and its 30 s life (FIREFIGHT / OUTPOST) */
 #include "held_muzzle.h"
@@ -27881,28 +27880,12 @@ static void firefight_lanes_ensure(void) {
 }
 static void firefight_outside_tick(float dt);   /* below, with combat_world (the death event) */
 
-/* OUTPOST ledge recovery (outpost_recover.h; tester report b8, contract 3 "walked off the short waterfall and could not climb back"). The slope limit is OpenCE's and untouched: this only puts a
- * player who stood still low under a ledge for ORC_STUCK_S back on that ledge, once per ORC_COOLDOWN_S, with no fade (the position is set as the kill floor does) and a banner line. The serial row
- * names where, so the next tester log gives the spot. Host maps all: any OUTPOST contract (ff.contract or ff.mission), never FIREFIGHT's free play. */
-static orc_t ff_recover;
-static void firefight_recover_tick(float dt) {
-    if (!(ff.contract || ff.mission >= 0) || gameplay.player.dead || player_vehicle >= 0) { orc_reset(&ff_recover); return; }
-    const float feet[3] = { cam[0], cam[1], cam[2] - coll_eye_offset(player_head) };
-    float to[3];
-    if (!orc_step(&ff_recover, dt, feet, player_grounded, to)) return;
-    printf("OUTPOST RECOVER: %s at (%.2f, %.2f, %.2f) put back on the ledge (%.2f, %.2f, %.2f)\n", ff_world.bsp && ff_world.bsp->name ? ff_world.bsp->name : "plane",
-           (double)feet[0], (double)feet[1], (double)feet[2], (double)to[0], (double)to[1], (double)to[2]);
-    firefight_killz_player_to(to);
-    firefight_say("BACK ON THE LEDGE");
-}
-
 static void firefight_pit_tick(void);   /* below, with combat_world (the death event) */
 
 static void firefight_tick(float dt, int accept, int back) {
     if (!firefight_mode) return;
     firefight_unstick();
     firefight_killz();
-    firefight_recover_tick(dt);
     firefight_pit_tick();
     firefight_outside_tick(dt);
     for (int i = 0; i < FF_CALL_MAX; i++) if (ff.call[i].text[0]) ff.call[i].age += dt;
@@ -38226,7 +38209,6 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         memset(ff_route, 0, sizeof(ff_route));   /* A2: no unit of the last run keeps a route */
         for (int k = 0; k < GP_MAX_ACTORS; k++) ai_chase_forget(k);   /* ... nor a chase plan (ai_chase_steer) */
         memset(ff_unseen, 0, sizeof(ff_unseen)); memset(ff_unseen_id, 0xff, sizeof(ff_unseen_id));   /* ... nor a LOST clock */
-        orc_reset(&ff_recover);
         ff_veh.started = 0; ff_veh.hog_serial = 0; ff_veh.spawns = 0; ff_veh.seat_timer = 0; ff_veh.notice = 0; ff_veh.pool_started = 0; memset(ff_veh.pool_serial, 0, sizeof(ff_veh.pool_serial)); memset(ff_exit_wait, 0, sizeof(ff_exit_wait));   /* FFVEH: the run's Warthog is made on its first tick (the table is emptied by the load) */
         memset(ff_veh.board, 0, sizeof(ff_veh.board)); memset(ff_veh.board_vi, 0, sizeof(ff_veh.board_vi));
         memset(ff_veh.ghost_serial, 0, sizeof(ff_veh.ghost_serial)); memset(ff_veh.ghost_wave, 0, sizeof(ff_veh.ghost_wave));
