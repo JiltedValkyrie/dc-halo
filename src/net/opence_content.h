@@ -90,6 +90,12 @@ int opence_content_ticket(opence_load_ticket_t *out, const opence_session_t *s,
                           uint32_t generation, const opence_profile_t *profile,
                           const opence_content_t *v, opence_content_read_fn read,
                           void *ctx);
+/* Private world probe ONLY. Same exact content/settings/roster checks, but
+ * missing gameplay capabilities do not prevent loading presentation assets.
+ * Does not change profile.missing or certify gameplay/readiness. */
+int opence_content_world_ticket(opence_load_ticket_t *, const opence_session_t *,
+                                 uint32_t, const opence_profile_t *,
+                                 const opence_content_t *, opence_content_read_fn, void *);
 int opence_content_ticket_current(const opence_load_ticket_t *ticket,
                                   const opence_session_t *s, uint32_t generation);
 

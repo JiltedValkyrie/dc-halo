@@ -64,13 +64,26 @@ int mp_net_start(void) {
 int menu_net_start(void) { return mp_net_start(); }
 int menu_net_load_ready(void) {
 #if DCE_OPENCE
+#if DCE_OPENCE_WORLD_PROBE
+    if (native) return opence_lobby_probe_current(native) && !native->probe_taken && native->session.phase==OPENCE_LOADING;
+#else
     if (native) return 0; /* real native loader/object integration still pending */
+#endif
 #endif
     return lobby.checked && !lobby.preparing && !lobby.data_error &&
         np.opened && np.link == NET_L_UP && net_link_state() == NET_L_UP && net_play_joined(&np) &&
         net_pregame_bind(&lobby.pending.game, &np.s) &&
         lobby.pending.game.phase >= NET_PRE_LOAD && !lobby.pending.game.load_taken;
 }
+#if DCE_OPENCE_WORLD_PROBE
+opence_lobby_t *mp_net_native_probe_take(void) {
+    if (!native || !menu_net_load_ready()) return NULL;
+    native->probe_taken=1; return native;
+}
+void mp_net_native_probe_finish(opence_lobby_t *l) {
+    if (l && l==native) { opence_lobby_probe_detach(l); l->probe_taken=0; opence_lobby_end(l); }
+}
+#endif
 
 /* Compare the whole agreed match, not just map/CRC or the current phase. The
  * nonce distinguishes a guest that rejoined while this loader was busy. */
@@ -190,6 +203,9 @@ static void native_tick(menu_t *m) {
         }
     }
     if (native->phase == OPENCE_LOBBY_CLOSED) {
+#if DCE_OPENCE_WORLD_PROBE
+        if (native->probe_taken) return; /* loader/world borrower still owns this loan */
+#endif
         if (native->failure) {
             v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED : MENU_NATIVE_CONNECTION;
             v->status = native->failure == OPENCE_LOBBY_REFUSED ? NET_PLAY_REFUSED : NET_PLAY_LOST;

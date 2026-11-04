@@ -219,3 +219,16 @@ int opence_content_ticket_current(const opence_load_ticket_t *t, const opence_se
             t->controllers[i] != s->settings.players[i][29]) return 0;
     return s->settings.players[0][28] == s->machine ? t->local_slot == t->slots[0] : t->local_slot == t->slots[1];
 }
+int opence_content_world_ticket(opence_load_ticket_t *out, const opence_session_t *s,
+        uint32_t generation, const opence_profile_t *profile, const opence_content_t *v,
+        opence_content_read_fn read, void *ctx) {
+    opence_profile_t actual, checked;
+    if (!profile || opence_content_profile(s,profile->profile,
+            profile->required & ~profile->missing,&actual)!=
+            (profile->missing?OPENCE_CONTENT_MISSING_CAPABILITY:OPENCE_CONTENT_OK) ||
+        memcmp(profile,&actual,sizeof actual)) return 0;
+    /* Reuse exact ticket validation without mutating the retained capability
+     * assessment. This function grants loader scope, never gameplay scope. */
+    checked=*profile; checked.missing=0;
+    return opence_content_ticket(out,s,generation,&checked,v,read,ctx);
+}

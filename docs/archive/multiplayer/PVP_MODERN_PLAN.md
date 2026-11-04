@@ -29,12 +29,51 @@ Blood Gulch only, partial Disc 3 marker, RELS, native admission enabled,
 CROSSPLAY default OFF. The native world/control/combat bridge is not in this
 image. Story-art source-picture warning retained. No gameplay acceptance.
 
-The preceding b6 authorized isolated Flycast HLE/OpenGL boot reaches the actual title screen
-with the expected v0.55 b6 / MP0.15 label; controller replay reaches the
-multiplayer setup page with Blood Gulch, Host and Join. These establish boot/UI evidence
-only. No shared movement, combat, load-memory budget, WAN or native PC
-crossplay acceptance is claimed. Source/receipt/image hashes and captures
-remain in the private execution record; no SD copy or public release.
+The isolated b7 Flycast HLE/OpenGL boot now reaches the actual main menu and
+multiplayer setup page, displaying MP0.15 b7, Blood Gulch, Host and Join.
+An earlier long replay failed before confirming multiplayer entry; short
+captures exposed missed/repeated menu navigation, and the corrected replay
+reaches the intended page. These establish boot/UI evidence only. No paired
+movement, combat, load-memory budget, WAN or native PC crossplay acceptance
+is claimed. Exact hashes, failed attempts and captures remain in the private
+execution record; no SD copy or public release.
+
+### Native world and loader probe (2026-11-04)
+
+The separate `MP_OPENCE_WORLD_PROBE=1` option (default 0; requires MP_OPENCE)
+now connects the verified native ticket to the existing Blood Gulch loader,
+real object constructors, host pose/vitality presentation and teardown.
+It explicitly displays that gameplay is incomplete. Ordinary native admission
+retains the zero gameplay-capability mask and cannot launch this probe.
+CLIENT_LOADED follows actual loader completion; object synchronization follows
+successful full-ID construction. Unsupported vehicles, missing resident models,
+stale tickets and exhausted pools fail explicitly. Other host streams remain
+marked unapplied; no movement, combat or match-flow completion is implied.
+
+The world uses 5,228 B, its wrapper 5,244 B, inside the existing 17,416 B match
+union. The retained lobby uses 6,848 B of the existing 8,960 B icon loan.
+Existing placement slots are reused; new allocation/VRAM/AICA buffers are 0 B.
+World wrapper + controls132 B + hits5876 B leaves 6,164 B of the match union
+before future clock/inventory storage. Probe-specific SH-4 object text totals
+17,523 B above probe0; final linked growth and live heap/VRAM/audio/stack budgets
+remain unmeasured. Campaign preprocessed output is byte-identical to the base;
+ordinary MP level text grows 152 B from the dispatcher signature, data/BSS 0 B.
+
+Final corrected checks run 12 tests: nine pass, three missing-a10-bake skips.
+World180 and probe-lifecycle176 assertions pass in each strict/fast/sanitizer
+mode. Earlier harness-import failure and corrected receipts are retained.
+All touched SH-4 objects compile. A real native on-foot host emits 26 creates,
+including 20 equipment; all 24 weapon/equipment instances map to converted
+items. That census used synthetic clients/readiness and is protocol/content
+evidence only. No DCE map runtime acceptance has been established.
+
+Source contract: `network_client_manager.c:1631-1681,1710-1790` requires the
+real load, then first host clock; `player_queues_new.c:630-735` captures actions
+at actual simulation ticks; `game_time.c:506-518` advances time afterward.
+Next: decode packet20 and retain its initial clock hold, wire actual per-tick
+controls/prediction, apply inventory/combat/rules/lifecycle streams, then prove
+movement and damage on both actual clients. Lead supplemental review passed;
+formal Haiku review and all paired gameplay gates remain open.
 
 ### Native transport and content checkpoint (2026-11-04)
 

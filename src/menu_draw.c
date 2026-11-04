@@ -1239,7 +1239,12 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #if DCE_OPENCE
     case MP_JOIN_CROSSPLAY:
         c.name = "CROSSPLAY"; c.value = m->mp_crossplay ? "ON" : "OFF";
-        c.note = v->busy ? "Disconnect before changing this setting." : "PC connection test. Gameplay is not available yet.";
+        c.note = v->busy ? "Disconnect before changing this setting." :
+#if DCE_OPENCE_WORLD_PROBE
+            "PC map test. Gameplay is incomplete.";
+#else
+            "PC connection test. Gameplay is not available yet.";
+#endif
         break;
 #endif
     default:
@@ -1255,7 +1260,12 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     }
 #if DCE_OPENCE
     if (m->mp_crossplay && row == MP_JOIN_GO) {
-        if (net_joined(v)) c.note = v->reason == MENU_NATIVE_UNSUPPORTED ? "This match is not supported." : "Connected. Gameplay is not available yet.";
+        if (net_joined(v)) c.note = v->reason == MENU_NATIVE_UNSUPPORTED ? "This match is not supported." :
+#if DCE_OPENCE_WORLD_PROBE
+            "PC map test. Gameplay is incomplete.";
+#else
+            "Connected. Gameplay is not available yet.";
+#endif
         else if (!v->busy && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
     }
     if (m->mp_crossplay && row == MP_JOIN_GO && v->players) {
