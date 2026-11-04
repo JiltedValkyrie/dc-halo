@@ -72,17 +72,17 @@ static inline unsigned mp_match_load_starts(mp_match_t *m, const mp_netgame_t *n
     return m->starts;
 }
 
-/* A new match: Slayer (teams 0) or Team Slayer (1) with the OpenCE builder's variant, `bots` bots (0..7) after the human, the human on team `own` (team game).
+/* A new match of any game type: `variant` is the type's builder output (v.mode, v.teams; mp_king.h ...); mp_match_begin below is this with Slayer / Team Slayer.
+ * Slayer (teams 0) or Team Slayer (1) with the OpenCE builder's variant, `bots` bots (0..7) after the human, the human on team `own` (team game).
  * score_to_win > 0 replaces the variant's (the menu's SCORE row: 10 / 15 / 25 / 50). The starts are not touched (mp_match_load_starts). */
-static inline void mp_match_begin(mp_match_t *m, int teams, unsigned bots, int own, int32_t score_to_win) {
+static inline void mp_match_begin_variant(mp_match_t *m, const mp_variant_t *variant, unsigned bots, int own, int32_t score_to_win) {
     const uint8_t starts = m->starts, dropped = m->dropped_starts;
     mp_start_t keep[MP_LEVEL_MAX_STARTS];
     memcpy(keep, m->start, sizeof(keep));
     memset(m, 0, sizeof(*m));
     memcpy(m->start, keep, sizeof(keep));
     m->starts = starts; m->dropped_starts = dropped;
-    mp_variant_t v;
-    mp_variant_slayer(&v, teams);
+    mp_variant_t v = *variant;
     if (score_to_win > 0) v.score_to_win = score_to_win;
     if (bots > MP_MAX_PLAYERS - 1) bots = MP_MAX_PLAYERS - 1;
     int8_t team[MP_MAX_PLAYERS];
@@ -98,6 +98,12 @@ static inline void mp_match_begin(mp_match_t *m, int teams, unsigned bots, int o
     m->hook.damage = mp_match_on_damage;
     m->hook.user = m;
     m->hook.damage_scale = mp_damage_multiplier(v.health);
+}
+
+static inline void mp_match_begin(mp_match_t *m, int teams, unsigned bots, int own, int32_t score_to_win) {
+    mp_variant_t v;
+    mp_variant_slayer(&v, teams);
+    mp_match_begin_variant(m, &v, bots, own, score_to_win);
 }
 
 /* A bot's unit was made in actor slot `slot` (player_spawn); a fresh unit has no attackers. */
