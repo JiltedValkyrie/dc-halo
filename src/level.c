@@ -24404,7 +24404,7 @@ static void vehicle_damage_smoke(float dt) {
 /* F-DOSSIER-SAIRA: Saira on the pause pages under the DOSSIER theme, gameplay resident 0: called before each menu frame (open 1) and at the end of the modal loop (open 0); THEME may change while paused. FIREFIGHT's overlay stays on the HUD fonts: the world runs under it, no disc read. */
 static void pause_fonts_sync(int open) {
     static int refused;
-    const int want = MW_DOSSIER_SAIRA && open && (pause_menu->page == PAGE_THEME_ASK ? pause_menu->theme_row : pause_menu->theme) == 1;
+    const int want = MW_DOSSIER_SAIRA && open;   /* UI-11: both themes */
     if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open() != 0; }   /* no upload under a frame in flight */
     else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* both TA banks may still hold the atlases */
     if (!open) refused = 0;

@@ -9,10 +9,10 @@
 
 #if MW_DOSSIER_SAIRA
 #define DOSSIER_RESERVE (448u * 1024u)   /* VRAM LEDGER's gate: the pause never eats it */
-#define DOSSIER_VRAM_MAX (32u * 1024u)   /* both atlases (bake 24,576 B, tests/test_dossier_fonts.py): a bigger pak is refused, the gate below stays true */
-_Static_assert((256u * 128u + 256u * 64u) / 2u <= DOSSIER_VRAM_MAX, "the two atlases of the bake: Bold 256 x 128, Medium 256 x 64, 4 bits");
+#define DOSSIER_VRAM_MAX (32u * 1024u)   /* the three atlases (256 x (66 + 46 + 36), padded 128 + 64 + 64 = 32,768 B, tests/test_dossier_fonts.py): a bigger pak is refused, the gate below stays true */
+_Static_assert((256u * 128u + 256u * 64u + 256u * 64u) / 2u <= DOSSIER_VRAM_MAX, "the three atlases of the bake: Medium 17 px 256 x 128, 14 px 256 x 64, 11 px 256 x 64, 4 bits");
 #define DOSSIER_PAL_BANK 30              /* 4 bit bank 30, entries 480..495 (inside 8 bit bank 1, so no 8 bit palette may use bank 1). Gameplay holds only the a10 planet (8 bit bank 0) and the sun ramp (8 bit bank 2, sun_glow.h); the title scene (banks 31, 61, 63, 8 bit 2, 3) is shut before a level */
-#define DOSSIER_ATLASES 2
+#define DOSSIER_ATLASES 3
 typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t header; float w, h; } dossier_atlas_t;
 static dossier_atlas_t dossier_atlas[DOSSIER_ATLASES];
 static size_t dossier_vram;
@@ -70,7 +70,7 @@ void menu_hud_dossier_close(void) {
 int menu_hud_dossier_open(void) {
     const uint64_t start = timer_ms_gettime64();
     if (pvr_mem_available() < DOSSIER_RESERVE + DOSSIER_VRAM_MAX || font_dossier_load("/cd/dossier_fonts.pak") ||
-        dossier_upload(&dossier_atlas[0], FONT_DOSSIER_TITLE) || dossier_upload(&dossier_atlas[1], FONT_DOSSIER_TEXT)) {
+        dossier_upload(&dossier_atlas[0], FONT_DOSSIER_TITLE) || dossier_upload(&dossier_atlas[1], FONT_DOSSIER_TEXT) || dossier_upload(&dossier_atlas[2], FONT_DOSSIER_SMALL)) {
         printf("DOSSIER: pause keeps the HUD fonts (VRAM %lu KB free)\n", (unsigned long)(pvr_mem_available() / 1024));
         menu_hud_dossier_close();
         return -1;
@@ -88,7 +88,7 @@ int menu_hud_dossier_open(void) {
 /* One quad per glyph, as hud.c text_draw; texel edges on whole pixels at 100 %: Saira draws 1:1. */
 static void dossier_text(mw_font_t font, int x, float baseline, const char *s, uint32_t argb, int pct) {
     const font_id_t id = menu_page_font(font, &pct);
-    const dossier_atlas_t *a = &dossier_atlas[id == FONT_DOSSIER_TITLE ? 0 : 1];
+    const dossier_atlas_t *a = &dossier_atlas[id == FONT_DOSSIER_TITLE ? 0 : id == FONT_DOSSIER_TEXT ? 1 : 2];
     const float k = (float)pct / 100.0f, aspect = hud_get_aspect();
     float pen = (float)x;
     pvr_prim(&a->header, sizeof(a->header));

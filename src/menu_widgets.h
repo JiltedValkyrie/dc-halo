@@ -77,9 +77,10 @@ extern const mw_theme_t *mw_theme;        /* the colours: the theme during menu_
 extern const mw_theme_t *mw_wash_theme;   /* the wash under the page: the last menu page's, read later by scene.c */
 void mw_theme_set(int theme);   /* 0 FEET FIRST, 1 DOSSIER */
 void mw_theme_end(void);        /* the end of a menu page */
-#define MW_DOSSIER_SAIRA 0   /* DOSSIER v2 (Gouache, 2026-11-03): the Halo fonts; the Saira loads (main.c dossier_fonts_sync, level.c pause_fonts_sync) stay dormant, 1 brings them back */
+#define MW_DOSSIER_SAIRA 1   /* UI-11 (Gouache 2026-11-04): Saira Semi Condensed Medium on BOTH themes' menu pages (17 / 14 / 11 px); main.c dossier_fonts_sync and level.c pause_fonts_sync load it; 0 = the Halo fonts */
 extern int mw_dossier_loaded;   /* F-DOSSIER-SAIRA: dossier_fonts.pak is in memory (the owner of the pak sets it) */
-static inline int mw_dossier_text(void) { return MW_DOSSIER_SAIRA && mw_theme->rules && mw_dossier_loaded; }   /* this page's text is Saira: the DOSSIER theme with the pak loaded (MW_DOSSIER_SAIRA 0: never, the Saira paths compile out) */
+extern int mw_menu_page;        /* inside menu_draw_page (mw_theme_set .. mw_theme_end): the overlays, the HUD and the terminal keep their fonts */
+static inline int mw_dossier_text(void) { return MW_DOSSIER_SAIRA && mw_menu_page && mw_dossier_loaded; }   /* this page's text is Saira: a menu page with the pak loaded (MW_DOSSIER_SAIRA 0: never, the Saira paths compile out) */
 int mw_dossier_pct(mw_font_t font, int pct);   /* a caller's percent (of the Halo fonts' sizes) as a percent of Saira's atlas: its nominal size draws 1:1 */
 #define MW_HEADER_SCALE 150       /* page headers: INTERSTATE at 150 % */
 
