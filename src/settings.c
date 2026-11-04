@@ -270,7 +270,7 @@ static int preset_of_v13(const video_t *v) {
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
     out[324] = (uint8_t)m->video.campaign_fov;
-    out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->video.shader_mip_bias ? 0 : 8) | (m->mp_crossplay & (MENU_XPLAY_FIND | MENU_XPLAY_LAN)));   /* bit 3: MIP BIAS 1.00 (inverted: 0.75 when clear); bits 4, 5: UI-13 PC CROSSPLAY (both ELFs keep them) */
+    out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->video.shader_mip_bias ? 0 : 8) | (m->mp_crossplay & MENU_XPLAY_SAVED));   /* bit 3: MIP BIAS 1.00 (inverted: 0.75 when clear); bits 4, 5: UI-13 PC CROSSPLAY, bit 6 LAN XBOX (both ELFs keep them) */
     for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
     memcpy(out + 335, m->mp_name, MENU_MP_NAME_LEN);   /* UI-09 NAME, 8 B, 0 ends it; the campaign ELF writes it too */
     out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
@@ -347,7 +347,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->played = size >= SETTINGS_SIZE_RECORDINGS ? ((uint32_t)data[330] | (uint32_t)data[331] << 8 | (uint32_t)data[332] << 16 | (uint32_t)data[333] << 24) & RECORDING_MASK : 0;
     m->theme = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] & 1 : 0;
     m->theme_asked = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] >> 1 & 1 : 1;
-    m->mp_crossplay = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] & (MENU_XPLAY_FIND | MENU_XPLAY_LAN) : 0;   /* UI-13 (no version step: older saves wrote 0 there): OFF */
+    m->mp_crossplay = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] & MENU_XPLAY_SAVED : 0;   /* UI-13 (no version step: older saves wrote 0 there): OFF; bit 6 (11-05) likewise: an old LAN ON reads PC */
     m->experience_asked = version >= 43 && size >= SETTINGS_SIZE_V42 ? data[327] >> 2 & 1 : 1;   /* v43; an older save has played: no question */
     m->video.shader_mip_bias = !(version >= 43 && size >= SETTINGS_SIZE_V42 && (data[327] >> 3 & 1));   /* MIP BIAS (release 0.5.5, no version step): bit 3 set = 1.00; an older save: 0.75, every preset's */
     m->video.campaign_fov = VIDEO_FOV_ANY;
