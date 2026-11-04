@@ -692,8 +692,9 @@ enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_S
  * (strings.xml join_game_mode); HEAD-TO-HEAD (IP) ADAPTs its SERVER ADDRESS page; FIND MATCH is an ADAPT with no service in this build (JOIN and HOST faint). */
 #define PAGE_MP_HUB ((menu_page_t)(PAGE_DEBUG + 9))
 #define PAGE_MP_KIND ((menu_page_t)(PAGE_DEBUG + 10))
-enum { MP_HUB_FIND, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM, MP_HUB_OPTIONS, MP_HUB_ROWS };   /* a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
-enum { MP_KIND_FIND, MP_KIND_LAN, MP_KIND_H2H };   /* menu_t mp_kind: the hub row picked */
+enum { MP_HUB_OFFLINE, MP_HUB_FIND, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM, MP_HUB_OPTIONS, MP_HUB_ROWS };   /* OFFLINE (BOTS) first (the cursor's first stop, Gouache 11-05); a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
+enum { MP_KIND_FIND, MP_KIND_LAN, MP_KIND_H2H, MP_KIND_OFFLINE };   /* menu_t mp_kind: the hub row picked. OFFLINE (BOTS): SET UP MATCH with the bots unlocked (1..7), no CROSSPLAY row, START begins the match at once: no link, no lobby */
+static inline int menu_mp_offline(const menu_t *m) { return m->mp_kind == MP_KIND_OFFLINE; }
 enum { MP_KIND_XPLAY, MP_KIND_JOIN, MP_KIND_HOST, MP_KIND_ROWS };   /* FIND MATCH / LOCAL (LAN): PC CROSSPLAY, JOIN, HOST */
 /* HOST / JOIN (F-NET-JOIN-UI, a DEPARTURE: OpenCE joins from a LAN broadcast list, network_client_manager.c:585 / :648; a broadcast never crosses a modem or a
  * router, so the address is typed) and LEAVE MULTIPLAYER (the confirm when leaving would close the link). Look: her sheet 3 (2026-11-03). */

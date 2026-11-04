@@ -154,7 +154,7 @@ int main(int argc, char **argv) {
                         m.page = PAGE_MP; m.mp_row = row; m.mp_type = type; m.mp_map = map;
                         m.mp_bots = v % 3 == 0 ? 0 : v % 3 == 1 ? 1 : MENU_MP_BOTS_MAX; m.single_image = (uint8_t)(v >= 3);
                         m.mp_team = v & 1; m.mp_score = v % menu_mp_score_count(type); m.mp_skill = (v + row) % MENU_MP_SKILLS;
-                        m.mp_kind = (uint8_t)((v + map) % 3); m.mp_crossplay = (uint8_t)((v + type) % 3 == 1 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN : (v + type) % 3 == 2 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX : 0);   /* LAN NONE / PC / XBOX */
+                        m.mp_kind = (uint8_t)((v + map) % 4); m.mp_crossplay = (uint8_t)((v + type) % 3 == 1 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN : (v + type) % 3 == 2 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX : 0);   /* LAN NONE / PC / XBOX */
                         snprintf(what, sizeof(what), "SET UP MATCH wide %d row %d type %d map %d v %d", wide, row, type, map, v);
                         check_page(&m, wide);
                     }
