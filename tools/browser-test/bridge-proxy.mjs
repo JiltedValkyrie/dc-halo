@@ -59,6 +59,11 @@ export async function proxyGuestNetwork(request, env, session, fetcher = fetch) 
   const headers = new Headers({ "X-Halo-Bridge-Key": env.GUEST_GATEWAY_KEY,
     "X-Halo-Session": session.id, "X-Halo-Session-Expires": String(session.expiresAt) });
   if (upgrade) headers.set("Upgrade", "websocket");
+  const role = request.headers.get("X-Halo-Guest-Role");
+  if (role !== null) {
+    if (request.method !== "POST" || match[1] || !["host", "join"].includes(role)) return answer(400, "Invalid role");
+    headers.set("X-Halo-Guest-Role", role);
+  }
   let response;
   try { response = await fetcher(gateway, { method: request.method, headers, redirect: "manual" }); }
   catch { return answer(503, "Guest gateway unavailable"); }
@@ -77,14 +82,14 @@ export async function proxyGuestNetwork(request, env, session, fetcher = fetch) 
         data.websocketPath !== "/api/guest-network/" + data.lease || !Number.isSafeInteger(data.expiresAt) ||
         data.expiresAt <= Date.now() || data.expiresAt > Math.min(session.expiresAt, Date.now() + 3600000) ||
         !ipv4(data.guestIPv4) || !ipv4(data.routerIPv4) || !ipv4(data.netmask) ||
-        !["dce", "native"].includes(data.mode) ||
+        !["dce", "native"].includes(data.mode) || !["host", "peer", "guest", "native", undefined].includes(data.role) ||
         (data.joinEndpoint !== null && (!ipv4(data.joinEndpoint?.host) || !Number.isInteger(data.joinEndpoint?.port) || data.joinEndpoint.port < 1 || data.joinEndpoint.port > 65535)) ||
         (data.advertisedEndpoint != null && (data.mode !== "dce" || data.joinEndpoint !== null ||
           !advertisedAddress(data.advertisedEndpoint?.host) || !Number.isInteger(data.advertisedEndpoint?.port) ||
           data.advertisedEndpoint.port < 1 || data.advertisedEndpoint.port > 65535)))
       throw new Error("Invalid lease metadata");
     const clean = { lease: data.lease, expiresAt: data.expiresAt, guestIPv4: data.guestIPv4, routerIPv4: data.routerIPv4,
-      netmask: data.netmask, mode: data.mode, joinEndpoint: data.joinEndpoint === null ? null : { host: data.joinEndpoint.host, port: data.joinEndpoint.port },
+      netmask: data.netmask, mode: data.mode, role: data.role, joinEndpoint: data.joinEndpoint === null ? null : { host: data.joinEndpoint.host, port: data.joinEndpoint.port },
       advertisedEndpoint: data.advertisedEndpoint == null ? null : { host: data.advertisedEndpoint.host, port: data.advertisedEndpoint.port }, websocketPath: data.websocketPath };
     return new Response(JSON.stringify(clean), { status: request.method === "POST" && !match[1] ? 201 : 200,
       headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });

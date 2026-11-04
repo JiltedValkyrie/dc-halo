@@ -69,6 +69,7 @@ class Lease:
     helper_frames: int = 0
     helper_bytes: int = 0
     helper_stop: object = None
+    test_destination_active: bool = False
 
     def counters(self):
         # Fixed numeric/enum fields only: this row may leave the machine.
@@ -80,7 +81,7 @@ class Lease:
                     to_gateway_frames=self.browser_frames,to_gateway_bytes=self.browser_bytes,
                     to_browser_frames=self.helper_frames,to_browser_bytes=self.helper_bytes,
                     heartbeat_pings=self.heartbeat_pings,heartbeat_pongs=self.heartbeat_pongs,
-                    renewals=self.renewals,helper=self.helper_stop)
+                    renewals=self.renewals,test_destination=self.test_destination_active,helper=self.helper_stop)
 
     def public(self):
         router = f'10.77.{self.index}.2'
@@ -96,7 +97,7 @@ class Lease:
 class GatewayServer:
     def __init__(self, binary, secret, mode='room', native_host=None, native_port=5150,
                  directory_host=None, directory_ip=None, directory_verify_key=None,
-                 directory_private_lan_cidrs=(),game_host=None,enrollment=None):
+                 directory_private_lan_cidrs=(),game_host=None,enrollment=None,test_destination=None):
         if len(secret) < 32:
             raise ValueError('bridge secret must contain at least 32 characters')
         if mode not in ('room', 'native'):
@@ -137,6 +138,17 @@ class GatewayServer:
         self.enrollment=enrollment
         if enrollment and self.directory and enrollment.master_public[8:]!=directory_verify_key:
             raise ValueError('enrollment master must match configured DCE directory master')
+        self.test_destination=None
+        if test_destination:
+            # Launcher environment only. No request or browser field reaches this.
+            if not self.directory:
+                raise ValueError('test_destination_requires_directory')
+            host,_,port=test_destination.partition(':')
+            address=ipaddress.IPv4Address(host);port=int(port)
+            if (address.is_loopback or address.is_link_local or address.is_multicast or address.is_unspecified or
+                address.is_reserved or address in ipaddress.IPv4Network('10.77.0.0/16') or not 1024<=port<=65535):
+                raise ValueError('invalid_test_destination')
+            self.test_destination=(str(address),port)
         self.catalog=[]
         self.catalog_time=0
         self.catalog_task=None
@@ -194,6 +206,11 @@ class GatewayServer:
             process.kill()
             await process.wait()
 
+    def endpoints_for(self,lease,endpoints):
+        if self.test_destination and lease.mode=='guest' and self.test_destination not in [(h,p) for h,p,_ in endpoints]:
+            return [*endpoints,(*self.test_destination,int(time.time())+90)]
+        return endpoints
+
     async def update_catalog(self,endpoints):
         self.catalog=endpoints
         for lease in list(self.leases.values()):
@@ -201,7 +218,7 @@ class GatewayServer:
                 continue
             try:
                 lease.control_generation+=1
-                message=control_snapshot(lease.control_generation,endpoints)
+                message=control_snapshot(lease.control_generation,self.endpoints_for(lease,endpoints))
                 if os.write(lease.control_fd,message)!=len(message):
                     raise OSError('incomplete_control_write')
             except (OSError,ValueError):
@@ -259,15 +276,31 @@ class GatewayServer:
             lease.renewals=min(1000,lease.renewals+1)
         return lease
 
-    async def create(self, session, expiry):
+    async def create(self, session, expiry, role=None):
         async with self.lock:
             for lease in self.leases.values():
                 if lease.session == session:
+                    if (role=='host')!=(lease.mode=='host') and role is not None:
+                        raise ValueError('role_conflict')
                     return lease
             if len(self.leases) >= 2:
                 raise ValueError('room_full')
-            index = 1 if not self.leases else 2
-            mode = 'native' if self.mode == 'native' else ('host' if index == 1 else 'peer')
+            used={lease.index for lease in self.leases.values()}
+            index = 1 if 1 not in used else 2
+            hosted=any(lease.mode=='host' for lease in self.leases.values())
+            if self.mode=='native':
+                mode='native'
+            elif role=='host':
+                if hosted:
+                    raise ValueError('host_taken')
+                mode='host'
+            elif role=='join':
+                # A room's host is reachable as before; otherwise only signed catalog hosts.
+                if not hosted and not self.directory:
+                    raise ValueError('guest_unavailable')
+                mode='peer' if hosted else 'guest'
+            else:
+                mode='host' if not self.leases else 'peer'
             if mode == 'host':
                 # Bind is checked again by libslirp; a race fails lease creation.
                 if self.game_host:
@@ -280,6 +313,8 @@ class GatewayServer:
                 if not host:
                     raise ValueError('host_unavailable')
                 port = host.port
+            elif mode == 'guest':
+                port = 1  # Helper refuses all but catalog tuples; this is never a destination.
             else:
                 port = self.native_port
             dest = self.native_host if mode == 'native' else f'10.77.{index}.2'
@@ -327,6 +362,9 @@ class GatewayServer:
                 raise
             lease = Lease(secrets.token_urlsafe(32),session,lease_expiry,index,mode,port,process)
             lease.helper_end=helper_end
+            lease.test_destination_active=bool(self.test_destination and mode=='guest')
+            if lease.test_destination_active:
+                print(f'TEST DESTINATION ACTIVE lease={self.ordinal+1}',flush=True)
             self.ordinal+=1
             lease.ordinal=self.ordinal
             lease.created_ms=created
@@ -341,7 +379,7 @@ class GatewayServer:
             if self.directory:
                 lease.control_generation=1
                 try:
-                    message=control_snapshot(1,self.catalog)
+                    message=control_snapshot(1,self.endpoints_for(lease,self.catalog))
                     if os.write(control_write,message)!=len(message):
                         raise OSError('incomplete_control_write')
                 except (OSError,ValueError):
@@ -543,8 +581,13 @@ class GatewayServer:
                 raise ValueError('empty_body_required')
             if path==PREFIX and method=='POST':
                 try:
-                    lease=await self.create(session,expiry)
+                    role=headers.get('x-halo-guest-role')
+                    if role not in (None,'host','join'):
+                        raise ValueError('invalid_role')
+                    lease=await self.create(session,expiry,role)
                 except ValueError as exc:
+                    if str(exc)=='invalid_role':
+                        raise
                     await self.response(writer,'409 Conflict',{'error':str(exc)});return
                 await self.response(writer,'201 Created',lease.public());return
             match=re.fullmatch(re.escape(PREFIX)+r'/([A-Za-z0-9_-]{43})',path)
@@ -602,7 +645,9 @@ async def main():
         int(os.environ.get('HALO_NATIVE_PORT','5150')),os.environ.get('HALO_DIRECTORY_HOST'),
         os.environ.get('HALO_DIRECTORY_IPV4'),os.environ.get('HALO_DIRECTORY_VERIFY_KEY'),
         tuple(filter(None,os.environ.get('HALO_DIRECTORY_PRIVATE_LAN_CIDRS','').split(','))),
-        host_fields if any(host_fields) else None,enrollment)
+        host_fields if any(host_fields) else None,enrollment,os.environ.get('HALO_GATEWAY_TEST_DESTINATION'))
+    if server.test_destination:
+        print('TEST DESTINATION ACTIVE: guest leases may reach one operator-set host',flush=True)
     listener=await asyncio.start_server(server.handle,'127.0.0.1',int(os.environ.get('HALO_GATEWAY_PORT','18106')),
                                        limit=MAX_HTTP,backlog=8)
     print('gateway listening on loopback; private proxy authentication required',flush=True)

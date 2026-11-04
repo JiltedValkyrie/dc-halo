@@ -35,7 +35,7 @@ typedef struct {
     Slirp *slirp;
     struct in_addr guest, router, dest;
     unsigned port, forward, seconds;
-    int native, host, failed;
+    int native, host, join_only, failed;
     Frame queue[QUEUE_MAX]; unsigned head, count;
     Peer peers[FLOW_MAX]; Timer timers[8];
     struct pollfd fds[POLL_MAX]; int nfds;
@@ -140,6 +140,8 @@ static int allowed(Gateway *g,const uint8_t *f,size_t n) {
         if(proto==6 && dst==g->directory_ip.s_addr && dport==443)return 3;
     }
     if(proto==17 && sport==5151 && catalog_allowed(g,dst,dport))return 1;
+    /* Signed catalog tuples above are a join-only lease's whole world. */
+    if(g->join_only) return 0;
     if(g->host) return proto==17 && sport==5150 && peer_allowed(g,dst,dport);
     return dst==g->dest.s_addr && dport==g->port && (proto==17 || g->native);
 }
@@ -149,7 +151,7 @@ static int incoming_allowed(Gateway *g,const uint8_t *f,size_t n) {
         int known=(sport==67 && dport==68) ||
             (g->directory_host[0] && src==g->dns.s_addr && sport==53) ||
             (g->native && src==g->dest.s_addr && sport==g->port) ||
-            (!g->native && !g->host && src==g->dest.s_addr && sport==g->port) ||
+            (!g->native && !g->host && !g->join_only && src==g->dest.s_addr && sport==g->port) ||
             (g->host && dport==5150) || (dport==5151 && catalog_allowed(g,src,sport));
         if(!known)return 0;
     }
@@ -317,11 +319,13 @@ static unsigned number(const char *s,unsigned max) {
 int main(int argc,char **argv) {
     /* Trusted launcher only: mode lease destination port lifetime. */
     if(argc!=6 && argc!=8) {
-        fprintf(stderr,"usage: gateway host|peer|native LEASE DEST PORT SECONDS [DIRECTORY_HOST DIRECTORY_IP]\n"); return 2;
+        fprintf(stderr,"usage: gateway host|peer|guest|native LEASE DEST PORT SECONDS [DIRECTORY_HOST DIRECTORY_IP]\n"); return 2;
     }
     Gateway g={.control=-1}; unsigned lease=number(argv[2],250);
     g.host=!strcmp(argv[1],"host"); g.native=!strcmp(argv[1],"native");
-    if(!g.host && !g.native && strcmp(argv[1],"peer"))return 2;
+    g.join_only=!strcmp(argv[1],"guest");
+    if(!g.host && !g.native && !g.join_only && strcmp(argv[1],"peer"))return 2;
+    if(g.join_only && argc!=8)return 2;
     g.port=number(argv[4],65535); g.seconds=number(argv[5],3600);
     if(inet_pton(AF_INET,argv[3],&g.dest)!=1)return 2;
     char s[32]; SlirpConfig cfg={0}; cfg.version=6; cfg.in_enabled=true;
@@ -347,7 +351,7 @@ int main(int argc,char **argv) {
     if((g.native || (!g.host && g.dest.s_addr!=g.router.s_addr)) && ((d>>24)==0 || (d>>24)==127 || (d>>24)>=224 ||
        (d&0xffff0000)==0xa9fe0000 || (d&0xffff0000)==0x0a4d0000))return 2;
     cfg.vhost=g.router; cfg.vdhcp_start=g.guest; cfg.if_mtu=1500; cfg.if_mru=1500;
-    cfg.disable_dns=true; cfg.disable_host_loopback=g.native || (!g.host && g.dest.s_addr!=g.router.s_addr); cfg.enable_emu=false;
+    cfg.disable_dns=true; cfg.disable_host_loopback=g.native || g.join_only || (!g.host && g.dest.s_addr!=g.router.s_addr); cfg.enable_emu=false;
     struct rlimit mem={64*1024*1024,64*1024*1024},files={64,64};
     if(setrlimit(RLIMIT_AS,&mem) || setrlimit(RLIMIT_NOFILE,&files))return 2;
     const char *control_fd=getenv("HALO_GATEWAY_CONTROL_FD");
@@ -355,6 +359,7 @@ int main(int argc,char **argv) {
         g.control=(int)number(control_fd,63);
         if(g.control<3 || fcntl(g.control,F_SETFL,O_NONBLOCK)<0)return 2;
     }
+    if(g.join_only && g.control<0)return 2;
     signal(SIGPIPE,SIG_IGN); signal(SIGTERM,on_signal); signal(SIGINT,on_signal);
     SlirpCb cb={.send_packet=send_packet,.guest_error=guest_error,.clock_get_ns=now_ns,
         .timer_new=timer_new,.timer_free=timer_free,.timer_mod=timer_mod,.notify=notify,

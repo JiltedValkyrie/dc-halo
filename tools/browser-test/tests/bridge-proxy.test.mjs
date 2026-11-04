@@ -77,3 +77,13 @@ test("renewal POST reaches only that lease and answers 200", async () => {
  const response = await proxyGuestNetwork(req("/" + lease), env(), session(), async (url, init) => { seen = [String(url), init.method]; return new Response(JSON.stringify(data())); });
  assert.equal(response.status, 200); assert.deepEqual(seen, ["https://gateway.invalid" + path + "/" + lease, "POST"]);
 });
+
+test("role header: only host or join, only on new lease, forwarded to gateway", async () => {
+ const never = async () => assert.fail("Unexpected gateway request");
+ const withRole = (suffix, value) => req(suffix, { headers: { Origin: base, "X-Halo-Guest-Role": value } });
+ assert.equal((await proxyGuestNetwork(withRole("", "203.0.113.1:5150"), env(), session(), never)).status, 400);
+ assert.equal((await proxyGuestNetwork(withRole("/" + lease, "join"), env(), session(), never)).status, 400);
+ let seen;
+ const response = await proxyGuestNetwork(withRole("", "join"), env(), session(), async (url, init) => { seen = init.headers.get("X-Halo-Guest-Role"); return new Response(JSON.stringify({ ...data(), role: "guest" })); });
+ assert.equal(seen, "join"); assert.equal((await response.json()).role, "guest");
+});
