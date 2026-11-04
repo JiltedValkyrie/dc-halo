@@ -50,6 +50,17 @@ int main(void) {
     m.dirty = 0; m.mp_crossplay = 0;
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_FIND && m.dirty);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_MOVE && m.mp_crossplay == 0);   /* A ticks it too */
+    {   /* LOCAL (LAN)'s CROSSPLAY: NONE / PC / XBOX on its page; XBOX makes HOST do nothing (faint: an Xbox cannot join a Dreamcast) */
+        menu_t l = m;
+        l.mp_kind = MP_KIND_LAN; l.mp_kind_row = MP_KIND_XPLAY; l.mp_crossplay = MENU_XPLAY_FIND;
+        CHECK(tap(&l, INPUT_LEFT) == MENU_MOVE && l.mp_crossplay == (MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX));   /* NONE -> XBOX */
+        l.mp_kind_row = MP_KIND_HOST;
+        CHECK(tap(&l, INPUT_ACCEPT) == MENU_SILENT && l.page == PAGE_MP_KIND);
+        l.mp_kind_row = MP_KIND_XPLAY;
+        CHECK(tap(&l, INPUT_RIGHT) == MENU_MOVE && menu_mp_lan_xplay(&l) == MENU_LAN_NONE && tap(&l, INPUT_RIGHT) == MENU_MOVE && menu_mp_lan_xplay(&l) == MENU_LAN_PC);
+        l.mp_kind_row = MP_KIND_HOST;
+        CHECK(tap(&l, INPUT_ACCEPT) == MENU_ACCEPT && l.page == PAGE_MP);   /* PC: HOST opens SET UP MATCH */
+    }
     tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_JOIN && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_KIND);
     tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_HOST && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_KIND);
     CHECK(menu_mp_bots_locked(&m));   /* open matches: never bots */
@@ -143,6 +154,16 @@ int main(void) {
     CHECK(arena >= 0);   /* map.c mp_maps: midship, lockout ... on CE folders */
     m.mp_row = MP_ROW_XPLAY; m.mp_bots = 5; m.mp_crossplay = 0;
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_LAN && menu_mp_crossplay(&m) && menu_mp_bots_locked(&m));
+    /* CROSSPLAY NONE, PC, XBOX (her order 11-05): RIGHT / A step on, LEFT back, wrapping; XBOX also locks the bots, keeps the 13 CE maps, and START does nothing (an Xbox cannot join) */
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_LAN_XBOX && menu_mp_lan_xplay(&m) == MENU_LAN_XBOX && menu_mp_bots_locked(&m));
+    m.mp_row = MP_ROW_START; m.mp_map = MAP_MP_DEFAULT;
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP && m.launch_level == 0);
+    m.mp_row = MP_ROW_XPLAY;
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_MOVE && m.mp_crossplay == 0 && menu_mp_lan_xplay(&m) == MENU_LAN_NONE);   /* XBOX -> NONE */
+    CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && menu_mp_lan_xplay(&m) == MENU_LAN_XBOX && tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_LAN);   /* back: XBOX, PC */
+    m.mp_crossplay |= MENU_XPLAY_FIND;
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == (MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX));   /* FIND MATCH's own bit untouched */
+    m.mp_crossplay = MENU_XPLAY_LAN;
     m.mp_row = MP_ROW_BOTS;
     CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.mp_bots == 5);
     m.mp_row = MP_ROW_SKILL;

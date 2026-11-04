@@ -42,7 +42,9 @@ typedef enum { MENU_SILENT=-1, MENU_MOVE, MENU_ACCEPT, MENU_BACK } menu_sound_t;
 /* Gameplay input options (CONTROLS page), read by the level viewer. */
 #define MENU_MP_NAME_LEN 8   /* UI-09 CUSTOMISE NAME (mp_name); in both ELFs: the campaign's settings save keeps it */
 #define MENU_XPLAY_FIND 0x10u   /* UI-13 menu_t mp_crossplay: the HALOCFG byte 327 bits, both ELFs */
-#define MENU_XPLAY_LAN 0x20u
+#define MENU_XPLAY_LAN 0x20u       /* LOCAL (LAN) CROSSPLAY PC */
+#define MENU_XPLAY_LAN_XBOX 0x40u  /* LOCAL (LAN) CROSSPLAY XBOX (her order 11-05, F-MP-XBOX-PROBE; bit 6, an older save has 0 there: NONE or PC as it was) */
+#define MENU_XPLAY_SAVED (MENU_XPLAY_FIND | MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX)
 enum { MENU_POP_LOAD, MENU_POP_HOP, MENU_POP_JOIN, MENU_POP_NET, MENU_POP_HOST, MENU_POP_LOST };   /* menu_t load_error_back: COULD NOT LOAD LEVEL, the hop (no title), CANNOT JOIN, NO NETWORK, CANNOT HOST, CONNECTION LOST */
 typedef struct {
     int scheme;       /* SCHEME_* (controls.h): classic (stick moves), southpaw (stick looks), dual stick, keyboard + mouse */
@@ -709,7 +711,11 @@ static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || 
 /* PC CROSSPLAY of the kind picked (HEAD-TO-HEAD (IP) has none). ON: no bots and only the maps both sides have (menu_mp_map_shared); FIND MATCH never has bots (open
  * matches). The lock is the setting, fail-safe: a guest is only ever a DCE console (net_proto.h net_host_join_request takes a HELLO with NET_MAGIC, NET_PROTO and this
  * build, any other is refused), so no wire field has to say "PC" for the count to be 0. main.c passes 0 bots while it holds; the saved count is untouched. */
-static inline int menu_mp_crossplay(const menu_t *m) { return m->mp_crossplay & (m->mp_kind == MP_KIND_FIND ? MENU_XPLAY_FIND : m->mp_kind == MP_KIND_LAN ? MENU_XPLAY_LAN : 0u); }
+static inline int menu_mp_crossplay(const menu_t *m) { return m->mp_crossplay & (m->mp_kind == MP_KIND_FIND ? MENU_XPLAY_FIND : m->mp_kind == MP_KIND_LAN ? MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX : 0u); }
+/* LOCAL (LAN) CROSSPLAY: NONE, PC, XBOX (her order: that order). PC and XBOX alike: no bots, the 13 Halo CE maps (Parity 11-05: OpenCE ui_widget_game_data_input_functions.c:2425-2495
+ * maps 0-12 = the Xbox disc's; the Halo 2 arenas skipped). XBOX also makes LAN JOIN the Xbox search (F-MP-XBOX-PROBE). */
+enum { MENU_LAN_NONE, MENU_LAN_PC, MENU_LAN_XBOX, MENU_LAN_XPLAYS };
+static inline int menu_mp_lan_xplay(const menu_t *m) { return m->mp_crossplay & MENU_XPLAY_LAN_XBOX ? MENU_LAN_XBOX : m->mp_crossplay & MENU_XPLAY_LAN ? MENU_LAN_PC : MENU_LAN_NONE; }
 static inline int menu_mp_bots_locked(const menu_t *m) { return m->mp_kind == MP_KIND_FIND || menu_mp_crossplay(m); }
 int menu_mp_map_shared(int map);   /* the map index (MAP_MP_FIRST + map) is one a PC has too: a Halo CE map, not a Halo 2 arena on a CE folder (map.c mp_maps folder != id) */
 /* The link for those pages: src/net/menu_net.c (MP ELF only, over net_play.h). Weak: NULL in a host test that links menu.c alone, where HOST / JOIN do

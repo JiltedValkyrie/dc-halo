@@ -405,6 +405,11 @@ static const struct { uint8_t kind; const char *text; } mp_fails[MP_FAIL_COUNT] 
     [MP_FAIL_XBOX_REFUSED] = { MENU_POP_JOIN, "The Xbox refused." },
     [MP_FAIL_XBOX_JOIN] = { MENU_POP_JOIN, "This build cannot join Xbox matches." },   /* Parity 11-05: true about us, claims nothing about the Xbox */
 };
+/* LOCAL (LAN) CROSSPLAY one step (A or RIGHT +1, LEFT -1), wrapping NONE, PC, XBOX: bit 5 PC, bit 6 XBOX */
+static void mp_lan_xplay_step(menu_t *m, int r) {
+    const int v = (menu_mp_lan_xplay(m) + r + MENU_LAN_XPLAYS) % MENU_LAN_XPLAYS;
+    m->mp_crossplay = (uint8_t)((m->mp_crossplay & ~(MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX)) | (v == MENU_LAN_PC ? MENU_XPLAY_LAN : v == MENU_LAN_XBOX ? MENU_XPLAY_LAN_XBOX : 0u));
+}
 menu_sound_t menu_mp_fail(menu_t *m, int why) {
     if ((unsigned)why >= MP_FAIL_COUNT) return MENU_SILENT;
     menu_show_load_error(m, mp_fails[why].text);
@@ -1708,11 +1713,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_kind_row = (uint8_t)((m->mp_kind_row + ((movement & INPUT_DOWN) ? 1 : MP_KIND_ROWS - 1)) % MP_KIND_ROWS); return MENU_MOVE; }
         if (m->mp_kind_row == MP_KIND_XPLAY) {
             if (!(movement & (INPUT_LEFT|INPUT_RIGHT)) && !(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-            m->mp_crossplay ^= m->mp_kind == MP_KIND_FIND ? MENU_XPLAY_FIND : MENU_XPLAY_LAN; m->dirty = 1;
+            if (m->mp_kind == MP_KIND_FIND) m->mp_crossplay ^= MENU_XPLAY_FIND;
+            else mp_lan_xplay_step(m, (movement & INPUT_LEFT) ? -1 : 1);
+            m->dirty = 1;
             return MENU_MOVE;
         }
         if (!(pressed & INPUT_ACCEPT) || m->mp_kind == MP_KIND_FIND) return MENU_SILENT;
         if (m->mp_kind_row == MP_KIND_JOIN) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; }   /* JOIN BY ADDRESS (no LAN search in this build) */
+        else if (menu_mp_lan_xplay(m) == MENU_LAN_XBOX) return MENU_SILENT;   /* HOST faint: an Xbox cannot join a Dreamcast (no XNet, Parity 11-05) */
         else { m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; }
         return MENU_ACCEPT;
     }
@@ -1728,7 +1736,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             switch (m->mp_row) {
             case MP_ROW_TYPE: m->mp_type = mp_type_step(m->mp_type, r); m->mp_score = menu_mp_score_default(m->mp_type); mpo_restore_all(); return MENU_MOVE;   /* a new type loads its own settings: the GAME OPTIONS choices go (CE) */   /* a new type: its own score */
             case MP_ROW_MAP: mp_map_step(m, r); return MENU_MOVE;
-            case MP_ROW_XPLAY: m->mp_crossplay ^= MENU_XPLAY_LAN; m->dirty = 1; return MENU_MOVE;   /* the LOCAL (LAN) row's own bit */
+            case MP_ROW_XPLAY: mp_lan_xplay_step(m, r); m->dirty = 1; return MENU_MOVE;   /* the LOCAL (LAN) row's own value */
             case MP_ROW_BOTS: if (locked) return MENU_SILENT; m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1); return MENU_MOVE;
             case MP_ROW_TEAM: m->mp_team ^= 1; return MENU_MOVE;
             case MP_ROW_SCORE: { const int n = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + r + n) % n; return MENU_MOVE; }
@@ -1737,9 +1745,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->mp_row == MP_ROW_XPLAY) { m->mp_crossplay ^= MENU_XPLAY_LAN; m->dirty = 1; return MENU_MOVE; }
+        if (m->mp_row == MP_ROW_XPLAY) { mp_lan_xplay_step(m, 1); m->dirty = 1; return MENU_MOVE; }
         if (m->mp_row == MP_ROW_OPTIONS) { m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 1; return MENU_ACCEPT; }   /* UI-12 */
-        if (m->mp_row != MP_ROW_START || (menu_mp_crossplay(m) && !menu_mp_map_shared(m->mp_map))) return MENU_SILENT;   /* a map the other side lacks: nothing */
+        if (m->mp_row != MP_ROW_START || (menu_mp_crossplay(m) && !menu_mp_map_shared(m->mp_map)) || (m->mp_kind == MP_KIND_LAN && menu_mp_lan_xplay(m) == MENU_LAN_XBOX)) return MENU_SILENT;   /* a map the other side lacks, or XBOX: nothing */
         if (!menu_net_host) { m->launch_level = 17; m->page = PAGE_MAIN; return MENU_ACCEPT; }   /* a build without the link: the match with bots at once (main.c: INSERT DISC 3 if needed, then level_multiplayer) */
         if (menu_net_host(m) != 0) return menu_mp_fail(m, MP_FAIL_CLOSING_HOST);   /* -1: the link is still closing */
         m->page = PAGE_MP_HOST; m->mp_start_wait = 0;   /* the lobby: a dial takes about 30 s */

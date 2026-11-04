@@ -154,7 +154,7 @@ int main(int argc, char **argv) {
                         m.page = PAGE_MP; m.mp_row = row; m.mp_type = type; m.mp_map = map;
                         m.mp_bots = v % 3 == 0 ? 0 : v % 3 == 1 ? 1 : MENU_MP_BOTS_MAX; m.single_image = (uint8_t)(v >= 3);
                         m.mp_team = v & 1; m.mp_score = v % menu_mp_score_count(type); m.mp_skill = (v + row) % MENU_MP_SKILLS;
-                        m.mp_kind = (uint8_t)((v + map) % 3); m.mp_crossplay = (uint8_t)((v + type) & 1 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN : 0);
+                        m.mp_kind = (uint8_t)((v + map) % 3); m.mp_crossplay = (uint8_t)((v + type) % 3 == 1 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN : (v + type) % 3 == 2 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX : 0);   /* LAN NONE / PC / XBOX */
                         snprintf(what, sizeof(what), "SET UP MATCH wide %d row %d type %d map %d v %d", wide, row, type, map, v);
                         check_page(&m, wide);
                     }
@@ -169,7 +169,7 @@ int main(int argc, char **argv) {
                         if (pg == 4 && row > MP_JOIN_HOST) continue;
                         menu_init(&m);
                         if (wide) m.video.res_index = VIDEO_RES_WIDE;
-                        m.theme = theme; m.mp_crossplay = (uint8_t)(v & 1 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN : 0);
+                        m.theme = theme; m.mp_crossplay = (uint8_t)(v & 1 ? MENU_XPLAY_FIND | (v & 2 ? MENU_XPLAY_LAN_XBOX : MENU_XPLAY_LAN) : 0);
                         if (v & 2) { m.mp_net.ind.state = NET_IND_ONLINE; m.mp_net.busy = 1; }
                         if (v & 2) memcpy(m.mp_name, "WWWWWWWW", MENU_MP_NAME_LEN);
                         if (pg == 0) { m.page = PAGE_MP_HUB; m.mp_hub_row = (uint8_t)row; }

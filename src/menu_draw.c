@@ -1341,6 +1341,10 @@ static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_
 #define MP_ALONE_SOLO "Nobody has joined."   /* Gouache 11-05: no bots word while they are locked */
 #define MP_ALONE(m) (menu_mp_bots_locked(m) ? MP_ALONE_SOLO : MP_ALONE_BOTS)
 #define MP_XPLAY_NOTE "No bots. Only maps PC players have."   /* Gouache 11-05: what the switch does in this build (no PC traffic: Parity) */
+/* LOCAL (LAN) CROSSPLAY NONE / PC / XBOX (her order 11-05; Gouache words): the value and its note */
+static const char *const lan_xplay_names[MENU_LAN_XPLAYS] = { "NONE", "PC", "XBOX" };
+static const char *const lan_xplay_notes[MENU_LAN_XPLAYS] = { "Dreamcast consoles only. Bots and every map.", MP_XPLAY_NOTE, "EXPERIMENTAL. Xbox consoles only." };   /* Lead 11-05: true until the search is wired */
+#define MP_XBOX_NO_HOST "This build cannot host for Xbox consoles."   /* Lead 11-05; Parity: the Xbox joins over its secure layer (XNet), which a Dreamcast has not */
 
 /* HOST: STATUS, this console's ADDRESS (the guest types it), START (lit once a player joined; the match is step 5). The plates once the link is up. */
 static void page_mp_host(page_t *p, const menu_t *m) {
@@ -1490,6 +1494,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     const char *const *const types = mp_type_names;
     const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
     const int locked = menu_mp_bots_locked(m), xplay = menu_mp_crossplay(m) != 0, map_off = xplay && !menu_mp_map_shared(map), lan = m->mp_kind == MP_KIND_LAN;
+    const int lx = lan ? menu_mp_lan_xplay(m) : MENU_LAN_NONE, no_start = map_off || lx == MENU_LAN_XBOX;   /* XBOX: an Xbox cannot join this host */
     const int bots = locked ? 0 : m->mp_bots >= 0 && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : 0, team = m->mp_team & 1;   /* the saved count is kept; locked shows 0 */
     const int score_n = menu_mp_score_count(type), score = m->mp_score >= 0 && m->mp_score < score_n ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
     const char *map_names[MAP_MP_COUNT];
@@ -1512,14 +1517,14 @@ static void page_mp(page_t *p, const menu_t *m) {
     int k = 0;
     list_row(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
     list_row_ex(p, k++, "MAP", map_value, m->mp_row == MP_ROW_MAP, map_off ? LIST_VALUE_DIM : 0);
-    if (lan) list_row_ex(p, k++, "PC CROSSPLAY", on_off[xplay], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
+    if (lan) list_row_ex(p, k++, "CROSSPLAY", lan_xplay_names[lx], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
     list_row_ex(p, k++, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS, locked ? LIST_DIM : 0);
     list_row_ex(p, k++, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
     list_row(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
     list_row_ex(p, k++, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL, locked ? LIST_DIM : 0);
     list_row(p, k++, "GAME OPTIONS", mpo_custom_any() ? "CUSTOM" : "DEFAULT", m->mp_row == MP_ROW_OPTIONS);
     mp_hairline(p, k);
-    const list_item_t start = { "START", NULL, 0, map_off ? LIST_DIM : 0 };
+    const list_item_t start = { "START", NULL, 0, no_start ? LIST_DIM : 0 };
     list_row_at(p, p->list_top + k * p->pitch + MP_GAP, &start, m->mp_row == MP_ROW_START, k);
     card_t c = { 0 };
     c.adjustable = 1;
@@ -1533,7 +1538,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "MAP"; c.value = map_value; c.options = map_names; c.option_count = MAP_MP_COUNT; c.option_current = map; c.note = map_off ? "Not available during crossplay." : note;
         break;
     }
-    case MP_ROW_XPLAY: c.name = "PC CROSSPLAY"; c.value = on_off[xplay]; c.note = MP_XPLAY_NOTE; break;
+    case MP_ROW_XPLAY: c.name = "CROSSPLAY"; c.value = lan_xplay_names[lx]; c.note = lan_xplay_notes[lx]; break;
     case MP_ROW_BOTS:
         if (locked) { c.name = "BOTS"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
         if (!bots) snprintf(note, sizeof(note), "No bots: you alone on the map.");
@@ -1547,7 +1552,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
         break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
-    default: c.name = "START"; c.adjustable = 0; c.note = map_off ? "Not available during crossplay." : "Open the match and wait."; faint = map_off; break;
+    default: c.name = "START"; c.adjustable = 0; c.note = lx == MENU_LAN_XBOX ? MP_XBOX_NO_HOST : map_off ? "Not available during crossplay." : "Open the match and wait."; faint = no_start; break;
     }
     card_draw(p, &c);
     if (faint) footer(p, hints_back, 1, NULL, 0);
@@ -1581,19 +1586,20 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
 /* FIND MATCH / LOCAL (LAN) (UI-13): PC CROSSPLAY (its own saved bit), JOIN, HOST. FIND MATCH has no service in this build: JOIN and HOST faint. */
 static void page_mp_kind(page_t *p, const menu_t *m) {
     const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : 0;
-    const int on = (m->mp_crossplay & (find ? MENU_XPLAY_FIND : MENU_XPLAY_LAN)) != 0;
+    const int on = (m->mp_crossplay & (find ? MENU_XPLAY_FIND : MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX)) != 0, lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), xbox = lx == MENU_LAN_XBOX;
+    const char *const xname = find ? "PC CROSSPLAY" : "CROSSPLAY", *const xvalue = find ? on_off[on] : lan_xplay_names[lx];
     mp_title(p, "MULTIPLAYER", find ? "FIND MATCH" : "LOCAL (LAN)", "CONNECTION LOST");
-    list_row_ex(p, MP_KIND_XPLAY, "PC CROSSPLAY", on_off[on], row == MP_KIND_XPLAY, LIST_ADJUST);
+    list_row_ex(p, MP_KIND_XPLAY, xname, xvalue, row == MP_KIND_XPLAY, LIST_ADJUST);
     list_row_ex(p, MP_KIND_JOIN, "JOIN", find ? "Not in this build." : NULL, row == MP_KIND_JOIN, find ? LIST_DIM : 0);
-    list_row_ex(p, MP_KIND_HOST, "HOST", find ? "Not in this build." : NULL, row == MP_KIND_HOST, find ? LIST_DIM : 0);
+    list_row_ex(p, MP_KIND_HOST, "HOST", find ? "Not in this build." : NULL, row == MP_KIND_HOST, find || xbox ? LIST_DIM : 0);
     card_t c = { 0 };
     switch (row) {
-    case MP_KIND_XPLAY: c.name = "PC CROSSPLAY"; c.value = on_off[on]; c.adjustable = 1; c.note = MP_XPLAY_NOTE; break;
+    case MP_KIND_XPLAY: c.name = xname; c.value = xvalue; c.adjustable = 1; c.note = find ? MP_XPLAY_NOTE : lan_xplay_notes[lx]; break;
     case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Open matches are not in this build." : "Type the other console's address."; break;
-    default: c.name = "HOST"; c.note = find ? "Hosting on the internet is not in this build." : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
+    default: c.name = "HOST"; c.note = find ? "Hosting on the internet is not in this build." : xbox ? MP_XBOX_NO_HOST : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
     }
     card_draw(p, &c);
-    if (row == MP_KIND_XPLAY) footer(p, hints_adjust, 2, NULL, 0); else if (find) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
+    if (row == MP_KIND_XPLAY) footer(p, hints_adjust, 2, NULL, 0); else if (find || (xbox && row == MP_KIND_HOST)) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
 }
 
 /* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub, and the page a hub row opens. A value row is "< VALUE >"; a row the engine does not read yet is faint with
