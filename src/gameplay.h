@@ -817,6 +817,47 @@ int gameplay_fire_projectile_from(gameplay_t *g, unsigned def, const float origi
 /* Shoots a hitscan projectile (a bullet, a shotgun pellet): the damage falls with distance per the definition's damage range and the
  * ray passes through up to three bodies where the material response says overpenetrate. Returns the first actor hit or -1. */
 typedef struct { float point[3], normal[3]; int hit_world; int bodies; } gameplay_shot_t;
+#if DCE_MULTIPLAYER
+/* A synchronous, borrowed collision observation, NOT an encoded native hit.
+ * Every pointer expires on callback return. IDs here are full DCE actor/tag
+ * identities, never native salted IDs. -1 denotes the local player; a vehicle
+ * target uses the vehicle-ops ID instead of an actor slot. actor_id is INVALID
+ * for the player/vehicle, whose live identity is owned by the match adapter.
+ * The adapter must resolve current native object/owner/damage IDs and life /
+ * connection generations before copying a report into its bounded queue.
+ * These ray capsules/hulls do not provide native collision-node/region/material
+ * indices. They remain -1; surface_type and body_part are presentation metadata
+ * and MUST NOT be substituted for those indices. The adapter must reject any
+ * report it cannot represent truthfully. No packet, clock or damage is invented.
+ */
+enum { GP_NATIVE_HIT_BODY, GP_NATIVE_HIT_VEHICLE };
+enum { GP_HIT_NOT_NATIVE, GP_HIT_NATIVE_REPORTED, GP_HIT_NATIVE_DROPPED };
+typedef struct {
+    const float *muzzle, *direction, *point, *normal;
+    uint32_t owner_actor_id, target_actor_id, projectile_index, projectile_tag;
+    int owner, target;
+    float distance, scale;
+    int16_t node, region, material;
+    uint16_t surface_type;
+    uint8_t target_kind, body_part, reserved[2];
+} gameplay_native_hit_t;
+/* Optional weak MP link seam: no callback storage or gameplay_t growth.
+ * Called only inside an active MP match for an eligible hitscan body/hull hit,
+ * before damage, knockback, kill credit or AI retaliation. Unbound = old path.
+ * NOT_NATIVE must mean the match is actually outside native client authority,
+ * never queue pressure, missing identity or a failed native report. Any other
+ * result suppresses local harm; REPORTED and DROPPED distinguish queue outcome.
+ * OpenCE network_damage.c:748-805 suppresses unauthorized client harm even when
+ * its report queue is full. Sound/impact effects and ray continuation remain.
+ * Do not change objects, poll networking or re-enter gameplay in this callback.
+ * Native projectile impacts use collision point for damage origin/epicenter
+ * (items/projectiles.c:1560-1575); muzzle is retained as shot evidence, not a
+ * replacement damage origin. Native host time comes from the actual session.
+ * Melee, moving projectiles, explosions and host aftermath need their own seams.
+ */
+int gameplay_native_hitscan_hit(const gameplay_t *g, const gameplay_native_hit_t *hit,
+                                 const gameplay_world_t *world);
+#endif
 int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], const float dir[3], int owner,
                          const gameplay_world_t *world, gameplay_shot_t *shot);
 /* ---- difficulty, vitality, damage chain and the AI fire model (weapons.bin v4; OpenCE objects/damage.c, ai/actor_combat.c) ----

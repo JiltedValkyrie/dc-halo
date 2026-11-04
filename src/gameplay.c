@@ -3298,6 +3298,30 @@ void gameplay_impact_normal(uint32_t id, float normal[3]) {
     normal[0] = n.x; normal[1] = n.y; normal[2] = n.z;
 }
 
+#if DCE_MULTIPLAYER
+extern int gameplay_native_hitscan_hit(const gameplay_t *, const gameplay_native_hit_t *,
+                                        const gameplay_world_t *) __attribute__((weak));
+/* No retained pointer/state: the native adapter owns authority and live binding.
+ * Keep this observation outside cause_damage so a native hit cannot roll local
+ * harm, claim kill credit or wake an AI before the host's actual aftermath. */
+static int native_hitscan_hit(const gameplay_t *g, unsigned def, int owner,
+        const hit_t *hit, const float muzzle[3], const float dir[3], float distance,
+        float scale, const gameplay_world_t *world) {
+    if (!mp_match || !gameplay_native_hitscan_hit) return GP_HIT_NOT_NATIVE;
+    const gameplay_native_hit_t report = {
+        .muzzle = muzzle, .direction = dir, .point = hit->point, .normal = hit->normal,
+        .owner_actor_id = owner >= 0 && owner < GP_MAX_ACTORS ? g->actors[owner].id : GP_INVALID_ID,
+        .target_actor_id = hit->kind == HIT_BODY && hit->body >= 0 ? g->actors[hit->body].id : GP_INVALID_ID,
+        .projectile_index = def, .projectile_tag = pdef(def)->tag,
+        .owner = owner, .target = hit->body, .distance = distance, .scale = scale,
+        .node = -1, .region = -1, .material = -1, .surface_type = (uint16_t)hit_surface(hit),
+        .target_kind = hit->kind == HIT_VEHICLE ? GP_NATIVE_HIT_VEHICLE : GP_NATIVE_HIT_BODY,
+        .body_part = hit->kind == HIT_BODY ? hit->part : GP_PART_UNKNOWN
+    };
+    return gameplay_native_hitscan_hit(g, &report, world);
+}
+#endif
+
 int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], const float direction[3], int owner,
                          const gameplay_world_t *world, gameplay_shot_t *shot) {
     const wpn_projectile_def_t *d = pdef(def);
@@ -3337,11 +3361,17 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
             if (!friendly && d->impact_hi > 0.0f) {
                 float scale = 1.0f;
                 if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
+#if DCE_MULTIPLAYER
+                if (native_hitscan_hit(g, def, owner, &hit, origin, dir, at, scale, world) == GP_HIT_NOT_NATIVE) {
+#endif
                 gameplay_hit_t ctx;
                 fill_hit(&ctx, GP_HIT_BULLET, dir, hit.point, GP_PART_UNKNOWN, owner);
                 dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, scale), .attacker = owner,
                              .attacker_faction = (uint8_t)faction, .slot = WPN_DAMAGE_IMPACT, .weapon = 1, .proj = d, .point_z = hit.point[2], .dir = dir };
                 vehicle_cause_damage(g, hit.body, &dm, &ctx, world);
+#if DCE_MULTIPLAYER
+                }
+#endif
             }
             memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
             shot->hit_world = 1;   /* the impact effect at the hull */
@@ -3353,6 +3383,9 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         if (d->v0 != d->vf && d->dmg_dist_hi > d->dmg_dist_lo) scale = 1.0f - fminf(fmaxf((at - d->dmg_dist_lo) / (d->dmg_dist_hi - d->dmg_dist_lo), 0.0f), 1.0f);
         int friendly = !hostile(g, faction, body_faction(g, hit.body)) && !friendly_damage_on(g);
         if (!friendly && d->impact_hi > 0.0f) {
+#if DCE_MULTIPLAYER
+            if (native_hitscan_hit(g, def, owner, &hit, origin, dir, at, scale, world) == GP_HIT_NOT_NATIVE) {
+#endif
             gameplay_hit_t ctx;
             fill_hit(&ctx, GP_HIT_BULLET, dir, hit.point, hit.part, owner);
             dmg_t dm = { .amount = damage_amount(g, d->impact_min, d->impact_lo, d->impact_hi, scale), .attacker = owner,
@@ -3364,6 +3397,9 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
                 a->target = -1; a->last_seen = 2.0f;
                 memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
             }
+#if DCE_MULTIPLAYER
+            }
+#endif
         }
         if (!got) { first = hit.body; got = 1; }
         shot->bodies++;

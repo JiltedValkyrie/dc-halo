@@ -60,11 +60,31 @@ collision reports. Shared movement/combat/death/score/respawn and live fit
 remain unproven. Formal Haiku review remains unavailable; lead review is
 supplemental and does not replace it.
 
-The b6 HOST capture does not prove a hang: verification invokes23999 voluntary
-sleeps over48865862 CRC bytes. KOS's100Hz scheduler can stretch these to
-minutes. A longer bounded unchanged-image capture is underway. The retry
-instruction during CHECKING is a separate confirmed menu defect; missing IP
-is expected until verification opens the network. No completed map load yet.
+The longer b6 HOST capture ended after 480 replay seconds, about 412 seconds
+after choosing HOST, still checking. No admission or completed map load is
+proven. Verification invokes 23,999 voluntary sleeps over 48,865,862 CRC bytes;
+KOS scheduling can stretch these, but that is not a proven cause. The next
+image adds bounded worker progress diagnostics instead of repeating unchanged
+waiting. The retry instruction during CHECKING is a separate confirmed menu
+defect; missing IP is expected until verification opens the network.
+
+### Actual hitscan authority seam (2026-11-04)
+
+The real body and vehicle-hull collision paths now expose a synchronous MP
+callback before local damage. Unbound/offline/DCE behavior remains unchanged.
+Native reported and dropped outcomes both suppress local harm, knockback,
+credit and AI retaliation, preserving impact presentation and overpenetration.
+This follows pinned OpenCE network_damage.c:748-805: queue pressure never
+restores client authority. The callback retains actual local identities and
+collision vectors; absent native node/region/material indices stay unknown.
+The future adapter must resolve full native identities and observed host time.
+
+Three focused checks pass without skips across strict, fast-math and sanitizer
+runs. MP-off preprocessing is byte-identical; standalone MP text grows 428 B,
+data/BSS/VRAM/AICA do not grow. Observation 60 B on SH-4, helper stack 64 B under
+the unchanged 368 B caller, plus future callback/library frames. No native
+backend binds this hook yet; moving projectiles, explosions, melee, hit queue
+and shared gameplay remain open. No capability or acceptance credit is added.
 
 Current source checkpoint follows `839ef968`. The MP SH-4 ELF at `890f3947`
 compiled and linked successfully. Blood Gulch conversion reached MP animation
