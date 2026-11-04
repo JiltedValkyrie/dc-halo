@@ -1,7 +1,7 @@
 # Title controls
 
 - START or A: open menu; select highlighted item.
-- D-pad or stick up/down: select Campaign, Outpost Firefight, Recordings (once you have seen a scene), ONI DATABASE, DISCOGRAPHY, Settings, Credits; MULTIPLAYER from disc 1 or 2 asks INSERT DISC 3 (B back) and starts the multiplayer half, on a single image of both it starts at once; on the multiplayer half CAMPAIGN or OUTPOST FIREFIGHT goes back (INSERT DISC 1 on discs); there MULTIPLAYER opens the MULTIPLAYER page: up/down pick a row (TEAM only in TEAM SLAYER), left/right change it, A on CUSTOMISE opens that page (up/down rows; A on NAME edits it, up/down the letter, left/right the next, A or B done; left/right the COLOUR shade and SEX; A on DONE or B goes back), A on START begins, A on HOST or JOIN opens that network page (JOIN: A on ADDRESS or PORT edits it, up/down the digit, left/right the next digit, A or B done; A on JOIN joins), B on HOST / JOIN keeps the connection and goes back, B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER (up/down, A: STAY CONNECTED or DISCONNECT), B goes back ([GAME_GUIDE.md](GAME_GUIDE.md#multiplayer-disc-3-against-bots)) (over a running campaign the main menu lists only Resume and Settings: the three modes and the credits are not listed; over an OUTPOST or FIREFIGHT run SETTINGS does not list VIDEO) (OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).
+- D-pad or stick up/down: select Campaign, Multiplayer, Outpost Firefight, EXTRAS (A opens ONI DATABASE, DISCOGRAPHY and THEATRE: up/down pick, A opens, B goes back; THEATRE is faint until you have seen a cutscene), Settings, Credits; MULTIPLAYER from disc 1 or 2 asks INSERT DISC 3 (B back) and starts the multiplayer half, on a single image of both it starts at once; on the multiplayer half CAMPAIGN or OUTPOST FIREFIGHT goes back (INSERT DISC 1 on discs); there MULTIPLAYER opens the MULTIPLAYER page: up/down pick a row (TEAM only in TEAM SLAYER), left/right change it, A on CUSTOMISE opens that page (up/down rows; A on NAME edits it, up/down the letter, left/right the next, A or B done; left/right the COLOUR shade and SEX; A on DONE or B goes back), A on START begins, A on HOST or JOIN opens that network page (JOIN: A on ADDRESS or PORT edits it, up/down the digit, left/right the next digit, A or B done; A on JOIN joins), B on HOST / JOIN keeps the connection and goes back, B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER (up/down, A: STAY CONNECTED or DISCONNECT), B goes back ([GAME_GUIDE.md](GAME_GUIDE.md#multiplayer-disc-3-against-bots)) (over a running campaign the main menu lists only Resume and Settings: the three modes and the credits are not listed; over an OUTPOST or FIREFIGHT run SETTINGS does not list VIDEO) (OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).
 - Hold direction: repeat after 400 ms, then every 140 ms.
 - Settings is a hub: CONTROLS, VIDEO, AUDIO, CONSOLE, RESTORE ALL DEFAULTS (asks first, KEEP MY SETTINGS is the default; DEBUG too after the title code; without it no DEBUG INFO row: a saved panel reads OFF). AUDIO: MUSIC VOLUME (OFF, 10 to 100 %), MENU SOUNDS. Left/right adjust a value, A opens a page or toggles.
 - DEBUG INFO VERBOSE (the perf overlay, [docs/archive/build/PROFILING.md](archive/build/PROFILING.md) "VERBOSE perf overlay"): in a level or a cutscene, HOLD LT + RT (both triggers past 25 %), then press X for the next view (Frame, BSP, Pie, Memory, Report) or Y to freeze / resume the numbers. BSP shows what the slowest and the last slow frame spent ([docs/archive/build/PROFILING.md](archive/build/PROFILING.md) "VERBOSE: the BSP view"). While LT + RT are held the game gets no input (fire and zoom included), so the chord changes nothing in play; let go and the game is yours again. Nothing is bound to it, it only reads the pad while DEBUG INFO is VERBOSE or KOS.
@@ -146,7 +146,7 @@ On the VICTORY screen (wave 10 cleared): A goes on into ENDLESS, B finishes. GAM
 
 # DISCOGRAPHY controls
 
-MAIN MENU > DISCOGRAPHY (README "DISCOGRAPHY"; a Halo: DCE extra, DEPARTURE, not in OpenCE). Menu level only: the same keys as every menu.
+MAIN MENU > EXTRAS > DISCOGRAPHY (README "DISCOGRAPHY"; a Halo: DCE extra, DEPARTURE, not in OpenCE). Menu level only: the same keys as every menu.
 - The list (PLAY ALL, then the albums) and an album's tracks: D-pad or stick UP / DOWN pick a row, A opens it or plays it, B goes back (B on the list leaves and stops the music).
 - The player: LEFT / RIGHT pick one of BACK, PLAY / PAUSE, NEXT, LOOP 1, LOOP ALL; A presses it; B goes back to the list or the album with the music still playing.
   BACK restarts the track after 3 seconds, else goes to the previous track. LOOP 1 and LOOP ALL are off at the start and switch each other off.
@@ -154,7 +154,7 @@ MAIN MENU > DISCOGRAPHY (README "DISCOGRAPHY"; a Halo: DCE extra, DEPARTURE, not
 
 # ONI DATABASE controls
 
-The extras model viewer (MAIN MENU > ONI DATABASE, README "ONI DATABASE"). The model list is a menu; the viewer
+The extras model viewer (MAIN MENU > EXTRAS > ONI DATABASE, README "ONI DATABASE"). The model list is a menu; the viewer
 uses your CONTROL SCHEME and REMAP bindings, so the buttons are whatever drives those actions in a level (the on-screen
 text lists your own bindings):
 

@@ -736,7 +736,7 @@ static menu_sound_t discog_page(menu_t *m, unsigned pressed, unsigned movement) 
         if (m->dg_view == DG_VIEW_PLAYER) { m->dg_view = p->scope < 0 ? DG_VIEW_LIST : DG_VIEW_ALBUM; return MENU_BACK; }
         if (m->dg_view == DG_VIEW_ALBUM) { m->dg_view = DG_VIEW_LIST; return MENU_BACK; }
         discog_stop(p);
-        m->page = PAGE_MAIN;
+        m->page = PAGE_EXTRAS;
         return MENU_BACK;
     }
     const int accept = (pressed & INPUT_ACCEPT) != 0;
@@ -791,13 +791,7 @@ const uint8_t menu_main_order[MAIN_TABLE_ROWS] = {
 #if FIREFIGHT_MODE
     MAIN_FIREFIGHT,
 #endif
-    MAIN_RECORDINGS,
-#if GALLERY_MODE
-    MAIN_GALLERY,
-#endif
-#if DISCOGRAPHY_MODE
-    MAIN_DISCOGRAPHY,
-#endif
+    MAIN_EXTRAS,
     MAIN_SETTINGS, MAIN_CREDITS
 };
 #define MENU_STICK_DEAD 48   /* the menu's stick threshold, of 127 */
@@ -838,7 +832,6 @@ unsigned menu_key_input(const controls_input_t *in) {
 int menu_main_row_of(int id) {
     int k = 0;
     for (int i = 0; i < MAIN_TABLE_ROWS; i++) {
-        if (menu_main_order[i] == MAIN_RECORDINGS) continue;
         if (menu_main_order[i] == id) return k;
         k++;
     }
@@ -847,9 +840,8 @@ int menu_main_row_of(int id) {
 
 /* Which ids a running campaign hides (menu.h menu_main_rows). */
 /* campaign: 0 title, 1 a campaign running, 2 an OUTPOST / FIREFIGHT run running (its pause menu has no VIDEO row either: the arena's props, world and objects are fixed, VIDEO stays on the title's main menu). */
-/* 4: the title's list with RECORDINGS, once a scene was seen (F-THEATRE) */
-static int main_mode(const menu_t *m) { return m->campaign_active ? (m->run_active ? 2 : 1) : m->played ? 4 : 0; }
-static int main_hidden(int id, int campaign) { return id == MAIN_RECORDINGS ? campaign != 4 : (campaign & 3) && (id == MAIN_MULTIPLAYER || id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS); }
+static int main_mode(const menu_t *m) { return m->campaign_active ? (m->run_active ? 2 : 1) : 0; }
+static int main_hidden(int id, int campaign) { return (campaign & 3) && (id == MAIN_MULTIPLAYER || id == MAIN_FIREFIGHT || id == MAIN_EXTRAS || id == MAIN_CREDITS); }
 static int main_rows_for(int campaign) {
     int n = 0;
     for (int i = 0; i < MAIN_TABLE_ROWS; i++) n += !main_hidden(menu_main_order[i], campaign);
@@ -1044,9 +1036,19 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DISCOG) return discog_page(m, pressed, movement);
+    if (m->page == PAGE_EXTRAS) {   /* her 11-04 night: ONI DATABASE (DREAMCAST MAGIC: main.c runs level_gallery, back here), DISCOGRAPHY (DEPARTURE, not OpenCE: the music player), THEATRE (F-THEATRE: a scene seen plays again; unseen rows show ?????) */
+        if (pressed & INPUT_BACK) { m->page = PAGE_MAIN; return MENU_BACK; }
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->extras_row = (uint8_t)((m->extras_row + ((movement & INPUT_DOWN) ? 1 : EXTRAS_ROWS - 1)) % EXTRAS_ROWS); return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->extras_row == EXTRAS_ONI) { if (!GALLERY_MODE) return MENU_SILENT; m->launch_level = 6; return MENU_ACCEPT; }
+        if (m->extras_row == EXTRAS_DISCOG) { if (!DISCOGRAPHY_MODE) return MENU_SILENT; m->page = PAGE_DISCOG; m->dg_view = DG_VIEW_LIST; m->dg_row = 0; return MENU_ACCEPT; }
+        if (!m->played) return MENU_SILENT;   /* THEATRE: no scene seen yet */
+        m->page = PAGE_RECORDINGS; m->rec_row = 0;
+        return MENU_ACCEPT;
+    }
     if (m->page == PAGE_RECORDINGS) {   /* F-THEATRE: A plays a row that was seen; main.c action 16 comes back here */
         const int rows = menu_recording_rows(m);
-        if (pressed & INPUT_BACK) { m->page = PAGE_MAIN; return MENU_BACK; }
+        if (pressed & INPUT_BACK) { m->page = PAGE_EXTRAS; return MENU_BACK; }
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->rec_row = (m->rec_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT) || !(m->played >> menu_recording_id(m, m->rec_row) & 1u)) return MENU_SILENT;
         m->launch_level = 16;
@@ -1635,9 +1637,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_ACCEPT;
         }
 #endif
-        if (id == MAIN_GALLERY) {   /* DREAMCAST MAGIC: main.c runs level_gallery; not over a campaign in progress (it would drop that map's tables) */
+        if (id == MAIN_EXTRAS) {   /* ONI DATABASE, DISCOGRAPHY, THEATRE: menu level only, as the three were (not over a campaign in progress: main_hidden) */
             if (m->campaign_active) return MENU_SILENT;
-            m->launch_level = 6;
+            m->page = PAGE_EXTRAS;
+            m->extras_row = EXTRAS_ONI;
             return MENU_ACCEPT;
         }
         if (FIREFIGHT_MODE && id == MAIN_FIREFIGHT) {   /* FIREFIGHT (DEPARTURE, not OpenCE): its start page (FIGHT, START), then main.c runs level_firefight; not over a campaign in progress (it would drop that map's tables) */
@@ -1649,18 +1652,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->ff_row = 0;
             for (int k = 0; k < MENU_FF_SIDES && !menu_ff_side_ok(m, m->ff_side); k++) m->ff_side = (m->ff_side + 1) % MENU_FF_SIDES;   /* the first side this disc can host */
             menu_ff_arena_fit(m);   /* an arena this side's host offers */
-            return MENU_ACCEPT;
-        }
-        if (DISCOGRAPHY_MODE && id == MAIN_DISCOGRAPHY) {   /* DISCOGRAPHY (DEPARTURE, not OpenCE): the music player; menu level only, and not over a campaign in progress (as the other extras) */
-            if (m->campaign_active) return MENU_SILENT;
-            m->page = PAGE_DISCOG;
-            m->dg_view = DG_VIEW_LIST;
-            m->dg_row = 0;
-            return MENU_ACCEPT;
-        }
-        if (id == MAIN_RECORDINGS) {   /* listed only at the title, with a scene seen */
-            m->page = PAGE_RECORDINGS;
-            m->rec_row = 0;
             return MENU_ACCEPT;
         }
         if (id == MAIN_CREDITS && !m->campaign_active) {   /* CREDITS: the full roll (main.c level_credits); with a campaign in memory the short page, as DREAMCAST MAGIC cannot drop its tables */
