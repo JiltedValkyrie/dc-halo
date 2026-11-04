@@ -161,7 +161,7 @@ int main(int argc, char **argv) {
         for (int pg = 0; pg <= MPO_PAGES; pg++)
             for (int sub = 0; sub < 9; sub++)
                 for (int theme = 0; theme < 2; theme++)
-                    for (int type = 0; type < 2; type++) {
+                    for (int type = 0; type < MENU_MP_TYPES; type++) {
                         menu_init(&m);
                         if (wide) m.video.res_index = VIDEO_RES_WIDE;
                         m.theme = theme; m.mp_type = type;

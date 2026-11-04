@@ -150,6 +150,22 @@ int main(void) {
     { mp_variant_t v; mpo_variant(&v, 1); CHECK(v.no_kill_penalty); menu_mp_opt_apply(&v); }
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_ROW_OPTIONS);
     mpo_restore_all(); m.mp_type = 0; m.mp_score = 1;
+    /* every game type: the base of a row is the type's own variant (IRON CTF: 200 % health stays the default, the store stays 0), a step and back leaves it 0 */
+    { mp_variant_t iron; mp_variant_preset(&iron, MP_PRESET_IRON_CTF); CHECK(mp_setting_get(&iron, MP_SET_HEALTH) == 3 && iron.health > 1.99f); }
+    for (int t = 0; t < MP_TYPE_COUNT; t++) {
+        mp_variant_t base, cur;
+        mpo_restore_all(); m.mp_type = t; m.mp_score = menu_mp_score_default(t);
+        mp_type_variant(&base, t); mpo_variant(&cur, t);
+        CHECK(!mpo_custom_any() && cur.health == base.health && cur.score_to_win == base.score_to_win);
+        m.page = PAGE_MP_OPT; m.mp_opt_row = MPO_HUB_MODE; tap(&m, INPUT_ACCEPT);
+        CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_page == MPO_PAGE_MODE && mpo_page_custom(mpo_mode(t), MPO_PAGE_MODE) == 0);
+        m.page = PAGE_MP_OPTP; m.mp_opt_page = MPO_PAGE_PLAYERS; m.mp_opt_sub = 1;   /* HEALTH */
+        tap(&m, INPUT_RIGHT); CHECK(mpo_custom_any()); mpo_variant(&cur, t); CHECK(cur.health != base.health);
+        tap(&m, INPUT_LEFT); CHECK(!mpo_custom_any());
+        m.page = PAGE_MP_OPT; m.mp_opt_row = MPO_HUB_RESTORE; tap(&m, INPUT_ACCEPT); CHECK(!mpo_custom_any());
+    }
+    { uint8_t ids[MPO_MAX_ROWS]; CHECK(mpo_page_rows(MP_MODE_ODDBALL, MPO_PAGE_MODE, ids) == 8 && mpo_page_rows(MP_MODE_CTF, MPO_PAGE_MODE, ids) == 5); }
+    m.mp_type = MP_TYPE_SLAYER; m.mp_score = menu_mp_score_default(MP_TYPE_SLAYER); mpo_restore_all();
     /* the faint pages: ITEMS and INDICATORS have no live row, DREAMCAST rows are VIDEO's (one stored value) */
     m.page = PAGE_MP_OPT; m.mp_opt_row = MPO_HUB_ITEMS; tap(&m, INPUT_ACCEPT);
     CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_sub == 4);   /* only RESTORE DEFAULTS */

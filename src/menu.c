@@ -441,10 +441,11 @@ uint8_t menu_mp_opt_store[MP_SET_COUNT];   /* GAME OPTIONS: 0 = the type's own, 
  * cursor skips it. mp_opt_sub counts rows from 0; the row after the last is RESTORE DEFAULTS. */
 static int mpo_sub_rows(const menu_t *m, uint8_t *ids) {
     if (m->mp_opt_page == MPO_PAGE_DREAMCAST) { for (int i = 0; i < MPO_DC_ROWS; i++) ids[i] = (uint8_t)(MPO_DC_BASE + i); return MPO_DC_ROWS; }
-    return mpo_page_rows(MP_MODE_SLAYER, m->mp_opt_page, ids);   /* the mode: SLAYER / TEAM SLAYER are the only ones this tree starts (level.c) */
+    return mpo_page_rows(mpo_mode(m->mp_type), m->mp_opt_page, ids);   /* the game type's mode page */
 }
-static int mpo_row_live(uint8_t id) {
+static int mpo_row_live(const menu_t *m, uint8_t id) {
     if (MPO_IS_DC(id)) return 1;
+    if (id == MPO_TEAM_MIRROR) return mpo_mode(m->mp_type) == MP_MODE_SLAYER;   /* SLAYER <-> TEAM SLAYER; the other types have no team twin */
     const mpo_def_t *d = mpo_def(id);
     return d && d->live;
 }
@@ -475,7 +476,7 @@ static menu_sound_t mp_opt_update(menu_t *m, unsigned input, unsigned movement, 
         const int step = (movement & INPUT_DOWN) ? 1 : rows - 1;
         for (int k = 0; k < rows; k++) {
             *cursor = (uint8_t)((*cursor + step) % rows);
-            if (hub || *cursor >= n || mpo_row_live(ids[*cursor])) break;   /* RESTORE always stops it */
+            if (hub || *cursor >= n || mpo_row_live(m, ids[*cursor])) break;   /* RESTORE always stops it */
         }
         return MENU_MOVE;
     }
@@ -485,24 +486,24 @@ static menu_sound_t mp_opt_update(menu_t *m, unsigned input, unsigned movement, 
         m->mp_opt_page = m->mp_opt_row; m->mp_opt_sub = 0; m->page = PAGE_MP_OPTP;
         uint8_t sub[MPO_MAX_ROWS];
         const int c = mpo_sub_rows(m, sub);
-        for (int k = 0; k < c && !mpo_row_live(sub[m->mp_opt_sub]); k++) m->mp_opt_sub++;   /* the first row the engine reads */
+        for (int k = 0; k < c && !mpo_row_live(m, sub[m->mp_opt_sub]); k++) m->mp_opt_sub++;   /* the first row the engine reads */
         return MENU_ACCEPT;
     }
     const int dir = (movement & INPUT_RIGHT) ? 1 : -1;
     const int horizontal = (movement & (INPUT_LEFT | INPUT_RIGHT)) != 0, accept = (pressed & INPUT_ACCEPT) != 0;
     if (m->mp_opt_sub >= n) {   /* RESTORE DEFAULTS */
         if (!accept) return MENU_SILENT;
-        mpo_restore_page(MP_MODE_SLAYER, m->mp_opt_page);
-        if (m->mp_opt_page == MPO_PAGE_MODE) { m->mp_type = 0; m->mp_score = menu_mp_score_default(0); }   /* the mirrors of the first page */
+        mpo_restore_page(mpo_mode(m->mp_type), m->mp_opt_page);
+        if (m->mp_opt_page == MPO_PAGE_MODE) m->mp_score = menu_mp_score_default(m->mp_type);   /* the mirror of the first page */
         return MENU_ACCEPT;
     }
     if (!horizontal && !accept) return MENU_SILENT;
     const uint8_t id = ids[m->mp_opt_sub];
-    if (!mpo_row_live(id)) return MENU_SILENT;
+    if (!mpo_row_live(m, id)) return MENU_SILENT;
     if (MPO_IS_DC(id)) return mpo_dc_step(m, input, pressed, movement, now, id - MPO_DC_BASE);
-    if (id == MPO_SCORE_MIRROR) { m->mp_score = (m->mp_score + (horizontal ? dir : 1) + MENU_MP_SCORES) % MENU_MP_SCORES; return MENU_MOVE; }
-    if (id == MPO_TEAM_MIRROR) { m->mp_type ^= 1; m->mp_score = menu_mp_score_default(m->mp_type); return MENU_MOVE; }
-    return mpo_step(m->mp_type & 1, id, horizontal ? dir : 1) ? MENU_MOVE : MENU_SILENT;
+    if (id == MPO_SCORE_MIRROR) { const int sc = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + (horizontal ? dir : 1) + sc) % sc; return MENU_MOVE; }
+    if (id == MPO_TEAM_MIRROR) { m->mp_type = m->mp_type == MP_TYPE_SLAYER ? MP_TYPE_TEAM_SLAYER : MP_TYPE_SLAYER; m->mp_score = menu_mp_score_default(m->mp_type); mpo_restore_all(); return MENU_MOVE; }
+    return mpo_step(m->mp_type, id, horizontal ? dir : 1) ? MENU_MOVE : MENU_SILENT;
 }
 
 /* CUSTOMISE (UI-09) back to MULTIPLAYER */
@@ -1639,7 +1640,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
             const int r = (movement & INPUT_RIGHT) ? 1 : -1;
             switch (m->mp_row) {
-            case MP_ROW_TYPE: m->mp_type = mp_type_step(m->mp_type, r); m->mp_score = menu_mp_score_default(m->mp_type); return MENU_MOVE;   /* a new type: its own score */
+            case MP_ROW_TYPE: m->mp_type = mp_type_step(m->mp_type, r); m->mp_score = menu_mp_score_default(m->mp_type); mpo_restore_all(); return MENU_MOVE;   /* a new type loads its own settings: the GAME OPTIONS choices go (CE) */   /* a new type: its own score */
             case MP_ROW_MAP: m->mp_map = (m->mp_map + r + MAP_MP_COUNT) % MAP_MP_COUNT; return MENU_MOVE;
             case MP_ROW_BOTS: m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1); return MENU_MOVE;
             case MP_ROW_TEAM: m->mp_team ^= 1; return MENU_MOVE;
