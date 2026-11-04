@@ -163,7 +163,7 @@ Multiplayer saves nothing yet; the friend list is planned. A full card: the game
 
 ## ONI DATABASE (extras: model viewer)
 
-MAIN MENU > ONI DATABASE shows one model at a time on its own, outside any game. It is an extra, not part of Halo
+MAIN MENU > EXTRAS > ONI DATABASE shows one model at a time on its own, outside any game. It is an extra, not part of Halo
 (a departure from OpenCE): it changes no setting and writes nothing to the VMU's memory. While a campaign is in progress the
 row is not listed (the main menu over a running game shows RESUME and SETTINGS only: the credits, the real roll, are the title's main menu only). The title music keeps looping the whole time, through every model load, and is still
 playing when you go back to the menu.
@@ -446,11 +446,11 @@ Video in a match: draw distance fixed at 90%, bump maps off, whatever the preset
 
 ## RECORDINGS (extras: scene replay)
 
-MAIN MENU > RECORDINGS is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE). The row appears after you have seen your first cutscene in the campaign, and is not listed over a running game. A plays a scene, B goes back. A scene you have not seen shows as ?????; a scene counts as seen even if you skipped it. CREDITS joins the list after the last level's ending. A replay plays alone: scene changes in the world around it are those of the map's start, and it writes no save.
+MAIN MENU > EXTRAS > THEATRE (the RECORDINGS list) is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE). The row is faint until you have seen your first cutscene in the campaign, and EXTRAS is not listed over a running game. A plays a scene, B goes back. A scene you have not seen shows as ?????; a scene counts as seen even if you skipped it. CREDITS joins the list after the last level's ending. A replay plays alone: scene changes in the world around it are those of the map's start, and it writes no save.
 
 ## DISCOGRAPHY (extras: music player)
 
-MAIN MENU > DISCOGRAPHY is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no music player). It plays music from the
+MAIN MENU > EXTRAS > DISCOGRAPHY is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no music player). It plays music from the
 menu: nothing else is loaded, so it uses no extra video memory and no extra main RAM (the title music's own stream and 256 KB read-ahead are reused). With a campaign
 in progress the row is not listed, like the other extras. Leaving the page stops the player and the title music comes back.
 
