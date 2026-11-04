@@ -373,3 +373,11 @@ Scholar and Parity: campaign55/MP15 unchanged; no booted milestone or measured
 speed gain. Lead accepts shared-reader source checkpoint: combined native
 SH4 text falls196B quiet/195B verbose; heap/BSS/VRAM/AICA delta0. Existing
 16KiB worker stack retained; target high-water and elapsed-time gates OPEN.
+
+### 2026-11-04 - native directory crypto provider
+
+Parity and Scholar: campaign55/MP15 unchanged; unlinked verification provider
+adds no boot, TLS, menu, admission or gameplay proof. Lead retains55/15.
+Current game-linked RAM/VRAM/AICA0B; retained provider17767B text, complete
+component22776B text, request plus known stack23616B before caller/thread/TLS.
+No resident offset accepted; integration and runtime gates remain OPEN.
