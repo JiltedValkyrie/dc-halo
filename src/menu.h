@@ -155,11 +155,14 @@ enum { BASE_MSG_NONE, BASE_MSG_BOUGHT, BASE_MSG_SHORT, BASE_MSG_MAX, BASE_MSG_CL
 enum { PROFILE_TAG, PROFILE_FRIEND, PROFILE_COLOUR, PROFILE_GENDER, PROFILE_INTERESTS, PROFILE_FIELD0, PROFILE_ROMANCE = PROFILE_FIELD0 + OPS_BACKSTORY, PROFILE_RANDOM, PROFILE_ID, PROFILE_DONE, PROFILE_ROWS };
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
-#define MAIN_ROWS (4 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)   /* the rows of a save that has seen no scene; RECORDINGS is one more once it has (F-THEATRE) */
-#define MAIN_TABLE_ROWS (MAIN_ROWS + 1)
+#define MAIN_ROWS (5 + FIREFIGHT_MODE)   /* CAMPAIGN, MULTIPLAYER, [OUTPOST FIREFIGHT], EXTRAS, SETTINGS, CREDITS (her 11-04 night: ONI DATABASE, DISCOGRAPHY and THEATRE moved under EXTRAS) */
+#define MAIN_TABLE_ROWS MAIN_ROWS
 /* The MAIN MENU rows by id (user 2026-10-24: play modes first, then the extras, then the options, CREDITS last). menu_main_order is the ONE table of the display order: row -> id.
  * Every row keeps its id and its behaviour; only the order on screen is this table's. The pause menu's first row (RESUME) is the CAMPAIGN id and stays on top. */
-typedef enum { MAIN_CAMPAIGN, MAIN_MULTIPLAYER, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_CREDITS, MAIN_RECORDINGS, MAIN_IDS } main_id_t;
+typedef enum { MAIN_CAMPAIGN, MAIN_MULTIPLAYER, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_CREDITS, MAIN_RECORDINGS, MAIN_EXTRAS, MAIN_IDS } main_id_t;   /* GALLERY, DISCOGRAPHY, RECORDINGS keep their ids and behaviour but are rows of PAGE_EXTRAS, not of the main list */
+/* PAGE_EXTRAS (her 11-04 night, like ODST's): ONI DATABASE (the model viewer, id MAIN_GALLERY), DISCOGRAPHY, THEATRE (RECORDINGS: a scene not seen yet shows ?????). A kill switch off (GALLERY_MODE, DISCOGRAPHY_MODE) leaves the row faint. */
+#define PAGE_EXTRAS ((menu_page_t)(PAGE_DEBUG + 6))
+enum { EXTRAS_ONI, EXTRAS_DISCOG, EXTRAS_THEATRE, EXTRAS_ROWS };
 extern const uint8_t menu_main_order[MAIN_TABLE_ROWS];
 extern int menu_codex_max_scroll;   /* see menu.c */
 int menu_main_row_of(int id);   /* the display row of an id in the full list (no campaign running, no scene seen), -1 when that mode is switched off */
@@ -520,7 +523,8 @@ typedef struct {
     unsigned previous, direction;
     uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
     uint32_t held_ms;                 /* how long the direction has been held */
-    char load_error[149];             /* (149 + load_error_back + mp_armour + mp_name:  menu_t keeps its size, the frame cache holds a copy) a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
+    char load_error[148];             /* (148 + load_error_back + mp_armour + mp_name + extras_row:  menu_t keeps its size, the frame cache holds a copy) a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
+    uint8_t extras_row;               /* PAGE_EXTRAS: the row (EXTRAS_*) */
     uint8_t load_error_back;          /* F15.exec: the hop's pop-up (main.c): no title, B BACK under it (Gouache 11-04); menu_show_load_error clears it */
     char mp_name[MENU_MP_NAME_LEN + 1]; /* UI-09 CUSTOMISE NAME: up to 8 characters A-Z 0-9 and a hyphen in place 2 or 3, a 0 ends it; empty reads SPARTAN; HALOCFG bytes 335..342 (both ELFs keep it) */
     uint8_t mp_armour;                /* UI-09 CUSTOMISE ARMOUR: 0 not set yet, else 1 + the OpenCE profile_color_table row 0..17 (src/mp_colours.h); HALOCFG byte 334, kept by both ELFs */

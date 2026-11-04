@@ -178,6 +178,15 @@ int main(int argc, char **argv) {
             check_page(&m, wide);
         }
 #endif
+        /* EXTRAS (her 11-04 night): every row, scene seen or not, both themes */
+        for (int row = 0; row < EXTRAS_ROWS; row++)
+            for (int v = 0; v < 4; v++) {
+                menu_init(&m);
+                if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                m.page = PAGE_EXTRAS; m.extras_row = (uint8_t)row; m.theme = v & 1; m.played = (v & 2) ? 1u : 0u;
+                snprintf(what, sizeof(what), "EXTRAS wide %d row %d v %d", wide, row, v);
+                check_page(&m, wide);
+            }
         /* every other page, every row and a few states of each */
         for (int page = 0; page <= PAGE_OP_REWARD; page++)
             for (int row = 0; row < 24; row++)
