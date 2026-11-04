@@ -988,6 +988,8 @@ static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a fi
 static float mp_move_scale = 1.0f;   /* the human's walk speed scale of the game type (Oddball's ball, Race's catch-up), set each match tick (mp_level_mode_units) */
 static void mp_level_human_fired(void);   /* fire_player_shot: the radar tick and the camo ding (F15.k, below mp_level_bot_spawn) */
 #define MP_HUMAN_FIRED() mp_level_human_fired()
+static int mp_level_carrying(void);   /* the human holds the flag or the ball: it is his weapon and fires nothing (CTF, Oddball; below mp_level_step's helpers) */
+#define MP_CARRYING() (mp_mode && mp_level_carrying())
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
 static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over it (mp_pause_frame); mp_carnage_prev: the pad when it opened (edges only) */
 static unsigned mp_carnage_prev;
@@ -1024,6 +1026,9 @@ static inline void mp_level_tick(void) {}
 #define mp_level_sounds_load() ((void)0)   /* a macro, not an inline stub: a new declaration moved GCC's choices in an unrelated function (lamp_bake_apply, 14 B, SH-4 2026-11-03) */
 static inline void mp_hook_attach(void) {}
 #define MP_VEH_OK(pi) 1
+#endif
+#if !DCE_MULTIPLAYER
+#define MP_CARRYING() 0
 #endif
 static float gameplay_half_fov(void) { return campaign_mode && !firefight_mode ? campaign_half_fov : BASE_HALF_FOV; }
 /* FFVEH (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; docs: <patches>/9c_ffveh_plan.md): the host's vehicles.bin is loaded for the run and FIREFIGHT owns its
@@ -33122,11 +33127,11 @@ resident_fallback:
                  * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
                 /* bipeds.c:4355: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
-                if(((co.pressed>>ACT_MELEE)&1) && weapon_melee_begin(&weapon,zoom_level>=0)) {
+                if(((co.pressed>>ACT_MELEE)&1) && !MP_CARRYING() && weapon_melee_begin(&weapon,zoom_level>=0)) {
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4373) */
                 }
-                if(((co.pressed>>ACT_GRENADE)&1) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && gthrow_begin(&player_throw,gameplay.tick)) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
+                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && gthrow_begin(&player_throw,gameplay.tick)) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
                     /* units.c:4482-4596 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
                     unsigned thrown_type=gameplay.player.grenade_type&1u;
                     if(!(thrown_type ? gameplay.player.plasma_grenades : gameplay.player.grenades)) thrown_type^=1u;   /* the selected type is out: the other one is thrown (gameplay_throw_grenade) */
@@ -33428,7 +33433,7 @@ after_input:
             const int seated_fire = player_vehicle >= 0;   /* the player fires from his seat (player_seat_fire): no first person weapon, the seat's muzzle and aiming screen */
             int mag_before = weapon.mag;
             const seat_fire_ammo_t ammo_before = { weapon.mag, weapon.reserve, weapon.age };
-            int fire_held = ((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw);   /* the weapon is busy while a grenade is thrown (units.c:6007-6010) */
+            int fire_held = ((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw) && !MP_CARRYING();   /* the weapon is busy while a grenade is thrown (units.c:6007-6010); MULTIPLAYER: the flag or ball in his hands is the weapon and fires nothing */
             hud_trigger = fire_held;
             /* player_aim_projectile (aim_assist.c:542): the shot bends toward the autoaim target, within the deviation cone */
             float fire_dir[3] = { fwd_axis[0], fwd_axis[1], fwd_axis[2] }, tp_hit[3];
@@ -39101,6 +39106,18 @@ static void mp_level_mode_died(mp_run_t *r, int p, int killer) {
     case MP_MODE_CTF: mp_ctf_unit_died(&r->mode_st.ctf, p, r->body[p].pos); break;
     case MP_MODE_ODDBALL: mp_oddball_player_killed(&r->mode_st.oddball, g, killer, p, r->body[p].pos); break;
     default: break;
+    }
+}
+
+/* CTF / Oddball (type 0): the flag or the ball is the carrier's weapon (OpenCE: a flag-weapon, weapon_is_flag); the port has no first person weapon model for it
+ * (MP_MODE_ASSETS.md S2 ADAPT), so the rifle stays in hand and does not fire, nor does a grenade fly. Melee is refused too (OpenCE: the flag weapon prevents melee, H: the tag flag not read). */
+static int mp_level_carrying(void) {
+    const mp_run_t *r = mp_run;
+    if (!r) return 0;
+    switch (r->match.game.v.mode) {
+    case MP_MODE_CTF: return r->mode_st.ctf.carrying[0] != MP_NONE;
+    case MP_MODE_ODDBALL: return r->mode_st.oddball.type == MP_BALL_NORMAL && mp_oddball_held(&r->mode_st.oddball, 0) > 0;
+    default: return 0;
     }
 }
 
