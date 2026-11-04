@@ -38,9 +38,33 @@ static void menu_net_me(const menu_t *m, net_player_t *me) {
 /* a new HOST / JOIN: what the last link left on the page goes */
 static void menu_net_fresh(menu_t *m) { m->mp_net.error = 0; m->mp_net.lost = 0; m->mp_net.reason = 0; }
 
+/* her rule 11-05: the failure the session status just turned into, as a pop-up (menu_mp_fail); once, on the change (the link / session serial row prints too) */
+static int menu_net_why(int st) {
+    switch (st) {
+    case NET_PLAY_LINK_FAILED:
+        switch (net_link_error()) {
+        case NET_E_NO_ADAPTER: return MP_FAIL_NO_LINK;
+        case NET_E_DHCP: return MP_FAIL_DHCP;
+        case NET_E_NO_DIALTONE: return MP_FAIL_DIALTONE;
+        case NET_E_NO_CARRIER: return MP_FAIL_CARRIER;
+        case NET_E_PPP: return MP_FAIL_LOGIN;
+        case NET_E_BIND: return np.role == NET_ROLE_HOST ? MP_FAIL_PORT_BUSY_HOST : MP_FAIL_PORT_BUSY_JOIN;
+        case NET_E_NOMEM: return MP_FAIL_NOMEM;
+        case NET_E_LINK_LOST: return MP_FAIL_LINK_LOST;
+        default: return MP_FAIL_NET_START;   /* NET_E_SOCKET */
+        }
+    case NET_PLAY_NO_ANSWER: return MP_FAIL_NO_ANSWER;
+    case NET_PLAY_REFUSED: { const int r = net_play_reason(&np); return r == NET_R_OLD || r == NET_R_NEW || r == NET_R_BUILD ? MP_FAIL_VERSION : MP_FAIL_REFUSED; }
+    case NET_PLAY_LOST: return MP_FAIL_HOST_LOST;
+    default: return -1;
+    }
+}
+
 void menu_net_tick(menu_t *m) {
+    static uint8_t last;   /* the status last frame */
     menu_net_view_t *v = &m->mp_net;
     const int st = net_play_poll(&np, 0, 0);
+    if (st != last) { last = (uint8_t)st; menu_mp_fail(m, menu_net_why(st)); }   /* -1: not a failure, nothing shown */
     if (st == NET_PLAY_LINK_FAILED) {
         v->error = (uint8_t)net_link_error();
         net_play_leave(&np, NET_R_QUIT);   /* closes the FAILED link: the next HOST / JOIN is a new open */

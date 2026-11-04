@@ -295,6 +295,28 @@ int main(int argc, char **argv) {
                 for (int i = 0; i < text_count; i++) if (strstr(texts[i].text, "...") && failures++ < 12) fprintf(stderr, "CUT [%s]: \"%s\"\n", what, texts[i].text);
             }
         mw_set_keyboard_keys(0);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        /* her rule 11-05: each MULTIPLAYER failure pop-up (menu_mp_fail), both themes, keyboard or pad: its texts clear of each other, the reason whole in its two lines (its last word drawn) */
+        for (int why = 0; why < MP_FAIL_COUNT; why++)
+            for (int theme = 0; theme < 2; theme++)
+                for (int kb = 0; kb < 2; kb++) {
+                    menu_t pm;
+                    menu_init(&pm);
+                    menu_mp_fail(&pm, why);
+                    mw_set_keyboard_keys(kb);
+                    mw_theme_set(theme);
+                    text_count = 0; chip_count = 0;
+                    menu_draw_load_error(&sink, pm.load_error, pm.load_error_back);
+                    snprintf(what, sizeof(what), "MP failure pop-up %d theme %d keyboard %d", why, theme, kb);
+                    states++;
+                    analyse(0);
+                    const char *last = strrchr(pm.load_error, ' ');
+                    int whole = 0;
+                    for (int i = 0; i < text_count; i++) if (strstr(texts[i].text, last ? last + 1 : pm.load_error)) whole = 1;
+                    if ((!whole || pm.load_error_back < MENU_POP_JOIN) && failures++ < 12) fprintf(stderr, "MP POP-UP [%s]: \"%s\" not whole or no title\n", what, pm.load_error);
+                }
+        mw_set_keyboard_keys(0);
+#endif
     }
     /* OUTPOST Friend ID (a Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST_SHARE_CODE.md): the PROFILE page with and without the FRIEND ID row, the ROSTER with imported friends, every stage of the IMPORT page */
     for (int wide = 0; wide < 2; wide++) {

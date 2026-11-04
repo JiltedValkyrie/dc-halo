@@ -381,6 +381,36 @@ uint32_t menu_mp_join_ip(const menu_t *m) {
     return a == 0 || d == 0 || d == 255u ? 0 : ip;   /* no host has a network's own number or a broadcast address */
 }
 uint16_t menu_mp_join_port(const menu_t *m) { return (uint16_t)mp_join_field(m, MENU_MP_JOIN_ADDR, MENU_MP_JOIN_PORT); }
+/* the pop-up of each MP_FAIL_*: its title and words (Gouache + Scholar 11-05; the link's own causes named, Gouache asked: net.h NET_E_*, net_play.h NET_PLAY_*) */
+static const struct { uint8_t kind; const char *text; } mp_fails[MP_FAIL_COUNT] = {
+    [MP_FAIL_ADDRESS] = { MENU_POP_JOIN, "The address is not valid. Check all four numbers." },
+    [MP_FAIL_PORT] = { MENU_POP_JOIN, "The port must be between 1 and 65535." },
+    [MP_FAIL_CLOSING_JOIN] = { MENU_POP_JOIN, "The last connection is still closing. Try again." },   /* net_play_open: the link CLOSING (or FAILED, not yet closed) */
+    [MP_FAIL_CLOSING_HOST] = { MENU_POP_HOST, "The last connection is still closing. Try again." },
+    [MP_FAIL_NO_LINK] = { MENU_POP_NET, "No network link. Check the cable and the adapter." },   /* NET_E_NO_ADAPTER: no BBA, no modem */
+    [MP_FAIL_DHCP] = { MENU_POP_NET, "The network gave no address. Check the router." },        /* NET_E_DHCP */
+    [MP_FAIL_DIALTONE] = { MENU_POP_NET, "No dial tone. Check the phone cable." },              /* NET_E_NO_DIALTONE */
+    [MP_FAIL_CARRIER] = { MENU_POP_NET, "The number did not answer." },                        /* NET_E_NO_CARRIER */
+    [MP_FAIL_LOGIN] = { MENU_POP_NET, "The dial-up connection failed." },                        /* NET_E_PPP: ppp_init, no PPP device, the login (Parity 11-05) */
+    [MP_FAIL_PORT_BUSY_HOST] = { MENU_POP_HOST, "The port is in use." },                       /* NET_E_BIND */
+    [MP_FAIL_PORT_BUSY_JOIN] = { MENU_POP_JOIN, "The port is in use." },
+    [MP_FAIL_NOMEM] = { MENU_POP_NET, "Not enough memory for the network." },                  /* NET_E_NOMEM */
+    [MP_FAIL_NET_START] = { MENU_POP_NET, "The network could not start." },                    /* NET_E_SOCKET */
+    [MP_FAIL_LINK_LOST] = { MENU_POP_NET, "The connection dropped." },                         /* NET_E_LINK_LOST */
+    [MP_FAIL_NO_ANSWER] = { MENU_POP_JOIN, "No answer from the host." },                       /* NET_PLAY_NO_ANSWER: no WELCOME in 10 s */
+    [MP_FAIL_REFUSED] = { MENU_POP_JOIN, "The host refused the join." },                       /* NET_PLAY_REFUSED: full, closed, map, game type */
+    [MP_FAIL_VERSION] = { MENU_POP_JOIN, "Different version. Both sides need the same build." },   /* NET_PLAY_REFUSED: NET_R_OLD / NEW / BUILD */
+    [MP_FAIL_HOST_LOST] = { MENU_POP_LOST, "The host stopped answering." },                    /* NET_PLAY_LOST: silent 15 s */
+    [MP_FAIL_XBOX_NONE] = { MENU_POP_JOIN, "No Xbox answered." },
+    [MP_FAIL_XBOX_REFUSED] = { MENU_POP_JOIN, "The Xbox refused." },
+    [MP_FAIL_XBOX_JOIN] = { MENU_POP_JOIN, "This build cannot join Xbox matches." },   /* Parity 11-05: true about us, claims nothing about the Xbox */
+};
+menu_sound_t menu_mp_fail(menu_t *m, int why) {
+    if ((unsigned)why >= MP_FAIL_COUNT) return MENU_SILENT;
+    menu_show_load_error(m, mp_fails[why].text);
+    m->load_error_back = mp_fails[why].kind;
+    return MENU_MOVE;
+}
 /* UP / DOWN on a digit: 0..9 wrapping; an octet over 255 reads 255, a port over 65535 reads 65535 (the digits change to say so) */
 static void mp_join_digit(menu_t *m, int step) {
     const int pos = m->mp_join_pos, port = pos >= MENU_MP_JOIN_ADDR, at = port ? MENU_MP_JOIN_ADDR : pos / 3 * 3, n = port ? MENU_MP_JOIN_PORT : 3;
@@ -1017,7 +1047,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     m->previous = input;
     if (m->load_error[0]) {   /* the pop-up has the pad: A / ENTER / START (all INPUT_ACCEPT) or B / ESC dismiss it, nothing else gets through to the page behind */
         m->direction = 0;
-        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->load_error[0] = 0; return (pressed & INPUT_ACCEPT) ? MENU_ACCEPT : MENU_BACK; }
+        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) {
+            m->load_error[0] = 0;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            if (m->load_error_back >= MENU_POP_JOIN) return MENU_MOVE;   /* an MP failure: the tick only (Gouache) */
+#endif
+            return (pressed & INPUT_ACCEPT) ? MENU_ACCEPT : MENU_BACK;
+        }
         return MENU_SILENT;
     }
     if (m->page != PAGE_TITLE) m->code_pos = 0;
@@ -1705,7 +1741,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->mp_row == MP_ROW_OPTIONS) { m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 1; return MENU_ACCEPT; }   /* UI-12 */
         if (m->mp_row != MP_ROW_START || (menu_mp_crossplay(m) && !menu_mp_map_shared(m->mp_map))) return MENU_SILENT;   /* a map the other side lacks: nothing */
         if (!menu_net_host) { m->launch_level = 17; m->page = PAGE_MAIN; return MENU_ACCEPT; }   /* a build without the link: the match with bots at once (main.c: INSERT DISC 3 if needed, then level_multiplayer) */
-        if (menu_net_host(m) != 0) return MENU_SILENT;   /* -1: the link is still closing */
+        if (menu_net_host(m) != 0) return menu_mp_fail(m, MP_FAIL_CLOSING_HOST);   /* -1: the link is still closing */
         m->page = PAGE_MP_HOST; m->mp_start_wait = 0;   /* the lobby: a dial takes about 30 s */
         return MENU_ACCEPT;
     }
@@ -1734,8 +1770,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->mp_join_row == MP_JOIN_HOST) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; return MENU_ACCEPT; }   /* HEAD-TO-HEAD (IP): SET UP MATCH */
         if (m->mp_join_row != MP_JOIN_GO) { m->mp_join_edit = 1; m->mp_join_pos = m->mp_join_row == MP_JOIN_PORT ? MENU_MP_JOIN_ADDR : 0; return MENU_ACCEPT; }
-        if (!menu_net_join || !menu_mp_join_ip(m) || !menu_mp_join_port(m)) return MENU_SILENT;   /* the card says to set the address first */
-        return menu_net_join(m) == 0 ? MENU_ACCEPT : MENU_SILENT;   /* -1: the link is still closing */
+        if (!menu_net_join) return MENU_SILENT;
+        if (!menu_mp_join_ip(m)) return menu_mp_fail(m, MP_FAIL_ADDRESS);   /* the card also says to set the address */
+        if (!menu_mp_join_port(m)) return menu_mp_fail(m, MP_FAIL_PORT);
+        return menu_net_join(m) == 0 ? MENU_ACCEPT : menu_mp_fail(m, MP_FAIL_CLOSING_JOIN);   /* -1: the link is still closing */
     }
     if (m->page == PAGE_MP_LEAVE) {   /* STAY CONNECTED / DISCONNECT */
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_leave_row ^= 1u; return MENU_MOVE; }
