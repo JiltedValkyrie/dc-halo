@@ -6,6 +6,8 @@
 #include "../src/weapon.c"
 #include "mp_guest.h"
 #include "mp_input.h"
+#include "mp_prediction.h"
+#include "elevator.h"
 #include "mp_motion.h"
 #include "mp_net.h"
 #include "mp_nav.h"
@@ -19,6 +21,8 @@ static gthrow_t player_throw;
 static float cam[3], yaw, pitch, player_head, player_fall, land_freeze, grounded_ticks, walk_speed_ticks;
 static int mp_mode, mp_leave, campaign_armed, zoom_level, player_grounded;
 static uint8_t crouch_latched;
+static float walk_vel[2];
+static elevator_rider_t player_lift={-1,0};
 static int campaign, born_local, born_remote, died_local, died_remote, views, audio_stops, resets, fail_spawn;
 static int run_state=1;
 int mp_net_match_state(const mp_net_ticket_t *ticket) { return ticket->nonce==7 ? run_state : -1; }
@@ -123,6 +127,30 @@ static void guards_and_retry(void) {
     CHECK(weapon.kind==WPN_TYPES && !weapon.mag && !weapon.reserve);
 }
 
+static void guest_position_correction(void) {
+    mp_run_t r;setup(&r);float fall=0;int ground=0;
+    mp_level_guest_apply(&fall,&ground);
+    float noted[3]={10,3,2};CHECK(mp_prediction_note(&r.online.prediction,10,1,noted,-1));
+    gameplay.tick=12;gameplay.player_pos[0]=12;
+    net_snap_player_t *s=&r.online.snapshot.wire[1];
+    s->flags|=NET_SNAP_PREDICTED;s->predicted_time=10;s->pos[0]=15;
+    s->vel[0]=.2f;s->vel[2]=-.3f;r.online.snapshot.clock.tick++;
+    mp_level_guest_apply(&fall,&ground);
+    CHECK(gameplay.player_pos[0]==17 && cam[0]==17 && resets==2);
+    CHECK(NEAR(walk_vel[0],6) && NEAR(player_fall,9) && NEAR(fall,9));
+    CHECK(r.online.prediction.own[10].pos[0]==15 && r.online.prediction.round_trip==2);
+    s->vel[0]=.4f;r.online.snapshot.clock.tick++;
+    mp_level_guest_apply(&fall,&ground);
+    CHECK(gameplay.player_pos[0]==17 && resets==2 && NEAR(walk_vel[0],6));
+    /* Without a prediction echo, use the source's direct tolerance fallback. */
+    s->flags&=(uint8_t)~NET_SNAP_PREDICTED;s->pos[0]=20;r.online.snapshot.clock.tick++;
+    mp_level_guest_apply(&fall,&ground);CHECK(gameplay.player_pos[0]==17 && resets==2);
+    s->pos[0]=21;r.online.snapshot.clock.tick++;mp_level_guest_apply(&fall,&ground);
+    CHECK(gameplay.player_pos[0]==21 && cam[0]==21 && resets==3 && NEAR(walk_vel[0],12));
+    s->flags=0;r.online.snapshot.clock.tick++;mp_level_guest_apply(&fall,&ground);
+    CHECK(!r.online.prediction.life && !r.online.prediction.valid);
+}
+
 static void presentation_clock(void) {
     memset(&gameplay,0,sizeof gameplay);
     gameplay.player.health=40; gameplay.player.shield=20; gameplay.player.camo_ticks=80;
@@ -158,7 +186,7 @@ static void presentation_clock(void) {
 }
 
 int main(void) {
-    guest_lifecycle(); guards_and_retry(); presentation_clock();
+    guest_lifecycle(); guards_and_retry(); guest_position_correction(); presentation_clock();
     puts("PASS guest state: life mapping, no-statistics death, direct inventory, rules and presentation-only clock");
     return 0;
 }

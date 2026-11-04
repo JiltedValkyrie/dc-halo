@@ -988,6 +988,7 @@ static int firefight_mode;
 #include "mp_authority.h"
 #include "mp_guest.h"
 #include "mp_input.h"
+#include "mp_prediction.h"
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
@@ -38499,6 +38500,7 @@ typedef struct {
     uint32_t guest_tick, guest_life[NET_MAX_PLAYERS]; /* applied tick and local-slot life identities */
     uint8_t guest_valid;
     mp_input_t outgoing;                 /* guest controls/history/cadence, no separate allocation */
+    mp_prediction_t prediction;          /* guest own-position history, same work union */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -39107,8 +39109,9 @@ static void mp_level_snapshot_authority(mp_run_t *r) {
 
 /* OpenCE distributed_handle_unit_state: a new host unit replaces the old life;
  * death presentation never calls mp_match_died (the host already scored it).
- * The first correction is direct; prediction replay/interpolation remain a
- * launch gate. Apply before frame-local controls, including their fall state. */
+ * Echoed host-accepted predictions correct against local position history.
+ * Host prediction acceptance and remote interpolation remain launch gates.
+ * Apply before frame-local controls, including their fall state. */
 static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     mp_run_t *r = mp_run;
     if (!mp_level_guest() || mp_leave || r->online.ticket.proto != NET_PROTO ||
@@ -39155,12 +39158,22 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
             amove_reset(AMOVE_PLAYER_BODY);
             memset(&player_throw, 0, sizeof player_throw);
             land_freeze = grounded_ticks = walk_speed_ticks = 0.0f;
+            mp_prediction_reset(&r->online.prediction, la->life);
         }
-        /* This baseline does not claim prediction or remote smoothing. Do not
-         * reset look every snapshot: the local input owns its view within a life. */
-        memcpy(gameplay.player_pos, local->pos, sizeof local->pos);
-        memcpy(gameplay.player_vel, local->vel, sizeof local->vel);
-        memcpy(cam, local->pos, sizeof local->pos); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
+        const int new_life = local_new || !r->online.guest_valid;
+        const int lift = player_grounded && player_lift.ticks == ELEVATOR_STICKY_TICKS ? player_lift.device : -1;
+        if (new_life) memcpy(gameplay.player_pos, local->pos, sizeof local->pos);
+        const int corrected = new_life ? 1 : mp_prediction_correct(&r->online.prediction,
+            gameplay.tick, la->life, local, lift, gameplay.player_pos);
+        if (corrected > 0) {
+            memcpy(gameplay.player_vel, local->vel, sizeof local->vel);
+            if (!new_life) {
+                walk_vel[0] = local->vel[0] * 30.0f; walk_vel[1] = local->vel[1] * 30.0f;
+                player_fall = -local->vel[2] * 30.0f; *fall_speed = player_fall;
+                amove_reset(AMOVE_PLAYER_BODY); /* cached contact planes belonged to the old position */
+            }
+            memcpy(cam, gameplay.player_pos, sizeof local->pos); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
+        }
         if (local_new || !r->online.guest_valid) { yaw = local->yaw; pitch = local->pitch; }
         if (mp_guest_inventory(&weapon, r->online.local_slots, la, local->weapon)) viewmodel_init();
         campaign_armed = local->weapon != NET_INPUT_NONE;
@@ -39175,6 +39188,8 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
         weapon_audio_silence();
     }
     mp_guest_player(&gameplay.player, local, la);
+    if (!(local->flags & NET_SNAP_ALIVE) && r->online.prediction.life)
+        mp_prediction_reset(&r->online.prediction, 0);
     mp_guest_rules(&r->match, &r->online.authority, snap);
     r->end_ticks = r->online.authority.end_ticks;
     r->online.remote_buttons = remote->buttons;
@@ -39195,6 +39210,11 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
             r->online.ticket.proto != NET_PROTO || mp_net_match_state(&r->online.ticket) != 1) return;
     const net_snap_player_t *pose = mp_snapshot_local(&r->online.snapshot, NET_ROLE_GUEST, 0);
     const mp_authority_player_t *a = mp_authority_local(&r->online.authority, &r->online.snapshot, NET_ROLE_GUEST, 0);
+    if (r->online.guest_valid && !gameplay.player.dead && !r->match.game.over && player_vehicle < 0) {
+        const int lift = player_grounded && player_lift.ticks == ELEVATOR_STICKY_TICKS ? player_lift.device : -1;
+        (void)mp_prediction_note(&r->online.prediction, gameplay.tick,
+            r->online.guest_life[0], gameplay.player_pos, lift);
+    }
     uint8_t zooms[MP_AUTH_WEAPONS] = {0};
     if (a) for (unsigned i = 0; i < MP_AUTH_WEAPONS; i++) {
         const unsigned kind = a->weapon[i].kind;
