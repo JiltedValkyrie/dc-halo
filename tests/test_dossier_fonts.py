@@ -36,15 +36,21 @@ class Pak(unittest.TestCase):
             pak = Path(directory) / "dossier_fonts.pak"
             cf.write_pak(pak, [cf.build_saira(cf.SAIRA / (name + ".ttf"), size, track) for name, size, track in cf.DOSSIER_FONTS])
             data = pak.read_bytes()
+            self.assertEqual(len(data), 23422)   # Gouache's three Saira Medium rows (17 / 14 / 11 px, tracking 1): the pak on the disc
+            self.assertEqual(struct.unpack_from("<I", data, 4)[0], 3)
             vram = 0
-            for i in range(2):
-                off = struct.unpack_from("<I", data, 8 + i * 12 + 4)[0]
+            sizes = []
+            for i in range(3):
+                off, length = struct.unpack_from("<II", data, 8 + i * 12 + 4)
                 w, h = struct.unpack_from("<2H", data, off + 8)
+                sizes.append((w, h, length))
                 th = 8
                 while th < h:
                     th *= 2
                 self.assertGreaterEqual(w, th)
                 vram += w * th // 2
+            self.assertEqual(sizes, [(256, 66, 9926), (256, 46, 7366), (256, 36, 6086)])
+            self.assertEqual(vram, 32 * 1024)   # 256 x 128 + 256 x 64 + 256 x 64 at 4 bits: exactly menu_sink_hud.c DOSSIER_VRAM_MAX
             self.assertLessEqual(vram, 32 * 1024)   # menu_sink_hud.c DOSSIER_VRAM_MAX
             exe = Path(directory) / "t.exe"
             subprocess.run([cc, "-std=c11", "-w", "-I", str(SRC), str(ROOT / "tests/font_dossier_test.c"), str(SRC / "font.c"), "-o", str(exe), "-lm"], check=True, env=env)
@@ -102,22 +108,23 @@ class Lifetime(unittest.TestCase):
 
     def test_needs_the_theme_and_the_pak(self):
         header = (SRC / "menu_widgets.h").read_text(encoding="utf-8", errors="replace")
-        self.assertIn("return MW_DOSSIER_SAIRA && mw_theme->rules && mw_dossier_loaded;", header)
+        self.assertIn("return MW_DOSSIER_SAIRA && mw_menu_page && mw_dossier_loaded;", header)   # UI-11: both themes, menu pages only
 
     def test_saira_dormant_under_dossier_v2(self):
-        # F-DOSSIER-SAIRA PARKED 11-03 (Gouache: DOSSIER in the Halo fonts): no load, the pause path compiled out; 1 brings it all back
+        # UI-11 (Gouache 2026-11-04): Saira Medium on both themes, 17 / 14 / 11 px, three atlases in 32,768 B; 0 brings the Halo fonts back
         header = (SRC / "menu_widgets.h").read_text(encoding="utf-8", errors="replace")
-        self.assertIn("#define MW_DOSSIER_SAIRA 0", header)
-        self.assertIn("const int want = MW_DOSSIER_SAIRA &&", MAIN)
-        self.assertIn("const int want = MW_DOSSIER_SAIRA && open &&", LEVEL)
-        self.assertIn("#if MW_DOSSIER_SAIRA", HUD)
+        self.assertIn("#define MW_DOSSIER_SAIRA 1", header)
+        self.assertIn("const int want = MW_DOSSIER_SAIRA;", MAIN)
+        self.assertIn("const int want = MW_DOSSIER_SAIRA && open;", LEVEL)
+        self.assertIn("#define DOSSIER_ATLASES 3", HUD)
+        self.assertIn("#define DOSSIER_VRAM_MAX (32u * 1024u)", HUD)
         self.assertIn("int menu_hud_dossier_open(void) { return -1; }", HUD)
 
     def test_the_pak_and_its_credit_ship_with_the_flag(self):
-        # F-DOSSIER-SAIRA-DISC (Lead 11-03): MW_DOSSIER_SAIRA 0 writes no dossier_fonts.pak, stages none (24,492 B off the disc) and rolls no Saira credit
+        # F-DOSSIER-SAIRA-DISC (Lead 11-03): MW_DOSSIER_SAIRA 0 writes no dossier_fonts.pak, stages none (23,422 B off the disc) and rolls no Saira credit
         sys.path.insert(0, str(ROOT / "tools" / "assets"))
         import convert_fonts as cf
-        self.assertFalse(cf.dossier_ships())
+        self.assertTrue(cf.dossier_ships())
         conv = (ROOT / "tools/assets/convert_fonts.py").read_text(encoding="utf-8")
         self.assertIn("    if dossier_ships():\n        print(f\"DOSSIER fonts: {DOSSIER_OUT} ({write_pak(DOSSIER_OUT,", conv)
         stage = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
