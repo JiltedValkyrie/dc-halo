@@ -19,6 +19,8 @@ from PIL import Image  # noqa: E402
 # ground 1738; bloodgulch ground 1780 is already RGB565 flat) keeps its ALPHA (OpenCE rasterizer_xbox_environment.c:1627-1629: the blend reads it) but PIL premultiplies
 # RGBA before it resizes, so every alpha < 0.25 texel (4.4 % of 1712) pulled its neighbours dark in the 4444 mips: the dark spots. straight_resize resizes the
 # colour as RGB and the alpha as its own channel (nothing premultiplied); format, side and VQ byte count are unchanged (0 RAM / VRAM / AICA / disc). MP maps only.
+# WIDENED (Lead 2026-11-04, executive): every shader environment base map of the map, normal ones too (b30 metal strips 8-16 % alpha < 0.25 and the like):
+# the same resize, alpha untouched. A texture with no alpha hole comes out byte for byte as before (test), one already RGB565 flat (opaque_runtime table) too.
 
 
 def straight_resize(img, size, resample):
@@ -41,24 +43,24 @@ def straight_mip_chain(img, side, height=None):
     return levels
 
 
-def blended_bases(m):
-    """Bitmap tag indices that are the base map of a blended (or blended base specular) shader environment of map `m`."""
+def senv_bases(m):
+    """Bitmap tag indices that are the base map of any shader environment (normal, blended, blended base specular) of map `m`."""
     out = set()
     for t in m.find("senv"):
         n = t.node
-        if str(n["shader environment type"]).startswith("blended") and n["base map"] and n["base map"].tag:
+        if n["base map"] and n["base map"].tag:
             out.add(n["base map"].tag.index)
     return out
 
 
-def patch_blended(cb):
-    """convert_bitmaps module `cb`: convert_tag marks a blended senv base map, and mip_chain resizes that one un-premultiplied. Returns the undo function."""
+def patch_senv_straight(cb):
+    """convert_bitmaps module `cb`: convert_tag marks a senv base map, and mip_chain resizes that one un-premultiplied. Returns the undo function."""
     orig_tag, orig_chain = cb.convert_tag, cb.mip_chain
     state = {"on": False, "map": None, "tags": frozenset()}
 
     def convert_tag(m, tag, *args, **kw):
         if state["map"] is not m:
-            state["map"], state["tags"] = m, frozenset(blended_bases(m))
+            state["map"], state["tags"] = m, frozenset(senv_bases(m))
         state["on"] = tag.index in state["tags"]
         try:
             return orig_tag(m, tag, *args, **kw)
@@ -77,7 +79,7 @@ def patch_blended(cb):
 
 def main(argv):
     undo_cc = mp_cc.patch_bitmaps(convert_bitmaps)
-    undo_blend = patch_blended(convert_bitmaps)
+    undo_blend = patch_senv_straight(convert_bitmaps)
     try:
         convert_bitmaps.main(argv)
     finally:
