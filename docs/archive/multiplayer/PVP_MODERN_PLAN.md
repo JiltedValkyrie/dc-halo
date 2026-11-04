@@ -6,6 +6,41 @@ and iterative spikes. This is not approval to merge main or publish an image.
 
 ## Current delivery direction (2026-11-04)
 
+### Separate track: VMU multiplayer leaderboard (2026-11-04)
+
+User requested a readable live kills/deaths and K/D leaderboard on the VMU,
+matching the game's current VMU art direction. Track F-PVP-VMU-LEADERBOARD is
+independent of the playable network demo gates; it does not delay that demo.
+Owner: contributor lead, with Cortana/Gouache layout review before UI wiring.
+
+- Reuse the existing 48 x 32 monochrome LCD, 3x5 font, one-pixel margins and
+  LOADOUT inverse-bar selection treatment (`src/vmu_loadout.h`, `vmu_font.h`,
+  `docs/archive/ui/VMU_LOADOUT.md`). Prepare native-size layout previews first.
+- Show rank, recognizable player callsign, kills, deaths and K/D for the current
+  match. Start with both human players; define paging for larger rosters without
+  shrinking the font. Keep the local player identifiable. If all columns do not
+  fit legibly, use clearly labeled K/D-count and ratio pages with stable rows.
+- Mirror the match's authoritative leaderboard order and totals; K/D is an
+  additional statistic, not a change to Slayer scoring. Define zero-death display
+  explicitly (for example a dash), deterministic tie ordering, long-name handling
+  and numeric overflow before implementation. Do not invent scores while joining.
+- Feed the same display model from verified DCE match state and, once integrated,
+  native OpenCE statistics. Clear stale results on leave/rejoin; retain final
+  results through the match report and reset on rematch. This is a live display;
+  persistent VMU score-file storage is outside this initial track.
+- Add an optional screen through existing VMU SCREENS settings. Preserve existing
+  default screens, hotplug/no-VMU behavior and campaign screens. Reuse the existing
+  192-byte LCD buffer; target zero heap/VRAM/AICA allocation. Measure additional
+  state/stack/text before landing. Refresh changed data at most four times per
+  second, following LOADOUT's cadence, without adding gameplay/network work.
+
+Acceptance: readable 1:1 LCD previews and Flycast VMU display; paired match
+scores agree through kills, deaths, respawns, ties, match end, rematch and rejoin;
+zero/large values and long callsigns remain legible. Physical VMU readability
+and Maple update cost require hardware evidence separately. Update GAME_GUIDE
+and CONTROLS with the implemented option. Status OPEN: plan only, no code or
+runtime acceptance, no campaign/MP percent increase.
+
 The user explicitly authorized building on the secondary drive and using
 Flycast to produce private online-multiplayer demo images immediately. This
 lifts the earlier competing-WSL-build hold for Halo. Keep resource use bounded;

@@ -4,6 +4,7 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
+| F-PVP-VMU-LEADERBOARD | VMU match leaderboard | Readable live kills, deaths and K/D in the existing VMU art direction; separate demo track | OPEN | 2026-11-04 | [Plan](../archive/multiplayer/PVP_MODERN_PLAN.md#separate-track-vmu-multiplayer-leaderboard-2026-11-04) |
 | MP-01 | H2b: Halo 2 multiplayer maps as OUTPOST arenas (WAR GAMES) | Halo 2 multiplayer maps as OUTPOST arenas (departure) | LIVING | 2026-10-27 | [H2B_WAR_GAMES.md](../archive/multiplayer/H2B_WAR_GAMES.md) |
 | MP-02 | NETPLAY: Firefight co-op over the Dreamcast modem (feasibility and design, no code) | Dreamcast modem co-op design; no code | LIVING | 2026-10-26 | [NETPLAY.md](../archive/multiplayer/NETPLAY.md) |
 | MP-03 | MULTIPLAYER disc 3 port plan: Slayer, Team Slayer, 7 bots, 3 maps | OpenCE rules per layer, gaps, bot design, cost, slices; S1-S3 coded, S4 export | CODED | 2026-11-03 | [MP_PORT_PLAN.md](../archive/multiplayer/MP_PORT_PLAN.md) |
