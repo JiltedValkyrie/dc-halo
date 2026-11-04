@@ -331,3 +331,10 @@ completed tick, input transmission or paired-play evidence. Parity: scoped
 PASS for nine frozen files and OFF identity; linked/live budgets remain OPEN.
 Lead: retain55/15, source checkpoint only. New heap/VRAM/AICA0B; lobby+32B
 within existing loan, isolated clock text+1112B, unused local wrapper1280B.
+
+
+### 2026-11-04 - paired serial evidence report
+
+Scholar: campaign55/MP15 unchanged; offline logs add no campaign/boot/play proof.
+Parity: scoped PASS; historical join events are not a current connection and
+acceptance stays UNQUALIFIED. Lead retains55/15. Dreamcast RAM/VRAM/AICA0B.
