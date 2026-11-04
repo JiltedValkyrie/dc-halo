@@ -9,3 +9,4 @@ label in the image names and the title text, never a build counter.
 |---|---|---|---|---|---|
 | 2026-11-03 | - | 15 % (one PARITYTEST boot, b3: BG + HEH load, Slayer FFA runs to a score, bots spawn and shoot, menu starts it; every 11-03 fix CODED, not booted) | 20 % (booted only, range 15-20, sent to Lead 2026-11-03) | 15 (lower of 15 and 20) | 0.15 |
 | 2026-11-03 | aa6299a1 (image commit) | 15 % (only her b3 PARITYTEST play proven; every 11-03 fix coded, not booted = 0) | 20 % (booted only: her b3 Slayer + Team Slayer vs bots on BG + HEH; net is out of the denominator) | 15 (lower of 15 and 20, never lowers) | 0.15 |
+| 2026-11-04 | e9cd4fe9 (feature/mp-night, single image b6) | 25 % (her b5 play proves Slayer / Team Slayer on 7 maps with bots + menu start; modes, announcer, colours, vehicles unproven) | 20 % (booted only: b5 adds map loads, menus, AICA/VRAM ledger; modes coded not booted = 0) | 20 (lower of 25 and 20, never lowers) | 0.20 |
