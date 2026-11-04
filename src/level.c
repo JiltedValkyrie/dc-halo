@@ -40070,6 +40070,7 @@ MP_NV_SMALL static void mp_level_vehicles_apply(mp_run_t *r) {
     for (int vi = 0; vi < VEHICLE_MAX; vi++) {
         const vehicle_t *v = &vehicles.v[vi];
         if (v->created && (v->placement >= MP_NV_PLACEMENTS || !(p->live >> v->placement & 1u))) {
+            if (player_vehicle == vi) r->online.nv_rebase = 1;
             vehicle_destroy(&vehicles, vi); r->online.nv_track[vi].have = 0;
         }
     }
