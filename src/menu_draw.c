@@ -1138,7 +1138,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     snprintf(addr, sizeof(addr), "%s : %05u", ip, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT);
     begin(p, "HOST", 0, 0);
     int base = net_line(p, p->list_top, "STATUS", st, 0, 0);
-    base = net_line(p, base, "ADDRESS", addr, 0, LIST_DIM);
+    if (v->ip) base = net_line(p, base, "ADDRESS", addr, 0, LIST_DIM);   /* zero: listed through the relay, or link not up */
     net_line(p, base, "START", NULL, 1, v->can_start ? 0 : LIST_DIM);
     net_indicator(p, v, "CONNECTION LOST");
     if (v->players) {   /* the link is up: the plates */
@@ -1218,10 +1218,12 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #endif
     }
     begin(p, "JOIN", 0, 0);
-    list_row(p, MP_JOIN_ADDRESS, "ADDRESS", addr, row == MP_JOIN_ADDRESS);
-    list_row(p, MP_JOIN_PORT, "PORT", port, row == MP_JOIN_PORT);
-    list_row_ex(p, MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
-    const int st_base = p->list_top + MP_JOIN_ROWS * p->pitch;
+    if (!m->mp_join_listed) {
+        list_row(p, MP_JOIN_ADDRESS, "ADDRESS", addr, row == MP_JOIN_ADDRESS);
+        list_row(p, MP_JOIN_PORT, "PORT", port, row == MP_JOIN_PORT);
+    }
+    list_row_ex(p, m->mp_join_listed ? 0 : MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
+    const int st_base = p->list_top + (m->mp_join_listed ? 1 : MP_JOIN_ROWS) * p->pitch;
     const int two = net_line(p, st_base, "STATUS", st, 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
     if (setup[0]) mw_text_fit(p->s, MW_FONT_SMALL, LIST_X + LIST_W - 6, st_base + (two ? 2 : 1) * VALUE_LINE, setup, MW_MUTE, LIST_W - 12, 100, 80, 1);
     net_indicator(p, v, "OFFLINE");
@@ -1237,10 +1239,11 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     case MP_JOIN_PORT: c.name = "PORT"; c.value = port; c.note = "Leave as is unless the host changed it."; break;
     default:
         c.name = "JOIN";
-        c.note = !menu_mp_join_ip(m) || !menu_mp_join_port(m) ? "Set the host's address first." :
+        c.note = !m->mp_join_listed && (!menu_mp_join_ip(m) || !menu_mp_join_port(m)) ? "Set the host's address first." :
                  v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
                  net_joined(v) ? "Waiting for the host to start the match." :
+                 m->mp_join_listed && (v->lost || v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error) ? "Go back and REFRESH to try again." :
                  v->lost ? "Connection lost. JOIN to try again." :
                  v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error ? "Try again, or check the address." :
                  "Play in a game another console started.";

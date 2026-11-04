@@ -27,6 +27,8 @@ typedef struct {
     directory_request_t request;
     kthread_t *thread;
     mailbox_t incoming,outgoing;
+    /* Relay hello: worker fills grant, game thread copies, then sends from the game socket. */
+    uint8_t grant[24],hello[24];uint32_t grant_ip,hello_ip,hello_at;uint16_t grant_port,hello_port;volatile unsigned grant_ready;
     volatile unsigned stop,done,players;
     unsigned deleting;
     int error;
@@ -64,7 +66,7 @@ static int exchange(publisher_t *p,uint32_t sequence,int remove,directory_dce_ti
     DIAG(p->diagnostic_phase=DP_SEED; p->diagnostic_status=0; p->diagnostic_ticket=0);
     int error=entropy(p,random,&utc);if(error)return error;
     const int n=remove?0:snprintf(body,sizeof body,
-        "{\"protocol\":1,\"family\":\"dce-net\",\"network_version\":%u,\"build\":%lu,\"map\":%u,\"map_crc\":%lu,\"mode\":%u,\"score\":%u,\"players\":%u,\"capacity\":2,\"name\":\"%s\",\"sequence\":%lu,\"time\":%lu,\"instance\":\"%s\",\"game_port\":%u}",
+        "{\"protocol\":1,\"family\":\"dce-net\",\"network_version\":%u,\"build\":%lu,\"map\":%u,\"map_crc\":%lu,\"mode\":%u,\"score\":%u,\"players\":%u,\"capacity\":2,\"name\":\"%s\",\"sequence\":%lu,\"time\":%lu,\"instance\":\"%s\",\"game_port\":%u,\"relay\":1}",
         NET_DIRECTORY_VERSION,(unsigned long)p->info.build,p->info.map,(unsigned long)p->info.map_crc,p->info.mode,p->info.score,
         (unsigned)p->players,p->info.name,(unsigned long)sequence,(unsigned long)utc,p->instance,p->info.port);
     if(n<0||(size_t)n>=sizeof body){error=DB_ERR_CONFIG;goto done;}
@@ -103,6 +105,11 @@ static void *publish_worker(void *context) {
         directory_dce_ticket_t ticket;memset(&ticket,0,sizeof ticket);
         const uint32_t started=ms(p);attempted=1;
         p->error=exchange(p,++sequence,0,&ticket);
+        if(!p->error&&ticket.relay_ip&&!p->grant_ready) {
+            memcpy(p->grant,"DCERLY1",8);memcpy(p->grant+8,ticket.relay_token,16);
+            p->grant_ip=ticket.relay_ip;p->grant_port=ticket.relay_port;
+            __sync_synchronize();p->grant_ready=1;
+        }
         uint32_t next_proof=ms(p);unsigned replied=0;
         while(!p->stop&&(uint32_t)(ms(p)-started)<30000) {
             const uint32_t now=ms(p);
@@ -126,6 +133,7 @@ done:
     mbedtls_platform_zeroize(random,sizeof random);mbedtls_platform_zeroize(p->secret,sizeof p->secret);
     __sync_synchronize();p->done=1;return NULL;
 }
+int directory_publish_failed(void) {return publisher&&publisher->done&&!publisher->stop;}
 void directory_publish_stop(void) {if(publisher)publisher->stop=1;}
 int directory_publish_drained(void) {return !publisher;}
 void directory_publish_poll(const directory_publish_info_t *info) {
@@ -143,6 +151,14 @@ void directory_publish_poll(const directory_publish_info_t *info) {
             if(!p->stop&&net_link_state()==NET_L_UP)(void)net_link_send(p->outgoing.ip,p->outgoing.port,p->outgoing.bytes,121);
 #endif
             __sync_synchronize();p->outgoing.ready=0;
+        }
+        if(p->grant_ready) {
+            __sync_synchronize();
+            memcpy(p->hello,p->grant,24);p->hello_ip=p->grant_ip;p->hello_port=p->grant_port;p->hello_at=ms(p)-10000;
+            __sync_synchronize();p->grant_ready=0;
+        }
+        if(p->hello_ip&&!p->stop&&(uint32_t)(ms(p)-p->hello_at)>=10000&&net_link_state()==NET_L_UP) {
+            (void)net_link_send(p->hello_ip,p->hello_port,p->hello,24);p->hello_at=ms(p);
         }
         if(p->done&&p->stop) {
             __sync_synchronize();if(p->thread)thd_join(p->thread,NULL);

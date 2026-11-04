@@ -26,7 +26,7 @@
 /* ---- wire constants ---------------------------------------------------------------------------------------------------------------------------------------- */
 #define NET_MAGIC 0x4E44u            /* "DN" first two bytes: anything else on the port is dropped */
 #define NET_PROTO 4u                 /* v3 added PREGAME; v4 adds ITEMS. HELLO/WELCOME retain v2 layouts. No automatic downgrade. */
-#define NET_DIRECTORY_VERSION 3u     /* directory catalog family, separate from the wire: build ID still gates join; no backend change */
+#define NET_DIRECTORY_VERSION 3u     /* directory catalog family, separate from the wire: build ID still gates join; relay asked by PUT field, no bump */
 #define NET_PROTO_V2 2u              /* explicit upstream-v2 compatibility, without PREGAME */
 #define NET_PROTO_LEGACY 1u          /* explicit compatibility mode only; no automatic downgrade */
 #define NET_WELCOME_LEGACY_BYTES 12u

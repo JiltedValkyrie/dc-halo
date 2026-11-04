@@ -30,3 +30,18 @@ void directory_setup_cancel(void) {setup_left=0;setup.state=DSET_CANCELLED;setup
 int directory_setup_drained(void) {return !setup_left;}
 int directory_setup_device_changed(void) {return 0;}
 const directory_setup_view_t *directory_setup_view(void) {return &setup;}
+int directory_publish_failed(void) {return 0;}
+/* Relay join seam: mode 0 no thread (direct path); mode 1 token; mode 2 refused. */
+#include "net/directory_relay.h"
+int directory_mock_relay;
+static int relay_live,relay_cancelled;
+int directory_relay_begin(const char id[17]) {(void)id;if(!directory_mock_relay)return -1;relay_live=1;relay_cancelled=0;return 0;}
+int directory_relay_poll(directory_dce_join_t *out) {
+    if(!relay_live)return 0;
+    if(directory_mock_relay==1&&!relay_cancelled){memset(out,0,sizeof *out);out->ip=0xc0000207;out->port=5401;memset(out->token,9,16);return 1;}
+    return -1;
+}
+int directory_relay_was_cancelled(void) {return relay_cancelled;}
+void directory_relay_release(void) {relay_live=0;}
+void directory_relay_cancel(void) {relay_cancelled=1;}
+int directory_relay_drained(void) {return !relay_live;}
