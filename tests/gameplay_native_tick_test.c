@@ -7,7 +7,10 @@
 
 static unsigned checks;
 #define CHECK(c) do { checks++; if (!(c)) { fprintf(stderr, "FAIL %d: %s\n", __LINE__, #c); exit(1); } } while (0)
-static gameplay_t g, saved;
+static gameplay_t g;
+/* Opaque no-write oracle only: never restore or interpret bytes as state. */
+static unsigned char saved[sizeof g];
+static const unsigned char *const game_bytes = (const unsigned char *)&g;
 static const float feet[3] = { 0.0f, 0.0f, 0.0f };
 static unsigned callbacks;
 
@@ -111,14 +114,14 @@ static void clock_cases(int guest) {
     observed(1, guest, UINT32_MAX);
 
     setup();
-    saved = g;
+    memcpy(saved, game_bytes, sizeof saved);
     uint32_t bad_bits[] = { 0x7f800000u, 0xff800000u, 0x7fc00001u };
     update(0.0f, guest); update(-GP_STEP, guest);
     for (unsigned i = 0; i < sizeof bad_bits / sizeof bad_bits[0]; i++) {
         float bad; memcpy(&bad, &bad_bits[i], sizeof bad);
         update(bad, guest);
     }
-    CHECK(memcmp(&g, &saved, sizeof g) == 0);
+    CHECK(memcmp(game_bytes, saved, sizeof saved) == 0);
     observed(0, guest, 100);
 }
 
@@ -142,12 +145,12 @@ static void authority_and_offline(void) {
     CHECK(g.player_pos[0] == 9.0f && g.projectiles[0].pos[0] == 12.0f);
     observed(1, 1, 100);
 #endif
-    setup(); saved = g;
+    setup(); memcpy(saved, game_bytes, sizeof saved);
     gameplay_update(&g, GP_STEP, NULL, NULL);
     float bad_feet[3] = {0}; uint32_t nan_bits = 0x7fc00001u;
     memcpy(&bad_feet[1], &nan_bits, sizeof nan_bits);
     gameplay_update(&g, GP_STEP, bad_feet, NULL);
-    CHECK(memcmp(&g, &saved, sizeof g) == 0 && callbacks == 0);
+    CHECK(memcmp(game_bytes, saved, sizeof saved) == 0 && callbacks == 0);
 #if OBSERVED
     native_mode = 0;
     update(GP_STEP, 0);
