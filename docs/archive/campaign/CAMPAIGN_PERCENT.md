@@ -1,5 +1,12 @@
 # Campaign percent log
 
+Contributor native worker checkpoint, 2026-11-04 after `2675aed6`:
+Scholar unavailable. Current source-lane assessments remain campaign55% /
+MP15%; private staged-file verification and worker tests prove no new playable
+campaign level or multiplayer match. Lead keeps both versions. Existing
+worker static40B/stack16KiB reused; native code and live memory gates recorded
+in the plan. No image increment or hardware acceptance.
+
 Contributor collision-authority checkpoint, 2026-11-04 after `c21df30c`:
 Scholar unavailable; no invented estimate. Current collision lane Parity
 assessment remains campaign55% / MP15%: a source-tested callback supplies no
