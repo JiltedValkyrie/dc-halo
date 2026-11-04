@@ -32,7 +32,7 @@
 #define MP_EXEC_FORCE_SWAP 0
 #endif
 
-const char *exec_hop(void) {
+const char *exec_hop(int main_id) {
     disc_hop_t route = disc_hop_route(disc_single_image(), disc_image_halves(), HOP_HALF);
     if (MP_EXEC_FORCE_SWAP && route == DISC_HOP_GO) route = DISC_HOP_PROMPT;
     if (route == DISC_HOP_PROMPT && !disc_prompt_file(HOP_PATH, HOP_DISC, HOP_TITLE)) return NULL;   /* B: back to the menu, nothing read */
@@ -60,6 +60,7 @@ const char *exec_hop(void) {
         return why;
     }
     printf("EXEC HOP: " HOP_PATH " read, jump\n");
+    hop_rec_store((volatile uint32_t *)HOP_REC_ADDR, main_id);   /* the landing page (exec_hop.h), after the read: a failed hop leaves none */
     fflush(stdout);
     arch_exec(buf, (uint32_t)size);   /* does not return */
 }
