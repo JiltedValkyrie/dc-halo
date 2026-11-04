@@ -72,9 +72,10 @@ void mp_net_finish(const mp_net_ticket_t *ticket, int reason) {
 }
 static int level_multiplayer_run(const controls_t *ctl, const video_t *vid,
         unsigned map, int teams, int team, unsigned bodies, int skill,
-        int32_t score, int female, const mp_net_ticket_t *ticket) {
+        int32_t score, int female, const mp_net_ticket_t *ticket, void *native_probe) {
     assert(!ctl && !vid && map==7 && teams==1 && team==1 && bodies==1 &&
            skill==MP_SKILL_NORMAL && score==25 && female==1);
+    assert(!native_probe);
     assert(ticket && ticket->role==role && ticket->match.seed==177);
     ran++; return -1; /* failed real loader must unwind the same ticket */
 }
@@ -132,7 +133,7 @@ int main(void) {
         view = view[:view.index("\n/* Lazily fetch scene-created actors")]
         self.assertLess(view.index("HEAP after load:"), view.index("mp_level_wait_loaded(online)"))
         self.assertLess(view.index("mp_level_wait_loaded(online)"), view.index("gameplay_update("))
-        gate = view[view.index("    if (online) {"):view.index("    float fps_acc = 0;")]
+        gate = view[view.index("    if (online\n"):view.index("    float fps_acc = 0;")]
         self.assertIn("if (ready <= 0)", gate)
         self.assertIn("goto cleanup;", gate)  # cancellation/failure exits; RUN continues
         self.assertIn("last = timer_ms_gettime64();", gate)
@@ -143,7 +144,7 @@ int main(void) {
         online = main[main.index("} else if(action==19)"):main.index("#endif", main.index("} else if(action==19)"))]
         self.assertIn("level_multiplayer_online(&menu.controls,&menu.video,", online)
         self.assertNotIn("menu.mp_map", online)  # immutable agreed ticket owns the map
-        self.assertIn("if (status == 5 && !online) continue;", level)  # fresh ticket for online rematch
+        self.assertIn("if (status == 5 && !online && !native_probe) continue;", level)  # fresh ticket for online rematch
 
 
 if __name__ == "__main__":

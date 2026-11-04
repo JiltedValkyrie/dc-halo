@@ -2428,3 +2428,28 @@ Actual-render previews reviewed; formal designer review unavailable. No added
 persistent roster/heap/VRAM/AICA. vmu.c SH4 text +452 B, show stack +4 B;
 extracted hook proxy 3307 B text and 132 B stack, full link cost pending.
 Source implemented, image/Flycast/hardware and paired match acceptance pending.
+
+
+### Private b8 image qualified and opened (2026-11-04)
+
+Clean runtime source d06a9abf, feature/pvp-modern. Build increment only:
+campaign55 / MP15 unchanged. MP_OPENCE=1, MP_OPENCE_WORLD_PROBE=1,
+MP_SERIAL_VERBOSE=1; runtime crossplay defaults OFF. b8 includes batched
+admission-worker yields and the guarded native map probe; newer clock,
+movement and VMU work is not part of this image.
+
+Original ten-shard run: 5,899 tests, 4,935 passed, 949 skipped, 15 failures/errors.
+Corrected fixtures and prerequisites: all 15 original failing cases now pass
+against the frozen b8 runtime source (14 plus the renamed distributed guard
+assertion). Original failure logs retained. This is reconciled full-run evidence,
+not a new all-green full suite; skipped prerequisites remain unqualified.
+Parity supplemental review PASS; Scholar keeps percentages unchanged.
+Test corrections add 0 B Dreamcast RAM/VRAM/AICA.
+
+CDI 86,477,353 B; all 65 staged files and the actual 2,388,628 B boot program
+read back and match stage/exact ELF. ELF text2,365,432/data16,840/BSS1,752,840 B;
+these are static sizes, not loaded-map memory acceptance. Identity banner
+scrubbed before packaging. Build-input verifier warns that absent OUTPOST story
+pictures prevent that optional picture comparison; no OUTPOST acceptance.
+Launched for user inspection. Host checking-data fix, paired gameplay, native
+crossplay, WAN and physical-device acceptance remain OPEN. See BUILDS row8.

@@ -314,3 +314,12 @@ Scholar: unavailable; no new campaign assessment.
 Parity: unavailable; no new campaign assessment.
 Lead: campaign 55 percent / MP 15 percent unchanged. Source/host-renderer
 evidence only; paired gameplay and physical VMU acceptance remain open.
+
+
+### 2026-11-04 - b8 test corrections and verified image record
+
+Scholar (b8 review): campaign55 / MP15 unchanged; no accepted new campaign
+beat or playable crossplay. Parity (b8 gate review): six-file tests-only
+checkpoint and mapped failure corrections PASS; no new runtime acceptance.
+Lead: retain55/15. Fresh sealed-source reruns reconcile all15 original failures;
+packaged CDI readback PASS. Test/doc changes cost RAM/VRAM/AICA0B.

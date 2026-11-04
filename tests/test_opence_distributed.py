@@ -332,9 +332,22 @@ class DistributedCodec(unittest.TestCase):
                 self.assertIn("native oracle records 136", result.stdout)
                 print(result.stdout.strip())
 
-    def test_no_runtime_link_or_allocator(self):
-        for name in ["Makefile", "mk/mp.mk"]:
-            self.assertNotIn("opence_distributed", (ROOT / name).read_text())
+    def test_probe_only_runtime_link_and_no_allocator(self):
+        self.assertNotIn("opence_distributed", (ROOT / "Makefile").read_text())
+        # The real world probe now consumes the codec. Keep it inside both
+        # native admission and the separate default-off world-probe guard.
+        guards = []
+        links = 0
+        for line in (ROOT / "mk/mp.mk").read_text().splitlines():
+            if line.startswith(("ifeq", "ifneq", "ifdef", "ifndef")):
+                guards.append(line)
+            elif line == "endif":
+                guards.pop()
+            elif "opence_distributed.o" in line:
+                self.assertIn("ifeq ($(MP_OPENCE),1)", guards)
+                self.assertIn("ifeq ($(MP_OPENCE_WORLD_PROBE),1)", guards)
+                links += 1
+        self.assertEqual(links, 1)
         code = (ROOT / "src/net/opence_distributed.c").read_text()
         for call in ["malloc(", "calloc(", "realloc(", "socket(", "recv(", "send(", "sleep("]:
             self.assertNotIn(call, code)

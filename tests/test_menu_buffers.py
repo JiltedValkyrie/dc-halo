@@ -66,13 +66,21 @@ class MenuBuffersTest(unittest.TestCase):
         level["level_view_match"] = re.sub(r"^\s*#endif\b", "", shared.split("{", 1)[1][:-1], count=1)
         for wrapper, call in (
             ("level_view", "level_view_match(name, controls, video, resume, NULL)"),
-            ("level_multiplayer", "level_multiplayer_run(controls, video, mp_index, teams, team, bots, skill, score_to_win, human_female, NULL)"),
+            ("level_multiplayer", "level_multiplayer_run(controls, video, mp_index, teams, team, bots, skill, score_to_win, human_female, NULL, NULL)"),
         ):
             self.assertEqual(" ".join(strip_comments(level[wrapper]).split()), f"return {call};", wrapper)
         # Online admission may inspect its ticket before entering the shared
         # loader, but may not allocate/load/start a screen before that release.
         online = strip_comments(level["level_multiplayer_online"])
-        prefix = online[:online.index("const int result = level_multiplayer_run(")]
+        # The probe branch delegates into the same release-checked loader.
+        probe_start = online.index("#if DCE_OPENCE_WORLD_PROBE")
+        probe_end = online.index("#endif", probe_start) + len("#endif")
+        probe = " ".join(online[probe_start:probe_end].split())
+        self.assertEqual(probe, "#if DCE_OPENCE_WORLD_PROBE opence_lobby_t *native=mp_net_native_probe_take(); "
+                         "if (native) { const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,"
+                         "MP_SKILL_NORMAL,15,0,NULL,native); mp_net_native_probe_finish(native); return result; } #endif")
+        baseline = online[:probe_start] + online[probe_end:]
+        prefix = baseline[:baseline.index("const int result = level_multiplayer_run(")]
         calls = set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", prefix)) - {"if", "sizeof"}
         self.assertLessEqual(calls, {"mp_net_poll", "mp_net_take_load", "snprintf"})
         for name in ENTRY_POINTS:
