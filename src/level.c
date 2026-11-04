@@ -30393,7 +30393,7 @@ static void vehicle_player_enter(int vi, int seat) {
  * ai_try_vehicle_eviction(.., TRUE) (the stimulus; the rider gets out on its next decision, vehicle_riders_tick). No swap: the seat is free for the NEXT press. Any seat, the driver's too. */
 static void vehicle_player_action(void) {
 #if DCE_MULTIPLAYER
-    if (mp_level_guest()) return;
+    if (mp_mode == 2) return;   /* DEPARTURE F-NET-VEHICLES: nobody enters online until vehicles replicate */
 #endif
     const int vi = vehicle_offer.object, seat = vehicle_offer.seat;
     if (vi < 0 || vi >= VEHICLE_MAX || !vehicles.v[vi].created) return;
@@ -40027,6 +40027,7 @@ static void mp_level_tick(void) {
     char state[96];   /* S6 HUD: the state line (hud.c:595 game_engine_get_state_message), once a frame */
     mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);
     hud_game_mp_state(state);
+    if (mp_mode == 2) vehicle_offer.object = -1;   /* no enter prompt online (F-NET-VEHICLES) */
 #if SERIAL_VERBOSE
     mp_level_net_row();
 #endif
