@@ -215,9 +215,11 @@ POST may carry `X-Halo-Guest-Role: host|join` (tester page `?role=host` or `?rol
 keeps the old rule: first lease hosts, second is peer. `join` with a room host is a peer. `join`
 with no host is a `guest`: helper mode that may send only DHCP, ARP, the fixed directory DNS/TLS
 and UDP from 5151 to a live signed catalog IP+port. It needs the directory and control pipe, or
-it refuses to start. No request names a destination. Every packet is checked both ways, so when a
-row expires or a fetch or signature fails, new and running flows both stop at once. Catalog
-refresh every 10s; row TTL at most 90s.
+it refuses to start. No request names a destination. The catalog gates new flows only. Once a
+tuple has replied it stays open for that lease until 20s without a reply (game drop timer is 15s)
+or lease end, at most 32 flows, none evicted. A failed fetch changes nothing: verified rows last
+until their signed expiry. A response that fails verification clears the rows, so new flows
+stop; established flows continue. Catalog refresh every 10s; row TTL at most 90s.
 
 Test allowance, off by default, launcher environment only, needs the directory configured:
 `HALO_GATEWAY_TEST_DESTINATION=<ipv4>:<port>`. Guest leases only. On: set it for the server

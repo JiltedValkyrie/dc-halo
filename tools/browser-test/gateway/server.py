@@ -227,6 +227,10 @@ class GatewayServer:
     async def refresh_catalog_once(self):
         try:
             body,headers=await fetch_catalog_async(*self.directory[:2])
+        except (OSError,ValueError,asyncio.TimeoutError):
+            # No answer is not a verdict: verified rows stand until their signed expiry.
+            return
+        try:
             endpoints=self.verifier.verify(body,headers)
             stamp=int(headers['Signature-Time'])
             if stamp<self.catalog_time:

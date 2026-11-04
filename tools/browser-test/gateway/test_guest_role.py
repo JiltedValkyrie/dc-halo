@@ -12,7 +12,7 @@ from unittest.mock import patch
 from directory_catalog import control_snapshot
 from server import GatewayServer, now_ms
 from test_catalog import PUBLIC, signed_catalog
-from test_gateway import Guest, udp
+from test_gateway import Guest, udp, udp_payload
 
 ADDRESS = subprocess.check_output(['hostname', '-I'], text=True).split()[0]
 DIRECTORY = ('directory.fixture.invalid', '192.0.2.1')
@@ -77,6 +77,57 @@ class HelperGuestMode(unittest.TestCase):
         os.write(guest.control, control_snapshot(3, []))
         time.sleep(.03)
         guest.send(udp(guest.addr, ADDRESS, 5151, self.port, b'revoked'))
+        with self.assertRaises(socket.timeout):
+            self.endpoint.recvfrom(64)
+
+
+class EstablishedFlows(HelperGuestMode):
+    def opened(self):
+        guest = self.guest()
+        os.write(guest.control, control_snapshot(1, [(ADDRESS, self.port, int(time.time())+30)]))
+        time.sleep(.03)
+        guest.send(udp(guest.addr, ADDRESS, 5151, self.port, b'open'))
+        peer = self.endpoint.recvfrom(64)[1]
+        return guest, peer
+
+    def reply(self, guest, peer):
+        self.endpoint.sendto(b'pong', peer)
+        return udp_payload(guest.recv(lambda f: f[12:14] == b'\x08\x00' and f[23] == 17))
+
+    def test_row_removed_mid_flow_keeps_flow_but_refuses_new(self):
+        guest, peer = self.opened()
+        self.assertEqual(self.reply(guest, peer), b'pong')
+        other = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        other.bind((ADDRESS, 0))
+        other.settimeout(.25)
+        self.addCleanup(other.close)
+        os.write(guest.control, control_snapshot(2, []))
+        time.sleep(.03)
+        guest.send(udp(guest.addr, ADDRESS, 5151, self.port, b'still'))
+        self.assertEqual(self.endpoint.recvfrom(64)[0], b'still')
+        self.assertEqual(self.reply(guest, peer), b'pong')
+        guest.send(udp(guest.addr, ADDRESS, 5151, other.getsockname()[1], b'new'))
+        with self.assertRaises(socket.timeout):
+            other.recvfrom(64)
+
+    def test_no_reply_means_not_established(self):
+        guest = self.guest()
+        os.write(guest.control, control_snapshot(1, [(ADDRESS, self.port, int(time.time())+30)]))
+        time.sleep(.03)
+        guest.send(udp(guest.addr, ADDRESS, 5151, self.port, b'open'))
+        self.endpoint.recvfrom(64)
+        os.write(guest.control, control_snapshot(2, []))
+        time.sleep(.03)
+        guest.send(udp(guest.addr, ADDRESS, 5151, self.port, b'refused'))
+        with self.assertRaises(socket.timeout):
+            self.endpoint.recvfrom(64)
+
+    def test_idle_flow_expires(self):
+        guest, peer = self.opened()
+        self.reply(guest, peer)
+        os.write(guest.control, control_snapshot(2, []))
+        time.sleep(20.2)
+        guest.send(udp(guest.addr, ADDRESS, 5151, self.port, b'idle'))
         with self.assertRaises(socket.timeout):
             self.endpoint.recvfrom(64)
 
@@ -149,6 +200,21 @@ class ServerRoles(unittest.IsolatedAsyncioTestCase):
         finally:
             await server.shutdown()
             endpoint.close()
+
+    async def test_fetch_failure_keeps_verified_rows(self):
+        body, headers = signed_catalog(ADDRESS, 6000)
+        server = self.directory()
+        with patch('server.fetch_catalog_async', return_value=(body, headers)):
+            await server.refresh_catalog_once()
+        rows = list(server.catalog)
+        self.assertTrue(rows)
+        for error in (OSError(), ValueError('catalog_fetch_failed'), asyncio.TimeoutError()):
+            with patch('server.fetch_catalog_async', side_effect=error):
+                await server.refresh_catalog_once()
+            self.assertEqual(server.catalog, rows)
+        with patch('server.fetch_catalog_async', return_value=(body+b' ', headers)):
+            await server.refresh_catalog_once()
+        self.assertEqual(server.catalog, [])
 
     async def test_test_destination_off_by_default_guest_only_and_validated(self):
         with patch('server.fetch_catalog_async', side_effect=OSError()):
