@@ -1412,6 +1412,9 @@ static void page_mp(page_t *p, const menu_t *m) {
     char score_names[16][8];
     const char *scores[16];
     for (int i = 0; i < score_n && i < 16; i++) { snprintf(score_names[i], sizeof(score_names[i]), "%d", mp_type_score_value(type, i)); scores[i] = score_names[i]; }
+    const char *offered_names[MENU_MP_TYPES];   /* only the types whose art draws (mp_type_offered) */
+    int offered_n = 0, offered_at = 0;
+    for (int t = 0; t < MENU_MP_TYPES; t++) if (mp_type_offered(t)) { if (t == type) offered_at = offered_n; offered_names[offered_n++] = types[t]; }
     char type_value[24], map_value[24], bots_value[16], team_value[12], score_value[12], skill_value[16], note[128];
     snprintf(type_value, sizeof(type_value), "< %s >", types[type]);
     snprintf(map_value, sizeof(map_value), "< %s >", map_names[map]);
@@ -1437,7 +1440,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     c.adjustable = 1;
     switch (m->mp_row) {
-    case MP_ROW_TYPE: c.name = "GAME TYPE"; c.value = type_value; c.options = types; c.option_count = MENU_MP_TYPES; c.option_current = type; c.note = type_notes[type]; break;
+    case MP_ROW_TYPE: c.name = "GAME TYPE"; c.value = type_value; c.options = offered_names; c.option_count = offered_n; c.option_current = offered_at; c.note = type_notes[type]; break;
     case MP_ROW_MAP: {
         const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
         const int swapped = mm && strcmp(mm->folder, mm->info.id) != 0;   /* a Halo 2 arena on a CE map's folder (map.c): its weapons are the CE stand-ins */

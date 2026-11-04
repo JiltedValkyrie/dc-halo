@@ -13,6 +13,18 @@ enum { MP_TYPE_SLAYER = 0, MP_TYPE_TEAM_SLAYER, MP_TYPE_CTF, MP_TYPE_KING, MP_TY
 static const char *const mp_type_names[MP_TYPE_COUNT] = { "SLAYER", "TEAM SLAYER", "CTF", "KING", "CRAZY KING", "ODDBALL", "RACE" };
 static const uint8_t mp_type_preset_id[MP_TYPE_COUNT] = { MP_PRESET_SLAYER, MP_PRESET_TEAM_SLAYER, MP_PRESET_CTF, MP_PRESET_KING, MP_PRESET_CRAZY_KING, MP_PRESET_ODDBALL, MP_PRESET_RACE };
 
+/* THE SWITCH (Lead 11-04: art not drawn ships OFF): the GAME TYPE row offers only the types whose objects draw. A bit per MP_TYPE_*; CTF (flags), ODDBALL (ball) and RACE
+ * (track flags) stay hidden until their art draws (F15.mode9); set the bit when the piece is drawn and Parity has reviewed it. 0x1B = Slayer, Team Slayer, King, Crazy King. */
+#ifndef MP_TYPE_ART_READY
+#define MP_TYPE_ART_READY 0x1Bu
+#endif
+static inline int mp_type_offered(int type) { return type >= 0 && type < MP_TYPE_COUNT && ((MP_TYPE_ART_READY >> type) & 1u); }
+/* the next offered type from `type` in direction dir (+1/-1); no offered type: Slayer */
+static inline int mp_type_step(int type, int dir) {
+    for (int k = 0; k < MP_TYPE_COUNT; k++) { type = (type + dir + MP_TYPE_COUNT) % MP_TYPE_COUNT; if (mp_type_offered(type)) return type; }
+    return MP_TYPE_SLAYER;
+}
+
 static inline int mp_type_valid(int type) { return type >= 0 && type < MP_TYPE_COUNT; }
 
 /* the type's retail variant (an unknown type: Slayer) */
