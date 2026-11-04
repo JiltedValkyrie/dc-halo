@@ -45,7 +45,7 @@ int main(void) {
     tap(&m, INPUT_UP); CHECK(m.mp_hub_row == MP_HUB_OPTIONS);   /* wraps */
     tap(&m, INPUT_DOWN);
 
-    /* FIND MATCH: PC CROSSPLAY its own saved bit; JOIN and HOST faint (no service in this build): the cursor lands, A does nothing */
+    /* FIND MATCH: PC CROSSPLAY its own saved bit; JOIN asks find_join (not linked here: nothing), HOST opens SET UP MATCH, whose START asks find_host (not linked: nothing) */
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && m.mp_kind_row == MP_KIND_XPLAY);
     m.dirty = 0; m.mp_crossplay = 0;
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_FIND && m.dirty);
@@ -62,8 +62,12 @@ int main(void) {
         CHECK(tap(&l, INPUT_ACCEPT) == MENU_ACCEPT && l.page == PAGE_MP);   /* PC: HOST opens SET UP MATCH */
     }
     tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_JOIN && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_KIND);
-    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_HOST && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_KIND);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_HOST && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP);
     CHECK(menu_mp_bots_locked(&m));   /* open matches: never bots */
+    m.mp_row = MP_ROW_START;
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP && m.launch_level == 0 && !m.load_error[0]);   /* never the match with bots */
+    m.mp_row = MP_ROW_TYPE;
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_HOST);
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_FIND);
 
     /* CUSTOMISE (UI-09) from the hub: CALLSIGN the OUTPOST TAG editor, ARMOUR 18 shades wrapping (1 + row, 0 unset), GENDER the profile's until it is made, DONE / B back on the row */
