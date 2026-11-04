@@ -35,7 +35,35 @@ int main(void) {
     for (int k = 0; k < 16 && menu_main_id(&m, m.main_row) != MAIN_MULTIPLAYER; k++) tap(&m, INPUT_DOWN);
     CHECK(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
-    CHECK(m.page == PAGE_MP && m.mp_row == MP_ROW_TYPE && m.launch_level == 0);
+    CHECK(m.page == PAGE_MP && m.mp_row == MP_ROW_CUSTOM && m.launch_level == 0);   /* UI-09: you first (CUSTOMISE above GAME TYPE) */
+
+    /* CUSTOMISE (UI-09): CALLSIGN the OUTPOST TAG editor, ARMOUR 18 shades wrapping (1 + row, 0 unset), GENDER the profile's until it is made, DONE / B back on the row */
+    CHECK(MP_ROW_CUSTOM == 0 && MENU_MP_ARMOURS == 18 && MP_CUSTOM_ROWS == 4);
+    CHECK(m.mp_armour == 0 && menu_mp_armour(&m) == 0);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_CUSTOM && m.mp_custom_row == MP_CUSTOM_NAME);
+    memset(m.mp_name, 0, sizeof(m.mp_name)); memcpy(m.mp_name, "ABCDEFGH", 8);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.profile_edit);
+    CHECK(tap(&m, INPUT_UP) == MENU_MOVE && m.mp_name[0] != 'A' && m.dirty);   /* the TAG editor on the name's own 8 cells */
+    for (int k = 0; k < 7; k++) tap(&m, INPUT_RIGHT);
+    CHECK(m.profile_pos == 7); tap(&m, INPUT_RIGHT); CHECK(m.profile_pos == 0);   /* wraps in 8 */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.profile_edit && m.page == PAGE_MP_CUSTOM);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_custom_row == MP_CUSTOM_COLOUR);
+    m.dirty = 0;
+    CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && menu_mp_armour(&m) == MENU_MP_ARMOURS - 1 && m.mp_armour == MENU_MP_ARMOURS && m.dirty);   /* SALMON: wraps back */
+    tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); CHECK(menu_mp_armour(&m) == 1 && m.mp_armour == 2);   /* BLACK */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_custom_row == MP_CUSTOM_SEX);
+    m.op.flags &= (uint8_t)~OPS_F_CREATED; m.op.gender = OPS_GENDER_MALE;
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.op.gender == OPS_GENDER_FEMALE);
+    m.op.flags |= OPS_F_CREATED;
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.op.gender == OPS_GENDER_FEMALE);   /* made: set once, as OUTPOST */
+    m.op.flags &= (uint8_t)~OPS_F_CREATED; m.op.gender = OPS_GENDER_MALE;
+    tap(&m, INPUT_DOWN); CHECK(m.mp_custom_row == MP_CUSTOM_DONE);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_custom_row == MP_CUSTOM_NAME);   /* wraps */
+    tap(&m, INPUT_UP);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_ROW_CUSTOM);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_CUSTOM);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_ROW_CUSTOM);   /* B: as DONE */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE);
 
     /* GAME TYPE: TEAM SLAYER takes 50, SLAYER 15 again */
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE); CHECK(m.mp_type == 1 && menu_mp_score(m.mp_score) == 50);
@@ -74,18 +102,29 @@ int main(void) {
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 17);
     m.launch_level = 0;
     /* HOST and JOIN under START (F-NET-JOIN-UI); the rows wrap: DOWN from JOIN is GAME TYPE, UP from GAME TYPE is JOIN. Without src/net/menu_net.c
-     * (this test links menu.c alone: the weak hooks are NULL) A on them does nothing */
+     * (this test links menu.c alone: the weak hooks are NULL) A on them does nothing; DOWN from JOIN is CUSTOMISE (UI-09) */
     m.page = PAGE_MP;
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_HOST);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_JOIN);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP);
-    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_CUSTOM);
     tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_JOIN);
     m.mp_row = MP_ROW_START;
     /* B: the main menu, the choices kept for the session */
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);
     CHECK(m.mp_type == 1 && m.mp_team == 1 && m.mp_score == 0 && m.mp_skill == MENU_MP_SKILLS - 1 && m.mp_map == MAP_MP_DEFAULT - 1);
+
+    /* F15.exec R1: the campaign half runs in the campaign ELF: CAMPAIGN and OUTPOST ask main.c for the hop back (launch 19, HALO.BIN) */
+    m.page = PAGE_MAIN; m.launch_level = 0;
+    m.main_row = menu_main_shown_row_of(&m, MAIN_CAMPAIGN);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 19 && m.page == PAGE_MAIN);
+    m.launch_level = 0;
+    if (FIREFIGHT_MODE) {
+        m.main_row = menu_main_shown_row_of(&m, MAIN_FIREFIGHT);
+        CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 19 && m.page == PAGE_MAIN);
+        m.launch_level = 0;
+    }
 
     /* a running campaign hides the row */
     static menu_t c;

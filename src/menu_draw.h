@@ -32,7 +32,7 @@ int menu_page_wash(const menu_t *m);   /* MW_WASH_* for scene_set_wash */
 /* The failed-load pop-up (menu_t.load_error, drawn over the page by menu_draw_page): a dimmed screen, a centred card, the title COULD NOT LOAD LEVEL in the warning colour, the whole text wrapped
  * (up to MD_POPUP_LINES lines, a word wider than the line cut hard, never "..."), and the OK button with its chip (A, or ENTER with the keyboard). Public for the host tests. */
 #define MD_POPUP_LINES 8
-void menu_draw_load_error(const mw_sink_t *s, const char *text);
+void menu_draw_load_error(const mw_sink_t *s, const char *text, int back);
 
 /* What on a page changes with the clock besides the menu's own state: a number that is the same while the page looks the same (the title's PRESS START step,
  * the wide test's seconds left, 0 for every other page: their glow is the PVR's, mw_sink_t.glow). main.c redraws the CPU frame only when menu_t, the info or this

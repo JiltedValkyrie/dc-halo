@@ -157,6 +157,15 @@ int main(void) {
         back_blob[326] = 99;
         assert(settings_unpack(&r, back_blob, SETTINGS_SIZE) == 0 && r.video.shader_water == 0);
     }
+    {   /* UI-09 CUSTOMISE: NAME (bytes 335..342) and COLOUR (334) round trip; a shorter save or a bad byte reads empty / unset */
+        menu_t a, r; uint8_t nb[SETTINGS_SIZE];
+        menu_init(&a); memcpy(a.mp_name, "WA-1ZED9", 8); a.mp_name[8] = 0; a.mp_armour = 11;
+        settings_pack(&a, nb);
+        assert(nb[334] == 11 && !memcmp(nb + 335, "WA-1ZED9", 8));
+        menu_init(&r); assert(settings_unpack(&r, nb, SETTINGS_SIZE) == 0 && !strcmp(r.mp_name, "WA-1ZED9") && r.mp_armour == 11);
+        nb[337] = '?'; menu_init(&r); assert(settings_unpack(&r, nb, SETTINGS_SIZE) == 0 && !strcmp(r.mp_name, "WA"));   /* a bad byte ends the name */
+        menu_init(&r); assert(settings_unpack(&r, nb, 335) == 0 && r.mp_name[0] == 0 && r.mp_armour == 11);   /* a save from before the name */
+    }
     assert(settings_unpack(&b, blob, SETTINGS_SIZE_V38 - 1) == -1);   /* 321 bytes is a whole v38 save now (the unlocks byte is optional); 320 is short */
     /* a version 1 save (16 bytes, the dual stick flag) still loads, with the new settings at their defaults */
     menu_init(&b);
@@ -784,7 +793,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_DEFAULT_V42 == 30 && SETTINGS_SIZE == 334 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_DEFAULT_V42 == 30 && SETTINGS_SIZE == 343 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -1267,7 +1276,7 @@ int main(void) {
     {   /* FLASHLIGHT SENSITIVITY (user 2026-10-29): HALOCFG byte 325, optional; default 125 % (index 3), a save without the byte takes it, a stored value is kept, out of range is the default */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
         menu_init(&a);
-        assert(SETTINGS_SIZE == 334 && a.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
+        assert(SETTINGS_SIZE == 343 && a.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
         settings_pack(&a, blob);
         assert(blob[325] == VIDEO_FLASH_SENS_DEFAULT && blob[4] == 43);
         for (int i = 0; i < VIDEO_FLASH_SENS_COUNT; i++) {

@@ -82,7 +82,7 @@ OpenCE (C): see A2; profile colour `player_ui.c:245` default NONE then server as
 | 7 | Item respawn | game_engine.c:8845-8925 | mp_items.h | ported; 5+ players grenade 45 % kept (plan) |
 | 8 | Equipment remap | game_engine.c:3037 | - | OWED |
 | 9 | Vehicles place / respawn | object_types.c:1180-1240, game_engine.c:7617, :4722 | none | MISSING (A1) |
-| 10 | Teleporters | game_engine.c:4391-4453 | mp_netgame.h pairs | ported (BG 2 pairs) |
+| 10 | Teleporters | game_engine.c:4391-4598 | level.c mp_level_teleport (F15.tele), mp_netgame.h pairs, mpnav.bin TELEPORT links | CODED 2026-11-04 (until then parser + nav edge only, nothing jumped); blocked test ADAPT (another live player on the target) |
 | 11 | Team colour / armour | game_engine.c:7149 | none | MISSING (A2) |
 | 12 | Camo vs AI | actor_perception.c:4066/4183, units.c:5621-5670 | gameplay.c:1509; MP bots unwired (H) | PARTLY (A3) |
 | 13 | Pause | ui_widget.c:8251, game_engine.c:7189 | overlay | ported for FIREFIGHT; MP check |
