@@ -271,7 +271,7 @@ one send, not a catch-up burst. The host SNAP scheduler and codecs are now calle
 by the match loop and exercised through a native mock transport. Guest INPUT
 scheduling is now connected; actual emulator/modem/WAN measurements remain pending.
 
-### Reliable damage reactions (transport checkpoint)
+### Reliable damage reactions
 
 `mp_damage.h` carries guest-human aftermath separately from health, shield and
 score snapshots. A 48 B record is: life u32, host match tick u32, player-effect
@@ -288,7 +288,8 @@ record. The entire packet validates before any queue write. The caller must
 apply a current-life reaction, retire an obsolete life, or wait for a future
 life's snapshot before advancing. ACKs bind to nonce/seed and cannot acknowledge
 unsent records. Duplicate/older ACKs cannot move the guest application-tick
-fence; the gameplay integration must use that fence to reject pre-damage poses.
+fence. The live host rejects position predictions while reactions await ACK and
+until their guest tick is newer than the application tick. Controls still run.
 Full queues return failure without overwriting unacknowledged records.
 
 Every retry uses a fresh outer packet sequence. Batches rotate through the
@@ -299,10 +300,14 @@ batch size this adds at most 990 B/s downstream and 270 B/s upstream on the
 modem, including IPv4/UDP and DCE headers, excluding PPP. Those are byte
 calculations, not a DreamPi or WAN measurement. Existing INPUT/SNAP sizes and
 cadences are unchanged. The role-alternative channel storage is 1,564 B; it
-is intended for the existing 17,416 B match work union and is not allocated by
-the live level at this checkpoint. Native transport tests do not establish
-hit feedback, gameplay or runtime acceptance. Producer/consumer integration,
-queue-failure handling and the prediction fence are the next required step.
+is embedded in the existing 17,416 B match work union (online context 4,244 B,
+no added allocation). Host damage callbacks supply per-hit impulse/stun/effect;
+guest application before controls retires old lives and waits for future lives.
+A snapshot velocity correction suppresses covered impulses, while an older
+snapshot cannot erase a newer applied hit. Health/death/score stay snapshot-owned.
+Queue full or an invalid host record explicitly ends the match. Native fixtures
+do not establish paired gameplay or sustained modem capacity under pellet fire
+and loss; both remain acceptance gates.
 
 ### Branch compatibility and validation
 

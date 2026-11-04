@@ -86,6 +86,13 @@ static inline int mp_damage_push(mp_damage_tx_t *t, const mp_damage_event_t *e) 
     t->event[++t->written & (MP_DAMAGE_QUEUE - 1u)] = *e;
     return 1;
 }
+/* Controls still run while an aftermath is in flight, but a position reported
+ * before its application cannot replace the host's motion. ACK and INPUT may
+ * arrive in either order. Equality is pre-application within the same tick. */
+static inline int mp_damage_prediction_allowed(const mp_damage_tx_t *t, uint32_t tick) {
+    const uint32_t age = tick - t->guest_tick;
+    return t->ack == t->written && (!t->guest_tick_valid || (age && age < UINT32_C(0x80000000)));
+}
 static inline unsigned mp_damage_interval(int modem) { return modem ? 200u : 100u; }
 static inline int mp_damage_due(uint32_t last, int valid, uint32_t now, int modem) {
     return !valid || (now - last < UINT32_C(0x80000000) && now - last >= mp_damage_interval(modem));

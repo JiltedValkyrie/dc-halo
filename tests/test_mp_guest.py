@@ -32,9 +32,9 @@ class GuestState(unittest.TestCase):
         start = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
         generated = level[start:level.index("} mp_online_t;", start) + len("} mp_online_t;")]
         generated += r'''
-_Static_assert(sizeof(mp_online_t)==2656,"online context");
+_Static_assert(sizeof(mp_online_t)==4244,"online context");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
-typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t gren[7];uint16_t end_ticks;} mp_run_t;
+typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;} mp_run_t;
 static mp_run_t *mp_run;
 static int mp_level_bot_slot(int p) {
     int slot=mp_run->match.actor_of[p];
@@ -53,7 +53,10 @@ static void mp_level_human_spawn(const mp_start_t *s) {
 }
 '''
         generated += function(level, "static int mp_level_guest(")
+        generated += function(level, "static void mp_level_guest_damage(")
         generated += function(level, "static void mp_level_guest_apply(")
+        for name in ("mp_level_remote_stun", "mp_level_remote_damage", "mp_level_receive", "mp_level_damage_send"):
+            generated += function(level, f"static void {name}(")
         with tempfile.TemporaryDirectory(prefix="mp-guest-") as temp:
             directory = Path(temp)
             (directory / "mp_guest_generated.h").write_text(generated, encoding="utf-8")

@@ -8,6 +8,7 @@
 #include "mp_input.h"
 #include "mp_prediction.h"
 #include "mp_prediction_host.h"
+#include "mp_damage.h"
 #include "elevator.h"
 #include "mp_motion.h"
 #include "mp_net.h"
@@ -25,7 +26,24 @@ static uint8_t crouch_latched;
 static float walk_vel[2];
 static elevator_rider_t player_lift={-1,0};
 static int campaign, born_local, born_remote, died_local, died_remote, views, audio_stops, resets, fail_spawn;
-static int run_state=1;
+static int run_state=1, rumbles;
+static char campaign_error[128];
+static uint64_t wire_ms;
+static unsigned wire_len, wire_sends;
+static int wire_kind;
+static uint8_t wire_data[NET_MAX_PAYLOAD];
+static uint64_t timer_ms_gettime64(void) { return wire_ms; }
+unsigned mp_net_send(const mp_net_ticket_t *ticket,int kind,const void *data,unsigned len) {
+    CHECK(ticket->nonce==7 && len<=sizeof wire_data);
+    memcpy(wire_data,data,len); wire_len=len; wire_kind=kind; wire_sends++; return len;
+}
+int mp_net_playing(const mp_net_ticket_t *ticket) { return ticket->nonce==7; }
+static int damage_player_tags(bipmove_player_info_t *p,bipmove_kind_t *k) {
+    memset(p,0,sizeof *p);memset(k,0,sizeof *k);p->minimum_stun_time=.1f;p->maximum_stun_time=1;return 1;
+}
+static uint32_t rumble_id;
+static float rumble_scale;
+static void rumble_player_damage(uint32_t id,float scale) { rumbles++; rumble_id=id; rumble_scale=scale; }
 int mp_net_match_state(const mp_net_ticket_t *ticket) { return ticket->nonce==7 ? run_state : -1; }
 void amove_reset(unsigned slot) { CHECK(slot==AMOVE_PLAYER_BODY); resets++; }
 static void viewmodel_init(void) { views++; }
@@ -36,13 +54,16 @@ static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *delay) {
     CHECK(slot==5 && a==&gameplay.actors[5] && a->state==GP_DEAD);
     *delay=0; died_remote++; return 1;
 }
+#define amove_player_tags damage_player_tags
 #include "mp_guest_generated.h"
+#undef amove_player_tags
 
 static void setup(mp_run_t *r) {
     memset(r,0,sizeof *r); memset(&gameplay,0,sizeof gameplay); memset(&weapon,0,sizeof weapon);
     mp_run=r; mp_mode=2; mp_leave=0; run_state=1; fail_spawn=0;
     born_local=born_remote=died_local=died_remote=views=audio_stops=resets=0;
     r->online.ticket=(mp_net_ticket_t){.nonce=7,.role=NET_ROLE_GUEST,.proto=NET_PROTO};
+    r->ready=1;rumbles=0;wire_sends=0;wire_len=0;wire_ms=100;
     mp_match_begin(&r->match,0,1,0,15);
     player_head=COLL_HEAD; player_fall=9; player_grounded=1;
     r->online.snapshot.clock.valid=1; r->online.snapshot.clock.tick=10;
@@ -184,10 +205,169 @@ static void presentation_clock(void) {
     CHECK(!memcmp(&gameplay,&expected,sizeof gameplay));
     gameplay_update_guest(&gameplay,1.0f);
     CHECK(gameplay.tick==102+GP_MAX_STEPS && gameplay.dropped_ticks==1 && gameplay.player.shield==20 && gameplay.player.camo_ticks==80);
+    gameplay.player.body_stun=.5f;gameplay.player.stun_ticks=3;
+    gameplay_update_guest(&gameplay,GP_STEP*2);CHECK(gameplay.player.stun_ticks==1 && gameplay.player.body_stun==.5f);
+    gameplay_update_guest(&gameplay,GP_STEP);CHECK(!gameplay.player.stun_ticks && !gameplay.player.body_stun);
+    gameplay.player.stun_ticks=3;gameplay.player.body_stun=.5f;gameplay.player.dead=1;
+    gameplay_update_guest(&gameplay,GP_STEP);CHECK(!gameplay.player.stun_ticks && !gameplay.player.body_stun);
+}
+
+static float damage_trace(void *u,const float a[3],const float b[3],float radius) {
+    (void)u;(void)a;(void)b;(void)radius;return 1;
+}
+static void damage_event(void *u,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
+    (void)u;
+    if(kind==GP_EVENT_HUMAN_STUN) mp_level_remote_stun(id,target);
+    if(kind==GP_EVENT_HUMAN_IMPULSE || kind==GP_EVENT_HUMAN_HURT) mp_level_remote_damage(kind,id,pos,target);
+}
+static const gameplay_world_t damage_world={.trace=damage_trace,.event=damage_event};
+static int offer_position(mp_run_t *host,uint32_t tick) {
+    net_input_guest_t history={0};net_input_t in;uint8_t packet[MP_INPUT_BYTES];
+    net_action_t action={.weapon=-1,.grenade=-1,.zoom=-1,.throttle_i=1};
+    net_input_guest_tick(&history,1,tick,10,&action,&in);
+    mp_input_prediction_t pose={.tick=tick,.life=1,.valid=1};
+    unsigned len=mp_input_put(packet,NET_PROTO,&in,7,host->online.ticket.match.seed,1,&pose);
+    CHECK(len==MP_INPUT_BYTES);mp_level_receive(host,NET_K_INPUT,packet,len);
+    CHECK(host->online.input.valid); /* only position claims are fenced */
+    return host->online.host_prediction.pending.valid;
+}
+
+/* A real host hit, production callbacks/send/receive/application/ACK, with a
+ * copied datagram at the platform boundary. No health/score replay on guest. */
+static void host_guest_damage(void) {
+    mp_run_t host,guest; setup(&host);host.online.ticket.role=NET_ROLE_HOST;
+    host.match.game.tick=10;
+    memset(&table,0,sizeof table);
+    table.projectiles[0]=(wpn_projectile_def_t){.tag=200,.v0=1,.vf=1,.max_range=20,
+        .impact_min=10,.impact_lo=10,.impact_hi=10,.model_tag=WPN_NONE,.contrail_tag=WPN_NONE};
+    memset(table.projectile_damage,WPN_NO_DAMAGE,sizeof table.projectile_damage);
+    table.projectile_damage[0].damage[WPN_DAMAGE_IMPACT]=0;
+    table.damages[0].instantaneous_acceleration=6;
+    table.damages[0].stun=.3f;table.damages[0].maximum_stun=.8f;table.damages[0].stun_time=.2f;
+    for(unsigned k=0;k<WPN_MATERIALS;k++) table.damages[0].material_modifier[k]=1;
+    for(int i=0;i<WPN_DIFF_ROWS;i++) for(int j=0;j<4;j++) table.difficulty.rows[i][j]=1;
+    table.damage_count=table.projectile_count=table.loaded=1;
+    gameplay_init(&gameplay,1,7); gameplay_set_projectile_defs(table.projectiles,1,NULL,0);
+    gameplay_mp_t rules={.damage_scale=1};
+    for(unsigned i=0;i<GP_MP_FACTION_SLOTS;i++) rules.team[i]=(int8_t)i;
+    gameplay_mp_set(&rules);
+    const float at[3]={3,0,0},origin[3]={0,0,.25f},dir[3]={1,0,0};
+    int slot=gameplay_spawn(&gameplay,42,0,0,GP_MARINE,GP_HUMAN,at,0);CHECK(slot>=0);
+    mp_match_bind(&host.match,1,slot);
+    gameplay_actor_t *a=&gameplay.actors[slot];
+    a->faction=GP_MP_FACTION0;a->ai_flags=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;
+    a->health=a->max_body=100;a->shield=a->max_shield=0;
+    gameplay_shot_t shot;
+    for(int n=0;n<2;n++) {
+        host.online.host_prediction.pending.valid=host.online.host_prediction.echo_valid=1;
+        (void)gameplay_hitscan_def(&gameplay,0,origin,dir,-1,&damage_world,&shot);
+        CHECK(shot.bodies==1 && host.online.damage.tx.written==(unsigned)n+1 && !mp_leave);
+        CHECK(!host.online.host_prediction.pending.valid && !host.online.host_prediction.echo_valid);
+    }
+    const mp_damage_event_t first=host.online.damage.tx.event[1],second=host.online.damage.tx.event[2];
+    CHECK(first.life==1 && first.tick==11 && NEAR(first.stun,.3f) && NEAR(second.stun,.6f));
+    CHECK(first.stun_ticks==9 && second.stun_ticks==15 && first.scale==1);
+    for(unsigned k=0;k<3;k++) CHECK(NEAR(first.impulse[k],second.impulse[k]) && NEAR(a->pos[k],at[k]));
+    CHECK(NEAR(shz_vec3_magnitude(shz_vec3_init(first.impulse[0],first.impulse[1],first.impulse[2])),2.1f));
+    CHECK(!mp_damage_prediction_allowed(&host.online.damage.tx,100));
+    mp_level_damage_send();CHECK(wire_sends==1 && wire_kind==NET_K_DAMAGE && wire_len==112);
+    uint8_t sent[MP_DAMAGE_BYTES];unsigned sent_len=wire_len;memcpy(sent,wire_data,wire_len);
+    mp_level_damage_send();CHECK(wire_sends==1); /* no catch-up burst */
+    gameplay_mp_set(NULL);gameplay_release(&gameplay);
+    setup(&guest);float fall=0;int ground=0;mp_level_guest_apply(&fall,&ground);
+    gameplay.tick=20;
+    const float health=gameplay.player.health,shield=gameplay.player.shield;
+    const mp_game_t score=guest.match.game;
+    mp_level_receive(&guest,NET_K_DAMAGE,sent,sent_len);
+    CHECK(guest.online.damage.rx.ready && !guest.online.damage.rx.applied_any);
+    mp_level_damage_send();CHECK(!wire_sends); /* receipt is not application */
+    mp_level_guest_apply(&fall,&ground); /* no new SNAP, both reactions still apply */
+    CHECK(guest.online.damage.rx.applied==2 && rumbles==2 && rumble_id==second.effect && rumble_scale==1);
+    CHECK(gameplay.player.hit_serial==2 && zoom_level==-1 && gameplay.player.stun_ticks==15);
+    for(unsigned k=0;k<3;k++) CHECK(NEAR(gameplay.player.knock[k],2*first.impulse[k]));
+    CHECK(gameplay.player.health==health && gameplay.player.shield==shield && !memcmp(&score,&guest.match.game,sizeof score));
+    /* Snapshot older than the hit corrects position without erasing impulse. */
+    guest.online.snapshot.clock.tick=10; /* duplicate is also harmless */
+    mp_level_guest_apply(&fall,&ground);CHECK(rumbles==2);
+    mp_level_damage_send();CHECK(wire_sends==1 && wire_kind==NET_K_DAMAGE_ACK);
+    uint8_t ack[MP_DAMAGE_ACK_BYTES];memcpy(ack,wire_data,sizeof ack);
+    mp_run=&host;
+    CHECK(!offer_position(&host,19)); /* INPUT reached host before application ACK */
+    /* Lost ACK: resend same application records under the next outer sequence. */
+    wire_ms=300;mp_level_damage_send();CHECK(wire_kind==NET_K_DAMAGE && wire_len==sent_len);
+    mp_level_receive(&host,NET_K_DAMAGE_ACK,ack,sizeof ack);
+    CHECK(host.online.damage.tx.ack==2 && !mp_damage_prediction_allowed(&host.online.damage.tx,20));
+    CHECK(!mp_damage_prediction_allowed(&host.online.damage.tx,19) && mp_damage_prediction_allowed(&host.online.damage.tx,21));
+    CHECK(!offer_position(&host,20) && offer_position(&host,21)); /* ACK before old/new INPUT */
+    mp_run=&guest;mp_level_receive(&guest,NET_K_DAMAGE,wire_data,wire_len);
+    mp_level_guest_apply(&fall,&ground);CHECK(rumbles==2 && gameplay.player.hit_serial==2);
+    wire_ms=500;mp_level_damage_send();CHECK(wire_kind==NET_K_DAMAGE_ACK);
+    /* Snapshot with this hit's velocity takes over once and clears pending impulse. */
+    guest.online.snapshot.clock.tick=12;guest.online.authority.rules_tick=12;
+    guest.online.snapshot.wire[1].pos[0]=30;guest.online.snapshot.wire[1].vel[0]=.3f;
+    mp_level_guest_apply(&fall,&ground);CHECK(gameplay.player.knock[0]==0 && NEAR(walk_vel[0],9));
+    /* A delayed third hit already represented by that velocity gets feedback,
+     * not another acceleration. Its stale stun timer is aged on host time. */
+    mp_damage_event_t third=second;third.tick=11;third.stun_ticks=1;
+    CHECK(mp_damage_push(&host.online.damage.tx,&third));
+    mp_run=&host;wire_ms=700;mp_level_damage_send();
+    mp_run=&guest;mp_level_receive(&guest,NET_K_DAMAGE,wire_data,wire_len);
+    mp_level_guest_apply(&fall,&ground);CHECK(rumbles==3 && gameplay.player.knock[0]==0 && !gameplay.player.stun_ticks);
+    /* Future life waits; new-life snapshot retires obsolete events and never
+     * borrows their damage, score or impulse. Death is snapshot-owned too. */
+    mp_damage_event_t future=first;future.life=2;future.tick=30;future.flags=MP_DAMAGE_KILLED;
+    CHECK(mp_damage_push(&host.online.damage.tx,&future));
+    mp_run=&host;wire_ms=900;mp_level_damage_send();
+    mp_run=&guest;mp_level_receive(&guest,NET_K_DAMAGE,wire_data,wire_len);mp_level_guest_apply(&fall,&ground);
+    CHECK(guest.online.damage.rx.applied==3 && !gameplay.player.dead && rumbles==3);
+    guest.online.authority.player[1].life=3;guest.online.snapshot.clock.tick=31;
+    mp_level_guest_apply(&fall,&ground);CHECK(guest.online.damage.rx.applied==4 && rumbles==3 && !gameplay.player.dead);
+    /* Queue pressure is an explicit match failure, not a silently lost hit. */
+    mp_run=&host;mp_leave=0;host.match.game.over=0;
+    memset(&host.online.damage.tx,0,sizeof host.online.damage.tx);
+    gameplay.actors[5]=(gameplay_actor_t){.occupied=1,.id=42,.state=GP_IDLE,.ai_flags=GP_AI_REMOTE_HUMAN};
+    host.match.actor_of[1]=5;
+    const float effect[3]={1,1,0};
+    for(unsigned n=0;n<MP_DAMAGE_QUEUE;n++) mp_level_remote_damage(GP_EVENT_HUMAN_HURT,WPN_NONE,at,effect);
+    CHECK(!mp_leave && host.online.damage.tx.written==32);
+    mp_level_remote_damage(GP_EVENT_HUMAN_HURT,WPN_NONE,at,effect);
+    CHECK(mp_leave && strstr(campaign_error,"damage queue") && host.online.damage.tx.written==32);
+}
+
+static void snapshot_damage_order(void) {
+    mp_run_t guest;setup(&guest);float fall=0;int ground=0;mp_level_guest_apply(&fall,&ground);
+    mp_damage_tx_t host={0};uint8_t data[MP_DAMAGE_BYTES];
+    mp_damage_event_t e={.life=1,.tick=14,.effect=WPN_NONE,.impulse={3,0,1},.stun=.5f,.stun_ticks=12,.scale=1};
+    CHECK(mp_damage_push(&host,&e));unsigned n=mp_damage_send(&host,7,0,0,1,data);
+    CHECK(mp_damage_receive(&guest.online.damage.rx,7,0,data,n));
+    mp_level_guest_apply(&fall,&ground);CHECK(gameplay.player.knock[0]==3 && rumbles==1);
+    guest.online.snapshot.clock.tick=12;guest.online.authority.rules_tick=12;
+    guest.online.snapshot.wire[1].pos[0]=40;guest.online.snapshot.wire[1].vel[0]=.9f;
+    walk_vel[0]=2;mp_level_guest_apply(&fall,&ground);
+    CHECK(cam[0]==40 && walk_vel[0]==2 && gameplay.player.knock[0]==3 && zoom_level==-1);
+    /* Once the local mover consumed it, an older correction still cannot rewind velocity. */
+    walk_vel[0]+=gameplay.player.knock[0];memset(gameplay.player.knock,0,sizeof gameplay.player.knock);
+    guest.online.snapshot.clock.tick=13;guest.online.snapshot.wire[1].pos[0]=50;
+    mp_level_guest_apply(&fall,&ground);CHECK(walk_vel[0]==5 && gameplay.player.knock[0]==0);
+    guest.online.snapshot.clock.tick=15;guest.online.snapshot.wire[1].pos[0]=60;guest.online.snapshot.wire[1].vel[0]=.2f;
+    mp_level_guest_apply(&fall,&ground);CHECK(NEAR(walk_vel[0],6) && guest.online.damage_velocity_tick==15);
+    /* Future life arrives before its spawn snapshot, then applies feedback
+     * without treating the killed flag as local health/death authority. */
+    e.life=2;e.tick=20;e.flags=MP_DAMAGE_KILLED;
+    CHECK(mp_damage_push(&host,&e));n=mp_damage_send(&host,7,0,200,1,data);
+    CHECK(mp_damage_receive(&guest.online.damage.rx,7,0,data,n));mp_level_guest_apply(&fall,&ground);
+    CHECK(guest.online.damage.rx.applied==1 && rumbles==1);
+    guest.online.authority.player[1].life=2;guest.online.snapshot.clock.tick=21;guest.online.authority.rules_tick=21;
+    mp_level_guest_apply(&fall,&ground);
+    CHECK(guest.online.damage.rx.applied==2 && rumbles==2 && !gameplay.player.dead && gameplay.player.health==50);
+    CHECK(gameplay.player.knock[0]==0 && gameplay.player.stun_ticks==11);
+    /* Prediction fence ordering across the guest clock wrap. */
+    host.ack=host.written;host.guest_tick_valid=1;host.guest_tick=UINT32_MAX;
+    CHECK(!mp_damage_prediction_allowed(&host,UINT32_MAX) && mp_damage_prediction_allowed(&host,0));
 }
 
 int main(void) {
-    guest_lifecycle(); guards_and_retry(); guest_position_correction(); presentation_clock();
+    guest_lifecycle(); guards_and_retry(); guest_position_correction(); presentation_clock(); host_guest_damage(); snapshot_damage_order();
     puts("PASS guest state: life mapping, no-statistics death, direct inventory, rules and presentation-only clock");
     return 0;
 }

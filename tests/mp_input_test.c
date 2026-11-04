@@ -6,6 +6,7 @@
 #include "mp_input.h"
 #include "mp_prediction.h"
 #include "mp_prediction_host.h"
+#include "mp_damage.h"
 #include "elevator.h"
 #include "mp_net.h"
 #include "mp_motion.h"

@@ -96,3 +96,9 @@ open; native checks do not establish a playable network session.
 | 2026-11-03 | feature/pvp-modern human impulse checkpoint after 1021dd14 | No fresh estimate; Scholar session unavailable, not woken | No fresh estimate; Parity session unavailable, not woken | MP impulse wiring/native fixtures only; no new verified campaign completion. Formal Haiku review pending (model unavailable). | v0.5.5 unchanged; no image increment |
 | 2026-11-03 | feature/pvp-modern host stun/landing checkpoint after 3a3de861 | No fresh estimate; Scholar session unavailable, not woken | No fresh estimate; Parity session unavailable, not woken | MP damage/movement wiring and campaign-isolation checks only; no new verified campaign completion. Formal Haiku review pending (model unavailable). | v0.5.5 unchanged; no image increment |
 | 2026-11-03 | feature/pvp-modern reliable damage transport after 52329907 | No fresh estimate; Scholar session unavailable, not woken | No fresh estimate; Parity session unavailable, not woken | MP event transport/native tests only; live damage replay and formal Haiku review remain pending. No new verified campaign completion. | v0.5.5 unchanged; no image increment |
+
+Contributor live damage integration, 2026-11-03 after `ece2cefb`: current
+Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
+Multiplayer damage replay adds no verified campaign completion. Lead keeps
+0.5.5, no image increment. Formal Haiku review and target/runtime gates remain
+open; native tests are not a playable multiplayer demonstration.
