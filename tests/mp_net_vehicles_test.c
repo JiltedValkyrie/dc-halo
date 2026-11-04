@@ -120,12 +120,19 @@ static void test_drive(void) {
     /* echo too old for the ring: compare with now rather than fail */
     e.com[1] = 0.0f; memcpy(com, e.com, 12); CHECK(!mp_nv_own_correct(&o, &e, (uint16_t)(tick - 200), tick, com, f, u, v) && near(o.err[0], 0.0f, 0.01f));
 }
+static void test_combat(void) {
+    CHECK(mp_nv_splat_attacker(0, -2) == -1);     /* the host's human */
+    CHECK(mp_nv_splat_attacker(5, -2) == 4);      /* the guest's actor slot */
+    CHECK(mp_nv_splat_attacker(-1, -2) == -2);    /* nobody: killed by an empty vehicle */
+    CHECK(mp_nv_splat_attacker(VEHICLE_RESERVED_SLOT, -2) == -2);
+}
 /* MORE_TESTS */
 int main(void) {
     test_codec(); test_pick();
     test_smooth(); test_snap_take();
     test_seats();
     test_drive();
+    test_combat();
     /* MORE_CALLS */
     puts("mp_net_vehicles ok");
     return 0;
