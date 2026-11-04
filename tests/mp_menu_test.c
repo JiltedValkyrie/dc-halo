@@ -22,9 +22,11 @@ static menu_sound_t tap(menu_t *m, unsigned key) {
 int main(void) {
     static menu_t m;
     menu_init(&m);
-    CHECK(m.mp_type == 0 && m.mp_map == MAP_MP_DEFAULT && m.mp_bots == 3 && m.mp_team == 0 && menu_mp_score(m.mp_score) == 15 && m.mp_skill == 1);   /* SLAYER, 4 players, 15 kills, NORMAL */
-    CHECK(menu_mp_score(0) == 10 && menu_mp_score(1) == 15 && menu_mp_score(2) == 25 && menu_mp_score(3) == 50);
-    CHECK(menu_mp_score(menu_mp_score_default(0)) == 15 && menu_mp_score(menu_mp_score_default(1)) == 50);
+    CHECK(m.mp_type == 0 && m.mp_map == MAP_MP_DEFAULT && m.mp_bots == 3 && m.mp_team == 0 && menu_mp_score(m.mp_type, m.mp_score) == 15 && m.mp_skill == 1);   /* SLAYER, 4 players, 15 kills, NORMAL */
+    CHECK(menu_mp_score(0, 1) == 10 && menu_mp_score(0, 2) == 15 && menu_mp_score(0, 3) == 25 && menu_mp_score(0, 4) == 50);   /* the kills list of mp_settings.h */
+    CHECK(menu_mp_score(0, menu_mp_score_default(0)) == 15 && menu_mp_score(1, menu_mp_score_default(1)) == 50);
+    CHECK(menu_mp_score(MP_TYPE_CTF, menu_mp_score_default(MP_TYPE_CTF)) == 3 && menu_mp_score(MP_TYPE_KING, menu_mp_score_default(MP_TYPE_KING)) == 2 * 1800);   /* captures; minutes in ticks (OpenCE's King builder: 2 minutes) */
+    CHECK(menu_mp_score(MP_TYPE_RACE, menu_mp_score_default(MP_TYPE_RACE)) == 3);   /* laps */
     CHECK(PAGE_MP != PAGE_MAIN && PAGE_MP > PAGE_DEBUG);
 
     /* the main menu: the cursor rests on MULTIPLAYER (no F-MP-GREY skip in the MP ELF), A opens the page */
@@ -66,8 +68,10 @@ int main(void) {
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE);
 
     /* GAME TYPE: TEAM SLAYER takes 50, SLAYER 15 again */
-    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE); CHECK(m.mp_type == 1 && menu_mp_score(m.mp_score) == 50);
-    tap(&m, INPUT_LEFT); CHECK(m.mp_type == 0 && menu_mp_score(m.mp_score) == 15);
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE); CHECK(m.mp_type == 1 && menu_mp_score(m.mp_type, m.mp_score) == 50);
+    tap(&m, INPUT_LEFT); CHECK(m.mp_type == 0 && menu_mp_score(m.mp_type, m.mp_score) == 15);
+    tap(&m, INPUT_LEFT); CHECK(m.mp_type == MP_TYPE_RACE);   /* wraps over the seven types */
+    tap(&m, INPUT_RIGHT); CHECK(m.mp_type == 0);
     /* MAP starts on BLOOD GULCH and wraps over the match maps */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_MAP);
     for (int k = 0; k < MAP_MP_COUNT; k++) tap(&m, INPUT_RIGHT);
@@ -82,15 +86,15 @@ int main(void) {
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_SCORE);
     tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_BOTS);
     /* TEAM SLAYER: the cursor stops on TEAM, RED / BLUE */
-    m.mp_type = 1;
+    m.mp_type = 1; m.mp_score = menu_mp_score_default(1);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TEAM);
     tap(&m, INPUT_RIGHT); CHECK(m.mp_team == 1);
     tap(&m, INPUT_RIGHT); CHECK(m.mp_team == 0);
     tap(&m, INPUT_LEFT); CHECK(m.mp_team == 1);
     /* SCORE and BOT SKILL wrap */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_SCORE);
-    for (int k = 0; k < 3; k++) tap(&m, INPUT_RIGHT);
-    CHECK(m.mp_score == 0);   /* 15 -> 25 -> 50 -> 10 */
+    for (int k = 0, n = menu_mp_score_count(m.mp_type); k < n; k++) tap(&m, INPUT_RIGHT);
+    CHECK(m.mp_score == menu_mp_score_default(1));   /* TEAM SLAYER: the 11 kills values wrap back to 50 */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_SKILL);
     for (int k = 0; k < MENU_MP_SKILLS; k++) tap(&m, INPUT_RIGHT);
     CHECK(m.mp_skill == 1);
@@ -113,7 +117,7 @@ int main(void) {
     m.mp_row = MP_ROW_START;
     /* B: the main menu, the choices kept for the session */
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);
-    CHECK(m.mp_type == 1 && m.mp_team == 1 && m.mp_score == 0 && m.mp_skill == MENU_MP_SKILLS - 1 && m.mp_map == MAP_MP_DEFAULT - 1);
+    CHECK(m.mp_type == 1 && m.mp_team == 1 && m.mp_score == menu_mp_score_default(1) && m.mp_skill == MENU_MP_SKILLS - 1 && m.mp_map == MAP_MP_DEFAULT - 1);
 
     /* F15.exec R1: the campaign half runs in the campaign ELF: CAMPAIGN and OUTPOST ask main.c for the hop back (launch 19, HALO.BIN) */
     m.page = PAGE_MAIN; m.launch_level = 0;

@@ -38327,6 +38327,8 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 #include "mp_hud.h"
 #include "mp_bot_items.h"   /* the bots' item list and persona (F15.r wiring) */
 #include "mp_carnage.h"   /* the CARNAGE REPORT (F15.e) */
+#include "mp_types.h"     /* the GAME TYPE row: the retail variants and their SCORE rows (F15.mode) */
+#include "mp_modes.h"     /* the game types' rules: King, CTF, Oddball, Race (one state in the match) */
 #include "mp_deathvox.h"  /* the players' death sounds (F15.y) */
 static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death sound's severe test) */
 
@@ -38390,6 +38392,8 @@ typedef struct {
     uint8_t tele_blocking;                 /* bit p: is_blocking_teleporter this tick (cleared after players_update's pass) */
     uint32_t tele_flash_tick;              /* gameplay.tick of the human's last jump (0: none) */
     uint8_t tele_n, tele_blocked_delay, tele_failed_said;
+    mp_mode_state_t mode_st;               /* F15.mode: the state of the match's game type (v.mode), mp_modes.h */
+    uint8_t type;                          /* MP_TYPE_* of the match */
 } mp_run_t;
 static mp_run_t *mp_run;
 /* F15.e: the CARNAGE REPORT of the running match: the pause's (in_pause: its B BACK strip) or the postgame one (once the 7 s outcome is over). */
@@ -38720,7 +38724,31 @@ static void mp_level_sounds_load(void) {
         preload_sound(t);
         bad += sfx_preload(t) < 0;   /* idempotent: -1 not resident */
     }
-    printf("MULTIPLAYER sounds: %u of the matg's %d, countdown + respawn%s %s\n", found, MP_SOUND_COUNT, r->tele_n ? " + teleporter" : "", bad ? "NOT resident (no matg row, no sfx index row or no AICA room)" : "resident");
+    /* the ACTIVE type's announcer set (Lead call 11-04: its MUST lines resident at 11 kHz, no streaming; docs/archive/multiplayer/MP_MODE_*.md: King 106 KB, CTF 174 KB,
+     * Oddball 41 KB (+16 Team), Race 30 KB). A line not resident is silent and logged once (mp_level_sound_start). */
+    static const uint8_t set_king[] = { 36, 40, 39, 30, 42, 1, 2, 3 }, set_king_team[] = { 32, 40, 39, 30, 42, 1, 2, 3 };
+    static const uint8_t set_ctf[] = { 22, 11, 8, 13, 10, 12, 9, 1, 28 };
+    static const uint8_t set_oddball[] = { 19, 0, 42, 1, 30 }, set_oddball_team[] = { 33, 19, 0, 42, 1, 30 };
+    static const uint8_t set_race[] = { 20, 26, 42, 1 }, set_race_team[] = { 34, 20, 26, 42, 1 };
+    const uint8_t *set = NULL;
+    unsigned set_n = 0;
+    const int teams = r->match.game.v.teams;
+    switch (r->match.game.v.mode) {
+    case MP_MODE_KING: set = teams ? set_king_team : set_king; set_n = teams ? sizeof(set_king_team) : sizeof(set_king); break;
+    case MP_MODE_CTF: set = set_ctf; set_n = sizeof(set_ctf); break;
+    case MP_MODE_ODDBALL: set = teams ? set_oddball_team : set_oddball; set_n = teams ? sizeof(set_oddball_team) : sizeof(set_oddball); break;
+    case MP_MODE_RACE: set = teams ? set_race_team : set_race; set_n = teams ? sizeof(set_race_team) : sizeof(set_race); break;
+    default: break;
+    }
+    unsigned mode_bad = 0;
+    for (unsigned k = 0; k < set_n; k++) {
+        const uint32_t t = r->sound_tag[set[k]];
+        if (t == UINT32_MAX) { mode_bad++; continue; }
+        preload_sound(t);
+        mode_bad += sfx_preload(t) < 0;
+    }
+    printf("MULTIPLAYER sounds: %u of the matg's %d, countdown + respawn%s %s; %s set %u lines, %u NOT resident\n", found, MP_SOUND_COUNT, r->tele_n ? " + teleporter" : "", bad ? "NOT resident (no matg row, no sfx index row or no AICA room)" : "resident",
+           mp_type_names[r->type], set_n, mode_bad);
 }
 
 static void mp_level_sound_start(mp_run_t *r, int sound) {   /* _game_engine_play_multiplayer_sound: unspatialized_impulse_sound_new(tag, 1.0) */
@@ -38787,12 +38815,14 @@ static void mp_deathvox_sample(const mp_run_t *r) {
     }
 }
 
+static void mp_level_mode_died(mp_run_t *r, int p, int killer);   /* the game type's death hook (below mp_level_step's helpers) */
 static void mp_level_died(mp_run_t *r, int p) {
     int credited = MP_NONE;
     const mp_kill_msgs_t msgs = mp_match_died(&r->match, p, r->blow[p], &credited);
     r->blow[p] = GP_TARGET_NONE;
     if (p == 0) mp_deathvox_play(0, mp_dv_voc(gameplay.player.hit_ownerless, 0, 0, mp_dv_severe(&mp_dv, 0)), cam, 1);   /* F15.y: the human's (a bot's: voice_event) */
     mp_level_kill_feed(r, &msgs, p, credited);
+    mp_level_mode_died(r, p, credited);
     if (show_stats) printf("MP kill: player %d by %d (messages %u / %u), score %ld\n", p, credited, (unsigned)msgs.to_dead, (unsigned)msgs.to_killer,
                            credited >= 0 ? (long)mp_score(&r->match.game, credited, 1) : 0L);
 }
@@ -39004,6 +39034,191 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     }
 }
 
+/* F15.mode: the game type's rules (OpenCE order: item scan and touches, player updates, engine update; the type's sounds go through the announcer queue like
+ * game_engine_play_multiplayer_sound). A match of a type with no hill / flag / ball on its map plays on as Slayer's clock would (the load row says so). */
+#define MP_LEVEL_TOUCH_WU 2.0f   /* ADAPT: the nearby-item sphere a flag / ball is picked up in (players.c:4493-4540 reads the unit's bounding sphere); 2 wu on the floor */
+
+static void mp_level_mode_sounds(mp_run_t *r, const uint8_t *id, unsigned n) {
+    for (unsigned k = 0; k < n; k++) mp_level_sound(r, id[k]);
+}
+
+/* a message of the type to the human (slot 0 is the only local player: multiplayer_message reaches local players only) */
+static void mp_level_mode_msg(mp_run_t *r, int str, unsigned to, int a, int b) {
+    if (!(to & 1u)) return;
+    mp_hud_arg_t arg[3];
+    char line[96];
+    arg[0].s = mp_hud_name(&r->match.game, a); arg[0].d = a;   /* the strings take their numbers or the subject's name, in order */
+    arg[1].s = NULL; arg[1].d = b;
+    arg[2].s = NULL; arg[2].d = 0;
+    if (str == MP_CTF_STR_YOU_SCORED || str == MP_CTF_STR_ENEMY_SCORED || str == MP_CTF_STR_ALLY_SCORED) { arg[0].d = a; arg[1].d = b; }
+    if (str == MP_RACE_STR_BEST_LAP) arg[0].d = b;   /* \"new best lap time %.2f.\": the hundredths */
+    if (str == MP_RACE_STR_ALLY_FLAG || str == MP_RACE_STR_ENEMY_FLAG || str == MP_RACE_STR_ALLY_LAP || str == MP_RACE_STR_ENEMY_LAP) return;   /* the race messages carry no player (lap numbers only): the human reads his own */
+    if (mp_hud_format(line, sizeof(line), mp_hud_text(str), arg, 3) > 0) hud_game_print(line);
+}
+
+static int mp_level_near(const float a[3], const float b[3]) {
+    const float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+    return dx * dx + dy * dy <= MP_LEVEL_TOUCH_WU * MP_LEVEL_TOUCH_WU && dz < 1.5f && dz > -1.5f;
+}
+
+static void mp_level_mode_begin(mp_run_t *r) {
+    mp_game_t *g = &r->match.game;
+    memset(&r->mode_st, 0, sizeof(r->mode_st));
+    switch (g->v.mode) {
+    case MP_MODE_KING:
+        if (!mp_king_load_variant(&r->mode_st.king, &r->ng, &g->v)) printf("MULTIPLAYER: this map has no hill, King cannot score\n");
+        else printf("MULTIPLAYER King: %u hills, %s\n", (unsigned)r->mode_st.king.hill_count, r->mode_st.king.moving ? "the hill moves" : "one hill");
+        break;
+    case MP_MODE_CTF: {
+        mp_ctf_t *c = &r->mode_st.ctf;
+        if (!mp_ctf_load_variant(c, &r->ng, &g->v)) printf("MULTIPLAYER: this map has no flag base, CTF cannot score\n");
+        const unsigned bad = mp_ctf_filter_starts(c, r->match.start, r->match.starts);   /* ctf_test_flag: each team keeps its own end's starts */
+        printf("MULTIPLAYER CTF: %s, %u of %u starts are no team's\n", c->assault ? "assault" : c->flag_must_reset ? "iron" : "standard", bad, (unsigned)r->match.starts);
+        break;
+    }
+    case MP_MODE_ODDBALL: {
+        const unsigned missing = mp_oddball_load_variant(&r->mode_st.oddball, &r->ng, &g->v, mp_level_rand, r);
+        printf("MULTIPLAYER Oddball: %u ball%s%s\n", (unsigned)r->mode_st.oddball.ball_count, r->mode_st.oddball.ball_count == 1 ? "" : "s", missing ? ", a ball spawn is missing (the first start is used)" : "");
+        break;
+    }
+    case MP_MODE_RACE:
+        if (!mp_race_load_variant(&r->mode_st.race, &r->ng, &g->v, mp_level_rand, r)) printf("MULTIPLAYER: this map has no race track, nobody can lap\n");
+        else printf("MULTIPLAYER Race: %u flags, %s\n", (unsigned)r->mode_st.race.nflags, r->mode_st.race.type == MP_RACE_RALLY ? "rally" : "in order");
+        break;
+    default: break;
+    }
+}
+
+/* A player died (mp_level_died, after mp_match_died): the flag he carried drops where he lay; the ball he held drops, or a token passes to his killer. */
+static void mp_level_mode_died(mp_run_t *r, int p, int killer) {
+    mp_game_t *g = &r->match.game;
+    switch (g->v.mode) {
+    case MP_MODE_CTF: mp_ctf_unit_died(&r->mode_st.ctf, p, r->body[p].pos); break;
+    case MP_MODE_ODDBALL: mp_oddball_player_killed(&r->mode_st.oddball, g, killer, p, r->body[p].pos); break;
+    default: break;
+    }
+}
+
+/* The goal a bot walks to for the type's objective (ADAPT, DEPARTURE: OpenCE's retail bots have no objective AI; Parity MP_MODE_*.md). 1 and out when it has one;
+ * *hold: stand where it is (on the hill, with the ball). A bot in a fight keeps its own steering (the caller skips it when o->fire). */
+static int mp_level_mode_goal(const mp_run_t *r, int p, float out[3], int *hold) {
+    const mp_game_t *g = &r->match.game;
+    *hold = 0;
+    switch (g->v.mode) {
+    case MP_MODE_KING: {
+        const mp_king_t *k = &r->mode_st.king;
+        if (!k->point_count) return 0;
+        if (k->on_hill >> p & 1u) { *hold = 1; return 1; }
+        memcpy(out, k->center, 12);
+        return 1;
+    }
+    case MP_MODE_CTF: {
+        const mp_ctf_t *c = &r->mode_st.ctf;
+        const int team = g->p[p].team & 1;
+        if (c->carrying[p] != MP_NONE) { memcpy(out, c->home[team], 12); return 1; }               /* carry it home */
+        if (c->handled[team] && c->carrier[team] == MP_NONE && !c->flag_must_reset) { memcpy(out, c->pos[team], 12); return 1; }   /* touch your own flag back */
+        if (c->carrier[team] != MP_NONE) { memcpy(out, r->body[c->carrier[team]].pos, 12); return 1; }   /* kill the carrier */
+        if (c->carrier[1 - team] != MP_NONE && c->carrier[1 - team] != p) { memcpy(out, r->body[c->carrier[1 - team]].pos, 12); return 1; }   /* stay with yours */
+        memcpy(out, c->pos[1 - team], 12);                                                          /* take theirs */
+        return 1;
+    }
+    case MP_MODE_ODDBALL: {
+        const mp_oddball_t *o = &r->mode_st.oddball;
+        if (o->type != MP_BALL_NORMAL) return 0;
+        if (mp_oddball_held(o, p)) { *hold = 1; return 1; }
+        for (int i = 0; i < o->ball_count; i++) if ((o->created >> i & 1u) && o->owner[i] == MP_NONE) { memcpy(out, o->pos[i], 12); return 1; }
+        for (int i = 0; i < o->ball_count; i++) if ((o->created >> i & 1u) && o->owner[i] != MP_NONE) { memcpy(out, r->body[o->owner[i]].pos, 12); return 1; }
+        return 0;
+    }
+    case MP_MODE_RACE: {
+        const mp_race_t *rc = &r->mode_st.race;
+        const int s = mp_race_next_slot(rc, p);
+        if (s < 0) return 0;
+        memcpy(out, mp_race_slot_pos(rc, &r->ng, s), 12);
+        return 1;
+    }
+    default: return 0;
+    }
+}
+
+static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t *alive) {
+    mp_game_t *g = &r->match.game;
+    switch (g->v.mode) {
+    case MP_MODE_KING: {
+        mp_king_t *k = &r->mode_st.king;
+        if (g->tick == 1) mp_level_sound(r, mp_king_start_sound_v(&g->v));   /* king.c:362-371 */
+        mp_king_tick(k, g, &r->ng, pos, alive, mp_level_rand, r);
+        mp_level_mode_sounds(r, k->sound, k->nsound);
+        break;
+    }
+    case MP_MODE_CTF: {
+        mp_ctf_t *c = &r->mode_st.ctf;
+        if (g->tick == 1) mp_level_sound(r, mp_ctf_start_sound());
+        for (int p = 0; p < g->count; p++) {   /* the nearby-item scan: a flag lying free is picked up (own flag away: returned) */
+            if (!alive[p]) continue;
+            for (int t = 0; t < 2; t++) if (c->carrier[t] == MP_NONE && mp_level_near(pos[p], c->pos[t])) mp_ctf_touch(c, g, p, t);
+        }
+        mp_ctf_tick(c, g, pos, alive);
+        mp_level_mode_sounds(r, c->sound, c->nsound);
+        for (unsigned k = 0; k < c->nmsg; k++) mp_level_mode_msg(r, c->msg[k].str, c->msg[k].to, c->msg[k].a, c->msg[k].b);
+        mp_ctf_flush(c);
+        break;
+    }
+    case MP_MODE_ODDBALL: {
+        mp_oddball_t *o = &r->mode_st.oddball;
+        if (o->type == MP_BALL_NORMAL)
+            for (int p = 0; p < g->count; p++) {
+                if (!alive[p]) continue;
+                for (int i = 0; i < o->ball_count; i++)
+                    if ((o->created >> i & 1u) && o->owner[i] == MP_NONE && mp_level_near(pos[p], o->pos[i]) && mp_oddball_touch(o, g, p, i) == MP_ODDBALL_TAKE) break;
+            }
+        mp_oddball_tick(o, g, &r->ng, pos, alive, mp_level_rand, r);
+        mp_level_mode_sounds(r, o->sound, o->nsound);
+        for (unsigned k = 0; k < o->nmsg; k++) mp_level_mode_msg(r, o->msg[k].str, o->msg[k].to, o->msg[k].a, o->msg[k].b);
+        mp_oddball_flush(o);
+        break;
+    }
+    case MP_MODE_RACE: {
+        mp_race_t *rc = &r->mode_st.race;
+        if (g->tick == 2) mp_level_sound(r, g->v.teams ? MP_RACE_SND_TEAM_RACE : MP_RACE_SND_RACE);   /* race_engine_update at tick 2 */
+        mp_race_tick(rc, g, &r->ng, pos, alive, NULL, mp_level_rand, r);
+        mp_level_mode_sounds(r, rc->sound, rc->nsound);
+        for (unsigned k = 0; k < rc->nmsg; k++) mp_level_mode_msg(r, rc->msg[k].str, rc->msg[k].to, rc->msg[k].a, rc->msg[k].b);
+        mp_race_flush(rc);
+        break;
+    }
+    default: break;
+    }
+}
+
+/* The type's line for the human (game_engine_get_state_message): the ball seconds, the lap he is on; 0 none. */
+static int mp_level_mode_state(const mp_run_t *r, char *out, int cap) {
+    const mp_game_t *g = &r->match.game;
+    if (g->over || !g->p[0].alive) return 0;
+    switch (g->v.mode) {
+    case MP_MODE_ODDBALL: {
+        const mp_oddball_state_t *s = &r->mode_st.oddball.state[0];
+        if (!s->str) return 0;
+        mp_hud_arg_t a[2] = { { mp_hud_text(MP_STR_PLACE_1ST + (s->a > 15 ? 15 : s->a)), 0 }, { NULL, s->b } };
+        return mp_hud_format(out, cap, mp_hud_text(s->str), a, 2);
+    }
+    case MP_MODE_RACE: {
+        const mp_race_t *rc = &r->mode_st.race;
+        int tied;
+        const int place = mp_rank_place(g, 0, &tied);
+        mp_hud_arg_t a[3] = { { mp_hud_text(MP_STR_PLACE_1ST + (place > 15 ? 15 : place)), 0 }, { NULL, 0 }, { NULL, g->v.score_to_win } };
+        if (rc->type == MP_RACE_RALLY) {   /* flags, not laps */
+            a[1].d = rc->laps[0];
+            return mp_hud_format(out, cap, mp_hud_text(rc->laps[0] == 1 ? MP_RACE_STR_PLACE_1_FLAG : MP_RACE_STR_PLACE_N_FLAGS), a, 2);
+        }
+        if (rc->laps[0] >= g->v.score_to_win) return mp_hud_format(out, cap, mp_hud_text(MP_RACE_STR_PLACE_DONE), a, 1);
+        a[1].d = mp_race_lap_of(rc, g, 0);
+        return mp_hud_format(out, cap, mp_hud_text(MP_RACE_STR_PLACE_LAP), a, 3);
+    }
+    default: return 0;
+    }
+}
+
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
 static void mp_level_step(mp_run_t *r) {
     mp_match_t *m = &r->match;
@@ -39076,9 +39291,18 @@ static void mp_level_step(mp_run_t *r) {
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
     w.tick = m->game.tick;
     mp_bots_think(r->bot, n - 1, &w, r->self, MP_LEVEL_RAYS, r->out);
+    for (int b = 0; b + 1 < n && m->game.v.mode != MP_MODE_SLAYER; b++) {   /* the type's objective (a bot in a fight keeps its own steering) */
+        float goal[3];
+        int hold;
+        mp_bot_out_t *o = &r->out[b];
+        if (o->fire || !m->game.p[b + 1].alive || !mp_level_mode_goal(r, b + 1, goal, &hold)) continue;
+        if (hold) o->move = 0;
+        else mp_bot_go(&r->bot[b], &w, goal, o);
+    }
     mp_level_tele_steer(r, n - 1);
     if (w.nav) mp_bots_plan_one(r->bot, n - 1, &w, &r->work, 1);
     for (int p = 1; p < n; p++) mp_level_bot_act(r, p);
+    mp_level_mode_tick(r, (const float (*)[3])pos, alive);
     mp_tick(&m->game);
 }
 
@@ -39115,11 +39339,11 @@ static void mp_level_tick(void) {
                (unsigned long)gameplay.dropped_ticks);
     }
     char state[96];   /* S6 HUD: the state line (hud.c:595 game_engine_get_state_message), once a frame */
-    mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);
+    if (!mp_level_mode_state(r, state, sizeof(state))) mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);   /* the type's line first */
     hud_game_mp_state(state);
 }
 
-int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour) {
+int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour) {
     campaign_error[0] = 0;
     release_menu_buffers();
     const unsigned map = MAP_MP_FIRST + mp_index;
@@ -39142,9 +39366,9 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     uint32_t ng_len = 0, nav_len = 0;
     if (tag_index_needs_open() && asset_tagindex_open(map_file("tagindex.bin")) < 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no tag index on %s", mm->info.id);
     else if (!(r->ng_buf = mp_level_read(mm->netgame, &ng_len)) || mp_netgame_parse(r->ng_buf, ng_len, &r->ng) < 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s", mm->info.id, mm->netgame);
-    else if (!mp_match_load_starts(&r->match, &r->ng, MP_GT_SLAYER)) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no Slayer start", mm->info.id);
+    else if (!mp_match_load_starts(&r->match, &r->ng, mp_type_start_type(type))) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s start", mm->info.id, mp_type_names[mp_type_valid(type) ? type : 0]);
     else {
-        if (r->match.dropped_starts) printf("MULTIPLAYER: %u Slayer starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
+        if (r->match.dropped_starts) printf("MULTIPLAYER: %u starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
         if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
         if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
         mp_items_resolve(r);
@@ -39155,7 +39379,13 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         campaign_valid = checkpoint_valid = 0;
         gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no map.bin", mm->info.id); break; }
-        mp_match_begin(&r->match, teams, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
+        {
+            mp_variant_t variant;
+            mp_type_variant(&variant, type);   /* the GAME TYPE row's retail variant (mp_presets.h) */
+            r->type = (uint8_t)(mp_type_valid(type) ? type : MP_TYPE_SLAYER);
+            mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
+        }
+        mp_level_mode_begin(r);
         r->match.hook.damage = mp_level_on_damage;
         r->match.hook.user = r;
         for (int p = 0; p < MP_MAX_PLAYERS; p++) r->blow[p] = GP_TARGET_NONE;
@@ -39200,8 +39430,8 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         mp_level_human_loadout();
         campaign_armed = 1;
         loading_bsp = 0;
-        printf("MULTIPLAYER %s: %s%s, %u bots skill %u, score %ld, %u Slayer starts, nav %lu B, match %u B, %lu KB RAM free, %lu KB VRAM free\n", mm->info.id,
-               r->match.game.v.teams ? "Team Slayer" : "Slayer", !r->match.game.v.teams ? "" : (team & 1) ? " (you blue)" : " (you red)",
+        printf("MULTIPLAYER %s: %s%s, %u bots skill %u, score %ld, %u starts, nav %lu B, match %u B, %lu KB RAM free, %lu KB VRAM free\n", mm->info.id,
+               mp_type_names[r->type], !r->match.game.v.teams ? "" : (team & 1) ? " (you blue)" : " (you red)",
                (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
                (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
         const int status = level_view(map_bsp_name(0), controls, video, 1);

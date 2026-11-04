@@ -136,6 +136,7 @@ int main(void) {
         float p[3] = { 1.4f, 0, 0.5f };
         CHECK(mp_race_find(&r, &ng, p, MP_RACE_FOOT_RADIUS, MP_RACE_FOOT_Z) == 0, "foot inside");
         p[0] = 1.6f; CHECK(mp_race_find(&r, &ng, p, MP_RACE_FOOT_RADIUS, MP_RACE_FOOT_Z) < 0, "foot outside");
+        p[0] = 1.45f; p[2] = 0.5f; CHECK(mp_race_find(&r, &ng, p, MP_RACE_FOOT_RADIUS, MP_RACE_FOOT_Z) < 0, "foot: 3-D 1.53 is outside 1.5");
         p[0] = 1.0f; p[2] = 0.7f; CHECK(mp_race_find(&r, &ng, p, MP_RACE_FOOT_RADIUS, MP_RACE_FOOT_Z) < 0, "foot too high");
         p[0] = 2.4f; p[2] = 0.0f; CHECK(mp_race_find(&r, &ng, p, MP_RACE_VEH_RADIUS, 0.0f) == 0, "vehicle inside");
         p[0] = 2.6f; CHECK(mp_race_find(&r, &ng, p, MP_RACE_VEH_RADIUS, 0.0f) < 0, "vehicle outside");

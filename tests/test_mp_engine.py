@@ -522,7 +522,7 @@ class MpFemale(unittest.TestCase):
         self.assertIn("int32_t score_to_win, int human_female, int human_armour) {", lv)
         self.assertIn("mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);", lv)
         self.assertIn("int32_t score_to_win, int human_female, int human_armour);", (ROOT / "src/level_mp.h").read_text(encoding="utf-8"))
-        self.assertIn("menu_mp_score(menu.mp_score),\n                                      menu.op.gender==OPS_GENDER_FEMALE,menu_mp_armour(&menu));",
+        self.assertIn("menu_mp_score(menu.mp_type,menu.mp_score),\n                                      menu.op.gender==OPS_GENDER_FEMALE,menu_mp_armour(&menu));",
                       (ROOT / "src/main.c").read_text(encoding="utf-8"))
         load = lv[lv.index("static void mp_female_load(void) {"):]
         load = load[:load.index("\n}\n")]
@@ -746,10 +746,30 @@ class LevelMatchWiring(unittest.TestCase):
             self.assertLess(lv.rindex("#if DCE_MULTIPLAYER", 0, at), at)
             self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # inside the MP ELF's block: the campaign level.o is as it was
 
+    def test_game_types_are_wired(self):   # F15.mode*: the GAME TYPE row -> level_multiplayer -> the type's tick, begin, death hook, bot goals, sounds
+        lv = self.lv
+        self.assertIn("int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team,", lv)
+        self.assertIn("mp_match_load_starts(&r->match, &r->ng, mp_type_start_type(type))", lv)
+        self.assertIn("mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);", lv)
+        self.assertLess(lv.index("mp_level_mode_begin(r);\n"), lv.index("const int status = level_view(map_bsp_name(0), controls, video, 1);"))
+        step = lv[lv.index("static void mp_level_step(mp_run_t *r) {"):]
+        step = step[:step.index("\n}\n")]
+        self.assertLess(step.index("mp_level_mode_tick(r, "), step.index("mp_tick(&m->game);"))      # the type's rules, then the clock
+        self.assertLess(step.index("mp_bots_think("), step.index("mp_level_mode_goal(r, "))         # the objective overrides the roam, not a fight (o->fire)
+        self.assertLess(step.index("mp_level_mode_goal(r, "), step.index("mp_level_tele_steer("))
+        died = lv[lv.index("static void mp_level_died(mp_run_t *r, int p) {"):]
+        self.assertIn("mp_level_mode_died(r, p, credited);", died[:died.index("\n}\n")])
+        for mode, call in (("KING", "mp_king_tick("), ("CTF", "mp_ctf_tick("), ("ODDBALL", "mp_oddball_tick("), ("RACE", "mp_race_tick(")):
+            self.assertIn("case MP_MODE_%s:" % mode, lv)
+            self.assertIn(call, lv)
+        self.assertEqual(lv.count("mp_ctf_flush(c);"), 1)
+        self.assertEqual(lv.count("mp_oddball_flush(o);"), 1)
+        self.assertEqual(lv.count("mp_race_flush(rc);"), 1)
+
     def test_campaign_build_has_no_match(self):
         self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\nstatic int mp_mode;', self.lv)
         self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"
-                      "#define mp_level_sounds_load() ((void)0)", self.lv)   # a macro: an inline stub moved lamp_bake_apply's code (SH-4, S6)
+                      "#define mp_level_vehicles_present() 0\n#define mp_level_sounds_load() ((void)0)", self.lv)   # a macro: an inline stub moved lamp_bake_apply's code (SH-4, S6)
         self.assertIn("static inline void mp_hook_attach(void) {}\n#define MP_VEH_OK(pi) 1\n#endif", self.lv)   # F15.v: no vehicle filter in the campaign ELF
         self.assertEqual(self.lv.count('#include "mp_level.h"'), 1)
 

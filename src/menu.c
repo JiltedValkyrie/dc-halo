@@ -1513,17 +1513,17 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_UP|INPUT_DOWN)) {
             const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
             m->mp_row = (m->mp_row + step) % MP_ROWS;
-            if (m->mp_row == MP_ROW_TEAM && !m->mp_type) m->mp_row = (m->mp_row + step) % MP_ROWS;   /* SLAYER: no teams, the cursor never rests on TEAM */
+            if (m->mp_row == MP_ROW_TEAM && !mp_type_teams(m->mp_type)) m->mp_row = (m->mp_row + step) % MP_ROWS;   /* SLAYER: no teams, the cursor never rests on TEAM */
             return MENU_MOVE;
         }
         if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
             const int r = (movement & INPUT_RIGHT) ? 1 : -1;
             switch (m->mp_row) {
-            case MP_ROW_TYPE: m->mp_type ^= 1; m->mp_score = menu_mp_score_default(m->mp_type); return MENU_MOVE;   /* a new type: its own score */
+            case MP_ROW_TYPE: m->mp_type = (m->mp_type + r + MENU_MP_TYPES) % MENU_MP_TYPES; m->mp_score = menu_mp_score_default(m->mp_type); return MENU_MOVE;   /* a new type: its own score */
             case MP_ROW_MAP: m->mp_map = (m->mp_map + r + MAP_MP_COUNT) % MAP_MP_COUNT; return MENU_MOVE;
             case MP_ROW_BOTS: m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1); return MENU_MOVE;
             case MP_ROW_TEAM: m->mp_team ^= 1; return MENU_MOVE;
-            case MP_ROW_SCORE: m->mp_score = (m->mp_score + r + MENU_MP_SCORES) % MENU_MP_SCORES; return MENU_MOVE;
+            case MP_ROW_SCORE: { const int n = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + r + n) % n; return MENU_MOVE; }
             case MP_ROW_SKILL: m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
             default: return MENU_SILENT;
             }

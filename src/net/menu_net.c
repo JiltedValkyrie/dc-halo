@@ -30,7 +30,7 @@ static uint32_t menu_net_build(void) {
 
 static void menu_net_me(const menu_t *m, net_player_t *me) {
     memset(me, 0, sizeof *me);
-    me->colour = m->mp_type ? (m->mp_team ? MENU_NET_HUE_BLUE : MENU_NET_HUE_RED) : m->op.colour;
+    me->colour = mp_type_teams(m->mp_type) ? (m->mp_team ? MENU_NET_HUE_BLUE : MENU_NET_HUE_RED) : m->op.colour;
     const size_t n = strnlen(m->op.tag, OPS_TAG_LEN);
     memcpy(me->name, n ? m->op.tag : "SPARTAN", n ? n : sizeof "SPARTAN" - 1);   /* no terminator copied: the memset keeps one */
 }
@@ -62,7 +62,7 @@ void menu_net_tick(menu_t *m) {
 int menu_net_host(menu_t *m) {
     net_player_t me;
     menu_net_me(m, &me);
-    const net_match_t match = { 0, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)menu_mp_score(m->mp_score), net_link_ms() | 1u, 0u };   /* seed: the clock, never 0; map crc: step 5 */
+    const net_match_t match = { 0, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)(mp_type_score_value(m->mp_type, m->mp_score) > 255 ? 255 : mp_type_score_value(m->mp_type, m->mp_score)), net_link_ms() | 1u, 0u };   /* score: the SCORE row's number in its own unit (kills, captures, minutes, laps; the byte holds 255 at most: the 500 kills row sends 255, to widen with the wire); seed: the clock, never 0; map crc: step 5 */
     menu_net_fresh(m);
     return net_play_host(&np, menu_net_build(), &match, &me, SERIAL_VERBOSE);
 }

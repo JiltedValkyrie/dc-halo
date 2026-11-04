@@ -2,7 +2,7 @@
  * line number: docs/archive/multiplayer/MP_MODE_RACE.md. Pure and portable (no KOS, no level.c, no malloc, no printf), host tested by tests/mp_race_test.c
  * (tests/test_mp_engine.py). The level owns the flag markers, the vehicles (type-4 flags; on foot in v1) and the lap line; this header owns the lap state.
  * Score is mirrored: g->team_score[t] = laps of team t (free for all: of the slot), g->p[i].score = laps*33 + flags this lap (teams: the team's laps),
- * g->v.score_to_win = laps to win. Race ends the match itself (g->over) on the lap that reaches it, like race_complete_lap's end_game. */
+ * g->v.score_to_win = laps to win. DEPARTURE: race_team_can_win_game (a team that cannot win loses) is not ported, offline bots never quit. Race ends the match itself (g->over) on the lap that reaches it, like race_complete_lap's end_game. */
 #ifndef MP_RACE_H
 #define MP_RACE_H
 
@@ -34,7 +34,7 @@ enum {
     MP_RACE_STR_HEADER_LAPS = 25, MP_RACE_STR_HEADER_FLAGS = 178
 };
 
-typedef struct { uint8_t str; uint8_t to; int16_t a, b; } mp_race_msg_t;   /* string id, players who see it, lap number / seconds */
+typedef struct { uint8_t str; uint8_t to; int16_t a, b; } mp_race_msg_t;   /* string id, players who see it, lap number / hundredths of a second */
 
 typedef struct {
     uint8_t type, team_scoring, nflags, rally_slot;   /* rally_slot: the flag slot a Rally lap needs now, 0xFF none */
@@ -156,7 +156,7 @@ static inline void mp_race_complete_lap(mp_race_t *r, mp_game_t *g, int i) {
     r->bits[i] = 0;
     r->last_lap[i] = lap_time;
     mp_race_sound(r, MP_RACE_SND_COUNTDOWN_END);
-    const int n = r->laps[i] + 1, secs = lap_time / 30;
+    const int n = r->laps[i] + 1, secs = lap_time * 10 / 3 > 32767 ? 32767 : lap_time * 10 / 3;   /* hundredths of a second (the "%.2f" argument), capped at 327.67 */
     mp_race_message(r, rally ? MP_RACE_STR_YOU_FLAG : MP_RACE_STR_YOU_LAP, 1u << i, n, secs);
     mp_race_message(r, rally ? MP_RACE_STR_ALLY_FLAG : MP_RACE_STR_ALLY_LAP, mp_race_mates(g, i), n, secs);
     mp_race_message(r, rally ? MP_RACE_STR_ENEMY_FLAG : MP_RACE_STR_ENEMY_LAP, mp_race_enemies(g, i), n, secs);
@@ -205,7 +205,7 @@ static inline int mp_race_find(const mp_race_t *r, const mp_netgame_t *ng, const
         const mp_netgame_flag_t *f = &ng->flag[r->slot_index[s]];
         const float dx = pos[0] - f->pos[0], dy = pos[1] - f->pos[1], dz = pos[2] - f->pos[2];
         if (zwin > 0.0f && (dz > zwin || dz < -zwin)) continue;
-        const float d = dx * dx + dy * dy + (zwin > 0.0f ? 0.0f : dz * dz);
+        const float d = dx * dx + dy * dy + dz * dz;   /* distance_squared3d <= radius^2 AND |dz| <= height (game_engine.c:5469-5510) */
         if (d <= bd) { bd = d; best = s; }
     }
     return best;
