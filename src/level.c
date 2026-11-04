@@ -24738,8 +24738,10 @@ static void save_checkpoint(void) {
 
 static void carrier_burst_reset(void);
 static void custom_anim_reset(void);
+static void diag_diffctl_row(const char *when);   /* F-SPAWN-DIAG */
 static int restore_checkpoint(void) {
     if(!checkpoint_valid || campaign_restore(&campaign,&checkpoint.script)<0) return -1;
+    diag_diffctl_row("restore");
     carrier_burst_reset();   /* forms queued by a burst of the lost timeline */
     dmgt_load(map_file("campaign/targets.bin"));   /* the damage targets (d40's detectors) start whole again: their state is not in the snapshot (src/dmgtarget.h) */
     custom_anim_reset();   /* scripted custom animations are not in the snapshot: the restored script plays them again if it runs them again */
@@ -32160,11 +32162,11 @@ static void give_start_profile(const start_profile_t *p, int reset, int armed) {
 /* F-SPAWN-DIAG: the difficulty the level runs on and the matg difficulty column the enemies read, ONE row per level start (QUIET tier: the row is not in serial_tier.h's verbose list),
  * and the first 40 ai_spawn_actor calls of a level (VERBOSE tier, prefix SPAWNACT): the encounter, how many of its units live before and after, and the runtime row taken out of
  * the cap (CAMPAIGN_DYNAMIC_SPAWNS rows; a reused dead row is why ai_living_count can drop, campaign.c dynamic_spawn). Capped, never per frame. */
-static unsigned spawnact_rows;
+static unsigned spawnact_rows,diffctl_rows;
 static void diag_difficulty_row(void) {
     static const char *const names[4]={"easy","normal","hard","impossible"};
     const unsigned d=gameplay.difficulty<4u ? gameplay.difficulty : 3u;
-    spawnact_rows=0;
+    spawnact_rows=0;diffctl_rows=0;
     if(!weapon_defs_loaded()) { printf("DIFF: %s %u enemy column: no weapons.bin table (rows read 1.0)\n",names[d],d);return; }
     printf("DIFF: %s %u enemy column: damage %.3f vitality %.3f shield %.3f recharge %.3f rate_of_fire %.3f projectile_error %.3f burst_error %.3f new_target_delay %.3f burst_separation %.3f grenade_chance %.3f grenade_timer %.3f major_upgrade %.3f\n",
            names[d],d,(double)wpn_difficulty_team(WPN_DIFF_ENEMY_DAMAGE,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_ENEMY_VITALITY,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_ENEMY_SHIELD,(int)d,1),
@@ -32177,13 +32179,74 @@ static unsigned spawnact_living(uint32_t ref) {
     for(uint32_t i=0;i<campaign.spawn_count;i++) if(campaign_spawn_matches(&campaign.spawns[i],ref) && campaign_spawn_alive(&campaign,i)) n++;
     return n;
 }
+/* The campaign globals a track works with, as package slots (the package renumbers the scenario globals, convert_campaign.py gslot_map: the names are not in it; the tracker row F-SPAWN-DIAG
+ * lists the d20 / c20 / d40 slots). want_set 0: the globals its WAIT / BRANCH / DELAY predicates read (a spawner's limiter, spawn_scale, min_combat / carrier / infection); want_set 1: the
+ * globals its SET instructions write. At most max, each once, in track order. */
+static unsigned diag_track_globals(uint32_t track,int want_set,uint32_t *out,unsigned max) {
+    unsigned n=0;
+    if(track>=campaign.track_count) return 0;
+    const campaign_track_t *tr=&campaign.tracks[track];
+    for(uint32_t pc=tr->start;pc<tr->start+tr->count && n<max;pc++) {
+        const campaign_instruction_t *in=&campaign.instructions[pc];
+        uint32_t lo=0,hi=0,slot=CAMPAIGN_NONE;
+        if(in->op==CAMP_OP_SET) { slot=in->a;lo=in->b;hi=in->b+in->c; }
+        else if(in->op==CAMP_OP_WAIT || in->op==CAMP_OP_BRANCH || in->op==CAMP_OP_DELAY) { lo=in->a;hi=in->a+in->b; }
+        else continue;
+        if(want_set) { if(slot<campaign.global_count) { unsigned k=0;while(k<n && out[k]!=slot) k++;if(k==n) out[n++]=slot; } continue; }
+        for(uint32_t q=lo;q<hi && q<campaign.predicate_count && n<max;q++) {
+            const campaign_predicate_t *pr=&campaign.predicates[q];
+            if(pr->op!=CAMP_P_GLOBAL || pr->arg>=campaign.global_count) continue;
+            unsigned k=0;while(k<n && out[k]!=pr->arg) k++;
+            if(k==n) out[n++]=pr->arg;
+        }
+    }
+    return n;
+}
+static int diag_track_has_difficulty(uint32_t track) {
+    const campaign_track_t *tr=&campaign.tracks[track];
+    for(uint32_t pc=tr->start;pc<tr->start+tr->count;pc++) {
+        const campaign_instruction_t *in=&campaign.instructions[pc];
+        uint32_t lo,hi;
+        if(in->op==CAMP_OP_SET) { lo=in->b;hi=in->b+in->c; }
+        else if(in->op==CAMP_OP_WAIT || in->op==CAMP_OP_BRANCH || in->op==CAMP_OP_DELAY) { lo=in->a;hi=in->a+in->b; }
+        else continue;
+        for(uint32_t q=lo;q<hi && q<campaign.predicate_count;q++) if(campaign.predicates[q].op==CAMP_P_DIFFICULTY) return 1;
+    }
+    return 0;
+}
+/* DIFFCTL: the globals the difficulty-reading tracks write (the startup track's diff_control: spawn_scale, min_combat / carrier / infection, grenades ...), at a new game, after a
+ * checkpoint restore and at the first ai_spawn_actor of the level. If diff_control re-ran on a restore, these values would be multiplied / incremented a second time on the next row. */
+static void diag_diffctl_row(const char *when) {
+    if(diffctl_rows>=12u || !campaign.storage) return;
+    for(uint32_t t=0;t<campaign.track_count;t++) {
+        uint32_t g[10];
+        if(!diag_track_has_difficulty(t)) continue;
+        const unsigned n=diag_track_globals(t,1,g,10u);
+        if(!n) continue;
+        char list[160];
+        unsigned len=0;
+        list[0]=0;
+        for(unsigned i=0;i<n && len+22u<sizeof(list);i++) len+=(unsigned)snprintf(list+len,sizeof(list)-len," g%lu=%.3f",(unsigned long)g[i],(double)campaign.state.globals[g[i]]);
+        diffctl_rows++;
+        printf("DIFFCTL: %s difficulty %u track %s pc %lu%s\n",when,(unsigned)campaign.state.difficulty,campaign.tracks[t].name,(unsigned long)(campaign.state.pc[t]-campaign.tracks[t].start),list);
+        return;
+    }
+}
 static void script_spawn_actor(uint32_t ref) {
     const unsigned living_before=spawnact_rows<40u ? spawnact_living(ref) : 0u;
     int row=campaign_dynamic_spawn_actor(&campaign,ref);
     if(spawnact_rows<40u) {
+        uint32_t g[8];
+        char list[140];
+        unsigned len=0;
+        const unsigned n=campaign.pending_valid ? diag_track_globals(campaign.pending_track,0,g,8u) : 0u;
+        list[0]=0;
+        for(unsigned i=0;i<n && len+22u<sizeof(list);i++) len+=(unsigned)snprintf(list+len,sizeof(list)-len," g%lu=%.3f",(unsigned long)g[i],(double)campaign.state.globals[g[i]]);
+        if(spawnact_rows==0) diag_diffctl_row("first spawn");
         spawnact_rows++;
-        printf("SPAWNACT: enc %lu ref %08lx living %u -> %u cap-row %d of %lu\n",(unsigned long)(ref&0xffffu),(unsigned long)ref,living_before,spawnact_living(ref),
-               row<0 ? -1 : (int)((uint32_t)row-campaign_package_spawns(&campaign)),(unsigned long)campaign.dynamic_count);
+        printf("SPAWNACT: enc %lu ref %08lx track %s living %u -> %u cap-row %d of %lu globals%s\n",(unsigned long)(ref&0xffffu),(unsigned long)ref,
+               campaign.pending_valid && campaign.pending_track<campaign.track_count ? campaign.tracks[campaign.pending_track].name : "-",living_before,spawnact_living(ref),
+               row<0 ? -1 : (int)((uint32_t)row-campaign_package_spawns(&campaign)),(unsigned long)campaign.dynamic_count,list);
     }
     if(row<0) { printf("ai_spawn_actor %08lx: no unit made (no squad row, or the runtime rows are all alive)\n",(unsigned long)ref);return; }
     forget_actor((uint32_t)row);   /* a reused row: the old unit's record and slot go */
@@ -35164,7 +35227,7 @@ static void campaign_headless_opening(void) {
 }
 
 static int campaign_begin_state(unsigned difficulty) {
-    campaign_start(&campaign,difficulty);
+    campaign_start(&campaign,difficulty);diag_diffctl_row("start");
     opening_headless=0;
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
     amove_reset_all();
