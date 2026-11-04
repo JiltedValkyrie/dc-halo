@@ -11,6 +11,7 @@
 #include "mp_data.h"
 #include "loading_service.h"
 #include "net_pregame.h"
+#include "net/directory_browser.h"
 #include "net/directory_dce.h"
 #include "net/directory_setup.h"
 void directory_mock_selected(const directory_dce_entry_t *);
@@ -417,6 +418,8 @@ int main(void) {
     CHECK(data_active&&mock_opens[0]==0); /* directory selection never skips admission */
     frames(1000);CHECK(m.mp_net.status==NET_PLAY_JOINED&&m.mp_net.match.map==4&&m.mp_net.match.score==25);
     CHECK(menu_directory_join(&m,0)==-1); /* consumed/stale row does not redial */
+    directory_dce_entry_t refused=listing;refused.ip=0;directory_mock_selected(&refused);
+    CHECK(menu_directory_join(&m,0)!=0&&menu_directory_view()->state==DB_ERROR&&menu_directory_view()->error==DB_ERR_JOIN); /* a refused open is shown, not silent */
 
     mock_cur=0; ticket_checks(&PEER);
     printf("mp_net_menu: %d failures\n", failures);
