@@ -23166,9 +23166,34 @@ static int mp_pause_frame(void) {
 }
 static void mp_pause_draw(void) {
     if (!mp_pause_open || !hud_text_ready()) return;
+    if (mp_carnage_open) return;   /* the report went in at the head of the list with its own dim (mp_carnage_first) */
     rect(0, 0, 640, 480, 0xb0000810);   /* FIREFIGHT's settings dim: the match shows through */
-    if (mp_carnage_open) { mp_carnage_frame_draw(1); return; }
     if (pause_draw) pause_draw(pause_menu, !controller_missing, timer_ms_gettime64());
+}
+/* F15.e fix (her b10 play: "the carnage report empties out mid-game and the post game result does not show any rows"): the report and the scoreboard are 400+ glyph quads,
+ * and drawn last in the translucent list they were the first thing the TA lost when the list was full (docs/archive/bug/HUD_MESSAGES_HARDWARE.md hypothesis B: 2 MiB vertex
+ * buffer in submission order, 16-primitive bins under AA; the heading, drawn first, survived). Same cure as hud_game_messages_first: they go in before the world's translucent
+ * polygons. The PVR sorts by depth only where z differs (text 2000 over rects 1000, the HUD 1100 over both); rects of the same z keep their submission order, so a later one lies
+ * over the report: the pause's dim is drawn with the report, and the markers and the jump flash are not drawn while it is up. */
+static int mp_report_up(void) {   /* the pause's report page, the scoreboard (START held, the 7 s outcome) or the postgame report is on screen; OpenCE draws it last over the HUD (interface.c:720-721, game_engine.c:4310-4323) */
+    return mp_live && (mp_pause_open ? mp_carnage_open : (mp_score_held || mp_live->game.over));
+}
+static void mp_carnage_first(void) {
+    static uint8_t frames;
+    static uint16_t said;
+    const int up = mp_report_up();
+    if (!up) frames = 0;
+    else if (frames < 255) frames++;
+    if (up && frames == 2 && said < 40) {   /* once per open (the cap is the HITCH rows'), on its 2nd frame: the last frame's TA vertex buffer then held the report's quads, so her next boot proves or kills the cause (level.c MSGDIAG reads the same counter) */
+        pvr_stats_t stat;
+        if (pvr_get_stats(&stat) == 0)
+            printf("MULTIPLAYER REPORT up (%s): TA vertex buffer %u of %u KB last frame, TR budget left %u\n", mp_pause_open ? "pause" : mp_live->game.over ? "postgame" : "scoreboard",
+                   (unsigned)(stat.vtx_buffer_used / 1024u), (unsigned)(level_pvr.vertex_buf_size / 1024u), (unsigned)verts_left);
+        said++;
+    }
+    if (mp_pause_open) {
+        if (mp_carnage_open && hud_text_ready()) { rect(0, 0, 640, 480, 0xb0000810); mp_carnage_frame_draw(1); }   /* the pause's dim once, under the report: later same-z rects would lie over it */
+    } else if (mp_live) mp_carnage_frame_draw(0);
 }
 #endif
 /* A label on the left, its value on the right, as the report's rows (the overlay's own: the report's helpers are its internals). */
@@ -23860,6 +23885,9 @@ static void render_world(void) {
     PROFILE_JOB(FP_SHADOW, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
     pvr_list_begin(PVR_LIST_TR_POLY);
     if(!pause_active && walk_mode && !cinema_mode) hud_game_messages_first();   /* MSGFIRST (hud_game.h): the HUD messages go in before the world's translucent polygons, the last to be lost on a full TA buffer */
+#if DCE_MULTIPLAYER
+    if(!pause_active) mp_carnage_first();   /* F15.e: the match's report and scoreboard likewise (a late list lost their rows) */
+#endif
     draw_space_detail();
     draw_sun();
     draw_space_planets();
@@ -23875,10 +23903,9 @@ static void render_world(void) {
     firefight_hud();   /* FIREFIGHT: the wave, the score, the callouts */
     firefight_overlay_draw();   /* ... and START's overlay over them: the game runs on behind it */
 #if DCE_MULTIPLAYER
-    if (!mp_pause_open) mp_markers_draw();   /* F15.names: the teammate triangles, the allies' names, the crosshair's name */
-    mp_tele_flash_draw();   /* F15.tele: under the pause and the report */
+    if (!mp_pause_open && !mp_report_up()) mp_markers_draw();   /* F15.names: the teammate triangles, the allies' names, the crosshair's name */
+    if (!mp_report_up()) mp_tele_flash_draw();   /* F15.tele: under the pause, not under the report (it went in first, same z keeps the order) */
     mp_pause_draw();   /* a match's pause, over the running match */
-    if (mp_live && !mp_pause_open) mp_carnage_frame_draw(0);   /* F15.e: the SCOREBOARD (START held, the 7 s delay), then the postgame report */
 #endif
     firefight_terminal_draw();  /* BUY TERMINAL: its prompt, and its menu during a wave */
     if(campaign_mode && !cinema_mode) {

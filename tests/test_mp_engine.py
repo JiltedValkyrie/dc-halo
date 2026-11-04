@@ -324,8 +324,19 @@ class MpCarnage(MpEngineHost):
     def test_level_wiring(self):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("if (action == MP_PAUSE_LAUNCH_CARNAGE) { pause_menu->launch_level = 0; mp_carnage_open = 1; mp_carnage_prev = ~0u; return 0; }", lv)
-        self.assertIn("    if (mp_carnage_open) { mp_carnage_frame_draw(1); return; }", lv)
-        self.assertIn("if (mp_live && !mp_pause_open) mp_carnage_frame_draw(0);", lv)
+        self.assertIn("    if (mp_carnage_open) return;   /* the report went in at the head of the list with its own dim (mp_carnage_first) */\n    rect(0, 0, 640, 480, 0xb0000810);", lv)   # the pause's dim once: with the report when it is open
+        self.assertIn("if (mp_carnage_open && hud_text_ready()) { rect(0, 0, 640, 480, 0xb0000810); mp_carnage_frame_draw(1); }", lv)   # ... drawn before the report
+        self.assertIn("} else if (mp_live) mp_carnage_frame_draw(0);", lv)
+        # the markers and the jump flash (same z as the dim and the rects) are not drawn under a report that went in first
+        self.assertIn("if (!mp_pause_open && !mp_report_up()) mp_markers_draw();", lv)
+        self.assertIn("if (!mp_report_up()) mp_tele_flash_draw();", lv)
+        self.assertIn("MULTIPLAYER REPORT up (%s): TA vertex buffer %u of %u KB last frame, TR budget left %u", lv)   # once per open: her next boot proves the cause
+        self.assertIn("if (up && frames == 2 && said < 40) {", lv)   # the 2nd frame the report is up: the counter then holds the report's quads
+        self.assertNotIn("mp_report_full", lv)   # one condition for the report, the markers and the flash
+        # her b10 play: the report's rows were the tail of the translucent list and the TA lost them; it is submitted at the head (with the HUD messages), never after the world
+        self.assertLess(lv.index("hud_game_messages_first();   /* MSGFIRST"), lv.index("if(!pause_active) mp_carnage_first();"))
+        self.assertLess(lv.index("if(!pause_active) mp_carnage_first();"), lv.index("    draw_space_detail();\n    draw_sun();"))
+        self.assertEqual(lv.count("mp_carnage_frame_draw(0)"), 1)   # only mp_carnage_first draws the scoreboard / postgame report
         self.assertIn("if (mp_start_tap(&cin, dt) && walk_mode && code_progress != 10) mp_pause_toggle();", lv)   # START: a tap the pause, a hold the scoreboard
         self.assertIn("if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;", lv)   # the report waits for A / B (game_engine.c:5222-5238)
         self.assertNotIn("MP_LEVEL_END_TICKS", lv)   # no timeout
