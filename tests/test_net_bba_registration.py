@@ -40,7 +40,8 @@ typedef struct netif { int (*if_tx)(struct netif *, const uint8_t *, int, int); 
     unsigned flags; int (*if_stop)(struct netif *), (*if_shutdown)(struct netif *);
 } netif_t;
 static netif_t device, *net_default_dev;
-static int (*net_bba_tx_real)(netif_t *, const uint8_t *, int, int), net_bba_tx(netif_t *s, const uint8_t *d, int l, int b) { (void)s;(void)d;(void)l;(void)b;return 0; }
+static int (*net_bba_tx_real)(netif_t *, const uint8_t *, int, int);
+static int net_bba_tx(netif_t *s, const uint8_t *d, int l, int b) { (void)s;(void)d;(void)l;(void)b;return 0; }
 static netif_t *net_bba_tx_dev;
 static struct { struct { uint32_t ip, netmask, gateway; } static_ip; int net_on, type; } net;
 static int registrations, init_calls, registered_devices, present, stack_failure, dhcp_failure;

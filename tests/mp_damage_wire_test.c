@@ -47,23 +47,23 @@ static void loss_and_order(void) {
     /* New snapshots push the lost outer packet beyond the 16-packet window.
      * Retrying its application records must use a fresh outer sequence. */
     for(unsigned k=0;k<25;k++) CHECK(deliver(&host,&guest,NET_K_SNAP,data,4,wire)==NET_RX_DATA);
-    unsigned n=mp_damage_send(&tx,nonce,seed,800,1,data);
+    unsigned n=mp_damage_send(&tx,nonce,seed,1600,1,data);
     CHECK(deliver(&host,&guest,NET_K_DAMAGE,data,n,wire)==NET_RX_DATA);
     CHECK(mp_damage_receive(&rx,nonce,seed,wire,n));
-    CHECK(!mp_damage_ack_send(&rx,nonce,seed,800,1,ack)); /* receipt is not application */
+    CHECK(!mp_damage_ack_send(&rx,nonce,seed,1600,1,ack)); /* receipt is not application */
     float impulse=0;
     for(unsigned i=1;i<=10;i++) {
         const mp_damage_event_t *e=mp_damage_peek(&rx);CHECK(e && e->effect==i && e->life==4);
         impulse+=e->impulse[2];CHECK(mp_damage_applied(&rx,500));
     }
     CHECK(impulse==20 && !mp_damage_peek(&rx) && !mp_damage_applied(&rx,500));
-    CHECK(mp_damage_ack_send(&rx,nonce,seed,800,1,ack)==MP_DAMAGE_ACK_BYTES); /* drop ACK */
+    CHECK(mp_damage_ack_send(&rx,nonce,seed,1600,1,ack)==MP_DAMAGE_ACK_BYTES); /* drop ACK */
     CHECK(net_session_wrap(&guest,NET_K_DAMAGE_ACK,ack,sizeof ack,dropped));
-    CHECK(!mp_damage_ack_send(&rx,nonce,seed,800,1,ack));
-    n=mp_damage_send(&tx,nonce,seed,1000,1,data);
+    CHECK(!mp_damage_ack_send(&rx,nonce,seed,1600,1,ack));
+    n=mp_damage_send(&tx,nonce,seed,2000,1,data);
     CHECK(deliver(&host,&guest,NET_K_DAMAGE,data,n,wire)==NET_RX_DATA);
     CHECK(mp_damage_receive(&rx,nonce,seed,wire,n) && !mp_damage_peek(&rx));
-    CHECK(mp_damage_ack_send(&rx,nonce,seed,1000,1,ack)==MP_DAMAGE_ACK_BYTES);
+    CHECK(mp_damage_ack_send(&rx,nonce,seed,2000,1,ack)==MP_DAMAGE_ACK_BYTES);
     CHECK(deliver(&guest,&host,NET_K_DAMAGE_ACK,ack,sizeof ack,wire)==NET_RX_DATA);
     CHECK(mp_damage_ack_receive(&tx,nonce,seed,wire,sizeof ack));
     CHECK(tx.ack==10 && tx.guest_tick_valid && tx.guest_tick==500);
@@ -116,7 +116,7 @@ static void saturation_and_wrap(void) {
     CHECK(!mp_damage_ack_receive(&tx,nonce,seed,ack,sizeof ack)); /* queued but unsent */
     reset();tx.ack=tx.written=tx.sent=tx.cursor=rx.applied=UINT32_MAX-2;
     for(unsigned i=0;i<4;i++) { e=hit(i);CHECK(mp_damage_push(&tx,&e)); }
-    unsigned n=mp_damage_send(&tx,nonce,seed,UINT32_MAX-99,1,data);
+    unsigned n=mp_damage_send(&tx,nonce,seed,UINT32_MAX-299,1,data);
     CHECK(mp_damage_receive(&rx,nonce,seed,data,n));
     CHECK(!mp_damage_send(&tx,nonce,seed,99,1,data));
     n=mp_damage_send(&tx,nonce,seed,100,1,data);CHECK(n);
