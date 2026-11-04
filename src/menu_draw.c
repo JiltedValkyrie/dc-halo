@@ -96,14 +96,15 @@ static const uint8_t crumb_file[PAGE_DEBUG + 1] = {   /* by page; 0: no line */
     [PAGE_OUTPOST] = 3, [PAGE_FIREFIGHT] = 3, [PAGE_FF_SCORES] = 3, [PAGE_FF_CODEX] = 3, [PAGE_OP_PROFILE] = 3, [PAGE_OP_INTERESTS] = 3, [PAGE_OP_ROSTER] = 3,
     [PAGE_OP_ARMOUR_UP] = 3, [PAGE_OP_BASE] = 3, [PAGE_OP_CODEX] = 3, [PAGE_OP_TALK] = 3, [PAGE_OP_REWARD] = 3, [PAGE_OP_STORY] = 3, [PAGE_OP_CONTRACTS] = 3,
     [PAGE_OP_BRIEFING] = 3, [PAGE_OP_IMPORT] = 3, [PAGE_OP_FIELDOPS] = 3,
-    [PAGE_DISCOG] = 5,
-    [PAGE_SETTINGS] = 6, [PAGE_AUDIO] = 6, [PAGE_CONSOLE] = 6, [PAGE_VMU] = 6, [PAGE_CONTROLS] = 6, [PAGE_REMAP] = 6, [PAGE_GUIDE] = 6, [PAGE_VIDEO] = 6, [PAGE_DEBUG] = 6,
-    [PAGE_VIDEO_CONFIRM] = 6, [PAGE_DEFAULTS_CONFIRM] = 6, [PAGE_WIDE_TEST] = 6,
+    [PAGE_DISCOG] = 4, [PAGE_RECORDINGS] = 4,   /* EXTRAS' pages (row 4 of the main list since her 11-04 night) */
+    [PAGE_SETTINGS] = 5, [PAGE_AUDIO] = 5, [PAGE_CONSOLE] = 5, [PAGE_VMU] = 5, [PAGE_CONTROLS] = 5, [PAGE_REMAP] = 5, [PAGE_GUIDE] = 5, [PAGE_VIDEO] = 5, [PAGE_DEBUG] = 5,
+    [PAGE_VIDEO_CONFIRM] = 5, [PAGE_DEFAULTS_CONFIRM] = 5, [PAGE_WIDE_TEST] = 5,
     [PAGE_THEME_ASK] = CRUMB_FIRST, [PAGE_EXPERIENCE] = CRUMB_FIRST, [PAGE_SCHEME_ASK] = CRUMB_FIRST, [PAGE_SCHEME_WARN] = CRUMB_FIRST };
 static int crumb_text(const menu_t *m, const char *title, const char *tab, char *out, size_t cap) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page == PAGE_MP_CUSTOM) { snprintf(out, cap, "FILE 02 / MULTIPLAYER / %s", title); return 1; }   /* UI-09 brief */
 #endif
+    if (m->page == PAGE_EXTRAS) { snprintf(out, cap, "FILE 04 / EXTRAS"); return 1; }
     const int file = (unsigned)m->page <= PAGE_DEBUG ? crumb_file[m->page] : 0;
     if (!file) return 0;
     if (file == 1 && (m->page == PAGE_CAMPAIGN || m->page == PAGE_CAMPAIGN_START)) title = "CAMPAIGN";
@@ -785,14 +786,14 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
 
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS" };
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" };
     static const char *const notes[MAIN_IDS] = {
         "Choose any level to play.",
         "Slayer or Team Slayer with up to 7 bots.",   /* both ELFs (F15.exec: the campaign ELF's row hops to the MP ELF) */
         "Waves of Flood or Covenant in an arena. Alone or with up to 3 bots.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Albums, or one track at a time.",
-        "Controls, video, audio and console.", "The people behind Halo.", "Replay the scenes you have seen."
+        "Controls, video, audio and console.", "The people behind Halo.", "Replay the scenes you have seen.", "Models, music and the cutscenes you have seen."
     };
     begin(p, NULL, 0, 0);
     p->list_top = 170; p->card_top = 120; p->pitch = mw_theme->pitch;   /* under the logo and its line; 36 at any row count: nothing jumps when a row appears (F-MP-GREY) */
@@ -806,6 +807,22 @@ static void page_main(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     c.name = cursor == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[sel];
     c.note = notes[sel];
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* EXTRAS (her 11-04 night, like ODST's): ONI DATABASE, DISCOGRAPHY, THEATRE; the words are Gouache's and Scholar's (MENU_LAYOUT.md "Compact pass REDONE"). THEATRE with no scene seen sits faint. */
+static void page_extras(page_t *p, const menu_t *m) {
+    static const char *const labels[EXTRAS_ROWS] = { "ONI DATABASE", "DISCOGRAPHY", "THEATRE" };
+    static const char *const notes[EXTRAS_ROWS] = { "The models, up close.", "The music, track by track.", "Replay the cutscenes you have seen." };
+    const int row = m->extras_row < EXTRAS_ROWS ? m->extras_row : 0;
+    list_item_t items[EXTRAS_ROWS];
+    for (int i = 0; i < EXTRAS_ROWS; i++) items[i] = (list_item_t){ labels[i], NULL, 0, (i == EXTRAS_THEATRE && !m->played) || (i == EXTRAS_ONI && !GALLERY_MODE) || (i == EXTRAS_DISCOG && !DISCOGRAPHY_MODE) ? LIST_DIM : 0 };
+    begin(p, "EXTRAS", 0, 0);
+    list_rows(p, items, EXTRAS_ROWS, row);
+    card_t c = { 0 };
+    c.name = labels[row];
+    c.note = row == EXTRAS_THEATRE && !m->played ? "No cutscenes seen yet." : notes[row];
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }
@@ -2981,6 +2998,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     if (m->page == PAGE_MP_LEAVE) { page_mp_leave(&p, m); return 1; }
     if (m->page == PAGE_MP_CUSTOM) { page_mp_custom(&p, m); return 1; }
 #endif
+    if (m->page == PAGE_EXTRAS) { page_extras(&p, m); return 1; }   /* outside the menu_page_t list (menu.h), in both ELFs */
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;

@@ -535,7 +535,7 @@ int main(int argc, char **argv) {
                 const int unlocks_before=menu.unlocks;
                 level_gallery(&menu.controls,&menu.video,&menu.unlocks);
                 if(menu.unlocks!=unlocks_before) menu.dirty=1;   /* found the Halo 2 Chief: saved to HALOCFG on the main menu, as any setting */
-                menu.page=PAGE_MAIN;
+                menu.page=PAGE_EXTRAS;
             } else if(action==9 && !ff_disc_ready(&menu)) {   /* F-FF-DISC-PROMPT: B on INSERT DISC: back to the FIREFIGHT page */
                 menu.page=PAGE_FIREFIGHT;
             } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes (FRAME RATE 60's video set is in memory only, level_firefight) */
