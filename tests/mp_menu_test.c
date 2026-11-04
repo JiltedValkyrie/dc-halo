@@ -353,6 +353,42 @@ int main(void) {
         CHECK(h.launch_level == 19);   /* CAMPAIGN in the MP ELF hops back with the record */
     }
 
+    {   /* her order 2026-11-05 (F-MP-DEBUG-OFF): a match shows debug INFORMATION only. In the MP ELF the DEBUG / COMPARE / TOOLS rows that are not information are greyed and inert
+         * (menu_dbg_row_locked); DEBUG INFO, SERIAL LOG, UPFAILS, MEMORY LOG, LOG ON SCREEN and KEEP TAG NAMES still work. */
+        static menu_t d;
+        int locked_rows = 0, info_rows = 0;
+        const unsigned cheats = MENU_DBG_GOD | MENU_DBG_FREEZE | MENU_DBG_VIS_OFF | MENU_DBG_LIFT_OFF | MENU_DBG_PERCEPTION | MENU_DBG_BOULDER_HULLS | MENU_DBG_REJECT_OFF | MENU_DBG_KEEP_ON |
+                                MENU_DBG_HIDE_OFF | MENU_DBG_QUADS_OFF | MENU_DBG_ROCKS_OFF | MENU_DBG_BALANCED_OFF | MENU_DBG_SPHERE_OFF;
+        CHECK((MENU_DBG_INFO | MENU_DBG_CHEAT) == MENU_DBG_ALL && (MENU_DBG_INFO & MENU_DBG_CHEAT) == 0 && MENU_DBG_INFO == (MENU_DBG_MEMLOG | MENU_DBG_LOGSCREEN | MENU_DBG_KEEPNAMES));
+        CHECK(MENU_DBG_CHEAT == cheats);
+        menu_init(&d);
+        menu_dev_image = 1;
+        menu_debug_give = 0; menu_debug_teleport = -1; menu_debug_clusters = 5; menu_debug_pick = 2;
+        for (int tab = VIDEO_TABS; tab < VIDEO_TABS_ALL; tab++)
+            for (int r = 0; r < video_tab_row_count[tab]; r++) {
+                const video_row_id_t id = video_tab_rows[tab][r];
+                const int info = id == VROW_DEBUG_INFO || id == VROW_DEBUG_LOGSCREEN || id == VROW_DEBUG_MEMLOG || id == VROW_DEBUG_SERIAL || id == VROW_DEBUG_UPFAILS || id == VROW_DEBUG_KEEPNAMES;
+                const video_t before = d.video;
+                const int info_before = d.debug_info;
+                d.page = PAGE_DEBUG; d.video_tab = tab; d.video_row = r;
+                CHECK(menu_dbg_row_locked(id) == !info);
+                const menu_sound_t s = tap(&d, INPUT_ACCEPT);
+                if (info) {
+                    info_rows++;
+                    CHECK(s == MENU_ACCEPT);
+                    CHECK(memcmp(&before, &d.video, sizeof before) != 0 || d.debug_info != info_before);   /* an information row still changes */
+                } else {
+                    locked_rows++;
+                    CHECK(s == MENU_SILENT && memcmp(&before, &d.video, sizeof before) == 0 && menu_debug_give == 0 && menu_debug_teleport == -1);
+                    d.page = PAGE_DEBUG; d.video_tab = tab; d.video_row = r;
+                    CHECK(tap(&d, INPUT_RIGHT) == MENU_SILENT && memcmp(&before, &d.video, sizeof before) == 0 && menu_debug_pick == 2);
+                }
+            }
+        CHECK(info_rows == 6 && locked_rows == 19);   /* INFO tab 6 (FORCE RAM LADDER locked), RENDER 2, COMPARE 8, TOOLS 8 */
+        CHECK(menu_dbg_row_locked(VROW_QUALITY) == 0 && menu_dbg_row_locked(VROW_FLASHLIGHT_SENS) == 0 && menu_dbg_row_locked(VROW_SHADER_WATER) == 0);
+        menu_dev_image = 0; menu_debug_clusters = 0; menu_debug_pick = 0;
+    }
+
     printf("mp_menu: %d failures\n", failures);
     return failures != 0;
 }
