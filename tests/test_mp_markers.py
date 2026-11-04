@@ -47,7 +47,7 @@ class Pins(unittest.TestCase):
         self.assertIn("aim_has && aim_cur.autoaim > 0.0f", step)       # find_closest_player_index: the aim assist's target first (:2971-2976)
         self.assertIn("mpm_cone_pick(cam, fwd_axis, pl, n, 0, mp_markers_seen, pl)", step)
         self.assertIn("    mp_level_bodies(r);\n    mp_target_step(r);", level)   # a game tick at a time
-        self.assertIn("if (!mp_pause_open) mp_markers_draw();", level)
+        self.assertIn("if (!mp_pause_open && !mp_report_up()) mp_markers_draw();", level)   # not under the report that went in first (F15.e.first)
         self.assertIn("mpm_target_reset(&mp_target);", level)
 
     def test_names_as_opence_and_no_printf(self):   # her order 11-05: the names as OpenCE (hud.c:1224-1257), enemies too, by range, camo and sight
