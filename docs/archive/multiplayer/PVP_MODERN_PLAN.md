@@ -125,7 +125,51 @@ must be translated before shared movement/combat can pass. A Python admission
 probe or an unlinked C core is not playable cross-platform delivery. Formal
 Haiku review remains unavailable; coordinating source review is supplemental.
 
-### Native distributed codec checkpoint (2026-11-04, after 15fd2b4b)
+### Native host streams and player inbox (2026-11-04, after 3821f3cd)
+
+The distributed codec now also decodes native inventory, statistics, object
+state, standard Slayer rules, relayed actions, damage events, pings, pickup
+notices, host text and mandatory aim/shield policies. Typed records preserve
+native IDs, clocks and absent fields. Rule decoding requires confirmed standard
+Slayer settings; shape alone does not establish the mode. Policy decoding does
+not apply the policy. Unknown kinds still fail explicitly. No runtime linkage
+or crossplay menu option has been added.
+
+The pinned-source oracle now supplies 136 records and an 18-message mixed
+batch. Strict, fast-math and sanitizer runs each pass 17,608 oracle checks;
+standalone fixtures pass 12,005 checks. Standalone SH-4 text is 8,964 B,
+data/BSS 0 B; largest individual static frame 204 B, measured notice call
+chain 208 B before caller/library costs. These are standalone costs, not a
+linked-image or live-memory measurement.
+
+`src/net/opence_player_state.c/h` adds a two-human inbox. Each live update
+requires an actual content-verified object binding, including full native ID
+and local generation. Pose, vitality and prediction retain separate validity
+and timestamps. Death packets create pending observations only; this core
+never kills a player, awards a score or invents a missing timer. New lives
+clear old history. Same-tick chunks for different players remain valid.
+
+Lead-approved receive hardening: the native sender freezes one state per
+player/tick, but its receiver accepts conflicting equal-tick arrivals. The
+inbox accepts exact semantic duplicates and refuses contradictory repeats,
+preventing a reordered packet from cancelling pending death. This narrow
+correctness adaptation is tracked as DEPARTURE in FEATURE_GAPS. Source:
+`port/linux/game/network_distributed.c:2608-2740,3279-3324,3843-3850,3984-4019`
+at pinned `899219cc`. Newer corrections still require a real live binding.
+
+Inbox strict, fast-math and sanitizer runs each pass 223 assertions. The
+caller-owned state is 240 B; standalone SH-4 text 2,120 B, data/BSS 0 B;
+largest static frame 476 B excludes callees. Current game RAM/VRAM/AICA
+growth is 0 B because both components remain unlinked. Formal Haiku review
+and real transport/content/load/object/control/hit integration remain open.
+
+Private source-content checks also match all 1,806 converted tag-index rows
+to the native map's classes and paths. This establishes a source tag mapping,
+not live object creation, collision parity or a playable session. The next
+crossplay milestone is an actual DCE load and native object synchronization;
+movement and two-way combat must then pass in the real clients.
+
+### Earlier distributed subset (2026-11-04, after 15fd2b4b)
 
 `src/net/opence_distributed.c/h` adds bounded native TCP/UDP framing, batch
 validation, object create/delete and variable unit-state decoding, plus real

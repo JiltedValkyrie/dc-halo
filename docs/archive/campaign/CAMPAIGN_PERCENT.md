@@ -1,5 +1,12 @@
 # Campaign percent log
 
+Contributor native host-stream/inbox checkpoint, 2026-11-04 after `3821f3cd`:
+current Scholar/Parity unavailable; no old sessions awakened and no invented
+estimates. Lead keeps campaign 55% and multiplayer 15%: standalone native
+codec/inbox checks do not establish playable progress. Current linked game
+RAM/VRAM/AICA growth 0 B; future 240 B inbox and standalone SH-4 objects are
+documented in PVP_MODERN_PLAN. Formal and runtime gates remain open.
+
 Contributor MP disc verifier portability, 2026-11-04 after `d7d65fbf`: current
 Scholar/Parity unavailable; no new estimates or old sessions awakened.
 Equivalent relative package separators now pass the existing asset gate;

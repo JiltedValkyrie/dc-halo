@@ -8,6 +8,14 @@ _Static_assert(sizeof(float) == 4 && FLT_RADIX == 2 && FLT_MANT_DIG == 24 &&
 _Static_assert(sizeof(opence_dist_iter_t) <= 64, "iterator budget");
 _Static_assert(sizeof(opence_object_change_t) == 132, "object scratch budget");
 _Static_assert(sizeof(opence_unit_state_t) <= 80, "unit scratch budget");
+_Static_assert(sizeof(opence_inventory_t) == 64, "inventory scratch budget");
+_Static_assert(sizeof(opence_player_statistics_t) <= 64, "statistics scratch budget");
+_Static_assert(sizeof(opence_relayed_action_t) <= 28, "action scratch budget");
+_Static_assert(sizeof(opence_object_state_t) == 44, "object state scratch budget");
+_Static_assert(sizeof(opence_damage_event_t) == 108, "damage scratch budget");
+_Static_assert(sizeof(opence_slayer_player_t) <= 20, "indexed rules scratch budget");
+_Static_assert(sizeof(opence_pickup_t) == 8 && sizeof(opence_host_notice_t) == 160,
+               "presentation scratch budget");
 
 static uint16_t u16(const uint8_t *p)
 {
@@ -22,6 +30,10 @@ static int16_t s16(const uint8_t *p)
 {
     uint16_t n = u16(p);
     return n <= INT16_MAX ? (int16_t)n : (int16_t)(-1 - (int32_t)(UINT16_MAX - n));
+}
+static int8_t s8(uint8_t n)
+{
+    return n <= INT8_MAX ? (int8_t)n : (int8_t)(-1 - (int)(UINT8_MAX - n));
 }
 static int32_t s32(const uint8_t *p)
 {
@@ -101,6 +113,17 @@ static size_t unit_size(const uint8_t *p, size_t size)
     return n <= size ? n : 0;
 }
 
+/* network_distributed.c:2976-3046: 14 mandatory bytes plus distinct earlier
+ * button masks; host update is once per message, not per action. */
+static size_t action_size(const uint8_t *p, size_t size)
+{
+    size_t n = 14;
+    unsigned i;
+    if (size < 14 || (p[1] & 0xf8)) return 0;
+    for (i = 0; i < 3; ++i) if (p[1] & (1u << i)) n += 2;
+    return n <= size ? n : 0;
+}
+
 static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
                  unsigned transport, unsigned direction)
 {
@@ -109,11 +132,23 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
     switch (kind) {
     case OPENCE_DIST_PREDICTION: from_client = 1; reliable = 0; break;
     case OPENCE_DIST_UNITS: from_client = 0; reliable = 0; break;
+    case OPENCE_DIST_STATISTICS: from_client = 0; reliable = 0; stride = 64; break;
+    case OPENCE_DIST_INVENTORIES: from_client = 0; reliable = 0; stride = 64; break;
     case OPENCE_DIST_OBJECTS: from_client = 0; reliable = 1; stride = 132; break;
+    case OPENCE_DIST_OBJECT_STATES: from_client = 0; reliable = 0; stride = 44; break;
+    case OPENCE_DIST_RULES: from_client = 0; reliable = 1; break;
     case OPENCE_DIST_SYNCHRONIZED: from_client = 0; reliable = 1; break;
     case OPENCE_DIST_READY: from_client = 1; reliable = 1; break;
     case OPENCE_DIST_HITS: from_client = 1; reliable = 1; stride = 108; break;
     case OPENCE_DIST_INPUTS: from_client = 1; reliable = 0; stride = 52; break;
+    case OPENCE_DIST_ACTIONS: from_client = 0; reliable = 0; break;
+    case OPENCE_DIST_PINGS: from_client = 0; reliable = 0; stride = 4; break;
+    case OPENCE_DIST_PICKUPS: from_client = 0; reliable = 1; stride = 8; break;
+    case OPENCE_DIST_NOTICE:
+    case OPENCE_DIST_AIM_ASSIST:
+    case OPENCE_DIST_SHIELD_EFFECTS: from_client = 0; reliable = 1; break;
+    case OPENCE_DIST_DAMAGE:
+        from_client = 0; reliable = transport == OPENCE_DIST_TCP; stride = 108; break;
     default: return OPENCE_DIST_UNSUPPORTED;
     }
     /* Native send paths: network_objects.c:1190-1235,1276-1332,3567-3584;
@@ -122,13 +157,41 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
      * Caller must authenticate/select the peer; a direction enum cannot. */
     if (direction != from_client || reliable != (transport == OPENCE_DIST_TCP))
         return OPENCE_DIST_ROUTE;
-    if (stride) return size == stride * count ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
+    /* Exact mandatory policy headers: network_aim_assist.c:15-20,70-81;
+     * network_shield_effects.c:30-35,126-143 / .h:6-16. */
+    if (kind == OPENCE_DIST_AIM_ASSIST || kind == OPENCE_DIST_SHIELD_EFFECTS)
+        return count == 1 && size == 4 && !u16(p + 2) &&
+               u16(p) <= (kind == OPENCE_DIST_AIM_ASSIST ? 1u : 6u) ?
+               OPENCE_DIST_OK : OPENCE_DIST_INVALID;
+    /* Native sender strlen truncates159 bytes then adds NUL; receiver bounds
+     * and sanitizes presentation (network_distributed.c:4025-4071,5080-5099). */
+    if (kind == OPENCE_DIST_NOTICE)
+        return !count && size >= 1 && size <= 160 && p[size - 1] == 0 &&
+               memchr(p, 0, size - 1) == NULL ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
+    if (stride) {
+        unsigned i;
+        if (size != stride * count) return OPENCE_DIST_INVALID;
+        /* network_damage.c:2609-2680: only kill events repeated via TCP. */
+        if (kind == OPENCE_DIST_DAMAGE && reliable)
+            for (i = 0; i < count; ++i)
+                if (p[i * stride] != OPENCE_DAMAGE_KILL) return OPENCE_DIST_ROUTE;
+        return OPENCE_DIST_OK;
+    }
+    /* game_engine.c:9757-9818, game_engine_slayer.c:725-811. This size
+     * recognizes ONLY the standard Slayer shape; context is checked by the
+     * typed reader. No mode can be inferred solely from a wire length. */
+    if (kind == OPENCE_DIST_RULES)
+        return !count && size == 1412 ? OPENCE_DIST_OK : OPENCE_DIST_UNSUPPORTED;
     if (kind == OPENCE_DIST_READY)
         return !size && count <= 1 ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
     if (kind == OPENCE_DIST_SYNCHRONIZED)
         return !size && !count ? OPENCE_DIST_OK : OPENCE_DIST_INVALID;
+    if (kind == OPENCE_DIST_ACTIONS) {
+        if (size < 4) return OPENCE_DIST_INVALID;
+        p += 4; size -= 4;
+    }
     while (count--) {
-        size_t n = unit_size(p, size);
+        size_t n = kind == OPENCE_DIST_ACTIONS ? action_size(p, size) : unit_size(p, size);
         if (!n) return OPENCE_DIST_INVALID;
         p += n; size -= n;
     }
@@ -275,6 +338,239 @@ int opence_dist_unit(const opence_dist_view_t *view, size_t *offset,
         }
     }
     *out = v; *offset += n;
+    return OPENCE_DIST_OK;
+}
+
+static const uint8_t *fixed_entry(const opence_dist_view_t *v, size_t index,
+                                  unsigned kind, size_t stride)
+{
+    if (!v || !v->entries || v->kind != kind || index >= v->count ||
+        v->size != (size_t)v->count * stride) return NULL;
+    return v->entries + stride * index;
+}
+
+int opence_dist_inventory(const opence_dist_view_t *view, size_t index, opence_inventory_t *out)
+{
+    opence_inventory_t v;
+    const uint8_t *p = fixed_entry(view, index, OPENCE_DIST_INVENTORIES, 64);
+    size_t i, j;
+    if (!p || !out) return OPENCE_DIST_INVALID;
+    /* network_objects.c:312-325,1618-1657,1802-1809,3100-3160.
+     * Raw signed magazine counts retained: actual native magazine limits and
+     * negative-to-zero application require the matching weapon definition. */
+    memset(&v, 0, sizeof(v));
+    v.unit_id = s32(p); v.grenades[0] = s8(p[4]); v.grenades[1] = s8(p[5]);
+    v.current_weapon = s8(p[6]);
+    if (!object_id(v.unit_id) || v.current_weapon < -1 || v.current_weapon >= 4 ||
+        v.grenades[0] < 0 || v.grenades[0] > 16 || v.grenades[1] < 0 || v.grenades[1] > 16)
+        return OPENCE_DIST_INVALID;
+    for (i = 0; i < 4; ++i) {
+        v.weapon_ids[i] = s32(p + 8 + i * 4); v.age[i] = u16(p + 56 + i * 2);
+        if (v.weapon_ids[i] != -1 && !object_id(v.weapon_ids[i])) return OPENCE_DIST_INVALID;
+        for (j = 0; j < 2; ++j) {
+            v.rounds_total[i][j] = s16(p + 24 + i * 4 + j * 2);
+            v.rounds_loaded[i][j] = s16(p + 40 + i * 4 + j * 2);
+        }
+    }
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_statistics(const opence_dist_view_t *view, size_t index,
+                           opence_player_statistics_t *out)
+{
+    opence_player_statistics_t v;
+    const uint8_t *p = fixed_entry(view, index, OPENCE_DIST_STATISTICS, 64);
+    size_t i;
+    if (!p || !out) return OPENCE_DIST_INVALID;
+    /* game/game.h:58-117, network_distributed.c:440-448,3606-3688.
+     * Ignore ABI padding at2,38,62; retain the six-byte game-type union. */
+    memset(&v, 0, sizeof(v));
+    v.player = s16(p); v.sort_key = s16(p + 4); v.games_played = s16(p + 6);
+    v.games_won = s16(p + 8); v.kills_in_a_row = s16(p + 10);
+    v.multiple_kills = s16(p + 12); v.last_kill_time = s16(p + 14);
+    for (i = 0; i < 4; ++i) { v.kills[i] = s16(p + 16 + i * 2); v.assists[i] = s16(p + 24 + i * 2); }
+    v.friendly_fire_kills = s16(p + 32); v.deaths = s16(p + 34); v.suicides = s16(p + 36);
+    v.shots_fired = s32(p + 40); v.shots_hit = s32(p + 44); v.seconds_online = s32(p + 48);
+    v.killed_teammate_since_death = s16(p + 52); v.custom_data_size = s16(p + 54);
+    memcpy(v.multiplayer, p + 56, 6);
+    if (v.player < 0 || v.player >= 128 || v.custom_data_size < 0 || v.custom_data_size > 6)
+        return OPENCE_DIST_INVALID;
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_action(const opence_dist_view_t *view, size_t *offset, opence_relayed_action_t *out)
+{
+    opence_relayed_action_t v;
+    const uint8_t *p;
+    size_t cursor, n, i;
+    if (!view || !offset || !out || !view->entries || view->kind != OPENCE_DIST_ACTIONS ||
+        view->size < 4) return OPENCE_DIST_INVALID;
+    cursor = *offset ? *offset : 4;
+    if (cursor < 4 || cursor > view->size) return OPENCE_DIST_INVALID;
+    p = view->entries + cursor; n = action_size(p, view->size - cursor);
+    if (!n) return OPENCE_DIST_INVALID;
+    /* network_distributed.c:392-410,2976-3046,3280-3348. */
+    memset(&v, 0, sizeof(v));
+    v.host_update = s32(view->entries); v.player = p[0]; v.parts = p[1];
+    v.weapon = s8(p[2]); v.grenade = s8(p[3]); v.zoom = s8(p[4]);
+    v.yaw = s16(p + 5); v.pitch = s16(p + 7);
+    v.throttle[0] = s8(p[9]); v.throttle[1] = s8(p[10]); v.trigger = p[11];
+    v.buttons[0] = u16(p + 12); p += 14;
+    if (v.player >= 128 || v.weapon < -1 || v.weapon >= 4 ||
+        v.grenade < -1 || v.grenade >= 2 || v.zoom < -1) return OPENCE_DIST_INVALID;
+    for (i = 1; i < 4; ++i) {
+        v.buttons[i] = v.buttons[i - 1];
+        if (v.parts & (1u << (i - 1))) { v.buttons[i] = u16(p); p += 2; }
+    }
+    *out = v; *offset = cursor + n;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_object_state(const opence_dist_view_t *view, size_t index, opence_object_state_t *out)
+{
+    opence_object_state_t v;
+    const uint8_t *p = fixed_entry(view, index, OPENCE_DIST_OBJECT_STATES, 44);
+    size_t i;
+    if (!p || !out) return OPENCE_DIST_INVALID;
+    /* network_objects.c:293-310,1608-1615; quantized axes/velocity same scales
+     * as units, angular velocity /4096. Bit4, not bit5 alone, asserts light. */
+    memset(&v, 0, sizeof(v));
+    v.object_id = s32(p); v.flags = p[4]; v.predicted_tick = s16(p + 6);
+    if (!object_id(v.object_id) || (v.flags & 0xc0)) return OPENCE_DIST_INVALID;
+    for (i = 0; i < 3; ++i) {
+        v.position[i] = f32(p + 8 + i * 4); v.forward[i] = s16(p + 20 + i * 2);
+        v.up[i] = s16(p + 26 + i * 2); v.velocity[i] = s16(p + 32 + i * 2);
+        v.angular_velocity[i] = s16(p + 38 + i * 2);
+    }
+    if (!point(v.position, 32768)) return OPENCE_DIST_INVALID;
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+static int read_damage(const uint8_t *p, opence_damage_t *v)
+{
+    size_t i;
+    /* network_damage.c:291-310,556-598,1960-1970: owner may be absent for
+     * environment damage. Shared damage is68 B; kind10 starts it at8, while
+     * kind11 starts it at4. Neither may be cast to the other layout. */
+    memset(v, 0, sizeof(*v));
+    v->definition_id = s32(p); v->flags = u32(p + 4); v->owner_player = p[8];
+    v->owner_team = s16(p + 10); v->owner_object_id = s32(p + 12);
+    for (i = 0; i < 3; ++i) {
+        v->origin[i] = f32(p + 16 + i * 4); v->epicenter[i] = f32(p + 28 + i * 4);
+        v->direction[i] = f32(p + 40 + i * 4);
+    }
+    v->scale = f32(p + 52); v->multiplier = f32(p + 56);
+    v->material_effect_scale = f32(p + 60); v->material_type = s16(p + 64);
+    return v->definition_id != -1 && player(v->owner_player) &&
+           v->owner_team >= -1 && v->owner_team < 128 &&
+           (v->owner_object_id == -1 || object_id(v->owner_object_id)) &&
+           point(v->origin, 32768) && point(v->epicenter, 32768) && point(v->direction, 2) &&
+           finite32(v->scale) && finite32(v->multiplier) && finite32(v->material_effect_scale);
+}
+
+int opence_dist_damage(const opence_dist_view_t *view, size_t index, opence_damage_event_t *out)
+{
+    opence_damage_event_t v;
+    const uint8_t *p = fixed_entry(view, index, OPENCE_DIST_DAMAGE, 108);
+    if (!p || !out) return OPENCE_DIST_INVALID;
+    /* network_damage.c:312-337,850-965,2609-2680,2686-2760. No life mutation,
+     * score addition or replay here. Reliable kills repeat; dedup by actual
+     * full life identity at application. Aftermath is explicitly not death. */
+    memset(&v, 0, sizeof(v));
+    v.kind = p[0]; v.player = p[1]; v.kill_flags = p[2]; v.object_id = s32(p + 4);
+    if (v.kind > OPENCE_DAMAGE_STATIC || !player(v.player) || (v.kill_flags & 0xf8) ||
+        (v.kind == OPENCE_DAMAGE_PLAYER_EFFECT ? (v.object_id != -1 || v.player == 255) :
+         !object_id(v.object_id)) || !read_damage(p + 8, &v.damage)) return OPENCE_DIST_INVALID;
+    v.being_damaged_flags = u32(p + 76); v.shield_damage = f32(p + 80);
+    v.body_damage = f32(p + 84); v.body_multiplier = f32(p + 88); v.total_damage = f32(p + 92);
+    v.body_part = s16(p + 96); v.node = s16(p + 98); v.region = s16(p + 100);
+    v.material = s16(p + 102); v.killer_score = s32(p + 104);
+    if (!finite32(v.shield_damage) || !finite32(v.body_damage) || !finite32(v.body_multiplier) ||
+        !finite32(v.total_damage) || v.node < -1 || v.region < -1 || v.region >= 8 ||
+        v.material < -1) return OPENCE_DIST_INVALID;
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_slayer(const opence_dist_view_t *view, unsigned player_index,
+                       unsigned team_index, enum opence_rules_context context,
+                       opence_slayer_player_t *out)
+{
+    opence_slayer_player_t v;
+    const uint8_t *p;
+    if (context != OPENCE_RULES_STANDARD_SLAYER) return OPENCE_DIST_UNSUPPORTED;
+    if (!view || !out || !view->entries || view->kind != OPENCE_DIST_RULES ||
+        view->count || view->size != 1412 || player_index >= 128 || team_index >= 128)
+        return OPENCE_DIST_INVALID;
+    /* game_engine.c:655-661,9757-9818; game_engine_slayer.c:119-125,725-811.
+     * Postgame prefix then128 team scores,128 individual scores,128 targets,
+     *128 speeds. No array copied. Context must exclude Infection/mods. */
+    p = view->entries; memset(&v, 0, sizeof(v));
+    v.postgame_state = s32(p); v.team_score = s32(p + 4 + team_index * 4);
+    v.individual_score = s32(p + 516 + player_index * 4);
+    v.target = p[1028 + player_index]; v.speed = u16(p + 1156 + player_index * 2);
+    if (v.postgame_state < 0 || v.postgame_state > 3 || !player(v.target)) return OPENCE_DIST_INVALID;
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_ping(const opence_dist_view_t *view, size_t index, opence_player_ping_t *out)
+{
+    opence_player_ping_t v;
+    const uint8_t *p = fixed_entry(view, index, OPENCE_DIST_PINGS, 4);
+    if (!p || !out || p[0] >= 128) return OPENCE_DIST_INVALID;
+    /* network_distributed.c:456-465,3542-3558. 65535 UNKNOWN retained. */
+    memset(&v, 0, sizeof(v)); v.player = p[0]; v.milliseconds = u16(p + 2);
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_aim_assist(const opence_dist_view_t *view, opence_aim_assist_policy_t *out)
+{
+    const uint8_t *p = fixed_entry(view, 0, OPENCE_DIST_AIM_ASSIST, 4);
+    if (!p || !out || view->count != 1 || u16(p) > 1 || u16(p + 2)) return OPENCE_DIST_INVALID;
+    out->block_mouse = u16(p);
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_shield_effects(const opence_dist_view_t *view, opence_shield_effects_policy_t *out)
+{
+    const uint8_t *p = fixed_entry(view, 0, OPENCE_DIST_SHIELD_EFFECTS, 4);
+    if (!p || !out || view->count != 1 || u16(p) > 6 || u16(p + 2)) return OPENCE_DIST_INVALID;
+    out->effects = u16(p);
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_pickup(const opence_dist_view_t *view, size_t index, opence_pickup_t *out)
+{
+    opence_pickup_t v;
+    const uint8_t *p = fixed_entry(view, index, OPENCE_DIST_PICKUPS, 8);
+    if (!p || !out) return OPENCE_DIST_INVALID;
+    /* network_distributed.c:430-438,3440-3507; game/players.c:288-314,
+     *1570-1628,4315-4326. Native presentation notice; inventory is separate. */
+    v.player = p[0]; v.kind = p[1]; v.count = s16(p + 2); v.definition_id = s32(p + 4);
+    if (v.player >= 128 || v.kind > OPENCE_PICKUP_POWERUP || v.count < 0 ||
+        v.definition_id == -1) return OPENCE_DIST_INVALID;
+    *out = v;
+    return OPENCE_DIST_OK;
+}
+
+int opence_dist_notice(const opence_dist_view_t *view, opence_host_notice_t *out)
+{
+    opence_host_notice_t v;
+    size_t i;
+    if (!view || !out || !view->entries || view->kind != OPENCE_DIST_NOTICE ||
+        shape(view->kind, view->count, view->entries, view->size,
+              OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) != OPENCE_DIST_OK) return OPENCE_DIST_INVALID;
+    memset(&v, 0, sizeof(v));
+    for (i = 0; i + 1 < view->size; ++i) {
+        uint8_t c = view->entries[i];
+        v.text[i] = c < 32 || c > 126 ? '?' : (char)c;
+    }
+    *out = v;
     return OPENCE_DIST_OK;
 }
 

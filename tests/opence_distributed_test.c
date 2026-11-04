@@ -87,7 +87,7 @@ static void test_frames(void)
     }
     memcpy(p, copy, n); p[3] = 2;
     CHECK(opence_dist_init(&it, p, n, OPENCE_DIST_UDP, OPENCE_DIST_FROM_CLIENT) < 0);
-    header(p, 8, 4, 0, 1);
+    header(p, 8, 18, 0, 1);
     CHECK(opence_dist_init(&it, p, 8, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) == OPENCE_DIST_UNSUPPORTED);
     header(p, 8, 9, 1, -1);
     CHECK(opence_dist_init(&it, p, 8, OPENCE_DIST_TCP, OPENCE_DIST_FROM_CLIENT) == 1);
@@ -245,19 +245,187 @@ static void test_units(void)
     CHECK(opence_dist_unit(&v, &offset, &u) == 1 && offset == 4 && u.unit_id == -1 && u.killer == 17);
     p[11] = 128; offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) < 0);
 }
+static void test_host_bounds(void)
+{
+    uint8_t p[1420] = {0};
+    opence_dist_iter_t it;
+    opence_dist_view_t v = {p + 8, 0, 0, 0, 1};
+    opence_inventory_t inv, saved_inv;
+    opence_player_statistics_t stats;
+    opence_object_state_t state;
+    opence_damage_event_t damage, saved_damage;
+    opence_slayer_player_t slayer;
+    opence_relayed_action_t action;
+    opence_player_ping_t ping;
+    size_t i, offset;
+    const unsigned kinds[] = {3, 4, 6, 10, 19};
+    const unsigned lengths[] = {64, 64, 44, 108, 4};
+    for (i = 0; i < 5; ++i) {
+        size_t size = lengths[i] + 8;
+        header(p, size, kinds[i], 1, INT32_MIN);
+        CHECK(opence_dist_init(&it, p, size, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) == 1);
+        CHECK(opence_dist_init(&it, p, size, OPENCE_DIST_UDP, OPENCE_DIST_FROM_CLIENT) == OPENCE_DIST_ROUTE);
+        CHECK(opence_dist_init(&it, p, size, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == OPENCE_DIST_ROUTE);
+        header(p, size - 1, kinds[i], 1, INT32_MIN);
+        CHECK(opence_dist_init(&it, p, size - 1, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) < 0);
+        header(p, size, kinds[i], 2, INT32_MIN);
+        CHECK(opence_dist_init(&it, p, size, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) < 0);
+    }
+    /* Reliable native damage repeats ONLY kills, same tick as its UDP copy. */
+    header(p, 116, 10, 1, 99); p[8] = 2;
+    CHECK(opence_dist_init(&it, p, 116, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == 1);
+    CHECK(opence_dist_init(&it, p, 116, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) == 1);
+    p[8] = 1;
+    CHECK(opence_dist_init(&it, p, 116, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == OPENCE_DIST_ROUTE);
+    memset(p, 0, sizeof(p)); header(p, 1420, 7, 0, 77);
+    CHECK(opence_dist_init(&it, p, 1420, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == 1);
+    CHECK(opence_dist_init(&it, p, 1420, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) < 0);
+    CHECK(opence_dist_next(&it, &v) < 0);
+    v.entries = p + 8; v.kind = 7; v.count = 0; v.size = 1412;
+    CHECK(opence_dist_slayer(&v, 0, 0, OPENCE_RULES_STANDARD_SLAYER, &slayer) == 1);
+    put32(p + 8, 4);
+    CHECK(opence_dist_slayer(&v, 0, 0, OPENCE_RULES_STANDARD_SLAYER, &slayer) < 0);
+    put32(p + 8, 0); p[1036] = 128;
+    CHECK(opence_dist_slayer(&v, 0, 0, OPENCE_RULES_STANDARD_SLAYER, &slayer) < 0);
+    for (i = 0; i < 1412; ++i) {
+        v.size = i;
+        CHECK(opence_dist_slayer(&v, 0, 0, OPENCE_RULES_STANDARD_SLAYER, &slayer) < 0);
+    }
+    memset(p, 0, sizeof(p)); v.entries = p; v.kind = 4; v.count = 1; v.size = 64;
+    put32(p, 0xabcd0001); put32(p + 8, UINT32_MAX); put32(p + 12, UINT32_MAX);
+    put32(p + 16, UINT32_MAX); put32(p + 20, UINT32_MAX);
+    CHECK(opence_dist_inventory(&v, 0, &inv) == 1);
+    memset(&saved_inv, 0x4b, sizeof(saved_inv));
+    for (i = 0; i < 64; ++i) {
+        v.size = i; inv = saved_inv;
+        CHECK(opence_dist_inventory(&v, 0, &inv) < 0 && !memcmp(&inv, &saved_inv, sizeof(inv)));
+    }
+    v.size = 64; p[4] = 17; CHECK(opence_dist_inventory(&v, 0, &inv) < 0); p[4] = 0;
+    p[6] = 4; CHECK(opence_dist_inventory(&v, 0, &inv) < 0); p[6] = 0;
+    put32(p + 8, 1); CHECK(opence_dist_inventory(&v, 0, &inv) < 0);
+    memset(p, 0, 64); v.kind = 3;
+    CHECK(opence_dist_statistics(&v, 0, &stats) == 1);
+    put16(p, 128); CHECK(opence_dist_statistics(&v, 0, &stats) < 0); put16(p, 0);
+    put16(p + 54, 7); CHECK(opence_dist_statistics(&v, 0, &stats) < 0);
+    memset(p, 0, 44); v.kind = 6; v.size = 44; put32(p, 0xabcd0001);
+    CHECK(opence_dist_object_state(&v, 0, &state) == 1);
+    for (i = 8; i < 20; i += 4) {
+        put32(p + i, 0x7fc12345); CHECK(opence_dist_object_state(&v, 0, &state) < 0); put32(p + i, 0);
+    }
+    p[4] = 64; CHECK(opence_dist_object_state(&v, 0, &state) < 0);
+    memset(p, 0, 108); v.kind = 10; v.size = 108;
+    p[0] = 2; put32(p + 4, 0xabcd0001); put32(p + 8, 0xabcd0002); put32(p + 20, UINT32_MAX);
+    CHECK(opence_dist_damage(&v, 0, &damage) == 1);
+    memset(&saved_damage, 0x3c, sizeof(saved_damage));
+    for (i = 0; i < 108; ++i) {
+        v.size = i; damage = saved_damage;
+        CHECK(opence_dist_damage(&v, 0, &damage) < 0 && !memcmp(&damage, &saved_damage, sizeof(damage)));
+    }
+    v.size = 108;
+    for (i = 24; i < 72; i += 4) {
+        put32(p + i, 0x7f800000); CHECK(opence_dist_damage(&v, 0, &damage) < 0); put32(p + i, 0);
+    }
+    for (i = 80; i < 96; i += 4) {
+        put32(p + i, 0x7fc12345); CHECK(opence_dist_damage(&v, 0, &damage) < 0); put32(p + i, 0);
+    }
+    memset(p, 0, 24); v.kind = 15; v.size = 18; offset = 0;
+    CHECK(opence_dist_action(&v, &offset, &action) == 1 && offset == 18);
+    p[5] = 8; offset = 0; CHECK(opence_dist_action(&v, &offset, &action) < 0 && offset == 0);
+    p[5] = 0; p[6] = 4; CHECK(opence_dist_action(&v, &offset, &action) < 0);
+    v.kind = 19; v.size = 4; p[0] = 128;
+    CHECK(opence_dist_ping(&v, 0, &ping) < 0);
+}
+static void test_policies(void)
+{
+    uint8_t p[168] = {0};
+    opence_dist_iter_t it; opence_dist_view_t v;
+    opence_aim_assist_policy_t aim;
+    opence_shield_effects_policy_t shield;
+    opence_host_notice_t notice, saved_notice;
+    opence_pickup_t pickup;
+    unsigned kind, value;
+    size_t size;
+    for (kind = 90; kind <= 91; ++kind) {
+        unsigned limit = kind == 90 ? 1 : 6;
+        for (value = 0; value <= limit; ++value) {
+            memset(p, 0, 12); header(p, 12, kind, 1, 9); put16(p + 8, value);
+            CHECK(opence_dist_init(&it, p, 12, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == 1);
+            CHECK(opence_dist_next(&it, &v) == 1);
+            if (kind == 90) CHECK(opence_dist_aim_assist(&v, &aim) == 1 && aim.block_mouse == value);
+            else CHECK(opence_dist_shield_effects(&v, &shield) == 1 && shield.effects == value);
+            CHECK(opence_dist_init(&it, p, 12, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) == OPENCE_DIST_ROUTE);
+            CHECK(opence_dist_init(&it, p, 12, OPENCE_DIST_TCP, OPENCE_DIST_FROM_CLIENT) == OPENCE_DIST_ROUTE);
+        }
+        put16(p + 8, limit + 1);
+        CHECK(opence_dist_init(&it, p, 12, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);
+        aim.block_mouse = 0x1234; shield.effects = 0x1234;
+        if (kind == 90) CHECK(opence_dist_aim_assist(&v, &aim) < 0 && aim.block_mouse == 0x1234);
+        else CHECK(opence_dist_shield_effects(&v, &shield) < 0 && shield.effects == 0x1234);
+        put16(p + 8, 0); put16(p + 10, 1);
+        CHECK(opence_dist_init(&it, p, 12, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);
+        put16(p + 10, 0); p[3] = 0;
+        CHECK(opence_dist_init(&it, p, 12, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);
+        p[3] = 2;
+        CHECK(opence_dist_init(&it, p, 12, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);
+        p[3] = 1;
+        for (size = 0; size < 12; ++size)
+            CHECK(opence_dist_init(&it, p, size, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);
+    }
+    memset(p + 8, 'Z', 160); p[167] = 0; header(p, 168, 17, 0, 9);
+    CHECK(opence_dist_init(&it, p, 168, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == 1);
+    CHECK(opence_dist_next(&it, &v) == 1 && opence_dist_notice(&v, &notice) == 1);
+    CHECK(strlen(notice.text) == 159);
+    p[9] = '\n'; p[10] = 0xff;
+    CHECK(opence_dist_notice(&v, &notice) == 1 && notice.text[1] == '?' && notice.text[2] == '?');
+    CHECK(opence_dist_init(&it, p, 168, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) == OPENCE_DIST_ROUTE);
+    memset(&saved_notice, 0x73, sizeof(saved_notice)); notice = saved_notice;
+    p[167] = 'Z'; CHECK(opence_dist_notice(&v, &notice) < 0 && !memcmp(&notice, &saved_notice, sizeof(notice)));
+    p[167] = 0; p[11] = 0;
+    CHECK(opence_dist_init(&it, p, 168, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);
+    header(p, 8, 17, 0, 9);
+    CHECK(opence_dist_init(&it, p, 8, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) < 0);
+    memset(p, 0, 16); header(p, 16, 13, 1, 9); put32(p + 12, 0xabcd1234);
+    CHECK(opence_dist_init(&it, p, 16, OPENCE_DIST_TCP, OPENCE_DIST_FROM_HOST) == 1);
+    CHECK(opence_dist_next(&it, &v) == 1 && opence_dist_pickup(&v, 0, &pickup) == 1);
+    CHECK(opence_dist_init(&it, p, 16, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) == OPENCE_DIST_ROUTE);
+    p[9] = 5; CHECK(opence_dist_pickup(&v, 0, &pickup) < 0); p[9] = 0;
+    put16(p + 10, 0xffff); CHECK(opence_dist_pickup(&v, 0, &pickup) < 0); put16(p + 10, 0);
+    p[8] = 128; CHECK(opence_dist_pickup(&v, 0, &pickup) < 0); p[8] = 0;
+    put32(p + 12, UINT32_MAX); CHECK(opence_dist_pickup(&v, 0, &pickup) < 0);
+}
 static void oracle(const char *path)
 {
     FILE *f = fopen(path, "rb");
-    uint8_t p[132]; int type, length;
-    unsigned count = 0;
+    uint8_t p[1412], mixed[1200]; int type, length;
+    unsigned count = 0, mixed_count = 0, mixed_unit = 0;
+    size_t mixed_size = 8;
     CHECK(f != NULL); if (!f) return;
     while ((type = fgetc(f)) != EOF) {
         opence_dist_view_t v;
         length = fgetc(f);
-        CHECK(length > 0 && length <= 132);
-        if (length <= 0 || length > 132) break;
+        if (length >= 0) { int high = fgetc(f); length = high < 0 ? -1 : length + high * 256; }
+        CHECK(length > 0 && length <= 1412);
+        if (length <= 0 || length > 1412) break;
         CHECK(fread(p, 1, (size_t)length, f) == (size_t)length);
         memset(&v, 0, sizeof(v)); v.entries = p; v.size = (size_t)length; v.count = 1;
+        {
+            unsigned kind = type == 'V' ? 4 : type == 'S' ? 3 : type == 'A' ? 15 :
+                            type == 'T' ? 6 : type == 'D' ? 10 : type == 'P' ? 19 :
+                            type == 'U' && !mixed_unit ? 2 : 0;
+            if (kind) {
+                size_t prefix = type == 'A' ? 4 : 0;
+                size_t bytes = 8 + prefix + (size_t)length;
+                CHECK(mixed_size + bytes <= sizeof(mixed));
+                if (mixed_size + bytes <= sizeof(mixed)) {
+                    uint8_t *entry = mixed + mixed_size;
+                    put16(entry, (unsigned)(bytes - 2)); entry[2] = (uint8_t)kind; entry[3] = 1;
+                    put32(entry + 4, 7); if (prefix) put32(entry + 8, 0x12345678);
+                    memcpy(entry + 8 + prefix, p, (size_t)length);
+                    mixed_size += bytes; ++mixed_count;
+                    if (kind == 2) mixed_unit = 1;
+                }
+            }
+        }
         if (type == 'O') {
             opence_object_change_t o, saved;
             size_t i;
@@ -303,11 +471,115 @@ static void oracle(const char *path)
             uint8_t encoded[108]; opence_hit_report_t b = hit();
             CHECK(length == 108 && opence_dist_encode_hit(encoded, sizeof(encoded), &b) == 108);
             CHECK(!memcmp(encoded, p, 108));
+        } else if (type == 'V') {
+            opence_inventory_t inv;
+            v.kind = 4;
+            CHECK(opence_dist_inventory(&v, 0, &inv) == 1);
+            CHECK((uint32_t)inv.unit_id == 0x81231fff && inv.grenades[1] == 16 && inv.current_weapon == 3);
+            CHECK(inv.weapon_ids[0] == -1 && (uint32_t)inv.weapon_ids[3] == 0xabcd0009);
+            CHECK(inv.rounds_total[3][1] == 1234 && inv.rounds_loaded[3][1] == -3 && inv.age[3] == 65535);
+        } else if (type == 'S') {
+            opence_player_statistics_t s;
+            v.kind = 3;
+            CHECK(opence_dist_statistics(&v, 0, &s) == 1);
+            CHECK(s.player == 127 && s.sort_key == -123 && s.games_played == 321 && s.games_won == 11);
+            CHECK(s.kills_in_a_row == 9 && s.multiple_kills == 3 && s.last_kill_time == 12345);
+            CHECK(s.kills[3] == 333 && s.assists[2] == 222 && s.friendly_fire_kills == 5);
+            CHECK(s.deaths == 99 && s.suicides == 2 && s.shots_fired == INT32_MAX && s.shots_hit == 1234567);
+            CHECK(s.seconds_online == 7654321 && s.killed_teammate_since_death == 1 && s.custom_data_size == 2);
+            CHECK(s.multiplayer[0] == 0x34 && s.multiplayer[1] == 0x12);
+        } else if (type == 'A') {
+            opence_relayed_action_t a;
+            uint8_t payload[24]; size_t offset = 0, i;
+            put32(payload, 0x12345678); memcpy(payload + 4, p, (size_t)length);
+            v.kind = 15; v.entries = payload; v.size += 4;
+            CHECK(opence_dist_action(&v, &offset, &a) == 1 && offset == v.size);
+            CHECK(a.host_update == 0x12345678 && a.player == 127 && a.parts == p[1]);
+            CHECK(a.weapon == 3 && a.grenade == 1 && a.zoom == -1 && a.yaw == -12345 && a.pitch == 23456);
+            CHECK(a.throttle[0] == -127 && a.throttle[1] == 127 && a.trigger == 231 && a.buttons[0] == 0x8505);
+            for (i = 1; i < 4; ++i)
+                CHECK(a.buttons[i] == ((a.parts & (1u << (i - 1))) ? (uint16_t)(a.buttons[i - 1] ^ (1u << i)) : a.buttons[i - 1]));
+            for (i = 0; i < v.size; ++i) {
+                size_t full = v.size; v.size = i; offset = 0;
+                CHECK(opence_dist_action(&v, &offset, &a) < 0 && offset == 0); v.size = full;
+            }
+        } else if (type == 'T') {
+            opence_object_state_t s;
+            v.kind = 6;
+            CHECK(opence_dist_object_state(&v, 0, &s) == 1);
+            CHECK((uint32_t)s.object_id == 0x81231fff && s.flags == p[4] && s.predicted_tick == -12345);
+            CHECK(s.position[2] == 3 && s.forward[0] == 32767 && s.up[2] == 32767 &&
+                  s.velocity[1] == -1024 && s.angular_velocity[2] == 4096);
+        } else if (type == 'D') {
+            opence_damage_event_t d;
+            v.kind = 10;
+            CHECK(opence_dist_damage(&v, 0, &d) == 1);
+            CHECK(d.kind == p[0] && d.player == 127 && d.object_id == (d.kind == 0 ? -1 : (int32_t)0x81231fffU));
+            CHECK((uint32_t)d.damage.definition_id == 0x9abc4567 && d.damage.origin[2] == 3);
+            CHECK(d.damage.owner_player == 255 && d.damage.owner_object_id == -1 && d.damage.owner_team == -1);
+            CHECK(d.damage.direction[1] == 1 && d.damage.scale == 2.5f && d.damage.multiplier == 3.5f);
+            CHECK(d.being_damaged_flags == 0x12345678 && d.shield_damage == 0.5f && d.body_damage == 0.25f);
+            CHECK(d.body_multiplier == 1.25f && d.total_damage == 3 && d.body_part == -1 && d.node == -1);
+            CHECK(d.region == 7 && d.material == 123 && d.killer_score == -456);
+        } else if (type == 'R') {
+            opence_slayer_player_t s;
+            v.kind = 7; v.count = 0;
+            CHECK(opence_dist_slayer(&v, 127, 3, OPENCE_RULES_UNKNOWN, &s) == OPENCE_DIST_UNSUPPORTED);
+            CHECK(opence_dist_slayer(&v, 127, 3, OPENCE_RULES_STANDARD_SLAYER, &s) == 1);
+            CHECK(s.postgame_state == 3 && s.team_score == -123 && s.individual_score == 987 && s.target == 17 && s.speed == 65535);
+            CHECK(opence_dist_slayer(&v, 0, 0, OPENCE_RULES_STANDARD_SLAYER, &s) == 1 && s.speed == 0 && s.target == 255);
+            CHECK(opence_dist_slayer(&v, 128, 0, OPENCE_RULES_STANDARD_SLAYER, &s) < 0);
+        } else if (type == 'P') {
+            opence_player_ping_t ping;
+            v.kind = 19;
+            CHECK(opence_dist_ping(&v, 0, &ping) == 1 && ping.player == 127 && ping.milliseconds == 65535);
+        } else if (type == 'M') {
+            opence_aim_assist_policy_t policy;
+            v.kind = 90;
+            CHECK(opence_dist_aim_assist(&v, &policy) == 1 && policy.block_mouse == p[0]);
+        } else if (type == 'E') {
+            opence_shield_effects_policy_t policy;
+            v.kind = 91;
+            CHECK(opence_dist_shield_effects(&v, &policy) == 1 && policy.effects == p[0]);
+        } else if (type == 'K') {
+            opence_pickup_t pickup;
+            v.kind = 13;
+            CHECK(opence_dist_pickup(&v, 0, &pickup) == 1);
+            CHECK(pickup.player == 127 && pickup.kind == p[1] && (uint32_t)pickup.definition_id == 0x9abc4567);
+            CHECK(pickup.count == (pickup.kind == OPENCE_PICKUP_AMMUNITION ? 120 : 0));
+        } else if (type == 'N') {
+            opence_host_notice_t notice;
+            v.kind = 17; v.count = 0;
+            CHECK(opence_dist_notice(&v, &notice) == 1);
+            CHECK(!strcmp(notice.text, length == 1 ? "" : "Hi??"));
         } else CHECK(0);
         ++count;
     }
     CHECK(!ferror(f)); fclose(f);
-    CHECK(count == 102); /* 96 alive part combinations, 2 dead, 2 object, input, hit */
+    CHECK(count == 136); /* Original102 +18 host-state +9 policies +5 pickups +2 notices. */
+    {
+        opence_dist_iter_t it; opence_dist_view_t v; unsigned received = 0;
+        header(mixed, mixed_size, 16, 0, 8);
+        CHECK(opence_dist_init(&it, mixed, mixed_size, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) == 1);
+        CHECK(it.tick == 8);
+        while (opence_dist_next(&it, &v) == 1) {
+            CHECK(v.tick == 7); ++received;
+            switch (v.kind) {
+            case 2: {opence_unit_state_t s; size_t off = 0; CHECK(opence_dist_unit(&v, &off, &s) == 1); break;}
+            case 3: {opence_player_statistics_t s; CHECK(opence_dist_statistics(&v, 0, &s) == 1); break;}
+            case 4: {opence_inventory_t s; CHECK(opence_dist_inventory(&v, 0, &s) == 1); break;}
+            case 6: {opence_object_state_t s; CHECK(opence_dist_object_state(&v, 0, &s) == 1); break;}
+            case 10: {opence_damage_event_t s; CHECK(opence_dist_damage(&v, 0, &s) == 1); break;}
+            case 15: {opence_relayed_action_t s; size_t off = 0; CHECK(opence_dist_action(&v, &off, &s) == 1); break;}
+            case 19: {opence_player_ping_t s; CHECK(opence_dist_ping(&v, 0, &s) == 1); break;}
+            default: CHECK(0);
+            }
+        }
+        CHECK(received == mixed_count && mixed_count == 18);
+        CHECK(opence_dist_init(&it, mixed, mixed_size, OPENCE_DIST_UDP, OPENCE_DIST_FROM_CLIENT) == OPENCE_DIST_ROUTE);
+        header(mixed, mixed_size - 1, 16, 0, 8);
+        CHECK(opence_dist_init(&it, mixed, mixed_size - 1, OPENCE_DIST_UDP, OPENCE_DIST_FROM_HOST) < 0);
+    }
     printf("native oracle records %u\n", count);
 }
 static void fuzz(void)
@@ -334,11 +606,17 @@ static void fuzz(void)
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--vectors")) { vectors(); return 0; }
-    test_frames(); test_batch(); test_numbers(); test_every_float(); test_units(); fuzz();
+    test_frames(); test_batch(); test_numbers(); test_every_float(); test_units(); test_host_bounds(); test_policies(); fuzz();
     if (argc == 3 && !strcmp(argv[1], "--oracle")) oracle(argv[2]);
     printf("sizes iterator=%zu view=%zu object=%zu unit=%zu input=%zu hit=%zu\n",
            sizeof(opence_dist_iter_t), sizeof(opence_dist_view_t), sizeof(opence_object_change_t),
            sizeof(opence_unit_state_t), sizeof(opence_player_input_t), sizeof(opence_hit_report_t));
+    printf("host sizes inventory=%zu statistics=%zu action=%zu objectstate=%zu damage=%zu slayer=%zu ping=%zu\n",
+           sizeof(opence_inventory_t), sizeof(opence_player_statistics_t), sizeof(opence_relayed_action_t),
+           sizeof(opence_object_state_t), sizeof(opence_damage_event_t), sizeof(opence_slayer_player_t),
+           sizeof(opence_player_ping_t));
+    printf("policy sizes aim=%zu shield=%zu pickup=%zu notice=%zu\n", sizeof(opence_aim_assist_policy_t),
+           sizeof(opence_shield_effects_policy_t), sizeof(opence_pickup_t), sizeof(opence_host_notice_t));
     printf("opence_distributed: %u failures / %u checks\n", failures, checks);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }
