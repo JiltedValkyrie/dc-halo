@@ -31,10 +31,11 @@ class MatchSnapshot(unittest.TestCase):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         begin = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
         online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
-        functions = "\n".join(function(level, name) for name in (
+        functions = "static unsigned mp_level_vehicles_put(mp_run_t *r, uint8_t *o, uint32_t t) { (void)r; (void)o; (void)t; return 0; }\n"
+        functions += "\n".join(function(level, name) for name in (
             "mp_level_receive", "mp_level_poll", "mp_level_snapshot_players", "mp_level_snapshot_authority", "mp_level_snapshot_send"))
         generated = online + """
-_Static_assert(sizeof(mp_online_t)==4264,"online state budget");
+_Static_assert(sizeof(mp_online_t)==4392,"online state budget");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"existing storage fits");
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;gthrow_t gthrow[7];} mp_run_t;
 static mp_run_t *mp_run;

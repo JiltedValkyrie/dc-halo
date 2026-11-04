@@ -39,7 +39,7 @@ class RemoteWeapon(unittest.TestCase):
         online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
         generated = "\n".join(layouts) + "\n" + online + """
 _Static_assert(sizeof(damage_before_t)==sizeof(damage_after_t),"reuse damage scratch padding");
-_Static_assert(sizeof(mp_online_t)==4264,"online state budget");
+_Static_assert(sizeof(mp_online_t)==4392,"online state budget");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];gthrow_t gthrow[7];uint8_t gren[7];uint32_t model_tag;} mp_run_t;
 static mp_run_t *mp_run;

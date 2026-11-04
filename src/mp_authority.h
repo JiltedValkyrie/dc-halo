@@ -170,4 +170,5 @@ static inline int mp_authority_take(mp_snapshot_t *pose, mp_authority_t *a, uint
     *pose=next_pose; *a=next;
     return 1;
 }
+#include "mp_net_vehicles.h"
 #endif
