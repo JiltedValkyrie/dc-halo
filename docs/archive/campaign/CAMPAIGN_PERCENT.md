@@ -359,3 +359,10 @@ Scholar and Parity: campaign55/MP15 unchanged; signed-response validation is
 an unlinked prerequisite, with no Find Games, TLS runtime or hosted join proof.
 Lead retains55/15. Linked RAM/VRAM/AICA0B; future known storage plus module
 stack21928B excludes crypto/TLS/worker costs and is not accepted integration.
+
+### 2026-11-04 - bounded menu timing diagnostic
+
+Scholar and Parity: campaign55/MP15 unchanged; diagnostic supplies no measured
+performance improvement, boot or gameplay credit. Lead retains55/15. DefaultOFF
+SH4 objects match baseline, RAM/VRAM/AICA0B. Optional ON code+state3028B,
+main stack+164B, VRAM/AICA0; runtime measurements remain OPEN.

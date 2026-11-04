@@ -38,6 +38,7 @@
 #include "menu_sink_frame.h"
 #include "menu_sink_hud.h"
 #include "menu_cache.h"
+#include "menu_timing_probe.h"
 #include "vmu.h"   /* F-VMU-LOADOUT: vmu_logo_all at the title */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): MULTIPLAYER's launch (launch_level 17) */
 #include "map_mp.h"
@@ -59,6 +60,30 @@ KOS_INIT_FLAGS(INIT_DEFAULT);
 #define H 480
 static uint16_t *backdrop, *frame;
 static menu_cache_t frame_cache;   /* what the frame in memory shows (draw_menu): invalid whenever the frame is made again */
+
+#if MENU_TIMING_PROBE
+menu_timing_probe_t menu_timing_probe;
+static void menu_timing_report(unsigned page, int leaving) {
+    if (!mtp_finish(&menu_timing_probe, page, leaving)) return;
+    const uint64_t *u = menu_timing_probe.us;
+    const uint64_t wall = u[MTP_CONTROLS] + u[MTP_LOGIC] + u[MTP_AUDIO] + u[MTP_UI] + u[MTP_SCENE];
+    printf("MENU TIME %u/%u page=%u n=%u us/mean wall=%llu controls=%llu logic=%llu audio=%llu ui=%llu scene=%llu nested(wait=%llu upload=%llu prep=%llu submit=%llu)\n",
+           menu_timing_probe.lines, MTP_LINE_LIMIT, page, MTP_WINDOW,
+           (unsigned long long)(wall / MTP_WINDOW),
+           (unsigned long long)(u[MTP_CONTROLS] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_LOGIC] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_AUDIO] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_UI] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_SCENE] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_WAIT] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_UPLOAD] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_PREPARE] / MTP_WINDOW),
+           (unsigned long long)(u[MTP_SUBMIT] / MTP_WINDOW));
+}
+#define MTP_REPORT(page, leaving) menu_timing_report((page), (leaving))
+#else
+#define MTP_REPORT(page, leaving) ((void)0)
+#endif
 
 static int resident_menu;
 static uint16_t rgb(unsigned r, unsigned g, unsigned b) {
@@ -512,14 +537,18 @@ int main(int argc, char **argv) {
     }
 #endif
     for (;;) {
+        MTP_BEGIN(menu.page);
         int have_input = 0;
         unsigned input = controls_dc_menu_input(&have_input);
         controls_dc_service_capture(&menu, &input);
+        MTP_OUTER(MTP_CONTROLS);
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
         { static uint64_t vmu_logo_ms; if (now >= vmu_logo_ms) { vmu_logo_ms = now + 500; vmu_logo_all(); } }   /* F-VMU-LOADOUT: the Halo logo on every VMU at the title and menus (a VMU plugged in later gets it too); a write only where it is not up */
         if (menu_dev_image) halo_version_set_dev(1);   /* the title's unlock code (menu.c) turned it on: "Debug Mode" beside the build */
+        MTP_OUTER(MTP_LOGIC);
         audio_update(&menu, event);
+        MTP_OUTER(MTP_AUDIO);
         story_sync(&menu);
         osa_menu_want(OUTPOST_RELEASE && menu.page == PAGE_OP_BRIEFING ? (unsigned)menu.brief_n : 0u);   /* the contract's picture under the BRIEFING page (Cnn of story_art.pak), freed on any other page */
         { const int om = om_of_page(&menu); if (om != om_last) { om_last = om; audio_music_select(outpost_music_track(om)); } }   /* OUTPOST: the page's song (53) */
@@ -535,6 +564,7 @@ int main(int argc, char **argv) {
             menu.op_dirty = 0;
         }
         if (menu.wide_test) {   /* RESOLUTION stepped to 768x480 WIDE: the live test, then the title scene again whatever it chose */
+            MTP_DISCARD();
             pvr_wait_ready();
             const int accepted = wide_live_test(&menu);
             menu_wide_result(&menu, accepted);
@@ -547,10 +577,14 @@ int main(int argc, char **argv) {
             if (!audio_music_ready()) { audio_shutdown(); audio_init(); om_last = -1; }
             continue;
         }
+        MTP_OUTER(MTP_LOGIC);
         draw_menu(&menu, have_input, now);
         scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
         scene_set_wash(menu_page_wash(&menu));
+        MTP_OUTER(MTP_UI);
         scene_render(frame,menu.page==PAGE_TITLE ? 0 : menu.page==PAGE_MAIN ? 1 : 2,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
+        MTP_OUTER(MTP_SCENE);
+        MTP_REPORT(menu.page, menu.launch_level);
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();
