@@ -108,7 +108,8 @@ class Lifetime(unittest.TestCase):
 
     def test_needs_the_theme_and_the_pak(self):
         header = (SRC / "menu_widgets.h").read_text(encoding="utf-8", errors="replace")
-        self.assertIn("return MW_DOSSIER_SAIRA && mw_menu_page && mw_dossier_loaded;", header)   # UI-11: both themes, menu pages only
+        self.assertIn("return MW_DOSSIER_SAIRA && (mw_menu_page || MW_MP_SAIRA) && mw_dossier_loaded;", header)   # UI-11: both themes, menu pages; F-MP-SAIRA: a match's names / report (MP ELF only)
+        self.assertIn("#else\n#define MW_MP_SAIRA 0", header)   # the campaign: menu pages only
 
     def test_saira_dormant_under_dossier_v2(self):
         # UI-11 (Gouache 2026-11-04): Saira Medium on both themes, 17 / 14 / 11 px, three atlases in 32,768 B; 0 brings the Halo fonts back
