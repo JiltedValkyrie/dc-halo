@@ -73,18 +73,18 @@ class StraightResize(unittest.TestCase):
 
 
 class Gate(unittest.TestCase):
-    def test_blended_bases(self):
+    def test_senv_bases(self):
         m = FakeMap(senv(10, "blended"), senv(11, "normal"), senv(12, "blended base specular"), senv(None, "blended"))
-        self.assertEqual(mp_bitmaps.blended_bases(m), {10, 12})
+        self.assertEqual(mp_bitmaps.senv_bases(m), {10, 11, 12})   # every kind; a shader with no base map adds none
 
-    def test_only_a_blended_base_gets_the_straight_chain(self):
+    def test_only_a_senv_base_gets_the_straight_chain(self):
         seen = []
         cb = SimpleNamespace(convert_tag=lambda m, tag, cc=None: seen.append(("tag", tag.index, cb.mip_chain(None, 4))) or ("info", []),
                              mip_chain=lambda img, side, height=None: "premultiplied")
         orig_tag, orig_chain = cb.convert_tag, cb.mip_chain
-        m = FakeMap(senv(10, "blended"))
+        m = FakeMap(senv(10, "normal"))
         with mock.patch.object(mp_bitmaps, "straight_mip_chain", lambda img, side, height=None: "straight"):
-            undo = mp_bitmaps.patch_blended(cb)
+            undo = mp_bitmaps.patch_senv_straight(cb)
             cb.convert_tag(m, SimpleNamespace(index=10))
             cb.convert_tag(m, SimpleNamespace(index=11))
             cb.convert_tag(m, SimpleNamespace(index=10), (1, 2))
@@ -121,7 +121,7 @@ class Scope(unittest.TestCase):
 
     def test_convert_bitmaps_is_untouched(self):
         text = (ROOT / "tools/assets/convert_bitmaps.py").read_text(encoding="utf-8")
-        for word in ("straight_resize", "blended_bases", "patch_blended", "mp_bitmaps"):
+        for word in ("straight_resize", "senv_bases", "patch_senv_straight", "mp_bitmaps"):
             self.assertNotIn(word, text)
 
 
