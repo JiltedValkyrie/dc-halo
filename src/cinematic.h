@@ -23,6 +23,8 @@ typedef struct {
     uint8_t lod;            /* dce-map-editor character LOD (OP_LOD): 0 auto, 1 high, 2 low; level.c placement_t.lod */
     uint8_t shadow_hero;    /* dce-map-editor 'Hero shadow' (OP_HERO): 0 the rules, 1 force the hero volume, 2 force none; level.c placement_t.shadow_hero */
     uint8_t hidden;         /* dce-map-editor 'Hide in cutscene' (OP_HIDE): lives, moves and carries children but is never drawn */
+    uint8_t detach_pending; /* OP_DETACH seen, parent_object kept for one more level.c cinematic_mount: its cinematic_actor_pose writes the marker's world pose and detaches
+                             * (OpenCE objects.c:2036-2070 object_detach; x70's attach + detach of one tick). Sits in the padding before offset: the struct keeps its size */
     float offset[4];        /* dce-map-editor 'Offset' (OP_OFFSET): x y z wu and yaw radians added to the drawn pose (level.c cinematic_models); position is left alone, PATH copies it */
     /* A biped under a recorded unit control (docs/archive/campaign/CAMPAIGN_PRESENTATION.md, tools/assets/recorded_paths.py): position and yaw follow the
      * baked root motion; locomotion_clip names the clip of its own graph to show at locomotion_frame (NULL: the model's idle). */

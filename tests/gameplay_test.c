@@ -1967,11 +1967,27 @@ static void fire_machine(void) {
     CHECK(n >= 3 && pulls[2] - pulls[1] == 7, "rate 4.4: rint(6.82) = a pull every 7 ticks (%d)", n >= 3 ? pulls[2] - pulls[1] : -1);
     p.rate_of_fire = 5.0f;
     in.rows.rate_of_fire = 1.0f;
-    /* the weapon's own limit */
-    in.min_interval = 9;
+    /* the weapon's own limit (items/weapons.c:1935-1981 can_fire_again, actor_combat.c:2382-2402): the AI pulls every 6 ticks and re-arms whether the weapon fired
+     * or not; a weapon of 30 / 9 shots a second takes a pull 9 ticks after its shot at the earliest, so the pull at 6 is lost and the next shot is at 12 (was 9) */
+    in.rof_initial = in.rof_final = 30.0f / 9.0f; in.rof_accel = in.rof_decel = 255;
     memset(&f, 0, sizeof(f)); n = 0;
     for (int t = 0; t < 80; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
-    CHECK(n >= 3 && pulls[2] - pulls[1] == 9, "a slower weapon limits the pull rate");
+    CHECK(n >= 3 && pulls[2] - pulls[1] == 12, "a slower weapon loses the pulls it cannot take: every 12 ticks (%d)", n >= 3 ? pulls[2] - pulls[1] : -1);
+    /* her report 2026-11-05 (d20 elite major plasma rifle): AI 7 / s = a pull every 4 ticks, trigger 7 -> 10 / s ramping +0.019 a down tick, -0.133 an up tick:
+     * three up ticks a pull keep the runtime rate at 0, 30 / 7 = 4.3 ticks, so every second pull is lost: a shot every 8 ticks (the old max(4, 3) gave 4) */
+    p.rate_of_fire = 7.0f;
+    in.rof_initial = 7.0f; in.rof_final = 10.0f; in.rof_accel = 5; in.rof_decel = 34;
+    memset(&f, 0, sizeof(f)); n = 0;
+    for (int t = 0; t < 80; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
+    CHECK(n >= 3 && pulls[2] - pulls[1] == 8, "elite major plasma rifle: a shot every 8 ticks (%d)", n >= 3 ? pulls[2] - pulls[1] : -1);
+    /* rate 0 (the trigger held every bursting tick): the needler ramps 3 -> 10 / s (+0.067 a tick): 10 ticks, then faster to 3 */
+    p.rate_of_fire = 0.0f;
+    in.rof_initial = 3.0f; in.rof_final = 10.0f; in.rof_accel = 17; in.rof_decel = 57;
+    memset(&f, 0, sizeof(f)); n = 0;
+    for (int t = 0; t < 60; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
+    CHECK(n >= 6 && pulls[1] - pulls[0] > pulls[5] - pulls[4] && pulls[5] - pulls[4] == 3, "a held needler ramps up to a shot every 3 ticks (%d then %d)", n >= 6 ? pulls[1] - pulls[0] : -1, n >= 6 ? pulls[5] - pulls[4] : -1);
+    p.rate_of_fire = 5.0f;
+    in.rof_initial = in.rof_final = 0.0f; in.rof_accel = in.rof_decel = 0;
     in.min_interval = 0;
     /* a rate of 0: every tick (the weapon limits it) */
     p.rate_of_fire = 0.0f;
@@ -2159,10 +2175,12 @@ static void hit_rates(void) {
     printf("  elite minor at 10 wu, shield phase: dps Easy %.1f Normal %.1f Legendary %.1f, hit rate %.2f %.2f %.2f\n",
            em.damage / 60.0 / 40.0, nm.damage / 60.0 / 40.0, lm.damage / 60.0 / 40.0, em.hits / em.shots, nm.hits / nm.shots, lm.hits / lm.shots);
     CHECK(lm.hits / lm.shots > 0.9 && em.hits / em.shots < nm.hits / nm.shots && nm.hits / nm.shots < 0.75, "hit rate climbs with the difficulty");
-    CHECK(lm.damage > nm.damage * 4.0 && nm.damage > em.damage * 3.5, "damage per second: Legendary > 4 x Normal > 14 x Easy (%.1f %.1f %.1f)", lm.damage, nm.damage, em.damage);
-    /* the digest's complaint: Normal must not hurt like Legendary. The elite minor's bolt costs the shield 13 on Normal and 23.4 on Legendary
-     * and fires 2.6 / 5.0 times a second: its shield-phase dps ratio is the product of the three */
-    CHECK(nm.damage / lm.damage < 0.25, "Normal != Legendary: dps ratio %.2f", nm.damage / lm.damage);
+    CHECK(lm.damage > nm.damage * 2.5 && nm.damage > em.damage * 3.5, "damage per second: Legendary > 2.5 x Normal > 8.75 x Easy (%.1f %.1f %.1f)", lm.damage, nm.damage, em.damage);
+    /* the digest's complaint: Normal must not hurt like Legendary. The elite minor's bolt costs the shield 13 on Normal and 23.4 on Legendary, hits .62 / .94.
+     * Its shot rate is the same on both (2026-11-05, ai_fire.h aif_weapon, items/weapons.c:1935-1981 + actor_combat.c:2382-2402): Legendary's faster AI pull
+     * (every 3 ticks) meets the plasma rifle's 30 / 7 = 4.3 tick gate, so every other pull is lost, a shot every 6 ticks as on Normal (the old max() model fired
+     * Legendary twice as often). The dps ratio is the product: 13 / 23.4 x .62 / .94 = .37 */
+    CHECK(nm.damage / lm.damage > 0.28 && nm.damage / lm.damage < 0.45, "Normal != Legendary: dps ratio %.2f (about .37)", nm.damage / lm.damage);
     /* the body phase: the plasma rifle's bolt is worth 0.5 on the cyborg's armor (3.25 on Normal, not 11.7 as before) */
     mc_t nb = mc_run(elite_minor, GP_COVENANT, 10.0f, 1, 1, 0);
     printf("  elite minor at 10 wu, body phase, Normal: %.1f dps (shield phase %.1f)\n", nb.damage / 60.0 / 40.0, nm.damage / 60.0 / 40.0);

@@ -46,6 +46,9 @@ NOT_EMITTED = {
     "camera_control": ("CONFIRMED", "the scene's camera is the scripted camera throughout"),
     "print": ("CONFIRMED", "a console print: nothing on screen in OpenCE either"),
     "object_pvs_activate": ("DEPARTURE", "the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach)"),
+    # d20 insertion pvs_rifle (2026-11-05): OpenCE objects.c:512 only sets the ACTIVATING cluster (objects.c:582 objects_get_activating_cluster_index -> players.c:1807
+    # players_compute_combined_pvs): which objects update, not what is drawn (render.c structure_visibility_find_camera uses the camera's own leaf)
+    "object_pvs_set_object": ("DEPARTURE", "object activation only (objects.c:512 -> :582 objects_get_activating_cluster_index -> players.c:1807 combined PVS: which objects update, not what is drawn); a baked scene updates every actor"),
     "unit_suspended": ("DEPARTURE", "no unit physics in a baked scene: the units are posed by their clips and paths"),
     "ai_attach_free": ("DEPARTURE", "no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks"),
     "cinematic_screen_effect_start": ("MISSING", "screen filters: owned by session b1"),
@@ -102,7 +105,7 @@ APPROXIMATED = {   # approximation counters of a statement that did emit rows ->
     "weapon_in_non_hero_hand_is_a_card": ("DEPARTURE", "a weapon model attached to a character other than Cortana and the captain is drawn as its impostor card at the hand marker, not as the 3D object (user ruling 2026-10-22, the gameplay held weapon path: level.c capture_cine_held -> draw_held_cards)"),
     "first_person_camera": ("HYPOTHESIS", "the camera at the unit's camera position (units.c:7377: standing, the origin up the standing camera height; seated, the seat's camera marker), looking along its aiming vector baked from the recording's aim controls with units.c:5869 angular_accelerate_to_position (OpenCE turns a unit with an aiming screen by unit_euler_aiming_update, :5848, same limits), up from forward, 70 degrees; the unit and what it carries are not drawn (render_objects.c:488)"),
     "recorded_seated_unit_aim_only": ("DEPARTURE", "a seated unit: the recording turns its aim (the first person look track) and the body keeps its seat idle; OpenCE also plays the seat's aim pose"),
-    "seated_unit_without_seat_clip": ("DEPARTURE", "the unit's graph has no '<seat> <weapon> idle' clip for this seat (c10's marine graph has P-riderLF / LM / RF only): it sits on the seat marker in its stand idle"),
+    "seated_unit_without_seat_clip": ("DEPARTURE", "the unit's graph has no seat of this label with a weapon class idle (units.c:8151 unit_set_or_test_seat_and_weapon_label, by index: build_cinematics.py seat_class_idle), or the clip is not in the baked set: it sits on the seat marker in its stand idle"),
     "effect_on_marker_not_followed": ("DEPARTURE", "the effect starts at the marker's world position and facing on the frame of the call (objects.c object_get_marker_by_name); OpenCE's effect_new_attached_from_markers attaches it to the node for its lifetime, the port's does not follow the node"),
     "effect_on_marker_object_parts_not_made": ("DEPARTURE", "the effect has object (proj) parts: the port makes none for an effect on a marker"),
     "unit_set_seat_idle_loop": ("CONFIRMED", "units.c:3639 unit_scripting_set_seat -> magic_seat_index, :10269 the desired base seat, :8151 '<seat> <weapon> idle' looping (ANIMATION value[2] = 1)"),

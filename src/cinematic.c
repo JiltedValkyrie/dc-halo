@@ -618,13 +618,18 @@ static cinematic_actor_t *find_actor(uint32_t object_index) {
     return NULL;
 }
 
-/* Preserve the last rendered attached pose when a later source event detaches. */
+/* The world pose level.c cinematic_mount drew an attached actor at: kept, so a detach leaves it there (OpenCE objects.c:2036-2070 object_detach converts the
+ * parent-local pose to world with the parent's node matrix). A pending detach (OP_DETACH) ends here, on the first pose drawn after it. */
 void cinematic_actor_pose(uint32_t object, const float position[3], float yaw, float pitch, float roll) {
     cinematic_actor_t *a=find_actor(object);
     if(a && a->parent_object != UINT32_MAX) {
         memcpy(a->position,position,12);a->yaw=yaw;a->pitch=pitch;a->roll=roll;
+        if(a->detach_pending) { a->parent_object=UINT32_MAX; a->detach_pending=0; }
     }
 }
+
+/* A pending detach whose parent goes first (OP_DESTROY, a teleport): it ends where the actor stands (no marker to place it on). */
+static void detach_now(cinematic_actor_t *a) { a->parent_object = UINT32_MAX; a->detach_pending = 0; }
 
 static void update_paths(float ticks);
 static void update_vpaths(float ticks);
@@ -680,7 +685,7 @@ static int apply(const event_t *e) {
         actor->parent_object = UINT32_MAX;
         actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0; actor->animation_loops = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
-        actor->representation = 0; actor->lod = 0; actor->hidden = 0; actor->shadow_hero = 0;
+        actor->representation = 0; actor->lod = 0; actor->hidden = 0; actor->shadow_hero = 0; actor->detach_pending = 0;
         actor->offset[0] = actor->offset[1] = actor->offset[2] = actor->offset[3] = 0;
         actor->path = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
         actor->mouth_aperture = 0.0f; actor->emotion1 = 0;
@@ -743,6 +748,8 @@ static int apply(const event_t *e) {
             *actor = actors[--frame.actor_count];
             actor = e->arg < CINEMATIC_HELD_BASE ? find_actor(CINEMATIC_HELD_BASE + e->arg) : NULL;   /* the weapon he held goes with him */
             if (actor) *actor = actors[--frame.actor_count];
+            for (uint32_t i = 0; i < frame.actor_count; ++i)
+                if (actors[i].detach_pending && actors[i].parent_object == e->arg) detach_now(&actors[i]);
         }
         break;
     case OP_MOVE:
@@ -751,6 +758,7 @@ static int apply(const event_t *e) {
             memcpy(actor->position, e->value, 12);
             actor->yaw = e->value[3]; actor->pitch = e->value[4]; actor->roll = e->value[5];
             actor->vpath = -1;   /* object_teleport (hs_object_orient): the vehicle starts again from the flag; a VPATH of the same tick, if any, follows */
+            if (actor->detach_pending) detach_now(actor);   /* detached, then teleported in the same tick: the flag wins */
             /* the same for a biped's baked walk: the teleport ends it (a finished path held its last sample over the flag); a recording
              * still running walks on from the flag in the PATH of this tick the compiler bakes (build_cinematics.py object_teleport).
              * A seated unit keeps its seat clip path: cinematic_mount places it on the seat whatever its own pose says. */
@@ -787,14 +795,19 @@ static int apply(const event_t *e) {
         break;
     case OP_ATTACH:
         actor = find_actor(e->arg);
-        if (actor && find_actor(e->aux) && actor->parent_object == UINT32_MAX && e->arg != e->aux) {
-            actor->parent_object = e->aux;
+        if (actor && find_actor(e->aux) && (actor->parent_object == UINT32_MAX || actor->detach_pending) && e->arg != e->aux) {
+            actor->parent_object = e->aux; actor->detach_pending = 0;   /* attached again before the detach was drawn: the new parent */
             memcpy(actor->attachment,e->value,sizeof(actor->attachment));
         }
         break;
     case OP_DETACH:
+        /* OpenCE objects.c:2036-2070 object_detach (from objects_detach :3036, hs.c:6620): the child's parent-local pose becomes WORLD with the parent's node matrix
+         * at this tick. d40 x70 snaps the Chief onto the fighter's "positionchief" marker by objects_attach + objects_detach in ONE tick (docs/cutscenes/d40_x70.md
+         * :150-151, :181-182, :190-191, :398-399, :428-429, :458-459, :491-492): clearing the parent here drew him where he stood before (her b4: 555 wu off).
+         * The parent is kept for the next level.c cinematic_mount; its cinematic_actor_pose places him and detaches. ADAPTATION: the parent's pose of that drawn
+         * frame (the event tick, or the first frame drawn after it), not re-evaluated at the tick. */
         actor = find_actor(e->arg);
-        if(actor && actor->parent_object == e->aux) actor->parent_object = UINT32_MAX;
+        if(actor && actor->parent_object == e->aux) actor->detach_pending = 1;
         break;
     case OP_ANIMATION:
         actor = find_actor(e->arg);

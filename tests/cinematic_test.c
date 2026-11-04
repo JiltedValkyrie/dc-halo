@@ -87,6 +87,28 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "reposition")) {
+        /* tests/test_cinematic.py reposition_fixture: d40 x70's attach + detach of one tick keeps the parent until the next drawn pose (level.c cinematic_mount ->
+         * cinematic_actor_pose), which puts the Chief on the seat marker and detaches (OpenCE objects.c:2036-2070); a teleport after it wins; a destroyed parent ends it */
+        const float seat[3] = { 1, 2, 4 };
+        assert(cinematic_start(0) == 0);
+        assert(cinematic_update(6.0f / 30.0f) == 1);
+        const cinematic_actor_t *chief = actor_of(30);
+        assert(chief && chief->parent_object == 31 && chief->detach_pending && chief->position[0] == 556.0f);   /* not drawn yet: still on the fighter */
+        cinematic_actor_pose(30, seat, 0.5f, 0, 0);
+        chief = actor_of(30);
+        assert(chief->parent_object == UINT32_MAX && !chief->detach_pending && chief->position[0] == 1.0f && chief->position[2] == 4.0f && chief->yaw == 0.5f);
+        cinematic_actor_pose(30, (const float[3]){ 99, 99, 99 }, 0, 0, 0);
+        assert(actor_of(30)->position[0] == 1.0f);   /* detached: a later pose call does not move him */
+        assert(cinematic_update(5.0f / 30.0f) == 1);   /* tick 10: attach, detach, teleport */
+        chief = actor_of(30);
+        assert(chief->parent_object == UINT32_MAX && !chief->detach_pending && chief->position[0] == 7.0f);
+        assert(cinematic_update(2.0f / 30.0f) == 1);   /* tick 12: attach, detach, the fighter destroyed */
+        chief = actor_of(30);
+        assert(!actor_of(31) && chief->parent_object == UINT32_MAX && !chief->detach_pending && chief->position[0] == 7.0f);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "recording")) {
         assert(cinematic_start(0) == 0);
         assert(cinematic_frame()->actor_count == 1);

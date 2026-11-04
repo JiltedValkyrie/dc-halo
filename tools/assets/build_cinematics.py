@@ -302,12 +302,49 @@ def held_weapon(tag):
                         found = cls
             model = weapon.tag.node["model"]
             if found is not None and (found["hand marker"] or "") and model:
-                result = (model.tag, found["name"].lower(), found["hand marker"])
+                result = (model.tag, found["name"].lower(), found["hand marker"], label)   # label: weapon_get_label (weapons.c:765), for seat_class_idle
                 break
     except (KeyError, ValueError, AttributeError):
         result = None
     _held_cache[tag] = result
     return result
+
+
+def seat_class_idle(tag, seat_label):
+    """-> the antr animation name a unit idles with in a vehicle seat, else None. OpenCE unit_enter_seat (units.c:3118-3127) -> unit_set_or_test_seat_and_weapon_label
+    (:8151): in the unit's graph the seat of that label (_stricmp) and the weapon class one of whose weapon types has the weapon's label ("unarmed": an empty type
+    label); none: again with no label (any class with a type); the last match wins. The idle is that class's animation slot 0 BY INDEX, so a seat may idle on
+    another seat's clip: c10's marine P-riderRB / LB / RM rifle class points at "P-riderLM rifle idle"."""
+    try:
+        node = map_tags()[tag].node
+        graph = node["animation graph"].tag.node
+        held = held_weapon(tag)
+        weapon_label = held[3] if held else "unarmed"
+        for want in (weapon_label, None):
+            found = None
+            for seat in graph["units"]:
+                if (seat["label"] or "").lower() != seat_label.lower():
+                    continue
+                for cls in seat["weapons"]:
+                    for wt in cls["weapon types"]:
+                        label = (wt["label"] or "").lower()
+                        if want is None or (want == "unarmed" and not label) or label == want.lower():
+                            found = cls
+                            break
+            if found is not None:
+                slots = found["animations"]
+                idle = slots[0]["animation"] if len(slots) else None
+                animations = graph["animations"]
+                return animations[idle]["name"] if idle is not None and 0 <= idle < len(animations) else None
+    except (KeyError, ValueError, AttributeError, TypeError):
+        pass
+    return None
+
+
+def seat_name_idle(motion, seat_label):
+    """The pre-2026-11-05 seat clip rule, kept for a10 only (frozen): the first "<seat> <unarmed / rifle / pistol / fixed> idle" the graph has by name."""
+    return next((f"{seat_label} {suffix}" for suffix in ("unarmed idle", "rifle idle", "pistol idle", "fixed idle")
+                 if motion and f"{seat_label} {suffix}" in motion[0]), None)
 
 
 def camera_transition_ticks(value):
@@ -970,13 +1007,17 @@ class Compiler:
     def seat_pose(self, child, seat_label):
         """vehicle_load_magic -> unit_enter_seat (units.c :3050): a seated biped plays the seat's idle clip of its own graph ("W-driver unarmed idle", "W-passenger
         rifle idle", "W-gunner fixed idle"), not the stand idle. The port draws it as a constant 2 sample DCRP path (the clip at frame 0): src/cinematic.c hands the
-        clip name to level.c, and cinematic_mount puts the unit on the seat marker whatever the path says about the position."""
+        clip name to level.c, and cinematic_mount puts the unit on the seat marker whatever the path says about the position. The clip is the seat's weapon class
+        idle by index (seat_class_idle, units.c:8151), not a name built from the seat label: c10 x50's riders in P-riderRB / LB / RM idle on "P-riderLM rifle idle"."""
         template = self.templates.get(child)
         if not template or template[1][7] != 1.0 or self.animations is None:
             return
         motion = biped_motion(self.object_tags.get(child), self.animations)
-        clip = next((f"{seat_label} {suffix}" for suffix in ("unarmed idle", "rifle idle", "pistol idle", "fixed idle")
-                     if motion and f"{seat_label} {suffix}" in motion[0]), None)
+        if MAP == "a10":   # a10 frozen: the old name rule, byte for byte (its chair crews keep the stand idle; tests/test_cine_seat_class.py)
+            clip = seat_name_idle(motion, seat_label)
+        else:
+            clip = seat_class_idle(self.object_tags.get(child), seat_label) if motion else None
+            clip = clip if clip is not None and clip in motion[0] else None
         if clip is None or len(clip.encode()) >= PATH_NAME:
             self.approximations["seated_unit_without_seat_clip"] += 1
             return
