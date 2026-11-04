@@ -58,7 +58,7 @@ int main(int argc, char **argv) {
 
     /* the footer carries no error any more: the same text appears nowhere on the page, the version and the page's hint stay */
     draw(&m, 1);
-    CHECK(!find("Out of RAM") && find(shown_version) && find("DREAMCAST EVOLVED"));
+    CHECK(!find("Out of RAM") && find(shown_version) && find("PRESS "));   /* the title behind (F-TITLE-LOCKUP: no name line in the footer) */
 
     /* the pop-up: the title, the numbers that were lost in the footer, the OK, no cut */
     menu_show_load_error(&m, full);

@@ -56,6 +56,14 @@ typedef struct {
 #define MW_PAPER 0xffdee4e8u       /* FEET FIRST pass 1 (Gouache, 2026-11-03): every accent but the tick */
 #define MW_TICK 0xff8fb8d8u        /* ... and the tick of the selected row, ice (Gouache 2026-11-03, CE HUD blue; amber went on her word) */
 enum { MW_WASH_OFF, MW_WASH_LEFT, MW_WASH_ALL };
+/* F-TITLE-LOCKUP (her go 2026-11-03, Gouache's lockup v2 sheet): the title logo 1.44x (576 wide, was 400), centred inside the 32 px TV safe edge, top 105 (scene.c draws
+ * it); "DREAMCAST EVOLVED" under it in the header face at native size, tracked 9 px, one cap (13 px) below the logo (menu_draw.c page_title) */
+#define MW_TITLE_LOGO_W 576
+#define MW_TITLE_LOGO_H 86        /* logo_title.argb's 800 x 120 art at 576 wide (scene.c draws art_h x scale, 86.4) */
+#define MW_TITLE_LOGO_X ((640 - MW_TITLE_LOGO_W) / 2)
+#define MW_TITLE_LOGO_Y 105
+#define MW_TITLE_WORD_TRACK 9
+#define MW_TITLE_WORD_BASE (MW_TITLE_LOGO_Y + MW_TITLE_LOGO_H + 13 + 13)   /* the gap one cap, then the caps on their baseline */
 /* F-THEME-DOSSIER: one table, no second draw path. rules 0: the amber slab; 1: a 1 px rule under every row, a tick and white text on the selected one.
  * DOSSIER v2 (Gouache, 2026-11-03): steel and white, no amber: the accent (rules, chips, thumbs) is paper, the tick slate, the warning red; numbered rows, the list to x 315 and the card 260 wide. */
 typedef struct {
