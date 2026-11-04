@@ -1,0 +1,67 @@
+/* One printf engine (F-SIZE-PRINTF). newlib carries two 12 KB copies of the format engine: _vfprintf_r (printf,
+ * fprintf, vprintf only, per the linker's cross reference) and _svfprintf_r (the sprintf family). These definitions
+ * take the three stream entry points at link time, for the game and for every KOS library: format in a buffer with the
+ * string engine, write through stdio to the same stream. newlib's vfprintf member is then never linked. No KOS change.
+ * Both engines are one source file in newlib (vfprintf.c, STRING_ONLY), so the bytes are the same, floats included.
+ * A row over 256 B formats again in a bigger buffer, so nothing is ever cut unless the heap fails on a row over 2 KB. */
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define DCE_STDIO_STACK_ROW 256
+#define DCE_STDIO_STACK_LONG_ROW 2048
+
+static int dce_stdio_put(FILE *stream, const char *row, size_t n) {
+    return fwrite(row, 1, n, stream) == n ? (int)n : -1;
+}
+
+/* Own frame: the bigger stack buffer is paid only by a long row */
+static __attribute__((noinline)) int dce_stdio_long_row(FILE *stream, const char *fmt, va_list ap, int n) {
+    char row[n + 1];
+    vsnprintf(row, sizeof(row), fmt, ap);
+    return dce_stdio_put(stream, row, (size_t)n);
+}
+
+static int dce_stdio_vfprintf(FILE *stream, const char *fmt, va_list ap) {
+    char row[DCE_STDIO_STACK_ROW];
+    va_list again;
+    va_copy(again, ap);
+    const int n = vsnprintf(row, sizeof(row), fmt, ap);
+    int written;
+    if (n < 0) written = -1;
+    else if (n < (int)sizeof(row)) written = dce_stdio_put(stream, row, (size_t)n);
+    else if (n < DCE_STDIO_STACK_LONG_ROW) written = dce_stdio_long_row(stream, fmt, again, n);
+    else {
+        char *big = malloc((size_t)n + 1);
+        if (big) {
+            vsnprintf(big, (size_t)n + 1, fmt, again);
+            written = dce_stdio_put(stream, big, (size_t)n);
+            free(big);
+        } else {
+            dce_stdio_put(stream, row, sizeof(row) - 1);
+            written = -1;
+        }
+    }
+    va_end(again);
+    return written;
+}
+
+int vprintf(const char *fmt, va_list ap) {
+    return dce_stdio_vfprintf(stdout, fmt, ap);
+}
+
+int printf(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = dce_stdio_vfprintf(stdout, fmt, ap);
+    va_end(ap);
+    return n;
+}
+
+int fprintf(FILE *stream, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = dce_stdio_vfprintf(stream, fmt, ap);
+    va_end(ap);
+    return n;
+}
