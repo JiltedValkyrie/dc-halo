@@ -25,6 +25,64 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
+### Online launch checkpoint (2026-11-04, after 5b685dcd)
+
+HOST START now requests the existing READY-to-LOAD transition after both peers
+verify the executable/map. The menu dispatches action 19 for the current
+untaken LOAD, on host or guest; main calls `level_multiplayer_online`, which
+consumes the immutable ticket once. Local offline map/bot/score choices cannot
+replace the agreed match. A fresh Back press is processed before auto-launch,
+so cancellation wins when it arrives on the same frame as LOAD. The session
+controller remains single-owner, serviced by menu, loading and match phases.
+
+After loading, both peers validate starting weapons and each available
+throwable weapon's loaded animation timing before advertising LOADED. Old MP
+anims therefore fail before RUN, with the rebake error preserved through
+cleanup. Both-loaded RUN now enters the existing host-simulation / guest-state
+loop instead of the former unconditional startup error. The frame timer is
+reset after the wait, preventing loading time from becoming catch-up ticks.
+Connection loss and cancellation still unwind the current ticket. Online
+rematch still requires returning to HOST/JOIN with a fresh ticket; it cannot
+take the offline restart path.
+
+OpenCE basis: `source/networking/network_client_manager.c`,
+`network_game_client_game_has_started`, creates game objects before reporting
+loaded; server `network_server_manager.c:2449-2565,5412-5469` waits for loaded
+machines. DCE retains its documented two-peer abort/timeout policy and explicit
+v1/v2 probe paths. v3 packet layouts and modem cadence are unchanged. Offline
+START still waits for link cleanup and dispatches action 17.
+
+Budget: the menu readiness byte fills existing padding; native assertions
+compare the prior view's size and port offset. New resident data, heap, VRAM
+and AICA storage: 0 B. Preflight uses a temporary 8 B throw record. Online state
+remains 4,244 B in existing storage. Target text/stack and live memory floors
+remain unmeasured. The approved menu themes/layout are unchanged; START's
+enabled state and its one-line help now reflect the actual readiness state.
+
+Windows-native validation: 25 focused checks passed, zero skips.
+`mp-launch-first.log`: five checks, 57.718 s, including actual menu/session
+host START and guest LOAD dispatch, cancel-before-launch, one-use/replaced
+tickets, both-loaded wait, missing timing rejection and the real weapon path.
+`mp-launch-isolation-first.log`: 20 checks, 201.776 s, covering guest state,
+input/snapshot streams, offline match/menu glue, unchanged MP-off campaign
+preprocessing, frozen a10 source guards and local-path rules. The real session,
+weapon, guest, input, snapshot and offline match fixtures include strict and
+fast-math builds. Both menu themes use the same drawing components. Tests ran
+serially on one Windows CPU at BelowNormal using Zig/Clang, not SH-4.
+This is source launch wiring, not a demonstrated playable session. No image,
+SH-4 build, Flycast, console, DreamPi or WAN result is added. Formal Haiku
+review remains pending/unavailable. The RE4 pipeline was still live at 00:15
+local, so the no-competing-build hold remains.
+
+Next: trace `take_weapon_pickup`, `update_weapon_swap`, `mp_items_tick` and
+OpenCE item interactions, then implement host-owned human pickup/weapon-swap
+handling and replicated item presence. Follow with shot/swing/projectile
+presentation and the paired full
+match lifecycle. Qualify first-snapshot startup and rematch/rejoin on actual
+instances. Once RE4 work is idle, rebake MP animations, build the exact private
+candidate and run the paired Flycast session. Only that evidence can establish
+playability; the demo goal remains active.
+
 ### Grenade recovery checkpoint (2026-11-04, after 60ecfa5b)
 
 Both online humans now select the loaded weapon-class third-person throw clip

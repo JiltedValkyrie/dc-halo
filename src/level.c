@@ -1006,6 +1006,7 @@ static void mp_level_tick(void);   /* level_view, once a frame: the match's game
 static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
 static int mp_level_guest(void);
 static int mp_level_throw_begin(gthrow_t *t, unsigned kind);
+static int mp_level_online_assets(void);
 static void mp_level_remote_stun(uint32_t id, const float hit[3]);
 static void mp_level_remote_damage(unsigned kind, uint32_t id, const float source[3], const float hit[3]);
 static void mp_level_damage_send(void);
@@ -32707,7 +32708,7 @@ static void debug_teleport_frame(void) {
  * B/Backspace cancels on a fresh edge. A controller absent during this wait
  * does not stop keep-alives or the host's 60 s loaded-peer deadline. */
 static int mp_level_wait_loaded(const mp_net_ticket_t *online) {
-    if (loading_error || !mp_net_loaded(online)) return -1;
+    if (loading_error || !mp_level_online_assets() || !mp_net_loaded(online)) return -1;
     unsigned previous = CONTROLS_UI_ALL;
     for (;;) {
         controls_input_t input;
@@ -33092,13 +33093,16 @@ resident_fallback:
 #if DCE_MULTIPLAYER
     if (online) {
         const int ready = mp_level_wait_loaded(online);
-        if (ready < 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost while loading");
-        /* Startup checkpoint: remote input/snapshot application is the next
-         * slice. Keep HOST START disabled and never run an offline bot match
-         * under an online ticket while that consumer is absent. */
-        else if (ready > 0) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: network player simulation is not connected");
-        paused = ready == 0 ? 6 : -1;
-        goto cleanup;
+        if (ready <= 0) {
+            if (ready < 0 && !campaign_error[0]) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost while loading");
+            paused = ready == 0 ? 6 : -1;
+            goto cleanup;
+        }
+        /* Both machines loaded. The normal MP loop owns host simulation and
+         * guest application; waiting time must not become catch-up game ticks. */
+        last = timer_ms_gettime64();
+        memset(frame_profile.us, 0, sizeof(frame_profile.us));
+        frame_profile.start = frame_profile.last = timer_us_gettime64(); frame_profile.job = FP_UPDATE;
     }
 #endif
     float fps_acc = 0;
@@ -38889,6 +38893,23 @@ static int mp_level_throw_begin(gthrow_t *t, unsigned kind) {
     return 0;
 }
 
+/* Validate the loaded data before advertising LOADED. Initial rifle/pistol
+ * must exist; every other available throwable weapon needs its class clip.
+ * Temporary throw state checks the same timing path, with no gameplay effect. */
+static int mp_level_online_assets(void) {
+    if (weapon_def(WPN_RIFLE)->tag == WPN_NONE || weapon_def(WPN_PISTOL)->tag == WPN_NONE) {
+        snprintf(campaign_error, sizeof campaign_error, "MULTIPLAYER: starting weapon data missing");
+        return 0;
+    }
+    for (unsigned kind = 0; kind < WPN_TYPES; ++kind) {
+        const wpn_def_t *d = weapon_def(kind);
+        if (d->tag == WPN_NONE || (d->flags & WPN_FLAG_PREVENTS_GRENADES)) continue;
+        gthrow_t check = {0};
+        if (!mp_level_throw_begin(&check, kind)) return 0;
+    }
+    return 1;
+}
+
 /* The human's spawn loadout (players.c player_spawn + the variant's starting equipment: game_variant_options_default, game/game_engine.c:4155-4156, primary the
  * assault rifle, secondary the pistol; the frag grenades the globals' 2 under game_engine_postspawn_player_update's cap, mp_spawn_grenade_max, HYPOTHESIS the 2). */
 static void mp_level_human_loadout(void) {
@@ -39638,7 +39659,7 @@ static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
     a->moving = shz_vec2_magnitude_sqr(shz_vec2_init(a->vel[0], a->vel[1])) > 1.0e-8f;
     a->state = a->moving ? GP_MOVE : GP_IDLE;
     /* Remote presentation, action/item events and runtime qualification remain
-     * required before enabling HOST START. */
+     * required for demo acceptance. */
 }
 
 static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
@@ -39704,7 +39725,7 @@ static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
         }
     }
     /* Human pickup ownership, replicated shot/swing/grenade presentation and
-     * camo events still need wiring. START remains disabled. */
+     * camo events still need wiring; entering RUN is not demo acceptance. */
 }
 
 static void mp_level_remote_tick(mp_run_t *r) {

@@ -42,6 +42,8 @@ static int loading_error, scenario, reads, shows, sleeps, loaded, ended, ran;
 static int admitted, last_reason, role;
 static mp_net_ticket_t offered;
 static const mp_net_ticket_t *active;
+static int asset_checks;
+static int mp_level_online_assets(void) { asset_checks++; return scenario!=6; }
 static void controls_dc_poll(controls_input_t *in, float dt) {
     assert(dt>0.0f && dt<0.1f); memset(in,0,sizeof *in); reads++;
     if ((scenario==2 && reads==2) || (scenario==3 && (reads==1 || reads==3)))
@@ -81,7 +83,7 @@ static int level_multiplayer_run(const controls_t *ctl, const video_t *vid,
         source += function(level, "int level_multiplayer_online(")
         source += r'''
 static void reset(int mode) {
-    scenario=mode; reads=shows=sleeps=loaded=ended=ran=loading_error=0;
+    scenario=mode; reads=shows=sleeps=loaded=ended=ran=loading_error=asset_checks=0;
     active=&offered;
 }
 int main(void) {
@@ -98,7 +100,9 @@ int main(void) {
     reset(5); assert(mp_level_wait_loaded(active)==-1);
     assert(loaded==1 && !reads && !shows);
     reset(0); loading_error=1; assert(mp_level_wait_loaded(active)==-1);
-    assert(!loaded && !reads && !shows); /* failed assets never say LOADED */
+    assert(!loaded && !reads && !shows && !asset_checks); /* failed assets never say LOADED */
+    reset(6); assert(mp_level_wait_loaded(active)==-1);
+    assert(asset_checks==1 && !loaded && !reads && !shows); /* old timing never crosses LOADED */
     reset(0); admitted=0;
     assert(level_multiplayer_online(NULL,NULL,1)==-1 && !ran && !ended);
     assert(strstr(campaign_error,"no current network match"));
@@ -129,10 +133,16 @@ int main(void) {
         self.assertLess(view.index("HEAP after load:"), view.index("mp_level_wait_loaded(online)"))
         self.assertLess(view.index("mp_level_wait_loaded(online)"), view.index("gameplay_update("))
         gate = view[view.index("    if (online) {"):view.index("    float fps_acc = 0;")]
-        self.assertIn("goto cleanup;", gate)  # no offline simulation before replication exists
-        self.assertIn("network player simulation is not connected", gate)
+        self.assertIn("if (ready <= 0)", gate)
+        self.assertIn("goto cleanup;", gate)  # cancellation/failure exits; RUN continues
+        self.assertIn("last = timer_ms_gettime64();", gate)
+        self.assertNotIn("network player simulation is not connected", gate)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
-        self.assertIn("if (m->page == PAGE_MP_HOST) return MENU_SILENT;", menu)
+        self.assertIn("menu_net_load_ready && menu_net_load_ready()", menu)
+        main = (ROOT / "src/main.c").read_text(encoding="utf-8")
+        online = main[main.index("} else if(action==19)"):main.index("#endif", main.index("} else if(action==19)"))]
+        self.assertIn("level_multiplayer_online(&menu.controls,&menu.video,", online)
+        self.assertNotIn("menu.mp_map", online)  # immutable agreed ticket owns the map
         self.assertIn("if (status == 5 && !online) continue;", level)  # fresh ticket for online rematch
 
 

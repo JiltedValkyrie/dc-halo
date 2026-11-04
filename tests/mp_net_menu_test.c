@@ -5,6 +5,7 @@
  * tests/test_mp_engine.py. */
 #include <stdio.h>
 #include <string.h>
+#include <stddef.h>
 #include "menu.h"
 #include "net_mock.h"
 #include "mp_data.h"
@@ -16,6 +17,17 @@
 #endif
 
 static int failures;
+/* Before can_start, the view ended its byte fields with verified. Readiness
+ * must occupy that padding, without moving the port or growing menu storage. */
+typedef struct {
+    net_ind_t ind;
+    uint8_t status, trying, link, error, reason, lost, players, busy;
+    uint8_t checking, data_error, verified;
+    uint16_t port; uint32_t ip; net_match_t match;
+    net_play_slot_t slots[NET_MAX_PLAYERS];
+} menu_net_before_t;
+_Static_assert(sizeof(menu_net_view_t)==sizeof(menu_net_before_t),"reuse menu view padding");
+_Static_assert(offsetof(menu_net_view_t,port)==offsetof(menu_net_before_t,port),"keep view layout");
 #define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
 /* Mock the asynchronous file worker; actual file/worker tests are separate. */
 static int data_active, data_cancelled;
@@ -82,14 +94,20 @@ static void ticket_checks(const net_player_t *other) {
     menu_net_leave(); frames(200); reset(0); net_pregame_reset(&peer_game);
     m.mp_map=2; m.mp_type=0; m.mp_score=2;
     CHECK(menu_net_host(&m)==0); frames(100);
+    m.page=PAGE_MP_HOST;
+    CHECK(tap(INPUT_ACCEPT)==MENU_SILENT && !m.launch_level && !m.mp_net.can_start);
     mock_cur=1; CHECK(net_play_join(&peer, build_hash(), other, IPS[0], NET_PORT_DEFAULT, 0)==0);
     network_frames(1000);
     mp_net_ticket_t ticket={0}, again={0}, bad={0};
     uint8_t payload[NET_MAX_PAYLOAD] = {37};
     CHECK(mp_net_can_start() && !mp_net_take_load(&ticket));
     CHECK(mp_net_match_state(&ticket)<0 && !mp_net_loaded(&ticket));
-    CHECK(mp_net_start() && !mp_net_start()); network_frames(500);
+    CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT && m.mp_net.can_start);
+    CHECK(m.launch_level==19 && m.page==PAGE_MAIN && !mp_net_start());
+    m.launch_level=0; /* main dispatches the online entry, then takes the ticket */
+    network_frames(500);CHECK(menu_net_load_ready());
     CHECK(mp_net_take_load(&ticket) && !mp_net_take_load(&again));
+    CHECK(!menu_net_load_ready());
     CHECK(ticket.role==NET_ROLE_HOST && ticket.match.map==2 && ticket.match.gametype==0);
     CHECK(ticket.local_link==peer.s.peer_link && ticket.peer_link==peer.s.link);
     CHECK(ticket.proto==NET_PROTO && ticket.proto==peer.s.proto);
@@ -152,8 +170,13 @@ static void ticket_checks(const net_player_t *other) {
     memcpy(m.mp_join_digits,(const uint8_t[]){1,9,2,1,6,8,0,0,1,0,2,1},12);
     mock_cur=0; CHECK(menu_net_join(&m)==0); network_frames(1000);
     CHECK(!mp_net_can_start() && !mp_net_start() && !mp_net_take_load(&ticket));
+    m.page=PAGE_MP_JOIN;
     CHECK(net_pregame_start(&peer_game,peer.role)); network_frames(400);
+    CHECK(menu_net_load_ready());mock_cur=0;menu_update(&m,0,mock_now+=20);
+    CHECK(m.launch_level==19 && m.page==PAGE_MAIN);
+    m.launch_level=0;
     CHECK(mp_net_take_load(&ticket) && ticket.role==NET_ROLE_GUEST && ticket.match.map==3 && ticket.match.score==25);
+    CHECK(!menu_net_load_ready());
     CHECK(!strcmp(ticket.player[0].name,other->name) && !strcmp(ticket.player[1].name,"VALK"));
     CHECK(mp_net_loaded(&ticket)); network_frames(400); CHECK(mp_net_match_state(&ticket)==0);
     CHECK(net_pregame_take_load(&peer_game) && net_pregame_loaded(&peer_game,peer.role));
@@ -173,6 +196,17 @@ static void ticket_checks(const net_player_t *other) {
     links[0].state=NET_L_FAILED; CHECK(mp_net_match_state(&ticket)<0 && !mp_net_loaded(&ticket));
     CHECK(!mp_net_send(&ticket,NET_K_INPUT,payload,1) && !mp_net_playing(&ticket));
     menu_net_leave(); frames(200);
+
+    /* Back on the frame LOAD arrives wins over auto-launch. No stale loader
+     * ticket survives cancellation, and the link remains available for rejoin. */
+    reset(0);net_pregame_reset(&peer_game);
+    CHECK(menu_net_host(&m)==0);frames(100);
+    mock_cur=1;CHECK(net_play_join(&peer,build_hash(),other,IPS[0],NET_PORT_DEFAULT,0)==0);
+    network_frames(1000);CHECK(mp_net_start());network_frames(400);
+    m.page=PAGE_MP_HOST;m.previous=0;mock_cur=0;
+    CHECK(menu_update(&m,INPUT_BACK,mock_now+=20)==MENU_BACK);
+    CHECK(m.page==PAGE_MP && !m.launch_level && !menu_net_load_ready() && !mp_net_take_load(&again));
+    menu_net_leave();frames(200);
 }
 
 int main(void) {
