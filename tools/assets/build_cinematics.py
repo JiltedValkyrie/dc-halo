@@ -468,6 +468,7 @@ class Compiler:
         self.animations = animations
         self.recordings = recordings or []
         self.paths, self.path_keys, self.object_tags = [], {}, {}
+        self.path_users = set()   # (path number, the unit's object tag) of every PATH event: the unit that walks the path must hold its clips (main's check)
         self.path_segments = {}   # simulate_recording: key -> the segments of a long walk [(tick offset, path number, x, y, yaw)]
         self.active_models = {}
         self.markers = None
@@ -519,6 +520,8 @@ class Compiler:
     def emit_at(self, tick, op, arg=0, aux=0, values=()):
         if len(self.events) >= 8192:
             raise ValueError("cinematic event bound exceeded")
+        if op == PATH and arg != -1 and self.object_tags.get(arg) is not None:
+            self.path_users.add((aux & NONE, self.object_tags[arg]))
         self.events.append((round(tick), op, arg & NONE, aux & NONE, *values, *([0.0] * (8 - len(values)))))
 
     def emit(self, op, arg=0, aux=0, values=()):
@@ -2027,20 +2030,23 @@ def main(argv=None):
         if missing:
             raise ValueError(f"{args.map}: recorded path clips {missing} are not in convert_anims.READER_NAMES or anims.pak: add them there and bake anims again")
     # every map (2026-11-05, her boot: the Chief's cutscene walk did not play): a path's clips must be in the animation graph of the unit that walks it, not in some graph of the pak
-    # (a50 / b30 / b40 / c10 / d20: the lean Chief graph had none of his move and turn clips while the captain's graph had them; convert_anims.CINE_BODY_CLIPS keeps them)
+    # (a50 / b30 / b40 / c10 / d20: the lean Chief graph had none of his move and turn clips while the captain's graph had them; convert_anims.CINE_BODY_CLIPS keeps them).
+    # Every path of every kind (recording, command list, seat idle) is checked against each unit that gets a PATH event for it (Compiler.path_users).
     pak_file = ROOT / "assets_build" / args.map / "anims.pak"
-    if compiler.paths and pak_file.exists():
+    if compiler.paths and not pak_file.exists():
+        print(f"  WARNING: {pak_file.name} is not built for {args.map}: the path clip check is skipped; bake anims first", flush=True)
+    elif compiler.paths:
         graph_clips = ca.pak_graph_clips(pak_file)
         tag_of = {t.index: t for t in ht.load_map(args.map).tags}   # t.node is parsed on use: not every tag of the map parses
         lacking = []
-        for key, number in compiler.path_keys.items():
-            tag = tag_of.get(key[1]) if isinstance(key[0], int) and isinstance(key[1], int) else None
+        for number, unit_tag in sorted(compiler.path_users):
+            tag = tag_of.get(unit_tag)
             if tag is None or tag.cls != "bipd": continue
-            node = tag.node
-            have = graph_clips.get(node["animation graph"].tag.index, set())
-            lacking += [(args.map, number, n) for n in compiler.paths[number][0] if n not in have]
+            have = graph_clips.get(tag.node["animation graph"].tag.index, set())
+            lacking += [(args.map, number, tag.path.split(chr(92))[-1], n) for n in compiler.paths[number][0] if n not in have]
         if lacking:
             raise ValueError(f"{args.map}: recorded path clips are not in their unit's graph in anims.pak (convert_anims.CINE_BODY_CLIPS names the Chief's walk clips; bake anims again): {lacking}")
+        print(f"  path clip check: {len(compiler.path_users)} (path, unit) pairs, every clip is in its unit's graph", flush=True)
     vpath_file = campaign / "cinematic_vpaths.bin"
     if compiler.vpaths:
         import cinematic_vehicles as cv
