@@ -22556,15 +22556,27 @@ static void update_fog(void) {
     }
 }
 
-static sun_occl_t sun_occ;
+static sun_occl_t sun_occ, sun_occ_away;   /* the live state and the other one: gameplay's or a cutscene's own (Lead 11-05: neither fade starts from the other's), swapped as a cutscene starts or ends */
+static uint64_t sun_occ_last_ms, sun_occ_away_ms;
+static uint8_t sun_in_cine, sun_was_reset;   /* reset: the sun left the screen last frame */
 static float sun_core_x, sun_core_y;     /* where last frame's core landed in the frame buffer */
 static uint8_t sun_core_full;            /* last frame drew the core at full strength */
 static uint32_t sun_probe_dark;          /* frames with clear rays and no lit sample, before the first lit one */
 static uint8_t sun_probe_said;
-static uint64_t sun_occ_last_ms;
 
+/* Gameplay on foot, and a cutscene (Lead 11-05, her x10 sun through the hull: option A): the same rays. A cutscene's trace is the scene BSP only (load_assets coll_load; objcoll and
+ * devices are not built in cinema, objcoll.c:380), so a posed ship actor does not dim the sun (HYPOTHESIS: x10 / x30's hull is the a10_space BSP, Junior's host probe 810 / 810 rays). */
 static int sun_occl_here(void) {
-    return sun_flare_tag(map_current()) && campaign_mode && walk_mode && !cinema_mode && !cinematic_on && !gallery_on && coll_loaded();
+    return sun_flare_tag(map_current()) && ((campaign_mode && walk_mode) || cinema_mode || cinematic_on) && !gallery_on && coll_loaded();
+}
+/* A cutscene's camera cut (over 10 degrees or 1.5 wu in a frame): every ray again at once, as OpenCE's per-frame query (rasterizer_lights.c:668-705) sees the new shot at once;
+ * two rays a frame would hold the old shot's sun for up to 6 frames. Gameplay's camera never jumps: two a frame, unchanged. */
+static __attribute__((noinline)) int sun_cam_cut(void) {
+    static float last_cam[3], last_fwd[3];
+    const shz_vec3_t d = shz_vec3_init(cam[0] - last_cam[0], cam[1] - last_cam[1], cam[2] - last_cam[2]);
+    const int cut = shz_vec3_dot(shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]), shz_vec3_init(last_fwd[0], last_fwd[1], last_fwd[2])) < 0.985f || shz_vec3_dot(d, d) > 2.25f;
+    memcpy(last_cam, cam, sizeof(last_cam)); memcpy(last_fwd, fwd_axis, sizeof(last_fwd));
+    return cut;
 }
 
 /* Rays stop at the BSP (through glass, as sight_ray_clear; its outer box is the sky, sun_ray_hit_is_sky), scenery with a coll tag, doors: world_trace_sight's three. */
@@ -22606,11 +22618,11 @@ static int sun_probe_read(int *samples) {
     return lit;
 }
 
-/* This frame's visibility (0-255) from two more rays and last frame's pixels. Not while paused: the menu is in the frame and the tick stands still. */
-static void sun_occl_update(void) {
+/* This frame's visibility (0-255) from `rays` more rays (two; a cutscene cut all 12) and last frame's pixels. Not while paused: the menu is in the frame and the tick stands still. */
+static void sun_occl_update(int rays) {
     uint64_t t0 = timer_us_gettime64();
-    unsigned job = frame_profile_enter(&frame_profile, FP_PHYSICS, t0);
-    for (int r = 0; r < 2; r++) {
+    unsigned job = frame_profile_enter(&frame_profile, FP_PHYSICS, t0);   /* the rays count as physics */
+    for (int r = 0; r < rays; r++) {
         const int i = sun_occ.next;
         sun_occl_ray(&sun_occ, i, sun_ray_clear(i));
         sun_occ.next = (uint8_t)((i + 1) % SUN_OCC_POINTS);
@@ -22695,11 +22707,17 @@ static void sun_quad(float v[4][XF_STRIDE], uint32_t argb) {
 static void draw_sun(void) {
     float corner[4][5], rgb[3], alpha;
     const int occl = sun_occl_here();
+    if (sun_in_cine != (uint8_t)(cinema_mode || cinematic_on)) {   /* a cutscene starts or ends: the other state comes back */
+        const sun_occl_t o = sun_occ; sun_occ = sun_occ_away; sun_occ_away = o;
+        const uint64_t ms = sun_occ_last_ms; sun_occ_last_ms = sun_occ_away_ms; sun_occ_away_ms = ms;
+        sun_in_cine ^= 1u;
+    }
     /* Flare maps' gameplay: the ghosts show wherever the sun is on screen, past the corona's cutoff, so the occlusion runs there too */
-    /* A cutscene: the same projection through its camera, no rays (no occlusion, DEPARTURE: F-SUN-MAPS); the cluster's sky_index still says indoors */
+    /* A cutscene with no collision loaded: the same projection through its camera, no rays (DEPARTURE: F-SUN-MAPS); the cluster's sky_index still says indoors */
     const int cine = !occl && sun_flare_tag(map_current()) && (cinema_mode || cinematic_on) && !gallery_on;
     float sv[3] = { 0, 0, 0 };
     float share = 0.0f;
+    const int cut = occl && sun_in_cine && (sun_cam_cut() | sun_was_reset);   /* every cutscene frame, so the last camera is the last frame's; a pan back on screen = a cut */
     if (occl || cine) {
         float d[3];
         if (sun_glow_direction(map_current(), sky_index, d)) {
@@ -22709,9 +22727,12 @@ static void draw_sun(void) {
             sv[2] = shz_vec3_dot(dv, shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
             if (sv[2] > 0.001f) { const float inv = shz_invf(sv[2]); share = sun_box_share(sv[0] * inv, sv[1] * inv, frustum_x, frustum_y); }
         }
-        if (!(share > 0.0f)) { sun_occl_reset(&sun_occ); sun_core_full = 0; sun_occ_last_ms = 0; return; }   /* no rays, no reads */
-        if (cine) { /* no rays: full, and sun_occ stays gameplay's */ }
-        else if (!pause_active) sun_occl_update();
+        if (!(share > 0.0f)) { sun_occl_reset(&sun_occ); sun_core_full = 0; sun_occ_last_ms = 0; sun_was_reset = 1; return; }   /* no rays, no reads */
+        if (cine) { /* no rays: full */ }
+        else if (!pause_active) {
+            sun_was_reset = 0;
+            sun_occl_update(cut ? SUN_OCC_POINTS : 2);   /* a cut: the new shot's every ray, this frame */
+        }
         else sun_occ_last_ms = 0;
     }
     const int chain = (occl || cine) && sun_flare_ready();   /* no VRAM: the plain corona */

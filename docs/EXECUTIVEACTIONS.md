@@ -274,3 +274,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity (condition 1): the old line makes Sidewinder 40 KB, under the 64 KB rule; Junior: the runtime check measures demand, the margin only covered plan error.
 - Call: margin dropped, runtime-measured demand against 1,851 KB, must-have sounds leave >= 64 KB. Vehicle one-shots (112 KB) load last and take what is free (Sidewinder about 24 KB after load); those that do not fit are silent. All savings PREDICTED: Parity's b7 serial (vehicle one-shots row, AICA x of 1851) confirms.
 - Why: the margin hid a plan-vs-runtime gap, the runtime check is the real gate; nothing audible is lost (cap 2 keeps every shot).
+
+## 2026-11-05 Gate 3 cap 1,400 -> 2,200 B, ELF text cap 2,107,876 -> 2,108,640 B (cutscene sun, her first-impression order)
+- Question: the x10 / x30 cutscene sun showed through solid hull (her words: "a first-impression is everything"); option A (rays in cutscenes, own fade state, camera-cut + re-entry fill) adds campaign text over the cap (used 1,398 of 1,400 B).
+- Sides: Parity: PASS on the read (OpenCE rasterizer_lights.c:655-705 per-frame visibility, smoothing unchanged), HOLD until trim or cap move; Senior: trimmed one extra profiler call (-332 B), the rest is the feature; Junior: forced rebuilds, campaign text +672 B (608 option A + 64 re-entry / hitch wrap) with the UI-13 menus' +12 B inside, bss +32 B, MP +3,680 B (item rest MP-only +1,697 B on top).
+- Call: cap 2,200 B growth, ELF text <= 2,108,640 B (linked 2,108,544 B at 59571387 + sun a-c; 96 B left for the MP menu steps' settings mask). Not a trim. Final linked number from Junior goes in the image row.
+- Why: 672 B is 0.03 % of the campaign text, 0 VRAM, 0 AICA, +32 B bss, heap census must still show end-load >= 2 MB; boot gate for Hitch <= 40 ms at the x10 / x30 cuts stays Parity's.
