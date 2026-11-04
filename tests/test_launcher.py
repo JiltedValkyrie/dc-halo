@@ -19,7 +19,7 @@ class ImageLaunchTests(unittest.TestCase):
         for value, expected in ((None, "0"), ("bad", "0"),
                                 *zip(launcher.BAKE_EFFORTS, ("1", "3", "0"))):
             cfg = {} if value is None else {"BAKE_EFFORT": value}
-            argv = launcher.build_steps(cfg)[3][1]
+            argv = launcher.build_steps(cfg)[4][1]
             self.assertEqual(argv[argv.index("-BakeEffort") + 1], expected)
 
     def test_build_requires_halo2_before_running_tools(self):

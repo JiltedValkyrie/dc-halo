@@ -58,7 +58,8 @@ function Find-WindowsPython {
 }
 
 $h2prep = Join-Path $root "tools\assets\h2_cortana.py"
-if ($DryRun) { Write-Host "[dry run] <Windows Python> $h2prep --prepare-map"; Write-Host "[dry run] <Windows Python> $h2prep --no-preview --out build\cortana_check.dcactor (must equal the tracked package)" }
+$h2maps = Join-Path $root "tools\assets\h2_maps.py"
+if ($DryRun) { Write-Host "[dry run] <Windows Python> $h2prep --prepare-map"; Write-Host "[dry run] <Windows Python> $h2maps"; Write-Host "[dry run] <Windows Python> $h2prep --no-preview --out build\cortana_check.dcactor (must equal the tracked package)" }
 else {
     $py = Find-WindowsPython
     # Numba makes the asset bake several times faster with byte-identical output (the bake scripts use it when present, NumPy otherwise).
@@ -71,6 +72,8 @@ else {
     }
     & $py $h2prep --prepare-map
     if ($LASTEXITCODE -ne 0) { throw "Halo 2 map preparation failed (exit $LASTEXITCODE)" }
+    & $py $h2maps   # every other Halo 2 map the bakes read (gallery, Chief, MP arenas): skipped when already in export/h2/maps
+    if ($LASTEXITCODE -ne 0) { throw "Halo 2 map extraction failed (exit $LASTEXITCODE)" }
 
     # CORTANA2 (her ruling 2026-10-26: "she HAS to be EXACTLY like this"): her package is generated on EVERY build from the code
     # (tools/assets/h2_cortana.py, CORTANA2), so import/prefer can never hold another look than src/level.c draws. The package is

@@ -202,6 +202,7 @@ gallery-disc: $(TARGET)
 h2-map:
 	@test -n "$(HALO2_XISO)" || { echo "HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; DCE needs maps/01b_spacestation.map for Cortana."; exit 1; }
 	@test -f export/h2/maps/01b_spacestation.map || "$(PYTHON)" tools/assets/h2_cortana.py --prepare-map   # tools/build-game.ps1 already did it with Windows Python (numpy)
+	@"$(PYTHON)" tools/assets/h2_maps.py   # every other Halo 2 map the bakes read; skips the ones already in export/h2/maps
 
 # A pinned dce-map-editor version is frozen and baked (placements, cinematics, scripted cards) before disc staging.
 # Ordinary builds without an editor project keep using the existing campaign assets.
