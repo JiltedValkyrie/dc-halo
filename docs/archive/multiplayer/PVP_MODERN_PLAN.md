@@ -25,7 +25,60 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
-### Human damage impulses (2026-11-03, after 1021dd14)
+### Host human stun and landing damage (2026-11-03, after 3a3de861)
+
+The authoritative damage callback now carries scaled stun increment/cap and
+duration to the current remote human. Host movement and jumping consume it;
+queued guest poses cannot erase active host stun. The timer follows the gameplay
+clock, including wrap and repeated catch-up moves, and expires old stun before
+stacking a later hit. Turning attenuation and reliable guest damage replay are
+still open; this internal callback is not a network event.
+
+Host remote landings now use the actual capsule impact and the existing DCE
+falling-damage curve. Landing deaths survive the subsequent movement-state
+update. The local host/offline MP human now also takes landing damage; a guest
+does not author it. The existing 0.25 s spawn/teleport grace is retained (eight
+airborne ticks remotely). This does not add maximum-distance/void-fall parity
+or per-biped falling immunity. Campaign and ordinary bot behavior stay guarded.
+
+OpenCE references: `source/units/units.c:unit_damage_aftermath` for stun
+increment/cap/time, `source/units/bipeds.c:biped_update_moving` and jumping for
+the penalties, and `biped_falling_damage` for the harmful-velocity curve.
+The bounded DCE timer and landing grace are existing port adaptations.
+
+Budget: motion state 28 -> 36 B, online context 2,648 -> 2,656 B within the
+existing 17,416 B bot-nav union: **0 B added match allocation/VRAM/AICA**.
+The 3,604 B mover pool and native gameplay state (45,048 B MP off / 45,056 B
+MP on) are unchanged. Wire sizes/rates stay unchanged. Target text/stack and
+loaded-map budgets remain unmeasured.
+
+Validation: **37 scoped native checks PASS, zero skips**, 362.730 s,
+`mp-human-stun-fall-final.log`, one CPU at BelowNormal, Clang 21.1/Zig 0.16.
+Coverage includes actual damage callbacks, scaled/capped stun and expiry,
+catch-up/wrap clocks, real room/ramp movement slowdown, host-only landing damage,
+landing death preservation, weapon/input/snapshot/prediction/start boundaries,
+and campaign isolation. Strict/fast campaign and mover traces remain unchanged.
+The MP-off preprocessed campaign sources still match the earlier baseline.
+The two local-path hygiene checks also pass (14.349 s,
+`mp-human-stun-fall-paths.log`).
+
+Earlier logs are retained: `mp-human-stun-fall-first.log` passed two checks
+before the clock correction; `mp-human-stun-fall-regression.log` passed the
+damage/mover/weapon checks then exposed extra braces from the previous impulse
+patch in the MP-off source comparison. The braces and new stun enum are now
+MP-only, preserving the original comparison rather than changing its baseline.
+These are native fixtures; no SH-4/Flycast/console/modem or paired acceptance.
+
+**Next:** reliable guest damage replay alongside action/item events, turning
+stun and remote presentation. This checkpoint completes only the host slice.
+Melee/grenade/pickup authority, profiles, teardown/rematch and START/main
+dispatch remain open. Two actual DCE instances, subsequent opt-in OpenCE
+crossplay, and DreamPi remain required. Competing WSL work retains priority;
+no Halo heavy jobs while active. Formal Haiku review and full shards remain
+pending. No fresh Scholar/Parity estimates or verified campaign completion;
+keep 0.5.5 with no image increment. All recurring automations remain stopped.
+
+### Human damage impulses (2026-11-03, after 1021dd14; historical checkpoint)
 
 The online guest body now carries an explicit remote-human flag in its existing
 16-bit actor flags. Its damage uses the human cyborg impulse, and ordinary

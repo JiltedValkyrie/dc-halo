@@ -4,6 +4,9 @@
 #include <string.h>
 #include "../src/weapon.c"
 #include "gameplay.h"
+#if DCE_MULTIPLAYER
+#include "mp_motion.h"
+#endif
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL %d: %s\n",__LINE__,#c); exit(1); } } while (0)
 static gameplay_t g;
 static uint32_t hash = 2166136261u;
@@ -14,7 +17,21 @@ static void hash_bytes(const void *p, size_t n) {
 static float clear(void *u,const float a[3],const float b[3],float radius) {
     (void)u;(void)a;(void)b;(void)radius;return 1;
 }
-static const gameplay_world_t world={.trace=clear};
+#if DCE_MULTIPLAYER
+static mp_motion_t reaction;
+#endif
+static int stun_events;
+static void event(void *u,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
+    (void)u;(void)id;(void)pos;(void)kind;
+    (void)target;
+#if DCE_MULTIPLAYER
+    if(kind==GP_EVENT_HUMAN_STUN) {
+        stun_events++;
+        mp_motion_stun(&reaction,target,.1f,1.0f,g.tick);
+    }
+#endif
+}
+static const gameplay_world_t world={.trace=clear,.event=event};
 static gameplay_mp_t match;
 static int slot;
 static void setup(int online,int remote,unsigned flags,float damage) {
@@ -28,6 +45,11 @@ static void setup(int online,int remote,unsigned flags,float damage) {
     for(int i=0;i<WPN_DIFF_ROWS;i++) for(int j=0;j<4;j++) table.difficulty.rows[i][j]=1;
     table.damage_count=1;table.projectile_count=1;table.loaded=1;
     gameplay_init(&g,1,7);
+#if DCE_MULTIPLAYER
+    mp_motion_reset(&reaction);
+#endif
+    stun_events=0;
+    gameplay_set_stun_limits(.1f,1.0f);
     gameplay_set_projectile_defs(table.projectiles,1,NULL,0);
     memset(&match,0,sizeof match);match.damage_scale=1;
     for(unsigned i=0;i<GP_MP_FACTION_SLOTS;i++) match.team[i]=(int8_t)i;
@@ -60,6 +82,44 @@ static void campaign_trace(void) {
     }
 }
 #if DCE_MULTIPLAYER
+static void stun_and_fall(void) {
+    setup(1,0,0,10);
+    table.damages[0].stun=.3f;table.damages[0].maximum_stun=.8f;table.damages[0].stun_time=.2f;
+    shot(0);shot(0);
+    const float body=g.player.body_stun;const unsigned ticks=g.player.stun_ticks;
+    CHECK(body>.59f && body<.61f && ticks==15 && !stun_events);release();
+    setup(1,1,GP_AI_REMOTE_HUMAN,10);
+    table.damages[0].stun=.3f;table.damages[0].maximum_stun=.8f;table.damages[0].stun_time=.2f;
+    shot(1);shot(1);
+    CHECK(stun_events==2 && reaction.stun==body && reaction.stun_ticks==ticks);
+    mp_motion_stun_tick(&reaction,g.tick);CHECK(reaction.stun_ticks==ticks);
+    for(unsigned k=1;k<=ticks;k++) mp_motion_stun_tick(&reaction,g.tick+k);
+    CHECK(reaction.stun==0 && reaction.stun_ticks==0);
+    const float heavy[3]={2,1,9};
+    const uint32_t now=g.tick+ticks;
+    mp_motion_stun(&reaction,heavy,.1f,1,now);CHECK(reaction.stun==1 && reaction.stun_ticks==30);
+    const float weak[3]={.1f,.2f,0};
+    mp_motion_stun(&reaction,weak,.1f,1,now);CHECK(reaction.stun==1 && reaction.stun_ticks==30);
+    mp_motion_stun_tick(&reaction,now+3);CHECK(reaction.stun_ticks==27);
+    mp_motion_stun_tick(&reaction,now+3);CHECK(reaction.stun_ticks==27);
+    mp_motion_stun_tick(&reaction,now+2);CHECK(reaction.stun_ticks==27);
+    mp_motion_stun(&reaction,weak,.1f,1,now+8);CHECK(reaction.stun_ticks==22);
+    mp_motion_stun_tick(&reaction,now+30);CHECK(reaction.stun==0 && reaction.stun_ticks==0);
+    /* Clock wrap preserves elapsed time; a new hit cannot revive expired stun. */
+    mp_motion_reset(&reaction);
+    mp_motion_stun(&reaction,heavy,.1f,1,UINT32_MAX-2);
+    mp_motion_stun_tick(&reaction,1);CHECK(reaction.stun_ticks==26);
+    mp_motion_stun(&reaction,weak,.1f,1,40);CHECK(reaction.stun==.1f && reaction.stun_ticks==3);
+    mp_motion_reset(&reaction);CHECK(reaction.stun==0 && !reaction.stun_ticks && !reaction.air_ticks);
+    reaction.air_ticks=7;reaction.grounded=1;
+    CHECK(mp_motion_landing_damage(&reaction,MP_MOTION_LAND,FALL_MAX_SPEED)==0);
+    reaction.air_ticks=8;
+    CHECK(mp_motion_landing_damage(&reaction,MP_MOTION_LAND,FALL_MAX_SPEED)==155 && !reaction.air_ticks);
+    CHECK(mp_motion_landing_damage(&reaction,0,FALL_MAX_SPEED)==0);
+    reaction.air_ticks=255;reaction.grounded=0;
+    CHECK(mp_motion_landing_damage(&reaction,0,0)==0 && reaction.air_ticks==255);
+    release();
+}
 static void human_impulses(void) {
     float local[3];
     setup(1,0,0,10);shot(0);memcpy(local,g.player.knock,sizeof local);
@@ -98,7 +158,7 @@ static void human_impulses(void) {
 int main(void) {
     campaign_trace();
 #if DCE_MULTIPLAYER
-    human_impulses();
+    human_impulses();stun_and_fall();
 #endif
     printf("PASS damage campaign %08x; gameplay state %u B\n",hash,(unsigned)sizeof(gameplay_t));
     return 0;

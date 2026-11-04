@@ -14,13 +14,26 @@
 #include "devices.h"
 #include "elevator.h"
 /* ONLINE_TYPE */
-_Static_assert(sizeof(mp_online_t) == 2648, "current online state uses 2648 B of bot-nav storage");
+_Static_assert(sizeof(mp_online_t) == 2656, "current online state uses 2656 B of bot-nav storage");
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "existing storage fits");
 typedef struct { mp_match_t match; mp_online_t online; float pitch[7]; } mp_run_t;
 static mp_run_t *mp_run;
 static int mp_mode, mp_leave, link_run, accepts, tags_available;
 static char campaign_error[128];
 static gameplay_t gameplay;
+static const gameplay_world_t combat_world={0};
+static int landing_hits, local_landing_hits, campaign_mode, firefight_mode, cinema_mode, cinematic_on;
+static float air_time, landing_amount;
+static int god_active(void) { return 0; }
+void gameplay_damage_actor(gameplay_t *g,int slot,float damage,const gameplay_world_t *world) {
+    CHECK(g==&gameplay && slot==4 && world==&combat_world && damage>0);
+    landing_hits++;landing_amount=damage;
+    g->actors[slot].health-=damage;
+    if(g->actors[slot].health<=0) g->actors[slot].state=GP_DEAD;
+}
+void gameplay_damage_player(gameplay_t *g,float damage,const gameplay_world_t *world) {
+    CHECK(g==&gameplay && world==&combat_world && damage>0);local_landing_hits++;
+}
 static weapon_t weapon;
 static int player_vehicle = -1;
 static float yaw, pitch;
@@ -36,7 +49,7 @@ int mp_net_poll(mp_net_data_fn fn, void *user) {
     if (fn && incoming_len) { fn(user, incoming_kind, incoming, incoming_len); incoming_len = 0; }
     return 0;
 }
-static int mp_level_bot_slot(int p) { return p == 1 && gameplay.actors[4].occupied ? 4 : -1; }
+static int mp_level_bot_slot(int p) { return p == 1 && gameplay.actors[4].occupied && gameplay.actors[4].state!=GP_DEAD ? 4 : -1; }
 static float player_clip(void *user, const float a[3], const float b[3], float height, float normal[3]) {
     (void)user; (void)a; (void)b; (void)height; (void)normal; return 1.0f;
 }
@@ -64,7 +77,7 @@ static void remote_level_checks(void) {
     run.match.game.count = 2; run.match.game.p[1].alive = 1; run.match.game.p[1].speed = 1.0f;
     net_input_host_reset(&run.online.input); mp_motion_reset(&run.online.motion);
     gameplay_actor_t *actor = &gameplay.actors[4];
-    actor->occupied = 1; actor->id = 42; actor->pos[2] = 1.3f;
+    actor->occupied = 1; actor->id = 42; actor->pos[2] = 1.3f;actor->health=100;
     motion_tags = (bipmove_player_info_t){.run_forward_speed=2.25f, .run_backward_speed=2,
         .run_sideways_speed=2, .sneak_forward_speed=1, .sneak_backward_speed=1,
         .sneak_sideways_speed=1, .run_acceleration=0.32f, .sneak_acceleration=0.32f,
@@ -177,6 +190,27 @@ static void remote_level_checks(void) {
     CHECK(!(mp_motion_step(&run.online.motion,4,42,&action,&motion_tags,&M.player,1,0,pos,NULL,NULL,&impact) & MP_MOTION_JUMP));
     CHECK(run.online.motion.crouch == 1.0f);
     M.player.height_standing = standing;
+    /* Only the current host-owned remote human can receive internal stun. */
+    amove_reset(4);mp_motion_reset(&run.online.motion);
+    actor->pos[0]=actor->pos[1]=0;actor->pos[2]=1.5f;
+    run.online.motion.grounded=1;run.online.motion.velocity[0]=motion_tags.run_forward_speed;
+    action.flags=0;action.throttle_i=1;action.throttle_j=0;action.yaw=0;
+    motion_tags.minimum_stun_time=.1f;motion_tags.maximum_stun_time=1;
+    motion_tags.stun_movement_penalty=.5f;motion_tags.stun_turning_penalty=.5f;
+    const float stun_hit[3]={.8f,.8f,.5f};
+    mp_level_remote_stun(actor->id,stun_hit);CHECK(run.online.motion.stun==0);
+    actor->ai_flags|=GP_AI_REMOTE_HUMAN;
+    mp_level_remote_stun(actor->id+1,stun_hit);CHECK(run.online.motion.stun==0);
+    run.online.ticket.role=NET_ROLE_GUEST;
+    mp_level_remote_stun(actor->id,stun_hit);CHECK(run.online.motion.stun==0);
+    run.online.ticket.role=NET_ROLE_HOST;
+    mp_level_remote_stun(actor->id,stun_hit);CHECK(run.online.motion.stun==.8f && run.online.motion.stun_ticks==18);
+    run.online.host_prediction.pending=predicted;run.online.host_prediction.pending.valid=1;
+    mp_level_remote_move(&run,&action);
+    CHECK(run.online.motion.stun_ticks==18 && !run.online.host_prediction.pending.valid);
+    CHECK(run.online.motion.velocity[0]<motion_tags.run_forward_speed);
+    for(int k=0;k<18;k++) { gameplay.tick++;mp_level_remote_move(&run,&action); }
+    CHECK(run.online.motion.stun==0 && run.online.motion.stun_ticks==0);
     /* Actual host impulse enters the capsule once, before prediction. A queued
      * pre-hit pose must not erase the lift; next step must not apply it again. */
     amove_reset(4);mp_motion_reset(&run.online.motion);
@@ -198,6 +232,21 @@ static void remote_level_checks(void) {
     /* Downward impacts preserve sign; upward-only handling would lose these. */
     gameplay.knock_actor[4][2]=-.1f;
     mp_level_remote_move(&run,&action);CHECK(run.online.motion.fall>0);
+    /* A harmful real collision applies host damage once and keeps death state. */
+    amove_reset(4);mp_motion_reset(&run.online.motion);
+    actor->pos[0]=actor->pos[1]=0;actor->pos[2]=1.5f;actor->health=1;
+    run.online.motion.fall=FALL_MAX_SPEED;run.online.motion.air_ticks=8;
+    landing_hits=0;
+    for(int k=0;k<20 && !landing_hits;k++) mp_level_remote_move(&run,&action);
+    CHECK(landing_hits==1 && landing_amount>=FALL_DAMAGE_MINIMUM && actor->state==GP_DEAD);
+    mp_level_remote_move(&run,&action);CHECK(landing_hits==1);
+    actor->state=GP_IDLE;actor->health=100;
+    /* Host local fall uses the same curve; guest/campaign-off calls do not. */
+    air_time=1;local_landing_hits=0;campaign_mode=0;
+    player_fall_damage(FALL_MAX_SPEED);CHECK(local_landing_hits==1);
+    run.online.ticket.role=NET_ROLE_GUEST;player_fall_damage(FALL_MAX_SPEED);CHECK(local_landing_hits==1);
+    run.online.ticket.role=NET_ROLE_HOST;mp_mode=0;player_fall_damage(FALL_MAX_SPEED);CHECK(local_landing_hits==1);
+    mp_mode=2;air_time=.1f;player_fall_damage(FALL_MAX_SPEED);CHECK(local_landing_hits==1);
     /* No guest authority, stale ticket, dead body, bad physics or failed link. */
     run.online.ticket.role = NET_ROLE_GUEST;
     float held_pos[3];memcpy(held_pos,actor->pos,12);

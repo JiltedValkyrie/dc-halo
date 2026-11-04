@@ -8,15 +8,51 @@
 #include "actor_mover.h"
 #include "player_motion.h"
 #include "net_input.h"
+#include "fall_damage.h"
 
 typedef struct {
     float velocity[2], fall, crouch, grounded_ticks, land_freeze;
-    uint8_t grounded;
+    float stun;
+    uint32_t stun_tick;
+    uint16_t stun_ticks;
+    uint8_t grounded, air_ticks;
 } mp_motion_t;
-_Static_assert(sizeof(mp_motion_t) == 28, "remote motion state budget");
+_Static_assert(sizeof(mp_motion_t) == 36, "remote motion and damage state budget");
 
 enum { MP_MOTION_JUMP = 1, MP_MOTION_LAND = 2 };
 static inline void mp_motion_reset(mp_motion_t *m) { memset(m, 0, sizeof *m); }
+
+/* Age on the gameplay clock, not once per catch-up move. Hits may arrive on
+ * either side of a move; a second call at the same tick cannot age them twice. */
+static inline void mp_motion_stun_tick(mp_motion_t *m, uint32_t now) {
+    if (!m->stun_ticks) { m->stun_tick = now; return; }
+    const uint32_t elapsed = now - m->stun_tick;
+    if (elapsed >= UINT32_C(0x80000000)) return;
+    m->stun_tick = now;
+    if (elapsed >= m->stun_ticks) { m->stun_ticks = 0; m->stun = 0.0f; }
+    else m->stun_ticks = (uint16_t)(m->stun_ticks - elapsed);
+}
+
+/* units/units.c unit_damage_aftermath: increment/cap already carry damage.scale.
+ * Bounds come from matg player_information, as for the local human. */
+static inline void mp_motion_stun(mp_motion_t *m, const float hit[3], float minimum, float maximum, uint32_t now) {
+    mp_motion_stun_tick(m, now);
+    const float increment = shz_fmaxf(hit[0], 0.0f), cap = shz_clampf(hit[1], 0.0f, 1.0f);
+    if (m->stun < cap) m->stun = shz_fminf(m->stun + increment, cap);
+    const unsigned lo = (unsigned)(shz_clampf(minimum, 0.0f, 10.0f) * 30.0f);
+    const unsigned hi = (unsigned)(shz_clampf(maximum, 0.0f, 10.0f) * 30.0f);
+    unsigned ticks = m->stun_ticks < lo ? lo : m->stun_ticks;
+    ticks += (unsigned)(shz_clampf(hit[2], 0.0f, 10.0f) * 30.0f);
+    m->stun_ticks = (uint16_t)(ticks > hi ? hi : ticks);
+}
+/* Same 0.25 s spawn/teleport grace as the local DCE human, at 30 Hz. The
+ * returned damage is host collision evidence; no client impact is consumed. */
+static inline float mp_motion_landing_damage(mp_motion_t *m, int events, float impact) {
+    const float damage = (events & MP_MOTION_LAND) && m->air_ticks >= 8 ? fall_damage_amount(impact) : 0.0f;
+    if (m->grounded) m->air_ticks = 0;
+    else if (m->air_ticks < UINT8_MAX) m->air_ticks++;
+    return damage;
+}
 
 /* pos is the biped origin; the mover takes the lower sphere's centre. Host
  * supplies match speed/stun, never values claimed by the guest. Returns -1

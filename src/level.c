@@ -1003,6 +1003,7 @@ static void mp_carnage_frame_draw(int in_pause);   /* the report of the running 
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
 static int mp_level_guest(void);
+static void mp_level_remote_stun(uint32_t id, const float hit[3]);
 static void mp_level_guest_apply(float *fall_speed, int *grounded);
 static void mp_level_input_send(const controls_out_t *co, int blocked);
 static void mp_level_snapshot_send(const controls_out_t *co);   /* one latest state after the frame's ticks */
@@ -28155,6 +28156,9 @@ static void body_impact_fx(uint32_t id,const float pos[3],const float dir[3]) {
 }
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
+#if DCE_MULTIPLAYER
+    if(kind==GP_EVENT_HUMAN_STUN) { mp_level_remote_stun(id,target);return; }
+#endif
     if(kind==GP_EVENT_ACTOR_BEAM) {   /* a sentinel's beam: the latest of its burst, drawn for 0.2 s (draw_sentinel_beams) */
         for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) { sbm_add(&sentinel_beams,i,pos,target,gameplay.tick);break; }
         return;
@@ -28328,11 +28332,16 @@ static void firefight_lost_tick(void) {
         }
     }
 }
-/* The walking player's falling damage (src/fall_damage.h; OpenCE biped_falling_damage :803-870): campaign only (FIREFIGHT has its kill volumes), not in a scene or under the GODMODE tool.
+/* The walking player's falling damage (src/fall_damage.h; OpenCE biped_falling_damage :803-870): campaign and host/local MP (FIREFIGHT has its kill volumes), not in a scene or under the GODMODE tool.
  * `air_time` is the seconds airborne before this landing: a spawn, checkpoint or teleport that puts the feet on the floor again is no fall (a harmful 3 wu fall takes 1.4 s). */
 static void player_fall_damage(float impact) {
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) return;
+#endif
+#if DCE_MULTIPLAYER
+    if (mp_mode) {
+        if (cinema_mode || cinematic_on || gameplay.player.dead || god_active() || air_time < 0.25f) return;
+    } else
 #endif
     if (!campaign_mode || firefight_mode || cinema_mode || cinematic_on || gameplay.player.dead || god_active() || air_time < 0.25f) return;
     const float damage = fall_damage_amount(impact);
@@ -39345,6 +39354,19 @@ static int mp_level_prediction_riding(const float pos[3], float radius, int grou
     return 0;
 }
 
+/* Authoritative gameplay emission only; incoming packets never call this. */
+static void mp_level_remote_stun(uint32_t id, const float hit[3]) {
+    mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST || r->match.game.over) return;
+    const int slot = mp_level_bot_slot(1);
+    if (slot < 0 || gameplay.actors[slot].id != id || !(gameplay.actors[slot].ai_flags & GP_AI_REMOTE_HUMAN)) return;
+    bipmove_player_info_t pi; bipmove_kind_t kind;
+    if (!amove_player_tags(&pi, &kind)) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: player physics unavailable"); mp_leave = 1; return;
+    }
+    mp_motion_stun(&r->online.motion, hit, pi.minimum_stun_time, pi.maximum_stun_time, gameplay.tick);
+}
+
 static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
     if (r->online.ticket.role != NET_ROLE_HOST) return;
     net_action_t action = *input;
@@ -39370,10 +39392,21 @@ static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
         r->online.host_prediction.pending.valid = 0;
         r->online.host_prediction.echo_valid = 0;
     }
+    mp_motion_stun_tick(&r->online.motion, gameplay.tick);
+    if (r->online.motion.stun > 0.0f) {
+        r->online.host_prediction.pending.valid = 0;
+        r->online.host_prediction.echo_valid = 0; /* a client pose cannot undo host stun */
+    }
     float impact;
-    if (mp_motion_step(&r->online.motion, (unsigned)slot, a->id, &action, &pi, &kind,
-            r->match.game.p[1].speed, 0.0f, a->pos, player_clip, NULL, &impact) < 0) {
+    const int motion_events = mp_motion_step(&r->online.motion, (unsigned)slot, a->id, &action, &pi, &kind,
+            r->match.game.p[1].speed, r->online.motion.stun, a->pos, player_clip, NULL, &impact);
+    if (motion_events < 0) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote player move failed"); mp_leave = 1; return;
+    }
+    const float landing_damage = mp_motion_landing_damage(&r->online.motion, motion_events, impact);
+    if (landing_damage > 0.0f) {
+        gameplay_damage_actor(&gameplay, slot, landing_damage, &combat_world);
+        if (a->state == GP_DEAD) return; /* never overwrite the death with MOVE/IDLE below */
     }
     a->yaw = action.yaw; r->pitch[0] = shz_clampf(action.pitch, -1.4922565f, 1.4922565f);
     a->target = GP_TARGET_NONE; a->last_seen = 0.0f;
@@ -39399,7 +39432,7 @@ static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
     a->move_dir = mp_body_move_dir(a->vel[0], a->vel[1], a->yaw);
     a->moving = shz_vec2_magnitude_sqr(shz_vec2_init(a->vel[0], a->vel[1])) > 1.0e-8f;
     a->state = a->moving ? GP_MOVE : GP_IDLE;
-    /* Damage stun/replay, landing damage and pose events remain required
+    /* Guest damage replay, turning stun and pose events remain required
      * before enabling HOST START. */
 }
 
