@@ -42,6 +42,44 @@ class MpEngineHost(unittest.TestCase):
     def test_rules_dc_math_flags(self):
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"])
 
+    def test_king_of_the_hill(self):   # src/mp_king.h, docs/archive/multiplayer/MP_MODE_KING.md
+        self.run_c([], "mp_king_test.c", "mp_king")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_king_test.c", "mp_king")
+
+    def test_capture_the_flag(self):   # src/mp_ctf.h, docs/archive/multiplayer/MP_MODE_CTF.md
+        self.run_c([], "mp_ctf_test.c", "mp_ctf")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_ctf_test.c", "mp_ctf")
+
+    def test_oddball_family(self):   # src/mp_oddball.h, docs/archive/multiplayer/MP_MODE_ODDBALL.md
+        self.run_c([], "mp_oddball_test.c", "mp_oddball")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_oddball_test.c", "mp_oddball")
+
+    def test_settings_and_presets(self):   # src/mp_presets.h + src/mp_settings.h + the engine reads of lives / odd man out / friendly fire
+        self.run_c([], "mp_settings_test.c", "mp_settings")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_settings_test.c", "mp_settings")
+
+    def test_presets_are_opence(self):   # the 26 rows are generated from OpenCE's builders (game/game_engine.c:5984-6858)
+        src = opence_file("game/game_engine.c")
+        if src is None:
+            self.skipTest(UNAVAILABLE)
+        sys.path.insert(0, str(ROOT / "tests"))
+        import gen_mp_presets as gen
+        d = gen.parse(str(src.parents[1]))
+        want = [gen.row(n, d[n]) for n in gen.ORDER]
+        text = (ROOT / "src/mp_presets.h").read_text(encoding="utf-8")
+        rows = re.findall(r"/\* (\w+) \*/ \{ (.*?) \},", text)
+        self.assertEqual([n for n, _ in rows], gen.ORDER)
+        for (name, vals), w in zip(rows, want):
+            self.assertEqual([x.strip() for x in vals.split(",")], [str(w[f]) for f in gen.FIELDS], name)
+
+    def test_king_cuts_the_slayer_score_by_mode_only(self):   # the shared gate: mode 0 (Slayer, Team Slayer) scores a kill, the other types do not
+        text = (ROOT / "src/mp_engine.h").read_text(encoding="utf-8")
+        self.assertIn("uint8_t mode;", text)
+        self.assertIn("if (killer != MP_NONE && g->v.mode == MP_MODE_SLAYER) {", text)
+        level = (ROOT / "src/mp_level.h").read_text(encoding="utf-8")
+        self.assertIn("mp_match_begin_variant(mp_match_t *m, const mp_variant_t *variant", level)
+        self.assertIn("mp_variant_slayer(&v, teams);" + chr(10) + "    mp_match_begin_variant(m, &v,", level)
+
     def test_nav_routes(self):   # S3 src/mp_nav.h
         self.run_c([], "mp_nav_test.c", "mp_nav")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_nav_test.c", "mp_nav")
@@ -597,7 +635,7 @@ class MpHudSource(unittest.TestCase):
             self.skipTest(UNAVAILABLE)
         theirs = dict((int(i), s) for i, s in re.findall(r'/\* (\d+) \*/ L"([^"]*)"', src.read_text(encoding="utf-8", errors="replace")))
         ours = dict((int(i), s) for i, s in re.findall(r'/\* (\d+) \*/ "([^"]*)"', self.text))
-        self.assertEqual(sorted(ours), list(range(36, 102)))
+        self.assertEqual(sorted(ours), list(range(36, 167)))
         for i, s in ours.items():
             self.assertEqual(s, theirs.get(i), f"string {i}")
         self.assertIn("#define FIRST_FALLBACK_MULTIPLAYER_GAME_TEXT_STRING 36", src.read_text(encoding="utf-8", errors="replace"))
