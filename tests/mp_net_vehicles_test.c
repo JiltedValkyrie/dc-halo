@@ -76,16 +76,30 @@ static void test_smooth(void) {
 }
 static void test_snap_take(void) {
     static mp_snapshot_t pose; static mp_authority_t a; uint8_t d[NET_MAX_PAYLOAD]; mp_nv_packet_t t; uint8_t fresh = 0;
-    memset(&t, 0, sizeof t);
+    memset(&t, 0, sizeof t); memset(d, 0, sizeof d);
     CHECK(!mp_nv_snap_take(&pose, &a, 1, 2, d, MP_AUTH_BYTES - 1, &t, &fresh));
-    memset(d, 0, sizeof d);
     d[MP_AUTH_BYTES] = 9;   /* an invalid trailer: refused before the state is even looked at */
     CHECK(!mp_nv_snap_take(&pose, &a, 1, 2, d, MP_AUTH_BYTES + 11, &t, &fresh) && !fresh && !pose.clock.valid);
+}
+static void test_seats(void) {
+    CHECK(mp_nv_seat_step(-1, -1, 0, 0) == MP_NV_SEAT_KEEP);
+    CHECK(mp_nv_seat_step(-1, 0, 0, 0) == MP_NV_SEAT_ENTER);
+    CHECK(mp_nv_seat_step(-1, 0, 1, 0) == MP_NV_SEAT_KEEP);    /* one body: leaves the other vehicle first */
+    CHECK(mp_nv_seat_step(-1, 0, 0, 1) == MP_NV_SEAT_KEEP);    /* the dead do not re-enter from a stale entry */
+    CHECK(mp_nv_seat_step(0, 0, 0, 0) == MP_NV_SEAT_KEEP);
+    CHECK(mp_nv_seat_step(0, -1, 0, 0) == MP_NV_SEAT_LEAVE);   /* forced exit and refusal alike are the host's word */
+    CHECK(mp_nv_seat_step(1, 0, 0, 0) == MP_NV_SEAT_LEAVE);
+    uint8_t ph = 1, left = 5;
+    mp_nv_seat_tick(&ph, &left, 3); CHECK(ph == 1 && left == 2);
+    mp_nv_seat_tick(&ph, &left, 3); CHECK(ph == 0 && !left);
+    ph = 2; left = 1; mp_nv_seat_tick(&ph, &left, 4); CHECK(ph == 2 && !left);   /* the exit holds for the host */
+    ph = 3; left = 0; mp_nv_seat_tick(&ph, &left, 1); CHECK(ph == 3);
 }
 /* MORE_TESTS */
 int main(void) {
     test_codec(); test_pick();
     test_smooth(); test_snap_take();
+    test_seats();
     /* MORE_CALLS */
     puts("mp_net_vehicles ok");
     return 0;

@@ -49,7 +49,7 @@ class HumanMover(unittest.TestCase):
                     cmd = [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                            f"-DDCE_MULTIPLAYER={multiplayer}", "-Dmemalign(a,n)=malloc(n)",
                            "-Isrc", f"-I{directory}", f"-I{sh4zam / 'include'}",
-                           "tests/mp_human_mover_test.c", "src/bipmove.c", "src/collision.c",
+                           "tests/mp_human_mover_test.c", "src/net/mp_net_vehicles.c", "src/bipmove.c", "src/collision.c",
                            "-lm", "-o", str(exe)]
                     build = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
                     self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
