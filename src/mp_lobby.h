@@ -142,6 +142,10 @@ static inline int mp_lobby_can_start(const mp_lobby_t *l) {
 static inline int mp_lobby_start(mp_lobby_t *l) {
     return mp_lobby_can_start(l) && net_pregame_start(&l->pending.game, l->play.role);
 }
+/* Directory listing is a lobby service: LOAD ends it. No TLS or heap use in a match. */
+static inline int mp_lobby_publish_open(mp_lobby_t *l) {
+    return !net_pregame_bind(&l->pending.game, &l->play.s) || l->pending.game.phase < NET_PRE_LOAD;
+}
 static inline int mp_lobby_busy(const mp_lobby_t *l) {
     return l->preparing || net_play_link_busy(&l->play);
 }

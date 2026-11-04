@@ -25,6 +25,8 @@ typedef struct {
 } mp_net_ticket_t;
 _Static_assert(sizeof(mp_net_ticket_t) == 48, "load ticket stack budget");
 
+int mp_net_directory_drained(void); /* no directory publisher thread/TLS heap left */
+int mp_net_clock_offset(int32_t *peer_minus_local_ms); /* 0 before an RTT sample; serial telemetry only */
 int mp_net_can_start(void);
 int mp_net_start(void); /* host only, both verified READY; does not load */
 int mp_net_take_load(mp_net_ticket_t *ticket); /* exactly once per LOAD */

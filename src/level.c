@@ -40316,6 +40316,10 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     if (!mp_net_take_load(&ticket)) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no current network match to load"); return -1;
     }
+    /* Publisher stopped at LOAD (mp_lobby_publish_open): let its TLS job and heap
+     * go before the map allocates. Keep-alives continue. Bound: one HTTPS deadline. */
+    for (const uint64_t settle = timer_ms_gettime64(); !mp_net_directory_drained() && timer_ms_gettime64() - settle < 12000; thd_sleep(16))
+        (void)mp_net_poll(NULL, NULL);
     /* One non-local body. No offline START, second controller or local menu
      * settings can substitute a different map/variant/score after admission. */
     const int local = ticket.role == NET_ROLE_HOST ? 0 : 1;

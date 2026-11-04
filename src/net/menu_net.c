@@ -84,7 +84,7 @@ static void online_poll(menu_t *m) {
 
 static void directory_host_poll(void) {
     if(!directory_leave_pending&&lobby.checked&&!lobby.preparing&&!lobby.data_error&&
-       np.opened&&np.started&&np.role==NET_ROLE_HOST&&net_link_state()==NET_L_UP) {
+       np.opened&&np.started&&np.role==NET_ROLE_HOST&&net_link_state()==NET_L_UP&&mp_lobby_publish_open(&lobby)) {
         const net_match_t *match=net_play_match(&np);
         directory_publish_info_t info={0};
         info.build=np.build;info.map_crc=match->map_crc;info.port=net_link_port();
@@ -114,6 +114,11 @@ int mp_net_poll(mp_net_data_fn on_data, void *user) {
     directory_host_poll();return status;
 }
 
+int mp_net_directory_drained(void) { return directory_publish_drained(); }
+int mp_net_clock_offset(int32_t *offset) {
+    if (!np.started || !np.s.srtt) return 0;
+    *offset = np.s.peer_clock_offset; return 1;
+}
 int mp_net_can_start(void) {
 #if DCE_OPENCE
     if (native) return 0;
