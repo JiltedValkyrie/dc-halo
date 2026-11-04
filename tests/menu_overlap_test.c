@@ -144,17 +144,69 @@ int main(int argc, char **argv) {
             check_page(&m, wide);
         }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        /* Network lobby uses the same fonts/cards, including long failure text. */
-        for (int row = 0; row < MP_NET_ROWS; row++)
-            for (int v = 0; v < 8; v++) {
+        /* HOST / JOIN / LEAVE use the real fonts in both themes, including the
+         * long DHCP error and peer-quiet status, player plates and edited digits. */
+        static const menu_net_view_t network_states[] = {
+            { .status = NET_PLAY_OFF },
+            { .status = NET_PLAY_CONNECTING, .ind = { .state = NET_IND_CONNECTING }, .trying = NET_LINK_MODEM },
+            { .status = NET_PLAY_LINK_FAILED, .error = NET_E_DHCP },
+            { .checking = 1 },
+            { .checking = 3 },
+            { .data_error = NET_R_GAMETYPE },
+            { .status = NET_PLAY_WAITING, .ind = { .state = NET_IND_WAITING }, .players = 1, .busy = 1 },
+            { .status = NET_PLAY_JOINING, .ind = { .state = NET_IND_JOINING }, .busy = 1 },
+            { .status = NET_PLAY_JOINED, .ind = { .state = NET_IND_ONLINE }, .players = NET_MAX_PLAYERS, .busy = 1, .can_start = 1 },
+            { .status = NET_PLAY_PEER_QUIET, .ind = { .state = NET_IND_ONLINE }, .players = NET_MAX_PLAYERS, .busy = 1 },
+            { .status = NET_PLAY_REFUSED, .ind = { .state = NET_IND_WAITING }, .reason = NET_R_MAP },
+            { .status = NET_PLAY_NO_ANSWER, .ind = { .state = NET_IND_WAITING } },
+            { .status = NET_PLAY_LOST, .ind = { .state = NET_IND_LOST }, .lost = 1 },
+            { .status = NET_PLAY_ENDED, .ind = { .state = NET_IND_WAITING } },
+            { .status = NET_PLAY_CLOSING, .ind = { .state = NET_IND_LEAVING }, .busy = 1 }
+        };
+        for (int theme = 0; theme < 2; theme++)
+            for (unsigned state = 0; state < sizeof network_states / sizeof network_states[0]; state++) {
                 menu_init(&m);
                 if (wide) m.video.res_index = VIDEO_RES_WIDE;
-                m.page = PAGE_MP_NET; m.mp_net_row = row; m.mp_net_role = v & 1;
-                m.mp_net_busy = (uint8_t)((v >> 1) & 1); m.theme = (v >> 2) & 1;
-                m.mp_net_ip = m.mp_net_local_ip = 0xC8C8C8C8u;
-                snprintf(m.mp_net_status, sizeof m.mp_net_status, "No answer from the host. Check its address and connection.");
-                snprintf(what, sizeof what, "NETWORK wide %d row %d state %d", wide, row, v);
+                m.theme = theme; m.mp_net = network_states[state];
+                m.mp_net.ip = 0xC8C8C8C8u; m.mp_net.port = 65535;
+                m.mp_net.link = NET_LINK_MODEM; m.mp_net.ind.ping_ms = 999;
+                m.mp_net.match.gametype = 1; m.mp_net.match.score = 50;
+                memset(m.mp_join_digits, 2, sizeof m.mp_join_digits);
+                for (unsigned slot = 0; slot < NET_MAX_PLAYERS; slot++) {
+                    net_play_slot_t *sl = &m.mp_net.slots[slot];
+                    sl->present = slot < m.mp_net.players; sl->is_host = slot == 0; sl->is_you = slot == 0;
+                    sl->ping_ms = slot == 0 ? NET_PING_NONE : 999;
+                    memset(sl->name, 'W', NET_NAME_MAX); sl->name[NET_NAME_MAX] = 0;
+                }
+                m.page = PAGE_MP_HOST;
+                snprintf(what, sizeof what, "HOST wide %d theme %d state %u", wide, theme, state);
                 check_page(&m, wide);
+                m.page = PAGE_MP_JOIN;
+                for (unsigned slot = 0; slot < NET_MAX_PLAYERS; slot++) m.mp_net.slots[slot].is_you = slot == 1;
+                for (int row = 0; row < MP_JOIN_ROWS; row++)
+                    for (int edit = -1; edit < MENU_MP_JOIN_DIGITS; edit++) {
+                        if (edit >= 0 && row != (edit < MENU_MP_JOIN_ADDR ? MP_JOIN_ADDRESS : MP_JOIN_PORT)) continue;
+                        m.mp_join_row = (uint8_t)row; m.mp_join_edit = edit >= 0; m.mp_join_pos = (uint8_t)(edit < 0 ? 0 : edit);
+                        snprintf(what, sizeof what, "JOIN wide %d theme %d state %u row %d edit %d", wide, theme, state, row, edit);
+                        check_page(&m, wide);
+                    }
+#if DCE_OPENCE
+                m.mp_join_edit = 0; m.mp_crossplay = 1;
+                for (unsigned slot = 0; slot < NET_MAX_PLAYERS; slot++) m.mp_net.slots[slot].is_host = 0;
+                for (int reason = MENU_NATIVE_WAIT_PLAYER; reason <= MENU_NATIVE_CONNECTION; reason++)
+                    for (int row = 0; row < MP_JOIN_ROWS; row++) {
+                        m.mp_net.reason = (uint8_t)reason; m.mp_join_row = (uint8_t)row;
+                        snprintf(what, sizeof what, "NATIVE JOIN wide %d theme %d state %u row %d reason %d", wide, theme, state, row, reason);
+                        check_page(&m, wide);
+                    }
+                m.mp_crossplay = 0;
+#endif
+                m.page = PAGE_MP_LEAVE;
+                for (int row = 0; row < MP_LEAVE_ROWS; row++) {
+                    m.mp_leave_row = (uint8_t)row;
+                    snprintf(what, sizeof what, "LEAVE wide %d theme %d state %u row %d", wide, theme, state, row);
+                    check_page(&m, wide);
+                }
             }
         /* MULTIPLAYER (F15 S7): every row, both types, every map, 0 / 1 / 7 bots, a release disc and the single image; the main menu with its live row */
         for (int row = 0; row < MP_ROWS; row++)

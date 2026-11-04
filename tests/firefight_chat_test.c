@@ -212,15 +212,14 @@ int main(int argc, char **argv) {
     ffc_init(&c, 99, 3);
     ffc_player_text(&c, "wtf");
     for (int i = 0; i < 40; i++) ffc_tick(&c, 0.1f);
-    int bot_lines = 0, player_lines = 0, who, i = 0;
-    const char *text;
+    int bot_lines = 0, player_lines = 0, who = -1, i = 0;
+    const char *text = NULL;
     while (ffc_log_get(&c, i++, &who, &text)) { if (who) bot_lines++; else player_lines++; }
     CHECK(player_lines == 1 && bot_lines >= 1 && bot_lines <= 2);   /* a general line is answered by at most two bots */
     ffc_init(&c, 99, 3);
     ffc_player_text(&c, "quill hello");
     for (int k = 0; k < 40; k++) ffc_tick(&c, 0.1f);
-    ffc_log_get(&c, 1, &who, &text);
-    CHECK(ffc_log_count(&c) == 2 && who == 3);   /* an addressed bot answers, alone */
+    CHECK(ffc_log_get(&c, 1, &who, &text) && ffc_log_count(&c) == 2 && who == 3);   /* an addressed bot answers, alone */
     ffc_init(&c, 5, 3);
     ffc_player_text(&c, "zzzz");
     for (int k = 0; k < 40; k++) ffc_tick(&c, 0.1f);
@@ -302,7 +301,7 @@ int main(int argc, char **argv) {
     ffc_copy_clean(clean, sizeof(clean), NULL); CHECK(clean[0] == 0);
     ffc_init(&c, 9, 3);
     ffc_push(&c, 0, big);
-    ffc_log_get(&c, 0, &who, &text); CHECK(strlen(text) <= FFC_TEXT_MAX);
+    CHECK(ffc_log_get(&c, 0, &who, &text) && strlen(text) <= FFC_TEXT_MAX);
 
     /* ---- typing: open, shift, backspace, send, cancel, overflow ---- */
     uint8_t keys[32];
@@ -324,8 +323,7 @@ int main(int argc, char **argv) {
     tap_key(&c, keys, 0x2b, 0); tap_key(&c, keys, 0x39, 0); tap_key(&c, keys, 0x68, 0); tap_key(&c, keys, 0x62, 0);   /* tab, caps lock, F-key, keypad: nothing printed */
     CHECK(!strcmp(c.text, "Hi a"));
     CHECK(tap_key(&c, keys, KEY_ENTER, 0) == FFC_TYPE_SENT && !c.typing && c.len == 0);
-    ffc_log_get(&c, 0, &who, &text);
-    CHECK(who == 0 && !strcmp(text, "Hi a"));
+    CHECK(ffc_log_get(&c, 0, &who, &text) && who == 0 && !strcmp(text, "Hi a"));
     CHECK(tap_key(&c, keys, KEY_ENTER, 0) == FFC_TYPE_OPEN);   /* Enter opens too */
     tap_key(&c, keys, 0x04, 0);
     CHECK(tap_key(&c, keys, KEY_ESCAPE, 0) == FFC_TYPE_CANCELLED && !c.typing && c.text[0] == 0);   /* Esc cancels, nothing sent */
@@ -369,13 +367,12 @@ int main(int argc, char **argv) {
     ffc_wheel_update(&c, 1, 0, 1, 1, 0, 0);   /* QUILL -> KILN */
     CHECK(c.wheel_target == 2);
     CHECK(ffc_wheel_update(&c, 0, 0, 1, 0, 0, 0) == FFC_WHEEL_SENT && !c.wheel_open);   /* released on FOLLOW ME, to KILN */
-    ffc_log_get(&c, 0, &who, &text);
-    CHECK(who == 0 && !strcmp(text, "KILN, Follow me") && c.orders[1].follow == FFB_FOLLOW_TIGHT && c.orders[0].follow == FFB_FOLLOW_NORMAL && c.orders[2].follow == FFB_FOLLOW_NORMAL);
+    CHECK(ffc_log_get(&c, 0, &who, &text) && who == 0 && !strcmp(text, "KILN, Follow me") && c.orders[1].follow == FFB_FOLLOW_TIGHT && c.orders[0].follow == FFB_FOLLOW_NORMAL && c.orders[2].follow == FFB_FOLLOW_NORMAL);
     ffc_init(&c, 12, 3);
     ffc_wheel_update(&c, 1, 0, 0, 0, 0, 0);
     ffc_wheel_update(&c, 1, 1, 0, 0, 0, 0);
     CHECK(ffc_wheel_update(&c, 0, 1, 0, 0, 0, 0) == FFC_WHEEL_SENT && c.orders[0].stance == FFB_STANCE_PUSH && c.orders[1].stance == FFB_STANCE_PUSH);   /* east: ATTACK, to all */
-    ffc_log_get(&c, 0, &who, &text); CHECK(!strcmp(text, "Attack"));
+    CHECK(ffc_log_get(&c, 0, &who, &text) && !strcmp(text, "Attack"));
     ffc_wheel_update(&c, 1, 0, 0, 0, 0, 0);
     ffc_wheel_update(&c, 1, 0, -1, 0, 0, 0);
     CHECK(ffc_wheel_update(&c, 0, 0, 0.1f, 0, 0, 0) == FFC_WHEEL_CANCELLED);   /* released in the middle: nothing sent */
@@ -510,8 +507,8 @@ int main(int argc, char **argv) {
         ffc_init(&o, 5, 3);
         const char *text = NULL;
         int who = -1;
-        ffc_push(&o, 1, "Good shooting, Chief."); ffc_log_get(&o, 0, &who, &text);
-        CHECK(!strcmp(text, "Good shooting, Chief.") && !strcmp(name_of(&o, 0), "CHIEF"));   /* no tag: unchanged */
+        ffc_push(&o, 1, "Good shooting, Chief.");
+        CHECK(ffc_log_get(&o, 0, &who, &text) && !strcmp(text, "Good shooting, Chief.") && !strcmp(name_of(&o, 0), "CHIEF"));   /* no tag: unchanged */
         ffc_set_player(&o, "ab7zzz", 0);   /* four characters at most */
         CHECK(!strcmp(o.tag, "AB7Z") && !o.female && !strcmp(ffc_who_name_c(&o, 0), "AB7Z") && !strcmp(ffc_who_name_c(&o, 2), ffb_people[1].name));
         ffc_set_player(&o, "a-b-c", 0);   /* a hyphen in the 2nd or 3rd place only */
@@ -527,15 +524,17 @@ int main(int argc, char **argv) {
         };
         for (int i = 0; i < (int)(sizeof(cases) / sizeof(cases[0])); i++) {
             ffc_push(&o, 1, cases[i][0]);
-            ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text);
+            const int got = ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text);
+            CHECK(got);
+            if (!got) continue;
             if (strcmp(text, cases[i][1])) printf("  [%s] -> [%s] want [%s]\n", cases[i][0], text, cases[i][1]);
             CHECK(!strcmp(text, cases[i][1]) && who == 1);
         }
         ffc_set_player(&o, "xyz", 0);
-        ffc_push(&o, 1, "Hop in, sir!"); ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text);
-        CHECK(!strcmp(text, "Hop in, sir!"));   /* a male player keeps sir */
-        ffc_push(&o, 0, "chief sir"); ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text);
-        CHECK(who == 0 && !strcmp(text, "chief sir"));   /* what the player typed is never changed */
+        ffc_push(&o, 1, "Hop in, sir!");
+        CHECK(ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text) && !strcmp(text, "Hop in, sir!"));   /* a male player keeps sir */
+        ffc_push(&o, 0, "chief sir");
+        CHECK(ffc_log_get(&o, ffc_log_count(&o) - 1, &who, &text) && who == 0 && !strcmp(text, "chief sir"));   /* what the player typed is never changed */
         {   /* OUTPOST FIREFIGHT with no TAG: she is a Spartan volunteer, "Spartan" where a line says "Chief" */
             static ffc_t sp;
             ffc_init(&sp, 5, 3);
@@ -544,7 +543,9 @@ int main(int argc, char **argv) {
                                         { "Quill! Chief's biggest fan.", "Quill! Chief's biggest fan." }, { "Hop in, sir!", "Hop in, sir!" } };
             for (int i = 0; i < (int)(sizeof(cases2) / sizeof(cases2[0])); i++) {
                 ffc_push(&sp, 1, cases2[i][0]);
-                ffc_log_get(&sp, ffc_log_count(&sp) - 1, &who, &text);
+                const int got = ffc_log_get(&sp, ffc_log_count(&sp) - 1, &who, &text);
+                CHECK(got);
+                if (!got) continue;
                 if (strcmp(text, cases2[i][1])) printf("  [%s] -> [%s] want [%s]\n", cases2[i][0], text, cases2[i][1]);
                 CHECK(!strcmp(text, cases2[i][1]) && who == 1);
             }
@@ -563,7 +564,9 @@ int main(int argc, char **argv) {
                         ffc_init(&o, 5, 3);
                         ffc_set_player(&o, "ZZZ", female);
                         ffc_push(&o, b + 1, line);
-                        ffc_log_get(&o, 0, &who, &text);
+                        const int got = ffc_log_get(&o, 0, &who, &text);
+                        CHECK(got);
+                        if (!got) continue;
                         const int has_chief = strstr(text, "hief") != NULL || strstr(text, "HIEF") != NULL;
                         if (has_chief) { lore++; CHECK(!strcmp(line, "Quill! Chief's biggest fan.")); }
                         if (strcmp(text, line)) swapped++;

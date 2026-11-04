@@ -157,6 +157,39 @@ heap, VRAM or AICA storage; prediction, weapon timing, hit acceptance and live
 shared movement remain open. Formal Haiku review unavailable. No playable or
 version credit is added by this source checkpoint.
 
+### Image7 qualification and HUD repair (2026-11-04)
+
+The clean `f3dda4b8` MP build links with native admission and bounded content
+worker diagnostics. Its private stage verifies 65 files / 72,018,470 B, with
+55 DPM records / 46,526,874 payload B. The original map is not staged.
+This is build/file evidence; no image7 or paired gameplay acceptance yet.
+
+The ten-shard suite exposed stale fixture assumptions and one real runtime
+fault: HUD flash phase zero called the raw reciprocal-square-root helper,
+producing NaN before pixel conversion. The existing safe SH4ZAM square root
+restores the pinned OpenCE `interface/hud_draw.c:get_flash_color` boundary.
+Strict/fast/sanitizer tests check 18 exact boundaries each, and the actual
+a10-tag regression passes. SH-4 text grows 8 B; data/BSS, stack, heap, VRAM
+and AICA deltas are zero. No timing or gameplay acceptance is inferred.
+
+Fixture corrections retain their assertions while naming missing whole-graph,
+complete-campaign and inventory prerequisites, isolating missing-input tests
+from environment configuration, and linking the host math library. Current
+menu rows and icon-release cache invalidation are tested explicitly. Actual
+Halo 2 map supplements close the earlier character-data skips: all 96 distinct
+character checks pass, including 40 Cortana checks with the real fixed cache.
+Voice export validation uses exact aligned index totals for both forms; a
+disc-dependent 70 KB census cap is removed. The actual runtime AICA budget,
+margin and full/trimmed/silent fallback are unchanged and remain tested.
+
+Original failures stay in the private receipts. Focused repairs/supplements
+must finish successfully before packaging; remaining unavailable campaign
+fixtures remain explicit skips. The pipeline will verify source identities,
+relink HUD and version from the committed checkpoint, and verify staged/image
+bytes. Campaign55/MP15 stay unchanged. Formal Haiku review is unavailable;
+lead supplemental review does not replace it. Native world/control/combat and
+both paired runtime delivery gates remain open.
+
 Current source checkpoint follows `839ef968`. The MP SH-4 ELF at `890f3947`
 compiled and linked successfully. Blood Gulch conversion reached MP animation
 metadata, where it exposed two real blockers: first-person throw key 0 was
