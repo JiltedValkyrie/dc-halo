@@ -21,6 +21,70 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
+### Match snapshot stream checkpoint (2026-11-03, after 733a0768)
+
+The production host now captures both actual bodies after the frame's match
+steps and sends one newest 78 B SNAP through the existing ticket-owned session.
+The existing scheduler caps SNAP at 10 Hz with a modem or unknown link, 30 Hz
+only with both links known BBA. Repeated frames, older ticks and catch-up frames
+do not emit a backlog. INPUT transmission is still pending.
+
+Local human vitality is converted from percent; remote actor vitality from
+absolute tag units divided by its maximum. Velocity already uses units per tick.
+Selected weapons are host-owned inventory slots, never weapon-kind IDs. The
+host's slot map retains surviving weapons across pickups. Remote buttons record
+the action actually consumed, including recovered transient input. Death credit
+is retained after the actor unbinds and cleared at spawn. Prediction flags remain
+clear because prediction reconciliation is not implemented. Remote powerups,
+vehicle ownership and corresponding events still require work.
+
+The guest receiver now validates an entire two-player pair before replacing its
+inbox or advancing its clock. Missing/duplicate/foreign IDs, invalid entries and
+stale ticks leave both prior bodies and the old tick intact. Packet entry order
+does not matter. Slot mapping is explicit: on the guest, wire 1 is local human 0,
+wire 0 is local actor 1; killer IDs require the same conversion. Inbox receipt
+does not yet mutate live gameplay, inventory, scores, spawns or camera state.
+
+OpenCE trace against the current configured source:
+`port/linux/game/network_distributed.c:1691-1762` captures host unit state;
+`:2608-2740` applies it on the client, with host unit identity at `:2652-2668`,
+host damage/powerups at `:2692-2715`, local correction and remote blending at
+`:2723-2726`. `source/objects/damage.c:159-166` suppresses client shield
+simulation. Older line citations in the imported codec predate this checkout.
+The existing SNAP bytes have **no unit/life generation**: if every death packet
+is lost, alive-to-alive cannot establish that it is the same unit. Do not use
+that transition as a respawn detector. Inventory/ammo/grenade counts, scores,
+match end and item presence also need authoritative replication.
+
+Budget: online context **780 B**, including a 120 B snapshot inbox, remains
+inside the existing **17,416 B** bot-nav union. **0 B added match allocation,
+VRAM or AICA**. Temporary decoded states and send buffers use stack; SH-4
+text/stack and loaded-map heap remain unmeasured. No asset or wire-format change.
+
+Native snapshot evidence: **4 focused checks PASS, zero skips, 28.936 s**. The
+extracted production capture/send/receive functions execute in strict and
+fast-math modes, including malformed-second-entry clock poisoning, complete
+pair rejection, reordered players, tick wrap/reset, role/ticket gates, vitality,
+weapon-slot changes, death fields and stream cadence. Existing snapshot codec
+and rate tests pass. A separate serial regression selection completed **23
+checks PASS, zero skips, 74.103 s**: real human mover/remote weapon fixtures,
+match wiring, campaign guards, v1 codec exchange and online startup/wait.
+Total **27 unique focused checks PASS**. The native toolchain is Zig/Clang,
+not a GCC/SH-4 qualification. This is mock-transport/source evidence, not a
+played match. Both runs are terminal; no build/test job remains to resume.
+
+**Next:** introduce loss-safe unit/life identity and authoritative inventory/
+rules/events without changing legacy v1 bytes, then apply the guest inbox with
+local prediction/remote interpolation and host-only damage, recharge, item and
+score mutation. `gameplay_update` currently advances both presentation time and
+combat: separating those is required, as are the frame-local weapon, grenade,
+pickup, fall-damage, vehicle and actor-settle writers. Guest input sampling and
+the remaining human combat paths follow. HOST START/main dispatch and the
+post-RUN stop stay disabled until those paths are coherent. Required paired DCE
+and DCE/Flycast-to-native-OpenCE demos, DreamPi/WAN qualification, formal Haiku
+review and target/full-suite gates remain open. The competing WSL workload is
+live; only serial Windows-native checks run on one CPU at BelowNormal priority.
+
 ### Host human weapon checkpoint (2026-11-03, after fd64091a)
 
 The host remote consumer now keeps a real `weapon_t`: selected inventory, ammo,

@@ -17,6 +17,29 @@ typedef struct {
 _Static_assert(sizeof(weapon_t) == 500, "human weapon state budget");
 _Static_assert(sizeof(mp_weapon_t) == 508, "human inventory/control budget");
 
+/* Retain inventory identities when the local host swaps/picks up weapons.
+ * The single-player weapon table is indexed by kind, not inventory slot.
+ * Empty slots are filled without renumbering surviving weapons. */
+static inline void mp_weapon_slots_sync(uint8_t slots[NET_INPUT_WEAPONS], const weapon_t *w) {
+    unsigned seen = 0;
+    for (unsigned i = 0; i < NET_INPUT_WEAPONS; i++) {
+        const unsigned k = slots[i];
+        if (k >= WPN_TYPES || !w->slots[k].owned || (seen & (1u << k))) slots[i] = WPN_TYPES;
+        else seen |= 1u << k;
+    }
+    for (unsigned k = 0; k < WPN_TYPES; k++) if (w->slots[k].owned && !(seen & (1u << k))) {
+        for (unsigned i = 0; i < NET_INPUT_WEAPONS; i++) if (slots[i] == WPN_TYPES) {
+            slots[i] = (uint8_t)k; seen |= 1u << k; break;
+        }
+    }
+}
+
+static inline int8_t mp_weapon_selected_slot(const uint8_t slots[NET_INPUT_WEAPONS], const weapon_t *w) {
+    if (w->kind < WPN_TYPES && w->slots[w->kind].owned)
+        for (unsigned i = 0; i < NET_INPUT_WEAPONS; i++) if (slots[i] == w->kind) return (int8_t)i;
+    return NET_INPUT_NONE;
+}
+
 /* The host owns this mapping. Pickups must replace the vacated inventory slot,
  * never reinterpret the guest's slot number as a weapon kind. */
 static inline unsigned mp_weapon_spawn(mp_weapon_t *m, unsigned primary, unsigned secondary, uint32_t seed) {

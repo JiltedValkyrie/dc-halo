@@ -145,7 +145,19 @@ OpenCE `struct distributed_unit_state` (port/linux/game/network_distributed.c:29
 | pad | 1 | | 0 |
 | current / recent body / shield damage | 0 | DEPARTURE | visual only (shield flare, HUD flash); 8 B a player to restore. The guest never runs its own shield recharge |
 
-The guest takes the newest host tick only (an older or repeated SNAP is dropped whole) and skips an entry whose player, killer or weapon is out of range.
+The base codec takes the newest host tick only and can decode entries separately.
+The two-player match caller (`mp_snapshot.h`) requires exactly two valid distinct
+player IDs and commits the pair and clock together. An invalid second entry,
+missing player or duplicate ID cannot poison the clock or partially replace
+the previous frame. Host wire 0 / guest wire 1 are unchanged; the guest maps wire
+1 to local human 0 and wire 0 to remote actor 1, including killer references.
+
+The match now captures and sends actual host body state after its frame's ticks;
+the guest accepts a complete pair into its inbox. Guest application remains
+pending. This payload has no unit/life generation, inventory kinds/ammo, scores
+or item presence. Those require separate authoritative replication before online
+launch; losing every dead snapshot cannot be treated as proof of the same life.
+PREDICTED remains clear until genuine prediction reconciliation supplies its tick.
 
 ## Budget (2 players)
 
@@ -166,14 +178,20 @@ control and reliable-event traffic need budget before the match loop is accepted
 links must be known BBA to use the fast profile; never infer that from RTT. Legacy
 v1 WELCOME has no host-link field, so v1 stays on the conservative slow profile.
 Reset the scheduler and codec states at each match. A late tick produces at most
-one send, not a catch-up burst. This scheduler and these codecs are host-tested,
-not yet called by the game match loop.
+one send, not a catch-up burst. The host SNAP scheduler and codecs are now called
+by the match loop and exercised through a native mock transport. Guest INPUT
+scheduling and actual emulator/modem/WAN measurements remain pending.
 
 ### Branch compatibility and validation
 
-The default v2 mode uses the upstream INPUT/SNAP codecs and v2 control layouts. Explicit v1 compatibility retains the previous v1 wire bytes and conservative link-rate behavior; it does not include the v2 session nonce or fast reconnect. Both peers choose v1 before the first packet. No automatic version switch or downgrade is allowed; peer build IDs and supported rules must match. Golden-byte and protocol host tests cover legacy v1 packet forms and v2 codecs.
+Default v3 retains the upstream INPUT/SNAP bytes and v2 HELLO/WELCOME layouts,
+adding the PREGAME barrier. Explicit v1/v2 modes omit PREGAME. v1 retains its
+previous wire bytes and conservative link-rate behavior; it does not include
+the v2 session nonce or fast reconnect. Both peers select the same protocol
+before the first packet; no automatic downgrade. Build IDs and supported rules
+must match. Native tests cover legacy packet forms and the shared codecs.
 
-Admission requires the actual executable build ID, supported protocol, selected rules and the map's actual bytes. The check is asynchronous and must finish before admission; CRC or metadata alone is not acceptance. The shared `menu_net` coordinator owns lobby admission and the async `mp_data` worker. It does not hand off to gameplay: the match loop remains unwired. B cancels the worker; menu ticks reap it without blocking page navigation, and the link stays up. LEAVE / DISCONNECT returns to the main page while cleanup continues. Offline START waits for worker and link cleanup. HOST START remains dim because network match play is unavailable.
+Admission requires the actual executable build ID, supported protocol, selected rules and the map's actual bytes. The check is asynchronous and must finish before admission; CRC or metadata alone is not acceptance. The shared `menu_net` coordinator owns lobby admission and the async `mp_data` worker. The online loader consumes a current LOAD ticket and waits for RUN; host movement/weapons and snapshot delivery are wired behind the explicit post-RUN stop. Guest simulation and reliable state/events remain unfinished. B cancels the worker; menu ticks reap it without blocking page navigation, and the link stays up. LEAVE / DISCONNECT returns to the main page while cleanup continues. Offline START waits for worker and link cleanup. HOST START remains dim because network match play is unavailable.
 
 The final unique host-test union ran 80 checks: 72 PASS and 8 SKIP (net 17; admission 38 = 30 PASS / 8 SKIP; OpenCE 19; menu text 6). There is no SH-4, Flycast gameplay or physical DreamPi acceptance.
 Sanitize outbound non-finite values by integer reads from struct storage before
