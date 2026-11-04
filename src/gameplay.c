@@ -4134,6 +4134,17 @@ __attribute__((noinline)) static void update_projectiles(gameplay_t *g, const ga
 
 int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float direction[3]) { return gameplay_throw_grenade_power(g, eye, direction, 1.0f); }
 
+#if DCE_MULTIPLAYER
+static int throw_grenade_owner(gameplay_t *g, const float eye[3], const float direction[3], float power,
+                               int owner, uint8_t *frags, uint8_t *plasmas, uint8_t *selected) {
+    if (!valid_pos(eye) || !valid_pos(direction) || !finite_float(power)) return 0;
+    unsigned type = *selected < GP_GRENADE_TYPES ? *selected : 0;
+    uint8_t *count = type == 0 ? frags : plasmas;
+    if (!*count) {
+        type ^= 1u; count = type == 0 ? frags : plasmas;
+        if (!*count) return 0;
+    }
+#else
 int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float direction[3], float power) {
     if (g->player.dead || !valid_pos(eye) || !valid_pos(direction)) return 0;
     unsigned type = g->player.grenade_type < GP_GRENADE_TYPES ? g->player.grenade_type : 0;
@@ -4143,6 +4154,7 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
         count = type == 0 ? &g->player.grenades : &g->player.plasma_grenades;
         if (!*count) return 0;
     }
+#endif
     float origin[3] = { eye[0], eye[1], eye[2] };
     {   const float flat = direction[0] * direction[0] + direction[1] * direction[1];
         if (flat > 1e-8f) { const float inv = shz_inv_sqrtf(flat) * GP_GRENADE_RISE; origin[0] -= direction[1] * inv; origin[1] += direction[0] * inv; }   /* cross((0, 0, 1), forward) is (-fy, fx, 0) */
@@ -4151,7 +4163,11 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
     int slot = free_projectile_slot(g);
     if (slot < 0 || !d) return 0;
     /* a grenade carries no initial velocity of its own (the thrower gives it): spawn it, then set the throw speed */
+#if DCE_MULTIPLAYER
+    int made = gameplay_fire_projectile(g, grenade_defs[type], origin, direction, owner, GP_TARGET_NONE);
+#else
     int made = gameplay_fire_projectile(g, grenade_defs[type], origin, direction, -1, GP_TARGET_NONE);
+#endif
     if (made < 0) return 0;
     float d2 = length2(direction), inv = shz_inv_sqrtf(d2);
     gameplay_projectile_t *p = &g->projectiles[made];
@@ -4162,12 +4178,31 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
     }
     for (int k = 0; k < 3; k++) p->vel[k] = direction[k] * inv * speed;
     (*count)--;
+#if DCE_MULTIPLAYER
+    *selected = (uint8_t)type;
+    if (!*count && (type == 0 ? *plasmas : *frags)) *selected = (uint8_t)(type ^ 1u);
+#else
     g->player.grenade_type = (uint8_t)type;
     if (!*count && (type == 0 ? g->player.plasma_grenades : g->player.grenades)) g->player.grenade_type = (uint8_t)(type ^ 1u);   /* switch on empty */
+#endif
     return 1;
 }
 
 #if DCE_MULTIPLAYER
+int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float direction[3], float power) {
+    if (!g || g->player.dead) return 0;
+    return throw_grenade_owner(g, eye, direction, power, -1, &g->player.grenades, &g->player.plasma_grenades, &g->player.grenade_type);
+}
+
+int gameplay_mp_human_throw(gameplay_t *g, int owner, const float eye[3], const float direction[3], float power,
+                            uint8_t *frags, uint8_t *plasmas, uint8_t *selected) {
+    if (!g || !mp_match || owner < 0 || owner >= GP_MAX_ACTORS || !frags || !plasmas || !selected ||
+            *frags > GP_GRENADE_MAX || *plasmas > GP_GRENADE_MAX || *selected >= GP_GRENADE_TYPES) return 0;
+    const gameplay_actor_t *a = &g->actors[owner];
+    if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_REMOTE_HUMAN)) return 0;
+    return throw_grenade_owner(g, eye, direction, power, owner, frags, plasmas, selected);
+}
+
 /* MP bot slot's frag at the release (units.c:11837-11947 unit_throw_grenade_release, the aim read then): the unit's grenade velocity (the cyborg's 10 wu/s, GP_GRENADE_SPEED,
  * the human's throw) on the low arc to `to` (projectiles.c:1878 projectile_aim, as the actors' grenade_arc), else straight at it when the speed does not reach.
  * The owner is the bot's slot (its kills). 1 thrown. */

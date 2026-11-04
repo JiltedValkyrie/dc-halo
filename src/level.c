@@ -38919,6 +38919,9 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
         r->online.remote_buttons = 0;
         r->online.dead_killer[1] = NET_SNAP_NO_PLAYER; r->online.dead_flags[1] = 0;
         if (r->online.ticket.role == NET_ROLE_HOST) {
+            r->online.authority.player[1].grenades = r->gren[0];
+            r->online.authority.player[1].plasma = 0;
+            r->online.authority.player[1].grenade_type = 0;
             mp_authority_spawn(&r->online.authority, 1);
             net_input_host_reset(&r->online.input); /* old-life held/pending actions cannot drive the new unit */
             mp_prediction_host_reset(&r->online.host_prediction);
@@ -39142,8 +39145,7 @@ static void mp_level_snapshot_authority(mp_run_t *r) {
         d->team = (uint8_t)p->team;
         mp_authority_inventory(d, i ? &r->online.arms.weapon : &weapon, i ? r->online.arms.slot_kind : r->online.local_slots);
         d->grenades = i ? r->gren[i - 1] : gameplay.player.grenades;
-        d->plasma = i ? 0 : gameplay.player.plasma_grenades;   /* remote grenade/pickup actions still pending */
-        d->grenade_type = i ? 0 : gameplay.player.grenade_type;
+        if (!i) { d->plasma = gameplay.player.plasma_grenades; d->grenade_type = gameplay.player.grenade_type; }
         const int zoom = i ? r->online.arms.zoom : zoom_level;
         d->zoom = zoom >= -1 && zoom <= 127 ? (int8_t)zoom : NET_INPUT_NONE;
     }
@@ -39557,8 +39559,10 @@ static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
 }
 
 static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
+    const uint16_t pressed = (uint16_t)(action->flags & ~r->online.remote_buttons);
+    r->online.remote_buttons = action->flags;
     const int slot = mp_level_bot_slot(1);
-    if (slot < 0 || !r->match.game.p[1].alive) return;
+    if (slot < 0 || !r->match.game.p[1].alive) { r->gthrow[0].state = GTHROW_IDLE; return; }
     gameplay_actor_t *a = &gameplay.actors[slot];
     bipmove_player_info_t pi;
     bipmove_kind_t kind;
@@ -39569,8 +39573,30 @@ static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
     const float eye[3] = {a->pos[0], a->pos[1], a->pos[2] + height};
     const shz_sincos_t yaw_sc = shz_sincosf(a->yaw), pitch_sc = shz_sincosf(r->pitch[0]);
     const float dir[3] = {pitch_sc.cos * yaw_sc.cos, pitch_sc.cos * yaw_sc.sin, pitch_sc.sin};
-    const int ev = mp_weapon_step(&r->online.arms, action, gthrow_busy(&r->gthrow[0]), eye, dir);
+    mp_authority_player_t *inventory = &r->online.authority.player[1];
+    gthrow_t *throwing = &r->gthrow[0];
     weapon_t *w = &r->online.arms.weapon;
+    /* The live selection cannot change during the wind-up. INPUT requests a
+     * type, never supplies a count. The existing DCE throw helper's keyframe
+     * releases once; OpenCE's full ending-animation gate is still pending. */
+    if (!gthrow_busy(throwing) && action->grenade >= 0 && action->grenade < GP_GRENADE_TYPES &&
+            (action->grenade ? inventory->plasma : r->gren[0])) inventory->grenade_type = (uint8_t)action->grenade;
+    if ((pressed & NET_INPUT_GRENADE) && (r->gren[0] || inventory->plasma) && !weapon_melee_busy(w) &&
+            w->reload_t <= 0.0f && !(weapon_def(w->kind)->flags & WPN_FLAG_PREVENTS_GRENADES) &&
+            gthrow_begin(throwing, gameplay.tick)) {
+        if (!(inventory->grenade_type ? inventory->plasma : r->gren[0])) inventory->grenade_type ^= 1u;
+        r->online.arms.zoom = NET_INPUT_NONE;
+        const wpn_grenade_def_t *grenade = weapon_grenade(inventory->grenade_type);
+        if (grenade && grenade->throw_sound != WPN_NONE) world_sound(a->pos, grenade->throw_sound, 200);
+    }
+    if (gthrow_step(throwing, gameplay.tick) == GTHROW_EV_RELEASE)
+        (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, 1.0f, &r->gren[0], &inventory->plasma, &inventory->grenade_type);
+    const int ev = mp_weapon_step(&r->online.arms, action, gthrow_busy(&r->gthrow[0]), eye, dir);
+    if ((ev & MP_WEAPON_MELEE_BEGIN) && gthrow_busy(throwing)) {
+        const float power = gthrow_interrupt(throwing, gameplay.tick);
+        if (power >= 0.0f)
+            (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, power, &r->gren[0], &inventory->plasma, &inventory->grenade_type);
+    }
     a->weapon = (uint8_t)w->kind;
     if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
         if (mp_fire_human_weapon(w, r->online.arms.zoom >= 0, eye, dir, slot) > 0)
@@ -39594,7 +39620,7 @@ static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
             if (melee->damage_sound != WPN_NONE) world_sound(a->pos, melee->damage_sound, 200);
         }
     }
-    /* Human grenade/pickup ownership, replicated shot/swing presentation and
+    /* Human pickup ownership, replicated shot/swing/grenade presentation and
      * camo events still need wiring. START remains disabled. */
 }
 
@@ -39602,7 +39628,6 @@ static void mp_level_remote_tick(mp_run_t *r) {
     if (mp_leave) return;
     net_action_t action;
     net_input_host_action(&r->online.input, r->match.game.tick, &action);   /* consumes pending once, shared by both systems */
-    r->online.remote_buttons = action.flags;
     mp_level_remote_move(r, &action);
     if (!mp_leave) mp_level_remote_weapon(r, &action);
 }

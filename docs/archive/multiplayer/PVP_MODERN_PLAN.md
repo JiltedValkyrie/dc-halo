@@ -25,6 +25,54 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
+### Host-owned human grenades (2026-11-03, after 82e834fd)
+
+Remote throws now use the player projectile path, with the remote actor as
+owner/ignored body/faction and the host's inventory as the only count source.
+The guest requests a type, never a count. Selection locks during wind-up; the
+release reads current aim, camera height and feet. Successful allocation alone
+spends a grenade; exhaustion, empty inventory and invalid/dead owners do not.
+An empty type falls back and switches to the remaining type. Held/repeated
+input does not repeat a throw. Death cancels the pending throw. A melee
+interruption before hand-off cancels; after hand-off it releases one grenade
+at the existing player's reduced-power calculation.
+
+The original frag bytes and authority inbox plasma/type bytes are reused;
+the host snapshot producer preserves those fields. Spawn initializes them only
+on the host, so spawning a guest's remote body cannot corrupt its received local
+inventory. Online context remains 4,244 B; no new resident pool, wire bytes,
+VRAM or audio assets. Both grenade types use existing throw sounds. Actual
+target text/stack, heap, VRAM and audio residency still require target evidence.
+
+OpenCE trace: `source/units/units.c:unit_throw_grenade_begin`,
+`unit_throw_grenade_move_to_hand`, `unit_throw_grenade_release` and the
+`unit_update` grenade-state switch. The current DCE helper retains its fixed
+cyborg keyframe and ends at release. OpenCE instead has an ending state until
+the throw animation finishes and the button is up. That recovery parity gap,
+guest unzoom/presentation, and the existing local-only void-return adaptation
+remain explicit follow-up work before enabling online launch; these tests do
+not certify complete grenade behavior. Bot ballistic aiming is not used.
+
+Evidence: 11 focused checks PASS, zero skips, 48.089 s
+(`mp-human-grenade-first.log`): five native fixture groups and six source guards.
+They cover real weapon/gameplay/collision code, local melee/team behavior in
+MP-off/on strict/fast modes, production host grenade release/count/ownership,
+guest reactions, unchanged MP-off preprocessing, snapshots and the existing
+throw schedule. Synthetic tags and platform boundary stubs remain; no actual
+asset load or network/emulator run. The four-check final interruption/inventory
+recheck also PASSes, zero skips, 15.377 s (`mp-human-grenade-final.log`); these
+repeat earlier groups, not four additional acceptance tests. Formal Haiku
+review is unavailable, not passed.
+
+**Current step / next:** checkpoint the validated host-authority slice. Next
+resolve online grenade recovery and guest unzoom, then item ownership and
+replicated shot/swing/projectile presentation. Connect the minimum match launch
+path for the first paired Flycast smoke test before final polish, while keeping
+all demo acceptance gates open. Other RE4 work still owns the heavy build slot;
+three RE4 extraction PIDs were still live at 23:33 local. Small Windows source
+checks use one CPU at BelowNormal. No SH-4 build, Flycast,
+console, DreamPi or WAN acceptance. All recurring automations remain stopped.
+
 ### Host-owned human melee (2026-11-03, after 1cb674c2)
 
 The host now consumes the guest's melee control through the real player weapon

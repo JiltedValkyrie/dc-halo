@@ -216,6 +216,7 @@ static void authority_stream(void) {
     weapon.reload_t=1.5f; weapon.cooldown=.1f; weapon.charge_t=.5f; zoom_level=1;
     gameplay.player.grenades=2; gameplay.player.plasma_grenades=3; gameplay.player.grenade_type=1;
     host.gren[0]=2; host.online.arms.zoom=-1;
+    host.online.authority.player[1].plasma=1;host.online.authority.player[1].grenade_type=1;
     deliver(&host,&guest,10); CHECK(accepted==1 && guest.online.snapshot.clock.tick==10);
     const mp_authority_t *a=&guest.online.authority;
     CHECK(a->rules_tick==10 && !a->over && a->team_score[0]==-3 && a->team_score[1]==8);
@@ -228,6 +229,7 @@ static void authority_stream(void) {
     CHECK(remote->weapon[1].kind==WPN_PISTOL && remote->weapon[1].mag==7 && remote->weapon[1].reserve==42);
     CHECK(remote->reload_ticks==45 && remote->cooldown_ticks==3 && remote->charge_ticks==15 && remote->zoom==1);
     CHECK(remote->grenades==2 && remote->plasma==3 && remote->grenade_type==1 && local->grenades==2);
+    CHECK(local->plasma==1 && local->grenade_type==1);   /* host-owned remote selection/counts survive the producer */
     /* Every dead packet lost: a new live unit still has a new identity, plus
      * authoritative score/deaths. No event receipt is needed to repair state. */
     mp_authority_spawn(&host.online.authority,1); host.match.game.p[1].deaths++;

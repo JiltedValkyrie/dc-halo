@@ -306,8 +306,108 @@ static void melee_owner_and_keyframe(void) {
     gameplay_mp_set(NULL);gameplay_release(&gameplay);
 }
 
+static int live_grenades(void) {
+    int count=0;
+    for(int i=0;i<GP_MAX_PROJECTILES;i++) if(gameplay.projectiles[i].active && gameplay.projectiles[i].def>=2) count++;
+    return count;
+}
+
+static void human_grenades(void) {
+    table.projectiles[2]=table.projectiles[0];table.projectiles[2].tag=202;
+    table.projectiles[2].render_class=WPN_RENDER_GRENADE;table.projectiles[2].v0=table.projectiles[2].vf=0;
+    table.projectiles[3]=table.projectiles[2];table.projectiles[3].tag=203;
+    table.projectile_count=4;table.grenade_count=2;
+    table.grenades[0]=(wpn_grenade_def_t){.projectile_def=2,.throw_sound=401};
+    table.grenades[1]=(wpn_grenade_def_t){.projectile_def=3,.throw_sound=402};
+    gameplay_set_projectile_defs(table.projectiles,4,NULL,0);gameplay_set_grenade_defs(2,3);
+    gameplay_init(&gameplay,1,17);
+    mp_run_t run={0};mp_match_begin(&run.match,0,1,0,10);gameplay_mp_set(&run.match.hook);
+    const float pos[3]={0,0,0};
+    actor_slot=gameplay_spawn(&gameplay,0,0,0,GP_MARINE,GP_HUMAN,pos,0);CHECK(actor_slot>=0);
+    gameplay_actor_t *body=&gameplay.actors[actor_slot];
+    body->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;body->faction=(uint8_t)mp_faction_of(1);
+    mp_match_bind(&run.match,1,actor_slot);mp_match_human_spawned(&run.match);
+    mp_weapon_spawn(&run.online.arms,WPN_RIFLE,WPN_PISTOL,77);
+    run.gren[0]=2;mp_authority_player_t *inventory=&run.online.authority.player[1];inventory->plasma=1;
+    gameplay.player.grenades=3;gameplay.player.plasma_grenades=2;
+    net_action_t a={.weapon=-1,.grenade=1,.zoom=-1,.flags=NET_INPUT_GRENADE|NET_INPUT_FIRE};
+    int mag=run.online.arms.weapon.mag;gameplay.tick=100;
+    mp_level_remote_weapon(&run,&a);
+    CHECK(gthrow_busy(&run.gthrow[0]) && inventory->grenade_type==1 && inventory->plasma==1 && !live_grenades());
+    a.weapon=1;a.grenade=0;   /* neither type nor weapon changes during the wind-up */
+    for(gameplay.tick=101;gameplay.tick<107;gameplay.tick++) {
+        mp_level_remote_weapon(&run,&a);CHECK(!live_grenades() && inventory->grenade_type==1);
+        CHECK(run.online.arms.weapon.kind==WPN_RIFLE && run.online.arms.weapon.mag==mag);
+    }
+    body->pos[0]=4;body->pos[1]=5;body->pos[2]=6;body->yaw=1.57079632679f;
+    run.online.motion.crouch=1;a.flags=NET_INPUT_GRENADE;
+    mp_level_remote_weapon(&run,&a);
+    CHECK(live_grenades()==1 && inventory->plasma==0 && run.gren[0]==2 && inventory->grenade_type==0);
+    gameplay_projectile_t *p=&gameplay.projectiles[0];
+    CHECK(p->def==3 && p->owner==actor_slot && p->ignore==actor_slot && p->faction==body->faction);
+    CHECK(shz_fabsf(p->pos[0]-3.95f)<.00001f && shz_fabsf(p->pos[1]-5)<.00001f && shz_fabsf(p->pos[2]-6.2f)<.00001f);
+    CHECK(shz_fabsf(p->vel[0])<.00001f && shz_fabsf(p->vel[1]-1.0f/3.0f)<.00001f && shz_fabsf(p->vel[2])<.00001f);
+    CHECK(gameplay.player.grenades==3 && gameplay.player.plasma_grenades==2);
+    for(gameplay.tick=108;gameplay.tick<125;gameplay.tick++) mp_level_remote_weapon(&run,&a);
+    CHECK(live_grenades()==1 && run.gren[0]==2);   /* holding and duplicate-tick calls do not repeat */
+
+    /* A fresh press releases one frag; an unavailable requested type stays out. */
+    a.flags=0;mp_level_remote_weapon(&run,&a);a.flags=NET_INPUT_GRENADE;a.grenade=1;
+    mp_level_remote_weapon(&run,&a);CHECK(inventory->grenade_type==0);
+    gameplay.tick+=7;mp_level_remote_weapon(&run,&a);CHECK(live_grenades()==2 && run.gren[0]==1);
+    mp_level_remote_weapon(&run,&a);CHECK(live_grenades()==2 && run.gren[0]==1);
+
+    /* Reload/melee/prevent-grenades reject the press; death cancels without spending. */
+    a.flags=0;mp_level_remote_weapon(&run,&a);run.online.arms.weapon.reload_t=1;
+    a.flags=NET_INPUT_GRENADE;mp_level_remote_weapon(&run,&a);CHECK(!gthrow_busy(&run.gthrow[0]));
+    run.online.arms.weapon.reload_t=0;a.flags=0;mp_level_remote_weapon(&run,&a);
+    run.online.arms.weapon.melee_ticks=5;a.flags=NET_INPUT_GRENADE;mp_level_remote_weapon(&run,&a);
+    CHECK(!gthrow_busy(&run.gthrow[0]));run.online.arms.weapon.melee_ticks=0;
+    a.flags=0;mp_level_remote_weapon(&run,&a);
+    table.weapons[run.online.arms.weapon.kind].flags|=WPN_FLAG_PREVENTS_GRENADES;
+    a.flags=NET_INPUT_GRENADE;mp_level_remote_weapon(&run,&a);CHECK(!gthrow_busy(&run.gthrow[0]));
+    table.weapons[run.online.arms.weapon.kind].flags&=~WPN_FLAG_PREVENTS_GRENADES;
+    a.flags=0;mp_level_remote_weapon(&run,&a);a.flags=NET_INPUT_GRENADE;mp_level_remote_weapon(&run,&a);
+    CHECK(gthrow_busy(&run.gthrow[0]));run.match.game.p[1].alive=0;gameplay.tick+=7;
+    mp_level_remote_weapon(&run,&a);CHECK(!gthrow_busy(&run.gthrow[0]) && run.gren[0]==1 && live_grenades()==2);
+    run.match.game.p[1].alive=1;
+
+    /* A melee interruption before hand-off cancels; after hand-off it drops
+     * exactly one reduced-power grenade, never a later full-power duplicate. */
+    mp_weapon_spawn(&run.online.arms,WPN_RIFLE,WPN_PISTOL,77);
+    a.flags=0;mp_level_remote_weapon(&run,&a);a.flags=NET_INPUT_GRENADE;mp_level_remote_weapon(&run,&a);
+    gameplay.tick++;a.flags=NET_INPUT_MELEE;mp_level_remote_weapon(&run,&a);
+    CHECK(!gthrow_busy(&run.gthrow[0]) && run.gren[0]==1 && live_grenades()==2);
+    mp_weapon_spawn(&run.online.arms,WPN_RIFLE,WPN_PISTOL,77);
+    a.flags=0;mp_level_remote_weapon(&run,&a);a.flags=NET_INPUT_GRENADE;mp_level_remote_weapon(&run,&a);
+    gameplay.tick+=4;a.flags=NET_INPUT_MELEE;mp_level_remote_weapon(&run,&a);
+    CHECK(!gthrow_busy(&run.gthrow[0]) && run.gren[0]==0 && live_grenades()==3);
+    const shz_vec3_t dropped=shz_vec3_init(gameplay.projectiles[2].vel[0],gameplay.projectiles[2].vel[1],gameplay.projectiles[2].vel[2]);
+    CHECK(shz_vec3_dot(dropped,dropped)>0 && shz_vec3_dot(dropped,dropped)<1.0f/9.0f);
+    gameplay.tick+=10;a.flags=0;mp_level_remote_weapon(&run,&a);CHECK(live_grenades()==3);
+
+    /* Same origin/speed as the local throw. Pool exhaustion and invalid owners
+     * cannot spend inventory, and a local player's death does not kill a peer. */
+    for(int i=0;i<GP_MAX_PROJECTILES;i++) gameplay.projectiles[i]=(gameplay_projectile_t){.active=1,.def=2,.owner=-1};
+    uint8_t frags=1,plasmas=1,selected=0;
+    CHECK(!gameplay_mp_human_throw(&gameplay,actor_slot,eye,direction,1,&frags,&plasmas,&selected));
+    CHECK(frags==1 && plasmas==1);
+    memset(gameplay.projectiles,0,sizeof gameplay.projectiles);gameplay.player.dead=1;
+    CHECK(gameplay_mp_human_throw(&gameplay,actor_slot,eye,direction,1,&frags,&plasmas,&selected));
+    CHECK(frags==0 && selected==1 && gameplay.projectiles[0].owner==actor_slot);
+    gameplay_projectile_t remote=gameplay.projectiles[0];
+    gameplay.player.dead=0;gameplay.player.grenades=1;gameplay.player.grenade_type=0;
+    CHECK(gameplay_throw_grenade(&gameplay,eye,direction));
+    CHECK(!memcmp(remote.pos,gameplay.projectiles[1].pos,sizeof remote.pos));
+    CHECK(!memcmp(remote.vel,gameplay.projectiles[1].vel,sizeof remote.vel));
+    CHECK(!gameplay_mp_human_throw(&gameplay,-1,eye,direction,1,&frags,&plasmas,&selected));
+    body->state=GP_DEAD;
+    CHECK(!gameplay_mp_human_throw(&gameplay,actor_slot,eye,direction,1,&frags,&plasmas,&selected) && plasmas==1);
+    gameplay_mp_set(NULL);gameplay_release(&gameplay);
+}
+
 int main(void) {
-    fixture_tags();inventory_and_timing();production_tick();melee_controls();melee_owner_and_keyframe();
-    printf("PASS remote weapon: inventory, shared input, owner damage, FIRE2, human melee timing/ownership/occlusion/backstab; state %u B\n",(unsigned)sizeof(mp_online_t));
+    fixture_tags();inventory_and_timing();production_tick();melee_controls();melee_owner_and_keyframe();human_grenades();
+    printf("PASS remote weapon: inventory, shared input, FIRE2, human melee, grenade timing/count/type/owner; state %u B\n",(unsigned)sizeof(mp_online_t));
     return 0;
 }

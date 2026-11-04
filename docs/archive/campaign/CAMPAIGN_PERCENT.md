@@ -108,3 +108,9 @@ Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
 Multiplayer melee authority and regression fixtures add no verified campaign
 completion. Lead keeps 0.5.5, no image increment. Formal Haiku review and
 target/runtime gates remain open.
+
+Contributor host-owned human grenades, 2026-11-03 after `82e834fd`:
+Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
+Host projectile ownership/inventory and native checks add no verified campaign
+completion. Lead keeps 0.5.5, no image increment. Full grenade timing/presentation,
+formal Haiku review and target/runtime gates remain open.

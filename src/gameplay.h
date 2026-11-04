@@ -843,6 +843,11 @@ int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float dir[3]
 /* The same thrown early (OpenCE units.c:11903-11916): power 0..1 scales the throw speed and (1 - power) of a 0.6 to 1.4 wu/s drop along the aim is added; power >= 1 is gameplay_throw_grenade. */
 int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float dir[3], float power);
 #if DCE_MULTIPLAYER
+/* Host-owned human grenade, using the local player's origin/velocity model.
+ * Counts and selection are host inventory; only a successful spawn consumes.
+ * Does not change the local player's inventory or use bot ballistic aiming. */
+int gameplay_mp_human_throw(gameplay_t *g, int owner, const float eye[3], const float dir[3], float power,
+                            uint8_t *frags, uint8_t *plasmas, uint8_t *selected);
 /* MP: a bot's frag released from `origin` toward `to` on the low arc at the unit's grenade velocity; owner = the bot's actor slot. 1 thrown. */
 int gameplay_mp_bot_throw(gameplay_t *g, int slot, const float origin[3], const float to[3]);
 /* MP: the live grenades (frag and plasma defs) for the bots' danger test: position, velocity (wu a tick), blast radius (its jpt cutoff), parent (GP_PF_ATTACHED: -1 the
