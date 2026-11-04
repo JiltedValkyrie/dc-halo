@@ -17,6 +17,7 @@ from tools.net.configure_directory import encode
 import binascii
 import hashlib
 import struct
+import zlib
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -59,14 +60,22 @@ class DirectoryRuntime(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             out=Path(temp)
             (out/'test').mkdir()
+            boot=bytes(i&255 for i in range(60*2048+17))
+            build_crc=zlib.crc32(b'DCV1'+struct.pack('<I',len(boot)),zlib.crc32(boot))
+            paths=('test/bsp/test.dcc','test/map.bin','test/mpgame.bin','test/tagindex.bin','test/weapons.bin')
+            catalog_crc=zlib.crc32(b''.join(struct.pack('<128sII',p.encode(),1,0) for p in paths))
             for name,flags in [('strict',[]),('sanitize',['-fsanitize=address,undefined','-fno-omit-frame-pointer'])]:
+                (out/'1ST_READ.BIN').write_bytes(boot)
                 (out/'DIRNATIVE.CFG').write_bytes(encode('https://example.org','00'*32,b'\x30\x00'))
                 (out/'DIRDCE.CFG').write_bytes(encode('https://example.org','00'*32,b'\x30\x00','dce',45150))
                 exe=out/name
                 subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror',*flags,
-                    '-DDIRECTORY_CONFIG_ROOT="'+out.as_posix()+'"','-I'+str(ROOT/'tests/fixtures/directory_kos'),
+                    '-DDIRECTORY_CONFIG_ROOT="'+out.as_posix()+'"','-DDISCIO_REAL=1',
+                    '-DTEST_BUILD_CRC='+str(build_crc)+'u','-DTEST_CATALOG_CRC='+str(catalog_crc)+'u',
+                    '-I'+str(ROOT/'tests/fixtures/directory_kos'),
                     '-I'+str(ROOT/'src'),str(ROOT/'tests/directory_worker_test.c'),
-                    str(ROOT/'src/net/directory_runtime.c'),'-o',str(exe)],check=True,capture_output=True,timeout=60)
+                    str(ROOT/'src/net/directory_runtime.c'),str(ROOT/'src/net/net_manifest_io.c'),
+                    '-o',str(exe)],check=True,capture_output=True,timeout=60)
                 result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
                 self.assertIn('checks PASS',result.stdout)
