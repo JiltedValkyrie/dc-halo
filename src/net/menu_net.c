@@ -16,6 +16,7 @@
 #include "../mp_net.h"
 #include "directory_runtime.h"
 #include "directory_publish.h"
+#include "directory_setup.h"
 #include <string.h>
 #if DCE_OPENCE
 #include "opence_lobby.h"
@@ -32,7 +33,54 @@ static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
 
 static mp_lobby_t lobby;
 static uint8_t directory_leave_pending;
+static uint8_t online_action; /* 1 refresh,2 host; never manual direct connect */
+static uint32_t online_generation,online_stamp;
 #define np lobby.play
+static int host_open(menu_t *m);
+static uint32_t online_identity(const menu_t *m,unsigned action) {
+    uint32_t h=2166136261u;
+    const unsigned values[]={action,(unsigned)m->page,(unsigned)m->mp_row,(unsigned)menu_mp_crossplay_on(m),
+        action==2?(unsigned)m->mp_map:0,action==2?(unsigned)m->mp_type:0,
+        action==2?(unsigned)m->mp_score:0,action==2?(unsigned)m->mp_team:0,
+        action==2?(unsigned)m->op.colour:0};
+    for(unsigned i=0;i<sizeof values/sizeof *values;i++)h=(h^values[i])*16777619u;
+    if(action==2)for(unsigned i=0;i<OPS_TAG_LEN;i++)h=(h^(unsigned char)m->op.tag[i])*16777619u;
+    return h;
+}
+const struct directory_setup_view *menu_online_view(void) {return directory_setup_view();}
+void menu_online_cancel(void) {
+    if(online_action||!directory_setup_drained()) {
+        online_action=0;directory_setup_cancel();
+    }
+}
+static int online_begin(menu_t *m,unsigned action) {
+    if(online_action) {
+        const directory_setup_view_t *v=directory_setup_view();
+        if(v->state==DSET_CHECKING)return 1;
+        /* CHECK VMU retries validation only. KOS may reuse the same device
+         * pointer after removal/reinsertion; no private setup is implied. */
+    }
+    directory_runtime_cancel();
+    online_generation=directory_setup_begin(action==2);if(!online_generation)return -1;
+    online_action=(uint8_t)action;online_stamp=online_identity(m,action);
+    /* A platform test can complete immediately; real VMU checks are async. */
+    if(directory_setup_view()->state==DSET_READY){online_action=0;return 0;}
+    return 1;
+}
+static void online_poll(menu_t *m) {
+    if(online_action&&online_stamp!=online_identity(m,online_action))menu_online_cancel();
+    if(directory_runtime_drained()&&directory_publish_drained())directory_setup_poll();
+    const directory_setup_view_t *v=directory_setup_view();
+    m->mp_setup_revision=v->revision;
+    if(!online_action||!directory_setup_drained()||v->generation!=online_generation)return;
+    if(directory_setup_device_changed()) {
+        online_generation=directory_setup_begin(online_action==2);return;
+    }
+    if(v->state!=DSET_READY)return;
+    const unsigned action=online_action;online_action=0;
+    if(action==1)directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
+    else if(!host_open(m)){m->page=PAGE_MP_HOST;m->mp_start_wait=0;}
+}
 
 static void directory_host_poll(void) {
     if(!directory_leave_pending&&lobby.checked&&!lobby.preparing&&!lobby.data_error&&
@@ -235,7 +283,8 @@ static void native_tick(menu_t *m) {
 
 void menu_net_tick(menu_t *m) {
     directory_runtime_poll();
-    if(directory_leave_pending&&directory_runtime_drained()&&directory_publish_drained()) {
+    online_poll(m);
+    if(directory_leave_pending&&directory_runtime_drained()&&directory_publish_drained()&&directory_setup_drained()) {
         directory_leave_pending=0;menu_net_leave();
     }
     const directory_browser_view_t *directory=directory_runtime_view();
@@ -263,7 +312,7 @@ void menu_net_tick(menu_t *m) {
     v->ind = net_play_indicator(&np);
     v->status = (uint8_t)st;
     v->trying = (uint8_t)net_link_trying();
-    v->busy = (uint8_t)(mp_lobby_busy(&lobby) || !directory_runtime_drained() || !directory_publish_drained() || net_link_state()!=NET_L_DOWN);
+    v->busy = (uint8_t)(mp_lobby_busy(&lobby) || !directory_runtime_drained() || !directory_publish_drained() || !directory_setup_drained() || net_link_state()!=NET_L_DOWN);
     v->checking = lobby.preparing; v->data_error = lobby.data_error; v->verified = lobby.checked;
     v->can_start = (uint8_t)mp_net_can_start();
     const int up = net_link_state() == NET_L_UP;
@@ -276,6 +325,10 @@ void menu_net_tick(menu_t *m) {
 }
 
 int menu_net_host(menu_t *m) {
+    if(!m||menu_mp_crossplay_on(m)||lobby.preparing||!directory_publish_drained()||net_link_state()==NET_L_CLOSING)return -1;
+    const int setup=online_begin(m,2);return setup?setup:host_open(m);
+}
+static int host_open(menu_t *m) {
     directory_runtime_cancel();
     if(!directory_runtime_drained()||!directory_publish_drained())return -1;
 #if DCE_OPENCE
@@ -289,6 +342,9 @@ int menu_net_host(menu_t *m) {
 }
 
 int menu_net_join(menu_t *m) {
+    menu_online_cancel(); /* direct LAN/manual connect has no VMU prerequisite */
+    directory_setup_poll();
+    if(!directory_setup_drained())return -1;
     directory_runtime_cancel();
     if(!directory_runtime_drained()||!directory_publish_drained())return -1;
     const uint32_t ip = menu_mp_join_ip(m);
@@ -323,9 +379,10 @@ void menu_net_end(void) {
     mp_lobby_end(&lobby, NET_R_QUIT, 0);
 }
 void menu_net_leave(void) {
+    menu_online_cancel();directory_setup_poll();
     directory_runtime_cancel();
     directory_publish_stop();directory_publish_poll(NULL);
-    if(!directory_runtime_drained()||!directory_publish_drained()){directory_leave_pending=1;return;}
+    if(!directory_runtime_drained()||!directory_publish_drained()||!directory_setup_drained()){directory_leave_pending=1;return;}
 #if DCE_OPENCE
     if (native) { opence_lobby_end(native); return; }
 #endif
@@ -337,9 +394,10 @@ void menu_directory_refresh(menu_t *m) {
 #if DCE_OPENCE
     if(native)return;
 #endif
-    directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
+    if(!online_begin(m,1))directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
 }
 void menu_directory_cancel(void) {
+    menu_online_cancel();
     directory_runtime_cancel();
 }
 const struct directory_browser_view *menu_directory_view(void) { return directory_runtime_view(); }

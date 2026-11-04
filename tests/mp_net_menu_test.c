@@ -12,7 +12,9 @@
 #include "loading_service.h"
 #include "net_pregame.h"
 #include "net/directory_dce.h"
+#include "net/directory_setup.h"
 void directory_mock_selected(const directory_dce_entry_t *);
+void directory_mock_setup(unsigned state,unsigned delay);
 
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
 #error "mp_net_menu_test needs -DDCE_MULTIPLAYER=1 (the MP ELF's menu)"
@@ -376,6 +378,32 @@ int main(void) {
     CHECK(m.mp_net.lost && m.mp_net.error == NET_E_LINK_LOST && links[0].state == NET_L_DOWN && m.mp_net.ind.state == NET_IND_NONE);
     m.page = PAGE_MP; m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(100); CHECK(!m.mp_net.lost && mock_opens[0] == 3);
+
+    /* VMU check failure never opens a lobby; navigation cancels remembered
+     * actions, even when completion would arrive on that frame. */
+    mock_cur=0;menu_net_leave();frames(200);reset(0);
+    directory_mock_setup(DSET_NO_CARD,2);m.page=PAGE_MP_HOST_SETUP;m.mp_row=MP_ROW_START;
+    CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT&&m.page==PAGE_MP_HOST_SETUP&&!mock_opens[0]);
+    frames(100);CHECK(menu_online_view()->state==DSET_NO_CARD&&!mock_opens[0]&&!data_active);
+    const uint32_t failed_generation=menu_online_view()->generation;
+    directory_mock_setup(DSET_READY,2); /* same device pointer; imported contents fixed */
+    CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT&&menu_online_view()->generation>failed_generation);
+    frames(500);CHECK(m.page==PAGE_MP_HOST&&mock_opens[0]==1);
+    mock_cur=0;menu_net_leave();frames(200);reset(0);
+    directory_mock_setup(DSET_NO_CARD,2);m.page=PAGE_MP_HOST_SETUP;m.mp_row=MP_ROW_START;tap(INPUT_ACCEPT);frames(100);
+    CHECK(tap(INPUT_BACK)==MENU_BACK&&m.page==PAGE_MP_FIND);
+    directory_mock_setup(DSET_READY,2);m.page=PAGE_MP_HOST_SETUP;m.mp_row=MP_ROW_START;
+    CHECK(tap(INPUT_ACCEPT)==MENU_ACCEPT);frames(500);CHECK(m.page==PAGE_MP_HOST&&m.mp_net.status==NET_PLAY_WAITING);
+    mock_cur=0;menu_net_leave();frames(200);reset(0);
+    directory_mock_setup(DSET_READY,2);m.page=PAGE_MP_HOST_SETUP;m.mp_row=MP_ROW_START;tap(INPUT_ACCEPT);
+    tap(INPUT_UP);frames(200);CHECK(m.page==PAGE_MP_HOST_SETUP&&!mock_opens[0]&&!data_active);
+    reset(0);m.page=PAGE_MP_HOST_SETUP;m.mp_row=MP_ROW_START;tap(INPUT_ACCEPT);
+    menu_init(&m);frames(200);CHECK(!mock_opens[0]&&!data_active); /* reset discards completion */
+    reset(0);directory_mock_setup(DSET_NO_CARD,100);m.page=PAGE_MP_BROWSER;m.mp_row=0;
+    mock_cur=0;menu_directory_refresh(&m);CHECK(!directory_setup_drained());
+    m.page=PAGE_MP_JOIN;memcpy(m.mp_join_digits,(const uint8_t[]){1,9,2,1,6,8,0,0,1,0,2,1},12);
+    CHECK(menu_net_join(&m)==0&&data_active); /* manual LAN path has no VMU prerequisite */
+    menu_net_leave();frames(200);directory_mock_setup(DSET_READY,0);
 
     /* Selected advertised settings replace LOCAL choices, then use the same
      * asynchronous boot/map admission and real mock DCE handshake as direct. */

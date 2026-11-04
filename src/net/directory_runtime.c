@@ -4,6 +4,7 @@
 #include "directory_fetch.h"
 #include "directory_seed.h"
 #include "directory_platform.h"
+#include "directory_setup.h"
 #include "directory_crypto.h"
 #include "opence_session.h"
 #include "../net.h"
@@ -40,14 +41,58 @@ static unsigned pending_protocol;
 static int wanted;
 static mutex_t seed_lock=MUTEX_INITIALIZER;
 
+uintptr_t directory_platform_device(void) {
+    return (uintptr_t)maple_enum_type(0,MAPLE_FUNC_MEMCARD);
+}
+void directory_platform_check(int hosting,directory_setup_result_t *out) {
+    memset(out,0,sizeof *out);out->state=DSET_NO_CARD;
+    maple_device_t *device=(maple_device_t *)directory_platform_device();
+    if(!device)return;
+    out->device=(uintptr_t)device;out->port=(uint8_t)device->port;out->unit=(uint8_t)device->unit;
+    if(mutex_lock_timed(&seed_lock,3000)){out->state=DSET_IO;return;}
+    const char *const names[2]={"HALONETR","HALONETK"};
+    uint8_t secret[64]={0},public_key[32]={0},seed_bytes[32]={0},digest[32]={0};
+    time_t now=time(NULL);out->state=DSET_READY;
+    for(unsigned i=0;i<(hosting?2u:1u);i++) {
+        void *data=NULL;int length=0;vmu_pkg_t package;
+        int result=vmufs_read(device,names[i],&data,&length);
+        if(result==-2){out->needed++;continue;}
+        if(result<0){out->state=DSET_IO;break;}
+        if(length<128||vmu_pkg_parse(data,(size_t)length,&package)||package.data_len!=(i?104:(int)DIRECTORY_SEED_BYTES))out->state=DSET_CORRUPT;
+        else if(!i) {
+            if(now<0||(uint64_t)now>UINT32_MAX)out->state=DSET_CLOCK;
+            else {
+                result=directory_seed_validate(package.data,(uint32_t)now);
+                if(result==DIRECTORY_SEED_CLOCK)out->state=
+                    net_get32(package.data+44)!=1||(uint32_t)now>net_get32(package.data+56)?DSET_RENEW:DSET_CLOCK;
+                else if(result)out->state=DSET_CORRUPT;
+            }
+        } else if(memcmp(package.data,"DCESIGN1",8)||mbedtls_sha256(package.data,72,digest,0)||memcmp(digest,package.data+72,32))out->state=DSET_CORRUPT;
+        else {
+            memcpy(seed_bytes,package.data+8,32);crypto_ed25519_key_pair(secret,public_key,seed_bytes);
+            if(memcmp(public_key,package.data+40,32))out->state=DSET_CORRUPT;
+        }
+        if(data){if(length>0)mbedtls_platform_zeroize(data,(size_t)length);free(data);}
+        if(out->state!=DSET_READY)break;
+    }
+    if(out->state==DSET_READY&&out->needed) {
+        int free_blocks=vmufs_free_blocks(device);
+        out->state=free_blocks<0?DSET_IO:free_blocks<out->needed?DSET_FULL:DSET_NEEDS_TRANSFER;
+    }
+    if(directory_platform_device()!=(uintptr_t)device)out->state=DSET_CHANGED;
+    mbedtls_platform_zeroize(secret,sizeof secret);mbedtls_platform_zeroize(public_key,sizeof public_key);
+    mbedtls_platform_zeroize(seed_bytes,sizeof seed_bytes);mbedtls_platform_zeroize(digest,sizeof digest);
+    mutex_unlock(&seed_lock);
+}
+
 static int seed_read(void *context,uint8_t out[DIRECTORY_SEED_BYTES]) {
     maple_device_t *device=context;void *data=NULL;int length=0,result=0;
     if(vmufs_read(device,SEED_FILE,&data,&length)<0)return 0;
     vmu_pkg_t package;
-    if(vmu_pkg_parse(data,(size_t)length,&package)==0&&package.data_len==DIRECTORY_SEED_BYTES) {
+    if(length>=128&&vmu_pkg_parse(data,(size_t)length,&package)==0&&package.data_len==DIRECTORY_SEED_BYTES) {
         memcpy(out,package.data,DIRECTORY_SEED_BYTES);result=1;
     }
-    mbedtls_platform_zeroize(data,(size_t)length);free(data);return result;
+    if(data){if(length>0)mbedtls_platform_zeroize(data,(size_t)length);free(data);}return result;
 }
 static int seed_write(void *context,const uint8_t in[DIRECTORY_SEED_BYTES]) {
     vmu_pkg_t package={0};uint8_t *data=NULL;int length=0;
@@ -85,13 +130,13 @@ int directory_platform_identity(uint8_t secret[64],uint8_t public_key[32]) {
     void *data=NULL;int length=0,error=DB_ERR_IDENTITY;
     uint8_t seed_bytes[32]={0},digest[32]={0};vmu_pkg_t package;
     if(vmufs_read(device,"HALONETK",&data,&length)<0)goto done;
-    if(vmu_pkg_parse(data,(size_t)length,&package)||package.data_len!=104||memcmp(package.data,"DCESIGN1",8))goto done;
+    if(length<128||vmu_pkg_parse(data,(size_t)length,&package)||package.data_len!=104||memcmp(package.data,"DCESIGN1",8))goto done;
     if(mbedtls_sha256(package.data,72,digest,0)||memcmp(digest,package.data+72,32))goto done;
     memcpy(seed_bytes,package.data+8,32);crypto_ed25519_key_pair(secret,public_key,seed_bytes);
     if(memcmp(public_key,package.data+40,32))goto done;
     error=DB_ERR_NONE;
 done:
-    if(data){mbedtls_platform_zeroize(data,(size_t)length);free(data);}
+    if(data){if(length>0)mbedtls_platform_zeroize(data,(size_t)length);free(data);}
     mbedtls_platform_zeroize(seed_bytes,sizeof seed_bytes);mbedtls_platform_zeroize(digest,sizeof digest);
     if(error){mbedtls_platform_zeroize(secret,64);memset(public_key,0,32);}
     mutex_unlock(&seed_lock);return error;
