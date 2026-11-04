@@ -1102,9 +1102,8 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
 #if DCE_MULTIPLAYER
             if (mp_match) human_damage_knock(pl->knock, g->player_pos, source, d, def,
                 pl->health > body_fraction * 100.0f, 1.0f);
-            else
+            else {
 #endif
-            {
                 /* damage.c :1040-1070: direction = normalize(damage direction + (0, 0, 0.45)); acceleration = the jpt's x the object's `acceleration scale` / 30 a tick. The cyborg's scale is 0.7
                  * (characters\cyborg\cyborg); the damage direction runs from the epicentre to the object. */
                 float dir[3] = { g->player_pos[0] - source[0], g->player_pos[1] - source[1], g->player_pos[2] - source[2] };
@@ -1113,7 +1112,9 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
                 dir[2] += 0.45f;
                 const float k = shz_inv_sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) * def->instantaneous_acceleration * GP_PLAYER_ACCELERATION_SCALE;
                 for (int i = 0; i < 3; i++) pl->knock[i] += dir[i] * k;
+#if DCE_MULTIPLAYER
             }
+#endif
         }
         if (def) {
             if (pl->camo > 0.0f && def->camo_damage > 0.0f) { pl->camo -= def->camo_damage; if (pl->camo < 0.0f) pl->camo = 0.0f; }   /* units.c :7050 the active camouflage falls by the damage's `active camouflage damage` */
@@ -1155,9 +1156,8 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
             if (!(a->ai_flags & GP_AI_IMPERVIOUS))
                 human_damage_knock(g->knock_actor[body], a->pos, source, d, def,
                     !killed_instantly && a->health > body_loss, 1.0f / 30.0f);
-        } else
+        } else {
 #endif
-        {
             /* direction = normalize(centre - epicentre) + (0, 0, 0.45), normalised; acceleration = the jpt's x the biped's `acceleration scale` / 30 a tick. The scale is a tag field the port does not export per actor: 0.6 for the Elite (characters\elite\elite), 1.0 for the rest of a10's bipeds except the cyborg's 0.7. The vertical part is not applied (the mover has no impulse input): the push is along the ground. */
             float dir[3] = { a->pos[0] - source[0], a->pos[1] - source[1], 0.0f };
             const float l2 = dir[0] * dir[0] + dir[1] * dir[1];
@@ -1166,8 +1166,17 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
                 const float inv = shz_inv_sqrtf(l2), k = def->instantaneous_acceleration * scale * (1.0f / 30.0f);
                 g->knock_actor[body][0] += dir[0] * inv * k; g->knock_actor[body][1] += dir[1] * inv * k;
             }
+#if DCE_MULTIPLAYER
         }
+#endif
     }
+#if DCE_MULTIPLAYER
+    if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN) && def && def->stun > 0.0f) {
+        const float hit_scale = d->scale > 0.0f ? d->scale : 1.0f;
+        const float reaction[3] = {def->stun * hit_scale, def->maximum_stun * hit_scale, def->stun_time};
+        emit(g, world, GP_EVENT_HUMAN_STUN, a->id, a->pos, reaction);
+    }
+#endif
     a->hurt = 0.2f;
     a->dcrouch |= GP_DCROUCH_DAMAGED;   /* J2c: stimuli.was_damaged (actor_stimulus.c:653), for src/ai.c's panic */
     a->shield = shield_new;

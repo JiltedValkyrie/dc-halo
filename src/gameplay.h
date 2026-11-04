@@ -132,6 +132,9 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_VEHICLE_DEATH = 65536,   /* a vehicle's body was depleted (damage.c:1346 object_deplete_body): id = the vehicle table slot, pos = where it blew (its centre), target[0] = the blast's cutoff radius, target[1] = its falloff radius (0 / 0: no blast). The area damage has been dealt by gameplay.c; the effect, the sound and the riders' deaths are the level's. */
        GP_EVENT_ACTOR_BEAM = 131072,   /* sentinel beam: muzzle -> hit or range; src/sentinel_beam.h */
        GP_EVENT_SNIPER_TRAIL = 262144,   /* sniper contrail: pos = muzzle, target = actual hitscan endpoint */
+#if DCE_MULTIPLAYER
+       GP_EVENT_HUMAN_STUN = 1048576, /* MP-only internal callback: id = remote human id, pos = feet; target = scaled stun increment, scaled maximum, duration seconds. Not a wire event. */
+#endif
        GP_EVENT_BODY_IMPACT = 524288 };   /* a round hit a body (actor or player; any projectile, grenades too): the response's effect (projectiles.c:1578-1613, the struck material. The port's material is
                                            * the shield-aware actor material (shield > 0 before the hit); OpenCE damage.c:1852-1868 uses the shield's when shield damage > body damage. See gameplay.c emit_body_impact.)
                                            * id: bits 0-12 the projectile definition index, bit 13 the potential effect, bits 14-19 the material (wpn_projectile_spatter),

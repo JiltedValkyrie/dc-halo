@@ -41,7 +41,7 @@ class StunScale(unittest.TestCase):
     def test_collide_passes_the_scale_on_the_unit_and_vehicle_impacts(self):
         self.assertEqual(2, GAMEPLAY.count(".scale = damage_scale > 0.0f ? damage_scale : 1.0e-6f"))
         self.assertIn("const float scale = d->scale > 0.0f ? d->scale : 1.0f;", GAMEPLAY)
-        self.assertEqual(2, sum("d->scale " in ln for ln in GAMEPLAY.splitlines() if "pd->scale" not in ln))   # the stun block and the rumble: nothing scales the amount a second time
+        self.assertEqual(3, sum("d->scale " in ln for ln in GAMEPLAY.splitlines() if "pd->scale" not in ln))   # local stun, remote stun and rumble: the damage amount is never scaled twice
 
     def test_the_cap_follows_the_scale(self):   # the stun block's arithmetic at half scale: a 1.0 / 1.0 bolt (plasma pistol) caps at 0.5, a full-speed hit at 1.0
         def stun(scale, increment=1.0, maximum=1.0):

@@ -31,12 +31,12 @@ class HumanMover(unittest.TestCase):
             begin = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
             online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
             functions = []
-            for name in ("mp_level_receive", "mp_level_poll", "mp_level_prediction_riding", "mp_level_remote_move", "mp_level_snapshot_players"):
-                kind = "int" if name == "mp_level_prediction_riding" else "void"
+            for name in ("mp_level_guest", "player_fall_damage", "mp_level_remote_stun", "mp_level_receive", "mp_level_poll", "mp_level_prediction_riding", "mp_level_remote_move", "mp_level_snapshot_players"):
+                kind = "int" if name in ("mp_level_guest", "mp_level_prediction_riding") else "void"
                 begin = level.index(f"static {kind} {name}(")
                 # Skip the forward declaration for the poll.
                 if level.index(";", begin) < level.index("{", begin):
-                    begin = level.index(f"static void {name}(", begin + 1)
+                    begin = level.index(f"static {kind} {name}(", begin + 1)
                 functions.append(level[begin:level.index("\n}\n", begin) + 3])
             template = (ROOT / "tests/mp_remote_level.inc").read_text(encoding="utf-8")
             (directory / "mp_remote_level_generated.h").write_text(
@@ -59,9 +59,10 @@ class HumanMover(unittest.TestCase):
                                               str(directory / f"{scene}.dcm")],
                                              cwd=ROOT, capture_output=True, text=True)
                         self.assertEqual(run.returncode, 0, f"{fast=} {multiplayer=} {scene}: " + run.stdout + run.stderr)
-                        self.assertTrue(run.stdout.startswith("PASS local trace "), run.stdout)
+                        receipts = [line for line in run.stdout.splitlines() if line.startswith("PASS local trace ")]
+                        self.assertEqual(len(receipts), 1, run.stdout)
                         print(f"mover fast={int(fast)} mp={multiplayer} {scene}: {run.stdout.strip()}")
-                        scenes.append(run.stdout)
+                        scenes.append(receipts[0])
                     outputs.append(scenes)
                 self.assertEqual(outputs[0], outputs[1], "remote physics changed the local trace or pool size")
 
