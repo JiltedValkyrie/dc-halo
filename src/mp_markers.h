@@ -7,8 +7,9 @@
  *     game: the viewer's team). Ally = the same team_index (:1247); free for all: each player is his own team (game_engine.c:7440-7452, players.c:1258's team 1 is only
  *     player_new's start value), so nobody is an ally there. An ally's name: no range, no sight test, over the triangle (:1167-1173), whole to 15 wu, 0.4 from 51 wu
  *     (1 - (d - 15) / 60, :1186-1190), the HUD's text colour (:1111-1127). An enemy's: hud_draw_player_name :1151-1157 in this order: nearer than the motion sensor's range
- *     (:1102-1105, :1153), not camouflaged (active_camouflage > 0.5 hides it, :1155), in sight (hud_player_name_in_sight :1071-1099: the camera to the head; ours the caller's
- *     ray, ADAPTATION: the BSP through glass as the crosshair's, objects do not block), red (1.0, 0.3, 0.25) at PIN((range - d) / (0.2 range), 0, 1) (:1121-1125, :1194).
+ *     (:1102-1105, :1153), not camouflaged (active_camouflage > 0.5 hides it, :1155), in sight (hud_player_name_in_sight :1071-1099: the camera to the head, collision_test_vector
+ *     with _collision_test_for_line_of_sight_flags 0xC2AD, the viewer's unit ignored; in sight when nothing is hit or the first hit is the unit's vehicle; ours the caller's
+ *     ray, level.c mp_names_los: the BSP, placed scenery, doors and vehicle hulls; OpenCE asks every frame, ADAPTATION: the caller keeps its answer 4 ticks), red (1.0, 0.3, 0.25) at PIN((range - d) / (0.2 range), 0, 1) (:1121-1125, :1194).
  *   3 the crosshair's name: game_engine.c:8293-8352 internal_rasterize_target_name, :2966-3035 find_closest_player_index (the aim assist's target first, else the living bipeds
  *     in a 7.5 degree cone nearer than 20 wu :3022-3023, :3617 any team), held 15 ticks, alpha (hold/10)^1.9 / 2 (:973-979), 11 characters, light blue :3871, centred near the top :3880-3883.
  * Portable (no KOS): tests/mp_markers_test.c. level.c mp_markers_draw feeds the camera (firefight_tags.h fft_view_t), the players and the aim target. */
@@ -44,7 +45,7 @@ typedef struct {
     float feet[3];
     int8_t team;      /* the match's team_index: 0 red / 1 blue; free for all the player's own slot (game_engine.c:7440-7452: nobody is an ally) */
     uint8_t alive;    /* a body in the world */
-    uint8_t camo;     /* active_camouflage above 0.5 (hud.c:1155): no name for an enemy */
+    float camo;       /* the unit's active_camouflage 0..1; above 0.5 (hud.c:1155) no name for an enemy */
 } mpm_player_t;
 
 /* The share of the triangle's height kept at this view depth (hud.c:938-946: the top is cropped by (1 - fade) / 2). */
@@ -126,7 +127,7 @@ static inline int mpm_draw(const mw_sink_t *s, mpm_tri_fn tri, void *tri_user, c
             if (!name || drawn >= FFT_MAX_TAGS || !p[i].name) continue;
             const shz_vec3_t d = shz_vec3_init(p[i].feet[0] - v->cam[0], p[i].feet[1] - v->cam[1], p[i].feet[2] + MPM_HEAD - v->cam[2]);
             const float dist = shz_sqrtf(shz_vec3_dot(d, d));
-            if (dist >= enemy_range || p[i].camo || (seen && !seen(seen_user, i))) continue;
+            if (dist >= enemy_range || p[i].camo > 0.5f || (seen && !seen(seen_user, i))) continue;
             fft_point_t pt;
             if (!fft_project(v, over, &pt)) continue;
             const int b = (int)(pt.y + 0.5f) - 2, tw = s->width(s->user, font, p[i].name, pct);

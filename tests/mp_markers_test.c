@@ -26,6 +26,8 @@ static int width(void *u, mw_font_t f, const char *s, int p) { (void)u; (void)f;
 static void tri(void *u, const float x[3], const float y[3], uint32_t c) { (void)u; (void)x; (void)c; if (tris < 16) tri_h[tris] = y[2] - y[0]; tris++; }
 static int seen_all(void *u, int p) { (void)u; (void)p; return 1; }
 static int seen_none(void *u, int p) { (void)u; (void)p; return 0; }
+static int asked;
+static int seen_count(void *u, int p) { (void)u; (void)p; asked++; return 1; }
 
 static fft_view_t view(void) {   /* looking along +x from the origin, 4:3 (firefight_tags_test.c's) */
     fft_view_t v;
@@ -150,7 +152,15 @@ int main(int argc, char **argv) {
     CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_none, NULL) == 1 && !strcmp(said[0], "Zealot"));   /* out of sight: the enemy's goes, the ally's stays */
     p[2].camo = 1; texts = 0;
     CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 1);   /* camouflaged: no name */
-    p[2].camo = 0; texts = 0;
+    p[2].camo = 0.5f; texts = 0;
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 2);   /* camo 0.5 is not above it (hud.c:1155): named */
+    p[2].camo = 0.51f; texts = 0;
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 1);   /* a shot's ding below 0.5 shows it, 0.51 hides it */
+    asked = 0; texts = 0;
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_count, NULL) == 1 && asked == 0);   /* range and camo cut first: sight is asked of neither Ultra (25 wu) nor Ranger (camo) */
+    p[2].camo = 0; asked = 0; texts = 0;
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_count, NULL) == 2 && asked == 1);   /* only the one enemy that passed both is asked */
+    texts = 0;
     CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_FRIENDS, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 1 && !strcmp(said[0], "Zealot"));   /* friends only */
     texts = tris = 0;
     CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_NONE, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 0 && tris == 1 && texts == 0);   /* the radar off: no names */

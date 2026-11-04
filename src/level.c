@@ -39330,6 +39330,14 @@ static void mp_tele_flash_draw(void) {
 
 /* F15.names (src/mp_markers.h): the match's players as the markers see them: a body in the world, its feet, its name, its camo; the team_index (free for all: the player's own
  * slot, game_engine.c:7440-7452, so nobody is an ally: no triangle, an enemy's name only in range, uncamouflaged and in sight). */
+static float mp_player_camo(const mp_run_t *r, int i) {   /* the unit's active_camouflage (hud.c:1155 reads it for every player) */
+    const mp_game_t *g = &r->match.game;
+    if (!i) return gameplay.player.camo;   /* the human's: the pickup, a shot's ding, the regrowth (F15.k) */
+    /* A bot takes no powerup (Lead ruling B 2026-11-03: the camouflage spot only refills for the human), so its camo is what the rules set (game_engine.c:4062
+     * game_engine_update_player_always_invis, mp_level_mode_units): the variant's always invisible and the ball carrier's invisible trait, full. CTF's depower is 0.5, not above it. */
+    const int invisible = g->v.always_invisible || (g->v.mode == MP_MODE_ODDBALL && mp_oddball_trait(&r->mode_st.oddball, i) == MP_TRAIT_INVISIBLE);
+    return invisible ? 1.0f : 0.0f;
+}
 static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS]) {
     const mp_game_t *g = &r->match.game;
     for (int i = 0; i < g->count; i++) {
@@ -39337,21 +39345,54 @@ static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS
         out[i].name = mp_hud_name(g, i);
         out[i].team = (int8_t)(g->v.teams ? g->p[i].team : i);
         out[i].alive = (uint8_t)(i ? s >= 0 : !gameplay.player.dead);
-        out[i].camo = (uint8_t)(i && g->v.always_invisible);   /* hud.c:1155; a bot carries no powerup camo (mp_level_mode_units), the variant's always invisible is full camo */
+        out[i].camo = mp_player_camo(r, i);
         if (s >= 0) memcpy(out[i].feet, gameplay.actors[s].pos, sizeof(out[i].feet));
         else memcpy(out[i].feet, cam, sizeof(out[i].feet));   /* the human: only his team is read */
     }
     return g->count;
 }
-static int mp_names_seen(void *user, int p) {   /* hud_player_name_in_sight (hud.c:1071-1099): the camera to the head; ADAPTATION: sight_ray_clear's BSP through glass, objects do not block */
-    const mpm_player_t *pl = user;
-    const float head[3] = { pl[p].feet[0], pl[p].feet[1], pl[p].feet[2] + MPM_HEAD };
-    return sight_ray_clear(head);
+/* The line of sight of hud_player_name_in_sight (hud.c:1071-1099) and autoaim's aim_assist_clear_line_of_sight (aim_assist.c:238-262): collision_test_vector from the camera to the
+ * point with _collision_test_for_line_of_sight_flags 0xC2AD (physics/collisions.h:75: front facing surfaces, two sided and invisible ones ignored, the structure, objects of the
+ * vehicle, scenery and machine types; NOT bipeds, NOT media, and the ignore-breakable bit clear, so a pane of glass blocks), the viewer's unit ignored; in sight when nothing is hit or
+ * the first hit is the target's vehicle. Ours: coll_trace_vision (the solid hull without two-sided sheets), placed scenery (objcoll), the doors and machines (devices_trace) and the
+ * vehicle hulls, the nearest wins (world_trace_sight's three, plus the hulls), the viewer's and the target's own vehicle skipped. ADAPTATION: the port's BSP carries no breakable bit,
+ * and glass is not told apart; a bot is no blocker, as OpenCE's flags have no biped bit. slot: the target's actor slot, -1 none. */
+static int mp_los(const float to[3], int slot) {
+    coll_trace_t t, o;
+    float f = 1.0f;
+    if (coll_trace_vision(cam, to, &t) && t.fraction < f) f = t.fraction;
+    if (objcoll_trace(cam, to, 0.0f, &o) && o.fraction < f) f = o.fraction;
+    float n[3];
+    const float d = devices_trace(&devices, cam, to, 0.0f, n);
+    if (d < f) f = d;
+    if (f > 0.0f && vehicle_ready && vehicle_coll.part_count) {   /* nothing nearer yet: the hulls too, within f */
+        uint64_t skip = 0;
+        if (player_vehicle >= 0 && player_vehicle < VEHICLE_MAX) skip |= (uint64_t)1 << player_vehicle;
+        if (slot >= 0 && slot < GP_MAX_ACTORS && actor_vehicle[slot]) skip |= (uint64_t)1 << (actor_vehicle[slot] - 1);
+        if (vehcoll_trace(&vehicle_coll, &vehicles, &vehicle_defs, cam, to, 0.0f, -1, skip, &o) && o.fraction < f) f = o.fraction;
+    }
+    return f >= 1.0f;
 }
-static int mp_markers_seen(void *user, int p) {   /* autoaim_compute_target's line of sight (aim_assist.c:388): the body's middle from the camera */
+/* The names' answer kept per player for MP_SIGHT_TICKS game ticks (OpenCE asks every frame: ADAPTATION, the CPU), the first ask of each at a tick that depends on the player so the
+ * refreshes do not land on one frame. mpm_draw asks only an enemy that passed the range and camo cuts. Cleared at the match start (mp_sight_reset). */
+#define MP_SIGHT_TICKS 4
+static struct { uint32_t at; uint8_t valid, seen; } mp_sight[MP_MAX_PLAYERS];
+static void mp_sight_reset(void) { memset(mp_sight, 0, sizeof(mp_sight)); }
+static int mp_names_seen(void *user, int p) {   /* hud_player_name_in_sight (hud.c:1071-1099), the head */
+    const mpm_player_t *pl = user;
+    if (p < 0 || p >= MP_MAX_PLAYERS) return 0;
+    if (!mp_sight[p].valid || gameplay.tick - mp_sight[p].at >= MP_SIGHT_TICKS) {
+        const float head[3] = { pl[p].feet[0], pl[p].feet[1], pl[p].feet[2] + MPM_HEAD };
+        mp_sight[p].at = mp_sight[p].valid ? gameplay.tick : gameplay.tick - (uint32_t)(p % MP_SIGHT_TICKS);   /* the first ask is staggered by the player */
+        mp_sight[p].valid = 1;
+        mp_sight[p].seen = (uint8_t)mp_los(head, p ? mp_level_bot_slot(p) : -1);
+    }
+    return mp_sight[p].seen;
+}
+static int mp_markers_seen(void *user, int p) {   /* autoaim_compute_target's line of sight (aim_assist.c:388, :238-262): the body's middle from the camera */
     const mpm_player_t *pl = user;
     const float mid[3] = { pl[p].feet[0], pl[p].feet[1], pl[p].feet[2] + MPM_HEAD * 0.5f };
-    return sight_ray_clear(mid);
+    return mp_los(mid, p ? mp_level_bot_slot(p) : -1);
 }
 /* Each game tick (mp_level_step): the crosshair's target (find_closest_player_index, game_engine.c:2966-3035): the aim assist's target while it has one, else the cone. */
 static void mp_target_step(const mp_run_t *r) {
@@ -39820,7 +39861,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     mp_run_t *r = calloc(1, sizeof(*r));
     if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)sizeof(*r)); return -1; }
     campaign_mode = 1;
-    mp_mode = 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); mp_human_fired = INT32_MIN / 2;
+    mp_mode = 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); mp_sight_reset(); mp_human_fired = INT32_MIN / 2;
     mp_run = r;
     r->rng = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
     r->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);

@@ -54,8 +54,31 @@ class Pins(unittest.TestCase):
         h = read("src/mp_markers.h")
         self.assertNotIn("printf", h)
         self.assertIn("const int ally = p[i].team == p[self].team;   /* :1247 */", h)
-        self.assertIn("if (dist >= enemy_range || p[i].camo || (seen && !seen(seen_user, i))) continue;", h)   # :1153, :1155, :1156 in that order
+        self.assertIn("if (dist >= enemy_range || p[i].camo > 0.5f || (seen && !seen(seen_user, i))) continue;", h)   # :1153, :1155, :1156 in that order
         self.assertNotIn("HYPOTHESIS: players.c:1258", h)
+        self.assertIn("float camo;       /* the unit's active_camouflage 0..1;", h)   # the value, not a flag (hud.c:1155)
+
+    def test_sight_as_opence_cached(self):   # F15.names fixes 11-05: hud.c:1071-1099 line of sight with the objects, a 4 tick cache, the real camo
+        level = read("src/level.c")
+        los = re.search(r"static int mp_los\(const float to\[3\], int slot\) \{\n(.*?)\n\}\n", level, re.S).group(1)
+        self.assertIn("coll_trace_vision(cam, to, &t)", los)                          # the structure, two sided sheets ignored; glass is not passed (flags 0xC2AD, breakable bit clear)
+        self.assertNotIn("material", los)
+        self.assertIn("objcoll_trace(cam, to, 0.0f, &o)", los)                        # scenery
+        self.assertIn("devices_trace(&devices, cam, to, 0.0f, n)", los)               # machines and doors
+        self.assertIn("vehcoll_trace(&vehicle_coll, &vehicles, &vehicle_defs, cam, to, 0.0f, -1, skip, &o)", los)   # vehicle hulls
+        self.assertIn("skip |= (uint64_t)1 << player_vehicle;", los)                   # the viewer's own vehicle: the ignore index
+        self.assertIn("skip |= (uint64_t)1 << (actor_vehicle[slot] - 1);", los)         # the target's vehicle: the first hit being its parent is in sight
+        self.assertNotIn("sight_ray_clear", level[level.index("static int mp_los("):level.index("static void mp_target_step")])
+        self.assertIn("#define MP_SIGHT_TICKS 4", level)
+        seen = re.search(r"static int mp_names_seen\(void \*user, int p\) \{.*?\n\}\n", level, re.S).group(0)
+        self.assertIn("gameplay.tick - mp_sight[p].at >= MP_SIGHT_TICKS", seen)
+        self.assertIn("gameplay.tick - (uint32_t)(p % MP_SIGHT_TICKS)", seen)          # the first ask staggered by the player
+        self.assertIn("mp_sight_reset();", level[level.index("mp_mode = 1; mp_leave = 0;"):][:300])
+        camo = re.search(r"static float mp_player_camo\(const mp_run_t \*r, int i\) \{[^\n]*\n(.*?)\n\}\n", level, re.S).group(1)
+        self.assertIn("return gameplay.player.camo;", camo)
+        self.assertIn("g->v.always_invisible", camo)
+        self.assertIn("mp_oddball_trait(&r->mode_st.oddball, i) == MP_TRAIT_INVISIBLE", camo)
+        self.assertIn("out[i].camo = mp_player_camo(r, i);", level)
         self.assertIn("uint32_t hud_game_text_argb(void)", read("src/level_mp.h"))
         hud = read("src/hud_game.c")
         self.assertGreater(hud.index("uint32_t hud_game_text_argb(void) {"), hud.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n#include \"level_mp.h\""))
