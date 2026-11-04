@@ -3,8 +3,8 @@
 
   python tools/assets/export_vehicles.py --map a30 [--report-only]
 
-Only a map whose campaign module (tools/assets/campaign_maps/<map>.py) declares VEHICLES = True gets a vehicles.bin (a30 first).  a10 and every
-other map keep the card path of their cutscene vehicles and their models.pak / anims.pak byte for byte; the runtime treats an absent
+Only a map whose campaign module (tools/assets/campaign_maps/<map>.py) declares VEHICLES = True, or a multiplayer map that places vehicles
+(build_map.MP_VEHICLE_MAPS, F15.v), gets a vehicles.bin (a30 first).  a10 and every other map keep the card path of their cutscene vehicles and their models.pak / anims.pak byte for byte; the runtime treats an absent
 vehicles.bin as "no gameplay vehicles".
 
 Inputs (all of the SAME map): the cache map through halotags (vehi, phys, trak, matg, scnr), assets_build/<map>/tags.pak (antr blobs),
@@ -830,10 +830,9 @@ def main(argv=None):
     parser.add_argument("--map", default="a30")
     parser.add_argument("--report-only", action="store_true", help="collect and print, write nothing")
     args = parser.parse_args(argv)
-    import campaign_maps
-    module = campaign_maps.load(args.map)
-    if module is None or not getattr(module, "VEHICLES", False):
-        raise SystemExit(f"{args.map}: its campaign module does not declare VEHICLES = True; vehicles.bin is for a map with gameplay vehicles only")
+    import build_map   # the build steps' rule for which maps bake vehicles.bin: a campaign module's VEHICLES, or a multiplayer map that places them (F15.v MP_VEHICLE_MAPS)
+    if not build_map.has_vehicles(args.map):
+        raise SystemExit(f"{args.map}: neither a campaign module with VEHICLES = True nor a multiplayer vehicle map; vehicles.bin is for a map with gameplay vehicles only")
     root = ht.ROOT / "assets_build" / args.map
     m = ht.load_map(args.map)
     model, report = collect(m, root)
