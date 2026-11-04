@@ -42,12 +42,16 @@ void opence_control_reset(opence_control_t *s);
 int opence_control_sample(opence_control_t *s, const opence_player_state_t *players,
                           const controls_out_t *co, const opence_control_sample_t *sample);
 /* Call ONCE for EACH actual completed client simulation tick, even catch-up.
+ * client_tick is the pre-increment game_tick time, 0..INT32_MAX-1: the native
+ * outer send header needs the subsequent clock value. INT32_MAX is rejected.
  * No invented missing ticks. A duplicate/gap/backward clock returns -1 without
  * changing state; a genuine clock discontinuity requires reset. No wall-time
  * extrapolation and no host tick substituted for the client's completed tick.
  * Returns 1 for a recorded tick, 0 without a current accepted local life. */
 int opence_control_complete(opence_control_t *s, int32_t client_tick);
 /* One native UDP frame (60 B) for the newest completed tick, at most once.
+ * Embedded action/history is stamped T; outer header is T+1, matching
+ * game_time.c:510-517 and network_distributed.c:2785,2795,1013,1133.
  * Caller sends with the retained native transport; a failed UDP attempt is
  * covered only by the next four actual button-history ticks, not fake retries.
  * Short capacity leaves the pending frame available. Never sends from sample

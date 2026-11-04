@@ -81,7 +81,7 @@ int opence_control_sample(opence_control_t *s, const opence_player_state_t *p,
 
 int opence_control_complete(opence_control_t *s, int32_t tick) {
     if (!s || !s->valid) return 0;
-    if (tick < 0 || (s->clock && (s->completed.client_tick == INT32_MAX || tick != s->completed.client_tick+1))) return -1;
+    if (tick < 0 || tick == INT32_MAX || (s->clock && tick != s->completed.client_tick+1)) return -1;
     opence_player_input_t next=s->sampled;
     next.client_tick=tick; next.controls |= s->edges;
     if (s->edge_trigger > next.trigger) next.trigger=s->edge_trigger;
@@ -95,7 +95,9 @@ size_t opence_control_take(opence_control_t *s, void *frame, size_t cap) {
     if (!s || !s->valid || !s->ready || !frame || cap < 60u) return 0;
     uint8_t *p=frame;
     if (!opence_dist_encode_input(p+8,cap-8,&s->completed)) return 0;
-    const size_t n=opence_dist_frame(p,cap,OPENCE_DIST_INPUTS,1,s->completed.client_tick,
+    /* game_time.c:510-517 increments the clock after game_tick, before
+     * distributed sends. The embedded input retains its pre-tick time. */
+    const size_t n=opence_dist_frame(p,cap,OPENCE_DIST_INPUTS,1,s->completed.client_tick+1,
                                     p+8,52,OPENCE_DIST_UDP,OPENCE_DIST_FROM_CLIENT);
     if (n) s->ready=0;
     return n;

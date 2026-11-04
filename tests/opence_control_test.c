@@ -35,7 +35,7 @@ int main(void) {
     CHECK(!opence_control_take(&s,frame,59) && frame[0]==0xcd);
     CHECK(opence_control_take(&s,frame,sizeof frame)==60);
     CHECK(frame[60]==0xcd && frame[2]==OPENCE_DIST_INPUTS && frame[3]==1);
-    CHECK(u32(frame+4)==100 && frame[8]==17 && u32(frame+12)==100 && u32(frame+16)==900);
+    CHECK(u32(frame+4)==101 && frame[8]==17 && u32(frame+12)==100 && u32(frame+16)==900);
     const uint32_t expected=64u|128u|2048u|4096u|8192u|2u;
     CHECK(u32(frame+20)==expected && u16(frame+52)==expected);
     CHECK(u16(frame+54)==0 && u16(frame+56)==0 && u16(frame+58)==0);
@@ -51,6 +51,7 @@ int main(void) {
     CHECK(opence_control_sample(&s,&p,&co,&v)==1);
     CHECK(opence_control_complete(&s,101)==1);
     CHECK(opence_control_take(&s,frame,sizeof frame)==60);
+    CHECK(u32(frame+4)==102 && u32(frame+12)==101);
     CHECK(u16(frame+52)==0 && u16(frame+54)==expected && real32(frame+32)==-0.5f);
     /* A press in a zero-tick frame is retained once, with its actual pull. */
     co.pressed=1u<<ACT_FIRE;co.value[ACT_FIRE]=0.4f;
@@ -94,6 +95,18 @@ int main(void) {
     co.held=1u<<ACT_JUMP;co.pressed=0;
     CHECK(opence_control_sample(&s,&p,&co,&v)==1 && opence_control_complete(&s,22)==1);
     CHECK(opence_control_take(&s,frame,sizeof frame)==60 && u32(frame+20)==2);
+    /* Last representable post-tick header. Rejected overflow preserves the
+     * prior pending frame and button history; no fabricated wrapping tick. */
+    opence_control_reset(&s);
+    CHECK(opence_control_sample(&s,&p,&co,&v)==1);
+    before=s;
+    CHECK(opence_control_complete(&s,INT32_MAX)==-1 && !memcmp(&before,&s,sizeof s));
+    CHECK(opence_control_complete(&s,INT32_MAX-1)==1);
+    before=s;
+    CHECK(opence_control_complete(&s,INT32_MAX)==-1 && !memcmp(&before,&s,sizeof s));
+    CHECK(opence_control_take(&s,frame,sizeof frame)==60);
+    CHECK(u32(frame+4)==INT32_MAX && u32(frame+12)==INT32_MAX-1u);
+    CHECK(!opence_control_take(&s,frame,sizeof frame));
     uint32_t nan=0x7fc00000u;memcpy(&co.value[ACT_FORWARD],&nan,4);
     CHECK(opence_control_sample(&s,&p,&co,&v)==-1 && !s.valid);
     memset(&co,0,sizeof co);v.weapon=4;
