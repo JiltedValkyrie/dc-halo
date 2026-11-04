@@ -3,9 +3,9 @@
 #include "theatre.h"
 
 #define VERSION 43   /* v43 (her picks 2026-11-02, F-PRESETS-V43): new presets (menu.c video_presets; the v42 rows are v42_presets), DRAW DISTANCE value DYNAMIC (byte 304 = 102; 101 is now
-                      * DYNAMIC (STRONG), the v39-42 DYNAMIC), OBJECT DETAIL value 5 = DYNAMIC (0 is now DYNAMIC (STRONG)), WATER RIPPLES a QUALITY knob, AGE default 35, byte 327 bit 2 the
+                      * DYNAMIC (STRONG), the v39-42 DYNAMIC), OBJECT DETAIL value 5 = DYNAMIC (0 is now DYNAMIC (STRONG)), WATER RIPPLES a QUALITY knob, byte 327 bit 2 the
                       * EXPERIENCE question. A v42 (or older) save that is exactly a v42 preset (WATER RIPPLES not compared) takes the v43 preset, its WATER RIPPLES and, when the lens was
-                      * the preset's, its FOV; any other mix keeps every value (old DYNAMIC values read STRONG, what they did). AGE 30 (the old default) reads 35. Older saves count the
+                      * the preset's, its FOV; any other mix keeps every value (old DYNAMIC values read STRONG, what they did). AGE is the default 30 again (2026-11-04): a saved AGE is read as saved, none is changed on load. Older saves count the
                       * EXPERIENCE question as answered. An older build refuses a v43 save.
                       * v42 (F-THEME-DOSSIER, 2026-11-02): byte 327 bit 0 theme, bit 1 theme asked; read by version, a v41 test save has GRASS there. Below v42: FEET FIRST, no question.
                       * v41 (user 2026-11-01): WATER RIPPLES in byte 326 (the blob grows to 327 bytes, 329 in the SHADERS_TEST image with GRASS and SNOW; still one VMU block); an older save loads OFF. An older build refuses a v41 save.
@@ -426,7 +426,6 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
                          : version >= 35 ? (((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 0 ? VIDEO_AGE_OFF : ((data[VIDEO_MORE_AT + 15] >> 1) & 3) == 1 ? VIDEO_AGE_DEFAULT : VIDEO_AGE_MAX)   /* v35 OFF -> 0 / NORMAL -> 30 / HIGH -> 99 */
                          : version >= 30 ? ((data[VIDEO_MORE_AT + 15] >> 1) & 1 ? VIDEO_AGE_DEFAULT : VIDEO_AGE_OFF)   /* v30-34 on / off */
                          : VIDEO_AGE_DEFAULT;   /* before v30 the bits did not exist */
-            if (version < 43 && m->video.age == VIDEO_AGE_DEFAULT_V42) m->video.age = VIDEO_AGE_DEFAULT;   /* v43: the old default 30 reads the new 35 */
         }
         if (version >= 18) {   /* older saves keep the defaults (menu_init) */
             for (int i = 0; i < VMU_SLOTS; i++) m->vmu_screen[i] = (data[VIDEO_MORE_AT + 9] >> (4 * i)) & 15;

@@ -53,7 +53,7 @@
  *   50                    1.100   8.4         0.25        (the v1 amount)
  *   99  (the top)         2.200   10.0        0.45        (the v2 HIGH) */
 #define JIG_AGE_MAX 99
-#define JIG_AGE_DEFAULT 35   /* menu.h VIDEO_AGE_DEFAULT (HALOCFG v43, her ask 2026-11-02; 30 before) */
+#define JIG_AGE_DEFAULT 30   /* menu.h VIDEO_AGE_DEFAULT (30 again, her word 2026-11-04) */
 #define JIG_AGE_TOP_EQUIV 60       /* the curve's age the slider's AGE_MAX shows (above the anchor at 30) */
 #define JIG_L_TOP 0.28186f         /* the soft limit at slider AGE_MAX = the curve at 60: L50 * (L99 / L50)^(10/49); tests/secondary_motion_test.c pins it to jig_age_params(JIG_AGE_MAX) */
 /* DREAMCAST MAGIC: gain and soft limit times this, whatever AGE says. It was 0.10 (user 2026-10-22: "reduce the amount in the model viewer to 10 %", when the amplitude was the v1

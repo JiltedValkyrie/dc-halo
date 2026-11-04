@@ -338,9 +338,8 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
 #define VIDEO_LIGHTING_LIGHTS_FULL 3   /* LIGHTS with no cap on the walls a lamp lights (the Xtreme preset; user ruling 2026-10-21; HALOCFG v26) */
 #define VIDEO_LIGHTING_COUNT 4
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP
-#define VIDEO_AGE_OFF 0        /* AGE (video_t.age): 0 is off, 1..99 the setting (the CHEST MOTION row's slider); the default is 35 */
-#define VIDEO_AGE_DEFAULT 35   /* HALOCFG v43 (her ask 2026-11-02; 30 before: a v42 save at 30 loads 35) */
-#define VIDEO_AGE_DEFAULT_V42 30
+#define VIDEO_AGE_OFF 0        /* AGE (video_t.age): 0 is off, 1..99 the setting (the CHEST MOTION row's slider); the default is 30 */
+#define VIDEO_AGE_DEFAULT 30   /* her word 2026-11-04: back to 30 (35 only in v0.5.5 b1); a saved value stays as saved, no HALOCFG step (a v43 save at 35 keeps 35) */
 #define VIDEO_AGE_MAX 99
 #define VIDEO_SHADOW_COUNT 16
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */

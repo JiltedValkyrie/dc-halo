@@ -794,7 +794,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_DEFAULT_V42 == 30 && SETTINGS_SIZE == 343 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 30 && SETTINGS_SIZE == 343 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -803,9 +803,9 @@ int main(void) {
                 menu_init(&b); b.video.age = -1;
                 assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == age && b.video.armour_detail == (age & 1) && b.video.frame_rate == fr);
             }
-        for (int age = 29; age <= 31; age++) {   /* v43: a v42 save at the old default 30 loads the new 35; any other value is a choice and stays */
+        for (int age = 29; age <= 36; age++) {   /* 2026-11-04: AGE is read as saved at every version (a v42 save at 30 stays 30, a v43 save at 35 stays 35); the default is 30 */
             a.video.age = age; settings_pack(&a, blob); blob[4] = 42;
-            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == (age == 30 ? 35 : age));
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == age);
             blob[4] = 43;
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.age == age);
         }
