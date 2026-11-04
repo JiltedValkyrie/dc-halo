@@ -15,8 +15,11 @@ static void game(mp_game_t *g, int teams, unsigned count) {
 }
 
 static void words(void) {
-    CHECK(mp_hud_text(35) == NULL && mp_hud_text(101) == NULL, "past the table: none");
+    CHECK(mp_hud_text(35) == NULL && mp_hud_text(167) == NULL, "past the table: none");
     SAME(mp_hud_text(36), "1st", "place 0");
+    SAME(mp_hud_text(141), "You scored %d to %d.", "CTF capture, you");
+    SAME(mp_hud_text(155), "%s (%d seconds)", "King, you are on the hill");
+    SAME(mp_hud_text(158), "Time", "King, the time column header");
     SAME(mp_hud_text(0x4E), "%s was killed by %s", "killed_by_player 0x4E");
     SAME(mp_hud_text(0x5E), "You killed %s (%d)", "killed_enemy_with_score 0x5E");
     SAME(mp_hud_text(0x61), "Rejoin in %d", "respawn_timer 0x61");
