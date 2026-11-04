@@ -161,8 +161,10 @@ static int produce_slot(music_t *m) {
 
 int music_prefill(music_t *m) {
     if (!m->mem) return 0;
-    while (m->count < MUSIC_SLOTS)
+    while (m->count < MUSIC_SLOTS) {
+        if (m->once && m->src >= m->info.payload_bytes) break;   /* a once track ending inside the ring: not an error, music_read pads silence */
         if (produce_slot(m)) return -1;
+    }
     return 0;
 }
 

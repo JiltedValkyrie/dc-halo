@@ -106,5 +106,16 @@ int main(int argc,char **argv) {
         play_and_check(&m,0,0,payload,3u*payload);
         music_close(&m);
     }
+    {   /* paused once track resumes inside the last ring: prefill is not a failure, then tail and silence */
+        const uint32_t payload=3u*MUSIC_SLOT_BYTES,at=payload-5000u;
+        music_t m;music_stats_t s;fixture(path,2,0u,payload);open_track(&m,&s,path);m.once=1;
+        music_seek(&m,at);assert(!music_prefill(&m));assert(!m.failed);
+        static uint8_t out[8192];
+        assert(music_read(&m,out,sizeof(out))==sizeof(out));
+        for(uint32_t i=0;i<sizeof(out);i++)assert(out[i]==(i<5000u?pcm_at(at+i):0));
+        music_seek(&m,payload);assert(!music_prefill(&m));   /* exactly at the end */
+        assert(music_read(&m,out,sizeof(out))==sizeof(out));assert(!m.failed);
+        music_close(&m);
+    }
     free(ring);puts("ok");return 0;
 }
