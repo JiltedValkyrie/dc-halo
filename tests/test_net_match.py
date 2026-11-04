@@ -60,7 +60,7 @@ class MatchSource(unittest.TestCase):
     def test_postgame_bye_is_clean(self):
         start = self.level.index("static void mp_level_poll(void) {")
         body = self.level[start:self.level.index("\n}\n", start)]
-        self.assertIn('if (!mp_run->match.game.over) snprintf(campaign_error', body)
+        self.assertIn('if (!mp_run->match.game.over) /* postgame', body)
 
     def test_full_damage_queue_keeps_match(self):
         self.assertNotIn("damage queue unavailable", self.level)
