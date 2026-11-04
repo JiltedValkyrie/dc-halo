@@ -28,6 +28,7 @@ static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
 #define SERIAL_VERBOSE 0
 #endif
 
+#define NET_POLL_GAP_ROW_MS 3000u
 #define MENU_NET_HUE_RED 0u      /* opp_colour_argb hues: 0 red, 170 blue (240 degrees) */
 #define MENU_NET_HUE_BLUE 170u
 
@@ -109,6 +110,13 @@ static void menu_net_fresh(menu_t *m) { m->mp_net.error = 0; m->mp_net.lost = 0;
 int mp_net_poll(mp_net_data_fn on_data, void *user) {
 #if DCE_OPENCE
     if (native) { opence_lobby_poll(native); return NET_PLAY_OFF; }
+#endif
+#if SERIAL_VERBOSE
+    /* Test images: a poll gap near the peer's 15 s drop timer (uninterruptible load step). */
+    static uint32_t last_poll;
+    const uint32_t poll_now=net_link_ms();
+    if(np.opened&&last_poll&&poll_now-last_poll>=NET_POLL_GAP_ROW_MS)printf("NET %c poll gap %lu ms (peer drops at %u)\n",np.tag,(unsigned long)(poll_now-last_poll),NET_DROP_MS);
+    last_poll=poll_now;
 #endif
     const int status=mp_lobby_poll(&lobby, on_data, user);
     directory_host_poll();return status;
