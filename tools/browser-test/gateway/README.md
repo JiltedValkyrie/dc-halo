@@ -211,7 +211,7 @@ remain separate acceptance gates.
 
 ## Roles and verified destinations
 
-POST may carry `X-Halo-Guest-Role: host|join` (tester page `?role=host` or `?role=join`). Absent
+POST may carry `X-Halo-Guest-Role: host|join` (tester page `#role=host` or `#role=join`). Absent
 keeps the old rule: first lease hosts, second is peer. `join` with a room host is a peer. `join`
 with no host is a `guest`: helper mode that may send only DHCP, ARP, the fixed directory DNS/TLS
 and UDP from 5151 to a live signed catalog IP+port. It needs the directory and control pipe, or

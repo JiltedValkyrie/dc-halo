@@ -201,6 +201,18 @@ class ServerRoles(unittest.IsolatedAsyncioTestCase):
             await server.shutdown()
             endpoint.close()
 
+    async def test_normal_close_reports_no_helper_failure(self):
+        with patch('server.fetch_catalog_async', side_effect=OSError()):
+            server = self.directory()
+            lease = await server.create('a'*64, now_ms()+60000, 'join')
+            await server.close_lease(lease, 'delete')
+            for _ in range(40):
+                if server.counter_rows:
+                    break
+                await asyncio.sleep(.05)
+            await server.shutdown()
+        self.assertEqual(server.counter_rows[-1]['helper']['failed'], 0)
+
     async def test_fetch_failure_keeps_verified_rows(self):
         body, headers = signed_catalog(ADDRESS, 6000)
         server = self.directory()
