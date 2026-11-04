@@ -40,6 +40,7 @@ static void pause_ms(unsigned ms) {
 disc_stats_t disc_stats;
 FILE *disc_fopen(const char *path, const char *mode) { return fopen(path, mode); }
 size_t disc_fread(void *dst, size_t size, size_t count, FILE *f) {
+    if (size * count >= 2048) CHECK(size * count == 8192 && !((uintptr_t)dst & 31u));
     size_t n = fread(dst, size, count, f);
     unsigned call = atomic_fetch_add(&reads, 1) + 1;
     if (call == atomic_load(&cancel_on_read)) mp_data_cancel();

@@ -24,7 +24,8 @@ class NetManifestReader(unittest.TestCase):
         cls.addClassCleanup(cls.temp.cleanup)
         cls.exe = Path(cls.temp.name) / "reader.exe"
         subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
-                        str(ROOT / "tests/net_manifest_read_test.c"), "-o", str(cls.exe)], check=True)
+                        str(ROOT / "tests/net_manifest_read_test.c"), str(ROOT / "src/net/net_manifest_io.c"),
+                        "-o", str(cls.exe)], check=True)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="net-map-data-")
@@ -56,6 +57,15 @@ class NetManifestReader(unittest.TestCase):
     def test_actual_files_match_producer_crc(self):
         expected = manifest.HEADER.unpack_from(self.output.read_bytes())[3]
         self.assertEqual(self.run_reader(), expected)
+
+    def test_batched_read_requests_crc_eof_io_faults_and_cancel(self):
+        exe = self.root / "io-faults.exe"
+        subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DDISCIO_REAL=1",
+                        "-I", str(ROOT / "src"), str(ROOT / "tests/net_manifest_io_fault_test.c"),
+                        "-o", str(exe)], check=True)
+        result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("manifest_io_faults: 0 failures", result.stdout)
 
     def test_changed_file_same_size_rejected(self):
         path = self.map_dir / "weapons.bin"
@@ -123,7 +133,8 @@ class NetManifestReader(unittest.TestCase):
         subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1",
                         "-DMP_DATA_ROOT=mp_data_test_root()", "-I", str(ROOT / "tests/fixtures/mp_data_kos"),
                         "-I", str(ROOT / "src"), str(ROOT / "tests/mp_data_worker_test.c"),
-                        str(ROOT / "src/net/mp_data_kos.c"), str(ROOT / "src/map.c"), "-o", str(exe)], check=True)
+                        str(ROOT / "src/net/mp_data_kos.c"), str(ROOT / "src/net/net_manifest_io.c"),
+                        str(ROOT / "src/map.c"), "-o", str(exe)], check=True)
         result = subprocess.run([str(exe), str(self.root)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("mp_data_worker: 0 failures", result.stdout)

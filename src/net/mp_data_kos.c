@@ -2,7 +2,8 @@
  * checking the map. Same KOS thread publish/join pattern as net_kos.c.
  * Temporary heap: one 16 KiB stack + KOS thread object and two unbuffered FILEs;
  * no asset buffer allocation. Static state <= 64 B on SH-4. Stack read buffer
- * 2 KiB plus paths/parser, within the 16 KiB. VRAM/AICA 0 B. Not measured on DC.
+ * 8 KiB plus paths/parser, separate from KOS fopen's 8 KiB path scratch.
+ * Within the 16 KiB allocation. VRAM/AICA 0 B. Not measured on DC.
  * Worker is joined on completion/cancel before a level or another job starts.
  * No caching across sessions or disc changes; no hash computed on a frame. */
 #include <stdbool.h>

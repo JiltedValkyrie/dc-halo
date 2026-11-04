@@ -1,7 +1,7 @@
 /* Blocking admission reader. Call ONLY on a worker, never on the frame thread.
- * Temporary stack: 2 KiB aligned read buffer plus parser/paths (< 4 KiB total),
+ * Temporary stack: 8 KiB aligned read frame, separate from fopen path scratch;
  * two FILE handles maximum. disc_fopen is unbuffered on DC. No retained asset
- * data, VRAM or AICA. Callback after each chunk/record permits cancellation and
+ * data, VRAM or AICA. Callback after each 2 KiB CRC chunk/record permits cancellation and
  * yielding; disc read latency itself is not claimed bounded. */
 #ifndef DCE_NET_MANIFEST_IO_H
 #define DCE_NET_MANIFEST_IO_H
@@ -12,22 +12,18 @@
 enum { NET_DATA_OK = 0, NET_DATA_IO, NET_DATA_FORMAT, NET_DATA_MISMATCH, NET_DATA_CANCEL };
 typedef int (*net_manifest_continue_fn)(void *user);
 
+enum { NET_MANIFEST_READ_BYTES = 8192, NET_MANIFEST_CRC_BYTES = 2048 };
+
+/* Shared implementation keeps the 8 KiB frame out of callers and fopen. */
+__attribute__((noinline)) int net_manifest_read_open(FILE *f, uint32_t *size, uint32_t *crc,
+                                    net_manifest_continue_fn keep_going, void *user);
+
 static inline int net_manifest_file(const char *path, uint32_t *size, uint32_t *crc,
                                     net_manifest_continue_fn keep_going, void *user) {
     if (keep_going && !keep_going(user)) return NET_DATA_CANCEL;
     FILE *f = disc_fopen(path, "rb");
     if (!f) return NET_DATA_IO;
-    uint8_t buf[2048] __attribute__((aligned(32)));
-    *size = *crc = 0;
-    int result = NET_DATA_OK;
-    for (;;) {
-        const size_t n = disc_fread(buf, 1, sizeof buf, f);
-        if (ferror(f)) { result = NET_DATA_IO; break; }
-        if (n > UINT32_MAX - *size) { result = NET_DATA_FORMAT; break; }
-        *size += (uint32_t)n; *crc = net_manifest_crc(*crc, buf, (unsigned)n);
-        if (keep_going && !keep_going(user)) { result = NET_DATA_CANCEL; break; }
-        if (n < sizeof buf) { if (!feof(f)) result = NET_DATA_IO; break; }
-    }
+    int result = net_manifest_read_open(f, size, crc, keep_going, user);
     if (fclose(f) && result == NET_DATA_OK) result = NET_DATA_IO;
     return result;
 }
