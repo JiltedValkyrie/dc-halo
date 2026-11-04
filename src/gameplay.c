@@ -620,6 +620,29 @@ static void vehicle_death_blast(gameplay_t *g, int vehicle, const gameplay_vehic
 static int (*media_fn)(void *user, const float from[3], const float to[3], float *fraction, float normal[3]);   /* gameplay.h gameplay_set_media, NULL none */
 static const gameplay_vehicle_ops_t *vehicle_ops;   /* CE fidelity F (gameplay.h gameplay_set_vehicle_ops): the vehicles in the combat world, NULL none */
 
+#if DCE_MULTIPLAYER
+/* objects/damage.c object_damage_aftermath -> units/bipeds.c biped_accelerate:
+ * damage direction + 0.45 up, cyborg acceleration scale, half for a living
+ * biped. Local storage is wu/s, remote knock_actor is wu/tick. No allocation.
+ * The campaign keeps its existing damage/mover behavior. */
+static void human_damage_knock(float into[3], const float pos[3], const float source[3],
+        const dmg_t *d, const wpn_damage_def_t *def, int alive, float units) {
+    shz_vec3_t dir;
+    if (d->dir && valid_pos(d->dir)) dir = shz_vec3_init(d->dir[0], d->dir[1], d->dir[2]);
+    else {
+        dir = shz_vec3_sub(shz_vec3_init(pos[0], pos[1], pos[2]), shz_vec3_init(source[0], source[1], source[2]));
+        const float length2 = shz_vec3_dot(dir, dir);
+        dir = length2 > 1e-8f ? shz_vec3_scale(dir, shz_inv_sqrtf(length2)) : shz_vec3_init(0, 0, 0);
+    }
+    dir.z += 0.45f;
+    const float length2 = shz_vec3_dot(dir, dir);
+    if (length2 <= 1e-8f) return;
+    const float scale = def->instantaneous_acceleration * GP_PLAYER_ACCELERATION_SCALE * (alive ? 0.5f : 1.0f) * units;
+    dir = shz_vec3_scale(dir, shz_inv_sqrtf(length2) * scale);
+    into[0] += dir.x; into[1] += dir.y; into[2] += dir.z;
+}
+#endif
+
 static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay_hit_t *hit, const float source[3],
                          uint32_t rumble_source, const gameplay_world_t *world);
 
@@ -1076,14 +1099,21 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         pl->hit_ownerless = source == NULL;
         pl->hit_serial++;
         if (def && def->instantaneous_acceleration > 0.0f && source && valid_pos(source)) {
-            /* damage.c :1040-1070: direction = normalize(damage direction + (0, 0, 0.45)); acceleration = the jpt's x the object's `acceleration scale` / 30 a tick. The cyborg's scale is 0.7
-             * (characters\cyborg\cyborg); the damage direction runs from the epicentre to the object. */
-            float dir[3] = { g->player_pos[0] - source[0], g->player_pos[1] - source[1], g->player_pos[2] - source[2] };
-            const float l2 = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
-            if (l2 > 1e-8f) { const float inv = shz_inv_sqrtf(l2); dir[0] *= inv; dir[1] *= inv; dir[2] *= inv; } else { dir[0] = dir[1] = 0.0f; dir[2] = 0.0f; }
-            dir[2] += 0.45f;
-            const float k = shz_inv_sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) * def->instantaneous_acceleration * GP_PLAYER_ACCELERATION_SCALE;
-            for (int i = 0; i < 3; i++) pl->knock[i] += dir[i] * k;
+#if DCE_MULTIPLAYER
+            if (mp_match) human_damage_knock(pl->knock, g->player_pos, source, d, def,
+                pl->health > body_fraction * 100.0f, 1.0f);
+            else
+#endif
+            {
+                /* damage.c :1040-1070: direction = normalize(damage direction + (0, 0, 0.45)); acceleration = the jpt's x the object's `acceleration scale` / 30 a tick. The cyborg's scale is 0.7
+                 * (characters\cyborg\cyborg); the damage direction runs from the epicentre to the object. */
+                float dir[3] = { g->player_pos[0] - source[0], g->player_pos[1] - source[1], g->player_pos[2] - source[2] };
+                const float l2 = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
+                if (l2 > 1e-8f) { const float inv = shz_inv_sqrtf(l2); dir[0] *= inv; dir[1] *= inv; dir[2] *= inv; } else { dir[0] = dir[1] = 0.0f; dir[2] = 0.0f; }
+                dir[2] += 0.45f;
+                const float k = shz_inv_sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) * def->instantaneous_acceleration * GP_PLAYER_ACCELERATION_SCALE;
+                for (int i = 0; i < 3; i++) pl->knock[i] += dir[i] * k;
+            }
         }
         if (def) {
             if (pl->camo > 0.0f && def->camo_damage > 0.0f) { pl->camo -= def->camo_damage; if (pl->camo < 0.0f) pl->camo = 0.0f; }   /* units.c :7050 the active camouflage falls by the damage's `active camouflage damage` */
@@ -1120,13 +1150,22 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     }
 
     if (def && def->instantaneous_acceleration > 0.0f && source && valid_pos(source) && !(a->flags & GP_ACTOR_INVULNERABLE)) {   /* damage.c :1040-1110 biped_accelerate */
-        /* direction = normalize(centre - epicentre) + (0, 0, 0.45), normalised; acceleration = the jpt's x the biped's `acceleration scale` / 30 a tick. The scale is a tag field the port does not export per actor: 0.6 for the Elite (characters\elite\elite), 1.0 for the rest of a10's bipeds except the cyborg's 0.7. The vertical part is not applied (the mover has no impulse input): the push is along the ground. */
-        float dir[3] = { a->pos[0] - source[0], a->pos[1] - source[1], 0.0f };
-        const float l2 = dir[0] * dir[0] + dir[1] * dir[1];
-        if (l2 > 1e-8f) {
-            const float scale = a->kind == GP_ELITE ? 0.6f : 1.0f;
-            const float inv = shz_inv_sqrtf(l2), k = def->instantaneous_acceleration * scale * (1.0f / 30.0f);
-            g->knock_actor[body][0] += dir[0] * inv * k; g->knock_actor[body][1] += dir[1] * inv * k;
+#if DCE_MULTIPLAYER
+        if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN)) {
+            if (!(a->ai_flags & GP_AI_IMPERVIOUS))
+                human_damage_knock(g->knock_actor[body], a->pos, source, d, def,
+                    !killed_instantly && a->health > body_loss, 1.0f / 30.0f);
+        } else
+#endif
+        {
+            /* direction = normalize(centre - epicentre) + (0, 0, 0.45), normalised; acceleration = the jpt's x the biped's `acceleration scale` / 30 a tick. The scale is a tag field the port does not export per actor: 0.6 for the Elite (characters\elite\elite), 1.0 for the rest of a10's bipeds except the cyborg's 0.7. The vertical part is not applied (the mover has no impulse input): the push is along the ground. */
+            float dir[3] = { a->pos[0] - source[0], a->pos[1] - source[1], 0.0f };
+            const float l2 = dir[0] * dir[0] + dir[1] * dir[1];
+            if (l2 > 1e-8f) {
+                const float scale = a->kind == GP_ELITE ? 0.6f : 1.0f;
+                const float inv = shz_inv_sqrtf(l2), k = def->instantaneous_acceleration * scale * (1.0f / 30.0f);
+                g->knock_actor[body][0] += dir[0] * inv * k; g->knock_actor[body][1] += dir[1] * inv * k;
+            }
         }
     }
     a->hurt = 0.2f;
@@ -2908,6 +2947,9 @@ static int grenade_consider(gameplay_t *g, gameplay_actor_t *a, int slot, const 
 
 /* damage.c :1040-1110 biped_accelerate: a blast or a blow pushes the actor; the velocity wears off by the run acceleration (matg 0.32 / 30 a tick a tick, bipeds.c :3820). */
 static void actor_knock(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+#if DCE_MULTIPLAYER
+    if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN)) return; /* consumed once by mp_level_remote_move */
+#endif
     float *v = g->knock_actor[slot];
     const float speed2 = v[0] * v[0] + v[1] * v[1];
     if (speed2 < 1e-8f) { v[0] = v[1] = v[2] = 0.0f; return; }

@@ -33418,6 +33418,10 @@ resident_fallback:
             if (land_freeze > 0.0f) land_freeze -= dt;
             if (pm_tags && (gameplay.player.knock[0] != 0.0f || gameplay.player.knock[1] != 0.0f || gameplay.player.knock[2] != 0.0f)) {   /* damage.c :1040-1110 biped_accelerate: a blast or a blow throws the Chief */
                 walk_vel[0] += gameplay.player.knock[0]; walk_vel[1] += gameplay.player.knock[1];
+#if DCE_MULTIPLAYER
+                if (gameplay_mp_get()) { fall_speed -= gameplay.player.knock[2]; grounded = 0; grounded_ticks = 0.0f; }
+                else
+#endif
                 if (gameplay.player.knock[2] > 0.0f) { fall_speed -= gameplay.player.knock[2]; grounded = 0; }
                 gameplay.player.knock[0] = gameplay.player.knock[1] = gameplay.player.knock[2] = 0.0f;
             }
@@ -38874,6 +38878,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     r->pitch[p - 1] = 0.0f;
     if (mp_mode == 2) {
         mp_motion_reset(&r->online.motion); amove_reset((unsigned)slot);
+        a->ai_flags |= GP_AI_REMOTE_HUMAN;
         if (!weapon_defs_loaded() || mp_weapon_spawn(&r->online.arms, WPN_RIFLE, WPN_PISTOL,
                 r->rng ^ (uint32_t)r->match.game.tick ^ 0x9e3779b9u) != 2) {
             snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote loadout unavailable"); mp_leave = 1; return -1;
@@ -39341,6 +39346,7 @@ static int mp_level_prediction_riding(const float pos[3], float radius, int grou
 }
 
 static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
+    if (r->online.ticket.role != NET_ROLE_HOST) return;
     net_action_t action = *input;
     const int slot = mp_level_bot_slot(1);
     if (slot < 0 || !r->match.game.p[1].alive) return;
@@ -39352,6 +39358,18 @@ static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: player physics unavailable"); mp_leave = 1; return;
     }
     const float before[3] = {a->pos[0], a->pos[1], a->pos[2]};
+    float *knock = gameplay.knock_actor[slot];
+    if (knock[0] != 0.0f || knock[1] != 0.0f || knock[2] != 0.0f) {
+        r->online.motion.velocity[0] += knock[0] * 30.0f;
+        r->online.motion.velocity[1] += knock[1] * 30.0f;
+        r->online.motion.fall -= knock[2] * 30.0f;
+        r->online.motion.grounded = 0; r->online.motion.grounded_ticks = 0.0f;
+        knock[0] = knock[1] = knock[2] = 0.0f;
+        /* A queued pre-hit endpoint cannot cancel this tick's host impulse.
+         * Reliable damage replay on the guest remains a separate launch gate. */
+        r->online.host_prediction.pending.valid = 0;
+        r->online.host_prediction.echo_valid = 0;
+    }
     float impact;
     if (mp_motion_step(&r->online.motion, (unsigned)slot, a->id, &action, &pi, &kind,
             r->match.game.p[1].speed, 0.0f, a->pos, player_clip, NULL, &impact) < 0) {
@@ -39381,7 +39399,7 @@ static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
     a->move_dir = mp_body_move_dir(a->vel[0], a->vel[1], a->yaw);
     a->moving = shz_vec2_magnitude_sqr(shz_vec2_init(a->vel[0], a->vel[1])) > 1.0e-8f;
     a->state = a->moving ? GP_MOVE : GP_IDLE;
-    /* Damage stun/knockback, landing damage and pose events remain required
+    /* Damage stun/replay, landing damage and pose events remain required
      * before enabling HOST START. */
 }
 
