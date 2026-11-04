@@ -1,0 +1,114 @@
+"""Match path checks: source and host only. Never gameplay proof."""
+import importlib.util
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+C = r'''
+#include <stdio.h>
+#include "mp_lobby.h"
+#include "net_mock.h"
+int mp_data_begin(int m) { (void)m; return 0; }
+int mp_data_poll(mp_data_result_t *o) { o->build = 1; o->map_crc = 7; o->error = 0; return 1; }
+void mp_data_cancel(void) {}
+int main(void) {
+    static mp_lobby_t l; static net_session_t s;
+    s.state = NET_S_JOINED; s.proto = NET_PROTO; s.role = NET_ROLE_HOST; s.peer_nonce = 5; s.match.seed = 9;
+    l.play.s = s;
+    if (!mp_lobby_publish_open(&l)) return 1;                 /* CHECK: lobby */
+    l.pending.game.phase = NET_PRE_READY;
+    if (!mp_lobby_publish_open(&l)) return 2;
+    l.pending.game.phase = NET_PRE_LOAD;
+    if (mp_lobby_publish_open(&l)) return 3;                  /* LOAD ends listing */
+    l.pending.game.phase = NET_PRE_RUN;
+    if (mp_lobby_publish_open(&l)) return 4;
+    l.play.s.state = NET_S_CLOSED;
+    if (!mp_lobby_publish_open(&l)) return 5;                 /* session gone: next host may list */
+    /* PING gives offset = peer ms + srtt/2 - now */
+    net_session_t a; memset(&a, 0, sizeof a); a.state = NET_S_JOINED; a.role = NET_ROLE_HOST; a.srtt = 40; a.proto = NET_PROTO;
+    uint8_t b[4], reply[64]; unsigned rl = 0; int kind; const uint8_t *d; unsigned dl;
+    net_put32(b, 1000u);
+    net_rx_dispatch(&a, NET_K_PING, b, 4, 500u, &kind, &d, &dl, reply, &rl);
+    if (a.peer_clock_offset != 520 || !rl) return 6;
+    /* kind counts, one row */
+    static net_play_t p; memset(&p, 0, sizeof p); p.tag = 'A'; p.verbose = 1; p.s = a; p.t_row = 0;
+    uint8_t pkt[20] = {0}; pkt[NET_O_KIND] = NET_K_SNAP;
+    net_play_count(&p, 0, pkt, 20); net_play_count(&p, 1, pkt, 20); p.row_tx_bytes = 20;
+    net_play_window(&p, 2000u);
+    if (p.kind_pkts[0][NET_K_SNAP]) return 7;                 /* window resets */
+    return 0;
+}
+'''
+
+
+def load_report():
+    spec = importlib.util.spec_from_file_location("session_report", ROOT / "tools/net/session_report.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class MatchSource(unittest.TestCase):
+    def setUp(self):
+        self.level = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
+
+    def test_postgame_bye_is_clean(self):
+        start = self.level.index("static void mp_level_poll(void) {")
+        body = self.level[start:self.level.index("\n}\n", start)]
+        self.assertIn('if (!mp_run->match.game.over) snprintf(campaign_error', body)
+
+    def test_full_damage_queue_keeps_match(self):
+        self.assertNotIn("damage queue unavailable", self.level)
+        self.assertIn("damage_dropped++", self.level)
+
+    def test_row_is_test_image_only_and_rate_limited(self):
+        call = self.level.index("                mp_level_net_row();")
+        self.assertIn("#if SERIAL_VERBOSE", self.level[call - 40:call])
+        self.assertIn("now - mp_row_ms < 1000u", self.level)
+
+    def test_load_drains_publisher(self):
+        self.assertIn("!mp_net_directory_drained()", self.level)
+        menu = (ROOT / "src/net/menu_net.c").read_text(encoding="utf-8")
+        self.assertIn("mp_lobby_publish_open(&lobby)", menu)
+
+
+class Host(unittest.TestCase):
+    def test_publish_gate_offset_counts(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        self.assertIsNotNone(cc)
+        with tempfile.TemporaryDirectory(prefix="net-match-") as temp:
+            src = Path(temp) / "t.c"
+            src.write_text(C)
+            exe = Path(temp) / "t.exe"
+            b = subprocess.run([cc, "-std=c11", "-DSERIAL_VERBOSE=1", "-Isrc", "-Itests", str(src), "-o", str(exe)],
+                               cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(b.returncode, 0, b.stderr)
+            r = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertIsNotNone(re.search(r"NET A ms=2000 .* off 520 .* kt 8:1/20 kr 8:1/20", r.stdout), r.stdout)
+
+    def test_timeline_flags_one_way_gap(self):
+        rep = load_report()
+        host = ("NET A join: in session with x\n"
+                "NET A ms=10000 rtt=40 q=1 txB/s 2000 rxB/s 900 pkts 1 lost 0 late 0 dup 0 drop 0 off -3000 txp 9 refused 0 kt 8:10/2000 kr 7:15/900\n"
+                "NET A match ms=10100 tick=30 p0=1.0,2.0,3.0,100,100 p1=4.0,5.0,6.0,50,0 score=1,0 over=0 end=0 off=-3000 fms=33 ticks=1 dpos=0.10 ddrop=0\n")
+        guest = ("NET B join: in session with x\n"
+                 "NET B ms=7000 rtt=40 q=1 txB/s 900 rxB/s 0 pkts 1 lost 0 late 0 dup 0 drop 0 off 3000 txp 9 refused 0 kt 7:15/900 kr\n"
+                 "NET B match ms=7100 tick=28 p0=1.0,2.0,3.0,100,100 p1=4.0,5.0,9.0,50,0 score=0,0 over=0 end=0 off=3000 fms=33 ticks=1 dpos=0.10 ddrop=0\n")
+        out = rep.paired_report(host.encode(), guest.encode())
+        self.assertEqual(out["acceptance"], "UNQUALIFIED")
+        self.assertEqual(out["timeline"]["offset_ms"], 3000)
+        row = out["timeline"]["rows"][0]
+        self.assertEqual(row["host_to_guest"]["flag"], "GAP")
+        self.assertEqual(row["guest_to_host"]["flag"], "")
+        self.assertEqual(row["disagree"]["p1_distance"], 3.0)
+        self.assertFalse(row["disagree"]["score_same"])
+
+
+if __name__ == "__main__":
+    unittest.main()
