@@ -531,6 +531,7 @@ typedef struct {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*), SLAYER 0 / TEAM SLAYER 1, the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_custom_row;            /* CUSTOMISE: the row (MP_CUSTOM_*) */
+    uint8_t mp_opt_row, mp_opt_page, mp_opt_sub;   /* GAME OPTIONS (UI-12): the hub's row (MPO_HUB_*), the page opened (MPO_PAGE_*), its row; the choices live in menu_mp_opt_store (menu_mp_opt.h) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
     uint8_t mp_start_wait;            /* START (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
@@ -671,7 +672,7 @@ unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four d
  * multiplayer_game_set_text_box_for_map_name :2409 the map name, teams_no_teams_mp_game_bitmap_update :2995 teams or not): this page is its offline adaptation (DEPARTURE: bots, no network). START: launch_level 17, main.c level_multiplayer.
  * Outside the menu_page_t list (its line is pinned and the campaign's enum stays as it is): the next value after it. */
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
-enum { MP_ROW_CUSTOM, MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_START, MP_ROW_HOST, MP_ROW_JOIN, MP_ROWS };   /* CUSTOMISE (UI-09), GAME TYPE, MAP, BOTS, TEAM (TEAM SLAYER only), SCORE, BOT SKILL, START (bots), HOST, JOIN */
+enum { MP_ROW_CUSTOM, MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_OPTIONS, MP_ROW_START, MP_ROW_HOST, MP_ROW_JOIN, MP_ROWS };   /* CUSTOMISE (UI-09), GAME TYPE, MAP, BOTS, TEAM (TEAM SLAYER only), SCORE, BOT SKILL, START (bots), HOST, JOIN */
 /* HOST / JOIN (F-NET-JOIN-UI, a DEPARTURE: OpenCE joins from a LAN broadcast list, network_client_manager.c:585 / :648; a broadcast never crosses a modem or a
  * router, so the address is typed) and LEAVE MULTIPLAYER (the confirm when leaving would close the link). Look: her sheet 3 (2026-11-03). */
 #define PAGE_MP_HOST ((menu_page_t)(PAGE_DEBUG + 2))
@@ -682,9 +683,13 @@ enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the
  * OUTPOST TAG stays 4 and is not touched), COLOUR is mp_armour (byte 334), SEX is the OUTPOST profile's gender (set once the profile is made, as there). B or DONE: back to MULTIPLAYER. */
 #define PAGE_MP_CUSTOM ((menu_page_t)(PAGE_DEBUG + 5))
+/* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub (MODE, PLAYERS, ITEMS, INDICATORS, DREAMCAST, RESTORE DEFAULTS) and the page a hub row opens. PAGE_DEBUG + 6 is EXTRAS. */
+#define PAGE_MP_OPT ((menu_page_t)(PAGE_DEBUG + 7))
+#define PAGE_MP_OPTP ((menu_page_t)(PAGE_DEBUG + 8))
 enum { MP_CUSTOM_NAME, MP_CUSTOM_COLOUR, MP_CUSTOM_SEX, MP_CUSTOM_DONE, MP_CUSTOM_ROWS };   /* her words 11-04: NAME, COLOUR, SEX */
 #define MENU_MP_ARMOURS 18   /* OpenCE profile_color_table rows (src/mp_colours.h MP_PROFILE_COLOURS; main.c asserts it) */
 static inline int menu_mp_armour(const menu_t *m) { return m->mp_armour ? m->mp_armour - 1 : 0; }   /* the row; main.c seeds an unset one at boot (0-2 random, the brief) */
+static inline int menu_mp_opt_page(menu_page_t p) { return p == PAGE_MP_OPT || p == PAGE_MP_OPTP; }
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
 /* The link for those pages: src/net/menu_net.c (MP ELF only, over net_play.h). Weak: NULL in a host test that links menu.c alone, where HOST / JOIN do
  * nothing. Game thread only; none of them waits (the bring-up and the close run on the link's work thread). */

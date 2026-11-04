@@ -5,6 +5,7 @@
 #include <string.h>
 #include "menu.h"
 #include "map_mp.h"
+#include "menu_mp_opt.h"
 
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
 #error "mp_menu_test needs -DDCE_MULTIPLAYER=1 (the MP ELF's menu)"
@@ -97,6 +98,7 @@ int main(void) {
     tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT); CHECK(m.mp_skill == MENU_MP_SKILLS - 1);
     /* A on a value row does nothing; START asks for the match */
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_START);
     CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 17);
@@ -114,6 +116,47 @@ int main(void) {
     /* B: the main menu, the choices kept for the session */
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);
     CHECK(m.mp_type == 1 && m.mp_team == 1 && m.mp_score == 0 && m.mp_skill == MENU_MP_SKILLS - 1 && m.mp_map == MAP_MP_DEFAULT - 1);
+
+    /* GAME OPTIONS (UI-12): the hub, PLAYERS, the faint rows, the mirrors, RESTORE, B; the choices reach the variant */
+    m.page = PAGE_MP; m.mp_row = MP_ROW_OPTIONS; m.mp_type = 0; m.mp_score = 1;
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_OPT && m.mp_opt_row == MPO_HUB_MODE && !mpo_custom_any());
+    tap(&m, INPUT_DOWN); CHECK(m.mp_opt_row == MPO_HUB_PLAYERS);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_OPTP && m.mp_opt_page == MPO_PAGE_PLAYERS && m.mp_opt_sub == 0);   /* LIVES */
+    tap(&m, INPUT_RIGHT);   /* INFINITE -> 1 */
+    { mp_variant_t v; mpo_variant(&v, 0); CHECK(v.lives == 1 && mpo_custom_any() && mpo_page_custom(MP_MODE_SLAYER, MPO_PAGE_PLAYERS)); }
+    tap(&m, INPUT_LEFT); CHECK(!mpo_custom_any());   /* back on the type's own value: DEFAULT again */
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT);       /* HEALTH 100 -> 150 % */
+    { mp_variant_t v; mpo_variant(&v, 0); CHECK(v.health > 1.49f && v.health < 1.51f); }
+    tap(&m, INPUT_DOWN); CHECK(m.mp_opt_sub == 3);   /* SHIELDS is faint (no engine read): the cursor skips it */
+    tap(&m, INPUT_RIGHT);
+    { mp_variant_t v; mpo_variant(&v, 0); CHECK(v.respawn_time == 150); }
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); CHECK(m.mp_opt_sub == 7);   /* GROWTH, ODD MAN OUT, (INVISIBLE skipped) SUICIDE */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_opt_sub == 8);   /* RESTORE DEFAULTS */
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !mpo_custom_any());
+    tap(&m, INPUT_DOWN); CHECK(m.mp_opt_sub == 0);   /* wraps */
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_OPT && m.mp_opt_row == MPO_HUB_PLAYERS);
+    /* the mode page: KILLS TO WIN and TEAM PLAY are the first page's SCORE and GAME TYPE */
+    m.mp_opt_row = MPO_HUB_MODE; tap(&m, INPUT_ACCEPT);
+    CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_page == MPO_PAGE_MODE);
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); CHECK(m.mp_opt_sub == 3);   /* DEATH BONUS, KILL PENALTY, (KILL IN ORDER skipped) KILLS TO WIN */
+    tap(&m, INPUT_RIGHT); CHECK(m.mp_score == 2);
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT); CHECK(m.mp_type == 1 && m.mp_score == menu_mp_score_default(1));
+    tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_RIGHT);   /* KILL PENALTY */
+    { mp_variant_t v; mpo_variant(&v, 1); CHECK(v.no_kill_penalty); menu_mp_opt_apply(&v); }
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_ROW_OPTIONS);
+    mpo_restore_all(); m.mp_type = 0; m.mp_score = 1;
+    /* the faint pages: ITEMS and INDICATORS have no live row, DREAMCAST rows are VIDEO's (one stored value) */
+    m.page = PAGE_MP_OPT; m.mp_opt_row = MPO_HUB_ITEMS; tap(&m, INPUT_ACCEPT);
+    CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_sub == 4);   /* only RESTORE DEFAULTS */
+    tap(&m, INPUT_BACK);
+    m.mp_opt_row = MPO_HUB_DREAMCAST; tap(&m, INPUT_ACCEPT);
+    CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_page == MPO_PAGE_DREAMCAST && m.mp_opt_sub == 0);
+    { const int far_before = m.video.far_props; for (int k = 0; k < 7; k++) { int d0 = m.video.object_distance, p0 = m.video.particles; (void)d0; (void)p0; tap(&m, INPUT_DOWN); }
+      CHECK(m.mp_opt_sub < MPO_DC_ROWS && m.video.far_props == far_before && m.page == PAGE_MP_OPTP); }
+    m.mp_opt_sub = 5;   /* PARTICLES */
+    { const int p0 = m.video.particles; tap(&m, INPUT_RIGHT); CHECK(m.video.particles != p0 && m.page == PAGE_MP_OPTP && m.mp_opt_sub == 5); }
+    mpo_restore_all(); m.page = PAGE_MP; m.mp_row = MP_ROW_START;
 
     /* F15.exec R1: the campaign half runs in the campaign ELF: CAMPAIGN and OUTPOST ask main.c for the hop back (launch 19, HALO.BIN) */
     m.page = PAGE_MAIN; m.launch_level = 0;

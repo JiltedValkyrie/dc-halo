@@ -417,11 +417,15 @@ MAIN MENU > MULTIPLAYER starts the multiplayer half: from disc 1 or 2 it asks fo
 | TEAM | RED, BLUE (TEAM SLAYER only; bots split across both teams) | RED |
 | SCORE | 10, 15, 25, 50 kills to win; a new GAME TYPE takes its standard: SLAYER 15, TEAM SLAYER 50 | 15 |
 | BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s) | NORMAL |
+| GAME OPTIONS | DEFAULT or CUSTOM: opens the hub (below) | DEFAULT |
 | START | a match against bots on this console; pause to quit | |
 | HOST | lets another console join this game (network) | |
 | JOIN | joins a game another console started (network) | |
 
 START asks for disc 3 if another disc is in the drive.
+
+**GAME OPTIONS** (kept until the console is switched off or the disc is changed; not saved): the hub lists the game type's rules (SLAYER), PLAYERS, ITEMS, INDICATORS, DREAMCAST and RESTORE DEFAULTS (A restores every page; each page has its own). A opens a page; LEFT / RIGHT change a row at once; B goes back to the row you left. A row shown faint with one value does nothing in a match yet and is skipped.
+PLAYERS: LIVES (INFINITE, 1, 3, 5), HEALTH (50 to 400 %), RESPAWN TIME (INSTANT, 5, 10, 15 S), RESPAWN GROWTH, ODD MAN OUT, SUICIDE PENALTY (SHIELDS and INVISIBLE PLAYERS are faint). SLAYER: DEATH BONUS, KILL PENALTY, KILLS TO WIN (the same as SCORE) and TEAM PLAY (the same as GAME TYPE). ITEMS and INDICATORS are all faint for now. DREAMCAST: OBJECT DETAIL, DRAW DISTANCE, OBJECT DISTANCE, DETAIL DISTANCE, OBJECT SHADOWS, PARTICLES, VEHICLE PARTICLES: the SETTINGS > VIDEO rows, one value in two places.
 
 **Network play (two consoles, a departure: Halo lists the games on the local network; here you type the host's address).** Needs a Broadband Adapter
 or the modem (dial-up, through a DreamPi). HOST starts the connection at once (dial-up: about 30 seconds) and shows this console's ADDRESS and port
