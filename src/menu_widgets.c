@@ -14,8 +14,9 @@ static const mw_theme_t mw_themes[3] = {
       249, 334, 604, MW_HEADER_SCALE, 40, MW_WASH_PEAK, MW_VIGNETTE, MW_BAND_ALPHA, 0 },
 };
 const mw_theme_t *mw_theme = &mw_themes[2], *mw_wash_theme = &mw_themes[0];
-void mw_theme_set(int theme) { mw_theme = mw_wash_theme = &mw_themes[theme == 1]; }
-void mw_theme_end(void) { mw_theme = &mw_themes[2]; }
+int mw_menu_page;
+void mw_theme_set(int theme) { mw_theme = mw_wash_theme = &mw_themes[theme == 1]; mw_menu_page = 1; }
+void mw_theme_end(void) { mw_theme = &mw_themes[2]; mw_menu_page = 0; }
 int mw_dossier_loaded;
 int mw_dossier_pct(mw_font_t font, int pct) {
     static const int16_t nominal[3] = { MW_HEADER_SCALE, 84, 100 };
@@ -47,7 +48,7 @@ void mw_chevron(const mw_sink_t *s, int x, int y, int h, mw_dir_t dir, uint32_t 
 
 /* ---- vertical centring */
 __attribute__((noinline)) int mw_cap_height(mw_font_t font, int pct) {
-    if (mw_dossier_text()) return ((font == MW_FONT_HEADER ? 19 : 11) * mw_dossier_pct(font, pct) + 50) / 100;
+    if (mw_dossier_text()) return ((font == MW_FONT_HEADER ? 12 : font == MW_FONT_ITEM ? 10 : 8) * mw_dossier_pct(font, pct) + 50) / 100;   /* Saira Medium 17 / 14 / 11 px: cap 12 / 10 / 8 */
     const int cap = font == MW_FONT_SMALL ? 10 : 13;
     return (cap * pct + 50) / 100;
 }
