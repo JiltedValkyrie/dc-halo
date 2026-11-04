@@ -29,7 +29,8 @@ static mp_lobby_t lobby;
 static void menu_net_me(const menu_t *m, net_player_t *me) {
     memset(me, 0, sizeof *me);
     me->colour = m->mp_type ? (m->mp_team ? MENU_NET_HUE_BLUE : MENU_NET_HUE_RED) : m->op.colour;
-    const size_t n = strnlen(m->op.tag, OPS_TAG_LEN);
+    size_t n = 0;
+    while (n < OPS_TAG_LEN && m->op.tag[n]) n++;
     memcpy(me->name, n ? m->op.tag : "SPARTAN", n ? n : sizeof "SPARTAN" - 1);   /* no terminator copied: the memset keeps one */
 }
 

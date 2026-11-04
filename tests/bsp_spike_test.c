@@ -79,6 +79,21 @@ int main(void) {
     CHECK(saw_cause && saw_camdiag);
     char ms[12];
     CHECK(!strcmp(bs_ms(ms, 16667), "16.7") && !strcmp(bs_ms(ms, 0), "0.0") && !strcmp(bs_ms(ms, 49), "0.0") && !strcmp(bs_ms(ms, 50), "0.1"));
+
+    /* Full frame width stays exact; the last fitting rounded value and every larger input stay within 12 bytes. */
+    struct { char text[12]; char guard; } bounded = { { 0 }, 'X' };
+    CHECK(!strcmp(bs_ms(bounded.text, UINT32_MAX), "4294967.3") && bounded.guard == 'X');
+    CHECK(!strcmp(bs_ms(bounded.text, UINT64_C(999999999949)), "999999999.9") && bounded.guard == 'X');
+    CHECK(!strcmp(bs_ms(bounded.text, UINT64_C(999999999950)), "overrange") && bounded.guard == 'X');
+    CHECK(!strcmp(bs_ms(bounded.text, UINT64_MAX), "overrange") && bounded.guard == 'X');
+
+    /* Ten-digit counters must retain their labels, values and final field without truncation. */
+    bs_frame_t wide = { 0 };
+    wide.chunks = UINT32_MAX; wide.xform_verts = UINT32_MAX - 1; wide.submit_verts = UINT32_MAX - 2;
+    wide.list_full = UINT32_MAX - 3; wide.uploads = UINT32_MAX - 4; wide.upload_fails = UINT32_MAX - 5; wide.packs = UINT32_MAX - 6;
+    CHECK(bs_frame_lines(&wide, lines, 0) == 5);
+    CHECK(!strcmp(lines[3], "  chunks 4294967295 xform 4294967294 sent 4294967293 full 4294967292 upload 4294967291 fail 4294967290 pack 4294967289"));
+    CHECK(strlen(lines[3]) == 118);
     bs_reset(&s);
     CHECK(bs_lines(&s, lines) >= 3 && strstr(lines[3], "none yet"));
 

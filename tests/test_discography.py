@@ -13,6 +13,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -44,6 +45,23 @@ class Host(unittest.TestCase):
 
 
 class Pins(unittest.TestCase):
+    def assert_no_private_path(self, text, path):
+        for forbidden in ("Downloads", "AlfaTester", "Creative", "C:/Users", "J:/", "J:\\"):
+            self.assertNotIn(forbidden, text, f"{path} names a private path ({forbidden})")
+        # A login such as root is also ordinary prose; require a path component.
+        user = re.escape(getpass.getuser())
+        self.assertNotRegex(text, rf"(?i)[/\\]{user}(?=[/\\\s\"']|$)", path)
+
+    def test_username_path_check_keeps_prose_and_rejects_private_paths(self):
+        for user in ("root", "test.user"):
+            with self.subTest(user=user), patch.object(getpass, "getuser", return_value=user):
+                self.assert_no_private_path("The disc root holds music.dat; " + user + " describes prose.", "sample")
+                self.assert_no_private_path("/" + user + "ed/music.dat", "sample")
+                for text in ("/" + user + "/song.wav", "/home/" + user + "/song.wav",
+                             "X:\\Users\\" + user + "\\song.wav", '"X:/Users/' + user.upper() + '"'):
+                    with self.subTest(text=text), self.assertRaises(AssertionError):
+                        self.assert_no_private_path(text, "sample")
+
     def test_importer_files_are_the_tables_files(self):
         mod = load_importer()
         table = read("src/discography.h")
@@ -77,8 +95,7 @@ class Pins(unittest.TestCase):
             self.assertNotIn(key, example)
         for path in ("tools/import-discography.py", "tools/assets/outpost_music.py", "src/discography.h", "config/paths.example.cfg"):
             text = read(path)
-            for forbidden in ("Downloads", "AlfaTester", "Creative", getpass.getuser(), "C:/Users", "J:/", "J:\\"):
-                self.assertNotIn(forbidden, text, f"{path} names a private path ({forbidden})")
+            self.assert_no_private_path(text, path)
 
     def test_main_row_and_wiring(self):
         menu_h, menu_c, draw, main_c, audio = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c"), read("src/main.c"), read("src/audio.c")

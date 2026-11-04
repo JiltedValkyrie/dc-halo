@@ -216,6 +216,18 @@ int main(void) {
     mock_now = 5000;
     const net_player_t PEER = { 40, "ZEALOT" };
 
+    /* Copy at most four callsign bytes, even if its spare terminator is dirty;
+     * an embedded NUL still ends a short callsign. Empty uses SPARTAN below. */
+    for (int short_name = 0; short_name < 2; short_name++) {
+        reset(0);
+        memcpy(m.op.tag, short_name ? "V\0LKX" : "VALKX", sizeof m.op.tag);
+        mock_cur = 0;
+        CHECK(menu_net_host(&m) == 0);
+        frames(200);
+        CHECK(m.mp_net.players == 1 && !strcmp(m.mp_net.slots[0].name, short_name ? "V" : "VALK"));
+        mock_cur = 0; menu_net_leave(); frames(200);
+    }
+
     /* HOST on dial-up: CONNECTING while dialling (the status line knows it dials), then WAITING with this console's address and one plate */
     reset(3000);
     m.mp_row = MP_ROW_HOST;

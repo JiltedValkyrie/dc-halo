@@ -4,12 +4,14 @@ index. The index checks below mirror dialogue_init's. Run: python tests/test_dis
 import getpass
 import importlib.util
 import os
+import re
 import shutil
 import struct
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -109,6 +111,23 @@ class Merge(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
+    def assert_no_private_path(self, text, path):
+        for forbidden in ("Downloads", "AlfaTester", "Creative", "C:/Users", "J:/", "D:/"):
+            self.assertNotIn(forbidden, text, path)
+        # A login such as root is also ordinary prose; require a path component.
+        user = re.escape(getpass.getuser())
+        self.assertNotRegex(text, rf"(?i)[/\\]{user}(?=[/\\\s\"']|$)", path)
+
+    def test_username_path_check_keeps_prose_and_rejects_private_paths(self):
+        for user in ("root", "test.user"):
+            with self.subTest(user=user), patch.object(getpass, "getuser", return_value=user):
+                self.assert_no_private_path("The disc root holds music.dat; " + user + " describes prose.", "sample")
+                self.assert_no_private_path("/" + user + "ed/music.dat", "sample")
+                for text in ("/" + user + "/song.wav", "/home/" + user + "/song.wav",
+                             "X:\\Users\\" + user + "\\song.wav", '"X:/Users/' + user.upper() + '"'):
+                    with self.subTest(text=text), self.assertRaises(AssertionError):
+                        self.assert_no_private_path(text, "sample")
+
     def test_tags_match_the_header(self):
         """The fight folder's loop rows are src/discography.h's DISCOG_TAG_*; every tag the discography ever wrote is one the strip takes back out."""
         header = (ROOT / "src/discography.h").read_text(encoding="utf-8")
@@ -127,8 +146,7 @@ class Wiring(unittest.TestCase):
     def test_no_private_path_in_the_tools(self):
         for path in ("tools/assets/discography_pack.py", "tools/assets/outpost_music.py"):
             text = (ROOT / path).read_text(encoding="utf-8")
-            for forbidden in ("Downloads", "AlfaTester", "Creative", getpass.getuser(), "C:/Users", "J:/", "D:/"):
-                self.assertNotIn(forbidden, text, path)
+            self.assert_no_private_path(text, path)
 
 
 class BuildMap(unittest.TestCase):

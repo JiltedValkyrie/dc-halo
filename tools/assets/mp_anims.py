@@ -50,23 +50,62 @@ def with_pairs(extra, base):
     return placed
 
 
+def class_throw_slots(blob):
+    """Stand-class idle -> throw source indices (OpenCE units.c:10715-10721).
+
+    tags.pak reflexive pointers are blob-relative. A class can share another
+    class's clip; its animation slot 20 is authoritative, not the clip name.
+    """
+    class PackedGraph(ht.HaloMap):
+        def __init__(self):
+            self.data = blob
+
+        def a2o(self, address):
+            return address
+
+    graph = ht.Node(PackedGraph(), 'ModelAnimations', 0)
+    rows = {}
+    for seat in graph['units']:
+        if (seat['label'] or '').lower() != 'stand':
+            continue
+        for cls in seat['weapons']:
+            slots = cls['animations']
+            if len(slots) <= 20:
+                continue
+            idle, throw = slots[0]['animation'], slots[20]['animation']
+            if idle < 0 or throw < 0:
+                continue
+            if idle in rows and rows[idle] != throw:
+                raise ValueError('ambiguous MP grenade class idle')
+            rows[idle] = throw
+    return rows
+
+
 def with_grenade_keys(base):
     """Keep MP throw release keys in DCN2's existing two spare bytes.
 
     units.c unit_throw_grenade_begin / unit_update_animation use the third-person
     class clip's primary key, not the first-person animation. Zero remains the
     old/unknown format; key+1 distinguishes it without growing a graph. Only
-    throw clips change; campaign's converter and bytes remain untouched.
+    Class idles store 0x8000 | (throw index + 1) in their own spare bytes;
+    this preserves shared class targets without growing a graph. Campaign's
+    converter and bytes remain untouched.
     """
     def bake(blob, *args, **kwargs):
         cooked, count, names = base(blob, *args, **kwargs)
         keys = convert_anims.clip_keys(blob)
+        class_throws = class_throw_slots(blob)
+        targets = set(class_throws.values())
         _, offset, _ = struct.unpack_from('<III', blob, convert_anims.al.RF['animations'][0])
-        source = {}
+        source, source_names = {}, []
         for i, key in enumerate(keys):
             at = offset + i * convert_anims.al.ANIM_SIZE
             name = blob[at:at + 31].split(b'\0', 1)[0]
-            if b' throw-grenade' not in name:
+            source_names.append(name)
+            # OpenCE source/units/units.c:unit_throw_grenade_begin sends the FP
+            # message separately; only the unit class clip schedules release.
+            # Retail FP throw clips have key 0 and must keep their spare bytes.
+            if i not in targets and (name.startswith(b'first-person ') or b' throw-grenade' not in name):
                 continue
             if name in source:
                 raise ValueError('ambiguous MP grenade animation name')
@@ -74,16 +113,30 @@ def with_grenade_keys(base):
         out = bytearray(cooked)
         nodes, clips = struct.unpack_from('<HH', out, 4)
         table = 64 + ((nodes * 2 + 3) & ~3)
+        retained = {}
         for i in range(clips):
             at = table + i * 48
             name = bytes(out[at:at + 32]).split(b'\0', 1)[0]
+            if name in retained:
+                raise ValueError('ambiguous MP animation name')
+            retained[name] = i
             if name not in source:
                 continue
             frames = struct.unpack_from('<H', out, at + 32)[0]
             key = source[name]
             if not 3 <= key <= 255 or key >= frames:  # release must follow the hand-off at frame 2
-                raise ValueError('MP grenade animation has no supported release key')
+                raise ValueError(f'MP grenade animation {name!r} has no supported release key: {key} / {frames} frames')
             struct.pack_into('<H', out, at + 46, key + 1)
+        for idle, throw in class_throws.items():
+            if max(idle, throw) >= len(source_names):
+                raise ValueError('invalid MP grenade class animation index')
+            idle_index = retained.get(source_names[idle])
+            if idle_index is None:
+                continue
+            throw_index = retained.get(source_names[throw])
+            if throw_index is None or throw_index >= 0x7fff or source_names[idle] in source:
+                raise ValueError('MP grenade class target is missing or unsupported')
+            struct.pack_into('<H', out, table + idle_index * 48 + 46, 0x8000 | (throw_index + 1))
         return bytes(out), count, names
     return bake
 

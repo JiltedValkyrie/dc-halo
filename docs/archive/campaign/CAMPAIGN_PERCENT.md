@@ -163,3 +163,13 @@ Parity: unavailable, no new campaign acceptance assessment.
 Lead: user authorized secondary-drive build/Flycast and crossplay delivery in
 parallel. This is execution priority, not gameplay completion. Keep campaign
 55 percent / MP 15 percent; image uses next build number only after creation.
+
+### 2026-11-04 - demo bake repair and native OpenCE admission (after 839ef968)
+
+Scholar: unavailable; no new campaign acceptance assessment.
+Parity: unavailable; no new campaign acceptance assessment.
+Lead: preserve campaign 55 percent / MP 15 percent. MP SH-4 build and real
+animation-data preflight are build/source evidence; native admission and
+synthetic readiness are protocol evidence. No new booted gameplay credit.
+No image build increment until a private image is created. Formal Haiku review
+and runtime gates remain open. Tandem delivery requirement remains active.

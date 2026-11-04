@@ -481,9 +481,10 @@ class HostRuntimeTests(unittest.TestCase):
         cls.binary=Path(cls.temp.name)/('campaign.exe' if os.name=='nt' else 'campaign')
         cls.env=os.environ.copy()
         cls.env['PATH']=str(Path(compiler).parent)+os.pathsep+cls.env.get('PATH','')
+        cls.sh4zam=Path(os.environ.get('SH4ZAM',ROOT/'third_party/sh4zam'))
         subprocess.run([compiler,'-std=c99','-O2','-ffast-math','-Wall','-Wextra','-Werror','-Isrc',
-                        '-Ithird_party/sh4zam/include',
-                        'tests/campaign_test.c','src/campaign.c','-o',str(cls.binary)],cwd=ROOT,env=cls.env,check=True)
+                        f'-I{cls.sh4zam / "include"}',
+                        'tests/campaign_test.c','src/campaign.c','-lm','-o',str(cls.binary)],cwd=ROOT,env=cls.env,check=True)
 
     @classmethod
     def tearDownClass(cls): cls.temp.cleanup()
@@ -495,7 +496,7 @@ class HostRuntimeTests(unittest.TestCase):
 
     def compile_host(self, name, sources, flags=()):
         binary=Path(self.temp.name)/(name+('.exe' if os.name=='nt' else ''))
-        subprocess.run([self.compiler,'-std=gnu17','-O2','-Wall','-Wextra','-Werror','-Isrc','-Ithird_party/sh4zam/include',
+        subprocess.run([self.compiler,'-std=gnu17','-O2','-Wall','-Wextra','-Werror','-Isrc',f'-I{self.sh4zam / "include"}',
                         '-Dmemalign(a,n)=malloc(n)',*flags,*sources,'-lm','-o',str(binary)],cwd=ROOT,env=self.env,check=True)
         return binary
 

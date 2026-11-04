@@ -28,7 +28,7 @@ class Host(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([cc, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            str(ROOT / "tests/firefight_spawn_test.c"), "-o", str(exe)], check=True)
+                            str(ROOT / "tests/firefight_spawn_test.c"), "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)
         self.assertIn("firefight_spawn_test: ok", out.stdout)

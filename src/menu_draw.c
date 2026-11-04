@@ -1594,7 +1594,7 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     const opr_row_t *r = &opr_rows[row < OPS_ROSTER ? row : 0];
     const int st = row < OPS_ROSTER ? o->bot[row].state : OPS_BOT_RECRUITED;
     char name[24], value[40], note[400];
-    ocx_card_t card;
+    ocx_card_t card = { 0 };
     const int have = row < OPS_ROSTER && ocx_card(row, &card);
     note[0] = 0;
     if (imp >= 0) {   /* an imported friend: built name, the BIO from the code, trust; A seats them like any recruit, L sends them home */
@@ -2079,7 +2079,7 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
         const int k = m->ff_score_row >= 0 && m->ff_score_row < t->count ? m->ff_score_row : 0;
         const ffr_entry_t *e = &t->e[k];
         const int fav = ffr_favourite(e);
-        snprintf(name, sizeof(name), "#%d  %lu", k + 1, (unsigned long)e->score);
+        snprintf(name, sizeof(name), "#%u  %lu", (unsigned)k + 1u, (unsigned long)e->score);
         char pl[8];
         ffr_players_text(pl, sizeof(pl), e->humans ? e->humans : 1u, e->bots);
         char contract[16] = "";

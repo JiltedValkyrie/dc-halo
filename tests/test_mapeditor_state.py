@@ -1859,6 +1859,9 @@ class RealAssets(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from tools.mapeditor.catalog import Catalog
+        required, _ = P.Paths(ROOT).scan()
+        if required:
+            raise unittest.SkipTest("a10 catalog inputs missing: " + ", ".join(label for label, _, _ in required))
         cls.catalog = Catalog.open(ROOT)
         cls.tmp = tempfile.TemporaryDirectory()
         project = Path(cls.tmp.name) / "project"
