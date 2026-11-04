@@ -403,6 +403,14 @@ VRAM/AICA0B. User authorized feature implementation with memory costs and
 remaining risks raised in final PR; no offset required for this feature work.
 Runtime startup/reconnect and loaded-map memory gates remain open.
 
+### 2026-11-04 - authenticated device enrollment
+
+Parity and Scholar: campaign55/MP15 unchanged; server-only public-key enrollment
+adds no campaign content or booted paired gameplay. Lead retains55/15.
+Dreamcast RAM/VRAM/AICA0B; server process resources remain separately bounded,
+not measured as a whole-process budget. Source/security fixtures pass;
+gateway/browser integration, activation and paired gameplay remain open.
+
 
 ### 2026-11-04 - multiplayer navigation
 
