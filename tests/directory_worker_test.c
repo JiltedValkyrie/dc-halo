@@ -16,6 +16,13 @@ static int running,joins,closed,opens,fetches,link_state;
 static unsigned clock_ms;
 static uint32_t expected_build,expected_crc;
 static int incompatible;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+static unsigned schema_failure,diagnostics;
+void directory_read_diagnostic(int read,uint32_t now,const char *stamp,size_t bytes,unsigned rows) {
+    assert(now&&!bytes&&stamp);assert(read==!schema_failure);
+    assert(rows==(schema_failure?0u:1u));diagnostics++;
+}
+#endif
 kthread_t *thd_create_ex(const kthread_attr_t *a,void *(*fn)(void *),void *arg) {
     assert(!running&&a->stack_size==32768&&!a->create_detached);
     thread=(kthread_t){fn,arg,0};running=1;return &thread;
@@ -47,6 +54,10 @@ int net_manifest_read_open(FILE *f,uint32_t *size,uint32_t *crc,net_manifest_con
 }
 int directory_https(directory_request_t *r,const directory_endpoint_t *e,const directory_fetch_ops_t *o,
                     const directory_http_request_t *http,directory_http_reply_t *reply) {
+    memset(reply,0,sizeof *reply);
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    reply->diagnostic_http_status=200;
+#endif
     (void)r;assert(e->network_version==NET_PROTO&&e->advertised_port==45150);
     assert(!strcmp(http->path,"/v1/dce/servers?limit=16"));uint8_t seed_bytes[64];
     assert(!o->seed(o->context,seed_bytes,&reply->utc));strcpy(reply->signature,"fixture");strcpy(reply->key,"fixture");
@@ -55,7 +66,11 @@ int directory_https(directory_request_t *r,const directory_endpoint_t *e,const d
 int directory_dce_read(directory_dce_response_t *out,const uint8_t *b,size_t n,const directory_headers_t *h,
                        const directory_trust_t *t,const directory_crypto_t *c,const char *s) {
     (void)b;(void)n;(void)h;(void)c;(void)s;
-    memset(out,0,sizeof *out);out->count=1;directory_dce_entry_t *e=&out->entries[0];
+    memset(out,0,sizeof *out);
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    if(schema_failure)return 0;
+#endif
+    out->count=1;directory_dce_entry_t *e=&out->entries[0];
     strcpy(e->id,"0123456789abcdef");strcpy(e->name,"Known host");
     e->build=expected_build+(unsigned)incompatible;e->map_crc=expected_crc;e->map=9;e->mode=1;e->score=25;
     e->ip=0x0a000001;e->port=45150;e->players=1;e->capacity=2;e->updated=t->now;e->expires=t->now+90;return 1;
@@ -113,5 +128,12 @@ int main(void) {
     incompatible=1;directory_runtime_refresh(DB_PROTOCOL_DCE);directory_runtime_poll();finish_worker();directory_runtime_poll();
     assert(!directory_runtime_view()->rows[0].joinable&&!directory_runtime_select_dce(0,&dce));
     directory_runtime_cancel();directory_runtime_poll();assert(directory_runtime_drained());
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    schema_failure=1;directory_runtime_refresh(DB_PROTOCOL_DCE);
+    directory_runtime_poll();finish_worker();directory_runtime_poll();
+    assert(directory_runtime_view()->state==DB_ERROR&&directory_runtime_view()->error==DB_ERR_VERIFY);
+    assert(diagnostics==3);directory_runtime_cancel();directory_runtime_poll();
+    assert(directory_runtime_drained());
+#endif
     puts("directory worker cancel/drain/refresh/sanitize/protocol/catalog/select checks PASS");return 0;
 }
