@@ -71,6 +71,12 @@ class MatchSource(unittest.TestCase):
         self.assertIn("#if SERIAL_VERBOSE", self.level[call - 40:call])
         self.assertIn("now - mp_row_ms < 1000u", self.level)
 
+    def test_poll_gap_row_is_test_image_only(self):
+        menu = (ROOT / "src/net/menu_net.c").read_text(encoding="utf-8")
+        at = menu.index("poll gap %lu ms")
+        self.assertGreater(at, menu.index("#if SERIAL_VERBOSE", menu.index("int mp_net_poll(")))
+        self.assertLess(at, menu.index("const int status=mp_lobby_poll"))
+
     def test_load_drains_publisher(self):
         self.assertIn("!mp_net_directory_drained()", self.level)
         menu = (ROOT / "src/net/menu_net.c").read_text(encoding="utf-8")
