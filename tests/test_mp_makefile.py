@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = "-include mk/mp.mk"
-MP_ONLY = ("build/mp/net_kos.o", "build/mp/menu_net.o", "build/mp/mp_data_kos.o", "build/mp/net_manifest_io.o")
+MP_ONLY = ("build/mp/mp_net_vehicles.o", "build/mp/net_kos.o", "build/mp/menu_net.o", "build/mp/mp_data_kos.o", "build/mp/net_manifest_io.o")
 
 
 def find_make():
