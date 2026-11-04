@@ -16,6 +16,7 @@
 #define FRAME_MAX 1514
 #define QUEUE_MAX 32
 #define FLOW_MAX 32
+#define FLOW_IDLE_MS 20000 /* Outlasts the game's 15 s drop timer. */
 #define POLL_MAX 64
 #define TLS_FLOWS 8
 #define TLS_HELLO_MAX 8192
@@ -37,7 +38,7 @@ typedef struct {
     unsigned port, forward, seconds;
     int native, host, join_only, failed;
     Frame queue[QUEUE_MAX]; unsigned head, count;
-    Peer peers[FLOW_MAX]; Timer timers[8];
+    Peer peers[FLOW_MAX]; Peer flows[FLOW_MAX]; Timer timers[8];
     struct pollfd fds[POLL_MAX]; int nfds;
     uint64_t accepted, refused, sent, dropped;
     int64_t rate_epoch; unsigned rate_count;
@@ -76,6 +77,24 @@ static int catalog_allowed(Gateway *g,uint32_t ip,unsigned port) {
     for(unsigned i=0;i<32;i++)if(g->catalog[i].ip==ip && g->catalog[i].port==port &&
         g->catalog[i].expires>now)return 1;
     return 0;
+}
+/* The catalog gates new flows only. A tuple that answered stays open while it keeps answering. */
+static int flow_live(Gateway *g,uint32_t ip,unsigned port) {
+    int64_t now=now_ms();
+    for(unsigned i=0;i<FLOW_MAX;i++)if(g->flows[i].ip==ip && g->flows[i].port==port &&
+        now-g->flows[i].seen<FLOW_IDLE_MS)return 1;
+    return 0;
+}
+static void note_reply(Gateway *g,const uint8_t *f,size_t n) {
+    if(g->control<0 || n<42 || be16(f+12)!=0x800 || f[14]!=0x45 || f[23]!=17 || be16(f+36)!=5151)return;
+    uint32_t ip=ip32(f+26);unsigned port=be16(f+34);int64_t now=now_ms();
+    if(!catalog_allowed(g,ip,port) && !flow_live(g,ip,port))return;
+    Peer *slot=NULL;
+    for(unsigned i=0;i<FLOW_MAX;i++) {
+        if(g->flows[i].ip==ip && g->flows[i].port==port){slot=&g->flows[i];break;}
+        if(!slot && (!g->flows[i].ip || now-g->flows[i].seen>=FLOW_IDLE_MS))slot=&g->flows[i];
+    }
+    if(slot)*slot=(Peer){ip,(uint16_t)port,now}; /* Full of live flows: nothing evicted. */
 }
 static int control_snapshot(Gateway *g,const uint8_t *b,size_t n) {
     if(n<6 || b[0]!=1 || b[1]>32 || n!=6+(size_t)b[1]*8 || be32(b+2)<=g->catalog_generation)return 0;
@@ -139,7 +158,7 @@ static int allowed(Gateway *g,const uint8_t *f,size_t n) {
         if(proto==17 && dst==g->dns.s_addr && dport==53)return 2;
         if(proto==6 && dst==g->directory_ip.s_addr && dport==443)return 3;
     }
-    if(proto==17 && sport==5151 && catalog_allowed(g,dst,dport))return 1;
+    if(proto==17 && sport==5151 && (catalog_allowed(g,dst,dport) || flow_live(g,dst,dport)))return 1;
     /* Signed catalog tuples above are a join-only lease's whole world. */
     if(g->join_only) return 0;
     if(g->host) return proto==17 && sport==5150 && peer_allowed(g,dst,dport);
@@ -152,7 +171,7 @@ static int incoming_allowed(Gateway *g,const uint8_t *f,size_t n) {
             (g->directory_host[0] && src==g->dns.s_addr && sport==53) ||
             (g->native && src==g->dest.s_addr && sport==g->port) ||
             (!g->native && !g->host && !g->join_only && src==g->dest.s_addr && sport==g->port) ||
-            (g->host && dport==5150) || (dport==5151 && catalog_allowed(g,src,sport));
+            (g->host && dport==5150) || (dport==5151 && (catalog_allowed(g,src,sport) || flow_live(g,src,sport)));
         if(!known)return 0;
     }
     return 1;
@@ -175,6 +194,7 @@ static slirp_ssize_t send_packet(const void *buf,size_t n,void *opaque) {
         }
     }
     learn_peer(g,f,n);
+    note_reply(g,f,n);
     Frame *q=&g->queue[(g->head+g->count)%QUEUE_MAX];
     q->bytes[0]=(uint8_t)(n>>8); q->bytes[1]=(uint8_t)n;
     memcpy(q->bytes+2,buf,n); q->n=n+2; q->sent=0; q->born=now_ms(); g->count++;
