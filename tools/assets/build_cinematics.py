@@ -76,6 +76,7 @@ VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the 
 COUNTDOWN = 42   # hs numeric_countdown_timer_set (aux 0, value[0] ms, value[1] auto start) / _stop (aux 1) / _restart (aux 2): src/cinematic.c OP_COUNTDOWN -> cinematic_frame_t.countdown_ms
 FIRE = 41   # an actor's weapon fired at a point (command list shoot atom): arg the actor, aux the ticks, value[0..2] the target point, value[3] the muzzle node, value[4..6] the `primary trigger` marker in it (src/cinematic.c OP_FIRE -> CINEMATIC_FIRE)
 MODEL_TINT = 40   # hs rasterizer_model_ambient_reflection_tint alpha red green blue: value[0..3] (src/cinematic.c OP_MODEL_TINT -> cinematic_frame_t.model_tint); cinematic_stop zeroes it (cinematics.c:250)
+SCREEN_FX = 43   # hs cinematic_screen_effect_start (arg 0, aux the clear flag) / _stop (arg 1) / _set_filter (arg 2: value light lo hi, desaturation lo hi, additive, seconds) / _set_filter_desaturation_tint (arg 3: value[0..2]): src/cinematic.c OP_SCREEN_FX; convolution and set_video are not compiled (DEPARTURE)
 NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = the default); cinematic_stop resets it (OpenCE cinematics.c:257)
 FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
 HIDE = 25   # editor override 'Hide in cutscene': aux 1, the actor is never drawn (src/cinematic.c actor->hidden)
@@ -1684,6 +1685,20 @@ class Compiler:
             # player_effect_screen_fade_in / _out (player_effects.c:432-460): colour, short ticks, from now
             rgb = [min(1.0, max(0.0, float(val(i)))) for i in range(3)]
             self.emit(FADE, int(name == "fade_out"), max(0, min(32767, round(val(3)))), rgb)
+        elif name in ("cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter_desaturation_tint") and MAP != "a10":   # a10 frozen
+            # rasterizer_cinematics.c:193 start (clear), :463 stop, :402 tint (a direct store); nothing else needed from the script
+            if name.endswith("start"):
+                self.emit(SCREEN_FX, 0, 1 if val(0) else 0)
+            elif name.endswith("stop"):
+                self.emit(SCREEN_FX, 1)
+            else:
+                self.emit(SCREEN_FX, 3, 0, tuple(min(1.0, max(0.0, float(val(i)))) for i in range(3)))
+        elif name == "cinematic_screen_effect_set_filter" and MAP != "a10":
+            # rasterizer_cinematics.c:246: light lo / hi, desaturation lo / hi, additive, seconds. Every scripted call is additive; a non-additive one is not compiled
+            if val(4):
+                self.emit(SCREEN_FX, 2, 0, (*(min(1.0, max(0.0, float(val(i)))) for i in range(4)), 1.0, max(0.0, min(600.0, float(val(5))))))
+            else:
+                self.approximations[name] += 1
         elif name in ("device_set_position", "device_set_power") or (name == "device_set_position_immediate" and MAP != "a10"):   # (a10 frozen, as above)
             index = val(0)
             # aux 2: device_set_position_immediate (hs.c:7599 device_set_actual_position -> devices.c: the machine is at the value at once, no travel)

@@ -19826,7 +19826,9 @@ static void draw_list(int translucent) {
 /* ---- on-screen stats: seven-segment digits from flat quads (no font texture needed) ---- */
 static pvr_poly_hdr_t flat_header;
 
-static void rect(float x, float y, float w, float h, uint32_t argb) {
+static pvr_poly_hdr_t screen_fx_header;   /* flat, translucent additive (src ONE, dst ONE), no depth write: the cutscene screen filter */
+
+static void rect_hdr(const pvr_poly_hdr_t *hdr, float x, float y, float w, float h, uint32_t argb) {
     const int full = x<=0 && w>=640;   /* the whole screen: the bars, the fades, the flashes */
     if(!full) {
         x = 320.0f + (x - 320.0f) * xsq;
@@ -19838,11 +19840,29 @@ static void rect(float x, float y, float w, float h, uint32_t argb) {
     pvr_vertex_t v = { 0 };
     v.argb = argb;
     v.z = 1000.0f;
-    pvr_prim(&flat_header, sizeof(flat_header));
+    pvr_prim((void *)hdr, sizeof(*hdr));
     v.flags = PVR_CMD_VERTEX; v.x = x; v.y = y; pvr_prim(&v, sizeof(v));
     v.x = x + w; pvr_prim(&v, sizeof(v));
     v.x = x; v.y = y + h; pvr_prim(&v, sizeof(v));
     v.flags = PVR_CMD_VERTEX_EOL; v.x = x + w; pvr_prim(&v, sizeof(v));
+}
+
+static void rect(float x, float y, float w, float h, uint32_t argb) { rect_hdr(&flat_header, x, y, w, h, argb); }
+
+/* F-X1-SCREEN-FX: the cutscene's cinematic_screen_effect filter (rasterizer_xbox_screen_effect.c:905-975 reads the frame; the PVR cannot), as ONE additive full-screen quad.
+ * ADAPT: light enhancement out = lerp(c, 1 - (1 - c)^4, L) -> + L * SCREEN_FX_LIGHT_K (flat, lifts darks more than the curve); additive desaturation out = c + D * tint * grey
+ * with grey the mean of the enhanced colour -> + D * tint * SCREEN_FX_GREY (a scene constant). Both in the one quad: one translucent layer. The convolution (warp / blur)
+ * and set_video are not drawn. SCREEN_FX_* are retunable at the boot; the desaturation grey waits for a shot of the original. */
+#define SCREEN_FX_LIGHT_K 0.45f
+#define SCREEN_FX_GREY    0.40f
+static void screen_fx_draw(const cinematic_frame_t *frame) {
+    float c[3];
+    for (int i = 0; i < 3; i++) {
+        c[i] = frame->screen_light * SCREEN_FX_LIGHT_K + frame->screen_desat * frame->screen_tint[i] * SCREEN_FX_GREY;
+        c[i] = c[i] > 1.0f ? 1.0f : c[i];
+    }
+    const uint32_t argb = 0xff000000u | (uint32_t)(c[0] * 255.0f + 0.5f) << 16 | (uint32_t)(c[1] * 255.0f + 0.5f) << 8 | (uint32_t)(c[2] * 255.0f + 0.5f);
+    if (argb & 0xffffff) rect_hdr(&screen_fx_header, 0, 0, 640, 480, argb);
 }
 
 void level_menu_rect(float x,float y,float w,float h,uint32_t color) {
@@ -23918,6 +23938,7 @@ static void render_world(void) {
         const cinematic_frame_t *frame=cinematic_frame();
         /* the cutscene's fade_in / fade_out (cinematic.c update_fade): render.c:425-426 draws the screen flash after the player's view,
          * and the letterbox bars come later in the overlay window (render.c:217 interface_draw_fullscreen_overlays), so over the fade */
+        if(frame && (frame->screen_light>0 || frame->screen_desat>0)) screen_fx_draw(frame);   /* the screen filter: before the fade (player_effects flash) and the letterbox, after the view */
         if(frame && frame->fade_argb>>24) rect(0,0,640,480,frame->fade_argb);
         rect(0,0,640,44,0xff000000);rect(0,436,640,44,0xff000000);
         hud_text(30,450,frame?frame->title:"",.7f,55,0xffc0d8f0);
@@ -32922,6 +32943,8 @@ full_start:
         c.gen.culling = PVR_CULLING_NONE;
         c.depth.write = PVR_DEPTHWRITE_DISABLE;
         pvr_poly_compile(&flat_header, &c);
+        c.blend.src = PVR_BLEND_ONE; c.blend.dst = PVR_BLEND_ONE;
+        pvr_poly_compile(&screen_fx_header, &c);
     }
     load_phase("pvr start");
     video_setup(video);   /* before load_assets: the render target takes its VRAM first, textures page into the rest */
