@@ -49,6 +49,12 @@ class LauncherProfiles(unittest.TestCase):
                 self.assertEqual(labels[:4], ["Prepare the Halo 2 map for Cortana", "Extract and convert the Halo 2 maps", "Extract menu audio", "Extract menu graphics"], (mode, content))
                 camp = "Compile the game and write the disc image" in labels
                 mp = [s for s in steps if s[0].startswith("Bake multiplayer")]
+                full = content == "both" and mode != "gdrom"   # F15.exec: ONE single image of both halves (build-game.ps1 -Content both)
+                if full:
+                    self.assertEqual(labels[4:], ["Bake both halves, compile the game and write the disc image"], mode)
+                    self.assertEqual(steps[4][1], PS + ["-File", script, "-Content", "both", "-BakeEffort", steps[4][1][-1]])
+                    self.assertEqual([i.name for i in images], ["halo-dce-v*-b*-full-mp*-PARITYTEST.cdi"], mode)
+                    continue
                 self.assertEqual(camp, content in ("campaign", "both"), (mode, content))
                 self.assertEqual(len(mp), int(content in ("multiplayer", "both")), (mode, content))
                 if mp:
@@ -69,7 +75,7 @@ class LauncherProfiles(unittest.TestCase):
                 else:
                     pats = [i.name for i in images]
                     want = (["halo-dce-v*-b*.cdi"] if content != "multiplayer" else []) + (["halo-dce-v*-b*-mp*-PARITYTEST.cdi"] if content != "campaign" else [])
-                    self.assertEqual(pats, want, (mode, content))   # BOTH stays two single images until F15.exec (FULL_IMAGE_READY)
+                    self.assertEqual(pats, want, (mode, content))
         self.assertEqual(launcher.build_steps(cfg("gdemu", "both")), launcher.build_steps(cfg("emulator", "both")))   # GDemu = the emulator image
 
     def test_image_names_follow_one_counter(self):
@@ -83,7 +89,7 @@ class LauncherProfiles(unittest.TestCase):
             self.assertEqual(launcher.built_image(cfg("emulator", out=str(out))).name, "halo-dce-v0.55-b6.cdi")   # newest across both spellings, never the Parity test image
             self.assertEqual(launcher.built_image(cfg("emulator", "multiplayer", str(out))).name, "halo-dce-v0.55-b7-mp0.15-PARITYTEST.cdi")   # -full is not the MP-only image
             self.assertEqual([i.name for i in launcher.built_images(cfg("gdemu", "both", str(out)))],
-                             ["halo-dce-v0.55-b6.cdi", "halo-dce-v0.55-b7-mp0.15-PARITYTEST.cdi"])
+                             ["halo-dce-v0.55-b8-full-mp0.15-PARITYTEST.cdi"])   # F15.exec: one image of both halves
             self.assertTrue(all((out / n).exists() for n in old))   # old images keep their names
         for n in ("halo-dce-v0.5.5-b4.cdi", "halo-dce-v0.55-b6.cdi"):   # an old image alone stays launchable, and so does a new one
             with tempfile.TemporaryDirectory() as t:
@@ -129,9 +135,10 @@ class LauncherProfiles(unittest.TestCase):
                 self.assertIsNone(launcher.build_problem({**base, "PLAY_MODE": "gdrom", "BUILD_CONTENT": "multiplayer"}))   # no campaign stage needed
                 self.assertIn("a10/map.bin", launcher.build_problem({**base, "PLAY_MODE": "gdrom", "BUILD_CONTENT": "both"}))
                 (repo / "assets_build" / "disc_mp").mkdir()
-                problem = launcher.build_problem({**base, "PLAY_MODE": "gdemu", "BUILD_CONTENT": "both"})
+                problem = launcher.build_problem({**base, "PLAY_MODE": "gdemu", "BUILD_CONTENT": "multiplayer"})
                 self.assertIn("disc_mp", problem)
                 self.assertIn("Recycle Bin", problem)
+                self.assertIsNone(launcher.build_problem({**base, "PLAY_MODE": "gdemu", "BUILD_CONTENT": "both"}))   # F15.exec: both stages into assets_build/disc
                 self.assertIsNone(launcher.build_problem({**base, "PLAY_MODE": "gdemu", "BUILD_CONTENT": "campaign"}))
                 (repo / "assets_build" / "discs" / "disc3").mkdir(parents=True)
                 problem = launcher.build_problem({**base, "PLAY_MODE": "gdrom", "BUILD_CONTENT": "multiplayer"})
@@ -264,6 +271,32 @@ class Staging(unittest.TestCase):
                     stage_discs.stage_mp(t / "none", single=True)
             self.assertFalse((t / "none").exists())
 
+    def test_add_mp_into_the_campaign_stage(self):
+        """F15.exec: the single image of both halves = the campaign stage + every MP map (stage_discs --add-mp), then the marker "both"."""
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            disc = t / "disc"
+
+            def fake_stage_map(name, folder):
+                (folder / name).mkdir(parents=True, exist_ok=True)
+                (folder / name / "map.bin").write_bytes(b"m")
+                (folder / name / "mpgame.bin").write_bytes(b"g")
+                return 2
+            with patch.object(build_map, "built", return_value=True), patch.object(build_map, "stage_map", side_effect=fake_stage_map):
+                with self.assertRaisesRegex(ValueError, "a10/map.bin"):   # never into a folder with no campaign stage
+                    stage_discs.add_mp(disc)
+                for m in build_map.MAPS:
+                    (disc / m).mkdir(parents=True, exist_ok=True)
+                    (disc / m / "map.bin").write_bytes(b"c")
+                got = stage_discs.add_mp(disc)
+                self.assertEqual(got, {"maps": list(mp_maps.MP_MAPS), "bytes": 2 * len(mp_maps.MP_MAPS)})
+                self.assertEqual(stage_discs.content_missing(disc, "both"), [])
+                self.assertEqual(stage_discs.main(["--marker", str(disc), "--content", "both"]), 0)
+                self.assertEqual((disc / "image.bin").read_bytes(), stage_discs.image_marker(True, 3))
+            with patch.object(build_map, "built", side_effect=lambda m: m != "wizard"):
+                with self.assertRaisesRegex(ValueError, "wizard not built"):
+                    stage_discs.add_mp(disc)
+
 
 class Wiring(unittest.TestCase):
     def text(self, rel):
@@ -279,11 +312,15 @@ class Wiring(unittest.TestCase):
 
     def test_build_game_content_switch(self):
         ps = self.text("tools/build-game.ps1")
-        self.assertIn('[ValidateSet("campaign", "multiplayer")][string]$Content = "campaign"', ps)
+        self.assertIn('[ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign"', ps)
         self.assertIn("--mp-all --effort $BakeEffort", ps)
         self.assertIn('"--mp-stage", $mpDest', ps)
         self.assertIn('$MakeArgs += @("MP_PADDING=0")', ps)
-        self.assertIn('"--marker", (Join-Path $root "assets_build\\disc"), "--content", "campaign"', ps)
+        self.assertIn('"--marker", (Join-Path $root "assets_build\\disc"), "--content", $(if ($Content -eq "both") { "both" } else { "campaign" })', ps)
+        self.assertIn('"--add-mp", (Join-Path $root "assets_build\\disc")', ps)   # F15.exec: both = the MP maps into the campaign stage, before the marker
+        self.assertLess(ps.index("& $py @addMp"), ps.index("& $py @markArgs"))
+        self.assertIn('--all @(if ($Content -eq "both") { "--mp-all" })', ps)
+        self.assertIn('name @(if ($Content -eq "both") { "--content", "both" })', ps)
         self.assertIn("name --content multiplayer", ps)
         self.assertFalse([c for c in ps if ord(c) < 32 and c not in "\n\t"], "a control character in build-game.ps1")
 

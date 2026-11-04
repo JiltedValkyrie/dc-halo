@@ -406,11 +406,12 @@ Controls: [CONTROLS.md](CONTROLS.md#outpost-firefight-controls).
 
 ## MULTIPLAYER (disc 3: against bots)
 
-MAIN MENU > MULTIPLAYER exists only when you boot from disc 3. The campaign discs (1 and 2) show the row greyed out, with no way in. Halo's own multiplayer is a network game; here it is offline, you against bots
-(a departure from OpenCE). Not over a running campaign. Your picks last until the console is switched off; nothing is saved.
+MAIN MENU > MULTIPLAYER starts the multiplayer half: from disc 1 or 2 it asks for disc 3 (B goes back), on a single image of both it starts at once after a few seconds of black. CAMPAIGN or OUTPOST FIREFIGHT on the multiplayer main menu goes back the same way (disc 1). A single image without multiplayer says so. Halo's own multiplayer is a network game; here it is offline, you against bots
+(a departure from OpenCE). Not over a running campaign. Your picks last until the console is switched off; only your CUSTOMISE name and colour are saved.
 
 | Row | Values | Default |
 |---|---|---|
+| CUSTOMISE | opens your page: NAME (up to 8 characters, its own: your OUTPOST callsign is not changed; SPARTAN when empty), COLOUR (WHITE, BLACK, RED, BLUE, GRAY, YELLOW, GREEN, PINK, PURPLE, CYAN, COBALT, ORANGE, TEAL, SAGE, BROWN, TAN, MAROON, SALMON; team games use the team colour), SEX (MALE, FEMALE: your voice; the OUTPOST profile's, fixed once that is made), DONE. The name and colour are saved | a random one of the first three shades; MALE |
 | GAME TYPE | SLAYER (every player for themselves), TEAM SLAYER (Red against Blue) | SLAYER |
 | MAP | BATTLE CREEK, SIDEWINDER, DAMNATION, RAT RACE, PRISONER, HANG 'EM HIGH, CHILL OUT, DERELICT, BOARDING ACTION, BLOOD GULCH, WIZARD, CHIRON TL34, LONGEST (Halo's own list order), then MIDSHIP, LOCKOUT, IVORY TOWER (from Halo 2: some weapons swapped for their closest match) | BLOOD GULCH |
 | BOTS | 0 to 7 (up to 8 players) | 3 |

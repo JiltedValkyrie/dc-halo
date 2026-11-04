@@ -35,8 +35,9 @@ class Order(unittest.TestCase):
         self.assertIn("menu_main_rows(m)", draw)
         self.assertIn("main_hidden(int id, int campaign)", menu)
         self.assertIn("id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY", menu)
-        self.assertIn("menu_main_id(m, *row) == MAIN_MULTIPLAYER) *row =", menu)   # F-MP-GREY: the cursor skips it, both ways
-        self.assertIn("if (id == MAIN_MULTIPLAYER) return MENU_SILENT;", menu)
+        self.assertNotIn("menu_main_id(m, *row) == MAIN_MULTIPLAYER) *row =", menu)   # F15.exec: the row is live in both ELFs (F-MP-GREY's skip is gone)
+        self.assertNotIn("if (id == MAIN_MULTIPLAYER) return MENU_SILENT;", menu)
+        self.assertNotIn('"MULTIPLA"', draw)   # ... and drawn as every other row
         self.assertIn("(campaign & 3) && (id == MAIN_MULTIPLAYER", menu)
         self.assertIn('"RESUME"', draw)   # the pause menu's first row stays on top
 

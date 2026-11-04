@@ -29,9 +29,13 @@
 #define DISC_SWAP_PROMPT 1
 #endif
 
-/* The map folder is there when its map.bin can be stat'ed (every staged map has one; map_data_load reads it first). */
+/* F15.exec: the same prompt for one root file of a release disc (MP.BIN on disc 3, HALO.BIN on disc 1) instead of a map folder: user = the request (NULL a map). */
+typedef struct { const char *path, *title; unsigned disc; } file_ask_t;
+
+/* The map folder is there when its map.bin can be stat'ed (every staged map has one; map_data_load reads it first); a file request: the file. */
 static int present(void *user, unsigned map) {
-    (void)user;
+    struct stat st;
+    if (user) return stat(((const file_ask_t *)user)->path, &st) == 0;
     const map_info_t *mi = map_info(map);
     if (!mi) return 0;
     char path[48];
@@ -41,7 +45,6 @@ static int present(void *user, unsigned map) {
     else
 #endif
     snprintf(path, sizeof(path), "/cd/%s/map.bin", mi->id);
-    struct stat st;
     return stat(path, &st) == 0;
 }
 
@@ -66,16 +69,20 @@ static int cancel(void *user) {
     return pressed;
 }
 
-static void show(void *user, unsigned map, int wrong) {
-    (void)user;
-    const map_info_t *mi = map_info(map);
+static void prompt_draw(const char *title, unsigned disc, int wrong) {   /* the map's prompt and F15.exec's file prompt */
     char stage[24], hint[48];
-    snprintf(stage, sizeof(stage), "INSERT DISC %u", mi ? (unsigned)mi->disc : 1u);
-    if (wrong) snprintf(hint, sizeof(hint), "NOT DISC %u  -  B: BACK TO MENU", mi ? (unsigned)mi->disc : 1u);
+    snprintf(stage, sizeof(stage), "INSERT DISC %u", disc);
+    if (wrong) snprintf(hint, sizeof(hint), "NOT DISC %u  -  B: BACK TO MENU", disc);
     else snprintf(hint, sizeof(hint), "B: BACK TO MENU");
     loading_set_banner(hint);
-    loading_title(mi ? mi->title : NULL);   /* G7 (Gouache 11-03): the screen's title is the level asked for, its name not repeated under it */
+    loading_title(title);   /* G7 (Gouache 11-03): the screen's title is the level asked for, its name not repeated under it */
     loading_show_now(stage, "");   /* drawn at once: the prompt waits for the player, no load call redraws it */
+}
+static void show(void *user, unsigned map, int wrong) {
+    const file_ask_t *a = user;
+    if (a) { prompt_draw(a->title, a->disc, wrong); return; }
+    const map_info_t *mi = map_info(map);
+    prompt_draw(mi ? mi->title : NULL, mi ? (unsigned)mi->disc : 1u, wrong);
 }
 
 static void wait_frame(void *user) { (void)user; thd_sleep(33); }
@@ -112,17 +119,28 @@ unsigned disc_image_halves(void) {
     return disc_image_content(&image_marker);
 }
 
-int disc_prompt_ensure(unsigned map) {
-    const disc_swap_io_t io = { NULL, present, reset_fs, lid, cancel, show, wait_frame, now_ms };
-    if (!DISC_SWAP_PROMPT) return 1;   /* the caller's own check fails the load as before */
+/* The prompt of a map (ask NULL) or of one file (ask: always asks, the caller decided a release disc). */
+static int prompt_run(file_ask_t *ask, unsigned map) {
+    const disc_swap_io_t io = { ask, present, reset_fs, lid, cancel, show, wait_frame, now_ms };
     vmu_logo_all();   /* F-VMU-LOADOUT: a load follows; written only on an LCD not showing it yet */
     unsigned shown = 0;
     b_was_down = 1;   /* until B has been seen up once */
-    const disc_swap_result_t r = disc_swap_ensure(&io, map, disc_single_image(), &shown);   /* single image: OK at once, a missing file is the load's error */
+    const disc_swap_result_t r = disc_swap_ensure(&io, map, ask ? 0 : disc_single_image(), &shown);   /* single image: OK at once, a missing file is the load's error */
     if (shown) {
         loading_set_banner(NULL);
-        printf("Disc swap: map %u (disc %u) %s after %u prompt(s)\n", map, (unsigned)(map_info(map) ? map_info(map)->disc : 0),
-               r == DISC_SWAP_OK ? "found" : "cancelled", shown);
+        if (!ask)   /* the file prompt's row is exec_hop's EXEC HOP (found) or none (B): gate 3 bytes */
+            printf("Disc swap: map %u (disc %u) %s after %u prompt(s)\n", map, (unsigned)(map_info(map) ? map_info(map)->disc : 0),
+                    r == DISC_SWAP_OK ? "found" : "cancelled", shown);
     }
     return r == DISC_SWAP_OK;
+}
+
+int disc_prompt_file(const char *path, unsigned disc, const char *title) {
+    file_ask_t ask = { path, title, disc };
+    return prompt_run(&ask, 0);
+}
+
+int disc_prompt_ensure(unsigned map) {
+    if (!DISC_SWAP_PROMPT) return 1;   /* the caller's own check fails the load as before */
+    return prompt_run(NULL, map);
 }
