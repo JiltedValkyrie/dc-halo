@@ -255,6 +255,7 @@ def steps(name):
         table["bitmaps"] = [T + "mp_bitmaps.py"] + table["bitmaps"][1:]   # F15.c team colours: the armour base map untinted (mp_cc.py; convert_bitmaps.py untouched)
         # F15.y death voices: the player unit's death sounds (sound class 19 -> the aivox pak) and the MP table (mp_deathvox.py; aivox.py untouched)
         table["audio"] = table["audio"][:table["audio"].index("--categories") + 1] + ["sfx,aivox"]
+        table["audio"] = [T + "mp_audio.py"] + table["audio"][1:]   # F15.ann: the match announcer (sound\dialog\multiplayer1) and the teleporter into the sfx pak, mono (mp_audio.py; convert_audio.py untouched)
         table["aivox"] = [T + "mp_deathvox.py", "--map", name]
         table = {k: table[k] for k in order}
     return table
