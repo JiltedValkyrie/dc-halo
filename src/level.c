@@ -38544,6 +38544,9 @@ typedef struct {
     uint32_t item_model[MP_ITEMS_MAX];     /* each spot's model tag now (WPN_NONE: no row, its item or model is not on this map) */
     uint8_t items_bound;                   /* the spots know their placements (the match's first tick) */
     mp_item_t bot_item[MP_ITEMS_MAX];      /* F15.r: the spots as the bots' brain reads them (mp_bot_items.h), rebuilt each game tick */
+    float bot_camo[MP_LEVEL_BOTS];         /* F15.camo: each bot body's unit.active_camouflage (units.c:5612-5670), 0 at a spawn (unit_new) */
+    uint16_t bot_camo_ticks[MP_LEVEL_BOTS];   /* ... the powerup's ticks left (players.c powerup_durations[0]: the camouflage flag is on while it runs) */
+    uint8_t bot_camo_cause[MP_LEVEL_BOTS];    /* ... unit.cause_for_camo_regrowth (mp_camo.h) */
     /* F15.tele (game_engine.c:4391 game_engine_update_teleporter): each 'teleport from' flag in flag order, its 'teleport to' flag (-1 none) and both ends' nav
      * nodes (UINT16_MAX no nav); each player's teleporter_index (the source flag it stands on after a jump, -1 none); the human's flash; blocked_message_delay */
     int16_t tele_from[MP_TELE_MAX], tele_to[MP_TELE_MAX];
@@ -38809,6 +38812,19 @@ static void mp_cloth_draw(void) {
     }
     draw_alpha = was_alpha;
 }
+/* F15.camo: a bot takes the spot's item as the human does (players.c:4470 object_delete): the placement is hidden, the resident pickup (if the human was near enough for populate_pickups
+ * to have put it down) goes and its record reads taken, so nobody takes the same camouflage twice; mp_item_refill brings the spot back at its next period. */
+static void mp_item_take(uint32_t i, placement_t *p) {
+    uint32_t id = 2166136261u;
+    const uint8_t *bytes = (const uint8_t *)pickup_original_pos(i, p->pos);
+    for (unsigned k = 0; k < 12; k++) id = (id ^ bytes[k]) * 16777619u;
+    id ^= models[p->model].tag;
+    for (int k = 0; k < GP_MAX_PICKUPS; k++)
+        if (gameplay.pickups[k].occupied && gameplay.pickups[k].id == id) { gameplay.pickups[k].occupied = 0; gameplay.pickups[k].amount = 0; }
+    for (unsigned k = 0; k < gameplay.pickup_save_count; k++)
+        if (gameplay.pickup_save[k].id == id) gameplay.pickup_save[k].remaining = 0;
+    p->hidden = 1;
+}
 /* The taken record of placement i (populate_pickups' id: the scenario position and the model tag) goes, so populate_pickups puts the item down again. */
 static void mp_item_forget(uint32_t i, const placement_t *p) {
     uint32_t id = 2166136261u;
@@ -38891,7 +38907,7 @@ static void mp_vehicles_filter(void) {
 }
 
 /* F15.r: the bots' item list, one row a spot (index = spot: a bot's goal_item stays the same spot), present while its placement shows. Lead ruling B 2026-11-03:
- * a bot takes nothing; the brain marks an item it reached (the mp_bot.h mask) and wants it again only after its spot refills (mp_item_refill ->
+ * a bot takes nothing but the active camouflage (F15.camo, mp_bots_camo_tick); the brain marks an item it reached (the mp_bot.h mask) and wants it again only after its spot refills (mp_item_refill ->
  * mp_bots_item_refill). Health packs are listed for the retreat. */
 #define MP_LEVEL_BOT_ITEM_GOALS 1
 static int mp_level_bot_items(mp_run_t *r) {
@@ -39028,6 +39044,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     a->grenades = 0;   /* the campaign actor's own count stays 0: gameplay.c grenade_update never runs for the braindead bot; its frags are r->gren */
     r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);   /* as the human (mp_level_human_loadout) */
     memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
+    r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */
     mp_match_bind(&r->match, p, slot);
     r->blow[p] = GP_TARGET_NONE;
     mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
@@ -39183,6 +39200,33 @@ static uint8_t mp_level_noise(unsigned kind) {
     return t ? t->firing_noise : (uint8_t)MP_SOUND_SILENT;
 }
 
+/* F15.camo, once a game tick (mp_level_step, after mp_items_tick): a bot body's active camouflage as OpenCE's unit has it. OpenCE trace: items/equipment pickup
+ * players.c:4398-4470 player_handle_powerup_equipment (duration = the tag's powerup time x 30; the camouflage tag's 45 s, GP_CAMO_TICKS as the human's) -> player_handle_powerup
+ * :3818-3845 (refused while the unit is already camouflaged: the spot keeps the item; else the timer starts and player_powerup_on :3985 sets _unit_active_camouflaged_bit and
+ * cause_for_camo_regrowth default) -> units/units.c:5612-5670 each tick the value climbs 1/120 while the flag is on (above 0.5 AI and the names lose the body), the timer ends the flag
+ * (players.c:2336-2351 player_update_powerups, player_powerup_off :4020) and it falls 1/120 to 0. A shot dings it (game_engine.c:5378-5417, mp_level_bot_act). DEPARTURE (no bots in
+ * OpenCE): the brain walks to the spot (mp_bot_items.h MP_ITEM_POWER) and the take is the same touch it marks done (mp_bot_item_reach), the first bot up takes it. A dead body: none (unit_new). */
+static float mp_player_camo(const mp_run_t *r, int i);   /* below, with the markers */
+static void mp_bots_camo_tick(mp_run_t *r) {
+    const int n = r->match.game.count;
+    for (int b = 0; b + 1 < n; b++) {
+        const int s = mp_level_bot_slot(b + 1);
+        if (s < 0) { r->bot_camo[b] = 0.0f; r->bot_camo_ticks[b] = 0; r->bot_camo_cause[b] = 0; continue; }
+        if (!r->bot_camo_ticks[b] && r->items_bound) {   /* players.c:3830: a camouflaged unit does not take another */
+            for (unsigned k = 0; k < r->items.count; k++) {
+                const mp_item_spot_t *sp = &r->items.spot[k];
+                if (sp->placement < 0) continue;
+                placement_t *pl = &placements[sp->placement];
+                if (pl->hidden || !mp_bot_item_is_camo(weapon_item(models[pl->model].tag)) || !mp_bot_item_reach(gameplay.actors[s].pos, r->ng.item[sp->item].pos)) continue;
+                r->bot_camo_ticks[b] = GP_CAMO_TICKS; r->bot_camo_cause[b] = 0;
+                mp_item_take((uint32_t)sp->placement, pl);
+                break;
+            }
+        }
+        mp_camo_tick(&r->bot_camo[b], &r->bot_camo_ticks[b], &r->bot_camo_cause[b], r->gun_kind < WPN_TYPES ? r->camo_rate[r->gun_kind] : 0.0f);
+    }
+}
+
 /* The bodies the bots sense (mp_bot.h): feet, wu a second, team, alive, firing, its gun's noise. */
 static void mp_level_bodies(mp_run_t *r) {
     const mp_match_t *m = &r->match;
@@ -39207,6 +39251,7 @@ static void mp_level_bodies(mp_run_t *r) {
         for (int k = 0; k < 3; k++) b->vel[k] = a->vel[k] * 30.0f;
         b->firing = r->trig[p - 1].held || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
         b->noise = mp_level_noise(r->gun_kind);
+        b->camo = mp_player_camo(r, p) > 0.5f;   /* actor_perception.c:4066 for a bot body too: the camouflage pickup, the variant's always invisible, the ball's trait */
     }
 }
 
@@ -39333,10 +39378,10 @@ static void mp_tele_flash_draw(void) {
 static float mp_player_camo(const mp_run_t *r, int i) {   /* the unit's active_camouflage (hud.c:1155 reads it for every player) */
     const mp_game_t *g = &r->match.game;
     if (!i) return gameplay.player.camo;   /* the human's: the pickup, a shot's ding, the regrowth (F15.k) */
-    /* A bot takes no powerup (Lead ruling B 2026-11-03: the camouflage spot only refills for the human), so its camo is what the rules set (game_engine.c:4062
-     * game_engine_update_player_always_invis, mp_level_mode_units): the variant's always invisible and the ball carrier's invisible trait, full. CTF's depower is 0.5, not above it. */
+    /* A bot's: its own body's value (mp_bots_camo_tick: the camouflage pickup, the timer, a shot's ding), and full under the rules (game_engine.c:4062
+     * game_engine_update_player_always_invis, mp_level_mode_units): the variant's always invisible and the ball carrier's invisible trait. CTF's depower is 0.5, not above it. */
     const int invisible = g->v.always_invisible || (g->v.mode == MP_MODE_ODDBALL && mp_oddball_trait(&r->mode_st.oddball, i) == MP_TRAIT_INVISIBLE);
-    return invisible ? 1.0f : 0.0f;
+    return invisible ? 1.0f : r->bot_camo[i - 1];
 }
 static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS]) {
     const mp_game_t *g = &r->match.game;
@@ -39484,6 +39529,9 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     if (shots > 0) {
         const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
         const float dir[3] = { pt.cos * y.cos, pt.cos * y.sin, pt.sin };   /* where it looks: the skill's aim error is in aim_at */
+        const unsigned gk = r->gun_kind;
+        const wpn_def_t *gdef = gk < WPN_TYPES ? weapon_def(gk) : NULL;
+        for (int k = 0; k < shots; k++) mp_camo_fired(&r->bot_camo[b], &r->bot_camo_cause[b], mp_camo_decrease(gk < WPN_TYPES ? r->camo_ding[gk] : 0.0f, gdef ? gdef->flags : 0u));   /* game_engine.c:5378-5417, per shot */
         for (int k = 0; k < shots; k++) mp_fire_as_actor(r->gun_kind, 0, eye, dir, s, (uint32_t)gameplay.tick * 2654435761u + (uint32_t)p * 40503u + (uint32_t)k, r->gun.automatic);
     }
 }
@@ -39620,7 +39668,7 @@ static float mp_level_mode_speed(const mp_run_t *r, int p) {
 
 /* What the type and the universal variant do to the units, once a tick after the type's rules: the carrier's active camo drops to 0.5 (game_engine_player_depower_active_camo),
  * the ball's invisible trait and the variant's always invisible raise it to full, no shields takes them off, infinite grenades refills. The human's walk speed
- * (mp_move_scale, read by the movement) and the bots' (mp_level_bot_act). Bots carry no camouflage (no powerup pickup for a bot, mp_level_bodies): only the human's changes. */
+ * (mp_move_scale, read by the movement) and the bots' (mp_level_bot_act). A bot's own camouflage (mp_bots_camo_tick) drops the same way. */
 static void mp_level_mode_units(mp_run_t *r) {
     mp_game_t *g = &r->match.game;
     unsigned depower = 0;
@@ -39637,6 +39685,8 @@ static void mp_level_mode_units(mp_run_t *r) {
         if (g->v.no_shields) gameplay.player.shield = 0.0f;
         if (g->v.infinite_grenades) gameplay.player.grenades = (uint8_t)mp_spawn_grenade_max(g->count, 2);
     }
+    for (int b = 0; b + 1 < g->count; b++)   /* the carrier of the flag / ball: a bot's pickup camouflage down to 0.5 (game_engine.c:3830) */
+        if ((depower >> (b + 1) & 1u) && r->bot_camo[b] > 0.5f) r->bot_camo[b] = 0.5f;
     for (int b = 0; b + 1 < g->count && (g->v.no_shields || g->v.infinite_grenades); b++) {
         const int s = mp_level_bot_slot(b + 1);
         if (s < 0) continue;
@@ -39739,6 +39789,7 @@ static void mp_level_step(mp_run_t *r) {
         return;
     }
     mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */
+    mp_bots_camo_tick(r);   /* F15.camo: a bot that reached the camouflage spot wears it */
     if (m->game.p[0].alive && gameplay.player.dead) mp_level_died(r, 0);
     for (int p = 1; p < n; p++) if (m->game.p[p].alive && mp_level_bot_slot(p) < 0) mp_level_died(r, p);
     mp_deathvox_sample(r);
