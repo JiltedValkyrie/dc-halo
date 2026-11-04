@@ -38,6 +38,25 @@ movement, combat, load-memory budget, WAN or native PC crossplay acceptance
 is claimed. Exact hashes, failed attempts and captures remain in the private
 execution record; no SD copy or public release.
 
+### Admission worker scheduling (2026-11-04)
+
+The b7 HOST screen reaches data verification. Its boot phase completed 99
+callbacks in 10.245 seconds; this confirms progress but does not isolate every
+source of delay. The previous worker voluntarily slept after every callback.
+The DC worker now checks cancellation on every callback and sleeps after each
+32 callbacks, matching the existing native worker's scheduling. At most 64 KiB
+of CRC chunks lie between voluntary sleeps; disc I/O can still block. File
+identity, CRC checks, single-worker ownership and join-before-reuse are retained.
+
+Production-worker fixtures verify checksums, exact sleep positions, cancellation
+before and during a sleep, job exclusion and reaping. The focused suite ran 23
+tests: 22 passed, one Windows-only test skipped on Linux; a POSIX worker harness
+covered production lifecycle. SH-4 compilation passed in four configurations:
+ordinary quiet text +106 B, quiet worker stack +4 B, data/BSS unchanged; no new
+VRAM or AICA allocation. Runtime startup time, menu responsiveness, DreamPi and
+paired gameplay still require measurement on the next image. Formal Haiku review
+is unavailable; lead review is supplemental.
+
 ### Native world and loader probe (2026-11-04)
 
 The separate `MP_OPENCE_WORLD_PROBE=1` option (default 0; requires MP_OPENCE)

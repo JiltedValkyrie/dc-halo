@@ -259,6 +259,14 @@ synthetic readiness are protocol evidence. No new booted gameplay credit.
 No image build increment until a private image is created. Formal Haiku review
 and runtime gates remain open. Tandem delivery requirement remains active.
 
+### 2026-11-04 - admission worker scheduling (after 4d2be26e)
+
+Scholar: unavailable; no new campaign acceptance assessment.
+Parity: unavailable; no new campaign acceptance assessment.
+Lead: batched worker yields retain verification/cancellation, with source tests
+and SH-4 compilation only. Campaign stays 55 percent and MP 15 percent;
+measured startup and playable multiplayer remain open.
+
 ### 2026-11-04 - native world probe and b7 menu capture (after ad864899)
 
 Scholar: unavailable; no new campaign acceptance assessment.

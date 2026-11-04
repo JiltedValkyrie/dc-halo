@@ -37,7 +37,6 @@ static struct {
  * boundary, at most8 progress rows, completion. A non-progressing I/O call
  * cannot print a heartbeat; the last phase/callback identifies that limit.
  * No per-frame logging and no global progress counters. */
-#if SERIAL_VERBOSE || DCE_OPENCE
 typedef struct {
     uint32_t calls;
 #if SERIAL_VERBOSE
@@ -56,11 +55,7 @@ static void data_progress_begin(data_progress_t *p, const char *phase) {
 #endif
 }
 static void data_progress_step(data_progress_t *p) {
-#if SERIAL_VERBOSE || DCE_OPENCE
     p->calls++;
-#else
-    (void)p;
-#endif
 #if SERIAL_VERBOSE
     uint32_t now=(uint32_t)timer_ms_gettime64();
     /* Exponential5/10/20/40/80/160/320/640s thresholds retain late evidence
@@ -80,30 +75,22 @@ static void data_progress_end(const data_progress_t *p, int error) {
     (void)p; (void)error;
 #endif
 }
-#endif
 static int data_continue(void *user) {
-#if SERIAL_VERBOSE
     data_progress_t *p=user;
-#else
-    (void)user;
-#endif
     if (data_job.cancel) return 0;
-#if SERIAL_VERBOSE
     data_progress_step(p);
-#endif
-    thd_sleep(1); /* cap admission CPU work and let the game/PPP run */
+    /* Same batch as native admission: at most32 x2048B CRC chunk work
+     * between voluntary sleeps. I/O itself may block; responsiveness still
+     * needs a runtime gate. Cancellation is checked even inside a batch. */
+    if (!(p->calls & 31u)) thd_sleep(1);
     return !data_job.cancel;
 }
 
 static void *data_read(void *user) {
     (void)user;
     mp_data_result_t result = {0};
-#if SERIAL_VERBOSE
     data_progress_t progress; data_progress_begin(&progress,"boot");
     void *context=&progress;
-#else
-    void *context=NULL;
-#endif
     result.error = net_manifest_boot(MP_DATA_ROOT, &result.build, data_continue, context);
     if (!result.error && data_job.map[0]) {
 #if SERIAL_VERBOSE
@@ -113,9 +100,7 @@ static void *data_read(void *user) {
 #endif
         result.error = net_manifest_verify(MP_DATA_ROOT, data_job.map, &result.map_crc, data_continue, context);
     }
-#if SERIAL_VERBOSE
     data_progress_end(&progress,result.error);
-#endif
     data_job.result.dc = result;
     __sync_synchronize();
     data_job.done = 1;
