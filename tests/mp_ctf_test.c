@@ -120,9 +120,9 @@ static void grab_and_return(void) {
     CHECK(mp_ctf_touch(&c, &g, 0, 1) == MP_CTF_TAKE && c.carrier[1] == 0 && c.carrying[0] == 1 && c.handled[1] && c.flag_grabs[0] == 1 && c.warn[1], "red grabs the blue flag");
     CHECK(has_sound(&c, MP_CTF_SND_RED_HAS_FLAG), "red team has the flag sound");
     const mp_ctf_msg_t *m = find_msg(&c, MP_CTF_STR_ALLY_HAS_FLAG);
-    CHECK(m && m->to == 4, "the ally message goes to player 2 only");
+    CHECK(m && m->to == 4 && m->a == 0, "the ally message goes to player 2 only, about the grabber (player 0)");
     m = find_msg(&c, MP_CTF_STR_ENEMY_HAS_FLAG);
-    CHECK(m && m->to == 10, "the enemy message goes to players 1 and 3");
+    CHECK(m && m->to == 10 && m->a == 0, "the enemy message goes to players 1 and 3, about the grabber");
     CHECK(mp_ctf_touch(&c, &g, 2, 1) == MP_CTF_IGNORE, "a carried flag cannot be touched");
     /* death drops it where he stands; it is still away from home */
     const float spot[3] = { 30, 5, 1 };
@@ -135,7 +135,7 @@ static void grab_and_return(void) {
     mp_ctf_unit_died(&c, 2, spot);
     /* blue touches its own flag lying away: return */
     CHECK(mp_ctf_touch(&c, &g, 1, 1) == MP_CTF_RETURN && c.flag_returns[1] == 1 && !c.handled[1] && c.pos[1][0] == 100.0f && !c.warn[1], "own flag away: returned by touch");
-    CHECK(has_sound(&c, MP_CTF_SND_BLUE_RETURNED) && find_msg(&c, MP_CTF_STR_YOU_RETURNED) && find_msg(&c, MP_CTF_STR_ENEMY_RETURNED), "return sound and messages");
+    CHECK(has_sound(&c, MP_CTF_SND_BLUE_RETURNED) && find_msg(&c, MP_CTF_STR_YOU_RETURNED) && find_msg(&c, MP_CTF_STR_ENEMY_RETURNED) && find_msg(&c, MP_CTF_STR_ENEMY_RETURNED)->a == 1, "return sound and messages, about the returner (player 1)");
     /* Iron CTF: touch only plays the failure sound */
     begin(&c, &g, MP_CTF_IRON, 2, 0);
     g.tick = 500;

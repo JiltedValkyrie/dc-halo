@@ -3,10 +3,31 @@
 #include <stdio.h>
 #include <string.h>
 #include "mp_hud.h"
+#include "mp_presets.h"
 
 static int failures;
 #define CHECK(c, msg) do { if (!(c)) { failures++; fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, msg); } } while (0)
 #define SAME(text, want, msg) do { if (strcmp((text), (want))) { failures++; fprintf(stderr, "FAIL %s:%d %s: '%s' want '%s'\n", __FILE__, __LINE__, msg, (text), (want)); } } while (0)
+
+static void king_time_line(void) {   /* the time types print their score as m:ss, Race its laps, and keep the line up after 15 s */
+    mp_game_t g;
+    mp_variant_t v;
+    char out[64];
+    mp_variant_preset(&v, MP_PRESET_KING);
+    mp_game_init(&g, &v, 2, NULL);
+    g.p[0].score = 90;   /* ticks */
+    g.tick = 20 * MP_TICKS_PER_SECOND;
+    CHECK(mp_hud_state_line(out, sizeof(out), &g, 0, 1) && strstr(out, ":03"), "King: the score line stays up and reads m:ss");
+    mp_variant_preset(&v, MP_PRESET_RACE);
+    mp_game_init(&g, &v, 2, NULL);
+    g.p[0].score = 2 * 33 + 1;
+    g.tick = 20 * MP_TICKS_PER_SECOND;
+    CHECK(mp_hud_state_line(out, sizeof(out), &g, 0, 1) && strstr(out, "2"), "Race: laps");
+    mp_variant_slayer(&v, 0);
+    mp_game_init(&g, &v, 2, NULL);
+    g.tick = 20 * MP_TICKS_PER_SECOND;
+    CHECK(!mp_hud_state_line(out, sizeof(out), &g, 0, 1), "Slayer: no line after 15 s (unchanged)");
+}
 
 static void game(mp_game_t *g, int teams, unsigned count) {
     mp_variant_t v;
@@ -202,7 +223,7 @@ static void sound_queue(void) {
 }
 
 int main(void) {
-    words(); names(); kill_feed(); places(); outcomes(); state_line(); sound_queue();
+    words(); names(); kill_feed(); places(); outcomes(); state_line(); sound_queue(); king_time_line();
     printf("mp_hud: %d failures\n", failures);
     return failures != 0;
 }

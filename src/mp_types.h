@@ -1,0 +1,63 @@
+/* MULTIPLAYER game types the SETUP page offers (menu GAME TYPE row; level_multiplayer's `type`): the retail variants of mp_presets.h, one per row, and the SCORE
+ * row of each (mp_settings.h: the spinner values of the type's own unit). Pure and portable (no KOS), host tested by tests/mp_types_test.c.
+ * Every value comes from the OpenCE builders (game/game_engine.c:5984-6858) through mp_presets.h; nothing here is a new number. */
+#ifndef MP_TYPES_H
+#define MP_TYPES_H
+
+#include "mp_engine.h"
+#include "mp_presets.h"
+#include "mp_settings.h"
+
+enum { MP_TYPE_SLAYER = 0, MP_TYPE_TEAM_SLAYER, MP_TYPE_CTF, MP_TYPE_KING, MP_TYPE_CRAZY_KING, MP_TYPE_ODDBALL, MP_TYPE_RACE, MP_TYPE_COUNT };
+
+static const char *const mp_type_names[MP_TYPE_COUNT] = { "SLAYER", "TEAM SLAYER", "CTF", "KING", "CRAZY KING", "ODDBALL", "RACE" };
+static const uint8_t mp_type_preset_id[MP_TYPE_COUNT] = { MP_PRESET_SLAYER, MP_PRESET_TEAM_SLAYER, MP_PRESET_CTF, MP_PRESET_KING, MP_PRESET_CRAZY_KING, MP_PRESET_ODDBALL, MP_PRESET_RACE };
+
+/* THE SWITCH (Lead 11-04: art not drawn ships OFF): the GAME TYPE row offers only the types whose objects draw. A bit per MP_TYPE_*; CTF (flags), ODDBALL (ball) and RACE
+ * (track flags) stay hidden until their art draws (F15.mode9); set the bit when the piece is drawn and Parity has reviewed it. 0x7F = all seven: the flag, ball and track flags draw (level.c mp_art_sync, 11-04). */
+#ifndef MP_TYPE_ART_READY
+#define MP_TYPE_ART_READY 0x7Fu
+#endif
+static inline int mp_type_offered(int type) { return type >= 0 && type < MP_TYPE_COUNT && ((MP_TYPE_ART_READY >> type) & 1u); }
+/* the next offered type from `type` in direction dir (+1/-1); no offered type: Slayer */
+static inline int mp_type_step(int type, int dir) {
+    for (int k = 0; k < MP_TYPE_COUNT; k++) { type = (type + dir + MP_TYPE_COUNT) % MP_TYPE_COUNT; if (mp_type_offered(type)) return type; }
+    return MP_TYPE_SLAYER;
+}
+
+static inline int mp_type_valid(int type) { return type >= 0 && type < MP_TYPE_COUNT; }
+
+/* the type's retail variant (an unknown type: Slayer) */
+static inline void mp_type_variant(mp_variant_t *v, int type) {
+    if (!mp_type_valid(type)) type = MP_TYPE_SLAYER;
+    mp_variant_preset(v, mp_type_preset_id[type]);
+}
+/* the type plays in teams (the TEAM row is live) */
+static inline int mp_type_teams(int type) { mp_variant_t v; mp_type_variant(&v, type); return v.teams; }
+/* MP_GT_* of the starts this type uses (mp_match_load_starts) */
+static inline int mp_type_start_type(int type) { mp_variant_t v; mp_type_variant(&v, type); return mp_mode_start_type(v.mode); }
+
+/* SCORE row: the number of values, the value shown, the index of the retail default, and score_to_win in the engine's unit (ticks for the time types) */
+static inline int mp_type_score_count(int type) { mp_variant_t v; mp_type_variant(&v, type); return mp_setting_count(&v, MP_SET_SCORE); }
+static inline int mp_type_score_value(int type, int idx) { mp_variant_t v; mp_type_variant(&v, type); return (int)mp_setting_value(&v, MP_SET_SCORE, idx); }
+static inline int mp_type_score_default(int type) { mp_variant_t v; mp_type_variant(&v, type); const int d = mp_setting_get(&v, MP_SET_SCORE); return d < 0 ? 0 : d; }
+static inline int32_t mp_type_score_to_win(int type, int idx) {
+    mp_variant_t v;
+    mp_type_variant(&v, type);
+    if (idx < 0 || idx >= mp_setting_count(&v, MP_SET_SCORE)) return v.score_to_win;
+    mp_setting_set(&v, MP_SET_SCORE, idx);
+    return v.score_to_win;
+}
+/* what the SCORE counts, for the note ("<unit> to win") */
+static inline const char *mp_type_score_unit(int type) {
+    mp_variant_t v;
+    mp_type_variant(&v, type);
+    switch (v.mode) {
+    case MP_MODE_CTF: return "Captures";
+    case MP_MODE_RACE: return "Laps";
+    case MP_MODE_KING: case MP_MODE_ODDBALL: return "Minutes";
+    default: return "Kills";
+    }
+}
+
+#endif
