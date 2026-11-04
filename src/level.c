@@ -6930,6 +6930,7 @@ static void mp_female_load(void) {
         }
     }
     if (f) fclose(f);
+    if (!mp_female_mesh) mp_female_players &= 1u;   /* no female mesh: the bots draw male, so they cry male (her order 11-04: voice follows body) */
     if (mp_female_mesh) printf("MP FEMALE: tag %lu, %lu B, players 0x%02x\n", (unsigned long)mp_female_tag, (unsigned long)mp_female_mesh->data_bytes, (unsigned)mp_female_players);
     else printf("MP FEMALE: none (%s)\n", !body ? "no player body" : size <= 0 ? "no spartan_f.bin" : "did not load");
 }
@@ -38949,11 +38950,11 @@ static void mp_deathvox_actor(const gameplay_actor_t *a) {
     mp_deathvox_play(p, mp_dv_voc(0, (a->death_flags & GP_HITF_INSTANT) != 0 || a->death_kind == GP_HIT_EXPLOSION, (a->death_flags & GP_HITF_KILLED_INSTANTLY) != 0,
                                   mp_dv_severe(&mp_dv, p)), head, 0);
 }
-/* One serial row a match (Parity 11-03): which death voices are resident (mp_dv_voice: a missing female block falls back to the male one). */
+/* One serial row a match (Parity 11-03): which death voices are resident (mp_dv_voice: a missing female block falls back to the male one, never the other way). */
 static void mp_deathvox_report(void) {
     const int m = mp_dv_voice(&aivox, 0), f = mp_dv_voice(&aivox, 1);
     printf("MP DEATHVOX: male voice %d (%u slots), female voice %d (%u slots)%s\n", m, m >= 0 ? (unsigned)aivox.voices[m].count : 0u, f,
-           f >= 0 ? (unsigned)aivox.voices[f].count : 0u, m < 0 ? " (no table: silent)" : f == m ? " = male fallback" : "");
+           f >= 0 ? (unsigned)aivox.voices[f].count : 0u, m < 0 && f < 0 ? " (no table: silent)" : m < 0 ? " (male not resident: male bodies silent)" : f == m ? " = male fallback" : "");
 }
 /* Every match tick, after the deaths are taken: each living player's body fraction into the recent damage record (damage.c:1293-1300, :2128-2147). */
 static void mp_deathvox_sample(const mp_run_t *r) {
