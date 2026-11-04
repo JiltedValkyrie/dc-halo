@@ -50,7 +50,7 @@ static mp_run_t *mp_run;
                     flags += ["-Wno-nan-infinity-disabled"]
                 build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-DDCE_MULTIPLAYER=1", "-Isrc", f"-I{directory}", f"-I{sh4zam}",
-                    "tests/mp_snapshot_test.c", "-lm", "-o", str(exe)],
+                    "tests/mp_snapshot_test.c", "src/net/mp_net_vehicles.c", "-lm", "-o", str(exe)],
                     cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
                 run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)

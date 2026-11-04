@@ -17,8 +17,27 @@ class NetVehicles(unittest.TestCase):
             exe = Path(temp) / "t"
             subprocess.run([cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
                             "-Wno-missing-field-initializers", "-Isrc", f"-I{sh4zam}",
-                            "tests/mp_net_vehicles_test.c", "-lm", "-o", str(exe)], cwd=ROOT, check=True)
+                            "tests/mp_net_vehicles_test.c", "src/net/mp_net_vehicles.c", "-lm", "-o", str(exe)], cwd=ROOT, check=True)
             subprocess.run([str(exe)], check=True, timeout=30)
+
+
+class Glue(unittest.TestCase):
+    """Source pins on the level glue. Not gameplay proof."""
+    level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+
+    def body(self, sig):
+        start = self.level.index(sig)
+        return self.level[start:self.level.index("\n}\n", start)]
+
+    def test_host_owns_seats(self):
+        seat = self.body("static int mp_level_remote_seat(")
+        for text in ("vehicle_examine_player_for", "vehicle_enter_actor", "vehicle_actor_try_exit", "pressed & NET_INPUT_ACTION"):
+            self.assertIn(text, seat)
+        self.assertIn("if (mp_level_remote_seat(r, &action)) return;", self.body("static void mp_level_remote_tick("))
+        self.assertIn("mp_level_guest() && !mp_nv_wire_exit", self.body("static void vehicle_player_request_exit(void) {"))
+
+    def test_guest_never_simulates_unowned(self):
+        self.assertIn("mp_level_vehicles_guest(dt, focus); return;", self.body("static void vehicles_frame("))
 
 
 if __name__ == "__main__":

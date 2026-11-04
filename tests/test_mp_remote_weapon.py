@@ -44,6 +44,7 @@ _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storag
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];gthrow_t gthrow[7];uint8_t gren[7];uint32_t model_tag;} mp_run_t;
 static mp_run_t *mp_run;
 static void mp_level_remote_move(mp_run_t *r,const net_action_t *a) {(void)r;motion_calls++;motion_flags=a->flags;}
+static int mp_level_remote_seat(mp_run_t *r,const net_action_t *a) {(void)r;(void)a;return 0;}
 """ + "\n".join(function(level, name) for name in (
             "mp_level_throw_begin", "mp_level_online_assets", "player_throw_begin", "player_throw_step",
             "mp_fire_human_weapon", "mp_level_remote_pickup", "mp_level_remote_weapon", "mp_level_remote_tick"))
@@ -57,7 +58,7 @@ static void mp_level_remote_move(mp_run_t *r,const net_action_t *a) {(void)r;mot
                     flags += ["-ffast-math"] + (["-Wno-nan-infinity-disabled"] if clang else [])
                 build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-DDCE_MULTIPLAYER=1", "-Dmemalign(a,n)=malloc(n)", "-Isrc", f"-I{directory}", f"-I{sh4zam}",
-                    "tests/mp_remote_weapon_test.c", "src/gameplay.c", "src/collision.c", "src/anim.c",
+                    "tests/mp_remote_weapon_test.c", "src/net/mp_net_vehicles.c", "src/gameplay.c", "src/collision.c", "src/anim.c",
                     str(sh4zam.parent / "source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)],
                     cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(build.returncode, 0, build.stdout + build.stderr)

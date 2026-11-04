@@ -38,7 +38,7 @@ static mp_run_t *mp_run;
                 exe = directory / f"input-{int(fast)}.exe"
                 build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-DDCE_MULTIPLAYER=1", "-Isrc", f"-I{directory}", f"-I{sh4zam}",
-                    "tests/mp_input_test.c", "-lm", "-o", str(exe)], cwd=ROOT, capture_output=True, text=True)
+                    "tests/mp_input_test.c", "src/net/mp_net_vehicles.c", "-lm", "-o", str(exe)], cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
                 run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
