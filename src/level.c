@@ -992,6 +992,14 @@ static int firefight_mode;
 #include "mp_prediction.h"
 #include "mp_prediction_host.h"
 #include "mp_damage.h"
+#if DCE_OPENCE_WORLD_PROBE
+#include "net/opence_lobby.h"
+opence_lobby_t *mp_net_native_probe_take(void);
+void mp_net_native_probe_finish(opence_lobby_t *);
+static int mp_native_wait_loaded(void);
+static int mp_native_frame(void);
+static void mp_native_unload(void);
+#endif
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
@@ -33106,8 +33114,16 @@ resident_fallback:
         heap_census_row("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
     }
 #if DCE_MULTIPLAYER
-    if (online) {
-        const int ready = mp_level_wait_loaded(online);
+    if (online
+#if DCE_OPENCE_WORLD_PROBE
+        || mp_mode==3
+#endif
+        ) {
+        const int ready =
+#if DCE_OPENCE_WORLD_PROBE
+            mp_mode==3 ? mp_native_wait_loaded() :
+#endif
+            mp_level_wait_loaded(online);
         if (ready <= 0) {
             if (ready < 0 && !campaign_error[0]) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost while loading");
             paused = ready == 0 ? 6 : -1;
@@ -33129,6 +33145,14 @@ resident_fallback:
             if (!mp_leave) mp_level_guest_apply(&fall_speed, &grounded);
             if (mp_leave) { paused = campaign_error[0] ? -1 : 6; break; }
         }
+#if DCE_OPENCE_WORLD_PROBE
+        if (mp_mode==3) {
+            /* Private presentation probe: no local authority, fake client
+             * ticks, weapon timers, movement inputs or combat simulation. */
+            if (!mp_native_frame()) { paused=campaign_error[0]?-1:6; break; }
+            continue;
+        }
+#endif
 #endif
         static cont_state_t blank_pad;
         maple_device_t *dev = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
@@ -33953,6 +33977,9 @@ resident_revert:   /* the checkpoint comes back in place (level_resident_ok said
     if(level_resident_revert()==0) { paused=0;goto reload_scene; }
     paused=5;   /* the restore refused (a state that did not belong to this campaign) or the restored script leaves this BSP: the driver's status 5 does it all, the full cleanup below frees what is left */
 cleanup:
+#if DCE_OPENCE_WORLD_PROBE
+    if (mp_mode==3) mp_native_unload(); /* objects before assets/pools disappear */
+#endif
     perf_close();   /* the VERBOSE KOS counters stop with the level (every way out comes through here) */
     resident_reload=0;bsp_switch_keep=0;
     load_phase(NULL);
@@ -38604,6 +38631,17 @@ typedef struct {
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
+#if DCE_OPENCE_WORLD_PROBE
+typedef struct {
+    opence_world_t world;
+    opence_lobby_t *lobby;
+    uint32_t biped_tag;
+    uint16_t placement_first, placement_end;
+    unsigned previous;
+} mp_native_t;
+_Static_assert(sizeof(mp_native_t)<=sizeof(mp_nav_work_t), "native world reuses navigation memory");
+_Static_assert(_Alignof(mp_native_t)<=_Alignof(mp_nav_work_t), "native world alignment budget");
+#endif
 
 typedef struct {
     mp_match_t match;                      /* first: mp_live points at it */
@@ -38620,7 +38658,11 @@ typedef struct {
     unsigned gun_kind;
     int16_t gun_reserve;
     mp_nav_t nav;
-    union { mp_nav_work_t work; mp_online_t online; };   /* online has two humans, no bot navigation */
+    union { mp_nav_work_t work; mp_online_t online;
+#if DCE_OPENCE_WORLD_PROBE
+        mp_native_t native;
+#endif
+    };   /* online modes have two humans, no bot navigation */
     mp_netgame_t ng;
     void *ng_buf, *nav_buf;
     uint32_t model_tag;                    /* the bots' model: the player body's (the cyborg) */
@@ -38682,6 +38724,17 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
 }
 
 static void mp_level_poll(void) {
+#if DCE_OPENCE_WORLD_PROBE
+    if (mp_mode==3 && mp_run) {
+        opence_lobby_t *l=mp_run->native.lobby;
+        opence_lobby_poll(l);
+        if (!opence_lobby_probe_current(l) || mp_run->native.world.failure) {
+            snprintf(campaign_error,sizeof campaign_error,"PC map test: world or connection failed (%d)",mp_run->native.world.failure);
+            mp_leave=1;
+        }
+        return;
+    }
+#endif
     if (mp_mode != 2 || !mp_run) { (void)mp_net_poll(NULL, NULL); return; }
     (void)mp_net_poll(mp_level_receive, mp_run);
     if (mp_net_match_state(&mp_run->online.ticket) < 0) {
@@ -39875,7 +39928,7 @@ static void mp_level_step(mp_run_t *r) {
 
 static void mp_level_tick(void) {
     mp_run_t *r = mp_run;
-    if (!r || !mp_live) return;
+    if (!r || !mp_live || mp_mode==3) return;
     gameplay.player.camo_regrowth = weapon.kind < WPN_TYPES ? r->camo_rate[weapon.kind] : 0.0f;   /* F15.k: units.c:5631-5645 reads the weapon in hand each tick */
     if (gameplay_mp_get() != &mp_live->hook) { printf("MP: match hook lost, put back\n"); gameplay_mp_set(&mp_live->hook); }
     if (!r->ready) {   /* the first frame: the map's tags are in */
@@ -39910,7 +39963,170 @@ static void mp_level_tick(void) {
     hud_game_mp_state(state);
 }
 
-static int level_multiplayer_run(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, const mp_net_ticket_t *online) {
+#if DCE_OPENCE_WORLD_PROBE
+/* Actual world-probe constructors. Read-only presentation uses existing actor
+ * and placement pools; no allocation, disc read or gameplay authority here. */
+static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
+    mp_run_t *r=ctx;
+    if (b->kind==OPENCE_WORLD_BIPED) {
+        if (b->local_unit==GP_MAX_ACTORS) { gameplay.player.dead=1; return 1; }
+        if (b->local_unit>=GP_MAX_ACTORS || !gameplay.actors[b->local_unit].occupied) return 0;
+        gameplay_actor_t *a=&gameplay.actors[b->local_unit];
+        campaign_set_dead(&campaign,a->id); a->occupied=0;
+        r->match.player_of_actor[b->local_unit]=-1; r->match.actor_of[1]=-1;
+        return 1;
+    }
+    if (b->local_unit<r->native.placement_first || b->local_unit>=r->native.placement_end) return 0;
+    placements[b->local_unit].hidden=1; placements[b->local_unit].absent=1;
+    return 1;
+}
+static int mp_native_change(void *ctx, const opence_world_object_t *b, const opence_object_change_t *c) {
+    (void)ctx;
+    if (b->kind==OPENCE_WORLD_BIPED) return 1; /* kind2 owns unit pose/vitality */
+    if (b->local_unit>=static_placement_count) return 0;
+    placement_t *p=&placements[b->local_unit];
+    memcpy(p->pos,c->position,12);
+    const shz_vec3_t forward=shz_vec3_init(c->forward[0],c->forward[1],c->forward[2]);
+    const shz_vec3_t up=shz_vec3_init(c->up[0],c->up[1],c->up[2]);
+    const shz_vec3_t left=shz_vec3_cross(up,forward);
+    if (shz_vec3_magnitude_sqr(forward)<0.5f || shz_vec3_magnitude_sqr(up)<0.5f || shz_vec3_magnitude_sqr(left)<0.5f) return 0;
+    p->r[0]=forward.x;p->r[1]=left.x;p->r[2]=up.x;
+    p->r[3]=forward.y;p->r[4]=left.y;p->r[5]=up.y;
+    p->r[6]=forward.z;p->r[7]=left.z;p->r[8]=up.z;
+    p->hidden=(c->flags&1)!=0; p->absent=0; p->at_rest=(c->flags&2)!=0;
+    placement_visibility(p); return 1;
+}
+static int mp_native_create(void *ctx, const opence_world_definition_t *d,
+        const opence_object_change_t *c, uint16_t *local) {
+    mp_run_t *r=ctx;
+    if (d->kind==OPENCE_WORLD_VEHICLE) return 0; /* exact on-foot profile only */
+    if (d->kind==OPENCE_WORLD_BIPED) {
+        if (d->dce_tag!=r->native.biped_tag || !models || player_body<0 ||
+            (uint32_t)player_body>=model_count || models[player_body].tag!=r->model_tag ||
+            (c->owner_player!=r->native.world.ticket.slots[0] && c->owner_player!=r->native.world.ticket.slots[1])) return 0;
+        if (c->owner_player==r->native.world.ticket.local_slot) {
+            for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) if (r->native.world.object[i].active &&
+                r->native.world.object[i].kind==OPENCE_WORLD_BIPED && r->native.world.object[i].local_unit==GP_MAX_ACTORS) return 0;
+            /* Existing loaded human body becomes this actual native object.
+             * No local spawn selection, inventory, score or readiness event. */
+            memcpy(gameplay.player_pos,c->position,12); gameplay.player.dead=1;
+            *local=GP_MAX_ACTORS; return 1; /* actual gameplay.player, after actor slots0..31 */
+        }
+        if (r->match.actor_of[1]>=0) return 0; /* corpse reuse needs a real destructor */
+        campaign_synth_unit(&campaign,0,r->model_tag,MP_BOT_VARIANT_TAG,GP_MARINE,GP_MP_FACTION0,
+                            c->position,atan2f(c->forward[1],c->forward[0]),1);
+        populate_actors();
+        for (unsigned s=0;s<GP_MAX_ACTORS;s++) {
+            gameplay_actor_t *a=&gameplay.actors[s];
+            if (!a->occupied || a->id!=0 || a->state==GP_DEAD) continue;
+            gameplay_set_actor_variant(&gameplay,(int)s,0);
+            if (!mp_bot_row_linked(wpn_variant_at(0),a->vlink)) { a->occupied=0; campaign_set_dead(&campaign,0); return 0; }
+            a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN; a->goal_valid=0;
+            a->weapon=GP_NO_WEAPON; a->grenades=0; a->target=GP_TARGET_NONE;
+            r->match.actor_of[1]=(int8_t)s; r->match.player_of_actor[s]=1;
+            *local=(uint16_t)s; return 1;
+        }
+        campaign_set_dead(&campaign,0); return 0;
+    }
+    const wpn_item_t *item=mp_item_of_object(d->dce_tag);
+    if (!item) return 0;
+    unsigned model=0;
+    while (model<model_count && models[model].tag!=item->model_tag) model++;
+    if (model==model_count) return 0; /* no frame-loop asset loads */
+    unsigned slot=r->native.placement_first;
+    while (slot<r->native.placement_end && !placements[slot].absent) slot++;
+    if (slot==r->native.placement_end) return 0;
+    placement_t *p=&placements[slot]; memset(p,0,sizeof *p);
+    p->model=(uint16_t)model; p->actor=-1; p->device=-1; p->script_name=-1;
+    p->scale=1; p->anim.anim=-1; p->kind=d->kind==OPENCE_WORLD_WEAPON?4:3;
+    opence_world_object_t binding={0}; binding.local_unit=(uint16_t)slot;
+    if (!mp_native_change(r,&binding,c)) { p->hidden=p->absent=1; return 0; }
+    *local=(uint16_t)slot; return 1;
+}
+static int mp_native_state(void *ctx, const opence_world_object_t *b, const opence_object_state_t *s) {
+    (void)ctx;
+    if (b->kind==OPENCE_WORLD_BIPED) return 1; /* player-unit stream owns these */
+    if (b->local_unit>=static_placement_count) return 0;
+    placement_t *p=&placements[b->local_unit]; memcpy(p->pos,s->position,12);
+    const shz_vec3_t forward=shz_vec3_init(s->forward[0]/32767.0f,s->forward[1]/32767.0f,s->forward[2]/32767.0f);
+    const shz_vec3_t up=shz_vec3_init(s->up[0]/32767.0f,s->up[1]/32767.0f,s->up[2]/32767.0f);
+    const shz_vec3_t left=shz_vec3_cross(up,forward);
+    if (shz_vec3_magnitude_sqr(forward)<0.5f || shz_vec3_magnitude_sqr(up)<0.5f || shz_vec3_magnitude_sqr(left)<0.5f) return 0;
+    p->r[0]=forward.x;p->r[1]=left.x;p->r[2]=up.x;
+    p->r[3]=forward.y;p->r[4]=left.y;p->r[5]=up.y;
+    p->r[6]=forward.z;p->r[7]=left.z;p->r[8]=up.z;
+    placement_visibility(p); return 1;
+}
+static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t *p) {
+    mp_run_t *r=ctx;
+    if (!(p->valid&OPENCE_PLAYER_BOUND)) return 1;
+    const int own=slot==r->native.world.players.local_slot;
+    if (!(p->unit.flags&OPENCE_UNIT_ALIVE)) return 1; /* no fabricated killing blow or timer */
+    if (own) {
+        if (p->local_unit!=GP_MAX_ACTORS) return 0;
+        gameplay.player.dead=0;
+        if (p->valid&OPENCE_PLAYER_POSE) {
+            memcpy(gameplay.player_pos,p->unit.position,12); memcpy(cam,p->unit.position,12);
+            cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);
+            yaw=atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
+            pitch=atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+        }
+        if (p->valid&OPENCE_PLAYER_VITALITY) { gameplay.player.health=p->unit.body*(100.0f/16384); gameplay.player.shield=p->unit.shield*(100.0f/16384); }
+    } else {
+        if (p->local_unit>=GP_MAX_ACTORS || !gameplay.actors[p->local_unit].occupied) return 0;
+        gameplay_actor_t *a=&gameplay.actors[p->local_unit];
+        if (p->valid&OPENCE_PLAYER_POSE) { memcpy(a->pos,p->unit.position,12); a->yaw=atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]); }
+        if (p->valid&OPENCE_PLAYER_VITALITY) { a->health=a->max_body*p->unit.body/16384.0f; a->shield=a->max_shield*p->unit.shield/16384.0f; }
+    }
+    return 1;
+}
+static const opence_world_ops_t mp_native_ops={mp_native_create,mp_native_change,mp_native_destroy,mp_native_state,mp_native_unit};
+static int mp_native_wait_loaded(void) {
+    mp_run_t *r=mp_run; if (!r || loading_error || !models || !placements || !counts[0] || !weapon_defs_loaded()) return -1;
+    /* Existing unused cinematic/vehicle placement reserve, offset exactly:
+     * no capacity/heap increase. Eight slots remain for human/actor shadows. */
+    if (placement_capacity<=static_placement_count+8 || placement_capacity>UINT16_MAX) return -1;
+    r->native.placement_first=(uint16_t)static_placement_count;
+    r->native.placement_end=(uint16_t)(placement_capacity-8);
+    for (unsigned i=0;i<static_placement_count;i++) if (placements[i].kind==3 || placements[i].kind==4) placements[i].hidden=1;
+    for (unsigned i=static_placement_count;i<r->native.placement_end;i++) {
+        memset(&placements[i],0,sizeof placements[i]); placements[i].hidden=placements[i].absent=1;
+        placements[i].actor=placements[i].device=-1; placements[i].anim.anim=-1; placements[i].scale=1;
+    }
+    static_placement_count=r->native.placement_end;
+    r->native.previous=CONTROLS_UI_ALL;
+    if (!opence_lobby_probe_loaded(r->native.lobby,&r->native.world,(int32_t)gameplay.tick)) return -1;
+    const uint64_t deadline=timer_ms_gettime64()+45000;
+    while (timer_ms_gettime64()<deadline) {
+        controls_input_t input; controls_dc_poll(&input,0.016f);
+        if (controls_ui_edges(&input,&r->native.previous)&CONTROLS_UI_BACK) return 0;
+        loading_show("PC map test", "Gameplay is incomplete. B / BACKSPACE: cancel");
+        mp_level_poll(); if (mp_leave) return -1;
+        const opence_player_state_t *players=&r->native.world.players;
+        if (r->native.world.synchronized && (players->player[0].valid&OPENCE_PLAYER_POSE) &&
+            (players->player[1].valid&OPENCE_PLAYER_POSE)) {
+            printf("PC map test: %u objects, %u definitions; host poses received; gameplay incomplete\n",r->native.world.objects,r->native.world.definitions);
+            return 1;
+        }
+        thd_sleep(16);
+    }
+    snprintf(campaign_error,sizeof campaign_error,"PC map test: object/pose synchronization timed out"); return -1;
+}
+static int mp_native_frame(void) {
+    controls_input_t input; controls_dc_poll(&input,0.016f);
+    if (controls_ui_edges(&input,&mp_run->native.previous)&CONTROLS_UI_BACK) return 0;
+    set_camera(); sync_actor_models();
+    hud_game_mp_state("PC MAP TEST. GAMEPLAY IS INCOMPLETE.");
+    dialogue_poll(); render(); thd_sleep(16);
+    return !loading_error;
+}
+static void mp_native_unload(void) {
+    if (!mp_run) return;
+    opence_lobby_probe_detach(mp_run->native.lobby);
+    (void)opence_world_close(&mp_run->native.world);
+}
+#endif
+static int level_multiplayer_run(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, const mp_net_ticket_t *online, void *native_probe) {
     campaign_error[0] = 0;
     release_menu_buffers();
     const unsigned map = MAP_MP_FIRST + mp_index;
@@ -39922,8 +40138,11 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     mp_run_t *r = calloc(1, sizeof(*r));
     if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)sizeof(*r)); return -1; }
     campaign_mode = 1;
-    mp_mode = online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_human_fired = INT32_MIN / 2;
+    mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_human_fired = INT32_MIN / 2;
     mp_run = r;
+#if DCE_OPENCE_WORLD_PROBE
+    r->native.lobby=native_probe;
+#endif
     if (online) {
         r->online.ticket = *online; net_input_host_reset(&r->online.input); mp_motion_reset(&r->online.motion);
         mp_snapshot_reset(&r->online.snapshot); net_rate_reset(&r->online.snapshot_rate);
@@ -39942,11 +40161,23 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     else if (!mp_match_load_starts(&r->match, &r->ng, MP_GT_SLAYER)) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no Slayer start", mm->info.id);
     else {
         if (r->match.dropped_starts) printf("MULTIPLAYER: %u Slayer starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
-        if (!online) {
+        if (!online && !native_probe) {
             if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
             if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
         }
         mp_items_resolve(r);
+#if DCE_OPENCE_WORLD_PROBE
+        if (native_probe) {
+            opence_lobby_t *l=native_probe;
+            FILE *sidecar=disc_fopen(map_file("opence_content.bin"),"rb");
+            const int begun=sidecar?opence_world_begin(&r->native.world,&l->probe_ticket,&l->content.view,
+                opence_content_file_read,sidecar,&mp_native_ops,r):0;
+            if (sidecar) fclose(sidecar);
+            r->native.biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
+            if (begun!=1 || r->native.biped_tag==UINT32_MAX)
+                snprintf(campaign_error,sizeof campaign_error,"PC map test: native content binding failed");
+        }
+#endif
     }
     if (!campaign_error[0]) for (;;) {   /* one pass = one match; status 5 (a restart) is a fresh one */
         if (online && mp_net_match_state(online) < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost while loading"); break; }
@@ -39954,7 +40185,13 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         campaign_valid = checkpoint_valid = 0;
         gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no map.bin", mm->info.id); break; }
-        mp_match_begin(&r->match, teams, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
+        if (!native_probe) mp_match_begin(&r->match, teams, bots, team & 1, score_to_win);
+        else {
+            mp_variant_slayer(&r->match.game.v,0); r->match.game.count=2;
+            memset(r->match.actor_of,-1,sizeof r->match.actor_of);
+            memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
+            r->match.game.p[0].in_game=r->match.game.p[1].in_game=1;
+        }
         r->match.hook.damage = mp_level_on_damage;
         r->match.hook.user = r;
         for (int p = 0; p < MP_MAX_PLAYERS; p++) r->blow[p] = GP_TARGET_NONE;
@@ -39993,7 +40230,8 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         r->gun_reserve = (int16_t)(gd && gd->rounds_total_maximum > r->gun.magazine ? gd->rounds_total_maximum - r->gun.magazine : 0);   /* the human's give: the magazine from the total */
         mp_level_camo_load(r);
         mp_level_colours(r);
-        mp_level_human_loadout();
+        if (!native_probe) mp_level_human_loadout();
+        else { weapon_init(&weapon); gameplay.player.dead=1; gameplay.player.grenades=gameplay.player.plasma_grenades=0; }
         campaign_armed = 1;
         loading_bsp = 0;
         printf("MULTIPLAYER %s: %s%s, %u bots skill %u, score %ld, %u Slayer starts, nav %lu B, match %u B, %lu KB RAM free, %lu KB VRAM free\n", mm->info.id,
@@ -40001,10 +40239,17 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
                (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
                (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
         const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);
-        if (status == 5 && !online) continue;   /* online rematch needs a fresh host ticket */
+        if (status == 5 && !online && !native_probe) continue;   /* online rematch needs a fresh host ticket */
         result = status == 6 || status == 1 ? 0 : -1;
         break;
     }
+#if DCE_OPENCE_WORLD_PROBE
+    if (native_probe) {
+        opence_lobby_probe_detach(native_probe);
+        opence_world_close(&r->native.world);
+        mp_net_native_probe_finish(native_probe);
+    }
+#endif
     gameplay_mp_set(NULL);   /* before the match struct goes (mp_level.h) */
     hud_game_mp_state(NULL);
     mp_live = NULL;
@@ -40023,10 +40268,18 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
 }
 
 int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female) {
-    return level_multiplayer_run(controls, video, mp_index, teams, team, bots, skill, score_to_win, human_female, NULL);
+    return level_multiplayer_run(controls, video, mp_index, teams, team, bots, skill, score_to_win, human_female, NULL, NULL);
 }
 
 int level_multiplayer_online(const controls_t *controls, const video_t *video, int human_female) {
+#if DCE_OPENCE_WORLD_PROBE
+    opence_lobby_t *native=mp_net_native_probe_take();
+    if (native) {
+        const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,MP_SKILL_NORMAL,15,0,NULL,native);
+        mp_net_native_probe_finish(native); /* includes early loader failures */
+        return result;
+    }
+#endif
     mp_net_ticket_t ticket;
     (void)mp_net_poll(NULL, NULL);
     campaign_error[0] = 0;
@@ -40038,7 +40291,7 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     const int local = ticket.role == NET_ROLE_HOST ? 0 : 1;
     const int team = ticket.player[local].colour == 170;
     const int result = level_multiplayer_run(controls, video, ticket.match.map, ticket.match.gametype, team,
-                                            1, MP_SKILL_NORMAL, ticket.match.score, human_female, &ticket);
+                                            1, MP_SKILL_NORMAL, ticket.match.score, human_female, &ticket, NULL);
     mp_net_finish(&ticket, result < 0 ? NET_R_CLOSED : NET_R_QUIT);
     return result;
 }

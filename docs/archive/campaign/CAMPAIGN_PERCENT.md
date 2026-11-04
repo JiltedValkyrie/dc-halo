@@ -259,6 +259,15 @@ synthetic readiness are protocol evidence. No new booted gameplay credit.
 No image build increment until a private image is created. Formal Haiku review
 and runtime gates remain open. Tandem delivery requirement remains active.
 
+### 2026-11-04 - native world probe and b7 menu capture (after ad864899)
+
+Scholar: unavailable; no new campaign acceptance assessment.
+Parity: unavailable; no new campaign acceptance assessment.
+Lead: b7 title/multiplayer menus are boot/UI evidence; the newer guarded world
+probe has source, host-fixture and SH-4 object evidence only. Keep campaign
+55 percent / MP 15 percent. Existing image7 stays sealed; no image increment
+or playable cross-platform credit. Formal Haiku/live memory/gameplay open.
+
 ### 2026-11-04 - native hit-report adapter (after 3a157234)
 
 Scholar: unavailable; no new campaign acceptance assessment.

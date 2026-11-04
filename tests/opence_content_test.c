@@ -106,6 +106,14 @@ int main(int argc, char **argv) {
     CHECK(p.missing == OPENCE_CAP_EQUIPMENT_POWERUPS);
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_ON_FOOT, OPENCE_CAP_ALL, &p) == 0);
     opence_load_ticket_t t, before;
+    CHECK(opence_content_profile(&s,OPENCE_PROFILE_ON_FOOT,0,&p)==OPENCE_CONTENT_MISSING_CAPABILITY);
+    opence_profile_t missing=p;
+    CHECK(!opence_content_ticket(&t,&s,91,&p,&v,read_at,&source));
+    CHECK(opence_content_world_ticket(&t,&s,91,&p,&v,read_at,&source));
+    CHECK(opence_content_ticket_current(&t,&s,91) && !memcmp(&p,&missing,sizeof p));
+    CHECK(!s.precached && !s.loaded_revision && p.missing!=0);
+    p.revision++; CHECK(!opence_content_world_ticket(&t,&s,91,&p,&v,read_at,&source));p=missing;
+    CHECK(opence_content_profile(&s,OPENCE_PROFILE_ON_FOOT,OPENCE_CAP_ALL,&p)==0);
     CHECK(opence_content_ticket(&t, &s, 91, &p, &v, read_at, &source)); before = t;
     CHECK(sizeof(t) == 64 && !memcmp(t.source_sha256, hashes, 32));
     CHECK(t.slots[0] == 3 && t.slots[1] == 7 && t.local_slot == 7);

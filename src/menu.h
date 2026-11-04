@@ -3,6 +3,9 @@
 #ifndef DCE_OPENCE
 #define DCE_OPENCE 0 /* explicit MP_OPENCE image option; runtime choice also OFF */
 #endif
+#ifndef DCE_OPENCE_WORLD_PROBE
+#define DCE_OPENCE_WORLD_PROBE 0 /* private PARITYTEST loader/presentation scope */
+#endif
 #ifndef SHADERS_TEST
 #define SHADERS_TEST 0   /* make SHADERS_TEST=1: the test image's GRASS and SNOW rows and pass; release builds none of it until she rules on the look (EXECUTIVEACTIONS.md) */
 #endif

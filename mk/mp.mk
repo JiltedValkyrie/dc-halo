@@ -20,6 +20,13 @@ MP_OBJS      = $(patsubst build/%,build/mp/%,$(OBJS))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
 MP_OPENCE ?= 0
+MP_OPENCE_WORLD_PROBE ?= 0
+ifeq ($(MP_OPENCE_WORLD_PROBE),1)
+ifneq ($(MP_OPENCE),1)
+$(error MP_OPENCE_WORLD_PROBE requires MP_OPENCE=1)
+endif
+MP_FLAGS += -DDCE_OPENCE_WORLD_PROBE=1
+endif
 # Explicit native-PC test image; ordinary DC and campaign builds remain identical.
 # The CROSSPLAY runtime choice in this image still starts OFF.
 ifeq ($(MP_OPENCE),1)
@@ -30,6 +37,9 @@ endif
 MP_ONLY_OBJS = build/mp/net_kos.o build/mp/menu_net.o build/mp/mp_data_kos.o
 ifeq ($(MP_OPENCE),1)
 MP_ONLY_OBJS += build/mp/opence_session.o build/mp/opence_transport.o build/mp/opence_content.o build/mp/opence_content_kos.o build/mp/opence_lobby.o
+ifeq ($(MP_OPENCE_WORLD_PROBE),1)
+MP_ONLY_OBJS += build/mp/opence_world.o build/mp/opence_distributed.o build/mp/opence_player_state.o
+endif
 endif
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
 MP_LIBS      = -lppp
@@ -77,7 +87,7 @@ $(MP_COLD_OBJS): Makefile mk/mp.mk
 MP_OPENCE_STAMP = build/mp/opence_stamp.txt
 $(MP_OPENCE_STAMP): FORCE
 	@mkdir -p build/mp
-	@echo "$(MP_OPENCE)" > $@.tmp
+	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 $(MP_OBJS) $(MP_ONLY_OBJS): $(MP_OPENCE_STAMP)
 

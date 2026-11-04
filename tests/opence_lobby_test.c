@@ -13,6 +13,10 @@ static int failures, checks;
 static int link_state, opens, closes, reaps, releases, loans, active;
 static int data_job, data_ticks, data_fail, cancelled, transport_stage, player_requests, forbidden;
 static int reject_host, fail_transport;
+#ifdef OPENCE_PROBE_TEST
+static int ready_requests, ready_count, block_ready, block_loaded, game_packet;
+static int32_t ready_tick;
+#endif
 static uint32_t now, generation;
 static opence_verified_content_t *data_output;
 static union { opence_lobby_t native; uint32_t align; uint8_t bytes[MENU_NATIVE_ARENA_BYTES]; } arena;
@@ -43,7 +47,8 @@ int mp_data_poll_native(int *error) {
     CHECK(data_job); if (data_ticks-- > 0) return 0;
     data_job=0;++reaps;*error=data_fail||cancelled;
     if (*error) return -1;
-    data_output->view.tags=1806;data_output->manifest_crc=123;
+    data_output->view.tags=1806;data_output->view.bytes=128+1806*12;
+    data_output->view.crc=123;data_output->manifest_crc=123;
     memset(data_output->source_sha256,0x5a,32);return 1;
 }
 void mp_data_cancel(void) { cancelled=1; }
@@ -90,15 +95,41 @@ int opence_transport_poll(opence_transport_t *t,opence_transport_callback_t fn,v
     } else if(transport_stage==1 && t->session->player_requested) {
         feed(t,players_wire,players_size,fn,ctx);transport_stage=2;
     }
+#ifdef OPENCE_PROBE_TEST
+    else if(transport_stage==2 && t->session->start_requested) {
+        const uint8_t begin[]={0,0x6c,1,0,0,8};feed(t,begin,sizeof begin,fn,ctx);transport_stage=3;
+    }
+    if(game_packet) {
+        const uint8_t message[]={0,0x4c,1,(uint8_t)game_packet};
+        feed(t,message,sizeof message,fn,ctx);game_packet=0;
+    }
+#endif
     return 0;
 }
 int opence_transport_request(opence_transport_t *t,unsigned req) {
+#ifdef OPENCE_PROBE_TEST
+    if(req==OPENCE_REQUEST_LOADED && block_loaded)return 0;
+    CHECK(req==OPENCE_REQUEST_PLAYER || req==OPENCE_REQUEST_PRECACHE ||
+          req==OPENCE_REQUEST_START || req==OPENCE_REQUEST_LOADED);
+#else
     CHECK(req==OPENCE_REQUEST_PLAYER);if(req!=OPENCE_REQUEST_PLAYER){++forbidden;return 0;}
+#endif
     uint8_t request[350];CHECK(opence_session_prepare(t->session,req,request,sizeof request)>0);
     CHECK(opence_session_sent(t->session));++player_requests;return 1;
 }
 void opence_transport_close(opence_transport_t *t) { if(t->session)opence_session_close(t->session);t->phase=OPENCE_TRANSPORT_CLOSED; }
-int opence_transport_reliable(opence_transport_t *t,const void *f,size_t n){(void)t;(void)f;(void)n;++forbidden;return 0;}
+int opence_transport_reliable(opence_transport_t *t,const void *f,size_t n){
+#ifdef OPENCE_PROBE_TEST
+    CHECK(t->session->phase==OPENCE_LOADED);
+    if(block_ready)return 0;
+    opence_dist_iter_t it;opence_dist_view_t v;
+    CHECK(opence_dist_init(&it,f,n,OPENCE_DIST_TCP,OPENCE_DIST_FROM_CLIENT)==1);
+    CHECK(opence_dist_next(&it,&v)==1 && v.kind==OPENCE_DIST_READY);
+    ready_count=v.count;ready_tick=v.tick;++ready_requests;return 1;
+#else
+    (void)t;(void)f;(void)n;++forbidden;return 0;
+#endif
+}
 int opence_transport_datagram(opence_transport_t *t,const void *f,size_t n){(void)t;(void)f;(void)n;++forbidden;return 0;}
 static void tick(menu_t *m) { now+=33;menu_update(m,0,now); }
 static void tap(menu_t *m,unsigned input) { tick(m);now+=33;menu_update(m,input,now);tick(m); }

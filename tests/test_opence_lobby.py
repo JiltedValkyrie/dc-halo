@@ -83,7 +83,7 @@ int main(int argc,char **argv) {
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("exact pixels restored", result.stdout)
 
-    def test_actual_menu_lifecycle_and_no_game_readiness(self):
+    def lifecycle(self, probe=False):
         if not CC:
             self.skipTest("needs host C compiler")
         source = os.environ.get("OPENCE_SOURCE")
@@ -95,6 +95,13 @@ int main(int argc,char **argv) {
         with tempfile.TemporaryDirectory(prefix="native-lobby-") as tmp:
             tmp = Path(tmp)
             native = oracle(source, tmp)
+            if probe:
+                # Exact separately configured host profile; native default
+                # oracle supplies every other byte. Not default Slayer.
+                native = bytearray(native)
+                native[24+48] = 1
+                for i in (10, 11, 24, 27):
+                    native[104+i] = 1
             initial = bytearray(settings_record())
             initial[0xA4:0xA4+104] = native[:104]
             initial[13088:13132] = native[104:]
@@ -114,20 +121,29 @@ int main(int argc,char **argv) {
             sources = ["tests/opence_lobby_test.c", "src/menu.c", "src/controls.c", "src/map.c",
                        "src/net/menu_net.c", "src/net/opence_lobby.c",
                        "src/net/opence_session.c", "src/net/opence_content.c"]
+            if probe:
+                sources[0] = "tests/opence_probe_lobby_test.c"
+                sources += ["src/net/opence_world.c", "src/net/opence_player_state.c", "src/net/opence_distributed.c"]
             include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
                 with self.subTest(mode=mode):
                     exe = tmp / (mode + ".exe")
                     subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef",
-                                    "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", *flags,
+                                    "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", "-DDCE_OPENCE_WORLD_PROBE="+str(int(probe)), *flags,
                                     "-I", str(ROOT / "src"), "-I", str(include),
                                     *(str(ROOT / s) for s in sources), "-lm", "-o", str(exe)],
                                    check=True, timeout=90)
                     result = subprocess.run([str(exe), str(first), str(second)], capture_output=True, text=True, timeout=20)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn("opence_lobby: 0 failures", result.stdout)
+                    self.assertIn("opence_probe_lobby: 0 failures" if probe else "opence_lobby: 0 failures", result.stdout)
                     print(mode, result.stdout.strip())
+
+    def test_actual_menu_lifecycle_and_no_game_readiness(self):
+        self.lifecycle()
+
+    def test_private_probe_load_ack_retry_cancel_and_transition(self):
+        self.lifecycle(probe=True)
 
     def test_native_menu_draw_pending_and_bounds(self):
         from tests.test_mp_lobby import MpLobbyHost
