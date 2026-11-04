@@ -164,6 +164,13 @@ int main(void) {
         tap(&m, INPUT_LEFT); CHECK(!mpo_custom_any());
         m.page = PAGE_MP_OPT; m.mp_opt_row = MPO_HUB_RESTORE; tap(&m, INPUT_ACCEPT); CHECK(!mpo_custom_any());
     }
+    { /* ODDBALL: the JUGGERNAUT ball type counts points: the score word loses MIN, the unit follows, the number is kept */
+        char w[16];
+        mpo_restore_all(); mpo_score_word(MP_TYPE_ODDBALL, 1, w, sizeof(w)); CHECK(strstr(w, "MIN") && !mpo_score_points(MP_TYPE_ODDBALL));
+        mpo_step(MP_TYPE_ODDBALL, MP_SET_BALL_TYPE, 1); mpo_step(MP_TYPE_ODDBALL, MP_SET_BALL_TYPE, 1);   /* NORMAL -> REVERSE TAG -> JUGGERNAUT */
+        mpo_score_word(MP_TYPE_ODDBALL, 1, w, sizeof(w)); CHECK(mpo_score_points(MP_TYPE_ODDBALL) && !strstr(w, "MIN") && !strcmp(mpo_score_unit(MP_TYPE_ODDBALL), "Points"));
+        mpo_restore_all();
+    }
     { uint8_t ids[MPO_MAX_ROWS]; CHECK(mpo_page_rows(MP_MODE_ODDBALL, MPO_PAGE_MODE, ids) == 8 && mpo_page_rows(MP_MODE_CTF, MPO_PAGE_MODE, ids) == 5); }
     m.mp_type = MP_TYPE_SLAYER; m.mp_score = menu_mp_score_default(MP_TYPE_SLAYER); mpo_restore_all();
     /* the faint pages: ITEMS and INDICATORS have no live row, DREAMCAST rows are VIDEO's (one stored value) */

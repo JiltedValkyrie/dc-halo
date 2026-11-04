@@ -60,9 +60,17 @@ static inline const char *mpo_word(const char *vals, int n, char *out, int cap) 
 /* the mode of a game type (MP_MODE_*), and the mode page's score row: its label and the value word of the type's own SCORE list (the first page's SCORE, same index) */
 static inline int mpo_mode(int type) { mp_variant_t v; mp_type_variant(&v, type); return v.mode; }
 static inline const char *mpo_score_label(int mode) { return mode == MP_MODE_SLAYER ? "KILLS TO WIN" : mode == MP_MODE_CTF ? "CAPTURES TO WIN" : mode == MP_MODE_RACE ? "LAPS TO WIN" : "SCORE TO WIN"; }
+static inline void mpo_variant(mp_variant_t *v, int type);
+/* the score counts points, not minutes, when the chosen ball type is JUGGERNAUT (ball_type 2; mp_setting_set keeps the number, changes the unit) */
+static inline int mpo_score_points(int type) {
+    mp_variant_t v;
+    mpo_variant(&v, type);
+    return v.mode == MP_MODE_ODDBALL && v.ball_type == 2;
+}
+static inline const char *mpo_score_unit(int type) { return mpo_score_points(type) ? "Points" : mp_type_score_unit(type); }
 static inline void mpo_score_word(int type, int idx, char *out, int cap) {
     const int n = mp_type_score_value(type, idx), mode = mpo_mode(type);
-    snprintf(out, (size_t)cap, (mode == MP_MODE_KING || mode == MP_MODE_ODDBALL) ? "%d MIN" : "%d", n);
+    snprintf(out, (size_t)cap, ((mode == MP_MODE_KING || mode == MP_MODE_ODDBALL) && !mpo_score_points(type)) ? "%d MIN" : "%d", n);
 }
 
 /* The rows of a page (ids), RESTORE DEFAULTS excluded; for the mode page the game type's. Returns the count. */

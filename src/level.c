@@ -38494,6 +38494,7 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
     static const char *const path[2] = { "weapons\\flag\\flag", "weapons\\ball\\ball" };
     mp_variant_t v;
     mp_type_variant(&v, r->type);
+    menu_mp_opt_apply(&v);   /* the GAME OPTIONS' choices: a JUGGERNAUT / REVERSE TAG ball type hands a token, no 12.9 KB ball */
     const int want[2] = { v.mode == MP_MODE_CTF || v.mode == MP_MODE_RACE, v.mode == MP_MODE_ODDBALL && v.ball_type == MP_BALL_NORMAL };   /* the magic / terminator types (1, 2) hand a token: no ball object, no model */
     uint32_t count = 0;
     for (int k = 0; k < 2; k++) {
@@ -39539,6 +39540,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
             mp_variant_t variant;
             mp_type_variant(&variant, type);   /* the GAME TYPE row's retail variant (mp_presets.h) */
             menu_mp_opt_apply(&variant);   /* the GAME OPTIONS' choices on it (menu_mp_opt.h; none chosen: the same variant) */
+            if (variant.mode == MP_MODE_ODDBALL && variant.ball_type == 2 && score_to_win >= MP_MINUTE_TICKS) score_to_win /= MP_MINUTE_TICKS;   /* JUGGERNAUT counts points: the SCORE row's minutes become the same number of points */
             r->type = (uint8_t)(mp_type_valid(type) ? type : MP_TYPE_SLAYER);
             mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
         }
