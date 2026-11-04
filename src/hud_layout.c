@@ -189,7 +189,10 @@ uint32_t hud_flash_color(const hud_color_t *c, int32_t reference, int32_t now) {
         } else if (phase < c->flash_length) {
             float f = 1.0f - (shz_cosf(phase / c->flash_length * 6.283f) + 1.0f) * 0.5f;
             f = f < 0 ? 0 : f > 1 ? 1 : f;
-            f = shz_sqrtf_fsrra(f);
+            /* OpenCE hud_draw.c:get_flash_color reaches zero at each flash
+             * boundary. The raw FSRRA square root computes 0 * infinity;
+             * SH4ZAM's safe entry keeps the same approximation above zero. */
+            f = shz_sqrtf(f);
             const float *a = reverse ? flash : base, *b = reverse ? base : flash;
             for (int i = 0; i < 4; i++) out[i] = shz_lerpf(a[i], b[i], f);
         } else {

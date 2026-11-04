@@ -247,11 +247,14 @@ class RealDisc(unittest.TestCase):
                 self.assertEqual(counted, 0)
             for v in table["voices"]:
                 full, trimmed = v["forms"]
-                self.assertTrue(0 < trimmed["bytes"] < full["bytes"] < 70000, (v["name"], full["bytes"], trimmed["bytes"]))
+                # Disc/language variants have different clip lengths. Admission
+                # uses the runtime AICA budget, not a fixed exported-bank cap.
+                self.assertTrue(0 < trimmed["bytes"] < full["bytes"], (v["name"], full["bytes"], trimmed["bytes"]))
                 self.assertEqual(sum(1 for t in trimmed["tags"] if t), 4)
-                run = [b for b in play.blocks if b["name"] == full["block"]][0]
-                self.assertEqual(play.block_bytes(run), sum(e["size"] for e in play.entries[run["first"]:run["first"] + run["count"]]))
-                self.assertEqual(full["bytes"], sum(h2snd.aligned(e["size"]) for e in play.entries[run["first"]:run["first"] + run["count"]]))   # the table's bytes are the 32 byte aligned total sfx_preload_block pads to
+                for form in (full, trimmed):
+                    run = [b for b in play.blocks if b["name"] == form["block"]][0]
+                    self.assertEqual(play.block_bytes(run), sum(e["size"] for e in play.entries[run["first"]:run["first"] + run["count"]]))
+                    self.assertEqual(form["bytes"], sum(h2snd.aligned(e["size"]) for e in play.entries[run["first"]:run["first"] + run["count"]]))   # the table's bytes are the 32 byte aligned total sfx_preload_block pads to
             groups = {"common": dict(entries=[]), "script": dict(entries=[]), "x": dict(entries=[]), "play": play.group()}
             sfx_areas.write_index(out / "idx.bin", groups, {"x": dict(entries=[])}, ["x"], play.blocks)   # contiguous, 32 byte aligned, unique tags
             self.assertTrue((out / "idx.bin").stat().st_size > 0)

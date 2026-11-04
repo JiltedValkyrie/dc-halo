@@ -1,5 +1,13 @@
 # Campaign percent log
 
+Contributor image7 HUD/fixture qualification, 2026-11-04 after `0a95e1ca`:
+Scholar and formal Parity review unavailable; no new estimates invented.
+Lead keeps campaign55% / MP15%. The HUD zero-input repair restores source
+behavior and adds 8 B text with zero data/BSS/stack/heap/VRAM/AICA delta.
+Ten-shard fixture repairs and real-data supplements add no playable credit.
+Image7 remains a build increment after successful packaging; native shared
+world/combat and paired runtime acceptance remain required in tandem.
+
 Contributor native controls checkpoint, 2026-11-04 after `f3dda4b8`:
 Scholar and formal Parity review unavailable; no new estimates invented.
 Lead keeps campaign55% / MP15%: completed-tick inputs pass host/oracle/SH-4

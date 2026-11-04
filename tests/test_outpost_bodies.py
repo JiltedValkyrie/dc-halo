@@ -186,6 +186,14 @@ class Winding(unittest.TestCase):
         import outpost_bodies as ob
         F = None
         for body, (label, kind, _head) in enumerate(ob.BODIES):
+            if kind == "mark_vi_f":
+                import h2_chief as hc
+                import h2map
+                missing = [name for name in hc.NEEDED if not h2map.find_map(name)]
+                if missing:
+                    with self.subTest(body=label):
+                        self.skipTest("Halo 2 maps missing: " + ", ".join(missing))
+                    continue
             if kind == "marine_f":
                 try:
                     F = F or ob.female_levels(src)
