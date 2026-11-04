@@ -35,7 +35,7 @@ Card right side = the player plate exactly as the lobby draws it (stripe in the 
 
 ## Wording (Scholar checks; CE shade names exact: White, Black, Red, Blue, Gray, Yellow, Green, Pink, Purple, Cyan, Cobalt, Orange, Teal, Sage, Brown, Tan, Maroon, Salmon; shown upper-case, GRAY stays CE's spelling or we take GREY: Scholar's call)
 
-- MULTIPLAYER row note: Your callsign and armour, as other players see them.
+- MULTIPLAYER row note: Your callsign and armour, as others see them. (Gouache 11-05: one line, no orphan)
 - Page header: CUSTOMISE. Breadcrumb (DOSSIER): FILE 02 / MULTIPLAYER / CUSTOMISE.
 - Footer: LEFT / RIGHT CHANGE   A SELECT   B BACK (editing the callsign: the TAG editor's own footer).
 
