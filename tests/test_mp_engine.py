@@ -769,6 +769,13 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertEqual(lv.count("mp_ctf_flush(c);"), 1)
         self.assertEqual(lv.count("mp_oddball_flush(o);"), 1)
         self.assertEqual(lv.count("mp_race_flush(rc);"), 1)
+        # F15.mode9 art: the flag / ball models load from a parked row, the objects are appended each frame before the vehicles, the type is offered only when its art is
+        self.assertIn('"weapons\\\\flag\\\\flag"', lv)
+        self.assertIn('"weapons\\\\ball\\\\ball"', lv)
+        self.assertIn("pcount += mp_art_rows(table, mcount, rows + (size_t)pcount * PL_ROW_BYTES);", lv)
+        self.assertLess(lv.index("    mp_art_sync();   /* MULTIPLAYER"), lv.index("    sync_vehicle_placements();   /* P-B3"))
+        self.assertIn("(mp_mode ? MP_ART_PLACE : 0)", lv)
+        self.assertLessEqual(lv.count("mp_art_sync()"), 4)
 
     def test_campaign_build_has_no_match(self):
         self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\nstatic int mp_mode;', self.lv)

@@ -1006,6 +1006,11 @@ static int mp_player_female(int p) { return mp_mode && p >= 0 && p < MP_MAX_PLAY
 #include "mp_body.h"      /* a bot's weapon in hand and its move clip (F15.h) */
 #include "mp_camo.h"      /* a shot's camo ding and the regrowth after it (F15.k) */
 static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the netgame items as .pl rows after the map's own */
+#define MP_ART_PARK_Z (-8000.0f)   /* the parked rows of the flag and ball models (mp_art_rows) stand here and never draw */
+#define MP_ART_RACE_MAX 16         /* Race track flags drawn */
+#define MP_ART_PLACE 24            /* placements a frame appends: 2 flags, 4 balls, MP_ART_RACE_MAX track flags, a few spare */
+static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the flag / ball model rows */
+static void mp_art_sync(void);   /* sync_actor_models: the flag, ball and track flags of the match's type */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
 #define MP_DRAW_OPTION VIDEO_DRAW_XTREME   /* F15.d (her b3 item 2): a match draws at 90 %, BUMP MAP off (video_apply_options); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
@@ -1029,6 +1034,8 @@ static inline void mp_hook_attach(void) {}
 #endif
 #if !DCE_MULTIPLAYER
 #define MP_CARRYING() 0
+#define MP_ART_PLACE 0
+#define mp_art_sync() ((void)0)
 #endif
 static float gameplay_half_fov(void) { return campaign_mode && !firefight_mode ? campaign_half_fov : BASE_HALF_FOV; }
 /* FFVEH (Halo: DCE DEPARTURE, FIREFIGHT / OUTPOST only; docs: <patches>/9c_ffveh_plan.md): the host's vehicles.bin is loaded for the run and FIREFIGHT owns its
@@ -9328,8 +9335,8 @@ static int load_models(const char *name) {
     if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * PL_ROW_BYTES);
 #if DCE_MULTIPLAYER
     if (mp_mode) {   /* MULTIPLAYER: the netgame items (weapons, grenades, powerups) as .pl rows after the map's own (mp_item_rows): drawn, picked up and kept resident as the campaign's */
-        uint8_t *grown = realloc(rows, ((size_t)pcount + MP_ITEMS_MAX) * PL_ROW_BYTES + 1);
-        if (grown) { rows = grown; pcount += mp_item_rows(table, mcount, rows + (size_t)pcount * PL_ROW_BYTES); }
+        uint8_t *grown = realloc(rows, ((size_t)pcount + MP_ITEMS_MAX + 2) * PL_ROW_BYTES + 1);
+        if (grown) { rows = grown; pcount += mp_item_rows(table, mcount, rows + (size_t)pcount * PL_ROW_BYTES); pcount += mp_art_rows(table, mcount, rows + (size_t)pcount * PL_ROW_BYTES); }
         else printf("MULTIPLAYER items: no RAM for %d rows, none on the floor\n", MP_ITEMS_MAX);
     }
 #endif
@@ -9344,7 +9351,7 @@ static int load_models(const char *name) {
     for (unsigned k = 0; k < WPN_TYPES; k++) held_models[k] = -1;
     held_extra_count = 0;
     grenade_models[0] = grenade_models[1] = -1;
-    placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX + (firefight_mode ? FF_PROPS_ALL : 0);   /* the gameplay vehicles and their seated riders (sync_vehicle_placements); FIREFIGHT: every prop of the arena (b2: all live) */
+    placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX + (firefight_mode ? FF_PROPS_ALL : 0) + (mp_mode ? MP_ART_PLACE : 0);   /* the gameplay vehicles and their seated riders (sync_vehicle_placements); FIREFIGHT: every prop of the arena (b2: all live) */
     placements = calloc(placement_capacity, sizeof(placement_t));
     placement_order = malloc(placement_capacity * sizeof(chunk_key_t));
     card_queue = malloc(placement_capacity * sizeof(uint16_t));
@@ -29631,6 +29638,7 @@ static void sync_actor_models(void) {
             memcpy(corpse_vis[s].reach,p->reach,sizeof(p->reach));corpse_vis[s].cluster=p->cluster;corpse_vis[s].valid=c->done;
         }
     }
+    mp_art_sync();   /* MULTIPLAYER: the flag, the ball, the track flags */
     sync_vehicle_placements();   /* P-B3: the gameplay vehicles and their seated riders, after the actors and the bodies */
     sync_cryo_choreography();
     firefight_player_body();   /* FIREFIGHT's third person Chief */
@@ -38403,6 +38411,9 @@ typedef struct {
     uint8_t tele_n, tele_blocked_delay, tele_failed_said;
     mp_mode_state_t mode_st;               /* F15.mode: the state of the match's game type (v.mode), mp_modes.h */
     uint8_t type;                          /* MP_TYPE_* of the match */
+    uint32_t art_tag[2];                   /* the flag / ball model tag of this match (UINT32_MAX none; mp_art_rows) */
+    int16_t art_model[2];                  /* their model slots once bound (-1 none) */
+    uint8_t art_bound;
 } mp_run_t;
 static mp_run_t *mp_run;
 /* F15.e: the CARNAGE REPORT of the running match: the pause's (in_pause: its B BACK strip) or the postgame one (once the 7 s outcome is over). */
@@ -38470,6 +38481,89 @@ static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *ro
     printf("MULTIPLAYER items: %u Slayer spots, %lu on the floor, %u with no item or model on this map, %u past %d dropped\n",
            (unsigned)r->items.count, (unsigned long)count, none, (unsigned)r->items.dropped, MP_ITEMS_MAX);
     return count;
+}
+/* ---- F15.mode9 art draw (docs/archive/multiplayer/MP_MODE_ASSETS.md S2): the flag (CTF, Race) and the ball (Oddball) are the map pak's weapons\flag\flag and
+ * weapons\ball\ball cuts. load_models adds one parked row each (mp_art_rows) so the model and its textures load; the parked row never draws (hidden at the first tick).
+ * Each frame the objects are appended as placements like the bots' (mp_art_sync): the flag at mp_ctf_t.pos (home, dropped where its carrier died, or on the carrier),
+ * the ball at mp_oddball_t.pos, every Race track flag at its netgame flag. A carried object rides 0.8 wu above its bot carrier's feet (ADAPT: OpenCE holds it as the
+ * carrier's weapon); the human carrier sees none (first person, the HUD says it). DEPARTURE: no floor ray, a dropped flag lies at the carrier's feet, which is the floor. */
+static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows) {
+    mp_run_t *r = mp_run;
+    if (!r) return 0;
+    static const char *const path[2] = { "weapons\\flag\\flag", "weapons\\ball\\ball" };
+    mp_variant_t v;
+    mp_type_variant(&v, r->type);
+    const int want[2] = { v.mode == MP_MODE_CTF || v.mode == MP_MODE_RACE, v.mode == MP_MODE_ODDBALL };
+    uint32_t count = 0;
+    for (int k = 0; k < 2; k++) {
+        r->art_tag[k] = UINT32_MAX;
+        if (!want[k]) continue;
+        const uint32_t tag = named_tag("paew", path[k]);
+        if (tag == UINT32_MAX || !ff_pak_has(table, mcount, tag)) { printf("MULTIPLAYER art: no %s on this map, not drawn\n", path[k]); continue; }
+        const float f[6] = { 0.0f, 0.0f, MP_ART_PARK_Z, 0.0f, 0.0f, 0.0f };
+        uint8_t *row = rows + count * PL_ROW_BYTES;
+        memset(row, 0, PL_ROW_BYTES);
+        memcpy(row, &tag, 4);
+        memcpy(row + 4, f, sizeof(f));
+        r->art_tag[k] = tag;
+        count++;
+    }
+    return count;
+}
+static void mp_art_put(int model, const float pos[3], float rise, float yaw) {
+    if (placement_count >= placement_capacity) return;
+    placement_t *p = &placements[placement_count++];
+    memset(p, 0, sizeof(*p));
+    p->model = (uint16_t)model; p->actor = -1; p->device = -1; p->script_name = -1; p->scale = 1.0f;
+    memcpy(p->pos, pos, sizeof(p->pos));
+    p->pos[2] += rise;
+    rotation(yaw, 0.0f, 0.0f, p->r);
+    p->anim.anim = -1;
+    placement_visibility(p);
+}
+static void mp_art_sync(void) {
+    mp_run_t *r = mp_run;
+    if (!mp_mode || !r) return;
+    if (!r->art_bound) {   /* the first frame: the parked rows' models (load_models may skip a row) */
+        r->art_bound = 1;
+        r->art_model[0] = r->art_model[1] = -1;
+        for (uint32_t i = 0; i < static_placement_count; i++) {
+            placement_t *p = &placements[i];
+            if (p->pos[2] != MP_ART_PARK_Z) continue;
+            for (int k = 0; k < 2; k++) if (r->art_tag[k] != UINT32_MAX && models[p->model].tag == r->art_tag[k]) { r->art_model[k] = p->model; p->hidden = 1; }
+        }
+        printf("MULTIPLAYER art: flag model %d, ball model %d\n", r->art_model[0], r->art_model[1]);
+    }
+    const mp_game_t *g = &r->match.game;
+    const float spin = (float)(gameplay.tick % 300u) * (6.2831853f / 300.0f);   /* one turn in 10 s: it reads as an object, not scenery */
+    switch (g->v.mode) {
+    case MP_MODE_CTF: {
+        const mp_ctf_t *c = &r->mode_st.ctf;
+        if (r->art_model[0] < 0) break;
+        for (int t = 0; t < 2; t++) {
+            const int who = c->carrier[t];
+            if (who == 0) continue;
+            mp_art_put(r->art_model[0], c->pos[t], who == MP_NONE ? 0.0f : 0.8f, spin);
+        }
+        break;
+    }
+    case MP_MODE_ODDBALL: {
+        const mp_oddball_t *o = &r->mode_st.oddball;
+        if (r->art_model[1] < 0 || o->type != MP_BALL_NORMAL) break;
+        for (int i = 0; i < o->ball_count && i < MP_ODDBALL_OBJECTS; i++) {
+            if (!((o->created >> i) & 1u) || o->owner[i] == 0) continue;
+            mp_art_put(r->art_model[1], o->pos[i], o->owner[i] == MP_NONE ? 0.0f : 0.8f, spin);
+        }
+        break;
+    }
+    case MP_MODE_RACE: {
+        const mp_race_t *rc = &r->mode_st.race;
+        if (r->art_model[0] < 0) break;
+        for (int s = 0; s < rc->nflags && s < MP_ART_RACE_MAX; s++) mp_art_put(r->art_model[0], r->ng.flag[rc->slot_index[s]].pos, 0.0f, spin);
+        break;
+    }
+    default: break;
+    }
 }
 /* The taken record of placement i (populate_pickups' id: the scenario position and the model tag) goes, so populate_pickups puts the item down again. */
 static void mp_item_forget(uint32_t i, const placement_t *p) {
@@ -39074,6 +39168,7 @@ static int mp_level_near(const float a[3], const float b[3]) {
 static void mp_level_mode_begin(mp_run_t *r) {
     mp_game_t *g = &r->match.game;
     memset(&r->mode_st, 0, sizeof(r->mode_st));
+    r->art_bound = 0;   /* the art models bind on the first frame, after load_models (mp_art_sync) */
     switch (g->v.mode) {
     case MP_MODE_KING:
         if (!mp_king_load_variant(&r->mode_st.king, &r->ng, &g->v)) printf("MULTIPLAYER: this map has no hill, King cannot score\n");
