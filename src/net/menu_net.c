@@ -14,6 +14,8 @@
 #include "../net_play.h"
 #include "../mp_lobby.h"
 #include "../mp_net.h"
+#include "directory_runtime.h"
+#include "directory_publish.h"
 #include <string.h>
 #if DCE_OPENCE
 #include "opence_lobby.h"
@@ -29,7 +31,21 @@ static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
 #define MENU_NET_HUE_BLUE 170u
 
 static mp_lobby_t lobby;
+static uint8_t directory_leave_pending;
 #define np lobby.play
+
+static void directory_host_poll(void) {
+    if(!directory_leave_pending&&lobby.checked&&!lobby.preparing&&!lobby.data_error&&
+       np.opened&&np.started&&np.role==NET_ROLE_HOST&&net_link_state()==NET_L_UP) {
+        const net_match_t *match=net_play_match(&np);
+        directory_publish_info_t info={0};
+        info.build=np.build;info.map_crc=match->map_crc;info.port=net_link_port();
+        info.map=match->map;info.mode=match->gametype;info.score=match->score;
+        info.players=net_play_joined(&np)?2:1;
+        memcpy(info.name,np.s.me.name,NET_NAME_LEN);
+        directory_publish_poll(&info);
+    } else directory_publish_poll(NULL);
+}
 
 static void menu_net_me(const menu_t *m, net_player_t *me) {
     memset(me, 0, sizeof *me);
@@ -46,7 +62,8 @@ int mp_net_poll(mp_net_data_fn on_data, void *user) {
 #if DCE_OPENCE
     if (native) { opence_lobby_poll(native); return NET_PLAY_OFF; }
 #endif
-    return mp_lobby_poll(&lobby, on_data, user);
+    const int status=mp_lobby_poll(&lobby, on_data, user);
+    directory_host_poll();return status;
 }
 
 int mp_net_can_start(void) {
@@ -217,20 +234,36 @@ static void native_tick(menu_t *m) {
 #endif
 
 void menu_net_tick(menu_t *m) {
+    directory_runtime_poll();
+    if(directory_leave_pending&&directory_runtime_drained()&&directory_publish_drained()) {
+        directory_leave_pending=0;menu_net_leave();
+    }
+    const directory_browser_view_t *directory=directory_runtime_view();
+    if(m->mp_directory_revision!=directory->revision) {
+        m->mp_directory_revision=directory->revision;
+        if(m->page==PAGE_MP_BROWSER&&directory->state!=DB_LOADING) {
+            m->mp_row=0;
+            for(unsigned i=0;i<directory->count;i++)if(directory->rows[i].joinable){m->mp_row=(int)i+2;break;}
+        }
+    }
 #if DCE_OPENCE
-    if (m->mp_crossplay || native) { native_tick(m); return; }
+    if (m->mp_crossplay || native) {
+        native_tick(m);
+        m->mp_net.busy |= !directory_runtime_drained() || net_link_state()!=NET_L_DOWN;
+        return;
+    }
 #endif
     menu_net_view_t *v = &m->mp_net;
     const int st = mp_net_poll(NULL, NULL);
     if (st == NET_PLAY_LINK_FAILED) {
         v->error = (uint8_t)net_link_error();
-        mp_lobby_end(&lobby, NET_R_QUIT, 1);   /* closes the FAILED link: the next HOST / JOIN is a new open */
+        menu_net_leave(); /* drains directory HTTPS before closing failed link */
     }
     if (net_play_take_lost(&np)) v->lost = 1;
     v->ind = net_play_indicator(&np);
     v->status = (uint8_t)st;
     v->trying = (uint8_t)net_link_trying();
-    v->busy = (uint8_t)mp_lobby_busy(&lobby);
+    v->busy = (uint8_t)(mp_lobby_busy(&lobby) || !directory_runtime_drained() || !directory_publish_drained() || net_link_state()!=NET_L_DOWN);
     v->checking = lobby.preparing; v->data_error = lobby.data_error; v->verified = lobby.checked;
     v->can_start = (uint8_t)mp_net_can_start();
     const int up = net_link_state() == NET_L_UP;
@@ -243,6 +276,8 @@ void menu_net_tick(menu_t *m) {
 }
 
 int menu_net_host(menu_t *m) {
+    directory_runtime_cancel();
+    if(!directory_runtime_drained()||!directory_publish_drained())return -1;
 #if DCE_OPENCE
     if (native || m->mp_crossplay) return -1; /* this client joins a native host */
 #endif
@@ -254,6 +289,8 @@ int menu_net_host(menu_t *m) {
 }
 
 int menu_net_join(menu_t *m) {
+    directory_runtime_cancel();
+    if(!directory_runtime_drained()||!directory_publish_drained())return -1;
     const uint32_t ip = menu_mp_join_ip(m);
     const uint16_t port = menu_mp_join_port(m);
     if (!ip || !port) return -1;
@@ -279,14 +316,40 @@ int menu_net_join(menu_t *m) {
 }
 
 void menu_net_end(void) {
+    directory_publish_stop();
 #if DCE_OPENCE
     if (native) { opence_lobby_end(native); return; }
 #endif
     mp_lobby_end(&lobby, NET_R_QUIT, 0);
 }
 void menu_net_leave(void) {
+    directory_runtime_cancel();
+    directory_publish_stop();directory_publish_poll(NULL);
+    if(!directory_runtime_drained()||!directory_publish_drained()){directory_leave_pending=1;return;}
 #if DCE_OPENCE
     if (native) { opence_lobby_end(native); return; }
 #endif
     mp_lobby_end(&lobby, NET_R_QUIT, 1);
+}
+
+void menu_directory_refresh(menu_t *m) {
+    if(!m||lobby.preparing||np.opened)return;
+#if DCE_OPENCE
+    if(native)return;
+#endif
+    directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
+}
+void menu_directory_cancel(void) {
+    directory_runtime_cancel();
+}
+const struct directory_browser_view *menu_directory_view(void) { return directory_runtime_view(); }
+int menu_directory_join(menu_t *m,unsigned row) {
+    directory_dce_entry_t entry;
+    if(!m||!directory_runtime_select_dce(row,&entry))return -1;
+    directory_runtime_cancel();directory_runtime_poll();
+    if(!directory_runtime_drained())return -1;
+    m->mp_map=entry.map;m->mp_type=entry.mode;
+    m->mp_score=entry.score==10?0:entry.score==15?1:entry.score==25?2:3;
+    net_player_t me;menu_net_me(m,&me);menu_net_fresh(m);
+    return mp_lobby_open(&lobby,NET_ROLE_GUEST,NULL,&me,entry.ip,entry.port,SERIAL_VERBOSE);
 }

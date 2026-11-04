@@ -141,7 +141,8 @@ static void setup(menu_t *m) {
     m->mp_row=MP_FIND_HOST;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_FIND && !active);
     m->page=PAGE_MP_HOST_SETUP;m->mp_row=MP_ROW_START;tap(m,INPUT_ACCEPT);
     CHECK(m->page==PAGE_MP_HOST_SETUP && !active); /* stale setup cannot bypass native-host guard */
-    m->page=PAGE_MP_FIND;m->mp_row=MP_FIND_JOIN;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_JOIN);
+    m->page=PAGE_MP_FIND;m->mp_row=MP_FIND_JOIN;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_BROWSER);
+    tap(m,INPUT_DOWN);tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_JOIN);
 }
 static void finish(menu_t *m) {
     menu_net_leave();tick(m);while(data_job)tick(m);

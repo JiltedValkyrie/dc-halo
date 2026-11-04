@@ -4,6 +4,7 @@ OPENCE_SOURCE points to installed pinned checkout; no download/network needed.
 Inherited full-response cases run through the C Monocypher/native SHA provider.
 """
 import ctypes as C
+import base64
 import hashlib
 import json
 import os
@@ -19,6 +20,20 @@ from tools.net.prepare_directory_crypto import prepare, native_function, CRYPTO_
 ROOT = Path(__file__).resolve().parents[1]
 
 class NativeDirectoryCrypto(response_tests.DirectoryResponse):
+    def test_current_client_version_and_wrong_signed_version(self):
+        from tools.net.configure_directory import network_version
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        version=network_version()
+        key=Ed25519PrivateKey.from_private_bytes(bytes.fromhex(
+            'c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7'))
+        for advertised,accepted in ((version,1),(version-1,0),(version+1,0)):
+            raw=bytearray(bytes.fromhex(self.hosts[0]['bytes'])[:-64])
+            raw[3:5]=advertised.to_bytes(2,'big')
+            entry=self.entry()
+            entry['listing']=base64.b64encode(raw+key.sign(b'hceu-lobby-1'+raw)).decode()
+            ok,out=self.read(self.envelope([entry]),trust=self.trust(version=version))
+            self.assertTrue(ok);self.assertEqual(out.count,accepted)
+
     @classmethod
     def setUpClass(cls):
         source = os.environ.get('OPENCE_SOURCE')

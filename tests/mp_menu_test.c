@@ -49,7 +49,8 @@ int main(void) {
     m.mp_row = MP_HUB_FIND; tap(&m, INPUT_ACCEPT);
     CHECK(m.page == PAGE_MP_FIND && m.mp_row == MP_FIND_CROSSPLAY);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_FIND_JOIN);
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_FIND); /* no link hooks */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_FIND && m.mp_row == MP_FIND_JOIN);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_FIND_HOST);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_FIND);
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_HUB_FIND);

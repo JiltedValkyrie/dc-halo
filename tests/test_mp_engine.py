@@ -93,7 +93,7 @@ class MpEngineHost(unittest.TestCase):
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_menu_test.c", "mp_menu", ("src/menu.c", "src/controls.c", "src/map.c"))
 
     def test_mp_net_pages(self):   # F-NET-JOIN-UI: HOST / JOIN / LEAVE MULTIPLAYER through the real menu.c and src/net/menu_net.c over the mock link
-        src = ("src/menu.c", "src/controls.c", "src/map.c", "src/net/menu_net.c")
+        src = ("src/menu.c", "src/controls.c", "src/map.c", "src/net/menu_net.c", "tests/directory_runtime_mock.c")
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef"], "mp_net_menu_test.c", "mp_net_menu", src)
         self.run_c(["-DDCE_MULTIPLAYER=1", "-Wundef", "-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_net_menu_test.c", "mp_net_menu", src)
 

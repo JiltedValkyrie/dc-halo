@@ -1,0 +1,15 @@
+#ifndef DCE_DIRECTORY_SEED_H
+#define DCE_DIRECTORY_SEED_H
+#include <stddef.h>
+#include <stdint.h>
+#define DIRECTORY_SEED_BYTES 96u
+/* Private per-device state. Output unavailable unless next state persists and
+ * exact readback succeeds. Never restore/clone a used VMU or provisioning VMS:
+ * rollback repeats cryptographic state. This is not rollback-resistant storage. */
+typedef int (*directory_seed_read_fn)(void *, uint8_t[DIRECTORY_SEED_BYTES]);
+typedef int (*directory_seed_write_fn)(void *, const uint8_t[DIRECTORY_SEED_BYTES]);
+enum { DIRECTORY_SEED_OK, DIRECTORY_SEED_MISSING, DIRECTORY_SEED_BAD,
+       DIRECTORY_SEED_WRITE, DIRECTORY_SEED_CLOCK };
+int directory_seed_consume(void *, directory_seed_read_fn, directory_seed_write_fn,
+                           uint32_t utc, uint8_t entropy[64]);
+#endif

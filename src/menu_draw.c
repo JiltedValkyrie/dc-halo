@@ -19,6 +19,7 @@
 #include "map.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#include "net/directory_browser.h"
 #endif
 #include "font.h"                   /* font_tabular_digits */
 #include "version.h"                /* F-MP-VERSION: the short line's numbers (HALO_VERSION_SHOWN) */
@@ -1335,10 +1336,46 @@ static void page_mp_find(page_t *p, const menu_t *m) {
         c.note = "PC connections are not available in this build.";
 #endif
     } else if (row == MP_FIND_HOST) c.note = crossplay ? "PC hosting is not available yet." : "Set up a match for another console to join.";
-    else c.note = "Enter a host address; server browsing is not available yet.";
+    else c.note = "Find a match or enter a host address.";
     card_draw(p, &c);
     if (row == MP_FIND_CROSSPLAY) footer(p, hints_adjust, 2, NULL, 0);
     else footer(p, hints_select, 2, NULL, 0);
+}
+
+static void page_mp_browser(page_t *p, const menu_t *m) {
+    const directory_browser_view_t *v = menu_directory_view ? menu_directory_view() : NULL;
+    const unsigned count = v && v->count <= DIRECTORY_BROWSER_ROWS ? v->count : 0;
+    list_item_t rows[DIRECTORY_BROWSER_ROWS + 2] = {{0}};
+    char slots[DIRECTORY_BROWSER_ROWS][8];
+    rows[0].label = "REFRESH"; rows[1].label = "DIRECT CONNECT";
+    for (unsigned i = 0; i < count; ++i) {
+        snprintf(slots[i], sizeof slots[i], "%u/%u", v->rows[i].players, v->rows[i].capacity);
+        rows[i+2].label = v->rows[i].name;
+        rows[i+2].value = slots[i];
+        rows[i+2].dim = v->state != DB_READY || !v->rows[i].joinable ? LIST_DIM : 0;
+    }
+    const int selected = m->mp_row >= 0 && m->mp_row < (int)count + 2 ? m->mp_row : 0;
+    begin(p, "MULTIPLAYER / JOIN", 0, 1);
+    list_rows(p, rows, (int)count + 2, selected);
+    card_t c = {0}; c.name = rows[selected].label;
+    c.value = menu_mp_crossplay_on(m) ? "PC MATCHES" : "DREAMCAST MATCHES";
+    if (!v || v->state == DB_IDLE) c.note = "Select REFRESH to find matches.";
+    else if (v->state == DB_LOADING) c.note = "Finding matches...";
+    else if (v->state == DB_EMPTY) c.note = "No compatible matches found.";
+    else if (v->state == DB_ERROR) {
+        c.note = v->error == DB_ERR_VERIFY ? "Could not verify the match list." :
+                 v->error == DB_ERR_ENTROPY ? "Secure connection setup is unavailable." :
+                 v->error == DB_ERR_CLOCK ? "Set the console clock before connecting." :
+                 v->error == DB_ERR_CONFIG ? "No match directory is configured." :
+                 v->error == DB_ERR_PROTOCOL ? "Dreamcast match listings are not available yet." :
+                 "Could not load matches. Try REFRESH.";
+    } else if (selected >= 2) {
+        const directory_browser_row_t *r = &v->rows[selected-2];
+        c.value = r->map; c.note = r->players >= r->capacity ? "This match is full." :
+            !r->joinable ? "This match is not available to join." : r->mode;
+    } else c.note = selected ? "Enter the host address and port." : "Check for available matches.";
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
 }
 
 /* One setup handler/render path and one set of values for LOCAL, GAME OPTIONS
@@ -3043,6 +3080,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page == PAGE_MP) { page_mp_hub(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
     if (m->page == PAGE_MP_FIND) { page_mp_find(&p, m); return 1; }
+    if (m->page == PAGE_MP_BROWSER) { page_mp_browser(&p, m); return 1; }
     if (menu_mp_setup_page(m->page)) { page_mp_setup(&p, m); return 1; }
     if (m->page == PAGE_MP_HOST) { page_mp_host(&p, m); return 1; }
     if (m->page == PAGE_MP_JOIN) { page_mp_join(&p, m); return 1; }

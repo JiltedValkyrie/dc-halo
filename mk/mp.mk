@@ -43,6 +43,7 @@ endif
 endif
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
 MP_LIBS      = -lppp
+include mk/directory.mk
 MP_DISC_ASSETS ?= assets_build/discs/disc3
 MP_CDI_OUT   ?= $(DC_OUT)/$(shell "$(PYTHON)" tools/build_number.py name --content multiplayer)
 # F15.content (MP_PORT_PLAN.md sec 14.7): MP_PADDING=0 for the MULTIPLAYER-only SINGLE image (emulator / GDemu): no data-track padding (it only speeds a real
@@ -127,7 +128,7 @@ build/mp/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
-$(MP_TARGET): $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB)
+$(MP_TARGET): $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) build/mp/libdirectory-tls.a
 	@mkdir -p $(DC_OUT)
 	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -o $@ $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) $(MP_LIBS)
 

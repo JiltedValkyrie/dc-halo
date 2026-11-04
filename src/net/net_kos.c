@@ -466,6 +466,10 @@ int net_link_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
     const ssize_t n = recvfrom(net.sock, buf, cap, 0, (struct sockaddr *)&a, &al);
     if (n < 0) return (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
     *ip = ntohl(a.sin_addr.s_addr); *port = ntohs(a.sin_port);
+    /* Optional MP directory proof; bounded copy only, crypto stays on worker.
+     * Ordinary DCE packets and socket ownership retain the existing path. */
+    extern int directory_publish_intercept(const void *,unsigned,uint32_t,uint16_t) __attribute__((weak));
+    if(directory_publish_intercept&&directory_publish_intercept(buf,(unsigned)n,*ip,*port))return 0;
     return (int)n;
 }
 

@@ -13,6 +13,7 @@
 #include <string.h>
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#include "net/directory_browser.h"
 #endif
 
 static void audio_defaults(menu_t *m) {
@@ -1078,6 +1079,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (m->page == PAGE_MP_BROWSER) {
+            if (menu_directory_cancel) menu_directory_cancel();
+            m->page = PAGE_MP_FIND; m->mp_row = MP_FIND_JOIN;
+            return MENU_BACK;
+        }
         if (m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) {
             if (menu_net_end) menu_net_end();   /* same session end; link stays, no redial */
             m->mp_row = m->page == PAGE_MP_HOST ? MP_FIND_HOST : MP_FIND_JOIN;
@@ -1521,6 +1527,31 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_MP_BROWSER) {
+        const directory_browser_view_t *v = menu_directory_view ? menu_directory_view() : NULL;
+        const int count = v ? v->count : 0, rows = count + 2;
+        m->mp_row = clamp(m->mp_row, 0, rows - 1);
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            m->mp_row = (m->mp_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
+            return MENU_MOVE;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_row == 0) {
+            if (menu_directory_refresh) menu_directory_refresh(m);
+            return MENU_ACCEPT;
+        }
+        if (m->mp_row == 1) {
+            if (menu_directory_cancel) menu_directory_cancel();
+            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0;
+            return MENU_ACCEPT;
+        }
+        if (v && v->state == DB_READY && v->rows[m->mp_row - 2].joinable &&
+            menu_directory_join && !menu_directory_join(m, (unsigned)m->mp_row - 2)) {
+            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_GO; m->mp_join_edit = 0;
+            return MENU_ACCEPT;
+        }
+        return MENU_SILENT;
+    }
     if (m->page == PAGE_MP || m->page == PAGE_MP_FIND) {
         const int hub = m->page == PAGE_MP, rows = hub ? MP_HUB_ROWS : MP_FIND_ROWS;
         m->mp_row = clamp(m->mp_row, 0, rows - 1);
@@ -1548,8 +1579,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             if (menu_mp_crossplay_on(m) || !menu_net_host) return MENU_SILENT;
             m->page = PAGE_MP_HOST_SETUP; m->mp_row = MP_ROW_TYPE;
         } else {
-            if (!menu_net_join) return MENU_SILENT;
-            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0;
+            m->page = PAGE_MP_BROWSER; m->mp_row = 0;
+            if (menu_directory_refresh) menu_directory_refresh(m);
         }
         m->mp_start_wait = 0;
         return MENU_ACCEPT;
