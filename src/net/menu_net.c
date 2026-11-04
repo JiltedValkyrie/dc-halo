@@ -409,5 +409,7 @@ int menu_directory_join(menu_t *m,unsigned row) {
     m->mp_map=entry.map;m->mp_type=entry.mode;
     m->mp_score=entry.score==10?0:entry.score==15?1:entry.score==25?2:3;
     net_player_t me;menu_net_me(m,&me);menu_net_fresh(m);
-    return mp_lobby_open(&lobby,NET_ROLE_GUEST,NULL,&me,entry.ip,entry.port,SERIAL_VERBOSE);
+    const int error=mp_lobby_open(&lobby,NET_ROLE_GUEST,NULL,&me,entry.ip,entry.port,SERIAL_VERBOSE);
+    if(error)directory_runtime_fail(DB_ERR_JOIN);
+    return error;
 }
