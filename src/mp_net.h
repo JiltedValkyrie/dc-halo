@@ -10,7 +10,7 @@
 
 typedef void (*mp_net_data_fn)(void *user, int kind, const uint8_t *data, unsigned len);
 /* Bounded receive drain, keep-alives and pregame retries. on_data receives
- * INPUT/SNAP only in RUN, borrowed until the callback returns. NULL ignores
+ * INPUT/SNAP and v3 damage/ack only in RUN, borrowed until the callback returns. NULL ignores
  * gameplay payloads (menu/loading); it never means simulation is ready. */
 int mp_net_poll(mp_net_data_fn on_data, void *user);
 
@@ -32,7 +32,8 @@ int mp_net_take_load(mp_net_ticket_t *ticket); /* exactly once per LOAD */
  * RUN alone does not give the guest an authoritative simulation clock. */
 int mp_net_match_state(const mp_net_ticket_t *ticket);
 int mp_net_loaded(const mp_net_ticket_t *ticket); /* successful asset load only */
-/* Current RUN only: guest sends INPUT, host sends SNAP; 0 on refusal, else
+/* Current RUN only: guest sends INPUT/DAMAGE_ACK, host sends SNAP/DAMAGE
+ * (damage kinds v3 only); 0 on refusal, else
  * packet bytes sent. Payloads are bounded by NET_MAX_PAYLOAD (200 B). */
 unsigned mp_net_send(const mp_net_ticket_t *ticket, int kind, const void *data, unsigned len);
 /* Stop RUN retries only after the caller accepts valid gameplay input/state. */

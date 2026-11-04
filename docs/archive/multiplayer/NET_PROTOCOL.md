@@ -37,6 +37,8 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 7 | INPUT | guest -> host | player u8, weapon s8, grenade s8, zoom s8, tick u32, host_time u32, buttons u16 x 4, yaw u16, pitch u16, throttle i / j s8, trigger u8, pad u8 (v1/v2 28 B); v3 appends nonce, seed, life and optional on-foot position/velocity (60 B total) | BBA 30 Hz, modem/unknown 15 Hz; match callback requires RUN |
 | 8 | SNAP | host -> guest | v1/v2: game tick u32 then 37 B per player (78 B); v3: same prefix plus schema-1 authority (200 B; below) | v2/v3: BBA 30 Hz, modem 10 Hz; gameplay inbox requires RUN |
 | 9 | PREGAME | both | phase u8, format u8 (1), reserved u16 (0), guest nonce u32, match seed u32, map CRC u32 (16 B) | v3 only; repeat current state every 250 ms, immediately on a local transition |
+| 10 | DAMAGE | host -> guest | nonce u32, seed u32, first event sequence u32, count u8, reserved 3 B; 1-3 reaction records of 48 B (64-160 B total) | v3 RUN only; bounded ordered delivery in `mp_damage.h`; gameplay producer/consumer not connected yet |
+| 11 | DAMAGE_ACK | guest -> host | nonce u32, seed u32, last applied event sequence u32, guest application tick u32 (16 B) | v3 RUN only; acknowledges application or retirement of an obsolete life, never receipt alone |
 
 HELLO/WELCOME rows describe v2 and v3. INPUT/SNAP retain their v1/v2 layouts
 only in those explicit modes; v3 uses the extensions below. Callsign in v2/v3:
@@ -269,11 +271,44 @@ one send, not a catch-up burst. The host SNAP scheduler and codecs are now calle
 by the match loop and exercised through a native mock transport. Guest INPUT
 scheduling is now connected; actual emulator/modem/WAN measurements remain pending.
 
+### Reliable damage reactions (transport checkpoint)
+
+`mp_damage.h` carries guest-human aftermath separately from health, shield and
+score snapshots. A 48 B record is: life u32, host match tick u32, player-effect
+source u32, source XYZ f32, additive impulse XYZ f32 (wu/s), resulting stun f32,
+effect scale f32, remaining stun ticks u16 and flags u16. Flags are ownerless
+(1) and killed (2); health/death/statistics are not changed by this transport.
+Life must be nonzero; source stays within the snapshot world bound, impulse
+components within +/-1024 wu/s, stun within 0..1, scale within 0..65536 and stun
+duration at most 300 ticks. Raw float bits are checked before arithmetic.
+
+The bounded queue retains 32 records. The receiver holds out-of-order entries,
+rejects conflicting buffered duplicates and exposes only the next contiguous
+record. The entire packet validates before any queue write. The caller must
+apply a current-life reaction, retire an obsolete life, or wait for a future
+life's snapshot before advancing. ACKs bind to nonce/seed and cannot acknowledge
+unsent records. Duplicate/older ACKs cannot move the guest application-tick
+fence; the gameplay integration must use that fence to reject pre-damage poses.
+Full queues return failure without overwriting unacknowledged records.
+
+Every retry uses a fresh outer packet sequence. Batches rotate through the
+outstanding window so ACK loss does not stop later records. Lost ACKs are sent
+again when the host repeats data. Capped rates: 5 batches/ACKs per second on the
+modem profile, 10 on BBA, at most one per call with no catch-up burst. At maximum
+batch size this adds at most 990 B/s downstream and 270 B/s upstream on the
+modem, including IPv4/UDP and DCE headers, excluding PPP. Those are byte
+calculations, not a DreamPi or WAN measurement. Existing INPUT/SNAP sizes and
+cadences are unchanged. The role-alternative channel storage is 1,564 B; it
+is intended for the existing 17,416 B match work union and is not allocated by
+the live level at this checkpoint. Native transport tests do not establish
+hit feedback, gameplay or runtime acceptance. Producer/consumer integration,
+queue-failure handling and the prediction fence are the next required step.
+
 ### Branch compatibility and validation
 
 Default v3 retains v2 HELLO/WELCOME layouts, adding the PREGAME barrier,
 60 B match/life-bound INPUT with position reports and 200 B authoritative SNAP. Explicit v1/v2 modes
-omit PREGAME and retain 28 B INPUT / 78 B SNAP. v1 retains its
+omit PREGAME/DAMAGE/DAMAGE_ACK and retain 28 B INPUT / 78 B SNAP. v1 retains its
 previous wire bytes and conservative link-rate behavior; it does not include
 the v2 session nonce or fast reconnect. Both peers select the same protocol
 before the first packet; no automatic downgrade. Build IDs and supported rules

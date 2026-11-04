@@ -25,7 +25,59 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
-### Host human stun and landing damage (2026-11-03, after 3a3de861)
+### Reliable damage transport (2026-11-03, after 52329907)
+
+`mp_damage.h` now supplies a 32-record ordered reaction queue with explicit
+application ACKs, bounded retries and atomic packet validation. A received
+record is not acknowledged until the caller applies it or retires its obsolete
+life. Gaps wait; buffered duplicates must match; old duplicates cannot replay;
+unsent/future ACKs are refused. Sequence and rate clocks handle wrap. ACKs carry
+the guest application tick for the next step's pre-damage prediction fence.
+Queue overflow returns failure without silently discarding a reaction.
+
+The existing menu-owned session routes v3 DAMAGE host->guest and DAMAGE_ACK
+guest->host only in RUN. v1/v2 reject the new kinds before changing receive
+sequence state. Nonce/seed bind the application records to their current match.
+The largest reaction payload is 160 B (three 48 B records + 16 B header);
+ACK is 16 B. INPUT remains 60 B in v3 / 28 B legacy, SNAP remains 200 B / 78 B.
+Rates cap at 5 batches/ACKs per second for modem, 10 for BBA, with no catch-up
+burst. Maximum added modem traffic is calculated as 990 B/s down + 270 B/s up
+including IP/UDP/DCE, before PPP. No line measurement is claimed.
+
+OpenCE evidence: `port/linux/game/network_damage.c:network_damage_handle_events`
+replays player effects and aftermath beside unit snapshots, which own harm;
+the original port uses a separate reliable endpoint. The bounded UDP retry
+channel is the existing DCE transport adaptation. Record details and limits are
+in `NET_PROTOCOL.md`. The channel union is 1,564 B and fits with current 2,656 B
+online state inside the existing 17,416 B work union. It is not instantiated in
+the live level yet: current added resident heap/VRAM/AICA is 0 B; target text
+and stack remain unmeasured.
+
+Validation: 14 scoped native checks PASS, zero skips, 89.283 s,
+`mp-damage-wire-first.log`, including strict/fast damage exchange with lost
+data/ACKs, reorder, wrap, malformed floats, full queues, wrong roles and legacy
+refusal, plus existing session/codec/rate/campaign guards. The production
+menu/session routing regression also passes in strict/fast modes: one check,
+14.188 s, `mp-damage-wire-menu.log`. It verifies both inbound and outbound kinds,
+wrong-role refusal, pre-RUN refusal and stale tickets. The unique native union
+is 15 checks, zero skips. The final damage rerun also pushes the missing outer
+packet past the 16-packet receive window before retrying with a fresh sequence;
+it and two local-path checks pass (19.321 s, `mp-damage-wire-final.log`). Repeats
+do not increase the native count: 15 native plus 2 path checks in total.
+All checks use one CPU at BelowNormal. No game/Flycast/console/modem acceptance.
+
+**Next:** embed the role-alternative queue in `mp_online_t`; wire actual host
+damage callbacks and guest reactions before controls. Health/score remain
+snapshot-owned. Reconcile impulse replay with snapshot velocity corrections,
+age stun on the guest, handle life changes and queue failure, and refuse
+pre-damage prediction claims until the matching application ACK/tick. The live
+level still ignores these new packet kinds, so this is transport groundwork,
+not completed guest damage feedback. Then action/items, remote presentation,
+match lifecycle and START/main dispatch remain. Competing WSL work still holds
+heavy jobs; formal Haiku review, full shards and runtime gates remain pending.
+Version 0.5.5 stays unchanged; all recurring automations remain stopped.
+
+### Host human stun and landing damage (2026-11-03, after 3a3de861; historical checkpoint)
 
 The authoritative damage callback now carries scaled stun increment/cap and
 duration to the current remote human. Host movement and jumping consume it;

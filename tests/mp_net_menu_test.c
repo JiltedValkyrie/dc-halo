@@ -98,6 +98,9 @@ static void ticket_checks(const net_player_t *other) {
     m.mp_map=4; m.mp_type=1; m.mp_score=0;
     CHECK(ticket.match.map==2 && mp_net_match_state(&ticket)==0);
     CHECK(!mp_net_send(&ticket,NET_K_SNAP,payload,sizeof payload) && !mp_net_playing(&ticket));
+    CHECK(!mp_net_send(&ticket,NET_K_DAMAGE,payload,64));
+    peer_bytes=0;mock_cur=1;CHECK(net_play_send(&peer,NET_K_DAMAGE_ACK,payload,16));
+    mock_cur=0;mock_now+=100;mp_net_poll(peer_pregame,NULL);CHECK(!peer_bytes); /* not RUN */
     bad=ticket; bad.match.score^=1; CHECK(mp_net_match_state(&bad)<0 && !mp_net_loaded(&bad));
     bad=ticket; bad.proto=NET_PROTO_LEGACY; CHECK(mp_net_match_state(&bad)<0 && !mp_net_loaded(&bad));
     bad=ticket; bad.nonce^=2; mp_net_finish(&bad,NET_R_QUIT); CHECK(mp_net_match_state(&ticket)==0);
@@ -111,10 +114,17 @@ static void ticket_checks(const net_player_t *other) {
     CHECK(!mp_net_send(NULL,NET_K_SNAP,payload,1) && !mp_net_playing(&bad));
     peer_bytes=0; CHECK(mp_net_send(&ticket,NET_K_SNAP,payload,sizeof payload));
     network_frames(100); CHECK(peer_kind==NET_K_SNAP && peer_bytes==sizeof payload);
+    CHECK(!mp_net_send(&ticket,NET_K_DAMAGE_ACK,payload,16));
+    peer_bytes=0; CHECK(mp_net_send(&ticket,NET_K_DAMAGE,payload,64));
+    network_frames(100); CHECK(peer_kind==NET_K_DAMAGE && peer_bytes==64);
+    peer_bytes=0;mock_cur=1;CHECK(net_play_send(&peer,NET_K_DAMAGE_ACK,payload,16));
+    mock_cur=0;mock_now+=100;mp_net_poll(peer_pregame,NULL);
+    CHECK(peer_kind==NET_K_DAMAGE_ACK && peer_bytes==16);
     CHECK(mp_net_playing(&ticket));
     CHECK(!mp_net_take_load(&again));
     mp_net_finish(&ticket,NET_R_QUIT); network_frames(200);
     CHECK(mp_net_match_state(&ticket)<0 && st_peer==NET_PLAY_ENDED && links[0].state==NET_L_UP);
+    CHECK(!mp_net_send(&ticket,NET_K_DAMAGE,payload,64));
 
     /* A fresh peer replacing a still-loading peer invalidates the old ticket.
      * Cleanup of that old loader must not close the replacement connection. */
@@ -152,6 +162,12 @@ static void ticket_checks(const net_player_t *other) {
     CHECK(!mp_net_send(&ticket,NET_K_SNAP,payload,1));
     peer_bytes=0; CHECK(mp_net_send(&ticket,NET_K_INPUT,payload,28));
     network_frames(100); CHECK(peer_kind==NET_K_INPUT && peer_bytes==28);
+    CHECK(!mp_net_send(&ticket,NET_K_DAMAGE,payload,64));
+    peer_bytes=0; CHECK(mp_net_send(&ticket,NET_K_DAMAGE_ACK,payload,16));
+    network_frames(100); CHECK(peer_kind==NET_K_DAMAGE_ACK && peer_bytes==16);
+    peer_bytes=0;mock_cur=1;CHECK(net_play_send(&peer,NET_K_DAMAGE,payload,64));
+    mock_cur=0;mock_now+=100;mp_net_poll(peer_pregame,NULL);
+    CHECK(peer_kind==NET_K_DAMAGE && peer_bytes==64);
     CHECK(mp_net_playing(&ticket));
     /* A link failure before the next poll is already a failed ticket. */
     links[0].state=NET_L_FAILED; CHECK(mp_net_match_state(&ticket)<0 && !mp_net_loaded(&ticket));
