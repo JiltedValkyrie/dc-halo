@@ -502,3 +502,13 @@ There are no dev builds. SETTINGS > DEBUG (tabs INFO, RENDER, COMPARE, TOOLS; DE
 | TOOLS: GODMODE | You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT. |
 | TOOLS: FREEZE AI | Every character stands still and does not think or shoot. At once. |
 | UPFAILS | Lists every texture, picture, model, buffer or file that failed to load or upload: its name and size, the space left and the reason, on screen (pages turn every 3 seconds) and on the serial log. While it is on the names of the map's files stay loaded. |
+
+
+### Multiplayer VMU leaderboard
+
+SETTINGS > CONSOLE > VMU SCREENS offers LEADERBOARD. It rotates through
+players in match ranking order every three seconds, showing rank, callsign,
+kills, deaths and K/D. YOU marks your player. Zero deaths show a dash for
+the ratio; long names end with a dash. No active supported match shows
+NO MATCH. LOADOUT and CORTANA remain the defaults. Native OpenCE score
+display is pending its statistics integration.

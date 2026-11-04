@@ -2416,3 +2416,15 @@ Sources: [OpenCE README](https://github.com/OpenCommunityEdition/OpenCE),
 [Flycast](https://github.com/flyinghead/flycast). Existing local detail:
 [NET_PROTOCOL.md](NET_PROTOCOL.md), [NETPLAY_SPIKE.md](NETPLAY_SPIKE.md),
 [OPENCE_REPLICATION_MODEL.md](OPENCE_REPLICATION_MODEL.md).
+
+
+### VMU leaderboard implementation checkpoint (2026-11-04)
+
+Optional screen ID7 implemented with current font/inverse header, full counts,
+zero-death dash and rotating rank-ordered player pages. Synchronous DCE score
+sampling uses applied host state for guests; native probe displays NO MATCH.
+Fourteen focused tests, menu navigation and final sampling/renderer checks pass.
+Actual-render previews reviewed; formal designer review unavailable. No added
+persistent roster/heap/VRAM/AICA. vmu.c SH4 text +452 B, show stack +4 B;
+extracted hook proxy 3307 B text and 132 B stack, full link cost pending.
+Source implemented, image/Flycast/hardware and paired match acceptance pending.

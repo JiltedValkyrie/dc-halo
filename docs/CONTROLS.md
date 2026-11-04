@@ -414,3 +414,13 @@ Network admission on `feature/pvp-modern`: HOST/JOIN first shows CHECKING GAME
 DATA. B cancels that check and ends the session while retaining an existing link;
 DISCONNECT closes it. Offline START waits for the link and data worker to finish.
 A connected lobby still cannot start a network match in this checkpoint.
+
+
+### Multiplayer VMU leaderboard
+
+SETTINGS > CONSOLE > VMU SCREENS offers LEADERBOARD. It rotates through
+players in match ranking order every three seconds, showing rank, callsign,
+kills, deaths and K/D. YOU marks your player. Zero deaths show a dash for
+the ratio; long names end with a dash. No active supported match shows
+NO MATCH. LOADOUT and CORTANA remain the defaults. Native OpenCE score
+display is pending its statistics integration.

@@ -306,3 +306,11 @@ Lead: unlinked OpenCE C session core plus test-only executable-name fixture;
 keep campaign 55 percent / MP 15 percent. Six core/privacy checks, sanitizers
 and standalone SH-4 compile pass; seven launcher checks pass on Windows and
 POSIX. No image or boot credit; Qt fixture repair and runtime gates remain open.
+
+
+### 2026-11-04 - VMU leaderboard implementation
+
+Scholar: unavailable; no new campaign assessment.
+Parity: unavailable; no new campaign assessment.
+Lead: campaign 55 percent / MP 15 percent unchanged. Source/host-renderer
+evidence only; paired gameplay and physical VMU acceptance remain open.

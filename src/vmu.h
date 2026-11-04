@@ -6,6 +6,9 @@
 #include "menu.h"
 #include "vmu_loadout.h"   /* F-VMU-LOADOUT: vmu_loadout_t, the screen's picture */
 
+/* Optional MP-only synchronous renderer; no retained match pointers. */
+void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) __attribute__((weak));
+
 #define VMU_ANIM_MS 100   /* level.c ticks vmu_screens_animate this often; a drawn world frame is needed too, so the real gap is longer (vmu_cortana.h CORTANA_TICK_WORST_MS) */
 
 typedef struct {

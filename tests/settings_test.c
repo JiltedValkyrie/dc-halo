@@ -97,7 +97,9 @@ int main(void) {
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_FPS && b.vmu_screen[1] == VMU_SCREEN_FPS && b.vmu_spare == 0);
     blob[313] = VMU_SCREEN_LOADOUT | VMU_SCREEN_LOADOUT << 4;   /* id 6 round-trips */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LOADOUT && b.vmu_screen[1] == VMU_SCREEN_LOADOUT);
-    blob[313] = 7 | 15 << 4;   /* 7..15: no such screen, each VMU's default */
+    blob[313] = VMU_SCREEN_LEADERBOARD | VMU_SCREEN_LEADERBOARD << 4;
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && b.vmu_screen[1] == VMU_SCREEN_LEADERBOARD);
+    blob[313] = 8 | 15 << 4;   /* 8..15: no such screen, each VMU's default */
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.vmu_screen[0] == VMU_SCREEN_LOADOUT && b.vmu_screen[1] == VMU_SCREEN_CORTANA);
     /* MIGRATION (Lead 11-03): a save holding exactly the old four defaults (never touched) shows the new defaults; nothing is written at load */
     blob[313] = VMU_SCREEN_CORTANA | VMU_SCREEN_FPS << 4; blob[314] = VMU_SCREEN_LOGO | VMU_SCREEN_GEOMETRY << 4;

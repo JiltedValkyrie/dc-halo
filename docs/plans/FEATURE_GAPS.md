@@ -15,10 +15,13 @@ Twelve read-only census agents, one topic each, traced OpenCE and our code. Noth
 Separate requested track: **F-PVP-VMU-LEADERBOARD — OPEN (2026-11-04)**.
 Owner: contributor lead; Cortana/Gouache layout review. Live rank, callsign,
 kills/deaths and K/D using current VMU LOADOUT art/font conventions. Plan:
-PVP_MODERN_PLAN.md, "Separate track: VMU multiplayer leaderboard". No code yet;
-192-byte existing LCD buffer reuse, additional state/text to be measured,
-zero new heap/VRAM/AICA target. Native-size preview, authoritative match totals,
-rematch/rejoin and physical readability gates pending. Independent of demo gates.
+PVP_MODERN_PLAN.md, "Separate track: VMU multiplayer leaderboard". Implemented optional saved screen ID7: rank/name, full kills/deaths and K/D,
+one player every three seconds, local-player marker; DCE applied authority only.
+Fourteen focused tests and menu navigation pass; actual-render previews inspected.
+Existing 192-byte LCD buffer/cache reused; new persistent state/heap/VRAM/AICA 0 B.
+SH4 vmu text +452 B, show stack +4 B; extracted hook proxy 3307 B text/132 B stack,
+full link cost pending. Native crossplay statistics unavailable. Designer review,
+Flycast, rematch/rejoin and physical readability gates pending. Independent of demo gates.
 
 | ID | Gap | Status | Where / tests | Owner | Bake and boot need |
 |---|---|---|---|---|---|

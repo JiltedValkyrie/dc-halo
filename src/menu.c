@@ -74,19 +74,19 @@ static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORT
 void vmu_screens_defaults(int screens[VMU_SLOTS]) { memcpy(screens, vmu_defaults, sizeof(vmu_defaults)); }
 
 const char *vmu_screen_name(int screen) {
-    static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA", "LOADOUT" };
+    static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA", "LOADOUT", "LEADERBOARD" };
     return screen >= 0 && screen < VMU_SCREEN_COUNT ? names[screen] : "?";
 }
 
 const char *vmu_screen_note(int screen) {   /* MENU_WORDING.md G3i and section 10 (Gouache + Scholar) */
     static const char *const notes[VMU_SCREEN_COUNT] = { "Frames a second, big digits.", "The Halo mark.", "For testers.", "For testers.", "For testers.",
-                                                         "Cortana keeps you company.", "Your guns, ammo and grenades on the little screen." };
+                                                         "Cortana keeps you company.", "Your guns, ammo and grenades on the little screen.", "Match kills, deaths and ratios, one player at a time." };
     return screen >= 0 && screen < VMU_SCREEN_COUNT ? notes[screen] : "";
 }
 
-/* The picker's order: the player's three, then the test screens on a debug image. HALO LOGO is in no list. */
-static const int vmu_order[] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA, VMU_SCREEN_FPS, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME };
-#define VMU_ORDER_PLAYER 3
+/* The picker's order: the player's four, then the test screens on a debug image. HALO LOGO is in no list. */
+static const int vmu_order[] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA, VMU_SCREEN_FPS, VMU_SCREEN_LEADERBOARD, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME };
+#define VMU_ORDER_PLAYER 4
 static int vmu_order_count(void) { return menu_dev_image ? (int)(sizeof(vmu_order) / sizeof(vmu_order[0])) : VMU_ORDER_PLAYER; }
 
 int vmu_screen_offered(int screen) {

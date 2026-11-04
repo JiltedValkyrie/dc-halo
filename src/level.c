@@ -38686,6 +38686,31 @@ typedef struct {
 } mp_run_t;
 static mp_run_t *mp_run;
 
+#include "vmu_leaderboard.h"
+/* Synchronous sample: local game rows already contain applied guest authority.
+ * Native presentation probe has no score binding and must not display zeros. */
+void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) {
+    mp_run_t *r=mp_run;
+    if (!r || !r->ready || mp_leave || (mp_mode!=1 && mp_mode!=2) ||
+        (mp_mode==2 && (mp_net_match_state(&r->online.ticket)!=1 ||
+         (r->online.ticket.role==NET_ROLE_GUEST && !r->online.guest_valid)))) {
+        vmu_leaderboard_render(bitmap,NULL,0,0,0,0,0,0); return;
+    }
+    mp_carnage_row_t rows[MP_MAX_PLAYERS];
+    const int n=mp_carnage_rows(&r->match.game,rows);
+    if (!n) { vmu_leaderboard_render(bitmap,NULL,0,0,0,0,0,0); return; }
+    const unsigned page=(now_ms/3000u)%(unsigned)n;
+    const int p=rows[page].player;
+    const mp_player_t *player=&r->match.game.p[p];
+    const char *name=mp_hud_name(&r->match.game,p);
+    if (mp_mode==2 && p<2) {
+        const int wire=p^(r->online.ticket.role==NET_ROLE_GUEST);
+        name=r->online.ticket.player[wire].name;
+    }
+    vmu_leaderboard_render(bitmap,name,rows[page].place+1u,page,(unsigned)n,
+        player->kills,player->deaths,p==0);
+}
+
 static int mp_level_guest(void) {
     return mp_mode == 2 && mp_run && mp_run->online.ticket.role == NET_ROLE_GUEST;
 }
