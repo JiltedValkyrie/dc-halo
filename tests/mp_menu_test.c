@@ -40,10 +40,30 @@ int main(void) {
     for (int k = 0; k < 16 && menu_main_id(&m, m.main_row) != MAIN_MULTIPLAYER; k++) tap(&m, INPUT_DOWN);
     CHECK(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
-    CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_FIND && m.launch_level == 0);   /* UI-13: the hub, FIND MATCH first */
-    CHECK(MP_HUB_ROWS == 5 && MP_KIND_ROWS == 3 && MP_ROWS == 9 && MP_JOIN_HOST == MP_JOIN_ROWS);
+    CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_OFFLINE && m.launch_level == 0);   /* the hub, OFFLINE (BOTS) first (Gouache 11-05) */
+    CHECK(MP_HUB_ROWS == 6 && MP_HUB_FIND == 1 && MP_KIND_ROWS == 3 && MP_ROWS == 9 && MP_JOIN_HOST == MP_JOIN_ROWS);
     tap(&m, INPUT_UP); CHECK(m.mp_hub_row == MP_HUB_OPTIONS);   /* wraps */
     tap(&m, INPUT_DOWN);
+    {   /* OFFLINE (BOTS): SET UP MATCH with the bots live (1..7), no CROSSPLAY row, START is the match at once (no lobby, no link: menu_net_host is not even called) */
+        menu_t o = m;
+        o.mp_bots = 0;
+        CHECK(tap(&o, INPUT_ACCEPT) == MENU_ACCEPT && o.page == PAGE_MP && o.mp_kind == MP_KIND_OFFLINE && o.mp_row == MP_ROW_TYPE && o.mp_bots == 3);
+        CHECK(!menu_mp_bots_locked(&o) && !menu_mp_crossplay(&o) && menu_mp_offline(&o));
+        o.mp_bots = 1; o.mp_row = MP_ROW_BOTS;
+        CHECK(tap(&o, INPUT_LEFT) == MENU_MOVE && o.mp_bots == MENU_MP_BOTS_MAX && tap(&o, INPUT_RIGHT) == MENU_MOVE && o.mp_bots == 1);   /* wraps inside 1..7, never 0 */
+        o.mp_row = MP_ROW_TYPE;
+        tap(&o, INPUT_UP); CHECK(o.mp_row == MP_ROW_START);   /* wraps to START */
+        tap(&o, INPUT_DOWN); tap(&o, INPUT_DOWN); CHECK(o.mp_row == MP_ROW_MAP);
+        o.mp_row = MP_ROW_START; o.mp_net.busy = 0;
+        CHECK(tap(&o, INPUT_ACCEPT) == MENU_ACCEPT && o.launch_level == 17 && o.page == PAGE_MAIN && !o.mp_start_wait);
+        menu_t b = m;
+        b.page = PAGE_MP; b.mp_kind = MP_KIND_OFFLINE; b.mp_row = MP_ROW_TYPE;
+        CHECK(tap(&b, INPUT_BACK) == MENU_BACK && b.page == PAGE_MP_HUB && b.mp_hub_row == MP_HUB_OFFLINE);
+        menu_t k = m;   /* a link kept from LOCAL (LAN): START asks it to close and waits (menu_update starts the match once it is down) */
+        k.page = PAGE_MP; k.mp_kind = MP_KIND_OFFLINE; k.mp_row = MP_ROW_START; k.mp_net.busy = 1;
+        CHECK(tap(&k, INPUT_ACCEPT) == MENU_ACCEPT && k.mp_start_wait == 1 && k.launch_level == 0 && k.page == PAGE_MP);
+    }
+    tap(&m, INPUT_DOWN); CHECK(m.mp_hub_row == MP_HUB_FIND);
 
     /* FIND MATCH: PC CROSSPLAY its own saved bit; JOIN asks find_join (not linked here: nothing), HOST opens SET UP MATCH, whose START asks find_host (not linked: nothing) */
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && m.mp_kind_row == MP_KIND_XPLAY);
