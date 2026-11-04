@@ -40,7 +40,7 @@ class RemoteWeapon(unittest.TestCase):
 _Static_assert(sizeof(damage_before_t)==sizeof(damage_after_t),"reuse damage scratch padding");
 _Static_assert(sizeof(mp_online_t)==4244,"online state budget");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
-typedef struct {mp_match_t match;mp_online_t online;float pitch[7];gthrow_t gthrow[7];} mp_run_t;
+typedef struct {mp_match_t match;mp_online_t online;float pitch[7];gthrow_t gthrow[7];uint8_t gren[7];} mp_run_t;
 static void mp_level_remote_move(mp_run_t *r,const net_action_t *a) {(void)r;motion_calls++;motion_flags=a->flags;}
 """ + "\n".join(function(level, name) for name in (
             "mp_fire_human_weapon", "mp_level_remote_weapon", "mp_level_remote_tick"))

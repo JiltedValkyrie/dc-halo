@@ -102,6 +102,12 @@ static void mp_level_human_spawn(const mp_start_t *s) {
         apply = function(level, "static void mp_level_guest_apply(")
         self.assertNotIn("mp_match_died", apply[apply.index("{"):])
         self.assertNotIn("mp_player_killed", apply)
+        spawn = function(level, "static int mp_level_bot_spawn(")
+        host_only = spawn[spawn.index("if (r->online.ticket.role == NET_ROLE_HOST) {"):]
+        for field in ("grenades", "plasma", "grenade_type"):
+            write = f"r->online.authority.player[1].{field} ="
+            self.assertEqual(spawn.count(write), 1)
+            self.assertIn(write, host_only)  # guest spawn must retain its received inventory
         self.assertIn("mp_level_guest_apply(&fall_speed, &grounded)", level)
         self.assertIn("if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);", level)
         self.assertEqual(level.count("mp_level_guest() ? 0 :"), 2)  # weapon and melee updates
