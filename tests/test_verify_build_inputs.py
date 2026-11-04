@@ -268,6 +268,8 @@ class VerifyBuildInputsTests(unittest.TestCase):
         # build_map.py --refresh-stale rebakes these before the compile (build-game.ps1), so make disc never refuses a stale bake
         built = self.fx.built
         self.assertEqual(vbi.stale_bake_steps(built, "a10", self.fx.root), [])
+        put(self.fx.root / "tools/assets/shadow_proxy/crewman_shadow_proxy.json", "{\"v\": 2}\n", OLD)   # her proxy edit: models rebake (F-SHADOW-PROXY-GUARD)
+        self.assertEqual(vbi.stale_bake_steps(built, "a10", self.fx.root), ["models"])
         put(self.fx.root / "tools/assets/convert_models.py", "# convert_models, the weapon far tier\n", OLD)
         put(self.fx.root / "tools/assets/convert_bitmaps.py", "# v2\n", OLD)
         self.assertEqual(sorted(vbi.stale_bake_steps(built, "a10", self.fx.root)), ["bitmaps", "models"])
@@ -448,6 +450,21 @@ class BuildWiringTests(unittest.TestCase):
             self.assertIn("tools/assets/convert_bsp.py", vbi.STEP_SOURCES[step])
         self.assertIn("import convert_bsp as cb", (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8"))
         self.assertIn("import convert_bsp as cbsp", (ROOT / "tools/assets/convert_bitmaps.py").read_text(encoding="utf-8"))
+
+    def test_shadow_proxy_marks_models_stale(self):
+        """F-SHADOW-PROXY-GUARD: convert_models writes shadow_proxy.pak inside the models step from shadow_proxy.py and its JSON (her Blender proxy, the
+        reference boxes): a change to any of them must make models stale, or --refresh-stale keeps an old proxy on the disc."""
+        models = vbi.STEP_SOURCES["models"]
+        self.assertIn("tools/assets/shadow_proxy.py", models)
+        self.assertIn("import shadow_proxy as sproxy", (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8"))
+        on_disk = sorted("tools/assets/shadow_proxy/" + p.name for p in (ROOT / "tools/assets/shadow_proxy").glob("*.json"))
+        self.assertTrue(on_disk)
+        self.assertEqual([rel for rel in on_disk if rel not in models], [])   # a new proxy JSON goes into STEP_SOURCES too
+        self.assertEqual([rel for rel in on_disk if rel not in vbi.GALLERY_SOURCES], [])   # and gallery.pak's inputs (Parity: the gallery carries the proxy shells)
+        self.assertIn("tools/assets/shadow_proxy.py", vbi.GALLERY_SOURCES)
+        sp = (ROOT / "tools/assets/shadow_proxy.py").read_text(encoding="utf-8")
+        for rel in on_disk:
+            self.assertIn('"%s"' % rel.rsplit("/", 1)[1], sp)   # each listed JSON is one the module reads
 
     def test_make_disc_passes_the_image_name(self):
         text = (ROOT / "Makefile").read_text()
