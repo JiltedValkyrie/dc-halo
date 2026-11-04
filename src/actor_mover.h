@@ -189,6 +189,20 @@ int amove_player_cannot_stand(const float feet[3]);
 void amove_player_moved(const float feet[3]);          /* the caller moved the body after the step (a door panel stopped it): the next step is not taken for a teleport */
 void amove_player_slide(float feet[3], const float rest[3], float crouch);   /* the rest of a clipped step along the level alone (no gravity, no support rule) */
 void amove_player_on_floor(const float normal[3]);     /* the body stands on something the mover does not know (a door panel, the extended bridge): grounded, no vertical speed */
+#if DCE_MULTIPLAYER
+/* The same player pill and physics in a caller-reserved actor slot (< GP_MAX_ACTORS).
+ * No new allocation. The caller supplies its own motion/crouch/fall state, as for
+ * the local player, and calls amove_reset on respawn or before releasing the slot.
+ * A changed id resets physics; stale post-clips cannot touch its replacement.
+ * AI steps and idle gravity cannot move a claimed human slot. Invalid slot/id or
+ * disabled mover returns -1, leaving feet unchanged. Human input is decoded and
+ * bounded by the caller, not read from the network here. OpenCE bipeds.c:664,
+ * :3775-3864 uses the player pill/control path for every player-owned biped. */
+int amove_human_step(unsigned body, uint32_t id, const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out);
+void amove_human_moved(unsigned body, uint32_t id, const float feet[3]);
+void amove_human_on_floor(unsigned body, uint32_t id, const float normal[3]);
+void amove_human_clip(unsigned body, uint32_t id, const float start[3], float feet[3], float crouch, amove_sweep_fn sweep, void *user, amove_clip_t *res);
+#endif
 float amove_player_radius(void);                       /* the row's collision radius (the sphere level.c clips against the door panels and the scenery) */
 float amove_player_height(float crouch);               /* the pill height (distance between the two sphere centres) for a crouch blend 0..1 */
 

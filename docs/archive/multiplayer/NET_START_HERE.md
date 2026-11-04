@@ -20,6 +20,12 @@ stay disabled while player replication is wired; the online entry currently
 stops explicitly after RUN instead of running an offline bot match. Audio
 callbacks retain their own lifecycle; networking runs alongside.
 
+The contributor branch also exposes `amove_human_step` and matching post-clip
+helpers: the real player capsule/physics in a reserved existing actor slot,
+with independent state and identity/reset checks. AI/idle gravity skip that
+slot. No additional body allocation. The match must still supply validated
+controls and its own motion state; this API is not a network gameplay loop.
+
 Upstream build/test reports below describe its earlier revision. This merged
 branch still needs target build, campaign identity checks, memory qualification
 and paired Flycast gameplay. Native discovery and transport tests are separate

@@ -21,6 +21,51 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
+### Remote human mover checkpoint (2026-11-03, after 39720458)
+
+`amove_human_step` now runs the same player capsule/physics as the local player
+in a reserved existing actor slot. Full aim, crouch, jump/fall displacement and
+door/floor post-clips reach that slot, never the local player's state. Identity
+changes or `amove_reset` start a fresh occupant; stale post-clips are ignored.
+AI movement and idle gravity cannot advance a claimed human slot. Release it
+with `amove_reset` before returning it to an NPC or corpse. The caller must also
+reset its own movement/crouch/landing state on respawn.
+
+OpenCE rechecked: `source/units/bipeds.c:664-689` chooses the capsule for every
+player-owned biped; `:3775-3864` applies player movement tags to its controls.
+Reusing the bot's sphere would not meet that behavior. This shares the existing
+DCE player path, including its documented adaptations; it does not newly claim
+complete OpenCE human parity. The match's remote control consumer is still unwired.
+
+Cost: **0 B added body-pool/static data, heap, VRAM or AICA**. An existing kind
+byte marks ownership; no extra player body or allocation. Target text/stack
+cost and loaded-map budgets remain unmeasured. The native pool stays **3,604 B**
+in both campaign and multiplayer test binaries.
+
+Evidence: **7 focused native checks PASS, zero skips, 25.461 s**, Windows
+Zig/Clang on one CPU/BelowNormal. The real mover runs room and ramp fixtures at
+60/30/20/15 Hz, with jump, crouch, teleport and interleaved remote bodies; local
+traces match campaign-only builds in both strict and fast-math configurations.
+Lifecycle checks cover identity changes, respawn, stale post-clips, door/floor
+helpers, invalid slots, disabled mover and release back to an NPC. Campaign
+guards and local-path checks pass. The initial host fixture needed the same
+memalign-to-malloc shim as existing collision tests; fixed before these results.
+Campaign `actor_mover.c` preprocessing equals `39720458` after whitespace
+normalization (SHA256 c72178a1d54b0c352505951fb6d7753c6409db130452d01f937efe3e743f56fa).
+This is source identity, not target object identity. Two local-path checks also
+pass after the documentation update; the local evidence log records the proof.
+This is host evidence only. No SH-4 build, image, Flycast or hardware run.
+Formal Haiku review remains unavailable and unfulfilled.
+
+**Next:** put the online context in `mp_run_t`'s unused bot-nav work storage;
+translate validated guest controls through `player_motion.h` and this human
+mover at host ticks, retaining separate crouch/fall/velocity/landing state.
+Wire actual human weapon state rather than the bot trigger/aim-error path.
+Then consume authoritative snapshots on the guest, wire START/main dispatch,
+and replace the explicit post-RUN stop only with real replicated gameplay.
+Paired Flycast and native OpenCE play remain required. Another WSL build was
+still actively compiling; no heavy Halo job or emulator was launched.
+
 ### Online load-ticket checkpoint (2026-11-03, after 89b6e907)
 
 The menu-owned controller now issues one 48 B caller-owned ticket per LOAD:
