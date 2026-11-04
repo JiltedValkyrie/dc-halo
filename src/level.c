@@ -1020,6 +1020,13 @@ static void mp_level_remote_stun(uint32_t id, const float hit[3]);
 static void mp_level_remote_damage(unsigned kind, uint32_t id, const float source[3], const float hit[3]);
 static void mp_level_damage_send(void);
 static void mp_level_guest_apply(float *fall_speed, int *grounded);
+/* Test images: guest's first steps of a match, one row a step, 120 rows a boot, so a freeze names its step. */
+#if SERIAL_VERBOSE
+static void mp_crumb(const char *step);
+#define MP_CRUMB(step) mp_crumb(step)
+#else
+#define MP_CRUMB(step) ((void)0)
+#endif
 static void mp_level_input_send(const controls_out_t *co, int blocked);
 static void mp_level_snapshot_send(const controls_out_t *co);   /* one latest state after the frame's ticks */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
@@ -23678,6 +23685,7 @@ static void render_world(void) {
     int sky_cluster = cluster_at(cam);
     sky_index = sky_cluster >= 0 ? clusters[sky_cluster].sky : space_exterior ? 1 : -1;
     if (map_current() != MAP_A10) {   /* behind the sky model: its outdoor fog colour (the sky tag), black indoors */
+        MP_CRUMB("draw");
         if (sky_index != gsky.sky) gsky_load(sky_index);   /* before the scene: it uploads textures */
         const map_data_t *md = map_data();
         if (sky_index >= 0 && (unsigned)sky_index < md->sky_count)
@@ -33142,7 +33150,9 @@ resident_fallback:
 #if DCE_MULTIPLAYER
         if (mp_mode) {   /* validated remote input before controls/simulation; not per catch-up tick */
             mp_level_poll();
+            MP_CRUMB("apply");
             if (!mp_leave) mp_level_guest_apply(&fall_speed, &grounded);
+            MP_CRUMB("applied");
             if (mp_leave) { paused = campaign_error[0] ? -1 : 6; break; }
         }
 #if DCE_OPENCE_WORLD_PROBE
@@ -33821,7 +33831,9 @@ after_input:
             UPD_MARK("ai_frame");
             gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
 #if DCE_MULTIPLAYER
+            MP_CRUMB("update");
             if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);
+            MP_CRUMB("updated");
             else
 #endif
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
@@ -33921,10 +33933,14 @@ after_input:
                 if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
             }
             if(mp_mode) {   /* MULTIPLAYER: the match's ticks (deaths, respawns, the bots); its end leaves */
+                MP_CRUMB("tick");
                 PROFILE_JOB(FP_SCRIPT, mp_level_tick());
+                MP_CRUMB("ticked");
                 if(mp_leave) { paused=campaign_error[0] ? -1 : 6;break; }
 #if DCE_MULTIPLAYER
+                MP_CRUMB("send");
                 mp_level_input_send(&co, controller_missing || mp_pause_open || mp_pause_was_open || player_input_off);
+                MP_CRUMB("sent");
                 mp_level_snapshot_send(&co);
                 mp_level_damage_send();
 #endif
@@ -38716,6 +38732,14 @@ static int mp_level_guest(void) {
     return mp_mode == 2 && mp_run && mp_run->online.ticket.role == NET_ROLE_GUEST;
 }
 
+#if SERIAL_VERBOSE
+static void mp_crumb(const char *step) {
+    static unsigned rows;
+    if (rows >= 120 || !mp_level_guest() || !mp_run->online.snapshot.clock.valid) return;
+    rows++; printf("GUEST %s\n", step);
+}
+#endif
+
 static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned len) {
     mp_run_t *r = user;
     if (!r || mp_mode != 2 || mp_net_match_state(&r->online.ticket) != 1) return;
@@ -38765,7 +38789,9 @@ static void mp_level_poll(void) {
     }
 #endif
     if (mp_mode != 2 || !mp_run) { (void)mp_net_poll(NULL, NULL); return; }
+    MP_CRUMB("poll");
     (void)mp_net_poll(mp_level_receive, mp_run);
+    MP_CRUMB("polled");
     if (mp_net_match_state(&mp_run->online.ticket) < 0) {
         if (!mp_run->match.game.over) /* postgame: host BYE precedes its final end count; a decided match ends normally */ snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost");
         mp_leave = 1;
