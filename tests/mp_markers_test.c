@@ -69,7 +69,7 @@ static void shot(const char *dir, int n, const mpm_player_t *p, int count, const
         fill((int)(a.x - hw), (int)a.y, (int)(a.x + hw), (int)b.y, p[i].team ? 0xf336u : 0xf733u);
     }
     static const uint32_t teams[2] = { 0xffcc6666u, 0xff6666ccu };   /* MP_CARNAGE_RED / BLUE, level.c's */
-    mpm_draw(&s, host_tri, NULL, &v, p, count, 0, 1, 1, teams, 0xffb4c8dcu);
+    mpm_draw(&s, host_tri, NULL, &v, p, count, 0, 1, 1, teams, 0xffb4c8dcu, 0.0f, NULL, NULL);
     if (t) mpm_draw_target(&s, t, p, count);
     char path[512];
     snprintf(path, sizeof(path), "%s/mp_markers_%d.ppm", dir, n);
@@ -115,7 +115,7 @@ int main(int argc, char **argv) {
 
     /* the cone (game_engine.c:2979-3030): living, not the viewer, within 7.5 degrees, nearer than 20 wu, seen; any team */
     mpm_player_t p[5] = {
-        { "Me", { 0, 0, 0 }, 0, 1 }, { "Zealot", { 10, 0.5f, -0.6f }, 0, 1 }, { "Ranger", { 10, 3, -0.6f }, 1, 1 }, { "Ultra", { 25, 0, -0.6f }, 1, 1 }, { "Kilo", { 8, -0.3f, -0.6f }, 1, 0 } };
+        { "Me", { 0, 0, 0 }, 0, 1, 0 }, { "Zealot", { 10, 0.5f, -0.6f }, 0, 1, 0 }, { "Ranger", { 10, 3, -0.6f }, 1, 1, 0 }, { "Ultra", { 25, 0, -0.6f }, 1, 1, 0 }, { "Kilo", { 8, -0.3f, -0.6f }, 1, 0, 0 } };
     const float eye[3] = { 0, 0, 0 }, fwd[3] = { 1, 0, 0 };
     CHECK(mpm_cone_pick(eye, fwd, p, 5, 0, seen_all, NULL) == 1);     /* Ranger 17 degrees off, Ultra 25 wu, Kilo dead */
     CHECK(mpm_cone_pick(eye, fwd, p, 5, 0, seen_none, NULL) == MPM_NONE);
@@ -128,20 +128,44 @@ int main(int argc, char **argv) {
 
     /* the frame: a triangle and a name over each living teammate only */
     texts = tris = 0;
-    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, 1, teams, 0xffb4c8dcu) == 1 && tris == 1 && texts == 1 && !strcmp(said[0], "Zealot"));
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, 1, teams, 0xffb4c8dcu, 0.0f, NULL, NULL) == 1 && tris == 1 && texts == 1 && !strcmp(said[0], "Zealot"));
     CHECK(said_y[0] < 240 && fabsf(tri_h[0] - MPM_TRI_H * mpm_tri_keep(10.0f)) < 1e-3f);
     texts = tris = 0;
-    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 0, 1, teams, 0xffb4c8dcu) == 1 && tris == 0);   /* friendly navpoints off: the name only */
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 0, 1, teams, 0xffb4c8dcu, 0.0f, NULL, NULL) == 1 && tris == 0);   /* friendly navpoints off: the name only */
     texts = tris = 0;
-    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, 0, teams, 0xffb4c8dcu) == 0 && tris == 1 && texts == 0);   /* radar off: the triangle only */
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, 0, teams, 0xffb4c8dcu, 0.0f, NULL, NULL) == 0 && tris == 1 && texts == 0);   /* radar off: the triangle only */
     texts = tris = 0;
-    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 2, 1, 1, teams, 0xffb4c8dcu) == 1 && !strcmp(said[0], "Ultra"));   /* the blue viewer: his teammate (Kilo is dead) */
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 2, 1, 1, teams, 0xffb4c8dcu, 0.0f, NULL, NULL) == 1 && !strcmp(said[0], "Ultra"));   /* the blue viewer: his teammate (Kilo is dead) */
     p[1].feet[0] = -10.0f;
     texts = tris = 0;
-    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, 1, teams, 0xffb4c8dcu) == 0 && tris == 0);   /* behind the camera */
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, 1, teams, 0xffb4c8dcu, 0.0f, NULL, NULL) == 0 && tris == 0);   /* behind the camera */
     p[1].feet[0] = 10.0f;
+    /* the names as OpenCE (her order 11-05, hud.c:1224-1257): an enemy's name in red, only within the motion sensor's range, uncamouflaged and in sight, whole to four fifths
+     * of the range (:1151-1157, :1194); an ally's needs no range or sight; the radar off: none; friends only: allies */
+    CHECK(mpm_enemy_alpha(10.0f, 25.0f) == 1.0f && fabsf(mpm_enemy_alpha(22.5f, 25.0f) - 0.5f) < 1e-4f && mpm_enemy_alpha(25.0f, 25.0f) == 0.0f);
+    texts = tris = 0;
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 2 && tris == 1);   /* Zealot (ally) and Ranger; Ultra 25 wu out, Kilo dead */
+    CHECK(!strcmp(said[0], "Zealot") && !strcmp(said[1], "Ranger") && said_c[1] == (0xff000000u | MPM_ENEMY_RGB));   /* red, whole at 10.4 of 20 wu */
+    texts = 0;
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_none, NULL) == 1 && !strcmp(said[0], "Zealot"));   /* out of sight: the enemy's goes, the ally's stays */
+    p[2].camo = 1; texts = 0;
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 1);   /* camouflaged: no name */
+    p[2].camo = 0; texts = 0;
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_FRIENDS, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 1 && !strcmp(said[0], "Zealot"));   /* friends only */
+    texts = tris = 0;
+    CHECK(mpm_draw(&sink, tri, NULL, &v, p, 5, 0, 1, MPM_NAMES_NONE, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 0 && tris == 1 && texts == 0);   /* the radar off: no names */
+    {   /* free for all: each player his own team (game_engine.c:7440-7452): no triangle, every name an enemy's, by the same rules */
+        mpm_player_t f[5];
+        memcpy(f, p, sizeof f);
+        for (int i = 0; i < 5; i++) f[i].team = (int8_t)i;
+        texts = tris = 0;
+        CHECK(mpm_draw(&sink, tri, NULL, &v, f, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_all, NULL) == 2 && tris == 0);
+        CHECK(said_c[0] == (0xff000000u | MPM_ENEMY_RGB) && said_c[1] == (0xff000000u | MPM_ENEMY_RGB));
+        texts = 0;
+        CHECK(mpm_draw(&sink, tri, NULL, &v, f, 5, 0, 1, MPM_NAMES_ALL, teams, 0xffb4c8dcu, 20.0f, seen_none, NULL) == 0 && texts == 0);   /* behind a wall: nothing */
+    }
     /* the crosshair's name: 11 characters at most, centred, light blue at its alpha */
-    mpm_player_t longp[2] = { { "Me", { 0, 0, 0 }, 0, 1 }, { "ABCDEFGHIJKLMNOP", { 5, 0, 0 }, 1, 1 } };
+    mpm_player_t longp[2] = { { "Me", { 0, 0, 0 }, 0, 1, 0 }, { "ABCDEFGHIJKLMNOP", { 5, 0, 0 }, 1, 1, 0 } };
     t.shown = 1; t.count = 15; texts = 0;
     mpm_draw_target(&sink, &t, longp, 2);
     CHECK(texts == 1 && !strcmp(said[0], "ABCDEFGHIJK") && said_x[0] == 320 - 44 && said_y[0] == MPM_TARGET_BASE && said_c[0] == fft_argb(MPM_TARGET_ARGB, 0.5f));
@@ -159,8 +183,8 @@ int main(int argc, char **argv) {
 
     if (argc >= 3) {   /* the look shots */
         if (font_load(argv[1]) != 0) { printf("no fonts.pak\n"); return 2; }
-        mpm_player_t a[6] = { { "Me", { 0, 0, 0 }, 0, 1 }, { "Zealot", { 4, 0.8f, -0.62f }, 0, 1 }, { "Bravo", { 12, -2.5f, -0.62f }, 0, 1 }, { "Echo", { 30, 4, -0.62f }, 0, 1 },
-                              { "Ranger", { 9, 2.2f, -0.62f }, 1, 1 }, { "Tango", { 20, -5, -0.62f }, 1, 1 } };
+        mpm_player_t a[6] = { { "Me", { 0, 0, 0 }, 0, 1, 0 }, { "Zealot", { 4, 0.8f, -0.62f }, 0, 1, 0 }, { "Bravo", { 12, -2.5f, -0.62f }, 0, 1, 0 }, { "Echo", { 30, 4, -0.62f }, 0, 1, 0 },
+                              { "Ranger", { 9, 2.2f, -0.62f }, 1, 1, 0 }, { "Tango", { 20, -5, -0.62f }, 1, 1, 0 } };
         mpm_target_t tg = { 4, 15 };
         shot(argv[2], 1, a, 6, &tg);   /* team game: three teammates near / mid / far, the crosshair on an enemy */
         a[1].team = 1; a[2].team = 1; a[3].team = 1;

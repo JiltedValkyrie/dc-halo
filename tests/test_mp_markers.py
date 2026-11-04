@@ -1,5 +1,5 @@
 """F15.names: the teammate triangles, the allies' names over their heads and the crosshair's target name (src/mp_markers.h, level.c mp_markers_draw / mp_target_step, MP ELF only).
-OpenCE interface/hud.c:902-992 (triangles), :1224-1257 (names over heads, allies only here: the enemies' names are a DEPARTURE, not built), game/game_engine.c:2966-3035 and
+OpenCE interface/hud.c:902-992 (triangles), :1224-1257 (names over heads as OpenCE: allies, and enemies in range, uncamouflaged, in sight), game/game_engine.c:2966-3035 and
 :8293-8352 (the crosshair's name). The host test runs the crop, the fades, the hold, the cone and the drawing; the pins keep the wiring. Run: python tests/test_mp_markers.py"""
 import os
 import re
@@ -37,7 +37,11 @@ class Pins(unittest.TestCase):
         self.assertIn('#include "mp_markers.h"', mp[:mp.index("#else")])   # the MP ELF only: the campaign's level.o is the same
         draw = re.search(r"static void mp_markers_draw\(void\) \{\n(.*?)\n\}\n", level, re.S).group(1)
         self.assertIn("var->teams && var->friendly_navpoints", draw)   # game_engine_display_team_indicators (game_engine.c:5245-5252)
-        self.assertIn("var->motion_sensor && text", draw)              # game_engine_draw_object_in_motion_sensor (:5299-5318)
+        self.assertIn("!var->motion_sensor || !text ? MPM_NAMES_NONE : var->teams && var->radar_players == 1 ? MPM_NAMES_FRIENDS : MPM_NAMES_ALL", draw)   # game_engine_draw_object_in_motion_sensor (:5299-5318): off, friends only, all
+        self.assertIn("hud_game_motion_sensor(&range, &speed)", draw)   # hud_player_name_enemy_range (hud.c:1102-1105): the motion sensor's range
+        self.assertIn("range, mp_names_seen, pl);", draw)               # hud_player_name_in_sight (hud.c:1071-1099)
+        players = re.search(r"static int mp_markers_players\(const mp_run_t \*r, mpm_player_t out\[MP_MAX_PLAYERS\]\) \{\n(.*?)\n\}\n", level, re.S).group(1)
+        self.assertIn("out[i].team = (int8_t)(g->v.teams ? g->p[i].team : i);", players)   # free for all: each player his own team (game_engine.c:7440-7452)
         self.assertIn("mpm_draw_target(gallery_mw(), &mp_target, pl, n);", draw)
         step = re.search(r"static void mp_target_step\(const mp_run_t \*r\) \{\n(.*?)\n\}\n", level, re.S).group(1)
         self.assertIn("aim_has && aim_cur.autoaim > 0.0f", step)       # find_closest_player_index: the aim assist's target first (:2971-2976)
@@ -46,10 +50,12 @@ class Pins(unittest.TestCase):
         self.assertIn("if (!mp_pause_open) mp_markers_draw();", level)
         self.assertIn("mpm_target_reset(&mp_target);", level)
 
-    def test_no_enemy_names_and_no_printf(self):
+    def test_names_as_opence_and_no_printf(self):   # her order 11-05: the names as OpenCE (hud.c:1224-1257), enemies too, by range, camo and sight
         h = read("src/mp_markers.h")
         self.assertNotIn("printf", h)
-        self.assertIn("p[i].team != p[self].team", h)   # allies only: the enemies' names are the DEPARTURE row, not built
+        self.assertIn("const int ally = p[i].team == p[self].team;   /* :1247 */", h)
+        self.assertIn("if (dist >= enemy_range || p[i].camo || (seen && !seen(seen_user, i))) continue;", h)   # :1153, :1155, :1156 in that order
+        self.assertNotIn("HYPOTHESIS: players.c:1258", h)
         self.assertIn("uint32_t hud_game_text_argb(void)", read("src/level_mp.h"))
         hud = read("src/hud_game.c")
         self.assertGreater(hud.index("uint32_t hud_game_text_argb(void) {"), hud.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n#include \"level_mp.h\""))
