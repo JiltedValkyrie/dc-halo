@@ -139,3 +139,11 @@ sessions awakened. Native menu/loaded-barrier checks add no verified campaign
 or online-demo completion. Keep campaign 55 percent / MP 15 percent and
 version integers; no image/build increment. Paired runtime, memory floors and
 formal Haiku review remain open; recovery record is PVP_MODERN_PLAN.md.
+
+Contributor two-human pickup residency, 2026-11-04 after `6b25aaa8`:
+Scholar/Parity unavailable to this contributor; no fresh estimates or old
+sessions awakened. Native residency checks add no verified campaign or online
+demo completion. Campaign preprocessing remains identical; keep campaign 55
+percent / MP 15 percent and version integers, with no image/build increment.
+Target memory/runtime gates and formal Haiku review remain open; receipt and
+next action are in PVP_MODERN_PLAN.md.

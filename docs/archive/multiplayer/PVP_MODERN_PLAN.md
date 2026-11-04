@@ -25,6 +25,51 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
+### Two-human pickup residency checkpoint (2026-11-04, after 6b25aaa8)
+
+The host's pickup interaction pool formerly followed only its camera, evicting
+objects near a separated guest. Online host population now also uses the living
+remote human's host-simulated actor position. Wrong role, missing/dead/reused
+actor, absent match player and invalid positions cannot add that second center.
+The host's own death does not remove the living guest's items. Authored item
+reach, hidden/absent state, saved depletion, dropped ammunition/age and refill
+ownership remain intact. This prepares collection; it does not implement remote
+collection or guest item visibility yet.
+
+OpenCE basis: `source/game/players.c:4595` player_examine_nearby_objects queries
+around each player's unit and calls player_examine_nearby_item; that function
+gates ammunition/grenade/equipment collection with players_decide_pickups
+(`:315,4305-4349`). DCE keeps its existing bounded residency adaptation, expanding
+coverage to the second human rather than making a second pool. The same 40
+pickup slots and 16 procedural-drop limit are shared. Saturation can still defer
+additional objects; density and residency cadence need actual-map qualification.
+
+Budget: new persistent data/heap/VRAM/AICA allocation 0 B. Population adds a
+temporary 12 B peer position and 4 B presence flag; target code/stack cost is
+unmeasured. Existing SH4ZAM distances are used. Online state remains 4,244 B;
+network layouts and the 200 B ceiling are untouched. Campaign preprocessing is
+identical, and offline MP still uses the original single-center path.
+
+Windows-native evidence: the existing local pickup test passed all four
+campaign/MP, strict/fast-math combinations in `mp-pickup-residency-first.log`.
+The new fixture initially omitted WPN_PLAYABLE; importing its production
+definition fixed the fixture. The next run exposed a genuine fast-math issue
+with float-by-value nonfinite validation. The new API now checks raw storage
+bits before arithmetic. `mp-pickup-residency-third.log` passes 13 checks in
+20.374 s, zero skips: actual pool and extracted level logic in strict/fast-math,
+campaign preprocessing, frozen a10/bridge guards and local-path checks. Across
+these receipts, 14 distinct focused checks passed. All ran serially on one
+Windows CPU, BelowNormal, Zig/Clang. Synthetic placements/tags are not a loaded
+map or gameplay demonstration. Formal Haiku review remains unavailable/pending.
+
+Next: host-owned collection and reload/weapon-swap handling for the remote
+human, then reliable item presence/refill/drop replication. Keep player
+powerups separate from bot health-pack behavior; do not swap global player
+state to simulate a remote human. Continue combat presentation and full match
+lifecycle afterward. The RE4 pipeline was still live at 00:32 local; Halo
+target/image/paired-Flycast work remains held. No new image, SH-4, Flycast,
+console, DreamPi or WAN acceptance. The full playable-demo goal remains active.
+
 ### Online launch checkpoint (2026-11-04, after 5b685dcd)
 
 HOST START now requests the existing READY-to-LOAD transition after both peers

@@ -783,6 +783,11 @@ unsigned gameplay_actor_take_pickup(gameplay_t *g, int actor, int pickup);
 /* Evict distant resident pickups; restore nearby persistent drops (model_tag=0).
  * Call at the residency refresh rate, not once per actor or once per tick. */
 void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range);
+#if DCE_MULTIPLAYER
+/* Online host: one bounded pool around both authoritative human positions.
+ * NULL/nonfinite peer falls back to the original single-center refresh. */
+void gameplay_update_pickup_residency_pair(gameplay_t *g, const float pos[3], const float peer[3], float range);
+#endif
 /* Collect at most one pickup. Ammo room supplied by current weapon inventory.
  * Health/shield/grenades applied here; caller applies returned ammo/weapon. */
 int gameplay_collect(gameplay_t *g, const float pos[3], unsigned ammo_room,
