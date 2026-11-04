@@ -33,7 +33,7 @@ class FetchDiagnostics(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp);probe=out/"cap.c"
             probe.write_text('#include "net/directory_fetch.h"\n#include <assert.h>\n#include <pthread.h>\n'
-                'static void *run(void *p){(void)p;for(int i=0;i<100;i++){directory_fetch_diagnostic(DF_AUTH,2,0,0,200,0,0,0,1,0);directory_read_diagnostic(0,1000,"1000",2,0);}return 0;}\n'
+                'static void *run(void *p){(void)p;for(int i=0;i<100;i++){directory_fetch_diagnostic(DF_AUTH,2,0,0,200,0,0,0,1,0,0,0);directory_read_diagnostic(0,1000,"1000",2,0);}return 0;}\n'
                 'int main(int argc,char **argv){(void)argv;if(argc>1){directory_read_diagnostic(1,1793800000,"1793800000",2,1);directory_read_diagnostic(0,1000,"1000x",0,0);directory_read_diagnostic(0,1000,"4294967296",0,0);directory_read_diagnostic(0,1000,"999999999999999",0,0);directory_read_diagnostic(0,1000,0,0,0);return 0;}pthread_t t[32];for(int i=0;i<32;i++)assert(!pthread_create(&t[i],0,run,0));for(int i=0;i<32;i++)assert(!pthread_join(t[i],0));return 0;}\n')
             result=subprocess.run([cc,"-std=c11","-Os","-Wall","-Wextra","-Werror","-ffunction-sections","-fdata-sections","-DSERIAL_VERBOSE=1",
                 '-DMBEDTLS_CONFIG_FILE="directory_tls_profile.h"',"-I"+str(ROOT/"src"),"-I"+str(ROOT/"src/net"),"-I"+str(deps/"mbedtls/include"),
@@ -79,7 +79,7 @@ class FetchDiagnostics(unittest.TestCase):
                     diag=[line for line in ran.stdout.splitlines() if line.startswith("DIR stage=")]
                     self.assertEqual(len(diag),0 if not mode else 8 if case==40 else 1)
                     for line in diag:
-                        m=re.fullmatch(r"DIR stage=(cfg|dns|connect|hs|verify|http|auth) tls=(-?\d+) flags=([0-9a-f]+) http=(\d+) ms_dns=(\d+) ms_hs=(\d+) ms_total=(\d+) active=(\d+) heap=(\d+) phase=(\d+) error=(\d+) sys=(-?\d+)",line)
+                        m=re.fullmatch(r"DIR stage=(cfg|dns|connect|hs|verify|http|auth) tls=(-?\d+) flags=([0-9a-f]+) http=(\d+) ms_dns=(\d+) ms_hs=(\d+) ms_total=(\d+) active=(\d+) heap=(\d+) phase=(\d+) error=(\d+) sys=(-?\d+) ms_setup=\d+ ms_auth=\d+",line)
                         self.assertIsNotNone(m,line)
                         stage=m[1];rc=int(m[2]);verify=int(m[3],16)
                         http,dns_ms,hs_ms,elapsed,is_active,heap,phase,error,system_error=map(int,m.groups()[3:])
