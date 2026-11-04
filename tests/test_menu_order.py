@@ -30,7 +30,7 @@ class Order(unittest.TestCase):
         self.assertNotIn("*row == 5", menu)
         draw = read("src/menu_draw.c")
         self.assertIn('labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" }', draw)   # d2's O1: the row reads OUTPOST with the release switch
-        self.assertIn("labels[menu_main_id(m, i)]", draw)   # the list shown now (a running campaign hides three modes)
+        self.assertIn("const int id = menu_main_id(m, i);", draw)   # the list shown now (a running campaign hides three modes)
         self.assertNotIn("Quit the campaign first.", draw)   # hidden rows, not greyed ones
         self.assertIn("menu_main_rows(m)", draw)
         self.assertIn("main_hidden(int id, int campaign)", menu)
