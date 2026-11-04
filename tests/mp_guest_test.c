@@ -294,14 +294,14 @@ static void host_guest_damage(void) {
     mp_run=&host;
     CHECK(!offer_position(&host,19)); /* INPUT reached host before application ACK */
     /* Lost ACK: resend same application records under the next outer sequence. */
-    wire_ms=300;mp_level_damage_send();CHECK(wire_kind==NET_K_DAMAGE && wire_len==sent_len);
+    wire_ms=500;mp_level_damage_send();CHECK(wire_kind==NET_K_DAMAGE && wire_len==sent_len);
     mp_level_receive(&host,NET_K_DAMAGE_ACK,ack,sizeof ack);
     CHECK(host.online.damage.tx.ack==2 && !mp_damage_prediction_allowed(&host.online.damage.tx,20));
     CHECK(!mp_damage_prediction_allowed(&host.online.damage.tx,19) && mp_damage_prediction_allowed(&host.online.damage.tx,21));
     CHECK(!offer_position(&host,20) && offer_position(&host,21)); /* ACK before old/new INPUT */
     mp_run=&guest;mp_level_receive(&guest,NET_K_DAMAGE,wire_data,wire_len);
     mp_level_guest_apply(&fall,&ground);CHECK(rumbles==2 && gameplay.player.hit_serial==2);
-    wire_ms=500;mp_level_damage_send();CHECK(wire_kind==NET_K_DAMAGE_ACK);
+    wire_ms=900;mp_level_damage_send();CHECK(wire_kind==NET_K_DAMAGE_ACK);
     /* Snapshot with this hit's velocity takes over once and clears pending impulse. */
     guest.online.snapshot.clock.tick=12;guest.online.authority.rules_tick=12;
     guest.online.snapshot.wire[1].pos[0]=30;guest.online.snapshot.wire[1].vel[0]=.3f;
@@ -310,14 +310,14 @@ static void host_guest_damage(void) {
      * not another acceleration. Its stale stun timer is aged on host time. */
     mp_damage_event_t third=second;third.tick=11;third.stun_ticks=1;
     CHECK(mp_damage_push(&host.online.damage.tx,&third));
-    mp_run=&host;wire_ms=700;mp_level_damage_send();
+    mp_run=&host;wire_ms=1300;mp_level_damage_send();
     mp_run=&guest;mp_level_receive(&guest,NET_K_DAMAGE,wire_data,wire_len);
     mp_level_guest_apply(&fall,&ground);CHECK(rumbles==3 && gameplay.player.knock[0]==0 && !gameplay.player.stun_ticks);
     /* Future life waits; new-life snapshot retires obsolete events and never
      * borrows their damage, score or impulse. Death is snapshot-owned too. */
     mp_damage_event_t future=first;future.life=2;future.tick=30;future.flags=MP_DAMAGE_KILLED;
     CHECK(mp_damage_push(&host.online.damage.tx,&future));
-    mp_run=&host;wire_ms=900;mp_level_damage_send();
+    mp_run=&host;wire_ms=1700;mp_level_damage_send();
     mp_run=&guest;mp_level_receive(&guest,NET_K_DAMAGE,wire_data,wire_len);mp_level_guest_apply(&fall,&ground);
     CHECK(guest.online.damage.rx.applied==3 && !gameplay.player.dead && rumbles==3);
     guest.online.authority.player[1].life=3;guest.online.snapshot.clock.tick=31;
@@ -331,7 +331,7 @@ static void host_guest_damage(void) {
     for(unsigned n=0;n<MP_DAMAGE_QUEUE;n++) mp_level_remote_damage(GP_EVENT_HUMAN_HURT,WPN_NONE,at,effect);
     CHECK(!mp_leave && host.online.damage.tx.written==32);
     mp_level_remote_damage(GP_EVENT_HUMAN_HURT,WPN_NONE,at,effect);
-    CHECK(mp_leave && strstr(campaign_error,"damage queue") && host.online.damage.tx.written==32);
+    CHECK(!mp_leave && host.online.damage_dropped==1 && host.online.damage.tx.written==32);
 }
 
 static void snapshot_damage_order(void) {
@@ -354,7 +354,7 @@ static void snapshot_damage_order(void) {
     /* Future life arrives before its spawn snapshot, then applies feedback
      * without treating the killed flag as local health/death authority. */
     e.life=2;e.tick=20;e.flags=MP_DAMAGE_KILLED;
-    CHECK(mp_damage_push(&host,&e));n=mp_damage_send(&host,7,0,200,1,data);
+    CHECK(mp_damage_push(&host,&e));n=mp_damage_send(&host,7,0,1000,1,data);
     CHECK(mp_damage_receive(&guest.online.damage.rx,7,0,data,n));mp_level_guest_apply(&fall,&ground);
     CHECK(guest.online.damage.rx.applied==1 && rumbles==1);
     guest.online.authority.player[1].life=2;guest.online.snapshot.clock.tick=21;guest.online.authority.rules_tick=21;

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 def network_version(family='native'):
     root=Path(__file__).resolve().parents[2]
     header=root/('src/net_proto.h' if family=='dce' else 'src/net/opence_session.h')
-    name='NET_PROTO' if family=='dce' else 'OPENCE_SESSION_NETWORK_VERSION'
+    name='NET_DIRECTORY_VERSION' if family=='dce' else 'OPENCE_SESSION_NETWORK_VERSION'
     match=re.search(r'^#define '+name+r' ([0-9]+)u?\b',header.read_text(),re.M)
     if not match:raise ValueError('native client network version missing')
     return int(match.group(1))

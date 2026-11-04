@@ -38,7 +38,7 @@ void thd_sleep(unsigned ms) {
 }
 void mbedtls_platform_zeroize(void *p,size_t n) {memset(p,0,n);}
 int directory_runtime_endpoint(directory_endpoint_t *e,unsigned family) {
-    assert(in_worker&&family==DB_PROTOCOL_DCE);memset(e,0,sizeof *e);e->network_version=NET_PROTO;e->advertised_port=45150;
+    assert(in_worker&&family==DB_PROTOCOL_DCE);memset(e,0,sizeof *e);e->network_version=NET_DIRECTORY_VERSION;e->advertised_port=45150;
     return fail_mode!=1;
 }
 int directory_platform_identity(uint8_t secret[64],uint8_t pub[32]) {
