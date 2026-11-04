@@ -166,6 +166,10 @@ class Fixture:
 
 class VerifyBuildInputsTests(unittest.TestCase):
     def setUp(self):
+        # Ambient developer maps must not satisfy this synthetic fixture.
+        env = mock.patch.dict(os.environ, {"DCE_H2_MAPS": ""})
+        env.start()
+        self.addCleanup(env.stop)
         self.tmpdir = tempfile.TemporaryDirectory()
         self.fx = Fixture(Path(self.tmpdir.name))
 

@@ -16,6 +16,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from opence_path import UNAVAILABLE, opence_file  # noqa: E402
 
 
+def active_cpp_guards(text, end):
+    """Track enclosing branches, so nested feature guards cannot hide an escape."""
+    stack = []
+    for line in text[:end].splitlines():
+        directive = re.match(r"\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)", line)
+        if not directive:
+            continue
+        kind, condition = directive.groups()
+        if kind in ("if", "ifdef", "ifndef"):
+            stack.append((kind, condition.strip()))
+        elif kind in ("else", "elif"):
+            stack[-1] = (kind, condition.strip())
+        else:
+            stack.pop()
+    return stack
+
+
 def sh4zam_include():
     for candidate in (ROOT / "third_party/sh4zam/include", Path(os.environ.get("SH4ZAM", "")) / "include"):
         if (candidate / "sh4zam/shz_sh4zam.h").exists():
@@ -242,7 +259,7 @@ class MpCarnage(MpEngineHost):
         self.assertIn("mp_carnage_open = 0;", body[:body.index("\n}\n")])
         for at in ("static uint8_t mp_carnage_open;", "static void mp_carnage_frame_draw(int in_pause) {"):
             i = lv.index(at)
-            self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, i):i])   # MP ELF only
+            self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(lv, i))   # MP ELF only
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         self.assertIn('mp_labels[MP_PAUSE_ROWS] = { "CARNAGE REPORT", "RESUME GAME", "SETTINGS", "QUIT MATCH" };', draw)
         text = (ROOT / "src/mp_carnage.h").read_text(encoding="utf-8")
@@ -433,7 +450,7 @@ class MpFemale(unittest.TestCase):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         for at in (lv.index("static int mp_player_female(int p)"), lv.index("static void mp_female_load(void) {"), lv.index("static const model_t *mp_body_pick("),
                    lv.index("    if (mp_mode) mp_female_load();"), lv.index("    mp_female_free();\n#endif\n    cryo_choreo_reset();")):
-            self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # MP ELF only
+            self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(lv, at))   # MP ELF only
         self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("static int level_multiplayer_run("))   # each match, after the bots' personas
         # F-MP-HUMAN-GENDER part A (2026-11-03): the human's bit from main.c, the OUTPOST profile's gender once the profile is finished; no profile: male
         self.assertIn("int32_t score_to_win, int human_female) {", lv)
@@ -656,12 +673,12 @@ class LevelMatchWiring(unittest.TestCase):
         body = lv[lv.index("static void mp_pause_close(void) {"):lv.index("static void mp_pause_draw(void) {")]
         for stall in ("pause_active", "hud_game_silence", "ambient_set_paused", "render_drain", "settings_save", "pvr_wait_ready"):
             self.assertNotIn(stall, body)   # none of resident_pause: the world, the bots, the sound and the clock run on
-        self.assertIn("mp_mode = online ? 2 : 1; mp_leave = 0; mp_pause_open = 0;", lv)
+        self.assertIn("mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0;", lv)
         for ifdef in ("static uint8_t mp_pause_open;", "static void mp_pause_close(void) {"):
             at = lv.index(ifdef)
             self.assertGreater(at, lv.rindex("#if DCE_MULTIPLAYER", 0, at))
             self.assertLess(lv.rindex("#if DCE_MULTIPLAYER", 0, at), at)
-            self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # inside the MP ELF's block: the campaign level.o is as it was
+            self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(lv, at))   # inside the MP ELF's block: the campaign level.o is as it was
 
     def test_campaign_build_has_no_match(self):
         at = self.lv.index("static int mp_mode;")
@@ -669,8 +686,7 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn('#include "mp_level.h"', block)
         self.assertIn('#include "mp_net.h"', block)
         self.assertIn('#include "mp_motion.h"', block)
-        self.assertNotIn("#else", block)
-        self.assertNotIn("#endif", block)
+        self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(self.lv, at))
         self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"
                       "#define mp_level_sounds_load() ((void)0)", self.lv)   # a macro: an inline stub moved lamp_bake_apply's code (SH-4, S6)
         self.assertIn("static inline void mp_hook_attach(void) {}\n#define MP_VEH_OK(pi) 1\n#endif", self.lv)   # F15.v: no vehicle filter in the campaign ELF
