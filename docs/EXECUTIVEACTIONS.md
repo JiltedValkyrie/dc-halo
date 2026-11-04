@@ -255,3 +255,16 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Fact: Parity's boot 1 (PARITYTEST b1, 10:09-10:12Z) reached the title scene clean (SINGLE IMAGE row, AICA pool 1915 KB, SCENE 1558 KB VRAM free, no UPFAIL, no upload failed, no underrun in 90 s) but cannot drive Flycast's menus (no input tool; SendKeys on her desktop refused), so every gameplay gate stays OWED: per-map end-load heap >= 2 MB (b40 / d40 with H2 Cortana +116 KB), UPFAIL / VRAM per map, first-run page, DOSSIER pause x20, c20 Spark guide, x-scene cards, fps / Hitch.
 - Question: hold the push for a gameplay boot, or push on her standing order?
 - Call: pushed origin main ee050f2..80738d5 (merge 8ae4256, no force). Why: her order of 2026-11-02 ("go ahead and push changes to main"), she knows nobody can test while she sleeps; the title boot is clean; revert is one commit; tested on host (10 shards green) and by Senior's data audits. Morning report: b1 is NOT gameplay-booted; she boots out/halo-dce-v0.5.5-b1.cdi (quiet) first; an unattended Parity autoplay hook (PARITYTEST only) needs her go and a build.
+
+
+## 2026-11-04 - prioritize current multiplayer feature completeness
+
+User: "lets implement the changes and we'll raise them in the final pull request";
+"for now aim for feature completeness". Lead applies this to the active BBA,
+menu, native networking, directory and browser feature work: measured resident
+increases no longer require an offset before feature integration. Preserve
+measurements and disclose costs, actual fit evidence and unresolved risks in
+the final PR. This supersedes the earlier pending BBA9324B and menu1982B holds.
+It does not establish hardware fit or gameplay acceptance, authorize private
+asset publication, permit a main merge, or release desktop control. Split-screen
+is explicitly out of scope. Parity/Scholar behavioral review remains required.
