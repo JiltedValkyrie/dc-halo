@@ -165,21 +165,29 @@ int directory_runtime_endpoint(directory_endpoint_t *e,unsigned protocol) {
     e->hostname[host]=0;e->certificate_size=ca;good=1;
 done:fclose(f);return good;
 }
+/* Worker-local cadence spans boot and catalog checks. Match admission's
+ * bounded yielding without retaining progress or skipping any cancellation. */
+typedef struct {
+    directory_job_t *job;
+    uint32_t calls;
+} directory_read_progress_t;
 static int keep_reading(void *context) {
-    if(cancelled(context))return 0;
-    thd_pass();return 1;
+    directory_read_progress_t *progress=context;
+    if(cancelled(progress->job))return 0;
+    if(!(++progress->calls&31u))thd_sleep(1);
+    return !cancelled(progress->job);
 }
 /* Catalog CRC validates declared manifest structure, not the asset payloads.
  * Existing selected-map admission still verifies every actual file byte. */
-static int catalog_crc(directory_job_t *j,const char *folder,uint32_t *crc) {
+static int catalog_crc(directory_read_progress_t *progress,const char *folder,uint32_t *crc) {
     char path[256];uint8_t b[NET_MANIFEST_RECORD];net_manifest_t manifest;
     int n=snprintf(path,sizeof path,DIRECTORY_CONFIG_ROOT "/%s/pvp_manifest.bin",folder);
-    if(n<0||(size_t)n>=sizeof path||!keep_reading(j))return 0;
+    if(n<0||(size_t)n>=sizeof path||!keep_reading(progress))return 0;
     FILE *f=disc_fopen(path,"rb");if(!f)return 0;
     int ok=0;
     if(disc_fread(b,1,NET_MANIFEST_HEADER,f)!=NET_MANIFEST_HEADER||!net_manifest_begin(&manifest,b,NET_MANIFEST_HEADER))goto done;
     while(manifest.read<manifest.count) {
-        if(!keep_reading(j)||disc_fread(b,1,sizeof b,f)!=sizeof b||!net_manifest_record(&manifest,b,folder))goto done;
+        if(!keep_reading(progress)||disc_fread(b,1,sizeof b,f)!=sizeof b||!net_manifest_record(&manifest,b,folder))goto done;
     }
     if(disc_fread(b,1,1,f)||ferror(f)||!net_manifest_finish(&manifest))goto done;
     *crc=manifest.crc;ok=1;
@@ -201,13 +209,14 @@ static int fetch_dce(directory_job_t *j,const directory_fetch_ops_t *ops) {
     if(!directory_dce_read(&j->dce,j->request.response,j->request.length,&h,&trust,&crypto,reply.signature_time))return DB_ERR_VERIFY;
 #endif
     uint32_t build=0;
-    if(net_manifest_boot(DIRECTORY_CONFIG_ROOT,&build,keep_reading,j)!=NET_DATA_OK)return DB_ERR_CONFIG;
+    directory_read_progress_t progress={j,0};
+    if(net_manifest_boot(DIRECTORY_CONFIG_ROOT,&build,keep_reading,&progress)!=NET_DATA_OK)return DB_ERR_CONFIG;
     uint32_t crc[MAP_MP_COUNT]={0};uint8_t checked[MAP_MP_COUNT]={0},valid[MAP_MP_COUNT]={0};
     for(unsigned i=0;i<j->dce.count;i++) {
         const directory_dce_entry_t *e=&j->dce.entries[i];
         if(e->build!=build||e->map>=MAP_MP_COUNT)continue;
         const map_mp_t *map=map_mp(MAP_MP_FIRST+e->map);if(!map)continue;
-        if(!checked[e->map]){checked[e->map]=1;valid[e->map]=(uint8_t)catalog_crc(j,map->folder,&crc[e->map]);}
+        if(!checked[e->map]){checked[e->map]=1;valid[e->map]=(uint8_t)catalog_crc(&progress,map->folder,&crc[e->map]);}
         j->compatible[i]=valid[e->map]&&crc[e->map]==e->map_crc;
     }
     return cancelled(j)?DB_ERR_NETWORK:DB_ERR_NONE;

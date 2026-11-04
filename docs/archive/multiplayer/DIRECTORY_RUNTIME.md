@@ -188,3 +188,26 @@ run strict+ASan/UBSan; menu tests cover pending failures, cancel/navigation/rese
 same-pointer repair/retry and manual LAN bypass. Parity source PASS; Designer
 approved eight states in both themes from synthetic real-font renders. No device
 hotplug, secure transfer, game boot or paired-play acceptance is inferred.
+
+## Post-fetch search read cadence (2026-11-04)
+
+CODED, source-only. After signed directory fetch, boot fingerprint and catalog
+prechecks now sleep1 ms every32 callbacks instead of yielding every callback.
+One worker-local job pointer/counter spans boot and all catalog scans; cancellation
+is checked every callback and again after sleep. All reads, CRCs, catalog contracts
+and selected-match full admission remain unchanged, with no retained cache.
+This changes post-fetch search only, not HOST's separate full game-data check.
+It is not included in frozen build11 and has no measured runtime speed result.
+
+OpenCE `source/networking/network_client_manager.c:1315-1344` rejects missing or
+incompatible maps before precache. This KOS scheduling adaptation preserves that
+contract, signed-directory trust and existing DCE compatibility/expiry policy.
+
+Context layout8 B on SH-4, within existing32768 B worker stack; compiler stack/text
+delta remains unmeasured pending SDK qualification. Job heap/static state,
+VRAM and AICA delta0 B. Blocking disc latency remains unbounded.
+Actual runtime plus shared reader passes strict and ASan/UBSan with independent
+Python zlib boot/catalog oracles, changed bytes/CRC refusal, mid-batch cancellation,
+cancellation during the boundary sleep, missing boot, malformed catalog and
+drain/retry. Parity source review PASS. Hardware, emulator timing and image
+acceptance remain OPEN; this is no claim to fix the observed long HOST check.
