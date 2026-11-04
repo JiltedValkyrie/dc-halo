@@ -1,6 +1,6 @@
 // Signed game directory transport; no browser cookie and no operator endpoints.
 export const DIRECTORY_RESPONSE_LIMIT = 65 * 1024; // Go MaxServers64 * Entry<=1024 + envelope<=1024.
-const list = "/v1/dce/servers", item = /^\/v1\/dce\/servers\/[0-9a-f]{16}$/;
+const list = "/v1/dce/servers", item = /^\/v1\/dce\/servers\/[0-9a-f]{16}(?:\/join)?$/;
 const answer = (status, text) => new Response(text, { status, headers: {
   "Cache-Control": "no-store", "Content-Type": "text/plain", "X-Content-Type-Options": "nosniff"
 } });
@@ -46,6 +46,9 @@ export async function proxyDirectory(request, env, fetcher = fetch) {
     catch { return answer(controller.signal.aborted ? 504 : 413, "Request refused"); }
     const headers = new Headers({ "X-Halo-Directory-Key": env.DIRECTORY_UPSTREAM_KEY, "Accept": "application/json", "Accept-Encoding": "identity" });
     if (!isList) headers.set("Authorization", auth);
+    // Set by Cloudflare at the edge, so a caller cannot choose it.
+    const client = request.headers.get("CF-Connecting-IP");
+    if (client) headers.set("X-Halo-Client-IP", client);
     if (request.method === "PUT") headers.set("Content-Type", "application/json");
     upstream.pathname = url.pathname; upstream.search = url.search;
     let response;

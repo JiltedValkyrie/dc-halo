@@ -132,6 +132,32 @@ class EstablishedFlows(HelperGuestMode):
             self.endpoint.recvfrom(64)
 
 
+class RelayEgress(unittest.TestCase):
+    def test_only_browser_host_reaches_relay_hello_and_only_there(self):
+        endpoint = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        endpoint.bind((ADDRESS, 0))
+        endpoint.settimeout(.25)
+        self.addCleanup(endpoint.close)
+        port = endpoint.getsockname()[1]
+        os.environ['HALO_GATEWAY_RELAY'] = f'{ADDRESS}:{port}'
+        self.addCleanup(os.environ.pop, 'HALO_GATEWAY_RELAY')
+        host = Guest('host', 1, port=25151)
+        self.addCleanup(lambda: (host.p.kill(), host.p.wait()))
+        host.arp()
+        host.send(udp(host.addr, ADDRESS, 5150, port, b'hello'))
+        self.assertEqual(endpoint.recvfrom(64)[0], b'hello')
+        host.send(udp(host.addr, ADDRESS, 5151, port, b'wrong source'))
+        host.send(udp(host.addr, ADDRESS, 5150, port+1 if port < 65535 else port-1, b'wrong port'))
+        with self.assertRaises(socket.timeout):
+            endpoint.recvfrom(64)
+        guest = Guest('guest', 2, port=1, directory=DIRECTORY, control=True)
+        self.addCleanup(lambda: (guest.p.kill(), guest.p.wait()))
+        guest.arp()
+        guest.send(udp(guest.addr, ADDRESS, 5150, port, b'guest refused'))
+        with self.assertRaises(socket.timeout):
+            endpoint.recvfrom(64)
+
+
 class ServerRoles(unittest.IsolatedAsyncioTestCase):
     def server(self, **kwargs):
         return GatewayServer(os.environ['HALO_GATEWAY_BINARY'], 'x'*40, **kwargs)

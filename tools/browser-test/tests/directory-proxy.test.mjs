@@ -47,3 +47,13 @@ test('Go maximum typed catalogue fits conservative bound with HTML escaped name'
  const catalogue={protocol:1,family:'dce-net',network_version:3,master:{key_id:id,time:max64},ttl:90,truncated:false,servers:Array(64).fill(entry)};
  assert.ok(encode(catalogue).length<DIRECTORY_RESPONSE_LIMIT);
 });
+
+test("edge client address is forwarded and join route is accepted", async () => {
+ const headers = { Authorization: "OpenCE-Ed25519 x", "CF-Connecting-IP": "203.0.113.5" };
+ let seen;
+ const key = "d".repeat(40);
+ const response = await proxyDirectory(new Request("https://t.invalid/v1/dce/servers/" + "a".repeat(16) + "/join", { method: "PUT", headers }),
+   { DIRECTORY_UPSTREAM_URL: "https://up.invalid", DIRECTORY_UPSTREAM_KEY: key, GUEST_GATEWAY_KEY: "g".repeat(40) },
+   async (url, init) => { seen = init.headers.get("X-Halo-Client-IP"); return new Response("{}", { status: 200 }); });
+ assert.equal(response.status, 200); assert.equal(seen, "203.0.113.5");
+});

@@ -1,0 +1,8 @@
+# sslip.io gives a stable HTTPS name for this IP with no domain to buy. The Worker is the only intended caller:
+# every route still needs the dedicated keys the backends check.
+PUBLIC_IP.sslip.io {
+	@directory path /v1/dce/*
+	reverse_proxy @directory 127.0.0.1:18119
+	reverse_proxy /api/* 127.0.0.1:18116
+	respond 404
+}
