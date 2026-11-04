@@ -61,6 +61,7 @@ int mp_net_take_load(mp_net_ticket_t *t) {
         !net_pregame_take_load(&lobby.pending.game)) return 0;
     memset(t, 0, sizeof *t);
     t->match = *net_play_match(&np); t->role = (uint8_t)np.role;
+    t->local_link = np.s.link; t->peer_link = np.s.peer_link;
     t->nonce = lobby.pending.game.nonce;
     const int local = np.role == NET_ROLE_HOST ? 0 : 1;
     t->player[local] = np.s.me; t->player[local ^ 1] = np.s.peer;
@@ -79,6 +80,18 @@ int mp_net_loaded(const mp_net_ticket_t *t) {
     if (mp_net_match_state(t) < 0) return 0;
     if (lobby.pending.game.phase >= NET_PRE_LOADED) return 1;
     return net_pregame_loaded(&lobby.pending.game, np.role);
+}
+
+unsigned mp_net_send(const mp_net_ticket_t *t, int kind, const void *data, unsigned len) {
+    if (!data || !len || len > NET_MAX_PAYLOAD || mp_net_match_state(t) != 1) return 0;
+    if (kind != (t->role == NET_ROLE_HOST ? NET_K_SNAP : NET_K_INPUT)) return 0;
+    return net_play_send(&np, kind, data, len);
+}
+
+int mp_net_playing(const mp_net_ticket_t *t) {
+    if (mp_net_match_state(t) != 1) return 0;
+    net_pregame_playing(&lobby.pending.game);
+    return 1;
 }
 
 void mp_net_finish(const mp_net_ticket_t *t, int reason) {

@@ -4,6 +4,12 @@ Her order (2026-11-01): at every commit Lead asks Scholar and Parity what percen
 (v0.5.0 = 50 %, docs/VERSIONING.md). Each answer is one line with a reason (levels beatable, OpenCE hooks wired, cinematics complete).
 Only Lead changes `src/version.h`.
 
+Contributor host remote controls, 2026-11-03 after `d75ab719`: current Scholar
+and Parity sessions remain unavailable; no fresh estimates were obtained and
+no old sessions were awakened. Host input/movement preparation adds no verified
+campaign completion. Lead keeps 0.5.5, no image increment. Source/host checks
+do not establish campaign, SH-4, Flycast or console acceptance.
+
 Contributor multiplayer integration, 2026-11-03: current Scholar and Parity
 sessions are unavailable; no new estimates were obtained and no older session
 was awakened. The merge of `5a23bd34` into `feature/pvp-modern` adds no verified

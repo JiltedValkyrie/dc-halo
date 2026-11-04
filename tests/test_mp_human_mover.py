@@ -27,6 +27,19 @@ class HumanMover(unittest.TestCase):
             directory = Path(temp)
             fx.room_scene().write(directory, "room")
             fx.ramp_scene(20).write(directory, "ramp")
+            level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+            begin = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
+            online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
+            functions = []
+            for name in ("mp_level_receive", "mp_level_poll", "mp_level_remote_move"):
+                begin = level.index(f"static void {name}(")
+                # Skip the forward declaration for the poll.
+                if level.index(";", begin) < level.index("{", begin):
+                    begin = level.index(f"static void {name}(", begin + 1)
+                functions.append(level[begin:level.index("\n}\n", begin) + 3])
+            template = (ROOT / "tests/mp_remote_level.inc").read_text(encoding="utf-8")
+            (directory / "mp_remote_level_generated.h").write_text(
+                template.replace("/* ONLINE_TYPE */", online).replace("/* LEVEL_FUNCTIONS */", "\n".join(functions)), encoding="utf-8")
             for fast in (False, True):
                 outputs = []
                 for multiplayer in (0, 1):
@@ -34,7 +47,7 @@ class HumanMover(unittest.TestCase):
                     flags = ["-ffast-math", "-Wno-nan-infinity-disabled"] if fast else []
                     cmd = [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                            f"-DDCE_MULTIPLAYER={multiplayer}", "-Dmemalign(a,n)=malloc(n)",
-                           "-Isrc", f"-I{sh4zam / 'include'}",
+                           "-Isrc", f"-I{directory}", f"-I{sh4zam / 'include'}",
                            "tests/mp_human_mover_test.c", "src/bipmove.c", "src/collision.c",
                            "-lm", "-o", str(exe)]
                     build = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)

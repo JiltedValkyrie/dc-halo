@@ -95,6 +95,10 @@ static void ownership(void) {
 }
 #endif
 
+#if DCE_MULTIPLAYER
+#include "mp_remote_level_generated.h"
+#endif
+
 int main(int argc, char **argv) {
     CHECK(argc == 3);
     bipmove_bsp_t bsp;
@@ -146,6 +150,7 @@ int main(int argc, char **argv) {
     }
 #if DCE_MULTIPLAYER
     ownership();
+    remote_level_checks();
 #endif
     printf("PASS local trace %08x; pool %zu bytes\n", trace, sizeof bodies);
     M.bsp = NULL; M.on = 0;
