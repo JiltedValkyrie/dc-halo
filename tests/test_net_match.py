@@ -116,7 +116,7 @@ class Host(unittest.TestCase):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         with tempfile.TemporaryDirectory(prefix="net-items-") as temp:
             src = Path(temp) / "t.c"; src.write_text(ITEMS); exe = Path(temp) / "t.exe"
-            subprocess.check_call([cc, "-std=c11", "-Wall", "-Isrc", "-Itests", str(src), "-o", str(exe)], cwd=ROOT)
+            subprocess.check_call([cc, "-std=c11", "-Wall", "-Isrc", "-Itests", "-I" + str(Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"), str(src), "-o", str(exe)], cwd=ROOT)
             self.assertEqual(subprocess.run([str(exe)]).returncode, 0)
 
     def test_bba_send_never_waits(self):

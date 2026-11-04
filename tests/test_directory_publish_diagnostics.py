@@ -75,7 +75,7 @@ int main(int argc,char **argv) {
                         if mode==6:self.assertEqual(row[5],0);self.assertGreater(row[6],0)
                     if mode==0:self.assertEqual(rows[-1][5],4)
             # Compare optimized OFF object against pinned parent source; no debug paths.
-            base=subprocess.check_output(["git","show","1ef20e83:src/net/directory_publish.c"],cwd=ROOT)
+            base=subprocess.check_output(["git","show","1ef20e83:src/net/directory_publish.c"],cwd=ROOT).replace(b"NET_PROTO",b"NET_DIRECTORY_VERSION")
             baseline=out/"directory_publish.c";baseline.write_bytes(base)
             objects=[]
             for index,source in enumerate((baseline,ROOT/"src/net/directory_publish.c")):
