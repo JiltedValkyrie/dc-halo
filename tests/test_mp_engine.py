@@ -413,6 +413,22 @@ class MpFrameSkip(unittest.TestCase):
         self.assertIn("r->hitch_said = 1;", tick)   # once a match
 
 
+class MpAudioOrder(unittest.TestCase):
+    """F15.a (her b5 log, 2026-11-04): SIDEWINDER lost ambl0 (81 KB refused, 115 KB free: the 48 KB lazy headroom held back, not fragmentation) and BLOOD GULCH lost vehh1 + 8 clips
+    (the vehicle loops loaded last, after 193 KB of variety). In a match the ambience takes the whole budget and the vehicle loops load first; the campaign is unchanged (mp_mode is 0)."""
+
+    def test_order(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("sfx_set_preload_headroom(mp_mode ? 0u : AICA_LAZY_HEADROOM);", lv)
+        self.assertIn("sfx_set_preload_headroom(mp_mode ? 0u : AICA_DETAIL_HEADROOM);", lv)
+        self.assertIn("campaign_mode && !firefight_mode && (vehicle_ready || mp_level_vehicles_present())", lv)
+        early = lv.index("camp_vs_early = 1;")
+        self.assertLess(early, lv.index("sfx_set_preload_headroom(mp_mode ? 0u : AICA_LAZY_HEADROOM);"))   # the loops before the ambience
+        self.assertIn("#define mp_level_vehicles_present() 0", lv)   # the campaign ELF: no code
+        fn = lv[lv.index("static int mp_level_vehicles_present(void) {"):]
+        self.assertIn('fopen(map_file("vehicles.bin"), "rb")', fn[:200])
+
+
 class MpTeleporters(unittest.TestCase):
     """F15.tele (Lead 2026-11-04: Chiron TL-34 and Boarding Action need them): OpenCE game_engine.c:4391-4598 game_engine_update_teleporter, every player every
     game tick: the 0.5 wu source sphere, the first target of the same team index, the facing turn, teleporter_index cleared past 1 wu, blocked message every 120
