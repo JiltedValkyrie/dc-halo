@@ -244,6 +244,8 @@ def steps(name):
         mp = mp_maps.mp_step_commands(name, T)
         order.insert(order.index("map-info") + 1, "netgame")
         order.insert(order.index("collision") + 1, "mp-nav")
+        order.insert(order.index("collision") + 1, "dco-touch")   # F-MP-DCO-TOUCH: the .dco owners gain every cluster a chunk's triangles touch (needs the .dcc and the .dcv)
+        table["dco-touch"] = [T + "dco_touch.py", *m]
         order += [k for k in mp if k not in order]   # a hosted Halo 2 map's netgame / nav steps (mp_maps.MP_H2_HOSTED): last, after the host's own
         table.update(mp)
         table["cross-quads"] = table["cross-quads"] + ["--no-rock-cards"]   # her 2026-11-04 order: no rock cross-quads in a match; a rock's far form is its models_x.pak hand cut (import/3d/<map>/scenery/<name>/), else it fades at OBJECT DISTANCE. Trees and plants keep their cards. The campaign maps never take this branch.
@@ -330,6 +332,8 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False):
     unknown = set(only or ()) - table.keys()
     if unknown:
         raise SystemExit(f"unknown steps: {', '.join(sorted(unknown))}")
+    if only and "dco-touch" in table and ("bsp" in only or "collision" in only) and "dco-touch" not in only:
+        only = [*only, "dco-touch"]   # a rewritten .dco has lost the touch pass (and a new .dcc changes the clusters it finds): an MP map's bsp / collision step always chains it (steps() holds it for the MP maps only)
     for step, command in table.items():
         if only and step not in only:
             continue
