@@ -33833,7 +33833,6 @@ after_input:
 #if DCE_MULTIPLAYER
             MP_CRUMB("update");
             if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);
-            MP_CRUMB("updated");
             else
 #endif
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
