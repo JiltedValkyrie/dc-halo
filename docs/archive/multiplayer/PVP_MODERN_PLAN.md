@@ -20,15 +20,16 @@ Two local Flycast instances establish local-network evidence only. Internet
 acceptance requires a peer on a separate internet connection and paired
 join/play/reconnect evidence. DreamPi remains a separate hardware gate.
 
-Private baseline image `halo-dce-v0.55-b6-mp0.15-PARITYTEST.cdi` is now built
-from clean `3821f3cd`: 86,407,273 B, SHA-256
-`2371a48085a3ca1c33892b8e797513fa0b45b4008d8702177e3a9a70e69445f4`.
-Full input verification passes. All 63 staged files read back exactly from
-the CDI, and its unscrambled boot program equals the sealed ELF load image.
-The image contains Blood Gulch only and a truthful partial Disc 3 marker.
-The absent story-art source-picture warning remains recorded.
+Latest private image `halo-dce-v0.55-b7-mp0.15-PARITYTEST.cdi` is built from
+clean `05cfbdf4`: 86,458,665 B, SHA-256
+`df892d57fc71fd8b6030dab567dd54bec5aec0b80a11bfbaa6860974b79fe28e`.
+Input verification passes. All 65 staged files read back exactly from the
+CDI; its 2,371,956 B unscrambled boot program equals the sealed ELF load image.
+Blood Gulch only, partial Disc 3 marker, RELS, native admission enabled,
+CROSSPLAY default OFF. The native world/control/combat bridge is not in this
+image. Story-art source-picture warning retained. No gameplay acceptance.
 
-An authorized isolated Flycast HLE/OpenGL boot reaches the actual title screen
+The preceding b6 authorized isolated Flycast HLE/OpenGL boot reaches the actual title screen
 with the expected v0.55 b6 / MP0.15 label; controller replay reaches the
 multiplayer setup page with Blood Gulch, Host and Join. These establish boot/UI evidence
 only. No shared movement, combat, load-memory budget, WAN or native PC
@@ -162,7 +163,7 @@ version credit is added by this source checkpoint.
 The clean `f3dda4b8` MP build links with native admission and bounded content
 worker diagnostics. Its private stage verifies 65 files / 72,018,470 B, with
 55 DPM records / 46,526,874 payload B. The original map is not staged.
-This is build/file evidence; no image7 or paired gameplay acceptance yet.
+This is build/file evidence; no paired gameplay acceptance yet.
 
 The ten-shard suite exposed stale fixture assumptions and one real runtime
 fault: HUD flash phase zero called the raw reciprocal-square-root helper,
@@ -182,11 +183,12 @@ Voice export validation uses exact aligned index totals for both forms; a
 disc-dependent 70 KB census cap is removed. The actual runtime AICA budget,
 margin and full/trimmed/silent fallback are unchanged and remain tested.
 
-Original failures stay in the private receipts. Focused repairs/supplements
-must finish successfully before packaging; remaining unavailable campaign
-fixtures remain explicit skips. The pipeline will verify source identities,
-relink HUD and version from the committed checkpoint, and verify staged/image
-bytes. Campaign55/MP15 stay unchanged. Formal Haiku review is unavailable;
+Original failures stay in the private receipts. Committed-candidate rerun:
+208 checks, 179 pass, 29 unavailable-corpus skips, zero failures/errors.
+The relink changes only HUD and version objects; 119 others are byte-identical.
+Linked text2,350,164/data16,840/BSS1,752,840 B. Final stage, CDI and ELF load
+bytes verify exactly. Campaign55/MP15 stay unchanged; next image number8.
+Formal Haiku review is unavailable;
 lead supplemental review does not replace it. Native world/control/combat and
 both paired runtime delivery gates remain open.
 
