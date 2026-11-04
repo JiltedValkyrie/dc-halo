@@ -70,7 +70,7 @@ int main(void) {
     /* GAME TYPE: TEAM SLAYER takes 50, SLAYER 15 again */
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE); CHECK(m.mp_type == 1 && menu_mp_score(m.mp_type, m.mp_score) == 50);
     tap(&m, INPUT_LEFT); CHECK(m.mp_type == 0 && menu_mp_score(m.mp_type, m.mp_score) == 15);
-    tap(&m, INPUT_LEFT); CHECK(m.mp_type == MP_TYPE_CRAZY_KING);   /* wraps over the offered types (MP_TYPE_ART_READY: CTF, ODDBALL, RACE hidden until drawn) */
+    tap(&m, INPUT_LEFT); CHECK(m.mp_type == MP_TYPE_RACE);   /* wraps over the offered types (MP_TYPE_ART_READY, all seven) */
     tap(&m, INPUT_RIGHT); CHECK(m.mp_type == 0);
     /* MAP starts on BLOOD GULCH and wraps over the match maps */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_MAP);

@@ -14,9 +14,9 @@ static const char *const mp_type_names[MP_TYPE_COUNT] = { "SLAYER", "TEAM SLAYER
 static const uint8_t mp_type_preset_id[MP_TYPE_COUNT] = { MP_PRESET_SLAYER, MP_PRESET_TEAM_SLAYER, MP_PRESET_CTF, MP_PRESET_KING, MP_PRESET_CRAZY_KING, MP_PRESET_ODDBALL, MP_PRESET_RACE };
 
 /* THE SWITCH (Lead 11-04: art not drawn ships OFF): the GAME TYPE row offers only the types whose objects draw. A bit per MP_TYPE_*; CTF (flags), ODDBALL (ball) and RACE
- * (track flags) stay hidden until their art draws (F15.mode9); set the bit when the piece is drawn and Parity has reviewed it. 0x1B = Slayer, Team Slayer, King, Crazy King. */
+ * (track flags) stay hidden until their art draws (F15.mode9); set the bit when the piece is drawn and Parity has reviewed it. 0x7F = all seven: the flag, ball and track flags draw (level.c mp_art_sync, 11-04). */
 #ifndef MP_TYPE_ART_READY
-#define MP_TYPE_ART_READY 0x1Bu
+#define MP_TYPE_ART_READY 0x7Fu
 #endif
 static inline int mp_type_offered(int type) { return type >= 0 && type < MP_TYPE_COUNT && ((MP_TYPE_ART_READY >> type) & 1u); }
 /* the next offered type from `type` in direction dir (+1/-1); no offered type: Slayer */
