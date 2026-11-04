@@ -1776,8 +1776,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_custom_row = (uint8_t)((m->mp_custom_row + ((movement & INPUT_DOWN) ? 1 : MP_CUSTOM_ROWS - 1)) % MP_CUSTOM_ROWS); return MENU_MOVE; }
         if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
             const int r = (movement & INPUT_RIGHT) ? 1 : -1;
-            if (m->mp_custom_row == MP_CUSTOM_COLOUR) { m->mp_armour = (uint8_t)(1 + (menu_mp_armour(m) + r + MENU_MP_ARMOURS) % MENU_MP_ARMOURS); m->dirty = 1; return MENU_MOVE; }
-            if (m->mp_custom_row == MP_CUSTOM_SEX && !(m->op.flags & OPS_F_CREATED)) { m->op.gender ^= 1; m->op_dirty = 1; return MENU_MOVE; }   /* as OUTPOST: set once, with the profile */
+            if (m->mp_custom_row == MP_CUSTOM_COLOUR) { m->mp_armour = (uint8_t)((m->mp_armour & ~MENU_MP_ARMOUR_BITS) | (1 + (menu_mp_armour(m) + r + MENU_MP_ARMOURS) % MENU_MP_ARMOURS)); m->dirty = 1; return MENU_MOVE; }
+            if (m->mp_custom_row == MP_CUSTOM_SEX) { m->mp_armour = (uint8_t)((m->mp_armour & MENU_MP_ARMOUR_BITS) | (menu_mp_female(m) ? MENU_MP_SEX_MALE : MENU_MP_SEX_FEMALE) << 6); m->dirty = 1; return MENU_MOVE; }   /* her rule 11-05: any time, its own; the OUTPOST profile untouched */
             return MENU_SILENT;
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;

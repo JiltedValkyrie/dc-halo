@@ -656,7 +656,7 @@ int main(int argc, char **argv) {
             } else if(action==17) {   /* MULTIPLAYER (F15, level_mp.h; DEPARTURE: offline, bots): INSERT DISC 3 when the match map is not on this disc, then the match; back to its page */
                 if(disc_prompt_ensure(MAP_MP_FIRST+(unsigned)menu.mp_map)) {
                     level_multiplayer(&menu.controls,&menu.video,(unsigned)menu.mp_map,menu.mp_type,menu.mp_team,menu_mp_bots_locked(&menu)?0u:(unsigned)menu.mp_bots,menu.mp_skill,menu_mp_score(menu.mp_type,menu.mp_score),
-                                      menu.op.gender==OPS_GENDER_FEMALE,menu_mp_armour(&menu));   /* UI-09 CUSTOMISE: the profile gender (MALE until set), the ARMOUR row (seeded at boot) */
+                                      menu_mp_female(&menu),menu_mp_armour(&menu));   /* UI-09 CUSTOMISE: SEX (its own; not set: the OUTPOST profile's), the ARMOUR row (seeded at boot) */
                     if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the match could not start (no netgame, no RAM): the same pop-up */
                 }
                 menu.page=level_mp_quit()?PAGE_MAIN:PAGE_MP;   /* F15.e: B on the report quits to the main menu, A picks the next game */

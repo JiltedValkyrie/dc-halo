@@ -1727,8 +1727,7 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
                                                           "TEAL", "SAGE", "BROWN", "TAN", "MAROON", "SALMON" };
     static const char *const genders[2] = { "MALE", "FEMALE" };
     static const mw_hint_t hints_custom[3] = { { MW_BTN_LEFTRIGHT, "CHANGE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "BACK" } };
-    const int row = m->mp_custom_row < MP_CUSTOM_ROWS ? m->mp_custom_row : MP_CUSTOM_NAME, armour = menu_mp_armour(m), female = m->op.gender == OPS_GENDER_FEMALE;
-    const int locked = (m->op.flags & OPS_F_CREATED) != 0;   /* SEX: set with the OUTPOST profile, as there */
+    const int row = m->mp_custom_row < MP_CUSTOM_ROWS ? m->mp_custom_row : MP_CUSTOM_NAME, armour = menu_mp_armour(m), female = menu_mp_female(m);
     const uint32_t shade = 0xff000000u | mp_profile_colours[armour];
     char callsign[MP_CALLSIGN_CAP], tag[MENU_MP_NAME_LEN + 3];
     mp_callsign(m, callsign);
@@ -1737,7 +1736,7 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
     begin(p, "CUSTOMISE", 0, 0);
     list_row(p, MP_CUSTOM_NAME, "NAME", tag, row == MP_CUSTOM_NAME);
     list_row_ex(p, MP_CUSTOM_COLOUR, "COLOUR", shades[armour], row == MP_CUSTOM_COLOUR, LIST_ADJUST);
-    list_row_ex(p, MP_CUSTOM_SEX, "SEX", genders[female], row == MP_CUSTOM_SEX, locked ? LIST_DIM : LIST_ADJUST);
+    list_row_ex(p, MP_CUSTOM_SEX, "SEX", genders[female], row == MP_CUSTOM_SEX, LIST_ADJUST);
     list_row(p, MP_CUSTOM_DONE, "DONE", NULL, row == MP_CUSTOM_DONE);
     if (md_panel) {   /* the swatch left of the COLOUR value, 44 x 22 centred on the 18 px bar */
         char v[24];
@@ -1754,8 +1753,8 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
     case MP_CUSTOM_NAME: c.name = "NAME"; c.value = tag; c.note = "Up to eight characters. Other players see it on your plate."; break;
     case MP_CUSTOM_COLOUR: c.name = "COLOUR"; c.value = shades[armour]; c.adjustable = 1; c.note = "Your shade in free-for-all. Team games use the team colour."; break;
     case MP_CUSTOM_SEX:
-        c.name = "SEX"; c.value = genders[female]; c.adjustable = !locked; c.options = genders; c.option_count = 2; c.option_current = female;
-        c.note = locked ? "Set when the profile was made." : "Your voice and build. Same armour, same stats.";
+        c.name = "SEX"; c.value = genders[female]; c.adjustable = 1; c.options = genders; c.option_count = 2; c.option_current = female;
+        c.note = "Your voice and build. Same armour, same stats.";
         break;
     default: c.name = "DONE"; c.note = "Back to MULTIPLAYER. B does the same."; break;
     }
