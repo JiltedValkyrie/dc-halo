@@ -259,6 +259,14 @@ synthetic readiness are protocol evidence. No new booted gameplay credit.
 No image build increment until a private image is created. Formal Haiku review
 and runtime gates remain open. Tandem delivery requirement remains active.
 
+### 2026-11-04 - native hit-report adapter (after 3a157234)
+
+Scholar: unavailable; no new campaign acceptance assessment.
+Parity: unavailable; no new campaign acceptance assessment.
+Lead: actual-collision adapter and native wire oracle are source/test evidence,
+not shared combat. Keep campaign 55 percent / MP 15 percent and existing build
+counter. Formal Haiku and live gameplay/memory gates remain open.
+
 ### 2026-11-04 - native session core and launcher fixture (after 0a8789b5)
 
 Scholar: unavailable; no new campaign assessment.

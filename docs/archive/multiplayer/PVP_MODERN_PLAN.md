@@ -87,6 +87,41 @@ the unchanged 368 B caller, plus future callback/library frames. No native
 backend binds this hook yet; moving projectiles, explosions, melee, hit queue
 and shared gameplay remain open. No capability or acceptance credit is added.
 
+### Actual native hit-report adapter (2026-11-04)
+
+The unlinked `opence_hit` adapter now translates actual borrowed hitscan
+observations using verified OCCT impact definitions, accepted native player
+life, full constructed-object identities and observed host time. It never
+restores local damage authority when a native report is refused. The caller
+must still bind the real world resolver, collision hook and reliable transport.
+
+Its 48-report queue covers 15 shotgun pellets through three bodies. Native
+OpenCE permits 256 reports per tick; the smaller queue also retains unsent
+reports across actual ticks to fit the Dreamcast match arena. This is an
+explicit RAM departure: overflow drops the newest report, and sustained fire
+on a slow link remains unqualified. A 350 B retained transport buffer accepts
+three reports at a time. Peek/commit prevents loss on backpressure and prevents
+resending accepted reports. Stale targets retire individually; new lives,
+connections and content invalidate pending reports. Collision host timestamps
+remain unchanged when a later completed client tick flushes the queue.
+
+Source basis: pinned `items/projectiles.c:1560-1575`,
+`objects/damage.c:505-520,1426-1468`, and
+`port/linux/game/network_damage.c:748-805,2247-2253,2442-2468,2873-2901`.
+The native distributed hit handler receives entries/count without the wrapper
+tick (`network_distributed.c:5124-5125`). Four focused checks pass without skips;
+strict, fast-math and sanitizer runs each pass 1,039 assertions. The extracted
+native constructor/wire oracle matches the complete 108 B report exactly.
+
+SH-4 state is 5,876 B in caller-owned match storage, standalone text 3,517 B,
+data/BSS/VRAM/AICA allocation 0 B. A 28 B receipt and caller output buffer are
+temporary. Known collision caller/seam/adapter frames total at least 696 B
+before the future binding/resolver/library chain. Live stack, slow-link fit,
+weapon timing, host damage, death/score/respawn and shared combat remain open.
+Lead supplemental review passed; formal Haiku review remains unavailable.
+Campaign 55 percent / MP 15 percent stay unchanged; no new image or gameplay
+acceptance is credited to this source checkpoint.
+
 ### Staging and real content worker (2026-11-04)
 
 The native staging command now creates the private sidecar and an independent
