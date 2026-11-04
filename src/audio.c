@@ -16,6 +16,14 @@
 static FILE *music_fopen(const char *path, const char *mode) {
     const uint64_t io_t = IO_T0();
     FILE *f = fopen(path, mode);
+    /* KOS iso9660 advertises 512 B stdio blocks. The music ring already owns
+     * aligned 64 KiB buffers: let newlib fread pass those buffers to iso_read
+     * directly, before music_probe performs any seek/read. DCM1 and the
+     * MUSIC_READAHEAD=0 path still use the same reader and exact file bytes. */
+    if (f && setvbuf(f, NULL, _IONBF, 0)) {
+        fclose(f);
+        f = NULL;
+    }
     io_open_done(IOS_MUSIC, io_t);
     return f;
 }

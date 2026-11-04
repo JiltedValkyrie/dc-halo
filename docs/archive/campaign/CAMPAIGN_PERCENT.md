@@ -444,3 +444,7 @@ Scholar and Parity: campaign55/MP15 unchanged; diagnostic logging adds no campai
 ### 2026-11-04 - backend publication failure counters
 
 Scholar and Parity: campaign55/MP15 unchanged for publication diagnostics; Lead retains55/15, no image/version increment. Independent source/security review, focused server/command tests, concurrent cap test, vet and Windows/Linux builds PASS. Optional fixed counters classify post-auth validation, ticket, probe-send and ACK stages; stderr capped eight fixed-label lines. Protocol decisions unchanged. Enabled host object304 B plus8 B server pointer; off path allocates no diagnostic object. Dreamcast RAM/VRAM/AICA0 B. Synchronous initial log writes have no latency bound. No actual failure cause, successful listing, activation or paired-gameplay acceptance claimed by this source checkpoint.
+
+### 2026-11-04 - unbuffered music stream opens
+
+Scholar and Parity: campaign55/MP15 unchanged; Lead retains55/15, no progress-version bump. Title timing probe on b10 identified audio as dominant among measured menu phases. Music opens now select unbuffered stdio before the first read, preserving existing aligned ring, DCM1/DCM2 bytes, rate, loops and fades. Independent review PASS; 28 scoped checks PASS, one missing-dependency skip. New persistent RAM/state/VRAM/AICA0 B. Failure closes the file through existing cleanup. Actual audio quality, before/after timing and hardware acceptance remain unproven pending a new image.
