@@ -56,6 +56,8 @@ Follow [MULTIPLAYER_BUILD.md](../../MULTIPLAYER_BUILD.md) sections 2 to 5. The s
 | `src/net_input.h` | INPUT, 28 bytes, guest to host: OpenCE's player input with a 4-tick button history. The host side checks the slot and the action ranges, drops old ticks, merges missed ticks' buttons, idles a silent player and measures ping in ticks. | `tests/net_input_test.c` |
 | `src/net_snap.h` | SNAP, host to guest: the game tick, then 37 bytes a player (position, velocity, facing, vitality, weapon, the buttons the host ran, flags). The guest takes only the newest tick and checks every entry. | `tests/net_snap_test.c` |
 | `src/net/menu_net.c` | The HOST / JOIN / LEAVE pages' calls into `net_play.h`: address entry, the link-quality dot, the plates. MP ELF only. | `tests/mp_net_menu_test.c` |
+| `src/net/xbox_probe.h`, `src/net/xbox_probe.c` | The passive Xbox probe (MULTIPLAYER > XBOX row): one 16-byte system link search every 2 s to 255.255.255.255:5150, 15 sends, records who answers (4 rows). Never joins. Wire = `tools/net/xbox_probe.py`. MP ELF only. | `tests/xbox_probe_test.c` |
+| `src/net/find_hooks.h`, `src/net/find_hooks.c` | **Yours to fill in:** the two FIND MATCH hook points, see "FIND MATCH hooks" below. MP ELF only. | `tests/test_mp_xbox_probe.py` (the pin) |
 | `tests/net_mock.h` | A fake `net.h` for the tests: two consoles in one process, a wire with latency, a dial delay, failures. | |
 | `tools/net_pc/` | The PC demo: `net_udp_pc.c` (`net.h` over Winsock / BSD sockets), `net_demo.c` (host and guest), `net_demo.py` (one command). | `test_net.test_pc_demo_builds` |
 
@@ -63,6 +65,15 @@ Design background:
 - [OPENCE_REPLICATION_MODEL.md](OPENCE_REPLICATION_MODEL.md): how OpenCE replicates, with source cites.
 - [NETPLAY_SPIKE.md](NETPLAY_SPIKE.md): the BBA and UDP spike.
 - [NETPLAY.md](NETPLAY.md): what KOS gives you.
+
+### FIND MATCH hooks (F-MP-FIND-HOOKS)
+
+FIND MATCH is the internet match finder. This build has no service client; the menu already calls two functions where one would plug in, in `src/net/find_hooks.c`:
+
+- `int find_join(menu_t *m)`: FIND MATCH > JOIN. Start the search, return -1 once your list page (or anything) is on screen, or an `MP_FAIL_*` (`src/menu.h`) to show a pop-up. Join a listed host with `net_play_join`, as `menu_net_join` does for a typed address.
+- `int find_host(menu_t *m)`: FIND MATCH > SET UP MATCH > START. List the match the page set up and host it (`net_play_host`, as `menu_net_host`). Return -1 once listed, or an `MP_FAIL_*`.
+
+Both return `MP_FAIL_FIND_SERVICE` today (the NO NETWORK pop-up). Edit that file; nothing else in the menu needs to change for the call to work. `menu.h` declares both weak so a host test of `menu.c` alone links without it.
 
 ## 5. What works, and what does not
 
