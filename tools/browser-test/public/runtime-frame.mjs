@@ -72,8 +72,8 @@ window.haloRuntime = {
       parent: document.body, wasmBinary, callbacks: {}, print() {}, printErr() {},
       onAbort() { failed = true; void network?.stop(); notify("failed"); }, onExit() { void network?.stop(); if (!stopped) { failed = true; notify("failed"); } } });
     if (stopped || failed) throw new Error("Runtime stopped");
-    // ?role=host|join on the tester page; no other value and never an address.
-    const asked = /[?&]role=(host|join)(?:&|$)/.exec(window.parent?.location?.search ?? "");
+    // #role=host|join on the tester page: the Worker refuses all query strings. Never an address.
+    const asked = /^#role=(host|join)$/.exec(window.parent?.location?.hash ?? "");
     network = guestNetwork(core, { role: asked ? asked[1] : null });
     await network.prepare();
     if (stopped || failed) throw new Error("Runtime stopped");

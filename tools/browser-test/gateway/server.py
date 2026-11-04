@@ -195,16 +195,17 @@ class GatewayServer:
         if lease.socket:
             lease.socket.close()
         process = lease.process
-        if lease.control_fd>=0:
-            os.close(lease.control_fd)
-            lease.control_fd=-1
         if process.stdin:
             process.stdin.close()
+        # Stdin first: control EOF is a helper failure, a normal close must not report one.
         try:
             await asyncio.wait_for(process.wait(), 2)
         except asyncio.TimeoutError:
             process.kill()
             await process.wait()
+        if lease.control_fd>=0:
+            os.close(lease.control_fd)
+            lease.control_fd=-1
 
     def endpoints_for(self,lease,endpoints):
         if self.test_destination and lease.mode=='guest' and self.test_destination not in [(h,p) for h,p,_ in endpoints]:
