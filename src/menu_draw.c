@@ -21,6 +21,7 @@
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
 #endif
 #include "font.h"                   /* font_tabular_digits */
+#include "version.h"                /* F-MP-VERSION: the short line's numbers (HALO_VERSION_SHOWN) */
 #include <stdio.h>
 #include <string.h>
 
@@ -111,20 +112,36 @@ static int crumb_text(const menu_t *m, const char *title, const char *tab, char 
 int menu_page_wash(const menu_t *m) { return m->page == PAGE_TITLE ? MW_WASH_OFF : m->page == PAGE_HELP || m->page == PAGE_GUIDE ? MW_WASH_ALL : MW_WASH_LEFT; }
 
 /* scrim (none over the title scene: the wash, scene.c) + header + the accent rule under it; tabs: a strip sits under the header and everything below moves down 24 px */
-/* "v0.5.3 Build 6 (hash)" on screen is "v0.5.3 b6": the hash stays in the serial log */
-static int version_text(const menu_draw_info_t *info, char *out, size_t size) {
-    char v[16], b[16];
-    if (!info->version || sscanf(info->version, "%15s Build %15s", v, b) != 2) return 0;
-    snprintf(out, size, "%s b%s", v, b);
+/* F-MP-VERSION (her 2026-11-03): one version at a time, the percent as the number (version.h HALO_VERSION_SHOWN): "v0.55 b6" on the campaign's pages, "MP 0.15 b6" on
+ * MULTIPLAYER's and its match pause, both dim on the title, "v0.55 b6  MP 0.15". b is the one build counter, read from halo_version_string ("v0.5.5 Build 6 (hash)", its
+ * "Debug Mode" form too); the hash stays in the serial log */
+enum { VERSION_CAMPAIGN, VERSION_MP, VERSION_BOTH };
+static int version_text(const menu_draw_info_t *info, int which, char *out, size_t size) {
+#define VERSION_C HALO_VERSION_SHOWN(HALO_VERSION_MAJOR, HALO_VERSION_MINOR, HALO_VERSION_PATCH)
+#define VERSION_MP_C HALO_VERSION_SHOWN(HALO_MP_VERSION_MAJOR, HALO_MP_VERSION_MINOR, HALO_MP_VERSION_PATCH)
+    static const char *const forms[3] = { "v" VERSION_C " b%s", "MP " VERSION_MP_C " b%s", "v" VERSION_C " b%s  MP " VERSION_MP_C };
+    char b[8];   /* the build number */
+    if (!info->version || sscanf(info->version, "v%*[0-9.] Build %7s", b) != 1) return 0;
+    snprintf(out, size, forms[which], b);
     return 1;
+}
+
+/* MULTIPLAYER's pages and every page over a match's pause (its SETTINGS too) show the MP version; MAIN stays the campaign's (MP ELF only) */
+static int version_which(const menu_t *m) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m && (m->page == PAGE_MP || menu_mp_net_page(m->page) || m->mp_pause)) return VERSION_MP;
+#else
+    (void)m;
+#endif
+    return VERSION_CAMPAIGN;
 }
 
 static void draw_version(const page_t *p) {
     const mw_sink_t *s = p->s;
     char version[40];
-    if (version_text(p->info, version, sizeof(version))) {
+    if (version_text(p->info, version_which(p->m), version, sizeof(version))) {
         mw_text_right(s, MW_FONT_SMALL, CARD_R - 7, 33, version, 0xff000000u, 100);   /* it must read over a bright limb: a shadow, no plate */
-        mw_text_right(s, MW_FONT_SMALL, CARD_R - 8, 32, version, MW_WHITE, 100);
+        mw_text_right(s, MW_FONT_SMALL, CARD_R - 8, 32, version, MW_MUTE, 100);   /* the breadcrumb's slate, not row white (Gouache, F-MP-VERSION render 2026-11-03) */
     }
 }
 
@@ -388,7 +405,7 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
     const char *status = !info->music_ready && !info->resident ? "Music unavailable" :   /* resident (pause) menu: the title stream is shut down on purpose (main.c audio_shutdown before a level) */
                           info->music_muted ? "Music muted" : NULL;
     char version[40];
-    const int version_w = show_version && version_text(info, version, sizeof(version)) ? tw(s, MW_FONT_SMALL, version, 100) : 0;   /* the title page: no header has it */
+    const int version_w = show_version && version_text(info, VERSION_BOTH, version, sizeof(version)) ? tw(s, MW_FONT_SMALL, version, 100) : 0;   /* the title page: no header has it; both versions */
     if (status) mw_text_right(s, MW_FONT_SMALL, CARD_R - (version_w ? version_w + 12 : 0), FOOTER_BASE, status, MW_FAINT, 100);
     if (version_w) mw_text_right(s, MW_FONT_SMALL, CARD_R, FOOTER_BASE, version, MW_FAINT, 100);
 }

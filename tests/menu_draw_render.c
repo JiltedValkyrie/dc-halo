@@ -138,7 +138,7 @@ int main(int argc, char **argv) {
     mw_sink_t sink;
     menu_frame_t shown = { frame, W, H, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &shown);
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "0.3.6  b412  25f0f40", "", section_name, 0 };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "v0.5.5 Build 999 Debug Mode (abcdef0-dirty)", "", section_name, 0 };
     static menu_t m;
     char name[64];
     static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";

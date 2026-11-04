@@ -6,6 +6,7 @@
 #include <string.h>
 #include "font.h"
 #include "menu.h"
+#include "version.h"   /* F-MP-VERSION: the shown line takes its number from version.h */
 #include "menu_draw.h"
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "load_error_popup check failed at line %d: %s\n", __LINE__, #c); return 2; } } while (0)
@@ -22,7 +23,7 @@ static void s_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t a
 }
 static const char *section_name(unsigned s) { return s ? "FINAL" : "BEGINNING"; }
 static const char *const version = "v0.3.11 Build 598 (37f61ba)";   /* halo_version_string(): the hash stays in the serial log */
-static const char *const shown_version = "v0.3.11 b598";   /* menu_draw.c version_text: what the page draws */
+static const char *const shown_version = "v" HALO_VERSION_SHOWN(HALO_VERSION_MAJOR, HALO_VERSION_MINOR, HALO_VERSION_PATCH) " b598";   /* menu_draw.c version_text: what the page draws, "v0.55 b598" (F-MP-VERSION: version.h's percent, the string's build number) */
 static const char *const full = "Level a30_a failed: Out of RAM: render buffers 11 KB free, 283 KB needed";
 
 static void draw(const menu_t *m, int controller) {

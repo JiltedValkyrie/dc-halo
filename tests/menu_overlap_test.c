@@ -63,11 +63,14 @@ static char what[200];
 
 static void analyse(int wide);
 static void check_page(const menu_t *m, int wide) {
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name, 0 };
-    text_count = 0; chip_count = 0;
-    menu_draw_page(&sink, m, &info);
-    states++;
-    analyse(wide);
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "v0.5.5 Build 999 Debug Mode (abcdef0-dirty)", "", section_name, 0 };   /* F-MP-VERSION: the widest short lines ("v0.55 b999", "MP 0.15 b999", title "v0.55 b999  MP 0.15") drawn and checked on every page */
+    for (int music = 0; music < (m->page == PAGE_TITLE ? 3 : 1); music++) {   /* F-MP-VERSION: on the title the footer's music status sits left of the version: ready, "Music unavailable", "Music muted" */
+        info.music_ready = music != 1; info.music_muted = music == 2;
+        text_count = 0; chip_count = 0;
+        menu_draw_page(&sink, m, &info);
+        states++;
+        analyse(wide);
+    }
 }
 static void analyse(int wide) {
     const int right = wide ? 768 : 640;
@@ -87,7 +90,7 @@ static void analyse(int wide) {
         }
         for (int j = i + 1; j < text_count; j++) {
             const text_t *b = &texts[j];
-            if (a->x == b->x && a->base == b->base && !strcmp(a->text, b->text)) continue;
+            if (a->x - b->x <= 1 && b->x - a->x <= 1 && a->base - b->base <= 1 && b->base - a->base <= 1 && !strcmp(a->text, b->text)) continue;   /* the same text, or its 1 px drop shadow (draw_version) */
             if (!strcmp(a->text, "MULTIPLA") && !strcmp(b->text, "YER")) continue;   /* F-MP-GREY: one word, its two pieces close A-Y by 2 px on purpose */
             int bt, bb;
             cap_of(b->font, b->pct, &bt, &bb);

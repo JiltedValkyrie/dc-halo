@@ -8,13 +8,17 @@ User ruling 2026-10-26: version = campaign progress in percent. Build = one imag
 
 ## The string
 
-    v0.3.8 Build 12 (d68b288)            title screen and pause page
+    v0.3.8 Build 12 (d68b288)            halo_version_string(): serial log, launcher
     v0.3.8 Build 12 (d68b288-dirty)      same, built from a tree with uncommitted tracked changes
+    v0.38 b12                            campaign pages, MAIN, pause (menu_draw.c version_text; F-MP-VERSION, her 2026-11-03: the percent is the number)
+    MP 0.15 b12                          MULTIPLAYER pages and every page over a match pause
+    v0.38 b12  MP 0.15                   title screen, dim
     Halo: DCE 0.3.8+12.d68b288           log / serial form (SemVer 2.0 with build metadata)
 
 | Part | What it means | Where it comes from | Who changes it |
 |---|---|---|---|
 | `v0.M.P` | the campaign is `10*M + P` percent finished: `v0.3.1` is 31 %, `v0.3.5` is 35 %, `v0.9.9` is 99 % | constants in `src/version.h` | dc-halo-lead's decision only (the user's ruling 2026-10-28), from perceived campaign progress; no other session changes it |
+| `MP 0.M P` | the MULTIPLAYER half, `10*M + P` percent, same rule, spelled `MP 0.15`; on screen only, never in the string above | `HALO_MP_VERSION_*` in `src/version.h` | dc-halo-lead only, never lowered (her 2026-11-03) |
 | `Build N` | images made at this exact version: the highest row for it in `docs/BUILDS.md` plus one | `tools/build_number.py next` (read by the Makefile); `tools/build-game.ps1` adds the row after an image was made | nobody types it |
 | `(d68b288)` | the commit | `git rev-parse --short=7 HEAD`; `-dirty` when `git diff --quiet HEAD` fails (`docs/BUILDS.md` itself is ignored by that test, since its row is added after the image) | nobody |
 

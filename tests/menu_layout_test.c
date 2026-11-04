@@ -45,7 +45,7 @@ static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow, N
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "FINAL"; }
 
 static void draw(const menu_t *m) {
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "0.3.9", "", section_name, 0 };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "v0.5.5 Build 999 Debug Mode (abcdef0-dirty)", "", section_name, 0 };   /* F-MP-VERSION: the widest short lines ("v0.55 b999", "MP 0.15 b999", title "v0.55 b999  MP 0.15") drawn and checked on every page */
     rect_count = text_count = glow_on = 0;
     menu_draw_page(&sink, m, &info);
 }
