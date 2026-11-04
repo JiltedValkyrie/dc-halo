@@ -18,6 +18,7 @@
 #define MP_AUTH_BYTES (MP_AUTH_POSE_BYTES + MP_AUTH_HEAD_BYTES + NET_MAX_PLAYERS * MP_AUTH_PLAYER_BYTES)
 #define MP_AUTH_MAGIC 0x534du
 #define MP_AUTH_SCHEMA 1u
+#define MP_AUTH_THROWING (1u << 2) /* v3 pose unit_flags only: host animation still busy */
 #define MP_AUTH_WEAPONS 2u
 _Static_assert(MP_AUTH_BYTES == 200 && MP_AUTH_BYTES <= NET_MAX_PAYLOAD, "full match state fits one packet");
 

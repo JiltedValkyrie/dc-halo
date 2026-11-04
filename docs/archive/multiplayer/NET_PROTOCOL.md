@@ -204,6 +204,15 @@ bytes 0..77, followed by a 26 B header and two 48 B player records in wire-ID
 order (host 0, guest 1). All multibyte fields use the base codec's byte order.
 The envelope is DCE-specific; it is not native OpenCE protocol compatibility.
 
+In v3 only, pose `unit_flags` bit 2 (`MP_AUTH_THROWING`) reports a human's
+grenade animation busy interval, through the loaded clip's recovery. It clears
+when the clip finishes even if the throw button remains held. The guest clears
+its cached desired zoom on a permitted throw request or this host feedback, so
+a later input does not restore the old scope without another zoom press.
+v1/v2 leave this bit clear. Packet lengths and rates are unchanged; matching
+executable fingerprints are still required. Snapshot-loss and visual recovery
+behavior need paired runtime qualification.
+
 | Header offset (after pose) | Size | Meaning |
 |---|---|---|
 | 0 | 2 | Magic 0x534D |

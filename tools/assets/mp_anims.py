@@ -12,6 +12,7 @@ pass (placed_biped_graphs, setdefault), so a model the palette already pairs kee
 
 A separate module, not an edit of convert_anims.py (Lead call 2026-11-03): convert_anims.py is a gallery input (verify_build_inputs GALLERY_SOURCES), and the
 campaign tool stays byte-untouched. A solo scenario adds nothing (mp_player_unit_pairs returns {}); the campaign maps never run this step."""
+import struct
 import sys
 from pathlib import Path
 
@@ -49,16 +50,58 @@ def with_pairs(extra, base):
     return placed
 
 
+def with_grenade_keys(base):
+    """Keep MP throw release keys in DCN2's existing two spare bytes.
+
+    units.c unit_throw_grenade_begin / unit_update_animation use the third-person
+    class clip's primary key, not the first-person animation. Zero remains the
+    old/unknown format; key+1 distinguishes it without growing a graph. Only
+    throw clips change; campaign's converter and bytes remain untouched.
+    """
+    def bake(blob, *args, **kwargs):
+        cooked, count, names = base(blob, *args, **kwargs)
+        keys = convert_anims.clip_keys(blob)
+        _, offset, _ = struct.unpack_from('<III', blob, convert_anims.al.RF['animations'][0])
+        source = {}
+        for i, key in enumerate(keys):
+            at = offset + i * convert_anims.al.ANIM_SIZE
+            name = blob[at:at + 31].split(b'\0', 1)[0]
+            if b' throw-grenade' not in name:
+                continue
+            if name in source:
+                raise ValueError('ambiguous MP grenade animation name')
+            source[name] = key
+        out = bytearray(cooked)
+        nodes, clips = struct.unpack_from('<HH', out, 4)
+        table = 64 + ((nodes * 2 + 3) & ~3)
+        for i in range(clips):
+            at = table + i * 48
+            name = bytes(out[at:at + 32]).split(b'\0', 1)[0]
+            if name not in source:
+                continue
+            frames = struct.unpack_from('<H', out, at + 32)[0]
+            key = source[name]
+            if not 3 <= key <= 255 or key >= frames:  # release must follow the hand-off at frame 2
+                raise ValueError('MP grenade animation has no supported release key')
+            struct.pack_into('<H', out, at + 46, key + 1)
+        return bytes(out), count, names
+    return bake
+
+
 def main(argv):
     name = argv[argv.index("--map") + 1]
     m = ht.load_map(name)
     extra = mp_player_unit_pairs(m, m.find("scnr")[0].node)
     base = convert_anims.placed_biped_graphs
+    base_bake = convert_anims.bake_graph
     convert_anims.placed_biped_graphs = with_pairs(extra, base)
+    if extra:
+        convert_anims.bake_graph = with_grenade_keys(base_bake)
     try:
         convert_anims.main(argv)
     finally:
         convert_anims.placed_biped_graphs = base
+        convert_anims.bake_graph = base_bake
     print(f"mp_anims: {name}: player unit pair {extra or 'none'}")
 
 

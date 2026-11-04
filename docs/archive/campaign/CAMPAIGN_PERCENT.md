@@ -124,3 +124,11 @@ MP labels and version integers; this integration adds no verified campaign or
 online-demo acceptance and creates no image/build increment. Focused Windows
 checks are recorded in PVP_MODERN_PLAN.md; target gates and formal Haiku review
 remain open.
+
+Contributor online grenade recovery, 2026-11-04 after `60ecfa5b`:
+Scholar/Parity unavailable to this contributor; no fresh estimates or old
+sessions awakened. MP animation metadata and native gameplay checks add no
+verified campaign or online-demo completion. Preserve upstream 55 percent
+campaign / 15 percent MP labels and version integers; no image/build increment.
+Campaign converter and anim library untouched; preprocessed campaign identity,
+frozen a10 source guards and formal/runtime gates recorded in PVP_MODERN_PLAN.md.

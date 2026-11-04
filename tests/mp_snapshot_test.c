@@ -15,11 +15,13 @@
 #include "mp_prediction.h"
 #include "mp_prediction_host.h"
 #include "mp_damage.h"
+#include "grenade_throw.h"
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#c); exit(1); } } while (0)
 #define NEAR(a,b) (shz_fabsf((a)-(b)) < 0.001f)
 static gameplay_t gameplay;
 static weapon_t weapon;
+static gthrow_t player_throw;
 static int mp_mode, mp_leave, link_run, actor_slot, player_vehicle, zoom_level;
 static float yaw, pitch;
 static char campaign_error[128];
@@ -40,6 +42,7 @@ static int mp_level_bot_slot(int p) { return p==1 ? actor_slot : -1; }
 #include "mp_snapshot_generated.h"
 
 static void setup(mp_run_t *r) {
+    memset(&player_throw,0,sizeof player_throw);
     memset(r,0,sizeof *r); memset(&gameplay,0,sizeof gameplay); memset(&weapon,0,sizeof weapon);
     memset(campaign_error,0,sizeof campaign_error);
     mp_run=r; mp_mode=2; mp_leave=0; link_run=1; player_vehicle=-1; actor_slot=4; zoom_level=-1;
@@ -217,7 +220,17 @@ static void authority_stream(void) {
     gameplay.player.grenades=2; gameplay.player.plasma_grenades=3; gameplay.player.grenade_type=1;
     host.gren[0]=2; host.online.arms.zoom=-1;
     host.online.authority.player[1].plasma=1;host.online.authority.player[1].grenade_type=1;
+    player_throw.state=GTHROW_ENDING;host.gthrow[0].state=GTHROW_IN_HAND;
     deliver(&host,&guest,10); CHECK(accepted==1 && guest.online.snapshot.clock.tick==10);
+    CHECK(guest.online.snapshot.wire[0].unit_flags&MP_AUTH_THROWING);
+    CHECK(guest.online.snapshot.wire[1].unit_flags&MP_AUTH_THROWING);
+    net_snap_player_t poses[NET_MAX_PLAYERS];controls_out_t controls={0};
+    host.online.ticket.proto=NET_PROTO_LEGACY;mp_level_snapshot_players(&host,&controls,poses);
+    CHECK(!(poses[0].unit_flags&MP_AUTH_THROWING) && !(poses[1].unit_flags&MP_AUTH_THROWING));
+    host.online.ticket.proto=NET_PROTO;
+    player_throw.state=host.gthrow[0].state=GTHROW_WAIT_RELEASE;
+    mp_level_snapshot_players(&host,&controls,poses);
+    CHECK(!(poses[0].unit_flags&MP_AUTH_THROWING) && !(poses[1].unit_flags&MP_AUTH_THROWING));
     const mp_authority_t *a=&guest.online.authority;
     CHECK(a->rules_tick==10 && !a->over && a->team_score[0]==-3 && a->team_score[1]==8);
     const mp_authority_player_t *local=mp_authority_local(a,&guest.online.snapshot,NET_ROLE_GUEST,0);

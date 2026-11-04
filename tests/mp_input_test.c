@@ -135,8 +135,26 @@ static void cadence_wrap_and_hold(void) {
         CHECK(sends==(bba?30:15));
     }
 }
+static void grenade_unzoom(void) {
+    mp_run_t r;setup(&r);r.online.ticket.local_link=r.online.ticket.peer_link=NET_LINK_BBA;
+    mp_authority_player_t *a=&r.online.authority.player[1];
+    net_snap_player_t *pose=&r.online.snapshot.wire[1];pose->weapon=1;a->zoom=0;
+    controls_out_t c={0};gameplay.tick=1;mp_level_input_send(&c,0);CHECK(decode().zoom==0);
+    a->grenades=a->plasma=0;c.pressed=1u<<ACT_GRENADE;
+    gameplay.tick++;mp_level_input_send(&c,0);CHECK(decode().zoom==0); /* empty: no throw */
+    a->grenades=1;defs[WPN_PISTOL].flags|=WPN_FLAG_PREVENTS_GRENADES;
+    gameplay.tick++;mp_level_input_send(&c,0);CHECK(decode().zoom==0); /* prevented: no throw */
+    defs[WPN_PISTOL].flags&=~WPN_FLAG_PREVENTS_GRENADES;
+    mp_level_input_send(&c,0); /* zero-tick press still clears the cached desired zoom */
+    c.pressed=0;gameplay.tick++;mp_level_input_send(&c,0);CHECK(decode().zoom==-1);
+    gameplay.tick++;mp_level_input_send(&c,0);CHECK(decode().zoom==-1 && a->zoom==0); /* stale snapshot cannot undo */
+    pose->unit_flags=MP_AUTH_THROWING;c.pressed=1u<<ACT_ZOOM;
+    gameplay.tick++;mp_level_input_send(&c,0);CHECK(decode().zoom==-1);
+    pose->unit_flags=0;c.pressed=0;gameplay.tick++;mp_level_input_send(&c,0);CHECK(decode().zoom==-1);
+    c.pressed=1u<<ACT_ZOOM;gameplay.tick++;mp_level_input_send(&c,0);CHECK(decode().zoom==0);
+}
 int main(void) {
-    sender_and_host();selections_and_neutral();cadence_wrap_and_hold();
+    sender_and_host();selections_and_neutral();cadence_wrap_and_hold();grenade_unzoom();
     puts("PASS guest input: production sender/receiver, cadence/history, selectors, neutral controls, life/match rejection and legacy");
     return 0;
 }

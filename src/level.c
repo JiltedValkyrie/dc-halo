@@ -1005,6 +1005,7 @@ static void mp_carnage_frame_draw(int in_pause);   /* the report of the running 
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
 static int mp_level_guest(void);
+static int mp_level_throw_begin(gthrow_t *t, unsigned kind);
 static void mp_level_remote_stun(uint32_t id, const float hit[3]);
 static void mp_level_remote_damage(unsigned kind, uint32_t id, const float source[3], const float hit[3]);
 static void mp_level_damage_send(void);
@@ -8180,6 +8181,19 @@ static int chase_view_on, chase_view_seated;
 static float chase_view_pos[3];
 /* TP2 (FIREFIGHT third person, firefight_tp.h): the camera spring, the leg turn state, the stick, the shoulder, the body's one-shot clip (melee, throw) and the pending throw. */
 static gthrow_t player_throw;   /* the player's grenade throw under way (grenade_throw.h): the campaign, first person and FIREFIGHT third person alike */
+#if DCE_MULTIPLAYER
+static int player_throw_begin(void) {
+    if (mp_mode == 2) return !weapon_melee_busy(&weapon) && mp_level_throw_begin(&player_throw, weapon.kind);
+    return gthrow_begin(&player_throw,gameplay.tick);
+}
+static int player_throw_step(int held) {
+    if (mp_mode == 2) return gthrow_step_online(&player_throw, gameplay.tick, held);
+    return gthrow_step(&player_throw,gameplay.tick);
+}
+#else
+#define player_throw_begin() gthrow_begin(&player_throw,gameplay.tick)
+#define player_throw_step(held) gthrow_step(&player_throw,gameplay.tick)
+#endif
 static fftp_spring_t ff_tp_cam;
 static fftp_turn_t ff_tp_turn;
 static float ff_tp_aim_k, ff_tp_side = 1.0f, ff_tp_stick[2], ff_tp_prev_eye[3];
@@ -33277,10 +33291,16 @@ resident_fallback:
                 /* bipeds.c:4355: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
                 if(((co.pressed>>ACT_MELEE)&1) && weapon_melee_begin(&weapon,zoom_level>=0)) {
+#if DCE_MULTIPLAYER
+                    if (mp_mode == 2 && gthrow_busy(&player_throw)) {
+                        const float power = gthrow_interrupt(&player_throw, gameplay.tick);
+                        if (power >= 0.0f) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,fwd_axis,power); }
+                    }
+#endif
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4373) */
                 }
-                if(((co.pressed>>ACT_GRENADE)&1) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && gthrow_begin(&player_throw,gameplay.tick)) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
+                if(((co.pressed>>ACT_GRENADE)&1) && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
                     /* units.c:4482-4596 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
                     unsigned thrown_type=gameplay.player.grenade_type&1u;
                     if(!(thrown_type ? gameplay.player.plasma_grenades : gameplay.player.grenades)) thrown_type^=1u;   /* the selected type is out: the other one is thrown (gameplay_throw_grenade) */
@@ -33290,7 +33310,7 @@ resident_fallback:
                     if(gd && gd->throw_sound!=WPN_NONE) sfx_play(gd->throw_sound,200,128);
                     ff_tp_action_start(FF_TP_ACT_THROW);   /* FIREFIGHT third person: the body's throw clip from the press (nothing otherwise) */
                 }
-                if(gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE) {   /* units.c:10319-10324: the throw clip's key frame releases it, the aim read now (units.c:11877) */
+                if(player_throw_step((co.held>>ACT_GRENADE)&1)==GTHROW_EV_RELEASE) {   /* units.c:10319-10324: the throw clip's key frame releases it, the aim read now (units.c:11877) */
                     set_camera();
                     float dir[3];
                     if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle; else the eye's forward */
@@ -33298,8 +33318,15 @@ resident_fallback:
                 }
                 if(((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)) gameplay_switch_grenade(&gameplay);   /* units.c grenade type switch: the next type the player has; not during a throw (5753-5754) */
                 if((co.pressed>>ACT_ZOOM)&1) {
+#if DCE_MULTIPLAYER
+                    if (mp_mode != 2 || !gthrow_busy(&player_throw))
+                    {
+#endif
                     const aim_weapon_t *aw=aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
                     if(aw && aw->zoom_levels>0) zoom_level=aim_zoom_rotate(aw,zoom_level,weapon.reload_t>0);
+#if DCE_MULTIPLAYER
+                    }
+#endif
                 }
                 hud_throw=(co.held>>ACT_GRENADE)&1;
             }
@@ -38842,6 +38869,26 @@ static int mp_level_bot_slot(int p) {   /* the live actor of bot p's row, -1 non
     return a->occupied && a->id == (uint32_t)(p - 1) && a->state != GP_DEAD ? s : -1;
 }
 
+/* Both humans use the loaded cyborg's weapon-class throw clip. MP's anim bake
+ * carries the primary key in spare bytes; old data must not silently use the
+ * rifle's former hardcoded timing. units.c unit_animation_set_state selects
+ * class slot 20; anim_find_related resolves that seat/class in DCN2's names. */
+static int mp_level_throw_begin(gthrow_t *t, unsigned kind) {
+    if (t->state != GTHROW_IDLE || kind >= WPN_TYPES) return 0;
+    if (mp_run) for (unsigned i = 0; i < model_count; ++i) {
+        const model_t *m = &models[i];
+        if (m->tag != mp_run->model_tag || !m->graph) continue;
+        const anim_set_t *s = &m->graph->set;
+        const int clip = anim_find_related(s, m->stance_idle[kind], "throw-grenade");
+        if (clip >= 0 && gthrow_begin_online(t, gameplay.tick,
+                anim_primary_key_frame(s, clip), anim_frame_count(s, clip))) return 1;
+        break;
+    }
+    snprintf(campaign_error, sizeof campaign_error, "MULTIPLAYER: grenade timing missing; rebake MP anims");
+    mp_leave = 1;
+    return 0;
+}
+
 /* The human's spawn loadout (players.c player_spawn + the variant's starting equipment: game_variant_options_default, game/game_engine.c:4155-4156, primary the
  * assault rifle, secondary the pistol; the frag grenades the globals' 2 under game_engine_postspawn_player_update's cap, mp_spawn_grenade_max, HYPOTHESIS the 2). */
 static void mp_level_human_loadout(void) {
@@ -39124,6 +39171,8 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
             continue;
         }
         s->flags = NET_SNAP_ALIVE | NET_SNAP_PLACED;
+        if (r->online.ticket.proto == NET_PROTO && gthrow_busy(p ? &r->gthrow[p-1] : &player_throw))
+            s->unit_flags |= MP_AUTH_THROWING;
         if (p == 0) {
             const gameplay_player_t *a = &gameplay.player;
             memcpy(s->pos, gameplay.player_pos, sizeof s->pos); memcpy(s->vel, gameplay.player_vel, sizeof s->vel);
@@ -39335,12 +39384,16 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
             r->online.guest_life[0], gameplay.player_pos, lift);
     }
     uint8_t zooms[MP_AUTH_WEAPONS] = {0};
+    uint8_t no_grenades = 0;
     if (a) for (unsigned i = 0; i < MP_AUTH_WEAPONS; i++) {
         const unsigned kind = a->weapon[i].kind;
-        if (kind < WPN_TYPES) zooms[i] = weapon_def(kind)->zoom_levels;
+        if (kind < WPN_TYPES) {
+            zooms[i] = weapon_def(kind)->zoom_levels;
+            if (weapon_def(kind)->flags & WPN_FLAG_PREVENTS_GRENADES) no_grenades |= (uint8_t)(1u << i);
+        }
     }
     net_action_t action;
-    mp_input_sample(&r->online.outgoing, co, pose, a, zooms, yaw, pitch, crouch_latched,
+    mp_input_sample(&r->online.outgoing, co, pose, a, zooms, no_grenades, yaw, pitch, crouch_latched,
         blocked || !r->online.guest_valid || gameplay.player.dead || r->match.game.over, &action);
     net_input_t input;
     const uint32_t host_time = r->online.snapshot.clock.valid ? (uint32_t)r->online.authority.rules_tick : NET_INPUT_NO_TIME;
@@ -39606,20 +39659,20 @@ static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
     mp_authority_player_t *inventory = &r->online.authority.player[1];
     gthrow_t *throwing = &r->gthrow[0];
     weapon_t *w = &r->online.arms.weapon;
-    /* The live selection cannot change during the wind-up. INPUT requests a
-     * type, never supplies a count. The existing DCE throw helper's keyframe
-     * releases once; OpenCE's full ending-animation gate is still pending. */
+    /* INPUT requests a type, never a count. The loaded third-person clip owns
+     * release and recovery; button-up gates the next throw, not weapon use. */
     if (!gthrow_busy(throwing) && action->grenade >= 0 && action->grenade < GP_GRENADE_TYPES &&
             (action->grenade ? inventory->plasma : r->gren[0])) inventory->grenade_type = (uint8_t)action->grenade;
     if ((pressed & NET_INPUT_GRENADE) && (r->gren[0] || inventory->plasma) && !weapon_melee_busy(w) &&
             w->reload_t <= 0.0f && !(weapon_def(w->kind)->flags & WPN_FLAG_PREVENTS_GRENADES) &&
-            gthrow_begin(throwing, gameplay.tick)) {
+            mp_level_throw_begin(throwing, w->kind)) {
         if (!(inventory->grenade_type ? inventory->plasma : r->gren[0])) inventory->grenade_type ^= 1u;
         r->online.arms.zoom = NET_INPUT_NONE;
         const wpn_grenade_def_t *grenade = weapon_grenade(inventory->grenade_type);
         if (grenade && grenade->throw_sound != WPN_NONE) world_sound(a->pos, grenade->throw_sound, 200);
     }
-    if (gthrow_step(throwing, gameplay.tick) == GTHROW_EV_RELEASE)
+    if (mp_leave) return;
+    if (gthrow_step_online(throwing, gameplay.tick, action->flags & NET_INPUT_GRENADE) == GTHROW_EV_RELEASE)
         (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, 1.0f, &r->gren[0], &inventory->plasma, &inventory->grenade_type);
     const int ev = mp_weapon_step(&r->online.arms, action, gthrow_busy(&r->gthrow[0]), eye, dir);
     if ((ev & MP_WEAPON_MELEE_BEGIN) && gthrow_busy(throwing)) {
