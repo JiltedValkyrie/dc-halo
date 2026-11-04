@@ -193,7 +193,13 @@ static int fetch_dce(directory_job_t *j,const directory_fetch_ops_t *ops) {
     directory_trust_t trust={0};memcpy(trust.key,j->endpoint.master_key,32);
     trust.now=reply.utc;trust.time_trusted=1;trust.network_version=NET_PROTO;
     directory_crypto_t crypto;directory_crypto_native(&crypto);
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    const int read=directory_dce_read(&j->dce,j->request.response,j->request.length,&h,&trust,&crypto,reply.signature_time);
+    directory_read_diagnostic(read,trust.now,reply.signature_time,j->request.length,j->dce.count);
+    if(!read)return DB_ERR_VERIFY;
+#else
     if(!directory_dce_read(&j->dce,j->request.response,j->request.length,&h,&trust,&crypto,reply.signature_time))return DB_ERR_VERIFY;
+#endif
     uint32_t build=0;
     if(net_manifest_boot(DIRECTORY_CONFIG_ROOT,&build,keep_reading,j)!=NET_DATA_OK)return DB_ERR_CONFIG;
     uint32_t crc[MAP_MP_COUNT]={0};uint8_t checked[MAP_MP_COUNT]={0},valid[MAP_MP_COUNT]={0};
