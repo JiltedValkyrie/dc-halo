@@ -603,6 +603,9 @@ typedef struct {
     uint8_t falling;              /* damage.c:836: falling damage on the player skips the friend vitality / shield rows */
     uint8_t raw;                  /* no collision materials (scripted and API damage) */
     uint8_t has_z;                /* point_z is the world height of the hit (a body hit); else the indirect damage material */
+#if DCE_MULTIPLAYER
+    uint8_t player_backstab;      /* host-verified human melee; uses existing padding, no resident state */
+#endif
     const wpn_projectile_def_t *proj;
     const wpn_damage_def_t *def;  /* a damage effect named directly (the player's melee jpt!): else `proj`'s damage for `slot` */
     float point_z;
@@ -1071,6 +1074,9 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     /* ---- the body step (damage.c:1158) ---- */
     float body_loss = 0.0f, body_fraction = 0.0f;
     int killed_instantly = 0;
+#if DCE_MULTIPLAYER
+    if (!a && mp_match && d->player_backstab) killed_instantly = 1;
+#endif
     /* damage.c :1765-1789 + units.c :12421 unit_unsuspecting: a jpt with the side effect `lethal to the unsuspecting` kills outright (shield and difficulty ignored) a biped that looks away from the
      * epicentre: dot(centre - epicentre, looking vector) > 0. Every weapon's melee jpt carries it (the pistol-butt backstab). Hypothesis: the `never unsuspecting` unit flag is not exported; a
      * Hunter is the one unit whose armour a blow from behind must not kill, so it is left out. */
@@ -1101,7 +1107,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         if (def && def->instantaneous_acceleration > 0.0f && source && valid_pos(source)) {
 #if DCE_MULTIPLAYER
             if (mp_match) human_damage_knock(pl->knock, g->player_pos, source, d, def,
-                pl->health > body_fraction * 100.0f, 1.0f);
+                !killed_instantly && pl->health > body_fraction * 100.0f, 1.0f);
             else {
 #endif
                 /* damage.c :1040-1070: direction = normalize(damage direction + (0, 0, 0.45)); acceleration = the jpt's x the object's `acceleration scale` / 30 a tick. The cyborg's scale is 0.7
@@ -1141,6 +1147,10 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
             pl->shield_stun = (uint16_t)(seconds * 30.0f);
             pl->hurt_delay = (float)pl->shield_stun * GP_STEP;
         }
+#if DCE_MULTIPLAYER
+        if (killed_instantly) { pl->health = 0.0f; pl->shield = 0.0f; }
+        else
+#endif
         if (body_loss > 0.0f && max_body > 0.0f) pl->health -= body_loss * 100.0f / max_body;
         emit_player_hurt(g, world, rumble_source, d->scale > 0.0f ? d->scale : 1.0f);
         if (pl->health <= 0.0f) {
@@ -2545,10 +2555,20 @@ static unsigned melee_body_material(const gameplay_actor_t *a, const float dir[3
 }
 
 /* units.c:9040-9125: the 5 x 5 fan. perpendicular3d (real_math.c:145) picks the axis with the smallest component, cross = facing x perpendicular. */
+#if DCE_MULTIPLAYER
+static gameplay_melee_t melee_owner(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
+                                    const gameplay_world_t *world, int owner, float player_yaw) {
+#else
 gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
                                 const gameplay_world_t *world) {
+#endif
     gameplay_melee_t out = { -1, -1, 0, 0xFFFFu };
     if (!g || !melee || !valid_pos(origin) || !valid_pos(aim) || !finite_float(scale)) return out;
+#if DCE_MULTIPLAYER
+    const unsigned faction = owner >= 0 ? g->actors[owner].faction : GP_PLAYER_FACTION;
+    const float *source = owner >= 0 ? g->actors[owner].pos : g->player_pos;
+    int best_player = 0;
+#endif
     float d2 = length2(aim);
     if (d2 < 1.0e-8f || !finite_float(d2)) return out;
     shz_vec3_t facing = shz_vec3_scale(shz_vec3_init(aim[0], aim[1], aim[2]), shz_inv_sqrtf(d2));
@@ -2575,16 +2595,43 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
             int hit = -1;
             for (int k = 0; k < GP_MAX_ACTORS; k++) {
                 const gameplay_actor_t *a = &g->actors[k];
+#if DCE_MULTIPLAYER
+                if (k == owner) continue;
+#endif
                 if (!a->occupied || a->state == GP_DEAD || g->actor_veiled[k]) continue;   /* the player's melee: a hidden enemy is not there (ENEMY HIDE) */
                 volume_t v = body_volume(a);
                 float t = body_hit(origin, dir, v.feet, v.height, v.radius, nearest, NULL);
                 if (t < nearest) { nearest = t; hit = k; }
             }
+#if DCE_MULTIPLAYER
+            if (owner >= 0 && !g->player.dead) {
+                const float t = body_hit(origin, dir, g->player_pos, player_eye_height(g) + GP_PLAYER_RADIUS,
+                                         GP_PLAYER_RADIUS, nearest, NULL);
+                if (t < nearest) { nearest = t; hit = GP_MAX_ACTORS; }
+            }
+#endif
             if (hit >= 0) {   /* a biped beats whatever was struck before it, and a nearer biped beats a farther one (:9099-9110) */
                 float t = nearest / len;
+#if DCE_MULTIPLAYER
+                if ((out.actor < 0 && !best_player) || t < best_t) {
+                    best_player = hit == GP_MAX_ACTORS;
+                    out.actor = best_player ? -1 : hit; best_t = t;
+#else
                 if (out.actor < 0 || t < best_t) {
                     out.actor = hit; best_t = t;
+#endif
                     for (int c = 0; c < 3; c++) { best_point[c] = origin[c] + dir[c] * nearest; best_dir[c] = dir[c]; }
+#if DCE_MULTIPLAYER
+                    if (best_player) {
+                        const wpn_body_t *bt = wpn_player_body();
+                        const float height = player_eye_height(g) + GP_PLAYER_RADIUS;
+                        int band = bt ? wpn_body_band_material(bt, gameplay_damage_side(dir, player_yaw),
+                            shz_divf(best_point[2] - g->player_pos[2], height)) : -1;
+                        if (band < 0 && bt && bt->indirect_material != 0xFFu) band = bt->indirect_material;
+                        const wpn_body_material_t *mat = band >= 0 ? wpn_body_material(bt, (unsigned)band) : NULL;
+                        out.material = mat ? mat->type : WPN_MAT_CYBORG;
+                    } else
+#endif
                     out.material = melee_body_material(&g->actors[hit], dir, best_point[2]);
                 }
                 object = 1; out.hit = 1;
@@ -2599,6 +2646,38 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
             }
         }
     }
+#if DCE_MULTIPLAYER
+    if (out.actor >= 0 || best_player) {
+        out.device = -1;
+        gameplay_actor_t *a = best_player ? NULL : &g->actors[out.actor];
+        const unsigned victim_faction = a ? a->faction : GP_PLAYER_FACTION;
+        if (hostile(g, faction, victim_faction) || friendly_damage_on(g)) {
+            const float *feet = a ? a->pos : g->player_pos;
+            const float height = a ? gameplay_actor_pill_height(a) : player_eye_height(g) + GP_PLAYER_RADIUS;
+            gameplay_hit_t ctx;
+            fill_hit(&ctx, GP_HIT_MELEE, best_dir, best_point, body_part(best_point[2], feet, height), owner);
+            dmg_t blow = { .amount = damage_amount(g, melee->damage_min, melee->damage_lo, melee->damage_hi, scale), .attacker = owner,
+                           .attacker_faction = (uint8_t)faction, .slot = WPN_DAMAGE_IMPACT, .def = tables_on() ? wpn_damage_at(melee->damage) : NULL,
+                           .has_z = 1, .point_z = best_point[2], .dir = best_dir, .point = best_point };
+            if (best_player && blow.def && blow.def->side_effect == WPN_SIDE_EFFECT_LETHAL_TO_THE_UNSUSPECTING) {
+                const shz_sincos_t look = shz_sincosf(player_yaw);
+                blow.player_backstab = shz_vec2_dot(shz_vec2_init(feet[0] - source[0], feet[1] - source[1]),
+                                                   shz_vec2_init(look.cos, look.sin)) > 0.0f;
+            }
+            cause_damage(g, out.actor, &blow, &ctx, source, GP_INVALID_ID, world);
+            if (a && a->state != GP_DEAD && hostile(g, faction, a->faction)) {
+                a->target = owner; a->last_seen = 2.0f;
+                memcpy(a->last_target, source, sizeof(a->last_target));
+            }
+        }
+    }
+    if (out.hit && melee->response_hi > 0.0f && owner >= 0) {
+        /* Same response as the existing local swing, applied to its actual owner. */
+        dmg_t response = { .amount = damage_amount(g, melee->response_min, melee->response_lo, melee->response_hi, 1.0f),
+                           .attacker = GP_TARGET_NONE, .falling = 1, .raw = 1 };
+        cause_damage(g, owner, &response, NULL, NULL, GP_INVALID_ID, world);
+    } else
+#else
     if (out.actor >= 0) {
         out.device = -1;
         gameplay_actor_t *a = &g->actors[out.actor];
@@ -2615,10 +2694,26 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
             }
         }
     }
+#endif
     if (out.hit && melee->response_hi > 0.0f)   /* :9279 the swing's response damage on the swinger */
         gameplay_damage_player(g, damage_amount(g, melee->response_min, melee->response_lo, melee->response_hi, 1.0f), world);
     return out;
 }
+#if DCE_MULTIPLAYER
+gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const float aim[3], const wpn_melee_t *melee, float scale,
+                                const gameplay_world_t *world) {
+    return melee_owner(g, origin, aim, melee, scale, world, -1, 0.0f);
+}
+
+gameplay_melee_t gameplay_mp_human_melee(gameplay_t *g, int owner, const float origin[3], const float aim[3],
+                                        const wpn_melee_t *melee, float scale, float player_yaw, const gameplay_world_t *world) {
+    const gameplay_melee_t miss = {-1, -1, 0, 0xFFFFu};
+    if (!g || !mp_match || owner < 0 || owner >= GP_MAX_ACTORS || !finite_float(player_yaw)) return miss;
+    const gameplay_actor_t *a = &g->actors[owner];
+    if (!a->occupied || a->state == GP_DEAD || !(a->ai_flags & GP_AI_REMOTE_HUMAN)) return miss;
+    return melee_owner(g, origin, aim, melee, scale, world, owner, player_yaw);
+}
+#endif
 
 /* ---- AI melee: the charge action's melee goal and the unit's melee swing (hunters, elites) ----
  * OpenCE (re-read 2026-10-20), source/ai and source/units:

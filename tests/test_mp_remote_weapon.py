@@ -26,9 +26,18 @@ class RemoteWeapon(unittest.TestCase):
         sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
         self.assertTrue((sh4zam / "sh4zam/shz_sh4zam.h").is_file())
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        # The new host-only backstab bit must fit the existing damage scratch
+        # padding. Compare layouts, not a platform-specific guessed byte count.
+        gameplay = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
+        before = subprocess.check_output(["git", "show", "1cb674c2:src/gameplay.c"], cwd=ROOT).decode("utf-8")
+        layouts = []
+        for text, name in ((before, "damage_before_t"), (gameplay, "damage_after_t")):
+            start = text.index("typedef struct {\n    float amount;")
+            layouts.append(text[start:text.index("} dmg_t;", start) + len("} dmg_t;")].replace("} dmg_t;", f"}} {name};"))
         begin = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
         online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
-        generated = online + """
+        generated = "\n".join(layouts) + "\n" + online + """
+_Static_assert(sizeof(damage_before_t)==sizeof(damage_after_t),"reuse damage scratch padding");
 _Static_assert(sizeof(mp_online_t)==4244,"online state budget");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];gthrow_t gthrow[7];} mp_run_t;
@@ -52,3 +61,39 @@ static void mp_level_remote_move(mp_run_t *r,const net_action_t *a) {(void)r;mot
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                 self.assertIn("PASS remote weapon:", run.stdout)
                 print(f"fast={int(fast)}: {run.stdout.strip()}")
+
+    def test_existing_local_melee_and_match_teams(self):
+        """Reuse the established local fan/team fixtures in both ELF modes."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        self.assertIsNotNone(cc)
+        version = subprocess.check_output([cc, "--version"], text=True).lower()
+        clang = "clang" in version or "zig" in version
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        with tempfile.TemporaryDirectory(prefix="mp-local-melee-") as temp:
+            directory = Path(temp)
+            source = directory / "local_melee.c"
+            source.write_text('''#define main gameplay_all_main
+#include "gameplay_test.c"
+#undef main
+int main(void) {
+    melee_fan(); multiplayer_teams(); gameplay_release(&game);
+    puts(failures ? "FAIL local melee/teams" : "PASS local melee/teams");
+    return failures != 0;
+}
+''', encoding="utf-8")
+            for fast in (False, True):
+                for mp in (0, 1):
+                    exe = directory / f"local-{int(fast)}-{mp}.exe"
+                    flags = ["-Wno-unknown-attributes"] if clang else []
+                    if fast:
+                        flags += ["-ffast-math"] + (["-Wno-nan-infinity-disabled"] if clang else [])
+                    build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror",
+                        "-Wno-missing-field-initializers", *flags, f"-DDCE_MULTIPLAYER={mp}",
+                        "-Dmemalign(a,n)=malloc(n)", "-Isrc", "-Itests", f"-I{sh4zam}", str(source),
+                        "src/gameplay.c", "src/weapon.c", "src/collision.c", "-lm", "-o", str(exe)],
+                        cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+                    run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                    self.assertIn("PASS local melee/teams", run.stdout)
+                    print(f"fast={int(fast)}, mp={mp}: {run.stdout.strip()}")

@@ -39576,8 +39576,26 @@ static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
         if (mp_fire_human_weapon(w, r->online.arms.zoom >= 0, eye, dir, slot) > 0)
             r->online.fired = (int32_t)gameplay.tick;
     }
-    /* Human melee/grenade/pickup ownership, remote sounds/pose/camo events and
-     * guest snapshots still need wiring. START remains disabled. */
+    const wpn_melee_t *melee = weapon_melee(w->kind);
+    if ((ev & MP_WEAPON_MELEE_SOUND) && melee->anim_sound != WPN_NONE) world_sound(a->pos, melee->anim_sound, 200);
+    if (ev & MP_WEAPON_MELEE_HIT) {
+        /* units.c unit_cause_player_melee_damage: actual forward velocity over
+         * run speed; collision/stun/crouch already affected that velocity.
+         * Read aim and feet on the keyframe, not when the button arrived. */
+        const float forward = shz_vec2_dot(shz_vec2_init(r->online.motion.velocity[0], r->online.motion.velocity[1]),
+                                           shz_vec2_init(yaw_sc.cos, yaw_sc.sin));
+        float scale = pi.run_forward_speed > 0.0f ? shz_clampf(shz_divf(forward, pi.run_forward_speed), 0.0f, 1.0f) : 1.0f;
+        if (r->online.motion.air_ticks > 15) scale = 1.5f;
+        const gameplay_melee_t hit = gameplay_mp_human_melee(&gameplay, slot, eye, dir, melee, scale, yaw, &combat_world);
+        if (hit.device >= 0) devices_melee_open(&devices, (unsigned)hit.device);
+        if (hit.hit && hit.material != 0xFFFFu) {
+            const uint32_t surface = weapon_melee_hit_sound(hit.material);
+            if (surface != WPN_NONE) world_sound(a->pos, surface, 200);
+            if (melee->damage_sound != WPN_NONE) world_sound(a->pos, melee->damage_sound, 200);
+        }
+    }
+    /* Human grenade/pickup ownership, replicated shot/swing presentation and
+     * camo events still need wiring. START remains disabled. */
 }
 
 static void mp_level_remote_tick(mp_run_t *r) {

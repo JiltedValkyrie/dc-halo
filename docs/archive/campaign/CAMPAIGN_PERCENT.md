@@ -102,3 +102,9 @@ Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
 Multiplayer damage replay adds no verified campaign completion. Lead keeps
 0.5.5, no image increment. Formal Haiku review and target/runtime gates remain
 open; native tests are not a playable multiplayer demonstration.
+
+Contributor host-owned human melee, 2026-11-03 after `1cb674c2`: current
+Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
+Multiplayer melee authority and regression fixtures add no verified campaign
+completion. Lead keeps 0.5.5, no image increment. Formal Haiku review and
+target/runtime gates remain open.

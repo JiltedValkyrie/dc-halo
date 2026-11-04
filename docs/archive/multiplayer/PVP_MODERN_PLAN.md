@@ -25,6 +25,55 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
+### Host-owned human melee (2026-11-03, after 1cb674c2)
+
+The host now consumes the guest's melee control through the real player weapon
+state. Start and advance are separate ticks; the existing animation keyframe
+causes one blow. Inventory, zoom, firing and reload remain busy during the
+swing, and a recovered short press uses the same single input sample as motion.
+The human fan excludes its attacker, includes the local host, respects world
+occlusion and teams, and preserves the actual attacker's damage/kill credit.
+Strike-time feet, aim, forward velocity and airborne ticks set the damage.
+Doors and host-side swing/material sounds use the existing player paths/assets.
+
+The first native run exposed a local-player omission: lethal-to-unsuspecting
+was computed only for actor victims. Host-facing qualification and the local
+instant-kill path now handle the remote human's rear blow. The new scratch flag
+fits existing damage-record padding; a native baseline/current layout comparison
+checks that claim. Online context remains 4,244 B in the existing 17,416 B union;
+weapon context remains 508 B. No added resident pool, packet bytes, VRAM assets
+or audio assets. Target text/stack and actual heap/VRAM/AICA remain unmeasured.
+
+OpenCE trace: `source/game/player_control.c` writes the melee unit-control bit;
+`source/units/bipeds.c:biped_update` starts or advances the player swing;
+`source/units/units.c:unit_cause_player_melee_damage` supplies the fan, owner,
+velocity scale and airborne rule; `source/objects/damage.c` and
+`source/units/units.c:unit_unsuspecting` supply the rear-hit rule. This retains
+the existing DCE capsule/band collision and scalar self-response adaptations;
+it does not qualify posed collision, tagged response effects or online visuals.
+
+Evidence: the corrected first focused rerun passed three checks, zero skips,
+31.999 s (`mp-human-melee-second.log`). The final run passed eight checks, zero
+skips, 63.671 s (`mp-human-melee-final.log`): four native fixture groups, two
+source guards and two path checks. Native checks cover strict/fast math, the
+existing local fan/team cases with MP off/on, production remote swing/owner
+damage, guest reaction integration and campaign damage traces. Campaign hashes
+remain 7da1ea10 / 6a53b440; MP-off preprocessing remains identical. Synthetic
+tags exercise production remote input/weapon/strike
+functions with real gameplay/weapon/collision code. Platform sound, device and
+movement boundaries are stubs; existing real movement coverage is separate.
+No SH-4 build, Flycast, console, DreamPi or WAN acceptance. Formal Haiku review
+remains unavailable, not passed. Version stays 0.5.5; no image increment.
+
+**Current step / next:** this source checkpoint is validated. Implement
+host-owned human grenade release/count/type using
+the existing throw keyframe and player projectile path; do not substitute the
+bot's ballistic aiming. Follow with item ownership and replicated shot/swing
+presentation, profiles and teardown/rematch. START/main dispatch and the post-RUN
+stop remain until the gameplay path is connected. Heavy Halo work remains held
+while the competing RE4 pipeline runs (the latest resource check still found
+three live extraction processes); keep source checks on one Windows CPU at BelowNormal. All recurring automations remain stopped.
+
 ### Live damage integration (2026-11-03, after ece2cefb)
 
 Host hits now produce reliable guest-human reactions through the existing
