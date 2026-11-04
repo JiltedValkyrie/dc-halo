@@ -184,6 +184,11 @@ typedef struct {
      * 0 it has no walk. NULL: nobody boards. */
     int (*board_dest)(void *user, uint32_t spawn, float dest[3]);
 } ai_world_t;
+/* OpenCE actor_perception.c:4785-4880 actor_perception_assess_vehicle_danger: the vehicle whose danger zone holds `pos` (a ground vehicle moving faster than sqrt(0.0011111) wu/tick, its bounding
+ * radius + 10 wu from the body): 1 with out = origin x y z, velocity x y z (wu/tick), danger radius (the vehicle's bounding radius); the nearest one. Registered as ai_set_body_trace_actor is (no
+ * ai_world_t member: every positional initialiser would break); the `user` is the ai_world_t's. NULL (the default): no danger zones. */
+typedef int (*ai_vehicle_danger_fn)(void *user, const float pos[3], float out[7]);
+void ai_set_vehicle_danger(ai_vehicle_danger_fn fn);
 /* OpenCE biped mover (src/actor_mover.c): the same walk question as ai_world_t.body_trace asked for ONE actor, so level.c can answer it with a stateless probe of that actor's own
  * biped row (pill radius, slope limit: biped_get_physics_pill, bipeds.c:664). Registered here and not as a member (every positional ai_world_t initialiser would break); used
  * instead of body_trace (same user) when set, and body_trace stays the gate "a body trace is supplied". NULL (the default): body_trace. */

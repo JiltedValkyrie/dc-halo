@@ -1105,6 +1105,7 @@ static int ff_floor_entry = -1;           /* the host's floor bitmap (load_asset
 static pvr_poly_hdr_t ff_floor_header;     /* ... and its opaque textured header */
 static pvr_poly_hdr_t ff_flat_header, ff_glow_header;   /* the arena's props and floor: opaque, flat colour; the barrier: translucent additive, no depth write */
 static int vehicle_hull_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);   /* below, with the vehicles */
+static int level_vehicle_danger(void *user,const float pos[3],float out[7]);   /* ai.c danger zone hook (below, with level_board_dest) */
 static int hull_body_on;            /* the FALLBACK mover moves a body now (move_body for the player or an actor): the extra hook adds the vehicle hulls */
 static int hull_body_ignore = -2;   /* ... the vehicle that body boards or rides (vehicle_walk_ignore), -1 none, -2 unknown (a steering probe: every vehicle being boarded is skipped) */
 static int firefight_extra_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
@@ -3002,7 +3003,7 @@ static int load_assets(const char *name) {
     }
     ram_step_row_note(RAM_STEP_MOVER, !coll_loaded() ? "no collision" : cinema_mode ? "skipped: baked scene" : amove_on() ? "OpenCE mover on" : "old mover");   /* one row on every map */
     gameplay_set_body_test(body_test_slot);   /* the struck material of a hit on an actor from its posed collision mesh (J0 / J1 / H1, docs/archive/feature/ENEMY_BEHAVIOUR.md) */
-    gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
+    gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);ai_set_vehicle_danger(level_vehicle_danger);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
     vehicle_combat_register();   /* CE fidelity F: hull hits, vehicle damage, the AI pilots of the fighters */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcl", map_root(), name);
     if (dbg_ladder >= 3) printf("DEBUG FORCE RAM LADDER L4: no object light grid this load\n");   /* objects get default_object_lighting */
@@ -29028,6 +29029,27 @@ static int conv_gate_dest(uint32_t spawn, float dest[3]) {
             if (r->p[k].spawn == spawn && r->p[k].state == CONV_RUNNING) { memcpy(dest, gameplay.player_pos, 3 * sizeof(float)); return 1; }
     }
     return 0;
+}
+/* ai_world_t.vehicle_danger (OpenCE actor_perception.c:4785-4880 actor_perception_assess_vehicle_danger): the nearest ground vehicle moving faster than sqrt(0.0011111) wu/tick whose
+ * bounding centre is within its bounding radius + 10 wu of pos. DEPARTURE: the vehicle definition's danger_zone_flags bit 7 is not baked; the vehicles that run bipeds over
+ * (vehicle_runs_over, the set vehicle_runover_frame hurts) stand in for it. */
+static int level_vehicle_danger(void *user,const float pos[3],float out[7]) {
+    (void)user;
+    if(!vehicle_ready) return 0;
+    float best=1.0e30f;
+    int found=0;
+    for(int vi=0;vi<VEHICLE_MAX;vi++) {
+        const vehicle_t *v=&vehicles.v[vi];
+        if(!v->created || v->parent || v->type>=vehicle_defs.type_count || !vehicle_runs_over(&vehicle_defs.types[v->type])) continue;
+        if(v->vel[0]*v->vel[0]+v->vel[1]*v->vel[1]+v->vel[2]*v->vel[2] <= 0.0011111111f) continue;
+        float bc[3];
+        vehicle_bounding_centre(&vehicle_defs,v,bc);
+        const float r=vehicle_defs.types[v->type].bounding_radius,dx=pos[0]-bc[0],dy=pos[1]-bc[1],d=shz_sqrtf(dx*dx+dy*dy);
+        if(d>=r+10.0f || d>=best) continue;
+        best=d;found=1;
+        out[0]=bc[0];out[1]=bc[1];out[2]=bc[2];out[3]=v->vel[0];out[4]=v->vel[1];out[5]=v->vel[2];out[6]=r;
+    }
+    return found;
 }
 /* ai_world_t.board_dest */
 static int level_board_dest(void *user,uint32_t spawn,float dest[3]) {

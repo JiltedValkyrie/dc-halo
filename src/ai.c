@@ -168,7 +168,10 @@ int ai_state_copy(ai_state_t *dst, const ai_state_t *src) {
 
 void ai_state_release(ai_state_t *s) { free(s->unit); s->unit = NULL; s->service = NULL; s->rows = 0; }
 
+static int danger_log_count;
+static uint32_t danger_logged;   /* the slots that already printed their AIDANGER row (danger_tick); ai_reset clears both: once per actor per level, 24 rows at most */
 int ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d) {
+    danger_log_count = 0; danger_logged = 0;
     const uint32_t rows = (c->spawn_count + 31u) & ~31u;   /* the campaign's rows, the runtime rows included (campaign_dynamic_enable runs first) */
     ai_unit_t *unit = s->unit;
     if (!unit || s->rows != rows) {
@@ -548,6 +551,49 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
 }
 
 static int steer(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3]) { return steer_to(w, a, slot, dest, 0); }
+
+/* Danger zone of a moving vehicle (the marines that stood in a Warthog's way and were run over, her b30 boot 2026-11-05). OpenCE ai/actions.c:4440-4780 actor_action_try_avoid_danger:
+ * the zone is the vehicle's origin to where it is in 45 ticks (actor_perception.c:4981, a sphere of danger_radius = its bounding radius round that line); an actor whose body is within
+ * danger_radius + 3.5 of the line (:4531 within_escape_radius) leaves it: actor_action_find_escape_from_danger picks the side, the actor dives (urgency < 30, dive clips) or walks off
+ * (action_avoid). DEPARTURE (clips): the port has no dive / evade clips baked (F-PARITY-EVADE keeps them held), so the escape is the walk off, at the unit's own speed, out to
+ * danger_radius + 4.5 (1 wu past the escape radius). No state: the point is made again each tick from the live line, nothing to store (bss 0). */
+static ai_vehicle_danger_fn vehicle_danger_fn;
+void ai_set_vehicle_danger(ai_vehicle_danger_fn fn) { vehicle_danger_fn = fn; }
+#define DANGER_PREDICT 45.0f      /* actor_perception.c:4981 */
+#define DANGER_ESCAPE_MARGIN 3.5f /* actions.c:4531 */
+#define DANGER_CLEAR_MARGIN 1.0f  /* past the escape radius, so the walk ends outside it */
+#define DANGER_LOG_CAP 24
+/* 1 when the actor is walking out of a vehicle's way this tick (a->goal set, ordered); the 2D distance of the body to the line decides, the vehicle is on the ground. */
+static int danger_tick(const ai_world_t *w, gameplay_actor_t *a, int slot) {
+    float zone[7];
+    if (!w || !vehicle_danger_fn || !vehicle_danger_fn(w->user, a->pos, zone)) return 0;
+    const float *o = zone, *v = zone + 3, radius = zone[6];
+    const float dx = v[0] * DANGER_PREDICT, dy = v[1] * DANGER_PREDICT, len2 = dx * dx + dy * dy;
+    float rx = a->pos[0] - o[0], ry = a->pos[1] - o[1];
+    float t = len2 > 1.0e-8f ? (rx * dx + ry * dy) / len2 : 0.0f;   /* point_to_line_distance_squared3d: along the line, 0..1 */
+    t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+    const float px = o[0] + dx * t, py = o[1] + dy * t;
+    float ex = a->pos[0] - px, ey = a->pos[1] - py;
+    const float dist = shz_sqrtf(ex * ex + ey * ey), escape = radius + DANGER_ESCAPE_MARGIN;
+    if (dist >= escape) return 0;
+    if (dist < 0.05f) {   /* on the line: the side of the vehicle's left (actor_action_find_escape_from_danger tries both) */
+        ex = -dy; ey = dx;
+        const float l = shz_sqrtf(ex * ex + ey * ey);
+        if (l < 1.0e-6f) { ex = 1.0f; ey = 0.0f; } else { ex /= l; ey /= l; }
+    } else { ex /= dist; ey /= dist; }
+    const float walk = radius + DANGER_ESCAPE_MARGIN + DANGER_CLEAR_MARGIN - dist;
+    for (int side = 0; side < 2; side++, ex = -ex, ey = -ey) {   /* the side away from the line first, then the other (:4577 escape_direction NONE: no safe side, stay) */
+        float to[3] = { a->pos[0] + ex * walk, a->pos[1] + ey * walk, a->pos[2] };
+        if (w->body_trace && body_reach(w, a, a->pos, to) < 0.999f) continue;
+        memcpy(a->goal, to, sizeof(a->goal));
+        a->goal_valid = 1;
+        a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered */
+        gameplay_actor_wake(a);
+        if (danger_log_count < DANGER_LOG_CAP && !(danger_logged & (1u << slot))) { danger_logged |= 1u << slot; danger_log_count++; printf("AIDANGER: slot %d id %u dist %.1f radius %.1f speed %.2f walk %.1f side %d\n", slot, (unsigned)a->id, dist, radius, shz_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) * 30.0f, walk, side); }
+        return 1;
+    }
+    return 0;
+}
 /* The same walk at a body that moves (the unit's target): chase and charge. */
 static int steer_follow(const ai_world_t *w, gameplay_actor_t *a, int slot, const float target[3]) { return steer_to(w, a, slot, target, 1); }
 
@@ -1734,6 +1780,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             if (!g->player.dead) { gameplay_actor_wake(a); a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, g->player_pos, sizeof(a->last_target)); }
         }
         if (u->flags & AI_U_BRAINDEAD) { a->goal_valid = 0; continue; }
+        if (!(u->flags & AI_U_BOARD) && !a->dormant && a->kind != GP_MONITOR && danger_tick(w, a, k)) continue;   /* a moving vehicle's danger zone: walk out of its way (the boarding unit walks to that vehicle) */
         if (u->flags & AI_U_BOARD) {
             /* action_vehicle (ai/action_vehicle.c action_vehicle_perform :775): the unit walks to its seat and does nothing else, a command list, a firing position and a chase
              * are other actions (actions.c actor_action_change replaces the action). The destination is the level's (vehicle.c vehicle_board_step); a unit with no walk any more
