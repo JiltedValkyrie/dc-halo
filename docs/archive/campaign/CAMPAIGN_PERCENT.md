@@ -1,5 +1,13 @@
 # Campaign percent log
 
+Contributor private-demo test repair, 2026-11-04 after `6745d074`: current
+Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
+Synthetic UI and standalone privacy fixtures repaired without production
+changes (RAM/VRAM/AICA 0 B). 195 checks pass with four missing-a10 skips, plus
+one real-widget hotkey check; real asset-render acceptance remains open.
+Campaign 55% / multiplayer 15% unchanged; no version or image increment.
+Formal review, corrected SH-4 candidate and paired runtime gates remain open.
+
 Contributor host position acceptance, 2026-11-03 after `f1570355`: current
 Scholar/Parity unavailable; no fresh estimates and no old sessions awakened.
 On-foot prediction validation adds no verified campaign completion. Lead keeps

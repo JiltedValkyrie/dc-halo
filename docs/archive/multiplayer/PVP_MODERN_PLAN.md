@@ -37,10 +37,19 @@ The shared menu/gallery bake has completed (89 gallery entries, 23.30 MB per
 disc). The 584-module suite ran in ten shards; nine executed and exposed stale
 fixtures, missing asset prerequisites and strict GCC portability issues. Their
 focused fixes are checked in without claiming a green full-suite result.
-Shard 9 initially could not collect because Qt was absent. After private
-Qt/OpenGL installation it reached the UI tests, but Qt offscreen lacked a valid
-OpenGL context and the process exited 139. The replacement run needs a real
-virtual display; a crashed shard is not a pass. The launcher discovery fixture
+Shard 9 initially could not collect because Qt was absent. Private Qt/OpenGL
+and a virtual display exposed a synthetic-fixture bug: FakeCatalog UI tests
+painted a real GL viewport without GPU assets. Those fixtures now retain the
+real CPU controls and signals while suppressing GL allocation/painting. The
+actual renderer and real-asset tests are unchanged. The full UI module plus
+standalone privacy regressions pass 195 checks with four missing-a10 skips;
+a final real-widget hotkey check also passes. Without Qt, 193 checks collect:
+two pure format checks pass and 191 GUI checks explicitly skip. Separate
+renderer tests pass 35 synthetic/math/navigation checks; five real-a10 classes
+remain skipped. A real Mesa 4.5 GL context was created, but this is not rendered
+game acceptance. The library privacy check now matches a username as a path
+component instead of rejecting ordinary prose such as square roots. Original
+failed/crashed logs remain in the private evidence record. The launcher discovery fixture
 now uses the platform-native Flycast executable name; seven focused checks
 pass on Windows and POSIX without production changes. Partial campaign assets explicitly
 skip unavailable data checks; they do not establish campaign acceptance. The

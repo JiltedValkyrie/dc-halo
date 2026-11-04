@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "third_party" / "sh4dow-dc"
@@ -30,6 +31,22 @@ FOOT_SOURCES = ["src/sh4dow_dc.c", "src/sh4dow_foot.c"]
 
 
 class LibraryTests(unittest.TestCase):
+    def assert_no_private_path(self, text, path):
+        self.assertNotRegex(text, r"(?<![A-Za-z])[A-Za-z]:[\\/]|/home/|\\Users\\", path)
+        # A login such as root is ordinary prose too; require a path component.
+        user = re.escape(getpass.getuser())
+        self.assertNotRegex(text, rf"(?i)[/\\]{user}(?=[/\\\s\"']|$)", path)
+
+    def test_username_path_check_keeps_prose_and_rejects_private_paths(self):
+        for user in ("root", "test.user"):
+            with self.subTest(user=user), patch.object(getpass, "getuser", return_value=user):
+                self.assert_no_private_path("Square roots and " + user + " are prose.", "sample")
+                self.assert_no_private_path("/" + user + "ed/model.h", "sample")
+                for text in ("/" + user + "/model.h", "/home/another/model.h",
+                             "X:\\Users\\another\\model.h", '"/' + user.upper() + '"'):
+                    with self.subTest(text=text), self.assertRaises(AssertionError):
+                        self.assert_no_private_path(text, "sample")
+
     def test_shade_test(self):
         self.assertIn("ok", build_and_run(["test/shade_test.c", "src/sh4dow_dc.c"]))
 
@@ -132,7 +149,7 @@ class LibraryTests(unittest.TestCase):
                 for inc in re.findall(r'#include\s+[<"]([^>"]+)[>"]', text):
                     self.assertTrue(inc in {"sh4dow_dc.h", "stddef.h", "stdint.h", "math.h", "stdio.h", "string.h", "sh4zam/shz_sh4zam.h"}
                                     or inc.endswith("sh4dow_dc.h"), f"{path.name} includes {inc}")
-            self.assertNotRegex(text, r"(?<![A-Za-z])[A-Za-z]:[\\/]|/home/|\\Users\\|" + re.escape(getpass.getuser()), path.name)
+            self.assert_no_private_path(text, path.name)
         self.assertTrue((LIB / "LICENSE").is_file())
 
 

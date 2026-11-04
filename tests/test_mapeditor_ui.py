@@ -1,8 +1,9 @@
 """Map editor window (tools/mapeditor/app.py) under QT_QPA_PLATFORM=offscreen: builds MainWindow, drives it the way a user does
 (select in the viewport / outliner, convert, bake, undo, play, pilot, save/pin) and checks what the Details panel then shows.
 
-Runs on a synthetic scenario (tests.test_mapeditor_state.FakeCatalog) everywhere, with the 2D plan viewport (offscreen Qt has no
-OpenGL); the RealWindow class opens the real assets_build/a10 catalog and skips cleanly without it. All dialogs go through a
+Runs on a synthetic scenario (tests.test_mapeditor_state.FakeCatalog) everywhere, with the 2D plan viewport or the real viewport's
+CPU controls with GL painting disabled. Actual GL rendering lives in test_mapeditor_render. The RealWindow class opens the real
+assets_build/a10 catalog and skips cleanly without it. All dialogs go through a
 scripted DialogProvider, settings go to a temp ini file, and the real assets_editable project is never written."""
 import importlib.util
 import os
@@ -69,7 +70,20 @@ def tip(combo, data):
     return combo.itemData(combo.findData(data), Qt.ToolTipRole)
 
 
-class ScriptedDialogs(A.DialogProvider):
+if HAVE_QT and A._RealViewport is not None:
+    class CpuViewport(A._RealViewport):
+        """Keep real input, signals and renderer options; FakeCatalog has no GPU assets."""
+
+        def initializeGL(self):
+            pass
+
+        def paintGL(self):
+            pass
+else:
+    CpuViewport = None
+
+
+class ScriptedDialogs(A.DialogProvider if HAVE_QT else object):
     """Records every dialog and answers from a script instead of blocking."""
 
     def __init__(self):
@@ -151,7 +165,12 @@ class WindowCase(unittest.TestCase):
 
     def window(self, catalog, **kw):
         kw.setdefault("force_fallback", True)
-        w = A.MainWindow(catalog, settings=self.settings, dialogs=self.dialogs, **kw)
+        # Only synthetic CPU-control fixtures suppress GL. RealWindow and the
+        # separate renderer tests keep their normal viewport/driver path.
+        viewport = CpuViewport if (CpuViewport is not None and isinstance(catalog, T.FakeCatalog)
+                                   and not kw["force_fallback"]) else A._RealViewport
+        with mock.patch.object(A, "_RealViewport", viewport):
+            w = A.MainWindow(catalog, settings=self.settings, dialogs=self.dialogs, **kw)
         if getattr(self, "assets", None) is not None and isinstance(catalog, T.FakeCatalog):
             # the synthetic scenario has no tags.pak: give the validator the object -> model table the real build derives
             w.state.ctx = cp.ProfileContext.from_assets(self.assets, object_models=T.OBJECT_MODELS)
@@ -491,8 +510,10 @@ class RealViewportWindow(WindowCase):
         real_all = self.vp.frame_all
         self.vp.frame_all = lambda: (self.frames.append("Home"), real_all())[1]
 
-    def tree_key(self, key, mods=Qt.NoModifier):
+    def tree_key(self, key, mods=None):
         from PySide6.QtTest import QTest
+        if mods is None:
+            mods = Qt.NoModifier
         tree = self.w.outliner.tree
         tree.setFocus()
         QTest.keyClick(tree, key, mods)
@@ -1267,6 +1288,7 @@ class ContextMenuHelpAndInspector(WindowCase):
 
     def test_detail_preview_reaches_the_viewport(self):
         w = self.fake_window(scene="x10", force_fallback=False)
+        self.assertFalse(w.viewport.renderer.ready)  # synthetic UI fixture never allocates GL assets
         w.detail_actions["low"].trigger()
         self.assertEqual(w.viewport.renderer.show["detail"], "low")
         w.detail_actions["chosen"].trigger()
@@ -2502,13 +2524,14 @@ class DcmdTiers(unittest.TestCase):
         return body
 
     def test_plain_model(self):
-        F = A.S.F if hasattr(A.S, "F") else __import__("tools.mapeditor.formats", fromlist=["x"])
+        from tools.mapeditor import formats as F
         self.assertEqual(F.dcmd_tiers(self.blob([(0, 1)])), frozenset({"high", "low"}))
         self.assertEqual(F.dcmd_tiers(self.blob([(0, 0)])), frozenset({"high"}))     # far = near: one level
         self.assertEqual(F.dcmd_tiers(self.blob([(0, -1)])), frozenset({"high"}))
 
     def test_halo_ladder(self):
         from tools.mapeditor import formats as F
+        from tools.mapeditor import state as S
         self.assertEqual(F.dcmd_tiers(self.blob([(0, 1)], tiers=[(2, 3, 4)])), frozenset(S.TIER_NAMES))
         self.assertEqual(F.dcmd_tiers(self.blob([(0, 1), (5, 6)], tiers=[(2, -1, -1), (-1, -1, -1)])),
                          frozenset({"super low", "low", "medium"}))
