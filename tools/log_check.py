@@ -78,6 +78,10 @@ def check(text):
     else:
         out.append(("NONE", "PLAYERPOS", "no PLAYERPOS row"))
 
+    traffic = len(re.findall(r"^NET [AB] ms=", text, re.M))
+    match = len(re.findall(r"^NET [AB] match ", text, re.M))
+    out.append(("INFO", "NET", f"{traffic} traffic rows, {match} match rows; not gameplay proof"))
+
     blocks = re.findall(r"^SFX block (\S+) .*NOT loaded", text, re.M)
     aica = re.findall(r"resident (\d+) KB, budget (\d+) KB", text)
     out.append(("INFO", "SFX", f"{len(blocks)} blocks not loaded" + (f"; AICA {aica[-1][0]} / {aica[-1][1]} KB" if aica else "")))
