@@ -27,6 +27,17 @@ def core():
     return ".".join(re.search(r"#define HALO_VERSION_%s (\d+)" % k, h).group(1) for k in ("MAJOR", "MINOR", "PATCH"))
 
 
+def ints(prefix):
+    h = (ROOT / "src/version.h").read_text(encoding="utf-8")
+    return tuple(int(re.search(r"#define %s_%s (\d+)" % (prefix, k), h).group(1)) for k in ("MAJOR", "MINOR", "PATCH"))
+
+
+def spelled(major, minor, patch):
+    """F-MP-VERSION (her 2026-11-03): the percent is the number, two digits: 0,5,5 -> "0.55", 1,0,0 -> "1.00" (version.h HALO_VERSION_SHOWN)."""
+    n = major * 100 + 10 * minor + patch
+    return "%d.%02d" % (n // 100, n % 100)
+
+
 class VersionTests(unittest.TestCase):
     def test_format(self):
         short, long = run(["-DHALO_BUILD_NUMBER=12", '-DHALO_BUILD_HASH="d68b288"'])
@@ -55,22 +66,54 @@ class VersionTests(unittest.TestCase):
         for line in compiles:
             self.assertNotIn("HALO_BUILD_NUMBER", line)   # never on every object
 
-    def test_shown_short(self):
-        """F-VERSION-VV: the screen's version_text: "v0.5.3 b6", one v, whatever follows the number."""
+    def compiled(self, body, *args):
+        """A host program with version.h and `body`: its stdout for each argument."""
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             self.skipTest("host gcc unavailable")
-        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        i = draw.index("static int version_text(")
-        fn = draw[i:draw.index("\n}\n", i) + 3]
-        src = ('#include <stdio.h>\ntypedef struct { const char *version; } menu_draw_info_t;\n' + fn +
-               'int main(int c, char **a) { char o[40]; menu_draw_info_t i = { a[1] }; (void)c; if (version_text(&i, o, sizeof(o))) puts(o); return 0; }\n')
         with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "s.c").write_text(src, encoding="utf-8")
+            (Path(tmp) / "s.c").write_text('#include <stdio.h>\n#include "version.h"\n' + body, encoding="utf-8")
             exe = Path(tmp) / "s.exe"
-            subprocess.run([cc, "-std=c11", str(Path(tmp) / "s.c"), "-o", str(exe)], check=True)
-            for full, short in (("v0.5.3 Build 7 (abc1234)", "v0.5.3 b7"), ("v0.5.3 Build 12 Debug Mode (abc1234-dirty)", "v0.5.3 b12")):
-                self.assertEqual(subprocess.run([str(exe), full], capture_output=True, text=True, check=True).stdout.strip(), short)
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(Path(tmp) / "s.c"), "-o", str(exe)], check=True)
+            return [subprocess.run([str(exe), a], capture_output=True, text=True, check=True).stdout.strip() for a in args]
+
+    def shown(self, which, *full):
+        """menu_draw.c version_text, compiled alone: what the pages draw for each halo_version_string() text ("" when it parses nothing)."""
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        i = draw.index("enum { VERSION_CAMPAIGN")
+        fn = draw[i:draw.index("\n}\n", draw.index("static int version_text(", i)) + 3]
+        return self.compiled('typedef struct { const char *version; } menu_draw_info_t;\n' + fn +
+                             'int main(int c, char **a) { char o[40]; menu_draw_info_t i = { a[1] }; (void)c; puts(version_text(&i, %s, o, sizeof(o)) ? o : ""); return 0; }\n' % which, *full)
+
+    def test_shown_short(self):
+        """F-VERSION-VV, F-MP-VERSION (her 2026-11-03): one version at a time, the percent as the number: "v0.55 b6" on the campaign's pages, "MP 0.15 b6" on
+        MULTIPLAYER's, both on the title; the numbers come from version.h, only the build number from the string (its Debug Mode form too)."""
+        c, mp = spelled(*ints("HALO_VERSION")), spelled(*ints("HALO_MP_VERSION"))
+        full = ("v0.5.3 Build 7 (abc1234)", "v0.5.3 Build 12 Debug Mode (abc1234-dirty)", "v0.10.12 Build 1234567 (abc1234)")
+        self.assertEqual(self.shown("VERSION_CAMPAIGN", *full), [f"v{c} b7", f"v{c} b12", f"v{c} b1234567"])
+        self.assertEqual(self.shown("VERSION_MP", *full), [f"MP {mp} b7", f"MP {mp} b12", f"MP {mp} b1234567"])
+        self.assertEqual(self.shown("VERSION_BOTH", *full), [f"v{c} b7  MP {mp}", f"v{c} b12  MP {mp}", f"v{c} b1234567  MP {mp}"])
+        self.assertEqual(self.shown("VERSION_BOTH", "0.5.3 Build 7 (abc1234)", "v0.5.3 b7", "vX Build 7"), ["", "", ""])   # nothing parsed: nothing drawn (test_the_real_string_is_shown keeps that from happening)
+
+    def test_the_real_string_is_shown(self):
+        """halo_version_string() as version.c makes it (release and no-git) parses: a format change that version_text cannot read fails here, not silently on screen."""
+        release = run(["-DHALO_BUILD_NUMBER=12", '-DHALO_BUILD_HASH="d68b288"'])[0]
+        nogit = run([])[0]
+        c = spelled(*ints("HALO_VERSION"))
+        self.assertEqual(self.shown("VERSION_CAMPAIGN", release, nogit), [f"v{c} b12", f"v{c} b0"])
+        self.assertNotIn("HALO_MP", (ROOT / "src/version.c").read_text(encoding="utf-8"))   # halo_version_string / halo_version_long keep "0.5.5" (menu_net.c hash, launcher log tag)
+        self.assertNotIn("HALO_VERSION_SHOWN", (ROOT / "src/version.c").read_text(encoding="utf-8"))
+
+    def test_spelling_is_the_percent(self):
+        """F-MP-VERSION (her 2026-11-03): version.h HALO_VERSION_SHOWN, the one helper: 0,5,5 -> 0.55 (10*5+5), MP 0,1,5 -> 0.15, 1,0,0 -> v1.00; spelled() here agrees."""
+        cases = ((0, 5, 5), (0, 1, 5), (1, 0, 0), (0, 0, 1), (0, 9, 9))
+        body = "".join('    puts(HALO_VERSION_SHOWN(%d, %d, %d));\n' % t for t in cases)
+        body += '    puts(HALO_VERSION_SHOWN(HALO_VERSION_MAJOR, HALO_VERSION_MINOR, HALO_VERSION_PATCH));\n    puts(HALO_VERSION_SHOWN(HALO_MP_VERSION_MAJOR, HALO_MP_VERSION_MINOR, HALO_MP_VERSION_PATCH));\n'
+        got = self.compiled('int main(void) {\n' + body + '    return 0;\n}\n', "")[0].splitlines()
+        cases += (ints("HALO_VERSION"), ints("HALO_MP_VERSION"))
+        self.assertEqual(got, [spelled(*t) for t in cases])
+        self.assertEqual(got[:5], ["0.55", "0.15", "1.00", "0.01", "0.99"])
+        self.assertEqual(spelled(0, 5, 5), "0.%d" % (10 * 5 + 5))
 
     def test_drawn_on_title_and_pause(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
@@ -81,6 +124,14 @@ class VersionTests(unittest.TestCase):
         self.assertIn("footer(p, hints_pause, 2, NULL, 0);", draw)                     # the pause page: no version in its footer (F-MENU-REDO: the headers carry it, draw_version)
         self.assertIn("draw_version(p);", draw)
         self.assertEqual(len(re.findall(r"footer\(p, [^;]*, 1\);", draw)), 1)          # only the title page puts it in the footer
+        self.assertIn("version_text(info, VERSION_BOTH,", draw)                        # F-MP-VERSION: the title carries both, dim
+        self.assertIn("m->page == PAGE_MP || menu_mp_net_page(m->page) || m->mp_pause", draw)   # MULTIPLAYER's pages and any page over a match pause: MP; MAIN stays campaign
+
+    def test_mp_version_is_its_percent(self):
+        """F-MP-VERSION: the MULTIPLAYER version by the same rule (10*M + P percent, one digit each; "MP 0.15"), set by hand by dc-halo-lead, a label: no counter of its own."""
+        major, minor, patch = ints("HALO_MP_VERSION")
+        self.assertEqual(major, 0)
+        self.assertTrue(0 <= minor <= 9 and 0 <= patch <= 9)
 
     def test_version_is_campaign_percent(self):
         """v0.M.P = 10*M + P percent of the campaign (her ruling 2026-10-26): one digit each, v0.3.5 is 35 %."""
