@@ -472,6 +472,13 @@ static int card_extra_lines(const mw_sink_t *s, int x, int y, const char *text, 
 #else
 #define CARD_EXTRA(s, x, y, t, w, lead, bottom) mw_wrap_fit(s, MW_FONT_SMALL, x, y, t, MW_WHITE, w, lead, bottom, 100, 70)
 #endif
+/* A card's status line (Gouache 11-05): never smaller, never "...". At the normal small size on one line; when it does not fit, a second line below it (`lead` lower) if that
+ * baseline is at or above `bottom`; when two lines do not fit, the message is cut at a word and the first words (the count of SUPPLY) stay. Returns the lines drawn. */
+static int status_lines(const mw_sink_t *s, int x, int base, const char *text, uint32_t argb, int w, int lead, int bottom) {
+    const int room = base + lead <= bottom ? 2 : 1;
+    return mw_wrap(s, MW_FONT_SMALL, x, base, text, argb, w, lead, room, 100);
+}
+
 /* the card: SELECTED tag, name, the value large (chevrons when LEFT / RIGHT change it), the options as a row of chips, a rule, the note */
 static void card_draw(const page_t *p, const card_t *c) {
     const mw_sink_t *s = p->s;
@@ -491,8 +498,8 @@ static void card_draw(const page_t *p, const card_t *c) {
         const int rule = md_rows_end + 4, base = rule + 18, warn = c->status && c->status[0];
         s->rect(s->user, 0, rule, PANEL_PAGE_W, 1, mw_theme->hair);
         const int note_h = c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + 14, 100, 70) : 0;
-        if (warn) mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 80, 0);
-        const int ey = base + note_h + (warn ? 20 : 8) + 14;
+        const int status_n = warn ? status_lines(s, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8) : 0;
+        const int ey = base + note_h + (warn ? 20 + (status_n - 1) * 14 : 8) + 14;
         if (c->extra && c->extra[0] && ey + 16 + 14 <= PANEL_FOOT_RULE - 4) {   /* no room under a full list: the block goes (the note and the footer keep theirs) */
             const int y = ey;
             mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, y, c->extra_title ? c->extra_title : "", MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 70, 0);   /* the longest title (the adapter warning) fits the column */
@@ -557,7 +564,7 @@ static void card_draw(const page_t *p, const card_t *c) {
         if (c->extra_title) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, CARD_W, 100, 80, 0); y += 22; }
         y += CARD_EXTRA(s, CARD_X, c->extra_title ? y + 6 : y - 6, c->extra, CARD_W, 20, CARD_BOTTOM - 26);
     }
-    if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->status, c->status_colour ? c->status_colour : MW_MUTE, CARD_W, 100, 80, 0);
+    if (c->status && c->status[0]) status_lines(s, CARD_X, y + 6, c->status, c->status_colour ? c->status_colour : MW_MUTE, CARD_W, 20, CARD_BOTTOM - 6);
 }
 
 /* help strip: chips and words, one status line under them (music state), the version at the right. A failed level load is not here: it is the pop-up (menu_draw_load_error). */
@@ -2455,7 +2462,8 @@ static void page_op_base(page_t *p, const menu_t *m) {
     char value[48], note[300], status[64];
     card_t c = { 0 };
     const char *pick_names[4];
-    snprintf(status, sizeof(status), "%lu SUPPLY%s%s", (unsigned long)o->supply, m->base_msg ? "   " : "", messages[m->base_msg % 6]);
+    const int msg = open ? m->base_msg % 6 : 0;   /* closed: the count alone (the message would repeat the note) */
+    snprintf(status, sizeof(status), "%lu SUPPLY%s%s", (unsigned long)o->supply, msg ? "   " : "", messages[msg]);
     c.status = status;
     if (!open) {
         c.name = "BASE CLOSED"; c.note = "The detachment holds no base yet. Clear contract 5, THE RUBBLE, and the outpost moves in.";
