@@ -21,7 +21,7 @@ typedef struct {
     net_match_t match;
     uint32_t nonce;
     net_player_t player[NET_MAX_PLAYERS];
-    uint8_t role, local_link, peer_link; /* negotiated link types, in existing padding */
+    uint8_t role, local_link, peer_link, proto; /* negotiated mode/types, in existing padding */
 } mp_net_ticket_t;
 _Static_assert(sizeof(mp_net_ticket_t) == 48, "load ticket stack budget");
 

@@ -24,16 +24,19 @@ The contributor branch also exposes `amove_human_step` and matching post-clip
 helpers: the real player capsule/physics in a reserved existing actor slot,
 with independent state and identity/reset checks. AI/idle gravity skip that
 slot. No additional body allocation. Validated guest INPUT now drives the host
-remote human movement consumer; its 780 B context reuses existing bot-nav work
+remote human movement consumer; its 900 B context reuses existing bot-nav work
 storage. Sending and valid-gameplay acknowledgement require the current RUN
 ticket. Persistent human weapon state now drives host-owned shots with real
 ammo/reload/heat and validated inventory slots. Human melee/grenade/pickup and
 sound/pose events and guest sampling remain unwired. The host now sends current
 two-player SNAP at the modem/BBA cadence after frame simulation; the guest
 validates the whole pair into an inbox before advancing its tick. Applying that
-inbox needs loss-safe unit/life identity, inventory/rules/events and separation
-of guest presentation/prediction from host damage/recharge/pickup authority.
-The current 78 B SNAP has no life generation and cannot identify a missed respawn.
+inbox still needs separation of guest presentation/prediction from host
+damage/recharge/pickup authority. v3 now carries a repeated 200 B pose/authority
+envelope with life identity, two-weapon inventory, scores, respawn and game-over
+state. Its atomic receiver repairs missed death intervals and rejects stale
+session/match/life data. Legacy v1/v2 remain 78 B; no implicit downgrade. Reliable
+transient events, item presence and guest application remain pending.
 This remains host-tested preparation behind the post-RUN stop,
 not a playable network gameplay loop. See the latest plan checkpoint for tests.
 

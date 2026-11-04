@@ -32,11 +32,11 @@ class MatchSnapshot(unittest.TestCase):
         begin = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
         online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
         functions = "\n".join(function(level, name) for name in (
-            "mp_level_receive", "mp_level_poll", "mp_level_snapshot_players", "mp_level_snapshot_send"))
+            "mp_level_receive", "mp_level_poll", "mp_level_snapshot_players", "mp_level_snapshot_authority", "mp_level_snapshot_send"))
         generated = online + """
-_Static_assert(sizeof(mp_online_t)==780,"online state budget");
+_Static_assert(sizeof(mp_online_t)==900,"online state budget");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"existing storage fits");
-typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready;} mp_run_t;
+typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;} mp_run_t;
 static mp_run_t *mp_run;
 """ + functions
         with tempfile.TemporaryDirectory(prefix="mp-snapshot-") as temp:

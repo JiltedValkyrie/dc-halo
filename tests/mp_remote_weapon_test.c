@@ -7,6 +7,7 @@
 #include "../src/weapon.c"
 #include "mp_weapon.h"
 #include "mp_snapshot.h"
+#include "mp_authority.h"
 #include "mp_motion.h"
 #include "mp_net.h"
 #include "mp_level.h"

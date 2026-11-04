@@ -29,7 +29,7 @@ class RemoteWeapon(unittest.TestCase):
         begin = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
         online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
         generated = online + """
-_Static_assert(sizeof(mp_online_t)==780,"online state budget");
+_Static_assert(sizeof(mp_online_t)==900,"online state budget");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];gthrow_t gthrow[7];} mp_run_t;
 static void mp_level_remote_move(mp_run_t *r,const net_action_t *a) {(void)r;motion_calls++;motion_flags=a->flags;}

@@ -985,6 +985,7 @@ static int firefight_mode;
 #include "mp_motion.h"
 #include "mp_weapon.h"
 #include "mp_snapshot.h"
+#include "mp_authority.h"
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
@@ -38413,6 +38414,7 @@ typedef struct {
     uint16_t remote_buttons;             /* last action consumed, including recovered transient buttons */
     uint8_t local_slots[NET_INPUT_WEAPONS];
     uint8_t dead_killer[NET_MAX_PLAYERS], dead_flags[NET_MAX_PLAYERS];
+    mp_authority_t authority;            /* host life serials / guest atomically received rules and inventory */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -38464,10 +38466,14 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
         if (net_input_get(&in, data, len) && net_input_host_take(&r->online.input, &in, 1, r->match.game.tick))
             (void)mp_net_playing(&r->online.ticket);
     }
-    if (r->online.ticket.role == NET_ROLE_GUEST && kind == NET_K_SNAP &&
-            mp_snapshot_take(&r->online.snapshot, data, len))
-        (void)mp_net_playing(&r->online.ticket);
-    /* Applying the inbox needs unit/life identity plus authority separation.
+    if (r->online.ticket.role == NET_ROLE_GUEST && kind == NET_K_SNAP) {
+        const unsigned proto = r->online.ticket.proto;
+        const int accepted = proto == NET_PROTO ? mp_authority_take(&r->online.snapshot, &r->online.authority,
+            r->online.ticket.nonce, r->online.ticket.match.seed, data, len) :
+            (proto == NET_PROTO_LEGACY || proto == NET_PROTO_V2) && mp_snapshot_take(&r->online.snapshot, data, len);
+        if (accepted) (void)mp_net_playing(&r->online.ticket);
+    }
+    /* Applying the inbox still needs guest authority/presentation separation.
      * Do not turn this into local damage, score, recharge or respawn simulation. */
 }
 
@@ -38705,6 +38711,8 @@ static void mp_level_human_spawn(const mp_start_t *s) {
     mp_level_human_loadout();
     gameplay.player.camo = 0.0f; gameplay.player.camo_ticks = 0; gameplay.player.camo_cause = 0;   /* a new unit: no camo, cause default (units.c unit_new) */
     mp_match_human_spawned(mp_live);
+    if (mp_mode == 2 && mp_run && mp_run->online.ticket.role == NET_ROLE_HOST)
+        mp_authority_spawn(&mp_run->online.authority, 0);
 }
 
 /* game_engine.c:5378-5417 game_engine_weapon_fired, one shot of the human's weapon (weapons.c:2755-2765): the radar's firing tick (motion_sensor.c:1018) and the camo ding of the weapon in hand. */
@@ -38781,6 +38789,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
         r->online.fired = INT32_MIN / 2;
         r->online.remote_buttons = 0;
         r->online.dead_killer[1] = NET_SNAP_NO_PLAYER; r->online.dead_flags[1] = 0;
+        if (r->online.ticket.role == NET_ROLE_HOST) mp_authority_spawn(&r->online.authority, 1);
     }
     return 0;
 }
@@ -38982,6 +38991,29 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
     }
 }
 
+/* Rules/identity/inventory accompany v3 poses. A generation advances only when
+ * its actual human/actor spawn succeeds, never because we sent another frame.
+ * This repeats current state, not transient shot/kill/pickup presentation. */
+static void mp_level_snapshot_authority(mp_run_t *r) {
+    mp_authority_t *a = &r->online.authority;
+    const mp_game_t *g = &r->match.game;
+    a->rules_tick = g->tick; a->over = g->over; a->end_ticks = r->end_ticks;
+    for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) {
+        const mp_player_t *p = &g->p[i];
+        mp_authority_player_t *d = &a->player[i];
+        a->team_score[i] = g->team_score[i];
+        d->score = p->score; d->respawn = p->respawn_timer; d->speed = p->speed;
+        d->kills = p->kills; d->deaths = p->deaths; d->suicides = p->suicides; d->betrayals = p->betrayals;
+        d->team = (uint8_t)p->team;
+        mp_authority_inventory(d, i ? &r->online.arms.weapon : &weapon, i ? r->online.arms.slot_kind : r->online.local_slots);
+        d->grenades = i ? r->gren[i - 1] : gameplay.player.grenades;
+        d->plasma = i ? 0 : gameplay.player.plasma_grenades;   /* remote grenade/pickup actions still pending */
+        d->grenade_type = i ? 0 : gameplay.player.grenade_type;
+        const int zoom = i ? r->online.arms.zoom : zoom_level;
+        d->zoom = zoom >= -1 && zoom <= 127 ? (int8_t)zoom : NET_INPUT_NONE;
+    }
+}
+
 /* Once per rendered frame after all due simulation steps: send only the newest
  * pair, never a catch-up burst. A failed send consumes its interval too; the next
  * interval carries fresh state. Ticket/role checks prevent stale match sends. */
@@ -38989,12 +39021,20 @@ static void mp_level_snapshot_send(const controls_out_t *co) {
     mp_run_t *r = mp_run;
     if (!co || !r || mp_mode != 2 || mp_leave || !r->ready || r->match.game.count != NET_MAX_PLAYERS ||
             r->online.ticket.role != NET_ROLE_HOST || mp_net_match_state(&r->online.ticket) != 1) return;
+    const unsigned proto = r->online.ticket.proto;
+    if (proto != NET_PROTO && proto != NET_PROTO_LEGACY && proto != NET_PROTO_V2) return;
+    const uint32_t tick = (uint32_t)r->match.game.tick + (proto == NET_PROTO ? r->end_ticks : 0u);
     if (!net_rate_due(&r->online.snapshot_rate, NET_ROLE_HOST, r->online.ticket.local_link,
-            r->online.ticket.peer_link, (uint32_t)r->match.game.tick)) return;
+            r->online.ticket.peer_link, tick)) return;
     net_snap_player_t state[NET_MAX_PLAYERS];
-    uint8_t data[NET_SNAP_HEAD_BYTES + NET_MAX_PLAYERS * NET_SNAP_PLAYER_BYTES];
+    uint8_t data[NET_MAX_PAYLOAD];
     mp_level_snapshot_players(r, co, state);
-    const unsigned len = net_snap_put(data, (uint32_t)r->match.game.tick, state, NET_MAX_PLAYERS);
+    unsigned len;
+    if (proto == NET_PROTO) {
+        mp_level_snapshot_authority(r);
+        len = mp_authority_put(data, tick, state, &r->online.authority, r->online.ticket.nonce, r->online.ticket.match.seed);
+    } else len = net_snap_put(data, tick, state, NET_MAX_PLAYERS);
+    if (!len) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: invalid host state"); mp_leave = 1; return; }
     (void)mp_net_send(&r->online.ticket, NET_K_SNAP, data, len);
 }
 
