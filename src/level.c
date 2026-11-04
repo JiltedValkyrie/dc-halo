@@ -29831,7 +29831,9 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
  * gameplay_mp_t.damage_scale, gameplay.c). NOT the player singleton path: no view model, HUD, recoil, camera, listener, tracer or the player's weapon_t.
  * The pellets and their spread are weapon_shot_directions on a scratch weapon_t (kind, trigger, error 1 = a held automatic at the end of its ramp, 0 = a latched
  * gun's press: HYPOTHESIS, the player's error ramp is not run for a bot), seeded by the caller. The rounds and the reload are the bot's (mp_bot_gun.h).
- * The world impact is the player's hitscan impact (fx_impact_ex), no new look. Returns the pellets fired. */
+ * The world impact is the player's hitscan impact (fx_impact_ex), no new look. The shot's SOUND is the trigger's firing effect sound at the muzzle (weapons.c:2591, as the
+ * vehicle guns' vehicle_gun_shots: world_sound, 200, the distance fades it): b6 had none, so a bot's gun was silent and only its impacts were heard. Once a shot, not a pellet.
+ * Returns the pellets fired. */
 static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[3], const float dir[3], int slot, uint32_t seed, int automatic) {
     const wpn_trigger_def_t *t = weapon_trigger(kind, trigger);
     if (!t || t->projectile_def == WPN_NO_PROJECTILE || slot < 0 || slot >= GP_MAX_ACTORS) return 0;   /* no weapons.bin row: no bot shot (the built-in table is the player's) */
@@ -29840,6 +29842,7 @@ static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[
     w.kind = kind; w.last_trigger = (uint8_t)trigger; w.error = automatic ? 1.0f : 0.0f; w.seed = seed ? seed : 1u;
     float dirs[16][3];
     const int n = weapon_shot_directions(&w, dir, 0, dirs, 16);
+    if (n > 0) world_sound(origin, t->effects[0].fire_sound, 200);
     for (int i = 0; i < n; i++) {
         if (t->hitscan) {
             gameplay_shot_t shot;
