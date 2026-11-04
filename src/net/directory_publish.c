@@ -69,6 +69,7 @@ static void diagnostic(publisher_t *p) {
 }
 #define DIAG_INC(value) do { if((value)<255)(value)++; } while(0)
 #endif
+static void worker_prio(publisher_t *,int);
 static int stopped(void *context) {worker_prio(context,1);publisher_t *p=context;return p->stop&&!p->deleting;}
 static uint32_t ms(void *context) {(void)context;return (uint32_t)timer_ms_gettime64();}
 static void worker_prio(publisher_t *p,int boost) {
