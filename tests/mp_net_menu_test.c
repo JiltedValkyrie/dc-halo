@@ -11,6 +11,8 @@
 #include "mp_data.h"
 #include "loading_service.h"
 #include "net_pregame.h"
+#include "net/directory_dce.h"
+void directory_mock_selected(const directory_dce_entry_t *);
 
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
 #error "mp_net_menu_test needs -DDCE_MULTIPLAYER=1 (the MP ELF's menu)"
@@ -281,6 +283,8 @@ int main(void) {
     /* JOIN: the address is typed; the default (192.168.001.000) is no host, so JOIN does nothing; a digit over 255 reads 255 */
     reset(0);
     m.page = PAGE_MP_FIND; m.mp_row = MP_FIND_JOIN;
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER && mock_opens[0] == 0);
+    tap(INPUT_DOWN);
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_ADDRESS && mock_opens[0] == 0);
     CHECK(menu_mp_join_ip(&m) == 0 && menu_mp_join_port(&m) == NET_PORT_DEFAULT);
     tap(INPUT_UP); tap(INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_PORT); tap(INPUT_DOWN); CHECK(m.mp_join_row == MP_JOIN_GO);
@@ -372,6 +376,19 @@ int main(void) {
     CHECK(m.mp_net.lost && m.mp_net.error == NET_E_LINK_LOST && links[0].state == NET_L_DOWN && m.mp_net.ind.state == NET_IND_NONE);
     m.page = PAGE_MP; m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(100); CHECK(!m.mp_net.lost && mock_opens[0] == 3);
+
+    /* Selected advertised settings replace LOCAL choices, then use the same
+     * asynchronous boot/map admission and real mock DCE handshake as direct. */
+    reset(0);m.mp_map=9;m.mp_type=0;m.mp_score=0;
+    const net_match_t directory_match={1,4,1,25,3u,0x12345678u};
+    mock_cur=1;CHECK(net_play_host(&peer,build_hash(),&directory_match,&PEER,0)==0);
+    frames(100);mock_cur=0;
+    directory_dce_entry_t listing={.build=0x98765432u,.map_crc=0x12345678u,.ip=IPS[1],.port=NET_PORT_DEFAULT,.map=4,.mode=1,.score=25,.players=1,.capacity=2};
+    directory_mock_selected(&listing);
+    CHECK(menu_directory_join(&m,0)==0&&m.mp_map==4&&m.mp_type==1&&m.mp_score==2);
+    CHECK(data_active&&mock_opens[0]==0); /* directory selection never skips admission */
+    frames(1000);CHECK(m.mp_net.status==NET_PLAY_JOINED&&m.mp_net.match.map==4&&m.mp_net.match.score==25);
+    CHECK(menu_directory_join(&m,0)==-1); /* consumed/stale row does not redial */
 
     mock_cur=0; ticket_checks(&PEER);
     printf("mp_net_menu: %d failures\n", failures);

@@ -41,8 +41,13 @@ typedef struct {
  * bad/stale/incompatible listings (including duplicate known entry fields)
  * are skipped; authenticated empty list is OK.
  * No default master, unsigned fallback, IP synthesis or gameplay claim.
- * Future HTTP adapter must reject duplicate headers/redirects/content encoding
+ * HTTP adapter must reject duplicate signature/framing/encoding headers,
+ * redirects and non-identity content encoding
  * and establish validated HTTPS before invoking this function. */
 int directory_response_read(directory_response_t *, const uint8_t *, size_t,
     const directory_headers_t *, const directory_trust_t *, const directory_crypto_t *);
+/* Exact-body authentication only. Caller MUST validate its namespace/schema,
+ * trusted time and expiry separately before using any authenticated fields. */
+int directory_response_authenticate(const uint8_t *,size_t,const directory_headers_t *,
+    const uint8_t master_key[32],const directory_crypto_t *,char key_id[17]);
 #endif

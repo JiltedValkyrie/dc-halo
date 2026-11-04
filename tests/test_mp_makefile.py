@@ -89,6 +89,17 @@ class MpMakefile(unittest.TestCase):
         for obj in MP_ONLY:   # the network link: MP ELF only, no campaign counterpart (F-NET-TRANSPORT)
             self.assertIn(" -DDCE_MULTIPLAYER=1 ", mp.pop(obj), obj)
             self.assertNotIn(obj.replace("build/mp/", "build/", 1), camp, obj)
+        directory_objects=[obj for obj in mp if obj.startswith(('build/mp/directory_','build/mp/directory-tls/'))]
+        self.assertTrue(directory_objects)
+        for name in ('runtime','publish','dce','sign','fetch','http','seed','crypto','request','response','listing'):
+            obj='build/mp/directory_'+name+'.o'
+            self.assertIn(obj,directory_objects)
+            self.assertIn(' -DDCE_MULTIPLAYER=1 ',mp[obj])
+        for obj in directory_objects:
+            line=mp.pop(obj)
+            self.assertIn(' -Os ',line)
+            self.assertNotIn('-ffast-math',line) # protocol/crypto has no game math flags
+            self.assertNotIn(obj.replace('build/mp/','build/',1),camp)
         self.assertEqual(sorted(o.replace("build/", "build/mp/", 1) for o in camp), sorted(mp))
         for obj, line in camp.items():
             mobj = obj.replace("build/", "build/mp/", 1)

@@ -530,6 +530,7 @@ typedef struct {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* page-local row (MP_HUB_*, MP_FIND_* or MP_ROW_*); shared match setup, session only (HALOCFG unchanged) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
+    uint32_t mp_directory_revision;  /* invalidate cached menu when signed rows change */
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
     uint8_t mp_start_wait;            /* START (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
     uint8_t mp_join_digits[MENU_MP_JOIN_DIGITS];   /* JOIN: the address and port as typed, session only */
@@ -686,6 +687,7 @@ enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_S
 #define PAGE_MP_FIND ((menu_page_t)(PAGE_DEBUG + 6))
 #define PAGE_MP_OPTIONS ((menu_page_t)(PAGE_DEBUG + 7))
 #define PAGE_MP_HOST_SETUP ((menu_page_t)(PAGE_DEBUG + 8))
+#define PAGE_MP_BROWSER ((menu_page_t)(PAGE_DEBUG + 9))
 enum { MP_JOIN_ADDRESS, MP_JOIN_PORT, MP_JOIN_GO, MP_JOIN_ROWS };   /* CROSSPLAY belongs to FIND MATCH; STATUS is a line, not a row */
 #if DCE_OPENCE
 /* Native admission status, separate from DN refusal codes. No launch implied. */
@@ -694,7 +696,7 @@ enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
 #endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
-static inline int menu_mp_page(menu_page_t p) { return p >= PAGE_MP && p <= PAGE_MP_HOST_SETUP; }
+static inline int menu_mp_page(menu_page_t p) { return p >= PAGE_MP && p <= PAGE_MP_BROWSER; }
 static inline int menu_mp_setup_page(menu_page_t p) { return p == PAGE_MP_LOCAL || p == PAGE_MP_OPTIONS || p == PAGE_MP_HOST_SETUP; }
 static inline int menu_mp_crossplay_on(const menu_t *m) {
 #if DCE_OPENCE
@@ -713,6 +715,11 @@ static inline int menu_mp_crossplay_on(const menu_t *m) {
 #define MENU_NET_OPTIONAL __attribute__((weak))
 #endif
 void menu_net_tick(menu_t *m) MENU_NET_OPTIONAL;    /* every frame (menu_update): poll, then m->mp_net; LINK FAILED closes the link (Senior) */
+struct directory_browser_view;
+void menu_directory_refresh(menu_t *m) MENU_NET_OPTIONAL;
+void menu_directory_cancel(void) MENU_NET_OPTIONAL;
+const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL;
+int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
 int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the link, wait for a player, this page's setup and callsign */
 int menu_net_join(menu_t *m) MENU_NET_OPTIONAL;     /* JOIN: the address and port typed (m->mp_join_digits) */
 int menu_net_start(void) MENU_NET_OPTIONAL;        /* host READY -> LOAD; authoritative checks repeated on press */

@@ -1,0 +1,115 @@
+"""Actual native TLS/parser/VMU-ratchet primitives; no device or paired network.
+
+Pinned dependencies are prepared from OPENCE_SOURCE into the test's own output.
+Live HTTPS is an explicit separate harness invocation, never part of unit tests.
+"""
+import concurrent.futures
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from tools.net.prepare_directory_tls import prepare as tls_prepare
+from tools.net.prepare_directory_crypto import prepare as crypto_prepare
+from tools.net.provision_directory_seed import package
+from tools.net.configure_directory import encode
+import binascii
+import hashlib
+import struct
+
+ROOT=Path(__file__).resolve().parents[1]
+
+class DirectoryRuntime(unittest.TestCase):
+    def test_public_dce_config_and_private_host_identity_layout(self):
+        from tools.net.provision_directory_identity import package as identity_package
+        from tools.net.configure_directory import network_version
+        public=encode('https://example.org','11'*32,b'\x30\x00','dce',45150)
+        self.assertEqual(public[:8],b'DCEDIR02')
+        self.assertEqual(struct.unpack_from('<H',public,8)[0],network_version('dce'))
+        self.assertEqual(struct.unpack_from('<H',public,46)[0],45150)
+        self.assertEqual(public[48:59],b'example.org')
+        for port in (-1,1,1023,65536):
+            with self.assertRaises(ValueError):encode('https://example.org','11'*32,b'\x30\x00','dce',port)
+        data,key=identity_package(bytes(range(32))) # public TEST seed only
+        self.assertEqual(len(data),232);self.assertEqual(len(key),32)
+        self.assertEqual(struct.unpack_from('<I',data,72)[0],104)
+        self.assertEqual(data[128:136],b'DCESIGN1')
+        self.assertEqual(data[168:200],key)
+        self.assertEqual(data[200:],hashlib.sha256(data[128:200]).digest())
+        checked=bytearray(data);crc=struct.unpack_from('<H',checked,70)[0]
+        checked[70:72]=b'\0\0';self.assertEqual(crc,binascii.crc_hqx(checked,0))
+
+    def test_actual_publisher_lifetime(self):
+        cc=shutil.which(os.environ.get('CC','cc'))
+        if not cc:self.skipTest('requires host C compiler')
+        with tempfile.TemporaryDirectory() as temp:
+            for name,flags in [('strict',[]),('sanitize',['-fsanitize=address,undefined','-fno-omit-frame-pointer'])]:
+                exe=Path(temp)/name
+                subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror',*flags,
+                    '-I'+str(ROOT/'tests/fixtures/directory_kos'),'-I'+str(ROOT/'src'),
+                    str(ROOT/'tests/directory_publish_test.c'),str(ROOT/'src/net/directory_publish.c'),'-o',str(exe)],check=True,capture_output=True,timeout=60)
+                result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)
+                self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                self.assertIn('checks PASS',result.stdout)
+
+    def test_actual_worker_lifetime(self):
+        cc=shutil.which(os.environ.get('CC','cc'))
+        if not cc:self.skipTest('requires host C compiler')
+        with tempfile.TemporaryDirectory() as temp:
+            out=Path(temp)
+            (out/'test').mkdir()
+            for name,flags in [('strict',[]),('sanitize',['-fsanitize=address,undefined','-fno-omit-frame-pointer'])]:
+                (out/'DIRNATIVE.CFG').write_bytes(encode('https://example.org','00'*32,b'\x30\x00'))
+                (out/'DIRDCE.CFG').write_bytes(encode('https://example.org','00'*32,b'\x30\x00','dce',45150))
+                exe=out/name
+                subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror',*flags,
+                    '-DDIRECTORY_CONFIG_ROOT="'+out.as_posix()+'"','-I'+str(ROOT/'tests/fixtures/directory_kos'),
+                    '-I'+str(ROOT/'src'),str(ROOT/'tests/directory_worker_test.c'),
+                    str(ROOT/'src/net/directory_runtime.c'),'-o',str(exe)],check=True,capture_output=True,timeout=60)
+                result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)
+                self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+                self.assertIn('checks PASS',result.stdout)
+
+    def test_private_vms_layout_and_explicit_clock_policy(self):
+        seed=bytes(range(32)) # public TEST vector only
+        data=package(seed,1000)
+        self.assertEqual(len(data),224)
+        self.assertEqual(struct.unpack_from('<I',data,72)[0],96)
+        body=data[128:]
+        self.assertEqual(body[:8],b'DCERN001')
+        self.assertEqual(body[64:],hashlib.sha256(body[:64]).digest())
+        self.assertEqual(struct.unpack_from('<I',body,44)[0],0)
+        checked=bytearray(data);crc=struct.unpack_from('<H',checked,70)[0]
+        checked[70:72]=b'\0\0';self.assertEqual(crc,binascii.crc_hqx(checked,0))
+        enabled=package(seed,1000,True,1)
+        self.assertEqual(struct.unpack_from('<I',enabled,128+44)[0],1)
+        self.assertEqual(struct.unpack_from('<I',enabled,128+56)[0],87400)
+
+    def test_actual_c_http_seed_faults(self):
+        cc=shutil.which(os.environ.get('CC','cc'))
+        source=os.environ.get('OPENCE_SOURCE')
+        if not cc or not source or os.name!='posix':
+            self.skipTest('requires Linux host compiler and pinned OPENCE_SOURCE')
+        with tempfile.TemporaryDirectory() as temp:
+            out=Path(temp);tls=out/'tls';native=out/'native'
+            tls_prepare(source,tls);crypto_prepare(Path(source),native)
+            flags=['-std=c11','-Os','-Wall','-Wextra','-Werror','-ffunction-sections','-fdata-sections',
+                '-DMBEDTLS_CONFIG_FILE="directory_tls_profile.h"','-I'+str(ROOT/'src'),
+                '-I'+str(ROOT/'src/net'),'-I'+str(tls/'include'),'-I'+str(tls/'library'),'-I'+str(native)]
+            units=list((tls/'library').glob('*.c'))
+            units += [native/n for n in ('directory_native_crypto.c','monocypher.c','monocypher-ed25519.c')]
+            units += [ROOT/'src/net'/('directory_'+n+'.c') for n in ('seed','fetch','http','crypto','request','response','listing')]
+            def compile(source):
+                obj=out/(source.stem+'.o')
+                subprocess.run([cc,*flags,'-c',str(source),'-o',str(obj)],check=True,capture_output=True,timeout=60)
+                return obj
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                objects=list(pool.map(compile,units))
+            exe=out/'runtime-test'
+            subprocess.run([cc,*flags,str(ROOT/'tests/directory_runtime_test.c'),*map(str,objects),
+                '-Wl,--gc-sections','-o',str(exe)],check=True,capture_output=True,timeout=60)
+            result=subprocess.run([str(exe)],check=True,capture_output=True,text=True,timeout=30)
+            self.assertIn('checks=280 PASS',result.stdout)
+
+if __name__=='__main__':unittest.main()

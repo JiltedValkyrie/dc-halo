@@ -1,12 +1,13 @@
 #include "directory_response.h"
+#include "directory_json.h"
 #include <string.h>
 
 /* Bounded recursive validation, no token array/heap. Unknown JSON fields are
  * validated then ignored. Protocol-defined strings must fit printable ASCII. */
 #define JSON_DEPTH_MAX 12u
-typedef struct { const uint8_t *p, *end; } json_t;
-typedef struct { const uint8_t *p; size_t n; } span_t;
-typedef struct { json_t j; unsigned first; uint8_t close; } iter_t;
+typedef directory_json_cursor_t json_t;
+typedef directory_json_span_t span_t;
+typedef directory_json_iter_t iter_t;
 static void space(json_t *j) {
     while (j->p < j->end && (*j->p == ' ' || *j->p == '\n' ||
            *j->p == '\r' || *j->p == '\t')) ++j->p;
@@ -248,25 +249,32 @@ static int servers(directory_response_t *out, span_t s, const directory_trust_t 
     }
     return more == 0;
 }
-int directory_response_read(directory_response_t *out, const uint8_t *body, size_t n,
-    const directory_headers_t *headers, const directory_trust_t *trust, const directory_crypto_t *crypto) {
-    if (!out) return 0;
-    memset(out, 0, sizeof *out);
-    if (!body || !n || n > DIRECTORY_RESPONSE_MAX || !headers || !trust || !crypto ||
-        !crypto->verify || !crypto->sha256 || trust->time_trusted != 1 || !trust->network_version ||
+int directory_response_authenticate(const uint8_t *body,size_t n,const directory_headers_t *headers,
+    const uint8_t master_key[32],const directory_crypto_t *crypto,char key_id[17]) {
+    if (!body || !n || n > DIRECTORY_RESPONSE_MAX || !headers || !master_key || !crypto || !key_id ||
+        !crypto->verify || !crypto->sha256 ||
         !headers->signature.data || !headers->signature_key.data ||
         headers->signature_key.size != 16 || headers->signature.size != 96 ||
         memcmp(headers->signature.data, "ed25519=", 8)) return 0;
-    uint8_t signature[64], digest[32]; char key_id[17];
+    uint8_t signature[64], digest[32];
     static const char digits[] = "0123456789abcdef";
     if (base64(headers->signature.data + 8, 88, signature, sizeof signature) != 64 ||
-        crypto->sha256(crypto->context, trust->key, 32, digest) != 1) return 0;
+        crypto->sha256(crypto->context, master_key, 32, digest) != 1) return 0;
     for (unsigned i = 0; i < 8; ++i) {
         key_id[i * 2] = digits[digest[i] >> 4]; key_id[i * 2 + 1] = digits[digest[i] & 15];
     }
     key_id[16] = 0;
     if (memcmp(headers->signature_key.data, key_id, 16) ||
-        crypto->verify(crypto->context, trust->key, body, n, signature) != 1) return 0;
+        crypto->verify(crypto->context, master_key, body, n, signature) != 1) return 0;
+    return 1;
+}
+int directory_response_read(directory_response_t *out, const uint8_t *body, size_t n,
+    const directory_headers_t *headers, const directory_trust_t *trust, const directory_crypto_t *crypto) {
+    if (!out) return 0;
+    memset(out, 0, sizeof *out);
+    char key_id[17];
+    if(!trust||trust->time_trusted!=1||!trust->network_version||
+       !directory_response_authenticate(body,n,headers,trust->key,crypto,key_id))return 0;
     /* Parsing starts only after authentication of exact caller-owned bytes. */
     json_t check = {body, body + n};
     if (!value(&check, 0)) return 0;
@@ -288,3 +296,14 @@ int directory_response_read(directory_response_t *out, const uint8_t *body, size
 fail:
     memset(out, 0, sizeof *out); return 0;
 }
+
+int directory_json_valid(const uint8_t *body,size_t n) {
+    if(!body||!n||n>DIRECTORY_RESPONSE_MAX)return 0;
+    json_t j={body,body+n};if(!value(&j,0))return 0;space(&j);return j.p==j.end;
+}
+int directory_json_begin(directory_json_iter_t *it,directory_json_span_t s,unsigned char opening) { return iter_start(it,s,opening); }
+int directory_json_next(directory_json_iter_t *it,char key[32],directory_json_span_t *s) { return next(it,key,s); }
+int directory_json_text(directory_json_span_t s,char *out,size_t size) { return text(s,out,size); }
+int directory_json_uint(directory_json_span_t s,uint32_t *out) { return uint_value(s,out); }
+int directory_json_lower_hex(const char *text_bytes,size_t n) { return lower_hex(text_bytes,n); }
+int directory_json_master(directory_json_span_t s,const char key_id[17],uint32_t now,uint32_t *time) { return master(s,key_id,now,time); }
