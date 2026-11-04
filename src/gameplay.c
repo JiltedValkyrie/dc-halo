@@ -4548,7 +4548,14 @@ int gameplay_nearest_weapon(const gameplay_t *g, const float pos[3], float reach
     return best;
 }
 
+#if DCE_MULTIPLAYER
+static int pickup_outside(const float item[3], const float pos[3], const float peer[3], float radius2) {
+    return distance2(item, pos) > radius2 && (!peer || distance2(item, peer) > radius2);
+}
+static void pickup_residency(gameplay_t *g, const float pos[3], const float peer[3], float range) {
+#else
 void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range) {
+#endif
     if (!valid_pos(pos) || !finite_float(range) || range <= 0.0f) return;
     float radius2 = range * range;
     const float pack_range = g->pickup_pack_range > range ? g->pickup_pack_range : range, pack2 = pack_range * pack_range;   /* packs reach further (FIREFIGHT bots) */
@@ -4556,7 +4563,11 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         if (!g->pickups[i].occupied) continue;
         const int pack = g->pickups[i].kind == GP_PICKUP_HEALTH || g->pickups[i].kind == GP_PICKUP_SHIELD;
+#if DCE_MULTIPLAYER
+        if (pickup_outside(g->pickups[i].pos, pos, peer, pack ? pack2 : radius2) ||
+#else
         if (distance2(g->pickups[i].pos, pos) > (pack ? pack2 : radius2) ||
+#endif
             (!g->pickups[i].model_tag && drops == GP_MAX_DROP_RESIDENT))
             g->pickups[i].occupied = 0;
         else if (!g->pickups[i].model_tag) drops++;
@@ -4565,13 +4576,32 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
      * lack a placement list, so those need their own small persisted position. */
     for (unsigned i = 0; i < g->pickup_save_count && drops < GP_MAX_DROP_RESIDENT; i++) {
         const gameplay_pickup_save_t *p = &g->pickup_save[i];
+#if DCE_MULTIPLAYER
+        if (p->model_tag || !p->remaining || pickup_outside(p->pos, pos, peer, p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD ? pack2 : radius2)) continue;
+#else
         if (p->model_tag || !p->remaining || distance2(p->pos, pos) > (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD ? pack2 : radius2)) continue;
+#endif
         int present = 0;
         for (int k = 0; k < GP_MAX_PICKUPS; k++) present |= g->pickups[k].occupied && g->pickups[k].id == p->id;
         if (!present && spawn_pickup(g, p->id, p->model_tag, p->kind, is_weapon_pickup(p->kind) ? p->remaining - 1u : p->remaining,
                                      p->loaded, p->age_q, p->pos) >= 0) drops++;
     }
 }
+
+#if DCE_MULTIPLAYER
+void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range) {
+    pickup_residency(g, pos, NULL, range);
+}
+void gameplay_update_pickup_residency_pair(gameplay_t *g, const float pos[3], const float peer[3], float range) {
+    /* Validate storage before passing floats by value: fast-math can assume
+     * those arguments are finite and erase valid_pos's nonfinite test. */
+    if (peer) for (unsigned k = 0; k < 3; ++k) {
+        uint32_t bits; memcpy(&bits, &peer[k], sizeof bits);
+        if ((bits & UINT32_C(0x7f800000)) == UINT32_C(0x7f800000)) { peer = NULL; break; }
+    }
+    pickup_residency(g, pos, peer, range);
+}
+#endif
 
 unsigned gameplay_actor_take_pickup(gameplay_t *g, int actor, int pickup) {
     if (!g || actor < 0 || actor >= GP_MAX_ACTORS || pickup < 0 || pickup >= GP_MAX_PICKUPS) return 0;

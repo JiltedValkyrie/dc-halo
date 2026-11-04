@@ -1005,6 +1005,7 @@ static void mp_carnage_frame_draw(int in_pause);   /* the report of the running 
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
 static int mp_level_guest(void);
+static int mp_level_pickup_peer(float out[3]);
 static int mp_level_throw_begin(gthrow_t *t, unsigned kind);
 static int mp_level_online_assets(void);
 static void mp_level_remote_stun(uint32_t id, const float hit[3]);
@@ -29754,6 +29755,12 @@ static unsigned firefight_pickup_amount(unsigned kind, unsigned amount) {
 
 static void populate_pickups(void) {
     float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
+#if DCE_MULTIPLAYER
+    float peer[3];
+    const int has_peer=mp_level_pickup_peer(peer);
+    if(has_peer) gameplay_update_pickup_residency_pair(&gameplay,feet,peer,4.0f);
+    else
+#endif
     gameplay_update_pickup_residency(&gameplay,feet,4.0f);
     /* DEBUG INFO >= 2 (show_stats): one trace line per placement in the 3 wu reach, once every 64 ticks (this runs every 8). gameplay_pickup_trace turns on the contact lines in gameplay.c */
     const int trace=show_stats>=2 && (gameplay.tick&63u)<8u;
@@ -29783,6 +29790,14 @@ static void populate_pickups(void) {
         id^=models[p->model].tag;
         for(unsigned k=0;k<gameplay.pickup_save_count;k++) if(gameplay.pickup_save[k].id==id && !gameplay.pickup_save[k].remaining) p->hidden=1;
         float dx=p->pos[0]-cam[0],dy=p->pos[1]-cam[1];
+#if DCE_MULTIPLAYER
+        /* Interaction residency follows both host-simulated humans, never a
+         * guest's claimed position. Keep the existing authored-item reach. */
+        if(has_peer && shz_vec2_distance_sqr(shz_vec2_init(p->pos[0],p->pos[1]),
+                shz_vec2_init(peer[0],peer[1])) < dx*dx+dy*dy) {
+            dx=p->pos[0]-peer[0]; dy=p->pos[1]-peer[1];
+        }
+#endif
         const float reach=firefight_mode && kind==GP_PICKUP_HEALTH ? gameplay.pickup_pack_range : 3.0f;   /* FIREFIGHT: a health pack is on the floor for the bots from further away (ffa_bot_pickup) */
         if(near && (p->hidden || p->absent || dx*dx+dy*dy>reach*reach))
             printf("PICKUP placement %u kind %u: skipped, %s\n",i,kind,p->hidden?"hidden (taken, saved)":p->absent?"absent (scripted, not created)":"beyond the reach");
@@ -38871,6 +38886,18 @@ static int mp_level_bot_slot(int p) {   /* the live actor of bot p's row, -1 non
     if (s < 0 || s >= GP_MAX_ACTORS) return -1;
     const gameplay_actor_t *a = &gameplay.actors[s];
     return a->occupied && a->id == (uint32_t)(p - 1) && a->state != GP_DEAD ? s : -1;
+}
+
+/* OpenCE players.c player_examine_nearby_objects runs for each player, and
+ * players_decide_pickups leaves collection to the server. DCE's small resident
+ * pool therefore needs the remote human's host-simulated body as well as cam. */
+static int mp_level_pickup_peer(float out[3]) {
+    if (mp_mode != 2 || !mp_run || mp_run->online.ticket.role != NET_ROLE_HOST ||
+            !mp_run->match.game.p[1].in_game || !mp_run->match.game.p[1].alive) return 0;
+    const int slot = mp_level_bot_slot(1);
+    if (slot < 0 || !mp_prediction_point(gameplay.actors[slot].pos)) return 0;
+    memcpy(out, gameplay.actors[slot].pos, 12);
+    return 1;
 }
 
 /* Both humans use the loaded cyborg's weapon-class throw clip. MP's anim bake
