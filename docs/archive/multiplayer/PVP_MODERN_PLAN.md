@@ -30,8 +30,21 @@ Gulch production preflight passes all eight starting weapon definitions, and
 21 focused checks pass without skips. Campaign conversion and MP-off runtime
 preprocessing remain identical. Persistent RAM/VRAM/AICA growth: 0 B; cyborg
 package stays 778,168 B / 195 clips, with nine existing metadata bytes changed.
-All nine first-person graph packages remain byte-identical. New candidate ELF
-and MP animation rebake are required before staging.
+All nine first-person graph packages remain byte-identical. Fresh MP compilation
+and the complete remaining Blood Gulch bake passed at `15fd2b4b`. The new ELF
+has 2,330,116 B text, 16,840 B data and 1,752,840 B BSS: text grew 432 B from the
+earlier candidate; data/BSS did not grow. These are build sizes, not live heap
+or frame-time evidence. A final identity stamp and disc verification remain.
+
+Disc preflight exposed a verifier portability bug: preferred-model metadata
+written on POSIX used forward slashes, while the verifier accepted only the
+Windows spelling. Both metadata and the actual H2 Cortana package were already
+correct. The exact relative path check now accepts either separator without
+accepting another package, absolute paths or traversal; skin and texture
+signatures remain mandatory. The initial missing-asset diagnosis was incorrect.
+Full Cortana regeneration with the existing Windows encoder is byte-identical
+to the tracked package. The WSL encoder produced different PNG compression
+with identical pixels; those failed reproduction logs remain preserved.
 
 The shared menu/gallery bake has completed (89 gallery entries, 23.30 MB per
 disc). The 584-module suite ran in ten shards; nine executed and exposed stale
