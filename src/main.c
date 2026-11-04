@@ -441,7 +441,7 @@ int main(int argc, char **argv) {
     if (menu.train_report.merged) outpost_store();   /* a merge is written now, at the quiet start (a card with no room keeps the RAM copy) */
     menu.op = outpost;   /* the menu edits its own copy; it is written back below */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (!menu.mp_armour) { menu.mp_armour = (uint8_t)(1u + (unsigned)(timer_us_gettime64() % 3u)); menu.dirty = 1; }   /* UI-09: first run, CE's "good random" first three shades (game_engine.c get_unique_random); kept on the VMU */
+    if (!menu.mp_armour) { menu.mp_armour = (uint8_t)(1u + (unsigned)((timer_us_gettime64() ^ (uint64_t)rtc_unix_secs()) % 3u)); menu.dirty = 1; }   /* UI-09: first run, CE's "good random" first three shades (WHITE, BLACK, RED: player_profile.c:131; BLACK is one of them); the clock joins the boot timer, which alone is nearly the same every start; kept on the VMU */
 #endif
     uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
@@ -472,6 +472,10 @@ int main(int argc, char **argv) {
         return 1;
     }
 #endif
+    {   /* F15.exec: started by the other binary's hop: the page of the chosen row (A on it), no PRESS START (exec_hop.h) */
+        const int hop_row = menu_main_row_of(hop_rec_take((volatile uint32_t *)HOP_REC_ADDR));   /* -1: none, a cold boot */
+        if (hop_row >= 0) { menu.page = PAGE_MAIN; menu.main_row = hop_row; menu_update(&menu, INPUT_ACCEPT, 0); }
+    }
     for (;;) {
         int have_input = 0;
         unsigned input = controls_dc_menu_input(&have_input);
@@ -658,7 +662,7 @@ int main(int argc, char **argv) {
                 menu.page=PAGE_MP;
 #endif
             } else if(action==19) {   /* F15.exec: the other half's binary (exec_hop.h): INSERT DISC 3 / 1 on a release disc, at once on the single image of both; returns only when nothing started */
-                const char *hop_err=exec_hop();
+                const char *hop_err=exec_hop(menu_main_id(&menu,menu.main_row));
                 if(hop_err) { menu_show_load_error(&menu,hop_err); menu.load_error_back=1; }   /* not on this disc, no RAM, a read error: the pop-up, B BACK */
                 menu.page=PAGE_MAIN;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */

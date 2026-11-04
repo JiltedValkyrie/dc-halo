@@ -6,6 +6,7 @@
 #include "menu.h"
 #include "map_mp.h"
 #include "menu_mp_opt.h"
+#include "exec_hop.h"
 
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
 #error "mp_menu_test needs -DDCE_MULTIPLAYER=1 (the MP ELF's menu)"
@@ -228,6 +229,27 @@ int main(void) {
     /* the campaign pause in the MP ELF is unchanged: 6 rows */
     p.mp_pause = 0; p.pause_row = 0; p.page = PAGE_PAUSE;
     tap(&p, INPUT_UP); CHECK(p.pause_row == PAUSE_ROWS - 1);
+
+    {   /* F15.exec landing: exec_hop stores the MAIN row chosen (hop_rec_store), the new main() takes it and presses A on that row, no PRESS START (exec_hop.h) */
+        volatile uint32_t r[2] = { 0, 0 };
+        CHECK(hop_rec_take(r) == -1);   /* a cold boot */
+        hop_rec_store(r, MAIN_MULTIPLAYER);
+        CHECK(hop_rec_take(r) == MAIN_MULTIPLAYER && hop_rec_take(r) == -1);   /* taken once, then cleared */
+        hop_rec_store(r, MAIN_FIREFIGHT);
+        r[1] ^= 1u; CHECK(hop_rec_take(r) == -1);   /* a broken record */
+        CHECK(menu_main_row_of(-1) == -1);   /* main.c: no record, no landing */
+        menu_t h;
+        menu_init(&h);
+        h.page = PAGE_MAIN; h.main_row = menu_main_row_of(MAIN_MULTIPLAYER);   /* as main.c: menu_init left previous 0 */
+        CHECK(h.main_row >= 0);
+        menu_update(&h, INPUT_ACCEPT, 0);
+        CHECK(h.page == PAGE_MP && h.launch_level == 0);   /* the MP ELF lands on its MULTIPLAYER page */
+        tap(&h, INPUT_BACK); CHECK(h.page == PAGE_MAIN);   /* B: the MAIN panel, CAMPAIGN and FIREFIGHT there */
+        menu_init(&h);
+        h.page = PAGE_MAIN; h.main_row = menu_main_row_of(MAIN_CAMPAIGN);
+        menu_update(&h, INPUT_ACCEPT, 0);
+        CHECK(h.launch_level == 19);   /* CAMPAIGN in the MP ELF hops back with the record */
+    }
 
     printf("mp_menu: %d failures\n", failures);
     return failures != 0;

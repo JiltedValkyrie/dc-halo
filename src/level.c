@@ -2937,8 +2937,11 @@ static int load_assets(const char *name) {
         if(objcoll_part_count() && !objcoll_features_loaded()) printf("OpenCE mover off: %s has scenery collision but no usable objfeat.pak (rebuild with tools/assets/convert_object_collision.py) - old mover\n", name);
         else {
             const size_t free_ram = sys_free_ram();
+            dbgio_disable();   /* the probe's failed try prints "Out of memory. Requested sbrk_base" (mm_sbrk): not a real failure (heap_probe_fits) */
+            const size_t largest = heap_probe_largest(4096, free_ram, heap_probe_fits, NULL);
+            dbgio_enable();
             printf("MOVER: %s: free RAM %lu KB, largest hole %lu KB, the body's hole %s\n", path, (unsigned long)(free_ram / 1024),
-                   (unsigned long)(heap_probe_largest(4096, free_ram, heap_probe_fits, NULL) / 1024), campaign_body_placeholder_held() ? "held" : "not held");   /* the numbers a boot reads when it is off */
+                   (unsigned long)(largest / 1024), campaign_body_placeholder_held() ? "held" : "not held");   /* the numbers a boot reads when it is off */
             load_mover(path);
         }
         load_phase("mover");

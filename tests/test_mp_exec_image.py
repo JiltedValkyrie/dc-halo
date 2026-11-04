@@ -54,6 +54,14 @@ class ExecImage(unittest.TestCase):
         self.assertEqual(len(img) % 32, 0)
         self.assertLess(len(img), 4 << 20, "an exec image well under the 16 MB RAM")
 
+    def test_hop_record_wired(self):
+        """F15.exec landing: exec_hop stores the record (exec_hop.h hop_rec_store, host tested in mp_menu_test.c) after the read, before arch_exec; main() takes it."""
+        hop = (ROOT / "src/exec_hop.c").read_text(encoding="utf-8")
+        store, jump = hop.find("hop_rec_store((volatile uint32_t *)HOP_REC_ADDR, main_id)"), hop.find("arch_exec(buf")
+        self.assertTrue(0 < store < jump, "the record is stored just before the jump")
+        self.assertGreater(store, hop.find("fs_close(f)"), "only after the read succeeded")
+        self.assertIn("hop_rec_take((volatile uint32_t *)HOP_REC_ADDR)", (ROOT / "src/main.c").read_text(encoding="utf-8"))
+
 
 
 class DiscFiles(unittest.TestCase):

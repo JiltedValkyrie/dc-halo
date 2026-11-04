@@ -58,12 +58,13 @@ typedef struct {
 enum { MW_WASH_OFF, MW_WASH_LEFT, MW_WASH_ALL };
 /* F-TITLE-LOCKUP (her go 2026-11-03, Gouache's lockup v2 sheet): the title logo 1.44x (576 wide, was 400), centred inside the 32 px TV safe edge, top 105 (scene.c draws
  * it); "DREAMCAST EVOLVED" under it in the header face at native size, tracked 9 px, one cap (13 px) below the logo (menu_draw.c page_title) */
-#define MW_TITLE_LOGO_W 576
-#define MW_TITLE_LOGO_H 86        /* logo_title.argb's 800 x 120 art at 576 wide (scene.c draws art_h x scale, 86.4) */
+#define MW_TITLE_LOGO_W 460       /* her order 2026-11-04: 20 % smaller than the 576 of F-TITLE-LOCKUP (corner logo unchanged) */
+#define MW_TITLE_LOGO_H 69        /* logo_title.argb's 800 x 120 art at 460 wide (scene.c draws art_h x scale, 69.0) */
 #define MW_TITLE_LOGO_X ((640 - MW_TITLE_LOGO_W) / 2)
 #define MW_TITLE_LOGO_Y 105
 #define MW_TITLE_WORD_TRACK 9
-#define MW_TITLE_WORD_BASE (MW_TITLE_LOGO_Y + MW_TITLE_LOGO_H + 13 + 13)   /* the gap one cap, then the caps on their baseline */
+#define MW_TITLE_WORD_BASE (MW_TITLE_LOGO_Y + MW_TITLE_LOGO_H + 10 + 13)   /* 10 px air (Gouache 11-04: 13 read too loose under the smaller logo), then the 13 px caps on their baseline */
+#define MW_TITLE_PRESS_BASE (MW_TITLE_WORD_BASE + 104)   /* PRESS START keeps its distance from the word line (321 - 217 before the logo shrank) */
 /* F-THEME-DOSSIER: one table, no second draw path. rules 0: the amber slab; 1: a 1 px rule under every row, a tick and white text on the selected one.
  * DOSSIER v2 (Gouache, 2026-11-03): steel and white, no amber: the accent (rules, chips, thumbs) is paper, the tick slate, the warning red; numbered rows, the list to x 315 and the card 260 wide. */
 typedef struct {
