@@ -19,9 +19,11 @@ import mp_spartan_f  # noqa: E402
 def main(argv):
     name = argv[argv.index("--map") + 1]
     undo = mp_cc.patch_models(convert_models)   # F15.c team colours (Option B): the cyborg's armour mask in the vertex pad byte (mp_cc.py)
+    convert_models.XFAR_MP_TREES = True   # her 11-04 order: no cross-quads in a match; a far tree / plant is the XFAR QEM cut in models_x.pak (convert_models.xfar_mp_tree)
     try:
         convert_models.main(argv)
     finally:
+        convert_models.XFAR_MP_TREES = False
         undo()
     mp_spartan_f.add_row(name)
 
