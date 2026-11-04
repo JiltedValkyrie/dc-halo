@@ -64,7 +64,7 @@ class DirectoryRuntime(unittest.TestCase):
             build_crc=zlib.crc32(b'DCV1'+struct.pack('<I',len(boot)),zlib.crc32(boot))
             paths=('test/bsp/test.dcc','test/map.bin','test/mpgame.bin','test/tagindex.bin','test/weapons.bin')
             catalog_crc=zlib.crc32(b''.join(struct.pack('<128sII',p.encode(),1,0) for p in paths))
-            for name,flags in [('strict',[]),('sanitize',['-fsanitize=address,undefined','-fno-omit-frame-pointer'])]:
+            for name,flags in [('strict',[]),('sanitize',['-fsanitize=address,undefined','-fno-omit-frame-pointer']),('serial',['-DSERIAL_VERBOSE=1']),('serial-sanitize',['-DSERIAL_VERBOSE=1','-fsanitize=address,undefined','-fno-omit-frame-pointer'])]:
                 (out/'1ST_READ.BIN').write_bytes(boot)
                 (out/'DIRNATIVE.CFG').write_bytes(encode('https://example.org','00'*32,b'\x30\x00'))
                 (out/'DIRDCE.CFG').write_bytes(encode('https://example.org','00'*32,b'\x30\x00','dce',45150))
