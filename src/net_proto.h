@@ -25,14 +25,14 @@
 
 /* ---- wire constants ---------------------------------------------------------------------------------------------------------------------------------------- */
 #define NET_MAGIC 0x4E44u            /* "DN" first two bytes: anything else on the port is dropped */
-#define NET_PROTO 4u                 /* v3 added PREGAME; v4 adds ITEMS. HELLO/WELCOME retain v2 layouts. No automatic downgrade. */
+#define NET_PROTO 5u                 /* v3 added PREGAME; v4 ITEMS; v5 the vehicle trailer on SNAP. HELLO/WELCOME retain v2 layouts. No automatic downgrade. */
 #define NET_DIRECTORY_VERSION 3u     /* directory catalog family, separate from the wire: build ID still gates join; no backend change */
 #define NET_PROTO_V2 2u              /* explicit upstream-v2 compatibility, without PREGAME */
 #define NET_PROTO_LEGACY 1u          /* explicit compatibility mode only; no automatic downgrade */
 #define NET_WELCOME_LEGACY_BYTES 12u
 #define NET_HELLO_MIN 6u             /* proto u8, link u8, build u32: what every HELLO version starts with, so an old one still gets REJECT old / new */
 #define NET_HDR_BYTES 10u            /* magic u16, kind u8, flags u8, seq u16, ack u16, ack bits u16 */
-#define NET_MAX_PAYLOAD 200u         /* fixed ceiling, NETPLAY_SPIKE sec 2 (snapshot cap 200 B) */
+#define NET_MAX_PAYLOAD 313u         /* fixed ceiling: full match state 200 B + vehicle trailer 113 B (mp_net_vehicles.h); packet stays under the 576 B IPv4 minimum MTU */
 #define NET_MAX_PACKET (NET_HDR_BYTES + NET_MAX_PAYLOAD)
 #define NET_PORT_DEFAULT 5150u       /* the host listens here: OpenCE NETWORK_GAME_SERVER_PORT 0x141E (networking/network_game_protocol.h:15); editable on the JOIN / HOST page */
 #define NET_PORT_CLIENT 5151u        /* the guest binds here: OpenCE NETWORK_GAME_CLIENT_PORT 0x141F (:16); distinct ports also keep two Flycasts on one PC apart */

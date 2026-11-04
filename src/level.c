@@ -38629,6 +38629,7 @@ typedef struct {
     uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
     uint32_t item_mask[2], item_ms, item_tick; uint8_t item_valid, item_dirty; /* ITEMS: shown spots, send time / newest tick */
     uint8_t damage_velocity_valid, damage_hit_valid; uint16_t damage_dropped; /* dropped: host reactions refused by a full queue */
+    mp_nv_host_t nv_host;                 /* vehicles on the wire (mp_net_vehicles.h), same work union */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -39547,6 +39548,45 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
     if (len) (void)mp_net_send(&r->online.ticket, NET_K_INPUT, data, len);
 }
 
+/* One vehicle as the wire carries it. Wire player 0 is the host's human, 1 the guest's actor. */
+static void mp_level_vehicle_entry(int vi, mp_nv_entry_t *e) {
+    const vehicle_t *v = &vehicles.v[vi];
+    const dcvh_type_t *t = &vehicle_defs.types[v->type];
+    const int slot = mp_level_bot_slot(1);
+    memset(e, 0, sizeof *e);
+    e->placement = (uint8_t)v->placement;
+    e->flags = (uint8_t)((v->at_rest ? 0u : MP_NV_MOVING) | ((v->flags & VEH_F_DEAD) ? MP_NV_DEAD : 0u));
+    e->seat[0] = (uint8_t)(vehicle_player_seat(v) + 1);
+    e->seat[1] = slot >= 0 ? (uint8_t)(vehicle_actor_seat(v, slot) + 1) : 0u;
+    e->body = (uint8_t)net_snap_round(shz_clampf((v->flags & VEH_F_DAMAGED) ? v->body : 1.0f, 0.0f, 1.0f) * 255.0f);
+    e->wheel = t->wheel_circumference > 0.0f ? (uint8_t)net_snap_round(shz_clampf(shz_divf(v->wheel, t->wheel_circumference), 0.0f, 1.0f) * 255.0f) : 0u;
+    e->turn = (int8_t)net_snap_round(shz_clampf(v->turn, -1.0f, 1.0f) * 127.0f);
+    e->speed = (int8_t)net_snap_round(shz_clampf(v->speed, -1.0f, 1.0f) * 127.0f);
+    memcpy(e->susp, v->susp, sizeof e->susp);
+    memcpy(e->com, v->com, 12); memcpy(e->forward, v->forward, 12); memcpy(e->up, v->up, 12); memcpy(e->vel, v->vel, 12);
+}
+
+/* The trailer after the match state: moving or changed vehicles, a resting keyframe when due. A SNAP with
+ * nothing to carry omits it except once a second, so the live set still repairs. Returns its bytes. */
+static unsigned mp_level_vehicles_put(mp_run_t *r, uint8_t *out, uint32_t tick) {
+    if (!vehicle_ready) return 0;
+    mp_nv_entry_t c[8];
+    unsigned n = 0;
+    uint64_t live = 0;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        if (!v->created || v->placement >= MP_NV_PLACEMENTS) continue;
+        live |= UINT64_C(1) << v->placement;
+        if (n < sizeof c / sizeof c[0]) mp_level_vehicle_entry(vi, &c[n++]);
+    }
+    uint8_t pick[MP_NV_MAX_ENTRIES];
+    const unsigned got = mp_nv_pick(&r->online.nv_host, c, n, MP_NV_KEY_TICKS, tick, pick);
+    if (!got && tick % 30u) return 0;
+    mp_nv_entry_t e[MP_NV_MAX_ENTRIES];
+    for (unsigned i = 0; i < got; i++) e[i] = c[pick[i]];
+    return mp_nv_put(out, live, (uint16_t)r->online.input.last_tick, e, got);
+}
+
 /* Once per rendered frame after all due simulation steps: send only the newest
  * pair, never a catch-up burst. A failed send consumes its interval too; the next
  * interval carries fresh state. Ticket/role checks prevent stale match sends. */
@@ -39566,6 +39606,7 @@ static void mp_level_snapshot_send(const controls_out_t *co) {
     if (proto == NET_PROTO) {
         mp_level_snapshot_authority(r);
         len = mp_authority_put(data, tick, state, &r->online.authority, r->online.ticket.nonce, r->online.ticket.match.seed);
+        if (len) len += mp_level_vehicles_put(r, data + len, tick);
     } else len = net_snap_put(data, tick, state, NET_MAX_PLAYERS);
     if (!len) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: invalid host state"); mp_leave = 1; return; }
     (void)mp_net_send(&r->online.ticket, NET_K_SNAP, data, len);

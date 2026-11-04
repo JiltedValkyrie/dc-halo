@@ -105,7 +105,7 @@ int main(void) {
     if (mp_item_sync_due(1, 1, 0, 249) || !mp_item_sync_due(1, 1, 0, 250)) return 5;
     /* routing: only a v4 guest takes ITEMS */
     if (!net_kind_for(NET_ROLE_GUEST, NET_S_JOINED, NET_K_ITEMS) || net_kind_for(NET_ROLE_HOST, NET_S_JOINED, NET_K_ITEMS)) return 6;
-    if (NET_PROTO != 4u || NET_DIRECTORY_VERSION != 3u) return 7;
+    if (NET_PROTO != 5u || NET_DIRECTORY_VERSION != 3u) return 7;
     return 0;
 }
 '''

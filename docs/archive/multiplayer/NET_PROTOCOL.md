@@ -20,7 +20,7 @@ Source of truth: `src/net_proto.h` and `src/net_pregame.h` (pure C; host tests i
 | 6 | 2 | ack | newest seq received from the other side (0 before it has received any) |
 | 8 | 2 | ack bits | bit n set = seq `ack - 1 - n` also received (16 seqs behind `ack`) |
 
-Payload after the header: at most 200 B (`NET_MAX_PAYLOAD`), so a packet is at most 210 B (under the 576 B IPv4 minimum MTU). A datagram shorter than 10 B, longer than 210 B, with a wrong magic or a kind outside 1-9 is dropped without a trace. Legacy sessions additionally reject kind 9 before moving the receive window.
+Payload after the header: at most 313 B (`NET_MAX_PAYLOAD`: 200 B match state + 113 B vehicle trailer, v5), so a packet is at most 323 B (under the 576 B IPv4 minimum MTU). A datagram shorter than 10 B, longer than 210 B, with a wrong magic or a kind outside 1-9 is dropped without a trace. Legacy sessions additionally reject kind 9 before moving the receive window.
 
 Receive window: the first accepted packet starts it; a newer seq slides it (skipped seqs count as lost, a late arrival inside the 16 gives one back); a repeat is a dup and is dropped; a seq more than 16 behind is late and dropped. A jump of more than 16 clears all ack bits. The window only moves for a kind the receiver accepts in its state (table below), so a stray packet never shifts the acks.
 
@@ -41,7 +41,18 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 11 | DAMAGE_ACK | guest -> host | nonce u32, seed u32, last applied event sequence u32, guest application tick u32 (16 B) | v3 RUN only; acknowledges application or retirement of an obsolete life, never receipt alone |
 | 12 | ITEMS | host -> guest | nonce u32, seed u32, tick u32, shown-spot mask u32 x 2 (20 B) | v4 RUN only; 1 Hz, on change at most 4 Hz; whole state, no ACK |
 
-Protocol v4 (2026-11-04) is v3 plus ITEMS; "v3" below describes both. Directory catalog stays network_version 3 (NET_DIRECTORY_VERSION).
+Protocol v5 (2026-11-04) is v4 plus an optional vehicle trailer after the 200 B match state in SNAP; no new kind. Layout: `mp_net_vehicles.h`.
+
+| Trailer field | Bytes | Meaning |
+|---|---|---|
+| count | 1 | entries, 0..3 |
+| echo | 2 | low 16 bits of the guest's newest input tick the host had |
+| live | 8 | bit p: vehicles.bin placement p exists; a clear bit destroys it on the guest |
+| entry | 34 x count | placement u8, flags u8 (1 moving, 2 dead, 4 host exiting, 8 guest exiting), seats u8 (low nibble wire player 0, high nibble player 1, seat + 1), body u8 /255, turn s8 rad x127, wheel u8 /255 of circumference, speed s8 wu/tick x127, suspension u8 x 4, position s24 x 3 (1/1024 wu), velocity s16 x 3 (1/1024 wu/tick), forward and up u32 each (10-bit signed axes /511) |
+
+The whole trailer validates before the state commits; an invalid one drops the SNAP. Moving and just-changed vehicles travel in every SNAP (a change or stop repeats 4 times); one resting vehicle goes per keyframe. No trailer when nothing is due, except once a second for the live mask.
+
+Protocol v4 (2026-11-04) is v3 plus ITEMS; "v3" below describes v3, v4 and v5. Directory catalog stays network_version 3 (NET_DIRECTORY_VERSION).
 
 HELLO/WELCOME rows describe v2 and v3. INPUT/SNAP retain their v1/v2 layouts
 only in those explicit modes; v3 uses the extensions below. Callsign in v2/v3:
