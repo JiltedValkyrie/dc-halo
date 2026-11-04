@@ -197,6 +197,21 @@ class FormatTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 export_vehicles.main(["--map", "a10"])      # a10 gets no vehicles.bin
 
+    def test_export_vehicles_bakes_the_multiplayer_vehicle_maps(self):
+        """F15.v: export_vehicles gates on build_map.has_vehicles, so the MP maps that place vehicles pass and a map without them stays refused."""
+        from unittest import mock
+        class Passed(Exception):
+            pass
+        with mock.patch.object(ev.ht, "load_map", side_effect=Passed):   # the first step after the gate
+            for name in bm.MP_VEHICLE_MAPS:
+                self.assertTrue(bm.has_vehicles(name), name)
+                with self.assertRaises(Passed, msg=name):
+                    ev.main(["--map", name, "--report-only"])
+            for name in ("a10", "c20"):
+                with self.assertRaises(SystemExit, msg=name):
+                    ev.main(["--map", name, "--report-only"])
+        self.assertEqual(set(bm.MP_VEHICLE_MAPS), {"bloodgulch", "sidewinder"})
+
     def test_vehicles_bin_is_staged_and_the_json_twin_is_not(self):
         if not (A30 / "vehicles.bin").exists() or not bm.built("a30"):
             self.skipTest("a30 vehicles.bin not built")

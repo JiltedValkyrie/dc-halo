@@ -440,6 +440,34 @@ class WiringTests(unittest.TestCase):
         self.assertLess(steps.index("vehicle-audio"), steps.index("sfx"))
         self.assertEqual(bm.A10_STEPS["vehicle-audio"][-2:], ["--map", "a10"])
 
+    def test_multiplayer_vehicle_maps_bake_their_vehicle_sound(self):
+        """F15.v: a multiplayer vehicle map has no campaign module but passes the gate (build_map.has_vehicles); a map with neither is cleaned and left."""
+        from unittest import mock
+        import halotags
+
+        class Passed(Exception):
+            pass
+        bm = load("build_map")
+        self.assertIn("vehicle-audio", bm.steps("bloodgulch"))
+        with mock.patch.object(halotags, "audio_dir", side_effect=Passed), mock.patch.object(va, "clean") as clean:
+            for name in ("bloodgulch", "sidewinder"):
+                with self.assertRaises(Passed, msg=name):   # past the gate: the map's audio is read
+                    va.build(name, plan_only=True)
+            self.assertIsNone(va.build("beavercreek", plan_only=True))   # no vehicles, no campaign module
+            clean.assert_called_once()
+
+    def test_multiplayer_globals_vehicle_list_is_not_a_one_shot_user(self):
+        """F15.v: a multiplayer map's globals list its vehicle types, so the other-users walk stops at a vehi tag there (else every engine loop is
+        judged a one-shot of the globals and drives silent); a campaign map walks the whole graph as before."""
+        from unittest import mock
+        import ambient_bank
+        import sfx_areas
+        vehi = type("Tag", (), {"cls": "vehi", "index": 1})()
+        with mock.patch.object(ambient_bank, "other_users", side_effect=lambda m, reach, scn: reach):
+            reach = va.other_users(None, "bloodgulch", None)
+            self.assertEqual(reach.deps_of(vehi), [])
+            self.assertIs(type(va.other_users(None, "a30", None)), sfx_areas.Reach)
+
     def test_staging_takes_the_bank_but_no_json(self):
         bm = load("build_map")
         self.assertTrue(bm.disc_file(Path("assets_build/a30/sfx/vehsfx.bin")))
