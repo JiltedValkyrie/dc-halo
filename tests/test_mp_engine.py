@@ -762,6 +762,10 @@ class LevelMatchWiring(unittest.TestCase):
         for mode, call in (("KING", "mp_king_tick("), ("CTF", "mp_ctf_tick("), ("ODDBALL", "mp_oddball_tick("), ("RACE", "mp_race_tick(")):
             self.assertIn("case MP_MODE_%s:" % mode, lv)
             self.assertIn(call, lv)
+        loads = lv.index("if (mp_mode) mp_level_sounds_load();")   # the announcer MUST set right after the vehicle loops, before the footsteps and the weapon tiers (Parity 11-04)
+        self.assertLess(lv.index('load_sound_row("vehicle loops");'), loads)
+        self.assertLess(loads, lv.index('load_sound_row("footsteps");'))
+        self.assertEqual(lv.count("if (mp_mode) mp_level_sounds_load();"), 1)
         self.assertEqual(lv.count("mp_ctf_flush(c);"), 1)
         self.assertEqual(lv.count("mp_oddball_flush(o);"), 1)
         self.assertEqual(lv.count("mp_race_flush(rc);"), 1)
