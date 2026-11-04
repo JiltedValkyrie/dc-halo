@@ -25,7 +25,67 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
-### Host position acceptance (2026-11-03, after f1570355)
+### Human damage impulses (2026-11-03, after 1021dd14)
+
+The online guest body now carries an explicit remote-human flag in its existing
+16-bit actor flags. Its damage uses the human cyborg impulse, and ordinary
+`actor_knock` leaves that impulse for the host human mover. Previously the
+braindead flag stopped AI decisions but did not stop the AI ground-only push.
+The host consumes all three components once, converts wu/tick to mover wu/s,
+sets airborne state and clears jump recovery. Downward impulses retain their
+sign. Fresh actor-slot initialization clears both the pending impulse and flag.
+Local multiplayer players use the same direction/strength and signed vertical
+consumption; campaign and offline bot-actor impulse paths remain unchanged.
+
+Source: OpenCE `source/objects/damage.c:object_damage_aftermath` passes the
+normalized damage direction plus 0.45 up, multiplied by damage acceleration,
+object acceleration scale and one tick. `source/units/bipeds.c:biped_accelerate`
+halves that impulse for living bipeds, adds all three velocity components and
+marks the body airborne. The MP helper follows that living/dead distinction,
+uses the existing cyborg scale 0.7, and uses the actual damage direction when
+available. The fallback normalizes body minus source. Impervious remote bodies
+receive vitality damage without knockback; invulnerable bodies receive neither.
+This does not implement corpse motion or export new per-biped acceleration data.
+
+A pending pre-hit client prediction is discarded on the impulse tick and its
+echo cleared before acceptance. This prevents that queued endpoint from undoing
+the host impulse immediately. **This is not reliable guest damage replay:**
+subsequent prediction claims, lost damage events, client stun and visual/audio
+responses still require the authoritative event path before HOST START is safe.
+No wire layout or rate changes: INPUT 60 B, SNAP 200 B, legacy INPUT 28 B.
+
+Storage: no added resident fields, match allocation, heap, VRAM or AICA.
+Online context remains 2,648 B within the existing 17,416 B bot-nav union;
+player-mover pool remains 3,604 B. Native gameplay state remains 45,048 B without
+MP / 45,056 B with MP (the existing camouflage fields account for those 8 B).
+SH-4 text/stack cost and loaded-map budgets remain unmeasured.
+
+Validation: **30 scoped native checks PASS, zero skips**, 75.860 s,
+`mp-human-impulse-regression.log`, one CPU at BelowNormal, Clang 21.1/Zig 0.16.
+The actual damage/update fixture checks living versus lethal strength, both
+player representations, stacked hits, impervious/invulnerable bodies, slot reuse
+and existing bot behavior. Campaign impulse/update traces match with MP off/on:
+strict `7da1ea10`, fast `6a53b440`. Real room/ramp mover traces remain unchanged:
+strict `5f4f4faa` / `8e29fee9`, fast `f6b3525d` / `0d855045`. The real-mover
+fixture checks lift, one-time consumption, downward force and same-tick
+prediction refusal after settling on the actual floor. Weapon, prediction,
+match-wiring, campaign-guard and start-barrier regressions also pass.
+
+Private earlier logs retained: `mp-human-impulse-first.log` caught a fixture
+assumption about the existing 8 B MP camouflage state;
+`mp-human-impulse-native.log` then caught a ramp fixture starting below its
+floor. Neither failed run is claimed as a pass. All results are native source
+fixtures, not SH-4/Flycast/console/modem or paired gameplay acceptance.
+
+**Next:** finish host human stun and landing damage, then reliable guest damage
+replay alongside action/item events. Remote presentation, melee/grenade/pickup
+authority, profiles, teardown/rematch and START/main dispatch remain open.
+Competing WSL build is live; no Halo WSL jobs, conversion, full build/image or
+paired Flycast. Formal Haiku review and full shards remain pending. No new
+campaign completion or fresh Scholar/Parity estimate; keep 0.5.5 and no image
+increment. All recurring automations remain stopped.
+
+### Host position acceptance (2026-11-03, after f1570355; historical checkpoint)
 
 v3 INPUT now carries a completed on-foot endpoint with position and quantized
 velocity, at the existing 15 Hz modem / 30 Hz BBA cadence. The exact packet is

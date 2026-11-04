@@ -177,8 +177,32 @@ static void remote_level_checks(void) {
     CHECK(!(mp_motion_step(&run.online.motion,4,42,&action,&motion_tags,&M.player,1,0,pos,NULL,NULL,&impact) & MP_MOTION_JUMP));
     CHECK(run.online.motion.crouch == 1.0f);
     M.player.height_standing = standing;
+    /* Actual host impulse enters the capsule once, before prediction. A queued
+     * pre-hit pose must not erase the lift; next step must not apply it again. */
+    amove_reset(4);mp_motion_reset(&run.online.motion);
+    actor->pos[0]=actor->pos[1]=0;actor->pos[2]=1.5f;
+    action.flags=0;action.throttle_i=action.throttle_j=0;
+    for(int k=0;k<90;k++) { mp_level_remote_move(&run,&action);run.match.game.tick++; }
+    CHECK(run.online.motion.grounded);
+    const float floor_height=actor->pos[2];
+    run.online.host_prediction.pending=predicted;
+    run.online.host_prediction.pending.valid=1;run.online.host_prediction.echo_valid=1;
+    gameplay.knock_actor[4][0]=.02f;gameplay.knock_actor[4][2]=.08f;
+    mp_level_remote_move(&run,&action);
+    CHECK(!mp_leave && actor->pos[0]>0 && actor->pos[2]>floor_height && !run.online.motion.grounded);
+    CHECK(run.online.motion.fall<0 && run.online.motion.grounded_ticks==0);
+    CHECK(!run.online.host_prediction.pending.valid && !run.online.host_prediction.echo_valid);
+    CHECK(gameplay.knock_actor[4][0]==0 && gameplay.knock_actor[4][2]==0);
+    const float fall_after=run.online.motion.fall;
+    mp_level_remote_move(&run,&action);CHECK(run.online.motion.fall>fall_after);
+    /* Downward impacts preserve sign; upward-only handling would lose these. */
+    gameplay.knock_actor[4][2]=-.1f;
+    mp_level_remote_move(&run,&action);CHECK(run.online.motion.fall>0);
     /* No guest authority, stale ticket, dead body, bad physics or failed link. */
     run.online.ticket.role = NET_ROLE_GUEST;
+    float held_pos[3];memcpy(held_pos,actor->pos,12);
+    gameplay.knock_actor[4][0]=.1f;mp_level_remote_move(&run,&action);
+    CHECK(!memcmp(held_pos,actor->pos,12) && gameplay.knock_actor[4][0]==.1f);
     packet.tick++; incoming_len=mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life, NULL); mp_level_poll(); CHECK(accepts==accepted);
     run.online.ticket.role=NET_ROLE_HOST; run.online.ticket.nonce=8;
     incoming_len=mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life, NULL); mp_level_poll(); CHECK(accepts==accepted && mp_leave);

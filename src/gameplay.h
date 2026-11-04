@@ -64,6 +64,7 @@
 #define GP_AI_NO_MELEE 8192u     /* object_set_melee_attack_inhibited (damage.c:803): the unit never starts a melee charge (action_charge.c:939 _charge_melee_inhibited) */
 #define GP_AI_FORCE_BERSERK 16384u   /* ai_berserk true (ai_script.c:1261 ai_scripting_berserk -> actor_perception.c:2968 actor_berserk): the emotion stays on until the script turns it off, whatever the unit's own berserk rules say */
 #define GP_AI_KEEP_YAW 128u     /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
+#define GP_AI_REMOTE_HUMAN 32768u /* online match only: human damage impulse; the host's player mover consumes knock_actor, never actor_knock */
 /* gameplay_actor_t.melee_state: OpenCE's charge action with the melee goal (ai/action_charge.c) and the unit's melee attack animation state.
  * CHARGE: the actor runs at its target (gameplay.c move_actor) until the strike condition holds; SWING: the animation plays (the actor neither
  * moves under its own control nor shoots), melee_age counts its frames. */
