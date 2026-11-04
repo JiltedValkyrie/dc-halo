@@ -112,6 +112,31 @@ must be translated before shared movement/combat can pass. A Python admission
 probe or an unlinked C core is not playable cross-platform delivery. Formal
 Haiku review remains unavailable; coordinating source review is supplemental.
 
+### Native distributed codec checkpoint (2026-11-04, after 15fd2b4b)
+
+`src/net/opence_distributed.c/h` adds bounded native TCP/UDP framing, batch
+validation, object create/delete and variable unit-state decoding, plus real
+52-byte input and 108-byte hit-report encoders. Full salted object/tag IDs,
+host ticks and field-presence flags survive translation. No timers, readiness,
+collision results or DCE v3 snapshots are fabricated. The codec remains
+unlinked. Native inventory, statistics, rules, actions, damage events and
+object-state kinds are still unsupported: a batch containing one is rejected,
+so this subset cannot yet drive a real session.
+
+Five focused codec tests pass, including strict/fast-math and ASan/UBSan.
+The independent pinned-source oracle supplies 102 records from native structs
+and the unchanged unit encoder; each mode passes 15,429 checks. Standalone
+SH-4 text is 4,268 B, data/BSS 0 B; unit scratch 64 B, object scratch 132 B,
+largest compiler-reported function stack frame 204 B. Current linked-image
+RAM/VRAM/AICA change is 0 B. Future transport/table/asset costs remain open.
+Lead source review is supplemental; formal Haiku review is unavailable.
+
+Private source verification also proves that the native host's Blood Gulch
+map is byte-identical to the map in the current DCE source archive. This does
+not prove converted object mappings, load success or collision parity. Next:
+typed native player/life state, remaining host streams, real loader and control
+integration, then paired native OpenCE/Flycast movement and two-way combat.
+
 ## Latest direction (2026-11-03, after a49b8d86)
 
 The user explicitly requested the sensible changes from the newer upstream

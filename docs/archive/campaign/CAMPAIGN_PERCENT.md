@@ -1,5 +1,12 @@
 # Campaign percent log
 
+Contributor native distributed codec, 2026-11-04 after `15fd2b4b`: current
+Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
+Unlinked source/host/SH-4 object checks add no verified campaign or MP play.
+Campaign 55% / multiplayer 15% unchanged; no version or image increment.
+Current game RAM/VRAM/AICA change 0 B; linked/runtime budgets still unmeasured.
+Formal review and actual cross-platform load/movement/combat gates remain open.
+
 Contributor private-demo test repair, 2026-11-04 after `6745d074`: current
 Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
 Synthetic UI and standalone privacy fixtures repaired without production
