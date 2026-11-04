@@ -4,6 +4,38 @@ Owner: contributor lead. Started 2026-11-03. Branch: `feature/pvp-modern`.
 User authorized this branch, this plan commit, pushing the branch to origin,
 and iterative spikes. This is not approval to merge main or publish an image.
 
+## Current delivery direction (2026-11-04)
+
+The user explicitly authorized building on the secondary drive and using
+Flycast to produce private online-multiplayer demo images immediately. This
+lifts the earlier competing-WSL-build hold for Halo. Keep resource use bounded;
+do not restart or reconfigure the other build. All recurring automations stay
+stopped. This authorizes private demo work, not a public release or main merge.
+
+The user then required cross-platform delivery in tandem for their boss.
+DCE-to-DCE and DCE-to-native-OpenCE are now parallel delivery tracks; the older
+instruction to postpone the OpenCE playable demonstration behind the baseline
+is superseded. Crossplay stays explicit and opt-in, with no retail PC/MCC claim.
+Two local Flycast instances establish local-network evidence only. Internet
+acceptance requires a peer on a separate internet connection and paired
+join/play/reconnect evidence. DreamPi remains a separate hardware gate.
+
+Current sealed build candidate: `890f3947`, existing campaign 55 percent and MP
+15 percent, build increment only when an image exists. MP ELF compilation,
+Blood Gulch conversion and shared menu generation started in an isolated copy;
+the 584-module test suite is split across ten shards. First conversion stopped
+for missing pymeshlab; dependency installed privately and conversion restarted.
+A test-shard list newline error was corrected without changing source. Optional
+Qt was absent and exposed an import-time error in the UI test module; preparing
+its dependency before rerunning that shard. No disc, boot or gameplay acceptance
+is established by these running jobs. Exact private paths, sessions and logs are
+in the local demo execution record; do not launch duplicate jobs after recovery.
+
+OpenCE next step runs concurrently: source-traced, bounded native reliable
+join/settings/start probe against the already pinned private loopback host.
+Discovery alone does not prove admission or gameplay, and a protocol probe
+cannot establish that a Dreamcast client loaded a map or exchanged simulation.
+
 ## Latest direction (2026-11-03, after a49b8d86)
 
 The user explicitly requested the sensible changes from the newer upstream

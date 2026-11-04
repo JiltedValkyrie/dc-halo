@@ -155,3 +155,11 @@ online demo completion. Campaign preprocessing remains identical; keep 55
 percent campaign / 15 percent MP and version integers, no image/build increment.
 Target memory/runtime gates and formal Haiku review remain open; receipt and
 next action are in PVP_MODERN_PLAN.md.
+
+### 2026-11-04 - private demo delivery authorization (after 890f3947)
+
+Scholar: unavailable, no new campaign acceptance assessment.
+Parity: unavailable, no new campaign acceptance assessment.
+Lead: user authorized secondary-drive build/Flycast and crossplay delivery in
+parallel. This is execution priority, not gameplay completion. Keep campaign
+55 percent / MP 15 percent; image uses next build number only after creation.
