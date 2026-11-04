@@ -452,3 +452,9 @@ Scholar and Parity: campaign55/MP15 unchanged; Lead retains55/15, no progress-ve
 ### 2026-11-04 - omitted diagnostic flag compile guard
 
 Scholar and Parity: campaign55/MP15 unchanged; Lead retains55/15, no version/image increment. Directory HTTP reply diagnostic guard now accepts omitted, zero and enabled SERIAL_VERBOSE under strict -Wundef/-Werror. Actual header compile matrix and existing publisher scenarios PASS; source review PASS. OFF/ON layout semantics preserved, RAM/VRAM/AICA0 B delta. Full image test reconciliation and runtime audio validation remain pending.
+
+### 2026-11-04 - b11 unbuffered music image and initial title smoke
+
+Scholar and Parity: campaign55/MP15 unchanged; Lead records build11 only. Clean source ba3b53f5, all64 payload files unchanged from b9, boot bytes match ELF PT_LOAD. Full615-module run5947 tests/1150 skips had15 strict-header errors, reconciled by13 targeted final-pin tests PASS; native Windows worker case1PASS. SDK/package/readback PASS; audio/ELF text+32 B, data/BSS unchanged, VRAM/AICA0 B.
+
+Official Flycast2.7 title/page0, ten30-frame windows (300 frames): mean audio46-90 us and wall19869-20771 us per frame; zero underrun lines observed through first48 seconds. Recorded b10 windows had audio35569-107101 us and wall55869-127910 us. This is an initial emulator smoke, not controlled A/B (waived by user), console timing, long-loop coverage, admission timing or paired-gameplay acceptance.
