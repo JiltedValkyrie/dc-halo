@@ -12,6 +12,8 @@ Twelve read-only census agents, one topic each, traced OpenCE and our code. Noth
 
 ## PvP contribution 2026-11-03
 
+**Contributor PAUSED by user 2026-11-04 (usage).** Latest b11, parked diagnostic/browser/search/native work and 16 remote recovery checkpoints: [handover](../archive/reference/HANDOVER_HALO_PAUSED_20261104.md). No new acceptance/version credit. Incoming agent must assess backlog before work; wait for user resume.
+
 ### Approved first milestone (2026-11-04)
 
 DCE discovery/advertising, then a new image with the BBA startup fix, updated
