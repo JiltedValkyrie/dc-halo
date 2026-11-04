@@ -5,6 +5,7 @@
 #include <string.h>
 #include "../src/weapon.c"
 #include "mp_guest.h"
+#include "mp_input.h"
 #include "mp_motion.h"
 #include "mp_net.h"
 #include "mp_nav.h"

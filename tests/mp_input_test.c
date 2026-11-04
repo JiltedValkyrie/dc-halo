@@ -1,0 +1,131 @@
+/* Production input sender/receiver with a copied-datagram transport boundary.
+ * Synthetic controls/tags; not an emulator, game loop or prediction proof. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "mp_input.h"
+#include "mp_net.h"
+#include "mp_motion.h"
+#include "mp_weapon.h"
+#include "mp_nav.h"
+#include "mp_level.h"
+#define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#c); exit(1); } } while(0)
+static struct { uint32_t tick; gameplay_player_t player; } gameplay;
+static float yaw,pitch;
+static uint8_t crouch_latched;
+static int mp_mode,mp_leave,run_state=1,accepts,send_fail;
+static unsigned sends,packet_len;
+static uint8_t packet[NET_MAX_PAYLOAD];
+static wpn_def_t defs[WPN_TYPES];
+const wpn_def_t *weapon_def(unsigned kind) { CHECK(kind<WPN_TYPES); return &defs[kind]; }
+int mp_net_match_state(const mp_net_ticket_t *t) { return t->nonce==7 ? run_state : -1; }
+int mp_net_playing(const mp_net_ticket_t *t) { CHECK(mp_net_match_state(t)==1); accepts++; return 1; }
+unsigned mp_net_send(const mp_net_ticket_t *t,int kind,const void *data,unsigned len) {
+    CHECK(t->role==NET_ROLE_GUEST && kind==NET_K_INPUT && len==MP_INPUT_BYTES);
+    CHECK(mp_net_match_state(t)==1); sends++; packet_len=len; memcpy(packet,data,len);
+    return send_fail ? 0 : len;
+}
+#include "mp_input_generated.h"
+
+static void setup(mp_run_t *r) {
+    memset(r,0,sizeof *r);memset(&gameplay,0,sizeof gameplay);
+    mp_run=r;mp_mode=2;mp_leave=0;run_state=1;send_fail=0;sends=accepts=0;packet_len=0;
+    yaw=.8f;pitch=-.2f;crouch_latched=0;
+    r->ready=1;r->match.game.count=2;r->online.guest_valid=1;
+    r->online.ticket=(mp_net_ticket_t){.nonce=7,.role=NET_ROLE_GUEST,.proto=NET_PROTO,
+        .local_link=NET_LINK_MODEM,.peer_link=NET_LINK_BBA};
+    r->online.ticket.match.seed=99;
+    r->online.snapshot.clock.valid=1;r->online.snapshot.clock.tick=100;
+    r->online.snapshot.wire[1]=(net_snap_player_t){.player=1,.flags=NET_SNAP_ALIVE,.weapon=0};
+    mp_authority_player_t *a=&r->online.authority.player[1];
+    a->life=1;a->zoom=-1;a->grenades=2;a->plasma=1;
+    a->weapon[0].kind=WPN_RIFLE;a->weapon[1].kind=WPN_PISTOL;
+    r->online.authority.rules_tick=100;
+    defs[WPN_PISTOL].zoom_levels=2;
+    mp_input_reset(&r->online.outgoing);net_input_host_reset(&r->online.input);
+}
+static net_input_t decode(void) {
+    net_input_t in;CHECK(net_input_get(&in,packet,packet_len));return in;
+}
+static void sender_and_host(void) {
+    mp_run_t guest,host;setup(&guest);
+    controls_out_t c={0};c.value[ACT_FORWARD]=.75f;c.value[ACT_STRAFE_LEFT]=.5f;
+    c.pressed=1u<<ACT_JUMP;
+    mp_level_input_send(&c,0);CHECK(!sends); /* zero-tick press persists */
+    c.pressed=0;gameplay.tick=1;mp_level_input_send(&c,0);CHECK(sends==1);
+    net_input_t in=decode();CHECK(in.player==1 && in.tick==1 && in.host_time==100);
+    CHECK(in.flags[0]&NET_INPUT_JUMP);CHECK(in.throttle_i>0 && in.throttle_j>0);
+    CHECK(net_get32(packet+28)==7 && net_get32(packet+32)==99 && net_get32(packet+36)==1);
+    host=guest;host.online.ticket.role=NET_ROLE_HOST;host.match.game.tick=101;
+    mp_level_receive(&host,NET_K_INPUT,packet,packet_len);CHECK(accepts==1);
+    net_action_t a;net_input_host_action(&host.online.input,101,&a);
+    CHECK(a.flags&NET_INPUT_JUMP);CHECK(a.throttle_j>.49f && a.weapon==0);
+    mp_level_receive(&host,NET_K_INPUT,packet,packet_len);CHECK(accepts==1);
+    const net_input_host_t before=host.online.input;
+    for(unsigned offset=28;offset<=36;offset+=4) {
+        packet[offset]^=1;mp_level_receive(&host,NET_K_INPUT,packet,packet_len);
+        CHECK(!memcmp(&before,&host.online.input,sizeof before) && accepts==1);packet[offset]^=1;
+    }
+    mp_level_receive(&host,NET_K_INPUT,packet,NET_INPUT_BYTES);CHECK(accepts==1);
+    mp_level_receive(&host,NET_K_INPUT,packet,packet_len-1);CHECK(accepts==1);
+    host.online.authority.player[1].life=2;mp_level_receive(&host,NET_K_INPUT,packet,packet_len);CHECK(accepts==1);
+    /* Legacy still reads the original bytes, explicitly negotiated. */
+    host.online.ticket.proto=NET_PROTO_LEGACY;net_input_host_reset(&host.online.input);
+    mp_level_receive(&host,NET_K_INPUT,packet,NET_INPUT_BYTES);CHECK(accepts==2);
+    host.online.ticket.proto=NET_PROTO_V2;net_input_host_reset(&host.online.input);
+    mp_level_receive(&host,NET_K_INPUT,packet,NET_INPUT_BYTES);CHECK(accepts==3);
+    /* Modem: no packet at tick 2; a dropped tick-3 packet's melee survives. */
+    gameplay.tick=2;mp_level_input_send(&c,0);CHECK(sends==1);
+    c.pressed=1u<<ACT_MELEE;gameplay.tick=3;send_fail=1;mp_level_input_send(&c,0);CHECK(sends==2);
+    c.pressed=0;send_fail=0;mp_level_input_send(&c,0);CHECK(sends==2); /* no retry burst */
+    gameplay.tick=4;mp_level_input_send(&c,0);CHECK(sends==2);
+    gameplay.tick=5;mp_level_input_send(&c,0);CHECK(sends==3);
+    in=decode();CHECK(in.flags[2]&NET_INPUT_MELEE);CHECK(!(in.flags[0]&NET_INPUT_MELEE));
+    c.pressed=1u<<ACT_JUMP;gameplay.tick=11;mp_level_input_send(&c,0);CHECK(sends==4);
+    in=decode();CHECK(in.tick==11 && (in.flags[0]&NET_INPUT_JUMP));
+    CHECK(!(in.flags[1]&NET_INPUT_JUMP) && !(in.flags[2]&NET_INPUT_MELEE));
+}
+static void selections_and_neutral(void) {
+    mp_run_t r;setup(&r);r.online.ticket.local_link=r.online.ticket.peer_link=NET_LINK_BBA;
+    controls_out_t c={0};c.pressed=(1u<<ACT_SWITCH_WEAPON)|(1u<<ACT_SWITCH_GRENADE)|(1u<<ACT_ZOOM);
+    c.held=1u<<ACT_FIRE;c.value[ACT_FIRE]=.5f;crouch_latched=1;
+    gameplay.tick=1;mp_level_input_send(&c,0);net_input_t in=decode();
+    CHECK(in.weapon==1 && in.grenade==1 && in.zoom==0 && in.trigger==128);
+    CHECK((in.flags[0]&(NET_INPUT_FIRE|NET_INPUT_CROUCH))==(NET_INPUT_FIRE|NET_INPUT_CROUCH));
+    CHECK(!(in.flags[0]&NET_INPUT_SWAP)); /* rotate carried weapon is not pickup hold */
+    c.pressed=0;gameplay.tick++;mp_level_input_send(&c,0);in=decode();
+    CHECK(in.weapon==1 && in.zoom==0); /* stale host current slot 0 cannot undo choice */
+    r.online.authority.player[1].weapon[1].kind=WPN_TYPES;
+    gameplay.tick++;mp_level_input_send(&c,0);in=decode();CHECK(in.weapon==0 && in.zoom==-1);
+    c.pressed=1u<<ACT_MELEE;mp_level_input_send(&c,0); /* pending zero-tick */
+    gameplay.tick++;mp_level_input_send(&c,1);in=decode();
+    CHECK(!in.flags[0] && !in.flags[1] && !in.trigger && !in.throttle_i && in.weapon==-1);
+    c.pressed=0;r.online.authority.player[1].life=2;
+    gameplay.tick++;mp_level_input_send(&c,0);in=decode();
+    CHECK(in.weapon==0 && !(in.flags[1]&NET_INPUT_MELEE) && net_get32(packet+36)==2);
+    gameplay.player.dead=1;gameplay.tick++;mp_level_input_send(&c,0);in=decode();CHECK(!in.flags[0]);
+    gameplay.player.dead=0;r.match.game.over=1;gameplay.tick++;mp_level_input_send(&c,0);in=decode();CHECK(!in.flags[0]);
+    const unsigned old=sends;run_state=0;gameplay.tick++;mp_level_input_send(&c,0);CHECK(sends==old);
+    run_state=1;r.online.ticket.nonce=8;mp_level_input_send(&c,0);CHECK(sends==old);
+    r.online.ticket.nonce=7;r.online.ticket.role=NET_ROLE_HOST;mp_level_input_send(&c,0);CHECK(sends==old);
+}
+static void cadence_wrap_and_hold(void) {
+    mp_run_t r;setup(&r);controls_out_t c={0};c.held=1u<<ACT_RELOAD;
+    gameplay.tick=1;mp_level_input_send(&c,0);CHECK(!(decode().flags[0]&NET_INPUT_SWAP));
+    gameplay.tick=7;mp_level_input_send(&c,0);CHECK(decode().flags[0]&NET_INPUT_SWAP);
+    c.held=0;gameplay.tick=9;mp_level_input_send(&c,0);CHECK(!(decode().flags[0]&NET_INPUT_SWAP));
+    r.online.outgoing.tick=UINT32_MAX;r.online.outgoing.rate=(net_rate_t){.last=UINT32_MAX-1,.valid=1};
+    gameplay.tick=0;mp_level_input_send(&c,0);CHECK(decode().tick==0);
+    const unsigned old=sends;gameplay.tick=UINT32_MAX;mp_level_input_send(&c,0);CHECK(sends==old);
+    /* 30 simulation ticks: modem/unknown 15, both BBA 30; no render-rate sends. */
+    for(unsigned bba=0;bba<2;bba++) {
+        setup(&r);r.online.ticket.local_link=r.online.ticket.peer_link=bba?NET_LINK_BBA:0;
+        for(unsigned t=1;t<=30;t++) {gameplay.tick=t;mp_level_input_send(&c,0);mp_level_input_send(&c,0);}
+        CHECK(sends==(bba?30:15));
+    }
+}
+int main(void) {
+    sender_and_host();selections_and_neutral();cadence_wrap_and_hold();
+    puts("PASS guest input: production sender/receiver, cadence/history, selectors, neutral controls, life/match rejection and legacy");
+    return 0;
+}

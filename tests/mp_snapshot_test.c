@@ -11,6 +11,7 @@
 #include "mp_weapon.h"
 #include "mp_snapshot.h"
 #include "mp_authority.h"
+#include "mp_input.h"
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#c); exit(1); } } while (0)
 #define NEAR(a,b) (shz_fabsf((a)-(b)) < 0.001f)

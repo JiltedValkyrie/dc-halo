@@ -8,8 +8,9 @@
 #include "mp_weapon.h"
 #include "mp_snapshot.h"
 #include "mp_authority.h"
+#include "mp_input.h"
 /* ONLINE_TYPE */
-_Static_assert(sizeof(mp_online_t) == 916, "current online state uses 916 B of bot-nav storage");
+_Static_assert(sizeof(mp_online_t) == 948, "current online state uses 948 B of bot-nav storage");
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "existing storage fits");
 typedef struct { mp_match_t match; mp_online_t online; float pitch[7]; } mp_run_t;
 static mp_run_t *mp_run;
@@ -17,7 +18,7 @@ static int mp_mode, mp_leave, link_run, accepts, tags_available;
 static char campaign_error[128];
 static struct { gameplay_actor_t actors[GP_MAX_ACTORS]; } gameplay;
 static bipmove_player_info_t motion_tags;
-static uint8_t incoming[NET_INPUT_BYTES];
+static uint8_t incoming[MP_INPUT_BYTES];
 static unsigned incoming_len;
 static int incoming_kind;
 int mp_net_match_state(const mp_net_ticket_t *t) { return t && t->nonce == 7 ? link_run : -1; }
@@ -50,7 +51,7 @@ static void remote_level_checks(void) {
     mp_run_t run;
     memset(&run, 0, sizeof run); memset(&gameplay, 0, sizeof gameplay);
     mp_run = &run; mp_mode = 2; mp_leave = 0; link_run = 1; accepts = 0; tags_available = 1;
-    run.online.ticket.role = NET_ROLE_HOST; run.online.ticket.nonce = 7;
+    run.online.ticket.role = NET_ROLE_HOST; run.online.ticket.nonce = 7; run.online.ticket.proto = NET_PROTO_LEGACY;
     run.match.game.count = 2; run.match.game.p[1].alive = 1; run.match.game.p[1].speed = 1.0f;
     net_input_host_reset(&run.online.input); mp_motion_reset(&run.online.motion);
     gameplay_actor_t *actor = &gameplay.actors[4];
@@ -69,23 +70,24 @@ static void remote_level_checks(void) {
     net_action_t action = {.weapon=-1, .grenade=-1, .zoom=-1};
     /* A foreign player and malformed/short payload never become an action. */
     net_input_guest_tick(&guest, 0, 0, 0, &action, &packet);
-    incoming_len = net_input_put(incoming, &packet); incoming_kind = NET_K_INPUT;
+    incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); incoming_kind = NET_K_INPUT;
     mp_level_poll(); CHECK(!accepts && !run.online.input.valid);
     packet.player = 1; packet.weapon = 7;
-    incoming_len = net_input_put(incoming, &packet); mp_level_poll(); CHECK(!accepts);
+    incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); mp_level_poll(); CHECK(!accepts);
     incoming_len = 3; mp_level_poll(); CHECK(!accepts);
     /* Settle, then strafe left: positive wire j increases world y at yaw 0. */
     for (int tick = 0; tick < 70; tick++) {
         run.match.game.tick = tick;
+        if (tick == 40) { run.online.ticket.proto = NET_PROTO; run.online.authority.player[1].life = 1; }
         action.throttle_j = tick >= 40 ? 1.0f : 0.0f;
         net_input_guest_tick(&guest, 1, (uint32_t)tick, (uint32_t)tick, &action, &packet);
-        incoming_len = net_input_put(incoming, &packet); mp_level_poll();
+        incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); mp_level_poll();
         move_remote(&run);
         CHECK(!mp_leave && accepts == tick + 1);
     }
     CHECK(actor->pos[1] > 0.5f && actor->moving && actor->move_dir == GP_MOVE_FACE_RIGHT);
     const int accepted = accepts;
-    incoming_len = net_input_put(incoming, &packet); mp_level_poll(); CHECK(accepts == accepted);
+    incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); mp_level_poll(); CHECK(accepts == accepted);
     /* Silence releases controls; the normal acceleration model brakes. */
     for (int tick = 70; tick < 120; tick++) { run.match.game.tick = tick; move_remote(&run); }
     CHECK(shz_vec2_magnitude_sqr(shz_vec2_init(run.online.motion.velocity[0], run.online.motion.velocity[1])) < 1.0e-6f);
@@ -109,9 +111,9 @@ static void remote_level_checks(void) {
     M.player.height_standing = standing;
     /* No guest authority, stale ticket, dead body, bad physics or failed link. */
     run.online.ticket.role = NET_ROLE_GUEST;
-    packet.tick++; incoming_len=net_input_put(incoming,&packet); mp_level_poll(); CHECK(accepts==accepted);
+    packet.tick++; incoming_len=mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); mp_level_poll(); CHECK(accepts==accepted);
     run.online.ticket.role=NET_ROLE_HOST; run.online.ticket.nonce=8;
-    incoming_len=net_input_put(incoming,&packet); mp_level_poll(); CHECK(accepts==accepted && mp_leave);
+    incoming_len=mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); mp_level_poll(); CHECK(accepts==accepted && mp_leave);
     run.online.ticket.nonce=7; mp_leave=0;
     run.match.game.p[1].alive=0; float saved[3]; memcpy(saved,actor->pos,sizeof saved);
     move_remote(&run); CHECK(!memcmp(saved,actor->pos,sizeof saved));
