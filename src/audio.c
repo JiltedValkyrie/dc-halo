@@ -95,7 +95,8 @@ static void stream_end(void) {
 }
 
 void audio_init(void) {
-    if (snd_stream_init_ex(2, BUFFER_BYTES) < 0) return;
+    const char *why = NULL;   /* F-PAUSE-FOOTER-2: a failed init says which step, one serial row per audio_init (the footer "Music unavailable" reads audio_music_ready) */
+    if (snd_stream_init_ex(2, BUFFER_BYTES) < 0) { printf("AUDIO: stream init refused, no menu music\n"); return; }
     static const char *paths[] = {"/cd/cursor.pcm", "/cd/forward.pcm", "/cd/back.pcm"};
     for (int i = 0; i < 3; ++i)
         effects[i] = snd_sfx_load_ex(paths[i], 22050, 16, 1);
@@ -114,16 +115,17 @@ void audio_init(void) {
         printf("AUDIO: no main RAM for the %u KB stream buffer, no menu music\n", (unsigned)(BUFFER_BYTES / 1024));
         goto invalid;
     }
-    if (music_open(&cur, music_fopen(tracks[0].path, "rb"), ring_mem, &stats) != DCM_OK) goto invalid;
+    if (music_open(&cur, music_fopen(tracks[0].path, "rb"), ring_mem, &stats) != DCM_OK) { why = "music file did not open"; goto invalid; }
     have_music = 1;
     track_present[0] = 1;
     set_timing(cur.info.rate);
-    if (music_prefill(&cur) || failed) goto invalid;
-    if (stream_begin() < 0) goto invalid;
+    if (music_prefill(&cur) || failed) { why = "music prefill failed"; goto invalid; }
+    if (stream_begin() < 0) { why = "stream did not start"; goto invalid; }
     music_stats_skip(&stats);
     ready = !failed;
     return;
 invalid:
+    if (why) printf("AUDIO: %s, no menu music\n", why);
     music_close(&cur);
     have_music = 0;
     free(ring_mem);
