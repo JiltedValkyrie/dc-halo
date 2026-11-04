@@ -10,7 +10,7 @@
 # two msys runtimes, and MSYS2's make started from Git Bash loses its arguments and environment.
 #
 # The MP image name always carries -PARITYTEST (AGENTS.md "Version and image": a Parity test image, never sent to testers): MP_CDI_OUT defaults to the
-# next numbered name with -PARITYTEST, and mp-disc refuses any other name and any existing file (an image is never overwritten). A PARITYTEST image
+# next numbered name (halo-dce-v<NN>-b<N>-mp<0.NN>-PARITYTEST.cdi, 0.NN = the MP version label) and mp-disc refuses any other name and any existing file (an image is never overwritten). A PARITYTEST image
 # sends every serial row (SERIAL_VERBOSE 1, src/serial_tier.h), as the campaign Makefile does for a PARITYTEST CDI_OUT.
 # v1 boot route (plan section 12, Lead ruling 2026-11-03): disc 3 boots this ELF directly, no arch_exec hop; the campaign ELF is untouched.
 
@@ -33,8 +33,16 @@ MP_CDI_TMP    = $(basename $(MP_CDI_OUT)).tmp.cdi
 MP_SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
 
 # The campaign's per-object flags, mirrored one for one onto build/mp/ (keep in step with the Makefile: the test compares each object's command line)
-build/mp/version.o: $(VERSION_STAMP)
-build/mp/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)
+# The MP ELF's own version stamp: the same build number the image name gets (one counter, tools/build_number.py next / name) and the hash. The MP version
+# (src/version.h HALO_MP_VERSION_*) is read by src/ directly and is in the MP image name as a label (tools/build_number.py mpversion), never a counter.
+# Rewritten only when it changes, so only build/mp/version.o recompiles; the campaign stamp is untouched.
+MP_VERSION_STAMP = build/mp/version_stamp.h
+$(MP_VERSION_STAMP): FORCE
+	@mkdir -p build/mp
+	@printf '#define HALO_BUILD_NUMBER %s\n#define HALO_BUILD_HASH "%s"\n' "$(BUILD_NUMBER)" "$(BUILD_HASH)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/mp/version.o: $(MP_VERSION_STAMP)
+build/mp/version.o: EXTRA_CFLAGS += -include $(MP_VERSION_STAMP)
 build/mp/level.o: $(BENCH_STAMP) $(X10PERF_STAMP) $(ARENA_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
 build/mp/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
@@ -98,7 +106,7 @@ mp-disc: $(MP_TARGET)
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output
 # in build/). Not part of `clean`: the campaign target stays as it was. Never touches a CDI (images are never deleted by the build).
 mp-clean:
-	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS) $(MP_ONLY_OBJS:.o=.d) $(MP_SERIAL_STAMP) "$(MP_TARGET)"
+	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS) $(MP_ONLY_OBJS:.o=.d) $(MP_SERIAL_STAMP) $(MP_VERSION_STAMP) "$(MP_TARGET)"
 
 -include $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS:.o=.d)
 

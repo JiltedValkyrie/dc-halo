@@ -3,6 +3,7 @@
 Her order (2026-11-01): at every commit Lead asks Scholar and Parity what percent of the campaign we are through. The percent feeds the version
 (v0.5.0 = 50 %, docs/VERSIONING.md). Each answer is one line with a reason (levels beatable, OpenCE hooks wired, cinematics complete).
 Only Lead changes `src/version.h`.
+From 2026-11-03 a new row spells the version as the percent, two digits (`0.55`, `1.00`; docs/VERSIONING.md "Spelling"); older rows keep the triple (`0.5.5`).
 
 | Date | Commit | Scholar % | Parity % | Lead call | Version |
 |---|---|---|---|---|---|

@@ -3389,7 +3389,7 @@ class MainWindow(QMainWindow):
         self.a_pin = A("Use this version for the game build", self.pin_working, None, "pin",
                        "Make the next game build use the version you work on (Save does this for you)")
         self.a_build = A("Build game", self.build_game, "Ctrl+B", "disc",
-                         "Build the game image (a new numbered halo-dce-v<M.m.p>-b<N>.cdi in the output folder) with your saved changes; saves first. A log window shows progress.")
+                         "Build the game image (a new numbered halo-dce-v<NN>-b<N>.cdi in the output folder) with your saved changes; saves first. A log window shows progress.")
         self.a_remove = A("Remove from game", self.remove_selection, "Delete", "x",
                           "Leave the selection out of the game (Delete). Ctrl+Z or Put back brings it back.", color=C["error"])
         self.a_restore = A("Put back", self.restore_selection, None, "reset", "Bring removed things back into the game")

@@ -19,7 +19,7 @@ MATHFLAGS = -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -f
 GALLERY_ONLY ?= 0
 NAME    = $(if $(filter 1,$(GALLERY_ONLY)),halo-dce-gallery,halo-dce)
 TARGET  = $(DC_OUT)/$(NAME).elf
-# The image is the next numbered one (docs/VERSIONING.md "CDI file names"): halo-dce-v<M.m.p>-b<N>.cdi from tools/build_number.py name
+# The image is the next numbered one (docs/VERSIONING.md "CDI file names"): halo-dce-v<NN>-b<N>.cdi from tools/build_number.py name
 CDI_OUT ?= $(DC_OUT)/$(if $(filter 1,$(GALLERY_ONLY)),gallery.cdi,$(shell "$(PYTHON)" tools/build_number.py name))
 CDI_TMP = $(basename $(CDI_OUT)).tmp.cdi
 SRCS    = $(wildcard src/*.c)

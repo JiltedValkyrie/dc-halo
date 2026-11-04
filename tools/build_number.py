@@ -2,9 +2,11 @@
 starts at 1 again when the version changes. docs/BUILDS.md is the record, one table row per image.
   build_number.py next                      print the number the next image gets (highest recorded for this version + 1)
   build_number.py record CDI [--hash H]     append a row after the image was made (sha256 of CDI, today's date)
-  build_number.py name                      print the image file name the next build writes: halo-dce-v<M.m.p>-b<N>.cdi
-  build_number.py name --content C          C = campaign (the name above), multiplayer (-b<N>-mp.cdi) or both (-b<N>-full.cdi); one counter for all
-                                            three (docs/VERSIONING.md); an MP image carries -PARITYTEST until her MP approval (MP_APPROVED)
+  build_number.py name                      print the image file name the next build writes: halo-dce-v<NN>-b<N>.cdi
+  build_number.py name --content C          C = campaign (the name above), multiplayer (-b<N>-mp<NN>.cdi) or both (-b<N>-full-mp<NN>.cdi); one counter for all
+                                            three (docs/VERSIONING.md); the MP version <NN> is a LABEL in the name (src/version.h), never a counter;
+                                            an MP image carries -PARITYTEST (always last) until her MP approval (MP_APPROVED)
+  build_number.py mpversion                 print the MP version label <NN>, 2 digits (src/version.h HALO_MP_VERSION_*)
 Run from anywhere; paths are relative to the repository. Use only after a successful image: a failed build leaves no row, so no gap."""
 import argparse
 import datetime
@@ -20,39 +22,91 @@ HEADER = """# Builds
 
 One row per image made (the build number is images made for that version, not commits; see [VERSIONING.md](VERSIONING.md)).
 `tools/build_number.py` reads and appends this table; `tools/build-game.ps1` calls it after a successful image.
-Build profiles (F15.content, Lead 2026-11-03): one counter for every image; the name says the content: `halo-dce-v<M.m.p>-b<N>.cdi` campaign + OUTPOST,
-`-b<N>-mp.cdi` MULTIPLAYER only, `-b<N>-full.cdi` both (after F15.exec). MP images carry `-PARITYTEST` until she approves MULTIPLAYER.
+Build profiles (F15.content, Lead 2026-11-03): one counter for every image; the name says the content: `halo-dce-v<NN>-b<N>.cdi` campaign + OUTPOST,
+`-b<N>-mp<0.NN>.cdi` MULTIPLAYER only, `-b<N>-full-mp<0.NN>.cdi` both (after F15.exec); <0.NN> is the MP version, a label and not a counter.
+The version is the percent, two digits: `v0.55` = 55 %, old rows spell it `0.5.5`; both are the same version and share one build counter.
+MP images carry `-PARITYTEST` (always last) until she approves MULTIPLAYER.
 
 | Version | Build | Commit | Image | sha256 | Date |
 |---|---|---|---|---|---|
 """
 
 
-def version():
-    h = (ROOT / "src" / "version.h").read_text(encoding="utf-8")
-    return ".".join(re.search(r"#define HALO_VERSION_%s (\d+)" % k, h).group(1) for k in ("MAJOR", "MINOR", "PATCH"))
+VERSION_TEXT = re.compile(r"\d+\.\d+(?:\.\d+)?")   # both spellings of a version: the old triple "0.5.5" and the percent spelling "0.55" (docs/VERSIONING.md "Spelling")
+
+
+def percent_of(text):
+    """The percent a version stands for, whichever way it is spelled: "0.5.5" and "0.55" are 55, "1.0.0" and "1.00" are 100 (the number IS the percent)."""
+    parts = str(text).split(".")
+    if len(parts) == 3:   # the old triple: MAJOR.MINOR.PATCH = 100 * MAJOR + 10 * MINOR + PATCH
+        return 100 * int(parts[0]) + 10 * int(parts[1]) + int(parts[2])
+    if len(parts) == 2:   # the percent spelling: MAJOR.NN, NN two digits
+        return 100 * int(parts[0]) + int(parts[1])
+    raise ValueError("not a version: %r" % (text,))
+
+
+def spell(percent):
+    """The ONE formatting helper: the percent as image names and BUILDS rows spell it from now on, "0.55" (55 %), "0.15", "1.00" (100 %)."""
+    return "%d.%02d" % divmod(int(percent), 100)
+
+
+def _define_percent(h, prefix):
+    parts = [re.search(r"#define %s_%s (\d+)" % (prefix, k), h) for k in ("MAJOR", "MINOR", "PATCH")]
+    if not all(parts):
+        return None
+    major, minor, patch = (int(m.group(1)) for m in parts)
+    return 100 * major + 10 * minor + patch
+
+
+def version(text=None):
+    """The campaign version in the percent spelling ("0.55"), from src/version.h HALO_VERSION_MAJOR / MINOR / PATCH (percent = 100 * MAJOR + 10 * MINOR + PATCH;
+    no second constant). The title / log strings in src/version.c keep the triple and are NOT respelled."""
+    h = (ROOT / "src" / "version.h").read_text(encoding="utf-8") if text is None else text
+    percent = _define_percent(h, "HALO_VERSION")
+    if percent is None:
+        sys.exit("src/version.h has no HALO_VERSION_MAJOR / MINOR / PATCH")
+    return spell(percent)
+
+
+def mp_version(text=None):
+    """The MULTIPLAYER version in the percent spelling ("0.15"), from src/version.h HALO_MP_VERSION_MAJOR / _MINOR / _PATCH. A label in the MP image names, NOT a
+    counter: the build number stays the count of images at the campaign version (rows() / next_build() never see it)."""
+    h = (ROOT / "src" / "version.h").read_text(encoding="utf-8") if text is None else text
+    percent = _define_percent(h, "HALO_MP_VERSION")
+    if percent is None:
+        sys.exit("src/version.h has no HALO_MP_VERSION_MAJOR / MINOR / PATCH: an MP image cannot be named")
+    return spell(percent)
 
 
 # F15.content (Lead 2026-11-03): the build profiles share one build counter; the suffix names the content. An image with the MULTIPLAYER half stays a
 # Parity test image (-PARITYTEST, never to testers) until she approves MULTIPLAYER: then this turns True (and mk/mp.mk mp-disc's name rule with it).
-CONTENT_SUFFIX = {"campaign": "", "multiplayer": "-mp", "both": "-full"}
+CONTENT_SUFFIX = {"campaign": "", "multiplayer": "-mp{mp}", "both": "-full-mp{mp}"}   # {mp} = the MP version label 0.NN (mp_version())
 MP_APPROVED = False
 
 
-def image_name(ver=None, text=None, content="campaign"):
-    """The numbered image file name for the next build: halo-dce-v<M.m.p>-b<N><suffix>.cdi (docs/VERSIONING.md "CDI file names")."""
-    ver = ver or version()
-    suffix = CONTENT_SUFFIX[content] + ("-PARITYTEST" if content != "campaign" and not MP_APPROVED else "")
+def image_name(ver=None, text=None, content="campaign", mp=None):
+    """The numbered image file name for the next build: halo-dce-v<NN>-b<N><suffix>.cdi (docs/VERSIONING.md "CDI file names"). The campaign name
+    is the percent spelling now; an MP / full name carries the MP version label (mp, default src/version.h), and -PARITYTEST is always last."""
+    ver = key(ver) if ver else version()
+    label = (key(mp) if mp else mp_version()) if content != "campaign" else ""
+    suffix = CONTENT_SUFFIX[content].format(mp=label) + ("-PARITYTEST" if content != "campaign" and not MP_APPROVED else "")
     return "halo-dce-v%s-b%d%s.cdi" % (ver, next_build(ver, text), suffix)
 
 
+def key(ver):
+    """The one key a version counts under: the percent spelling ("0.55") of either spelling ("0.5.5" or "0.55")."""
+    return spell(percent_of(ver))
+
+
 def rows(text=None):
+    """[(key, build)] of the BUILDS table. Old rows spell the version as a triple ("0.5.5"), new rows as the percent ("0.55"); both give the same key, so the
+    build number continues across the respelling (old rows are never rewritten)."""
     text = BUILDS.read_text(encoding="utf-8") if text is None and BUILDS.exists() else (text or "")
-    return [(m.group(1), int(m.group(2))) for m in re.finditer(r"^\| (\d+\.\d+\.\d+) \| (\d+) \|", text, re.M)]
+    return [(key(m.group(1)), int(m.group(2))) for m in re.finditer(r"^\| (\d+\.\d+(?:\.\d+)?) \| (\d+) \|", text, re.M)]
 
 
 def next_build(ver=None, text=None):
-    ver = ver or version()
+    ver = key(ver) if ver else version()
     return max([b for v, b in rows(text) if v == ver] or [0]) + 1
 
 
@@ -70,7 +124,7 @@ def stamped():
 def record(cdi, commit=None, ver=None, today=None, number=None):
     """Append the row for an image just made. The row carries what the image was stamped with (number and hash, -dirty included), so the record
     always matches the title screen; without a stamp it falls back to the next number and HEAD."""
-    ver = ver or version()
+    ver = key(ver) if ver else version()
     cdi = Path(cdi)
     digest = hashlib.sha256()
     with cdi.open("rb") as f:
@@ -92,7 +146,7 @@ def record(cdi, commit=None, ver=None, today=None, number=None):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("next", "record", "name"))
+    ap.add_argument("cmd", choices=("next", "record", "name", "mpversion"))
     ap.add_argument("cdi", nargs="?")
     ap.add_argument("--hash")
     ap.add_argument("--content", choices=tuple(CONTENT_SUFFIX), default="campaign")
@@ -101,6 +155,8 @@ if __name__ == "__main__":
         print(next_build())
     elif a.cmd == "name":
         print(image_name(content=a.content))
+    elif a.cmd == "mpversion":
+        print(mp_version())
     else:
         if not a.cdi:
             sys.exit("record needs the image path")

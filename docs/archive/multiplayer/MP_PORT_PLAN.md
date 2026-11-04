@@ -460,7 +460,7 @@ MP approval, then both (Lead call). CD-R cuts stay gdrom-only (docs/BUILD.md); M
 Stage record: content kept in a PC-only record next to the stage (assets_build/stage_content.json, never on the disc), so a switch is seen: a switch that
 would leave other-profile files in a staged folder refuses with "move <folder> to the Recycle Bin, then build again" (the launcher's existing gdrom
 pattern, launcher.py:1082-1085); per-profile stage folders (assets_build/disc = a/c, assets_build/disc_mp = b) so (a) <-> (b) never collide.
-Image names: launcher builds `halo-dce-v<M.m.p>-b<N>.cdi` (a), `...-b<N>-mp.cdi` (b), `...-b<N>-full.cdi` (c); GD-ROM halo-dce-disc1/2/3.cdi. VERSIONING.md
+Image names: launcher builds `halo-dce-v<M.m.p>-b<N>.cdi` (a), `...-b<N>-mp<0.NN>.cdi` (b), `...-b<N>-full-mp<0.NN>.cdi` (c); GD-ROM halo-dce-disc1/2/3.cdi. VERSIONING.md
 change = Lead. Launcher checklist: "What to build" step with the size per choice in MB, burn step says how many CD-Rs (2, 1 or 3).
 
 ### 14.8 Work list (when Lead / her say go; lanes)
