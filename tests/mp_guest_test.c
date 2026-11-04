@@ -331,7 +331,7 @@ static void host_guest_damage(void) {
     for(unsigned n=0;n<MP_DAMAGE_QUEUE;n++) mp_level_remote_damage(GP_EVENT_HUMAN_HURT,WPN_NONE,at,effect);
     CHECK(!mp_leave && host.online.damage.tx.written==32);
     mp_level_remote_damage(GP_EVENT_HUMAN_HURT,WPN_NONE,at,effect);
-    CHECK(mp_leave && strstr(campaign_error,"damage queue") && host.online.damage.tx.written==32);
+    CHECK(!mp_leave && host.online.damage_dropped==1 && host.online.damage.tx.written==32);
 }
 
 static void snapshot_damage_order(void) {
