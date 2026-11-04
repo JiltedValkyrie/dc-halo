@@ -38,7 +38,7 @@ static void loss_and_order(void) {
     CHECK(mp_damage_send(&tx,nonce,seed,0,1,data)==MP_DAMAGE_BYTES); /* drop first batch */
     CHECK(net_session_wrap(&host,NET_K_DAMAGE,data,MP_DAMAGE_BYTES,dropped));
     CHECK(!mp_damage_send(&tx,nonce,seed,0,1,data));
-    for(unsigned ms=200;ms<=600;ms+=200) {
+    for(unsigned ms=400;ms<=1200;ms+=400) {
         unsigned n=mp_damage_send(&tx,nonce,seed,ms,1,data);
         CHECK(deliver(&host,&guest,NET_K_DAMAGE,data,n,wire)==NET_RX_DATA);
         CHECK(mp_damage_receive(&rx,nonce,seed,wire,n));
@@ -67,7 +67,7 @@ static void loss_and_order(void) {
     CHECK(deliver(&guest,&host,NET_K_DAMAGE_ACK,ack,sizeof ack,wire)==NET_RX_DATA);
     CHECK(mp_damage_ack_receive(&tx,nonce,seed,wire,sizeof ack));
     CHECK(tx.ack==10 && tx.guest_tick_valid && tx.guest_tick==500);
-    CHECK(!mp_damage_send(&tx,nonce,seed,1200,1,data));
+    CHECK(!mp_damage_send(&tx,nonce,seed,2400,1,data));
     net_put32(ack+12,999);CHECK(mp_damage_ack_receive(&tx,nonce,seed,ack,sizeof ack));
     CHECK(tx.guest_tick==500); /* repeated ACK cannot move the prediction fence */
     net_put32(ack+8,9);CHECK(mp_damage_ack_receive(&tx,nonce,seed,ack,sizeof ack));
