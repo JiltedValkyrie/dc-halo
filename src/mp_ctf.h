@@ -36,6 +36,7 @@ enum {
     MP_CTF_STR_YOUR_FLAG_RETURNED, MP_CTF_STR_ENEMY_FLAG_RETURNED, MP_CTF_STR_TIME_EXPIRED, MP_CTF_STR_OFFENSE, MP_CTF_STR_DEFENSE, MP_CTF_STR_SCORE
 };
 
+/* msg.a: the player the line is about (the grabber, the returner) for the flag lines; the scores for the capture lines */
 typedef struct { uint8_t str; uint8_t to; int16_t a, b; } mp_ctf_msg_t;   /* string id, bit mask of the players who see it, the two numbers some strings print */
 
 typedef struct {
@@ -165,9 +166,9 @@ static inline int mp_ctf_touch(mp_ctf_t *c, mp_game_t *g, int player, int flag) 
         if (c->flag_must_reset) { mp_ctf_failure(c, g, player); return MP_CTF_IGNORE; }   /* Iron CTF: only the failure sound, the 17 s run on */
         if (!can_score) return MP_CTF_IGNORE;
         c->flag_returns[player]++;
-        mp_ctf_message(c, MP_CTF_STR_YOU_RETURNED, 1u << player, 0, 0);   /* ctf_show_touch_return */
-        mp_ctf_message(c, MP_CTF_STR_ALLY_RETURNED, mp_ctf_team_mask(g, team, player), 0, 0);
-        mp_ctf_message(c, MP_CTF_STR_ENEMY_RETURNED, mp_ctf_team_mask(g, 1 - team, -1), 0, 0);
+        mp_ctf_message(c, MP_CTF_STR_YOU_RETURNED, 1u << player, player, 0);   /* ctf_show_touch_return */
+        mp_ctf_message(c, MP_CTF_STR_ALLY_RETURNED, mp_ctf_team_mask(g, team, player), player, 0);
+        mp_ctf_message(c, MP_CTF_STR_ENEMY_RETURNED, mp_ctf_team_mask(g, 1 - team, -1), player, 0);
         mp_ctf_sound(c, team ? MP_CTF_SND_BLUE_RETURNED : MP_CTF_SND_RED_RETURNED);
         mp_ctf_reset_flag(c, flag, g->tick);
         return MP_CTF_RETURN;
@@ -175,8 +176,8 @@ static inline int mp_ctf_touch(mp_ctf_t *c, mp_game_t *g, int player, int flag) 
     if (!c->handled[flag] && can_score) {   /* the enemy flag, first touch */
         c->flag_grabs[player]++;
         if (!c->assault) { c->warn[flag] = 1; c->warn_ticks[flag] = 0; }
-        mp_ctf_message(c, MP_CTF_STR_ALLY_HAS_FLAG, mp_ctf_team_mask(g, team, player), 0, 0);   /* ctf_show_grab */
-        mp_ctf_message(c, MP_CTF_STR_ENEMY_HAS_FLAG, mp_ctf_team_mask(g, 1 - team, -1), 0, 0);
+        mp_ctf_message(c, MP_CTF_STR_ALLY_HAS_FLAG, mp_ctf_team_mask(g, team, player), player, 0);   /* ctf_show_grab */
+        mp_ctf_message(c, MP_CTF_STR_ENEMY_HAS_FLAG, mp_ctf_team_mask(g, 1 - team, -1), player, 0);
         mp_ctf_sound(c, team ? MP_CTF_SND_BLUE_HAS_FLAG : MP_CTF_SND_RED_HAS_FLAG);
     }
     c->handled[flag] = 1;

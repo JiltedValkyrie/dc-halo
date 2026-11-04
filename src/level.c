@@ -985,6 +985,7 @@ static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
 static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a firing unit shows on the bots' radar (motion_sensor.c:1018) */
+static float mp_move_scale = 1.0f;   /* the human's walk speed scale of the game type (Oddball's ball, Race's catch-up), set each match tick (mp_level_mode_units) */
 static void mp_level_human_fired(void);   /* fire_player_shot: the radar tick and the camo ding (F15.k, below mp_level_bot_spawn) */
 #define MP_HUMAN_FIRED() mp_level_human_fired()
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
@@ -32755,6 +32756,7 @@ resident_fallback:
             printf("CAMPAIGN vehicle sound first: %lu B resident (AICA %lu of %lu B)\n", (unsigned long)vehsound_loaded_bytes(), (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
         }
         load_sound_row("vehicle loops");
+        if (mp_mode) mp_level_sounds_load();   /* MULTIPLAYER: the respawn sounds and the game type's announcer MUST set, right after the vehicle loops: the footsteps, weapons and materials below fill the AICA budget and the announcer found no room (Parity 11-04; MUST resident, the optional tiers yield) */
         /* footsteps (docs/archive/audio/AUDIO.md): the table, then the map's footstep sounds. F129 (her b16 a30_b: the Chief's own steps unheard; her ruling: the Chief gets
          * priority): first of the gameplay sounds, right after the vehicle loops (the Warthog's engine, b8) and before the weapons, one permutation of each (GAMEPLAY_FOOT_PERMS), pinned.
          * Before 2026-10-27 every response permutation (a9ebca0) filled the sound budget first and every campaign map walked silent; a sound that does not fit is left out (sfx_play
@@ -32836,7 +32838,6 @@ resident_fallback:
             }
         if (campaign_mode)   /* shield hit / charge / low / depleted and the low-health heartbeat (hud_game.c) */
             for (unsigned i=0;i<5;i++) preload_sound(hud_game_sound_tags[i]);
-        if (mp_mode) mp_level_sounds_load();   /* MULTIPLAYER: the respawn countdown and respawn sounds (matg multiplayer_information) */
         if (campaign_mode) {
             for (uint32_t i=0;i<campaign.instruction_count;i++) {
                 const campaign_instruction_t *in=&campaign.instructions[i];
@@ -33299,6 +33300,9 @@ resident_fallback:
                 gameplay_set_stun_limits(pm_info.minimum_stun_time, pm_info.maximum_stun_time);
                 const float stun_move = 1.0f - pm_info.stun_movement_penalty * gameplay.player.body_stun;   /* bipeds.c :3814 */
                 des_f *= stun_move; des_s *= stun_move;
+#if DCE_MULTIPLAYER
+                if (mp_mode) { des_f *= mp_move_scale; des_s *= mp_move_scale; }   /* player_datum.speed_multiplier of the game type */
+#endif
                 const float hx = cosf(yaw), hy = sinf(yaw), rx = sinf(yaw), ry = -cosf(yaw);   /* the facing and its right (set_camera's axes) */
                 if (land_freeze > 0.0f) des_f = des_s = 0.0f;   /* bipeds.c :3583-3589 a hard landing */
                 const float desired[2] = { hx * des_f + rx * des_s, hy * des_f + ry * des_s };
@@ -38986,6 +38990,7 @@ static float mp_level_turn(float from, float to, float step) {   /* from towards
 }
 
 /* One tick of bot p's body: turn, walk, fire (mp_bot_out_t of this tick). */
+static float mp_level_mode_speed(const mp_run_t *r, int p);   /* the game type's walking speed (below, with the type's other helpers) */
 static void mp_level_bot_act(mp_run_t *r, int p) {
     const int s = mp_level_bot_slot(p), b = p - 1;
     if (s < 0) { r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE; return; }   /* a death in the wind-up cancels the throw (units.c:2847-2848) */
@@ -39004,7 +39009,7 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     float delta[3] = { 0.0f, 0.0f, 0.0f };
     if (o->move) {
         const float dx = o->move_to[0] - a->pos[0], dy = o->move_to[1] - a->pos[1], len = shz_sqrtf(dx * dx + dy * dy);
-        const float step = r->speed * r->match.game.p[p].speed * GP_STEP;
+        const float step = r->speed * r->match.game.p[p].speed * mp_level_mode_speed(r, p) * GP_STEP;
         if (len > 0.05f) { const float k = (len < step ? len : step) / len; delta[0] = dx * k; delta[1] = dy * k; }
     }
     if (delta[0] != 0.0f || delta[1] != 0.0f) {
@@ -39141,6 +39146,43 @@ static int mp_level_mode_goal(const mp_run_t *r, int p, float out[3], int *hold)
     }
 }
 
+/* The type's walking speed for player p (player_datum.speed_multiplier set by the engine each tick): Oddball's ball holder (speed_with_ball), Race's catch-up. */
+static float mp_level_mode_speed(const mp_run_t *r, int p) {
+    const mp_game_t *g = &r->match.game;
+    switch (g->v.mode) {
+    case MP_MODE_ODDBALL: return mp_oddball_speed(&r->mode_st.oddball, p);
+    case MP_MODE_RACE: return mp_race_speed(&r->mode_st.race, g, p);
+    default: return 1.0f;
+    }
+}
+
+/* What the type and the universal variant do to the units, once a tick after the type's rules: the carrier's active camo drops to 0.5 (game_engine_player_depower_active_camo),
+ * the ball's invisible trait and the variant's always invisible raise it to full, no shields takes them off, infinite grenades refills. The human's walk speed
+ * (mp_move_scale, read by the movement) and the bots' (mp_level_bot_act). Bots carry no camouflage (no powerup pickup for a bot, mp_level_bodies): only the human's changes. */
+static void mp_level_mode_units(mp_run_t *r) {
+    mp_game_t *g = &r->match.game;
+    unsigned depower = 0;
+    int invisible0 = g->v.always_invisible;
+    switch (g->v.mode) {
+    case MP_MODE_CTF: depower = r->mode_st.ctf.depower; break;
+    case MP_MODE_ODDBALL: depower = r->mode_st.oddball.depower; invisible0 |= mp_oddball_trait(&r->mode_st.oddball, 0) == MP_TRAIT_INVISIBLE; break;
+    default: break;
+    }
+    mp_move_scale = mp_level_mode_speed(r, 0);
+    if (g->p[0].alive && !gameplay.player.dead) {
+        if (invisible0) gameplay.player.camo = 1.0f;
+        else if ((depower & 1u) && gameplay.player.camo > 0.5f) gameplay.player.camo = 0.5f;
+        if (g->v.no_shields) gameplay.player.shield = 0.0f;
+        if (g->v.infinite_grenades) gameplay.player.grenades = (uint8_t)mp_spawn_grenade_max(g->count, 2);
+    }
+    for (int b = 0; b + 1 < g->count && (g->v.no_shields || g->v.infinite_grenades); b++) {
+        const int s = mp_level_bot_slot(b + 1);
+        if (s < 0) continue;
+        if (g->v.no_shields) gameplay.actors[s].shield = 0.0f;
+        if (g->v.infinite_grenades) r->gren[b] = (uint8_t)mp_spawn_grenade_max(g->count, 2);
+    }
+}
+
 static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t *alive) {
     mp_game_t *g = &r->match.game;
     switch (g->v.mode) {
@@ -39189,6 +39231,7 @@ static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t
     }
     default: break;
     }
+    mp_level_mode_units(r);
 }
 
 /* The type's line for the human (game_engine_get_state_message): the ball seconds, the lap he is on; 0 none. */
@@ -39444,7 +39487,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     mp_live = NULL;
     mp_run = NULL;
     campaign_mode = 0;
-    mp_mode = 0; mp_leave = 0; mp_pause_open = 0; if (pause_menu) pause_menu->mp_pause = 0;
+    mp_mode = 0; mp_leave = 0; mp_pause_open = 0; mp_move_scale = 1.0f; if (pause_menu) pause_menu->mp_pause = 0;
     campaign_free(&campaign);
     campaign_valid = checkpoint_valid = 0;
     if (result < 0) printf("MULTIPLAYER: %s\n", campaign_error[0] ? campaign_error : "the match did not load");
