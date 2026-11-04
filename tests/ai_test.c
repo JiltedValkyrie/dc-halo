@@ -154,6 +154,9 @@ static int stub_board_dest(void *user, uint32_t spawn, float dest[3]) {
     return board_mode;
 }
 static float stub_body_trace(void *user, const float a[3], const float b[3]) { (void)user; return b[0] > a[0] + 0.01f ? 0.0f : 1.0f; }
+static float danger_zone[7];           /* the vehicle danger zone the level answers: origin, velocity (wu/tick), radius */
+static int danger_on;
+static int stub_vehicle_danger(void *user, const float pos[3], float out[7]) { (void)user; (void)pos; if (!danger_on) return 0; memcpy(out, danger_zone, sizeof(danger_zone)); return 1; }
 static const gameplay_world_t stub_world = { .trace = stub_trace, .move = stub_move };
 static const float far_feet[3] = { 0.0f, 100.0f, 0.0f };
 
@@ -969,6 +972,41 @@ int main(int argc, char **argv) {
             board_mode = 0;
             ai_update(&state, &d, &campaign, &game, &bw);
         }
+    }
+
+    /* ---- vehicle danger zone (OpenCE actor_perception.c:4785-4880, actions.c:4440-4780): a unit within bounding radius + 3.5 wu of a moving vehicle's line walks off it ---- */
+    {
+        setup();
+        ai_reset(&state, &campaign, &d);
+        gameplay_actor_t *m = &game.actors[1];
+        danger_zone[0] = 10.0f; danger_zone[1] = 0.0f; danger_zone[2] = 0.0f;   /* origin (10, 0), 0.2 wu/tick along +x: the line (45 ticks) runs to x = 19 */
+        danger_zone[3] = 0.2f; danger_zone[4] = 0.0f; danger_zone[5] = 0.0f; danger_zone[6] = 2.0f;   /* radius 2: the escape radius is 5.5 */
+        ai_world_t dw = { NULL, NULL, stub_ai_trace, NULL, stub_body_trace, NULL };
+        ai_set_vehicle_danger(stub_vehicle_danger);
+        danger_on = 1;
+        m->pos[0] = 15.0f; m->pos[1] = 1.0f; m->pos[2] = 0.0f; m->goal_valid = 0; m->ai_flags = 0;   /* 1 wu beside the line */
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(m->goal_valid && (m->ai_flags & GP_AI_OBEY));
+        CHECK(fabsf(m->goal[0] - 15.0f) < 1e-3f && fabsf(m->goal[1] - 6.5f) < 1e-3f);   /* off the line to the side it stands on, radius + 3.5 + 1 from the line */
+        m->pos[1] = 6.0f; m->goal_valid = 0; m->ai_flags = 0;   /* 6 wu off: outside the escape radius */
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(!(m->ai_flags & GP_AI_OBEY));
+        m->pos[1] = -0.5f; m->goal_valid = 0; m->ai_flags = 0;   /* the other side */
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(m->goal_valid && m->goal[1] < -5.9f);
+        danger_on = 0;
+        m->pos[1] = 1.0f; m->goal_valid = 0; m->ai_flags = 0;   /* no vehicle moving: the AI is as before */
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(!(m->ai_flags & GP_AI_OBEY));
+        danger_on = 1;
+        ai_set_boarding(&state, 1, 1); m->goal_valid = 0; m->ai_flags = 0;   /* a unit boarding walks to the vehicle: no escape */
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(!(m->goal_valid && fabsf(m->goal[1] - 6.5f) < 1e-3f));
+        ai_set_boarding(&state, 1, 0);
+        m->goal_valid = 0; m->ai_flags = 0;
+        ai_set_vehicle_danger(NULL);   /* a level with no danger answer: nothing */
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(!(m->ai_flags & GP_AI_OBEY));
     }
 
     /* ---- WP7b: facing while fighting (ai/actor_moving.c:2854-2929 candidate facings, ai/action_fight.c:100-122, bipeds.c:3428-3526) ---- */
