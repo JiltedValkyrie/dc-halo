@@ -424,3 +424,7 @@ and actual fit risks in final PR. Server list and live gameplay remain open.
 ### 2026-11-04 - VMU readiness gate
 
 Parity and Scholar retain campaign55/MP15: setup readiness adds no campaign or booted multiplayer progress. Lead retains55/15. Parity source and Designer sixteen renders PASS. Added3018B text/49B state; temporary16KiB worker plus unmeasured KOS allocations, VRAM/AICA0B. Final link/heap and physical provisioning remain open.
+
+### 2026-11-04 - native tick fixture ownership correction
+
+Scholar and Parity: campaign55/MP15 unchanged; test-only correction adds no content or runtime behavior. Lead retains55/15; no version increment. Replace the fixture's second owning gameplay state with opaque bytes solely for the existing full-object no-write assertions. Guard and allowlist unchanged. Final exact-patch review PASS; ownership guard3, compile-out1, strict/fast/sanitizer matrix12 and privacy2 checks PASS. Runtime text/RAM/VRAM/AICA0 B delta. This corrects a b9 source-test gate, not gameplay acceptance.
