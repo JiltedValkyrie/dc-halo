@@ -216,7 +216,7 @@ class RuntimeWiring(unittest.TestCase):
         self.assertIn("chest_age = age < 0 ? 0 : age > JIG_AGE_MAX ? JIG_AGE_MAX : age;", function("jig_set_age"))
         menu = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         header = (ROOT / "src/secondary_motion.h").read_text(encoding="utf-8")
-        for a, b in (("VIDEO_AGE_OFF 0", None), ("VIDEO_AGE_DEFAULT 35", "JIG_AGE_DEFAULT 35"), ("VIDEO_AGE_MAX 99", "JIG_AGE_MAX 99")):
+        for a, b in (("VIDEO_AGE_OFF 0", None), ("VIDEO_AGE_DEFAULT 30", "JIG_AGE_DEFAULT 30"), ("VIDEO_AGE_MAX 99", "JIG_AGE_MAX 99")):
             self.assertIn(a, menu)
             if b:
                 self.assertIn(b, header)
