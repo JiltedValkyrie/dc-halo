@@ -21,7 +21,7 @@ class GuestInput(unittest.TestCase):
         start = text.index("typedef struct {\n    mp_net_ticket_t ticket;")
         generated = text[start:text.index("} mp_online_t;", start) + len("} mp_online_t;")]
         generated += '''
-_Static_assert(sizeof(mp_online_t)==2500,"online input context");
+_Static_assert(sizeof(mp_online_t)==2648,"online input context");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"existing allocation");
 typedef struct {mp_match_t match;mp_online_t online;uint8_t ready;} mp_run_t;
 static mp_run_t *mp_run;

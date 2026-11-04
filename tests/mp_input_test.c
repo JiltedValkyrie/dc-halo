@@ -5,6 +5,7 @@
 #include <string.h>
 #include "mp_input.h"
 #include "mp_prediction.h"
+#include "mp_prediction_host.h"
 #include "elevator.h"
 #include "mp_net.h"
 #include "mp_motion.h"
@@ -12,7 +13,7 @@
 #include "mp_nav.h"
 #include "mp_level.h"
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#c); exit(1); } } while(0)
-static struct { uint32_t tick; gameplay_player_t player; float player_pos[3]; } gameplay;
+static struct { uint32_t tick; gameplay_player_t player; float player_pos[3], player_vel[3]; } gameplay;
 static float yaw,pitch;
 static uint8_t crouch_latched;
 static int player_grounded,player_vehicle=-1;
@@ -64,6 +65,8 @@ static void sender_and_host(void) {
     CHECK(net_get32(packet+28)==7 && net_get32(packet+32)==99 && net_get32(packet+36)==1);
     host=guest;host.online.ticket.role=NET_ROLE_HOST;host.match.game.tick=101;
     mp_level_receive(&host,NET_K_INPUT,packet,packet_len);CHECK(accepts==1);
+    CHECK(host.online.host_prediction.pending.valid && host.online.host_prediction.pending.tick==1 &&
+        host.online.host_prediction.pending.pos[0]==5);
     net_action_t a;net_input_host_action(&host.online.input,101,&a);
     CHECK(a.flags&NET_INPUT_JUMP);CHECK(a.throttle_j>.49f && a.weapon==0);
     mp_level_receive(&host,NET_K_INPUT,packet,packet_len);CHECK(accepts==1);
@@ -106,11 +109,12 @@ static void selections_and_neutral(void) {
     c.pressed=1u<<ACT_MELEE;mp_level_input_send(&c,0); /* pending zero-tick */
     gameplay.tick++;mp_level_input_send(&c,1);in=decode();
     CHECK(!in.flags[0] && !in.flags[1] && !in.trigger && !in.throttle_i && in.weapon==-1);
+    CHECK(packet[58]==0); /* blocked controls do not submit a position claim */
     c.pressed=0;r.online.authority.player[1].life=2;
     gameplay.tick++;mp_level_input_send(&c,0);in=decode();
     CHECK(in.weapon==0 && !(in.flags[1]&NET_INPUT_MELEE) && net_get32(packet+36)==2);
-    gameplay.player.dead=1;gameplay.tick++;mp_level_input_send(&c,0);in=decode();CHECK(!in.flags[0]);
-    gameplay.player.dead=0;r.match.game.over=1;gameplay.tick++;mp_level_input_send(&c,0);in=decode();CHECK(!in.flags[0]);
+    gameplay.player.dead=1;gameplay.tick++;mp_level_input_send(&c,0);in=decode();CHECK(!in.flags[0] && !packet[58]);
+    gameplay.player.dead=0;r.match.game.over=1;gameplay.tick++;mp_level_input_send(&c,0);in=decode();CHECK(!in.flags[0] && !packet[58]);
     const unsigned old=sends;run_state=0;gameplay.tick++;mp_level_input_send(&c,0);CHECK(sends==old);
     run_state=1;r.online.ticket.nonce=8;mp_level_input_send(&c,0);CHECK(sends==old);
     r.online.ticket.nonce=7;r.online.ticket.role=NET_ROLE_HOST;mp_level_input_send(&c,0);CHECK(sends==old);

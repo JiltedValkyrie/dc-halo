@@ -1,4 +1,4 @@
-"""Native delayed-position traces; does not certify the host prediction path."""
+"""Native host/guest movement traces; no emulator or live-match acceptance."""
 import os
 import shutil
 import subprocess
@@ -11,6 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class Prediction(unittest.TestCase):
     def test_delayed_position_traces(self):
+        self.check_fixture("tests/mp_prediction_test.c", "PASS prediction history:")
+
+    def test_host_movement_bounds(self):
+        self.check_fixture("tests/mp_prediction_host_test.c", "PASS host prediction:")
+
+    def check_fixture(self, source, receipt):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         self.assertIsNotNone(cc)
         version = subprocess.check_output([cc, "--version"], text=True).lower()
@@ -23,12 +29,12 @@ class Prediction(unittest.TestCase):
                     flags += ["-Wno-nan-infinity-disabled"]
                 exe = Path(temp) / f"prediction-{int(fast)}.exe"
                 build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror",
-                    *flags, "-Isrc", f"-I{include}", "tests/mp_prediction_test.c", "-lm", "-o", str(exe)],
+                    *flags, "-Isrc", f"-I{include}", source, "-lm", "-o", str(exe)],
                     cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
                 run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-                self.assertIn("PASS prediction history:", run.stdout)
+                self.assertIn(receipt, run.stdout)
                 print(f"fast={int(fast)}: {run.stdout.strip()}")
 
 

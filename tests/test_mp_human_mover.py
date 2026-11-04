@@ -31,8 +31,9 @@ class HumanMover(unittest.TestCase):
             begin = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
             online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
             functions = []
-            for name in ("mp_level_receive", "mp_level_poll", "mp_level_remote_move"):
-                begin = level.index(f"static void {name}(")
+            for name in ("mp_level_receive", "mp_level_poll", "mp_level_prediction_riding", "mp_level_remote_move", "mp_level_snapshot_players"):
+                kind = "int" if name == "mp_level_prediction_riding" else "void"
+                begin = level.index(f"static {kind} {name}(")
                 # Skip the forward declaration for the poll.
                 if level.index(";", begin) < level.index("{", begin):
                     begin = level.index(f"static void {name}(", begin + 1)
