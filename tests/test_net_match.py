@@ -78,6 +78,28 @@ class MatchSource(unittest.TestCase):
 
 
 class Host(unittest.TestCase):
+    def test_bba_send_never_waits(self):
+        source = (ROOT / "src/net/net_kos.c").read_text(encoding="utf-8")
+        start = source.index("static int net_bba_tx(netif_t")
+        shim = source[start:source.index("\n}\n", start) + 3]
+        code = """#include <stdio.h>
+#include <stdint.h>
+typedef struct netif netif_t; struct netif {int x;};
+enum {NETIF_NOBLOCK=0, NETIF_BLOCK=1};
+static struct {uint32_t tx_dropped;} net; static int seen=-1, result;
+static int real(netif_t *s,const uint8_t *d,int l,int b){(void)s;(void)d;(void)l;seen=b;return result;}
+static int (*net_bba_tx_real)(netif_t *, const uint8_t *, int, int)=real;
+""" + shim + """int main(void){netif_t n;result=0;if(net_bba_tx(&n,0,1,NETIF_BLOCK)||seen!=NETIF_NOBLOCK||net.tx_dropped)return 1;
+result=-1;if(net_bba_tx(&n,0,1,NETIF_BLOCK)!=-1||net.tx_dropped!=1)return 2;return 0;}
+"""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        with tempfile.TemporaryDirectory(prefix="net-bba-") as temp:
+            src = Path(temp) / "t.c"; src.write_text(code); exe = Path(temp) / "t.exe"
+            subprocess.check_call([cc, "-std=c11", str(src), "-o", str(exe)])
+            self.assertEqual(subprocess.run([str(exe)]).returncode, 0)
+        self.assertIn("dev->if_tx = net_bba_tx;", source)
+        self.assertIn("net_bba_tx_dev->if_tx = net_bba_tx_real;", source)
+
     def test_publish_gate_offset_counts(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         self.assertIsNotNone(cc)
