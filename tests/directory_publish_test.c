@@ -26,6 +26,8 @@ int net_link_state(void) {return NET_L_UP;}
 int net_link_send(uint32_t ip,uint16_t port,const void *bytes,unsigned n) {
     assert(!in_worker&&ip==0x0a000002&&port==41000&&n==121&&((const uint8_t *)bytes)[8]==3);acks++;return (int)n;
 }
+int thd_set_prio(kthread_t *t,int prio) {(void)t;(void)prio;return 0;}
+kthread_t *thd_get_current(void) {return &thread;}
 void thd_sleep(unsigned ms) {
     assert(in_worker);clock_ms+=ms;in_worker=0;
     directory_publish_poll(&info);
