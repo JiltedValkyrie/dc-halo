@@ -16,6 +16,7 @@
 #include "../mp_net.h"
 #include "directory_runtime.h"
 #include "directory_publish.h"
+#include "directory_relay.h"
 #include "directory_setup.h"
 #include <string.h>
 #if DCE_OPENCE
@@ -106,6 +107,38 @@ static void menu_net_me(const menu_t *m, net_player_t *me) {
 
 /* a new HOST / JOIN: what the last link left on the page goes */
 static void menu_net_fresh(menu_t *m) { m->mp_net.error = 0; m->mp_net.lost = 0; m->mp_net.reason = 0; }
+
+/* Guest through the relay. Token first, then the lobby, so game HELLO's 10 s clock never waits on
+ * HTTPS. Hello repeats each 2 s until WELCOME: a lost one costs a retry, and repeats hold the relay's
+ * 20 s guest timer through the file check. No grant (no relay, or 404): direct, the same lobby. */
+static struct { uint32_t ip,hello_due;uint16_t port;uint8_t pending,armed,hello[24]; } relay_guest;
+static void relay_guest_stop(void) {
+    if(relay_guest.pending)directory_relay_cancel();
+    relay_guest.armed=0;
+}
+static void relay_guest_poll(menu_t *m) {
+    if(relay_guest.pending) {
+        directory_dce_join_t join;
+        const int r=directory_relay_poll(&join);
+        if(r) {
+            const int cancelled=directory_relay_was_cancelled();
+            relay_guest.pending=0;directory_relay_release();
+            if(!cancelled) {
+                if(r>0) {
+                    memcpy(relay_guest.hello,"DCERLY2",8);memcpy(relay_guest.hello+8,join.token,16);
+                    relay_guest.ip=join.ip;relay_guest.port=join.port;relay_guest.armed=1;relay_guest.hello_due=net_link_ms();
+                }
+                net_player_t me;menu_net_me(m,&me);
+                if(mp_lobby_open(&lobby,NET_ROLE_GUEST,NULL,&me,relay_guest.ip,relay_guest.port,SERIAL_VERBOSE)<0){m->mp_net.lost=1;relay_guest.armed=0;}
+            }
+        }
+    }
+    if(!relay_guest.armed)return;
+    if((!lobby.preparing&&!np.opened)||net_play_joined(&np)){relay_guest.armed=0;return;}
+    if(net_link_state()==NET_L_UP&&(int32_t)(net_link_ms()-relay_guest.hello_due)>=0) {
+        (void)net_link_send(relay_guest.ip,relay_guest.port,relay_guest.hello,24);relay_guest.hello_due=net_link_ms()+2000;
+    }
+}
 
 int mp_net_poll(mp_net_data_fn on_data, void *user) {
 #if DCE_OPENCE
@@ -248,7 +281,8 @@ static void native_tick(menu_t *m) {
     v->trying = (uint8_t)net_link_trying();
     const int up = net_link_state() == NET_L_UP;
     v->link = up ? (uint8_t)net_link_type() : 0;
-    v->ip = up ? net_link_ip() : 0; v->port = up ? net_link_port() : 0;
+    /* Listed host: the relay is the address. Only a host the directory cannot list shows one. */
+    v->ip = up && (directory_setup_view()->state!=DSET_READY || directory_publish_failed()) ? net_link_ip() : 0; v->port = up ? net_link_port() : 0;
     if (native->phase == OPENCE_LOBBY_CLOSING) {
         v->status = NET_PLAY_CLOSING; v->ind.state = NET_IND_LEAVING;
     } else if (native->phase == OPENCE_LOBBY_LINK) {
@@ -297,7 +331,8 @@ static void native_tick(menu_t *m) {
 void menu_net_tick(menu_t *m) {
     directory_runtime_poll();
     online_poll(m);
-    if(directory_leave_pending&&directory_runtime_drained()&&directory_publish_drained()&&directory_setup_drained()) {
+    relay_guest_poll(m);
+    if(directory_leave_pending&&directory_runtime_drained()&&directory_publish_drained()&&directory_setup_drained()&&directory_relay_drained()) {
         directory_leave_pending=0;menu_net_leave();
     }
     const directory_browser_view_t *directory=directory_runtime_view();
@@ -323,9 +358,9 @@ void menu_net_tick(menu_t *m) {
     }
     if (net_play_take_lost(&np)) v->lost = 1;
     v->ind = net_play_indicator(&np);
-    v->status = (uint8_t)st;
+    v->status = (uint8_t)(relay_guest.pending ? NET_PLAY_JOINING : st);
     v->trying = (uint8_t)net_link_trying();
-    v->busy = (uint8_t)(mp_lobby_busy(&lobby) || !directory_runtime_drained() || !directory_publish_drained() || !directory_setup_drained() || net_link_state()!=NET_L_DOWN);
+    v->busy = (uint8_t)(mp_lobby_busy(&lobby) || !directory_runtime_drained() || !directory_publish_drained() || !directory_setup_drained() || !directory_relay_drained() || net_link_state()!=NET_L_DOWN);
     v->checking = lobby.preparing; v->data_error = lobby.data_error; v->verified = lobby.checked;
     v->can_start = (uint8_t)mp_net_can_start();
     const int up = net_link_state() == NET_L_UP;
@@ -359,7 +394,8 @@ int menu_net_join(menu_t *m) {
     directory_setup_poll();
     if(!directory_setup_drained())return -1;
     directory_runtime_cancel();
-    if(!directory_runtime_drained()||!directory_publish_drained())return -1;
+    relay_guest_stop();
+    if(!directory_runtime_drained()||!directory_publish_drained()||!directory_relay_drained())return -1;
     const uint32_t ip = menu_mp_join_ip(m);
     const uint16_t port = menu_mp_join_port(m);
     if (!ip || !port) return -1;
@@ -394,8 +430,9 @@ void menu_net_end(void) {
 void menu_net_leave(void) {
     menu_online_cancel();directory_setup_poll();
     directory_runtime_cancel();
+    relay_guest_stop();
     directory_publish_stop();directory_publish_poll(NULL);
-    if(!directory_runtime_drained()||!directory_publish_drained()||!directory_setup_drained()){directory_leave_pending=1;return;}
+    if(!directory_runtime_drained()||!directory_publish_drained()||!directory_setup_drained()||!directory_relay_drained()){directory_leave_pending=1;return;}
 #if DCE_OPENCE
     if (native) { opence_lobby_end(native); return; }
 #endif
@@ -418,9 +455,12 @@ int menu_directory_join(menu_t *m,unsigned row) {
     directory_dce_entry_t entry;
     if(!m||!directory_runtime_select_dce(row,&entry))return -1;
     directory_runtime_cancel();directory_runtime_poll();
-    if(!directory_runtime_drained())return -1;
+    if(!directory_runtime_drained()||!directory_relay_drained())return -1;
     m->mp_map=entry.map;m->mp_type=entry.mode;
     m->mp_score=entry.score==10?0:entry.score==15?1:entry.score==25?2:3;
     net_player_t me;menu_net_me(m,&me);menu_net_fresh(m);
-    return mp_lobby_open(&lobby,NET_ROLE_GUEST,NULL,&me,entry.ip,entry.port,SERIAL_VERBOSE);
+    relay_guest.ip=entry.ip;relay_guest.port=entry.port;relay_guest.armed=0;
+    if(directory_relay_begin(entry.id)<0)return mp_lobby_open(&lobby,NET_ROLE_GUEST,NULL,&me,entry.ip,entry.port,SERIAL_VERBOSE);
+    relay_guest.pending=1;
+    return 0;
 }

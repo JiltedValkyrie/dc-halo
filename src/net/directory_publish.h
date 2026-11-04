@@ -12,6 +12,8 @@ typedef struct {
 void directory_publish_poll(const directory_publish_info_t *);
 void directory_publish_stop(void);
 int directory_publish_drained(void);
+/* Worker ended early (no directory config, no identity): direct address is all that is left. */
+int directory_publish_failed(void);
 /* Called by game socket receive. One bounded mailbox, no crypto on frame. */
 int directory_publish_intercept(const void *,unsigned,uint32_t,uint16_t);
 #endif

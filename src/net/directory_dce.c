@@ -21,6 +21,18 @@ static int timestamp(const char *s,uint32_t *out) {
     if(!s||!*s)return 0;
     return number((span){(const uint8_t *)s,strlen(s)},out);
 }
+static int ipv4(const char *address,uint32_t *ip) {
+    uint32_t v=0;const char *c=address;
+    for(unsigned part=0;part<4;part++) {
+        unsigned x=0,digits=0;const char *start=c;
+        while(*c>='0'&&*c<='9'){x=x*10+(unsigned)(*c++-'0');if(++digits>3||x>255)return 0;}
+        if(!digits||(digits>1&&*start=='0')||(part<3?*c++!='.':*c!=0))return 0;
+        v=(v<<8)|x;
+    }
+    /* Permit operator-reviewed LAN endpoints; never unspecified/multicast. */
+    if(!(v>>24)||(v>>24)>=224||v==0xffffffffu)return 0;
+    *ip=v;return 1;
+}
 static int endpoint(span s,uint32_t *ip,uint16_t *port) {
     iter it;span f;char key[32],address[16];int more;unsigned seen=0;uint32_t p=0;
     if(!begin(&it,s,'{'))return 0;
@@ -31,17 +43,28 @@ static int endpoint(span s,uint32_t *ip,uint16_t *port) {
         if(bit==1&&!text(f,address,sizeof address))return 0;
         if(bit==2&&(!number(f,&p)||p<1024||p>65535))return 0;
     }
-    if(more<0||seen!=3)return 0;
-    uint32_t v=0;const char *c=address;
-    for(unsigned part=0;part<4;part++) {
-        unsigned x=0,digits=0;const char *start=c;
-        while(*c>='0'&&*c<='9'){x=x*10+(unsigned)(*c++-'0');if(++digits>3||x>255)return 0;}
-        if(!digits||(digits>1&&*start=='0')||(part<3?*c++!='.':*c!=0))return 0;
-        v=(v<<8)|x;
+    if(more<0||seen!=3||!ipv4(address,ip))return 0;
+    *port=(uint16_t)p;return 1;
+}
+static void hex16(const char in[33],uint8_t out[16]) {
+    for(unsigned i=0;i<16;i++) {
+        unsigned a=(unsigned char)in[i*2],b=(unsigned char)in[i*2+1];
+        a=a<='9'?a-'0':a-'a'+10;b=b<='9'?b-'0':b-'a'+10;out[i]=(uint8_t)((a<<4)|b);
     }
-    /* Permit operator-reviewed LAN endpoints; never unspecified/multicast. */
-    if(!(v>>24)||(v>>24)>=224||v==0xffffffffu)return 0;
-    *ip=v;*port=(uint16_t)p;return 1;
+}
+static int relay_grant(span s,uint32_t *ip,uint16_t *port,uint8_t token[16]) {
+    iter it;span f;char key[32],address[16],hex[33];int more;unsigned seen=0;uint32_t p=0;
+    if(!begin(&it,s,'{'))return 0;
+    while((more=next(&it,key,&f))>0) {
+        unsigned bit=!strcmp(key,"host")?1:!strcmp(key,"port")?2:!strcmp(key,"token")?4:0;
+        if(!bit||(seen&bit))return 0;
+        seen|=bit;
+        if(bit==1&&!text(f,address,sizeof address))return 0;
+        if(bit==2&&(!number(f,&p)||p<1024||p>65535))return 0;
+        if(bit==4&&!hex_text(f,hex,sizeof hex))return 0;
+    }
+    if(more<0||seen!=7||!ipv4(address,ip))return 0;
+    *port=(uint16_t)p;hex16(hex,token);return 1;
 }
 static int entry(directory_dce_entry_t *out,span s,uint32_t now) {
     static const char *const names[]={"id","key_id","protocol","family","network_version",
@@ -135,7 +158,7 @@ int directory_dce_ticket_read(directory_dce_ticket_t *out,const uint8_t *body,si
     while((more=next(&it,key,&f))>0) {
         unsigned bit=!strcmp(key,"protocol")?1:!strcmp(key,"family")?2:!strcmp(key,"id")?4:
             !strcmp(key,"master")?8:!strcmp(key,"ticket")?16:!strcmp(key,"expires")?32:
-            !strcmp(key,"interval")?64:!strcmp(key,"ttl")?128:0;
+            !strcmp(key,"interval")?64:!strcmp(key,"ttl")?128:!strcmp(key,"relay")?256:0;
         uint32_t value;
         if(!bit||(seen&bit))goto fail;
         seen|=bit;
@@ -147,12 +170,36 @@ int directory_dce_ticket_read(directory_dce_ticket_t *out,const uint8_t *body,si
         if(bit==32&&!number(f,&out->expires))goto fail;
         if(bit==64&&(!number(f,&value)||value!=30))goto fail;
         if(bit==128&&(!number(f,&value)||value!=90))goto fail;
+        if(bit==256&&!relay_grant(f,&out->relay_ip,&out->relay_port,out->relay_token))goto fail;
     }
-    if(more<0||seen!=255||utc!=out->master_time||utc>UINT32_MAX-30||out->expires!=utc+30||out->expires<=trust->now)goto fail;
-    for(unsigned i=0;i<16;i++) {
-        unsigned a=(unsigned char)ticket[i*2],b=(unsigned char)ticket[i*2+1];
-        a=a<='9'?a-'0':a-'a'+10;b=b<='9'?b-'0':b-'a'+10;out->ticket[i]=(uint8_t)((a<<4)|b);
+    if(more<0||(seen&255)!=255||utc!=out->master_time||utc>UINT32_MAX-30||out->expires!=utc+30||out->expires<=trust->now)goto fail;
+    hex16(ticket,out->ticket);
+    return 1;
+fail:memset(out,0,sizeof *out);return 0;
+}
+int directory_dce_join_read(directory_dce_join_t *out,const char want[17],const uint8_t *body,size_t n,
+    const directory_headers_t *h,const directory_trust_t *trust,const directory_crypto_t *crypto,const char *stamp) {
+    if(!out||!want)return 0;
+    memset(out,0,sizeof *out);
+    char id[17],key[32],got[17],address[16],token[33];uint32_t utc=0,seen=0,port=0,expires=0,master=0;iter it;span f;int more;
+    if(!authenticate(body,n,h,trust,crypto,stamp,id,&utc)||!begin(&it,(span){body,n},'{'))return 0;
+    while((more=next(&it,key,&f))>0) {
+        unsigned bit=!strcmp(key,"protocol")?1:!strcmp(key,"family")?2:!strcmp(key,"id")?4:!strcmp(key,"master")?8:
+            !strcmp(key,"host")?16:!strcmp(key,"port")?32:!strcmp(key,"token")?64:!strcmp(key,"expires")?128:0;
+        uint32_t value;
+        if(!bit||(seen&bit))goto fail;
+        seen|=bit;
+        if(bit==1&&(!number(f,&value)||value!=1))goto fail;
+        if(bit==2&&!literal(f,"dce-net"))goto fail;
+        if(bit==4&&!hex_text(f,got,sizeof got))goto fail;
+        if(bit==8&&!directory_json_master(f,id,trust->now,&master))goto fail;
+        if(bit==16&&!text(f,address,sizeof address))goto fail;
+        if(bit==32&&(!number(f,&port)||port<1024||port>65535))goto fail;
+        if(bit==64&&!hex_text(f,token,sizeof token))goto fail;
+        if(bit==128&&!number(f,&expires))goto fail;
     }
+    if(more<0||seen!=255||utc!=master||strcmp(got,want)||utc>UINT32_MAX-30||expires!=utc+30||expires<=trust->now||!ipv4(address,&out->ip))goto fail;
+    out->port=(uint16_t)port;hex16(token,out->token);
     return 1;
 fail:memset(out,0,sizeof *out);return 0;
 }
