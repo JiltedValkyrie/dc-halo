@@ -442,9 +442,9 @@ B on HOST or JOIN ends that game but keeps the connection (no second dial). B on
 STAY CONNECTED, or DISCONNECT (hangs up; the other player's game ends too). While connected on dial-up the phone line is busy. START (bots) closes the
 connection first, then begins.
 
-In a match, START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes.
+In a match, a tap of START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes. Hold START (or Tab on a keyboard) to see the scores while you play: every player's place, name and score, in TEAM SLAYER red on the left and blue on the right.
 
-CARNAGE REPORT: every player's place, name, score, kills and deaths so far, the best of each column in amber (as Halo's postgame report; it has an assists column, this one does not). In TEAM SLAYER the two team scores come first, the leading team on top, and each name is in its team's colour. A or B goes back to the pause rows. When a match ends, the result shows for 7 seconds, then the report for 10 seconds, then the MULTIPLAYER page.
+CARNAGE REPORT: every player's place, name, score, kills, assists and deaths so far, the best of each column in white (as Halo's postgame report). An assist: you hurt a player someone else killed, with more than 40 % of the killer's damage. In TEAM SLAYER the two team scores come first, the leading team on top, and each name is in its team's colour. A or B goes back to the pause rows. When a match ends, the scores show for 7 seconds with the result, then the report; after 5 seconds A picks the next game (the MULTIPLAYER page) and B quits to the main menu. It waits as long as you like.
 
 Video in a match: draw distance fixed at 90%, bump maps off, whatever the preset (see [Video settings](#video-settings)).
 

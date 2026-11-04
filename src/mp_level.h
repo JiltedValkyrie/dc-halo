@@ -158,6 +158,7 @@ static inline mp_kill_msgs_t mp_match_died(mp_match_t *m, int dead, int blow, in
     const int killer = mp_match_player(m, blow);
     const int who = mp_credit_kill(&m->game, &m->att[dead < 0 || dead >= MP_MAX_PLAYERS ? 0 : dead], killer, dead);
     if (credited) *credited = who;
+    if (dead >= 0 && dead < MP_MAX_PLAYERS) mp_record_assists(&m->game, &m->att[dead], killer, dead, who);   /* game_statistics.c:205-222, before the rows clear */
     const mp_kill_msgs_t msgs = mp_player_killed(&m->game, who, dead);
     if (dead > 0 && dead < m->game.count && m->actor_of[dead] >= 0) { m->player_of_actor[m->actor_of[dead]] = -1; m->actor_of[dead] = -1; }
     if (dead >= 0 && dead < m->game.count) mp_attackers_clear(&m->att[dead]);

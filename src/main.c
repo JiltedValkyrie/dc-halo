@@ -659,7 +659,7 @@ int main(int argc, char **argv) {
                                       menu.op.gender==OPS_GENDER_FEMALE,menu_mp_armour(&menu));   /* UI-09 CUSTOMISE: the profile gender (MALE until set), the ARMOUR row (seeded at boot) */
                     if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the match could not start (no netgame, no RAM): the same pop-up */
                 }
-                menu.page=PAGE_MP;
+                menu.page=level_mp_quit()?PAGE_MAIN:PAGE_MP;   /* F15.e: B on the report quits to the main menu, A picks the next game */
 #endif
             } else if(action==19) {   /* F15.exec: the other half's binary (exec_hop.h): INSERT DISC 3 / 1 on a release disc, at once on the single image of both; returns only when nothing started */
                 const char *hop_err=exec_hop(menu_main_id(&menu,menu.main_row));

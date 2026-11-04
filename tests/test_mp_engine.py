@@ -271,7 +271,10 @@ class MpCarnage(MpEngineHost):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("if (action == MP_PAUSE_LAUNCH_CARNAGE) { pause_menu->launch_level = 0; mp_carnage_open = 1; mp_carnage_prev = ~0u; return 0; }", lv)
         self.assertIn("    if (mp_carnage_open) { mp_carnage_frame_draw(1); return; }", lv)
-        self.assertIn("if (mp_live && mp_live->game.over && !mp_pause_open) mp_carnage_frame_draw(0);", lv)
+        self.assertIn("if (mp_live && !mp_pause_open) mp_carnage_frame_draw(0);", lv)
+        self.assertIn("if (mp_start_tap(&cin, dt) && walk_mode && code_progress != 10) mp_pause_toggle();", lv)   # START: a tap the pause, a hold the scoreboard
+        self.assertIn("if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;", lv)   # the report waits for A / B (game_engine.c:5222-5238)
+        self.assertNotIn("MP_LEVEL_END_TICKS", lv)   # no timeout
         self.assertIn("#define MP_LEVEL_POSTGAME_DELAY_TICKS 210\n", lv)   # game_engine.c:5684-5687: postgame_timer 7 s
         body = lv[lv.index("static void mp_pause_close(void) {"):]
         self.assertIn("mp_carnage_open = 0;", body[:body.index("\n}\n")])

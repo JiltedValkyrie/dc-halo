@@ -21,7 +21,7 @@
  *   - names: OpenCE prints each player's profile name. The human is MP_HUD_HUMAN_NAME, the bots Scholar's seven (mp_hud_bot_names; docs/archive/multiplayer/MP_BOT_NAMES.md).
  *   - "Hold BACK for score" (string 100): the Dreamcast pad has no BACK and v1 has no scoreboard; the first 15 s show the score line (the scoreboard's title)
  *     in its place. The game-over outcome shows on the same line (OpenCE opens the scoreboard by itself then: post_rasterize_in_game, postgame_delay).
- *   - assists: the port keeps none (0 for every player), so the ranking's last tie break never splits.
+ *   - assists: mp_engine.h mp_record_assists (game_statistics.c:205-222), the ranking's last tie break.
  *   - the time left of a time limit (the title's secondary string): the menu offers no time limit (game_variant_options_default: none), so it is never shown. */
 #ifndef MP_HUD_H
 #define MP_HUD_H
@@ -347,12 +347,13 @@ static inline int mp_hud_kill_text(char *out, int cap, const mp_game_t *g, int m
 /* ---- the place (populate_statistic_buffer with _postgame_statistic_ranking) ---- */
 
 /* sort_statistic_buffer_ranking of players a and b: < 0 a ranks first, > 0 b, 0 tied. custom = adjust_score_for_ranking(individual score) (no lives
- * limit, nobody quits: the score clamped at -1000), then more kills, fewer deaths, more assists (none kept: equal). */
+ * limit, nobody quits: the score clamped at -1000), then more kills, fewer deaths, more assists. */
 static inline int mp_rank_compare(const mp_game_t *g, int a, int b) {
     const int32_t sa = g->p[a].score < -1000 ? -1000 : g->p[a].score, sb = g->p[b].score < -1000 ? -1000 : g->p[b].score;
     if (sa != sb) return sa > sb ? -1 : 1;
     if (g->p[a].kills != g->p[b].kills) return g->p[a].kills > g->p[b].kills ? -1 : 1;
     if (g->p[a].deaths != g->p[b].deaths) return g->p[a].deaths > g->p[b].deaths ? 1 : -1;
+    if (g->p[a].assists != g->p[b].assists) return g->p[a].assists > g->p[b].assists ? -1 : 1;   /* game_engine.c:3128-3154: assists last */
     return 0;
 }
 

@@ -992,6 +992,9 @@ static void mp_level_human_fired(void);   /* fire_player_shot: the radar tick an
 static int mp_level_carrying(void);   /* the human holds the flag or the ball: it is his weapon and fires nothing (CTF, Oddball; below mp_level_step's helpers) */
 #define MP_CARRYING() (mp_mode && mp_level_carrying())
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
+static uint8_t mp_score_held;    /* F15.e: START (or Tab) held in a match: the SCOREBOARD over it (OpenCE: BACK held, game_engine.c:4008-4019; mp_start_tap) */
+static uint8_t mp_quit;          /* F15.e: the postgame report was left with B (quit: MAIN), not A (pick game: the MULTIPLAYER page); level_mp_quit */
+static int mp_end_frame(void);   /* the postgame report's A / B (below level_multiplayer's run) */
 static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over it (mp_pause_frame); mp_carnage_prev: the pad when it opened (edges only) */
 static unsigned mp_carnage_prev;
 static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
@@ -22999,6 +23002,20 @@ static void mp_pause_close(void) {
     shadow_proxy_sync();
     dialogue_set_volumes(255, pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0);
 }
+/* F15.e: START in a match, as FIREFIGHT's (firefight_chat_input): a tap opens the pause on its release (open: START closes it at once), a hold shows the
+ * SCOREBOARD while held (OpenCE: BACK held, game_engine.c:4008-4019; every DC pad button is taken). Keyboard Tab held: the scoreboard too (Halo PC's key). */
+#define MP_KEY_TAB 0x2b
+static int mp_start_tap(const controls_input_t *in, float dt) {
+    static float held;
+    static uint8_t was, used;
+    const int press = in->start && !was, release = !in->start && was;
+    was = (uint8_t)in->start;
+    if (press) { held = 0.0f; used = mp_pause_open; }   /* the press that closes the pause is not a tap on its release */
+    else if (in->start) held += dt;
+    mp_score_held = (uint8_t)(!mp_pause_open && ((in->start && !used && held >= FF_WHEEL_HOLD_S) || ((in->keys[MP_KEY_TAB >> 3] >> (MP_KEY_TAB & 7)) & 1u)));
+    if (press && used) return 1;
+    return release && !used && held < FF_WHEEL_HOLD_S;
+}
 static void mp_pause_toggle(void) {
     if (mp_pause_open) { mp_pause_close(); return; }
     if (!mp_live || mp_live->game.over) return;   /* the match's end screen holds the pad */
@@ -23741,7 +23758,7 @@ static void render_world(void) {
 #if DCE_MULTIPLAYER
     mp_tele_flash_draw();   /* F15.tele: under the pause and the report */
     mp_pause_draw();   /* a match's pause, over the running match */
-    if (mp_live && mp_live->game.over && !mp_pause_open) mp_carnage_frame_draw(0);   /* F15.e: the postgame report (after OpenCE's 7 s delay) */
+    if (mp_live && !mp_pause_open) mp_carnage_frame_draw(0);   /* F15.e: the SCOREBOARD (START held, the 7 s delay), then the postgame report */
 #endif
     firefight_terminal_draw();  /* BUY TERMINAL: its prompt, and its menu during a wave */
     if(campaign_mode && !cinema_mode) {
@@ -33073,7 +33090,7 @@ resident_fallback:
             previous_start = cin.start;
 #if DCE_MULTIPLAYER
             if (mp_mode && pause_menu && pause_draw) {   /* a match: START opens or closes the match pause over the running game, never resident_pause (player_control.c:606-621) */
-                if (start_edge && walk_mode && code_progress != 10) mp_pause_toggle();
+                if (mp_start_tap(&cin, dt) && walk_mode && code_progress != 10) mp_pause_toggle();
             } else
 #endif
             if (firefight_mode && pause_menu && pause_draw) {   /* FIREFIGHT: START's tap (firefight_chat_input: a hold may be the chat wheel) opens the overlay, never resident_pause (OpenCE's multiplayer pause, player_control.c:606-621) */
@@ -33108,6 +33125,7 @@ resident_fallback:
                 if(mp_pa==1) { paused=6;break; }
                 if(mp_pa==2) look_scale=0.4f+0.12f*ctl->look_sens;
             }
+            if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;   /* F15.e: the postgame report's A or B (no timeout) */
             if(mp_pause_was_open && !mp_pause_open) { previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0; }
 #endif
             if(campaign_mode && gthrow_busy(&player_throw) && (gameplay.player.dead || player_vehicle>=0)) {   /* the throw left early: a seat releases a grenade in the hand at its power (units.c:5963-5965, 11903-11916); a death cancels it (2847-2848) */
@@ -38368,7 +38386,7 @@ static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death soun
  * the score line says it), then the carnage report (:4876 rasterize delay 5 s, then postgame_rasterize until the shell's postgame menu). The port shows the
  * report from 7 s and leaves 10 s later (no postgame menu; HYPOTHESIS: long enough to read 8 rows). */
 #define MP_LEVEL_POSTGAME_DELAY_TICKS 210
-#define MP_LEVEL_END_TICKS (MP_LEVEL_POSTGAME_DELAY_TICKS + 300)
+#define MP_LEVEL_PROMPT_TICKS (MP_LEVEL_POSTGAME_DELAY_TICKS + 150)   /* game_engine.c:5215-5220 rasterize_delay 5 s: the report, its prompt not yet up */
 #define MP_LEVEL_FILE_MAX (256u * 1024u)
 
 typedef struct {
@@ -38423,13 +38441,32 @@ typedef struct {
     uint8_t art_bound;
 } mp_run_t;
 static mp_run_t *mp_run;
-/* F15.e: the CARNAGE REPORT of the running match: the pause's (in_pause: its B BACK strip) or the postgame one (once the 7 s outcome is over). */
+/* F15.e: the CARNAGE REPORT and the SCOREBOARD of the running match (src/mp_carnage.h, MP_CARNAGE_SPEC.md): in_pause the pause row's report; else the match's
+ * end (game_engine.c:4008-4019, :4310-4376): the scoreboard with the outcome for the 7 s delay, then the report (its prompt after 5 s); in play the scoreboard
+ * while START is held. */
 static void mp_carnage_frame_draw(int in_pause) {
     if (!mp_live || !hud_text_ready()) return;
-    if (!in_pause && (!mp_run || mp_run->end_ticks < MP_LEVEL_POSTGAME_DELAY_TICKS)) return;
+    const int theme = pause_menu ? pause_menu->theme : 0;
     const map_info_t *mi = map_info(map_current());
-    mp_carnage_draw(gallery_mw(), &mp_live->game, mi ? mi->title : "", in_pause);
+    const char *title = mi ? mi->title : "";
+    if (in_pause) { mp_carnage_draw(gallery_mw(), &mp_live->game, title, MP_CARNAGE_PAUSE, theme); return; }
+    if (mp_live->game.over && mp_run && mp_run->end_ticks >= MP_LEVEL_POSTGAME_DELAY_TICKS)
+        mp_carnage_draw(gallery_mw(), &mp_live->game, title, mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS ? MP_CARNAGE_PROMPT : MP_CARNAGE_WAIT, theme);
+    else if (mp_live->game.over || mp_score_held) mp_scoreboard_draw(gallery_mw(), &mp_live->game, theme);
 }
+/* Once a frame: the postgame report's prompt is up and A (pick game: the MULTIPLAYER page) or B (quit: MAIN, mp_quit) was pressed (game_engine.c:5222-5238,
+ * no timeout). 1: leave. */
+static int mp_end_frame(void) {
+    static unsigned prev = ~0u;
+    int have = 0;
+    const unsigned input = controls_dc_menu_input(&have);
+    const unsigned edge = input & ~prev;
+    prev = input;
+    if (!mp_live || !mp_live->game.over || !mp_run || mp_run->end_ticks < MP_LEVEL_PROMPT_TICKS) return 0;
+    if (edge & INPUT_BACK) mp_quit = 1;
+    return (edge & (INPUT_ACCEPT | INPUT_BACK)) != 0;
+}
+int level_mp_quit(void) { const int q = mp_quit; mp_quit = 0; return q; }   /* read once: a match that did not start reads 0 */
 #define MP_ITEM_PATHS 32
 
 /* ---- netgame items (mp_items.h; OpenCE game/game_engine.c:8832 game_engine_update_item_spawn) ----
@@ -39395,7 +39432,7 @@ static void mp_level_step(mp_run_t *r) {
             printf("MULTIPLAYER end: %s %d wins at tick %ld; you %ld, %u kills %u deaths\n", m->game.v.teams ? "team" : "player", lead, (long)m->game.tick,
                    (long)mp_score(&m->game, 0, 0), (unsigned)m->game.p[0].kills, (unsigned)m->game.p[0].deaths);
         }
-        if (++r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1;
+        if (r->end_ticks < MP_LEVEL_PROMPT_TICKS) r->end_ticks++;   /* no timeout: the report waits for A or B (mp_end_frame) */
         return;
     }
     mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */
@@ -39520,7 +39557,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     mp_run_t *r = calloc(1, sizeof(*r));
     if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)sizeof(*r)); return -1; }
     campaign_mode = 1;
-    mp_mode = 1; mp_leave = 0; mp_pause_open = 0; mp_human_fired = INT32_MIN / 2;
+    mp_mode = 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mp_human_fired = INT32_MIN / 2;
     mp_run = r;
     r->rng = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
     r->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);

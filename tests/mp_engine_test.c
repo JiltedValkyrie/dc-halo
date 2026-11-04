@@ -229,8 +229,71 @@ static void credit(void) {
     CHECK(mp_credit_kill(&g, &x, 42, 0) == mp_credit_kill(&g, &x, MP_NONE, 0), "killer out of range = no killer");
 }
 
+/* game_statistics.c:173-177, :205-222: assist damage = 0.4 x the credited row's damage; every other row of an enemy that is the killer's or did more gets one;
+ * no time window on the assisters. */
+static void assists(void) {
+    mp_variant_t v; mp_game_t g; mp_attackers_t u;
+    mp_variant_slayer(&v, 0);
+    mp_game_init(&g, &v, 5, NULL);
+    g.tick = 1000;
+    mp_attackers_clear(&u);
+    mp_record_damage(&u, 1, 50.0f, 990);   /* the killer: 50, assist bar 20 */
+    mp_record_damage(&u, 2, 30.0f, 500);   /* old damage still assists */
+    mp_record_damage(&u, 3, 10.0f, 995);   /* under the bar */
+    mp_record_assists(&g, &u, 1, 0, mp_credit_kill(&g, &u, 1, 0));
+    CHECK(g.p[1].assists == 0 && g.p[2].assists == 1 && g.p[3].assists == 0, "over 0.4 x the killer's damage: an assist, the credited player none");
+    mp_game_init(&g, &v, 5, NULL);
+    g.tick = 1000;
+    mp_attackers_clear(&u);
+    mp_record_damage(&u, 2, 30.0f, 995);
+    mp_record_assists(&g, &u, 4, 0, mp_credit_kill(&g, &u, 4, 0));   /* the killer has no row: credited the killer, no assist damage, no assists */
+    CHECK(g.p[2].assists == 0, "no row for the killer: no assists");
+    static const int8_t teams[4] = { 0, 1, 0, 1 };
+    mp_variant_slayer(&v, 1);
+    mp_game_init(&g, &v, 4, teams);
+    g.tick = 1000;
+    mp_attackers_clear(&u);
+    mp_record_damage(&u, 1, 40.0f, 990);
+    mp_record_damage(&u, 2, 40.0f, 990);   /* a team mate of the dead: never an assist */
+    mp_record_damage(&u, 3, 40.0f, 990);
+    mp_record_assists(&g, &u, 1, 0, mp_credit_kill(&g, &u, 1, 0));
+    CHECK(g.p[2].assists == 0 && g.p[3].assists == 1, "only enemies of the dead assist");
+    /* a team kill (friendly fire, :136): every recent row "of an enemy" competes, and OpenCE passes the row's PLAYER index as the team (:150, kept, see
+     * mp_credit_kill), so the team mate in slot 2 (team 0, index 2 != team 0) counts and, with the most damage, is credited (a friendly_fire kill, :191-195);
+     * the assist bar is 0.4 x his 90 = 36: the enemy in slot 1 (50) assists, slot 3 (25) not, the credited team killer not */
+    mp_game_init(&g, &v, 4, teams);
+    g.tick = 1000;
+    mp_attackers_clear(&u);
+    mp_record_damage(&u, 2, 90.0f, 990);   /* the team mate who killed */
+    mp_record_damage(&u, 1, 50.0f, 990);
+    mp_record_damage(&u, 3, 25.0f, 990);
+    CHECK(mp_credit_kill(&g, &u, 2, 0) == 2, "team kill: the row with the most damage (OpenCE's player-index-as-team test)");
+    mp_record_assists(&g, &u, 2, 0, mp_credit_kill(&g, &u, 2, 0));
+    CHECK(g.p[1].assists == 1 && g.p[3].assists == 0 && g.p[2].assists == 0, "team kill: the enemy over the bar assists, the credited team killer not");
+    /* the fallback (:166-167): the killer's row is stale, no candidate: the killer's row with no window, its damage sets the bar */
+    mp_variant_slayer(&v, 0);
+    mp_game_init(&g, &v, 5, NULL);
+    g.tick = 1000;
+    mp_attackers_clear(&u);
+    mp_record_damage(&u, 1, 50.0f, 100);   /* the killer, long ago */
+    mp_record_damage(&u, 2, 30.0f, 995);
+    mp_record_damage(&u, 3, 15.0f, 995);
+    CHECK(mp_credit_kill(&g, &u, 1, 0) == 1, "stale killer row: still the killer (no window on the fallback)");
+    mp_record_assists(&g, &u, 1, 0, 1);
+    CHECK(g.p[2].assists == 1 && g.p[3].assists == 0, "fallback: bar 0.4 x 50 = 20");
+    /* assist damage 0: the credited row did no damage, nobody assists */
+    mp_game_init(&g, &v, 5, NULL);
+    g.tick = 1000;
+    mp_attackers_clear(&u);
+    mp_record_damage(&u, 1, 0.0f, 995);
+    mp_record_damage(&u, 2, 30.0f, 995);
+    mp_record_assists(&g, &u, 1, 0, mp_credit_kill(&g, &u, 1, 0));
+    CHECK(g.p[2].assists == 0, "assist damage 0: no assists (:205)");
+}
+
 int main(void) {
     credit();
+    assists();
     variants(); teams(); kills(); sprees(); spawning(); winning(); ratings(); items();
     printf("mp_engine: %d failures\n", failures);
     return failures != 0;

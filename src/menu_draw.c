@@ -2400,7 +2400,7 @@ static void page_pause(page_t *p, const menu_t *m) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->mp_pause) {   /* a match's pause: the game runs on behind it (menu.h MP_PAUSE_*) */
         static const char *const mp_labels[MP_PAUSE_ROWS] = { "CARNAGE REPORT", "RESUME GAME", "SETTINGS", "QUIT MATCH" };
-        static const char *const mp_notes[MP_PAUSE_ROWS] = { "Every player's score, kills and deaths so far.", "Back to the match.", "Controls, video, audio and console.", "Leave the match." };
+        static const char *const mp_notes[MP_PAUSE_ROWS] = { "Every player's score, kills, assists and deaths so far.", "Back to the match.", "Controls, video, audio and console.", "Leave the match." };
         const int row = m->pause_row < MP_PAUSE_ROWS ? m->pause_row : 0;
         begin(p, "MATCH", 0, 0);
         for (int i = 0; i < MP_PAUSE_ROWS; i++) list_row(p, i, mp_labels[i], NULL, i == row);

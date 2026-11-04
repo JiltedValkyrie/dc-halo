@@ -92,6 +92,7 @@ typedef struct {
     float speed;                              /* player_datum.speed_multiplier */
     int32_t score;                            /* slayer_globals.individual_score */
     uint16_t kills, deaths, suicides, betrayals;
+    uint16_t assists;                         /* statistics.assists[0] (game_statistics.c:205-222, mp_record_assists) */
     uint8_t kills_in_a_row, multiple_kills;
     int32_t last_kill_tick;                   /* MP_NONE: none */
     int32_t death_time;                       /* player_datum.death_time: the tick of his last death (odd man out compares it) */
@@ -287,9 +288,7 @@ static inline void mp_record_damage(mp_attackers_t *u, int attacker, float amoun
  * also lets any row "of an enemy" count; a row counts when its unsigned stamp is past game_time - 180 (an empty row's NONE stamp always is) and it has the most
  * damage. OpenCE passes the row's PLAYER index as the team to game_team_is_enemy (kept: in free for all the two are the same; an empty row's NONE is an
  * enemy of every team). No row: the killer's row, else the killer. Returns the credited player (MP_NONE: no one). */
-static inline int mp_credit_kill(const mp_game_t *g, const mp_attackers_t *u, int killer, int dead) {
-    if (dead < 0 || dead >= (int)g->count) return MP_NONE;   /* not a player of the match */
-    if (killer < MP_NONE || killer >= (int)g->count) killer = MP_NONE;   /* an unknown killer counts as none (a fall) */
+static inline int mp_credit_row(const mp_game_t *g, const mp_attackers_t *u, int killer, int dead, int *killer_row_out) {
     const int dead_team = g->p[dead].team;
     const int friendly = killer == MP_NONE || g->p[killer].team == dead_team;
     const uint32_t recent = (uint32_t)(g->tick - MP_CREDIT_RECENT_TICKS);
@@ -301,9 +300,33 @@ static inline int mp_credit_kill(const mp_game_t *g, const mp_attackers_t *u, in
         const int enemy_row = r->player < 0 || r->player >= MP_MAX_PLAYERS || r->player != dead_team;   /* game_team_is_enemy(dead team, row player index) */
         if ((killer_row == i || (friendly && enemy_row)) && (uint32_t)r->tick > recent && r->damage > best_damage) { best = i; best_damage = r->damage; }
     }
-    if (best == MP_NONE) best = killer_row;
+    if (killer_row_out) *killer_row_out = killer_row;
+    return best == MP_NONE ? killer_row : best;   /* :166-167: no candidate, the killer's row (no window) */
+}
+static inline int mp_credit_kill(const mp_game_t *g, const mp_attackers_t *u, int killer, int dead) {
+    if (dead < 0 || dead >= (int)g->count) return MP_NONE;   /* not a player of the match */
+    if (killer < MP_NONE || killer >= (int)g->count) killer = MP_NONE;   /* an unknown killer counts as none (a fall) */
+    const int best = mp_credit_row(g, u, killer, dead, NULL);
     if (best != MP_NONE) return u->a[best].player;
     return killer;
+}
+
+/* game_statistics.c:173-177, :205-222: the assists of the death of `dead` (call before mp_attackers_clear; killer and credited as mp_credit_kill took them).
+ * assist damage = 0.4 x the credited row's damage (no row: none, so no assist); every row that is the killer's or did more than that, of a player who is not
+ * the credited one and is an enemy of the dead, gets one assist. No time window on the assisters (only the credit's pick has one). */
+static inline void mp_record_assists(mp_game_t *g, const mp_attackers_t *u, int killer, int dead, int credited) {
+    if (dead < 0 || dead >= (int)g->count) return;
+    if (killer < MP_NONE || killer >= (int)g->count) killer = MP_NONE;
+    int killer_row;
+    const int best = mp_credit_row(g, u, killer, dead, &killer_row);
+    if (best == MP_NONE) return;
+    const float assist_damage = u->a[best].damage * 0.4f;
+    if (!(assist_damage > 0.0f)) return;
+    for (int i = 0; i < MP_ATTACKERS; i++) {
+        const int who = u->a[i].player;
+        if ((i == killer_row || u->a[i].damage > assist_damage) && who >= 0 && who < (int)g->count && who != credited && mp_enemies(g, dead, who))
+            g->p[who].assists++;
+    }
 }
 
 /* ---- lives, odd man out, the last side standing (game_engine.c:5711-5757, :6903 multiple_teams_alive, :5565 game_engine_should_end_game) ---- */
