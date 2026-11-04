@@ -441,7 +441,7 @@ int main(int argc, char **argv) {
     if (menu.train_report.merged) outpost_store();   /* a merge is written now, at the quiet start (a card with no room keeps the RAM copy) */
     menu.op = outpost;   /* the menu edits its own copy; it is written back below */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (!menu.mp_armour) { menu.mp_armour = (uint8_t)(1u + (unsigned)((timer_us_gettime64() ^ (uint64_t)rtc_unix_secs()) % 3u)); menu.dirty = 1; }   /* UI-09: first run, CE's "good random" first three shades (WHITE, BLACK, RED: player_profile.c:131; BLACK is one of them); the clock joins the boot timer, which alone is nearly the same every start; kept on the VMU */
+    if (!(menu.mp_armour & MENU_MP_ARMOUR_BITS)) { menu.mp_armour = (uint8_t)((menu.mp_armour & ~MENU_MP_ARMOUR_BITS) | (1u + (unsigned)((timer_us_gettime64() ^ (uint64_t)rtc_unix_secs()) % 3u))); menu.dirty = 1; }   /* UI-09: first run, CE's "good random" first three shades (WHITE, BLACK, RED: player_profile.c:131; BLACK is one of them); the clock joins the boot timer, which alone is nearly the same every start; kept on the VMU */
 #endif
     uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
