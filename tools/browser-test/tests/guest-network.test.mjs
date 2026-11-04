@@ -76,3 +76,38 @@ test("frame enables BBA by the core's actual option name", async () => {
   assert.match(source, /reicast_emulate_bba = "enabled"/);
   assert.doesNotMatch(source, /reicast_enable_bba/);
 });
+
+function renewRig(replies) {
+  let clock = 1000000, timer = null, extended = 0, state = "gateway-authenticated"; const calls = [];
+  const expiry = () => clock + 600000;
+  const fetcher = async (url, init) => { calls.push(init.method);
+    if (init.method === "DELETE") return new Response(null, { status: 204 });
+    if (url === "/api/guest-network") return new Response(JSON.stringify({ lease: "A".repeat(43), websocketPath: "/api/guest-network/" + "A".repeat(43), mode: "dce", expiresAt: expiry() }), { status: 201 });
+    const reply = replies.shift();
+    if (reply === "fail") return new Response("", { status: 503 });
+    return new Response(JSON.stringify({ lease: "A".repeat(43), websocketPath: "/api/guest-network/" + "A".repeat(43), mode: "dce", expiresAt: reply === "same" ? rig.first : expiry() }), { status: 200 });
+  };
+  const rig = { calls, tick: async ms => { clock += ms; const run = timer; timer = null; await run?.(); }, get extended() { return extended; }, pending: () => timer !== null, setState(v) { state = v; } };
+  rig.net = guestNetwork({}, { origin: "https://t.invalid", fetcher, now: () => clock, sleep: async () => {}, setTimer: run => (timer = run, 1), clearTimer: () => { timer = null; },
+    bridgeFactory: () => ({ connect() {}, stop() {}, extendLease(v) { extended = v; }, metrics: () => ({ state }) }) });
+  rig.first = expiry();
+  return rig;
+}
+test("renews before expiry, stops with session", async () => {
+  const rig = renewRig(["ok"]); await rig.net.prepare(); await rig.net.activate();
+  await rig.tick(300000);
+  assert.equal(rig.net.metrics().renewals, 1); assert.equal(rig.net.metrics().renewState, "renewed"); assert.ok(rig.extended > rig.first);
+  assert.ok(rig.pending()); await rig.net.stop(); assert.equal(rig.pending(), false);
+});
+test("failed renewal is reported and retried; no growth reports final", async () => {
+  const rig = renewRig(["fail", "same"]); await rig.net.prepare(); await rig.net.activate();
+  await rig.tick(300000);
+  assert.equal(rig.net.metrics().renewState, "failed"); assert.equal(rig.net.metrics().renewFailures, 1); assert.ok(rig.pending());
+  await rig.tick(15000);
+  assert.equal(rig.net.metrics().renewState, "final"); assert.equal(rig.pending(), false);
+});
+test("lost transport stops renewal", async () => {
+  const rig = renewRig([]); await rig.net.prepare(); await rig.net.activate(); rig.setState("disconnected");
+  await rig.tick(300000);
+  assert.ok(!rig.calls.includes("POST-renew")); assert.equal(rig.calls.at(-1), "DELETE");
+});

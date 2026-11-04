@@ -71,3 +71,9 @@ test("real worker requires form session for bridge even when Basic auth is valid
  const cookie=login.headers.get("Set-Cookie").split(";")[0];
  assert.equal((await worker.fetch(req("",{headers:{Origin:base,Cookie:cookie}}),settings)).status,503);
 });
+
+test("renewal POST reaches only that lease and answers 200", async () => {
+ let seen;
+ const response = await proxyGuestNetwork(req("/" + lease), env(), session(), async (url, init) => { seen = [String(url), init.method]; return new Response(JSON.stringify(data())); });
+ assert.equal(response.status, 200); assert.deepEqual(seen, ["https://gateway.invalid" + path + "/" + lease, "POST"]);
+});

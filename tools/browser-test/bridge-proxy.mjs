@@ -33,7 +33,7 @@ export async function proxyGuestNetwork(request, env, session, fetcher = fetch) 
   if (!session || !/^[a-f0-9]{64}$/.test(session.id) || !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= Date.now())
     return answer(401, "Sign in to use guest networking");
   const upgrade = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
-  const allowed = match[1] ? ["GET", "DELETE"] : ["POST"];
+  const allowed = match[1] ? ["GET", "DELETE", "POST"] : ["POST"];
   if (!allowed.includes(request.method) || (upgrade && (request.method !== "GET" || !match[1])))
     return answer(405, "Method not allowed");
   if ((request.method !== "GET" || upgrade) && request.headers.get("Origin") !== url.origin)
@@ -86,7 +86,7 @@ export async function proxyGuestNetwork(request, env, session, fetcher = fetch) 
     const clean = { lease: data.lease, expiresAt: data.expiresAt, guestIPv4: data.guestIPv4, routerIPv4: data.routerIPv4,
       netmask: data.netmask, mode: data.mode, joinEndpoint: data.joinEndpoint === null ? null : { host: data.joinEndpoint.host, port: data.joinEndpoint.port },
       advertisedEndpoint: data.advertisedEndpoint == null ? null : { host: data.advertisedEndpoint.host, port: data.advertisedEndpoint.port }, websocketPath: data.websocketPath };
-    return new Response(JSON.stringify(clean), { status: request.method === "POST" ? 201 : 200,
+    return new Response(JSON.stringify(clean), { status: request.method === "POST" && !match[1] ? 201 : 200,
       headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
   } catch { return answer(502, "Invalid gateway response"); }
 }
