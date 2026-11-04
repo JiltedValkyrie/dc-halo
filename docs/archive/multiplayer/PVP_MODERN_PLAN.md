@@ -1,5 +1,29 @@
 # DC baseline multiplayer and OpenCE crossplay spike
 
+### Native input packet clock correction (2026-11-04)
+
+Input body keeps the completed simulation time T; outer distributed header now
+uses T+1. Pinned OpenCE `source/game/game_time.c:510-517` runs game_tick,
+increments clocks, then sends. `source/game/player_queues_new.c:709-715,1194`
+retains the original action tick; `port/linux/game/network_distributed.c:2785,2795`
+sends it under the current clock (`:1013,1133`). Previous helper used T for both.
+Body INT32_MAX is rejected without mutation, so the final valid body is
+INT32_MAX-1 and header INT32_MAX. Packet20's 0x3fffffff correction bound is not
+an ordinary input-tick limit.
+
+Strict, fast-math and sanitizer runs each pass62 control assertions; pinned
+native control-bit oracle and two privacy checks pass. State remains132B; SH4 text1252B, down4B; static stack frames unchanged.
+Current linked RAM/VRAM/AICA delta0B because this helper remains unlinked.
+This fixes wire parity, with no live crossplay, new image or version credit.
+
+Full caller still must separate player input/history from unit life. Native
+local input capture continues through death/respawn; its global reset is for
+new game/load (`player_queues_new.c:973-985`). Current helper's life reset and
+scheduler's living-unit gate are unfinished prerequisites, not accepted native
+runtime behavior. Unit motion, weapons, prediction and hit bindings need their
+own generation resets. Parity and Scholar retain campaign55/MP15.
+
+
 Owner: contributor lead. Started 2026-11-03. Branch: `feature/pvp-modern`.
 User authorized this branch, this plan commit, pushing the branch to origin,
 and iterative spikes. This is not approval to merge main or publish an image.

@@ -381,3 +381,13 @@ adds no boot, TLS, menu, admission or gameplay proof. Lead retains55/15.
 Current game-linked RAM/VRAM/AICA0B; retained provider17767B text, complete
 component22776B text, request plus known stack23616B before caller/thread/TLS.
 No resident offset accepted; integration and runtime gates remain OPEN.
+
+
+### 2026-11-04 - native input post-tick wire stamp
+
+Parity and Scholar: campaign55/MP15 unchanged; unlinked source parity fix,
+input bodyT/outer headerT+1, representable clock boundary. Lead retains55/15.
+Strict/fast/sanitizer62 assertions each and native flag oracle pass; privacy2
+pass. SH4 text1252B, down4B; stack unchanged. Current linked RAM/VRAM/AICA0B,
+helper state132B unchanged. No image,
+new gameplay enablement or paired runtime acceptance.
