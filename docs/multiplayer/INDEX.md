@@ -20,3 +20,4 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | MP-11 | Native tick scheduler | Bounded clock/life reset and completed-tick contract; unlinked, gameplay integration pending | CODED | 2026-11-04 | [NATIVE_TICK_SCHEDULER.md](../archive/multiplayer/NATIVE_TICK_SCHEDULER.md) |
 
 | MP-READ | Admission read batching | 8KiB I/O, 2KiB CRC/cancel; stack separation and cost audit; runtime gate open | CODED | 2026-11-04 | [Detail](../archive/multiplayer/ADMISSION_READ_BATCHING.md) |
+| F-NET-TRANSPORT | Lazy BBA registration correction | Driver referenced; lifecycle tests pass; user authorized implementation, budget risk to final PR and runtime fit OPEN | CODED | 2026-11-04 | [BBA_LAZY_REGISTRATION.md](../archive/multiplayer/BBA_LAZY_REGISTRATION.md) |

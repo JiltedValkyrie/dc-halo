@@ -7,8 +7,8 @@
  * Bring-up order, and why it is not KOS_INIT_FLAGS(INIT_NET): with no Ethernet device KOS net_init returns -1 before it registers UDP or the socket layer
  * (KOS kernel/net/net_core.c:152-166), so INIT_NET at boot would leave a modem console with no sockets, and it would cost every match (also offline) the
  * stack's heap. So nothing runs until HOST / JOIN calls net_link_open(), and then (net_up_main):
- *   BBA:   net_init(0): the adapter's ring is allocated (64 KB + 3,200 B + 16 KB packet table, broadband_adapter.c:428-466), then DHCP, or the console's saved
- *          BBA settings (bba_set_ispcfg at boot fills the address, then net_init skips DHCP), or net_static_t.
+ *   BBA:   bba_init once on successful detection registers the interface, then net_init(0) allocates the ring (64 KB + 3,200 B + 16 KB packet table,
+ *          broadband_adapter.c:428-466). DHCP, saved BBA settings (bba_set_ispcfg during registration), or net_static_t supply the address.
  *   modem: no Ethernet device -> ppp_init (registers the "ppp" interface, libppp ppp.c:646-675), ppp_modem_init (dial, wait up to 60 s for carrier,
  *          ppp_modem.c:82-128), ppp_set_login, ppp_connect (starts the PPP thread, waits for IPCP, ppp.c:540-580), then net_init(0): it finds "ppp" with
  *          the IPCP address already set, so no DHCP.
@@ -17,7 +17,7 @@
  * thread only reads net_link_state() each frame, which joins a finished work thread and prints its row.
  * Sends on the modem go through our own PPP device (net_modem_dev): KOS's loops forever on a dropped line (ppp_modem.c:42 FIXME); ours never waits: what
  * fits in the modem's ring goes, a packet that does not fit is dropped at once (counted in the close row). The sender keeps the modem rate low (SNAP 10 Hz).
- * Open refuses (NET_E_NOMEM) with less than NET_OPEN_MIN_FREE heap free: the BBA ring + work queue + work thread need about 132 KB.
+ * Open refuses (NET_E_NOMEM) with less than NET_OPEN_MIN_FREE heap free. This preflight threshold is NOT live fit acceptance: see budget risk below.
  *
  * Link lifetime (Lead + Parity ruling 2026-11-03): opened at HOST / JOIN, kept across net matches, closed when the player leaves MULTIPLAYER, starts an
  * offline (bots) match, or on an error. Dialling once per session matters: KOS ppp_shutdown does no real cleanup (ppp.c:686-715, "XXXX: Do real cleanup")
@@ -29,7 +29,10 @@
  * + packet table 2,048 x 8 B = 83 KB (broadband_adapter.c:428-466) + the net work queue thread's stack 32 KB (workqueue.c:67-82, default THD_STACK_SIZE,
  * thread.c:414) + sockets / ARP / DHCP, small: about 116 KB. Modem: PPP thread stack 32 KB + work queue 32 KB + the modem's two 1 KB chain buffers:
  * about 67 KB. Plus the work thread's 16 KB while it runs (joined when its state is seen). All of it back at the close (the row says how much).
- * Resident (linked, MP ELF only, real SH-4 2026-11-03): +72,436 B text, +1,296 B data, +4,468 B bss for KOS net + BBA + modem + libppp + this file.
+ * BBA registration audit 2026-11-04: old heap estimate above omitted the BBA RX worker's default 32 KB stack. Known bring-up buffers/stacks total
+ * 167,040 B before allocator/thread/socket/DHCP metadata. Old resident estimate also omitted the unreferenced BBA driver. Pinned b8 relink with this
+ * fix adds 8,012 B text, 4 B data, 236 B BSS; actual end-of-image growth 9,324 B including alignment. No offset or live fit established.
+ * User authorized implementation with budget risk raised in final PR. Prove end-load >=2 MB free without reducing gameplay reserves. VRAM/AICA delta 0 B.
  *
  * Threading: net_link_open(), net_link_state(), net_link_close() and every send / recv are game-thread calls. The work thread (bring-up, then close)
  * writes the link fields, then publishes net.state / work_done last (after a barrier); the game thread reads them first and joins it only once done.
@@ -53,6 +56,7 @@
 #include <arch/timer.h>
 #include <dc/flashrom.h>
 #include <dc/modem/modem.h>
+#include <dc/net/broadband_adapter.h>
 #include <kos/irq.h>
 #include <kos/mm.h>
 #include <kos/net.h>
@@ -71,7 +75,7 @@
 #define NET_LOGIN_DEFAULT "dream"       /* DreamPi accepts any PAP login; used when the console has none saved (user name and password) */
 
 /* Heap. */
-#define NET_OPEN_MIN_FREE (132 * 1024)  /* BBA ring + table 83 KB + work queue 32 KB + work thread 16 KB, rounded up (the modem needs less: 67 + 16 KB) */
+#define NET_OPEN_MIN_FREE (192 * 1024)  /* known BBA buffers/stacks 167,040 B + 29,568 B provisional metadata margin; live fit still requires >=2 MB after map load */
 
 /* NAT punch (net_punch_nat). */
 #define NET_PUNCH_PORT 9                /* UDP discard: the one datagram that opens Flycast's NAT for our port */
@@ -148,7 +152,33 @@ static ppp_device_t net_modem_dev = {
 /* Each returns NET_E_NONE or the NET_E_* that ends the bring-up. */
 
 static int net_up_bba(void) {
-    if (net_init(net.static_ip.ip) < 0 && !net_default_dev) return NET_E_NO_ADAPTER;   /* no Ethernet device: nothing was set up, try the modem */
+    /* INIT_DEFAULT omits eth_init. Register lazily before net_init scans devices.
+     * KOS broadband_adapter.c:bba_init appends a static interface; net_shutdown
+     * stops it but never unregisters it. Keep success across close/reopen, or a
+     * second insertion corrupts the interface list. Failed detection may retry
+     * on the next explicit open. Only the serialized net-up worker writes this. */
+    static uint8_t registered;
+    if (!registered) {
+        if (bba_init() < 0) return NET_E_NO_ADAPTER;
+        registered = 1;
+    }
+    if (net_init(net.static_ip.ip) < 0) {
+        /* net_init can fail AFTER device activation but BEFORE net_initted
+         * (net_core.c:164-166). net_shutdown then does nothing. Keep the static
+         * interface pointer and finish only cleanup its flags still require.
+         * DHCP failures instead have net_initted set: normal shutdown already
+         * clears those flags. A saved IP never turns failed startup into UP. */
+        netif_t *failed = net_default_dev;
+        net_shutdown();
+        if (failed) {
+            if ((failed->flags & NETIF_RUNNING) && failed->if_stop)
+                failed->if_stop(failed);
+            if ((failed->flags & NETIF_INITIALIZED) && failed->if_shutdown)
+                failed->if_shutdown(failed);
+        }
+        net_set_default(NULL);
+        return NET_E_STARTUP; /* detected BBA: no modem fallback */
+    }
     net.net_on = 1;
     netif_t *dev = net_default_dev;
     if (!dev || !dev->ip_addr[0]) return NET_E_DHCP;

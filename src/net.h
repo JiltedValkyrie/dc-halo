@@ -28,7 +28,8 @@ enum {
 };
 /* why NET_L_FAILED: no BBA / modem found, DHCP got no lease, modem: no dial tone / no carrier / PPP login failed, UDP socket or bind failed, the modem line dropped */
 enum { NET_E_NONE = 0, NET_E_NO_ADAPTER, NET_E_DHCP, NET_E_NO_DIALTONE, NET_E_NO_CARRIER, NET_E_PPP, NET_E_SOCKET, NET_E_BIND, NET_E_LINK_LOST,
-       NET_E_NOMEM /* under about 132 KB heap free at open, or no work thread */ };
+       NET_E_NOMEM, /* under provisional 192 KiB heap free at open, or no work thread */
+       NET_E_STARTUP /* detected adapter/stack failed to start; never modem fallback */ };
 
 /* Static address for a BBA on a LAN with no DHCP server (all 0 = DHCP). The console's saved ISP settings fill it when the player sets nothing. */
 typedef struct { uint32_t ip, netmask, gateway; } net_static_t;

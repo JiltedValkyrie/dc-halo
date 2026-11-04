@@ -391,3 +391,14 @@ Strict/fast/sanitizer62 assertions each and native flag oracle pass; privacy2
 pass. SH4 text1252B, down4B; stack unchanged. Current linked RAM/VRAM/AICA0B,
 helper state132B unchanged. No image,
 new gameplay enablement or paired runtime acceptance.
+
+
+### 2026-11-04 - lazy BBA registration
+
+Parity lifecycle review and Scholar: campaign55/MP15 unchanged. Lead retains
+55/15; driver registration/startup cleanup is source preparation, not a paired
+match. Same-b8 relink adds8012B text/4B data/236B BSS; actual span+9324B.
+Known bring-up heap167040B plus metadata;192KiB preflight is provisional.
+VRAM/AICA0B. User authorized feature implementation with memory costs and
+remaining risks raised in final PR; no offset required for this feature work.
+Runtime startup/reconnect and loaded-map memory gates remain open.
