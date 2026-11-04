@@ -1,5 +1,12 @@
 # Campaign percent log
 
+Contributor private image b6 record, 2026-11-04 after `1e15771e`: current
+Scholar/Parity unavailable. Lead keeps campaign 55% and multiplayer 15%.
+Image source `3821f3cd`, full package/readback checks and a real Flycast title
+boot are proven; no completed campaign level or multiplayer match is proven.
+Build counter moves to 7 only because b6 packaging succeeded. No new runtime
+source or RAM/VRAM/AICA allocation in this documentation checkpoint.
+
 Contributor native host-stream/inbox checkpoint, 2026-11-04 after `3821f3cd`:
 current Scholar/Parity unavailable; no old sessions awakened and no invented
 estimates. Lead keeps campaign 55% and multiplayer 15%: standalone native

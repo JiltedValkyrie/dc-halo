@@ -20,6 +20,21 @@ Two local Flycast instances establish local-network evidence only. Internet
 acceptance requires a peer on a separate internet connection and paired
 join/play/reconnect evidence. DreamPi remains a separate hardware gate.
 
+Private baseline image `halo-dce-v0.55-b6-mp0.15-PARITYTEST.cdi` is now built
+from clean `3821f3cd`: 86,407,273 B, SHA-256
+`2371a48085a3ca1c33892b8e797513fa0b45b4008d8702177e3a9a70e69445f4`.
+Full input verification passes. All 63 staged files read back exactly from
+the CDI, and its unscrambled boot program equals the sealed ELF load image.
+The image contains Blood Gulch only and a truthful partial Disc 3 marker.
+The absent story-art source-picture warning remains recorded.
+
+An authorized isolated Flycast HLE/OpenGL boot reaches the actual title screen
+with the expected v0.55 b6 / MP0.15 label; controller replay reaches the
+multiplayer setup page with Blood Gulch, Host and Join. These establish boot/UI evidence
+only. No shared movement, combat, load-memory budget, WAN or native PC
+crossplay acceptance is claimed. Source/receipt/image hashes and captures
+remain in the private execution record; no SD copy or public release.
+
 Current source checkpoint follows `839ef968`. The MP SH-4 ELF at `890f3947`
 compiled and linked successfully. Blood Gulch conversion reached MP animation
 metadata, where it exposed two real blockers: first-person throw key 0 was
