@@ -208,6 +208,20 @@ int main(int argc, char **argv) {
                     check_page(&m, wide);
                 }
             }
+        /* New hierarchy: both themes, native toggle and every selectable row. */
+        const menu_page_t nav[] = {PAGE_MP, PAGE_MP_FIND, PAGE_MP_LOCAL, PAGE_MP_OPTIONS, PAGE_MP_HOST_SETUP};
+        for (unsigned page = 0; page < sizeof nav / sizeof nav[0]; ++page)
+            for (int theme = 0; theme < 2; ++theme)
+                for (int native = 0; native < 2; ++native)
+                    for (int row = 0; row < (nav[page] == PAGE_MP ? MP_HUB_ROWS : nav[page] == PAGE_MP_FIND ? MP_FIND_ROWS : nav[page] == PAGE_MP_OPTIONS ? MP_ROW_START : MP_ROWS); ++row) {
+                        menu_init(&m); m.page = nav[page]; m.theme = theme; m.mp_row = row;
+                        if (wide) m.video.res_index = VIDEO_RES_WIDE;
+#if DCE_OPENCE
+                        m.mp_crossplay = (uint8_t)native;
+#endif
+                        snprintf(what, sizeof what, "MP NAV page %u theme %d native %d row %d wide %d", page, theme, native, row, wide);
+                        check_page(&m, wide);
+                    }
         /* MULTIPLAYER (F15 S7): every row, both types, every map, 0 / 1 / 7 bots, a release disc and the single image; the main menu with its live row */
         for (int row = 0; row < MP_ROWS; row++)
             for (int type = 0; type < 2; type++)
@@ -215,7 +229,7 @@ int main(int argc, char **argv) {
                     for (int v = 0; v < 6; v++) {
                         menu_init(&m);
                         if (wide) m.video.res_index = VIDEO_RES_WIDE;
-                        m.page = PAGE_MP; m.mp_row = row; m.mp_type = type; m.mp_map = map;
+                        m.page = PAGE_MP_LOCAL; m.mp_row = row; m.mp_type = type; m.mp_map = map;
                         m.mp_bots = v % 3 == 0 ? 0 : v % 3 == 1 ? 1 : MENU_MP_BOTS_MAX; m.single_image = (uint8_t)(v >= 3);
                         m.mp_team = v & 1; m.mp_score = v % MENU_MP_SCORES; m.mp_skill = (v + row) % MENU_MP_SKILLS;
                         snprintf(what, sizeof(what), "MULTIPLAYER wide %d row %d type %d map %d v %d", wide, row, type, map, v);

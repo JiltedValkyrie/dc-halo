@@ -205,7 +205,7 @@ static void ticket_checks(const net_player_t *other) {
     network_frames(1000);CHECK(mp_net_start());network_frames(400);
     m.page=PAGE_MP_HOST;m.previous=0;mock_cur=0;
     CHECK(menu_update(&m,INPUT_BACK,mock_now+=20)==MENU_BACK);
-    CHECK(m.page==PAGE_MP && !m.launch_level && !menu_net_load_ready() && !mp_net_take_load(&again));
+    CHECK(m.page==PAGE_MP_FIND && !m.launch_level && !menu_net_load_ready() && !mp_net_take_load(&again));
     menu_net_leave();frames(200);
 }
 
@@ -230,7 +230,7 @@ int main(void) {
 
     /* HOST on dial-up: CONNECTING while dialling (the status line knows it dials), then WAITING with this console's address and one plate */
     reset(3000);
-    m.mp_row = MP_ROW_HOST;
+    m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START;
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_HOST && mock_opens[0] == 0);
     frames(500);
     CHECK(m.mp_net.ind.state == NET_IND_CONNECTING && m.mp_net.trying == NET_LINK_MODEM && m.mp_net.busy && m.mp_net.players == 0);
@@ -255,9 +255,10 @@ int main(void) {
     CHECK(mock_opens[0]==1 && mock_opens[1]==1);
     frames(66); CHECK(m.mp_net.status==NET_PLAY_JOINED && !m.mp_net.lost);
     /* B: the session ends (the peer sees it), the link stays up, no second dial */
-    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_FIND);
     frames(300);
     CHECK(links[0].state == NET_L_UP && m.mp_net.busy && st_peer == NET_PLAY_ENDED && mock_opens[0] == 1);
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_HUB_FIND);
     /* B again: LEAVE MULTIPLAYER asks; STAY CONNECTED goes back; DISCONNECT closes the link and leaves */
     CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_LEAVE && m.mp_leave_row == MP_LEAVE_STAY);
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP);
@@ -270,7 +271,7 @@ int main(void) {
     /* TEAM SLAYER: the team's colour on the wire (BLUE); no callsign: SPARTAN */
     reset(0);
     m.mp_type = 1; m.mp_team = 1; m.mp_score = menu_mp_score_default(1); m.op.tag[0] = 0;
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(200);
     mock_cur = 1; net_play_join(&peer, build_hash(), &PEER, IPS[0], NET_PORT_DEFAULT, 0);
     frames(1000);
@@ -279,7 +280,7 @@ int main(void) {
 
     /* JOIN: the address is typed; the default (192.168.001.000) is no host, so JOIN does nothing; a digit over 255 reads 255 */
     reset(0);
-    m.mp_row = MP_ROW_JOIN;
+    m.page = PAGE_MP_FIND; m.mp_row = MP_FIND_JOIN;
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_ADDRESS && mock_opens[0] == 0);
     CHECK(menu_mp_join_ip(&m) == 0 && menu_mp_join_port(&m) == NET_PORT_DEFAULT);
     tap(INPUT_UP); tap(INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_PORT); tap(INPUT_DOWN); CHECK(m.mp_join_row == MP_JOIN_GO);
@@ -311,18 +312,18 @@ int main(void) {
     CHECK(m.mp_net.players == 2 && m.mp_net.slots[0].is_host && !strcmp(m.mp_net.slots[0].name, "ZEALOT") && m.mp_net.slots[1].is_you);
 
     /* START with bots while joined: the link closes first, the match starts once it is down */
-    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);
-    m.mp_row = MP_ROW_START;
-    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_start_wait && m.launch_level == 0 && m.page == PAGE_MP);
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_FIND);
+    m.page = PAGE_MP_LOCAL; m.mp_row = MP_ROW_START;
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_start_wait && m.launch_level == 0 && m.page == PAGE_MP_LOCAL);
     frames(200);
     CHECK(!m.mp_start_wait && m.launch_level == 17 && m.page == PAGE_MAIN && links[0].state == NET_L_DOWN);
 
     /* B during the dial: the dial ends with no session (the dot says the link is up, LEAVE asks); START while a dial runs, then B: no LEAVE page, the
      * close goes on and the match starts once the link is down; HOST / JOIN while it closes are refused */
     reset(2000);
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(500);
-    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_FIND);
     frames(2000);
     CHECK(links[0].state == NET_L_UP && m.mp_net.status == NET_PLAY_ENDED && m.mp_net.ind.state == NET_IND_ONLINE && m.mp_net.players == 0 && m.mp_net.busy);
     mock_cur = 1; net_play_join(&peer, build_hash(), &PEER, IPS[0], NET_PORT_DEFAULT, 0);
@@ -330,18 +331,18 @@ int main(void) {
     CHECK(m.mp_net.status == NET_PLAY_ENDED && st_peer != NET_PLAY_JOINED);   /* nobody listens */
     mock_cur = 0; menu_net_leave(); frames(200);
     reset(2000);
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     tap(INPUT_BACK);   /* back on MULTIPLAYER, the dial goes on */
-    m.mp_row = MP_ROW_START;
-    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_start_wait && m.page == PAGE_MP);
-    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN && !m.mp_start_wait);   /* B: no LEAVE page (the close is asked), the match is off */
+    m.page = PAGE_MP_LOCAL; m.mp_row = MP_ROW_START;
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_start_wait && m.page == PAGE_MP_LOCAL);
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && !m.mp_start_wait);   /* B: no LEAVE page (the close is asked), the match is off */
     frames(2500);
     CHECK(links[0].state == NET_L_DOWN && m.launch_level == 0);
     reset(0);
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(200);
     tap(INPUT_BACK);
-    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);   /* the close starts */
+    m.page = PAGE_MP_LOCAL; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);   /* the close starts */
     CHECK(m.mp_start_wait && links[0].state == NET_L_CLOSING);
     mock_cur = 0; CHECK(menu_net_host(&m) == -1 && menu_net_join(&m) == -1);   /* HOST / JOIN refused while the link closes (the page stays) */
     frames(200);
@@ -350,13 +351,14 @@ int main(void) {
     /* the dial fails (no carrier): the link is closed at once, the error stays on the page; HOST again opens a new one */
     reset(500);
     mock_fail = 1;
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(1000);
     CHECK(m.mp_net.error == NET_E_NO_CARRIER && links[0].state == NET_L_DOWN && !m.mp_net.busy && m.mp_net.ind.state == NET_IND_NONE);
-    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);   /* nothing to close: no LEAVE page */
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_FIND);   /* nothing to close: no LEAVE page */
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);
     CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);
     m.page = PAGE_MP; mock_fail = 0;
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(100); CHECK(mock_opens[0] == 2 && m.mp_net.error == 0);
     frames(1000);
     CHECK(m.mp_net.status == NET_PLAY_WAITING);
@@ -368,7 +370,7 @@ int main(void) {
     links[0].state = NET_L_FAILED; links[0].error = NET_E_LINK_LOST;
     frames(300);
     CHECK(m.mp_net.lost && m.mp_net.error == NET_E_LINK_LOST && links[0].state == NET_L_DOWN && m.mp_net.ind.state == NET_IND_NONE);
-    m.page = PAGE_MP; m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.page = PAGE_MP; m.page = PAGE_MP_HOST_SETUP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(100); CHECK(!m.mp_net.lost && mock_opens[0] == 3);
 
     mock_cur=0; ticket_checks(&PEER);

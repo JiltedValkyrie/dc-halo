@@ -35,8 +35,27 @@ int main(void) {
     for (int k = 0; k < 16 && menu_main_id(&m, m.main_row) != MAIN_MULTIPLAYER; k++) tap(&m, INPUT_DOWN);
     CHECK(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
-    CHECK(m.page == PAGE_MP && m.mp_row == MP_ROW_TYPE && m.launch_level == 0);
+    CHECK(m.page == PAGE_MP && m.mp_row == MP_HUB_FIND && m.launch_level == 0);
 
+    /* Hub wraps, unavailable entries never dispatch, and shared settings persist. */
+    tap(&m, INPUT_UP); CHECK(m.mp_row == MP_HUB_OPTIONS);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_OPTIONS);
+    tap(&m, INPUT_RIGHT); CHECK(m.mp_type == 1);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_HUB_OPTIONS);
+    m.mp_row = MP_HUB_HEAD_TO_HEAD;
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP && !m.launch_level);
+    m.mp_row = MP_HUB_CUSTOMISE;
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP && !m.launch_level);
+    m.mp_row = MP_HUB_FIND; tap(&m, INPUT_ACCEPT);
+    CHECK(m.page == PAGE_MP_FIND && m.mp_row == MP_FIND_CROSSPLAY);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_FIND_JOIN);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_FIND); /* no link hooks */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_FIND_HOST);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_FIND);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_HUB_FIND);
+    m.mp_row = MP_HUB_LOCAL; tap(&m, INPUT_ACCEPT);
+    CHECK(m.page == PAGE_MP_LOCAL && m.mp_type == 1);
+    tap(&m, INPUT_LEFT); CHECK(m.mp_type == 0);
     /* GAME TYPE: TEAM SLAYER takes 50, SLAYER 15 again */
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE); CHECK(m.mp_type == 1 && menu_mp_score(m.mp_score) == 50);
     tap(&m, INPUT_LEFT); CHECK(m.mp_type == 0 && menu_mp_score(m.mp_score) == 15);
@@ -73,17 +92,11 @@ int main(void) {
     CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 17);
     m.launch_level = 0;
-    /* HOST and JOIN under START (F-NET-JOIN-UI); the rows wrap: DOWN from JOIN is GAME TYPE, UP from GAME TYPE is JOIN. Without src/net/menu_net.c
-     * (this test links menu.c alone: the weak hooks are NULL) A on them does nothing */
-    m.page = PAGE_MP;
-    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_HOST);
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP);
-    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_JOIN);
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP);
+    CHECK(m.mp_row == MP_HUB_LOCAL);
+    m.page = PAGE_MP_LOCAL; m.mp_row = MP_ROW_START;
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE);
-    tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_JOIN);
-    m.mp_row = MP_ROW_START;
-    /* B: the main menu, the choices kept for the session */
+    tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_START);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_HUB_LOCAL);
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);
     CHECK(m.mp_type == 1 && m.mp_team == 1 && m.mp_score == 0 && m.mp_skill == MENU_MP_SKILLS - 1 && m.mp_map == MAP_MP_DEFAULT - 1);
 

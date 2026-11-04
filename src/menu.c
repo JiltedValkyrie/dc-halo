@@ -576,7 +576,7 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     if (m->mp_start_wait && !m->mp_net.busy) {   /* START with bots asked while a link was up: the match once it is down */
         const int wait = m->mp_start_wait;
         m->mp_start_wait = 0;
-        if (wait == 1 && m->page == PAGE_MP) { m->launch_level = 17; m->page = PAGE_MAIN; }
+        if (wait == 1 && m->page == PAGE_MP_LOCAL) { m->launch_level = 17; m->mp_row = MP_HUB_LOCAL; m->page = PAGE_MAIN; }
 #if DCE_OPENCE
         else if (wait == 2) m->page = PAGE_MAIN; /* icon loan restored before other pages */
 #endif
@@ -588,7 +588,7 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
      * LOAD; main consumes the ticket once, without using local match settings. */
     if ((m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) && !m->launch_level &&
             menu_net_load_ready && menu_net_load_ready()) {
-        m->launch_level = 19; m->page = PAGE_MAIN;
+        m->launch_level = 19; m->mp_row = MP_HUB_FIND; m->page = PAGE_MAIN;
     }
 #endif
     if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->unlocks || before.f != m->rumble_strength ||   /* e: SETTINGS > MASTER CHIEF (byte 321) */
@@ -1078,8 +1078,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        if (m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial) */
+        if (m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) {
+            if (menu_net_end) menu_net_end();   /* same session end; link stays, no redial */
+            m->mp_row = m->page == PAGE_MP_HOST ? MP_FIND_HOST : MP_FIND_JOIN;
+            m->page = PAGE_MP_FIND; return MENU_BACK;
+        }
         if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP; return MENU_BACK; }   /* as STAY CONNECTED */
+        if (m->page == PAGE_MP_HOST_SETUP) { m->page = PAGE_MP_FIND; m->mp_row = MP_FIND_HOST; return MENU_BACK; }
+        if (m->page == PAGE_MP_FIND || m->page == PAGE_MP_LOCAL || m->page == PAGE_MP_OPTIONS) {
+            m->mp_row = m->page == PAGE_MP_FIND ? MP_HUB_FIND : m->page == PAGE_MP_LOCAL ? MP_HUB_LOCAL : MP_HUB_OPTIONS;
+            m->mp_start_wait = 0;   /* leaving LOCAL cancels any deferred offline start */
+            m->page = PAGE_MP; return MENU_BACK;
+        }
 #if DCE_OPENCE
         if (m->page == PAGE_MP && m->mp_crossplay && m->mp_net.busy) {
             m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_DISCONNECT; return MENU_BACK;
@@ -1511,11 +1521,46 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (m->page == PAGE_MP) {   /* MULTIPLAYER: UP / DOWN the rows (TEAM only in TEAM SLAYER), LEFT / RIGHT the value, wrapping; A on START begins (B goes back, above) */
+    if (m->page == PAGE_MP || m->page == PAGE_MP_FIND) {
+        const int hub = m->page == PAGE_MP, rows = hub ? MP_HUB_ROWS : MP_FIND_ROWS;
+        m->mp_row = clamp(m->mp_row, 0, rows - 1);
         if (movement & (INPUT_UP|INPUT_DOWN)) {
-            const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
-            m->mp_row = (m->mp_row + step) % MP_ROWS;
-            if (m->mp_row == MP_ROW_TEAM && !m->mp_type) m->mp_row = (m->mp_row + step) % MP_ROWS;   /* SLAYER: no teams, the cursor never rests on TEAM */
+            m->mp_row = (m->mp_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
+            return MENU_MOVE;
+        }
+        if (!hub && m->mp_row == MP_FIND_CROSSPLAY) {
+#if DCE_OPENCE
+            if ((movement & (INPUT_LEFT|INPUT_RIGHT)) || (pressed & INPUT_ACCEPT))
+                return menu_net_crossplay && !menu_net_crossplay(m, !m->mp_crossplay) ? MENU_MOVE : MENU_SILENT;
+#endif
+            return MENU_SILENT;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (hub) {
+            switch (m->mp_row) {
+            case MP_HUB_FIND: m->page = PAGE_MP_FIND; break;
+            case MP_HUB_LOCAL: m->page = PAGE_MP_LOCAL; break;
+            case MP_HUB_OPTIONS: m->page = PAGE_MP_OPTIONS; break;
+            default: return MENU_SILENT;   /* HEAD-TO-HEAD unresolved; CUSTOMISE not implemented */
+            }
+            m->mp_row = 0;
+        } else if (m->mp_row == MP_FIND_HOST) {
+            if (menu_mp_crossplay_on(m) || !menu_net_host) return MENU_SILENT;
+            m->page = PAGE_MP_HOST_SETUP; m->mp_row = MP_ROW_TYPE;
+        } else {
+            if (!menu_net_join) return MENU_SILENT;
+            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0;
+        }
+        m->mp_start_wait = 0;
+        return MENU_ACCEPT;
+    }
+    if (menu_mp_setup_page(m->page)) {   /* shared real settings; only LOCAL starts bots, HOST_SETUP opens host */
+        const int rows = m->page == PAGE_MP_OPTIONS ? MP_ROW_START : MP_ROWS;
+        m->mp_row = clamp(m->mp_row, 0, rows - 1);
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            const int step = (movement & INPUT_DOWN) ? 1 : rows - 1;
+            m->mp_row = (m->mp_row + step) % rows;
+            if (m->mp_row == MP_ROW_TEAM && !m->mp_type) m->mp_row = (m->mp_row + step) % rows;   /* SLAYER: no teams, the cursor never rests on TEAM */
             return MENU_MOVE;
         }
         if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
@@ -1531,20 +1576,19 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->mp_row == MP_ROW_HOST || m->mp_row == MP_ROW_JOIN) {   /* HOST opens the link at once (a dial takes about 30 s); JOIN first asks for the address */
-            if (!menu_net_host) return MENU_SILENT;   /* a build without the link */
-            if (m->mp_row == MP_ROW_HOST) { if (menu_net_host(m) != 0) return MENU_SILENT; m->page = PAGE_MP_HOST; }   /* -1: the link is still closing */
-            else { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; }
-            m->mp_start_wait = 0;   /* HOST calls off a close START asked for; JOIN leaves the page the match would start from */
+        if (m->mp_row != MP_ROW_START) return MENU_SILENT;
+        if (m->page == PAGE_MP_HOST_SETUP) {
+            if (menu_mp_crossplay_on(m) || !menu_net_host || menu_net_host(m) != 0) return MENU_SILENT;
+            m->page = PAGE_MP_HOST; m->mp_start_wait = 0;
             return MENU_ACCEPT;
         }
-        if (m->mp_row != MP_ROW_START) return MENU_SILENT;
         if (m->mp_net.busy) {   /* a match with bots on this console: the link closes first (its heap back before the load), then menu_update starts it */
             if (menu_net_leave) menu_net_leave();
             m->mp_start_wait = 1;
             return MENU_ACCEPT;
         }
         m->launch_level = 17;   /* main.c: INSERT DISC 3 if needed, then level_multiplayer; back to this page */
+        m->mp_row = MP_HUB_LOCAL;
         m->page = PAGE_MAIN;
         return MENU_ACCEPT;
     }
@@ -1554,10 +1598,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page == PAGE_MP_JOIN) {   /* ADDRESS, PORT, JOIN: UP / DOWN, wrapping; A on a field edits it, A on JOIN asks the host */
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_join_row = (uint8_t)((m->mp_join_row + ((movement & INPUT_DOWN) ? 1 : MP_JOIN_ROWS - 1)) % MP_JOIN_ROWS); return MENU_MOVE; }
-#if DCE_OPENCE
-        if (m->mp_join_row == MP_JOIN_CROSSPLAY && ((movement & (INPUT_LEFT|INPUT_RIGHT)) || (pressed & INPUT_ACCEPT)))
-            return menu_net_crossplay && !menu_net_crossplay(m, !m->mp_crossplay) ? MENU_MOVE : MENU_SILENT;
-#endif
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->mp_join_row != MP_JOIN_GO) { m->mp_join_edit = 1; m->mp_join_pos = m->mp_join_row == MP_JOIN_PORT ? MENU_MP_JOIN_ADDR : 0; return MENU_ACCEPT; }
         if (!menu_net_join || !menu_mp_join_ip(m) || !menu_mp_join_port(m)) return MENU_SILENT;   /* the card says to set the address first */

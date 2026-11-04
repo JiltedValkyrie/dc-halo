@@ -135,9 +135,13 @@ static void tick(menu_t *m) { now+=33;menu_update(m,0,now); }
 static void tap(menu_t *m,unsigned input) { tick(m);now+=33;menu_update(m,input,now);tick(m); }
 static void setup(menu_t *m) {
     CHECK(!active && !data_job);link_state=NET_L_DOWN;data_fail=cancelled=reject_host=fail_transport=0;data_ticks=4;
-    menu_init(m);m->page=PAGE_MP_JOIN;m->mp_join_row=MP_JOIN_CROSSPLAY;
+    menu_init(m);m->page=PAGE_MP_FIND;m->mp_row=MP_FIND_CROSSPLAY;
     const uint8_t digits[]={0,1,0,0,0,0,0,0,0,0,0,1,0,5,1,5,0};memcpy(m->mp_join_digits,digits,sizeof digits);
     CHECK(!m->mp_crossplay);tap(m,INPUT_RIGHT);CHECK(m->mp_crossplay && !m->dirty);
+    m->mp_row=MP_FIND_HOST;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_FIND && !active);
+    m->page=PAGE_MP_HOST_SETUP;m->mp_row=MP_ROW_START;tap(m,INPUT_ACCEPT);
+    CHECK(m->page==PAGE_MP_HOST_SETUP && !active); /* stale setup cannot bypass native-host guard */
+    m->page=PAGE_MP_FIND;m->mp_row=MP_FIND_JOIN;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_JOIN);
 }
 static void finish(menu_t *m) {
     menu_net_leave();tick(m);while(data_job)tick(m);
@@ -173,12 +177,23 @@ int main(int argc,char **argv) {
     CHECK(menu_net_crossplay(&m,0)==0 && !m.mp_crossplay);
 
     setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);CHECK(generation>first);
-    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP && cancelled && data_job);
+    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_FIND && cancelled && data_job);
+    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP);
     tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_LEAVE);
     m.mp_leave_row=MP_LEAVE_DISCONNECT;tap(&m,INPUT_ACCEPT);
     CHECK(m.mp_start_wait==2 && m.page==PAGE_MP_LEAVE && active);
     tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);CHECK(m.page!=PAGE_MAIN && active);
     data_ticks=0;tick(&m);tick(&m);CHECK(!active && m.page==PAGE_MAIN && !m.launch_level);
+
+    /* LOCAL cannot escape an active native arena; Back cancels its deferred launch. */
+    setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);
+    tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP && active);
+    m.mp_row=MP_HUB_LOCAL;tap(&m,INPUT_ACCEPT);CHECK(m.page==PAGE_MP_LOCAL);
+    m.mp_row=MP_ROW_START;tap(&m,INPUT_ACCEPT);
+    CHECK(m.mp_start_wait==1 && !m.launch_level && active);
+    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP && !m.mp_start_wait && active);
+    data_ticks=0;tick(&m);tick(&m);CHECK(!active && !m.launch_level);
+    finish(&m);
 
     setup(&m);data_fail=1;data_ticks=0;CHECK(menu_net_join(&m)==0);tick(&m);
     CHECK(!active && m.mp_net.data_error==NET_R_MAP);CHECK(menu_net_crossplay(&m,0)==0);
