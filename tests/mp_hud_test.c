@@ -15,12 +15,13 @@ static void game(mp_game_t *g, int teams, unsigned count) {
 }
 
 static void words(void) {
-    CHECK(mp_hud_text(35) == NULL && mp_hud_text(101) == NULL, "past the table: none");
+    CHECK(mp_hud_text(35) == NULL && mp_hud_text(102) == NULL, "past the table: none");
     SAME(mp_hud_text(36), "1st", "place 0");
     SAME(mp_hud_text(0x4E), "%s was killed by %s", "killed_by_player 0x4E");
     SAME(mp_hud_text(0x5E), "You killed %s (%d)", "killed_enemy_with_score 0x5E");
     SAME(mp_hud_text(0x61), "Rejoin in %d", "respawn_timer 0x61");
     SAME(mp_hud_text(0x64), "Hold BACK for score", "press_back_for_score 0x64");
+    SAME(mp_hud_text(0x65), "Teleporter is blocked", "the teleporter's blocked message 0x65 (F15.tele)");
     char out[64];
     mp_hud_arg_t a[2] = { { "Bot 3", 0 }, { NULL, -2 } };
     mp_hud_format(out, sizeof(out), "You killed %s (%d)", a, 2);

@@ -4,7 +4,7 @@
  *
  * Source (OPENCE_SOURCE):
  *   - the words: ui\multiplayer_game_text on the disc holds only the shell's 36 strings; OpenCE serves indices 36..183 from its own table
- *     (text/text_group.c fallback_multiplayer_game_text_strings, FIRST_FALLBACK_MULTIPLAYER_GAME_TEXT_STRING 36). The 36..100 the HUD reads are kept here as
+ *     (text/text_group.c fallback_multiplayer_game_text_strings, FIRST_FALLBACK_MULTIPLAYER_GAME_TEXT_STRING 36). The 36..101 the HUD reads are kept here as
  *     they are there (tests/test_mp_engine.py compares them when OPENCE_SOURCE is set).
  *   - the kill messages: game/game_engine.c:5103-5200 game_engine_player_killed (which message to whom: mp_player_killed), :8356 internal_rasterize_score
  *     (the words and their arguments; Slayer's rasterize_score flag, game/game_engine_slayer.c slayer_test_flag, turns the killer's messages into the
@@ -31,10 +31,10 @@
 #include <string.h>
 #include "mp_engine.h"
 
-/* ---- the words (text/text_group.c fallback_multiplayer_game_text_strings, indices 36..100) ---- */
+/* ---- the words (text/text_group.c fallback_multiplayer_game_text_strings, indices 36..101) ---- */
 
 #define MP_HUD_TEXT_FIRST 36
-#define MP_HUD_TEXT_LAST 100
+#define MP_HUD_TEXT_LAST 101   /* 101: game_engine_update_teleporter's blocked message (game_engine.c:4511, F15.tele) */
 #define MP_HUD_HUMAN_NAME "Spartan"   /* Scholar's pick (MP_BOT_NAMES.md; OpenCE: the profile name) */
 
 enum {
@@ -45,7 +45,7 @@ enum {
     MP_STR_KILLED_FRIENDLY = 0x52, MP_STR_MULTI = 0x53, MP_STR_TRIPLE = 0x54, MP_STR_DOUBLE = 0x55, MP_STR_TEN = 0x56, MP_STR_FIVE = 0x57,
     MP_STR_KILLED_ENEMY = 0x58, MP_STR_MULTI_SCORE = 0x59, MP_STR_TRIPLE_SCORE = 0x5A, MP_STR_DOUBLE_SCORE = 0x5B, MP_STR_TEN_SCORE = 0x5C,
     MP_STR_FIVE_SCORE = 0x5D, MP_STR_KILLED_ENEMY_SCORE = 0x5E,
-    MP_STR_REJOIN = 0x61, MP_STR_WAITING_FOR_SPACE = 0x62, MP_STR_HOLD_BACK = 0x64
+    MP_STR_REJOIN = 0x61, MP_STR_WAITING_FOR_SPACE = 0x62, MP_STR_HOLD_BACK = 0x64, MP_STR_TELEPORTER_BLOCKED = 0x65
 };
 
 static const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1] = {
@@ -114,6 +114,7 @@ static const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1
     /* 98 */ "Waiting for space to clear",
     /* 99 */ "You quit out of the game",
     /* 100 */ "Hold BACK for score",
+    /* 101 */ "Teleporter is blocked",
 };
 
 /* unicode_string_list_get_string over the fallback table: NULL past it (OpenCE: "<missing string>"). */
@@ -170,7 +171,7 @@ static inline const char *mp_hud_name(const mp_game_t *g, int player) {
 
 enum {   /* enum multiplayer_information_sound: the matg multiplayer_information[0].sounds index */
     MP_SOUND_GAME_OVER = 1, MP_SOUND_DOUBLE_KILL = 14, MP_SOUND_TRIPLE_KILL, MP_SOUND_KILLTACULAR, MP_SOUND_RUNNING_RIOT, MP_SOUND_KILLING_SPREE,
-    MP_SOUND_SLAYER = 21, MP_SOUND_COUNTDOWN_FOR_RESPAWN = 29, MP_SOUND_PLAYER_RESPAWN = 31, MP_SOUND_TEAM_SLAYER = 35, MP_SOUND_TING = 43,
+    MP_SOUND_SLAYER = 21, MP_SOUND_TELEPORTER_ACTIVATE = 27, MP_SOUND_COUNTDOWN_FOR_RESPAWN = 29, MP_SOUND_PLAYER_RESPAWN = 31, MP_SOUND_TEAM_SLAYER = 35, MP_SOUND_TING = 43,
     MP_SOUND_COUNT = 44                                                   /* NUMBER_OF_MULTIPLAYER_INFORMATION_SOUNDS */
 };
 #define MP_SOUND_QUEUE_MAX 5                                              /* MAXIMUM_QUEUED_MULTIPLAYER_SOUNDS */

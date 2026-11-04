@@ -166,6 +166,15 @@ int main(void) {
         disc_image_parse(mp_single, 16, &mk);
         CHECK(disc_image_single(&mk, set_all_present, &all) == 1 && all.calls == 0, "a marker: the presence probe is not run");
     }
+    {   /* F15.exec: the hop to the other half's binary */
+        CHECK(disc_hop_route(1, DISC_IMAGE_ALL, DISC_IMAGE_MP) == DISC_HOP_GO, "single image of both halves: MULTIPLAYER at once, no prompt");
+        CHECK(disc_hop_route(1, DISC_IMAGE_ALL, DISC_IMAGE_CAMPAIGN) == DISC_HOP_GO, "... and the way back");
+        CHECK(disc_hop_route(1, DISC_IMAGE_CAMPAIGN, DISC_IMAGE_MP) == DISC_HOP_NOT_HERE, "campaign-only single image: MULTIPLAYER is not on it");
+        CHECK(disc_hop_route(1, DISC_IMAGE_MP, DISC_IMAGE_CAMPAIGN) == DISC_HOP_NOT_HERE, "MP-only single image: CAMPAIGN is not on it");
+        CHECK(disc_hop_route(1, DISC_IMAGE_MP, DISC_IMAGE_MP) == DISC_HOP_GO, "its own half: no prompt");
+        CHECK(disc_hop_route(0, DISC_IMAGE_ALL, DISC_IMAGE_MP) == DISC_HOP_PROMPT, "release disc: INSERT DISC 3");
+        CHECK(disc_hop_route(0, DISC_IMAGE_ALL, DISC_IMAGE_CAMPAIGN) == DISC_HOP_PROMPT, "release disc 3: INSERT DISC 1");
+    }
     printf(failures ? "FAILED %d\n" : "disc_swap ok\n", failures);
     return failures != 0;
 }

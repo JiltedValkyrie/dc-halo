@@ -116,6 +116,9 @@ $(SERIAL_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o build/sfx.o build/menu_draw.o: $(SERIAL_STAMP)
 build/level.o build/sfx.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
+# F15.exec PARITYTEST switch (MP_PORT_PLAN.md sec 12, Parity condition 3): a PARITYTEST image (SERIAL_VERBOSE 1, same stamp) takes the release disc's prompt path on a single image too; release images compile it out
+build/exec_hop.o: $(SERIAL_STAMP)
+build/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(SERIAL_VERBOSE)
 
 # SH4DOW_COLUMNS (above): level.o and sh4dow_dc.o rebuild together whenever it changes
 COLUMNS_STAMP = build/sh4dow_columns_stamp.txt
@@ -150,7 +153,7 @@ COLD_OBJS = build/savegame.o build/menu.o build/outpost_talk.o build/settings.o 
 # Tier 1 of the 0.5.5 offset (Lead 2026-11-03, about 8.3 KB): title scene, menu widgets, credits, VMU saves of OUTPOST / FIREFIGHT, OUTPOST documents, disc swap, menu pips; never a gameplay frame
 # (controls, vmu, autosave, save_world run in play: left at -O2)
 COLD_OBJS += build/scene.o build/menu_banner.o build/menu_widgets.o build/menu_cache.o build/credits.o build/credits_art.o build/credits_art_load.o build/credits_clock.o build/credits_draw.o build/credits_play.o
-COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/version.o
+COLD_OBJS += build/outpost_vmu.o build/firefight_vmu.o build/outpost_story_art.o build/outpost_story_art_dc.o build/outpost_files.o build/disc_prompt.o build/disc_swap.o build/exec_hop.o build/version.o
 COLD_OBJS += build/loading.o build/main.o build/menu_sink_frame.o build/menu_sink_hud.o build/outpost_voice.o   # Tier 2 (load screen, main glue, pause sink): the text offset of the monitor flight
 # Tier 3 (F-SIZE-COLD-OS, Lead 11-03, -13.6 KB text on menu_draw.o): the menu pages; the offset for F-MENU-BANNERS
 COLD_OBJS += build/menu_draw.o
@@ -181,8 +184,11 @@ disc: h2-map $(TARGET) cutscene-profile-bake
 	@test -f "$(MENU_ASSETS)/music.dat" || (echo "Run python tools/extract-menu-audio.py first"; exit 1)
 	"$(PYTHON)" tools/scrub_build_identity.py "$(TARGET)"   # the KOS banner carries user@host:/path; same-length scrub, fails on any identity string left in the ELF
 	$(if $(DISC_SORT_ON),"$(PYTHON)" tools/disc_sort.py "$(DISC_ASSETS)" "$(DISC_SORT_FILE)")
+	@mkdir -p build
+	# F15.exec: the plain exec images this image carries (tools/mp_exec_image.py --disc: MP.BIN + HALO.BIN on the single image of both halves, HALO.BIN on release disc 1; none otherwise)
+	"$(PYTHON)" tools/mp_exec_image.py --disc "$(DISC_ASSETS)" build/exec --campaign-elf "$(TARGET)" --mp-elf "$(DC_OUT)/halo-dce-mp.elf" > build/exec_files.txt
 	# -s: a fixed serial. Without it mkdcdisc makes IND-<hash of the binary>, and Flycast's per-game VMU (keyed on the serial) is a new, empty card every build
-	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" $(if $(DISC_SORT_ON),-S "$(DISC_SORT_FILE)") -o "$(CDI_TMP)" -n "HALO DCE" -s "HALODCE001" --allow-overwrite
+	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" $(if $(DISC_SORT_ON),-S "$(DISC_SORT_FILE)") -o "$(CDI_TMP)" -n "HALO DCE" -s "HALODCE001" --allow-overwrite $$(cat build/exec_files.txt)
 	mv -f "$(CDI_TMP)" "$(CDI_OUT)"
 
 # The gallery-only test image (docs/BUILD.md): `make gallery CDI_OUT=out/gallery.cdi`. Boots straight into DREAMCAST MAGIC; the disc holds only the files the viewer

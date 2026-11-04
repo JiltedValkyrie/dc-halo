@@ -390,6 +390,12 @@ static void mp_join_digit(menu_t *m, int step) {
     v = max;
     for (int i = n - 1; i >= 0; i--, v /= 10u) m->mp_join_digits[at + i] = (uint8_t)(v % 10u);
 }
+/* CUSTOMISE (UI-09) back to MULTIPLAYER */
+static int mp_custom_leave(menu_t *m) {
+    m->profile_edit = 0;
+    m->page = PAGE_MP; m->mp_row = MP_ROW_CUSTOM;
+    return MENU_BACK;
+}
 #endif
 
 void menu_sanitize(menu_t *m) {
@@ -874,6 +880,7 @@ int menu_main_shown_row_of(const menu_t *m, int id) { return main_row_for(main_m
 #define MENU_REPEAT_INTERVAL_MS 140
 void menu_show_load_error(menu_t *m, const char *text) {
     snprintf(m->load_error, sizeof(m->load_error), "%s", text ? text : "");
+    m->load_error_back = 0;
     m->previous = ~0u;   /* the press that ended the level is not a press on OK: it must be let go first */
     m->direction = 0;
 }
@@ -1054,6 +1061,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_SILENT;
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_MP_CUSTOM && m->profile_edit) {   /* UI-09 NAME: the TAG editor widened to 8 (UP / DOWN the letter, LEFT / RIGHT the next, A or B done; FRIENDS_BRIEF) */
+        m->profile_pos = clamp(m->profile_pos, 0, MENU_MP_NAME_LEN - 1);
+        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->profile_edit = 0; return MENU_ACCEPT; }
+        if (movement & (INPUT_UP | INPUT_DOWN)) { opp_tag_edit(m->mp_name, MENU_MP_NAME_LEN, (unsigned)m->profile_pos, (movement & INPUT_UP) ? 1 : -1); m->dirty = 1; return MENU_MOVE; }
+        if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->profile_pos = (m->profile_pos + ((movement & INPUT_RIGHT) ? 1 : MENU_MP_NAME_LEN - 1)) % MENU_MP_NAME_LEN; return MENU_MOVE; }
+        return MENU_SILENT;
+    }
     if (m->page == PAGE_MP_JOIN && m->mp_join_edit) {   /* ADDRESS / PORT: UP / DOWN the digit, LEFT / RIGHT the next one (wrapping in the field), A or B is done */
         const int port = m->mp_join_row == MP_JOIN_PORT, lo = port ? MENU_MP_JOIN_ADDR : 0, n = port ? MENU_MP_JOIN_PORT : MENU_MP_JOIN_ADDR;
         m->mp_join_pos = (uint8_t)clamp(m->mp_join_pos, lo, lo + n - 1);
@@ -1068,6 +1082,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial) */
         if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP; return MENU_BACK; }   /* as STAY CONNECTED */
+        if (m->page == PAGE_MP_CUSTOM) return mp_custom_leave(m);   /* as DONE */
         if (m->page == PAGE_MP && m->mp_net.busy && m->mp_net.ind.state != NET_IND_LEAVING && !m->mp_start_wait) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
         if (m->page == PAGE_MP) m->mp_start_wait = 0;   /* B on MULTIPLAYER calls off a START waiting for the close: no match */
 #endif
@@ -1514,6 +1529,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_row == MP_ROW_CUSTOM) {   /* UI-09 */
+            m->page = PAGE_MP_CUSTOM; m->mp_custom_row = MP_CUSTOM_NAME; m->profile_edit = 0;
+            return MENU_ACCEPT;
+        }
         if (m->mp_row == MP_ROW_HOST || m->mp_row == MP_ROW_JOIN) {   /* HOST opens the link at once (a dial takes about 30 s); JOIN first asks for the address */
             if (!menu_net_host) return MENU_SILENT;   /* a build without the link */
             if (m->mp_row == MP_ROW_HOST) { if (menu_net_host(m) != 0) return MENU_SILENT; m->page = PAGE_MP_HOST; }   /* -1: the link is still closing */
@@ -1530,6 +1549,19 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->launch_level = 17;   /* main.c: INSERT DISC 3 if needed, then level_multiplayer; back to this page */
         m->page = PAGE_MAIN;
         return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_MP_CUSTOM) {   /* UI-09 CUSTOMISE: UP / DOWN the rows; A on NAME edits it, LEFT / RIGHT the COLOUR shade and SEX; A on DONE goes back */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_custom_row = (uint8_t)((m->mp_custom_row + ((movement & INPUT_DOWN) ? 1 : MP_CUSTOM_ROWS - 1)) % MP_CUSTOM_ROWS); return MENU_MOVE; }
+        if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+            const int r = (movement & INPUT_RIGHT) ? 1 : -1;
+            if (m->mp_custom_row == MP_CUSTOM_COLOUR) { m->mp_armour = (uint8_t)(1 + (menu_mp_armour(m) + r + MENU_MP_ARMOURS) % MENU_MP_ARMOURS); m->dirty = 1; return MENU_MOVE; }
+            if (m->mp_custom_row == MP_CUSTOM_SEX && !(m->op.flags & OPS_F_CREATED)) { m->op.gender ^= 1; m->op_dirty = 1; return MENU_MOVE; }   /* as OUTPOST: set once, with the profile */
+            return MENU_SILENT;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_custom_row == MP_CUSTOM_NAME) { m->profile_edit = 1; m->profile_pos = 0; return MENU_ACCEPT; }
+        if (m->mp_custom_row != MP_CUSTOM_DONE) return MENU_SILENT;
+        return mp_custom_leave(m);
     }
     if (m->page == PAGE_MP_HOST) return MENU_SILENT;   /* START: the network match is the next step (F-NET step 5); B goes back, above */
     if (m->page == PAGE_MP_JOIN) {   /* ADDRESS, PORT, JOIN: UP / DOWN, wrapping; A on a field edits it, A on JOIN asks the host */
@@ -1580,9 +1612,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         const int wrapped_up = !(movement & INPUT_DOWN) && *row == 0;
         *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
         if (wrapped_up && m->page == PAGE_SETTINGS && menu_settings_row_id(m, *row) == SROW_DEFAULTS) (*row)--;   /* a wrap never lands on RESTORE ALL DEFAULTS */
-#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)   /* the MP ELF: the row is live */
-        if (m->page == PAGE_MAIN && menu_main_id(m, *row) == MAIN_MULTIPLAYER) *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;   /* F-MP-GREY: the cursor never rests on it */
-#endif
         return MENU_MOVE;
     }
     if (m->page == PAGE_MAIN) {
@@ -1595,8 +1624,16 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->mp_row = 0;
             return MENU_ACCEPT;
         }
+        if ((id == MAIN_CAMPAIGN || id == MAIN_FIREFIGHT) && !m->campaign_active) {   /* F15.exec R1: the campaign half runs in the campaign ELF; main.c hops to HALO.BIN (exec_hop.h) */
+            m->launch_level = 19;
+            return MENU_ACCEPT;
+        }
 #else
-        if (id == MAIN_MULTIPLAYER) return MENU_SILENT;
+        if (id == MAIN_MULTIPLAYER) {   /* F15.exec: main.c hops to the MP ELF (exec_hop.h: INSERT DISC 3 on a release disc, at once on the single image of both); hidden over a campaign in progress */
+            if (m->campaign_active) return MENU_SILENT;
+            m->launch_level = 19;
+            return MENU_ACCEPT;
+        }
 #endif
         if (id == MAIN_GALLERY) {   /* DREAMCAST MAGIC: main.c runs level_gallery; not over a campaign in progress (it would drop that map's tables) */
             if (m->campaign_active) return MENU_SILENT;

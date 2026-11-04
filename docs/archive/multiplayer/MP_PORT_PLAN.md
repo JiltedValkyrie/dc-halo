@@ -277,7 +277,7 @@ Single image (emulator / GDemu, `disc_single_image()` = 1): one image holds all 
 PARITYTEST switch (Parity condition 3): a PARITYTEST-only build flag `MP_EXEC_FORCE_SWAP=1` makes the exec path treat the disc as swapped (present = `stat("/cd/MP.BIN")` / `stat("/cd/HALO.BIN")` true, no prompt) so the two-disc exec path runs on a single image; release builds compile it out (source pin owed with S7). Parity runs the single-image round trip (campaign -> MP -> campaign) TWICE.
 
 Parity test (PARITYTEST image, Lead builds; Flycast sparingly, no config left):
-1. Release-style disc 1 + disc 3 CDI pair: boot disc 1, MULTIPLAYER, prompt shows; Flycast "Swap disc" to disc 3; A. Serial: `MP EXEC: /cd/MP.BIN <n> B, heap free <m> KB` once, then the MP binary's boot banner. Menu up, pad works, music plays (sound re-init proof), VMU settings read.
+1. Release-style disc 1 + disc 3 CDI pair: boot disc 1, MULTIPLAYER, prompt shows; Flycast "Swap disc" to disc 3; A. Serial: `HEAPFRAG menu buffers: ...` then `EXEC HOP: /cd/MP.BIN <n> B` once, then the MP binary's boot banner. Menu up, pad works, music plays (sound re-init proof), VMU settings read.
 2. From disc 3 CAMPAIGN -> INSERT DISC 1 -> swap -> campaign banner, a10 loads.
 3. B at the prompt: back to menu, no exec, music back.
 4. Single image: MULTIPLAYER -> no prompt -> MP banner; CAMPAIGN -> campaign banner.
@@ -338,9 +338,9 @@ Time (HYPOTHESIS, the row measures): read 2.07 MB (GD-ROM about 1-2 s, CD-R slow
 between; the existing INSERT DISC / loading screen covers the read on the CD-R set, single image shows a "Loading" frame before the read (existing screen).
 
 Gates for Lead / Parity (all four must hold on a PARITYTEST image before the main image ships the live row):
-1. **Heap at the row**: the `MP EXEC:` row prints `largest` (src/heap_probe.h, the HEAPFRAG probe) not only `free`; PASS if `largest >= MP.BIN + 128 KB`
+1. **Heap at the row**: CODED 2026-11-04 as the `HEAPFRAG menu buffers: free <m> KB, largest <l> KB` row that `release_menu_buffers()` prints in main.c's shutdown just before the hop (no second probe: gate 3 bytes), then `EXEC HOP: /cd/MP.BIN <n> B` (not `MP EXEC:`: gate 2 forbids `MP ` strings in the campaign ELF); PASS if `largest >= MP.BIN + 128 KB`
    (2,245 KB today). Read only after `release_menu_buffers()` (frees the 64 KB fill buffer + credits) and the title music stream stop. Under it: the existing
-   "Not enough memory" screen, back to the menu, no exec (never a half read). Row: `MP EXEC: /cd/MP.BIN <n> B, heap free <m> KB, largest <l> KB` once.
+   "Not enough memory" screen, back to the menu, no exec (never a half read). Rows: see the CODED note above.
 2. **No mp_ symbol in the campaign ELF**: stager check `sh-elf-nm <campaign ELF>` lines matching ` _mp_` = 0 AND `strings` lines starting `MP ` = 0.
    MEASURED today: campaign ELFs (menus lane 11-02, b3 lane 11-02) 0 and 0; MP ELF 29 and 3 (so the check sees them). `_arch_exec` = 1 expected in both ELFs
    after the change.
