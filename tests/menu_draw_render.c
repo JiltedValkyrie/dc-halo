@@ -11,8 +11,11 @@
 #include "menu_sink_frame.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "net/directory_browser.h"
+#include "net/directory_setup.h"
 static directory_browser_view_t browser_preview;
+static directory_setup_view_t online_preview;
 const struct directory_browser_view *menu_directory_view(void) { return &browser_preview; }
+const struct directory_setup_view *menu_online_view(void) {return &online_preview;}
 #endif
 
 #define W 640
@@ -149,7 +152,7 @@ int main(int argc, char **argv) {
     char name[64];
     static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";
     #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    const int first = 24, count = 42; /* focused multiplayer previews */
+    const int first = 24, count = 50; /* focused multiplayer previews */
 #else
     const int first = 0, count = 24;
 #endif
@@ -161,6 +164,13 @@ int main(int argc, char **argv) {
         const char *label = "main";
         switch (n) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            case 42: case 43: case 44: case 45: case 46: case 47: case 48: case 49:
+                memset(&online_preview,0,sizeof online_preview);memset(&browser_preview,0,sizeof browser_preview);
+                m.page=n==48?PAGE_MP_HOST_SETUP:PAGE_MP_BROWSER;m.mp_row=n==48?MP_ROW_START:0;
+                online_preview.state=n==42?DSET_CHECKING:n==43?DSET_NO_CARD:n==44||n==48?DSET_NEEDS_TRANSFER:n==45?DSET_CLOCK:n==46?DSET_FULL:n==49?DSET_RENEW:DSET_CORRUPT;
+                online_preview.unit=1;online_preview.needed=2;
+                label=n==42?"online_checking":n==43?"online_no_vmu":n==44?"online_unavailable":n==45?"online_clock":n==46?"online_full":n==47?"online_corrupt":n==49?"online_renew":"online_host";
+                break;
             case 24: m.page = PAGE_MP; m.mp_row = MP_HUB_FIND; label = "mp_hub"; break;
             case 25: m.page = PAGE_MP; m.mp_row = MP_HUB_CUSTOMISE; label = "mp_customise_guard"; break;
             case 26: m.page = PAGE_MP; m.mp_row = MP_HUB_OPTIONS; label = "mp_options_default"; break;

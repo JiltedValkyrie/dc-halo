@@ -148,3 +148,43 @@ Prior TLS-only host measurement27638-byte payload peak is a separate fixture,
 not current whole-game peak. Current dynamic TLS/KOS allocator and physical
 stack/heap high-water remain unqualified. No FPS, hardware, WAN or paired-game
 acceptance inferred from these source/host/link checks.
+
+## First-use VMU readiness gate (2026-11-04)
+
+Existing JOIN/HOST cards now inspect the actual first detected VMU asynchronously.
+Valid imported records resume the original action once; each new action rechecks,
+so no permanent ready cache survives a card replacement. JOIN requires seed and
+clock policy; HOST additionally requires its existing approved signing identity.
+DIRECT CONNECT stays independent of VMU provisioning.
+
+Validation is read-only: package CRC, record digest/counter, explicit clock policy
+and derived host public key. No RNG consumption, reset, VMU writes, creation or
+secret logging occurs in the gate. Actual TLS still performs its serialized
+ratchet/write/readback at use. Integrity checks do not prove entropy provenance;
+private state must come from trusted per-device provisioning.
+
+Checking shows B BACK. Terminal errors show A CHECK VMU / B BACK: this retries
+validation only, never pretends to create private state. KOS can reuse the same
+slot pointer on hotplug, so explicit retry is required even if pointer identity
+is unchanged. Navigation, Back and menu reset cancel pending actions before a
+same-frame completion can resume them. Job generation and page/row/settings bind
+completion to its original action. Worker drains before reuse.
+
+Missing VMU, damaged/unreadable records, missing setup, insufficient import space,
+clock mismatch and expired/missing clock policy are distinct. Valid existing
+records remain usable on a full VMU. Renewing policy is separate from correcting
+console time. There is no active A SET UP while secure physical import is absent.
+Browser provisioning before Play belongs to its separate worker; physical trusted
+local transfer and exact write/readback remain OPEN. No secret in a shared image.
+
+KOS DCE_OPENCE=0 changed-TU comparison against a266363b: +3018 bytes text, +45 B
+static BSS and +4 B in menu_t; data/VRAM/AICA0. One temporary16384-byte worker stack,
+plus unmeasured KOS thread/VMU reader allocations. Platform-check compiler frame356 B,
+setup-poll44 B; menu_net_tick remains36 B. These are object/static-frame figures,
+not final linked-game heap fit or physical high-water evidence.
+
+Actual C SHA256/Ed25519 record tests with VMU/package seams and worker lifecycle
+run strict+ASan/UBSan; menu tests cover pending failures, cancel/navigation/reset,
+same-pointer repair/retry and manual LAN bypass. Parity source PASS; Designer
+approved eight states in both themes from synthetic real-font renders. No device
+hotplug, secure transfer, game boot or paired-play acceptance is inferred.

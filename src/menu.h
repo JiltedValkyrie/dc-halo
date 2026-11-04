@@ -531,6 +531,7 @@ typedef struct {
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* page-local row (MP_HUB_*, MP_FIND_* or MP_ROW_*); shared match setup, session only (HALOCFG unchanged) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
     uint32_t mp_directory_revision;  /* invalidate cached menu when signed rows change */
+    uint32_t mp_setup_revision;      /* asynchronous VMU readiness card */
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
     uint8_t mp_start_wait;            /* START (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
     uint8_t mp_join_digits[MENU_MP_JOIN_DIGITS];   /* JOIN: the address and port as typed, session only */
@@ -720,6 +721,9 @@ void menu_directory_refresh(menu_t *m) MENU_NET_OPTIONAL;
 void menu_directory_cancel(void) MENU_NET_OPTIONAL;
 const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL;
 int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
+struct directory_setup_view;
+const struct directory_setup_view *menu_online_view(void) MENU_NET_OPTIONAL;
+void menu_online_cancel(void) MENU_NET_OPTIONAL;
 int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the link, wait for a player, this page's setup and callsign */
 int menu_net_join(menu_t *m) MENU_NET_OPTIONAL;     /* JOIN: the address and port typed (m->mp_join_digits) */
 int menu_net_start(void) MENU_NET_OPTIONAL;        /* host READY -> LOAD; authoritative checks repeated on press */

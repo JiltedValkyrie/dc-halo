@@ -350,6 +350,9 @@ static void video_defaults(menu_t *m) {
 }
 
 void menu_init(menu_t *m) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if(menu_online_cancel)menu_online_cancel(); /* reset cannot resume an old action */
+#endif
     memset(m, 0, sizeof(*m));
     defaults(m);
     controls_defaults(m);
@@ -573,6 +576,8 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
         { m->vmu_screen[0], m->vmu_screen[1] }
     };
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    /* Navigation/back wins over a worker completing on this same frame. */
+    if((input&(INPUT_BACK|INPUT_UP|INPUT_DOWN|INPUT_LEFT|INPUT_RIGHT))&&menu_online_cancel)menu_online_cancel();
     if (menu_net_tick) menu_net_tick(m);   /* the link and the session (src/net/menu_net.c), every frame: none of it waits */
     if (m->mp_start_wait && !m->mp_net.busy) {   /* START with bots asked while a link was up: the match once it is down */
         const int wait = m->mp_start_wait;
@@ -1609,8 +1614,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->mp_row != MP_ROW_START) return MENU_SILENT;
         if (m->page == PAGE_MP_HOST_SETUP) {
-            if (menu_mp_crossplay_on(m) || !menu_net_host || menu_net_host(m) != 0) return MENU_SILENT;
-            m->page = PAGE_MP_HOST; m->mp_start_wait = 0;
+            if (menu_mp_crossplay_on(m) || !menu_net_host) return MENU_SILENT;
+            const int result=menu_net_host(m);if(result<0)return MENU_SILENT;
+            if(!result)m->page = PAGE_MP_HOST;
+            m->mp_start_wait = 0;
             return MENU_ACCEPT;
         }
         if (m->mp_net.busy) {   /* a match with bots on this console: the link closes first (its heap back before the load), then menu_update starts it */

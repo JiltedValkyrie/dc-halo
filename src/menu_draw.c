@@ -20,6 +20,7 @@
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
 #include "net/directory_browser.h"
+#include "net/directory_setup.h"
 #endif
 #include "font.h"                   /* font_tabular_digits */
 #include "version.h"                /* F-MP-VERSION: the short line's numbers (HALO_VERSION_SHOWN) */
@@ -1342,6 +1343,29 @@ static void page_mp_find(page_t *p, const menu_t *m) {
     else footer(p, hints_select, 2, NULL, 0);
 }
 
+static const mw_hint_t hints_check_vmu[2]={{MW_BTN_A,"CHECK VMU"},{MW_BTN_B,"BACK"}};
+static int online_setup_card(card_t *c,char slot[16],char note[96]) {
+    const directory_setup_view_t *v=menu_online_view?menu_online_view():NULL;
+    if(!v||v->state==DSET_IDLE||v->state==DSET_CANCELLED||v->state==DSET_READY)return 0;
+    c->name="SET UP ONLINE PLAY";c->adjustable=0;c->options=NULL;c->option_count=0;
+    if(v->state==DSET_NO_CARD)strcpy(slot,"NO VMU");
+    else if(v->state==DSET_CHECKING)strcpy(slot,"CHECKING VMU");
+    else snprintf(slot,16,"VMU %c%u",'A'+v->port,v->unit);
+    c->value=slot;
+    switch(v->state) {
+    case DSET_CHECKING:c->note="Checking online-play setup...";break;
+    case DSET_NO_CARD:c->note="Insert a VMU to continue.";break;
+    case DSET_NEEDS_TRANSFER:c->note="Online-play setup cannot be created in this build.";break;
+    case DSET_CLOCK:c->note="Set the console clock, then check again.";break;
+    case DSET_RENEW:c->note="Online-play setup needs to be renewed.";break;
+    case DSET_CORRUPT:c->note="Online-play setup could not be verified.";break;
+    case DSET_FULL:
+        snprintf(note,96,"%u free block%s required for online setup.",v->needed,v->needed==1?"":"s");c->note=note;break;
+    case DSET_CHANGED:c->note="The VMU changed. Checking again...";break;
+    default:c->note="Could not read this VMU. Reinsert it.";break;
+    }
+    return v->state==DSET_CHECKING?1:2;
+}
 static void page_mp_browser(page_t *p, const menu_t *m) {
     const directory_browser_view_t *v = menu_directory_view ? menu_directory_view() : NULL;
     const unsigned count = v && v->count <= DIRECTORY_BROWSER_ROWS ? v->count : 0;
@@ -1374,8 +1398,10 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
         c.value = r->map; c.note = r->players >= r->capacity ? "This match is full." :
             !r->joinable ? "This match is not available to join." : r->mode;
     } else c.note = selected ? "Enter the host address and port." : "Check for available matches.";
+    char online_slot[16],online_note[96];
+    const int setup=selected==0?online_setup_card(&c,online_slot,online_note):0;
     card_draw(p, &c);
-    footer(p, hints_select, 2, NULL, 0);
+    footer(p,setup==1?hints_select+1:setup==2?hints_check_vmu:hints_select,setup==1?1:2,NULL,0);
 }
 
 /* One setup handler/render path and one set of values for LOCAL, GAME OPTIONS
@@ -1456,8 +1482,11 @@ static void page_mp_setup(page_t *p, const menu_t *m) {
     default: c.name = host ? "HOST" : "START"; c.adjustable = 0;
         c.note = host ? (menu_mp_crossplay_on(m) ? "PC hosting is not available yet." : "Let another console join this game.") : "Play against bots on this console."; break;
     }
+    char online_slot[16],online_note[96];
+    const int setup=host&&m->mp_row==MP_ROW_START?online_setup_card(&c,online_slot,online_note):0;
     card_draw(p, &c);
-    if (m->mp_row >= MP_ROW_START) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
+    if(setup)footer(p,setup==1?hints_select+1:hints_check_vmu,setup==1?1:2,NULL,0);
+    else if (m->mp_row >= MP_ROW_START) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
 }
 #endif
 

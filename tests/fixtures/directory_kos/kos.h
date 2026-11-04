@@ -5,7 +5,7 @@
 #include <stddef.h>
 typedef struct {void *(*run)(void *);void *argument;int done;} kthread_t;
 typedef struct {bool create_detached;size_t stack_size;int prio;const char *label;} kthread_attr_t;
-typedef int maple_device_t;
+typedef struct {unsigned port,unit;} maple_device_t;
 typedef int mutex_t;
 #define MUTEX_INITIALIZER 0
 #define PRIO_DEFAULT 10

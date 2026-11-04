@@ -420,3 +420,7 @@ PC limitation copy. Lead retains55/15. Native MP objecttext/rodata+1982B,
 DC-only+1928B; data/BSS/menu state/heap/VRAM/AICA0. Campaign allocated objects
 identical, draw dispatcher stack+4B. User authorized feature growth with costs
 and actual fit risks in final PR. Server list and live gameplay remain open.
+
+### 2026-11-04 - VMU readiness gate
+
+Parity and Scholar retain campaign55/MP15: setup readiness adds no campaign or booted multiplayer progress. Lead retains55/15. Parity source and Designer sixteen renders PASS. Added3018B text/49B state; temporary16KiB worker plus unmeasured KOS allocations, VRAM/AICA0B. Final link/heap and physical provisioning remain open.
