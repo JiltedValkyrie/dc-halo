@@ -27,6 +27,12 @@ Parity sessions unavailable; no new estimates obtained. Loading/cancel source
 and host checks add no verified campaign completion. Lead retains 0.5.5, no image
 increment; formal Haiku review and target/runtime gates remain open.
 
+Contributor remote human mover, 2026-11-03 after `39720458`: current Scholar and
+Parity unavailable; no new campaign estimate obtained. Sharing player physics
+with a reserved MP actor slot adds no verified campaign completion. Lead keeps
+0.5.5, no image increment. Formal Haiku review and target/runtime gates remain
+open; native checks do not establish a playable network session.
+
 | Date | Commit | Scholar % | Parity % | Lead call | Version |
 |---|---|---|---|---|---|
 | 2026-11-01 | c789b3d | 52 % (10 levels compiled and matched to OpenCE, disc-2 maps and a50/b40 end counted half until her boot HEARs and sees end states, d40 docked for Echo 419) | 55 % (host/static route per level; a10 1.0, a30 and a50 0.6, b30 b40 c10 c20 0.5, c40 d20 0.45, d40 0.35) | 53 % (mean 53.5, floored; nothing booted by her since b22) | v0.5.3 |
