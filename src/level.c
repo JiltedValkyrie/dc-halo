@@ -1011,6 +1011,9 @@ static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over
 static unsigned mp_carnage_prev;
 static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
+#if SERIAL_VERBOSE
+static void mp_level_net_row(void); /* test images: 1 Hz match row */
+#endif
 static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
 static int mp_level_guest(void);
 static int mp_level_pickup_peer(float out[3]);
@@ -33927,6 +33930,9 @@ after_input:
                 mp_level_input_send(&co, controller_missing || mp_pause_open || mp_pause_was_open || player_input_off);
                 mp_level_snapshot_send(&co);
                 mp_level_damage_send();
+#if SERIAL_VERBOSE
+                mp_level_net_row();
+#endif
 #endif
             }
             int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
@@ -39954,6 +39960,44 @@ static void mp_level_step(mp_run_t *r) {
     mp_tick(&m->game);
 }
 
+#if SERIAL_VERBOSE
+static uint32_t mp_row_ms, mp_row_frame_ms, mp_row_frame_max, mp_row_due_max;
+/* 1 Hz, wire order (p0 host, p1 guest) so both logs compare directly. Never per frame. */
+static void mp_level_net_row(void) {
+    mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || !r->ready) return;
+    const uint32_t now = (uint32_t)timer_ms_gettime64(), frame = now - mp_row_frame_ms;
+    mp_row_frame_ms = now;
+    if (frame > mp_row_frame_max) mp_row_frame_max = frame;
+    if (now - mp_row_ms < 1000u) return;
+    mp_row_ms = now;
+    float v[2][5]; memset(v, 0, sizeof v);
+    const int guest = r->online.ticket.role == NET_ROLE_GUEST, slot = mp_level_bot_slot(1);
+    memcpy(v[guest], gameplay.player_pos, 12);
+    v[guest][3] = gameplay.player.health; v[guest][4] = gameplay.player.shield;
+    if (slot >= 0) {
+        const gameplay_actor_t *a = &gameplay.actors[slot];
+        memcpy(v[!guest], a->pos, 12);
+        v[!guest][3] = a->max_body > 0.0f ? a->health * 100.0f / a->max_body : 0.0f;
+        v[!guest][4] = a->max_shield > 0.0f ? a->shield * 100.0f / a->max_shield : 0.0f;
+    }
+    /* Own view against the other side's claim: guest vs last SNAP, host vs last INPUT position. */
+    float dpos = -1.0f; const float *claim = NULL; const float *mine = gameplay.player_pos;
+    if (guest && r->online.guest_valid) claim = mp_snapshot_local(&r->online.snapshot, NET_ROLE_GUEST, 0)->pos;
+    else if (!guest && r->online.host_prediction.pending.valid && slot >= 0) { claim = r->online.host_prediction.pending.pos; mine = gameplay.actors[slot].pos; }
+    if (claim) { const float x = mine[0]-claim[0], y = mine[1]-claim[1], z = mine[2]-claim[2]; dpos = shz_sqrtf(x*x + y*y + z*z); }
+    int32_t offset = 0; const int has_offset = mp_net_clock_offset(&offset);
+    const mp_player_t *pl = r->match.game.p;
+    printf("NET %c match ms=%lu tick=%lu p0=%.1f,%.1f,%.1f,%.0f,%.0f p1=%.1f,%.1f,%.1f,%.0f,%.0f score=%d,%d over=%u end=%u off=%ld fms=%lu ticks=%lu dpos=%.2f ddrop=%u\n",
+        guest ? 'B' : 'A', (unsigned long)now, (unsigned long)r->match.game.tick,
+        (double)v[0][0], (double)v[0][1], (double)v[0][2], (double)v[0][3], (double)v[0][4],
+        (double)v[1][0], (double)v[1][1], (double)v[1][2], (double)v[1][3], (double)v[1][4],
+        (int)pl[guest].score, (int)pl[!guest].score, (unsigned)r->match.game.over, (unsigned)r->end_ticks,
+        has_offset ? (long)offset : 0L, (unsigned long)mp_row_frame_max, (unsigned long)mp_row_due_max, (double)dpos, (unsigned)r->online.damage_dropped);
+    mp_row_frame_max = mp_row_due_max = 0;
+}
+#endif
+
 static void mp_level_tick(void) {
     mp_run_t *r = mp_run;
     if (!r || !mp_live || mp_mode==3) return;
@@ -39978,6 +40022,9 @@ static void mp_level_tick(void) {
     uint32_t due = gameplay.tick - r->last_tick;
     if (due > GP_MAX_STEPS) due = 1u;   /* a load: one tick, never a burst; a long frame runs every tick gameplay_update ran (up to GP_MAX_STEPS 6: frame skip) */
     r->last_tick = gameplay.tick;
+#if SERIAL_VERBOSE
+    if (due > mp_row_due_max) mp_row_due_max = due;
+#endif
     const uint64_t hitch_t0 = due > 2u && !r->hitch_said ? timer_us_gettime64() : 0;
     for (uint32_t k = 0; k < due && !mp_leave; k++) mp_level_step(r);
     if (hitch_t0) {   /* once a match: the first catch-up frame, what an extra tick costs on the console (Lead: Hitch / tick ms row) */

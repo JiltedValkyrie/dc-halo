@@ -84,6 +84,7 @@ typedef struct {
     uint32_t peer_ip; uint16_t peer_port;           /* host: learned from the first good HELLO; guest: what the player typed */
     uint16_t seq_out, seq_in, in_bits; uint8_t in_any, peer_link;   /* seq_out: last seq sent; seq_in + in_bits: the receive window (newest seen, 16 before it); in_any: window started */
     uint32_t t_start, t_rx, t_hello, t_ping;        /* ms: session start (join timer), last accepted packet (drop timer), last HELLO sent, last PING sent */
+    int32_t peer_clock_offset;                      /* peer ms - our ms from its PING + srtt/2; telemetry only, valid once srtt != 0 */
     uint16_t rtt, srtt;                             /* last sample, smoothed (1/8, as TCP's srtt), ms */
     uint32_t tx_pkts, rx_pkts, tx_bytes, rx_bytes, lost, dup, late;   /* counters for the debug row; lost = gaps not (yet) filled by a late packet */
     net_match_t match;                              /* host: set before the join; guest: filled by WELCOME */
@@ -303,6 +304,7 @@ static inline int net_rx_dispatch(net_session_t *s, int k, const uint8_t *b, uns
         return NET_RX_CONTROL;
     case NET_K_PING:   /* the echo goes back as the PONG payload */
         if (n < NET_PING_BYTES) return NET_RX_DROP;
+        s->peer_clock_offset = (int32_t)(net_get32(b) + s->srtt / 2u - now);
         *reply_len = net_session_wrap(s, NET_K_PONG, b, NET_PING_BYTES, reply);
         return NET_RX_CONTROL;
     case NET_K_PONG:
