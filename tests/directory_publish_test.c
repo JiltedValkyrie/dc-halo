@@ -45,6 +45,7 @@ int directory_platform_identity(uint8_t secret[64],uint8_t pub[32]) {
 int directory_platform_seed(uint8_t seed[64],uint32_t *utc) {
     assert(in_worker);memset(seed,3,64);*utc=1793800000+clock_ms/1000;return fail_mode==3?DB_ERR_ENTROPY:0;
 }
+uint32_t directory_platform_heap_free(void) {return UINT32_MAX;}
 void directory_key_id(const uint8_t p[32],char out[17]) {(void)p;strcpy(out,"0123456789abcdef");}
 void directory_server_id(const char k[17],const char i[17],char out[17]) {(void)k;assert(strlen(i)==16);strcpy(out,"fedcba9876543210");strcpy(session_id,out);}
 int directory_authorization(const uint8_t s[64],const uint8_t p[32],const uint8_t m[32],const char *method,const char *path,uint32_t utc,const uint8_t n[16],const uint8_t *body,size_t length,char out[257]) {
