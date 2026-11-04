@@ -133,3 +133,44 @@ void mp_nv_seat_tick(uint8_t *phase, uint8_t *left, unsigned ticks) {
     if (!*left && *phase == 1) *phase = 0;
 }
 
+void mp_nv_control(const net_action_t *a, int scout, vehicle_control_t *c) {
+    memset(c, 0, sizeof *c);
+    c->throttle_i = net_input_pin(net_f32_or_zero(&a->throttle_i), -1.0f, 1.0f);
+    c->throttle_j = net_input_pin(net_f32_or_zero(&a->throttle_j), -1.0f, 1.0f);
+    if (scout) {
+        const float m2 = c->throttle_i * c->throttle_i + c->throttle_j * c->throttle_j;
+        if (m2 > 1.0f) { const float k = 1.0f / shz_sqrtf(m2); c->throttle_i *= k; c->throttle_j *= k; }
+    }
+    const shz_sincos_t y = shz_sincosf(net_f32_or_zero(&a->yaw)), p = shz_sincosf(net_f32_or_zero(&a->pitch));
+    c->facing[0] = p.cos * y.cos; c->facing[1] = p.cos * y.sin; c->facing[2] = p.sin;
+    c->flags = ((a->flags & NET_INPUT_JUMP) ? VEHICLE_CTL_JUMP : 0u) | ((a->flags & NET_INPUT_CROUCH) ? VEHICLE_CTL_CROUCH : 0u);
+}
+
+void mp_nv_own_note(mp_nv_own_t *o, uint32_t tick, const float com[3]) {
+    memcpy(o->com[tick & (MP_NV_RING - 1u)], com, 12); o->tick[tick & (MP_NV_RING - 1u)] = tick;
+}
+
+int mp_nv_own_correct(mp_nv_own_t *o, const mp_nv_entry_t *e, uint16_t echo, uint32_t now, float com[3], float forward[3], float up[3], float vel[3]) {
+    const uint32_t age = (uint16_t)((uint16_t)now - echo), then = now - age, i = then & (MP_NV_RING - 1u);
+    const float *ref = age < MP_NV_RING && o->tick[i] == then ? o->com[i] : com;
+    float d2 = 0.0f;
+    for (unsigned k = 0; k < 3; k++) { o->err[k] = e->com[k] - ref[k]; d2 += o->err[k] * o->err[k]; }
+    if (d2 > MP_NV_SNAP_WU * MP_NV_SNAP_WU) {
+        memcpy(com, e->com, 12); memcpy(forward, e->forward, 12); memcpy(up, e->up, 12); memcpy(vel, e->vel, 12);
+        memset(o->err, 0, sizeof o->err); memset(o->tick, 0, sizeof o->tick);
+        return 1;
+    }
+    mp_nv_ease_axis(forward, e->forward, 0.1f); mp_nv_ease_axis(up, e->up, 0.1f);
+    for (unsigned k = 0; k < 3; k++) vel[k] += (e->vel[k] - vel[k]) * 0.1f;
+    return 0;
+}
+
+void mp_nv_own_tick(mp_nv_own_t *o, float com[3], unsigned ticks) {
+    for (unsigned n = 0; n < ticks; n++)
+        for (unsigned k = 0; k < 3; k++) {
+            const float d = o->err[k] * 0.2f;
+            com[k] += d; o->err[k] -= d;
+            for (unsigned i = 0; i < MP_NV_RING; i++) o->com[i][k] += d;   /* the history moves with the correction, so it is not counted twice */
+        }
+}
+

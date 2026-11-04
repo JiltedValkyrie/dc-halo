@@ -8,6 +8,7 @@
 #ifndef DCE_MP_NET_VEHICLES_H
 #define DCE_MP_NET_VEHICLES_H
 #include "mp_authority.h"
+#include "vehicle.h"
 
 #define MP_NV_HEAD_BYTES 11u   /* count u8, echo u16, live u64 */
 #define MP_NV_ENTRY_BYTES 34u
@@ -80,5 +81,16 @@ static inline int mp_nv_seat_step(int here, int want, int in_other_vehicle, int 
 /* A guest not driving has no solver tick: vehicle.c seat_tick's clip countdown. phase: VEHICLE_PHASE_* values, 1 entering, 2 exiting, 0 seated. An exit clip holds at its end: the host's word ends it. */
 void mp_nv_seat_tick(uint8_t *phase, uint8_t *left, unsigned ticks);
 
-/* MP_NV_DRIVE_SECTION */
+/* ---- driving. Host: the guest's INPUT is the driver's control (units.c:5546-5568 copies throttle and facing; player_control.c:1593-1598 the scout's unit throttle).
+ * Guest: runs the same solver on its own vehicle for instant feel and is pulled to the host: it compares the host's pose with its own at the tick the host had
+ * (echo), and works off the error over a few ticks. DEPARTURE from OpenCE network_objects.c:28-30 (the host takes the client's word within bounds): the host
+ * simulates, as the user asked; a client position costs INPUT bytes and needs its own bounds. APPROXIMATED: no replay, so a wrong prediction eases rather than rewinds. */
+#define MP_NV_RING 32u
+typedef struct { float com[MP_NV_RING][3]; uint32_t tick[MP_NV_RING]; float err[3]; } mp_nv_own_t;
+void mp_nv_control(const net_action_t *a, int scout, vehicle_control_t *c);
+void mp_nv_own_note(mp_nv_own_t *o, uint32_t tick, const float com[3]);
+int mp_nv_own_correct(mp_nv_own_t *o, const mp_nv_entry_t *e, uint16_t echo, uint32_t now, float com[3], float forward[3], float up[3], float vel[3]);
+void mp_nv_own_tick(mp_nv_own_t *o, float com[3], unsigned ticks);
+
+/* MP_NV_COMBAT_SECTION */
 #endif
