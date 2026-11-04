@@ -1987,7 +1987,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
  *   - the firing decision (target in range, line of sight) is sampled every fourth tick (staggered by the slot) while not bursting (PVS-gated,
  *     two-sided surfaces ignored: phase 6). The line of fire to the burst target is OpenCE's: friend pills only, every bursting tick, no world
  *     trace (fire_line_clear). A blocked line extends the burst timer;
- *   - the weapon's own cadence is one number (its trigger's rate), no heat, no battery, no magazine for actors;
+ *   - the weapon's own cadence is its trigger's idle-tick test and runtime rate ramp (ai_fire.h aif_weapon), no heat (weapons.c:2785: an AI weapon never overheats), no battery, no magazine for actors;
  *   - berserk only for the Hunter (H2, berserk_update), no bombardment or special fire; the position of the firing hand is the head position (no gun offset);
  *   - a trigger with an error of 0 (the burst error is 0: jackal major) uses the middle of the trigger's error range, not its ramp. */
 #define GP_FLAT_REACH 14.3f   /* the flat hitscan fallback's reach: the old 14 wu firing range and 0.3 more */
@@ -2310,8 +2310,7 @@ static int gunner_attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gam
     else if (a->target >= 0 && a->target < GP_MAX_ACTORS) memcpy(in.target_velocity, g->actors[a->target].vel, sizeof(in.target_velocity));
     if (pd && pd->v0 > 0.0f) in.lead_ticks = shz_sqrtf(distance2(muzzle, to)) / pd->v0;
     if (t) {
-        float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
-        in.min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
+        ai_fire_trigger(&in, t);   /* the weapon's own cadence (ai_fire.h aif_weapon) */
         in.charge_ticks = ai_fire_charge_ticks(p, t);
     }
     fire_line_t line = { g, slot, { muzzle[0], muzzle[1], muzzle[2] } };
@@ -2399,8 +2398,7 @@ static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_
     else if (a->target >= 0 && a->target < GP_MAX_ACTORS) memcpy(in.target_velocity, g->actors[a->target].vel, sizeof(in.target_velocity));
     if (pd && pd->v0 > 0.0f) in.lead_ticks = shz_sqrtf(distance2(from, to)) / pd->v0;   /* projectile_estimate_time_to_target: range / initial velocity */
     if (t) {
-        float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
-        in.min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
+        ai_fire_trigger(&in, t);   /* the weapon's own cadence (ai_fire.h aif_weapon): a pull it cannot take is lost */
         in.charge_ticks = ai_fire_charge_ticks(p, t);   /* the Hunter's and specops grunt's fuel rod: a shot per charge cycle (ai_fire.h), not one every 3 ticks */
     }
     fire_line_t line = { g, slot, { from[0], from[1], from[2] } };

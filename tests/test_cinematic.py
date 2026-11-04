@@ -139,6 +139,23 @@ def held_fixture():
     return header + b"".join(struct.pack("<4I", i * len(events), len(events), 30, 0) for i in range(3)) + b"".join(events) * 3
 
 
+def reposition_fixture():
+    """d40 x70's seat snap (objects_attach + objects_detach in one tick, OpenCE objects.c:2036-2070): the Chief (obj 30) 555 wu from the fighter (obj 31).
+    Tick 5 attach + detach; tick 10 attach + detach + teleport (the flag wins); tick 12 attach + detach, then the fighter is destroyed."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    seat = (0, 0, 1, 0, 0, 0, 1, -1)
+    events = [
+        event(0, 2, 0, 1, (0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 3, 31, 208, (1, 2, 3, 0, 0, 0, 1, 1)), event(0, 3, 30, 209, (556, 2, 3, 0, 0, 0, 1, 1)),
+        event(5, 13, 30, 31, seat), event(5, 14, 30, 31),
+        event(10, 13, 30, 31, seat), event(10, 14, 30, 31), event(10, 5, 30, 0, (7, 7, 7, 0, 0, 0)),
+        event(12, 13, 30, 31, seat), event(12, 14, 30, 31), event(12, 4, 31),
+    ]
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, len(events) * 3, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * len(events), len(events), 30, 0) for i in range(3)) + b"".join(events) * 3
+
+
 def lod_fixture():
     """Editor LOD (op 21): actor 5 low, actor 6 high; actor 5 re-created at tick 2 (CREATE resets it to auto)."""
     def event(tick, op, arg=0, aux=0, values=()):
@@ -655,6 +672,8 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "mixed"], check=True)
             path.write_bytes(held_fixture())
             subprocess.run([str(exe), str(path), "held"], check=True)
+            path.write_bytes(reposition_fixture())
+            subprocess.run([str(exe), str(path), "reposition"], check=True)
             path.write_bytes(lod_fixture())
             subprocess.run([str(exe), str(path), "lod"], check=True)
             for value in (0, 3):           # OP_LOD aux must be 1 (high) or 2 (low)

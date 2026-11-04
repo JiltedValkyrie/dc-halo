@@ -19,7 +19,14 @@
  *   - no alignment gate (:2010): actors turn instantly (gameplay.c sense() sets the facing), so the weapon vector always equals the aim;
  *   - the berserk pattern only for a berserk Hunter (H2, gameplay.c in.berserk), no bombardment, no special (secondary / overcharge) fire,
  *     no damage_per_second modifier (no shipped variant has a damage_per_second above 0);
- *   - the weapon's own rate limit is one number (min_interval), not its trigger state machine, EXCEPT a single-trigger weapon with a charging time
+ *   - the weapon's own rate limit (aif_weapon, her report 2026-11-05: Elites and needlers fired 2-3x OpenCE) is the trigger's idle-tick test and its runtime rate
+ *     ramp, not its whole state machine (no magazine, no heat: weapons.c:2785 never lets an AI weapon overheat). items/weapons.c :3292-3299 an idle trigger that is
+ *     down fires if weapon_trigger_can_fire_again (:1935-1981: idle ticks + 1 >= 30 / rate, rate = initial + (final - initial) x runtime rate), else counts an
+ *     idle tick (cap 127; a new weapon starts at 127, :875); :3425-3446 the runtime rate climbs by its acceleration on a down tick, falls by its deceleration on an
+ *     up tick. The AI pulls when ITS delay runs out and re-arms it whether the weapon fired or not (actor_combat.c:2382-2402), so a pull the weapon cannot take is
+ *     lost: the cadence is the AI delay rounded up to the weapon's (elite major plasma rifle: AI 4 ticks, weapon 4.3 -> every 8, not 4). ADAPTATION: the runtime
+ *     rate is kept in 1/255 steps, and the weapon only ticks while gameplay.c runs the actor's fire step (an actor that stopped fighting keeps its count);
+ *   - a single-trigger weapon with a charging time keeps its own cycle (below, min_interval = 30 / the larger rate)
  *     (the Hunter's fuel rod: charging 37 ticks, rate 10 / s, rate acceleration and deceleration 1.0 per tick in weapons.bin). items/weapons.c, per tick,
  *     trigger down: weapon_update :3425-3430 raises the runtime trigger rate_of_fire to 1 at the END of the tick (deceleration drops it to 0 on the first
  *     tick the trigger is up, :3443-3446). _trigger_idle :3283 + weapon_trigger_begin_firing :2863-2935: with charging_time > 0 and ONE trigger it fires
@@ -42,7 +49,9 @@ enum { AIF_F_MOVING = 1, AIF_F_NEW_TARGET = 2, AIF_F_BERSERK = 4 };   /* the pat
 
 typedef struct {
     int16_t timer;                       /* control.fire_state_timer, ticks */
-    uint8_t state, trigger_delay, flags, held, pad[2];   /* held: ticks into the charge cycle of the trigger held down in this burst (ai_fire_in_t.charge_ticks), 0 = trigger up */
+    uint8_t state, trigger_delay, flags, held;   /* held: ticks into the charge cycle of the trigger held down in this burst (ai_fire_in_t.charge_ticks), 0 = trigger up */
+    uint8_t shot_age;                    /* the weapon trigger's idle_ticks as 127 - idle (weapons.c:3298): 0 (a zeroed actor) is 127, a new weapon (:875). aif_weapon */
+    uint8_t trig_rate;                   /* the trigger's runtime rate_of_fire (weapons.c:3427, 0..1) x 255. Both bytes were padding: ai_fire_t keeps its size */
     float initial[3], relative[3], adjust[3];   /* burst_initial_position, burst_relative_position, burst_adjustment (per tick) */
     float error;                         /* burst_error, radians; 0: the trigger's own error */
     float damage_mod;                    /* burst_damage_modifier; 0: none */
@@ -57,7 +66,9 @@ typedef struct {
     int fire;                            /* the firing decision this tick: a target in range with a line of sight (or a burst under way) */
     int moving, berserk, playfight;
     uint16_t target_ticks;               /* control.current_fire_target_timer */
-    uint8_t min_interval;                /* ticks: the weapon's own rate limit */
+    uint8_t min_interval;                /* ticks: 30 / the trigger's larger rate, the charge cycle's interval only (aif_weapon limits every other shot) */
+    uint8_t rof_accel, rof_decel;        /* the trigger's runtime rate acceleration / deceleration per tick x 255 (ai_fire_trigger) */
+    float rof_initial, rof_final;        /* the trigger's rate of fire, shots a second (0: no limit) */
     uint8_t charge_ticks;                /* the trigger's charging time in ticks, 0: none (the weapon's charge cycle, ai_fire.h header: a shot every charge + 1 + min_interval ticks the trigger stays down) */
     float head[3];                       /* the shooter's head position */
     float target[3];                     /* the target's centre of mass now */
@@ -204,13 +215,39 @@ static inline void aif_aim(ai_fire_t *f, const ai_fire_in_t *in, const wpn_ai_fi
     }
 }
 
+/* One tick of the weapon's trigger (ai_fire.h header: weapons.c :3292-3299, :1935-1981, :3425-3446). down: the AI pulls it this tick. Returns 1 when it fires. */
+__attribute__((noinline)) static int aif_weapon(ai_fire_t *f, const ai_fire_in_t *in, int down) {
+    unsigned idle = 127u - (f->shot_age & 127u);
+    int fired = 0;
+    if (down) {
+        float rate = in->rof_initial + (in->rof_final - in->rof_initial) * (float)f->trig_rate * (1.0f / 255.0f);
+        float need = rate > 0.0001f ? AIF_TICKS / rate : 0.0f;
+        if ((float)idle + 1.0f >= need) { fired = 1; idle = 0; }
+    }
+    if (!fired && idle < 127u) idle++;
+    f->shot_age = (uint8_t)(127u - idle);
+    int r = (int)f->trig_rate + (down ? (int)in->rof_accel : -(int)in->rof_decel);
+    f->trig_rate = (uint8_t)(r < 0 ? 0 : r > 255 ? 255 : r);
+    return fired;
+}
+
+/* The trigger's numbers for aif_weapon and the charge cycle (gameplay.c, both fire paths). */
+static inline void ai_fire_trigger(ai_fire_in_t *in, const wpn_trigger_def_t *t) {
+    float rate = t->rof_initial > t->rof_final ? t->rof_initial : t->rof_final;
+    in->min_interval = rate > 0.0f ? (uint8_t)(30.0f / rate + 0.5f) : 0;
+    in->rof_initial = t->rof_initial; in->rof_final = t->rof_final;
+    float a = t->rof_accel * 255.0f, d = t->rof_decel * 255.0f;
+    in->rof_accel = (uint8_t)(a >= 255.0f ? 255u : a > 0.0f && a < 1.0f ? 1u : (unsigned)lrintf(a));
+    in->rof_decel = (uint8_t)(d >= 255.0f ? 255u : d > 0.0f && d < 1.0f ? 1u : (unsigned)lrintf(d));
+}
+
 static inline int ai_fire_step(ai_fire_t *f, const ai_fire_in_t *in, uint32_t *rng, ai_fire_clear_t clear, void *user, float aim[3]) {
     const wpn_ai_fire_t *p = in->p;
     if (f->timer > 0) f->timer--;
     if (f->trigger_delay > 0) f->trigger_delay--;
     /* A charging trigger (charge_ticks): the burst is the trigger held down, and the shot cadence is the weapon's charge cycle (ai_fire.h header). The trigger
      * goes up whenever the burst is not running with a clear line (the burst ends, the firing decision is lost, the line is blocked): the cycle starts over. */
-    if (!in->fire) { f->state = AIF_NONE; f->held = 0; return 0; }
+    if (!in->fire) { f->state = AIF_NONE; f->held = 0; aif_weapon(f, in, 0); return 0; }
     int next = -1;
     switch (f->state) {
     case AIF_NONE: next = AIF_HOLDING; break;
@@ -224,11 +261,12 @@ static inline int ai_fire_step(ai_fire_t *f, const ai_fire_in_t *in, uint32_t *r
         f->state = (uint8_t)next;
         f->held = 0;   /* a new state: a trigger that was down is up, a new burst presses it */
     }
-    if (f->state != AIF_BURSTING) return 0;
+    if (f->state != AIF_BURSTING) { aif_weapon(f, in, 0); return 0; }
     aif_aim(f, in, p, aim);
     if (clear && !clear(user, aim)) {
         if (f->timer < 32000) f->timer++;   /* :2339 blocked: the burst waits */
         f->held = 0;                        /* actors.c:2149 a blocked line clears the primary trigger */
+        aif_weapon(f, in, 0);
         return 0;
     }
     if (in->charge_ticks) {   /* the charge cycle: a shot every charge + 1 + interval ticks the trigger stays down, none on the first press */
@@ -238,18 +276,15 @@ static inline int ai_fire_step(ai_fire_t *f, const ai_fire_in_t *in, uint32_t *r
         f->held = 0;
         return 1;
     }
-    if (f->trigger_delay != 0) return 0;
-    unsigned interval = in->min_interval;
-    if (p->rate_of_fire > 0.0f) {   /* :2371 */
-        float rate = p->rate_of_fire * in->rows.rate_of_fire;
-        const wpn_ai_pattern_t *pat = aif_pattern(f, p);
-        if (pat && pat->rate_of_fire > 0.0f) rate *= pat->rate_of_fire;
-        unsigned delay = rate > 0.0f ? (unsigned)lrintf(AIF_TICKS / rate) : 255u;   /* (short)fast_ftol(TICKS / rate): fast_ftol is rint, cseries.h:335-343 (FISTP, round to nearest), not a truncation */
-        if (delay < 2u) delay = 2u;
-        if (delay > interval) interval = delay;
-    }
-    f->trigger_delay = (uint8_t)(interval > 255u ? 255u : interval);
-    return 1;
+    if (p->rate_of_fire <= 0.0f) return aif_weapon(f, in, 1);   /* :2377-2381 rate 0: the trigger is down every bursting tick, the weapon sets the cadence */
+    if (f->trigger_delay != 0) { aif_weapon(f, in, 0); return 0; }
+    float rate = p->rate_of_fire * in->rows.rate_of_fire;   /* :2382-2402 */
+    const wpn_ai_pattern_t *pat = aif_pattern(f, p);
+    if (pat && pat->rate_of_fire > 0.0f) rate *= pat->rate_of_fire;
+    unsigned delay = rate > 0.0f ? (unsigned)lrintf(AIF_TICKS / rate) : 255u;   /* (short)fast_ftol(TICKS / rate): fast_ftol is rint, cseries.h:335-343 (FISTP, round to nearest), not a truncation */
+    if (delay < 2u) delay = 2u;
+    f->trigger_delay = (uint8_t)(delay > 255u ? 255u : delay);   /* re-armed whether the weapon takes the pull or not */
+    return aif_weapon(f, in, 1);
 }
 
 /* random_vector_in_cone3d (math/random_math.c:262): `forward` turned by a random angle between `inner` and `outer`, about a random axis.
