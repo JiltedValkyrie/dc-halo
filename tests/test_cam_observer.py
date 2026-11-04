@@ -26,10 +26,10 @@ class CamObserverTests(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
     def test_cutscene_scope(self):
-        """Baked cutscenes on the observer: x10's opening flyby (ruling 2026-10-21) and every c10 scene (her ruling 2026-10-29); the rest linear."""
+        """Baked cutscenes on the observer: every map's scenes (2026-11-05, her "the camera needs work": OpenCE camera/observer.c runs every scripted camera),
+        except a10, FROZEN: there only x10's opening flyby (scene 0 while the BSP is a10_space, 7; ruling 2026-10-21), the rest of a10 linear as before."""
         level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
-        self.assertIn("const int cine_observer_on=(map_current()==MAP_A10 && scene==0 && frame->bsp==7) ||", level)
-        self.assertIn('(map_info(map_current()) && !strcmp(map_info(map_current())->id,"c10"));', level)
+        self.assertIn("const int cine_observer_on=map_current()!=MAP_A10 || (scene==0 && frame->bsp==7);", level)
         self.assertIn("if(!cine_observer_on) {", level)
 
 

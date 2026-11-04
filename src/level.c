@@ -34895,10 +34895,10 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
          * bounding sphere centre every tick; gone, the camera holds (OpenCE breaks out). The observer runs on the scene clock (held through a BSP load).
          * USER RULING 2026-10-21 (departure, no Dreamcast reason): only x10's opening flyby (scene 0 while the BSP is a10_space, 7) runs on the observer;
          * from the Autumn's interior on, and in every other cutscene, the camera is cinematic.c's pre-observer pose (frame eye / yaw / pitch / roll / fov). */
-        /* USER RULING 2026-10-29: c10's cutscenes (x50, the extraction) run on the observer too ("no easing" on c10's temporary straight path);
-         * every other map keeps the 2026-10-21 scope. */
-        const int cine_observer_on=(map_current()==MAP_A10 && scene==0 && frame->bsp==7) ||
-                                   (map_info(map_current()) && !strcmp(map_info(map_current())->id,"c10"));
+        /* USER RULING 2026-10-29: c10's cutscenes (x50, the extraction) run on the observer too ("no easing" on c10's temporary straight path).
+         * 2026-11-05 (her boot, "the camera needs work", Lead): EVERY map's scripted cameras run on the observer, as OpenCE (camera/observer.c runs them all).
+         * a10 is FROZEN (AGENTS.md): it keeps the 2026-10-21 scope, the x10 flyby only (tests/test_cam_observer.py). */
+        const int cine_observer_on=map_current()!=MAP_A10 || (scene==0 && frame->bsp==7);
         if(!cine_observer_on) {
             cam_observer_reset(&cine_obs);
             if(frame->focus_object==UINT32_MAX) memcpy(cam,frame->eye,12);
