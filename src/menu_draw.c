@@ -19,6 +19,7 @@
 #include "map.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#include "net/pubaddr.h"   /* HOST: the ADDRESS row's states (F-MP-PUBADDR) */
 #include "mp_colours.h"   /* CUSTOMISE: the 18 armour shades */
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12) */
 #endif
@@ -1370,16 +1371,30 @@ static const char *const lan_xplay_notes[MENU_LAN_XPLAYS] = { "Dreamcast console
 #define MP_XBOX_NO_HOST "This build cannot host for Xbox consoles."   /* Lead 11-05; Parity: the Xbox joins over its secure layer (XNet), which a Dreamcast has not */
 
 /* HOST: STATUS, this console's ADDRESS (the guest types it), START (lit once a player joined; the match is step 5). The plates once the link is up. */
+/* HOST ADDRESS row (Gouache + Scholar, MP_OPTIONS_TREE.md "HOST page ADDRESS row"): the value and the note for the lookup's state. The port is the fixed 05150. */
+static void host_address(const menu_net_view_t *v, char value[16], const char **note) {
+    snprintf(value, 16, "%s", "NONE");
+    switch (v->pub_state) {
+    case PA_OPEN: case PA_UNCONFIRMED:
+        if (v->pub_ip) { net_ip_text(v->pub_ip, value); *note = v->pub_state == PA_OPEN ? "Friends type this address. Port 05150 is open." : "The router did not open port 05150. Open it by hand, then share this address."; return; }
+        *note = "The router did not answer. Look up your address there and open port 05150."; return;
+    case PA_SHARED: *note = "Your provider shares one address between homes. Others cannot reach this console."; return;
+    case PA_SILENT: *note = "The router did not answer. Look up your address there and open port 05150."; return;
+    case PA_NOLINK: *note = "No network link. Check the cable and the adapter."; return;
+    default: snprintf(value, 16, "%s", "..."); *note = "Asking the router for your address."; return;
+    }
+}
+
 static void page_mp_host(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     const char *st = net_link_status(v);
     if (!st) st = net_joined(v) ? (v->status == NET_PLAY_PEER_QUIET ? "WAITING FOR THE OTHER PLAYER" : "PLAYER JOINED") : "WAITING FOR A PLAYER";
-    char ip[16], addr[32];
-    if (v->ip) net_ip_text(v->ip, ip); else snprintf(ip, sizeof(ip), "---");
-    snprintf(addr, sizeof(addr), "%s : %05u", ip, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT);
+    char addr[16];   /* F-MP-PUBADDR: the PUBLIC address only (pub_ip is 0 for every private / shared range); this console's own address is never drawn */
+    const char *addr_note = NULL;
+    host_address(v, addr, &addr_note);
     begin(p, "HOST", 0, 0);
     int base = net_line(p, p->list_top, "STATUS", st, 0, 0);
-    base = net_line(p, base, "ADDRESS", addr, 0, LIST_DIM);
+    base = net_line(p, base, "ADDRESS", addr, 0, v->pub_ip ? 0 : LIST_DIM);
     net_line(p, base, "START", NULL, 1, net_joined(v) ? LIST_DIM : 0);   /* UI-13: alone, START is the match with bots; with a player the network match is not in this build */
     net_indicator(p, v, "CONNECTION LOST");
     if (v->players) {   /* the link is up: the plates */
@@ -1393,8 +1408,8 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, net_joined(v) ? "Two players. No bots in a network game." : MP_ALONE(m), MW_MUTE, 100);
     } else {
         card_t c = { 0 };
-        c.name = "START";
-        c.note = v->ind.state == NET_IND_LEAVING ? "Closing the connection." : MP_ALONE(m);
+        c.name = "ADDRESS"; c.value = addr;
+        c.note = v->ind.state == NET_IND_LEAVING ? "Closing the connection." : addr_note;
         if (v->lost) { c.status = "CONNECTION LOST"; c.status_colour = MW_WARN; }
         card_draw(p, &c);
     }
