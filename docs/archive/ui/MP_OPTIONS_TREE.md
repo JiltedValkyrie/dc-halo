@@ -119,3 +119,16 @@ Lobby START alone: bots live "Alone, it is you and the bots." / bots locked "Nob
 Failure pop-ups (box centred, title CANNOT JOIN / CANNOT HOST / NO NETWORK / CONNECTION LOST, reason, A CLOSE; page dimmed behind): "The address is not valid. Check all four numbers." / "The port must be between 1 and 65535." / "No network link. Check the cable and the adapter." / "The network gave no address. Check the router." / "No dial tone. Check the phone cable." / "The number did not answer." / "The dial-up connection failed." / "The port is in use." / "Not enough memory for the network." / "The network could not start." / "The connection dropped." / "The last connection is still closing. Try again." / "No answer from the host." / "The host refused the join." / "Different version. Both sides need the same build." / "The host stopped answering." / "No Xbox answered." / "The Xbox refused." / "This build cannot join Xbox matches." / "This build has no online match service."
 
 Saved: FIND MATCH PC CROSSPLAY bit, LAN CROSSPLAY value, in the MP settings block. Docs word LAN FINDER (F-MP-LAN-FINDER, PARTLY: no broadcast client; OpenCE "LAN" = broadcast 5150). OpenCE parity: LOCAL (LAN) = "LAN", HEAD-TO-HEAD (IP) = "Direct Link", FIND MATCH = the dev's service. Bots: OpenCE has no bot feature in MP (Scholar, full grep), so the locked notes are facts.
+
+## HOST page ADDRESS row, public address (Lead order via networking 11-05; NAT-PMP from the own router; a private 192.168.x.x address is never printed)
+
+One row ADDRESS, value right-aligned in the JOIN digit form (203.000.113.007), port is fixed and lives in the note; the old "---" placeholder is gone. Value is MUTE when it is not an address.
+| case | value | note |
+|---|---|---|
+| 1 asking the router | ... (mute) | Asking the router for your address. |
+| 2 public address, port 5150 opened | 203.000.113.007 | Friends type this address. Port 05150 is open. |
+| 3 public address, router refused the port | 203.000.113.007 | The router did not open port 05150. Open it by hand, then share this address. |
+| 4 router's outside address is private / carrier-shared | NONE (mute) | Your provider shares one address between homes. Others cannot reach this console. |
+| 5 no answer from the router (no NAT-PMP, modem line) | NONE (mute) | The router did not answer. Look up your address there and open port 05150. |
+| 6 no network link | NONE (mute) | No network link. Check the cable and the adapter. |
+Cases 4-6 leave the row faint-looking (mute value) but the cursor lands so the note reads. No pop-up for these; the row itself is the message. "Port 05150 is open." prints only when the router confirmed the mapping, never on a guess (Scholar). Scholar PASS 11-05.
