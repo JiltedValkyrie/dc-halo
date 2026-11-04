@@ -52,6 +52,8 @@ Protocol v5 (2026-11-04) is v4 plus an optional vehicle trailer after the 200 B 
 
 The whole trailer validates before the state commits; an invalid one drops the SNAP. Moving and just-changed vehicles travel in every SNAP (a change or stop repeats 4 times); one resting vehicle goes per keyframe. No trailer when nothing is due, except once a second for the live mask.
 
+Guest driving: the guest's INPUT is the driver's control on the host, which simulates the vehicle. The guest also runs the solver on its own vehicle, compares the host's pose with its own at the echoed tick, works off the error 20 % a tick, eases orientation and velocity 10 % per entry, and jumps past 3 wu. CALCULATED feel only. Approximated: no rewind and replay; collisions with the other player or a vehicle predict late. DEPARTURE from OpenCE network_objects.c:28-30 (host takes the client's word within bounds).
+
 Protocol v4 (2026-11-04) is v3 plus ITEMS; "v3" below describes v3, v4 and v5. Directory catalog stays network_version 3 (NET_DIRECTORY_VERSION).
 
 HELLO/WELCOME rows describe v2 and v3. INPUT/SNAP retain their v1/v2 layouts

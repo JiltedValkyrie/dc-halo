@@ -95,11 +95,37 @@ static void test_seats(void) {
     ph = 2; left = 1; mp_nv_seat_tick(&ph, &left, 4); CHECK(ph == 2 && !left);   /* the exit holds for the host */
     ph = 3; left = 0; mp_nv_seat_tick(&ph, &left, 1); CHECK(ph == 3);
 }
+static void test_drive(void) {
+    net_action_t a; vehicle_control_t c; memset(&a, 0, sizeof a);
+    a.throttle_i = 1.0f; a.throttle_j = 1.0f; a.flags = NET_INPUT_JUMP; a.yaw = 0.0f; a.pitch = 0.0f;
+    mp_nv_control(&a, 0, &c);
+    CHECK(c.throttle_i == 1.0f && c.throttle_j == 1.0f && c.flags == VEHICLE_CTL_JUMP && near(c.facing[0], 1.0f, 0.01f));
+    mp_nv_control(&a, 1, &c); CHECK(near(c.throttle_i, 0.7071f, 0.01f));   /* the scout's unit throttle */
+    a.throttle_i = 9.0f; a.flags = NET_INPUT_CROUCH; mp_nv_control(&a, 0, &c); CHECK(c.throttle_i == 1.0f && c.flags == VEHICLE_CTL_CROUCH);   /* the guest is untrusted */
+    /* Prediction: a 6 tick round trip at 0.3 wu/tick; the host agrees: no pull at all. */
+    static mp_nv_own_t o; float com[3] = {0, 0, 0}, f[3] = {1, 0, 0}, u[3] = {0, 0, 1}, v[3] = {0.3f, 0, 0};
+    mp_nv_entry_t e = ent(1, MP_NV_MOVING); e.vel[0] = 0.3f;
+    uint32_t tick = 100;
+    for (; tick < 110; tick++) { com[0] += 0.3f; mp_nv_own_note(&o, tick, com); }
+    e.com[0] = o.com[104 & 31][0]; e.com[1] = 0; e.com[2] = 0;
+    CHECK(!mp_nv_own_correct(&o, &e, 104, tick, com, f, u, v));
+    CHECK(near(o.err[0], 0.0f, 0.001f));
+    float was = com[0]; mp_nv_own_tick(&o, com, 5); CHECK(near(com[0], was, 0.001f));
+    /* the host disagrees by 1 wu: worked off over ticks, not counted twice by a later SNAP of the same history */
+    e.com[0] += 1.0f; CHECK(!mp_nv_own_correct(&o, &e, 104, tick, com, f, u, v));
+    was = com[0]; mp_nv_own_tick(&o, com, 30); CHECK(near(com[0] - was, 1.0f, 0.01f));
+    CHECK(!mp_nv_own_correct(&o, &e, 104, tick, com, f, u, v) && near(o.err[0], 0.0f, 0.01f));
+    /* far off: jump, whole state */
+    e.com[1] = 50.0f; CHECK(mp_nv_own_correct(&o, &e, 104, tick, com, f, u, v) && com[1] == 50.0f && v[0] == e.vel[0]);
+    /* echo too old for the ring: compare with now rather than fail */
+    e.com[1] = 0.0f; memcpy(com, e.com, 12); CHECK(!mp_nv_own_correct(&o, &e, (uint16_t)(tick - 200), tick, com, f, u, v) && near(o.err[0], 0.0f, 0.01f));
+}
 /* MORE_TESTS */
 int main(void) {
     test_codec(); test_pick();
     test_smooth(); test_snap_take();
     test_seats();
+    test_drive();
     /* MORE_CALLS */
     puts("mp_net_vehicles ok");
     return 0;

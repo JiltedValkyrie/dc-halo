@@ -36,6 +36,14 @@ class Glue(unittest.TestCase):
         self.assertIn("if (mp_level_remote_seat(r, &action)) return;", self.body("static void mp_level_remote_tick("))
         self.assertIn("mp_level_guest() && !mp_nv_wire_exit", self.body("static void vehicle_player_request_exit(void) {"))
 
+    def test_guest_drives_through_input(self):
+        ctl = self.body("static void mp_level_vehicle_ctl(void) {")
+        self.assertIn("v->driver == slot + 1", ctl)
+        self.assertIn("mp_level_vehicle_ctl();", self.body("static void vehicles_frame("))
+        guest = self.body("MP_NV_SMALL static void mp_level_vehicles_guest(")
+        self.assertIn("vi != own && vehicles.v[vi].created", guest)
+        self.assertIn("vehicle_traces_frame = (uint32_t)traces", guest)
+
     def test_guest_never_simulates_unowned(self):
         self.assertIn("mp_level_vehicles_guest(dt, focus); return;", self.body("static void vehicles_frame("))
 

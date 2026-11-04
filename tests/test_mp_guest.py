@@ -32,7 +32,7 @@ class GuestState(unittest.TestCase):
         start = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
         generated = level[start:level.index("} mp_online_t;", start) + len("} mp_online_t;")]
         generated += r'''
-_Static_assert(sizeof(mp_online_t)<=7000,"online context");
+_Static_assert(sizeof(mp_online_t)<=7600,"online context");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;} mp_run_t;
 static mp_run_t *mp_run;
