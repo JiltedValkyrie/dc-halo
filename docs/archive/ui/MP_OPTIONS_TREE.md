@@ -75,15 +75,18 @@ Tree ACCEPTED. SAVE GAME TYPE: stored in the existing HALOCFG, no new VMU file; 
 
 Rules everywhere: panel frame as above; version on the FOOTER line right-aligned x 288, mute SMALL, every MP page, never in the header (a link indicator owns the header right, then the page name draws alone); faint row = cursor lands, bar half tone, A / LEFT / RIGHT do nothing, footer B BACK only (TEAM in a type without teams: faint, cursor skips, old rule); no promise word in any player text; bare LOCAL nowhere on screen.
 
-MULTIPLAYER hub (MP ELF only; cursor FIND MATCH first visit, remembered; wrap; B = MAIN)
+MULTIPLAYER hub (MP ELF only; cursor OFFLINE (BOTS) first visit, remembered; wrap; B = MAIN)
 | row | value | note |
 |---|---|---|
+| OFFLINE (BOTS) | | You against bots on this console. No network. |
 | FIND MATCH | | Matches on the internet, with Crossplay if you want it. |
 | LOCAL (LAN) | | Consoles on the same network. |
 | HEAD-TO-HEAD (IP) | | One other console, by its address. |
 | hairline | | |
 | CUSTOMISE | callsign | Your callsign and armour, as others see them. |
 | GAME OPTIONS | DEFAULT / CUSTOM | Rules, players, items and indicators for matches you host. |
+
+OFFLINE (BOTS) (Gouache 11-05, her order via Lead): crumb OFFLINE (BOTS) / SET UP MATCH, no link indicator. Rows GAME TYPE, MAP, BOTS (live, 1 to 7, default 3), TEAM (team types), SCORE, BOT SKILL, GAME OPTIONS | START. CROSSPLAY row hidden (not faint, no mirror); no LISTING rows. START note "Start the match."; the match starts at once: no lobby, no link, no address lookup. A link kept from LOCAL (LAN) / HEAD-TO-HEAD (IP) closes first (mp_start_wait), then the match. B returns to the hub on its own row.
 
 FIND MATCH (crumb MULTIPLAYER / FIND MATCH)
 | row | value | note |
