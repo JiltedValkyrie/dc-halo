@@ -5,6 +5,7 @@ one numeric native-game endpoint in the trusted launcher environment.
 """
 import asyncio
 import base64
+import collections
 import hashlib
 import hmac
 import ipaddress
@@ -25,6 +26,12 @@ MAX_FRAME = 1514
 MAX_HTTP = 8192
 MAX_LEASE_SECONDS = 600
 HEARTBEAT_SECONDS = 25
+HELPER_CAP_SECONDS = 3600  # gateway.c refuses more; a renewed lease cannot outlive its helper.
+COUNTER_ROWS = 64
+COUNTER_FILE_BYTES = 64*1024
+# Sanitized close codes. First cause survives cleanup. No addresses, identities or payloads.
+CLOSE_REASONS = {'none':0,'client_close':1,'client_disconnect':2,'helper_exit':3,'expiry':4,
+                 'delete':5,'protocol_error':6,'send_timeout':7,'shutdown':8,'control_failure':9,'host_closed':10}
 
 
 def now_ms():
@@ -49,6 +56,31 @@ class Lease:
     control_fd: int = -1
     control_generation: int = 0
     advertised_endpoint: object = None
+    helper_end: int = 0
+    session_expires: int = 0
+    ordinal: int = 0
+    created_ms: int = 0
+    opened_ms: int = 0
+    closed_ms: int = 0
+    close_reason: str = 'none'
+    renewals: int = 0
+    browser_frames: int = 0
+    browser_bytes: int = 0
+    helper_frames: int = 0
+    helper_bytes: int = 0
+    helper_stop: object = None
+
+    def counters(self):
+        # Fixed numeric/enum fields only: this row may leave the machine.
+        return dict(schema=1,lease=self.ordinal,role=self.mode,connections=1 if self.opened_ms else 0,
+                    open_after_ms=self.opened_ms-self.created_ms if self.opened_ms else None,
+                    connected_ms=self.closed_ms-self.opened_ms if self.opened_ms else 0,
+                    lifetime_ms=self.closed_ms-self.created_ms,closed_ms=self.closed_ms,
+                    close_reason=self.close_reason,close_code=CLOSE_REASONS[self.close_reason],
+                    to_gateway_frames=self.browser_frames,to_gateway_bytes=self.browser_bytes,
+                    to_browser_frames=self.helper_frames,to_browser_bytes=self.helper_bytes,
+                    heartbeat_pings=self.heartbeat_pings,heartbeat_pongs=self.heartbeat_pongs,
+                    renewals=self.renewals,helper=self.helper_stop)
 
     def public(self):
         router = f'10.77.{self.index}.2'
@@ -112,6 +144,23 @@ class GatewayServer:
         self.lock = asyncio.Lock()
         self.tasks = set()
         self.connections = 0
+        self.ordinal = 0
+        self.counter_rows = collections.deque(maxlen=COUNTER_ROWS)
+        self.counter_file = os.environ.get('HALO_GATEWAY_COUNTERS_FILE')
+
+    def record_counters(self, lease):
+        row=lease.counters()
+        self.counter_rows.append(row)
+        if not self.counter_file:
+            return
+        # Observability never breaks networking. Bounded: current file plus one rotated copy.
+        try:
+            if os.path.exists(self.counter_file) and os.path.getsize(self.counter_file)>=COUNTER_FILE_BYTES:
+                os.replace(self.counter_file,self.counter_file+'.1')
+            with open(self.counter_file,'a',encoding='ascii') as out:
+                out.write(json.dumps(row,separators=(',',':'))+'\n')
+        except OSError:
+            pass
 
     def task(self, coro):
         task = asyncio.create_task(coro)
@@ -119,15 +168,18 @@ class GatewayServer:
         task.add_done_callback(self.tasks.discard)
         return task
 
-    async def close_lease(self, lease):
+    async def close_lease(self, lease, reason='none'):
+        if lease.close_reason=='none':
+            lease.close_reason=reason
         if lease.closing:
             return
         lease.closing = True
+        lease.closed_ms = now_ms()
         self.leases.pop(lease.token, None)
         if lease.mode == 'host':
             for other in list(self.leases.values()):
                 if other.mode == 'peer':
-                    await self.close_lease(other)
+                    await self.close_lease(other,'host_closed')
         if lease.socket:
             lease.socket.close()
         process = lease.process
@@ -153,7 +205,7 @@ class GatewayServer:
                 if os.write(lease.control_fd,message)!=len(message):
                     raise OSError('incomplete_control_write')
             except (OSError,ValueError):
-                await self.close_lease(lease)
+                await self.close_lease(lease,'control_failure')
 
     async def refresh_catalog_once(self):
         try:
@@ -178,16 +230,34 @@ class GatewayServer:
     async def watch(self, lease):
         # Helper stderr contains metadata counters only. Never forward auth/packets.
         async def read_log():
-            while await lease.process.stderr.readline():
-                pass
+            while line:=await lease.process.stderr.readline():
+                match=re.match(rb'STOP accepted=(\d+) refused=(\d+) sent=(\d+) dropped=(\d+) maxrss_kib=(\d+) failed=(\d+)',line)
+                if match:
+                    lease.helper_stop=dict(zip(('accepted','refused','sent','dropped','maxrss_kib','failed'),map(int,match.groups())))
         log = asyncio.create_task(read_log())
+        reason='helper_exit'
         try:
-            await asyncio.wait_for(lease.process.wait(), max(.001,(lease.expires-now_ms())/1000))
-        except asyncio.TimeoutError:
-            pass
+            # Renewal moves lease.expires; re-read it rather than trust the first deadline.
+            while True:
+                try:
+                    await asyncio.wait_for(asyncio.shield(lease.process.wait()), max(.001,(lease.expires-now_ms())/1000))
+                    break
+                except asyncio.TimeoutError:
+                    if now_ms()>=lease.expires:
+                        reason='expiry'
+                        break
         finally:
-            await self.close_lease(lease)
+            await self.close_lease(lease,reason)
             await log
+            self.record_counters(lease)
+
+    def renew(self, lease, session_expiry):
+        # A fresh grant of the same bounded TTL; never past session or helper lifetime.
+        target=min(now_ms()+MAX_LEASE_SECONDS*1000,session_expiry,lease.helper_end)
+        if target>lease.expires:
+            lease.expires=target
+            lease.renewals=min(1000,lease.renewals+1)
+        return lease
 
     async def create(self, session, expiry):
         async with self.lock:
@@ -210,13 +280,18 @@ class GatewayServer:
                 if not host:
                     raise ValueError('host_unavailable')
                 port = host.port
-                expiry = min(expiry,host.expires)
             else:
                 port = self.native_port
             dest = self.native_host if mode == 'native' else f'10.77.{index}.2'
             if mode=='peer' and self.game_host:
                 dest=self.game_host[0]
-            ttl = max(1,min(MAX_LEASE_SECONDS,(expiry-now_ms())//1000))
+            created=now_ms()
+            lease_expiry=min(expiry,created+MAX_LEASE_SECONDS*1000)
+            helper_end=min(expiry,created+HELPER_CAP_SECONDS*1000)
+            if mode=='peer':
+                lease_expiry=min(lease_expiry,host.expires)
+                helper_end=min(helper_end,host.helper_end)
+            ttl = max(1,(helper_end-created)//1000)
             args=[self.binary,mode,str(index),dest,str(port),str(ttl)]
             if self.directory:
                 args.extend(self.directory[:2])
@@ -250,7 +325,11 @@ class GatewayServer:
                     process.kill()
                 await process.wait()
                 raise
-            lease = Lease(secrets.token_urlsafe(32),session,min(expiry,now_ms()+ttl*1000),index,mode,port,process)
+            lease = Lease(secrets.token_urlsafe(32),session,lease_expiry,index,mode,port,process)
+            lease.helper_end=helper_end
+            self.ordinal+=1
+            lease.ordinal=self.ordinal
+            lease.created_ms=created
             lease.native_host = self.native_host
             if mode=='host' and self.game_host:
                 lease.advertised_endpoint=dict(host=self.game_host[2],port=self.game_host[3])
@@ -266,7 +345,7 @@ class GatewayServer:
                     if os.write(control_write,message)!=len(message):
                         raise OSError('incomplete_control_write')
                 except (OSError,ValueError):
-                    await self.close_lease(lease)
+                    await self.close_lease(lease,'control_failure')
                     raise ValueError('control_unavailable')
                 if self.catalog_task is None:
                     self.catalog_task=self.task(self.refresh_catalog())
@@ -302,6 +381,7 @@ class GatewayServer:
             return
         lease.consumed = True
         lease.socket = writer
+        lease.opened_ms = now_ms()
         accept = base64.b64encode(hashlib.sha1((key+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest())
         writer.write(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+b'\r\n\r\n')
         await writer.drain()
@@ -351,6 +431,8 @@ class GatewayServer:
                 elif opcode==2:
                     if payload[12:14] not in (b'\x08\x00',b'\x08\x06'):
                         raise ValueError('unsupported_ethernet')
+                    lease.browser_frames+=1
+                    lease.browser_bytes+=n
                     lease.process.stdin.write(struct.pack('!H',n)+payload)
                     await asyncio.wait_for(lease.process.stdin.drain(),1)
 
@@ -361,17 +443,38 @@ class GatewayServer:
                 if not 14<=n<=MAX_FRAME:
                     raise ValueError('invalid_helper_frame')
                 payload=await asyncio.wait_for(lease.process.stdout.readexactly(n),1)
+                lease.helper_frames+=1
+                lease.helper_bytes+=n
                 await ws_send(payload)
 
         tasks=[asyncio.create_task(from_browser()),asyncio.create_task(to_browser()),
                asyncio.create_task(self.heartbeat(lease, ws_send))]
         try:
-            await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
+            done,_=await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
+            reason=self.ws_close_reason(tasks,done)
+        except BaseException:
+            reason='shutdown'
+            raise
         finally:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks,return_exceptions=True)
-            await self.close_lease(lease)
+            await self.close_lease(lease,reason)
+
+    @staticmethod
+    def ws_close_reason(tasks,done):
+        for index,task in enumerate(tasks):
+            if task not in done or task.cancelled():
+                continue
+            error=task.exception()
+            if error is None:
+                return 'client_close' if index==0 else 'expiry'
+            if isinstance(error,asyncio.TimeoutError):
+                return 'send_timeout'
+            if isinstance(error,ValueError):
+                return 'protocol_error'
+            return ('client_disconnect','helper_exit','send_timeout')[index]
+        return 'none'
 
     async def handle(self, reader, writer):
         if self.connections>=16:
@@ -440,7 +543,7 @@ class GatewayServer:
                 raise ValueError('empty_body_required')
             if path==PREFIX and method=='POST':
                 try:
-                    lease=await self.create(session,min(expiry,now_ms()+MAX_LEASE_SECONDS*1000))
+                    lease=await self.create(session,expiry)
                 except ValueError as exc:
                     await self.response(writer,'409 Conflict',{'error':str(exc)});return
                 await self.response(writer,'201 Created',lease.public());return
@@ -449,8 +552,10 @@ class GatewayServer:
             if not lease or lease.session!=session or lease.expires<=now_ms():
                 await self.response(writer,'404 Not Found',{'error':'lease_unavailable'});return
             if method=='DELETE':
-                await self.close_lease(lease)
+                await self.close_lease(lease,'delete')
                 await self.response(writer,'204 No Content',None)
+            elif method=='POST' and not headers.get('upgrade'):
+                await self.response(writer,'200 OK',self.renew(lease,expiry).public())
             elif method=='GET' and headers.get('upgrade','').lower()=='websocket':
                 await self.websocket(reader,writer,lease,headers)
             elif method=='GET':
@@ -474,7 +579,7 @@ class GatewayServer:
 
     async def shutdown(self):
         for lease in list(self.leases.values()):
-            await self.close_lease(lease)
+            await self.close_lease(lease,'shutdown')
         if self.catalog_task:
             self.catalog_task.cancel()
         if self.tasks:

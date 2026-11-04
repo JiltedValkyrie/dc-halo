@@ -61,6 +61,7 @@ export function createEthernetBridge(Module,{origin,WebSocketClass=WebSocket,now
     current.onclose=event=>{if(ticket===attempt){closeCode=Number.isInteger(event?.code)&&event.code>=1000&&event.code<=4999?event.code:0;stop('disconnected');}};schedule();
   }
   const bridge={connect,stop,
+    extendLease(next){if(Number.isSafeInteger(next)&&next>expires&&next-wallNow()<=3600000)expires=next;},
     coreStopped(){if(!stopping)closeTransport('core-stopped');},
     send(bytes,gen){
       if(state!=='gateway-authenticated'||gen!==generation||wallNow()>=expires||!validFrame(bytes)||queue.length>=MAX_FRAMES||queuedBytes+bytes.length>MAX_BYTES){++stats.txDropped;return 0;}

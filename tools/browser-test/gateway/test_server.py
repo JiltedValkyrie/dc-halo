@@ -75,6 +75,51 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         w.close();await w.wait_closed();await asyncio.sleep(.1)
         self.assertFalse(self.server.leases)
 
+    async def test_renewal_extends_past_grant_then_expires_with_counters(self):
+        with patch('server.MAX_LEASE_SECONDS',2):
+            status,lease=await self.request('POST',expiry=now_ms()+30000)
+            self.assertEqual(status,201)
+            r,w=await self.websocket(lease)
+            first=lease['expiresAt']
+            for _ in range(3):
+                await asyncio.sleep(1)
+                status,lease=await self.request('POST',lease['websocketPath'],expiry=now_ms()+30000)
+                self.assertEqual(status,200)
+            self.assertGreater(lease['expiresAt'],first)
+            status,_=await self.request('POST',lease['websocketPath'],session='b'*64)
+            self.assertEqual(status,404)
+            await asyncio.sleep(3.2)
+        for _ in range(40):
+            if self.server.counter_rows:break
+            await asyncio.sleep(.1)
+        row=self.server.counter_rows[-1]
+        self.assertEqual(row['close_reason'],'expiry');self.assertEqual(row['renewals'],3)
+        self.assertEqual(row['connections'],1);self.assertGreater(row['connected_ms'],4000)
+        self.assertNotIn('session',row);self.assertNotIn(lease['lease'],json.dumps(row))
+        w.close()
+
+    async def test_renewal_never_passes_session_or_helper_end(self):
+        expiry=now_ms()+5000
+        _,lease=await self.request('POST',expiry=expiry)
+        _,again=await self.request('POST',lease['websocketPath'],expiry=now_ms()+999999)
+        self.assertLessEqual(again['expiresAt'],expiry)
+
+    async def test_disconnect_releases_lease_so_later_delete_is_404(self):
+        _,lease=await self.request('POST')
+        r,w=await self.websocket(lease)
+        w.close();await w.wait_closed()
+        for _ in range(40):
+            if not self.server.leases:break
+            await asyncio.sleep(.1)
+        self.assertEqual(self.server.leases,{})
+        self.assertEqual((await self.request('DELETE',lease['websocketPath']))[0],404)
+        for _ in range(40):
+            if self.server.counter_rows:break
+            await asyncio.sleep(.1)
+        row=self.server.counter_rows[-1]
+        self.assertEqual(row['close_reason'],'client_disconnect')
+        self.assertEqual(row['helper']['failed'],0)
+
     async def test_unmasked_frame_closes_lease(self):
         _,lease=await self.request('POST');r,w=await self.websocket(lease)
         w.write(b'\x82\x0e'+b'x'*14);await w.drain()

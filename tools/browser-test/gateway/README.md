@@ -208,3 +208,18 @@ and wrong-pin/auth fixtures. That fixture launches only ephemeral loopback
 listeners with synthetic identities and temporary state. It never restarts the
 configured gateway or directory. Browser VMU, deployment, WAN and paired gameplay
 remain separate acceptance gates.
+
+## Lease renewal and traffic counters
+
+`POST /api/guest-network/<lease>` by its owner grants a fresh bounded TTL: expiry becomes
+the earliest of now+600s, session expiry and helper end. Max2 leases and auth are unchanged. The helper now
+starts for up to its 3600s cap, so a session cannot outlive one hour: the last renewal stops
+growing, the browser reports renew state final, then the lease expires and guest networking
+ends (`terminalReason` 2). A new boot gets a new lease. Failed renewals are counted and retried
+every 15s until expiry. Closing the socket releases the lease, so the later cleanup DELETE
+normally answers 404; helper and mapping are already gone, so this is not a leak.
+
+`HALO_GATEWAY_COUNTERS_FILE` (optional) receives one JSON row per lease at close: frames and
+bytes per direction, open time, sanitized close reason, heartbeat and renewal counts and helper
+STOP numbers. One lease carries at most one connection. No token, session, address or payload.
+Bounded: 64KiB plus one rotated copy, last 64 rows in memory. Read with `tools/net/gateway_report.py`.

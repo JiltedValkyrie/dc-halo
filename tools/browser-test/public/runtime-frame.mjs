@@ -5,7 +5,7 @@ let network, failed = false;
 const metrics = { frameCount: 0, memoryBytes: 0, audioState: "unavailable", audioPath: "unavailable", sampleRate: 0,
   workletUnderrunFrames: 0, workletDroppedFrames: 0,
   bufferedMs: 0, audioStarvations: 0, maxAudioGapMs: 0, longTasks: 0, maxLongTaskMs: 0,
-  networkTerminalReason: 0, networkCloseCode: 0, networkStartupFrames: 0, networkTxFrames: 0, networkRxFrames: 0, networkTxDropped: 0, networkRxDropped: 0, networkDeviceStarted: 0, networkTransportReady: 0 };
+  networkTerminalReason: 0, networkCloseCode: 0, networkStartupFrames: 0, networkTxFrames: 0, networkRxFrames: 0, networkTxDropped: 0, networkRxDropped: 0, networkDeviceStarted: 0, networkTransportReady: 0, networkRenewState: 0, networkRenewals: 0, networkRenewFailures: 0 };
 let notify = () => {};
 function sample() {
   if (!core || stopped) return;
@@ -16,6 +16,9 @@ function sample() {
     metrics.networkTerminalReason = m.terminalReason; metrics.networkCloseCode = m.closeCode;
     metrics.networkTxFrames = m.txFrames; metrics.networkRxFrames = m.rxFrames;
     metrics.networkTxDropped = m.txDropped; metrics.networkRxDropped = m.rxDropped;
+    // 0 idle, 1 renewed, 2 final grant, 3 last renewal failed.
+    metrics.networkRenewState = { idle: 0, renewed: 1, final: 2, failed: 3 }[m.renewState] ?? 0;
+    metrics.networkRenewals = m.renewals; metrics.networkRenewFailures = m.renewFailures;
     metrics.networkDeviceStarted = Number(m.deviceStarted); metrics.networkTransportReady = Number(m.transportReady);
   }
   const worklet = core._flyAud;
