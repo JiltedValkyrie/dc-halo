@@ -1,6 +1,16 @@
-# sslip.io gives a stable HTTPS name for this IP with no domain to buy. The Worker is the only intended caller:
-# every route still needs the dedicated keys the backends check.
-PUBLIC_IP.sslip.io {
+# directory.<domain>: consoles, Flycast and b12 images connect here. Caddy adds the ingress key
+# and the real client address, overwriting anything the caller sent.
+directory.DOMAIN {
+	@directory path /v1/dce/*
+	reverse_proxy @directory 127.0.0.1:18119 {
+		header_up X-Halo-Directory-Key {env.HALO_INGRESS_KEY}
+		header_up X-Halo-Client-IP {remote_host}
+	}
+	respond 404
+}
+
+# origin.<domain>: the Cloudflare Worker only. Backends still check its dedicated keys.
+origin.DOMAIN {
 	@directory path /v1/dce/*
 	reverse_proxy @directory 127.0.0.1:18119
 	reverse_proxy /api/* 127.0.0.1:18116
