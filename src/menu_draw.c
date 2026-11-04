@@ -269,7 +269,9 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
     int room = PANEL_VALUE_R - PANEL_TEXT_X;
     if (has_value) room -= tw(s, MW_FONT_ITEM, value, pct) + 14;
     if (base - PANEL_ROW_OFF + PANEL_PITCH > md_rows_end) md_rows_end = base - PANEL_ROW_OFF + PANEL_PITCH;
-    mw_text_fit(s, MW_FONT_ITEM, PANEL_TEXT_X, base, it->label, colour, room, pct, 60, 0);
+    const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0;   /* an imported friend: its icon before the name (as the other rows) */
+    if (shift) opi_draw(s, PANEL_TEXT_X, base - PANEL_ROW_OFF + 1, 1, dim ? 0.5f : 1.0f);
+    mw_text_fit(s, MW_FONT_ITEM, PANEL_TEXT_X + shift, base, it->label, colour, room - shift, pct, 60, 0);
     if (has_value) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base, value, selected ? colour : dim ? MW_FAINT : MW_VALUE, PANEL_VALUE_R - PANEL_TEXT_X - 40, pct, 60, 1);
 }
 
@@ -427,6 +429,12 @@ static void card_draw(const page_t *p, const card_t *c) {
     const mw_sink_t *s = p->s;
     if (md_panel) {   /* the panel keeps the note (2 lines at most, under a hairline), the OBJECTIVE under the rows, a warning where the second note line goes */
         if (md_panel == PANEL_MAIN) return;
+        if (c->badge > 0 && !c->badge_slate) {   /* a contract's difficulty: Halo CE's icon (or the four squares) at the header's right end, in the version's place */
+            const unsigned icon = (unsigned)c->badge - 1u < MENU_ICONS ? (unsigned)c->badge - 1u : MENU_ICON_LEGENDARY;
+            if (!icon_hook || !icon_hook(s, icon, PANEL_VALUE_R - MENU_ICON_W, 114))
+                for (int i = 0; i < MENU_ICONS; i++) s->rect(s->user, PANEL_VALUE_R - MENU_ICONS * 16 + i * 16 + 2, 118, 12, 12, i <= (int)icon ? MW_ACCENT : 0x99324858u);
+            md_net_shown = 1;
+        }
         if (c->badge > 0 && c->badge_slate) {   /* the hardest difficulty beaten, a word at the header's right end */
             static const char *const best[MENU_ICONS] = { "BEST EASY", "BEST NORMAL", "BEST HEROIC", "BEST LEGENDARY" };
             mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, 112 + 22, best[(c->badge - 1) % MENU_ICONS], MW_MUTE, 100);
@@ -436,9 +444,10 @@ static void card_draw(const page_t *p, const card_t *c) {
         s->rect(s->user, 0, rule, PANEL_PAGE_W, 1, mw_theme->hair);
         const int note_h = c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + 14, 100, 70) : 0;
         if (warn) mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 80, 0);
-        if (c->extra && c->extra[0]) {
-            const int y = base + note_h + (warn ? 20 : 8) + 14;
-            s->text(s->user, MW_FONT_SMALL, PANEL_TEXT_X, y, c->extra_title ? c->extra_title : "", MW_MUTE, 100);
+        const int ey = base + note_h + (warn ? 20 : 8) + 14;
+        if (c->extra && c->extra[0] && ey + 16 + 14 <= PANEL_FOOT_RULE - 4) {   /* no room under a full list: the block goes (the note and the footer keep theirs) */
+            const int y = ey;
+            mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, y, c->extra_title ? c->extra_title : "", MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 70, 0);   /* the longest title (the adapter warning) fits the column */
             mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, y + 16, c->extra, MW_WHITE, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8, 100, 70);
         }
         return;
@@ -3067,7 +3076,8 @@ static void page_discog(page_t *p, const menu_t *m) {
         char note[200], now[16], total[16];
         discog_time_text(dp->pos_ms, now, sizeof(now));
         discog_time_text(dp->len_ms, total, sizeof(total));
-        snprintf(note, sizeof(note), "%s / %s. %s%s%s. %s%s", now, total, tr->subtitle, tr->subtitle[0] ? ". " : "", discog_albums[album].name,
+        const char *artist = discog_artist(dp->flat);
+        snprintf(note, sizeof(note), "%s%s%s / %s. %s%s%s. %s%s", md_panel ? artist : "", md_panel && artist[0] ? ". " : "", now, total, tr->subtitle, tr->subtitle[0] ? ". " : "", discog_albums[album].name,
                  dp->paused ? "Paused" : "Playing", dp->loop == DP_LOOP_ONE ? ". Loop 1." : dp->loop == DP_LOOP_ALL ? ". Loop all." : "");
         begin(p, discog_albums[album].name, 0, 0);
         list_row(p, 0, tr->title, NULL, 1);
@@ -3095,9 +3105,11 @@ static void page_discog(page_t *p, const menu_t *m) {
         list_rows(p, items, n, sel);
         if (n) {
             const discog_track_t *tr = discog_track(flats[sel]);
+            static char track_note[160];
             c.name = tr->title;
             c.value = discog_artist(flats[sel]);
-            c.note = tr->subtitle[0] ? tr->subtitle : "Press A to play it.";
+            if (md_panel && c.value[0]) { snprintf(track_note, sizeof(track_note), "%s. %s", c.value, tr->subtitle[0] ? tr->subtitle : "Press A to play it."); c.note = track_note; }   /* UI-11: the panel has no card name / value: the credit leads the note */
+            else c.note = tr->subtitle[0] ? tr->subtitle : "Press A to play it.";
         }
         card_draw(p, &c);
         footer(p, hints_select, 2, NULL, 0);
@@ -3116,7 +3128,7 @@ static void page_discog(page_t *p, const menu_t *m) {
         } else {
             static char note[64];
             const int count = dp_album_rows(m->dg_present, rows[row], flats);
-            snprintf(note, sizeof(note), "%d track%s. Press A to see them.", count, count == 1 ? "" : "s");
+            snprintf(note, sizeof(note), "%s%s%d track%s. Press A to see them.", md_panel && discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : "", md_panel && discog_albums[rows[row]].artist[0] ? ". " : "", count, count == 1 ? "" : "s");
             c.name = discog_albums[rows[row]].name;
             c.value = discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : NULL;
             c.note = note;
