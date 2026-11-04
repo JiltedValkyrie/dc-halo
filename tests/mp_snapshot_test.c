@@ -160,7 +160,7 @@ static void sender_policy(void) {
     CHECK(sent==30);
     net_rate_reset(&r.online.snapshot_rate); r.online.ticket.peer_link=0; sent=0;
     for (int t=0;t<30;t++) { r.match.game.tick=t; mp_level_snapshot_send(&co); }
-    CHECK(sent==10);  /* unknown peer never inferred BBA */
+    CHECK(sent==8);  /* unknown peer never inferred BBA */
     r.match.game.tick=100; const unsigned prev=sent;
     link_run=0; mp_level_snapshot_send(&co); link_run=1;
     r.online.ticket.nonce=8; mp_level_snapshot_send(&co); r.online.ticket.nonce=7;

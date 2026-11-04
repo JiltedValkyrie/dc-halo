@@ -313,7 +313,7 @@ guest-to-host. PPP framing/escaping/compression and actual line quality require
 measurement. The 5.2 KB/s session-byte gate is not an on-wire bandwidth result;
 control and reliable-event traffic need budget before the match loop is accepted.
 
-`net_rate.h` implements v2 send intervals at a 30 Hz simulation tick. Both
+`net_rate.h` implements send intervals at a 30 Hz simulation tick; since v5 the modem SNAP is every 4th tick, not 3rd, for every protocol (the tables above and below quote 10 Hz). Both
 links must be known BBA to use the fast profile; never infer that from RTT. Legacy
 v1 WELCOME has no host-link field, so v1 stays on the conservative slow profile.
 Reset the scheduler and codec states at each match. A late tick produces at most
