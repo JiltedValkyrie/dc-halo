@@ -4,6 +4,13 @@ Lead final calls when Parity, Senior, Scholar, Junior no agree. One entry per ca
 
 Format: date | question | sides (who say what) | CALL | why | tracker row.
 
+## 2026-11-04 | Overnight autonomy (user, 2026-11-04 night): Lead takes executive action, nothing gated on her
+
+- Her words: "Nothing is gated on me. You can take executive action for tonight for me." Orders that night: ODST-style compact menus, all Xbox MP settings in the DC menu (no network code), finish MP maps and bugs, finish cutscene wiring vs OpenCE, remove cross-quad rocks from MP, EXTRAS row (DISCOGRAPHY, THEATRE, ONI DATABASE), CUSTOMISE = NAME / COLOUR / SEX, KOTH + CTF + Oddball + Race, Parity may boot Flycast.
+- Calls (Lead): (1) Title lockup / menu look: her ODST shot beats Gouache's ruler ruling; panel + Saira Semi Condensed Medium 17/14/11 both themes (Parity: pak 23,422 B, pause VRAM 32,768 B = DOSSIER_VRAM_MAX, HUD-face fallback below 480 KB free). (2) Mode order King, CTF, Oddball, settings fields, Race last; Race v1 on foot, bots walk flags via mp_nav (DEPARTURE: retail bots do not race). (3) Announcer: active mode MUST set resident per match, at 11 kHz. (4) Active mode art (flag 66 / ball 44 / hill 11 KB) and pause Saira are inputs of the fit-levels reserve on MP maps (F15.fit). (5) SAVE GAME TYPE: 8 slots, 8-char tag, inside HALOCFG, no new VMU block. (6) Rocks: MP no rock cross-quads, her campaign far cuts + one new 52-tri cut. (7) Battle Creek grass spots: blended senv, keep alpha, RGB unpremultiplied (not opaque_runtime Tier A). (8) Reflection metal: tint faithful to OpenCE, no bake fix.
+- Limits kept: no commit to main, no push of main, no deletes beyond the Recycle Bin with her standing yes (PARITYTEST copies), no new image from a dirty tree, versioning only from her in this chat, F78 / F82 / a10 frozen, no subagents tonight (her order).
+- Tracker: F15.tele, F15.exec, UI-09, F15.mode rows, F-MP-NO-ROCK-CARDS, F15.fit.
+
 ## 2026-11-01 | Shader test rows (grass, snow): resident RAM waiver for the TEST image only
 
 - Data (Cortana): grass + snow runtime +7,156 B resident with the rows OFF (level text +6,229, bss +551, menu_draw +292, menu +52, settings +32); no named offset; ON: RAM 2.4 KB, VRAM grass 2.5 KB + snow 2-4 KB; SHARP grass +131 KB bin (262 KB AA 2X), next level load, refused on a50/b30/c20. Audio 0. OpenCE: no such pass (DEPARTURE, F-NEAR-GROUND).
