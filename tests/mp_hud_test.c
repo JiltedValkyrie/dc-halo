@@ -222,8 +222,31 @@ static void sound_queue(void) {
     CHECK(mp_sound_queue_play(&q, -1, 0) == MP_NONE && mp_sound_queue_play(&q, MP_SOUND_COUNT, 0) == MP_NONE, "out of the enum");
 }
 
+/* every retail preset's place line with a tie (Lead 11-04, her \"Tied for 3rd place with  :00\"): a points type never prints a time, a time type prints m:ss with no blank minute and no double space */
+static void place_line_audit(void) {
+    for (int id = 0; id < MP_PRESET_COUNT; id++) {
+        mp_game_t g;
+        mp_variant_t v;
+        char out[96];
+        mp_variant_preset(&v, id);
+        if (v.teams) continue;   /* a team game's line is the team branch ("Red leads Blue", "Teams tied at") */
+        mp_game_init(&g, &v, 4, NULL);
+        const int time_type = v.mode == MP_MODE_KING || (v.mode == MP_MODE_ODDBALL && v.ball_type != 2);
+        for (int s = 0; s < 3; s++) {   /* 0 s, 59 s, 61 s of time; 0, 5, 40 points */
+            const int32_t value = time_type ? (s == 0 ? 0 : s == 1 ? 59 * MP_TICKS_PER_SECOND : 61 * MP_TICKS_PER_SECOND) : (s == 0 ? 0 : s == 1 ? 5 : 40);
+            for (int p = 0; p < 4; p++) g.p[p].score = v.mode == MP_MODE_RACE ? value * 33 : value;
+            CHECK(mp_hud_score_line(out, sizeof(out), &g, 2) > 0 && strstr(out, "Tied for"), "a tie reads Tied for");
+            CHECK(!strstr(out, "  ") && !strstr(out, " :"), "no double space, no blank minute");
+            CHECK(!!strchr(out, ':') == time_type, time_type ? "a time type prints m:ss" : "a points type prints no time");
+            if (time_type && s == 1) CHECK(strstr(out, "0:59"), "59 s reads 0:59");
+            if (time_type && s == 2) CHECK(strstr(out, "1:01"), "61 s reads 1:01");
+            if (!time_type && s == 0) CHECK(strstr(out, "with 0"), "0 points reads 0");
+        }
+    }
+}
+
 int main(void) {
-    words(); names(); kill_feed(); places(); outcomes(); state_line(); sound_queue(); king_time_line();
+    words(); names(); kill_feed(); places(); outcomes(); state_line(); sound_queue(); king_time_line(); place_line_audit();
     printf("mp_hud: %d failures\n", failures);
     return failures != 0;
 }

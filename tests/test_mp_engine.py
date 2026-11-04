@@ -773,6 +773,8 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn('"weapons\\\\flag\\\\flag"', lv)
         self.assertIn('"weapons\\\\ball\\\\ball"', lv)
         self.assertIn("pcount += mp_art_rows(table, mcount, rows + (size_t)pcount * PL_ROW_BYTES);", lv)
+        self.assertIn("case MP_MODE_SLAYER: set = teams ? set_slayer_team : set_slayer;", lv)   # Slayer and Team Slayer announce too (kill streaks 14-18, name 21 / 35, game over 1)
+        self.assertIn('named_tag("edom", path[k])', lv)   # the MODEL tag keys models.pak: the weap tag of the same path made b6 log 'no flag / ball on this map' and draw nothing
         self.assertLess(lv.index("    mp_art_sync();   /* MULTIPLAYER"), lv.index("    sync_vehicle_placements();   /* P-B3"))
         self.assertIn("(mp_mode ? MP_ART_PLACE : 0)", lv)
         self.assertLessEqual(lv.count("mp_art_sync()"), 4)

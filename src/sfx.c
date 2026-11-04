@@ -461,6 +461,17 @@ int sfx_preload(uint32_t tag_index) {
     return sfx_preload_n(tag_index, ~0u);
 }
 
+#if DCE_MULTIPLAYER
+const char *sfx_preload_why_not(uint32_t tag_index) {
+    if (!slots) return "no sound index loaded";
+    const tag_row *t = find_tag(tag_index);
+    if (!t || !t->count) return "no sfx index row for the tag";
+    unsigned playable = 0;
+    for (uint32_t i = 0; i < t->count && t->first + i < entry_count; i++) playable += !(entries[t->first + i].flags & FLAG_UNPLAYABLE);
+    return playable ? "no AICA room or the read failed (see the AUDIO line)" : "every clip is unplayable (stereo or over 65534 samples: the AICA plays mono)";
+}
+#endif
+
 /* The clips of a block still to load, first..first+count-1, starting at *at: the run that one read brings in (consecutive
  * clips while the run spans at most cap, at least one clip). Returns 0 when none is left. */
 static int block_run(uint32_t first, uint32_t count, uint32_t cap, uint32_t *at, uint32_t *run_start, uint32_t *run_end) {
