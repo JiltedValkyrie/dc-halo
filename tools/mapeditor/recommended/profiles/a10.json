@@ -1,0 +1,2126 @@
+{
+  "actors": [
+    {
+      "cutscene_hidden": true,
+      "object_index": 207,
+      "object_name": "pipe_x10",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "lod": "low",
+      "object_index": 209,
+      "object_name": "x10_pelican_1",
+      "scene": "x10"
+    },
+    {
+      "object_index": 210,
+      "object_name": "johnson",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "object_index": 211,
+      "object_name": "assistant",
+      "offset": [
+        0.1,
+        0.0,
+        0.0
+      ],
+      "scene": "x10"
+    },
+    {
+      "object_index": 212,
+      "object_name": "technician",
+      "offset": [
+        0.1,
+        0.0,
+        0.0
+      ],
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "lod": "low",
+      "object_index": 213,
+      "object_name": "x10_pelican_2",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 214,
+      "object_name": "x10_warthog_1",
+      "scene": "x10"
+    },
+    {
+      "object_index": 238,
+      "object_name": "space_bomber_1",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 239,
+      "object_name": "space_bomber_2",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 240,
+      "object_name": "space_bomber_3",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 241,
+      "object_name": "space_bomber_4",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 243,
+      "object_name": "x10_crew_1l",
+      "scene": "x10",
+      "variant": 14
+    },
+    {
+      "lod": "low",
+      "object_index": 244,
+      "object_name": "x10_scorpion_1",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "lod": "low",
+      "object_index": 245,
+      "object_name": "x10_scorpion_2",
+      "scene": "x10"
+    },
+    {
+      "object_index": 246,
+      "object_name": "scenery_pelican_1",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 247,
+      "object_name": "scenery_pelican_2",
+      "scene": "x10"
+    },
+    {
+      "object_index": 248,
+      "object_name": "space_bomber_5",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 249,
+      "object_name": "space_bomber_6",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 250,
+      "object_name": "x10_crew_panic_1",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 251,
+      "object_name": "x10_crew_panic_2",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 255,
+      "object_name": "x10_crew_3l",
+      "scene": "x10"
+    },
+    {
+      "object_index": 256,
+      "object_name": "x10_crew_2l",
+      "scene": "x10",
+      "variant": 13
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 258,
+      "object_name": "x10_crew_pr",
+      "scene": "x10",
+      "variant": 11
+    },
+    {
+      "object_index": 259,
+      "object_name": "x10_crew_pl",
+      "scene": "x10",
+      "variant": 12
+    },
+    {
+      "object_index": 262,
+      "object_name": "casket_2",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 263,
+      "object_name": "casket_1",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 264,
+      "object_name": "x10_tube",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 265,
+      "object_name": "x10_crew_panic_3",
+      "scene": "x10"
+    },
+    {
+      "object_index": 271,
+      "object_name": "x10_light_1",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "object_index": 272,
+      "object_name": "x10_light_2",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "object_index": 273,
+      "object_name": "x10_light_3",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "object_index": 274,
+      "object_name": "x10_light_4",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 275,
+      "object_name": "hog_1_driver",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 276,
+      "object_name": "hog_1_gunner",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 277,
+      "object_name": "hog_1_passenger",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 278,
+      "object_name": "x10_run_1a",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 279,
+      "object_name": "x10_run_1b",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "lod": "low",
+      "object_index": 280,
+      "object_name": "x10_run_1c",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 281,
+      "object_name": "x10_run_1d",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 282,
+      "object_name": "x10_run_2a",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 284,
+      "object_name": "x10_run_2c",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 285,
+      "object_name": "x10_run_2d",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 286,
+      "object_name": "x10_warthog_2",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 287,
+      "object_name": "x10_warthog_3",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 288,
+      "object_name": "hog_2_driver",
+      "scene": "x10",
+      "variant": 100
+    },
+    {
+      "lod": "low",
+      "object_index": 289,
+      "object_name": "hog_3_driver",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 290,
+      "object_name": "x10_warthog_1a",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 291,
+      "object_name": "x10_warthog_1b",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 292,
+      "object_name": "x10_warthog_1c",
+      "offset": [
+        -10.0,
+        0.0,
+        0.1
+      ],
+      "representation": "card",
+      "scene": "x10",
+      "yaw_offset": 45
+    },
+    {
+      "lod": "low",
+      "object_index": 293,
+      "object_name": "x10_warthog_1d",
+      "offset": [
+        -3.0,
+        -3.8,
+        0.0
+      ],
+      "representation": "card",
+      "scene": "x10",
+      "yaw_offset": -95
+    },
+    {
+      "object_index": 294,
+      "object_name": "x10_rack_1a",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "object_index": 295,
+      "object_name": "x10_rack_1b",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "object_index": 296,
+      "object_name": "x10_oxy_1a",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 297,
+      "object_name": "x10_oxy_1b",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 298,
+      "object_name": "x10_warthog_2a",
+      "offset": [
+        -1.9,
+        -1.7,
+        0.0
+      ],
+      "representation": "card",
+      "scene": "x10",
+      "yaw_offset": -25
+    },
+    {
+      "lod": "low",
+      "object_index": 299,
+      "object_name": "x10_warthog_2b",
+      "offset": [
+        -1.5,
+        -0.1,
+        0.0
+      ],
+      "representation": "card",
+      "scene": "x10",
+      "yaw_offset": -40
+    },
+    {
+      "object_index": 300,
+      "object_name": "x10_oxy_1c",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 301,
+      "object_name": "x10_tank_1a",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 302,
+      "object_name": "x10_oxy_2a",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 303,
+      "object_name": "x10_oxy_2b",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "lod": "low",
+      "object_index": 304,
+      "object_name": "x10_tank_2a",
+      "offset": [
+        2.2,
+        0.0,
+        0.0
+      ],
+      "representation": "card",
+      "scene": "x10",
+      "yaw_offset": 90
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 305,
+      "object_name": "x10_rack_3a",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 306,
+      "object_name": "x10_rack_3b",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 307,
+      "object_name": "x10_rack_3c",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 308,
+      "object_name": "x10_pel_3a",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 309,
+      "object_name": "x10_tank_3a",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "lod": "low",
+      "object_index": 310,
+      "object_name": "x10_tank_3b",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 311,
+      "object_name": "x10_oxy_2c",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "lod": "low",
+      "object_index": 316,
+      "object_name": "x10_pelican_3",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 317,
+      "object_name": "x10_cryo_steam_1a",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 318,
+      "object_name": "x10_cryo_steam_1b",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 319,
+      "object_name": "x10_cryo_steam_2a",
+      "scene": "x10"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 320,
+      "object_name": "x10_cryo_steam_2b",
+      "scene": "x10"
+    },
+    {
+      "object_index": 323,
+      "object_name": "scenery_bomber",
+      "representation": "card",
+      "scene": "x10"
+    },
+    {
+      "object_index": 330,
+      "object_name": "x10_hangar_light_1",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "object_index": 331,
+      "object_name": "x10_hangar_light_2",
+      "representation": "mesh",
+      "scene": "x10"
+    },
+    {
+      "object_index": 352,
+      "object_name": "marine_x30_4",
+      "scene": "x30",
+      "variant": 0
+    },
+    {
+      "object_index": 353,
+      "object_name": "marine_x30_5",
+      "scene": "x30",
+      "variant": 11
+    },
+    {
+      "object_index": 354,
+      "object_name": "marine_x30_6",
+      "scene": "x30",
+      "variant": 11
+    },
+    {
+      "object_index": 356,
+      "object_name": "marine_x30_8",
+      "scene": "x30",
+      "variant": 11
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 361,
+      "object_name": "x30_rifle",
+      "scene": "x30"
+    },
+    {
+      "cutscene_hidden": true,
+      "object_index": 362,
+      "object_name": "x30_rifle_2",
+      "scene": "x30"
+    }
+  ],
+  "baseline": "6539e46cae7696042158c97414e28fd13c9020754e9ea8fa98e6fd34d851f57c",
+  "created_utc": "2026-11-02T18:35:48.445314+00:00",
+  "id": "88124f74-e463-476e-a972-52c74ce347ad",
+  "name": "Saved 2026-11-02 13:35",
+  "placements": [
+    {
+      "block_index": 15,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2029,
+      "name": "h_barricade_large_gap #15",
+      "offset": [
+        -0.2,
+        0.0,
+        0.0
+      ],
+      "pos": [
+        -17.034900665283203,
+        -15.873900413513184,
+        0.01099490001797676
+      ]
+    },
+    {
+      "block_index": 16,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2029,
+      "name": "h_barricade_large_gap #16",
+      "offset": [
+        -0.2,
+        0.0,
+        0.0
+      ],
+      "pos": [
+        -19.13629913330078,
+        -15.972800254821777,
+        0.011238900013267994
+      ]
+    },
+    {
+      "block_index": 17,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2029,
+      "name": "h_barricade_large_gap #17",
+      "offset": [
+        -0.2,
+        0.0,
+        0.0
+      ],
+      "pos": [
+        -19.162799835205078,
+        -14.275246620178223,
+        0.010994800366461277
+      ]
+    },
+    {
+      "block_index": 21,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2032,
+      "name": "h_barricade_small_visor #21",
+      "offset": [
+        -0.2,
+        0.0,
+        0.0
+      ],
+      "pos": [
+        -24.739599227905273,
+        -15.332367897033691,
+        0.010994800366461277
+      ]
+    },
+    {
+      "block_index": 22,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2032,
+      "name": "h_barricade_small_visor #22",
+      "offset": [
+        -0.2,
+        0.0,
+        0.0
+      ],
+      "pos": [
+        -26.472000122070312,
+        -15.296967506408691,
+        0.010994800366461277
+      ]
+    },
+    {
+      "block_index": 23,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2032,
+      "name": "h_barricade_small_visor #23",
+      "offset": [
+        -0.2,
+        0.0,
+        0.0
+      ],
+      "pos": [
+        -26.527000427246094,
+        -16.563600540161133,
+        0.010994800366461277
+      ]
+    },
+    {
+      "block_index": 39,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2029,
+      "name": "h_barricade_large_gap #39",
+      "pos": [
+        -30.35009002685547,
+        -12.770743370056152,
+        0.010994828306138515
+      ]
+    },
+    {
+      "block_index": 47,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #47",
+      "pos": [
+        -31.04435920715332,
+        -13.286322593688965,
+        0.22233226895332336
+      ]
+    },
+    {
+      "block_index": 63,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #63",
+      "pos": [
+        -62.51018142700195,
+        1.7406387329101562,
+        0.010998174548149109
+      ]
+    },
+    {
+      "block_index": 64,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #64",
+      "pos": [
+        -61.92343521118164,
+        2.110743999481201,
+        0.010998177342116833
+      ]
+    },
+    {
+      "block_index": 65,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #65",
+      "pos": [
+        -62.46700668334961,
+        2.588651180267334,
+        0.011242269538342953
+      ]
+    },
+    {
+      "block_index": 66,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #66",
+      "pos": [
+        -51.84794235229492,
+        -1.4954289197921753,
+        0.011242296546697617
+      ]
+    },
+    {
+      "block_index": 67,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #67",
+      "pos": [
+        -51.828346252441406,
+        -2.0730745792388916,
+        0.010998168960213661
+      ]
+    },
+    {
+      "block_index": 68,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #68",
+      "pos": [
+        -62.418270111083984,
+        2.1312148571014404,
+        0.8079047799110413
+      ]
+    },
+    {
+      "block_index": 72,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #72",
+      "pos": [
+        -11.602509498596191,
+        -5.666642665863037,
+        0.011238928884267807
+      ]
+    },
+    {
+      "block_index": 73,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #73",
+      "pos": [
+        -11.578980445861816,
+        -6.186574459075928,
+        0.011238929815590382
+      ]
+    },
+    {
+      "block_index": 121,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #121",
+      "pos": [
+        -31.020017623901367,
+        -6.619032382965088,
+        0.010994825512170792
+      ]
+    },
+    {
+      "block_index": 122,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #122",
+      "pos": [
+        -61.86540603637695,
+        -1.4952603578567505,
+        0.010998164303600788
+      ]
+    },
+    {
+      "block_index": 123,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #123",
+      "pos": [
+        -62.09736251831055,
+        -2.1966803073883057,
+        0.01124229934066534
+      ]
+    },
+    {
+      "block_index": 124,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "x10_1",
+      "pos": [
+        -47.73321533203125,
+        -18.480472564697266,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 125,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "x10_2",
+      "pos": [
+        -47.46275329589844,
+        -16.670408248901367,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 126,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "x10_3",
+      "pos": [
+        -47.15216827392578,
+        -17.94150161743164,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 128,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "x10_4",
+      "pos": [
+        -46.37369918823242,
+        -17.06797218322754,
+        2.237729549407959
+      ]
+    },
+    {
+      "block_index": 145,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 139,
+      "name": "h gun rack #145",
+      "pos": [
+        -60.152591705322266,
+        -33.83253479003906,
+        2.3085527420043945
+      ]
+    },
+    {
+      "block_index": 146,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #146",
+      "pos": [
+        -62.350276947021484,
+        -31.134662628173828,
+        2.246504306793213
+      ]
+    },
+    {
+      "block_index": 147,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #147",
+      "pos": [
+        -61.90748977661133,
+        -31.146560668945312,
+        2.259629964828491
+      ]
+    },
+    {
+      "block_index": 148,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2052,
+      "name": "c_field_generator #148",
+      "pos": [
+        -64.23664855957031,
+        -28.518892288208008,
+        2.0334951877593994
+      ]
+    },
+    {
+      "block_index": 149,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2029,
+      "name": "h_barricade_large_gap #149",
+      "pos": [
+        -64.0048599243164,
+        -22.837154388427734,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 150,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #150",
+      "pos": [
+        -62.85538864135742,
+        -35.85893630981445,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 151,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #151",
+      "pos": [
+        -63.660675048828125,
+        -35.65683364868164,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 152,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #152",
+      "pos": [
+        -63.193809509277344,
+        -34.969642639160156,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 153,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #153",
+      "pos": [
+        -60.147274017333984,
+        -36.01952362060547,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 154,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #154",
+      "pos": [
+        -60.683021545410156,
+        -35.789005279541016,
+        2.220949411392212
+      ]
+    },
+    {
+      "block_index": 155,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #155",
+      "pos": [
+        -58.90211868286133,
+        -46.48945617675781,
+        2.2616100311279297
+      ]
+    },
+    {
+      "block_index": 156,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #156",
+      "pos": [
+        -58.7571907043457,
+        -47.43466567993164,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 157,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2052,
+      "name": "c_field_generator #157",
+      "pos": [
+        -54.26129150390625,
+        -41.85015869140625,
+        2.0334951877593994
+      ]
+    },
+    {
+      "block_index": 158,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #158",
+      "pos": [
+        -54.919700622558594,
+        -45.208248138427734,
+        2.2665843963623047
+      ]
+    },
+    {
+      "block_index": 159,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #159",
+      "pos": [
+        -54.83832550048828,
+        -45.82049560546875,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 160,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #160",
+      "pos": [
+        -53.09183883666992,
+        -49.5071907043457,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 161,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #161",
+      "pos": [
+        -54.8747444152832,
+        -49.24916458129883,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 162,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2052,
+      "name": "c_field_generator #162",
+      "pos": [
+        -53.999595642089844,
+        -50.71141815185547,
+        2.0334951877593994
+      ]
+    },
+    {
+      "block_index": 163,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2029,
+      "name": "h_barricade_large_gap #163",
+      "pos": [
+        -36.031471252441406,
+        -41.458946228027344,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 164,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2029,
+      "name": "h_barricade_large_gap #164",
+      "pos": [
+        -46.88525390625,
+        -49.0611686706543,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 166,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #166",
+      "pos": [
+        -66.46189880371094,
+        -35.03208923339844,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 167,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #167",
+      "pos": [
+        -62.95539855957031,
+        -26.543540954589844,
+        2.272775650024414
+      ]
+    },
+    {
+      "block_index": 168,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #168",
+      "pos": [
+        -70.45101165771484,
+        -33.68800354003906,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 169,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #169",
+      "pos": [
+        -70.52342987060547,
+        -35.768638610839844,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 170,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #170",
+      "pos": [
+        -69.78813171386719,
+        -35.084049224853516,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 171,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #171",
+      "pos": [
+        -53.487823486328125,
+        -34.46512985229492,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 172,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #172",
+      "pos": [
+        -54.396446228027344,
+        -34.11404800415039,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 173,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #173",
+      "pos": [
+        -35.945369720458984,
+        -49.37377166748047,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 174,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "h oxy tank #174",
+      "pos": [
+        -35.900840759277344,
+        -50.14636993408203,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 182,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 139,
+      "name": "h gun rack #182",
+      "pos": [
+        -46.58492660522461,
+        -50.13142013549805,
+        2.29880952835083
+      ]
+    },
+    {
+      "block_index": 183,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2074,
+      "name": "h computer bank #183",
+      "pos": [
+        -40.58180236816406,
+        -50.52981948852539,
+        2.267411470413208
+      ]
+    },
+    {
+      "block_index": 184,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 2052,
+      "name": "field_x30",
+      "pos": [
+        -43.57855224609375,
+        -49.226016998291016,
+        2.0334951877593994
+      ]
+    },
+    {
+      "block_index": 209,
+      "kind": "scenery",
+      "model_tag": 2083,
+      "name": "bulletin board #209",
+      "pos": [
+        -7.803456783294678,
+        0.0010549339931458235,
+        0.4125771224498749
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 227,
+      "kind": "scenery",
+      "model_tag": 58,
+      "name": "scenery_pelican_2",
+      "pos": [
+        -10.199999809265137,
+        -27.0,
+        24.5
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 231,
+      "kind": "scenery",
+      "model_tag": 137,
+      "name": "casket_1",
+      "pos": [
+        -51.57500076293945,
+        0.6499999761581421,
+        1.875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 232,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 139,
+      "name": "x10_rack_1a",
+      "pos": [
+        -27.910017013549805,
+        6.220882415771484,
+        0.6618170738220215
+      ]
+    },
+    {
+      "block_index": 233,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 139,
+      "name": "x10_rack_1b",
+      "pos": [
+        -22.39966583251953,
+        6.249582767486572,
+        0.6620610952377319
+      ]
+    },
+    {
+      "block_index": 237,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "x10_oxy_2a",
+      "pos": [
+        -19.242115020751953,
+        0.16356012225151062,
+        0.6618170142173767
+      ]
+    },
+    {
+      "block_index": 239,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 149,
+      "name": "x10_oxy_2c",
+      "pos": [
+        -19.049560546875,
+        1.6274731159210205,
+        0.6618170142173767
+      ]
+    },
+    {
+      "block_index": 243,
+      "kind": "scenery",
+      "model_tag": 58,
+      "name": "x10_pel_3a",
+      "pos": [
+        -10.36288833618164,
+        28.959880828857422,
+        18.973188400268555
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 249,
+      "kind": "scenery",
+      "lod": "high",
+      "model_tag": 29,
+      "name": "pistol",
+      "pos": [
+        0.7319900393486023,
+        0.07407332956790924,
+        0.17109987139701843
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 31,
+      "cull_distance": 6.6,
+      "kind": "biped",
+      "model_tag": 420,
+      "name": "marine_armored #31",
+      "pos": [
+        -20.25797462463379,
+        -14.494453430175781,
+        0.0012389151379466057
+      ]
+    },
+    {
+      "block_index": 32,
+      "cull_distance": 6.6,
+      "kind": "biped",
+      "model_tag": 420,
+      "name": "marine_armored #32",
+      "pos": [
+        -22.079782485961914,
+        -14.46506404876709,
+        0.0012389302719384432
+      ]
+    },
+    {
+      "block_index": 33,
+      "cull_distance": 6.6,
+      "kind": "biped",
+      "model_tag": 420,
+      "name": "marine_armored #33",
+      "pos": [
+        -21.31287384033203,
+        -14.940534591674805,
+        0.0009948299266397953
+      ]
+    },
+    {
+      "block_index": 22,
+      "kind": "vehicle",
+      "model_tag": 1588,
+      "name": "x10_scorpion_1",
+      "pos": [
+        -22.629600524902344,
+        16.322200775146484,
+        1.050819993019104
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 34,
+      "kind": "vehicle",
+      "model_tag": 1441,
+      "name": "x10_warthog_1a",
+      "pos": [
+        -25.092891693115234,
+        1.6777030229568481,
+        0.6518172025680542
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 38,
+      "kind": "vehicle",
+      "model_tag": 1441,
+      "name": "x10_warthog_2a",
+      "pos": [
+        -19.933460235595703,
+        -2.719010591506958,
+        0.6518171429634094
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 39,
+      "kind": "vehicle",
+      "model_tag": 1441,
+      "name": "x10_warthog_2b",
+      "pos": [
+        -21.817567825317383,
+        -2.7692322731018066,
+        0.6518172025680542
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 42,
+      "kind": "vehicle",
+      "model_tag": 1588,
+      "name": "x10_tank_3a",
+      "pos": [
+        -27.100433349609375,
+        -14.969337463378906,
+        1.0518195629119873
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 43,
+      "kind": "vehicle",
+      "model_tag": 1588,
+      "name": "x10_tank_3b",
+      "pos": [
+        -23.060367584228516,
+        -14.722122192382812,
+        1.051820158958435
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 8,
+      "kind": "equipment",
+      "model_tag": 2128,
+      "name": "pistol ammo #8",
+      "pos": [
+        -21.000699996948242,
+        13.711729049682617,
+        0.33117079734802246
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 9,
+      "kind": "equipment",
+      "model_tag": 1224,
+      "name": "assault rifle ammo #9",
+      "pos": [
+        -21.352699279785156,
+        13.726076126098633,
+        0.3454880714416504
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 10,
+      "kind": "equipment",
+      "model_tag": 1224,
+      "name": "assault rifle ammo #10",
+      "pos": [
+        -20.819408416748047,
+        13.726099967956543,
+        0.3454880118370056
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 11,
+      "kind": "equipment",
+      "model_tag": 2096,
+      "name": "healthpack #11",
+      "pos": [
+        -21.673233032226562,
+        14.170302391052246,
+        0.5426800847053528
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 0,
+      "kind": "weapon",
+      "model_tag": 1165,
+      "name": "1_ar_1",
+      "pos": [
+        -30.87179946899414,
+        23.556800842285156,
+        0.010997500270605087
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 1,
+      "kind": "weapon",
+      "model_tag": 1165,
+      "name": "1_ar_2",
+      "pos": [
+        -25.29372215270996,
+        11.987282752990723,
+        0.011238929815590382
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 27,
+      "kind": "weapon",
+      "model_tag": 1165,
+      "name": "cafeteria_ar",
+      "pos": [
+        -15.45135498046875,
+        -5.541449546813965,
+        0.011238927952945232
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 0,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 1675,
+      "name": "cryotube #0",
+      "pos": [
+        -56.57040023803711,
+        4.673299789428711,
+        -0.010515900328755379
+      ]
+    },
+    {
+      "block_index": 1,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 1675,
+      "name": "cryotube #1",
+      "pos": [
+        -57.97122573852539,
+        4.6675920486450195,
+        -0.014223197475075722
+      ]
+    },
+    {
+      "block_index": 2,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 1675,
+      "name": "cryotube #2",
+      "pos": [
+        -54.86940002441406,
+        -4.668222904205322,
+        -0.01422320306301117
+      ]
+    },
+    {
+      "block_index": 3,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 1675,
+      "name": "cryotube #3",
+      "pos": [
+        -55.770015716552734,
+        -4.668222904205322,
+        -0.014223210513591766
+      ]
+    },
+    {
+      "block_index": 4,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 1675,
+      "name": "cryotube #4",
+      "pos": [
+        -58.202335357666016,
+        -0.40280792117118835,
+        -0.014223925769329071
+      ]
+    },
+    {
+      "block_index": 5,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 1675,
+      "name": "cryotube #5",
+      "pos": [
+        -54.07038116455078,
+        4.6675920486450195,
+        -0.014223195612430573
+      ]
+    },
+    {
+      "block_index": 6,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 1675,
+      "name": "cryotube #6",
+      "pos": [
+        -62.17026901245117,
+        -4.668222904205322,
+        -0.014223216101527214
+      ]
+    },
+    {
+      "block_index": 7,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 1675,
+      "name": "cryotube #7",
+      "pos": [
+        -53.16986083984375,
+        -4.668222904205322,
+        -0.014223208650946617
+      ]
+    },
+    {
+      "block_index": 30,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "cafeteria_door_1",
+      "pos": [
+        -28.601165771484375,
+        -5.515289306640625,
+        0.011002385057508945
+      ]
+    },
+    {
+      "block_index": 32,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "bridge_door_2",
+      "pos": [
+        -15.253387451171875,
+        -12.040081024169922,
+        0.011003815568983555
+      ]
+    },
+    {
+      "block_index": 33,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "bridge_kill_door_2",
+      "pos": [
+        -11.049583435058594,
+        -2.9051551818847656,
+        0.011002385057508945
+      ]
+    },
+    {
+      "block_index": 40,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2239,
+      "name": "x10_19",
+      "pos": [
+        -13.151756286621094,
+        10.228950500488281,
+        0.011001908220350742
+      ]
+    },
+    {
+      "block_index": 43,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2239,
+      "name": "crossfire_door_2",
+      "pos": [
+        -13.151200294494629,
+        -13.997900009155273,
+        0.011004299856722355
+      ]
+    },
+    {
+      "block_index": 44,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "bridge_door_3",
+      "pos": [
+        -28.59950065612793,
+        -12.039899826049805,
+        0.010994699783623219
+      ]
+    },
+    {
+      "block_index": 49,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "bridge_kill_door_3",
+      "pos": [
+        -11.049568176269531,
+        2.9013633728027344,
+        0.011002385057508945
+      ]
+    },
+    {
+      "block_index": 50,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "bridge_kill_door_1",
+      "pos": [
+        -7.889434814453125,
+        2.9013633728027344,
+        0.011002385057508945
+      ]
+    },
+    {
+      "block_index": 51,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "x10_29",
+      "pos": [
+        -7.889434814453125,
+        -2.9051551818847656,
+        0.011002385057508945
+      ]
+    },
+    {
+      "block_index": 52,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "cafeteria_door_4",
+      "pos": [
+        -15.253387451171875,
+        -5.515300750732422,
+        0.011002385057508945
+      ]
+    },
+    {
+      "block_index": 53,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "cafeteria_door_3",
+      "pos": [
+        -17.359268188476562,
+        10.227500915527344,
+        0.011002385057508945
+      ]
+    },
+    {
+      "block_index": 80,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2271,
+      "name": "cryo vis test #80",
+      "pos": [
+        -57.26259994506836,
+        -0.9101129770278931,
+        0.0012423399602994323
+      ]
+    },
+    {
+      "block_index": 142,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2282,
+      "name": "shield_charge",
+      "pos": [
+        -57.28070831298828,
+        2.8446338176727295,
+        0.010949404910206795
+      ]
+    },
+    {
+      "block_index": 166,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2254,
+      "name": "door jeff tube #166",
+      "pos": [
+        -61.49432373046875,
+        -31.433731079101562,
+        2.043503761291504
+      ]
+    },
+    {
+      "block_index": 167,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2254,
+      "name": "door jeff tube #167",
+      "pos": [
+        -61.48440933227539,
+        -28.838958740234375,
+        2.043494462966919
+      ]
+    },
+    {
+      "block_index": 168,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2254,
+      "name": "door jeff tube #168",
+      "pos": [
+        -61.494319915771484,
+        -23.603313446044922,
+        2.0435032844543457
+      ]
+    },
+    {
+      "block_index": 181,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "door small no glass #181",
+      "pos": [
+        -55.95194625854492,
+        -40.50236511230469,
+        2.043503522872925
+      ]
+    },
+    {
+      "block_index": 182,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "door small no glass #182",
+      "pos": [
+        -55.95194625854492,
+        -47.02771759033203,
+        2.043504238128662
+      ]
+    },
+    {
+      "block_index": 183,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2239,
+      "name": "door blast #183",
+      "pos": [
+        -38.398895263671875,
+        -49.930702209472656,
+        2.043504476547241
+      ]
+    },
+    {
+      "block_index": 185,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2251,
+      "name": "door blast closed #185",
+      "pos": [
+        -61.470699310302734,
+        -17.437700271606445,
+        2.043499231338501
+      ]
+    },
+    {
+      "block_index": 186,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2229,
+      "name": "door airlock #186",
+      "pos": [
+        -47.68464279174805,
+        -51.03032684326172,
+        2.043506622314453
+      ]
+    },
+    {
+      "block_index": 187,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2229,
+      "name": "final_door_1",
+      "pos": [
+        -42.46437072753906,
+        -52.230323791503906,
+        2.043506622314453
+      ]
+    },
+    {
+      "block_index": 188,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2229,
+      "name": "door airlock #188",
+      "pos": [
+        -42.46437072753906,
+        -51.03032684326172,
+        2.043506622314453
+      ]
+    },
+    {
+      "block_index": 189,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2229,
+      "name": "door airlock #189",
+      "pos": [
+        -45.07450866699219,
+        -52.230323791503906,
+        2.043506622314453
+      ]
+    },
+    {
+      "block_index": 190,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2229,
+      "name": "door airlock #190",
+      "pos": [
+        -45.07450866699219,
+        -51.03032684326172,
+        2.043506622314453
+      ]
+    },
+    {
+      "block_index": 191,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2229,
+      "name": "door airlock #191",
+      "pos": [
+        -47.68464279174805,
+        -52.230323791503906,
+        2.043506622314453
+      ]
+    },
+    {
+      "block_index": 193,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2254,
+      "name": "door jeff tube #193",
+      "pos": [
+        -51.77315902709961,
+        -43.765037536621094,
+        2.0435047149658203
+      ]
+    },
+    {
+      "block_index": 194,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2254,
+      "name": "door jeff tube #194",
+      "pos": [
+        -47.68410110473633,
+        -47.853782653808594,
+        2.043506383895874
+      ]
+    },
+    {
+      "block_index": 195,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2254,
+      "name": "door jeff tube #195",
+      "pos": [
+        -45.073970794677734,
+        -47.853782653808594,
+        2.043506383895874
+      ]
+    },
+    {
+      "block_index": 196,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2254,
+      "name": "door jeff tube #196",
+      "pos": [
+        -42.463829040527344,
+        -47.853782653808594,
+        2.043506383895874
+      ]
+    },
+    {
+      "block_index": 197,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2254,
+      "name": "door jeff tube #197",
+      "pos": [
+        -38.375343322753906,
+        -43.76502990722656,
+        2.0435047149658203
+      ]
+    },
+    {
+      "block_index": 205,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2239,
+      "name": "door blast #205",
+      "pos": [
+        -63.563018798828125,
+        -19.538101196289062,
+        2.043501377105713
+      ]
+    },
+    {
+      "block_index": 207,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2218,
+      "name": "door small no glass #207",
+      "pos": [
+        -34.19654083251953,
+        -47.02771759033203,
+        2.043504238128662
+      ]
+    },
+    {
+      "block_index": 216,
+      "cutscene_hidden": true,
+      "kind": "machine",
+      "model_tag": 2251,
+      "name": "door blast closed #216",
+      "pos": [
+        -38.38568115234375,
+        -34.92511749267578,
+        1.9533600807189941
+      ]
+    }
+  ],
+  "schema": 3,
+  "source_fingerprint": "6539e46cae7696042158c97414e28fd13c9020754e9ea8fa98e6fd34d851f57c",
+  "spawns": [
+    {
+      "disabled": true,
+      "encounter": "crossfire",
+      "id": 19,
+      "squad": "last_crewman"
+    },
+    {
+      "disabled": true,
+      "encounter": "crossfire",
+      "id": 20,
+      "squad": "last_crewman"
+    },
+    {
+      "disabled": true,
+      "encounter": "bridge",
+      "id": 34,
+      "squad": "pod_crewman_1"
+    },
+    {
+      "disabled": true,
+      "encounter": "bridge",
+      "id": 36,
+      "squad": "pod_crewman_3"
+    },
+    {
+      "disabled": true,
+      "encounter": "bridge",
+      "id": 37,
+      "squad": "pod_crewman_4"
+    },
+    {
+      "disabled": true,
+      "encounter": "bridge",
+      "id": 38,
+      "squad": "pod_crewman_5"
+    },
+    {
+      "disabled": true,
+      "encounter": "bridge",
+      "id": 39,
+      "squad": "pod_crewman_6"
+    },
+    {
+      "disabled": true,
+      "encounter": "bridge",
+      "id": 40,
+      "squad": "pod_crewman_7"
+    },
+    {
+      "disabled": true,
+      "encounter": "bridge",
+      "id": 41,
+      "squad": "pod_crewman_8"
+    },
+    {
+      "disabled": true,
+      "encounter": "bridge",
+      "id": 44,
+      "squad": "wander_crewman_1"
+    },
+    {
+      "disabled": true,
+      "encounter": "bridge",
+      "id": 45,
+      "squad": "wander_crewman_2"
+    }
+  ]
+}

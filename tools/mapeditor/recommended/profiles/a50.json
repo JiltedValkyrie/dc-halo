@@ -1,0 +1,1168 @@
+{
+  "actors": [],
+  "baseline": "b32454902e7b2f67a5aba4be5d831f83551241b0bed21418a3e834a583a5229f",
+  "created_utc": "2026-10-28T19:37:31.598855+00:00",
+  "id": "0b60280b-031b-4e00-b2b4-a02e05e5d4b6",
+  "name": "Saved 2026-10-28 15:37",
+  "placements": [
+    {
+      "block_index": 22,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #22",
+      "pos": [
+        -20.79591941833496,
+        -26.739952087402344,
+        90.40618133544922
+      ]
+    },
+    {
+      "block_index": 25,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #25",
+      "pos": [
+        -17.4943904876709,
+        -15.607673645019531,
+        90.86927795410156
+      ]
+    },
+    {
+      "block_index": 27,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #27",
+      "pos": [
+        36.13786315917969,
+        -28.60385513305664,
+        88.28092956542969
+      ]
+    },
+    {
+      "block_index": 37,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #37",
+      "pos": [
+        11.791854858398438,
+        18.02405548095703,
+        102.59154510498047
+      ]
+    },
+    {
+      "block_index": 39,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #39",
+      "pos": [
+        5.3334431648254395,
+        -23.2822322845459,
+        87.91888427734375
+      ]
+    },
+    {
+      "block_index": 45,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #45",
+      "offset": [
+        2.8,
+        3.7,
+        0.2
+      ],
+      "pos": [
+        3.6366219520568848,
+        -29.674907684326172,
+        87.08377838134766
+      ]
+    },
+    {
+      "block_index": 46,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #46",
+      "pos": [
+        9.376043319702148,
+        -29.94293785095215,
+        87.05685424804688
+      ]
+    },
+    {
+      "block_index": 48,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #48",
+      "pos": [
+        23.002012252807617,
+        -35.744842529296875,
+        87.85017395019531
+      ]
+    },
+    {
+      "block_index": 49,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #49",
+      "pos": [
+        8.335040092468262,
+        -26.35639190673828,
+        88.01920318603516
+      ]
+    },
+    {
+      "block_index": 51,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #51",
+      "pos": [
+        34.310359954833984,
+        -29.183332443237305,
+        87.3678207397461
+      ]
+    },
+    {
+      "block_index": 52,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #52",
+      "pos": [
+        33.123409271240234,
+        -20.23167610168457,
+        88.76744842529297
+      ]
+    },
+    {
+      "block_index": 55,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #55",
+      "pos": [
+        -19.121082305908203,
+        -18.284412384033203,
+        90.25153350830078
+      ]
+    },
+    {
+      "block_index": 56,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #56",
+      "pos": [
+        16.176759719848633,
+        3.6148831844329834,
+        99.76104736328125
+      ]
+    },
+    {
+      "block_index": 58,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #58",
+      "pos": [
+        18.388185501098633,
+        7.551353454589844,
+        100.17328643798828
+      ]
+    },
+    {
+      "block_index": 59,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #59",
+      "pos": [
+        19.245141983032227,
+        -0.5337221622467041,
+        99.58673858642578
+      ]
+    },
+    {
+      "block_index": 60,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #60",
+      "pos": [
+        23.038272857666016,
+        6.648228645324707,
+        100.03604125976562
+      ]
+    },
+    {
+      "block_index": 62,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #62",
+      "pos": [
+        26.188913345336914,
+        13.128244400024414,
+        99.9002456665039
+      ]
+    },
+    {
+      "block_index": 63,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #63",
+      "pos": [
+        33.163978576660156,
+        9.2888822555542,
+        102.92024993896484
+      ]
+    },
+    {
+      "block_index": 64,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #64",
+      "pos": [
+        11.228236198425293,
+        20.615493774414062,
+        101.9808120727539
+      ]
+    },
+    {
+      "block_index": 66,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #66",
+      "pos": [
+        12.98935317993164,
+        29.144079208374023,
+        103.1773681640625
+      ]
+    },
+    {
+      "block_index": 72,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #72",
+      "pos": [
+        20.94361686706543,
+        18.80588722229004,
+        99.80796813964844
+      ]
+    },
+    {
+      "block_index": 75,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #75",
+      "pos": [
+        32.44990921020508,
+        23.72402572631836,
+        100.03653717041016
+      ]
+    },
+    {
+      "block_index": 88,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #88",
+      "pos": [
+        -17.32634162902832,
+        -21.764589309692383,
+        91.50318908691406
+      ]
+    },
+    {
+      "block_index": 100,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #100",
+      "pos": [
+        -0.8828449845314026,
+        21.742706298828125,
+        98.0345230102539
+      ]
+    },
+    {
+      "block_index": 101,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #101",
+      "pos": [
+        -1.314507007598877,
+        18.82621192932129,
+        98.43498229980469
+      ]
+    },
+    {
+      "block_index": 102,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #102",
+      "pos": [
+        -18.06821632385254,
+        26.733322143554688,
+        96.6421890258789
+      ]
+    },
+    {
+      "block_index": 106,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #106",
+      "pos": [
+        -5.83713960647583,
+        15.627948760986328,
+        94.8967514038086
+      ]
+    },
+    {
+      "block_index": 112,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #112",
+      "pos": [
+        -19.261703491210938,
+        26.185312271118164,
+        96.55501556396484
+      ]
+    },
+    {
+      "block_index": 114,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #114",
+      "pos": [
+        21.360092163085938,
+        4.1894097328186035,
+        99.83246612548828
+      ]
+    },
+    {
+      "block_index": 116,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #116",
+      "pos": [
+        -1.9564322233200073,
+        -0.1423894762992859,
+        96.67522430419922
+      ]
+    },
+    {
+      "block_index": 119,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #119",
+      "pos": [
+        4.537769794464111,
+        -33.21251678466797,
+        87.17715454101562
+      ]
+    },
+    {
+      "block_index": 124,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2672,
+      "name": "tree_desert_dead #124",
+      "pos": [
+        -24.838760375976562,
+        -25.234907150268555,
+        91.16065216064453
+      ]
+    },
+    {
+      "block_index": 129,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #129",
+      "pos": [
+        33.301483154296875,
+        12.130593299865723,
+        102.69988250732422
+      ]
+    },
+    {
+      "block_index": 136,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #136",
+      "pos": [
+        40.71169662475586,
+        30.77783966064453,
+        102.78717803955078
+      ]
+    },
+    {
+      "block_index": 137,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #137",
+      "pos": [
+        38.66535186767578,
+        29.93974494934082,
+        102.63035583496094
+      ]
+    },
+    {
+      "block_index": 146,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #146",
+      "pos": [
+        -8.372047424316406,
+        -39.50840377807617,
+        89.12284088134766
+      ]
+    },
+    {
+      "block_index": 148,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #148",
+      "pos": [
+        -8.83752727508545,
+        -37.410099029541016,
+        89.4315185546875
+      ]
+    },
+    {
+      "block_index": 150,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #150",
+      "pos": [
+        -7.801930904388428,
+        -38.33892822265625,
+        89.08953094482422
+      ]
+    },
+    {
+      "block_index": 199,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #199",
+      "pos": [
+        -22.480937957763672,
+        -32.02683639526367,
+        89.2507553100586
+      ]
+    },
+    {
+      "block_index": 200,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #200",
+      "pos": [
+        -22.574907302856445,
+        -30.831754684448242,
+        89.42974853515625
+      ]
+    },
+    {
+      "block_index": 201,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #201",
+      "pos": [
+        -23.736530303955078,
+        -31.448387145996094,
+        89.20413970947266
+      ]
+    },
+    {
+      "block_index": 202,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2690,
+      "name": "shrubsmall #202",
+      "pos": [
+        -24.159595489501953,
+        -31.454994201660156,
+        89.17495727539062
+      ]
+    },
+    {
+      "block_index": 246,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #246",
+      "pos": [
+        -19.637859344482422,
+        26.006521224975586,
+        96.54730224609375
+      ]
+    },
+    {
+      "block_index": 266,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #266",
+      "pos": [
+        20.366405487060547,
+        19.86775016784668,
+        99.89729309082031
+      ]
+    },
+    {
+      "block_index": 272,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #272",
+      "pos": [
+        17.169456481933594,
+        0.6588724851608276,
+        99.41764831542969
+      ]
+    },
+    {
+      "block_index": 277,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #277",
+      "pos": [
+        40.592098236083984,
+        33.443119049072266,
+        102.80811309814453
+      ]
+    },
+    {
+      "block_index": 288,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #288",
+      "pos": [
+        -27.708406448364258,
+        -30.462759017944336,
+        89.0058364868164
+      ]
+    },
+    {
+      "block_index": 292,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #292",
+      "pos": [
+        -28.021074295043945,
+        -31.078516006469727,
+        88.99334716796875
+      ]
+    },
+    {
+      "block_index": 294,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2690,
+      "name": "shrubsmall #294",
+      "pos": [
+        -27.755373001098633,
+        -31.0931453704834,
+        89.00990295410156
+      ]
+    },
+    {
+      "block_index": 350,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #350",
+      "pos": [
+        -21.2137508392334,
+        -27.860309600830078,
+        89.60753631591797
+      ]
+    },
+    {
+      "block_index": 372,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2651,
+      "name": "rock_sharpwedge #372",
+      "pos": [
+        -16.541662216186523,
+        22.71916389465332,
+        96.7137680053711
+      ]
+    },
+    {
+      "block_index": 375,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2651,
+      "name": "rock_sharpwedge #375",
+      "pos": [
+        -18.486181259155273,
+        19.422948837280273,
+        96.59758758544922
+      ]
+    },
+    {
+      "block_index": 386,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #386",
+      "pos": [
+        -5.562405109405518,
+        18.906267166137695,
+        95.9521713256836
+      ]
+    },
+    {
+      "block_index": 395,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #395",
+      "pos": [
+        -16.530427932739258,
+        4.287841320037842,
+        95.54157257080078
+      ]
+    },
+    {
+      "block_index": 403,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #403",
+      "pos": [
+        -1.5799167156219482,
+        2.344754219055176,
+        95.88932037353516
+      ]
+    },
+    {
+      "block_index": 430,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #430",
+      "pos": [
+        -12.05624771118164,
+        8.363872528076172,
+        98.0577621459961
+      ]
+    },
+    {
+      "block_index": 431,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #431",
+      "pos": [
+        -9.194457054138184,
+        8.95866584777832,
+        98.32089233398438
+      ]
+    },
+    {
+      "block_index": 434,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #434",
+      "pos": [
+        -9.93464469909668,
+        8.8749418258667,
+        98.27336883544922
+      ]
+    },
+    {
+      "block_index": 467,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #467",
+      "pos": [
+        -2.142150640487671,
+        2.148334503173828,
+        95.62116241455078
+      ]
+    },
+    {
+      "block_index": 468,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #468",
+      "pos": [
+        -2.1704154014587402,
+        0.1425829827785492,
+        96.40913391113281
+      ]
+    },
+    {
+      "block_index": 488,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #488",
+      "pos": [
+        -22.609310150146484,
+        -32.485408782958984,
+        89.24232482910156
+      ]
+    },
+    {
+      "block_index": 514,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2678,
+      "name": "tree_desert_whitebark #514",
+      "pos": [
+        -4.469664573669434,
+        -23.811983108520508,
+        87.73717498779297
+      ]
+    },
+    {
+      "block_index": 702,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #702",
+      "pos": [
+        4.825225353240967,
+        -24.42383575439453,
+        87.33496856689453
+      ]
+    },
+    {
+      "block_index": 17,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 70,
+      "name": "c_dropship_a",
+      "pos": [
+        32.19624710083008,
+        -0.690802812576294,
+        109.65449523925781
+      ]
+    },
+    {
+      "block_index": 4,
+      "kind": "equipment",
+      "model_tag": 1996,
+      "name": "over shield #4",
+      "pos": [
+        -0.9485850930213928,
+        19.88887596130371,
+        98.26815032958984
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 28,
+      "kind": "equipment",
+      "model_tag": 2007,
+      "name": "healthpack #28",
+      "pos": [
+        -21.640933990478516,
+        -30.406654357910156,
+        89.35336303710938
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 29,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #29",
+      "pos": [
+        -21.342348098754883,
+        -30.56533432006836,
+        89.29765319824219
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 30,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #30",
+      "pos": [
+        -20.679943084716797,
+        -30.38828468322754,
+        89.2821273803711
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 31,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #31",
+      "pos": [
+        -21.382400512695312,
+        -29.973777770996094,
+        89.35980987548828
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 32,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #32",
+      "pos": [
+        -21.280698776245117,
+        -29.812435150146484,
+        89.36070251464844
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 33,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #33",
+      "pos": [
+        -20.72661018371582,
+        -30.18147087097168,
+        89.29208374023438
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 34,
+      "kind": "equipment",
+      "model_tag": 967,
+      "name": "assault rifle ammo #34",
+      "pos": [
+        -21.61819839477539,
+        -31.01621437072754,
+        89.29132080078125
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 35,
+      "kind": "equipment",
+      "model_tag": 967,
+      "name": "assault rifle ammo #35",
+      "pos": [
+        -20.968929290771484,
+        -29.69416046142578,
+        89.34564208984375
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 36,
+      "kind": "equipment",
+      "model_tag": 967,
+      "name": "assault rifle ammo #36",
+      "pos": [
+        -20.935359954833984,
+        -30.439817428588867,
+        89.29153442382812
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 37,
+      "kind": "equipment",
+      "model_tag": 2182,
+      "name": "sniper rifle ammo #37",
+      "pos": [
+        -21.51544189453125,
+        -30.091041564941406,
+        89.36206817626953
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 38,
+      "kind": "equipment",
+      "model_tag": 2182,
+      "name": "sniper rifle ammo #38",
+      "pos": [
+        -20.68122100830078,
+        -29.901769638061523,
+        89.30009460449219
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 39,
+      "kind": "equipment",
+      "model_tag": 967,
+      "name": "assault rifle ammo #39",
+      "pos": [
+        29.305971145629883,
+        30.60269546508789,
+        100.49031829833984
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 40,
+      "kind": "equipment",
+      "model_tag": 967,
+      "name": "assault rifle ammo #40",
+      "pos": [
+        29.0506649017334,
+        30.375581741333008,
+        100.4195327758789
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 41,
+      "kind": "equipment",
+      "model_tag": 967,
+      "name": "assault rifle ammo #41",
+      "pos": [
+        31.43792152404785,
+        30.844520568847656,
+        100.50603485107422
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 42,
+      "kind": "equipment",
+      "model_tag": 967,
+      "name": "assault rifle ammo #42",
+      "pos": [
+        31.79098129272461,
+        30.902124404907227,
+        100.53633880615234
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 43,
+      "kind": "equipment",
+      "model_tag": 967,
+      "name": "assault rifle ammo #43",
+      "pos": [
+        31.413232803344727,
+        30.52321434020996,
+        100.42700958251953
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 44,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #44",
+      "pos": [
+        31.85426139831543,
+        30.738637924194336,
+        100.4947280883789
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 45,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #45",
+      "pos": [
+        31.33915901184082,
+        30.725847244262695,
+        100.46434020996094
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 46,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #46",
+      "pos": [
+        31.756431579589844,
+        30.974807739257812,
+        100.5449447631836
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 47,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #47",
+      "pos": [
+        31.266881942749023,
+        30.855693817138672,
+        100.49356842041016
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 48,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #48",
+      "pos": [
+        29.067323684692383,
+        30.668895721435547,
+        100.5181884765625
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 49,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #49",
+      "pos": [
+        29.299070358276367,
+        30.594417572021484,
+        100.47826385498047
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 50,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #50",
+      "pos": [
+        29.185474395751953,
+        30.467756271362305,
+        100.44038391113281
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 51,
+      "kind": "equipment",
+      "model_tag": 2726,
+      "name": "frag grenade #51",
+      "pos": [
+        28.89964485168457,
+        30.38736343383789,
+        100.41780090332031
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 52,
+      "kind": "equipment",
+      "model_tag": 2007,
+      "name": "healthpack #52",
+      "pos": [
+        31.60194206237793,
+        31.27647590637207,
+        100.61279296875
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 100,
+      "kind": "equipment",
+      "model_tag": 2182,
+      "name": "sniper rifle ammo #100",
+      "pos": [
+        31.566967010498047,
+        30.784832000732422,
+        100.48680114746094
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 101,
+      "kind": "equipment",
+      "model_tag": 2182,
+      "name": "sniper rifle ammo #101",
+      "pos": [
+        31.431211471557617,
+        30.28148651123047,
+        100.36275482177734
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 102,
+      "kind": "equipment",
+      "model_tag": 2182,
+      "name": "sniper rifle ammo #102",
+      "pos": [
+        29.301841735839844,
+        30.282894134521484,
+        100.3819808959961
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 103,
+      "kind": "equipment",
+      "model_tag": 2182,
+      "name": "sniper rifle ammo #103",
+      "pos": [
+        28.858383178710938,
+        30.738317489624023,
+        100.5545425415039
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 2,
+      "kind": "weapon",
+      "model_tag": 50,
+      "name": "assault rifle #2",
+      "pos": [
+        31.66761016845703,
+        30.975139617919922,
+        100.54755401611328
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 3,
+      "kind": "weapon",
+      "model_tag": 50,
+      "name": "assault rifle #3",
+      "pos": [
+        29.112871170043945,
+        30.27685546875,
+        100.38945770263672
+      ],
+      "representation": "card"
+    }
+  ],
+  "schema": 3,
+  "source_fingerprint": "b32454902e7b2f67a5aba4be5d831f83551241b0bed21418a3e834a583a5229f",
+  "spawns": []
+}

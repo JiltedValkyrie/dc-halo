@@ -85,6 +85,8 @@ WORKING = PROJECT / "working.json"
 PROJECT_FILE = PROJECT / "project.json"
 SCHEMA = 3
 SUPPORTED_SCHEMAS = (1, 2, 3)
+RECOMMENDED_DIR = ROOT / "tools" / "mapeditor" / "recommended"   # Recommended Settings: her pinned version of each map (profiles/<map>.json) and reflection files
+RECOMMENDED_NAME = "Recommended Settings"
 CULL_UNIT = 0.1          # .pl bytes 30-31: u16 in tenths of a world unit (0 = default)
 CULL_MAX = 65535 * CULL_UNIT
 OFFSET_UNIT = 0.1        # profile offset: world units, 0.1 wu steps
@@ -1540,6 +1542,20 @@ def migrate_project_dir(project_dir: Path | None = None, legacy: Path | None = N
     return old
 
 
+def recommended_file(map_id: str | None) -> Path | None:
+    """The shipped Recommended Settings profile of a map (RECOMMENDED_DIR/profiles/<map>.json), None when the map has none."""
+    path = RECOMMENDED_DIR / "profiles" / f"{map_id}.json" if map_id else None
+    return path if path is not None and path.is_file() else None
+
+
+def recommended_map_of(project_dir: Path) -> str | None:
+    """The map id when project_dir is the editor's default profile folder (PROJECT = a10, PROJECT/maps/<map>) and that map ships
+    Recommended Settings; None for any other folder (a test's or an explicit --project-dir: those stay exactly as they are)."""
+    base, here = PROJECT.resolve(), Path(project_dir).resolve()
+    map_id = "a10" if here == base else here.name if here.parent == base / "maps" else None
+    return map_id if recommended_file(map_id) else None
+
+
 def _legacy_fallback(project_dir: Path) -> Path:
     """Read-only callers (builds) never move anything: when the new folder is missing and the old sibling has a project,
     read the old one in place."""
@@ -1554,7 +1570,10 @@ class ProfileStore:
 
     read_only=True never creates directories or writes files (builds use it): a missing project is an error."""
 
-    def __init__(self, assets: Path, *, read_only: bool = False, project_dir: Path | None = None):
+    def __init__(self, assets: Path, *, read_only: bool = False, project_dir: Path | None = None, use_recommended: bool = True,
+                 recommended_map: str | None = None):
+        """use_recommended: a NEW project (the editor's default folder, a map that ships Recommended Settings) starts from them; False starts from the
+        source defaults. recommended_map names the map explicitly (tests); None = found from the folder (recommended_map_of)."""
         self.assets = Path(assets).resolve()
         self.read_only = read_only
         self.project_dir = Path(project_dir) if project_dir else PROJECT
@@ -1562,6 +1581,8 @@ class ProfileStore:
             self.project_dir = _legacy_fallback(self.project_dir)
         elif not project_dir:
             migrate_project_dir()
+        self.recommended_map = recommended_map if recommended_file(recommended_map) else recommended_map_of(self.project_dir)
+        self.use_recommended = use_recommended
         self.versions_dir = self.project_dir / "versions"
         self.defaults_dir = self.project_dir / "defaults"
         self.working_path = self.project_dir / "working.json"
@@ -1569,8 +1590,11 @@ class ProfileStore:
         self.fingerprint = source_fingerprint(self.assets)
         if read_only:
             if not self.project_path.is_file():
-                raise FileNotFoundError(f"no dce-map-editor project at {self.project_path}")
-            self.project = self._read_project()
+                if not self.recommended_map:
+                    raise FileNotFoundError(f"no dce-map-editor project at {self.project_path}")
+                self.project = self._recommended_project()   # a fresh clone: the build uses the shipped Recommended Settings, nothing is written
+            else:
+                self.project = self._read_project()
         else:
             # Opening an existing project writes nothing; files change only when something is saved.
             self.project = self._read_project() if self.project_path.is_file() else self._create()
@@ -1607,7 +1631,50 @@ class ProfileStore:
                    "versions": [{"id": profile_id, "name": "Source Default"}],
                    "build_version_id": profile_id, "working_version_id": profile_id}
         _write_json(self.project_path, project)
-        return project
+        if self.recommended_map and self.use_recommended:
+            self.project = project
+            rid = self.ensure_recommended()
+            self.project["build_version_id"] = self.project["working_version_id"] = rid
+            self._write_project()
+            _write_json(self.working_path, self.load_version(rid))
+        elif self.recommended_map:
+            self._blank_reflection()   # the source-defaults start: no shipped reflection choice shows through
+        return self.project if self.recommended_map and self.use_recommended else project
+
+    # -- Recommended Settings (tools/mapeditor/recommended): her pinned version of the map, shipped with the repo
+    def _recommended_raw(self) -> dict:
+        return _read_json(recommended_file(self.recommended_map))
+
+    def _recommended_project(self) -> dict:
+        """The in-memory project of a clone that has no editor folder yet: the one Recommended Settings version, pinned and working. Nothing is written."""
+        rid = self._recommended_raw()["id"]
+        return {"schema": SCHEMA, "current_default": self.fingerprint, "versions": [{"id": rid, "name": RECOMMENDED_NAME}],
+                "build_version_id": rid, "working_version_id": rid}
+
+    def _blank_reflection(self):
+        """Source-defaults start: empty reflection files where none exist, so reflection_materials does not fall back to the shipped ones."""
+        import reflection_materials as rm
+        for path, body in ((self.project_dir / rm.FILE, {"version": 1, "models": {}, "bsp": {}}),
+                           (PROJECT / rm.GLOBAL_FILE, {"version": 1, "names": {}})):
+            if not path.exists():
+                _write_json(path, body)
+
+    def ensure_recommended(self) -> str | None:
+        """The id of the 'Recommended Settings' version, saved into the project when it is not there yet (never pinned, never made the working copy,
+        never overwritten). None when this map ships none."""
+        if not self.recommended_map:
+            return None
+        self._require_writable()
+        raw = self._recommended_raw()
+        rid = raw["id"]
+        if not any(row["id"] == rid for row in self.project["versions"]):
+            name = RECOMMENDED_NAME
+            if any(row["name"].casefold() == name.casefold() for row in self.project["versions"]):
+                name = f"{RECOMMENDED_NAME} ({rid[:4]})"
+            _write_json(self.version_path(rid), dict(raw, name=name))
+            self.project["versions"].append({"id": rid, "name": name})
+            self._write_project()
+        return rid
 
     @cached_property
     def inventory(self) -> dict:
@@ -1621,7 +1688,10 @@ class ProfileStore:
             return None
 
     def version_path(self, profile_id: str) -> Path:
-        return self.versions_dir / f"{profile_id}.json"
+        path = self.versions_dir / f"{profile_id}.json"
+        if self.recommended_map and not self.project_path.is_file() and not path.is_file() and profile_id == self._recommended_raw()["id"]:
+            return recommended_file(self.recommended_map)   # the in-memory project of a fresh clone
+        return path
 
     # -- staleness
     def status(self, profile: dict) -> tuple[str, list[str]]:
@@ -1741,7 +1811,7 @@ class ProfileStore:
 def load_selected_build_profile(assets: Path | None = None, project_dir: Path | None = None) -> dict | None:
     """Read the saved build pin (read-only, no side effects); None when the editor has no project."""
     pdir = _legacy_fallback(Path(project_dir) if project_dir else PROJECT)
-    if not (pdir / "project.json").is_file():
+    if not (pdir / "project.json").is_file() and not recommended_map_of(pdir):   # no editor folder: the shipped Recommended Settings, if the map has them
         return None
     root = Path(assets or ROOT / "assets_build" / "a10")
     return ProfileStore(root, read_only=True, project_dir=pdir).build_profile()
