@@ -198,12 +198,17 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     phase_started=ops->milliseconds(ops->context);
 #endif
-    while((r=mbedtls_ssl_handshake(&f->ssl))!=0)if(!wait_io(fd,r,ops,started))goto done;
+    while((r=mbedtls_ssl_handshake(&f->ssl))!=0)if(!wait_io(fd,r,ops,started)) {
+        /* A deadline, cancel or poll failure while waiting is the network. A certificate or TLS failure stays VERIFY. */
+        if(r==MBEDTLS_ERR_SSL_WANT_READ||r==MBEDTLS_ERR_SSL_WANT_WRITE)error=DB_ERR_NETWORK;
+        goto done;
+    }
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     handshake_ms=(uint32_t)(ops->milliseconds(ops->context)-phase_started);
 #endif
     FETCH_PHASE(DF_CERT_VERIFY);
-    if(mbedtls_ssl_get_verify_result(&f->ssl)||!active(ops,started))goto done;
+    if(mbedtls_ssl_get_verify_result(&f->ssl))goto done;
+    if(!active(ops,started)){error=DB_ERR_NETWORK;goto done;}
     FETCH_PHASE(DF_FORMAT);
     char message[1024];
     int length=snprintf(message,sizeof message,"%s %s HTTP/1.1\r\nHost: %s\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: %u\r\n%s%s%s\r\n",

@@ -88,6 +88,8 @@ class FetchDiagnostics(unittest.TestCase):
                         self.assertEqual(dns_ms,5 if phase>=9 else 0)
                         if case!=41:self.assertEqual(hs_ms,29996 if case==33 else 7 if phase>=15 else 0)
                         if case==41:self.assertEqual(error,0)
+                        if case in (32,33):self.assertEqual(error,1) # DB_ERR_NETWORK
+                        if case in (15,16):self.assertEqual(error,2) # DB_ERR_VERIFY
                         self.assertEqual(stage,"cfg" if phase<=8 else "dns" if phase==9 else "connect" if phase<=14 else "hs" if phase==15 else "verify" if phase==16 else "http" if phase<=21 else "auth")
                         if case==12:self.assertGreater(system_error,0)
                         expected=22 if case in (0,36,40,41) else 8 if case in (30,31) else 15 if case in (32,33) else 20 if case==34 else 18 if case==35 else case
