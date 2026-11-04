@@ -24,6 +24,8 @@ static const char *root;
 static int failures, live_threads, joins, fail_create;
 static atomic_int allowed, park, sleeping;
 static atomic_uint fake_clock;
+static atomic_uint sleep_calls;
+static unsigned reference_calls;
 uint64_t timer_ms_gettime64(void) { return atomic_fetch_add(&fake_clock,1000000u); }
 #define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %d: %s\n",__LINE__,#c); } } while (0)
 const char *mp_data_test_root(void) { return root; }
@@ -69,10 +71,12 @@ int thd_join(kthread_t *thread, void **result) {
     free(thread); live_threads--; joins++; return 0;
 }
 void thd_sleep(unsigned ms) {
+    CHECK(ms==1); atomic_fetch_add(&sleep_calls,1);
     atomic_store(&sleeping,1);
     while (atomic_load(&park)) pause_ms(1);
     pause_ms(ms);
 }
+static int count_continue(void *user) { (void)user; reference_calls++; return 1; }
 static int finish_native(int *error) {
     for (unsigned i=0;i<5000;++i) { int st=mp_data_poll_native(error); if (st) return st; pause_ms(1); }
     CHECK(0); return 0;
@@ -84,17 +88,22 @@ static int finish_dc(mp_data_result_t *out) {
 int main(int argc, char **argv) {
     if (argc!=2) return 99;
     root=argv[1]; opence_verified_content_t native; mp_data_result_t dc; int error=99;
+    CHECK(opence_content_verify(root,"bloodgulch",&native,count_continue,NULL)==0);
+    CHECK(reference_calls>=32); /* native fixture exercises voluntary sleep */
+    unsigned expected_sleeps=reference_calls/32;
     CHECK(mp_data_begin_native(-1,&native)==-1 && mp_data_begin_native(13,&native)==-1);
     CHECK(mp_data_begin_native(0,&native)==-1 && mp_data_begin_native(MAP_MP_DEFAULT,NULL)==-1);
     fail_create=1; CHECK(mp_data_begin_native(MAP_MP_DEFAULT,&native)==-1); fail_create=0;
     CHECK(live_threads==0 && joins==0);
     for (unsigned i=0;i<3;++i) {
+        atomic_store(&sleep_calls,0);
         atomic_store(&allowed,0);
         CHECK(mp_data_begin_native(MAP_MP_DEFAULT,&native)==0);
         CHECK(mp_data_begin(MAP_MP_DEFAULT)==-1 && mp_data_begin_native(MAP_MP_DEFAULT,&native)==-1);
         CHECK(mp_data_poll(&dc)==-1 && mp_data_poll_native(&error)==0 && live_threads==1);
         atomic_store(&allowed,1);
         CHECK(finish_native(&error)==1 && error==0 && native.view.tags==3 && native.manifest_crc);
+        CHECK(atomic_load(&sleep_calls)==expected_sleeps);
         CHECK(live_threads==0 && mp_data_poll_native(&error)==-1);
     }
     atomic_store(&allowed,0);
