@@ -423,7 +423,7 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     bad, warn = [], []
     times = times or SourceTimes(root)
 
-    # F-DOSSIER-SAIRA-DISC: the disc carries dossier_fonts.pak (24,492 B) exactly when src/menu_widgets.h MW_DOSSIER_SAIRA is 1. At 0 Makefile DISC_ASSETS can
+    # F-DOSSIER-SAIRA-DISC: the disc carries dossier_fonts.pak (23,422 B) exactly when src/menu_widgets.h MW_DOSSIER_SAIRA is 1. At 0 Makefile DISC_ASSETS can
     # fall back to assets_build/menu, where an old pak stays (nothing is deleted); at 1 a missing pak would leave DOSSIER in the Halo fonts with the Saira credit rolling
     import convert_fonts
     header = root / "src" / "menu_widgets.h"   # absent only in a fixture tree without sources: no check
