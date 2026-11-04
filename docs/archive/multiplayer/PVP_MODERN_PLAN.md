@@ -2472,3 +2472,16 @@ stack-chain/free-memory floor and paired-play acceptance remain OPEN. Next:
 bounded scheduler/life resets, then real physics plus weapon/life work before
 input completion/transmission. Inventory and authoritative respawn unresolved.
 This checkpoint is newer than b8 and is not present in that disc.
+
+
+### Paired serial report (2026-11-04)
+
+`python tools/net/session_report.py --host HOST.log --guest GUEST.log` emits
+private JSON with source hashes, line references, role-tagged events, traffic
+samples, MPDATA phases and music polling gaps. Timestamps stay boot-local.
+Identical/wrong-role logs cannot establish both-role join evidence. Even two
+join events remain UNQUALIFIED: no peer/build/map correlation, completed
+gameplay, current session, LAN, crossplay or WAN acceptance is inferred.
+Missing or capped rows never establish absence of failure. Five focused tests
+pass; Parity and Scholar scoped PASS. Campaign55/MP15 unchanged; Dreamcast
+RAM/VRAM/AICA0B. Reports retain addresses and must stay private.
