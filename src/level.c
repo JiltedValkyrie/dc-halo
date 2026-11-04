@@ -32725,9 +32725,6 @@ static void debug_teleport_frame(void) {
 }
 
 #if DCE_MULTIPLAYER
-#if SERIAL_VERBOSE
-static void mp_level_net_row(void); /* declared here: earlier lines shift campaign codegen */
-#endif
 /* No simulation until all assets and both machines are loaded. OpenCE:
  * network_client_manager.c:1702-1781, network_server_manager.c:2449-2565.
  * loading_show services the existing audio callback and the same session;
@@ -33930,9 +33927,6 @@ after_input:
                 mp_level_input_send(&co, controller_missing || mp_pause_open || mp_pause_was_open || player_input_off);
                 mp_level_snapshot_send(&co);
                 mp_level_damage_send();
-#if SERIAL_VERBOSE
-                mp_level_net_row();
-#endif
 #endif
             }
             int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
@@ -38633,8 +38627,7 @@ typedef struct {
     mp_damage_channel_t damage;           /* role-alternative reliable aftermath, no new allocation */
     float damage_impulse[3];              /* host: per-hit callback scratch, wu/s */
     uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
-    uint8_t damage_velocity_valid, damage_hit_valid;
-    uint16_t damage_dropped;              /* host: reactions refused by a full queue */
+    uint8_t damage_velocity_valid, damage_hit_valid; uint16_t damage_dropped; /* dropped: host reactions refused by a full queue */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -38770,9 +38763,7 @@ static void mp_level_poll(void) {
     if (mp_mode != 2 || !mp_run) { (void)mp_net_poll(NULL, NULL); return; }
     (void)mp_net_poll(mp_level_receive, mp_run);
     if (mp_net_match_state(&mp_run->online.ticket) < 0) {
-        /* Postgame: the host ends at MP_LEVEL_END_TICKS and sends BYE before its
-         * final count can reach the guest; a decided match is a normal end. */
-        if (!mp_run->match.game.over) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost");
+        if (!mp_run->match.game.over) /* postgame: host BYE precedes its final end count; a decided match ends normally */ snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost");
         mp_leave = 1;
     }
 }
@@ -40036,6 +40027,9 @@ static void mp_level_tick(void) {
     char state[96];   /* S6 HUD: the state line (hud.c:595 game_engine_get_state_message), once a frame */
     mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);
     hud_game_mp_state(state);
+#if SERIAL_VERBOSE
+    mp_level_net_row();
+#endif
 }
 
 #if DCE_OPENCE_WORLD_PROBE

@@ -67,7 +67,7 @@ class MatchSource(unittest.TestCase):
         self.assertIn("damage_dropped++", self.level)
 
     def test_row_is_test_image_only_and_rate_limited(self):
-        call = self.level.index("                mp_level_net_row();")
+        call = self.level.index("    mp_level_net_row();")
         self.assertIn("#if SERIAL_VERBOSE", self.level[call - 40:call])
         self.assertIn("now - mp_row_ms < 1000u", self.level)
 
