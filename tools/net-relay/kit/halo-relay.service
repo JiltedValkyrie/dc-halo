@@ -1,0 +1,20 @@
+[Unit]
+Description=Halo DCE UDP relay
+After=network-online.target
+
+[Service]
+User=halo
+Environment=RELAY_CONTROL_KEY_FILE=/var/lib/halo/private/relay.key
+Environment=RELAY_DIRECTORY_UDP=PUBLIC_IP:5399
+Environment=RELAY_COUNTERS_FILE=/var/lib/halo/relay-counters.jsonl
+ExecStart=/usr/bin/python3 /opt/halo/relay/relay.py
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/halo
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

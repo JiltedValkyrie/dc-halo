@@ -6,18 +6,24 @@ import re
 
 RESPONSE_LIMIT=65*1024
 PATH=re.compile(r'/v1/dce/servers(?:\?limit=(?:[1-9]|[1-5][0-9]|6[0-4]))?')
-ITEM=re.compile(r'/v1/dce/servers/[0-9a-f]{16}')
+ITEM=re.compile(r'/v1/dce/servers/[0-9a-f]{16}(?:/join)?')
+CLIENT=re.compile(r'[0-9a-f:.]{2,45}')
 
 class DirectoryIngress:
     def __init__(self,key,backend_port=18117):
         if not re.fullmatch(r'[!-~]{32,256}',key):raise ValueError('dedicated key required')
         self.key=key;self.backend_port=backend_port;self.active=0
+        self.trust_client=os.environ.get('HALO_DIRECTORY_TRUST_CLIENT')=='1'
 
     async def forward(self,method,path,headers,body):
         reader,writer=await asyncio.open_connection('127.0.0.1',self.backend_port,limit=8192)
         try:
             fresh={'Host':'127.0.0.1','Accept':'application/json','Accept-Encoding':'identity','Connection':'close','Content-Length':str(len(body))}
             if method!='GET':fresh['Authorization']=headers['authorization']
+            # Believed only after the dedicated key check; never passed through unvalidated.
+            client=headers.get('x-halo-client-ip','')
+            if self.trust_client and CLIENT.fullmatch(client):
+                fresh['X-Forwarded-For']=client;fresh['X-Forwarded-Proto']='https'
             if method=='PUT':fresh['Content-Type']='application/json'
             request=f'{method} {path} HTTP/1.0\r\n'+''.join(f'{name}: {value}\r\n' for name,value in fresh.items())
             writer.write(request.encode('ascii')+b'\r\n'+body);await writer.drain()

@@ -1,0 +1,17 @@
+[Unit]
+Description=Halo DCE directory
+After=network-online.target halo-relay.service
+
+[Service]
+User=halo
+ExecStart=/opt/halo/dce-directory --key /var/lib/halo/private/master.key --db /var/lib/halo/private/dce-nonces.db --approvals /var/lib/halo/private/approved.json --listen 127.0.0.1:18117 --udp-listen 0.0.0.0:5399 --trusted-proxies 127.0.0.1 --enrollment-listen 127.0.0.1:18118 --enrollment-token-file /var/lib/halo/private/enrollment.token --relay-control http://127.0.0.1:18130 --relay-key-file /var/lib/halo/private/relay.key --relay-public-ip PUBLIC_IP --publish-diagnostics
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/halo
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

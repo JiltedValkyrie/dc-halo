@@ -25,6 +25,9 @@ PREFIX = '/api/guest-network'
 MAX_FRAME = 1514
 MAX_HTTP = 8192
 MAX_LEASE_SECONDS = 600
+MAX_LEASES = int(os.environ.get('HALO_GATEWAY_MAX_LEASES','2'))
+if not 2<=MAX_LEASES<=250:
+    raise ValueError('HALO_GATEWAY_MAX_LEASES must be 2..250')
 HEARTBEAT_SECONDS = 25
 HELPER_CAP_SECONDS = 3600  # gateway.c refuses more; a renewed lease cannot outlive its helper.
 COUNTER_ROWS = 64
@@ -288,10 +291,10 @@ class GatewayServer:
                     if (role=='host')!=(lease.mode=='host') and role is not None:
                         raise ValueError('role_conflict')
                     return lease
-            if len(self.leases) >= 2:
+            if len(self.leases) >= MAX_LEASES:
                 raise ValueError('room_full')
             used={lease.index for lease in self.leases.values()}
-            index = 1 if 1 not in used else 2
+            index = next(i for i in range(1,251) if i not in used)
             hosted=any(lease.mode=='host' for lease in self.leases.values())
             if self.mode=='native':
                 mode='native'
@@ -343,6 +346,8 @@ class GatewayServer:
                 control_read,control_write=os.pipe()
                 os.set_blocking(control_write,False)
                 child_env['HALO_GATEWAY_CONTROL_FD']=str(control_read)
+            if os.environ.get('HALO_GATEWAY_RELAY'):
+                child_env['HALO_GATEWAY_RELAY']=os.environ['HALO_GATEWAY_RELAY']
             try:
                 process = await asyncio.create_subprocess_exec(*args,
                     stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE,

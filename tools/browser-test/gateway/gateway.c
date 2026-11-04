@@ -37,6 +37,7 @@ typedef struct {
     struct in_addr guest, router, dest;
     unsigned port, forward, seconds;
     int native, host, join_only, failed;
+    uint32_t relay_ip; unsigned relay_port;
     Frame queue[QUEUE_MAX]; unsigned head, count;
     Peer peers[FLOW_MAX]; Peer flows[FLOW_MAX]; Timer timers[8];
     struct pollfd fds[POLL_MAX]; int nfds;
@@ -159,6 +160,8 @@ static int allowed(Gateway *g,const uint8_t *f,size_t n) {
         if(proto==6 && dst==g->directory_ip.s_addr && dport==443)return 3;
     }
     if(proto==17 && sport==5151 && (catalog_allowed(g,dst,dport) || flow_live(g,dst,dport)))return 1;
+    /* Operator-set relay hello port, for a browser host's game socket only. */
+    if(g->host && proto==17 && sport==5150 && g->relay_port && dst==g->relay_ip && dport==g->relay_port)return 1;
     /* Signed catalog tuples above are a join-only lease's whole world. */
     if(g->join_only) return 0;
     if(g->host) return proto==17 && sport==5150 && peer_allowed(g,dst,dport);
@@ -380,6 +383,16 @@ int main(int argc,char **argv) {
         if(g.control<3 || fcntl(g.control,F_SETFL,O_NONBLOCK)<0)return 2;
     }
     if(g.join_only && g.control<0)return 2;
+    const char *relay=getenv("HALO_GATEWAY_RELAY");
+    if(relay) {
+        char text[32];const char *colon=strchr(relay,':');struct in_addr address;
+        if(!colon || (size_t)(colon-relay)>=sizeof text)return 2;
+        memcpy(text,relay,(size_t)(colon-relay));text[colon-relay]=0;
+        if(inet_pton(AF_INET,text,&address)!=1)return 2;
+        uint32_t r=ntohl(address.s_addr);
+        if((r>>24)==0 || (r>>24)==127 || (r>>24)>=224 || (r&0xffff0000)==0xa9fe0000 || (r&0xffff0000)==0x0a4d0000)return 2;
+        g.relay_ip=address.s_addr;g.relay_port=number(colon+1,65535);
+    }
     signal(SIGPIPE,SIG_IGN); signal(SIGTERM,on_signal); signal(SIGINT,on_signal);
     SlirpCb cb={.send_packet=send_packet,.guest_error=guest_error,.clock_get_ns=now_ns,
         .timer_new=timer_new,.timer_free=timer_free,.timer_mod=timer_mod,.notify=notify,

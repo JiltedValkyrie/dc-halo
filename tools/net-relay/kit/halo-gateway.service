@@ -1,0 +1,25 @@
+[Unit]
+Description=Halo DCE browser Ethernet gateway
+After=network-online.target halo-directory.service
+
+[Service]
+User=halo
+# HALO_GATEWAY_BINARY etc. Secret and master pin come from the protected file written at move time.
+EnvironmentFile=/var/lib/halo/private/gateway.env
+Environment=HALO_GATEWAY_BINARY=/opt/halo/gateway/gateway
+Environment=HALO_GATEWAY_PORT=18116
+Environment=HALO_GATEWAY_MODE=room
+Environment=HALO_GATEWAY_MAX_LEASES=16
+Environment=HALO_GATEWAY_RELAY=PUBLIC_IP:5400
+Environment=HALO_GATEWAY_COUNTERS_FILE=/var/lib/halo/gateway-counters.jsonl
+ExecStart=/usr/bin/python3 /opt/halo/gateway/server.py
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/halo
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target
