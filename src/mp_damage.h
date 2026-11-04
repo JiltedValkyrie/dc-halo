@@ -93,7 +93,9 @@ static inline int mp_damage_prediction_allowed(const mp_damage_tx_t *t, uint32_t
     const uint32_t age = tick - t->guest_tick;
     return t->ack == t->written && (!t->guest_tick_valid || (age && age < UINT32_C(0x80000000)));
 }
-static inline unsigned mp_damage_interval(int modem) { return modem ? 200u : 100u; }
+/* Modem host, full frames (PPP+IP+UDP+header 46 B): SNAP 246 x 10 = 2460 B/s, DAMAGE 206 x 2.5 = 515,
+ * PING/PONG about 100: 3075 B/s of 3360 at 33.6k. At 200 ms it was 3590, over the line. */
+static inline unsigned mp_damage_interval(int modem) { return modem ? 400u : 100u; }
 static inline int mp_damage_due(uint32_t last, int valid, uint32_t now, int modem) {
     return !valid || (now - last < UINT32_C(0x80000000) && now - last >= mp_damage_interval(modem));
 }
