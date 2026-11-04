@@ -448,3 +448,7 @@ Scholar and Parity: campaign55/MP15 unchanged for publication diagnostics; Lead 
 ### 2026-11-04 - unbuffered music stream opens
 
 Scholar and Parity: campaign55/MP15 unchanged; Lead retains55/15, no progress-version bump. Title timing probe on b10 identified audio as dominant among measured menu phases. Music opens now select unbuffered stdio before the first read, preserving existing aligned ring, DCM1/DCM2 bytes, rate, loops and fades. Independent review PASS; 28 scoped checks PASS, one missing-dependency skip. New persistent RAM/state/VRAM/AICA0 B. Failure closes the file through existing cleanup. Actual audio quality, before/after timing and hardware acceptance remain unproven pending a new image.
+
+### 2026-11-04 - omitted diagnostic flag compile guard
+
+Scholar and Parity: campaign55/MP15 unchanged; Lead retains55/15, no version/image increment. Directory HTTP reply diagnostic guard now accepts omitted, zero and enabled SERIAL_VERBOSE under strict -Wundef/-Werror. Actual header compile matrix and existing publisher scenarios PASS; source review PASS. OFF/ON layout semantics preserved, RAM/VRAM/AICA0 B delta. Full image test reconciliation and runtime audio validation remain pending.
