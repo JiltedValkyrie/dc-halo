@@ -1,0 +1,221 @@
+#include "opence_content.h"
+#include <string.h>
+
+static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | (unsigned)p[1] << 8); }
+static uint32_t le32(const uint8_t *p) {
+    return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+static uint32_t crc_more(uint32_t crc, const uint8_t *p, size_t n) {
+    while (n--) {
+        crc ^= *p++;
+        for (unsigned k = 0; k < 8; ++k)
+            crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+    }
+    return crc;
+}
+static uint32_t settings_crc(const opence_settings_t *s) {
+    uint32_t c = crc_more(UINT32_MAX, s->map_rules, sizeof(s->map_rules));
+    c = crc_more(c, s->ending, sizeof(s->ending));
+    c = crc_more(c, &s->players[0][0], sizeof(s->players));
+    return ~crc_more(c, s->player_slots, sizeof(s->player_slots));
+}
+static int session_valid(const opence_session_t *s) {
+    return s && s->settings_valid && s->revision &&
+        s->settings_bytes == OPENCE_SESSION_SETTINGS_BYTES &&
+        s->phase >= OPENCE_LOBBY && s->phase <= OPENCE_LOADED;
+}
+/* game_engine.c:6214 build_game_variant_slayer, :4257 options_default;
+ * game_modes.c:215 options_default; game_engine.h:247 options layout.
+ * Name is presentation-only. Every subsequent byte, including reserved bytes,
+ * must match. On-foot is a deliberately explicit HOST configuration: the same
+ * Slayer rules with vehicles NONE, custom AR/pistol, no map weapons. It is not
+ * native default Slayer and does NOT remove grenades or equipment (:9100).
+ */
+static int rules_match(const opence_settings_t *s, unsigned profile) {
+    static const uint8_t variant[80] = {
+        [0] = 2, [8] = 3, [28] = 0x2c, [29] = 1,
+        [38] = 0x80, [39] = 0x3f, [40] = 15, [48] = 2, [76] = 1
+    };
+    static const uint8_t options[44] = {
+        [10] = 2, [11] = 2, [25] = 2, [26] = 3,
+        [30] = 1, [31] = 150, [32] = 200, [33] = 5, [34] = 10,
+        [35] = 1, [37] = 1
+    };
+    for (unsigned i = 0; i < sizeof(variant); ++i) {
+        uint8_t wanted = variant[i];
+        if (profile == OPENCE_PROFILE_ON_FOOT && i == 48) wanted = 1;
+        if (s->map_rules[156 + i] != wanted) return 0;
+    }
+    for (unsigned i = 0; i < sizeof(options); ++i) {
+        uint8_t wanted = options[i];
+        if (profile == OPENCE_PROFILE_ON_FOOT &&
+            (i == 10 || i == 11 || i == 24 || i == 27)) wanted = 1;
+        if (s->ending[8 + i] != wanted) return 0;
+    }
+    return s->map_rules[236] == 0 && s->map_rules[237] <= 2 &&
+        s->map_rules[238] == 2 && s->map_rules[239] <= 2 &&
+        le16(s->map_rules + 240) <= 3 &&
+        le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= 2;
+}
+int opence_content_profile(const opence_session_t *s, unsigned profile,
+                           uint32_t implemented, opence_profile_t *out) {
+    static const char map[] = "levels\\test\\bloodgulch\\bloodgulch";
+    if (!out) return OPENCE_CONTENT_BAD_STATE;
+    memset(out, 0, sizeof(*out));
+    if (!session_valid(s)) return OPENCE_CONTENT_BAD_STATE;
+    const opence_settings_t *v = &s->settings;
+    if (le32(v->map_rules) || memcmp(v->map_rules + 4, map, sizeof(map)))
+        return OPENCE_CONTENT_BAD_MAP;
+    for (unsigned i = 4 + sizeof(map); i < 132; ++i)
+        if (v->map_rules[i]) return OPENCE_CONTENT_BAD_MAP;
+    if ((profile != OPENCE_PROFILE_SLAYER && profile != OPENCE_PROFILE_ON_FOOT) ||
+        !rules_match(v, profile)) return OPENCE_CONTENT_BAD_RULES;
+    if (v->player_count != 2 || s->player_count != 2 || s->machine >= 128)
+        return OPENCE_CONTENT_BAD_ROSTER;
+    unsigned local = 0;
+    for (unsigned i = 0; i < 2; ++i) {
+        if (v->player_slots[i] >= 128 || v->players[i][31] != v->player_slots[i] ||
+            v->players[i][28] >= 128 || v->players[i][29] != 0)
+            return OPENCE_CONTENT_BAD_ROSTER;
+        local += v->players[i][28] == s->machine;
+    }
+    if (local != 1 || v->player_slots[0] == v->player_slots[1] ||
+        v->players[0][28] == v->players[1][28]) return OPENCE_CONTENT_BAD_ROSTER;
+    out->profile = profile; out->revision = s->revision;
+    out->required = OPENCE_CAP_ALL;
+    if (profile == OPENCE_PROFILE_ON_FOOT)
+        out->required &= ~(OPENCE_CAP_MAP_WEAPONS | OPENCE_CAP_VEHICLES);
+    out->missing = out->required & ~implemented;
+    return out->missing ? OPENCE_CONTENT_MISSING_CAPABILITY : OPENCE_CONTENT_OK;
+}
+static uint32_t damage_offset(const opence_content_t *v) { return 128u + v->tags * 12u; }
+static uint32_t projectile_offset(const opence_content_t *v) { return damage_offset(v) + v->damages * 8u; }
+int opence_content_tag(const opence_content_t *v, opence_content_read_fn read,
+                       void *ctx, uint32_t native_id, const char cls[4], uint32_t *index) {
+    uint8_t row[12];
+    if (!v || !read || !index || !cls || native_id == OPENCE_CONTENT_NONE ||
+        v->tags > OPENCE_CONTENT_MAX_TAGS) return 0;
+    /* Index bits select a candidate row, never establish identity. The entire
+     * salted ID must match, so a stale salt can never bind a new object tag. */
+    uint32_t candidate = native_id & 0xffffu;
+    if (candidate >= v->tags || !read(ctx, 128u + candidate * 12u, row, sizeof(row)) ||
+        le32(row) != native_id || le32(row + 4) != candidate || memcmp(row + 8, cls, 4)) return 0;
+    *index = candidate; return 1;
+}
+int opence_content_damage(const opence_content_t *v, opence_content_read_fn read,
+                          void *ctx, unsigned record, uint32_t *native_id) {
+    uint8_t row[8]; uint32_t unused;
+    if (!v || !read || !native_id || record >= v->damages ||
+        v->tags > OPENCE_CONTENT_MAX_TAGS || v->damages > OPENCE_CONTENT_MAX_DAMAGES ||
+        !read(ctx, damage_offset(v) + record * 8u, row, sizeof(row)) ||
+        le32(row + 4) != record ||
+        !opence_content_tag(v, read, ctx, le32(row), "jpt!", &unused)) return 0;
+    *native_id = le32(row); return 1;
+}
+int opence_content_projectile(const opence_content_t *v, opence_content_read_fn read,
+                              void *ctx, unsigned record, uint32_t *native_id, uint32_t ids[4]) {
+    uint8_t row[24]; uint32_t unused;
+    if (!v || !read || !native_id || !ids || record >= v->projectiles ||
+        v->tags > OPENCE_CONTENT_MAX_TAGS || v->damages > OPENCE_CONTENT_MAX_DAMAGES ||
+        v->projectiles > OPENCE_CONTENT_MAX_PROJECTILES ||
+        !read(ctx, projectile_offset(v) + record * 24u, row, sizeof(row)) ||
+        le32(row + 20) != record ||
+        !opence_content_tag(v, read, ctx, le32(row), "proj", &unused)) return 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        uint32_t id = le32(row + 4 + i * 4);
+        if (id != OPENCE_CONTENT_NONE && !opence_content_tag(v, read, ctx, id, "jpt!", &unused)) return 0;
+        if (id != OPENCE_CONTENT_NONE) {
+            unsigned found = 0;
+            for (unsigned d = 0; d < v->damages; ++d) {
+                uint32_t mapped;
+                if (!opence_content_damage(v, read, ctx, d, &mapped)) return 0;
+                if (mapped == id) { found = 1; break; }
+            }
+            if (!found) return 0;
+        }
+    }
+    *native_id = le32(row);
+    for (unsigned i = 0; i < 4; ++i) ids[i] = le32(row + 4 + i * 4);
+    return 1;
+}
+int opence_content_open(opence_content_t *out, opence_content_read_fn read,
+                        void *ctx, uint32_t bytes, const uint8_t hashes[96], uint8_t b[128]) {
+    opence_content_t v;
+    if (!out) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!read || !hashes || !b || bytes < 128 || !read(ctx, 0, b, 128) ||
+        memcmp(b, "OCCT", 4) || le16(b + 4) != 1 || le16(b + 6) != 128 ||
+        le32(b + 28) || memcmp(b + 32, hashes, 96)) return 0;
+    v.tags = le32(b + 8); v.damages = le32(b + 12); v.projectiles = le32(b + 16);
+    v.crc = le32(b + 20); v.bytes = le32(b + 24);
+    if (!v.tags || v.tags > OPENCE_CONTENT_MAX_TAGS || v.damages > OPENCE_CONTENT_MAX_DAMAGES ||
+        v.projectiles > OPENCE_CONTENT_MAX_PROJECTILES || v.bytes != bytes ||
+        projectile_offset(&v) + v.projectiles * 24u != bytes) return 0;
+    uint32_t crc = UINT32_MAX;
+    for (uint32_t off = 128; off < bytes;) {
+        uint32_t n = bytes - off; if (n > 128) n = 128;
+        if (!read(ctx, off, b, n)) return 0;
+        crc = crc_more(crc, b, n); off += n;
+    }
+    if (~crc != v.crc) return 0;
+    for (uint32_t i = 0; i < v.tags; ++i) {
+        if (!read(ctx, 128u + i * 12u, b, 12)) return 0;
+        uint32_t id = le32(b);
+        if (id == OPENCE_CONTENT_NONE || le32(b + 4) != i) return 0;
+        /* Exporter proves the complete class/path permutation against DCTI.
+         * Native Xbox tag indices are unique; retain full salt during lookup. */
+        if ((id & 0xffffu) != le32(b + 4)) return 0;
+        for (unsigned j = 8; j < 12; ++j) if (b[j] < 32 || b[j] > 126) return 0;
+    }
+    uint32_t id, ids[4];
+    for (uint32_t i = 0; i < v.damages; ++i) {
+        if (!opence_content_damage(&v, read, ctx, i, &id)) return 0;
+        for (uint32_t j = 0; j < i; ++j) {
+            uint32_t other;
+            if (!opence_content_damage(&v, read, ctx, j, &other) || other == id) return 0;
+        }
+    }
+    for (uint32_t i = 0; i < v.projectiles; ++i) {
+        if (!opence_content_projectile(&v, read, ctx, i, &id, ids)) return 0;
+        for (uint32_t j = 0; j < i; ++j) {
+            if (!read(ctx, projectile_offset(&v) + j * 24u, b, 4) || le32(b) == id) return 0;
+        }
+    }
+    *out = v; return 1;
+}
+static void ticket_roster(opence_load_ticket_t *t, const opence_session_t *s) {
+    for (unsigned i = 0; i < 2; ++i) {
+        t->slots[i] = s->settings.player_slots[i];
+        t->machines[i] = s->settings.players[i][28];
+        t->controllers[i] = s->settings.players[i][29];
+        if (t->machines[i] == s->machine) t->local_slot = t->slots[i];
+    }
+}
+int opence_content_ticket(opence_load_ticket_t *out, const opence_session_t *s,
+                          uint32_t generation, const opence_profile_t *p,
+                          const opence_content_t *v, opence_content_read_fn read, void *ctx) {
+    opence_profile_t checked;
+    if (!out) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!generation || !p || !v || !read || !session_valid(s) || p->revision != s->revision ||
+        p->missing || opence_content_profile(s, p->profile, p->required, &checked) ||
+        memcmp(p, &checked, sizeof(checked)) || !v->tags || v->bytes < 128) return 0;
+    if (!read(ctx, 32, out->source_sha256, 32)) return 0;
+    out->generation = generation; out->revision = s->revision;
+    out->admission_seed = s->admission_seed; out->sidecar_crc = v->crc;
+    out->settings_crc = settings_crc(&s->settings);
+    out->machine = s->machine; out->profile = (uint8_t)p->profile;
+    ticket_roster(out, s);
+    return 1;
+}
+int opence_content_ticket_current(const opence_load_ticket_t *t, const opence_session_t *s, uint32_t generation) {
+    opence_profile_t p;
+    if (!t || !generation || !session_valid(s) || t->generation != generation ||
+        t->revision != s->revision || t->admission_seed != s->admission_seed || t->machine != s->machine ||
+        t->settings_crc != settings_crc(&s->settings) || t->reserved[0] || t->reserved[1] || t->reserved[2] ||
+        opence_content_profile(s, t->profile, OPENCE_CAP_ALL, &p)) return 0;
+    for (unsigned i = 0; i < 2; ++i)
+        if (t->slots[i] != s->settings.player_slots[i] || t->machines[i] != s->settings.players[i][28] ||
+            t->controllers[i] != s->settings.players[i][29]) return 0;
+    return s->settings.players[0][28] == s->machine ? t->local_slot == t->slots[0] : t->local_slot == t->slots[1];
+}

@@ -1,0 +1,99 @@
+/* Native content admission, pinned to OpenCE 899219cc. Unlinked from the game.
+ * This validates settings and LOCAL provenance, never peer attestation or
+ * actual precache/load completion. The caller retains ownership of the immutable
+ * sidecar and gives each connection a new, nonzero generation (no reuse).
+ */
+#ifndef DCE_OPENCE_CONTENT_H
+#define DCE_OPENCE_CONTENT_H
+#include "opence_session.h"
+
+#define OPENCE_CONTENT_HEADER 128u
+#define OPENCE_CONTENT_MAX_TAGS 65535u
+#define OPENCE_CONTENT_MAX_DAMAGES 48u
+#define OPENCE_CONTENT_MAX_PROJECTILES 32u
+#define OPENCE_CONTENT_NONE UINT32_MAX
+
+enum opence_profile { OPENCE_PROFILE_SLAYER = 1, OPENCE_PROFILE_ON_FOOT = 2 };
+enum opence_capability {
+    OPENCE_CAP_UNITS = 1u, OPENCE_CAP_MOVEMENT = 2u,
+    OPENCE_CAP_INVENTORY = 4u, OPENCE_CAP_DAMAGE = 8u,
+    OPENCE_CAP_DEATH_RESPAWN_SCORE = 16u, OPENCE_CAP_WEAPON_TIMING = 32u,
+    OPENCE_CAP_GRENADES = 64u, OPENCE_CAP_MELEE = 128u,
+    OPENCE_CAP_EQUIPMENT_POWERUPS = 256u, OPENCE_CAP_DROPPED_WEAPONS = 512u,
+    OPENCE_CAP_MAP_WEAPONS = 1024u, OPENCE_CAP_VEHICLES = 2048u,
+    OPENCE_CAP_ALL = 4095u
+};
+/* No native gameplay capability is implemented merely by linking this module. */
+#define OPENCE_CONTENT_GAME_CAPABILITIES 0u
+enum opence_content_result {
+    OPENCE_CONTENT_OK = 0, OPENCE_CONTENT_BAD_STATE = -1,
+    OPENCE_CONTENT_BAD_MAP = -2, OPENCE_CONTENT_BAD_RULES = -3,
+    OPENCE_CONTENT_BAD_ROSTER = -4, OPENCE_CONTENT_MISSING_CAPABILITY = -5,
+    OPENCE_CONTENT_BAD_SIDECAR = -6
+};
+/* 16 B output. required/missing remain available when capabilities block. */
+typedef struct {
+    uint32_t required, missing, profile, revision;
+} opence_profile_t;
+/* Read exactly size bytes at offset, return 1 on success. Loading worker only:
+ * no filesystem work belongs in the frame loop. No allocation is performed. */
+typedef int (*opence_content_read_fn)(void *ctx, uint32_t offset,
+                                     void *out, size_t size);
+/* 20 B view, no resident tag table. Preserve callback bytes until view discarded.
+ * source digest is retained in the ticket, not duplicated here. */
+typedef struct {
+    uint32_t tags, damages, projectiles, crc, bytes;
+} opence_content_t;
+/* Exactly 64 B. Copy by value; never mutate. Current() checks revision, roster,
+ * admission seed AND caller generation, preventing revision-1 reconnect reuse.
+ * source_sha256 describes local source bytes, NOT a hash supplied by the host. */
+typedef struct {
+    uint8_t source_sha256[32];
+    uint32_t generation, revision, admission_seed, sidecar_crc, settings_crc;
+    uint8_t slots[2], machines[2], controllers[2];
+    uint8_t local_slot, machine, profile, reserved[3];
+} opence_load_ticket_t;
+
+int opence_content_profile(const opence_session_t *s, unsigned profile,
+                           uint32_t implemented, opence_profile_t *out);
+/* expected_hashes = provisioned SHA256(source map), measured SHA256(tagindex.bin),
+ * measured SHA256(weapons.bin). The FIRST digest comes from the independent
+ * build/pipeline record whose exporter verified the actual private source map;
+ * the original map need not be on the disc. Never obtain that first digest by
+ * reading the sidecar being checked. Runtime computes the LAST TWO from actual
+ * staged files. Stage this sidecar before generating DPM1, then verify the whole
+ * staged manifest, including it, before admission. Preserve that immutable
+ * verified bundle and its pipeline provenance through the ticket's lifetime.
+ * These external worker/pipeline prerequisites are NOT performed here.
+ * Open compares digests, validates all rows + payload CRC and exact size.
+ * This is not cryptographic authentication of the remote map (v41 has none).
+ * scratch is 128 caller-owned bytes; current expected_hashes need 96 transient
+ * bytes. The exporter has already checked each damage record against source.
+ */
+int opence_content_open(opence_content_t *out, opence_content_read_fn read,
+                        void *ctx, uint32_t file_size,
+                        const uint8_t expected_hashes[96], uint8_t scratch[128]);
+/* Full salted native IDs, NEVER truncated to the low tag-index bits. */
+int opence_content_tag(const opence_content_t *v, opence_content_read_fn read,
+                       void *ctx, uint32_t native_id, const char class_name[4],
+                       uint32_t *dce_index);
+int opence_content_damage(const opence_content_t *v, opence_content_read_fn read,
+                          void *ctx, unsigned damage_record, uint32_t *native_id);
+int opence_content_projectile(const opence_content_t *v, opence_content_read_fn read,
+                              void *ctx, unsigned projectile_record,
+                              uint32_t *native_id, uint32_t damage_ids[4]);
+/* Make only from a validated profile and immutable, opened sidecar. The same
+ * callback/context MUST still expose the exact bytes checked by open: ticket
+ * rereads the source digest and cannot detect concurrent replacement. Still
+ * does NOT call precache_complete/load_complete or claim game objects exist. */
+int opence_content_ticket(opence_load_ticket_t *out, const opence_session_t *s,
+                          uint32_t generation, const opence_profile_t *profile,
+                          const opence_content_t *v, opence_content_read_fn read,
+                          void *ctx);
+int opence_content_ticket_current(const opence_load_ticket_t *ticket,
+                                  const opence_session_t *s, uint32_t generation);
+
+_Static_assert(sizeof(opence_load_ticket_t) == 64, "native load ticket budget");
+_Static_assert(sizeof(opence_profile_t) == 16, "native profile budget");
+_Static_assert(sizeof(opence_content_t) == 20, "native content view budget");
+#endif
