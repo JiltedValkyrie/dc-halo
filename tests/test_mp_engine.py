@@ -778,7 +778,7 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertLessEqual(lv.count("mp_art_sync()"), 4)
 
     def test_campaign_build_has_no_match(self):
-        self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\nstatic int mp_mode;', self.lv)
+        self.assertIn('#if DCE_MULTIPLAYER\n#include "mp_level.h"\n#include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12): menu_mp_opt_apply */\nstatic int mp_mode;', self.lv)
         self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"
                       "#define mp_level_vehicles_present() 0\n#define mp_level_sounds_load() ((void)0)", self.lv)   # a macro: an inline stub moved lamp_bake_apply's code (SH-4, S6)
         self.assertIn("static inline void mp_hook_attach(void) {}\n#define MP_VEH_OK(pi) 1\n#endif", self.lv)   # F15.v: no vehicle filter in the campaign ELF
