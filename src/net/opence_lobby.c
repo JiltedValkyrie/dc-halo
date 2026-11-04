@@ -27,6 +27,9 @@ int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
 }
 
 void opence_lobby_end(opence_lobby_t *l) {
+#if DCE_OPENCE_WORLD_PROBE
+    if (l) memset(&l->probe_clock,0,sizeof l->probe_clock);
+#endif
     if (!l || l->phase >= OPENCE_LOBBY_CLOSING) return;
     if (l->data_pending) mp_data_cancel();
     opence_transport_close(&l->transport); /* before network-stack teardown */
@@ -65,10 +68,50 @@ static void settings(opence_lobby_t *l) {
 #endif
 }
 
+#if DCE_OPENCE_WORLD_PROBE
+static int probe_clock_start(opence_lobby_t *l) {
+    if (!opence_lobby_probe_current(l) || !l->probe_taken || !l->world ||
+        !l->world->active || l->world->failure ||
+        memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket) ||
+        l->session.phase!=OPENCE_LOADED ||
+        l->session.loaded_revision!=l->probe_ticket.revision) return 0;
+    /* LOADED becomes true only after transport finishes the real CLIENT_LOADED
+     * write (session_sent), including when packet20 follows in the same poll.
+     * OpenCE899219cc network_client_manager.c:1755-1790; game_time.c:485-503. */
+    if (!l->probe_clock.gate.active) {
+        opence_clock_start(&l->probe_clock.gate);
+        l->probe_clock.decision=OPENCE_CLOCK_HOLD;
+    }
+    return 1;
+}
+#endif
 static void event(void *context, unsigned medium, const opence_session_event_t *e) {
     opence_lobby_t *l = context;
     (void)medium;
 #if DCE_OPENCE_WORLD_PROBE
+    if (l->failure) return;
+    if (l->probe_taken && (!opence_lobby_probe_current(l) ||
+        (l->world && (!l->world->active || l->world->failure ||
+         memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket))))) {
+        l->failure=OPENCE_LOBBY_DATA; return;
+    }
+    if (e->kind==OPENCE_EVENT_PACKET && e->packet_kind==20 && probe_clock_start(l)) {
+        opence_clock_update_t update;
+        if (medium!=OPENCE_TRANSPORT_TCP || !opence_clock_decode(&update,e->frame,e->size)) {
+            l->failure=OPENCE_LOBBY_DATA; return;
+        }
+        /* Borrowed session.frame dies at the next feed. Copy scalar facts NOW;
+         * no retained frame pointer, no distributed-header/host clock conflation.
+         * Native client1631-1681 accepts even older update numbers; invalid
+         * times still advance next_update_number but never release first hold. */
+        opence_probe_clock_t *c=&l->probe_clock;
+        c->host=update; c->seen=1;
+        c->time_valid=update.game_time>=0 && update.game_time<=OPENCE_CLOCK_MAX_TIME;
+        c->decision=(uint8_t)opence_clock_observe(&c->gate,(uint32_t)l->probe_tick,&update,&c->correction_target);
+        if (c->decision==OPENCE_CLOCK_CORRECT) c->correction_required=1;
+        /* Frozen presentation owns no simulation/history. Retain correction as
+         * a prerequisite; do NOT assign gameplay.tick or notify completion. */
+    }
     /* Native network_messages.h: in-game roster changes, game over and
      * postgame/pregame transitions require a new load/session contract. The
      * read-only probe returns through ordinary teardown instead of retaining
@@ -95,21 +138,36 @@ static int source_read(void *context, uint32_t offset, void *out, size_t bytes) 
 }
 int opence_lobby_probe_current(const opence_lobby_t *l) {
     return l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
+        !l->failure && l->transport.connection_generation==l->generation &&
         opence_content_ticket_current(&l->probe_ticket,&l->session,l->generation);
 }
 int opence_lobby_probe_loaded(opence_lobby_t *l, opence_world_t *world, int32_t loaded_tick) {
     if (!opence_lobby_probe_current(l) || !l->probe_taken || !world ||
+        l->world || loaded_tick<0 || loaded_tick>OPENCE_CLOCK_MAX_TIME ||
         !world->active || world->failure ||
         memcmp(&world->ticket,&l->probe_ticket,sizeof l->probe_ticket)) return 0;
     if (!opence_session_load_complete(&l->session,l->probe_ticket.revision)) return 0;
     l->world=world; l->probe_tick=loaded_tick;
+    memset(&l->probe_clock,0,sizeof l->probe_clock);
     return 1; /* poll retains/retries the request through partial writes */
 }
 void opence_lobby_probe_detach(opence_lobby_t *l) {
-    if (l) l->world=NULL;
+    if (l) { l->world=NULL; memset(&l->probe_clock,0,sizeof l->probe_clock); }
+}
+const opence_probe_clock_t *opence_lobby_probe_clock(const opence_lobby_t *l) {
+    return opence_lobby_probe_current(l) && l->probe_taken && l->world &&
+        l->world->active && !l->world->failure &&
+        !memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket) &&
+        l->session.phase==OPENCE_LOADED && l->session.loaded_revision==l->probe_ticket.revision &&
+        l->probe_clock.gate.active ? &l->probe_clock : NULL;
 }
 static void probe_poll(opence_lobby_t *l) {
     if (!l->probe_valid || l->failure) return;
+    if (l->probe_taken && (!opence_lobby_probe_current(l) ||
+        (l->world && (!l->world->active || l->world->failure ||
+         memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket))))) {
+        fail(l,OPENCE_LOBBY_DATA); return;
+    }
     if (!l->probe_taken && !opence_lobby_probe_current(l)) {
         if (!opence_content_world_ticket(&l->probe_ticket,&l->session,l->generation,
                 &l->profile,&l->content.view,source_read,l)) return;
@@ -121,6 +179,7 @@ static void probe_poll(opence_lobby_t *l) {
         opence_transport_request(&l->transport,OPENCE_REQUEST_START);
     if (l->session.phase==OPENCE_LOADING && l->world && l->session.loaded_revision==l->probe_ticket.revision)
         opence_transport_request(&l->transport,OPENCE_REQUEST_LOADED);
+    (void)probe_clock_start(l);
     if (l->session.phase==OPENCE_LOADED && l->world && !l->world->synchronized &&
         (!l->probe_ready || net_link_ms()-l->probe_request_ms>=l->probe_retry_ms)) {
         uint8_t ready[8];
@@ -195,7 +254,8 @@ int opence_lobby_poll(opence_lobby_t *l) {
         } else {
             settings(l);
 #if DCE_OPENCE_WORLD_PROBE
-            probe_poll(l);
+            if (l->failure) opence_lobby_end(l);
+            else probe_poll(l);
 #endif
         }
     }

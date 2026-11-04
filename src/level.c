@@ -40128,14 +40128,16 @@ static int mp_native_wait_loaded(void) {
         loading_show("PC map test", "Gameplay is incomplete. B / BACKSPACE: cancel");
         mp_level_poll(); if (mp_leave) return -1;
         const opence_player_state_t *players=&r->native.world.players;
-        if (r->native.world.synchronized && (players->player[0].valid&OPENCE_PLAYER_POSE) &&
+        const opence_probe_clock_t *clock=opence_lobby_probe_clock(r->native.lobby);
+        if (clock && !opence_clock_held(&clock->gate) &&
+            r->native.world.synchronized && (players->player[0].valid&OPENCE_PLAYER_POSE) &&
             (players->player[1].valid&OPENCE_PLAYER_POSE)) {
-            printf("PC map test: %u objects, %u definitions; host poses received; gameplay incomplete\n",r->native.world.objects,r->native.world.definitions);
+            printf("PC map test: %u objects, %u definitions; host clock observed, client frozen; gameplay incomplete\n",r->native.world.objects,r->native.world.definitions);
             return 1;
         }
         thd_sleep(16);
     }
-    snprintf(campaign_error,sizeof campaign_error,"PC map test: object/pose synchronization timed out"); return -1;
+    snprintf(campaign_error,sizeof campaign_error,"PC map test: object/pose/clock synchronization timed out"); return -1;
 }
 static int mp_native_frame(void) {
     controls_input_t input; controls_dc_poll(&input,0.016f);
