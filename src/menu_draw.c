@@ -19,6 +19,7 @@
 #include "map.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#include "net/pubaddr.h"   /* HOST: the ADDRESS row's states (F-MP-PUBADDR) */
 #include "mp_colours.h"   /* CUSTOMISE: the 18 armour shades */
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12) */
 #endif
@@ -471,6 +472,13 @@ static int card_extra_lines(const mw_sink_t *s, int x, int y, const char *text, 
 #else
 #define CARD_EXTRA(s, x, y, t, w, lead, bottom) mw_wrap_fit(s, MW_FONT_SMALL, x, y, t, MW_WHITE, w, lead, bottom, 100, 70)
 #endif
+/* A card's status line (Gouache 11-05): never smaller, never "...". At the normal small size on one line; when it does not fit, a second line below it (`lead` lower) if that
+ * baseline is at or above `bottom`; when two lines do not fit, the message is cut at a word and the first words (the count of SUPPLY) stay. Returns the lines drawn. */
+static int status_lines(const mw_sink_t *s, int x, int base, const char *text, uint32_t argb, int w, int lead, int bottom) {
+    const int room = base + lead <= bottom ? 2 : 1;
+    return mw_wrap(s, MW_FONT_SMALL, x, base, text, argb, w, lead, room, 100);
+}
+
 /* the card: SELECTED tag, name, the value large (chevrons when LEFT / RIGHT change it), the options as a row of chips, a rule, the note */
 static void card_draw(const page_t *p, const card_t *c) {
     const mw_sink_t *s = p->s;
@@ -490,8 +498,8 @@ static void card_draw(const page_t *p, const card_t *c) {
         const int rule = md_rows_end + 4, base = rule + 18, warn = c->status && c->status[0];
         s->rect(s->user, 0, rule, PANEL_PAGE_W, 1, mw_theme->hair);
         const int note_h = c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + 14, 100, 70) : 0;
-        if (warn) mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 80, 0);
-        const int ey = base + note_h + (warn ? 20 : 8) + 14;
+        const int status_n = warn ? status_lines(s, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8) : 0;
+        const int ey = base + note_h + (warn ? 20 + (status_n - 1) * 14 : 8) + 14;
         if (c->extra && c->extra[0] && ey + 16 + 14 <= PANEL_FOOT_RULE - 4) {   /* no room under a full list: the block goes (the note and the footer keep theirs) */
             const int y = ey;
             mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, y, c->extra_title ? c->extra_title : "", MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 70, 0);   /* the longest title (the adapter warning) fits the column */
@@ -556,7 +564,7 @@ static void card_draw(const page_t *p, const card_t *c) {
         if (c->extra_title) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, CARD_W, 100, 80, 0); y += 22; }
         y += CARD_EXTRA(s, CARD_X, c->extra_title ? y + 6 : y - 6, c->extra, CARD_W, 20, CARD_BOTTOM - 26);
     }
-    if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->status, c->status_colour ? c->status_colour : MW_MUTE, CARD_W, 100, 80, 0);
+    if (c->status && c->status[0]) status_lines(s, CARD_X, y + 6, c->status, c->status_colour ? c->status_colour : MW_MUTE, CARD_W, 20, CARD_BOTTOM - 6);
 }
 
 /* help strip: chips and words, one status line under them (music state), the version at the right. A failed level load is not here: it is the pop-up (menu_draw_load_error). */
@@ -1370,16 +1378,30 @@ static const char *const lan_xplay_notes[MENU_LAN_XPLAYS] = { "Dreamcast console
 #define MP_XBOX_NO_HOST "This build cannot host for Xbox consoles."   /* Lead 11-05; Parity: the Xbox joins over its secure layer (XNet), which a Dreamcast has not */
 
 /* HOST: STATUS, this console's ADDRESS (the guest types it), START (lit once a player joined; the match is step 5). The plates once the link is up. */
+/* HOST ADDRESS row (Gouache + Scholar, MP_OPTIONS_TREE.md "HOST page ADDRESS row"): the value and the note for the lookup's state. The port is the fixed 05150. */
+static void host_address(const menu_net_view_t *v, char value[16], const char **note) {
+    snprintf(value, 16, "%s", "NONE");
+    switch (v->pub_state) {
+    case PA_OPEN: case PA_UNCONFIRMED:
+        if (v->pub_ip) { net_ip_text(v->pub_ip, value); *note = v->pub_state == PA_OPEN ? "Friends type this address. Port 05150 is open." : "The router did not open port 05150. Open it by hand, then share this address."; return; }
+        *note = "The router did not answer. Look up your address there and open port 05150."; return;
+    case PA_SHARED: *note = "Your provider shares one address between homes. Others cannot reach this console."; return;
+    case PA_SILENT: *note = "The router did not answer. Look up your address there and open port 05150."; return;
+    case PA_NOLINK: *note = "No network link. Check the cable and the adapter."; return;
+    default: snprintf(value, 16, "%s", "..."); *note = "Asking the router for your address."; return;
+    }
+}
+
 static void page_mp_host(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     const char *st = net_link_status(v);
     if (!st) st = net_joined(v) ? (v->status == NET_PLAY_PEER_QUIET ? "WAITING FOR THE OTHER PLAYER" : "PLAYER JOINED") : "WAITING FOR A PLAYER";
-    char ip[16], addr[32];
-    if (v->ip) net_ip_text(v->ip, ip); else snprintf(ip, sizeof(ip), "---");
-    snprintf(addr, sizeof(addr), "%s : %05u", ip, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT);
+    char addr[16];   /* F-MP-PUBADDR: the PUBLIC address only (pub_ip is 0 for every private / shared range); this console's own address is never drawn */
+    const char *addr_note = NULL;
+    host_address(v, addr, &addr_note);
     begin(p, "HOST", 0, 0);
     int base = net_line(p, p->list_top, "STATUS", st, 0, 0);
-    base = net_line(p, base, "ADDRESS", addr, 0, LIST_DIM);
+    base = net_line(p, base, "ADDRESS", addr, 0, v->pub_ip ? 0 : LIST_DIM);
     net_line(p, base, "START", NULL, 1, net_joined(v) ? LIST_DIM : 0);   /* UI-13: alone, START is the match with bots; with a player the network match is not in this build */
     net_indicator(p, v, "CONNECTION LOST");
     if (v->players) {   /* the link is up: the plates */
@@ -1393,8 +1415,8 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, net_joined(v) ? "Two players. No bots in a network game." : MP_ALONE(m), MW_MUTE, 100);
     } else {
         card_t c = { 0 };
-        c.name = "START";
-        c.note = v->ind.state == NET_IND_LEAVING ? "Closing the connection." : MP_ALONE(m);
+        c.name = "ADDRESS"; c.value = addr;
+        c.note = v->ind.state == NET_IND_LEAVING ? "Closing the connection." : addr_note;
         if (v->lost) { c.status = "CONNECTION LOST"; c.status_colour = MW_WARN; }
         card_draw(p, &c);
     }
@@ -1727,8 +1749,7 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
                                                           "TEAL", "SAGE", "BROWN", "TAN", "MAROON", "SALMON" };
     static const char *const genders[2] = { "MALE", "FEMALE" };
     static const mw_hint_t hints_custom[3] = { { MW_BTN_LEFTRIGHT, "CHANGE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "BACK" } };
-    const int row = m->mp_custom_row < MP_CUSTOM_ROWS ? m->mp_custom_row : MP_CUSTOM_NAME, armour = menu_mp_armour(m), female = m->op.gender == OPS_GENDER_FEMALE;
-    const int locked = (m->op.flags & OPS_F_CREATED) != 0;   /* SEX: set with the OUTPOST profile, as there */
+    const int row = m->mp_custom_row < MP_CUSTOM_ROWS ? m->mp_custom_row : MP_CUSTOM_NAME, armour = menu_mp_armour(m), female = menu_mp_female(m);
     const uint32_t shade = 0xff000000u | mp_profile_colours[armour];
     char callsign[MP_CALLSIGN_CAP], tag[MENU_MP_NAME_LEN + 3];
     mp_callsign(m, callsign);
@@ -1737,7 +1758,7 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
     begin(p, "CUSTOMISE", 0, 0);
     list_row(p, MP_CUSTOM_NAME, "NAME", tag, row == MP_CUSTOM_NAME);
     list_row_ex(p, MP_CUSTOM_COLOUR, "COLOUR", shades[armour], row == MP_CUSTOM_COLOUR, LIST_ADJUST);
-    list_row_ex(p, MP_CUSTOM_SEX, "SEX", genders[female], row == MP_CUSTOM_SEX, locked ? LIST_DIM : LIST_ADJUST);
+    list_row_ex(p, MP_CUSTOM_SEX, "SEX", genders[female], row == MP_CUSTOM_SEX, LIST_ADJUST);
     list_row(p, MP_CUSTOM_DONE, "DONE", NULL, row == MP_CUSTOM_DONE);
     if (md_panel) {   /* the swatch left of the COLOUR value, 44 x 22 centred on the 18 px bar */
         char v[24];
@@ -1754,8 +1775,8 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
     case MP_CUSTOM_NAME: c.name = "NAME"; c.value = tag; c.note = "Up to eight characters. Other players see it on your plate."; break;
     case MP_CUSTOM_COLOUR: c.name = "COLOUR"; c.value = shades[armour]; c.adjustable = 1; c.note = "Your shade in free-for-all. Team games use the team colour."; break;
     case MP_CUSTOM_SEX:
-        c.name = "SEX"; c.value = genders[female]; c.adjustable = !locked; c.options = genders; c.option_count = 2; c.option_current = female;
-        c.note = locked ? "Set when the profile was made." : "Your voice and build. Same armour, same stats.";
+        c.name = "SEX"; c.value = genders[female]; c.adjustable = 1; c.options = genders; c.option_count = 2; c.option_current = female;
+        c.note = "Your voice and build. Same armour, same stats.";
         break;
     default: c.name = "DONE"; c.note = "Back to MULTIPLAYER. B does the same."; break;
     }
@@ -2441,7 +2462,8 @@ static void page_op_base(page_t *p, const menu_t *m) {
     char value[48], note[300], status[64];
     card_t c = { 0 };
     const char *pick_names[4];
-    snprintf(status, sizeof(status), "%lu SUPPLY%s%s", (unsigned long)o->supply, m->base_msg ? "   " : "", messages[m->base_msg % 6]);
+    const int msg = open ? m->base_msg % 6 : 0;   /* closed: the count alone (the message would repeat the note) */
+    snprintf(status, sizeof(status), "%lu SUPPLY%s%s", (unsigned long)o->supply, msg ? "   " : "", messages[msg]);
     c.status = status;
     if (!open) {
         c.name = "BASE CLOSED"; c.note = "The detachment holds no base yet. Clear contract 5, THE RUBBLE, and the outpost moves in.";

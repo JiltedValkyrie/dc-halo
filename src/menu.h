@@ -24,7 +24,9 @@ typedef struct {
     uint8_t reason, lost, players, busy;    /* REJECT / BYE reason; CONNECTION LOST, kept until the next HOST / JOIN; plates present; a link to close (LEAVE asks) */
     uint16_t port;                          /* this console's port, once up */
     uint8_t xb_state, xb_count;             /* F-MP-XBOX-PROBE: the search (MENU_XB_*) and the Xbox consoles that answered */
-    uint32_t ip;                            /* this console's address, once up */
+    uint32_t ip;                            /* this console's address, once up (never drawn: the HOST page shows pub_ip) */
+    uint32_t pub_ip;                        /* F-MP-PUBADDR: the PUBLIC address (a << 24 | ...), 0 = none; never a private range (pubaddr_shown) */
+    uint8_t pub_state;                      /* PA_* (src/net/pubaddr.h): the HOST page's ADDRESS row */
     uint32_t xb_ip[4];                      /* the addresses that answered (a << 24 | ...), xb_count of them (the search keeps 4) */
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
     net_play_slot_t slots[NET_MAX_PLAYERS];
@@ -536,7 +538,8 @@ typedef struct {
     uint8_t mp_crossplay;             /* UI-13 PC CROSSPLAY, FIND MATCH (MENU_XPLAY_FIND) and LOCAL (LAN) (MENU_XPLAY_LAN): HALOCFG byte 327 bits 4 and 5 as stored, kept by both ELFs; default OFF */
     uint8_t load_error_back;          /* the pop-up's kind, MENU_POP_*: 0 the failed load, 1 F15.exec's hop (main.c: no title, B BACK, Gouache 11-04), 2.. a MULTIPLAYER failure (menu_mp_fail); menu_show_load_error sets 0 */
     char mp_name[MENU_MP_NAME_LEN + 1]; /* UI-09 CUSTOMISE NAME: up to 8 characters A-Z 0-9 and a hyphen in place 2 or 3, a 0 ends it; empty reads SPARTAN; HALOCFG bytes 335..342 (both ELFs keep it) */
-    uint8_t mp_armour;                /* UI-09 CUSTOMISE ARMOUR: 0 not set yet, else 1 + the OpenCE profile_color_table row 0..17 (src/mp_colours.h); HALOCFG byte 334, kept by both ELFs */
+    uint8_t mp_armour;                /* UI-09 CUSTOMISE, HALOCFG byte 334 as stored, kept by both ELFs: bits 0-5 ARMOUR (0 not set yet, else 1 + the OpenCE profile_color_table row 0..17,
+                                       * src/mp_colours.h), bits 6-7 SEX (her rule 11-05: MENU_MP_SEX_*, MULTIPLAYER's own; 0 in an older save: not set, the OUTPOST profile's) */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*), MP_TYPE_* (SLAYER 0 ... RACE 6), the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_custom_row;            /* CUSTOMISE: the row (MP_CUSTOM_*) */
@@ -701,14 +704,17 @@ enum { MP_JOIN_ADDRESS, MP_JOIN_PORT, MP_JOIN_GO, MP_JOIN_ROWS, MP_JOIN_HOST = M
 static inline int menu_mp_join_rows(const menu_t *m) { return MP_JOIN_ROWS + (m->mp_kind == MP_KIND_H2H); }
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the
- * OUTPOST TAG stays 4 and is not touched), COLOUR is mp_armour (byte 334), SEX is the OUTPOST profile's gender (set once the profile is made, as there). B or DONE: back to MULTIPLAYER. */
+ * OUTPOST TAG stays 4 and is not touched), COLOUR is mp_armour bits 0-5 (byte 334), SEX its bits 6-7 (its own, changed any time; not set yet: the OUTPOST profile's gender, so nobody's body flips on update). B or DONE: back to MULTIPLAYER. */
 #define PAGE_MP_CUSTOM ((menu_page_t)(PAGE_DEBUG + 5))
 /* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub (MODE, PLAYERS, ITEMS, INDICATORS, DREAMCAST, RESTORE DEFAULTS) and the page a hub row opens. PAGE_DEBUG + 6 is EXTRAS. */
 #define PAGE_MP_OPT ((menu_page_t)(PAGE_DEBUG + 7))
 #define PAGE_MP_OPTP ((menu_page_t)(PAGE_DEBUG + 8))
 enum { MP_CUSTOM_NAME, MP_CUSTOM_COLOUR, MP_CUSTOM_SEX, MP_CUSTOM_DONE, MP_CUSTOM_ROWS };   /* her words 11-04: NAME, COLOUR, SEX */
 #define MENU_MP_ARMOURS 18   /* OpenCE profile_color_table rows (src/mp_colours.h MP_PROFILE_COLOURS; main.c asserts it) */
-static inline int menu_mp_armour(const menu_t *m) { return m->mp_armour ? m->mp_armour - 1 : 0; }   /* the row; main.c seeds an unset one at boot (0-2 random, the brief) */
+#define MENU_MP_ARMOUR_BITS 63u
+enum { MENU_MP_SEX_UNSET, MENU_MP_SEX_MALE, MENU_MP_SEX_FEMALE };   /* mp_armour >> 6 (3 reads as MALE) */
+static inline int menu_mp_female(const menu_t *m) { return m->mp_armour >> 6 ? m->mp_armour >> 6 == MENU_MP_SEX_FEMALE : m->op.gender == OPS_GENDER_FEMALE; }
+static inline int menu_mp_armour(const menu_t *m) { return m->mp_armour & MENU_MP_ARMOUR_BITS ? (m->mp_armour & MENU_MP_ARMOUR_BITS) - 1 : 0; }   /* the row; main.c seeds an unset one at boot (0-2 random, the brief) */
 static inline int menu_mp_opt_page(menu_page_t p) { return p == PAGE_MP_OPT || p == PAGE_MP_OPTP; }
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
 /* PC CROSSPLAY of the kind picked (HEAD-TO-HEAD (IP) has none). ON: no bots and only the maps both sides have (menu_mp_map_shared); FIND MATCH never has bots (open

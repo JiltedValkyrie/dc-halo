@@ -206,6 +206,7 @@ int main(int argc, char **argv) {
                     if (v & 1) memcpy(m.mp_name, "WWWWWWWW", MENU_MP_NAME_LEN);
                     m.profile_edit = row == MP_CUSTOM_NAME && (v & 2); m.profile_pos = v % MENU_MP_NAME_LEN;
                     m.op.gender = (uint8_t)(v & 1); if (v & 4) m.op.flags |= OPS_F_CREATED;
+                    m.mp_armour |= (uint8_t)(v % 3 << 6);   /* SEX not set (the profile's), MALE, FEMALE */
                     snprintf(what, sizeof(what), "CUSTOMISE wide %d row %d theme %d v %d", wide, row, theme, v);
                     check_page(&m, wide);
                 }

@@ -86,11 +86,14 @@ int main(void) {
     CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && menu_mp_armour(&m) == MENU_MP_ARMOURS - 1 && m.mp_armour == MENU_MP_ARMOURS && m.dirty);   /* SALMON: wraps back */
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); CHECK(menu_mp_armour(&m) == 1 && m.mp_armour == 2);   /* BLACK */
     tap(&m, INPUT_DOWN); CHECK(m.mp_custom_row == MP_CUSTOM_SEX);
-    m.op.flags &= (uint8_t)~OPS_F_CREATED; m.op.gender = OPS_GENDER_MALE;
-    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.op.gender == OPS_GENDER_FEMALE);
-    m.op.flags |= OPS_F_CREATED;
-    CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.op.gender == OPS_GENDER_FEMALE);   /* made: set once, as OUTPOST */
-    m.op.flags &= (uint8_t)~OPS_F_CREATED; m.op.gender = OPS_GENDER_MALE;
+    /* SEX (her rule 11-05): MULTIPLAYER's own, any time, the OUTPOST profile made or not and never touched; not set (an older save) reads the profile's */
+    m.op.flags |= OPS_F_CREATED; m.op.gender = OPS_GENDER_FEMALE; m.dirty = 0;
+    CHECK(m.mp_armour >> 6 == MENU_MP_SEX_UNSET && menu_mp_female(&m));
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_armour >> 6 == MENU_MP_SEX_MALE && !menu_mp_female(&m) && m.op.gender == OPS_GENDER_FEMALE && m.dirty && menu_mp_armour(&m) == 1);   /* the armour kept */
+    CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_armour >> 6 == MENU_MP_SEX_FEMALE && menu_mp_female(&m));
+    m.op.gender = OPS_GENDER_MALE;
+    CHECK(menu_mp_female(&m) && tap(&m, INPUT_RIGHT) == MENU_MOVE && !menu_mp_female(&m) && m.op.gender == OPS_GENDER_MALE);   /* set: the profile no longer leads */
+    m.op.flags &= (uint8_t)~OPS_F_CREATED; m.mp_armour &= MENU_MP_ARMOUR_BITS;
     tap(&m, INPUT_DOWN); CHECK(m.mp_custom_row == MP_CUSTOM_DONE);
     tap(&m, INPUT_DOWN); CHECK(m.mp_custom_row == MP_CUSTOM_NAME);   /* wraps */
     tap(&m, INPUT_UP);

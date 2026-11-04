@@ -441,7 +441,7 @@ int main(int argc, char **argv) {
     if (menu.train_report.merged) outpost_store();   /* a merge is written now, at the quiet start (a card with no room keeps the RAM copy) */
     menu.op = outpost;   /* the menu edits its own copy; it is written back below */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (!menu.mp_armour) { menu.mp_armour = (uint8_t)(1u + (unsigned)((timer_us_gettime64() ^ (uint64_t)rtc_unix_secs()) % 3u)); menu.dirty = 1; }   /* UI-09: first run, CE's "good random" first three shades (WHITE, BLACK, RED: player_profile.c:131; BLACK is one of them); the clock joins the boot timer, which alone is nearly the same every start; kept on the VMU */
+    if (!(menu.mp_armour & MENU_MP_ARMOUR_BITS)) { menu.mp_armour = (uint8_t)((menu.mp_armour & ~MENU_MP_ARMOUR_BITS) | (1u + (unsigned)((timer_us_gettime64() ^ (uint64_t)rtc_unix_secs()) % 3u))); menu.dirty = 1; }   /* UI-09: first run, CE's "good random" first three shades (WHITE, BLACK, RED: player_profile.c:131; BLACK is one of them); the clock joins the boot timer, which alone is nearly the same every start; kept on the VMU */
 #endif
     uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
@@ -656,7 +656,7 @@ int main(int argc, char **argv) {
             } else if(action==17) {   /* MULTIPLAYER (F15, level_mp.h; DEPARTURE: offline, bots): INSERT DISC 3 when the match map is not on this disc, then the match; back to its page */
                 if(disc_prompt_ensure(MAP_MP_FIRST+(unsigned)menu.mp_map)) {
                     level_multiplayer(&menu.controls,&menu.video,(unsigned)menu.mp_map,menu.mp_type,menu.mp_team,menu_mp_bots_locked(&menu)?0u:(unsigned)menu.mp_bots,menu.mp_skill,menu_mp_score(menu.mp_type,menu.mp_score),
-                                      menu.op.gender==OPS_GENDER_FEMALE,menu_mp_armour(&menu));   /* UI-09 CUSTOMISE: the profile gender (MALE until set), the ARMOUR row (seeded at boot) */
+                                      menu_mp_female(&menu),menu_mp_armour(&menu));   /* UI-09 CUSTOMISE: SEX (its own; not set: the OUTPOST profile's), the ARMOUR row (seeded at boot) */
                     if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the match could not start (no netgame, no RAM): the same pop-up */
                 }
                 menu.page=level_mp_quit()?PAGE_MAIN:PAGE_MP;   /* F15.e: B on the report quits to the main menu, A picks the next game */

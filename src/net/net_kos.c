@@ -320,6 +320,7 @@ static void net_work_join(void) {   /* call once the thread has published work_d
  * on a later frame; the hang-up never runs on the game thread (7 s). */
 static void net_close_start(void) {
     net.close_pending = 0;
+    net_aux_close();   /* the lookup socket goes with the link (game thread, before the close thread owns the stack) */
     net.state = NET_L_CLOSING;   /* send / recv refuse from here: the socket belongs to the close thread */
     net.free_close = net_free_ram();
     if (net.sock < 0 && !net.net_on && !net.ppp_on && !net.modem_on) { net.work_done = 1; return; }   /* nothing up (open refused): done */
@@ -363,10 +364,8 @@ static void net_report(int st) {
     net.reported = st;
     net_work_join();   /* done (it wrote the state last): its 16 KB stack back now, not at close */
     if (st == NET_L_UP) {
-        const uint32_t ip = net_link_ip();
         const long used_kb = ((long)net.free_open - (long)net.free_up) / 1024;
-        printf("NET link: up %s %u.%u.%u.%u:%u after %lu ms%s, heap %ld KB used, %lu KB free\n", NET_LINK_NAME[net.type],
-               (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 255), (unsigned)(ip >> 8 & 255), (unsigned)(ip & 255), (unsigned)net.port,
+        printf("NET link: up %s port %u after %lu ms%s, heap %ld KB used, %lu KB free\n", NET_LINK_NAME[net.type], (unsigned)net.port,
                (unsigned long)(net.t_up - net.t_open), net.type == NET_LINK_MODEM ? (net.ppp_thd ? ", ppp thread found" : ", ppp thread NOT found (32 KB stays)") : "",
                used_kb, (unsigned long)(net.free_up / 1024));
     } else {
@@ -411,6 +410,42 @@ int net_link_set_port(uint16_t port) {
     const int err = net_up_socket();
     if (err) { net.error = err; net.state = NET_L_FAILED; return -1; }
     return 0;
+}
+
+uint32_t net_link_gateway(void) {
+    netif_t *dev = net_default_dev;
+    if (net.state != NET_L_UP || !dev || net.type != NET_LINK_BBA) return 0;
+    return net_pack_ip(dev->gateway);
+}
+
+static int aux_sock = -1;   /* net_aux_*: the lookup socket; only the game thread touches it */
+
+void net_aux_close(void) { if (aux_sock >= 0) { close(aux_sock); aux_sock = -1; } }
+
+int net_aux_send(uint32_t ip, uint16_t port, const void *buf, unsigned len) {
+    struct sockaddr_in a;
+    if (net.state != NET_L_UP) return -1;
+    if (aux_sock < 0) {
+        const int s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (s < 0) return -1;
+        net_sockaddr(&a, INADDR_ANY, 0);
+        if (bind(s, (struct sockaddr *)&a, sizeof a) < 0 || fcntl(s, F_SETFL, O_NONBLOCK) < 0) { close(s); return -1; }
+        aux_sock = s;
+    }
+    if (net.type == NET_LINK_MODEM && !modem_is_connected()) return -1;
+    net_sockaddr(&a, ip, port);
+    const ssize_t n = sendto(aux_sock, buf, len, 0, (struct sockaddr *)&a, sizeof a);
+    return n < 0 ? -1 : (int)n;
+}
+
+int net_aux_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
+    struct sockaddr_in a;
+    socklen_t al = sizeof a;
+    if (net.state != NET_L_UP || aux_sock < 0) return -1;
+    const ssize_t n = recvfrom(aux_sock, buf, cap, 0, (struct sockaddr *)&a, &al);
+    if (n < 0) return (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
+    *ip = ntohl(a.sin_addr.s_addr); *port = ntohs(a.sin_port);
+    return (int)n;
 }
 
 uint32_t net_link_ip(void) {
