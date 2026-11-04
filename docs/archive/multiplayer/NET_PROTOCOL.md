@@ -34,7 +34,7 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 4 | PING | both | sender ms u32 (4 B) | once a second when joined (also the keep-alive) |
 | 5 | PONG | both | the PING's ms echoed (4 B) | answer to PING; rtt = now - echoed ms, smoothed 1/8; a sample over 15 s or from the future is dropped |
 | 6 | BYE | both | reason u8 (1 B; none = quit) | leaving (quit, map data differs). The sender sends it 3 times (BYE is not acked; the copies drop as dups), only while joined or joining |
-| 7 | INPUT | guest -> host | player u8, weapon s8, grenade s8, zoom s8, tick u32, host_time u32, buttons u16 x 4, yaw u16, pitch u16, throttle i / j s8, trigger u8, pad u8 (v1/v2 28 B); v3 appends nonce, seed, life u32 (40 B) | BBA 30 Hz, modem/unknown 15 Hz; match callback requires RUN |
+| 7 | INPUT | guest -> host | player u8, weapon s8, grenade s8, zoom s8, tick u32, host_time u32, buttons u16 x 4, yaw u16, pitch u16, throttle i / j s8, trigger u8, pad u8 (v1/v2 28 B); v3 appends nonce, seed, life and optional on-foot position/velocity (60 B total) | BBA 30 Hz, modem/unknown 15 Hz; match callback requires RUN |
 | 8 | SNAP | host -> guest | v1/v2: game tick u32 then 37 B per player (78 B); v3: same prefix plus schema-1 authority (200 B; below) | v2/v3: BBA 30 Hz, modem 10 Hz; gameplay inbox requires RUN |
 | 9 | PREGAME | both | phase u8, format u8 (1), reserved u16 (0), guest nonce u32, match seed u32, map CRC u32 (16 B) | v3 only; repeat current state every 250 ms, immediately on a local transition |
 
@@ -126,11 +126,28 @@ OpenCE `struct distributed_player_input` (port/linux/game/network_distributed.c:
 | pad | 1 | | 0 |
 | structure_bsp_index | 0 | DEPARTURE | co-op only; MP has one BSP |
 
-v3 requires exactly **40 B** (`mp_input.h`): the 28 B prefix above, then u32
+v3 requires exactly **60 B** (`mp_input.h`): the 28 B prefix above, then u32
 guest nonce at offset 28, agreed match seed at 32, and host-assigned life serial
-at 36. A mismatched or unspawned life is rejected before queue/RTT changes.
-Respawning clears the host input queue. Explicit v1/v2 retain the 28 B form;
-v3 never silently accepts it. Same-build admission is required.
+at 36; position f32 x 3 at 40, velocity s16 x 3 at 52 (1/1024 wu per tick),
+prediction-present u8 at 58 (0 or 1), and zero pad at 59. With no prediction,
+all 20 added bytes must be zero. Nonfinite/out-of-world positions, unknown flags,
+nonzero padding, mismatched nonce/seed/life and an unspawned life are rejected
+before queue/RTT or pending-position changes. Only a successfully queued newer
+input can replace its pending prediction. Respawning clears both host states.
+Explicit v1/v2 retain the 28 B form. Earlier development v3 40 B packets are
+rejected by exact length; same-build admission is required, no silent downgrade.
+
+Positions piggyback on the existing input cadence, never on another packet.
+The tick names the guest's actual completed endpoint; catch-up reports only
+its final endpoint. This differs from OpenCE's separate before-step input and
+after-step prediction timestamps and does not claim exact input replay. Host
+movement runs before acceptance: on-foot tag/host-speed history, a one-second
+anchor, elapsed-time/jitter bounds, a 3.5 wu radius, and jump/fall ceiling reject
+impossible claims. Accepted positions alone earn the SNAP PREDICTED echo, for
+fewer than three host ticks. Current supporting lifts keep host height; sticky
+post-jump lift ownership and synchronized platform motion remain unqualified.
+Sources: `network_distributed.c:1740-1748,1928-1976,2209-2606` and
+`network_objects.c:848-910`. See PVP_MODERN_PLAN.md for remaining runtime gates.
 
 The frame samples controls even with no completed tick, retaining presses until
 a tick completes. Catch-up attaches those presses once to its newest tick and
@@ -232,10 +249,10 @@ The rows above describe legacy 78 B snapshots. With the v3 authority envelope:
 
 | Profile | Host SNAP + session header | Guest INPUT + session header | Combined | Combined with IPv4/UDP |
 |---|---|---|---|---|
-| Known BBA/BBA, both 30 Hz | (200 + 10) x 30 = 6,300 B/s | (40 + 10) x 30 = 1,500 B/s | 7,800 B/s | 9,480 B/s |
-| Either modem or unknown peer, SNAP 10 / INPUT 15 Hz | (200 + 10) x 10 = 2,100 B/s | (40 + 10) x 15 = 750 B/s | 2,850 B/s | 3,550 B/s |
+| Known BBA/BBA, both 30 Hz | (200 + 10) x 30 = 6,300 B/s | (60 + 10) x 30 = 2,100 B/s | 8,400 B/s | 10,080 B/s |
+| Either modem or unknown peer, SNAP 10 / INPUT 15 Hz | (200 + 10) x 10 = 2,100 B/s | (60 + 10) x 15 = 1,050 B/s | 3,150 B/s | 3,850 B/s |
 
-v3 modem IPv4/UDP totals split into **2,380 B/s host-to-guest + 1,170 B/s
+v3 modem IPv4/UDP totals split into **2,380 B/s host-to-guest + 1,470 B/s
 guest-to-host**, before PPP, control or reliable events. These are calculated
 budgets; usable line throughput and jitter remain to be measured on DreamPi.
 
@@ -255,7 +272,7 @@ scheduling is now connected; actual emulator/modem/WAN measurements remain pendi
 ### Branch compatibility and validation
 
 Default v3 retains v2 HELLO/WELCOME layouts, adding the PREGAME barrier,
-40 B match/life-bound INPUT and 200 B authoritative SNAP. Explicit v1/v2 modes
+60 B match/life-bound INPUT with position reports and 200 B authoritative SNAP. Explicit v1/v2 modes
 omit PREGAME and retain 28 B INPUT / 78 B SNAP. v1 retains its
 previous wire bytes and conservative link-rate behavior; it does not include
 the v2 session nonce or fast reconnect. Both peers select the same protocol

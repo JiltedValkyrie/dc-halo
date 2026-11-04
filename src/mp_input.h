@@ -10,7 +10,7 @@
 #include "mp_authority.h"
 #include "net_rate.h"
 
-#define MP_INPUT_BYTES (NET_INPUT_BYTES + 12u)
+#define MP_INPUT_BYTES (NET_INPUT_BYTES + 32u)
 #define MP_INPUT_SWAP_TICKS 7u /* level.c SWAP_HOLD_TICKS, action-held pickup */
 _Static_assert(MP_INPUT_BYTES <= NET_MAX_PAYLOAD, "match input payload fits");
 
@@ -24,6 +24,25 @@ typedef struct {
 } mp_input_t;
 _Static_assert(sizeof(mp_input_t) == 32, "guest input state budget");
 
+/* Completed guest endpoint, not a claim that the host replayed this input.
+ * Sent with v3 INPUT so positions cannot outrun the modem's packet cadence. */
+typedef struct {
+    uint32_t tick, life;
+    float pos[3], vel[3];
+    uint8_t valid;
+} mp_input_prediction_t;
+_Static_assert(sizeof(mp_input_prediction_t) == 36, "pending prediction budget");
+
+static inline int mp_input_prediction_valid(const mp_input_prediction_t *p) {
+    for (unsigned k = 0; k < 3; k++) {
+        uint32_t pos, vel;
+        memcpy(&pos, &p->pos[k], 4); memcpy(&vel, &p->vel[k], 4);
+        if (!net_finite_bits(pos) || !net_finite_bits(vel) ||
+                shz_fabsf(p->pos[k]) > NET_SNAP_WORLD_BOUND) return 0;
+    }
+    return 1;
+}
+
 static inline void mp_input_reset(mp_input_t *s) {
     memset(s, 0, sizeof *s);
     s->weapon = s->grenade = s->zoom = NET_INPUT_NONE; s->kind = WPN_TYPES;
@@ -32,26 +51,53 @@ static inline void mp_input_reset(mp_input_t *s) {
 /* v1/v2 retain exactly their original 28 bytes. v3 binds delayed input to the
  * connection, agreed match and spawned life before changing any queue/RTT. */
 static inline unsigned mp_input_put(uint8_t *out, unsigned proto, const net_input_t *in,
-        uint32_t nonce, uint32_t seed, uint32_t life) {
+        uint32_t nonce, uint32_t seed, uint32_t life, const mp_input_prediction_t *prediction) {
     if (proto != NET_PROTO && proto != NET_PROTO_V2 && proto != NET_PROTO_LEGACY) return 0;
+    if (proto == NET_PROTO && prediction && prediction->valid &&
+            (prediction->tick != in->tick || prediction->life != life || !mp_input_prediction_valid(prediction))) return 0;
     net_input_put(out, in);
     if (proto != NET_PROTO) return NET_INPUT_BYTES;
     net_put32(out + NET_INPUT_BYTES, nonce);
     net_put32(out + NET_INPUT_BYTES + 4, seed);
     net_put32(out + NET_INPUT_BYTES + 8, life);
+    uint8_t *p = out + NET_INPUT_BYTES + 12;
+    memset(p, 0, 20);
+    if (prediction && prediction->valid) {
+        for (unsigned k = 0; k < 3; k++) {
+            net_put_f32(p + 4*k, prediction->pos[k]);
+            net_put16(p + 12 + 2*k, (uint16_t)net_snap_part_pack(prediction->vel[k], NET_SNAP_VELOCITY_SCALE));
+        }
+        p[18] = 1;
+    }
     return MP_INPUT_BYTES;
 }
 
 static inline int mp_input_take(net_input_host_t *host, unsigned proto,
         uint32_t nonce, uint32_t seed, uint32_t life, const uint8_t *data,
-        unsigned len, int32_t host_tick) {
+        unsigned len, int32_t host_tick, mp_input_prediction_t *prediction) {
+    mp_input_prediction_t next = {0};
     if (proto == NET_PROTO) {
         if (len != MP_INPUT_BYTES || !life || net_get32(data + NET_INPUT_BYTES) != nonce ||
                 net_get32(data + NET_INPUT_BYTES + 4) != seed ||
                 net_get32(data + NET_INPUT_BYTES + 8) != life) return 0;
+        const uint8_t *p = data + NET_INPUT_BYTES + 12;
+        if (p[18] > 1 || p[19]) return 0;
+        if (p[18]) {
+            next.valid = 1; next.life = life; next.tick = net_get32(data + 4);
+            for (unsigned k = 0; k < 3; k++) {
+                if (!net_finite_bits(net_get32(p + 4*k))) return 0;
+                next.pos[k] = net_get_f32(p + 4*k);
+                next.vel[k] = (float)(int16_t)net_get16(p + 12 + 2*k) * (1.0f / NET_SNAP_VELOCITY_SCALE);
+            }
+            if (!mp_input_prediction_valid(&next)) return 0;
+        } else {
+            for (unsigned k = 0; k < 18; k++) if (p[k]) return 0;
+        }
     } else if (proto != NET_PROTO_LEGACY && proto != NET_PROTO_V2) return 0;
     net_input_t in;
-    return net_input_get(&in, data, len) && net_input_host_take(host, &in, 1, host_tick);
+    if (!net_input_get(&in, data, len) || !net_input_host_take(host, &in, 1, host_tick)) return 0;
+    if (prediction) *prediction = next;
+    return 1;
 }
 
 static inline int mp_input_owned(const mp_authority_player_t *a, int slot) {

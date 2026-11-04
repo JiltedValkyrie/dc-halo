@@ -25,7 +25,75 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
-### Guest position correction (2026-11-03, after 6571b3a7)
+### Host position acceptance (2026-11-03, after f1570355)
+
+v3 INPUT now carries a completed on-foot endpoint with position and quantized
+velocity, at the existing 15 Hz modem / 30 Hz BBA cadence. The exact packet is
+**60 B**, up from 40 B; legacy v1/v2 stay 28 B and SNAP stays 200 B. Old v3
+development packets fail exact-length checks; both peers require the same build.
+Nonce, seed, life, flags, padding and raw finite/world bounds are checked before
+queue/RTT or pending-position mutation. Only a successfully queued newer input
+replaces pending position. Dead/blocked/vehicle/end states omit the claim.
+
+After real host movement, `mp_prediction_host.h` checks the 3.5 wu acceptance
+radius, tag-derived run/jump allowance and two 90-tick host-speed windows,
+30-tick position anchor, elapsed client time capped by host time plus six ticks,
+and a falling ceiling with at most 15 ticks of RTT allowance. Host impulses can
+increase the allowance; previously accepted client velocity cannot amplify it.
+A host teleport reanchors. Corrections within 0.25 wu move halfway; exact same
+position preserves host velocity. Only acceptance earns PREDICTED, expiring at
+three host ticks; a new refused claim clears the earlier echo. Respawn clears
+pending claims, anchors, speed history and acknowledgements.
+
+OpenCE evidence: `port/linux/game/network_distributed.c:1740-1748,1928-1976,
+2209-2606`, `network_objects.c:848-910`. DCE adaptations: position piggybacks on
+INPUT rather than another message; its tick labels the actual completed guest
+endpoint, unlike OpenCE's before-step input timestamp. Catch-up still records
+only the actual final endpoint. This does not establish fixed-step input replay.
+Current host floor contact uses the port's existing lift-box rule to preserve
+host height; remote sticky post-jump lift ownership and synchronized platform
+motion remain open. General moving-platform/vehicle play is not qualified.
+
+Budget: **148 B** host state; total online context **2,648 B** inside the existing
+**17,416 B** bot-nav union. **0 B added match allocation/VRAM/AICA**. Target
+text/stack and loaded-map budgets remain unmeasured. Calculated modem IPv4/UDP:
+**2,380 B/s down + 1,470 B/s up**, before PPP/control/reliable events; the added
+position costs 300 B/s upstream, with no extra datagrams. BBA combined is
+10,080 B/s including IPv4/UDP. These are byte calculations, not line measurements.
+
+Validation: **31 scoped native checks PASS, zero skips**, 230.198 s, in
+`mp-host-prediction-regression.log`. After using SH4ZAM scalar min/max helpers,
+the host-bound and real-mover checks passed again (63.559 s,
+`mp-host-prediction-final.log`). Self-review then separated an exact-position
+acknowledgement from an applied correction so it cannot overwrite the mover's
+acceleration state. A production real-mover regression forecasts and replays
+the same step with a matching position but forged velocity, requiring identical
+mover state. The final two-check rerun passed (30.704 s,
+`mp-host-prediction-exact-position.log`). All runs: one CPU, BelowNormal,
+Clang 21.1/Zig 0.16, strict/fast math. Repeats do not increase the 31-check count.
+
+The production fixture connects packet receipt to the real host mover,
+snapshot producer, wire codec and guest history correction; it verifies that
+rejected claims clear the echo and duplicates do not re-enter pending. Synthetic
+room/ramp local traces remain identical with/without the remote mover:
+strict 5f4f4faa / 8e29fee9, fast f6b3525d / 0d855045; pool 3,604 B. These are
+fixture traces, not game/map/FPS measurements. Earlier
+`mp-host-prediction-first.log` stopped on an overly short hover-test window;
+the fixture now spans 150 ticks and verifies sustained rejection after the
+ceiling falls. Logs stay under the private evidence root. No SH-4 build,
+Flycast, physical console or modem result.
+
+**Next:** finish the host human stun/knockback/landing-damage path using actual
+gameplay state and the mover's impact result. Then finish remote presentation,
+loss-safe action/item events, melee/grenade/pickup authority, profile use and
+teardown/rematch; wire START/main dispatch and remove the post-RUN stop only
+once the actual match path is coherent. The two-DCE Slayer and later opt-in
+OpenCE/Flycast demonstrations remain required. WSL competition remains live;
+no full build, conversion, image or paired Flycast while that hold applies.
+Formal Haiku review is unavailable, full shards/runtime gates remain open.
+Version 0.5.5 unchanged, no image increment; all recurring automations stay off.
+
+### Guest position correction (2026-11-03, after 6571b3a7; historical checkpoint)
 
 The guest records 64 actual local tick endpoints in the existing match work
 area. On a host-accepted prediction echo, correction compares the host position

@@ -10,15 +10,23 @@
 #include "mp_authority.h"
 #include "mp_input.h"
 #include "mp_prediction.h"
+#include "mp_prediction_host.h"
+#include "devices.h"
+#include "elevator.h"
 /* ONLINE_TYPE */
-_Static_assert(sizeof(mp_online_t) == 2500, "current online state uses 2500 B of bot-nav storage");
+_Static_assert(sizeof(mp_online_t) == 2648, "current online state uses 2648 B of bot-nav storage");
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "existing storage fits");
 typedef struct { mp_match_t match; mp_online_t online; float pitch[7]; } mp_run_t;
 static mp_run_t *mp_run;
 static int mp_mode, mp_leave, link_run, accepts, tags_available;
 static char campaign_error[128];
-static struct { gameplay_actor_t actors[GP_MAX_ACTORS]; } gameplay;
+static gameplay_t gameplay;
+static weapon_t weapon;
+static int player_vehicle = -1;
+static float yaw, pitch;
 static bipmove_player_info_t motion_tags;
+static devices_t devices;
+static uint8_t lift_dev[DEVICE_NAMES];
 static uint8_t incoming[MP_INPUT_BYTES];
 static unsigned incoming_len;
 static int incoming_kind;
@@ -71,10 +79,10 @@ static void remote_level_checks(void) {
     net_action_t action = {.weapon=-1, .grenade=-1, .zoom=-1};
     /* A foreign player and malformed/short payload never become an action. */
     net_input_guest_tick(&guest, 0, 0, 0, &action, &packet);
-    incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); incoming_kind = NET_K_INPUT;
+    incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life, NULL); incoming_kind = NET_K_INPUT;
     mp_level_poll(); CHECK(!accepts && !run.online.input.valid);
     packet.player = 1; packet.weapon = 7;
-    incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); mp_level_poll(); CHECK(!accepts);
+    incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life, NULL); mp_level_poll(); CHECK(!accepts);
     incoming_len = 3; mp_level_poll(); CHECK(!accepts);
     /* Settle, then strafe left: positive wire j increases world y at yaw 0. */
     for (int tick = 0; tick < 70; tick++) {
@@ -82,16 +90,75 @@ static void remote_level_checks(void) {
         if (tick == 40) { run.online.ticket.proto = NET_PROTO; run.online.authority.player[1].life = 1; }
         action.throttle_j = tick >= 40 ? 1.0f : 0.0f;
         net_input_guest_tick(&guest, 1, (uint32_t)tick, (uint32_t)tick, &action, &packet);
-        incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); mp_level_poll();
+        incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life, NULL); mp_level_poll();
         move_remote(&run);
         CHECK(!mp_leave && accepts == tick + 1);
     }
     CHECK(actor->pos[1] > 0.5f && actor->moving && actor->move_dir == GP_MOVE_FACE_RIGHT);
-    const int accepted = accepts;
-    incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); mp_level_poll(); CHECK(accepts == accepted);
+    int accepted = accepts;
+    incoming_len = mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life, NULL); mp_level_poll(); CHECK(accepts == accepted);
     /* Silence releases controls; the normal acceleration model brakes. */
     for (int tick = 70; tick < 120; tick++) { run.match.game.tick = tick; move_remote(&run); }
     CHECK(shz_vec2_magnitude_sqr(shz_vec2_init(run.online.motion.velocity[0], run.online.motion.velocity[1])) < 1.0e-6f);
+    /* Validated v3 datagram -> real host mover -> actual snapshot producer ->
+     * guest history correction. No model stands in for the host's physics. */
+    run.match.game.tick=120;action.flags=0;action.throttle_j=0;
+    net_input_guest_tick(&guest,1,120,120,&action,&packet);
+    mp_input_prediction_t predicted={.tick=120,.life=1,.valid=1};
+    memcpy(predicted.pos,actor->pos,sizeof predicted.pos);predicted.pos[0]+=.5f;
+    incoming_len=mp_input_put(incoming,NET_PROTO,&packet,7,run.online.ticket.match.seed,1,&predicted);
+    mp_level_poll();CHECK(run.online.host_prediction.pending.valid && !run.online.host_prediction.echo_valid);
+    move_remote(&run);CHECK(run.online.host_prediction.echo_valid && !run.online.host_prediction.pending.valid);
+    CHECK(shz_fabsf(actor->pos[0]-predicted.pos[0])<.0001f);
+    CHECK(run.online.motion.velocity[0]==actor->vel[0]*30 && run.online.motion.fall==-actor->vel[2]*30);
+    run.match.game.tick++; /* the production mp_tick follows the physical step */
+    controls_out_t co={0};net_snap_player_t poses[NET_MAX_PLAYERS];
+    mp_level_snapshot_players(&run,&co,poses);
+    CHECK((poses[1].flags&NET_SNAP_PREDICTED) && poses[1].predicted_time==120);
+    uint8_t snapshot[NET_MAX_PAYLOAD];CHECK(net_snap_put(snapshot,121,poses,2)==78);
+    net_snap_player_t local;CHECK(net_snap_get_player(&local,snapshot,1));
+    mp_prediction_t history={0};float historical[3]={local.pos[0]-4,local.pos[1],local.pos[2]};
+    CHECK(mp_prediction_note(&history,120,1,historical,-1));
+    float current[3]={historical[0]+.5f,historical[1],historical[2]};
+    CHECK(mp_prediction_correct(&history,121,1,&local,-1,current)==1);
+    CHECK(shz_fabsf(current[0]-(local.pos[0]+.5f))<.0001f); /* retains movement since echoed endpoint */
+    /* A new but impossible claim gets no acknowledgement. Duplicate valid
+     * input never re-enters pending; no post-rejection stale echo on the wire. */
+    packet.tick=122;predicted.tick=122;predicted.pos[0]+=100;
+    incoming_len=mp_input_put(incoming,NET_PROTO,&packet,7,run.online.ticket.match.seed,1,&predicted);
+    mp_level_poll();move_remote(&run);run.match.game.tick++;
+    mp_level_snapshot_players(&run,&co,poses);CHECK(!(poses[1].flags&NET_SNAP_PREDICTED));
+    incoming_len=mp_input_put(incoming,NET_PROTO,&packet,7,run.online.ticket.match.seed,1,&predicted);
+    mp_level_poll();CHECK(!run.online.host_prediction.pending.valid);
+    /* Forecast one actual host step, then replay it from the identical mover
+     * state with a matching position but a forged velocity. The acknowledgement
+     * must preserve every mover field, including acceleration at contacts. */
+    run.online.motion.velocity[0]=1.1f;
+    const gameplay_actor_t before_actor=*actor;
+    const mp_motion_t before_motion=run.online.motion;
+    const mp_prediction_host_t before_prediction=run.online.host_prediction;
+    const body_t before_body=bodies[4];
+    move_remote(&run);
+    const mp_motion_t expected_motion=run.online.motion;
+    memcpy(predicted.pos,actor->pos,sizeof predicted.pos);predicted.vel[0]=30;
+    *actor=before_actor;run.online.motion=before_motion;
+    run.online.host_prediction=before_prediction;bodies[4]=before_body;
+    packet.tick++;predicted.tick=packet.tick;
+    incoming_len=mp_input_put(incoming,NET_PROTO,&packet,7,run.online.ticket.match.seed,1,&predicted);
+    mp_level_poll();move_remote(&run);
+    CHECK(run.online.host_prediction.echo_valid && !memcmp(&expected_motion,&run.online.motion,sizeof expected_motion));
+    accepted=accepts;
+    /* Current host floor contact selects the lift policy; airborne, absent,
+     * out-of-bounds and ordinary door contacts cannot select it. */
+    devices.count=1;devices.boxes[0].id=2;devices.dev[2].valid=1;lift_dev[2]=1;
+    memcpy(devices.boxes[0].world_lo,actor->pos,sizeof actor->pos);
+    memcpy(devices.boxes[0].world_hi,actor->pos,sizeof actor->pos);
+    CHECK(mp_level_prediction_riding(actor->pos,.2f,1));
+    CHECK(!mp_level_prediction_riding(actor->pos,.2f,0));
+    devices.dev[2].absent=1;CHECK(!mp_level_prediction_riding(actor->pos,.2f,1));
+    devices.dev[2].absent=0;lift_dev[2]=0;CHECK(!mp_level_prediction_riding(actor->pos,.2f,1));
+    lift_dev[2]=1;devices.boxes[0].world_lo[0]+=10;CHECK(!mp_level_prediction_riding(actor->pos,.2f,1));
+    memset(&devices,0,sizeof devices);memset(lift_dev,0,sizeof lift_dev);
     /* Held jump has the OpenCE recovery gate. Held crouch blends at tag time. */
     float impact, pos[3] = {0, 0, 0.01f};
     amove_reset(4); mp_motion_reset(&run.online.motion);
@@ -112,9 +179,9 @@ static void remote_level_checks(void) {
     M.player.height_standing = standing;
     /* No guest authority, stale ticket, dead body, bad physics or failed link. */
     run.online.ticket.role = NET_ROLE_GUEST;
-    packet.tick++; incoming_len=mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); mp_level_poll(); CHECK(accepts==accepted);
+    packet.tick++; incoming_len=mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life, NULL); mp_level_poll(); CHECK(accepts==accepted);
     run.online.ticket.role=NET_ROLE_HOST; run.online.ticket.nonce=8;
-    incoming_len=mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life); mp_level_poll(); CHECK(accepts==accepted && mp_leave);
+    incoming_len=mp_input_put(incoming, run.online.ticket.proto, &packet, 7, run.online.ticket.match.seed, run.online.authority.player[1].life, NULL); mp_level_poll(); CHECK(accepts==accepted && mp_leave);
     run.online.ticket.nonce=7; mp_leave=0;
     run.match.game.p[1].alive=0; float saved[3]; memcpy(saved,actor->pos,sizeof saved);
     move_remote(&run); CHECK(!memcmp(saved,actor->pos,sizeof saved));

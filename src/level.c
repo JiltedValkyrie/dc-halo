@@ -989,6 +989,7 @@ static int firefight_mode;
 #include "mp_guest.h"
 #include "mp_input.h"
 #include "mp_prediction.h"
+#include "mp_prediction_host.h"
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
@@ -38501,6 +38502,7 @@ typedef struct {
     uint8_t guest_valid;
     mp_input_t outgoing;                 /* guest controls/history/cadence, no separate allocation */
     mp_prediction_t prediction;          /* guest own-position history, same work union */
+    mp_prediction_host_t host_prediction; /* bounded remote positions; same work union */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -38553,7 +38555,8 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
     if (!r || mp_mode != 2 || mp_net_match_state(&r->online.ticket) != 1) return;
     if (r->online.ticket.role == NET_ROLE_HOST && kind == NET_K_INPUT) {
         if (mp_input_take(&r->online.input, r->online.ticket.proto, r->online.ticket.nonce,
-                r->online.ticket.match.seed, r->online.authority.player[1].life, data, len, r->match.game.tick))
+                r->online.ticket.match.seed, r->online.authority.player[1].life, data, len, r->match.game.tick,
+                &r->online.host_prediction.pending))
             (void)mp_net_playing(&r->online.ticket);
     }
     if (r->online.ticket.role == NET_ROLE_GUEST && kind == NET_K_SNAP) {
@@ -38882,6 +38885,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
         if (r->online.ticket.role == NET_ROLE_HOST) {
             mp_authority_spawn(&r->online.authority, 1);
             net_input_host_reset(&r->online.input); /* old-life held/pending actions cannot drive the new unit */
+            mp_prediction_host_reset(&r->online.host_prediction);
         }
     }
     return 0;
@@ -39077,6 +39081,8 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
             s->shield = a->max_shield > 0.0f ? shz_divf(a->shield, a->max_shield) : 0.0f;
             s->weapon = mp_weapon_selected_slot(r->online.arms.slot_kind, &r->online.arms.weapon);
             s->buttons = r->online.remote_buttons;
+            if (mp_prediction_host_echo(&r->online.host_prediction, (uint32_t)r->match.game.tick,
+                    r->online.authority.player[p].life, &s->predicted_time)) s->flags |= NET_SNAP_PREDICTED;
             if (!a->shield_stun && a->shield > 0.0f && a->shield < a->max_shield) s->flags |= NET_SNAP_SHIELD_CHARGING;
             /* Remote human powerups still need authoritative inventory/events. */
         }
@@ -39227,9 +39233,17 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
     const uint32_t host_time = r->online.snapshot.clock.valid ? (uint32_t)r->online.authority.rules_tick : NET_INPUT_NO_TIME;
     if (!mp_input_advance(&r->online.outgoing, gameplay.tick, host_time, &action,
             r->online.ticket.local_link, r->online.ticket.peer_link, &input)) return;
+    mp_input_prediction_t prediction = {0};
+    const mp_prediction_position_t *own = &r->online.prediction.own[gameplay.tick & (MP_PREDICTION_TICKS - 1u)];
+    if (!blocked && r->online.guest_valid && !gameplay.player.dead && !r->match.game.over && player_vehicle < 0 &&
+            r->online.prediction.valid && own->tick == gameplay.tick && own->life == r->online.outgoing.life) {
+        prediction.valid = 1; prediction.tick = own->tick; prediction.life = own->life;
+        memcpy(prediction.pos, own->pos, sizeof prediction.pos);
+        memcpy(prediction.vel, gameplay.player_vel, sizeof prediction.vel);
+    }
     uint8_t data[MP_INPUT_BYTES];
     const unsigned len = mp_input_put(data, r->online.ticket.proto, &input,
-        r->online.ticket.nonce, r->online.ticket.match.seed, r->online.outgoing.life);
+        r->online.ticket.nonce, r->online.ticket.match.seed, r->online.outgoing.life, &prediction);
     if (len) (void)mp_net_send(&r->online.ticket, NET_K_INPUT, data, len);
 }
 
@@ -39314,6 +39328,18 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
 }
 
 /* Host slot 1 uses player controls, never the bot steering/trigger path. */
+/* Current supporting lift only: remote sticky post-jump lift ownership and
+ * synchronized lift motion remain required before qualifying moving platforms. */
+static int mp_level_prediction_riding(const float pos[3], float radius, int grounded) {
+    if (!grounded) return 0;
+    for (unsigned b = 0; b < devices.count; b++) {
+        const device_box_t *box = &devices.boxes[b];
+        if (box->id < DEVICE_NAMES && lift_dev[box->id] && devices.dev[box->id].valid &&
+                !devices.dev[box->id].absent && elevator_touching(pos, radius, box->world_lo, box->world_hi)) return 1;
+    }
+    return 0;
+}
+
 static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
     net_action_t action = *input;
     const int slot = mp_level_bot_slot(1);
@@ -39334,6 +39360,24 @@ static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
     a->yaw = action.yaw; r->pitch[0] = shz_clampf(action.pitch, -1.4922565f, 1.4922565f);
     a->target = GP_TARGET_NONE; a->last_seen = 0.0f;
     for (int k = 0; k < 3; k++) a->vel[k] = a->pos[k] - before[k];
+    if (r->online.ticket.proto == NET_PROTO) {
+        const net_input_host_t *queue = &r->online.input;
+        const float rtt = queue->rtt_valid ? queue->rtt_avg + 2.0f * queue->rtt_dev : 6.0f;
+        const int riding = mp_level_prediction_riding(a->pos, kind.collision_radius, r->online.motion.grounded);
+        /* mp_tick advances the match clock after this completed physical move. */
+        const int accepted = mp_prediction_host_step(&r->online.host_prediction, (uint32_t)r->match.game.tick + 1u,
+            r->online.authority.player[1].life, &pi, &kind, r->match.game.p[1].speed,
+            AMOVE_PLAYER_GRAVITY / (30.0f * 30.0f) * bipmove_gravity_scale(), rtt,
+            r->online.motion.grounded, riding, a->pos, a->vel);
+        if (accepted < 0) {
+            snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote prediction state invalid"); mp_leave = 1; return;
+        }
+        if (accepted == MP_HOST_PREDICTION_APPLIED) {
+            r->online.motion.velocity[0] = a->vel[0] * 30.0f;
+            r->online.motion.velocity[1] = a->vel[1] * 30.0f;
+            r->online.motion.fall = -a->vel[2] * 30.0f;
+        }
+    }
     a->move_dir = mp_body_move_dir(a->vel[0], a->vel[1], a->yaw);
     a->moving = shz_vec2_magnitude_sqr(shz_vec2_init(a->vel[0], a->vel[1])) > 1.0e-8f;
     a->state = a->moving ? GP_MOVE : GP_IDLE;
