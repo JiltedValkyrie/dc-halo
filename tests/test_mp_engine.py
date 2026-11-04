@@ -54,6 +54,10 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_oddball_test.c", "mp_oddball")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_oddball_test.c", "mp_oddball")
 
+    def test_race_family(self):   # src/mp_race.h, docs/archive/multiplayer/MP_MODE_RACE.md
+        self.run_c([], "mp_race_test.c", "mp_race")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_race_test.c", "mp_race")
+
     def test_settings_and_presets(self):   # src/mp_presets.h + src/mp_settings.h + the engine reads of lives / odd man out / friendly fire
         self.run_c([], "mp_settings_test.c", "mp_settings")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_settings_test.c", "mp_settings")
@@ -635,7 +639,7 @@ class MpHudSource(unittest.TestCase):
             self.skipTest(UNAVAILABLE)
         theirs = dict((int(i), s) for i, s in re.findall(r'/\* (\d+) \*/ L"([^"]*)"', src.read_text(encoding="utf-8", errors="replace")))
         ours = dict((int(i), s) for i, s in re.findall(r'/\* (\d+) \*/ "([^"]*)"', self.text))
-        self.assertEqual(sorted(ours), list(range(36, 167)))
+        self.assertEqual(sorted(ours), list(range(36, 179)))
         for i, s in ours.items():
             self.assertEqual(s, theirs.get(i), f"string {i}")
         self.assertIn("#define FIRST_FALLBACK_MULTIPLAYER_GAME_TEXT_STRING 36", src.read_text(encoding="utf-8", errors="replace"))
