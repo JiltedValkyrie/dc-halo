@@ -601,7 +601,15 @@ def resident_sound_tags(base, manifest):
 
 
 SCENARIO_MULTIPLAYER = 1   # scenario `type` (export_weapons.SCENARIO_MULTIPLAYER: singleplayer 0, multiplayer 1)
-MP_PINNED_SOUNDS = (29, 31)   # matg multiplayer_information[0].sounds: countdown_for_respawn, player_respawn (OpenCE game/game_engine_multiplayer_sounds.c enum)
+MP_RESPAWN_SOUNDS = (29, 31, 27)   # matg multiplayer_information[0].sounds: countdown_for_respawn, player_respawn, teleporter_activate (OpenCE game/game_engine_multiplayer_sounds.c enum)
+MP_MODE_SOUNDS = {   # the announcer set src/level.c mp_level_sounds_load makes resident per type (the MUST lines, Lead call 11-04): matg rows, 0-based; docs/archive/multiplayer/MP_MODE_*.md
+    "slayer": (1, 14, 15, 16, 17, 18, 21, 35),   # game_over, double_kill..killing_spree, slayer, team_slayer
+    "king": (1, 2, 3, 30, 32, 36, 39, 40, 42),   # + team_king_of_the_hill, hill_move, countdown_timer_end
+    "ctf": (1, 8, 9, 10, 11, 12, 13, 22, 28),   # blue / red has_the_flag, flag_returned, score, capture_the_flag, flag_failure
+    "oddball": (0, 1, 19, 30, 33, 42),   # play_ball, oddball, team_oddball
+    "race": (1, 20, 26, 34, 42),   # race, team_race, countdown_timer
+}
+MP_PINNED_SOUNDS = tuple(sorted(set(MP_RESPAWN_SOUNDS).union(*MP_MODE_SOUNDS.values())))   # every row a match of any type makes resident: the plan counts them, a missing one fails the bake (mp_missing_pins)
 
 
 def mp_hud_sound_tags(m):
@@ -624,6 +632,17 @@ def mp_hud_sound_tags(m):
         if ref and ref.cls == "snd!":
             out[row] = ref.tag.index
     return out
+
+
+def mp_heaviest_set(weight):
+    """The type whose announcer set is the largest resident (ties: the first name): what the AICA plan counts of the sets, since a match loads one."""
+    return max(sorted(weight), key=lambda k: weight[k])
+
+
+def mp_missing_pins(pins):
+    """The MP_PINNED_SOUNDS rows a multiplayer map did not resolve (no matg row): a MUST announcer line without a clip plays silent, so the bake stops (Parity b6 boots: ODDBALL / KING / RACE
+    sets had 3 / 6 / 2 lines NOT resident). Empty for a solo scenario (it pins nothing)."""
+    return [] if not pins else [row for row in MP_PINNED_SOUNDS if row not in pins]
 
 
 def vehicle_shot_tags(path):
@@ -913,6 +932,8 @@ def main(argv):
         full_perms |= weapon_sound_tags(root / name / "weapons.json") | melee_tags | script_sfx | pickups   # src/level.c preloads these whole; a response tag among them has no variety to yield
     resident_tags |= response_tags | melee_tags | script_sfx | pickups
     mp_pins = mp_hud_sound_tags(m)   # MULTIPLAYER: the match's countdown + respawn sounds (src/level.c mp_level_sounds_load); a solo map: none
+    if mp_missing_pins(mp_pins):
+        sys.exit(f"MP announcer rows with no matg sound reference: {mp_missing_pins(mp_pins)} (the match would play them silent)")
     for row, tag in sorted(mp_pins.items()):
         rows = by_tag.get(tag, [])
         size = sum(e["size"] for e in rows)
@@ -920,8 +941,16 @@ def main(argv):
         packed = tag in assigned
         print(f"MP HUD sound row {row}: tag {tag}, {len(rows)} permutation(s), {size / 1024:.1f} KB, {ms:.0f} ms, {'packed' if packed else 'NOT packed (no group: it would play nothing)'}")
         if not rows or not packed:
-            sys.exit(f"MP HUD sound row {row} (tag {tag}) is in no sfx group: the match would play no respawn countdown")
-        resident_tags.add(tag)
+            sys.exit(f"MP HUD sound row {row} (tag {tag}) is in no sfx group: the match would play it silent (tools/assets/mp_audio.py puts the announcer in the sfx pak)")
+        if any(entry_flags(e) & FLAG_UNPLAYABLE for e in rows):
+            sys.exit(f"MP HUD sound row {row} (tag {tag}) is unplayable (stereo or over the AICA counter): the match would play it silent (mp_audio.py encodes it mono)")
+        if row in MP_RESPAWN_SOUNDS:
+            resident_tags.add(tag)
+    if mp_pins:   # one type's set is resident per match (level.c): the plan counts the heaviest, the others are alternatives
+        weight = {k: sum(e["size"] for row in v for e in by_tag.get(mp_pins[row], [])) for k, v in MP_MODE_SOUNDS.items()}
+        heaviest = mp_heaviest_set(weight)
+        resident_tags.update(mp_pins[row] for row in MP_MODE_SOUNDS[heaviest])
+        print(f"MP announcer sets (KB): {', '.join(f'{k} {v / 1024:.1f}' for k, v in sorted(weight.items()))}; planned resident: {heaviest}")
     floor_perms = {t: 1 for t in response_tags - full_perms}
     play_caps = {e["tag"]: GAMEPLAY_FOOT_PERMS for b in play.blocks if b["name"] == FOOTSTEP_BLOCK for e, _ in play.block_entries(b)} if name in CAMPAIGN_MAPS else {}
     report["tier_inputs"] = dict(responses=len(response_tags), melee=len(melee_tags), script_sfx=len(script_sfx), pickups=len(pickups))
