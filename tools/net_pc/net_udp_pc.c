@@ -1,6 +1,9 @@
 /* tools/net_pc/net_udp_pc.c: src/net.h on a PC (Windows Winsock or POSIX sockets), for tools/net_pc/net_demo.c only. Never part of a Dreamcast build
  * (mk/mp.mk builds src/net/net_kos.c; this file is outside src/). The link is up at once (no DHCP, no dial), one non-blocking UDP socket on the given port.
  * NET_DEMO_LOSS=<percent> drops that share of sends, so the demo shows the protocol riding over loss. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

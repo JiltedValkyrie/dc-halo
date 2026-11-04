@@ -60,6 +60,9 @@ static void throw_tags(void) {
         uint8_t *e=throw_blob+64+i*48;strcpy((char *)e,names[i]);
         e[32]=(i==1?38:i==3?24:1);e[46]=(i==1?9:i==3?7:0);
     }
+    /* MP bake preserves the source class slot-20 target in each idle. */
+    throw_blob[64+46]=2;throw_blob[64+47]=0x80;
+    throw_blob[64+2*48+46]=4;throw_blob[64+2*48+47]=0x80;
     CHECK(!anim_set_init(&throw_graph.set,throw_blob,sizeof throw_blob));
     models[0].tag=0;models[0].graph=&throw_graph;
     models[0].stance_idle[WPN_RIFLE]=0;models[0].stance_idle[WPN_PISTOL]=2;
@@ -443,6 +446,23 @@ static void human_grenades(void) {
     throw_tags();mp_leave=0;
     player_throw.state=GTHROW_IDLE;
     CHECK(mp_level_online_assets() && player_throw.state==GTHROW_IDLE && !mp_leave);
+    /* Retail Blood Gulch's pistol class aliases the rifle-named throw; there
+     * is no pistol-named throw. Preflight and both humans follow slot 20. */
+    throw_blob[64+2*48+46]=2;
+    memset(throw_blob+64+3*48,0,32);
+    CHECK(anim_find_related(&throw_graph.set,2,"throw-grenade")==-1);
+    CHECK(mp_level_online_assets() && !mp_leave);
+    gthrow_t shared={0};
+    CHECK(mp_level_throw_begin(&shared,WPN_PISTOL) && shared.key==8 && shared.frames==38);
+    CHECK(anim_class_throw(NULL,0)==-1 && anim_class_throw(&throw_graph.set,-1)==-1);
+    CHECK(anim_class_throw(&throw_graph.set,4)==-1 && anim_primary_key_frame(&throw_graph.set,2)==-1);
+    for(unsigned bad=0;bad<3;bad++) {
+        throw_blob[64+2*48+46]=(bad==2?5:bad==1?0:2);
+        throw_blob[64+2*48+47]=(bad==0?0:0x80);
+        mp_leave=0;
+        CHECK(!mp_level_online_assets() && mp_leave);
+    }
+    throw_tags();mp_leave=0;
     const uint32_t rifle_tag=table.weapons[WPN_RIFLE].tag;
     table.weapons[WPN_RIFLE].tag=WPN_NONE;
     CHECK(!mp_level_online_assets() && strstr(campaign_error,"starting weapon data missing"));

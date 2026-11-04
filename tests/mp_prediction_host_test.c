@@ -14,6 +14,21 @@ static void claim(mp_prediction_host_t *h, uint32_t tick, uint32_t life, float x
 static int step(mp_prediction_host_t *h, uint32_t tick, uint32_t life, int ground, float pos[3], float vel[3]) {
     return mp_prediction_host_step(h,tick,life,&pi,&kind,1,gravity,6,ground,0,pos,vel);
 }
+static void zero_velocity_bounds(void) {
+    mp_prediction_host_t h={0};mp_prediction_bound_t bound;
+    const bipmove_player_info_t still_pi={0};const bipmove_kind_t still_kind={0};
+    const shz_vec3_t zero=shz_vec3_init(0,-0.0f,0);
+    for(uint32_t t=1;t<=2;t++) {
+        mp_prediction_bound(&h,t,1,&still_pi,&still_kind,1,gravity,1,zero,zero,&bound);
+        CHECK(bound.speed==MP_HOST_PREDICTION_MARGIN && bound.rise==1 && bound.rise_speed==0);
+        CHECK(h.noted.speeds[0]==0 && h.noted.speeds[1]==0 && h.noted.rises[0]==0);
+    }
+    /* A purely downward claim has zero across/up magnitude, yet retains its
+     * finite falling velocity through reconciliation (also under fast-math). */
+    float pos[3]={0},vel[3]={0};claim(&h,3,1,.1f,0,0,-.01f);
+    CHECK(step(&h,3,1,1,pos,vel)==MP_HOST_PREDICTION_APPLIED);
+    CHECK(NEAR(pos[0],.05f) && vel[0]==0 && vel[1]==0 && vel[2]==-.01f);
+}
 static void acceptance_and_echo(void) {
     mp_prediction_host_t h={0};float pos[3]={0},vel[3]={0};uint16_t echo=0;
     CHECK(step(&h,1,1,1,pos,vel)==0 && !mp_prediction_host_echo(&h,1,1,&echo));
@@ -115,7 +130,7 @@ static void packet_rejection_is_atomic(void) {
     }
 }
 int main(void) {
-    acceptance_and_echo();anchored_time_and_speed();height_impulse_and_lift();packet_rejection_is_atomic();
+    zero_velocity_bounds();acceptance_and_echo();anchored_time_and_speed();height_impulse_and_lift();packet_rejection_is_atomic();
     puts("PASS host prediction: radius/time/anchor/speed/height bounds, life/wrap/echo, impulse/lift, atomic wire rejection and legacy");
     return 0;
 }

@@ -38903,14 +38903,15 @@ static int mp_level_pickup_peer(float out[3]) {
 /* Both humans use the loaded cyborg's weapon-class throw clip. MP's anim bake
  * carries the primary key in spare bytes; old data must not silently use the
  * rifle's former hardcoded timing. units.c unit_animation_set_state selects
- * class slot 20; anim_find_related resolves that seat/class in DCN2's names. */
+ * class slot 20; the idle's spare bytes preserve that exact target, including
+ * pistol/missile classes sharing the rifle-named clip in retail Blood Gulch. */
 static int mp_level_throw_begin(gthrow_t *t, unsigned kind) {
     if (t->state != GTHROW_IDLE || kind >= WPN_TYPES) return 0;
     if (mp_run) for (unsigned i = 0; i < model_count; ++i) {
         const model_t *m = &models[i];
         if (m->tag != mp_run->model_tag || !m->graph) continue;
         const anim_set_t *s = &m->graph->set;
-        const int clip = anim_find_related(s, m->stance_idle[kind], "throw-grenade");
+        const int clip = anim_class_throw(s, m->stance_idle[kind]);
         if (clip >= 0 && gthrow_begin_online(t, gameplay.tick,
                 anim_primary_key_frame(s, clip), anim_frame_count(s, clip))) return 1;
         break;

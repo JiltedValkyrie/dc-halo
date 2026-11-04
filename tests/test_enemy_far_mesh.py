@@ -12,11 +12,13 @@ import halotags as ht
 
 class EnemyFarMeshTests(unittest.TestCase):
     def test_source_triangle_counts(self):
+        maps = [name for name in ("a10", "a30", "c10", "c40")
+                if (ROOT / "assets_build" / name / "models.pak").is_file()]
+        if not maps:
+            self.skipTest("no built campaign models.pak (a10, a30, c10, c40)")
         checked = 0
-        for name in ("a10", "a30", "c10", "c40"):
+        for name in maps:
             path = ROOT / "assets_build" / name / "models.pak"
-            if not path.exists():
-                continue
             m = ht.load_map(name)
             data = path.read_bytes()
             rows = {t: data[o:o+n] for t, o, n in

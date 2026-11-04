@@ -14,11 +14,13 @@
 #include "mp_damage.h"
 #include "devices.h"
 #include "elevator.h"
+#include "grenade_throw.h"
 /* ONLINE_TYPE */
 _Static_assert(sizeof(mp_online_t) == 4244, "current online state uses 4244 B of bot-nav storage");
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "existing storage fits");
-typedef struct { mp_match_t match; mp_online_t online; float pitch[7]; } mp_run_t;
+typedef struct { mp_match_t match; mp_online_t online; float pitch[7]; gthrow_t gthrow[7]; } mp_run_t;
 static mp_run_t *mp_run;
+static gthrow_t player_throw;
 static int mp_mode, mp_leave, link_run, accepts, tags_available;
 static char campaign_error[128];
 static gameplay_t gameplay;
@@ -129,6 +131,15 @@ static void remote_level_checks(void) {
     controls_out_t co={0};net_snap_player_t poses[NET_MAX_PLAYERS];
     mp_level_snapshot_players(&run,&co,poses);
     CHECK((poses[1].flags&NET_SNAP_PREDICTED) && poses[1].predicted_time==120);
+    /* Snapshot production reads the real local/remote throw state. */
+    CHECK(!(poses[1].unit_flags&MP_AUTH_THROWING));
+    run.match.game.p[0].alive=1;
+    CHECK(gthrow_begin(&player_throw,121) && gthrow_begin(&run.gthrow[0],121));
+    mp_level_snapshot_players(&run,&co,poses);
+    CHECK((poses[0].unit_flags&MP_AUTH_THROWING) && (poses[1].unit_flags&MP_AUTH_THROWING));
+    player_throw.state=run.gthrow[0].state=GTHROW_IDLE;run.match.game.p[0].alive=0;
+    mp_level_snapshot_players(&run,&co,poses);
+    CHECK(!(poses[1].unit_flags&MP_AUTH_THROWING));
     uint8_t snapshot[NET_MAX_PAYLOAD];CHECK(net_snap_put(snapshot,121,poses,2)==78);
     net_snap_player_t local;CHECK(net_snap_get_player(&local,snapshot,1));
     mp_prediction_t history={0};float historical[3]={local.pos[0]-4,local.pos[1],local.pos[2]};

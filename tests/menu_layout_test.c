@@ -77,6 +77,16 @@ int main(int argc, char **argv) {
     if (argc < 2 || font_load(argv[1]) != 0) { fprintf(stderr, "usage: menu_layout_test fonts.pak\n"); return 2; }
     static menu_t m;
 
+    /* The largest saved score keeps every digit at the first and last rank. */
+    for (int row = 0; row < FFR_MAX; row += FFR_MAX - 1) {
+        menu_init(&m);
+        m.page = PAGE_FF_SCORES; m.ff_table.count = FFR_MAX; m.ff_score_row = row;
+        m.ff_table.e[row].score = UINT32_MAX;
+        strcpy(g_what, "maximum score and rank");
+        draw(&m);
+        CHECK(find_text(row ? "#16 4294967295" : "#1 4294967295"));   /* mw_wrap folds separator spaces */
+    }
+
     /* --- mw_list_window: rows of mixed heights, the selected one always whole */
     {
         int heights[10] = { 28, 44, 28, 44, 28, 28, 44, 28, 28, 28 }, first, shown;
@@ -539,10 +549,11 @@ int main(int argc, char **argv) {
      *     the message whole (a message that fits eight lines loses no byte, a word wider than the line is cut hard) and never "...", the lit OK button holding its chip and its word */
     {
         static const menu_page_t pages[] = { PAGE_TITLE, PAGE_MAIN, PAGE_PAUSE, PAGE_CAMPAIGN, PAGE_SETTINGS, PAGE_VIDEO };
-        char word[260], huge[800];
+        static const char error_chunk[] = "Level a30_a failed: Out of RAM: render buffers 11 KB free. ";
+        char word[260], huge[14 * (sizeof error_chunk - 1) + 1];
         memset(word, 'W', 150); word[150] = 0;   /* a word wider than the line: cut hard (menu_t.load_error holds 159 bytes, campaign_error is 127) */
         huge[0] = 0;
-        for (int k = 0; k < 14; k++) strcat(huge, "Level a30_a failed: Out of RAM: render buffers 11 KB free. ");
+        for (int k = 0; k < 14; k++) strcat(huge, error_chunk);
         const char *const errors[5] = { "NO DISC",
             "Level a30_a failed: Out of RAM: render buffers 11 KB free, 283 KB needed",
             "Level b30a failed: Out of RAM: render buffers 11 KB free, 283 KB needed after the shadow proxies, the cards and the texture copies took the heap of this map",

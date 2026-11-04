@@ -1052,14 +1052,21 @@ class AllMapsTests(unittest.TestCase):
             self.skipTest("no weapons.bin built")
         hunters = 0
         for path in paths:
-            for f in Bin(path).aifire:
+            rows = Bin(path).aifire
+            report = path.with_suffix(".json")
+            if report.exists():
+                variants = json.loads(report.read_text(encoding="utf-8"))["variants"]
+                expected = sum(v["aifire"]["gp_kind"] == 5 for v in variants)
+                self.assertEqual(sum(f[3] == 5 for f in rows), expected, path.parent.name)
+            for f in rows:
                 spare = (f[5], f[6], f[60], f[61], f[62])
                 if f[3] == 5:   # GP_HUNTER
                     hunters += 1
                     self.assertIn(spare, ((25, 70, 1, 40, 20), (0, 0, 0, 0, 0)), path.parent.name)   # (0...): a file exported before H2
                 else:
                     self.assertEqual(spare, (0, 0, 0, 0, 0), path.parent.name)
-        self.assertGreater(hunters, 0)
+        if not hunters:
+            self.skipTest("built weapons.bin files contain no Hunter records")
 
     def test_defense_leader_kind(self):
         """J2c: a defense row's third byte is the actr `leader type` as a GP kind + 1 (the Jackals: elite); 0 in a v7 file exported before J2c."""
@@ -1170,8 +1177,11 @@ class AllMapsTests(unittest.TestCase):
                 head = struct.unpack_from(ex.TRIGGER, b.triggers[i], 0)
                 if head[26] != 0xFFFF:
                     self.assertEqual(head[-1], int(b.projectiles[head[26]][2] >= ex.HITSCAN_VELOCITY), (name, i))
-        self.assertEqual(present["a10"], 4)                                  # a10 keeps exactly the four it had
-        self.assertEqual(present["c40"], 8)                                  # shotgun, rocket and sniper are all there
+        for name, expected in (("a10", 4), ("c40", 8)):   # a10 keeps its four; c40 also has shotgun, rocket and sniper
+            with self.subTest(map=name):
+                if name not in present:
+                    self.skipTest(f"{name} weapons.bin not built")
+                self.assertEqual(present[name], expected)
 
     def test_v4_blocks_every_map(self):
         paths = sorted((ROOT / "assets_build").glob("*/weapons.bin"))

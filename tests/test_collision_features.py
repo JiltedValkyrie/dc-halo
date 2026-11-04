@@ -11,6 +11,7 @@ import random
 import struct
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -551,21 +552,17 @@ class BuildTests(unittest.TestCase):
 
     def test_a_failing_biped_build_is_fatal_for_a_map_build(self):
         """convert_collision.py must not write rowless .dcm files when the biped rows fail; only --no-features skips them."""
-        import convert_collision as cc
-        real = cf.build_phys
-
-        def boom(directory):
-            raise RuntimeError("tags.pak unreadable")
-        cf.build_phys = boom
-        try:
-            with self.assertRaises(SystemExit) as ctx:
-                cc.main(["--map", "a10", "--features-only"])
-            self.assertIn("biped physics rows", str(ctx.exception))
-            cf.build_phys = lambda directory: (b"", [])
-            with self.assertRaises(SystemExit):
-                cc.main(["--map", "a10", "--features-only"])
-        finally:
-            cf.build_phys = real
+        # The fatal-physics contract does not need a baked tag index or pak.
+        with mock.patch.object(cc, "read_index", return_value={}), mock.patch.object(cc, "read_pak", return_value={}):
+            with mock.patch.object(cf, "build_phys", side_effect=RuntimeError("tags.pak unreadable")):
+                with self.assertRaisesRegex(SystemExit, "biped physics rows.*tags.pak unreadable"):
+                    cc.main(["--map", "a10", "--features-only"])
+            with mock.patch.object(cf, "build_phys", return_value=(b"", [])):
+                with self.assertRaisesRegex(SystemExit, "biped physics rows.*no bipd tag"):
+                    cc.main(["--map", "a10", "--features-only"])
+            with mock.patch.object(cf, "build_phys") as build_phys:
+                cc.main(["--map", "a10", "--no-features"])
+                build_phys.assert_not_called()
 
 
 def verify_cli(args):

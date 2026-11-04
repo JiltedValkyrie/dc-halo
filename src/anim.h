@@ -294,6 +294,9 @@ int anim_soft_ping_tick(int frame_count, int loop_frame, int *frame);
 
 int anim_frame_count(const anim_set_t *set, int anim);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* MP class idle's spare u16 carries its source slot-20 throw target with bit 15
+ * set and index+1 below it. -1 for legacy/missing/invalid metadata. */
+int anim_class_throw(const anim_set_t *set, int idle);
 /* MP DCN2 spare u16 stores primary key+1; -1 for legacy/invalid metadata. */
 int anim_primary_key_frame(const anim_set_t *set, int anim);
 #endif

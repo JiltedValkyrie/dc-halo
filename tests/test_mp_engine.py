@@ -364,10 +364,15 @@ class MpHearing(unittest.TestCase):
         self.assertIn("r->hearing = pc && pc->hearing_distance > 0.0f ? pc->hearing_distance : MP_BOT_HEARING_WU;", lv)
         bodies = lv[lv.index("static void mp_level_bodies(mp_run_t *r) {"):]
         bodies = bodies[:bodies.index("\n}\n")]
-        self.assertIn("b->noise = mp_level_noise(weapon.kind);", bodies)   # the human: the weapon in hand
-        self.assertIn("b->noise = mp_level_noise(r->gun_kind);", bodies)   # a bot: the gun every bot carries
+        local = bodies[bodies.index("if (p == 0) {"):bodies.index("const int s = mp_level_bot_slot(p);")]
+        remote = bodies[bodies.index("const int s = mp_level_bot_slot(p);"):]
+        self.assertIn("b->noise = mp_level_noise(weapon.kind);", local)   # the local human's held weapon
+        self.assertIn("continue;", local)
+        self.assertIn("b->noise = mp_level_noise(mp_mode == 2 ? r->online.arms.weapon.kind : r->gun_kind);", remote)   # remote human's held weapon online; shared bot gun offline
         noise = lv[lv.index("static uint8_t mp_level_noise(unsigned kind) {"):]
-        self.assertIn("weapon_trigger(kind, 0)", noise[:noise.index("\n}\n")])
+        noise = noise[:noise.index("\n}\n")]
+        self.assertIn("kind < WPN_TYPES ? weapon_trigger(kind, 0) : NULL;", noise)
+        self.assertIn("return t ? t->firing_noise : (uint8_t)MP_SOUND_SILENT;", noise)
         bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
         self.assertIn("#define MP_BOT_HEARING_WU 40.0f", bot)   # docs/archive/feature/PERCEPTION.md: every shipped infantry actr
         self.assertNotIn("hear_range", bot + lv)

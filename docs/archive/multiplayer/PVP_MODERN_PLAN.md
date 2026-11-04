@@ -20,21 +20,53 @@ Two local Flycast instances establish local-network evidence only. Internet
 acceptance requires a peer on a separate internet connection and paired
 join/play/reconnect evidence. DreamPi remains a separate hardware gate.
 
-Current sealed build candidate: `890f3947`, existing campaign 55 percent and MP
-15 percent, build increment only when an image exists. MP ELF compilation,
-Blood Gulch conversion and shared menu generation started in an isolated copy;
-the 584-module test suite is split across ten shards. First conversion stopped
-for missing pymeshlab; dependency installed privately and conversion restarted.
-A test-shard list newline error was corrected without changing source. Optional
-Qt was absent and exposed an import-time error in the UI test module; preparing
-its dependency before rerunning that shard. No disc, boot or gameplay acceptance
-is established by these running jobs. Exact private paths, sessions and logs are
-in the local demo execution record; do not launch duplicate jobs after recovery.
+Current source checkpoint follows `839ef968`. The MP SH-4 ELF at `890f3947`
+compiled and linked successfully. Blood Gulch conversion reached MP animation
+metadata, where it exposed two real blockers: first-person throw key 0 was
+incorrectly treated as a unit release key, and pistol/missile classes share a
+rifle-named unit throw clip. The bake now preserves source class slot 20 in
+existing DCN2 spare bytes; runtime resolves that exact target. The real Blood
+Gulch production preflight passes all eight starting weapon definitions, and
+21 focused checks pass without skips. Campaign conversion and MP-off runtime
+preprocessing remain identical. Persistent RAM/VRAM/AICA growth: 0 B; cyborg
+package stays 778,168 B / 195 clips, with nine existing metadata bytes changed.
+All nine first-person graph packages remain byte-identical. New candidate ELF
+and MP animation rebake are required before staging.
 
-OpenCE next step runs concurrently: source-traced, bounded native reliable
-join/settings/start probe against the already pinned private loopback host.
-Discovery alone does not prove admission or gameplay, and a protocol probe
-cannot establish that a Dreamcast client loaded a map or exchanged simulation.
+The shared menu/gallery bake has completed (89 gallery entries, 23.30 MB per
+disc). The 584-module suite ran in ten shards; nine executed and exposed stale
+fixtures, missing asset prerequisites and strict GCC portability issues. Their
+focused fixes are checked in without claiming a green full-suite result.
+Shard 9 could not collect because Qt was absent; private Qt/OpenGL dependencies
+are now prepared for its first complete run. Partial campaign assets explicitly
+skip unavailable data checks; they do not establish campaign acceptance. The
+32-bit OpenCE gameplay oracle still lacks a compatible libc on this host.
+Small runtime fixes initialize a roster card, bound callsign copying, preserve
+zero-vector math, and bound diagnostic formatting without larger buffers.
+Persistent RAM/VRAM/AICA growth for those repairs: 0 B. Linked text/stack and
+live load-memory budgets remain unmeasured. Formal Haiku review is unavailable;
+lead source review and focused checks do not replace that gate.
+
+Native OpenCE crossplay has advanced beyond discovery. The unchanged pinned
+build-337/network-41 host accepted a machine and synthetic player, sent the
+complete 13,136-byte settings record, countdown and BEGIN_GAME. The invalid
+join token was rejected with reason 2. `tools/net/opence_session.py` is a
+bounded loopback-only experiment; its synthetic readiness is explicitly
+labelled and it never sends CLIENT_LOADED. Source basis: pinned
+`source/networking/network_messages.c`, `network_connection.c`,
+`network_client_manager.c` and `network_client_message_handler.c` at `899219cc`.
+Thirty-nine native probe/oracle/fixture checks passed without skips. The final
+start exchange sent 721 B and received 43,188 B in 1,500 ms; these are handshake
+measurements, not gameplay bandwidth or latency. Host-tool game RAM/VRAM/AICA
+cost: 0 B. No DCE map load, movement, damage or playable crossplay is proven.
+
+Next steps proceed in tandem: finish the corrected private Blood Gulch disc
+and paired Flycast baseline; bring the proven session contract into a bounded
+opt-in C adapter, then attach actual map loading and distributed simulation.
+Do not send a fake loaded/readiness acknowledgement from the runtime. Both
+tracks remain open until two real clients show shared movement and combat.
+Exact local paths, active sessions, hashes and logs remain in the private demo
+execution record. Never duplicate a running job after recovery.
 
 ## Latest direction (2026-11-03, after a49b8d86)
 
@@ -53,9 +85,9 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
-Current execution priority: finish the two-DCE Slayer baseline first. Keep
-OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
-must not hold up the baseline demo. Neither path is accepted by native fixtures.
+Historical execution order below is superseded by the 2026-11-04 tandem
+delivery direction above. Crossplay remains separate and opt-in; neither path
+is accepted by native fixtures.
 
 ### Remote inventory collection checkpoint (2026-11-04, after efe35177)
 
