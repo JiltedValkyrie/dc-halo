@@ -14,7 +14,7 @@
 # Self-checks (docs/BUILD.md "Build self-checks"): the tracked Cortana package must be what h2_cortana.py makes (else stop), gallery.pak is
 # rebuilt when stale and staged after the restage, and make disc runs tools/verify_build_inputs.py (a numbered CDI_OUT = release rules).
 param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly,
-      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease)
+      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease, [switch]$Tester)
 # The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
 if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
 $root = Split-Path -Parent $PSScriptRoot
@@ -167,7 +167,7 @@ if (($MakeArgs -contains "mp-disc") -and -not $DryRun -and -not $env:MP_CDI_OUT 
     $mpCdiSetByUs = $true
 }
 if (($MakeArgs -contains "disc") -and -not $DryRun -and -not $env:CDI_OUT -and -not ($MakeArgs -match '^CDI_OUT=')) {
-    $imageName = (& $py "$PSScriptRoot/build_number.py" name @(if ($Content -eq "both") { "--content", "both" })).Trim()   # both: -full-mp<0.NN>[-PARITYTEST] (F15.exec)
+    $imageName = (& $py "$PSScriptRoot/build_number.py" name @(if ($Content -eq "both") { "--content", "both" }) @(if ($Tester) { "--tester" })).Trim()   # both: -full-mp<0.NN>[-PARITYTEST] (F15.exec); -Tester: no -PARITYTEST, so SERIAL_VERBOSE 0 follows from the name (Lead, on her word)
     if ($LASTEXITCODE -ne 0 -or -not $imageName) { throw "tools/build_number.py name failed (exit $LASTEXITCODE): no image name" }
     $env:CDI_OUT = Join-Path $(if ($env:DC_OUT) { $env:DC_OUT } else { "out" }) $imageName
     $cdiSetByUs = $true   # the variable is ours: removed at the end so a second build in this window gets the next number

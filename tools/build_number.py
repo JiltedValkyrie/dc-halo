@@ -6,6 +6,8 @@ starts at 1 again when the version changes. docs/BUILDS.md is the record, one ta
   build_number.py name --content C          C = campaign (the name above), multiplayer (-b<N>-mp<NN>.cdi) or both (-b<N>-full-mp<NN>.cdi); one counter for all
                                             three (docs/VERSIONING.md); the MP version <NN> is a LABEL in the name (src/version.h), never a counter;
                                             an MP image carries -PARITYTEST (always last) until her MP approval (MP_APPROVED)
+  build_number.py name --content both --tester   the TESTER name (no -PARITYTEST): only when Lead builds an MP-carrying image for testers on her word. Makefile / mk/mp.mk take SERIAL_VERBOSE 0
+                                            from the name, so the tester image is quiet with no other change; a PARITYTEST image stays the default
   build_number.py mpversion                 print the MP version label <NN>, 2 digits (src/version.h HALO_MP_VERSION_*)
 Run from anywhere; paths are relative to the repository. Use only after a successful image: a failed build leaves no row, so no gap."""
 import argparse
@@ -84,12 +86,14 @@ CONTENT_SUFFIX = {"campaign": "", "multiplayer": "-mp{mp}", "both": "-full-mp{mp
 MP_APPROVED = False
 
 
-def image_name(ver=None, text=None, content="campaign", mp=None):
+def image_name(ver=None, text=None, content="campaign", mp=None, tester=False):
     """The numbered image file name for the next build: halo-dce-v<NN>-b<N><suffix>.cdi (docs/VERSIONING.md "CDI file names"). The campaign name
-    is the percent spelling now; an MP / full name carries the MP version label (mp, default src/version.h), and -PARITYTEST is always last."""
+    is the percent spelling now; an MP / full name carries the MP version label (mp, default src/version.h), and -PARITYTEST is always last.
+    tester=True (Lead, on her word; `name --tester`): the MP-carrying name WITHOUT -PARITYTEST, the image the testers get. It is not MP_APPROVED: that stays False,
+    so every other name (and the launcher, mk/mp.mk's mp-disc guard) keeps treating MP images as Parity test images."""
     ver = key(ver) if ver else version()
     label = (key(mp) if mp else mp_version()) if content != "campaign" else ""
-    suffix = CONTENT_SUFFIX[content].format(mp=label) + ("-PARITYTEST" if content != "campaign" and not MP_APPROVED else "")
+    suffix = CONTENT_SUFFIX[content].format(mp=label) + ("-PARITYTEST" if content != "campaign" and not MP_APPROVED and not tester else "")
     return "halo-dce-v%s-b%d%s.cdi" % (ver, next_build(ver, text), suffix)
 
 
@@ -150,11 +154,14 @@ if __name__ == "__main__":
     ap.add_argument("cdi", nargs="?")
     ap.add_argument("--hash")
     ap.add_argument("--content", choices=tuple(CONTENT_SUFFIX), default="campaign")
+    ap.add_argument("--tester", action="store_true", help="name: an MP-carrying image for testers, no -PARITYTEST (Lead, on her word)")
     a = ap.parse_args()
+    if a.tester and a.cmd != "name":
+        sys.exit("--tester only goes with name")
     if a.cmd == "next":
         print(next_build())
     elif a.cmd == "name":
-        print(image_name(content=a.content))
+        print(image_name(content=a.content, tester=a.tester))
     elif a.cmd == "mpversion":
         print(mp_version())
     else:
