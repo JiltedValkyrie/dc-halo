@@ -276,7 +276,7 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_VMU && m.vmu_row == 0);   /* VMU SCREENS: which screen each LCD shows in a level */
     /* F-VMU-LOADOUT (her 11-03): two VMUs, LOADOUT and CORTANA by default; the picker offers LOADOUT, CORTANA, FPS COUNTER on a release image */
-    assert(VMU_SLOTS == 2 && VMU_ROWS == 3 && VMU_SCREEN_LOADOUT == 6 && VMU_SCREEN_COUNT == 7);   /* ids append only (a nibble in HALOCFG) */
+    assert(VMU_SLOTS == 2 && VMU_ROWS == 3 && VMU_SCREEN_LOADOUT == 6 && VMU_SCREEN_LEADERBOARD == 7 && VMU_SCREEN_COUNT == 8);   /* ids append only (a nibble in HALOCFG) */
     assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.vmu_spare == VMU_SPARE_DEFAULT);
     assert(!strcmp(vmu_screen_name(VMU_SCREEN_LOADOUT), "LOADOUT") && !strcmp(vmu_screen_name(VMU_SCREEN_FPS), "FPS COUNTER"));
     m.dirty = 0;
@@ -284,15 +284,21 @@ int main(void) {
     assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.dirty && m.vmu_spare == VMU_SPARE_CHOSEN);   /* a pick: never migrated (Parity 11-03) */
     tap(&m, INPUT_RIGHT);
     assert(m.vmu_screen[0] == VMU_SCREEN_FPS);
+    tap(&m, INPUT_RIGHT);
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD);
     tap(&m, INPUT_RIGHT);   /* wraps: no HALO LOGO, no test screen on a release image */
     assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT);
     tap(&m, INPUT_LEFT);   /* and back the other way */
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD);
+    tap(&m, INPUT_LEFT);
     assert(m.vmu_screen[0] == VMU_SCREEN_FPS);
-    for (int i = 0; i < 3; i++) tap(&m, INPUT_ACCEPT);   /* A cycles too: a full circle, back where it began, VMU 2 untouched */
+    for (int i = 0; i < 4; i++) tap(&m, INPUT_ACCEPT);   /* A cycles too: a full circle, back where it began, VMU 2 untouched */
     assert(m.vmu_screen[0] == VMU_SCREEN_FPS && m.vmu_screen[1] == VMU_SCREEN_CORTANA);
     for (int s = 0; s < VMU_SCREEN_COUNT; s++)
-        assert(vmu_screen_offered(s) == (s == VMU_SCREEN_LOADOUT || s == VMU_SCREEN_CORTANA || s == VMU_SCREEN_FPS));
+        assert(vmu_screen_offered(s) == (s == VMU_SCREEN_LOADOUT || s == VMU_SCREEN_CORTANA || s == VMU_SCREEN_FPS || s == VMU_SCREEN_LEADERBOARD));
     menu_dev_image = 1;   /* the debug code: the test screens follow FPS COUNTER; still no HALO LOGO */
+    tap(&m, INPUT_RIGHT);
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD);
     tap(&m, INPUT_RIGHT);
     assert(m.vmu_screen[0] == VMU_SCREEN_GEOMETRY);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
@@ -310,7 +316,7 @@ int main(void) {
     { int saved[VMU_SLOTS] = { VMU_SCREEN_LOGO, VMU_SCREEN_LOGO };   /* a saved HALO LOGO: each VMU's own default */
       assert(vmu_screen_effective(saved, 0) == VMU_SCREEN_LOADOUT && vmu_screen_effective(saved, 1) == VMU_SCREEN_CORTANA);
       assert(vmu_screen_effective(NULL, 0) == VMU_SCREEN_LOADOUT && vmu_screen_effective(NULL, 1) == VMU_SCREEN_CORTANA && vmu_screen_effective(saved, 2) == -1); }
-    tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_UP);   /* VMU 2 on to LOADOUT */
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_UP);   /* VMU 2 on to LOADOUT */
     assert(m.vmu_screen[1] == VMU_SCREEN_LOADOUT && m.vmu_row == 0);
     tap(&m, INPUT_UP);
     assert(m.vmu_row == VMU_SLOTS);   /* wraps to RESTORE DEFAULTS */

@@ -41,9 +41,9 @@ class Wiring(unittest.TestCase):
     def test_two_vmus_and_the_defaults(self):
         menu_h, menu_c = read("menu.h"), read("menu.c")
         self.assertIn("#define VMU_SLOTS 2", menu_h)
-        self.assertIn("VMU_SCREEN_CORTANA, VMU_SCREEN_LOADOUT, VMU_SCREEN_COUNT };", menu_h)   # appended: the saved nibble keeps its meaning
+        self.assertIn("VMU_SCREEN_CORTANA, VMU_SCREEN_LOADOUT, VMU_SCREEN_LEADERBOARD, VMU_SCREEN_COUNT };", menu_h)   # appended: the saved nibble keeps its meaning
         self.assertIn("static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA };", menu_c)
-        self.assertIn("static const int vmu_order[] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA, VMU_SCREEN_FPS, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME };", menu_c)
+        self.assertIn("static const int vmu_order[] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA, VMU_SCREEN_FPS, VMU_SCREEN_LEADERBOARD, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME };", menu_c)
         self.assertIn("return menu_dev_image ? (int)(sizeof(vmu_order) / sizeof(vmu_order[0])) : VMU_ORDER_PLAYER;", menu_c)   # the debug code shows the test screens
 
     def test_the_save_keeps_what_it_holds(self):
