@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """XFAR cross-quads (the far-far prop tier, her ruling 2026-10-27; Halo: DCE DEPARTURE on looks only, docs/PERF_NOTES.md "Far-far props").
 
-  python tools/assets/xfar.py --map a30 [--preview]
+  python tools/assets/xfar.py --map a30 [--preview] [--no-rock-cards]    (--no-rock-cards: build_map.py passes it for the MULTIPLAYER maps only, her 2026-11-04 order: no rock cross-quads there)
 
 A far_scenery tree past OBJECT DISTANCE is drawn out to 50 wu as a cross-quad: two crossed quads (4 triangles, one in the model's XZ plane, one in its YZ plane) over a 128 x 128 atlas
 (front | side, 64 x 128 texels each), 1-bit alpha, ARGB1555 VQ twiddled with mips (7.5 KB of VRAM per tree type).  The views are rendered from the tree's own mesh in models.pak (the
@@ -144,10 +144,11 @@ def read_pak(data):
     return [(t, data[o:o + s]) for t, o, s in (struct.unpack_from("<III", data, 8 + 12 * i) for i in range(struct.unpack_from("<I", data, 4)[0]))]
 
 
-def trees_of(models_json):
-    """[(tag, path, near_tris)]: the prop models of models.json that get a card."""
+def trees_of(models_json, rocks=True):
+    """[(tag, path, near_tris)]: the prop models of models.json that get a card. rocks=False (--no-rock-cards, the MULTIPLAYER maps): no rock card, a rock's far form
+    is its models_x.pak hand cut (convert_models.py, import/3d/<map>/scenery/<name>/<name>_xfar.obj) or nothing (it fades at OBJECT DISTANCE)."""
     return [(i["tag"], i["name"], i["prop_lod"]["near_tris"]) for i in models_json
-            if "prop_lod" in i and has_card(i["name"]) and i["prop_lod"]["near_tris"] >= XFAR_MIN_TRIS]
+            if "prop_lod" in i and has_card(i["name"]) and (rocks or not is_rock(i["name"])) and i["prop_lod"]["near_tris"] >= XFAR_MIN_TRIS]
 
 
 def main(argv):
@@ -155,7 +156,7 @@ def main(argv):
     out = ht.ROOT / "assets_build" / name
     rows, infos = [], []
     models = json.loads((out / "models.json").read_text(encoding="utf-8"))
-    todo = trees_of(models)
+    todo = trees_of(models, "--no-rock-cards" not in argv)
     if todo:
         data = (out / "models.pak").read_bytes()
         table = {struct.unpack_from("<I", data, 8 + 12 * i)[0]: struct.unpack_from("<II", data, 12 + 12 * i) for i in range(struct.unpack_from("<I", data, 4)[0])}
