@@ -509,8 +509,26 @@ static menu_sound_t mp_opt_update(menu_t *m, unsigned input, unsigned movement, 
 /* CUSTOMISE (UI-09) back to MULTIPLAYER */
 static int mp_custom_leave(menu_t *m) {
     m->profile_edit = 0;
-    m->page = PAGE_MP; m->mp_row = MP_ROW_CUSTOM;
+    m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_CUSTOM;
     return MENU_BACK;
+}
+
+int menu_mp_map_shared(int map) {
+    const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
+    return mm && !strcmp(mm->folder, mm->info.id);
+}
+
+/* MAP LEFT / RIGHT: the next map, wrapping; with PC CROSSPLAY on, the next one a PC has too (UI-13; a CE map is always there) */
+static void mp_map_step(menu_t *m, int r) {
+    for (int i = 0; i < MAP_MP_COUNT; i++) {
+        m->mp_map = (m->mp_map + r + MAP_MP_COUNT) % MAP_MP_COUNT;
+        if (!menu_mp_crossplay(m) || menu_mp_map_shared(m->mp_map)) return;
+    }
+}
+
+/* SET UP MATCH's rows: TEAM only in a team type, PC CROSSPLAY only from LOCAL (LAN); the others always (a faint one takes the cursor) */
+static int mp_row_shown(const menu_t *m, int row) {
+    return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : 1;
 }
 #endif
 
@@ -697,7 +715,7 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     if (menu_net_tick) menu_net_tick(m);   /* the link and the session (src/net/menu_net.c), every frame: none of it waits */
     if (m->mp_start_wait && !m->mp_net.busy) {   /* START with bots asked while a link was up: the match once it is down */
         m->mp_start_wait = 0;
-        if (m->page == PAGE_MP) { m->launch_level = 17; m->page = PAGE_MAIN; }
+        if (m->page == PAGE_MP_HOST) { m->launch_level = 17; m->page = PAGE_MAIN; }
     }
 #endif
     menu_sound_t sound = update(m, input, now);
@@ -1198,13 +1216,22 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        if (m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial) */
-        if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP; return MENU_BACK; }   /* as STAY CONNECTED */
+        if (m->page == PAGE_MP_HOST) { if (menu_net_end) menu_net_end(); m->mp_start_wait = 0; m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial); a START waiting for the close is off */
+        if (m->page == PAGE_MP_JOIN) {   /* JOIN BY ADDRESS back to LOCAL (LAN) on JOIN; HEAD-TO-HEAD (IP) back to the hub */
+            if (menu_net_end) menu_net_end();
+            if (m->mp_kind == MP_KIND_LAN) { m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_JOIN; } else m->page = PAGE_MP_HUB;
+            return MENU_BACK;
+        }
+        if (m->page == PAGE_MP) {   /* SET UP MATCH back to the HOST row it came from */
+            if (m->mp_kind == MP_KIND_H2H) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_HOST; m->mp_join_edit = 0; } else { m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_HOST; }
+            return MENU_BACK;
+        }
+        if (m->page == PAGE_MP_KIND) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* the hub's row is the one it left */
+        if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* as STAY CONNECTED */
         if (m->page == PAGE_MP_OPTP) { m->page = PAGE_MP_OPT; m->mp_opt_row = m->mp_opt_page; return MENU_BACK; }   /* B returns to the row you left */
-        if (m->page == PAGE_MP_OPT) { m->page = PAGE_MP; m->mp_row = MP_ROW_OPTIONS; return MENU_BACK; }
+        if (m->page == PAGE_MP_OPT) { if (m->mp_opt_back) { m->page = PAGE_MP; m->mp_row = MP_ROW_OPTIONS; } else { m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_OPTIONS; } return MENU_BACK; }
         if (m->page == PAGE_MP_CUSTOM) return mp_custom_leave(m);   /* as DONE */
-        if (m->page == PAGE_MP && m->mp_net.busy && m->mp_net.ind.state != NET_IND_LEAVING && !m->mp_start_wait) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
-        if (m->page == PAGE_MP) m->mp_start_wait = 0;   /* B on MULTIPLAYER calls off a START waiting for the close: no match */
+        if (m->page == PAGE_MP_HUB && m->mp_net.busy && m->mp_net.ind.state != NET_IND_LEAVING) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
 #endif
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
@@ -1630,46 +1657,56 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (menu_mp_opt_page(m->page)) return mp_opt_update(m, input, movement, pressed, now);
-    if (m->page == PAGE_MP) {   /* MULTIPLAYER: UP / DOWN the rows (TEAM only in TEAM SLAYER), LEFT / RIGHT the value, wrapping; A on START begins (B goes back, above) */
-        if (movement & (INPUT_UP|INPUT_DOWN)) {
-            const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
-            m->mp_row = (m->mp_row + step) % MP_ROWS;
-            if (m->mp_row == MP_ROW_TEAM && !mp_type_teams(m->mp_type)) m->mp_row = (m->mp_row + step) % MP_ROWS;   /* SLAYER: no teams, the cursor never rests on TEAM */
+    if (m->page == PAGE_MP_HUB) {   /* MULTIPLAYER (UI-13): FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE, GAME OPTIONS; UP / DOWN wrapping, A opens (B: MAIN, above) */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_hub_row = (uint8_t)((m->mp_hub_row + ((movement & INPUT_DOWN) ? 1 : MP_HUB_ROWS - 1)) % MP_HUB_ROWS); return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        switch (m->mp_hub_row) {
+        case MP_HUB_CUSTOM: m->page = PAGE_MP_CUSTOM; m->mp_custom_row = MP_CUSTOM_NAME; m->profile_edit = 0; break;   /* UI-09 */
+        case MP_HUB_OPTIONS: m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 0; break;   /* UI-12 */
+        case MP_HUB_H2H: m->mp_kind = MP_KIND_H2H; m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; break;
+        default: m->mp_kind = m->mp_hub_row == MP_HUB_FIND ? MP_KIND_FIND : MP_KIND_LAN; m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_XPLAY; break;
+        }
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_MP_KIND) {   /* FIND MATCH / LOCAL (LAN): PC CROSSPLAY (LEFT / RIGHT or A), JOIN, HOST; FIND MATCH's JOIN and HOST are faint (no service in this build) */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_kind_row = (uint8_t)((m->mp_kind_row + ((movement & INPUT_DOWN) ? 1 : MP_KIND_ROWS - 1)) % MP_KIND_ROWS); return MENU_MOVE; }
+        if (m->mp_kind_row == MP_KIND_XPLAY) {
+            if (!(movement & (INPUT_LEFT|INPUT_RIGHT)) && !(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+            m->mp_crossplay ^= m->mp_kind == MP_KIND_FIND ? MENU_XPLAY_FIND : MENU_XPLAY_LAN; m->dirty = 1;
             return MENU_MOVE;
         }
+        if (!(pressed & INPUT_ACCEPT) || m->mp_kind == MP_KIND_FIND) return MENU_SILENT;
+        if (m->mp_kind_row == MP_KIND_JOIN) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; }   /* JOIN BY ADDRESS (no LAN search in this build) */
+        else { m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; }
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_MP) {   /* SET UP MATCH: UP / DOWN the rows shown, LEFT / RIGHT the value, wrapping; A on START opens the lobby (B goes back, above) */
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
+            do m->mp_row = (m->mp_row + step) % MP_ROWS; while (!mp_row_shown(m, m->mp_row));
+            return MENU_MOVE;
+        }
+        const int locked = menu_mp_bots_locked(m);
         if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
             const int r = (movement & INPUT_RIGHT) ? 1 : -1;
             switch (m->mp_row) {
             case MP_ROW_TYPE: m->mp_type = mp_type_step(m->mp_type, r); m->mp_score = menu_mp_score_default(m->mp_type); mpo_restore_all(); return MENU_MOVE;   /* a new type loads its own settings: the GAME OPTIONS choices go (CE) */   /* a new type: its own score */
-            case MP_ROW_MAP: m->mp_map = (m->mp_map + r + MAP_MP_COUNT) % MAP_MP_COUNT; return MENU_MOVE;
-            case MP_ROW_BOTS: m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1); return MENU_MOVE;
+            case MP_ROW_MAP: mp_map_step(m, r); return MENU_MOVE;
+            case MP_ROW_XPLAY: m->mp_crossplay ^= MENU_XPLAY_LAN; m->dirty = 1; return MENU_MOVE;   /* the LOCAL (LAN) row's own bit */
+            case MP_ROW_BOTS: if (locked) return MENU_SILENT; m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1); return MENU_MOVE;
             case MP_ROW_TEAM: m->mp_team ^= 1; return MENU_MOVE;
             case MP_ROW_SCORE: { const int n = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + r + n) % n; return MENU_MOVE; }
-            case MP_ROW_SKILL: m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
+            case MP_ROW_SKILL: if (locked) return MENU_SILENT; m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
             default: return MENU_SILENT;
             }
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->mp_row == MP_ROW_CUSTOM) {   /* UI-09 */
-            m->page = PAGE_MP_CUSTOM; m->mp_custom_row = MP_CUSTOM_NAME; m->profile_edit = 0;
-            return MENU_ACCEPT;
-        }
-        if (m->mp_row == MP_ROW_OPTIONS) { m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; return MENU_ACCEPT; }   /* UI-12 */
-        if (m->mp_row == MP_ROW_HOST || m->mp_row == MP_ROW_JOIN) {   /* HOST opens the link at once (a dial takes about 30 s); JOIN first asks for the address */
-            if (!menu_net_host) return MENU_SILENT;   /* a build without the link */
-            if (m->mp_row == MP_ROW_HOST) { if (menu_net_host(m) != 0) return MENU_SILENT; m->page = PAGE_MP_HOST; }   /* -1: the link is still closing */
-            else { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; }
-            m->mp_start_wait = 0;   /* HOST calls off a close START asked for; JOIN leaves the page the match would start from */
-            return MENU_ACCEPT;
-        }
-        if (m->mp_row != MP_ROW_START) return MENU_SILENT;
-        if (m->mp_net.busy) {   /* a match with bots on this console: the link closes first (its heap back before the load), then menu_update starts it */
-            if (menu_net_leave) menu_net_leave();
-            m->mp_start_wait = 1;
-            return MENU_ACCEPT;
-        }
-        m->launch_level = 17;   /* main.c: INSERT DISC 3 if needed, then level_multiplayer; back to this page */
-        m->page = PAGE_MAIN;
+        if (m->mp_row == MP_ROW_XPLAY) { m->mp_crossplay ^= MENU_XPLAY_LAN; m->dirty = 1; return MENU_MOVE; }
+        if (m->mp_row == MP_ROW_OPTIONS) { m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 1; return MENU_ACCEPT; }   /* UI-12 */
+        if (m->mp_row != MP_ROW_START || (menu_mp_crossplay(m) && !menu_mp_map_shared(m->mp_map))) return MENU_SILENT;   /* a map the other side lacks: nothing */
+        if (!menu_net_host) { m->launch_level = 17; m->page = PAGE_MAIN; return MENU_ACCEPT; }   /* a build without the link: the match with bots at once (main.c: INSERT DISC 3 if needed, then level_multiplayer) */
+        if (menu_net_host(m) != 0) return MENU_SILENT;   /* -1: the link is still closing */
+        m->page = PAGE_MP_HOST; m->mp_start_wait = 0;   /* the lobby: a dial takes about 30 s */
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_MP_CUSTOM) {   /* UI-09 CUSTOMISE: UP / DOWN the rows; A on NAME edits it, LEFT / RIGHT the COLOUR shade and SEX; A on DONE goes back */
@@ -1685,10 +1722,17 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->mp_custom_row != MP_CUSTOM_DONE) return MENU_SILENT;
         return mp_custom_leave(m);
     }
-    if (m->page == PAGE_MP_HOST) return MENU_SILENT;   /* START: the network match is the next step (F-NET step 5); B goes back, above */
+    if (m->page == PAGE_MP_HOST) {   /* the lobby's START: nobody joined, the match with bots (the link closes first, then menu_update starts it); with a player the network match is not in this build */
+        if (!(pressed & INPUT_ACCEPT) || m->mp_net.status == NET_PLAY_JOINED || m->mp_net.status == NET_PLAY_PEER_QUIET || m->mp_start_wait) return MENU_SILENT;
+        if (menu_net_leave) menu_net_leave();
+        m->mp_start_wait = 1;
+        return MENU_ACCEPT;
+    }
     if (m->page == PAGE_MP_JOIN) {   /* ADDRESS, PORT, JOIN: UP / DOWN, wrapping; A on a field edits it, A on JOIN asks the host */
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_join_row = (uint8_t)((m->mp_join_row + ((movement & INPUT_DOWN) ? 1 : MP_JOIN_ROWS - 1)) % MP_JOIN_ROWS); return MENU_MOVE; }
+        const int rows = menu_mp_join_rows(m);
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_join_row = (uint8_t)((m->mp_join_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows); return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_join_row == MP_JOIN_HOST) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; return MENU_ACCEPT; }   /* HEAD-TO-HEAD (IP): SET UP MATCH */
         if (m->mp_join_row != MP_JOIN_GO) { m->mp_join_edit = 1; m->mp_join_pos = m->mp_join_row == MP_JOIN_PORT ? MENU_MP_JOIN_ADDR : 0; return MENU_ACCEPT; }
         if (!menu_net_join || !menu_mp_join_ip(m) || !menu_mp_join_port(m)) return MENU_SILENT;   /* the card says to set the address first */
         return menu_net_join(m) == 0 ? MENU_ACCEPT : MENU_SILENT;   /* -1: the link is still closing */
@@ -1697,7 +1741,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_leave_row ^= 1u; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->mp_leave_row == MP_LEAVE_DISCONNECT) { if (menu_net_leave) menu_net_leave(); m->page = PAGE_MAIN; }
-        else m->page = PAGE_MP;
+        else m->page = PAGE_MP_HUB;
         return MENU_ACCEPT;
     }
 #endif
@@ -1742,8 +1786,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (id == MAIN_MULTIPLAYER) {   /* MULTIPLAYER (F15, DEPARTURE: offline, bots): its setup page, then main.c runs level_multiplayer; not over a campaign in progress (hidden there, main_hidden) */
             if (m->campaign_active) return MENU_SILENT;
-            m->page = PAGE_MP;
-            m->mp_row = 0;
+            m->page = PAGE_MP_HUB;   /* UI-13: the row left last time (FIND MATCH the first) */
             return MENU_ACCEPT;
         }
         if ((id == MAIN_CAMPAIGN || id == MAIN_FIREFIGHT) && !m->campaign_active) {   /* F15.exec R1: the campaign half runs in the campaign ELF; main.c hops to HALO.BIN (exec_hop.h) */

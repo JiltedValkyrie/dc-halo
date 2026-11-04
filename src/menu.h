@@ -41,6 +41,8 @@ enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
 typedef enum { MENU_SILENT=-1, MENU_MOVE, MENU_ACCEPT, MENU_BACK } menu_sound_t;
 /* Gameplay input options (CONTROLS page), read by the level viewer. */
 #define MENU_MP_NAME_LEN 8   /* UI-09 CUSTOMISE NAME (mp_name); in both ELFs: the campaign's settings save keeps it */
+#define MENU_XPLAY_FIND 0x10u   /* UI-13 menu_t mp_crossplay: the HALOCFG byte 327 bits, both ELFs */
+#define MENU_XPLAY_LAN 0x20u
 typedef struct {
     int scheme;       /* SCHEME_* (controls.h): classic (stick moves), southpaw (stick looks), dual stick, keyboard + mouse */
     int invert_y;     /* push up to look down */
@@ -523,8 +525,9 @@ typedef struct {
     unsigned previous, direction;
     uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
     uint32_t held_ms;                 /* how long the direction has been held */
-    char load_error[148];             /* (148 + load_error_back + mp_armour + mp_name + extras_row:  menu_t keeps its size, the frame cache holds a copy) a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
+    char load_error[147];             /* (147 + mp_crossplay + load_error_back + mp_armour + mp_name + extras_row:  menu_t keeps its size, the frame cache holds a copy) a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
     uint8_t extras_row;               /* PAGE_EXTRAS: the row (EXTRAS_*) */
+    uint8_t mp_crossplay;             /* UI-13 PC CROSSPLAY, FIND MATCH (MENU_XPLAY_FIND) and LOCAL (LAN) (MENU_XPLAY_LAN): HALOCFG byte 327 bits 4 and 5 as stored, kept by both ELFs; default OFF */
     uint8_t load_error_back;          /* F15.exec: the hop's pop-up (main.c): no title, B BACK under it (Gouache 11-04); menu_show_load_error clears it */
     char mp_name[MENU_MP_NAME_LEN + 1]; /* UI-09 CUSTOMISE NAME: up to 8 characters A-Z 0-9 and a hyphen in place 2 or 3, a 0 ends it; empty reads SPARTAN; HALOCFG bytes 335..342 (both ELFs keep it) */
     uint8_t mp_armour;                /* UI-09 CUSTOMISE ARMOUR: 0 not set yet, else 1 + the OpenCE profile_color_table row 0..17 (src/mp_colours.h); HALOCFG byte 334, kept by both ELFs */
@@ -534,7 +537,8 @@ typedef struct {
     uint8_t mp_opt_row, mp_opt_page, mp_opt_sub;   /* GAME OPTIONS (UI-12): the hub's row (MPO_HUB_*), the page opened (MPO_PAGE_*), its row; the choices live in menu_mp_opt_store (menu_mp_opt.h) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
-    uint8_t mp_start_wait;            /* START (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
+    uint8_t mp_start_wait;            /* the lobby's START alone (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
+    uint8_t mp_hub_row, mp_kind, mp_kind_row, mp_opt_back;   /* UI-13: the hub's row (MP_HUB_*, remembered), the match kind picked (MP_KIND_*), FIND MATCH / LOCAL (LAN)'s row, GAME OPTIONS opened from SET UP MATCH (B goes back there) */
     uint8_t mp_join_digits[MENU_MP_JOIN_DIGITS];   /* JOIN: the address and port as typed, session only */
     menu_net_view_t mp_net;           /* HOST / JOIN / the dot: menu_net_tick */
 #endif
@@ -672,13 +676,23 @@ unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four d
  * multiplayer_game_set_text_box_for_map_name :2409 the map name, teams_no_teams_mp_game_bitmap_update :2995 teams or not): this page is its offline adaptation (DEPARTURE: bots, no network). START: launch_level 17, main.c level_multiplayer.
  * Outside the menu_page_t list (its line is pinned and the campaign's enum stays as it is): the next value after it. */
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
-enum { MP_ROW_CUSTOM, MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_OPTIONS, MP_ROW_START, MP_ROW_HOST, MP_ROW_JOIN, MP_ROWS };   /* CUSTOMISE (UI-09), GAME TYPE, MAP, BOTS, TEAM (TEAM SLAYER only), SCORE, BOT SKILL, START (bots), HOST, JOIN */
+/* UI-13 (docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): PAGE_MP is SET UP MATCH, reached from LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST; its START opens the
+ * lobby (PAGE_MP_HOST). PC CROSSPLAY shows from LOCAL (LAN) only (the type page's own bit); START over a map crossplay cannot play does nothing. */
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, GAME OPTIONS, START */
+/* the MULTIPLAYER hub (MAIN's row) and the FIND MATCH / LOCAL (LAN) page; HEAD-TO-HEAD (IP) is PAGE_MP_JOIN with a HOST row (MP_JOIN_HOST). OpenCE: LOCAL (LAN) = "LAN"
+ * (strings.xml join_game_mode); HEAD-TO-HEAD (IP) ADAPTs its SERVER ADDRESS page; FIND MATCH is an ADAPT with no service in this build (JOIN and HOST faint). */
+#define PAGE_MP_HUB ((menu_page_t)(PAGE_DEBUG + 9))
+#define PAGE_MP_KIND ((menu_page_t)(PAGE_DEBUG + 10))
+enum { MP_HUB_FIND, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM, MP_HUB_OPTIONS, MP_HUB_ROWS };   /* a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
+enum { MP_KIND_FIND, MP_KIND_LAN, MP_KIND_H2H };   /* menu_t mp_kind: the hub row picked */
+enum { MP_KIND_XPLAY, MP_KIND_JOIN, MP_KIND_HOST, MP_KIND_ROWS };   /* FIND MATCH / LOCAL (LAN): PC CROSSPLAY, JOIN, HOST */
 /* HOST / JOIN (F-NET-JOIN-UI, a DEPARTURE: OpenCE joins from a LAN broadcast list, network_client_manager.c:585 / :648; a broadcast never crosses a modem or a
  * router, so the address is typed) and LEAVE MULTIPLAYER (the confirm when leaving would close the link). Look: her sheet 3 (2026-11-03). */
 #define PAGE_MP_HOST ((menu_page_t)(PAGE_DEBUG + 2))
 #define PAGE_MP_JOIN ((menu_page_t)(PAGE_DEBUG + 3))
 #define PAGE_MP_LEAVE ((menu_page_t)(PAGE_DEBUG + 4))
-enum { MP_JOIN_ADDRESS, MP_JOIN_PORT, MP_JOIN_GO, MP_JOIN_ROWS };   /* ADDRESS, PORT, JOIN (STATUS is a line, not a row) */
+enum { MP_JOIN_ADDRESS, MP_JOIN_PORT, MP_JOIN_GO, MP_JOIN_ROWS, MP_JOIN_HOST = MP_JOIN_ROWS };   /* ADDRESS, PORT, JOIN (STATUS is a line, not a row); HEAD-TO-HEAD (IP) adds HOST */
+static inline int menu_mp_join_rows(const menu_t *m) { return MP_JOIN_ROWS + (m->mp_kind == MP_KIND_H2H); }
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the
  * OUTPOST TAG stays 4 and is not touched), COLOUR is mp_armour (byte 334), SEX is the OUTPOST profile's gender (set once the profile is made, as there). B or DONE: back to MULTIPLAYER. */
@@ -691,6 +705,12 @@ enum { MP_CUSTOM_NAME, MP_CUSTOM_COLOUR, MP_CUSTOM_SEX, MP_CUSTOM_DONE, MP_CUSTO
 static inline int menu_mp_armour(const menu_t *m) { return m->mp_armour ? m->mp_armour - 1 : 0; }   /* the row; main.c seeds an unset one at boot (0-2 random, the brief) */
 static inline int menu_mp_opt_page(menu_page_t p) { return p == PAGE_MP_OPT || p == PAGE_MP_OPTP; }
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
+/* PC CROSSPLAY of the kind picked (HEAD-TO-HEAD (IP) has none). ON: no bots and only the maps both sides have (menu_mp_map_shared); FIND MATCH never has bots (open
+ * matches). The lock is the setting, fail-safe: a guest is only ever a DCE console (net_proto.h net_host_join_request takes a HELLO with NET_MAGIC, NET_PROTO and this
+ * build, any other is refused), so no wire field has to say "PC" for the count to be 0. main.c passes 0 bots while it holds; the saved count is untouched. */
+static inline int menu_mp_crossplay(const menu_t *m) { return m->mp_crossplay & (m->mp_kind == MP_KIND_FIND ? MENU_XPLAY_FIND : m->mp_kind == MP_KIND_LAN ? MENU_XPLAY_LAN : 0u); }
+static inline int menu_mp_bots_locked(const menu_t *m) { return m->mp_kind == MP_KIND_FIND || menu_mp_crossplay(m); }
+int menu_mp_map_shared(int map);   /* the map index (MAP_MP_FIRST + map) is one a PC has too: a Halo CE map, not a Halo 2 arena on a CE folder (map.c mp_maps folder != id) */
 /* The link for those pages: src/net/menu_net.c (MP ELF only, over net_play.h). Weak: NULL in a host test that links menu.c alone, where HOST / JOIN do
  * nothing. Game thread only; none of them waits (the bring-up and the close run on the link's work thread). */
 void menu_net_tick(menu_t *m) __attribute__((weak));    /* every frame (menu_update): poll, then m->mp_net; LINK FAILED closes the link (Senior) */

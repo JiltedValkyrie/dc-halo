@@ -144,7 +144,7 @@ int main(int argc, char **argv) {
             check_page(&m, wide);
         }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        /* MULTIPLAYER (F15 S7): every row, every game type, every map, 0 / 1 / 7 bots, a release disc and the single image; the main menu with its live row */
+        /* SET UP MATCH (F15 S7, UI-13): every row, every game type, every map, 0 / 1 / 7 bots, a release disc and the single image, each kind, PC CROSSPLAY off / on */
         for (int row = 0; row < MP_ROWS; row++)
             for (int type = 0; type < MP_TYPE_COUNT; type++)
                 for (int map = 0; map < MAP_MP_COUNT; map++)
@@ -154,7 +154,28 @@ int main(int argc, char **argv) {
                         m.page = PAGE_MP; m.mp_row = row; m.mp_type = type; m.mp_map = map;
                         m.mp_bots = v % 3 == 0 ? 0 : v % 3 == 1 ? 1 : MENU_MP_BOTS_MAX; m.single_image = (uint8_t)(v >= 3);
                         m.mp_team = v & 1; m.mp_score = v % menu_mp_score_count(type); m.mp_skill = (v + row) % MENU_MP_SKILLS;
-                        snprintf(what, sizeof(what), "MULTIPLAYER wide %d row %d type %d map %d v %d", wide, row, type, map, v);
+                        m.mp_kind = (uint8_t)((v + map) % 3); m.mp_crossplay = (uint8_t)((v + type) & 1 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN : 0);
+                        snprintf(what, sizeof(what), "SET UP MATCH wide %d row %d type %d map %d v %d", wide, row, type, map, v);
+                        check_page(&m, wide);
+                    }
+        /* UI-13: the hub, FIND MATCH and LOCAL (LAN), JOIN BY ADDRESS and HEAD-TO-HEAD (IP): every row, both themes, PC CROSSPLAY off / on, a link up or not */
+        for (int pg = 0; pg < 5; pg++)
+            for (int row = 0; row < MP_HUB_ROWS; row++)
+                for (int theme = 0; theme < 2; theme++)
+                    for (int v = 0; v < 4; v++) {
+                        if (pg == 0 && row >= MP_HUB_ROWS) continue;
+                        if ((pg == 1 || pg == 2) && row >= MP_KIND_ROWS) continue;
+                        if (pg == 3 && row >= MP_JOIN_ROWS) continue;
+                        if (pg == 4 && row > MP_JOIN_HOST) continue;
+                        menu_init(&m);
+                        if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                        m.theme = theme; m.mp_crossplay = (uint8_t)(v & 1 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN : 0);
+                        if (v & 2) { m.mp_net.ind.state = NET_IND_ONLINE; m.mp_net.busy = 1; }
+                        if (v & 2) memcpy(m.mp_name, "WWWWWWWW", MENU_MP_NAME_LEN);
+                        if (pg == 0) { m.page = PAGE_MP_HUB; m.mp_hub_row = (uint8_t)row; }
+                        else if (pg < 3) { m.page = PAGE_MP_KIND; m.mp_kind = pg == 1 ? MP_KIND_FIND : MP_KIND_LAN; m.mp_kind_row = (uint8_t)row; }
+                        else { m.page = PAGE_MP_JOIN; m.mp_kind = pg == 3 ? MP_KIND_LAN : MP_KIND_H2H; m.mp_join_row = (uint8_t)row; }
+                        snprintf(what, sizeof(what), "MP TYPE wide %d page %d row %d theme %d v %d", wide, pg, row, theme, v);
                         check_page(&m, wide);
                     }
         /* GAME OPTIONS (UI-12): the hub and every page, every cursor row, both themes, both types, default and custom */
