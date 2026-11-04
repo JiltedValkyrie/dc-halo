@@ -270,6 +270,11 @@ def terminal_problem(folder: Path):
 
 
 # ------------------------------------------------------------------------------------------------ the Cortana package signature
+def is_cortana_package(value):
+    """The same exact relative package, as recorded by Windows or POSIX builders."""
+    return isinstance(value, str) and value.replace("\\", "/") == PACKAGE_REL
+
+
 def package_signatures(root: Path):
     """(preferred_skin, preferred_tex) apply_preferred_models.py writes for a jiggle target from the tracked package, or None when the
     package cannot be read. Mirrors apply_preferred_models.signature (rule + sha1[:12] + jiggle / body versions) and texture_signature."""
@@ -487,7 +492,7 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
         if not rows:
             bad.append(f"{map_name}: models.json: no {model} row. Fix: rebuild the map's models ({rebake_cmd(map_name, ['models'])})")
             continue
-        if any(r.get("preferred") != PACKAGE for r in rows):
+        if any(not is_cortana_package(r.get("preferred")) for r in rows):
             bad.append(f"{map_name}: models.pak: {model} is the HALO CE Cortana (no H2 package applied). Fix: {fix}")
             continue
         if sigs is None:

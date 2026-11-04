@@ -1,5 +1,13 @@
 # Campaign percent log
 
+Contributor MP disc verifier portability, 2026-11-04 after `d7d65fbf`: current
+Scholar/Parity unavailable; no new estimates or old sessions awakened.
+Equivalent relative package separators now pass the existing asset gate;
+alternate packages and stale content still fail. Build-tool-only change adds
+0 B game RAM/VRAM/AICA and no verified campaign or MP play. Campaign 55% and
+multiplayer 15% unchanged; image counter moves only after successful packaging.
+Fresh candidate compilation/bake passed; formal/runtime gates remain open.
+
 Contributor native distributed codec, 2026-11-04 after `15fd2b4b`: current
 Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
 Unlinked source/host/SH-4 object checks add no verified campaign or MP play.
