@@ -354,7 +354,7 @@ static void snapshot_damage_order(void) {
     /* Future life arrives before its spawn snapshot, then applies feedback
      * without treating the killed flag as local health/death authority. */
     e.life=2;e.tick=20;e.flags=MP_DAMAGE_KILLED;
-    CHECK(mp_damage_push(&host,&e));n=mp_damage_send(&host,7,0,200,1,data);
+    CHECK(mp_damage_push(&host,&e));n=mp_damage_send(&host,7,0,1000,1,data);
     CHECK(mp_damage_receive(&guest.online.damage.rx,7,0,data,n));mp_level_guest_apply(&fall,&ground);
     CHECK(guest.online.damage.rx.applied==1 && rumbles==1);
     guest.online.authority.player[1].life=2;guest.online.snapshot.clock.tick=21;guest.online.authority.rules_tick=21;
