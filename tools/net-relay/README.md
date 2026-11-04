@@ -26,7 +26,16 @@ Counters use the gateway row format; read with `tools/net/gateway_report.py`.
 
 ## Install (after the user approves the move)
 
-Build machine: `bash kit/stage.sh <helper> <dce-directory> <lib dir> <out>`. Copy `<out>` to the server, then `bash install.sh <public-ipv4>`. Move private files as below, then `bash start.sh`.
+Build machine: `bash kit/stage.sh <helper> <dce-directory> <lib dir> <out>`. Copy `<out>` to the server. Then, as root, one stage at a time; each stage works without the later ones:
+
+```sh
+bash install.sh base <domain>
+bash install.sh directory <domain>
+bash install.sh gateway <domain>
+bash install.sh relay <domain>
+```
+
+DNS records, all A records to the server, DNS only (no proxy), TTL 300: `directory`, `origin`, `relay`. `relay` must not be proxied: it carries UDP.
 
 ## Secrets
 
@@ -36,7 +45,7 @@ Build machine: `bash kit/stage.sh <helper> <dce-directory> <lib dir> <out>`. Cop
 | `approved.json` | Moves. Public keys only. Clear old `candidate_ip` rows: they override the relay address only when the protocol is below 5 |
 | Nonce database + identity marker | Move together, directory stopped |
 | Bridge, ingress, relay, enrollment tokens | **Regenerated** by `install.sh`; set the first two as Worker secrets |
-| `gateway.env` | Written on the server: `HALO_BRIDGE_SECRET`, directory host, IPv4 and verify key, enrollment settings |
+| `gateway.env` | Written on the server, in `/var/lib/halo/private`: `HALO_BRIDGE_SECRET`, directory host, IPv4 and verify key, enrollment settings |
 | Tester login, Worker secrets, R2 image | Stay on Cloudflare |
 
 Nothing moves until the user approves.

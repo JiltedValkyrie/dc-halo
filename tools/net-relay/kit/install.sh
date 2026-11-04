@@ -1,29 +1,72 @@
 #!/usr/bin/env bash
-# Run once as root on a fresh Ubuntu 24.04 VPS, from the unpacked kit: bash install.sh <public-ipv4>
-# Installs services stopped. Nothing starts until the private files exist and start.sh runs.
+# Run as root on a fresh Ubuntu 24.04 VPS, from the unpacked kit, one stage at a time:
+#   bash install.sh base <domain>        packages, user, firewall, keys, TLS for directory.<domain> and origin.<domain>
+#   bash install.sh directory <domain>   directory + ingress (needs moved private files; serves without the relay)
+#   bash install.sh gateway <domain>     browser gateway (needs private gateway.env)
+#   bash install.sh relay <domain>       relay, and turns relay grants on in the directory
+# No IP is typed anywhere: addresses come from DNS. Each stage is safe to rerun.
 set -euo pipefail
-ip=${1:?public IPv4 required}
-[[ $ip =~ ^[0-9]+(\.[0-9]+){3}$ ]] || { echo 'literal IPv4 required' >&2; exit 2; }
+stage=${1:?stage required} domain=${2:?domain required}
+[[ $domain =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || { echo 'lowercase domain required' >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
-apt-get update -qq
-apt-get install -y -qq python3 python3-cryptography caddy nftables
-id halo >/dev/null 2>&1 || useradd --system --home /var/lib/halo --shell /usr/sbin/nologin halo
-install -d -o root -g root -m 755 /opt/halo
-cp -r "$here"/payload/. /opt/halo/
-chown -R root:root /opt/halo
-install -d -o halo -g halo -m 700 /var/lib/halo /var/lib/halo/private
-install -m 644 "$here"/nftables.conf /etc/nftables.conf
-sed "s/PUBLIC_IP/$ip/g" "$here"/Caddyfile > /etc/caddy/Caddyfile
-for unit in halo-directory halo-relay halo-gateway halo-ingress; do
-  sed "s/PUBLIC_IP/$ip/g" "$here/$unit.service" > "/etc/systemd/system/$unit.service"
-done
-# Keys generated here never need moving.
-umask 077
-for name in relay.key bridge.key ingress.key enrollment.token; do
-  [ -e "/var/lib/halo/private/$name" ] || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "/var/lib/halo/private/$name"
-done
-chown -R halo:halo /var/lib/halo
-systemctl daemon-reload
-systemctl enable --now nftables
-systemctl enable caddy halo-directory halo-relay halo-gateway halo-ingress
-echo "Installed. Next: copy master.key, approved.json, nonce database and marker into /var/lib/halo/private, then bash start.sh"
+private=/var/lib/halo/private
+resolve() { getent ahostsv4 "$1" | awk 'NR==1{print $1}'; }
+need() { for name in "$@"; do [ -s "$private/$name" ] || { echo "missing private file: $name" >&2; exit 2; }; done; }
+units() { sed "s/RELAY_ADDRESS/$(resolve "relay.$domain")/g; s/DOMAIN/$domain/g" "$here/$1.service" > "/etc/systemd/system/$1.service"; systemctl daemon-reload; }
+case $stage in
+base)
+  [ -n "$(resolve "directory.$domain")" ] || { echo "DNS not ready: directory.$domain" >&2; exit 2; }
+  apt-get update -qq
+  apt-get install -y -qq python3 python3-cryptography caddy nftables
+  id halo >/dev/null 2>&1 || useradd --system --home /var/lib/halo --shell /usr/sbin/nologin halo
+  install -d -m 755 /opt/halo
+  cp -r "$here"/payload/. /opt/halo/
+  chown -R root:root /opt/halo
+  install -d -o halo -g halo -m 700 /var/lib/halo "$private"
+  umask 077
+  # Generated here, so they never move.
+  for name in relay.key bridge.key ingress.key enrollment.token; do
+    [ -e "$private/$name" ] || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$private/$name"
+  done
+  [ -e "$private/directory.flags" ] || echo 'RELAY_FLAGS=' > "$private/directory.flags"
+  chown -R halo:halo /var/lib/halo
+  printf 'HALO_INGRESS_KEY=%s\n' "$(cat "$private/ingress.key")" > /etc/caddy/halo.env
+  chown root:caddy /etc/caddy/halo.env
+  chmod 640 /etc/caddy/halo.env
+  install -d /etc/systemd/system/caddy.service.d
+  printf '[Service]\nEnvironmentFile=/etc/caddy/halo.env\n' > /etc/systemd/system/caddy.service.d/halo.conf
+  umask 022
+  install -m 644 "$here"/nftables.conf /etc/nftables.conf
+  sed "s/DOMAIN/$domain/g" "$here"/Caddyfile > /etc/caddy/Caddyfile
+  systemctl daemon-reload
+  systemctl enable --now nftables
+  systemctl restart caddy
+  ;;
+directory)
+  need master.key approved.json dce-nonces.db dce-nonces.db.dce-identity
+  chown -R halo:halo /var/lib/halo
+  chmod 600 "$private"/*
+  units halo-directory
+  units halo-ingress
+  systemctl enable halo-directory halo-ingress
+  systemctl restart halo-directory halo-ingress
+  ;;
+gateway)
+  need gateway.env
+  units halo-gateway
+  systemctl enable halo-gateway
+  systemctl restart halo-gateway
+  ;;
+relay)
+  address=$(resolve "relay.$domain")
+  [ -n "$address" ] || { echo "DNS not ready: relay.$domain" >&2; exit 2; }
+  sed "s/RELAY_ADDRESS/$address/g; s/DOMAIN/$domain/g" "$here/halo-relay.service" > /etc/systemd/system/halo-relay.service
+  printf 'RELAY_FLAGS=--relay-control http://127.0.0.1:18130 --relay-key-file %s/relay.key --relay-public-ip %s\n' "$private" "$address" > "$private/directory.flags"
+  chown halo:halo "$private/directory.flags"
+  systemctl daemon-reload
+  systemctl enable halo-relay
+  systemctl restart halo-relay halo-directory
+  ;;
+*) echo 'stage: base|directory|gateway|relay' >&2; exit 2 ;;
+esac
+systemctl --no-pager --lines=0 status caddy 'halo-*' 2>/dev/null | grep -E '^. |Active:' || true
