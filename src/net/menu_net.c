@@ -28,6 +28,7 @@ static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
 #define SERIAL_VERBOSE 0
 #endif
 
+#define NET_POLL_GAP_ROW_MS 3000u
 #define MENU_NET_HUE_RED 0u      /* opp_colour_argb hues: 0 red, 170 blue (240 degrees) */
 #define MENU_NET_HUE_BLUE 170u
 
@@ -84,7 +85,7 @@ static void online_poll(menu_t *m) {
 
 static void directory_host_poll(void) {
     if(!directory_leave_pending&&lobby.checked&&!lobby.preparing&&!lobby.data_error&&
-       np.opened&&np.started&&np.role==NET_ROLE_HOST&&net_link_state()==NET_L_UP) {
+       np.opened&&np.started&&np.role==NET_ROLE_HOST&&net_link_state()==NET_L_UP&&mp_lobby_publish_open(&lobby)) {
         const net_match_t *match=net_play_match(&np);
         directory_publish_info_t info={0};
         info.build=np.build;info.map_crc=match->map_crc;info.port=net_link_port();
@@ -110,10 +111,22 @@ int mp_net_poll(mp_net_data_fn on_data, void *user) {
 #if DCE_OPENCE
     if (native) { opence_lobby_poll(native); return NET_PLAY_OFF; }
 #endif
+#if SERIAL_VERBOSE
+    /* Test images: a poll gap near the peer's 15 s drop timer (uninterruptible load step). */
+    static uint32_t last_poll;
+    const uint32_t poll_now=net_link_ms();
+    if(np.opened&&last_poll&&poll_now-last_poll>=NET_POLL_GAP_ROW_MS)printf("NET %c poll gap %lu ms (peer drops at %u)\n",np.tag,(unsigned long)(poll_now-last_poll),NET_DROP_MS);
+    last_poll=poll_now;
+#endif
     const int status=mp_lobby_poll(&lobby, on_data, user);
     directory_host_poll();return status;
 }
 
+int mp_net_directory_drained(void) { return directory_publish_drained(); }
+int mp_net_clock_offset(int32_t *offset) {
+    if (!np.started || !np.s.srtt) return 0;
+    *offset = np.s.peer_clock_offset; return 1;
+}
 int mp_net_can_start(void) {
 #if DCE_OPENCE
     if (native) return 0;
@@ -199,7 +212,7 @@ unsigned mp_net_send(const mp_net_ticket_t *t, int kind, const void *data, unsig
     if (!data || !len || len > NET_MAX_PAYLOAD || mp_net_match_state(t) != 1) return 0;
     const int state_kind = t->role == NET_ROLE_HOST ? NET_K_SNAP : NET_K_INPUT;
     const int damage_kind = t->role == NET_ROLE_HOST ? NET_K_DAMAGE : NET_K_DAMAGE_ACK;
-    if (kind != state_kind && (t->proto != NET_PROTO || kind != damage_kind)) return 0;
+    if (kind != state_kind && (t->proto != NET_PROTO || (kind != damage_kind && !(kind == NET_K_ITEMS && t->role == NET_ROLE_HOST)))) return 0;
     return net_play_send(&np, kind, data, len);
 }
 

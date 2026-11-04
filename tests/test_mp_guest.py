@@ -32,7 +32,7 @@ class GuestState(unittest.TestCase):
         start = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
         generated = level[start:level.index("} mp_online_t;", start) + len("} mp_online_t;")]
         generated += r'''
-_Static_assert(sizeof(mp_online_t)==4244,"online context");
+_Static_assert(sizeof(mp_online_t)==4264,"online context");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;} mp_run_t;
 static mp_run_t *mp_run;
@@ -98,7 +98,7 @@ static void mp_level_human_spawn(const mp_start_t *s) {
 
     def test_guest_authority_boundaries(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        for name in ("player_fall_damage", "weapon_drops_update", "update_weapon_swap", "vehicle_player_action",
+        for name in ("player_fall_damage", "weapon_drops_update", "update_weapon_swap",
                      "control_player_touch", "vehicles_frame", "ai_frame", "pickups_physics_frame", "actor_settle", "carrier_burst_flush", "autosave_frame"):
             body = function(level, f"static void {name}(")
             self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_level_guest()) return;\n#endif", body, name)

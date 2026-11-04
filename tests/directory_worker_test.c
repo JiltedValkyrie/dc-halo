@@ -82,7 +82,7 @@ int directory_https(directory_request_t *r,const directory_endpoint_t *e,const d
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     reply->diagnostic_http_status=200;
 #endif
-    (void)r;assert(e->network_version==NET_PROTO&&e->advertised_port==45150);
+    (void)r;assert(e->network_version==NET_DIRECTORY_VERSION&&e->advertised_port==45150);
     assert(!strcmp(http->path,"/v1/dce/servers?limit=16"));uint8_t seed_bytes[64];
     assert(!o->seed(o->context,seed_bytes,&reply->utc));strcpy(reply->signature,"fixture");strcpy(reply->key,"fixture");
     return o->cancelled(o->context)?DB_ERR_NETWORK:0;

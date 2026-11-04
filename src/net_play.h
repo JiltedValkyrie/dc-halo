@@ -53,6 +53,9 @@ enum { NET_Q_NONE = 0, NET_Q_GOOD, NET_Q_OKAY, NET_Q_BAD };
 static const uint16_t NET_Q_RTT_MS[2][2] = { { 80u, 200u }, { 250u, 450u } };   /* [dial-up][okay] */
 #define NET_Q_GOOD_AGE_MS 1500u       /* last packet younger than this for GOOD; NET_PLAY_QUIET_MS for OKAY */
 
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+#define NET_PLAY_KIND_COUNTS 1   /* test images: the 1 Hz row splits traffic by kind */
+#endif
 typedef struct { uint8_t state, quality; uint16_t ping_ms; } net_ind_t;   /* NET_IND_*, NET_Q_*, srtt or NET_PING_NONE */
 
 /* One player plate. v1: slot 0 the host, slot 1 the guest. */
@@ -79,12 +82,33 @@ typedef struct {
     uint32_t q_since;
     uint8_t rx[NET_MAX_PACKET + 1];                       /* + 1: a datagram cut at the cap reads as too long and is dropped (src/net.h) */
     uint8_t tx[NET_MAX_PACKET];
+#ifdef NET_PLAY_KIND_COUNTS
+    uint16_t kind_pkts[2][NET_K_COUNT], kind_bytes[2][NET_K_COUNT]; /* [0 tx, 1 rx], one window */
+    uint16_t rx_dropped;                                            /* datagrams the session refused, one window */
+#endif
 } net_play_t;
+
+#ifdef NET_PLAY_KIND_COUNTS
+static inline void net_play_count(net_play_t *p, unsigned dir, const uint8_t *pkt, unsigned len) {
+    const unsigned k = len >= NET_HDR_BYTES && pkt[NET_O_KIND] < NET_K_COUNT ? pkt[NET_O_KIND] : 0u; /* 0: not ours */
+    p->kind_pkts[dir][k]++; p->kind_bytes[dir][k] = (uint16_t)(p->kind_bytes[dir][k] + len);
+}
+static inline void net_play_kinds_row(net_play_t *p, const char *label, unsigned dir) {
+    printf(" %s", label);
+    for (unsigned k = 0; k < NET_K_COUNT; k++) if (p->kind_pkts[dir][k])
+        printf(" %u:%u/%u", k, (unsigned)p->kind_pkts[dir][k], (unsigned)p->kind_bytes[dir][k]);
+}
+#endif
 
 static inline int net_play_out(net_play_t *p, uint32_t ip, uint16_t port, unsigned len) {
     if (!len) return 0;
     const int n = net_link_send(ip, port, p->tx, len);
-    if (n > 0) p->row_tx_bytes += len;
+    if (n > 0) {
+        p->row_tx_bytes += len;
+#ifdef NET_PLAY_KIND_COUNTS
+        net_play_count(p, 0, p->tx, len);
+#endif
+    }
     return n;
 }
 
@@ -136,11 +160,21 @@ static inline void net_play_window(net_play_t *p, uint32_t now) {
             else if (q > p->q_cand) p->q_cand = (uint8_t)q;
             if (now - p->q_since >= NET_PLAY_BETTER_MS) p->quality = p->q_cand;
         }
-        if (p->verbose)
-            printf("NET %c ms=%lu rtt=%u q=%u txB/s %lu rxB/s %lu pkts %lu lost %lu late %lu dup %lu drop %lu\n", p->tag, (unsigned long)now, (unsigned)s->srtt,
-                   (unsigned)p->quality, (unsigned long)p->row_tx_bytes, (unsigned long)p->row_rx_bytes, (unsigned long)s->rx_pkts, (unsigned long)s->lost,
-                   (unsigned long)s->late, (unsigned long)s->dup, (unsigned long)net_link_tx_dropped());
     }
+    /* Also when not joined but datagrams moved: a failed join must show as traffic. */
+    if (p->verbose && (s->state == NET_S_JOINED || p->row_tx_bytes || p->row_rx_bytes)) {
+        printf("NET %c ms=%lu rtt=%u q=%u txB/s %lu rxB/s %lu pkts %lu lost %lu late %lu dup %lu drop %lu", p->tag, (unsigned long)now, (unsigned)s->srtt,
+               (unsigned)p->quality, (unsigned long)p->row_tx_bytes, (unsigned long)p->row_rx_bytes, (unsigned long)s->rx_pkts, (unsigned long)s->lost,
+               (unsigned long)s->late, (unsigned long)s->dup, (unsigned long)net_link_tx_dropped());
+#ifdef NET_PLAY_KIND_COUNTS
+        printf(" off %ld txp %lu refused %u", s->srtt ? (long)s->peer_clock_offset : 0L, (unsigned long)s->tx_pkts, (unsigned)p->rx_dropped);
+        net_play_kinds_row(p, "kt", 0); net_play_kinds_row(p, "kr", 1);
+#endif
+        printf("\n");
+    }
+#ifdef NET_PLAY_KIND_COUNTS
+    memset(p->kind_pkts, 0, sizeof p->kind_pkts); memset(p->kind_bytes, 0, sizeof p->kind_bytes); p->rx_dropped = 0;
+#endif
     p->win_rx = s->rx_pkts; p->win_lost = s->lost; p->win_drop = net_link_tx_dropped();
     p->t_row = now; p->row_tx_bytes = p->row_rx_bytes = 0;
 }
@@ -258,8 +292,14 @@ static inline int net_play_poll(net_play_t *p, net_play_data_fn on_data, void *u
         const int n = net_link_recv(p->rx, sizeof p->rx, &ip, &port);
         if (n <= 0) break;
         p->row_rx_bytes += (uint32_t)n;
+#ifdef NET_PLAY_KIND_COUNTS
+        net_play_count(p, 1, p->rx, (unsigned)n);
+#endif
         int kind; const uint8_t *data; unsigned dlen, rlen;
         const int r = net_session_recv(&p->s, p->rx, (unsigned)n, ip, port, now, &kind, &data, &dlen, p->tx, &rlen);
+#ifdef NET_PLAY_KIND_COUNTS
+        if (r == NET_RX_DROP && p->rx_dropped < UINT16_MAX) p->rx_dropped++;
+#endif
         if (rlen) net_play_out(p, ip, port, rlen);   /* WELCOME / REJECT / PONG to that sender */
         if (r == NET_RX_DATA && on_data) on_data(user, kind, data, dlen);
     }

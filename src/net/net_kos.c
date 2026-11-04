@@ -151,6 +151,18 @@ static ppp_device_t net_modem_dev = {
 
 /* Each returns NET_E_NONE or the NET_E_* that ends the bring-up. */
 
+/* KOS ipv4 always passes NETIF_BLOCK; bba_rtx then waits with no timeout on link and
+ * TX buffer (broadband_adapter.c:660-668), so a pulled cable hangs the game thread.
+ * As net_modem_tx: never wait, drop and count. Installed only after DHCP. */
+static int (*net_bba_tx_real)(netif_t *, const uint8_t *, int, int);
+static int net_bba_tx(netif_t *self, const uint8_t *data, int len, int blocking) {
+    (void)blocking;
+    const int r = net_bba_tx_real(self, data, len, NETIF_NOBLOCK);
+    if (r < 0) net.tx_dropped++;
+    return r;
+}
+static netif_t *net_bba_tx_dev;
+
 static int net_up_bba(void) {
     /* INIT_DEFAULT omits eth_init. Register lazily before net_init scans devices.
      * KOS broadband_adapter.c:bba_init appends a static interface; net_shutdown
@@ -187,6 +199,7 @@ static int net_up_bba(void) {
         if (net.static_ip.gateway) net_ipv4_parse_address(net.static_ip.gateway, dev->gateway);
     }
     net.type = NET_LINK_BBA;
+    net_bba_tx_real = dev->if_tx; net_bba_tx_dev = dev; dev->if_tx = net_bba_tx;
     return NET_E_NONE;
 }
 
@@ -310,6 +323,7 @@ static void net_down_free(void) {
     if (net.sock >= 0) { close(net.sock); net.sock = -1; }
     if (net.ppp_on) _ppp_enter_phase(PPP_PHASE_DEAD);   /* ends the PPP thread's loop (ppp.c:255) before its device goes */
     if (net.ppp_thd) { thd_join(net.ppp_thd, NULL); net.ppp_thd = NULL; }
+    if (net_bba_tx_dev) { net_bba_tx_dev->if_tx = net_bba_tx_real; net_bba_tx_dev = NULL; }   /* static interface: never wrap twice */
     if (net.net_on) { net_shutdown(); net.net_on = 0; }   /* BBA ring, work queue, sockets */
     if (net.ppp_on) {
         /* net_shutdown never reaches the ppp interface: libppp never sets NETIF_INITIALIZED on it (net_core.c:264), so its state stays up and a later

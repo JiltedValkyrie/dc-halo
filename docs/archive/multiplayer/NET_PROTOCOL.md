@@ -39,6 +39,9 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 9 | PREGAME | both | phase u8, format u8 (1), reserved u16 (0), guest nonce u32, match seed u32, map CRC u32 (16 B) | v3 only; repeat current state every 250 ms, immediately on a local transition |
 | 10 | DAMAGE | host -> guest | nonce u32, seed u32, first event sequence u32, count u8, reserved 3 B; 1-3 reaction records of 48 B (64-160 B total) | v3 RUN only; bounded ordered delivery in `mp_damage.h`; gameplay producer/consumer not connected yet |
 | 11 | DAMAGE_ACK | guest -> host | nonce u32, seed u32, last applied event sequence u32, guest application tick u32 (16 B) | v3 RUN only; acknowledges application or retirement of an obsolete life, never receipt alone |
+| 12 | ITEMS | host -> guest | nonce u32, seed u32, tick u32, shown-spot mask u32 x 2 (20 B) | v4 RUN only; 1 Hz, on change at most 4 Hz; whole state, no ACK |
+
+Protocol v4 (2026-11-04) is v3 plus ITEMS; "v3" below describes both. Directory catalog stays network_version 3 (NET_DIRECTORY_VERSION).
 
 HELLO/WELCOME rows describe v2 and v3. INPUT/SNAP retain their v1/v2 layouts
 only in those explicit modes; v3 uses the extensions below. Callsign in v2/v3:
@@ -117,7 +120,27 @@ A host takes a new guest while waiting, and again after LOST (guest silent) or a
 
 - Mixed (one end on each): both ends use the DIAL-UP table. Drops two windows running cap it at OKAY. Worse shows at once, better only after 2 s steady. A host with no guest yet reads GOOD (nothing to measure).
 
-## INPUT (step 5a, src/net_input.h)
+## Modem budget spike (2026-11-04, CALCULATED, never measured)
+
+Frame = payload + 46 B (10 session, 28 IP/UDP, 8 PPP). Limit 3,360 B/s at 33.6k; a slower connect is lower (26.4k 2,640). PPP escaping excluded: ACCM is negotiated; a peer that keeps control bytes escaped adds far more on SNAP's zero bytes.
+
+| Direction, RUN | B/s |
+|---|---|
+| Host to guest: SNAP 246 x 10 = 2,460; ITEMS 66; PING+PONG 100; DAMAGE 206 x 2.5 = 515 in fights | 3,141 (2,626 no damage) |
+| Guest to host: INPUT 106 x 15 = 1,590; ACK 62 x 2.5 = 155; PING+PONG 100 | 1,845 |
+
+Vehicles, 20 B each (old estimate), host to guest, in a fight. SNAP is at the 200 B ceiling, so a separate 10 Hz message costs 58 B frame + vehicles, or the ceiling is raised to piggyback:
+
+| Model | Separate | Piggyback |
+|---|---|---|
+| All 2 Blood Gulch Slayer Warthogs, 10 Hz | 4,121 | 3,541 |
+| All 8 placements (Default set), 10 Hz | 5,321 | 4,741 |
+| Moving only: one driver / two | 3,921 / 4,121 | 3,341 / 3,541 |
+| Driver 10 Hz, other 2.5 Hz | n/a | 3,391 |
+
+Host to guest breaks first; guest to host keeps about 1,500 B/s spare. Candidate compatibility mode: modem SNAP every 4 ticks (7.5 Hz) with moving-only piggyback, two drivers: 286 x 7.5 = 2,145 + 681 = 2,826 B/s. Cost: remote players and vehicles update 33 ms later at worst; dial-up RTT unchanged. Measure with `NET A/B ms=` kt/kr, drop, lost, rtt on a DreamPi run.
+
+
 
 OpenCE `struct distributed_player_input` (port/linux/game/network_distributed.c:330-348) with the action in `distributed_relayed_action`'s smaller form (:354-369): 28 B in place of 52 B (upstream review; this branch's adapted codec review remains pending).
 
