@@ -338,3 +338,10 @@ within existing loan, isolated clock text+1112B, unused local wrapper1280B.
 Scholar: campaign55/MP15 unchanged; offline logs add no campaign/boot/play proof.
 Parity: scoped PASS; historical join events are not a current connection and
 acceptance stays UNQUALIFIED. Lead retains55/15. Dreamcast RAM/VRAM/AICA0B.
+
+### 2026-11-04 - unlinked directory request and signed-listing parser
+
+Parity: scoped PASS, upstream public vectors and bounds; no runtime link.
+Scholar: campaign55 / MP15 unchanged; no campaign content, Find Games UI or
+playable networking acceptance. Lead retains55/15. Linked RAM/VRAM/AICA0B;
+future known request/output/stack18512B before TLS/crypto, integration not approved.
