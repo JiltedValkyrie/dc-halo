@@ -10,6 +10,22 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 class PublisherDiagnostics(unittest.TestCase):
+    def test_reply_header_accepts_omitted_or_explicit_diagnostic_flag(self):
+        cc = shutil.which(os.environ.get("CC", "cc"))
+        if not cc:
+            self.skipTest("host C compiler required")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            source = out / "header.c"
+            source.write_text('#include "net/directory_fetch.h"\n'
+                              '_Static_assert(sizeof(directory_http_reply_t)>0,"reply ABI");\n')
+            for defines in ([], ["-DSERIAL_VERBOSE=0"], ["-DSERIAL_VERBOSE=1"]):
+                with self.subTest(defines=defines):
+                    subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wundef",
+                                    "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=0", *defines,
+                                    "-I" + str(ROOT / "src"), "-fsyntax-only", str(source)],
+                                   check=True, capture_output=True)
+
     def test_failures_success_cap_and_off_identity(self):
         cc = shutil.which(os.environ.get("CC", "cc"))
         if not cc:
