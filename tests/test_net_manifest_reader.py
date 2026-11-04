@@ -67,6 +67,40 @@ class NetManifestReader(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("manifest_io_faults: 0 failures", result.stdout)
 
+    def scoped_stage(self, name, **files):
+        root = self.root / name
+        make_stage(root)
+        for rel, value in files.items():
+            (root / rel.replace("__", ".")).write_bytes(value)
+        return manifest.build(root, MAP)
+
+    def test_out_of_scope_files_not_listed_and_do_not_change_map_crc(self):
+        a = self.scoped_stage("a", gallery__pak=b"one", gallery_shadow_proxy__pak=b"one", scene__bin=b"one")
+        b = self.scoped_stage("b", gallery__pak=b"two!", gallery_shadow_proxy__pak=b"two!", scene__bin=b"two!")
+        self.assertEqual(a.read_bytes(), b.read_bytes())
+        for name in (b"gallery.pak", b"gallery_shadow_proxy.pak", b"scene.bin"):
+            self.assertNotIn(name, a.read_bytes())
+
+    def test_in_scope_root_file_difference_changes_map_crc(self):
+        a = self.scoped_stage("c", fonts__pak=b"one")
+        b = self.scoped_stage("d", fonts__pak=b"two")
+        self.assertNotEqual(manifest.HEADER.unpack_from(a.read_bytes())[3], manifest.HEADER.unpack_from(b.read_bytes())[3])
+
+    def test_manifest_listing_out_of_scope_file_refused(self):
+        for name in (b"gallery.pak", b"gallery_shadow_proxy.pak", b"scene.bin"):
+            value = b"payload"
+            (self.root / name.decode()).write_bytes(value)
+            self.output.unlink()
+            self.output = manifest.build(self.root, MAP)
+            row = struct.pack("<128sII", name, len(value), zlib.crc32(value))
+            self.rewrite_records(lambda rows: (rows.append(row), rows.sort()))
+            self.run_reader(2)
+
+    def test_network_match_turns_alternate_chief_off(self):
+        source = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
+        body = source.split("int level_multiplayer_online(", 1)[1]
+        self.assertIn("level_set_alt_chief(0);", body[:body.index("level_multiplayer_run")])
+
     def test_changed_file_same_size_rejected(self):
         path = self.map_dir / "weapons.bin"
         path.write_bytes(b"X" * path.stat().st_size)
