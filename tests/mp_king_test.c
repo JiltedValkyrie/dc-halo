@@ -321,9 +321,12 @@ static void nav_and_text(void) {
     CHECK(!mp_king_nav(&k, 0, o), "on the hill: no crown");
     CHECK(mp_king_nav(&k, 1, o) && fabsf(o[2] - 0.63f) < 1e-5f && o[0] == 0.0f, "off the hill: the crown at the centre, z + 0.63");
     char s[8];
-    mp_king_time_string(5 * 30, s);   CHECK(!strcmp(s, " :05"), " :05");
+    mp_king_time_string(5 * 30, s);   CHECK(!strcmp(s, "0:05"), "0:05");
     mp_king_time_string(65 * 30, s);  CHECK(!strcmp(s, "1:05"), "1:05");
-    mp_king_time_string(0, s);        CHECK(!strcmp(s, " :00"), " :00");
+    mp_king_time_string(0, s);        CHECK(!strcmp(s, "0:00"), "0:00");
+    mp_king_time_string(59 * 30, s);  CHECK(!strcmp(s, "0:59"), "0:59");
+    mp_king_time_string(61 * 30, s);  CHECK(!strcmp(s, "1:01"), "1:01");
+    mp_king_time_string(600 * 30, s); CHECK(!strcmp(s, "10:00"), "10:00");
     mp_king_time_string(15 * 1800, s); CHECK(!strcmp(s, "15:00"), "15:00");
     CHECK(MP_KING_STR_ON_HILL == 155 && MP_KING_STR_TIME == 158, "string ids");
     /* the shared leader / end check works on the mirror */

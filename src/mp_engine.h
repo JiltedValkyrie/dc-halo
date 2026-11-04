@@ -422,14 +422,15 @@ static inline int mp_place(const mp_game_t *g, int i, int team_score) {
     return place;
 }
 
-/* The score as a time (ticks_to_unicode_time_string): "m:ss", minutes blank when 0 (" :05", "1:05"). out: 8 bytes. */
+/* The score as a time (ticks_to_unicode_time_string, game/game_engine.c:3702): "m:ss". DEPARTURE (Lead 11-04, her "Tied with a time?"): OpenCE prints a BLANK for 0 minutes (" :05"), which
+ * reads as a bug on the Dreamcast; the port prints "0:05". 1:05, 10:00 as OpenCE. out: 8 bytes. */
 static inline void mp_time_string(int32_t ticks, char out[8]) {
     int32_t s = ticks / MP_TICKS_PER_SECOND, m = s / 60;
     s %= 60;
     unsigned n = 0;
     if (m >= 100) m = 99;
     if (m >= 10) out[n++] = (char)('0' + m / 10);
-    out[n++] = m ? (char)('0' + m % 10) : ' ';
+    out[n++] = (char)('0' + m % 10);
     out[n++] = ':';
     out[n++] = (char)('0' + s / 10);
     out[n++] = (char)('0' + s % 10);

@@ -38503,7 +38503,7 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
     for (int k = 0; k < 2; k++) {
         r->art_tag[k] = UINT32_MAX;
         if (!want[k]) continue;
-        const uint32_t tag = named_tag("paew", path[k]);
+        const uint32_t tag = named_tag("edom", path[k]);   /* the MODEL tag (models.pak is keyed by it; the weap tag of the same path was not in the pak: b6 logged "no ... not drawn") */
         if (tag == UINT32_MAX || !ff_pak_has(table, mcount, tag)) { printf("MULTIPLAYER art: no %s on this map, not drawn\n", path[k]); continue; }
         const float f[6] = { 0.0f, 0.0f, MP_ART_PARK_Z, 0.0f, 0.0f, 0.0f };
         uint8_t *row = rows + count * PL_ROW_BYTES;
@@ -38830,7 +38830,7 @@ static void mp_level_sounds_load(void) {
         const uint32_t t = r->sound_tag[resident[k]];
         if (t == UINT32_MAX) { bad++; continue; }
         preload_sound(t);
-        bad += sfx_preload(t) < 0;   /* idempotent: -1 not resident */
+        if (sfx_preload(t) < 0) { bad++; printf("MULTIPLAYER sound row %d (tag %u) NOT resident: %s\n", resident[k], (unsigned)t, sfx_preload_why_not(t)); }   /* idempotent: -1 not resident; once a load */
     }
     /* the ACTIVE type's announcer set (Lead call 11-04: its MUST lines resident at 11 kHz, no streaming; docs/archive/multiplayer/MP_MODE_*.md: King 106 KB, CTF 174 KB,
      * Oddball 41 KB (+16 Team), Race 30 KB). A line not resident is silent and logged once (mp_level_sound_start). */
@@ -38838,6 +38838,7 @@ static void mp_level_sounds_load(void) {
     static const uint8_t set_ctf[] = { 22, 11, 8, 13, 10, 12, 9, 1, 28 };
     static const uint8_t set_oddball[] = { 19, 0, 42, 1, 30 }, set_oddball_team[] = { 33, 19, 0, 42, 1, 30 };
     static const uint8_t set_race[] = { 20, 26, 42, 1 }, set_race_team[] = { 34, 20, 26, 42, 1 };
+    static const uint8_t set_slayer[] = { 14, 15, 16, 17, 18, 21, 1 }, set_slayer_team[] = { 14, 15, 16, 17, 18, 35, 1 };   /* the kill streaks, the type's name, game over (announcer table, Junior 391086) */
     const uint8_t *set = NULL;
     unsigned set_n = 0;
     const int teams = r->match.game.v.teams;
@@ -38846,6 +38847,7 @@ static void mp_level_sounds_load(void) {
     case MP_MODE_CTF: set = set_ctf; set_n = sizeof(set_ctf); break;
     case MP_MODE_ODDBALL: set = teams ? set_oddball_team : set_oddball; set_n = teams ? sizeof(set_oddball_team) : sizeof(set_oddball); break;
     case MP_MODE_RACE: set = teams ? set_race_team : set_race; set_n = teams ? sizeof(set_race_team) : sizeof(set_race); break;
+    case MP_MODE_SLAYER: set = teams ? set_slayer_team : set_slayer; set_n = teams ? sizeof(set_slayer_team) : sizeof(set_slayer); break;
     default: break;
     }
     unsigned mode_bad = 0;
@@ -38853,7 +38855,7 @@ static void mp_level_sounds_load(void) {
         const uint32_t t = r->sound_tag[set[k]];
         if (t == UINT32_MAX) { mode_bad++; continue; }
         preload_sound(t);
-        mode_bad += sfx_preload(t) < 0;
+        if (sfx_preload(t) < 0) { mode_bad++; printf("MULTIPLAYER sound row %d (tag %u) NOT resident: %s\n", set[k], (unsigned)t, sfx_preload_why_not(t)); }
     }
     printf("MULTIPLAYER sounds: %u of the matg's %d, countdown + respawn%s %s; %s set %u lines, %u NOT resident\n", found, MP_SOUND_COUNT, r->tele_n ? " + teleporter" : "", bad ? "NOT resident (no matg row, no sfx index row or no AICA room)" : "resident",
            mp_type_names[r->type], set_n, mode_bad);
