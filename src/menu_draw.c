@@ -1374,10 +1374,13 @@ static void page_mp_leave(page_t *p, const menu_t *m) {
 }
 /* MULTIPLAYER (F15, MP ELF only; a DEPARTURE: offline, against bots): the match setup; START begins (menu.c PAGE_MP, main.c launch 17 level_multiplayer). */
 static void page_mp(page_t *p, const menu_t *m) {
-    static const char *const types[2] = { "SLAYER", "TEAM SLAYER" };
-    static const char *const type_notes[2] = { "Every player for themselves. The most kills wins.", "Red against Blue. The team with most kills wins." };
+    static const char *const type_notes[MENU_MP_TYPES] = {
+        "Every player for themselves. The most kills wins.", "Red against Blue. The team with most kills wins.",
+        "Take their flag to your base. The most captures wins.", "Hold the hill. The most time on it wins.",
+        "Hold the hill, which moves every minute.", "Carry the ball. The most time holding it wins.",
+        "Touch every flag in order. The most laps wins."
+    };
     static const char *const teams[2] = { "RED", "BLUE" };
-    static const char *const scores[MENU_MP_SCORES] = { "10", "15", "25", "50" };   /* menu.h menu_mp_score */
     static const char *const skills[MENU_MP_SKILLS] = { "EASY", "NORMAL", "HEROIC", "LEGENDARY" };
     static const char *const skill_notes[MENU_MP_SKILLS] = {   /* the reaction times of mp_bot.h mp_bot_skill (react_ticks / 30) */
         "Bots react in 0.8 s and miss often.", "Bots react in 0.5 s.", "Bots react in 0.33 s and aim well.", "Bots react in 0.23 s and rarely miss."
@@ -1401,12 +1404,19 @@ static void page_mp(page_t *p, const menu_t *m) {
         "A snowy tower of walkways and long drops.",
         "A tall white tower of floors joined by lifts."
     };
-    const int type = m->mp_type & 1, map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
+    const char *const *const types = mp_type_names;
+    const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
     const int bots = m->mp_bots >= 0 && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : 0, team = m->mp_team & 1;
-    const int score = m->mp_score >= 0 && m->mp_score < MENU_MP_SCORES ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
+    const int score_n = menu_mp_score_count(type), score = m->mp_score >= 0 && m->mp_score < score_n ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
     const char *map_names[MAP_MP_COUNT];
     for (int i = 0; i < MAP_MP_COUNT; i++) { const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + i)); map_names[i] = mi ? mi->title : "?"; }
-    char type_value[20], map_value[24], bots_value[16], team_value[12], score_value[12], skill_value[16], note[128];
+    char score_names[16][8];
+    const char *scores[16];
+    for (int i = 0; i < score_n && i < 16; i++) { snprintf(score_names[i], sizeof(score_names[i]), "%d", mp_type_score_value(type, i)); scores[i] = score_names[i]; }
+    const char *offered_names[MENU_MP_TYPES];   /* only the types whose art draws (mp_type_offered) */
+    int offered_n = 0, offered_at = 0;
+    for (int t = 0; t < MENU_MP_TYPES; t++) if (mp_type_offered(t)) { if (t == type) offered_at = offered_n; offered_names[offered_n++] = types[t]; }
+    char type_value[24], map_value[24], bots_value[16], team_value[12], score_value[12], skill_value[16], note[128];
     snprintf(type_value, sizeof(type_value), "< %s >", types[type]);
     snprintf(map_value, sizeof(map_value), "< %s >", map_names[map]);
     snprintf(bots_value, sizeof(bots_value), "< %d >", bots);
@@ -1421,7 +1431,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     list_row(p, MP_ROW_TYPE, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
     list_row(p, MP_ROW_MAP, "MAP", map_value, m->mp_row == MP_ROW_MAP);
     list_row(p, MP_ROW_BOTS, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS);
-    list_row_ex(p, MP_ROW_TEAM, "TEAM", type ? team_value : NULL, m->mp_row == MP_ROW_TEAM, type ? 0 : LIST_DIM);   /* SLAYER: no teams, faint (the cursor skips it) */
+    list_row_ex(p, MP_ROW_TEAM, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
     list_row(p, MP_ROW_SCORE, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
     list_row(p, MP_ROW_SKILL, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL);
     list_row(p, MP_ROW_OPTIONS, "GAME OPTIONS", mpo_custom_any() ? "CUSTOM" : "DEFAULT", m->mp_row == MP_ROW_OPTIONS);
@@ -1432,7 +1442,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     c.adjustable = 1;
     switch (m->mp_row) {
-    case MP_ROW_TYPE: c.name = "GAME TYPE"; c.value = type_value; c.options = types; c.option_count = 2; c.option_current = type; c.note = type_notes[type]; break;
+    case MP_ROW_TYPE: c.name = "GAME TYPE"; c.value = type_value; c.options = offered_names; c.option_count = offered_n; c.option_current = offered_at; c.note = type_notes[type]; break;
     case MP_ROW_MAP: {
         const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
         const int swapped = mm && strcmp(mm->folder, mm->info.id) != 0;   /* a Halo 2 arena on a CE map's folder (map.c): its weapons are the CE stand-ins */
@@ -1442,13 +1452,13 @@ static void page_mp(page_t *p, const menu_t *m) {
     }
     case MP_ROW_BOTS:
         if (!bots) snprintf(note, sizeof(note), "No bots: you alone on the map.");
-        else snprintf(note, sizeof(note), type ? "%d players in all, split across both teams." : "%d players in all.", bots + 1);   /* one line on the card (no orphan word) */
+        else snprintf(note, sizeof(note), tg ? "%d players in all, split across both teams." : "%d players in all.", bots + 1);   /* one line on the card (no orphan word) */
         c.name = "BOTS"; c.value = bots_value; c.options = bot_counts; c.option_count = MENU_MP_BOTS_MAX + 1; c.option_current = bots; c.note = note;
         break;
-    case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Your side in Team Slayer."; break;
+    case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Your side in a team game."; break;
     case MP_ROW_SCORE:
-        snprintf(note, sizeof(note), "Kills to win. Standard is %s.", scores[menu_mp_score_default(type)]);
-        c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = MENU_MP_SCORES; c.option_current = score; c.note = note;
+        snprintf(note, sizeof(note), "%s to win. Standard is %s.", mp_type_score_unit(type), scores[menu_mp_score_default(type)]);
+        c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = score_n; c.option_current = score; c.note = note;
         break;
     case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
