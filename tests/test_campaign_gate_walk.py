@@ -2,7 +2,7 @@
 doors, writes door positions directly and leaves can_see / ai_status at zero, so a win here can skip the real route (a50: no energy lift, no gravity room). The route mode (volumes in script order, BSP legal,
 looks, ai_status, doors by control only) is the beat proof and is still to do (FEATURE_GAPS F-CAMPAIGN-BEAT). tests/campaign_gate_walk_test.c plays each built map's real package (src/campaign.c VM) with a solver that satisfies
 the leaves of every thread that waits without a timeout the way the level would (step into the volume, kill the encounter, finish the conversation, move the device); leaves only the level can
-answer (can_see, ai_status, allegiance, vehicles) stay at zero. A map that reaches CAMP_WIN that way has a CAMP_WIN event that fires; it does NOT show a player can get there.
+answer (can_see, ai_status, allegiance, vehicles) stay at zero (two player parts are modelled by hand: camera_time counts down after camera_set; d40 presses its lit shutdown switches and wrecks their generators). A map that reaches CAMP_WIN that way has a CAMP_WIN event that fires; it does NOT show a player can get there.
 This is a reachability proof, not a fidelity proof: the solver visits a trigger volume a second, so a map whose route is gated by volumes only can win faster than a player could.
 Proven maps are pinned (WIN_REACHED); the rest carry a named reason (KNOWN_GAP, docs/plans/FEATURE_GAPS.md F-CAMPAIGN-BEAT). A map whose package is not built is
 skipped; without a host compiler the test FAILS under CAMPAIGN_STRICT=1 and skips otherwise."""
@@ -18,14 +18,13 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "assets_build"
 CC = shutil.which(os.environ.get("CC", "gcc"))
 MAPS = ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")   # a10 has its own harness (test_campaign_integration)
-WIN_REACHED = ("a50", "b30", "b40", "c10", "c20", "c40", "d20")
-# Maps the walk does NOT beat yet, each with the named reason. Not a claim that the map is broken: the solver answers only some leaves. The test pins the list both ways (a gap map that wins must move to
-# WIN_REACHED; a map missing from both lists fails), so a gap cannot hide.
-KNOWN_GAP = {
-    "a30": "objectives 6-10 fire but the walk never reaches the end: the cave / rubble / river chain (mission_cave, cont_banshee_kill, tutorial_sniper) needs Warthog / Banshee / sniper state the solver does not model",
-    "d40": "game_lost by endgame_cinematics: its first branch reads hud_get_timer_ticks <= 0, true while the countdown has not started; the solver wakes that thread out of story order (walker fidelity gap, not a script loss; the d40 countdown itself is a boot measurement)",
-}
-LOST_ALLOWED = ("d40",)
+WIN_REACHED = ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
+# Maps the walk does NOT beat, each with the named reason. Not a claim that the map is broken: the solver answers only some leaves. The test pins the list both ways (a gap map that wins must move to
+# WIN_REACHED; a map missing from both lists fails), so a gap cannot hide. Empty since F-CAMPAIGN-BEAT wave 1 (2026-11-04): a30 wins once camera_time follows camera_set (the extraction scenes sleep on
+# camera_time - 30), d40 wins once the walker plays the player's part of the Maw shutdown (press each lit switch, wreck its two generators: maw_player) and the end of the game waits for the story beats.
+# The d40 countdown itself (the timer value against the route time) stays a boot measurement.
+KNOWN_GAP = {}
+LOST_ALLOWED = ()
 # a50: the beats in the order the story needs them (objective ids of obj_board / obj_rescue / obj_escape): the prison scene (movie 1) between rescue and escape, the extraction scene (movie 0), the win
 A50_ORDER = ("objective 0", "objective 1", "movie 1", "objective 2", "movie 0", "win")
 # a50 waits that never end in the walk. NOT all are OpenCE-expected (Parity): these must END on a real route and are FAILURES for route mode, only pinned here as the walk's state: mission_area5, mission_gravity_room,

@@ -164,12 +164,42 @@ static uint32_t bsp_hop(uint32_t from, uint32_t to) {
     return CAMPAIGN_NONE;
 }
 
+/* Solver story order for a map whose story is not in mission_* threads (c40, d40): the threads that end the game (a track with the win, and the tracks that wake one) are answered LAST, once
+ * the story has shown no new beat (objective, bsp, movie) for ENDGAME_WAIT rounds. Without it the solver walks into the final volume as soon as it is woken and the game ends before the rest of the story ran (d40: the
+ * finale checked the countdown that enc5_3_dialog / timer_begin start later, and "lost" fired). It stays a walker rule, the package is not changed. */
+#define ENDGAME_WAIT 20   /* rounds without a new beat */
+static uint8_t endgame[CAMPAIGN_MAX_TRACKS];
+static void endgame_threads(void) {
+    uint8_t wins[CAMPAIGN_MAX_TRACKS];
+    memset(endgame, 0, sizeof endgame);
+    memset(wins, 0, sizeof wins);
+    for (uint32_t t = 0; t < c.track_count; t++)
+        for (uint32_t pc = c.tracks[t].start; pc < c.tracks[t].start + c.tracks[t].count; pc++)
+            if (c.instructions[pc].op == CAMP_OP_EVENT && c.instructions[pc].a == CAMP_WIN) wins[t] = endgame[t] = 1;
+    for (uint32_t t = 0; t < c.track_count; t++)
+        for (uint32_t pc = c.tracks[t].start; pc < c.tracks[t].start + c.tracks[t].count; pc++)
+            if (c.instructions[pc].op == CAMP_OP_EVENT && c.instructions[pc].a == CAMP_WAKE && c.instructions[pc].b < c.track_count && wins[c.instructions[pc].b]) endgame[t] = 1;
+}
+
+static uint8_t wrecked[CAMPAIGN_MAX_OBJECTS];   /* vehicles the player has destroyed (health 0) */
 static unsigned seated;   /* the player sits in a vehicle seat on odd rounds: the seat tests of the scripts answer yes, then no */
 static int vehicle_query(void *user, uint32_t kind, uint32_t name, uint32_t code, float point[3]) {
     (void)user; (void)name; (void)point;
     if (kind == CAMP_VQ_SEAT_TEST) return (code >> 16) == 0 && seated;   /* list 0 = the players */
-    if (kind == CAMP_VQ_HEALTH) return 1000;
+    if (kind == CAMP_VQ_HEALTH) return name < CAMPAIGN_MAX_OBJECTS && wrecked[name] ? 0 : 1000;
     return 0;
+}
+
+/* d40 (the Maw) shutdown: enc5_1_manager lights a switch (device_set_power on its light), waits for the player to press it (device position != 0), then watches the two generator vehicles of that
+ * switch for health <= 0.1 (g32..g35, g18 counts them, enc5_1 waits g39 >= 1..4 -> timer_begin). No wait names these devices, so the solver cannot read them off a wait: this is the player's part,
+ * modelled by hand, each switch pressed once its light is on, its generators wrecked a round later. Reachability only: that the scripts CAN get from there to the timer and the end. */
+static const struct { uint32_t sw, light, gen[2]; } MAW[4] = { { 5, 9, { 23, 66 } }, { 3, 8, { 22, 65 } }, { 0, 6, { 20, 63 } }, { 2, 7, { 21, 64 } } };
+static void maw_player(void) {
+    static uint8_t step[4];
+    for (unsigned i = 0; i < 4; i++) {
+        if (step[i] == 1) { wrecked[MAW[i].gen[0]] = wrecked[MAW[i].gen[1]] = 1; step[i] = 2; }
+        else if (step[i] == 0 && c.state.door_power[MAW[i].light] >= 1.0f) { c.state.door_position[MAW[i].sw] = 1.0f; step[i] = 1; }
+    }
 }
 
 static void place_in(float p[3], const campaign_volume_t *v) {
@@ -249,6 +279,7 @@ int main(int argc, char **argv) {
         snprintf(path, sizeof path, "%s/%s/campaign/%s.dccp", argv[1], map, map);
         const unsigned scenes = scene_count(argv[1], map);
         memset(&c, 0, sizeof c);
+        memset(wrecked, 0, sizeof wrecked);
         if (campaign_load(&c, path) != 0) { printf("{\"map\":\"%s\",\"error\":\"load: %s\"}\n", map, c.error); failed++; continue; }
         c.vehicle_query = vehicle_query;
         route = getenv("WALK_ROUTE") != NULL;
@@ -263,12 +294,18 @@ int main(int argc, char **argv) {
         float player[3] = { 0, 0, 0 };
         if (start) memcpy(player, start->pos, sizeof player);
         static char beats[MAX_BEATS][48];
-        unsigned beat_count = 0, wins = 0, losts = 0, violations = 0, round = 0, stall = 0;
+        unsigned beat_count = 0, wins = 0, losts = 0, violations = 0, round = 0, stall = 0, last_beat = 0;
+        int ordered = 1;   /* a map with no mission_* thread: its end waits for the rest (endgame_threads) */
+        for (uint32_t t = 0; t < c.track_count; t++) if (!strncmp(c.tracks[t].name, "mission_", 8)) ordered = 0;
+        endgame_threads();
         uint32_t tick = 0, win_tick = 0;
+        int camera_left = 0;   /* camera_time (level.c: scam.timer * 30): the ticks left of the last camera_set transition, counted down; a30's extraction scenes sleep on (camera_time - 30) and a negative sleep ends the thread */
         char first[160] = "";
         /* one game tick: update, then answer every event the way the level does */
 #define STEP() do { \
     c.game_ticks = tick; \
+    if (camera_left > 0) camera_left--; \
+    c.camera_ticks = (float)camera_left; \
     campaign_update(&c, 1.0f / 30.0f, player); \
     for (const campaign_event_t *e; (e = campaign_event(&c)) != NULL;) { \
     char b[48] = ""; \
@@ -283,9 +320,10 @@ int main(int argc, char **argv) {
     else if (e->type == CAMP_LOST) { losts++; snprintf(b, sizeof b, "lost by %.30s", c.pending_track < c.track_count ? c.tracks[c.pending_track].name : "-"); } \
     else if (e->type == CAMP_CONVERSATION) c.state.conv_status[e->arg] = 6; \
     else if (e->type == CAMP_DOOR) door_event(e); \
+    else if (e->type == CAMP_CAMERA && e->aux == CAMP_CAMERA_SET) camera_left = e->value > 0.0f ? (int)e->value : 0; \
     if (e->type == CAMP_WAKE && getenv("WALK_WAKE") && e->arg < c.track_count) printf("wake %s by %s tick %u\n", c.tracks[e->arg].name, c.pending_track < c.track_count ? c.tracks[c.pending_track].name : "-", tick); \
     if (e->type == CAMP_HUD_TIMER && getenv("WALK_WAKE")) printf("timer aux %u by %s tick %u\n", e->aux, c.pending_track < c.track_count ? c.tracks[c.pending_track].name : "-", tick); \
-    if (b[0] && beat_count < MAX_BEATS) memcpy(beats[beat_count++], b, sizeof b); \
+    if (b[0] && beat_count < MAX_BEATS) { memcpy(beats[beat_count++], b, sizeof b); last_beat = round; } \
     if (campaign_ack(&c, e->id) < 0) { violations++; snprintf(first, sizeof first, "ack refused for event type %u", e->type); break; } \
     } \
     if (c.state.timer_enabled && !c.state.timer_paused) c.state.timer_reference++; \
@@ -300,15 +338,17 @@ int main(int argc, char **argv) {
             round++;
             seated = round & 1u;
             /* a volume wait polls every 30 ticks and there is one player: tour the volumes the blocked waits name, a dwell of one period each */
-            uint32_t tour[64];
+            uint32_t tour[256];   /* d40 has 158 volumes and a wait on most of them: 64 starved the late tracks for ever */
             unsigned tours = 0;
             if (getenv("WALK_DEBUG") && round % 4 == 0 && round < 120) { unsigned al = 0, pl = 0; for (uint32_t i = 0; i < c.spawn_count; i++) if (c.spawns[i].encounter == (unsigned)atoi(getenv("WALK_DEBUG"))) { pl += campaign_spawn_placed(&c, i); al += campaign_spawn_alive(&c, i); } printf("round %u enc placed %u alive %u\n", round, pl, al); }
             if (route) needed_threads();
+            if (!strcmp(map, "d40")) maw_player();
             for (uint32_t t = 0; t < c.track_count; t++) {
                 if (!track_runs(&c, t)) continue;
                 const campaign_instruction_t *in = c.instructions + c.state.pc[t];
                 if (in->op != CAMP_OP_WAIT || evaluate(&c, in->a, in->b)) continue;
                 if (route && !needed[t]) continue;
+                if (ordered && endgame[t] && round - last_beat < ENDGAME_WAIT) continue;   /* the end of the game waits for the rest of the story */
                 for (uint32_t i = in->a; i < in->a + in->b; i++) {
                     const campaign_predicate_t *p = c.predicates + i;
                     uint32_t volume = p->op == CAMP_P_VOLUME ? p->arg : CAMPAIGN_NONE;
@@ -317,7 +357,7 @@ int main(int argc, char **argv) {
                     if (volume == CAMPAIGN_NONE) { satisfy(p, in, player); continue; }
                     unsigned k = 0;
                     while (k < tours && tour[k] != volume) k++;
-                    if (k == tours && tours < 64) tour[tours++] = volume;
+                    if (k == tours && tours < 256) tour[tours++] = volume;
                 }
             }
             if (route && no_story && !tours && round % 4 == 0) {   /* no story thread and nothing to do: the story goes on by walking on, through a BSP switch volume of this BSP (the player crossing into the next area) */
@@ -341,7 +381,7 @@ int main(int argc, char **argv) {
         for (uint32_t t = 0, n = 0; t < c.track_count; t++) {
             const campaign_instruction_t *in = c.instructions + c.state.pc[t];
             if (strncmp(c.tracks[t].name, "mission_", 8) || c.state.pc[t] == c.tracks[t].start + c.tracks[t].count - 1) continue;
-            printf("%s{\"track\":\"%s\",\"dormant\":%d,\"op\":%u,\"leaves\":[", n++ ? "," : "", c.tracks[t].name, !track_runs(&c, t), in->op);
+            printf("%s{\"track\":\"%s\",\"dormant\":%d,\"pc\":%u,\"op\":%u,\"leaves\":[", n++ ? "," : "", c.tracks[t].name, !track_runs(&c, t), c.state.pc[t] - c.tracks[t].start, in->op);
             if (in->op == CAMP_OP_WAIT) for (uint32_t i = in->a; i < in->a + in->b; i++) printf("%s\"%s\"", i > in->a ? "," : "", c.predicates[i].op < sizeof OPS / sizeof *OPS ? OPS[c.predicates[i].op] : "?");
             printf("]}");
         }
@@ -359,7 +399,7 @@ int main(int argc, char **argv) {
         for (uint32_t t = 0; t < c.track_count; t++) {
             const campaign_instruction_t *in = c.instructions + c.state.pc[t];
             if (c.state.pc[t] == c.tracks[t].start + c.tracks[t].count - 1 || in->op != CAMP_OP_WAIT || in->value >= 0) continue;
-            printf("%s{\"track\":\"%s\",\"dormant\":%d,\"ops\":[", hard++ ? "," : "", c.tracks[t].name, !track_runs(&c, t));
+            printf("%s{\"track\":\"%s\",\"dormant\":%d,\"pc\":%u,\"ops\":[", hard++ ? "," : "", c.tracks[t].name, !track_runs(&c, t), c.state.pc[t] - c.tracks[t].start);
             for (uint32_t i = in->a; i < in->a + in->b; i++) printf("%s\"%s\"", i > in->a ? "," : "", c.predicates[i].op < sizeof OPS / sizeof *OPS ? OPS[c.predicates[i].op] : "?");
             printf("]}");
         }

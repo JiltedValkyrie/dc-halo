@@ -32157,8 +32157,34 @@ static void give_start_profile(const start_profile_t *p, int reset, int armed) {
  * campaign_dynamic_spawn_actor), with the unit state of that starting location (ai_place_clone). DREAMCAST ADAPTATION: the rows come from the bounded runtime pool the carriers'
  * forms share (CAMPAIGN_DYNAMIC_SPAWNS); with no row or no persistent record left the unit is not made (OpenCE can fail to place an actor too, encounter_place_actor returns FALSE).
  * Not done: encounter_spawn_actor's respawn counters (respawn_actors_left, respawn_delay_ticks: the port has no squad respawn). */
+/* F-SPAWN-DIAG: the difficulty the level runs on and the matg difficulty column the enemies read, ONE row per level start (QUIET tier: the row is not in serial_tier.h's verbose list),
+ * and the first 40 ai_spawn_actor calls of a level (VERBOSE tier, prefix SPAWNACT): the encounter, how many of its units live before and after, and the runtime row taken out of
+ * the cap (CAMPAIGN_DYNAMIC_SPAWNS rows; a reused dead row is why ai_living_count can drop, campaign.c dynamic_spawn). Capped, never per frame. */
+static unsigned spawnact_rows;
+static void diag_difficulty_row(void) {
+    static const char *const names[4]={"easy","normal","hard","impossible"};
+    const unsigned d=gameplay.difficulty<4u ? gameplay.difficulty : 3u;
+    spawnact_rows=0;
+    if(!weapon_defs_loaded()) { printf("DIFF: %s %u enemy column: no weapons.bin table (rows read 1.0)\n",names[d],d);return; }
+    printf("DIFF: %s %u enemy column: damage %.3f vitality %.3f shield %.3f recharge %.3f rate_of_fire %.3f projectile_error %.3f burst_error %.3f new_target_delay %.3f burst_separation %.3f grenade_chance %.3f grenade_timer %.3f major_upgrade %.3f\n",
+           names[d],d,(double)wpn_difficulty_team(WPN_DIFF_ENEMY_DAMAGE,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_ENEMY_VITALITY,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_ENEMY_SHIELD,(int)d,1),
+           (double)wpn_difficulty_team(WPN_DIFF_ENEMY_RECHARGE,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_RATE_OF_FIRE,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_PROJECTILE_ERROR,(int)d,1),
+           (double)wpn_difficulty_team(WPN_DIFF_BURST_ERROR,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_NEW_TARGET_DELAY,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_BURST_SEPARATION,(int)d,1),
+           (double)wpn_difficulty_team(WPN_DIFF_GRENADE_CHANCE,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_GRENADE_TIMER,(int)d,1),(double)wpn_difficulty_team(WPN_DIFF_MAJOR_UPGRADE,(int)d,1));
+}
+static unsigned spawnact_living(uint32_t ref) {
+    unsigned n=0;
+    for(uint32_t i=0;i<campaign.spawn_count;i++) if(campaign_spawn_matches(&campaign.spawns[i],ref) && campaign_spawn_alive(&campaign,i)) n++;
+    return n;
+}
 static void script_spawn_actor(uint32_t ref) {
+    const unsigned living_before=spawnact_rows<40u ? spawnact_living(ref) : 0u;
     int row=campaign_dynamic_spawn_actor(&campaign,ref);
+    if(spawnact_rows<40u) {
+        spawnact_rows++;
+        printf("SPAWNACT: enc %lu ref %08lx living %u -> %u cap-row %d of %lu\n",(unsigned long)(ref&0xffffu),(unsigned long)ref,living_before,spawnact_living(ref),
+               row<0 ? -1 : (int)((uint32_t)row-campaign_package_spawns(&campaign)),(unsigned long)campaign.dynamic_count);
+    }
     if(row<0) { printf("ai_spawn_actor %08lx: no unit made (no squad row, or the runtime rows are all alive)\n",(unsigned long)ref);return; }
     forget_actor((uint32_t)row);   /* a reused row: the old unit's record and slot go */
     int cs=corpse_find_by_actor(&corpse_pool,(uint32_t)row);
@@ -35145,6 +35171,7 @@ static int campaign_begin_state(unsigned difficulty) {
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
     energy_history_reset();gameplay_init(&gameplay,difficulty,7);if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
     gameplay.friendly_damage=1;   /* game_engine_friendly_damage (game_engine.c:7676): no game engine, the campaign hurts allies too; FIREFIGHT / OUTPOST do not start here and keep their ally rule */
+    diag_difficulty_row();   /* F-SPAWN-DIAG: one DIFF row per level start */
     gameplay.player.god_mode=0;
     gameplay.player.invulnerable=0;   /* GODMODE comes back per frame from god_active (campaign only) */
     checkpoint_valid=0;skip_window=skip_saved=0;
