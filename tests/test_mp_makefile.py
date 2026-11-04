@@ -53,6 +53,21 @@ def compiles(text):
 
 @unittest.skipUnless(MAKE, "GNU make not found")
 class MpMakefile(unittest.TestCase):
+    def test_native_option_keeps_dc_backend_and_is_explicit(self):
+        default = dry("mp-elf")
+        self.assertNotIn("opence_lobby.o", default)
+        self.assertNotIn("-DDCE_OPENCE=1", default)
+        enabled = dry("mp-elf", None, "MP_OPENCE=1")
+        built = compiles(enabled)
+        for name in ("menu", "menu_draw", "main", "menu_net", "mp_data_kos",
+                     "opence_session", "opence_transport", "opence_content", "opence_content_kos", "opence_lobby"):
+            self.assertIn("-DDCE_OPENCE=1", built["build/mp/" + name + ".o"])
+        links = [line for line in enabled.splitlines() if line.startswith("kos-cc") and " -c " not in line]
+        self.assertEqual(len(links), 1)
+        for name in ("net_kos", "menu_net", "opence_lobby", "opence_content_kos", "opence_transport"):
+            self.assertIn("build/mp/" + name + ".o", links[0])
+        self.assertIn("opence_stamp.txt", enabled)
+
     def test_makefile_only_change_is_the_last_line(self):
         lines = [l for l in (ROOT / "Makefile").read_text(encoding="utf-8").splitlines() if l.strip()]
         self.assertEqual(lines[-1], INCLUDE)

@@ -1,4 +1,4 @@
-/* Native OpenCE v41 session core. Not linked into either game image yet.
+/* Native OpenCE v41 session core, linked only by explicit MP_OPENCE=1.
  * Contract: OpenCE 899219cc, source/networking/network_messages.c and
  * network_client_manager.c. DCE's DN protocol remains a separate mode.
  * No sockets, allocation, polling, clocks or automatic readiness live here.

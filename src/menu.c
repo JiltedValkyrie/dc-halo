@@ -574,8 +574,12 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (menu_net_tick) menu_net_tick(m);   /* the link and the session (src/net/menu_net.c), every frame: none of it waits */
     if (m->mp_start_wait && !m->mp_net.busy) {   /* START with bots asked while a link was up: the match once it is down */
+        const int wait = m->mp_start_wait;
         m->mp_start_wait = 0;
-        if (m->page == PAGE_MP) { m->launch_level = 17; m->page = PAGE_MAIN; }
+        if (wait == 1 && m->page == PAGE_MP) { m->launch_level = 17; m->page = PAGE_MAIN; }
+#if DCE_OPENCE
+        else if (wait == 2) m->page = PAGE_MAIN; /* icon loan restored before other pages */
+#endif
     }
 #endif
     menu_sound_t sound = update(m, input, now);
@@ -1076,6 +1080,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial) */
         if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP; return MENU_BACK; }   /* as STAY CONNECTED */
+#if DCE_OPENCE
+        if (m->page == PAGE_MP && m->mp_crossplay && m->mp_net.busy) {
+            m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_DISCONNECT; return MENU_BACK;
+        } /* never return to icon-consuming pages while native still owns them */
+#endif
         if (m->page == PAGE_MP && m->mp_net.busy && m->mp_net.ind.state != NET_IND_LEAVING && !m->mp_start_wait) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
         if (m->page == PAGE_MP) m->mp_start_wait = 0;   /* B on MULTIPLAYER calls off a START waiting for the close: no match */
 #endif
@@ -1545,6 +1554,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (m->page == PAGE_MP_JOIN) {   /* ADDRESS, PORT, JOIN: UP / DOWN, wrapping; A on a field edits it, A on JOIN asks the host */
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_join_row = (uint8_t)((m->mp_join_row + ((movement & INPUT_DOWN) ? 1 : MP_JOIN_ROWS - 1)) % MP_JOIN_ROWS); return MENU_MOVE; }
+#if DCE_OPENCE
+        if (m->mp_join_row == MP_JOIN_CROSSPLAY && ((movement & (INPUT_LEFT|INPUT_RIGHT)) || (pressed & INPUT_ACCEPT)))
+            return menu_net_crossplay && !menu_net_crossplay(m, !m->mp_crossplay) ? MENU_MOVE : MENU_SILENT;
+#endif
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->mp_join_row != MP_JOIN_GO) { m->mp_join_edit = 1; m->mp_join_pos = m->mp_join_row == MP_JOIN_PORT ? MENU_MP_JOIN_ADDR : 0; return MENU_ACCEPT; }
         if (!menu_net_join || !menu_mp_join_ip(m) || !menu_mp_join_port(m)) return MENU_SILENT;   /* the card says to set the address first */
@@ -1553,7 +1566,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->page == PAGE_MP_LEAVE) {   /* STAY CONNECTED / DISCONNECT */
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_leave_row ^= 1u; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->mp_leave_row == MP_LEAVE_DISCONNECT) { if (menu_net_leave) menu_net_leave(); m->page = PAGE_MAIN; }
+        if (m->mp_leave_row == MP_LEAVE_DISCONNECT) {
+            if (menu_net_leave) menu_net_leave();
+#if DCE_OPENCE
+            if (m->mp_crossplay && m->mp_net.busy) m->mp_start_wait = 2;
+            else
+#endif
+            m->page = PAGE_MAIN;
+        }
         else m->page = PAGE_MP;
         return MENU_ACCEPT;
     }

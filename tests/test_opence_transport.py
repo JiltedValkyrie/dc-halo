@@ -149,9 +149,11 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(requests, [])
         self.assertEqual(json.loads(result.stdout)["accepted"], 0)
 
-    def test_not_linked_no_hidden_readiness_or_network_lifecycle(self):
-        for name in ["Makefile", "mk/mp.mk"]:
-            self.assertNotIn("opence_transport", (ROOT / name).read_text())
+    def test_explicit_mp_opt_in_no_hidden_readiness_or_network_lifecycle(self):
+        self.assertNotIn("opence_transport", (ROOT / "Makefile").read_text())
+        mk = (ROOT / "mk/mp.mk").read_text()
+        self.assertIn("MP_OPENCE ?= 0", mk)
+        self.assertRegex(mk, r"ifeq \(\$\(MP_OPENCE\),1\)\nMP_ONLY_OBJS \+=[^\n]*opence_transport\.o")
         source = (ROOT / "src/net/opence_transport.c").read_text()
         for forbidden in ["malloc(", "calloc(", "realloc(", "sleep(", "net_init(",
                           "ppp_", "opence_session_load_complete(", "opence_session_precache_complete("]:

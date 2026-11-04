@@ -15,6 +15,11 @@
 #include "../mp_lobby.h"
 #include "../mp_net.h"
 #include <string.h>
+#if DCE_OPENCE
+#include "opence_lobby.h"
+#include "../map_mp.h"
+static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
+#endif
 
 #ifndef SERIAL_VERBOSE
 #define SERIAL_VERBOSE 0
@@ -38,13 +43,29 @@ static void menu_net_me(const menu_t *m, net_player_t *me) {
 static void menu_net_fresh(menu_t *m) { m->mp_net.error = 0; m->mp_net.lost = 0; m->mp_net.reason = 0; }
 
 int mp_net_poll(mp_net_data_fn on_data, void *user) {
+#if DCE_OPENCE
+    if (native) { opence_lobby_poll(native); return NET_PLAY_OFF; }
+#endif
     return mp_lobby_poll(&lobby, on_data, user);
 }
 
-int mp_net_can_start(void) { return mp_lobby_can_start(&lobby); }
-int mp_net_start(void) { return mp_lobby_start(&lobby); }
+int mp_net_can_start(void) {
+#if DCE_OPENCE
+    if (native) return 0;
+#endif
+    return mp_lobby_can_start(&lobby);
+}
+int mp_net_start(void) {
+#if DCE_OPENCE
+    if (native) return 0;
+#endif
+    return mp_lobby_start(&lobby);
+}
 int menu_net_start(void) { return mp_net_start(); }
 int menu_net_load_ready(void) {
+#if DCE_OPENCE
+    if (native) return 0; /* real native loader/object integration still pending */
+#endif
     return lobby.checked && !lobby.preparing && !lobby.data_error &&
         np.opened && np.link == NET_L_UP && net_link_state() == NET_L_UP && net_play_joined(&np) &&
         net_pregame_bind(&lobby.pending.game, &np.s) &&
@@ -54,6 +75,9 @@ int menu_net_load_ready(void) {
 /* Compare the whole agreed match, not just map/CRC or the current phase. The
  * nonce distinguishes a guest that rejoined while this loader was busy. */
 static int mp_net_ticket_current(const mp_net_ticket_t *t) {
+#if DCE_OPENCE
+    if (native) return 0;
+#endif
     if (!t || t->role != np.role || t->proto != np.s.proto || !np.started || !np.opened) return 0;
     const net_match_t *m = net_play_match(&np);
     const uint32_t nonce = np.role == NET_ROLE_HOST ? np.s.peer_nonce : np.s.nonce;
@@ -63,6 +87,9 @@ static int mp_net_ticket_current(const mp_net_ticket_t *t) {
 }
 
 int mp_net_take_load(mp_net_ticket_t *t) {
+#if DCE_OPENCE
+    if (native) return 0;
+#endif
     if (!t || !lobby.checked || lobby.preparing || lobby.data_error ||
         !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP || !net_play_joined(&np) ||
         !net_pregame_bind(&lobby.pending.game, &np.s) ||
@@ -108,7 +135,75 @@ void mp_net_finish(const mp_net_ticket_t *t, int reason) {
     if (mp_net_ticket_current(t)) mp_lobby_end(&lobby, reason, 0);
 }
 
+#if DCE_OPENCE
+int menu_net_crossplay(menu_t *m, int enabled) {
+    if (!m || native || lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
+    m->mp_crossplay = enabled != 0;
+    memset(&m->mp_net, 0, sizeof m->mp_net);
+    return 0;
+}
+
+static void native_tick(menu_t *m) {
+    menu_net_view_t *v = &m->mp_net;
+    if (!native) { v->busy = 0; return; } /* keep the last refusal on screen */
+    opence_lobby_poll(native);
+    memset(v, 0, sizeof *v);
+    v->ind.ping_ms = NET_PING_NONE;
+    v->busy = native->phase != OPENCE_LOBBY_CLOSED;
+    v->checking = native->data_pending ? (native->phase == OPENCE_LOBBY_CLOSING ? 3 : 1) : 0;
+    v->verified = native->verified;
+    v->data_error = native->failure == OPENCE_LOBBY_DATA ? NET_R_MAP : 0;
+    v->error = native->link_error;
+    v->trying = (uint8_t)net_link_trying();
+    const int up = net_link_state() == NET_L_UP;
+    v->link = up ? (uint8_t)net_link_type() : 0;
+    v->ip = up ? net_link_ip() : 0; v->port = up ? net_link_port() : 0;
+    if (native->phase == OPENCE_LOBBY_CLOSING) {
+        v->status = NET_PLAY_CLOSING; v->ind.state = NET_IND_LEAVING;
+    } else if (native->phase == OPENCE_LOBBY_LINK) {
+        v->status = NET_PLAY_CONNECTING; v->ind.state = NET_IND_CONNECTING;
+    } else if (native->phase == OPENCE_LOBBY_SESSION) {
+        opence_session_t *s = &native->session;
+        v->status = s->settings_valid ? NET_PLAY_JOINED : NET_PLAY_JOINING;
+        v->ind.state = s->settings_valid ? NET_IND_ONLINE : NET_IND_JOINING;
+        /* No native latency/quality estimate is measured by admission. */
+        if (s->settings_valid) v->ind.quality = 255;
+        if (s->settings_valid) {
+            const int profile = -(int)native->profile_result;
+            v->reason = profile == OPENCE_CONTENT_BAD_ROSTER || profile == OPENCE_CONTENT_BAD_STATE ? MENU_NATIVE_WAIT_PLAYER :
+                profile == OPENCE_CONTENT_MISSING_CAPABILITY ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
+            v->players = s->settings.player_count;
+            for (unsigned i = 0; i < v->players; i++) {
+                net_play_slot_t *sl = &v->slots[i];
+                const uint8_t *p = s->settings.players[i];
+                sl->present = 1; sl->is_you = p[28] == s->machine; sl->ping_ms = NET_PING_NONE;
+                for (unsigned c = 0; c < 12 && c < NET_NAME_LEN; c++) {
+                    const unsigned cp = p[c * 2] | (unsigned)p[c * 2 + 1] << 8;
+                    if (!cp) break;
+                    sl->name[c] = cp >= 32 && cp < 127 ? (char)cp : '?';
+                }
+            }
+            /* Show setup only after the exact native profile was recognized. */
+            if (profile == OPENCE_CONTENT_MISSING_CAPABILITY) {
+                v->match.map = MAP_MP_DEFAULT; v->match.gametype = 0; v->match.score = 15;
+            }
+        }
+    }
+    if (native->phase == OPENCE_LOBBY_CLOSED) {
+        if (native->failure) {
+            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED : MENU_NATIVE_CONNECTION;
+            v->status = native->failure == OPENCE_LOBBY_REFUSED ? NET_PLAY_REFUSED : NET_PLAY_LOST;
+            v->lost = native->failure != OPENCE_LOBBY_DATA; v->ind.state = v->lost ? NET_IND_LOST : NET_IND_NONE;
+        }
+        menu_native_arena_release(native); native = NULL;
+    }
+}
+#endif
+
 void menu_net_tick(menu_t *m) {
+#if DCE_OPENCE
+    if (m->mp_crossplay || native) { native_tick(m); return; }
+#endif
     menu_net_view_t *v = &m->mp_net;
     const int st = mp_net_poll(NULL, NULL);
     if (st == NET_PLAY_LINK_FAILED) {
@@ -132,6 +227,9 @@ void menu_net_tick(menu_t *m) {
 }
 
 int menu_net_host(menu_t *m) {
+#if DCE_OPENCE
+    if (native || m->mp_crossplay) return -1; /* this client joins a native host */
+#endif
     net_player_t me;
     menu_net_me(m, &me);
     const net_match_t match = { 1, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)menu_mp_score(m->mp_score), net_link_ms() | 1u, 0u };   /* filled from verified map bytes before listening */
@@ -145,9 +243,34 @@ int menu_net_join(menu_t *m) {
     if (!ip || !port) return -1;
     net_player_t me;
     menu_net_me(m, &me);
+#if DCE_OPENCE
+    if (m->mp_crossplay) {
+        if (native) return native->host_ip == ip && native->host_port == port && native->phase < OPENCE_LOBBY_CLOSING ? 0 : -1;
+        if (lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
+        uint32_t generation = 0;
+        native = menu_native_arena_acquire(sizeof *native, &generation);
+        if (!native) { m->mp_net.error = NET_E_NOMEM; return -1; }
+        memset(&m->mp_net, 0, sizeof m->mp_net);
+        if (opence_lobby_begin(native, me.name, ip, port, generation) < 0) {
+            menu_native_arena_release(native); native = NULL;
+            m->mp_net.data_error = NET_R_MAP; return -1;
+        }
+        native_tick(m); return 0;
+    }
+#endif
     menu_net_fresh(m);
     return mp_lobby_open(&lobby, NET_ROLE_GUEST, NULL, &me, ip, port, SERIAL_VERBOSE);
 }
 
-void menu_net_end(void) { mp_lobby_end(&lobby, NET_R_QUIT, 0); }
-void menu_net_leave(void) { mp_lobby_end(&lobby, NET_R_QUIT, 1); }
+void menu_net_end(void) {
+#if DCE_OPENCE
+    if (native) { opence_lobby_end(native); return; }
+#endif
+    mp_lobby_end(&lobby, NET_R_QUIT, 0);
+}
+void menu_net_leave(void) {
+#if DCE_OPENCE
+    if (native) { opence_lobby_end(native); return; }
+#endif
+    mp_lobby_end(&lobby, NET_R_QUIT, 1);
+}

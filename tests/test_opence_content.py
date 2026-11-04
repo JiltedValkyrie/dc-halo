@@ -140,9 +140,14 @@ class ContentFormat(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate " + kind):
                 content.decode(duplicate_fixture(kind))
 
-    def test_no_game_link_or_readiness(self):
-        for path in ("Makefile", "mk/mp.mk"):
-            self.assertNotIn("opence_content", (ROOT / path).read_text())
+    def test_native_link_is_opt_in_and_no_synthetic_readiness(self):
+        self.assertNotIn("opence_content", (ROOT / "Makefile").read_text())
+        make = (ROOT / "mk/mp.mk").read_text()
+        self.assertRegex(make, r"(?m)^MP_OPENCE\s*\?=\s*0\s*$")
+        guard = r"(?ms)^ifeq \(\$\(MP_OPENCE\),1\)\n(.*?)^endif\s*$"
+        blocks = re.findall(guard, make)
+        self.assertTrue(any("build/mp/opence_content.o" in body for body in blocks))
+        self.assertNotIn("build/mp/opence_content.o", re.sub(guard, "", make))
         c = (ROOT / "src/net/opence_content.c").read_text()
         for name in ("malloc(", "calloc(", "realloc(", "socket(", "opence_session_precache_complete(", "opence_session_load_complete("):
             self.assertNotIn(name, c)

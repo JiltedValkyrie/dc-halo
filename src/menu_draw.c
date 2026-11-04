@@ -1036,7 +1036,12 @@ static void net_bars(const mw_sink_t *s, int x, int base, int lit, uint32_t on) 
     for (int b = 0; b < 3; b++) { const int h = 4 + b * 3; s->rect(s->user, x + b * 5, base - h, 3, h, b < lit ? on : MW_FAINT); }
 }
 static int net_bars_lit(int quality) { return quality == NET_Q_GOOD ? 3 : quality == NET_Q_OKAY ? 2 : quality == NET_Q_BAD ? 1 : 0; }
-static uint32_t net_q_colour(int quality) { return quality == NET_Q_GOOD ? NET_DOT_GOOD : quality == NET_Q_OKAY ? MW_ACCENT : NET_DOT_BAD; }
+static uint32_t net_q_colour(int quality) {
+#if DCE_OPENCE
+    if (quality == 255) return MW_MUTE; /* native admission has no RTT sample */
+#endif
+    return quality == NET_Q_GOOD ? NET_DOT_GOOD : quality == NET_Q_OKAY ? MW_ACCENT : NET_DOT_BAD;
+}
 static const char *net_link_word(int link) { return link == NET_LINK_MODEM ? "DIAL-UP" : link == NET_LINK_BBA ? "BBA" : ""; }
 
 /* offline: the word when no link is open after a lost one (JOIN says OFFLINE, the others CONNECTION LOST) */
@@ -1146,7 +1151,8 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     } else {
         card_t c = { 0 };
         c.name = "START";
-        c.note = v->ind.state == NET_IND_CONNECTING ? "Opening the connection." : v->ind.state == NET_IND_LEAVING ? "Closing the connection." : "Go back and HOST to try again.";
+        c.note = v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
+                 v->ind.state == NET_IND_CONNECTING ? "Opening the connection." : v->ind.state == NET_IND_LEAVING ? "Closing the connection." : "Go back and HOST to try again.";
         if (v->lost) { c.status = "CONNECTION LOST"; c.status_colour = MW_WARN; }
         card_draw(p, &c);
     }
@@ -1187,13 +1193,34 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         case NET_PLAY_ENDED: st = "THE HOST LEFT"; break;
         default: st = ""; break;
         }
+#if DCE_OPENCE
+    if (m->mp_crossplay && !v->checking && !v->data_error && !v->error && v->ind.state != NET_IND_LEAVING) {
+        switch (v->reason) {
+        case MENU_NATIVE_WAIT_PLAYER: st = "WAITING FOR A PLAYER"; break;
+        case MENU_NATIVE_UNSUPPORTED: st = "UNSUPPORTED MATCH"; break;
+        case MENU_NATIVE_GAME_PENDING: st = "CONNECTED; GAMEPLAY PENDING"; break;
+        case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
+        case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
+        default: break;
+        }
+    }
+#endif
     if (net_joined(v)) {
+#if DCE_OPENCE
+        if (!m->mp_crossplay || v->reason == MENU_NATIVE_GAME_PENDING) {
+#endif
         const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
         snprintf(setup, sizeof(setup), "%s, %s, %u kills", types[v->match.gametype & 1u], mi ? mi->title : "?", (unsigned)v->match.score);
+#if DCE_OPENCE
+        }
+#endif
     }
     begin(p, "JOIN", 0, 0);
     list_row(p, MP_JOIN_ADDRESS, "ADDRESS", addr, row == MP_JOIN_ADDRESS);
     list_row(p, MP_JOIN_PORT, "PORT", port, row == MP_JOIN_PORT);
+#if DCE_OPENCE
+    list_row_ex(p, MP_JOIN_CROSSPLAY, "CROSSPLAY", m->mp_crossplay ? "< ON >" : "< OFF >", row == MP_JOIN_CROSSPLAY, v->busy ? LIST_DIM : 0);
+#endif
     list_row_ex(p, MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
     const int st_base = p->list_top + MP_JOIN_ROWS * p->pitch;
     const int two = net_line(p, st_base, "STATUS", st, 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
@@ -1201,11 +1228,24 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     net_indicator(p, v, "OFFLINE");
     card_t c = { 0 };
     switch (row) {
-    case MP_JOIN_ADDRESS: c.name = "ADDRESS"; c.value = addr; c.note = "The host console's address."; break;
+    case MP_JOIN_ADDRESS: c.name = "ADDRESS"; c.value = addr;
+#if DCE_OPENCE
+        c.note = m->mp_crossplay ? "The PC host's address." : "The host console's address.";
+#else
+        c.note = "The host console's address.";
+#endif
+        break;
     case MP_JOIN_PORT: c.name = "PORT"; c.value = port; c.note = "Leave as is unless the host changed it."; break;
+#if DCE_OPENCE
+    case MP_JOIN_CROSSPLAY:
+        c.name = "CROSSPLAY"; c.value = m->mp_crossplay ? "ON" : "OFF";
+        c.note = v->busy ? "Disconnect before changing this setting." : "PC connection test. Gameplay is not available yet.";
+        break;
+#endif
     default:
         c.name = "JOIN";
         c.note = !menu_mp_join_ip(m) || !menu_mp_join_port(m) ? "Set the host's address first." :
+                 v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
                  net_joined(v) ? "Waiting for the host to start the match." :
                  v->lost ? "Connection lost. JOIN to try again." :
@@ -1213,6 +1253,18 @@ static void page_mp_join(page_t *p, const menu_t *m) {
                  "Play in a game another console started.";
         break;
     }
+#if DCE_OPENCE
+    if (m->mp_crossplay && row == MP_JOIN_GO) {
+        if (net_joined(v)) c.note = v->reason == MENU_NATIVE_UNSUPPORTED ? "This match is not supported." : "Connected. Gameplay is not available yet.";
+        else if (!v->busy && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
+    }
+    if (m->mp_crossplay && row == MP_JOIN_GO && v->players) {
+        for (unsigned i = 0; i < v->players && i < NET_MAX_PLAYERS; i++)
+            net_plate(p, CARD_X, NET_PLATE_TOP + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i]);
+        mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, NET_PLATE_TOP + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18,
+                    c.note, MW_MUTE, CARD_W, 100, 80, 0);
+    } else
+#endif
     card_draw(p, &c);
     if (m->mp_join_edit) footer(p, hints_digit, 3, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
 }
@@ -1306,8 +1358,20 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = MENU_MP_SCORES; c.option_current = score; c.note = note;
         break;
     case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
-    case MP_ROW_HOST: c.name = "HOST"; c.adjustable = 0; c.note = "Let another console join this game."; break;
-    case MP_ROW_JOIN: c.name = "JOIN"; c.adjustable = 0; c.note = "Play in a game another console started."; break;
+    case MP_ROW_HOST: c.name = "HOST"; c.adjustable = 0;
+#if DCE_OPENCE
+        c.note = m->mp_crossplay ? "Turn off CROSSPLAY to host a Dreamcast match." : "Let another console join this game.";
+#else
+        c.note = "Let another console join this game.";
+#endif
+        break;
+    case MP_ROW_JOIN: c.name = "JOIN"; c.adjustable = 0;
+#if DCE_OPENCE
+        c.note = m->mp_crossplay ? "Connect to a compatible PC host." : "Play in a game another console started.";
+#else
+        c.note = "Play in a game another console started.";
+#endif
+        break;
     default: c.name = "START"; c.adjustable = 0; c.note = "Play against bots on this console."; break;
     }
     card_draw(p, &c);

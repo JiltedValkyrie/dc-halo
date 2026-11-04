@@ -107,9 +107,35 @@ checks also pass. No native precache, loaded or gameplay acceptance is set.
 PARITYTEST worker diagnostics now include queue/start, boot-to-map transition,
 completion/cancel and at most eight progress rows at 5, 10, 20, 40, 80, 160,
 320 and 640 seconds. Baseline sleep scheduling remains unchanged until the
-next runtime trace identifies the long-check behavior. Native menu/build
-linkage is the next pending checkpoint; physical I/O responsiveness remains
-unverified.
+next runtime trace identifies the long-check behavior. Physical I/O
+responsiveness remains unverified.
+
+### Native menu and connection checkpoint (2026-11-04)
+
+Explicit `MP_OPENCE=1` now links native session, transport, content verification
+and the admission controller. The default build remains OFF; CROSSPLAY on
+JOIN also starts OFF. The same image retains ordinary DCE mode. Native mode
+verifies actual provisioned files, opens the existing BBA/PPP link, joins the
+native host and registers the player after authoritative settings. It shows
+the actual roster and pending-gameplay status. No precache, CLIENT_LOADED,
+object readiness or launch is synthesized; game capabilities remain zero.
+
+The controller loans 8,960 B of existing difficulty-icon storage. Its measured
+SH-4 context is 6,764 B; generation and pointer control use 8 B against the
+discarded 12 B file header, giving a net 4 B state reduction. Existing DCE
+lobby and menu sizes are unchanged. Exact pixels are restored only after the
+worker joins and sockets/link close. Native text adds 18,157 B before the
+separate worker/linker delta; socket peaks and after-load heap remain gates.
+New VRAM/AICA allocations: zero. No full-image memory-fit claim is made.
+
+Actual menu/controller lifecycle passes strict, fast-math and sanitizers with
+112 assertions each. Exact icon restoration, default DCE mode, native renderer,
+all nine make guards and session/transport checks pass. Thirteen standalone
+SH-4 objects compile with warnings as errors. Lead supplemental review found
+no further issue; formal Haiku review remains unavailable. Campaign55/MP15
+stay unchanged. Next build is image7, not a version bump. Boot diagnostics,
+native world objects/loading, controls, hit reports and paired gameplay remain
+open; these are required alongside the DCE baseline demo.
 
 Current source checkpoint follows `839ef968`. The MP SH-4 ELF at `890f3947`
 compiled and linked successfully. Blood Gulch conversion reached MP animation

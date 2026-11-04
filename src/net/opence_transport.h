@@ -1,4 +1,4 @@
-/* Native OpenCE v41 socket owner. Not linked into a game image.
+/* Native OpenCE v41 socket owner, linked only by explicit MP_OPENCE=1.
  * OpenCE 899219cc: networking/network_client_manager.c (search/join),
  * network_server_message_handler.c (advertisement and UDP return address),
  * network_connection.c (nonblocking reliable/datagram connection).

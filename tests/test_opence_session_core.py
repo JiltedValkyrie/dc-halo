@@ -49,9 +49,11 @@ class SessionCore(unittest.TestCase):
             "loaded": reference.frame(24, bytes(4)),
         })
 
-    def test_not_linked_or_mistaken_for_dn_transport(self):
-        for name in ["Makefile", "mk/mp.mk"]:
-            self.assertNotIn("opence_session", (ROOT / name).read_text())
+    def test_explicit_mp_opt_in_not_mistaken_for_dn_transport(self):
+        self.assertNotIn("opence_session", (ROOT / "Makefile").read_text())
+        mk = (ROOT / "mk/mp.mk").read_text()
+        self.assertIn("MP_OPENCE ?= 0", mk)
+        self.assertRegex(mk, r"ifeq \(\$\(MP_OPENCE\),1\)\nMP_ONLY_OBJS \+=[^\n]*opence_session\.o")
         source = (ROOT / "src/net/opence_session.c").read_text()
         for forbidden in ["malloc(", "calloc(", "realloc(", "socket(", "recv(", "send(", "sleep("]:
             self.assertNotIn(forbidden, source)

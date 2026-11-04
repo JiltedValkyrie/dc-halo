@@ -1,0 +1,33 @@
+/* Native-only admission controller. OpenCE899219cc
+ * source/networking/network_client_manager.c accepted_into_game / PREGAME.
+ * Real shared link and serialized content worker; no simulated game readiness.
+ * Storage is loaned from menu difficulty pixels, not a new global/heap buffer. */
+#ifndef DCE_OPENCE_LOBBY_H
+#define DCE_OPENCE_LOBBY_H
+#include "opence_transport.h"
+#include "opence_content_kos.h"
+#include "../menu_native_arena.h"
+
+enum opence_lobby_phase { OPENCE_LOBBY_CHECK, OPENCE_LOBBY_LINK,
+    OPENCE_LOBBY_SESSION, OPENCE_LOBBY_CLOSING, OPENCE_LOBBY_CLOSED };
+enum opence_lobby_failure { OPENCE_LOBBY_OK, OPENCE_LOBBY_DATA,
+    OPENCE_LOBBY_NETWORK, OPENCE_LOBBY_TRANSPORT, OPENCE_LOBBY_REFUSED };
+typedef struct {
+    opence_session_t session;
+    opence_transport_t transport;
+    opence_verified_content_t content;
+    opence_profile_t profile;
+    uint8_t udp[OPENCE_TRANSPORT_UDP_BYTES];
+    uint32_t generation, host_ip, profile_revision;
+    uint16_t host_port;
+    uint8_t phase, failure, data_pending, link_error;
+    uint8_t transport_error, rejection, profile_result, verified;
+} opence_lobby_t;
+_Static_assert(sizeof(opence_lobby_t) <= MENU_NATIVE_ARENA_BYTES,
+               "native lobby must fit existing difficulty pixels");
+/* Fresh loan only; caller keeps it alive until poll returns CLOSED. */
+int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
+                       uint16_t port, uint32_t generation);
+int opence_lobby_poll(opence_lobby_t *l);
+void opence_lobby_end(opence_lobby_t *l);
+#endif

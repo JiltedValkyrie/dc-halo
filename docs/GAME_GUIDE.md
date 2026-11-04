@@ -429,7 +429,7 @@ The network lobby is designed for two humans and no bots. HOST selects SLAYER or
 
 The link dot is green, amber or red, with the round-trip time in milliseconds. CONNECTION LOST appears when the link fails or the peer is silent; there is no automatic redial. Reconnect by returning to HOST / JOIN and starting a new attempt. The menu keeps the offline map, bot and score picks.
 
-A CROSSPLAY toggle is planned for MULTIPLAYER, defaults OFF, and will select the experimental OpenCE adapter only when explicitly enabled. It is not a working option in the current lobby. It stays unavailable until an OpenCE peer passes reliable join, settings, start and shared-map gameplay checks. An open connection will not be able to change mode or switch protocol automatically.
+Private native test images built with `MP_OPENCE=1` include CROSSPLAY on JOIN, initially OFF. ON connects to the entered native OpenCE PC host for game-file verification, admission and roster display. Shared gameplay is still pending; the page says so and cannot start a match. HOST requires OFF, and ordinary DC mode remains available in the same image. Disconnect before changing modes. B cancels a native connection; returning to MAIN waits for cleanup. This is not retail Halo PC or MCC compatibility, and no native gameplay, WAN or DreamPi acceptance is claimed.
 
 In a match, START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes.
 
