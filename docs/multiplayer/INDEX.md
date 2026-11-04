@@ -4,7 +4,7 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
-| F-PVP-DCE-DIRECTORY | DCE Find Games request staging | Bounded request and embedded-listing parser; secure provider/UI open | PARTLY | 2026-11-04 | [Checkpoint](../archive/multiplayer/DCE_DIRECTORY_REQUEST.md) |
+| F-PVP-DCE-DIRECTORY | DCE authenticated directory response | Exact signed master JSON through typed host entries; TLS/UI open | PARTLY | 2026-11-04 | [Checkpoint](../archive/multiplayer/DCE_DIRECTORY_REQUEST.md) |
 | F-PVP-VMU-LEADERBOARD | VMU match leaderboard | Readable live kills, deaths and K/D in the existing VMU art direction; separate demo track | CODED | 2026-11-04 | [Plan](../archive/multiplayer/PVP_MODERN_PLAN.md#separate-track-vmu-multiplayer-leaderboard-2026-11-04) |
 | MP-01 | H2b: Halo 2 multiplayer maps as OUTPOST arenas (WAR GAMES) | Halo 2 multiplayer maps as OUTPOST arenas (departure) | LIVING | 2026-10-27 | [H2B_WAR_GAMES.md](../archive/multiplayer/H2B_WAR_GAMES.md) |
 | MP-02 | NETPLAY: Firefight co-op over the Dreamcast modem (feasibility and design, no code) | Dreamcast modem co-op design; no code | LIVING | 2026-10-26 | [NETPLAY.md](../archive/multiplayer/NETPLAY.md) |

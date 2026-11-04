@@ -1,90 +1,118 @@
-# DCE directory request checkpoint, 2026-11-04
+# DCE authenticated directory checkpoint, 2026-11-04
 
-PARTLY. Isolated caller-owned request staging, not linked into any image.
-No Find Games UI, HTTP client, crypto implementation, master JSON parser,
-worker or endpoint configured. Embedded host-listing parser added below.
-No commit, push, asset bake, numbered image, emulator or WAN test.
+PARTLY. Exact signed master response now flows through bounded JSON/base64,
+host signature verification and typed request results. Modules remain unlinked.
+No Find Games UI, TLS/crypto runtime provider, worker, clock source or endpoint.
+No asset bake, numbered image, emulator, live gameplay or WAN claim.
 
-OpenCE source: `port/linux/src/master_list.c` keeps browser generation and
-worker lifecycle; `master_url_allowed` constrains origins, list verification
-uses pinned keys. `docs/master_protocol.md` defines OpenCE-Master-v1;
-`port/web/site/servers.js` verifies master and host signatures. Existing native
-direct join remains unchanged. DCE staging mirrors generation invalidation;
-no native protocol implementation claimed.
+## Native contract and scope
 
-`src/net/directory_request.c/h` stages at most 16 KiB exact response bytes and
-16 rows. Oversized signed documents fail completely; no truncation. Cancel,
-refresh, timeout and stale completion clear/refuse data. Generation never wraps.
-Zero-initialized object defaults unavailable. Calls must occur on menu thread;
-future worker queues results and never writes caller storage directly.
+Pinned OpenCE `899219cc0a14b03bc12f0517a1e9ee4c37158af8`:
+`port/linux/src/master_list.c` owns master-list trust/generation lifecycle;
+`port/linux/src/p2p_lobby.c` functions `listing_read`/`listing_signed` define
+embedded host bytes; `port/web/site/servers.js` functions `verifyList`,
+`readEntry`, `decodeListing`, `mergeServers` supply executable reference.
+`docs/master_protocol.md` defines OpenCE-Master-v1.
 
-Security provider remains OPEN. `verified` is internal test/provider contract,
-not cryptographic verification. Future provider must enforce HTTPS certificate
-and hostname checks, pinned master Ed25519, host signatures, freshness, native
-schema/build/network compatibility, no redirects or insecure fallback, and
-cancel/drain ownership. No callback or menu may trust a network `verified` field.
-Provider must bound its own TLS/parser/worker memory before integration.
+Sibling `tools/server-directory/client.mjs` calls master verification, extracts
+`servers[].listing`, decodes/verifies host bytes, filters network version and
+publish expiry. This C path follows that chain, without inventing a new wire
+protocol or direct-connect address. Host-signed names/map/counts override master
+metadata. Password entries retain sealed tokens separately; plain token remains
+zero. No native invite conversion, IP synthesis or gameplay admission.
 
-Measured standalone SH-4 `-Os -std=c11`: request text 536 B, data/BSS 0 B.
-Caller storage 17,812 B SH4 / 17,816 B host; compile-time assert keeps target
-storage below 20 KiB.
-Current linked cost 0 B because module deliberately excluded from MP makefile.
-New VRAM/AICA 0 B. Future menu storage must reuse an approved arena or provide
-offset; this checkpoint allocates no static state/heap and claims no free-RAM gate.
+Source and fixed vectors sign eleven bytes `hceu-lobby-1` plus exact host bytes,
+without NUL. Protocol prose says twelve; executable source/vectors establish
+eleven. Master signature covers exact raw JSON, without that host prefix.
 
-Validation: focused C lifecycle passes with ASan/UBSan and strict warnings;
-SH-4 object compiles with strict warnings. Covers exact cap/overflow, rejected
-verification, stale generations, cancellation, timer wrap, row-count cap,
-unterminated row labels, null input and generation exhaustion. Windows
-`tests.test_no_local_paths`: 2 pass. Initial WSL path-check attempt failed
-because Linux git cannot resolve Windows worktree metadata; rerun passed on
-Windows. No source revision or runtime performance changed.
+## Implemented path
 
-Next: reviewed HTTPS/Ed25519 provider and real signed fixtures, measured total
-TLS cost, approved caller storage reuse, designer-reviewed Find Games page,
-native admission mapping, DreamPi/Flycast two-network join/lifecycle gates.
+- `directory_request_begin/append`: caller-owned16KiB exact body; generation,
+  stale completion, cancellation and10s timeout gates. Oversize rejects whole
+  document, never truncates signed bytes. Generation never wraps.
+- `directory_request_finish`: no caller-trusted verified Boolean or synthetic
+  IP rows. Calls `directory_response_read`; clears raw bytes after success or
+  failure. Pending result never published; failure clears every typed entry.
+- `directory_response_read`: requires explicit pinned master key, signature
+  header/key header, SHA256 and Ed25519 callbacks, trusted UTC flag and network
+  version. Derives keyid from SHA256(public key); verifies exact body BEFORE
+  JSON parsing. Missing providers/clock refuse all data.
+- Envelope: protocol1, matching signed master keyid, signed master time within
+  plus/minus300s. Unsigned Signature-Time ignored. Duplicate known envelope
+  fields, malformed JSON or over-budget response reject whole document.
+- Entries: required id/updated/listing/count schema, publish age below90s and
+  no more than300s future; bounded canonical base64; embedded host signature,
+  network version, capacity and closed-state checks. Invalid/expired entries
+  skip individually, including duplicate known entry fields. Deduplicate by
+  host key, newest master updated wins. Reachable is master probe report only.
+- Typed results retain native `map[33]`: all32 characters plus NUL. Obsolete
+  map[32] direct-IP row removed, so display cannot truncate map identity.
 
-## Embedded listing parser checkpoint
+Bounded adaptations:16KiB body,16 raw entries (17 rejects whole list), JSON
+nesting12, canonical16-lowercase-hex protocol server IDs, unsigned integer
+lexemes for protocol/count/time fields. Unknown JSON fields validate then skip;
+UTF8 and escaped surrogate pairs validate. No large JSON token array or heap.
+No public fallback, server pings, partial oversized list or shared private keys.
 
-`directory_listing.c/h`: exact 140..268-byte host listing from master response
-`servers[].listing`, after base64 decode. Actual call chain in sibling
-`tools/server-directory/client.mjs`: `native.verifyList` checks pinned master
-signature over exact JSON bytes, then `native.readEntry` extracts listing, then
-`native.decodeListing` checks embedded host signature. This C component covers
-only that final binary parse/signature-provider boundary. It does not replace
-outer master verification, JSON parsing, base64 decoding or signed expiry checks.
+Future HTTP adapter must enforce validated HTTPS hostname/certificate, single
+signature headers, no redirects/compression and bounded header/body framing.
+Caller retains exclusive input/output ownership during synchronous completion;
+future workers queue completion, never retain caller memory after teardown.
+Crypto callback must reject small-order keys as native p2p_ed25519_verify does;
+callbacks have no implementation on Dreamcast yet. Trusted time cannot be uptime.
 
-Truth: pinned OpenCE `port/linux/src/p2p_lobby.c` functions `listing_read`,
-`listing_signed`; `port/web/site/servers.js` function `decodeListing`. Public
-fixed vectors from opence-master-server commit
-`a38bbbf7add066bce3ec429cc97717db75e0194c`, `testdata/vectors.json`, reduced to
-public listing bytes and expected fields in tests. No operator/private keys.
-Source and vectors sign eleven ASCII bytes `hceu-lobby-1` followed by exact
-pre-signature listing bytes, without NUL. Protocol prose currently says twelve;
-executable source and fixed vectors establish eleven.
+## Measured costs
 
-Parser refuses missing verifier, closed listings, wrong network version,
-invalid capacity, lengths or framing. Output stays zero on every refusal.
-Names follow native NUL termination/nonprintable-to-question-mark sanitizing.
-Password entries preserve sealed token separately and leave plain token zero.
-Host signatures establish host identity/details, never public IP or gameplay
-compatibility. No address is derived or synthesized; native invite/key conversion
-and admission remain OPEN. Provider callback must reject small-order keys as
-native `p2p_ed25519_verify` does, in addition to RFC8032 verification; no real
-Dreamcast crypto provider shipped. Test callback uses host cryptography only.
+SH4 GCC `-Os -std=c11 -Wall -Wextra -Werror -fstack-usage`:
 
-Measured SH4 parser text673 B, data/BSS0 B; output212 B; compiler stack476 B
-plus nested text-reader12 B (488 B known path), excluding provider/libc stack.
-Combined standalone request+parser text1209 B; neither linked. Caller request
-17812 B plus one separate output212 B plus known parser stack488 B totals18512 B
-before caller/TLS/crypto/library costs. No heap, resident buffers, VRAM or AICA.
-No claim full secure-provider RAM fits. Existing icon loan8960 B is too small;
-storage reuse/offset must be approved before integration.
+| Item | Bytes |
+|---|---:|
+| Request caller storage |20184 (was17812; +2372)|
+| Typed result within request |3784|
+| Each typed entry within result |236|
+| Request object text |424|
+| Response object text |3915|
+| Host parser object text |673|
+| Combined standalone text |5012 (was1209; +3803)|
+| Data/BSS, new heap, VRAM, AICA |0 each|
 
-Validation: 7 focused tests pass, including real Ed25519 verification of fixed
-public vectors, all byte mutations and truncations, wrong version/missing
-provider, sealed-token separation, signed sanitation/capacity fixtures and
-synthetic JSON-to-embedded-listing boundary. Sanitizer harness covers50,869
-mutated length/input combinations plus normal/null cases; ASan/UBSan clean.
-SH4 strict compile and diff-check pass. No actual populated hosted-response
-fixture yet; synthetic envelope explicitly labelled. Parity scoped PASS: bounds, upstream vectors, fail-closed provider and zero linked cost. Scholar: campaign55/MP15 unchanged; runtime gates remain OPEN.
+Storage remains below20KiB; that assertion excludes stack. Response frame1220B
+is NOT full call-chain cost. Conservative module-chain bound1744B includes
+request finish20, response1220, next32,13 value frames x32, string48 and hex4 8;
+provider/libc stacks excluded. Request storage plus that bound21928B BEFORE
+crypto/TLS/worker costs. Host request20192B. Modules unlinked: current linked
+RAM/VRAM/AICA change0B. Future linked code and transient budgets need approval.
+No claim full HTTPS provider fits the earlier20KiB staging bound.
+
+Read-only next-stage audit: OpenCE vendors MbedTLS3.6.7 and Monocypher4.0.3;
+KOS ports recipes exist but no installed TLS libraries found. Verification-only
+Monocypher SH4 roots retain16316B text before libc/final link. Default MbedTLS
+SH4 record buffers/contexts total38742B before dynamic certificate/key costs.
+KOS getentropy mixes RAM with microsecond time: secure entropy unqualified.
+TLS remains disabled until entropy, trust store/clock, peak transient memory and
+resident code offset are qualified. Temporary menu heap ownership is possible
+through existing menu buffer release pattern; icon8960B loan is not sole option.
+
+## Validation and remaining gates
+
+19 focused tests PASS, no skips in qualified run: fixed upstream signed master
+and host vectors, real host Ed25519/SHA256 callbacks, exact-body mutations,
+clock/expiry boundaries, stale/cancel/timeout lifecycle, missing providers,
+UTF8/escapes/depth/duplicate/schema limits, canonical base64,16distinct hosts,
+full32-character map and ASan/UBSan parser/request bounds. Pinned OpenCE JS
+reference verifier independently agrees on tested valid/password/bad-signature/
+expired-list/expired-entry cases; its SHA256 checked before execution.
+
+Fixtures use public upstream vectors from opence-master-server
+`a38bbbf7add066bce3ec429cc97717db75e0194c`; populated envelopes signed with public
+RFC8032 test key only. No actual deployed populated response claimed. Sanitizer
+harness mocks crypto solely to reach parser mutations; separate host tests use
+real signatures. SH4 strict compile and diff-check pass. Windows local-path
+checks2 PASS, run separately because Linux Git cannot resolve Windows worktree metadata.
+
+Parity scoped PASS for this unlinked extension: source, typed ownership,
+duplicate handling and corrected full module-memory accounting reviewed;
+reviewer did not independently rerun tests. Runtime integration remains OPEN.
+Remaining: runtime crypto/TLS/entropy/trust, actual hosted signed fixtures,
+measured allocation/worker drain and loaded-game zero-growth plan, incoming
+upstream menu integration, native invitation/admission, DreamPi/Flycast and WAN.
