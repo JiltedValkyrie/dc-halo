@@ -21,6 +21,61 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
+### Authoritative snapshot checkpoint (2026-11-03, after ef3213ab)
+
+Protocol v3 SNAP now repeats a schema-1 authority envelope with the existing
+pose prefix: exactly **200 B**. It carries the connection nonce, match seed,
+per-player life serial, two carried weapon kinds with ammo/heat/battery state,
+active weapon timers, grenade counts, zoom, speed, teams, scores/statistics,
+respawn timers and game-over state. Legacy v1/v2 remain **78 B**, unchanged;
+v3 never silently consumes a legacy-only pose. Matching executable fingerprints
+remain required. This is a DCE format, not OpenCE wire compatibility.
+
+Life changes only after a successful host spawn; zero means never spawned.
+Repeating the serial repairs an entirely missed death/respawn interval. Pose
+and authority are decoded and committed together, after session/match, clock,
+inventory and life checks. A malformed future packet cannot advance either
+inbox. Rules time freezes after game over; the stream adds postgame ticks so a
+lost final score packet can be repaired by a subsequent packet. Transient shots,
+kill announcements and pickups still need reliable events; item presence and
+guest application are not implemented by this envelope. Remote grenade actions
+are also still pending; their currently stored frag count is transmitted.
+
+OpenCE source trace: `port/linux/game/network_distributed.c:2652-2668` uses unit
+identity when attaching client bodies; `:3609-3674` refreshes host statistics;
+`:4985-4995` assigns those statistics without replaying kills; `:5012-5014`
+dispatches inventories separately. DCE adapts this to a two-player bounded
+snapshot rather than a full OpenCE object-datum graph. Quantized weapon timers
+are presentation state, not exact weapon simulation replay.
+
+Budget: **900 B** online context (780 B prior + 120 B authority) still fits the
+existing **17,416 B** bot-nav union: **0 B added match allocation, VRAM or AICA**.
+Load ticket remains **48 B**; negotiated protocol occupies prior padding.
+Target text/stack and loaded-map budgets remain unmeasured. At modem cadence,
+calculated IPv4/UDP traffic is **2,380 B/s host + 990 B/s guest** before PPP,
+control and reliable events; this is not a DreamPi throughput result.
+
+Native validation: **27 scoped checks PASS, zero skips, 65.843 s**. The
+production sender/receiver executes in normal and fast-math builds: life wrap,
+missed-death repair, active/inactive inventory, negative scores, postgame clock,
+18 malformed future-state cases, explicit host-state failure, protocol isolation
+and unchanged legacy exchange. Real remote weapon/owner-damage, current-ticket
+menu/controller, startup/wait, frame wiring and campaign guards also pass. Native
+online context is confirmed 900 B. Compiler is Zig/Clang, not GCC/SH-4 evidence.
+The test session is terminal; no test or build remains to resume. Formal Haiku
+review is still unavailable; no substitute model or runtime acceptance is claimed.
+
+**Next:** apply the received life/inventory/rules state to the guest, separating
+presentation/prediction from host-owned damage, shield recharge, pickups and
+score mutation. Audit frame-local weapon/grenade/fall/vehicle/settle writers as
+well as `gameplay_update`; guest input transmission, remote human melee/grenades/
+pickups, reliable events and menu/main launch remain. Keep the explicit post-RUN
+stop until this forms a coherent match. Prioritize the paired DCE baseline;
+the requested opt-in DCE/Flycast-to-OpenCE demo stays separately unproven.
+No SH-4 build, image, Flycast, console, modem or WAN run occurred. Competing WSL
+processes remain live, so tests stay serial Windows-native, one CPU BelowNormal.
+Recurring automations remain stopped.
+
 ### Match snapshot stream checkpoint (2026-11-03, after 733a0768)
 
 The production host now captures both actual bodies after the frame's match

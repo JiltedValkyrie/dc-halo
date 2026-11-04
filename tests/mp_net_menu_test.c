@@ -92,12 +92,14 @@ static void ticket_checks(const net_player_t *other) {
     CHECK(mp_net_take_load(&ticket) && !mp_net_take_load(&again));
     CHECK(ticket.role==NET_ROLE_HOST && ticket.match.map==2 && ticket.match.gametype==0);
     CHECK(ticket.local_link==peer.s.peer_link && ticket.peer_link==peer.s.link);
+    CHECK(ticket.proto==NET_PROTO && ticket.proto==peer.s.proto);
     CHECK(ticket.match.score==menu_mp_score(2) && ticket.match.seed==peer.s.match.seed);
     CHECK(!strcmp(ticket.player[0].name,"VALK") && !strcmp(ticket.player[1].name,other->name));
     m.mp_map=4; m.mp_type=1; m.mp_score=0;
     CHECK(ticket.match.map==2 && mp_net_match_state(&ticket)==0);
     CHECK(!mp_net_send(&ticket,NET_K_SNAP,payload,sizeof payload) && !mp_net_playing(&ticket));
     bad=ticket; bad.match.score^=1; CHECK(mp_net_match_state(&bad)<0 && !mp_net_loaded(&bad));
+    bad=ticket; bad.proto=NET_PROTO_LEGACY; CHECK(mp_net_match_state(&bad)<0 && !mp_net_loaded(&bad));
     bad=ticket; bad.nonce^=2; mp_net_finish(&bad,NET_R_QUIT); CHECK(mp_net_match_state(&ticket)==0);
     CHECK(mp_net_loaded(&ticket) && mp_net_loaded(&ticket));
     network_frames(20130); CHECK(mp_net_match_state(&ticket)==0 && st_peer==NET_PLAY_JOINED);

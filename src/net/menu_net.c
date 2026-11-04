@@ -46,7 +46,7 @@ int mp_net_start(void) { return mp_lobby_start(&lobby); }
 /* Compare the whole agreed match, not just map/CRC or the current phase. The
  * nonce distinguishes a guest that rejoined while this loader was busy. */
 static int mp_net_ticket_current(const mp_net_ticket_t *t) {
-    if (!t || t->role != np.role || !np.started || !np.opened) return 0;
+    if (!t || t->role != np.role || t->proto != np.s.proto || !np.started || !np.opened) return 0;
     const net_match_t *m = net_play_match(&np);
     const uint32_t nonce = np.role == NET_ROLE_HOST ? np.s.peer_nonce : np.s.nonce;
     return t->nonce == nonce && t->match.slot == m->slot && t->match.map == m->map &&
@@ -61,7 +61,7 @@ int mp_net_take_load(mp_net_ticket_t *t) {
         !net_pregame_take_load(&lobby.pending.game)) return 0;
     memset(t, 0, sizeof *t);
     t->match = *net_play_match(&np); t->role = (uint8_t)np.role;
-    t->local_link = np.s.link; t->peer_link = np.s.peer_link;
+    t->local_link = np.s.link; t->peer_link = np.s.peer_link; t->proto = np.s.proto;
     t->nonce = lobby.pending.game.nonce;
     const int local = np.role == NET_ROLE_HOST ? 0 : 1;
     t->player[local] = np.s.me; t->player[local ^ 1] = np.s.peer;

@@ -1,9 +1,10 @@
-/* Two-player match snapshot inbox. The v1/v2/v3 SNAP bytes stay unchanged.
+/* Two-player match pose inbox. The v1/v2 SNAP and the v3 pose prefix stay unchanged.
  * A bad or incomplete pair must not advance the clock or replace either body.
  * OpenCE network_distributed.c distributed_state_from_player / distributed_handle_unit_state
  * use host unit identity and separate local prediction from remote presentation.
- * This inbox does not apply lifecycle, damage, inventory or prediction: SNAP has
- * no unit generation, so an alive->alive packet cannot prove the same life.
+ * This pose inbox does not apply lifecycle, damage, inventory or prediction.
+ * v3 adds the unit generation and current state in mp_authority.h; a legacy
+ * alive->alive pose alone cannot prove the same life.
  * 120 B in the match's existing bot-nav union; no allocation/VRAM/AICA. */
 #ifndef DCE_MP_SNAPSHOT_H
 #define DCE_MP_SNAPSHOT_H

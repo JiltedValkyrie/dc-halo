@@ -35,7 +35,7 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 5 | PONG | both | the PING's ms echoed (4 B) | answer to PING; rtt = now - echoed ms, smoothed 1/8; a sample over 15 s or from the future is dropped |
 | 6 | BYE | both | reason u8 (1 B; none = quit) | leaving (quit, map data differs). The sender sends it 3 times (BYE is not acked; the copies drop as dups), only while joined or joining |
 | 7 | INPUT | guest -> host | player u8, weapon s8, grenade s8, zoom s8, tick u32, host_time u32, buttons u16 x 4, yaw u16, pitch u16, throttle i / j s8, trigger u8, pad u8 (28 B; see INPUT below) | v2: BBA every tick (30 Hz), modem every 2nd tick (15 Hz); host takes it once joined |
-| 8 | SNAP | host -> guest | game tick u32, then 37 B per player (2 players = 78 B; see SNAP below) | v2: BBA 30 Hz, modem 10 Hz; guest takes it once joined, never while joining |
+| 8 | SNAP | host -> guest | v1/v2: game tick u32 then 37 B per player (78 B); v3: same prefix plus schema-1 authority (200 B; below) | v2/v3: BBA 30 Hz, modem 10 Hz; gameplay inbox requires RUN |
 | 9 | PREGAME | both | phase u8, format u8 (1), reserved u16 (0), guest nonce u32, match seed u32, map CRC u32 (16 B) | v3 only; repeat current state every 250 ms, immediately on a local transition |
 
 HELLO/WELCOME rows describe v2 and v3. INPUT/SNAP have the same layouts in all
@@ -152,12 +152,52 @@ missing player or duplicate ID cannot poison the clock or partially replace
 the previous frame. Host wire 0 / guest wire 1 are unchanged; the guest maps wire
 1 to local human 0 and wire 0 to remote actor 1, including killer references.
 
-The match now captures and sends actual host body state after its frame's ticks;
+The match captures and sends actual host body state after its frame's ticks;
 the guest accepts a complete pair into its inbox. Guest application remains
-pending. This payload has no unit/life generation, inventory kinds/ammo, scores
-or item presence. Those require separate authoritative replication before online
-launch; losing every dead snapshot cannot be treated as proof of the same life.
+pending. The legacy 78 B payload has no unit/life generation, inventory
+kinds/ammo, scores or item presence. v3 adds identity/inventory/rules below;
+item presence and reliable transient events are still pending.
 PREDICTED remains clear until genuine prediction reconciliation supplies its tick.
+
+### v3 authority envelope (src/mp_authority.h)
+
+Exact payload length **200 B**, never 78 B in v3. The old pose prefix remains
+bytes 0..77, followed by a 26 B header and two 48 B player records in wire-ID
+order (host 0, guest 1). All multibyte fields use the base codec's byte order.
+The envelope is DCE-specific; it is not native OpenCE protocol compatibility.
+
+| Header offset (after pose) | Size | Meaning |
+|---|---|---|
+| 0 | 2 | Magic 0x534D |
+| 2 | 1 | Schema 1 |
+| 3 | 1 | Game over, 0/1 |
+| 4 / 8 | 4 each | Guest session nonce / agreed match seed |
+| 12 | 4 | Rules tick, i32 |
+| 16 | 2 | Postgame elapsed ticks, zero while active |
+| 18 / 22 | 4 each | Team scores, i32 |
+
+| Player offset | Size | Meaning |
+|---|---|---|
+| 0 | 4 | Life serial, zero never spawned, increments after successful spawn, wraps to 1 |
+| 4 / 8 | 4 each | Score / respawn ticks, i32 |
+| 12 | 4 | Speed multiplier, finite f32 in (0,4] |
+| 16 / 18 / 20 / 22 | 2 each | Kills / deaths / suicides / betrayals |
+| 24 / 31 | 7 each | Two carried weapons: kind + overheated bit 7 (0xFF empty), magazine u16, reserve u16, heat u8, battery age u8 |
+| 38 / 40 / 42 | 2 each | Active reload / cooldown / charge time, nearest 30 Hz tick, bounded u16 |
+| 44 | 1 | Team 0/1 |
+| 45 | 1 | Frag count low nibble, plasma count high nibble |
+| 46 / 47 | 1 each | Grenade type 0/1 / zoom s8 (-1 none) |
+
+Heat/age are fractions x255; these timers are presentation state, not exact
+weapon replay. Empty weapons carry zero state, occupied kinds are distinct,
+and the pose's selected slot must exist. Slots 2/3 remain empty in the DCE
+two-carried-weapon model. Active ammo/heat/age come from the live weapon, not its
+stale slot cache. Session nonce, seed, life and the whole pose/rules pair must
+validate before any inbox or clock changes. Dead-to-alive requires a new life;
+a newer life can repair an alive-to-alive interval with all death packets lost.
+Life ordering and packet ordering use unsigned wrap-safe half-range comparison.
+Stream tick is rules tick plus postgame ticks, allowing final-state refresh
+after the rules clock freezes. Reliable kill/shot/pickup events remain separate.
 
 ## Budget (2 players)
 
@@ -169,7 +209,18 @@ match events, link framing and retransmission. No measured throughput claim.
 | Known BBA/BBA, both 30 Hz | (78 + 10) x 30 = 2,640 B/s | (28 + 10) x 30 = 1,140 B/s | 3,780 B/s | 5,460 B/s |
 | Either modem or unknown peer, SNAP 10 / INPUT 15 Hz | (78 + 10) x 10 = 880 B/s | (28 + 10) x 15 = 570 B/s | 1,450 B/s | 2,150 B/s |
 
-The modem row's IPv4/UDP totals split into 1,160 B/s host-to-guest and 990 B/s
+The rows above describe legacy 78 B snapshots. With the v3 authority envelope:
+
+| Profile | Host SNAP + session header | Guest INPUT + session header | Combined | Combined with IPv4/UDP |
+|---|---|---|---|---|
+| Known BBA/BBA, both 30 Hz | (200 + 10) x 30 = 6,300 B/s | 1,140 B/s | 7,440 B/s | 9,120 B/s |
+| Either modem or unknown peer, SNAP 10 / INPUT 15 Hz | (200 + 10) x 10 = 2,100 B/s | 570 B/s | 2,670 B/s | 3,370 B/s |
+
+v3 modem IPv4/UDP totals split into **2,380 B/s host-to-guest + 990 B/s
+guest-to-host**, before PPP, control or reliable events. These are calculated
+budgets; usable line throughput and jitter remain to be measured on DreamPi.
+
+The legacy modem row's IPv4/UDP totals split into 1,160 B/s host-to-guest and 990 B/s
 guest-to-host. PPP framing/escaping/compression and actual line quality require
 measurement. The 5.2 KB/s session-byte gate is not an on-wire bandwidth result;
 control and reliable-event traffic need budget before the match loop is accepted.
