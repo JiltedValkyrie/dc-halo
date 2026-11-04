@@ -58,4 +58,10 @@ int disc_image_single(const disc_image_t *marker, int (*all_present)(void *user)
 /* The halves the image holds: the marker's bits on a single image, else DISC_IMAGE_ALL (a release disc's other half is a disc swap away). */
 unsigned disc_image_content(const disc_image_t *marker);
 
+/* F15.exec (docs/archive/multiplayer/MP_PORT_PLAN.md sec 12.1, 14.4): the way to the other half's binary (MP.BIN on disc 3, HALO.BIN on disc 1). A single image
+ * that holds the half: GO, no prompt (GDemu / emulator). A single image without it: NOT_HERE ("... is not on this image"). A release disc: PROMPT (INSERT DISC N
+ * until the file is there, B back). want: DISC_IMAGE_MP or DISC_IMAGE_CAMPAIGN; content: disc_image_content. */
+typedef enum { DISC_HOP_GO, DISC_HOP_PROMPT, DISC_HOP_NOT_HERE } disc_hop_t;
+disc_hop_t disc_hop_route(int single_image, unsigned content, unsigned want);
+
 #endif

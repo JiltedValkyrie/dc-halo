@@ -19,6 +19,7 @@
 #include "map.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#include "mp_colours.h"   /* CUSTOMISE: the 18 armour shades */
 #endif
 #include "font.h"                   /* font_tabular_digits */
 #include "version.h"                /* F-MP-VERSION: the short line's numbers (HALO_VERSION_SHOWN) */
@@ -100,6 +101,9 @@ static const uint8_t crumb_file[PAGE_DEBUG + 1] = {   /* by page; 0: no line */
     [PAGE_VIDEO_CONFIRM] = 6, [PAGE_DEFAULTS_CONFIRM] = 6, [PAGE_WIDE_TEST] = 6,
     [PAGE_THEME_ASK] = CRUMB_FIRST, [PAGE_EXPERIENCE] = CRUMB_FIRST, [PAGE_SCHEME_ASK] = CRUMB_FIRST, [PAGE_SCHEME_WARN] = CRUMB_FIRST };
 static int crumb_text(const menu_t *m, const char *title, const char *tab, char *out, size_t cap) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_MP_CUSTOM) { snprintf(out, cap, "FILE 02 / MULTIPLAYER / %s", title); return 1; }   /* UI-09 brief */
+#endif
     const int file = (unsigned)m->page <= PAGE_DEBUG ? crumb_file[m->page] : 0;
     if (!file) return 0;
     if (file == 1 && (m->page == PAGE_CAMPAIGN || m->page == PAGE_CAMPAIGN_START)) title = "CAMPAIGN";
@@ -129,7 +133,7 @@ static int version_text(const menu_draw_info_t *info, int which, char *out, size
 /* MULTIPLAYER's pages and every page over a match's pause (its SETTINGS too) show the MP version; MAIN stays the campaign's (MP ELF only) */
 static int version_which(const menu_t *m) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (m && (m->page == PAGE_MP || menu_mp_net_page(m->page) || m->mp_pause)) return VERSION_MP;
+    if (m && (m->page == PAGE_MP || m->page == PAGE_MP_CUSTOM || menu_mp_net_page(m->page) || m->mp_pause)) return VERSION_MP;
 #else
     (void)m;
 #endif
@@ -784,11 +788,7 @@ static void page_main(page_t *p, const menu_t *m) {
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS" };
     static const char *const notes[MAIN_IDS] = {
         "Choose any level to play.",
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        "Slayer or Team Slayer with up to 7 bots.",
-#else
-        "",
-#endif
+        "Slayer or Team Slayer with up to 7 bots.",   /* both ELFs (F15.exec: the campaign ELF's row hops to the MP ELF) */
         "Waves of Flood or Covenant in an arena. Alone or with up to 3 bots.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Albums, or one track at a time.",
@@ -800,15 +800,6 @@ static void page_main(page_t *p, const menu_t *m) {
     draw_version(p);
     const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
     for (int i = 0; i < rows; i++) {
-#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)   /* the MP ELF: a live row */
-        if (menu_main_id(m, i) == MAIN_MULTIPLAYER) {   /* F-MP-GREY: faint, no slab, no card; two pieces close the font's wide A-Y */
-            const int x = LIST_X + 4, base = p->list_top + i * p->pitch;
-            p->s->text(p->s->user, MW_FONT_ITEM, x, base, "MULTIPLA", MW_FAINT, MD_ROW_SCALE);
-            p->s->text(p->s->user, MW_FONT_ITEM, x + tw(p->s, MW_FONT_ITEM, "MULTIPLA", MD_ROW_SCALE) - 2, base, "YER", MW_FAINT, MD_ROW_SCALE);
-            if (mw_theme->rules) row_rule(p, base, 0, 0);
-            continue;
-        }
-#endif
         list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_id(m, i)], NULL, i == cursor);
     }
     const int sel = menu_main_id(m, cursor);
@@ -1101,13 +1092,19 @@ static int net_line(const page_t *p, int base, const char *label, const char *va
     return base + p->pitch + (it.two_line ? VALUE_LINE : 0);
 }
 
+/* CUSTOMISE: your name (menu_t mp_name); none yet: SPARTAN (Lead ruling 11-03: everywhere, CE has no default name) */
+#define MP_CALLSIGN_CAP (MENU_MP_NAME_LEN + 1)
+static void mp_callsign(const menu_t *m, char out[MP_CALLSIGN_CAP]) {
+    if (m->mp_name[0]) { memcpy(out, m->mp_name, MENU_MP_NAME_LEN); out[MENU_MP_NAME_LEN] = 0; } else memcpy(out, "SPARTAN", 8);
+}
+
 /* a player plate: the colour swatch (the team's in TEAM SLAYER), callsign, YOU, HOST; the other player's ping and bars (no READY: the wire has no ready state, Lead 2026-11-03; the second line's word is Gouache's and Scholar's) */
-static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_t *sl) {
+static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_t *sl, uint32_t stripe) {
     const mw_sink_t *s = p->s;
     const int h = NET_PLATE_H;
     mw_card(s, x, y, w, h);
     if (!sl->present) { s->text(s->user, MW_FONT_SMALL, x + 16, y + h / 2 + 5, "WAITING", MW_FAINT, 100); return; }
-    s->rect(s->user, x, y, 6, h, opp_colour_argb(sl->colour));
+    s->rect(s->user, x, y, 6, h, stripe);
     s->text(s->user, MW_FONT_ITEM, x + 16, y + 19, sl->name, MW_WHITE, 90);
     if (sl->is_you) s->text(s->user, MW_FONT_SMALL, x + 16 + tw(s, MW_FONT_ITEM, sl->name, 90) + 8, y + 19, "YOU", MW_MUTE, 100);
     if (sl->is_host) mw_text_right(s, MW_FONT_SMALL, x + w - 8, y + 19, "HOST", MW_ACCENT, 100);
@@ -1138,7 +1135,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)NET_MAX_PLAYERS);
         s->text(s->user, MW_FONT_ITEM, CARD_X, 104, head, MW_HEAD, 100);
         s->rect(s->user, CARD_X, 112, CARD_W, 1, MW_RULE);
-        for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, NET_PLATE_TOP + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i]);
+        for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, NET_PLATE_TOP + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
         s->text(s->user, MW_FONT_SMALL, CARD_X, NET_PLATE_TOP + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, "Two players. No bots in a network game.", MW_MUTE, 100);
     } else {
         card_t c = { 0 };
@@ -1269,8 +1266,11 @@ static void page_mp(page_t *p, const menu_t *m) {
     snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
     snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
     snprintf(skill_value, sizeof(skill_value), "< %s >", skills[skill]);
+    char callsign[MP_CALLSIGN_CAP];
+    mp_callsign(m, callsign);
     begin(p, "MULTIPLAYER", 0, 0);
-    p->pitch = mw_theme->pitch;   /* 9 rows (HOST, JOIN): 40 runs into the help strip */
+    p->pitch = mw_theme->pitch;   /* 10 rows (CUSTOMISE, HOST, JOIN): theme pitch 30 / 24 (Gouache 2026-11-04) */
+    list_row(p, MP_ROW_CUSTOM, "CUSTOMISE", callsign, m->mp_row == MP_ROW_CUSTOM);
     list_row(p, MP_ROW_TYPE, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
     list_row(p, MP_ROW_MAP, "MAP", map_value, m->mp_row == MP_ROW_MAP);
     list_row(p, MP_ROW_BOTS, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS);
@@ -1303,12 +1303,54 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = MENU_MP_SCORES; c.option_current = score; c.note = note;
         break;
     case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
+    case MP_ROW_CUSTOM: c.name = "CUSTOMISE"; c.adjustable = 0; c.value = callsign; c.note = "Your callsign and armour, as other players see them."; break;
     case MP_ROW_HOST: c.name = "HOST"; c.adjustable = 0; c.note = "Let another console join this game."; break;
     case MP_ROW_JOIN: c.name = "JOIN"; c.adjustable = 0; c.note = "Play in a game another console started."; break;
     default: c.name = "START"; c.adjustable = 0; c.note = "Play against bots on this console."; break;
     }
     card_draw(p, &c);
-    if (m->mp_row >= MP_ROW_START) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
+    if (m->mp_row >= MP_ROW_START || m->mp_row == MP_ROW_CUSTOM) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
+}
+
+/* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): NAME (8 characters), COLOUR (one of OpenCE's 18 profile_color_table shades, CE names in CE
+ * order, player_profile.c:199-219), SEX (MALE / FEMALE), DONE. The card's foot is your lobby plate as net_plate draws it (no model, no new asset). */
+static void page_mp_custom(page_t *p, const menu_t *m) {
+    static const char *const shades[MENU_MP_ARMOURS] = { "WHITE", "BLACK", "RED", "BLUE", "GRAY", "YELLOW", "GREEN", "PINK", "PURPLE", "CYAN", "COBALT", "ORANGE",
+                                                          "TEAL", "SAGE", "BROWN", "TAN", "MAROON", "SALMON" };
+    static const char *const genders[2] = { "MALE", "FEMALE" };
+    static const mw_hint_t hints_custom[3] = { { MW_BTN_LEFTRIGHT, "CHANGE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "BACK" } };
+    const int row = m->mp_custom_row < MP_CUSTOM_ROWS ? m->mp_custom_row : MP_CUSTOM_NAME, armour = menu_mp_armour(m), female = m->op.gender == OPS_GENDER_FEMALE;
+    const int locked = (m->op.flags & OPS_F_CREATED) != 0;   /* SEX: set with the OUTPOST profile, as there */
+    const uint32_t shade = 0xff000000u | mp_profile_colours[armour];
+    char callsign[MP_CALLSIGN_CAP], tag[MENU_MP_NAME_LEN + 3];
+    mp_callsign(m, callsign);
+    if (m->profile_edit) { int n = 0; for (int i = 0; i < MENU_MP_NAME_LEN; i++) { const int at = i == m->profile_pos; if (at) tag[n++] = '['; tag[n++] = m->mp_name[i] ? m->mp_name[i] : ' '; if (at) tag[n++] = ']'; } tag[n] = 0; }   /* as the PROFILE page */
+    else snprintf(tag, sizeof(tag), "%s", callsign);
+    begin(p, "CUSTOMISE", 0, 0);
+    list_row(p, MP_CUSTOM_NAME, "NAME", tag, row == MP_CUSTOM_NAME);
+    list_row(p, MP_CUSTOM_COLOUR, "COLOUR", shades[armour], row == MP_CUSTOM_COLOUR);
+    list_row_ex(p, MP_CUSTOM_SEX, "SEX", genders[female], row == MP_CUSTOM_SEX, locked ? LIST_DIM : 0);
+    list_row(p, MP_CUSTOM_DONE, "DONE", NULL, row == MP_CUSTOM_DONE);
+    const int plate_y = CARD_BOTTOM - NET_PLATE_H - 20;
+    card_t c = { 0 };
+    c.foot = plate_y - 16;
+    switch (row) {
+    case MP_CUSTOM_NAME: c.name = "NAME"; c.value = tag; c.note = "Up to eight characters. Other players see it on your plate."; break;
+    case MP_CUSTOM_COLOUR: c.name = "COLOUR"; c.value = shades[armour]; c.adjustable = 1; c.note = "Your shade in free-for-all. Team games use the team colour."; break;
+    case MP_CUSTOM_SEX:
+        c.name = "SEX"; c.value = genders[female]; c.adjustable = !locked; c.options = genders; c.option_count = 2; c.option_current = female;
+        c.note = locked ? "Set when the profile was made." : "Your voice and build. Same armour, same stats.";
+        break;
+    default: c.name = "DONE"; c.note = "Back to MULTIPLAYER. B does the same."; break;
+    }
+    card_draw(p, &c);
+    if (row == MP_CUSTOM_COLOUR) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, shade);   /* the swatch, as the PROFILE page's */
+    if (mw_theme->rules) p->s->rect(p->s->user, CARD_X, plate_y - 10, CARD_W, 1, MW_RULE);   /* DOSSIER: the plate under a hairline */
+    net_play_slot_t you = { 0 };
+    you.present = 1; you.is_you = 1; you.ping_ms = NET_PING_NONE;
+    snprintf(you.name, sizeof(you.name), "%s", callsign);
+    net_plate(p, CARD_X, plate_y, CARD_W, &you, shade);
+    if (m->profile_edit) footer(p, hints_adjust, 2, NULL, 0); else footer(p, hints_custom, 3, NULL, 0);
 }
 #endif
 
@@ -2892,7 +2934,7 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
  * never "..."), and the OK button is lit. */
 #define POPUP_W 440
 #define POPUP_PAD 24
-void menu_draw_load_error(const mw_sink_t *s, const char *text) {
+void menu_draw_load_error(const mw_sink_t *s, const char *text, int back) {   /* back: F15.exec's hop pop-up, no title, B BACK (Gouache 11-04) */
     if (!text || !text[0]) return;
     const int x = (640 - POPUP_W) / 2, tx = x + POPUP_PAD, tw_ = POPUP_W - 2 * POPUP_PAD;
     int pct = 100;
@@ -2900,17 +2942,21 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text) {
     int lines = mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, pct);
     if (lines > MD_POPUP_LINES) lines = MD_POPUP_LINES;
     if (lines < 1) lines = 1;
-    const int lead = 16, title_h = 52, button_h = 30;
+    const int lead = 16, title_h = back ? 20 : 52, button_h = 30;
     const int h = title_h + lines * lead + 20 + button_h + 22;
     const int y = (480 - h) / 2;
     s->rect(s->user, 0, 0, 640, 480, 0xa0000000u);   /* the page behind stays visible, dimmed */
     mw_card(s, x, y, POPUP_W, h);
     s->rect(s->user, x, y + h - 2, POPUP_W, 2, (0xe6u << 24) | MW_ACCENT_RGB);
-    mw_text_fit(s, MW_FONT_ITEM, tx, y + 32, "COULD NOT LOAD LEVEL", MW_WARN, tw_, 100, 80, 0);
-    s->rect(s->user, tx, y + 42, tw_, 1, MW_RULE);
+    if (!back) {
+        mw_text_fit(s, MW_FONT_ITEM, tx, y + 32, "COULD NOT LOAD LEVEL", MW_WARN, tw_, 100, 80, 0);
+        s->rect(s->user, tx, y + 42, tw_, 1, MW_RULE);
+    }
     mw_wrap(s, MW_FONT_SMALL, tx, y + title_h + 14, text, MW_WHITE, tw_, lead, MD_POPUP_LINES, pct);
     /* OK, lit: the A / ENTER chip and the word, centred in a bright button */
-    const int chip_w = mw_chip_width(s, MW_BTN_A), word_w = tw(s, MW_FONT_ITEM, "OK", 100);
+    const mw_button_t chip = back ? MW_BTN_B : MW_BTN_A;
+    const char *const word = back ? "BACK" : "OK";
+    const int chip_w = mw_chip_width(s, chip), word_w = tw(s, MW_FONT_ITEM, word, 100);
     const int bw = chip_w + 10 + word_w + 36, bx = x + (POPUP_W - bw) / 2, by = y + h - 22 - button_h;
     s->rect(s->user, bx, by, bw, button_h, (0x50u << 24) | MW_ACCENT_RGB);
     s->rect(s->user, bx, by, bw, 2, MW_ACCENT);
@@ -2918,8 +2964,8 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text) {
     s->rect(s->user, bx, by, 2, button_h, MW_ACCENT);
     s->rect(s->user, bx + bw - 2, by, 2, button_h, MW_ACCENT);
     const int baseline = mw_text_centre_y(MW_FONT_ITEM, 100, by, button_h);
-    mw_chip(s, MW_BTN_A, bx + 18, mw_text_centre_y(MW_FONT_SMALL, 100, by, button_h));
-    s->text(s->user, MW_FONT_ITEM, bx + 18 + chip_w + 10, baseline, "OK", MW_WHITE, 100);
+    mw_chip(s, chip, bx + 18, mw_text_centre_y(MW_FONT_SMALL, 100, by, button_h));
+    s->text(s->user, MW_FONT_ITEM, bx + 18 + chip_w + 10, baseline, word, MW_WHITE, 100);
 }
 
 static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
@@ -2933,6 +2979,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     if (m->page == PAGE_MP_HOST) { page_mp_host(&p, m); return 1; }
     if (m->page == PAGE_MP_JOIN) { page_mp_join(&p, m); return 1; }
     if (m->page == PAGE_MP_LEAVE) { page_mp_leave(&p, m); return 1; }
+    if (m->page == PAGE_MP_CUSTOM) { page_mp_custom(&p, m); return 1; }
 #endif
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
@@ -2982,7 +3029,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     if (s->image) s->image(s->user, MW_IMAGE_BEGIN, 0, 0, 0, 0, 0);   /* the page's pictures start over (menu_sink_frame.c) */
     const int drawn = draw_page_body(s, m, info);
-    if (drawn && m->load_error[0]) menu_draw_load_error(s, m->load_error);   /* the pop-up over the page */
+    if (drawn && m->load_error[0]) menu_draw_load_error(s, m->load_error, m->load_error_back);   /* the pop-up over the page */
     mw_theme_end();
     font_tabular_digits = 0;
     md_list_w = MD_LIST_W; md_card_x = MD_CARD_X; md_card_r = MD_CARD_R;

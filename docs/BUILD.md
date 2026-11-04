@@ -195,7 +195,13 @@ the image layout, and the CD-R cuts stay `gdrom` only. Unset is `campaign`: the 
 |---|---|---|
 | campaign | `halo-dce-v<NN>-b<N>.cdi` (about 1,250 MB) | disc 1 + disc 2 |
 | multiplayer | `...-b<N>-mp<0.NN>.cdi` (about 300 MB with 13 maps; staged in `assets_build/disc_mp`, mkdcdisc `--no-padding`) | disc 3 only (padded) |
-| both | the two images above (one `-full` image once F15.exec lands) | disc 1, 2 and 3 |
+| both | one `...-b<N>-full-mp<0.NN>.cdi`: the campaign stage + every MP map (`stage_discs.py --add-mp`), campaign ELF as 1ST_READ, `MP.BIN` + `HALO.BIN` at the root (F15.exec) | disc 1, 2 and 3 (disc 1 + `HALO.BIN`, disc 3 + `MP.BIN`) |
+
+F15.exec (2026-11-04): MAIN > MULTIPLAYER on the campaign ELF hands over to the MULTIPLAYER ELF with KOS `arch_exec` (`src/exec_hop.c`), CAMPAIGN / FIREFIGHT on the MP ELF
+hands back. `arch_exec` needs a plain image, never the scrambled 1ST_READ, so `make disc` / `make mp-disc` write `MP.BIN` / `HALO.BIN` into `build/exec`
+(`tools/mp_exec_image.py --disc`: build identity scrubbed, padded to 32 B, leak checked) and hand them to mkdcdisc with `-f`; the staged folder is never
+written. Which go on: a single image of both gets both (about 2.07 + 2.03 MB); a release disc 1 gets `HALO.BIN`, disc 3 `MP.BIN`; a one-half single image
+gets none (the row says "MULTIPLAYER is not on this disc."). `-Content both` bakes both halves in one batch (`build_map.py --all --mp-all`) for every PLAY_MODE.
 
 `tools/build-game.ps1 -Content multiplayer` bakes every MP map at once (`build_map.py --mp-all`), stages (`tools/stage_discs.py --mp-stage`, or `-MpRelease`
 for disc 3) and runs `make mp-disc` (`MP_PADDING=0` for the single image). The default `-Content campaign` also writes the image marker into

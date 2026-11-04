@@ -384,12 +384,17 @@ int main(void) {
     menu_update(&m, INPUT_DOWN, start + 539);
     assert(m.main_row == (base_row + 2) % MAIN_ROWS);
     menu_update(&m, INPUT_DOWN, start + 540);
-    assert(m.main_row == (base_row + 4) % MAIN_ROWS);   /* CREDITS, the wrap to CAMPAIGN, then past MULTIPLAYER (F-MP-GREY) */
+    assert(m.main_row == (base_row + 3) % MAIN_ROWS);   /* CREDITS, the wrap to CAMPAIGN, then MULTIPLAYER (F15.exec: a live row) */
+    assert(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     menu_update(&m, INPUT_DOWN, start + 680);
-    assert(m.main_row == (base_row + 5) % MAIN_ROWS);
+    assert(m.main_row == (base_row + 4) % MAIN_ROWS);
     now = start + 750;
     tap(&m, INPUT_UP | INPUT_DOWN);
-    assert(m.main_row == (base_row + 5) % MAIN_ROWS);
+    assert(m.main_row == (base_row + 4) % MAIN_ROWS);
+    m.main_row = menu_main_row_of(MAIN_MULTIPLAYER);   /* F15.exec: A asks main.c for the hop to the MP ELF (launch 19, exec_hop.h) */
+    tap(&m, INPUT_ACCEPT);
+    assert(m.launch_level == 19 && m.page == PAGE_MAIN);
+    m.launch_level = 0;
     m.main_row = menu_main_row_of(MAIN_GALLERY);
     if (GALLERY_MODE) {   /* DREAMCAST MAGIC: A asks main.c for the gallery (launch 6); never over a campaign in progress */
         tap(&m, INPUT_ACCEPT);

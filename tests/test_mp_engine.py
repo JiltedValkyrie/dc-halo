@@ -413,6 +413,43 @@ class MpFrameSkip(unittest.TestCase):
         self.assertIn("r->hitch_said = 1;", tick)   # once a match
 
 
+class MpTeleporters(unittest.TestCase):
+    """F15.tele (Lead 2026-11-04: Chiron TL-34 and Boarding Action need them): OpenCE game_engine.c:4391-4598 game_engine_update_teleporter, every player every
+    game tick: the 0.5 wu source sphere, the first target of the same team index, the facing turn, teleporter_index cleared past 1 wu, blocked message every 120
+    ticks, the local player's sound and 1 s green flash. MP ELF only."""
+
+    def test_wiring(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        tp = lv[lv.index("static void mp_level_teleport(mp_run_t *r) {"):]
+        tp = tp[:tp.index("\n}\n")]
+        self.assertIn("> 1.0f) r->tele_idx[p] = -1;", tp)   # :4416-4425 cleared more than 1 wu (squared) from that flag
+        self.assertIn("> 0.25f) k++;", tp)                  # :4428 find_netgame_flags radius 0.5 (squared)
+        self.assertIn("r->tele_from[k] == r->tele_idx[p]", tp)
+        self.assertIn("r->tele_blocked_delay = 120;", tp)
+        self.assertIn("mp_hud_text(MP_STR_TELEPORTER_BLOCKED)", tp)
+        self.assertIn("mp_level_sound(r, MP_SOUND_TELEPORTER_ACTIVATE);", tp)
+        self.assertIn("const float turn = dst->facing - src->facing;", tp)
+        self.assertIn("<= 1.0f) land = r->tele_from[j];", tp)   # :4585 find_netgame_flag(position, 1.0, source)
+        self.assertIn("r->tele_blocking |= (uint8_t)(1u << blocked);", tp)   # :4508-4509 is_blocking_teleporter, telefrag_timeout++
+        self.assertIn("if (r->tele_frag[p] < 90 || !r->body[p].alive) continue;", tp)   # players.c:5039 telefrag_ticks >= 90: unit_kill
+        self.assertIn("if (r->tele_frag[p]) r->tele_frag[p]--;", tp)   # :5033-5034 not blocking: one down
+        self.assertEqual(tp.count("printf("), 1)   # no per-tick row: the one failure row, once a match
+        self.assertIn('if (!r->tele_failed_said) { r->tele_failed_said = 1; printf("MP teleport: flag %d has no target', tp)
+        build = lv[lv.index("static void mp_level_tele_build(mp_run_t *r) {"):]
+        self.assertIn("mp_netgame_teleport_to(&r->ng, i)", build[:build.index("\n}\n")])
+        self.assertIn('printf("MP teleporters: %u pairs', build[:build.index("\n}\n")])
+        step = lv[lv.index("static void mp_level_step(mp_run_t *r) {"):]
+        step = step[:step.index("\n}\n")]
+        self.assertLess(step.index("mp_level_teleport(r);"), step.index("mp_match_respawns("))
+        self.assertLess(step.index("mp_bots_think("), step.index("mp_level_tele_steer(r, n - 1);"))
+        self.assertLess(step.index("mp_level_tele_steer(r, n - 1);"), step.index("mp_level_bot_act(r, p);"))
+        self.assertIn("#define MP_TELE_FLASH_TICKS 30", lv)
+        self.assertIn("alpha << 24 | 0x59ff59u", lv)   # 0.35, 1.0, 0.35
+        hud = (ROOT / "src/mp_hud.h").read_text(encoding="utf-8")
+        self.assertIn("MP_SOUND_TELEPORTER_ACTIVATE = 27", hud)   # _multiplayer_sound_teleporter_activate 0x1B
+        self.assertIn('/* 101 */ "Teleporter is blocked",', hud)
+
+
 class MpFemale(unittest.TestCase):
     """The female Spartan (her yes 2026-11-03; mp_loadout.h, tools/assets/mp_spartan_f.py): level.c loads spartan_f.bin in the MP ELF only and a female bot's
     actor draws it on the player body's nodes (campaign level.o compared on SH-4 by objdump -dr: identical). The mask: tests/mp_loadout_test.c."""
@@ -423,11 +460,11 @@ class MpFemale(unittest.TestCase):
                    lv.index("    if (mp_mode) mp_female_load();"), lv.index("    mp_female_free();\n#endif\n    cryo_choreo_reset();")):
             self.assertNotIn("#endif", lv[lv.rindex("#if DCE_MULTIPLAYER", 0, at):at])   # MP ELF only
         self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("int level_multiplayer("))   # each match, after the bots' personas
-        # F-MP-HUMAN-GENDER part A (2026-11-03): the human's bit from main.c, the OUTPOST profile's gender once the profile is finished; no profile: male
-        self.assertIn("int32_t score_to_win, int human_female) {", lv)
+        # F-MP-HUMAN-GENDER part A (2026-11-03): the human's bit from main.c, the OUTPOST profile's gender (set on CUSTOMISE, UI-09, 11-04)
+        self.assertIn("int32_t score_to_win, int human_female, int human_armour) {", lv)
         self.assertIn("mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);", lv)
-        self.assertIn("int32_t score_to_win, int human_female);", (ROOT / "src/level_mp.h").read_text(encoding="utf-8"))
-        self.assertIn("menu_mp_score(menu.mp_score),\n                                      (menu.op.flags&OPS_F_CREATED) && menu.op.gender==OPS_GENDER_FEMALE);",
+        self.assertIn("int32_t score_to_win, int human_female, int human_armour);", (ROOT / "src/level_mp.h").read_text(encoding="utf-8"))
+        self.assertIn("menu_mp_score(menu.mp_score),\n                                      menu.op.gender==OPS_GENDER_FEMALE,menu_mp_armour(&menu));",
                       (ROOT / "src/main.c").read_text(encoding="utf-8"))
         load = lv[lv.index("static void mp_female_load(void) {"):]
         load = load[:load.index("\n}\n")]
@@ -544,7 +581,7 @@ class MpHudSource(unittest.TestCase):
             self.skipTest(UNAVAILABLE)
         theirs = dict((int(i), s) for i, s in re.findall(r'/\* (\d+) \*/ L"([^"]*)"', src.read_text(encoding="utf-8", errors="replace")))
         ours = dict((int(i), s) for i, s in re.findall(r'/\* (\d+) \*/ "([^"]*)"', self.text))
-        self.assertEqual(sorted(ours), list(range(36, 101)))
+        self.assertEqual(sorted(ours), list(range(36, 102)))
         for i, s in ours.items():
             self.assertEqual(s, theirs.get(i), f"string {i}")
         self.assertIn("#define FIRST_FALLBACK_MULTIPLAYER_GAME_TEXT_STRING 36", src.read_text(encoding="utf-8", errors="replace"))
