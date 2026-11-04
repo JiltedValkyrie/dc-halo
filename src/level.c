@@ -38732,8 +38732,46 @@ static int mp_level_guest(void) {
 }
 
 #if SERIAL_VERBOSE
-static void mp_crumb(const char *step) {
+#include <arch/irq.h>
+#include <kos/dbglog.h>
+#include <kos/thread.h>
+/* Test images: DMA channel 0 is reserved and KOS never starts it, yet a guest panicked on its end interrupt (0640).
+ * Name the registers, the interrupted thread and the last step, then carry on so the next fault shows too. */
+#define MP_DMAC ((volatile uint32_t *)0xffa00000)
+static const char *volatile mp_crumb_last = "none";
+static void mp_dmte0_diag(irq_t code, irq_context_t *c, void *d) {
     static unsigned rows;
+    (void)code; (void)d;
+    if (rows++ < 4) {
+        const kthread_t *t = thd_get_current();
+        dbglog(DBG_DEAD, "DMTE0 row=%u step=%s thread=%s sar=%08lx dar=%08lx tcr=%08lx chcr=%08lx dmaor=%08lx iprc=%04x\n", rows, mp_crumb_last, t ? t->label : "?",
+               (unsigned long)MP_DMAC[0], (unsigned long)MP_DMAC[1], (unsigned long)MP_DMAC[2], (unsigned long)MP_DMAC[3], (unsigned long)MP_DMAC[0x10],
+               (unsigned)*(volatile uint16_t *)0xffd0000c);
+        dbglog(DBG_DEAD, "DMTE0 pc=%08lx pr=%08lx sr=%08lx\n", (unsigned long)c->pc, (unsigned long)c->pr, (unsigned long)c->sr);
+        for (unsigned i = 0; i < 16; i += 4)
+            dbglog(DBG_DEAD, "DMTE0 r%u: %08lx %08lx %08lx %08lx\n", i, (unsigned long)c->r[i], (unsigned long)c->r[i + 1], (unsigned long)c->r[i + 2], (unsigned long)c->r[i + 3]);
+        const uint32_t regs[3] = { c->r[8], c->r[11], c->r[15] };   /* the panic's r8 = the work queue's mutex, r11 its condvar, r15 the stack */
+        for (unsigned i = 0; i < 3; i++) {
+            const uint32_t at = regs[i] & ~3u;
+            if (at < 0x8c010000u || at >= 0x8cfffe00u) continue;
+            for (unsigned w = 0; w < 32; w += 4) {
+                const uint32_t *m = (const uint32_t *)at + w;
+                dbglog(DBG_DEAD, "DMTE0 mem %08lx: %08lx %08lx %08lx %08lx\n", (unsigned long)(at + w * 4), (unsigned long)m[0], (unsigned long)m[1], (unsigned long)m[2], (unsigned long)m[3]);
+            }
+        }
+    }
+    MP_DMAC[3] = 1;   /* Flycast clears its pending bit only on a write with DE set, TE clear (dmac.cpp WriteCHCR) */
+    MP_DMAC[3] = 0;
+}
+static void mp_crumb(const char *step) {
+    static unsigned rows, dmac_rows;
+    static uint32_t chcr0;
+    mp_crumb_last = step;
+    const uint32_t chcr = MP_DMAC[3];
+    if (chcr != chcr0 && dmac_rows < 16) {   /* any channel 0 change, interrupt or not, between two named steps */
+        dmac_rows++; printf("DMAC0 chcr %08lx -> %08lx at %s\n", (unsigned long)chcr0, (unsigned long)chcr, step);
+    }
+    chcr0 = chcr;
     if (rows >= 120 || !mp_level_guest() || !mp_run->online.snapshot.clock.valid) return;
     rows++; printf("GUEST %s\n", step);
 }
@@ -40418,6 +40456,9 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     if (!mp_net_take_load(&ticket)) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no current network match to load"); return -1;
     }
+#if SERIAL_VERBOSE
+    irq_set_handler(EXC_DMAC_DMTE0, mp_dmte0_diag, NULL);
+#endif
     /* Publisher stopped at LOAD (mp_lobby_publish_open): let its TLS job and heap
      * go before the map allocates. Keep-alives continue. Bound: one HTTPS deadline. */
     for (const uint64_t settle = timer_ms_gettime64(); !mp_net_directory_drained() && timer_ms_gettime64() - settle < 12000; thd_sleep(16))
