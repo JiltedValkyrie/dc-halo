@@ -16,7 +16,7 @@
 #include "elevator.h"
 #include "grenade_throw.h"
 /* ONLINE_TYPE */
-_Static_assert(sizeof(mp_online_t) == 4244, "current online state uses 4244 B of bot-nav storage");
+_Static_assert(sizeof(mp_online_t) == 4264, "current online state uses 4264 B of bot-nav storage");
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "existing storage fits");
 typedef struct { mp_match_t match; mp_online_t online; float pitch[7]; gthrow_t gthrow[7]; } mp_run_t;
 static mp_run_t *mp_run;

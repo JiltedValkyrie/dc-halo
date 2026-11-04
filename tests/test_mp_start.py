@@ -55,6 +55,8 @@ static void loading_show(const char *stage, const char *note) {
 }
 static void thd_sleep(int ms) { assert(ms==16); assert(++sleeps<10); }
 int mp_net_poll(mp_net_data_fn data, void *user) { assert(!data && !user); return 0; }
+static unsigned long long timer_ms_gettime64(void) { return 0; }
+int mp_net_directory_drained(void) { return 1; }
 int mp_net_take_load(mp_net_ticket_t *ticket) {
     if (!admitted) return 0;
     admitted=0; *ticket=offered; return 1;
