@@ -19,6 +19,9 @@
 #include <time.h>
 #ifdef __DREAMCAST__
 #include <malloc.h>
+#include <arch/arch.h>
+#include <arch/stack.h>
+#include <kos/mm.h>
 #endif
 #include "mbedtls/platform_util.h"
 #include "mbedtls/sha256.h"
@@ -127,8 +130,8 @@ static int seed(void *context,uint8_t out[64],uint32_t *utc) {
 }
 uint32_t directory_platform_heap_free(void) {
 #ifdef __DREAMCAST__
-    const struct mallinfo info=mallinfo();
-    return (uint32_t)info.fordblks;
+    const struct mallinfo info=mallinfo();   /* same number as NET link and LOADRAM (sys_free_ram) */
+    return directory_heap_allocatable((uint32_t)info.fordblks,(uintptr_t)mm_sbrk(0),_arch_mem_top-THD_KERNEL_STACK_SIZE);
 #else
     return UINT32_MAX;
 #endif

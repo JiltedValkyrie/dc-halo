@@ -23,7 +23,7 @@ mbedtls_ms_time_t mbedtls_ms_time(void) { return (mbedtls_ms_time_t)timer_ms_get
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
 #ifdef __DREAMCAST__
 #include <arch/irq.h>
-#include <malloc.h>
+#include "directory_platform.h"
 static uint8_t diagnostic_lines;
 static int diagnostic_reserve(void) {
     irq_mask_t saved=irq_disable();
@@ -52,7 +52,7 @@ static const char *diagnostic_stage(unsigned phase) {
 }
 static unsigned diagnostic_heap(void) {
 #ifdef __DREAMCAST__
-    return (unsigned)mallinfo().fordblks;
+    return (unsigned)directory_platform_heap_free();
 #else
 #ifndef DIRECTORY_DIAGNOSTIC_HOST_HEAP_BYTES
 #define DIRECTORY_DIAGNOSTIC_HOST_HEAP_BYTES 0u

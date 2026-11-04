@@ -179,5 +179,8 @@ int main(void) {
     reset();window_end=1;clock_ms=5;run("closed",60000);
     assert(!attempts&&!seeds&&!deletes&&!first_listed);
     CHECK(saw_expired&&!saw_expired_listed);
+    /* The guard's number: a nearly full arena with 9 MB left to sbrk is above the floor (hosts saw fordblks 8 KB). */
+    assert(directory_heap_allocatable(8000u,0x8c400000u,0x8cc00000u)>=2097152u+65536u);
+    assert(directory_heap_allocatable(8000u,0x8cc00000u,0x8cc00000u)==8000u);
     puts("host listing checks PASS");return 0;
 }
