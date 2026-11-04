@@ -43,6 +43,7 @@ typedef enum { MENU_SILENT=-1, MENU_MOVE, MENU_ACCEPT, MENU_BACK } menu_sound_t;
 #define MENU_MP_NAME_LEN 8   /* UI-09 CUSTOMISE NAME (mp_name); in both ELFs: the campaign's settings save keeps it */
 #define MENU_XPLAY_FIND 0x10u   /* UI-13 menu_t mp_crossplay: the HALOCFG byte 327 bits, both ELFs */
 #define MENU_XPLAY_LAN 0x20u
+enum { MENU_POP_LOAD, MENU_POP_HOP, MENU_POP_JOIN, MENU_POP_NET, MENU_POP_HOST, MENU_POP_LOST };   /* menu_t load_error_back: COULD NOT LOAD LEVEL, the hop (no title), CANNOT JOIN, NO NETWORK, CANNOT HOST, CONNECTION LOST */
 typedef struct {
     int scheme;       /* SCHEME_* (controls.h): classic (stick moves), southpaw (stick looks), dual stick, keyboard + mouse */
     int invert_y;     /* push up to look down */
@@ -528,7 +529,7 @@ typedef struct {
     char load_error[147];             /* (147 + mp_crossplay + load_error_back + mp_armour + mp_name + extras_row:  menu_t keeps its size, the frame cache holds a copy) a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
     uint8_t extras_row;               /* PAGE_EXTRAS: the row (EXTRAS_*) */
     uint8_t mp_crossplay;             /* UI-13 PC CROSSPLAY, FIND MATCH (MENU_XPLAY_FIND) and LOCAL (LAN) (MENU_XPLAY_LAN): HALOCFG byte 327 bits 4 and 5 as stored, kept by both ELFs; default OFF */
-    uint8_t load_error_back;          /* F15.exec: the hop's pop-up (main.c): no title, B BACK under it (Gouache 11-04); menu_show_load_error clears it */
+    uint8_t load_error_back;          /* the pop-up's kind, MENU_POP_*: 0 the failed load, 1 F15.exec's hop (main.c: no title, B BACK, Gouache 11-04), 2.. a MULTIPLAYER failure (menu_mp_fail); menu_show_load_error sets 0 */
     char mp_name[MENU_MP_NAME_LEN + 1]; /* UI-09 CUSTOMISE NAME: up to 8 characters A-Z 0-9 and a hyphen in place 2 or 3, a 0 ends it; empty reads SPARTAN; HALOCFG bytes 335..342 (both ELFs keep it) */
     uint8_t mp_armour;                /* UI-09 CUSTOMISE ARMOUR: 0 not set yet, else 1 + the OpenCE profile_color_table row 0..17 (src/mp_colours.h); HALOCFG byte 334, kept by both ELFs */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
@@ -720,6 +721,13 @@ void menu_net_end(void) __attribute__((weak));          /* B on HOST / JOIN: the
 void menu_net_leave(void) __attribute__((weak));        /* DISCONNECT, or START with bots: the session ends, the link closes */
 uint32_t menu_mp_join_ip(const menu_t *m);              /* the typed address (a << 24 | ...), 0 when it is not one a host can have */
 uint16_t menu_mp_join_port(const menu_t *m);            /* the typed port, 0 when none */
+/* Her rule 11-05: every MULTIPLAYER failure is a pop-up with the plain reason (Gouache's box and words, docs/archive/ui/MP_OPTIONS_TREE.md "MULTIPLAYER failure
+ * pop-ups"; Parity checks each is true to its cause), never a silent return; the serial row the link / session prints stays. menu_mp_fail shows one: the
+ * reason's title (MENU_POP_*) in load_error_back, its words in load_error. Returns the menu tick (MENU_MOVE) for the press that caused it. */
+enum { MP_FAIL_ADDRESS, MP_FAIL_PORT, MP_FAIL_CLOSING_JOIN, MP_FAIL_CLOSING_HOST, MP_FAIL_NO_LINK, MP_FAIL_DHCP, MP_FAIL_DIALTONE, MP_FAIL_CARRIER, MP_FAIL_LOGIN,
+       MP_FAIL_PORT_BUSY_HOST, MP_FAIL_PORT_BUSY_JOIN, MP_FAIL_NOMEM, MP_FAIL_NET_START, MP_FAIL_LINK_LOST, MP_FAIL_NO_ANSWER, MP_FAIL_REFUSED, MP_FAIL_VERSION,
+       MP_FAIL_HOST_LOST, MP_FAIL_XBOX_NONE, MP_FAIL_XBOX_REFUSED, MP_FAIL_XBOX_JOIN, MP_FAIL_COUNT };
+menu_sound_t menu_mp_fail(menu_t *m, int why);
 #define MENU_MP_BOTS_MAX 7     /* MP_MAX_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */
 #include "mp_types.h"   /* the GAME TYPE row and each type's SCORE row (F15.mode) */

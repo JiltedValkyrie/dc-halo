@@ -3305,8 +3305,34 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
  * never "..."), and the OK button is lit. */
 #define POPUP_W 440
 #define POPUP_PAD 24
-void menu_draw_load_error(const mw_sink_t *s, const char *text, int back) {   /* back: F15.exec's hop pop-up, no title, B BACK (Gouache 11-04) */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* a MULTIPLAYER failure (menu_mp_fail; Gouache 11-05, MP_OPTIONS_TREE.md "MULTIPLAYER failure pop-ups"): solid black over the page dimmed 40 %, x 168..472, a hairline top and bottom,
+ * the title cap 12, the reason cap 8 (one or two lines), "A CLOSE" slate at the foot, left; both themes alike */
+#define MP_POP_X 168
+#define MP_POP_W 304
+#define MP_POP_PAD 16
+static void mp_fail_popup(const mw_sink_t *s, const char *text, int kind) {
+    static const char *const titles[] = { [MENU_POP_JOIN] = "CANNOT JOIN", [MENU_POP_NET] = "NO NETWORK", [MENU_POP_HOST] = "CANNOT HOST", [MENU_POP_LOST] = "CONNECTION LOST" };
+    const int tx = MP_POP_X + MP_POP_PAD, tw_ = MP_POP_W - 2 * MP_POP_PAD, small = panel_pct(MW_FONT_SMALL, 8);
+    int lines = mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, small);
+    lines = lines < 1 ? 1 : lines > 2 ? 2 : lines;
+    const int lead = 14, h = 76 + (lines - 1) * lead, y = (480 - h) / 2;
+    s->rect(s->user, MP_POP_X, y, MP_POP_W, h, 0xff000000u);   /* solid: the rows behind never read through (Gouache 11-05) */
+    s->rect(s->user, MP_POP_X, y, MP_POP_W, 1, mw_theme->hair);
+    s->rect(s->user, MP_POP_X, y + h - 1, MP_POP_W, 1, mw_theme->hair);
+    mw_text_fit(s, MW_FONT_HEADER, tx, y + 26, kind < (int)(sizeof titles / sizeof titles[0]) && titles[kind] ? titles[kind] : "", MW_WHITE, tw_, panel_pct(MW_FONT_HEADER, 12), 60, 0);
+    mw_wrap(s, MW_FONT_SMALL, tx, y + 44, text, MW_WHITE, tw_, lead, 2, small);
+    const int foot = y + h - 14;
+    const int cw = mw_chip(s, MW_BTN_A, tx, foot);
+    s->text(s->user, MW_FONT_SMALL, tx + cw + 6, foot, "CLOSE", MW_MUTE, 100);
+}
+#endif
+void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /* kind MENU_POP_*: HOP = F15.exec's hop pop-up, no title, B BACK (Gouache 11-04) */
     if (!text || !text[0]) return;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (kind >= MENU_POP_JOIN) { s->rect(s->user, 0, 0, 640, 480, 0x66000000u); mp_fail_popup(s, text, kind); return; }   /* the page behind dimmed, black 40 % (Gouache 11-05) */
+#endif
+    const int back = kind;   /* LOAD 0 or HOP 1 here */
     const int x = (640 - POPUP_W) / 2, tx = x + POPUP_PAD, tw_ = POPUP_W - 2 * POPUP_PAD;
     int pct = 100;
     while (pct > 70 && mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, pct) > MD_POPUP_LINES) pct -= 5;

@@ -39,6 +39,9 @@ static menu_sound_t tap(unsigned key) {
     menu_update(&m, 0, mock_now += 20);
     return menu_update(&m, key, mock_now += 20);
 }
+/* her rule 11-05: a failure is a pop-up with its reason (menu_mp_fail); A or B closes it with the menu tick */
+static int popup(int kind, const char *text) { return m.load_error[0] && m.load_error_back == kind && !strcmp(m.load_error, text); }
+static int close_popup(unsigned key) { return tap(key) == MENU_MOVE && !m.load_error[0]; }
 static void reset(uint32_t dial_ms) {
     memset(links, 0, sizeof links); nwire = 0; mock_dial_ms = dial_ms; mock_fail = 0; mock_port_fail = 0; mock_opens[0] = mock_opens[1] = 0;
     memset(&peer, 0, sizeof peer);
@@ -98,7 +101,12 @@ int main(void) {
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_ADDRESS && mock_opens[0] == 0);
     CHECK(menu_mp_join_ip(&m) == 0 && menu_mp_join_port(&m) == NET_PORT_DEFAULT);
     tap(INPUT_UP); tap(INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_PORT); tap(INPUT_DOWN); CHECK(m.mp_join_row == MP_JOIN_GO);
-    CHECK(tap(INPUT_ACCEPT) == MENU_SILENT && mock_opens[0] == 0);
+    CHECK(tap(INPUT_ACCEPT) == MENU_MOVE && mock_opens[0] == 0 && popup(MENU_POP_JOIN, "The address is not valid. Check all four numbers."));
+    CHECK(tap(INPUT_DOWN) == MENU_SILENT && m.mp_join_row == MP_JOIN_GO);   /* the pop-up has the pad */
+    CHECK(close_popup(INPUT_ACCEPT) && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_GO);
+    memcpy(m.mp_join_digits, (const uint8_t[]){ 1, 9, 2, 1, 6, 8, 0, 0, 1, 0, 2, 1, 0, 0, 0, 0, 0 }, MENU_MP_JOIN_DIGITS);   /* a host, port 00000 */
+    CHECK(tap(INPUT_ACCEPT) == MENU_MOVE && popup(MENU_POP_JOIN, "The port must be between 1 and 65535.") && mock_opens[0] == 0 && close_popup(INPUT_BACK));
+    memcpy(m.mp_join_digits, (const uint8_t[]){ 1, 9, 2, 1, 6, 8, 0, 0, 1, 0, 0, 0, 0, 5, 1, 5, 0 }, MENU_MP_JOIN_DIGITS);
     tap(INPUT_UP); tap(INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_ADDRESS);
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_join_edit && m.mp_join_pos == 0);
     tap(INPUT_UP);   /* 192 -> 292 -> 255 */
@@ -168,6 +176,7 @@ int main(void) {
     m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(1000);
     CHECK(m.mp_net.error == NET_E_NO_CARRIER && links[0].state == NET_L_DOWN && !m.mp_net.busy && m.mp_net.ind.state == NET_IND_NONE);
+    CHECK(popup(MENU_POP_NET, "The number did not answer.") && close_popup(INPUT_BACK) && m.page == PAGE_MP_HOST);
     CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);
     CHECK(tap(INPUT_BACK) == MENU_BACK && tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB);
     CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);   /* nothing to close: no LEAVE page */
@@ -184,6 +193,7 @@ int main(void) {
     links[0].state = NET_L_FAILED; links[0].error = NET_E_LINK_LOST;
     frames(300);
     CHECK(m.mp_net.lost && m.mp_net.error == NET_E_LINK_LOST && links[0].state == NET_L_DOWN && m.mp_net.ind.state == NET_IND_NONE);
+    CHECK(popup(MENU_POP_NET, "The connection dropped.") && close_popup(INPUT_ACCEPT));
     m.page = PAGE_MP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     CHECK(!m.mp_net.lost && mock_opens[0] == 3);
     mock_cur = 0; menu_net_leave(); frames(200);
@@ -193,10 +203,33 @@ int main(void) {
     mock_fail = 1;
     m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(1000);
-    CHECK(!m.mp_net.busy && m.page == PAGE_MP_HOST);
+    CHECK(!m.mp_net.busy && m.page == PAGE_MP_HOST && close_popup(INPUT_ACCEPT));
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT);
     frames(100);
     CHECK(m.launch_level == 17 && m.page == PAGE_MAIN && !m.mp_start_wait);
+
+    /* JOIN failures, each a pop-up: no host answers in 10 s; a host of another build refuses (version) */
+    reset(0);
+    m.page = PAGE_MP_JOIN; m.mp_kind = MP_KIND_LAN; m.mp_join_row = MP_JOIN_GO;
+    memcpy(m.mp_join_digits, (const uint8_t[]){ 1, 9, 2, 1, 6, 8, 0, 0, 1, 0, 2, 2, 0, 5, 1, 5, 0 }, MENU_MP_JOIN_DIGITS);   /* .22: nobody there */
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && !m.load_error[0]);
+    frames(NET_JOIN_MS + 500);
+    CHECK(m.mp_net.status == NET_PLAY_NO_ANSWER && popup(MENU_POP_JOIN, "No answer from the host.") && close_popup(INPUT_ACCEPT));
+    mock_cur = 0; menu_net_leave(); frames(200);
+    reset(0);
+    mock_cur = 1; CHECK(net_play_host(&peer, build_hash() ^ 1u, &(net_match_t){ 0, 4, 1, 25, 3u, 0u }, &PEER, 0) == 0);   /* another build */
+    frames(100);
+    m.page = PAGE_MP_JOIN; m.mp_kind = MP_KIND_H2H; m.mp_join_row = MP_JOIN_GO;
+    memcpy(m.mp_join_digits, (const uint8_t[]){ 1, 9, 2, 1, 6, 8, 0, 0, 1, 0, 2, 1, 0, 5, 1, 5, 0 }, MENU_MP_JOIN_DIGITS);   /* IPS[1]: the peer */
+    tap(INPUT_ACCEPT);
+    frames(1500);
+    CHECK(m.mp_net.status == NET_PLAY_REFUSED && popup(MENU_POP_JOIN, "Different version. Both sides need the same build.") && close_popup(INPUT_BACK));
+    mock_cur = 0; menu_net_leave(); frames(200);
+    mock_cur = 1; net_play_leave(&peer, NET_R_QUIT);
+    frames(200);
+    reset(0);
+    mock_cur = 0; CHECK(menu_mp_fail(&m, MP_FAIL_XBOX_JOIN) == MENU_MOVE && popup(MENU_POP_JOIN, "This build cannot join Xbox matches.") && close_popup(INPUT_ACCEPT));
+    CHECK(menu_mp_fail(&m, MP_FAIL_COUNT) == MENU_SILENT && !m.load_error[0]);
 
     printf("mp_net_menu: %d failures\n", failures);
     return failures != 0;

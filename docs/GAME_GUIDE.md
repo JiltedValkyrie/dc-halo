@@ -449,7 +449,7 @@ host's, and the JOIN page shows them once joined.
 
 The dot at the top right while connected: green, amber or red with 1 to 3 bars is how good the connection is (BBA: under 80 ms green, under 200 ms
 amber; dial-up: under 250 ms, under 450 ms), with the round trip in ms. It blinks while connecting or joining. CONNECTION LOST (red) when the line
-drops or the other console goes silent for 15 seconds: nothing retries by itself, HOST or JOIN again. On the HOST page a plate per player: callsign
+drops or the other console goes silent for 15 seconds: nothing retries by itself, HOST or JOIN again. Every failure shows a box with the reason (CANNOT JOIN, NO NETWORK, CANNOT HOST or CONNECTION LOST: a wrong address or port, no answer, a refused join, a different version, no adapter, no dial tone, the port in use); A or B closes it. On the HOST page a plate per player: callsign
 (your OUTPOST profile's, SPARTAN when there is none), colour (your team's in TEAM SLAYER), HOST, and the other player's ping.
 
 B on HOST or JOIN ends that game but keeps the connection (no second dial). B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER:
