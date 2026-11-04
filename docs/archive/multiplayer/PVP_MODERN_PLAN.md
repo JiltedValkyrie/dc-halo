@@ -137,6 +137,26 @@ stay unchanged. Next build is image7, not a version bump. Boot diagnostics,
 native world objects/loading, controls, hit reports and paired gameplay remain
 open; these are required alongside the DCE baseline demo.
 
+### Native control handoff (2026-11-04)
+
+The native control adapter accepts only an actually bound, alive on-foot local
+player inbox. It maps DCE actions to pinned native controller flags, normalizes
+diagonal throttle with SH4ZAM, and records each actual completed client tick.
+It retains four real button-history ticks and emits one 60 B UDP frame for the
+latest completed tick. Duplicate, missing or backward ticks are refused; no
+host timestamp substitutes for a completed client tick. Death, identity changes,
+pause and disconnect discard pending actions. Native desired inventory selectors
+and pickup-hold completion remain explicit caller facts, not guessed timers.
+
+Two focused tests pass; strict, fast-math and sanitizer runs each pass 54 checks.
+The independent pinned native enum oracle verifies the control bits. SH-4 state
+is 132 B, standalone text1,256 B/data+BSS0B; local maximum stack84 B, plus codec
+or library callees. The state is reserved inside the existing match nav union;
+the adapter is not linked until the actual world owner wires it. No new global,
+heap, VRAM or AICA storage; prediction, weapon timing, hit acceptance and live
+shared movement remain open. Formal Haiku review unavailable. No playable or
+version credit is added by this source checkpoint.
+
 Current source checkpoint follows `839ef968`. The MP SH-4 ELF at `890f3947`
 compiled and linked successfully. Blood Gulch conversion reached MP animation
 metadata, where it exposed two real blockers: first-person throw key 0 was

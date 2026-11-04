@@ -1,5 +1,12 @@
 # Campaign percent log
 
+Contributor native controls checkpoint, 2026-11-04 after `f3dda4b8`:
+Scholar and formal Parity review unavailable; no new estimates invented.
+Lead keeps campaign55% / MP15%: completed-tick inputs pass host/oracle/SH-4
+checks but are not yet connected to a shared match. Caller state132B is reserved
+inside the existing match arena; standalone text1256B, data/BSS0B. No image or
+playable progress credit. World integration and runtime gates remain open.
+
 Contributor native menu checkpoint, 2026-11-04 after `fa1bc9fa`:
 Scholar unavailable; no new campaign acceptance assessment. Native lane
 assessment: campaign55% / MP15%, unchanged because linked admission and host
