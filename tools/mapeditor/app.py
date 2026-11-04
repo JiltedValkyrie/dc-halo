@@ -3379,6 +3379,11 @@ class MainWindow(QMainWindow):
         self.a_save_named = A("Save as named version...", self.save_version, None, "save",
                               "Save under a name you choose; the next game build uses it too")
         self.a_versions = A("Versions...", self.show_versions, "Ctrl+O", "load", "Load a saved version, or pick which one the game build uses")
+        self.a_recommended = A("Recommended Settings", self.load_recommended, None, "load",
+                               "Load the recommended settings for this map into the working copy (a named version in this list; Ctrl+Z goes back, the build pin stays)")
+        self.a_recommended_new = A("New profiles start from Recommended Settings", self.set_recommended_new, None, None,
+                                   "On: a map you open for the first time starts from the recommended settings. Off: it starts from the source defaults.",
+                                   checkable=True, checked=self._recommended_new())
         self.a_defaults = A("Reset to source defaults...", self.reset_defaults, None, "reset",
                             "Forget every change and go back to the level as it comes (asks first; Ctrl+Z undoes it). Saved versions are untouched.")
         self.a_pin = A("Use this version for the game build", self.pin_working, None, "pin",
@@ -3479,7 +3484,7 @@ class MainWindow(QMainWindow):
     def _build_menus(self):
         mb = self.menuBar()
         f = mb.addMenu("&File")
-        for a in (self.a_save, self.a_save_named, self.a_versions, None, self.a_pin, None, self.a_export_actor, self.a_import_actor,
+        for a in (self.a_save, self.a_save_named, self.a_versions, self.a_recommended, self.a_recommended_new, None, self.a_pin, None, self.a_export_actor, self.a_import_actor,
                   None, self.a_export_map, self.a_export_textures, "map_import",
                   None, self.a_reload, None, self.a_defaults, None, self.a_quit):
             if a == "map_import":
@@ -3785,7 +3790,7 @@ class MainWindow(QMainWindow):
 
     def _state_actions(self):
         """Every action that dereferences the editor state: disabled (with its shortcut) while no assets are open."""
-        return (self.a_save, self.a_save_named, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_card,
+        return (self.a_save, self.a_save_named, self.a_versions, self.a_recommended, self.a_defaults, self.a_pin, self.a_reload, self.a_card,
                 self.a_model, self.a_default, self.a_bake, self.a_undo, self.a_redo, self.a_focus, self.a_frame_all,
                 self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_menu,
                 self.a_remove, self.a_restore, self.a_hide, self.a_export_map, self.a_export_textures)
@@ -3806,12 +3811,13 @@ class MainWindow(QMainWindow):
         if self._project_map is None:
             self._project_map = map_id
         self._shown_bsp = "unset"
-        self.state = S.EditorState(catalog, project_dir=self.project_dir if map_id == self._project_map else None)
+        self.state = S.EditorState(catalog, project_dir=self.project_dir if map_id == self._project_map else None, recommended=self._recommended_new())
         self.state.subscribe(self._on_event)
         self._vp("set_catalog", catalog)
         self.stack.setCurrentWidget(self.editor_page)
         for d in (self.dock_outliner, self.dock_details, self.dock_issues):
             d.setVisible(True)
+        self.a_recommended.setEnabled(self.state.has_recommended)
         for a in (self.a_save, self.a_save_named, self.a_versions, self.a_defaults, self.a_pin, self.a_reload, self.a_frame_all,
                   self.a_select_all, self.a_select_none, self.a_step_back, self.a_step_fwd, self.a_build, self.a_build_menu,
                   self.a_export_map, self.a_export_textures):
@@ -4649,6 +4655,28 @@ class MainWindow(QMainWindow):
             self.say("This version is already the one the build uses.")
             return
         self._pin_version(s.working_version_id)
+
+    RECOMMENDED_KEY = "recommended/new_profiles"
+
+    def _recommended_new(self):
+        """The 'New profiles start from Recommended Settings' option: on unless the user turned it off."""
+        try:
+            return str(self.settings.value(self.RECOMMENDED_KEY, True)).lower() not in ("0", "false")
+        except Exception:   # noqa: BLE001 - a broken settings store must not stop the editor
+            return True
+
+    def set_recommended_new(self, on):
+        self.settings.setValue(self.RECOMMENDED_KEY, bool(on))
+        self.say("A map you open for the first time starts from the recommended settings." if on
+                 else "A map you open for the first time starts from the source defaults.")
+
+    def load_recommended(self):
+        try:
+            self.state.load_recommended()
+        except ValueError as error:
+            self.say(str(error))
+            return
+        self.say("Loaded the recommended settings into the working copy (Ctrl+Z to go back). The build still uses the version it used.")
 
     def reset_defaults(self):
         if not self.ui.confirm(self, "Reset to source defaults",

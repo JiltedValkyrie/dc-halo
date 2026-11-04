@@ -1,0 +1,18 @@
+{
+ "names": {
+  "detail strips": true,
+  "flourescent off": false,
+  "halogen off": false,
+  "hazard light off": false,
+  "monitors": true,
+  "panel generic": false,
+  "panel scuff": false,
+  "panel strip": false,
+  "pipes": true,
+  "steel": true,
+  "steel light": true,
+  "tech rack mount": true,
+  "tech rack plate": false
+ },
+ "version": 1
+}

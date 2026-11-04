@@ -62,6 +62,7 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
    for one release (old commands keep working), then it goes. A map's Dreamcast cutscene rules (the x20 + Keyes handover stitch, a START
    lock, a trim) live in its cutscene patch `tools/assets/cs_patch/<map>.json` ([docs/archive/reference/ASSETS.md](archive/reference/ASSETS.md) "Cutscene patches"); a patch that names
    a scene or option the map does not have stops the build before its first step.
+   A clone with no editor folder yet bakes from the shipped Recommended Settings (`tools/mapeditor/recommended/`, read-only: nothing is written); a new editor profile starts from them too (File > New profiles start from Recommended Settings, default on; Reset to source defaults still gives the OpenCE state).
    Then `.\tools\build-game.ps1` (PowerShell) bakes the pinned dce-map-editor version and builds the game image.
 
 Outputs: `out/halo-dce.elf` and the numbered image **`out/halo-dce-v<M.m.p>-b<N>.cdi`** (or configured DC_OUT; the name is the next build number, `python tools/build_number.py name`). There are no dev builds. The launcher's **Use newest build** picks the newest numbered image.

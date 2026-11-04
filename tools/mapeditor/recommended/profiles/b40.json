@@ -1,0 +1,444 @@
+{
+  "actors": [],
+  "baseline": "ff32cbcdc3c2e3a6f9ee2d9cc2d758fa70291612e5e10b2c87b6a21f6ff6ccd3",
+  "created_utc": "2026-10-28T19:32:07.591242+00:00",
+  "id": "20986398-4e8b-47df-b929-8b28a2a0ce23",
+  "name": "Saved 2026-10-28 15:32",
+  "placements": [
+    {
+      "block_index": 7,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1111,
+      "name": "boulder_snow_large #7",
+      "pos": [
+        171.65225219726562,
+        -88.14051818847656,
+        -2.0568153858184814
+      ]
+    },
+    {
+      "block_index": 55,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1111,
+      "name": "boulder_snow_large #55",
+      "pos": [
+        167.02474975585938,
+        -77.72428131103516,
+        -1.6109827756881714
+      ]
+    },
+    {
+      "block_index": 56,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1111,
+      "name": "boulder_snow_large #56",
+      "pos": [
+        167.24195861816406,
+        -80.03080749511719,
+        -2.3665645122528076
+      ]
+    },
+    {
+      "block_index": 173,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1068,
+      "name": "tree_pine_snow #173",
+      "pos": [
+        27.408462524414062,
+        -40.29164505004883,
+        1.0506114959716797
+      ]
+    },
+    {
+      "block_index": 174,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1121,
+      "name": "tree_pine_snowsmall #174",
+      "pos": [
+        24.990690231323242,
+        -42.02784729003906,
+        -0.38877010345458984
+      ]
+    },
+    {
+      "block_index": 176,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1068,
+      "name": "tree_pine_snow #176",
+      "pos": [
+        95.82686614990234,
+        -65.9079360961914,
+        -0.8926695585250854
+      ]
+    },
+    {
+      "block_index": 177,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1121,
+      "name": "tree_pine_snowsmall #177",
+      "pos": [
+        137.5558624267578,
+        -47.1120719909668,
+        -0.6025897264480591
+      ]
+    },
+    {
+      "block_index": 181,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1121,
+      "name": "tree_pine_snowsmall #181",
+      "pos": [
+        175.4634246826172,
+        -142.73556518554688,
+        -0.8369320034980774
+      ]
+    },
+    {
+      "block_index": 182,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1068,
+      "name": "tree_pine_snow #182",
+      "pos": [
+        185.60105895996094,
+        -143.8313751220703,
+        -0.3308294117450714
+      ]
+    },
+    {
+      "block_index": 200,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1068,
+      "name": "tree_pine_snow #200",
+      "pos": [
+        33.163490295410156,
+        -70.70587158203125,
+        -0.27486252784729004
+      ]
+    },
+    {
+      "block_index": 207,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1068,
+      "name": "tree_pine_snow #207",
+      "pos": [
+        138.07200622558594,
+        -125.34249877929688,
+        0.1381930112838745
+      ]
+    },
+    {
+      "block_index": 242,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1111,
+      "name": "boulder_snow_large #242",
+      "pos": [
+        181.0384521484375,
+        -84.77857971191406,
+        -0.5201605558395386
+      ]
+    },
+    {
+      "block_index": 247,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1121,
+      "name": "tree_pine_snowsmall #247",
+      "pos": [
+        167.61883544921875,
+        -118.84669494628906,
+        -0.4671088457107544
+      ]
+    },
+    {
+      "block_index": 248,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1068,
+      "name": "tree_pine_snow #248",
+      "pos": [
+        168.5626678466797,
+        -123.82109069824219,
+        -0.0974099338054657
+      ]
+    },
+    {
+      "block_index": 252,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1068,
+      "name": "tree_pine_snow #252",
+      "pos": [
+        71.25350952148438,
+        -71.80892944335938,
+        1.2833765745162964
+      ]
+    },
+    {
+      "block_index": 284,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 892,
+      "name": "pelican_crashed",
+      "pos": [
+        149.25885009765625,
+        -34.641571044921875,
+        0.2120184749364853
+      ]
+    },
+    {
+      "block_index": 547,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1121,
+      "name": "tree_pine_snowsmall #547",
+      "pos": [
+        33.870635986328125,
+        -45.10186767578125,
+        0.08589578419923782
+      ]
+    },
+    {
+      "block_index": 555,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1121,
+      "name": "tree_pine_snowsmall #555",
+      "pos": [
+        184.4403533935547,
+        -84.3581314086914,
+        -0.21796438097953796
+      ]
+    },
+    {
+      "block_index": 2,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2596,
+      "name": "crev_ent_wraith_a",
+      "pos": [
+        170.8573455810547,
+        -171.48110961914062,
+        5.437535285949707
+      ]
+    },
+    {
+      "block_index": 3,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2596,
+      "name": "crev_ent_wraith_b",
+      "pos": [
+        157.22300720214844,
+        -128.03594970703125,
+        -1.5619710683822632
+      ]
+    },
+    {
+      "block_index": 14,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2563,
+      "name": "crev_ent_ghost_a",
+      "pos": [
+        160.80003356933594,
+        -182.0417022705078,
+        -10.173876762390137
+      ]
+    },
+    {
+      "block_index": 15,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2563,
+      "name": "crev_ent_ghost_b",
+      "pos": [
+        184.04490661621094,
+        -140.9529571533203,
+        -0.43192437291145325
+      ]
+    },
+    {
+      "block_index": 35,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2378,
+      "name": "ext_a_banshee_a",
+      "pos": [
+        107.34100341796875,
+        -46.170101165771484,
+        100.0
+      ]
+    },
+    {
+      "block_index": 43,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2563,
+      "name": "ext_a_area_b_ghost_a",
+      "pos": [
+        119.14813232421875,
+        -97.33041381835938,
+        4.176627159118652
+      ]
+    },
+    {
+      "block_index": 44,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2563,
+      "name": "ext_a_area_b_ghost_b",
+      "pos": [
+        160.26889038085938,
+        -78.99407958984375,
+        -3.5002963542938232
+      ]
+    },
+    {
+      "block_index": 45,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 892,
+      "name": "pelican_a",
+      "pos": [
+        136.0912628173828,
+        -72.4621810913086,
+        33.86447525024414
+      ]
+    },
+    {
+      "block_index": 47,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2563,
+      "name": "ext_a_dropship_ghost_a",
+      "pos": [
+        56.66566467285156,
+        -30.73857307434082,
+        -0.22170127928256989
+      ]
+    },
+    {
+      "block_index": 48,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2563,
+      "name": "ext_a_dropship_ghost_b",
+      "pos": [
+        53.932151794433594,
+        -30.73868179321289,
+        -0.2346404492855072
+      ]
+    },
+    {
+      "block_index": 49,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2596,
+      "name": "ext_a_dropship_wraith_a",
+      "pos": [
+        84.72708129882812,
+        -44.66624069213867,
+        -0.8218003511428833
+      ]
+    },
+    {
+      "block_index": 52,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2563,
+      "name": "crev_ent_ghost_c",
+      "pos": [
+        151.92282104492188,
+        -126.36332702636719,
+        -1.5617318153381348
+      ]
+    },
+    {
+      "block_index": 53,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2540,
+      "name": "c_dropship_a",
+      "pos": [
+        165.08876037597656,
+        -172.95948791503906,
+        5.793088436126709
+      ]
+    },
+    {
+      "block_index": 54,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2540,
+      "name": "c_dropship_b",
+      "pos": [
+        155.4925994873047,
+        -173.1751708984375,
+        5.4617438316345215
+      ]
+    },
+    {
+      "block_index": 55,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2378,
+      "name": "ext_a_area_c_banshee",
+      "pos": [
+        171.09695434570312,
+        -78.80084228515625,
+        32.05099105834961
+      ]
+    },
+    {
+      "block_index": 56,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2563,
+      "name": "tunnel_ghost_a",
+      "pos": [
+        159.4416046142578,
+        -314.22900390625,
+        -11.045439720153809
+      ]
+    },
+    {
+      "block_index": 65,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2563,
+      "name": "tunnel_ghost_b",
+      "pos": [
+        162.885498046875,
+        -317.6640930175781,
+        -11.045439720153809
+      ]
+    },
+    {
+      "block_index": 72,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 2563,
+      "name": "ghost #72",
+      "pos": [
+        138.57534790039062,
+        -55.45172882080078,
+        0.30460068583488464
+      ]
+    }
+  ],
+  "schema": 3,
+  "source_fingerprint": "ff32cbcdc3c2e3a6f9ee2d9cc2d758fa70291612e5e10b2c87b6a21f6ff6ccd3",
+  "spawns": []
+}

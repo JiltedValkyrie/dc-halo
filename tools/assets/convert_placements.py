@@ -350,7 +350,7 @@ def card_rows_of_map_pin(map_name, root):
     row saved as Card in the map editor must reach the .pl: byte 29 representation 2). Nothing else of the pin is applied here (its disabled / offset / LOD / cull / halo rows
     change gameplay and stay the map editor's own bake). A map with no such pin, or no card row: None."""
     pdir = cp.PROJECT / "maps" / map_name
-    if map_name not in CARD_PIN_MAPS or not (pdir / "project.json").is_file():
+    if map_name not in CARD_PIN_MAPS or not ((pdir / "project.json").is_file() or cp.recommended_map_of(pdir)):   # no editor folder: the shipped Recommended Settings
         return None
     pin = cp.load_selected_build_profile(cp.ROOT / "assets_build" / map_name, pdir)   # the store reads the map's own built inventory, not the output folder
     rows = [{k: v for k, v in r.items() if k in ("kind", "block_index", "name", "model_tag", "model_name", "pos", "id", "representation")}
