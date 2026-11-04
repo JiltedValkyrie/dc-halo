@@ -173,3 +173,12 @@ animation-data preflight are build/source evidence; native admission and
 synthetic readiness are protocol evidence. No new booted gameplay credit.
 No image build increment until a private image is created. Formal Haiku review
 and runtime gates remain open. Tandem delivery requirement remains active.
+
+### 2026-11-04 - native session core and launcher fixture (after 0a8789b5)
+
+Scholar: unavailable; no new campaign assessment.
+Parity: unavailable; no new campaign assessment.
+Lead: unlinked OpenCE C session core plus test-only executable-name fixture;
+keep campaign 55 percent / MP 15 percent. Six core/privacy checks, sanitizers
+and standalone SH-4 compile pass; seven launcher checks pass on Windows and
+POSIX. No image or boot credit; Qt fixture repair and runtime gates remain open.
