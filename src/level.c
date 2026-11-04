@@ -38763,7 +38763,9 @@ static void mp_level_poll(void) {
     if (mp_mode != 2 || !mp_run) { (void)mp_net_poll(NULL, NULL); return; }
     (void)mp_net_poll(mp_level_receive, mp_run);
     if (mp_net_match_state(&mp_run->online.ticket) < 0) {
-        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost");
+        /* Postgame: the host ends at MP_LEVEL_END_TICKS and sends BYE before its
+         * final count can reach the guest; a decided match is a normal end. */
+        if (!mp_run->match.game.over) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost");
         mp_leave = 1;
     }
 }
