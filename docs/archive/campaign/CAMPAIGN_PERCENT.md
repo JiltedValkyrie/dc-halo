@@ -9,6 +9,7 @@ gates remain open; native fixtures do not establish a playable network session.
 Her order (2026-11-01): at every commit Lead asks Scholar and Parity what percent of the campaign we are through. The percent feeds the version
 (v0.5.0 = 50 %, docs/VERSIONING.md). Each answer is one line with a reason (levels beatable, OpenCE hooks wired, cinematics complete).
 Only Lead changes `src/version.h`.
+From 2026-11-03 a new row spells the version as the percent, two digits (`0.55`, `1.00`; docs/VERSIONING.md "Spelling"); older rows keep the triple (`0.5.5`).
 
 Contributor position correction, 2026-11-03 after `6571b3a7`: current Scholar
 and Parity sessions unavailable; no new estimates obtained or old sessions
@@ -96,6 +97,7 @@ open; native checks do not establish a playable network session.
 | 2026-11-03 | feature/pvp-modern human impulse checkpoint after 1021dd14 | No fresh estimate; Scholar session unavailable, not woken | No fresh estimate; Parity session unavailable, not woken | MP impulse wiring/native fixtures only; no new verified campaign completion. Formal Haiku review pending (model unavailable). | v0.5.5 unchanged; no image increment |
 | 2026-11-03 | feature/pvp-modern host stun/landing checkpoint after 3a3de861 | No fresh estimate; Scholar session unavailable, not woken | No fresh estimate; Parity session unavailable, not woken | MP damage/movement wiring and campaign-isolation checks only; no new verified campaign completion. Formal Haiku review pending (model unavailable). | v0.5.5 unchanged; no image increment |
 | 2026-11-03 | feature/pvp-modern reliable damage transport after 52329907 | No fresh estimate; Scholar session unavailable, not woken | No fresh estimate; Parity session unavailable, not woken | MP event transport/native tests only; live damage replay and formal Haiku review remain pending. No new verified campaign completion. | v0.5.5 unchanged; no image increment |
+| 2026-11-03 | aa6299a1 (feature/multiplayer = feature/campaign, image commit: version 0.55 spelling, MP 0.15, title lockup, VMU loadout, Recommended Settings, far-player pieces inert) | 55 % (stays: no new boot since her 11-02 hardware play; d20/d40 OpenCE hooks still open) | 56 % (unchanged: B1-B13 coded not yet seen, nothing booted since the last count) | Lead: version stays 0.55 (campaign 55 %, lower of the two), build number only |
 
 Contributor live damage integration, 2026-11-03 after `ece2cefb`: current
 Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
@@ -114,3 +116,11 @@ Scholar/Parity unavailable; no fresh estimates or old sessions awakened.
 Host projectile ownership/inventory and native checks add no verified campaign
 completion. Lead keeps 0.5.5, no image increment. Full grenade timing/presentation,
 formal Haiku review and target/runtime gates remain open.
+
+Contributor upstream refresh, 2026-11-03 after `70223788`, merging `68f24377`:
+Scholar/Parity unavailable to this contributor; no fresh estimates or old
+sessions awakened. Preserve upstream's recorded 55 percent campaign / 15 percent
+MP labels and version integers; this integration adds no verified campaign or
+online-demo acceptance and creates no image/build increment. Focused Windows
+checks are recorded in PVP_MODERN_PLAN.md; target gates and formal Haiku review
+remain open.

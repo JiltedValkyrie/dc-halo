@@ -30,7 +30,7 @@ static const char *const hub_order[OP_ROWS] = { "STORY", "ROSTER", "BASE", "FIRE
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
     (void)u;
     rect_count++;
-    if (x == 0 && argb == MW_ACCENT) { slab_seen = 1; if (y + h > 440) g_fail = 1; }   /* the selected row: in view, above the footer */
+    if (x == MD_LIST_X - 14 && w == 3 && argb == MW_TICK) { slab_seen = 1; if (y + h > 440) g_fail = 1; }   /* the selected row's tick (FEET FIRST pass 1, was the slab): in view, above the footer */
     if (argb == 0xff60c8ffu && w == 16 && h == 16 && !icon_open) { icon_open = 10; icon_x = x; icon_y = y; if (x < MD_CARD_X - 10) icons_list++; else icons_card++; }   /* the icon's border opens its 10 rects */
     else if (icon_open > 0) { icon_open--; if (x < icon_x || y < icon_y || x + w > icon_x + 16 || y + h > icon_y + 16) icon_bad = 1; }
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 640 || y + h > 480) { snprintf(g_text, sizeof(g_text), "rect %d,%d %dx%d", x, y, w, h); g_fail = 1; }
@@ -49,12 +49,13 @@ static void rec_text(void *u, mw_font_t f, int x, int baseline, const char *s, u
     snprintf(g_text, sizeof(g_text), "%.90s", s);
     if (x < 0 || x + w > 608 || baseline < 8 || baseline > 466) { g_fail = 1; return; }   /* the right safe edge: 608 (a 5 % margin) */
     if (baseline > 440 && baseline < 444) { g_fail = 1; return; }                          /* between the list and the footer: nothing */
-    if (g_card && baseline < 428 && baseline > 120 && x < MD_CARD_X - 10 && x + w > MD_LIST_X + MD_LIST_W + 4 && !(f == MW_FONT_SMALL && baseline > 400)) {
+    const int level = g_page == PAGE_CAMPAIGN || g_page == PAGE_CAMPAIGN_START, card_x = level ? MD_LEVEL_CARD_X : MD_CARD_X, list_r = MD_LIST_X + (level ? MD_LEVEL_LIST_W : MD_LIST_W);   /* LEVEL SELECT: the wide list */
+    if (g_card && baseline < 428 && baseline > 120 && x < card_x - 10 && x + w > list_r + 4 && !(f == MW_FONT_SMALL && baseline > 400)) {
         g_fail = 1; return;                                                                  /* list text must stop before the card */
     }
-    if (g_card && baseline < 428 && baseline > 120 && x >= MD_CARD_X - 10 && x + w > MD_CARD_R + 4) g_fail = 1;   /* card text must stop at the card's edge (chevrons aside) */
+    if (g_card && baseline < 428 && baseline > 120 && x >= card_x - 10 && x + w > MD_CARD_R + 4) g_fail = 1;   /* card text must stop at the card's edge (chevrons aside) */
 }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL };
 
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "THE LONGEST SECTION NAME"; }
 
@@ -102,7 +103,7 @@ int main(int argc, char **argv) {
     /* every page, every row of the page */
     static const struct { menu_page_t page; int rows; } pages[] = {
         { PAGE_TITLE, 1 }, { PAGE_MAIN, MAIN_ROWS }, { PAGE_SETTINGS, SETTINGS_ROWS }, { PAGE_CONTROLS, CONTROLS_ROWS }, { PAGE_AUDIO, AUDIO_ROWS }, { PAGE_CONSOLE, CONSOLE_ROWS }, { PAGE_VMU, VMU_ROWS },
-        { PAGE_PAUSE, PAUSE_ROWS }, { PAGE_CAMPAIGN, 7 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_THEME_ASK, 2 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_STORY, 2 }, { PAGE_OP_CONTRACTS, OPC_CONTRACTS }, { PAGE_OP_BRIEFING, BRIEF_ROWS }, { PAGE_OP_PROFILE, PROFILE_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS }, { PAGE_OP_ROSTER, OPS_ROSTER }, { PAGE_OP_ARMOUR_UP, 3 }, { PAGE_OP_BASE, BASE_ROWS }, { PAGE_OP_CODEX, OD_DOCS }, { PAGE_OP_TALK, 4 }, { PAGE_OP_REWARD, 1 }, { PAGE_OP_FIELDOPS, 1 },
+        { PAGE_PAUSE, PAUSE_ROWS }, { PAGE_CAMPAIGN, 6 }, { PAGE_VIDEO_CONFIRM, 1 }, { PAGE_HELP, 1 }, { PAGE_GUIDE, 1 }, { PAGE_THEME_ASK, 2 }, { PAGE_SCHEME_ASK, CONTROLS_SCHEMES }, { PAGE_SCHEME_WARN, 2 }, { PAGE_FIREFIGHT, MENU_FF_ROWS }, { PAGE_DISCOG, DISCOG_TRACKS }, { PAGE_FF_CODEX, FFB_BOTS }, { PAGE_FF_SCORES, 10 }, { PAGE_OUTPOST, OP_ROWS }, { PAGE_OP_STORY, 2 }, { PAGE_OP_CONTRACTS, OPC_CONTRACTS }, { PAGE_OP_BRIEFING, BRIEF_ROWS }, { PAGE_OP_PROFILE, PROFILE_ROWS }, { PAGE_OP_INTERESTS, OPS_INTEREST_BITS }, { PAGE_OP_ROSTER, OPS_ROSTER }, { PAGE_OP_ARMOUR_UP, 3 }, { PAGE_OP_BASE, BASE_ROWS }, { PAGE_OP_CODEX, OD_DOCS }, { PAGE_OP_TALK, 4 }, { PAGE_OP_REWARD, 1 }, { PAGE_OP_FIELDOPS, 1 },
     };
     for (unsigned p = 0; p < sizeof(pages) / sizeof(pages[0]); p++)
         for (int row = 0; row < pages[p].rows; row++)
@@ -116,7 +117,7 @@ int main(int argc, char **argv) {
                 m.ff_table.count = (uint8_t)(variant == 0 ? 0 : variant == 1 ? 1 : 10);
                 for (int q = 0; q < 10; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 255; m.ff_table.e[q].won = 1; m.ff_table.e[q].endless = 1; m.ff_table.e[q].side = (uint8_t)((q & 1) | (q & 2) << 3); m.ff_table.e[q].seconds = 65535; m.ff_table.e[q].kills = 65535; m.ff_table.e[q].shots[q % 8] = 9; }
                 m.ff_row = row % MENU_FF_ROWS; m.ff_table.flags = (uint8_t)(variant >> 1 & 1); m.ff_arena = variant & 1; m.ff_side = variant & 1; m.ff_sides = (unsigned)(variant & 3);   /* FIREFIGHT's page: both rows, both sides, the discs that host one, both or none */
-                m.ff_arenas[0] = 0x33u; m.ff_arenas[1] = 0x0Fu;   /* the ARENA card with four chips: c40's ICEFALL, WHITEOUT; b30's LANDFALL, HIGH GROUND (the longest name) */
+                m.ff_arenas[0] = 0x33u; m.ff_arenas[1] = 0x0Fu;   /* the ARENA card with four chips: c40's ICEFALL, WHITEOUT; b30's BEACHHEAD, HIGH GROUND (the longest name) */
                 if (variant & 2) m.ff_arena = (variant & 1) ? 3 : 5;
                 for (int q = 0; q < 10; q++) m.ff_table.e[q].side = (uint8_t)((m.ff_table.e[q].side & 15u) | (unsigned)(q % MENU_FF_ARENAS) << 4);   /* every arena's name in a HIGH SCORES note */
                 for (int q = 0; q < 10; q++) ffr_entry_set_difficulty(&m.ff_table.e[q], (unsigned)(q % FF_STEPS), (unsigned)((q + variant) % FF_DIFFS), q & 1 ? 127u : 0u);   /* DIFFICULTY: every word, the widest contract number */

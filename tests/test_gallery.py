@@ -590,7 +590,7 @@ class WiringTests(unittest.TestCase):
         # Medium cutscenes used by Performance and Balanced presets.
         cutscene_note = menu[menu.index("case VROW_CUTSCENE_DETAIL:"):]
         cutscene_note = cutscene_note[:cutscene_note.index("break;")]
-        self.assertIn("MEDIUM+: Cortana glow, code rain.", cutscene_note)
+        self.assertIn("MEDIUM and up: Cortana glows.", cutscene_note)   # MENU_WORDING.md G3 (pass 2)
         guide = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("Cutscenes use CUTSCENE DETAIL for the Chief, Cortana, Johnson, code rain, glow", guide)
 

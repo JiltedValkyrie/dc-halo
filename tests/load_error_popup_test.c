@@ -6,6 +6,7 @@
 #include <string.h>
 #include "font.h"
 #include "menu.h"
+#include "version.h"   /* F-MP-VERSION: the shown line takes its number from version.h */
 #include "menu_draw.h"
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "load_error_popup check failed at line %d: %s\n", __LINE__, #c); return 2; } } while (0)
@@ -22,11 +23,11 @@ static void s_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t a
 }
 static const char *section_name(unsigned s) { return s ? "FINAL" : "BEGINNING"; }
 static const char *const version = "v0.3.11 Build 598 (37f61ba)";   /* halo_version_string(): the hash stays in the serial log */
-static const char *const shown_version = "v0.3.11 b598";   /* menu_draw.c version_text: what the page draws */
+static const char *const shown_version = "v" HALO_VERSION_SHOWN(HALO_VERSION_MAJOR, HALO_VERSION_MINOR, HALO_VERSION_PATCH) " b598";   /* menu_draw.c version_text: what the page draws, "v0.55 b598" (F-MP-VERSION: version.h's percent, the string's build number) */
 static const char *const full = "Level a30_a failed: Out of RAM: render buffers 11 KB free, 283 KB needed";
 
 static void draw(const menu_t *m, int controller) {
-    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL };
+    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL };
     menu_draw_info_t info = { controller, 0, 0, 1, 1, 0, 1000, version, "", section_name, 0 };
     shown_n = 0;
     menu_draw_page(&sink, m, &info);
@@ -57,7 +58,7 @@ int main(int argc, char **argv) {
 
     /* the footer carries no error any more: the same text appears nowhere on the page, the version and the page's hint stay */
     draw(&m, 1);
-    CHECK(!find("Out of RAM") && find(shown_version) && find("DREAMCAST EVOLVED"));
+    CHECK(!find("Out of RAM") && find(shown_version) && find("PRESS "));   /* the title behind (F-TITLE-LOCKUP: no name line in the footer) */
 
     /* the pop-up: the title, the numbers that were lost in the footer, the OK, no cut */
     menu_show_load_error(&m, full);

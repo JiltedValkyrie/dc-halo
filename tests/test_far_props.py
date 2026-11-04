@@ -46,7 +46,7 @@ class FarPropsTests(unittest.TestCase):
     def test_menu_note_says_outpost(self):
         draw = read("menu_draw.c")
         self.assertIn('*label = "FAR PROPS"', draw)
-        self.assertIn("Far trees and rocks stay to 152 m", draw)   # OUTPOST / FIREFIGHT always show them: the guide row says so (test_docs below)
+        self.assertIn("Trees and rocks stay to 152 m.", draw)   # pass 2 wording (Gouache / Scholar 11-03); OUTPOST / FIREFIGHT always show them: the guide row says so (test_docs below)
 
     def test_docs_say_on_in_every_preset(self):
         docs = Path(__file__).resolve().parents[1] / "docs"

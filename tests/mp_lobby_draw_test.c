@@ -22,7 +22,7 @@ static int width(void *u, mw_font_t font, const char *value, int pct) {
 int main(void) {
     menu_t m; menu_init(&m);
     m.mp_join_digits[MENU_MP_JOIN_ADDR-1]=1; /* joined fixture has a valid host address */
-    mw_sink_t sink = {NULL, rect, label, width, NULL};
+    mw_sink_t sink = {.rect=rect, .text=label, .width=width};
     menu_draw_info_t info = {0}; info.version = "test"; info.save_message = "";
     for (int theme = 0; theme < 2; theme++) {
         m.theme = theme;

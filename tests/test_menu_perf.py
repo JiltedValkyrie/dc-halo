@@ -92,14 +92,15 @@ class MenuSpeedTests(unittest.TestCase):
 
 
 class DynamicPipWiring(unittest.TestCase):
-    def test_dynamic_rows_animate_and_redraw(self):
+    def test_no_pips_no_video_redraw(self):
+        # pass 2 (Gouache 2026-11-03): the MEMORY block replaces the card's cost pips on both themes, so a DYNAMIC row no longer animates and VIDEO is a still page
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8", errors="replace")
-        self.assertIn("video_cost_animate(&m->video, picked, (uint32_t)p->info->now, &cost)", draw)   # the card's pips
+        self.assertNotIn("video_cost_animate", draw)
+        self.assertNotIn("pips_draw", draw)
         key = draw[draw.index("unsigned menu_draw_time_key("):]
         key = key[:key.index(chr(10) + "}" + chr(10))]
-        self.assertIn("pip_level_dynamic((uint32_t)now, 4)", key)   # the cached page redraws when a DYNAMIC row's level changes
-        self.assertIn("video_draw_dynamic", key)   # both DYNAMIC values (v43)
-        self.assertIn("video_object_dynamic", key)
+        self.assertNotIn("pip_level_dynamic", key)
+        self.assertNotIn("PAGE_VIDEO", key)
 
 
 if __name__ == "__main__":

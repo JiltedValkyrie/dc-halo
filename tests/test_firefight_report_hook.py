@@ -15,7 +15,7 @@ class Hooks(unittest.TestCase):
         level = read("src/level.c")
         for needle in ('#include "firefight_report.h"', "ffrep_t rep;", "ffrep_reset(&ff.rep);", "ffrep_on_kill(&ff.rep, flags, weapon.kind, ff.wave.run);",
                        "ffrep_on_hit(&ff.rep);", "ffrep_on_pool(&ff.rep, ff.pool_prev, pool);", "ff.rep.rank = rank;", "firefight_report_open(0, accept, back)",
-                       "firefight_report_open(1, accept, back)", "ffrep_draw_full(gallery_mw(), &ff.rep, ff_pick_names[ff.pick], ff_side_names[ff.side], ff.report_victory, ff.gameover_buttons ? FFREP_NO_STRIP : 0u, ff_overlay_chat());",
+                       "firefight_report_open(1, accept, back)", "ffrep_draw_full(gallery_mw(), &ff.rep, ff_place_name(), ff_side_names[ff.side], ff.report_victory, ff.gameover_buttons ? FFREP_NO_STRIP : 0u, ff_overlay_chat());",   # F38: the run's own place (a contract's, else the ARENA pick)
                        "if(!firefight_mode && !mp_mode && death_timer_expired("):   # F15: a match respawns (mp_level_tick); mp_mode is 0 off MP (level.c), campaign code unchanged
             self.assertIn(needle, level, needle)
         self.assertIn("hit && hit->source == -1 ? 1.0f : 0.0f", read("src/gameplay.c"))   # the player's hit: target[2] of GP_EVENT_ACTOR_HURT

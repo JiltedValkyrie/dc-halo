@@ -178,7 +178,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertNotRegex(text, r"model_detail_queue\[[^\]]*\]\s*=\s*armsmodel")
         menu = (ROOT / "src/menu_draw.c").read_text(encoding="utf8")
         note = extract(menu, r'\*label = "ARMOUR DETAIL"; \*note = "[^"]*";')
-        self.assertIn("Extra fine detail on the armour", note)   # the menu-note rule (2026-10-29): what it is; the hands and the under-load order are in docs/GAME_GUIDE.md and PERF_NOTES
+        self.assertIn("Fine detail on the armour.", note)   # pass 2 wording (Gouache / Scholar 11-03)   # the menu-note rule (2026-10-29): what it is; the hands and the under-load order are in docs/GAME_GUIDE.md and PERF_NOTES
         self.assertNotIn("4000", note)
 
     def test_residency(self):

@@ -23,6 +23,9 @@ typedef struct {
 } menu_draw_info_t;
 
 /* Draws the page m->page. Returns 1 when it is a menu page (every menu_page_t value is). */
+/* DOSSIER VIDEO's MEMORY block: the last level's end of load, set by level.c (HEAP after load row; the texture pool at the PVR init row). 0: no level loaded since power on. */
+typedef struct { uint32_t ram_free_kb, vram_pool_kb, vram_free_kb; } menu_memory_t;
+extern menu_memory_t menu_memory;
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info);
 int menu_page_wash(const menu_t *m);   /* MW_WASH_* for scene_set_wash */
 
@@ -51,6 +54,8 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row);
 #define MD_CARD_X 334
 #define MD_ROW_SCALE 84   /* list rows and the card's name, the mock's width */
 #define MD_CARD_R 604
+#define MD_LEVEL_LIST_W 298     /* LEVEL SELECT, both themes (pass 2): the list to x 339 holds the longest level name on one line, the card from 363 */
+#define MD_LEVEL_CARD_X 363
 #define MD_STRIP_Y 480          /* the help strip: chips on baseline 432, one status line on 454 (inside the 456 action safe line) */
 
 #endif

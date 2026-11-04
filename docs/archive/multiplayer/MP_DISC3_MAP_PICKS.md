@@ -21,3 +21,18 @@ H2 placements: Battle Rifle x2 (bases), SMG x4 (start), Carbine x2 (side ledges)
 ## Shared rules
 
 Gametypes: Slayer 15 kills, Team Slayer 50 (OpenCE build_game_variant_slayer is bible; my 25 withdrawn). Bot fill 7. Motion tracker ON (CE Slayer default). Shields recharge, 1:1 CE damage tables. No new visible look: CE Xbox map blurbs and loading tiles from her ISO ui.map. H2 ADDRESSES: any Midship data read from the H2 decomp goes same day into the dce-notes clone (AGENTS rule).
+
+### H2 -> CE swap additions for Lockout and Ivory Tower (Scholar ruling, 2026-11-03; Junior's export_netgame_h2 gaps)
+
+Host stays HANG 'EM HIGH for all three H2 maps: its staged tag set (models.json / tagindex) already carries pistol, sniper rifle, rocket launcher, rocket launcher ammo, over shield (the HEH "camo OR over shield" collection) and camo. No better host needed, 0 MB extra.
+
+| H2 item path | CE tag in HEH host | why |
+|---|---|---|
+| objects\weapons\pistol\magnum\magnum | weapons\pistol\pistol | same gun, H2 magnum is the CE pistol's heir; Lockout + Ivory dual-wield rows become one pistol |
+| objects\weapons\rifle\sniper_rifle\sniper_rifle | weapons\sniper rifle\sniper rifle | 1:1 (Lockout sniper tower, Ivory top); bots refuse it (mp_bot_gun.h zoom), players get it |
+| objects\weapons\support_high\rocket_launcher\rocket_launcher | weapons\rocket launcher\rocket launcher | 1:1 (Ivory bottom) |
+| objects\powerups\over_shield\over_shield | powerups\over shield | 1:1 (Ivory lift top) |
+| objects\powerups\rocket_launcher_ammo\rocket_launcher_ammo | powerups\rocket launcher ammo | CE has the tag and HEH holds it (5 refs); keep, do NOT drop, do NOT make it a second launcher |
+| Lockout: 2 equipment rows with empty itmc ref | SKIP, log row in the bake report | H2 placeholder rows (no collection = nothing spawns in H2 either) |
+
+Rule for later H2 maps: a path not in the table fails the bake on purpose; Scholar adds the row, Lead ratifies. H2 beam rifle / BR / carbine / sword / brute shot swaps stand as the Midship table.

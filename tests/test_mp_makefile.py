@@ -75,9 +75,21 @@ class MpMakefile(unittest.TestCase):
             mobj = obj.replace("build/", "build/mp/", 1)
             got = mp[mobj]
             self.assertIn(" -DDCE_MULTIPLAYER=1 ", got, mobj)
-            want = line.replace(" -o " + obj, " -o " + mobj).replace("-DSERIAL_VERBOSE=0", "-DSERIAL_VERBOSE=1")
+            want = line.replace(" -o " + obj, " -o " + mobj).replace("-DSERIAL_VERBOSE=0", "-DSERIAL_VERBOSE=1").replace(" -include build/version_stamp.h", " -include build/mp/version_stamp.h")   # the MP ELF's own stamp (same number and hash)
             self.assertEqual(got.replace(" -DDCE_MULTIPLAYER=1", ""), want, mobj)
         self.assertNotIn("DCE_MULTIPLAYER", dry("all"))
+
+    def test_mp_elf_has_its_own_version_stamp_with_the_image_counter(self):
+        """The MP ELF is stamped with the same build number its image name gets (one counter: build_number.py next / name) into build/mp/version_stamp.h; the MP
+        version (src/version.h HALO_MP_VERSION_*) is a label for src/ and the image name, never in the stamp or the counter."""
+        mk = (ROOT / "mk/mp.mk").read_text(encoding="utf-8")
+        self.assertIn("MP_VERSION_STAMP = build/mp/version_stamp.h", mk)
+        self.assertIn('HALO_BUILD_NUMBER %s', mk)
+        self.assertIn('"$(BUILD_NUMBER)"', mk)   # the campaign Makefile's counter value: images at the campaign version
+        self.assertNotIn("HALO_MP_LABEL", mk)
+        self.assertIn("build/mp/version.o: EXTRA_CFLAGS += -include $(MP_VERSION_STAMP)", mk)
+        self.assertIn("build/version_stamp.h", dry("all"))
+        self.assertNotIn("build/mp/version_stamp.h", dry("all"))   # the campaign build never touches the MP stamp
 
     def test_mp_elf_links_the_mp_objects(self):
         links = [l for l in dry("mp-elf").splitlines() if l.startswith("kos-cc") and " -c " not in l]
@@ -123,7 +135,7 @@ class MpMakefile(unittest.TestCase):
         m = re.search(r'-e "(\S+)" -D "(\S+)" -o "(\S+)\.tmp\.cdi" .*--no-padding', out)
         self.assertTrue(m, out[-1500:])
         self.assertEqual(m.group(2), "assets_build/disc_mp")
-        self.assertRegex(m.group(3), r"halo-dce-v\d+\.\d+\.\d+-b\d+-mp-PARITYTEST$")
+        self.assertRegex(m.group(3), r"halo-dce-v\d+\.\d\d-b\d+-mp\d+\.\d\d-PARITYTEST$")   # -mp0.15: the MP version label (percent spelling)
 
 
 if __name__ == "__main__":

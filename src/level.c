@@ -16,6 +16,7 @@
 #include "hud_game.h"
 #include "texcap.h"
 #include "menu_sink_hud.h"   /* mw_text_fit through the HUD quads (gallery_row_draw) */
+#include "menu_draw.h"       /* menu_memory: the DOSSIER VIDEO MEMORY figures, set at end of load */
 #include "firefight_report.h"   /* the CARNAGE REPORT: counters and the end of run screen */
 #include "firefight_overlay.h"  /* FIREFIGHT's pause overlay: START opens it over the running game */
 #include "firefight_tp.h"
@@ -23040,6 +23041,13 @@ static void mp_pause_draw(void) {
 }
 #endif
 /* A label on the left, its value on the right, as the report's rows (the overlay's own: the report's helpers are its internals). */
+/* The run's place for the overlay and the report: a contract's own name (contract 9 plays pick 2, BEACHHEAD, as LANDFALL), an O6 mission's, else the ARENA row's (Lead 11-03) */
+static const char *ff_place_name(void) {
+    const opc_contract_t *c = ff.contract ? opc_get(ff.contract) : NULL;
+    if (c) return c->place;
+    if (ff.mission >= 0 && ff.mission < OPM_ARENAS) return opm_arenas[ff.mission].name;
+    return ff_pick_names[ff.pick];
+}
 static void ffo_row_c(const mw_sink_t *s, int x, int w, int base, const char *label, const char *value, uint32_t value_argb) {
     const int value_w = s->width(s->user, MW_FONT_SMALL, value, 100);
     mw_text_fit(s, MW_FONT_SMALL, x + 14, base, label, MW_ITEM, w - 28 - value_w - 10, 100, 70, 0);
@@ -23110,7 +23118,7 @@ static void firefight_overlay_draw(void) {
         ffrep_time_text((uint32_t)d->clock, line, sizeof(line));
         ffo_row(s, lx, w, 236, "TIME", line);
         ffo_row(s, rx, w, 116, "SIDE", ff_side_names[ff.side]);
-        ffo_row(s, rx, w, 140, "ARENA", ff_pick_names[ff.pick]);
+        ffo_row(s, rx, w, 140, "ARENA", ff_place_name());
         ffo_row(s, rx, w, 164, "FRAME RATE", ff_fps60 ? "60" : "30");
         const ffa_t *a = ff_overlay_allies();
         int listed = 0;
@@ -23126,7 +23134,7 @@ static void firefight_overlay_draw(void) {
         if (!listed) ffo_row(s, rx, w, 200, "ALLIES", "NONE");
     } else {   /* CARNAGE: the report of the run so far, the same layout as the end screen */
         ffrep_t r;
-        if (ff_overlay_report(&r)) ffrep_draw_full(s, &r, ff_pick_names[ff.pick], ff_side_names[ff.side], 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, ff_overlay_chat());   /* no CONTINUE strip, no scrim of its own: the overlay has both */
+        if (ff_overlay_report(&r)) ffrep_draw_full(s, &r, ff_place_name(), ff_side_names[ff.side], 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, ff_overlay_chat());   /* no CONTINUE strip, no scrim of its own: the overlay has both */
         else { mw_card(s, 40, 90, 560, 316); mw_text_fit(s, MW_FONT_SMALL, 54, 120, "The carnage report of this run shows here as it goes.", MW_MUTE, 530, 100, 80, 0); }
     }
     for (int r = 0; r < FFO_ROWS; r++) {   /* the buttons */
@@ -23342,7 +23350,7 @@ static void firefight_pickup_tags_draw(void) {
 static void firefight_hud(void) {
     if (!firefight_mode || !hud_text_ready()) return;
     if (ff.report_on) {   /* the CARNAGE REPORT replaces the rest of the screen: flat quads and the menus' text, no bitmap */
-        ffrep_draw_full(gallery_mw(), &ff.rep, ff_pick_names[ff.pick], ff_side_names[ff.side], ff.report_victory, ff.gameover_buttons ? FFREP_NO_STRIP : 0u, ff_overlay_chat());
+        ffrep_draw_full(gallery_mw(), &ff.rep, ff_place_name(), ff_side_names[ff.side], ff.report_victory, ff.gameover_buttons ? FFREP_NO_STRIP : 0u, ff_overlay_chat());
         if (ff.gameover_buttons) ffgo_draw(gallery_mw(), &ff_gameover);
         return;
     }
@@ -24414,7 +24422,7 @@ static void vehicle_damage_smoke(float dt) {
 /* F-DOSSIER-SAIRA: Saira on the pause pages under the DOSSIER theme, gameplay resident 0: called before each menu frame (open 1) and at the end of the modal loop (open 0); THEME may change while paused. FIREFIGHT's overlay stays on the HUD fonts: the world runs under it, no disc read. */
 static void pause_fonts_sync(int open) {
     static int refused;
-    const int want = open && (pause_menu->page == PAGE_THEME_ASK ? pause_menu->theme_row : pause_menu->theme) == 1;
+    const int want = MW_DOSSIER_SAIRA && open && (pause_menu->page == PAGE_THEME_ASK ? pause_menu->theme_row : pause_menu->theme) == 1;
     if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open() != 0; }   /* no upload under a frame in flight */
     else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* both TA banks may still hold the atlases */
     if (!open) refused = 0;
@@ -32705,6 +32713,7 @@ static int level_view_match(const char *name, const controls_t *controls, const 
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
 #endif
     release_menu_buffers();   /* F1-F4: no menu or credits buffer survives into a level */
+    loading_title(NULL);   /* G7 */
     static float saved_cam[3], saved_yaw, saved_pitch;
     int paused = 0;
     memset(&player_throw, 0, sizeof(player_throw));   /* no throw carries over a load, a revert or a new BSP */
@@ -33060,7 +33069,10 @@ resident_fallback:
         struct mallinfo mi=mallinfo();
         char frag[112];
         heap_frag_text(frag,sizeof(frag));   /* D0: the largest block next to the total */
-        printf("HEAP after load: free %lu KB, arena free %lu KB, %s\n",(unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024),frag);
+        const size_t ram_free=sys_free_ram();
+        printf("HEAP after load: free %lu KB, arena free %lu KB, %s\n",(unsigned long)(ram_free/1024),(unsigned long)(mi.fordblks/1024),frag);
+        /* DOSSIER VIDEO's MEMORY: one set, one moment (Parity 11-03: level_pvr_start also runs for the credits, OUTPOST intro / reader, cutscenes, so the pool is taken here, from vram_pool, never there) */
+        menu_memory=(menu_memory_t){ (uint32_t)(ram_free/1024), (uint32_t)(vram_pool/1024), (uint32_t)(pvr_mem_available()/1024) };
         heap_census_row("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
     }
 #if DCE_MULTIPLAYER
@@ -34877,6 +34889,7 @@ static void campaign_credits(int music_volume) {
  * (credits_roll, OpenCE bink_playback.c:998). DEPARTURE: OpenCE plays the credits only after the last map; the user asked for them in the menu. */
 void level_credits(const video_t *video, int music_volume) {
     release_menu_buffers();   /* the title music's fill buffer goes before the roll takes its own (credits_play.c music_start) */
+    loading_title(NULL);   /* G7 */
     wide_forced_off=1;   /* the roll runs at 640x480 */
     level_pvr_start(video);
     video_setup(video);
@@ -34891,6 +34904,7 @@ void level_credits(const video_t *video, int music_volume) {
 /* OUTPOST O9: the base's levels (HALOPOST base[], d2's outpost_save.h) and the ARMOURY pick for the next FIREFIGHT run; d2 calls it before level_firefight.
  * Without OUTPOST_RELEASE the levels stay 0: today's FIREFIGHT. */
 void level_outpost_base(const uint8_t levels[6], unsigned armoury_pick) {
+    loading_title(NULL);   /* G7 */
     _Static_assert(OBA_FACILITIES == 6, "level.h level_outpost_base takes the six HALOPOST base bytes");
     memset(ff_base, 0, sizeof(ff_base));
     ff_armoury_pick = 0;
@@ -34904,6 +34918,7 @@ void level_outpost_base(const uint8_t levels[6], unsigned armoury_pick) {
  * (the HALOFIRE table is read for its flags, never written), solo. The facility must be bought (level_outpost_base). Returns level_firefight's result, -1 when the range is closed. */
 int level_outpost_range(const controls_t *controls, const video_t *video, int music_volume, int side, ffr_table_t *record) {
     release_menu_buffers();
+    loading_title(NULL);   /* G7 */
     const oba_range_t cfg = obase_range(ff_base);
     if (!OUTPOST_RELEASE || !cfg.open) return -1;
     memset(&ff_range, 0, sizeof(ff_range));
@@ -34915,6 +34930,7 @@ int level_outpost_range(const controls_t *controls, const video_t *video, int mu
 
 int level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female) {
     release_menu_buffers();   /* the title music's stream is alive here: its fill buffer stays (audio_release_buffers), everything else goes */
+    loading_title(NULL);   /* G7 */
     wide_forced_off=1;   /* the scene runs at 640x480 */
     level_pvr_start(video);
     video_setup(video);
@@ -34926,6 +34942,7 @@ int level_outpost_intro(const video_t *video, int music_volume, const char tag[5
 }
 int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[5], int female, int music_volume) {
     release_menu_buffers();
+    loading_title(NULL);   /* G7 */
     wide_forced_off=1;
     level_pvr_start(video);
     video_setup(video);
@@ -34937,6 +34954,7 @@ int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, con
 }
 int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], int female, int music_volume) {
     release_menu_buffers();
+    loading_title(NULL);   /* G7 */
     wide_forced_off=1;
     level_pvr_start(video);
     video_setup(video);
@@ -35320,6 +35338,7 @@ static int campaign_body_placeholder_held(void) { return campaign_body_placehold
 static int theatre_scene=-1;   /* level_theatre: the scene this level_campaign plays alone */
 int level_campaign(int action,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {
     release_menu_buffers();   /* F1-F4 */
+    loading_title_level();   /* G7: the loading screen names the level */
     campaign_error[0]=0;
     loading_error=0;
     if(action==4) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
@@ -35577,6 +35596,7 @@ done:
 }
 
 int level_theatre(unsigned scene,unsigned difficulty,const controls_t *controls,const video_t *video,int music_volume) {
+    loading_title_level();   /* G7 */
     theatre_scene=(int)scene;
     level_set_start_section(0);
     return level_campaign(1,difficulty,controls,video,music_volume);
@@ -37699,6 +37719,7 @@ static uint16_t gallery_disc_maps(void) {
 int level_gallery(const controls_t *controls, const video_t *video, int *unlocks) {
     if (!GALLERY_MODE) return 0;
     release_menu_buffers();   /* the viewer keeps the title music's stream, so its fill buffer stays; the rest goes */
+    loading_title(NULL);   /* G7: LOADING */
     printf("GALLERY enter: %lu KB RAM free (the music's 256 KB read-ahead ring is already taken from it), %lu KB VRAM free\n", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     audio_music_stats_reset("GALLERY");
     static controls_t default_controls;
@@ -38120,16 +38141,24 @@ unsigned level_firefight_arenas(int side) {
     if (picks >> opm_arenas[OPM_LANDFALL].bsp_pick & 1u) picks &= ~(1u << ff_row_pick(FF_ARENA_LANDFALL));   /* O6: LANDFALL is the real beach where the host has it (one LANDFALL in the row) */
     return picks;
 }
-/* The sides this disc can host, one bit each (FF_SIDE_*): the menu's FIGHT row offers these. */
+/* The sides this disc can host, one bit each (FF_SIDE_*): the menu's FIGHT row offers these. A side not here carries the disc of its first host map in 4 bits
+ * from MENU_FF_DISC_SHIFT (menu_ff_side_disc: the card's "On disc n"), 0 when that map's disc is the one in the drive (nothing to ask for). */
 unsigned level_firefight_sides(void) {
+    const uint16_t here = gallery_disc_maps();
     unsigned sides = 0;
     for (int side = 0; side < FF_SIDES; side++) {
         if (side == FF_SIDE_QUARANTINE && !OUTPOST_RELEASE) continue;   /* the third side is OUTPOST's */
         const char *folder;
-        if (firefight_host(side, &folder) >= 0) sides |= 1u << side;
+        if (firefight_host(side, &folder) >= 0) { sides |= 1u << side; continue; }
+        const int m = firefight_map_index(ff_hosts[side][0].map, 0xFFFFu);
+        unsigned disc = m >= 0 ? map_info((unsigned)m)->disc : 0u;
+        for (unsigned i = 0; i < MAP_COUNT && disc; i++) if ((here >> i & 1u) && map_info(i)->disc == disc) disc = 0;
+        sides |= (disc & 15u) << (MENU_FF_DISC_SHIFT + 4 * side);
     }
     return sides;
 }
+/* F-FF-DISC-PROMPT: the side's first host, the map level_firefight_sides takes the disc number from; main.c ff_disc_ready hands it to disc_prompt_ensure */
+int level_firefight_side_map(int side) { return side >= 0 && side < FF_SIDES ? firefight_map_index(ff_hosts[side][0].map, 0xFFFFu) : -1; }
 
 /* The host map's own music: the first looping sound ("dnsl", lsnd reversed) of the tag index whose name holds "music". The model viewer's songs (audio.c) are a
  * separate stream that cannot run beside the campaign's sound (snd_stream_init_ex of audio.c against the dialogue streams), so the arena plays the map's loop through
@@ -38269,6 +38298,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     ff_record_to = record;
     if (side < 0 || side >= FF_SIDES) side = FF_SIDE_COVENANT;
     const int pick = arena >= 0 && arena < FF_PICKS ? arena : FF_ARENA_PURGATORY;   /* the ARENA row's choice; `arena` becomes its rules below, once the host's folder is set */
+    loading_title(cc ? cc->place : ff_pick_names[pick]);   /* G7 (Gouache): the arena the player picked, a contract's own place */
     arena = ff_pick_flat_row(pick) >= 0 ? ff_pick_flat_row(pick) : FF_ARENA_PURGATORY;
     const char *host_folder = NULL;
     const int host = cc ? firefight_map_index(cc->map, gallery_disc_maps()) : firefight_host(side, &host_folder);   /* a contract: its own level's map and folder */

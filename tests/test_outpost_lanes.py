@@ -37,7 +37,7 @@ class Host(unittest.TestCase):
             run = subprocess.run([str(build(directory, "outpost_lanes_real_test.c", [str(ROOT / "src/collision.c")])), str(built), str(ROOT / "tools/assets/outpost_arenas")], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout)
         self.assertIn("4 free play arenas run, 0 failures", run.stdout)
-        for name, lanes in (("LANDFALL", 17), ("HIGH GROUND", 11), ("ICEFALL", 13), ("WHITEOUT", 15)):
+        for name, lanes in (("BEACHHEAD", 17), ("HIGH GROUND", 11), ("ICEFALL", 13), ("WHITEOUT", 15)):
             self.assertRegex(run.stdout, name + r"\s+\w+\s+\w+\s+barrier 1:\s+" + str(lanes) + " of 24 lanes")
         self.assertRegex(run.stdout, r"contract 17\s.*too few lanes")   # THE STACKS keeps its baked spots
         self.assertRegex(run.stdout, r"contract 2\s.*room: no barrier")

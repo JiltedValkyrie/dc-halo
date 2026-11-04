@@ -1,5 +1,6 @@
 """The menu logo: tracked source, baked by tools/extract-menu-graphics.py in any format; a missing source is a loud error."""
 import importlib.util
+import re
 import struct
 import tempfile
 import unittest
@@ -28,6 +29,12 @@ class Logo(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<4H", b, 4), (1024, 128, 800, 120))
         self.assertEqual(len(b), 16 + 32 + 65536)
         self.assertEqual({w & 0xfff for w in struct.unpack_from("<16H", b, 16)}, {0xfff})
+
+    def test_title_lockup_height_is_the_art(self):
+        """F-TITLE-LOCKUP: menu_draw.c sets the word line under MW_TITLE_LOGO_H, scene.c draws the art's own height at 576 wide: they must agree."""
+        h = (ROOT / "src/menu_widgets.h").read_text(encoding="utf-8")
+        w, lh = (int(re.search(r"#define %s (\d+)" % n, h).group(1)) for n in ("MW_TITLE_LOGO_W", "MW_TITLE_LOGO_H"))
+        self.assertEqual(lh, 120 * w // 800)   # logo_title.argb's 800 x 120 art (test_title_logo)
 
     def test_sizes_per_format(self):
         for fmt, size in (("PAL4", 16384 + 32), ("PAL8", 32768 + 512), ("ARGB4444", 65536)):

@@ -26,4 +26,16 @@ int menu_font_ascent(mw_font_t font);   /* the font's ascent in pixels at 100 % 
 void menu_frame_set_icons(const menu_icons_t *icons);
 int menu_frame_icon(const mw_sink_t *s, unsigned icon, int x, int y);
 
+/* Level banners (menu_banner.c, F-MENU-BANNERS): the frame sink's mw_sink_t.image records the page's request, scene.c draws the banner over the frame every
+ * frame (menu_frame_banner) with the texture menu_banner_header gives. The loader and the freer are the video memory owner's (scene_init registers them): NULL
+ * (host tests, a build without banners) = no pictures, every request is refused and the page keeps its text. */
+typedef struct {
+    int (*load)(int set);   /* 1 when the set is resident after the call (loads it when it is not) */
+    void (*free)(void);     /* every banner freed */
+    int (*has)(int set, int id);   /* 1 when banner `id` of the resident set exists (a short pack has fewer): no picture otherwise */
+} menu_frame_banners_t;
+void menu_frame_set_banners(const menu_frame_banners_t *banners);
+int menu_frame_banner(int *set, int *id, int *x, int *y, int *w, int *h);   /* 1 when the page this frame shows has a banner (its rectangle in menu pixels) */
+void menu_frame_banner_forget(void);   /* the request is dropped (the scene shut down: its pictures are gone) */
+
 #endif

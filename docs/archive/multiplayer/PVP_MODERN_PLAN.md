@@ -25,6 +25,53 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
+### Upstream refresh (2026-11-03, after 70223788)
+
+Merged `origin/feature/multiplayer` at `68f24377` into this feature branch.
+This incorporates 38 upstream commits, including the approved menu themes,
+loading/title presentation, banner support, MP build stamp/version spelling,
+vehicle asset build fixes and Halo 2 extraction tooling. No conversion or image
+build was run. XFAR remains inert/parked, as upstream intended. Main was not
+changed. The two documentation conflicts retain both teams' history; this plan
+is MP-10 in the multiplayer index, preserving upstream's MP-07/08/09 rows.
+
+The combat, movement, packet and session implementations are unchanged by this
+merge. Our ready/load service callbacks and online pages survive the automatic
+source merge. The new optional menu image callback required a designated
+initializer in the lobby drawing fixture. Banner tests now honor SH4ZAM, and
+the MP fixture suppresses only Clang's unused SH4ZAM INFINITY diagnostic under
+fast-math; Werror and fast-math remain enabled. These test-only adaptations add
+0 B runtime RAM, VRAM or AICA. Upstream's menu allocations/residency and target
+text/stack still need real target measurements; this source merge does not
+certify the 2 MiB heap / 448 KiB VRAM / zero UPFAIL gates.
+
+Windows-native evidence: 97 distinct focused checks passed across the recovery
+runs, including lobby and match glue, bot/rules fixtures, v1/input/snapshot
+codecs, modem cadence, load/network servicing, frozen a10 source guards and
+menu banner parsing/drawing. Receipts: `upstream-sync-core-second.log` (29 pass,
+9 skip, then a test-import setup error), `upstream-sync-isolation-ui.log`
+(31 pass, 6 skip, then a nonexistent module name), `upstream-sync-ui-final.log`
+(12 pass, 2 skip, then the Clang diagnostic), and
+`upstream-sync-match-final.log` (25 pass, zero skips, 38.265 s). The import setup
+and module selection were corrected, the banner native skip was subsequently
+executed and passed, and the Clang failure was corrected and rerun. Remaining
+16 skipped checks: eight GNU make checks and one POSIX shell recipe check
+(unavailable Windows tools), three frozen bake checks plus one bridge baked-data
+check and one font-pack theme check (assets absent), one baked MP XFAR check,
+and one explicitly parked XFAR hook check. None is counted as passed. Compiler
+is the Windows Zig/Clang fallback, not SH-4 GCC. Formal Haiku review remains
+unavailable and unpassed; no SH-4/Flycast/hardware/DreamPi/WAN acceptance.
+
+**Current step / next:** push this source integration checkpoint, then finish
+shared online grenade recovery/guest unzoom and wire the minimum menu-to-match
+launch for a paired smoke test; presentation/items and the full demo acceptance
+remain open. The three prior RE4 extraction PIDs ended by the 23:44 local recheck, but
+the RE4 pipelines continue (2448114/2488420), with route build 2670614
+observed live. Heavy Halo work remains held. Continue only small serial
+Windows checks at one CPU/BelowNormal; recheck those processes before any heavy
+work. All recurring automations remain stopped. Campaign percentage stays 55;
+the imported upstream MP 15 label is not new acceptance of our online demo.
+
 ### Host-owned human grenades (2026-11-03, after 82e834fd)
 
 Remote throws now use the player projectile path, with the remote actor as

@@ -1,6 +1,6 @@
 # Xbox retail game types and default variants = menu content for the 1:1 pass (Scholar, 2026-11-03; MP_PHASE2 sec 2). Lore + OpenCE data, no code.
 
-Source: OpenCE game/game_engine.c build_game_variant_* (26 builders, :6046 slayer onward; name lookup :7069), weapon set enum :670, vehicle set enum :695. Respawn columns are ticks in the code (30 tps): shown here in seconds as the menu shows them. Menu names (Xbox retail "Game Type" list, 5 categories) from memory of the Xbox screen, MED confidence on exact casing; code name is the truth. Parity owns the ported / not table (MP_MODES_PARITY.md); this file is what the player expects to see.
+Source: OpenCE game/game_engine.c build_game_variant_* (26 builders, :6046 slayer onward; name lookup :7069), weapon set enum :670, vehicle set enum :695. Respawn columns are ticks in the code (30 tps): shown here in seconds as the menu shows them. Menu names = the Xbox retail strings, read 11-03 from her ISO ui.map, ustr `ui\default_multiplayer_game_setting_names` (26: Slayer, Slayer Pro, Elimination, Phantoms, Endurance, Rockets, Snipers, Oddball, Reverse Tag, Accumulate, Juggernaut, Stalker, King, King Pro, Crazy King, Race, Rally, CTF, Invasion, Iron CTF, CTF Pro, Team Race, Team Rally, Team Ball, Team King, Team Slayer); code name per OpenCE builder. Parity owns the ported / not table (MP_MODES_PARITY.md); this file is what the player expects to see.
 
 ## Five categories, as the Xbox menu groups them
 
@@ -24,7 +24,7 @@ Source: OpenCE game/game_engine.c build_game_variant_* (26 builders, :6046 slaye
 | Oddball | oddball | 2 min held | no | 5 | none | hold the skull |
 | Team Ball | team_oddball | 2 min | yes | 10 | none | generic start |
 | Reverse Tag | reverse_tag | 2 min | no | 5 | none | tracker OFF, carrier hunted |
-| Accumulation | accumulation | 5 | no | 5 | none | points per second held |
+| Accumulate | accumulation | 5 | no | 5 | none | points per second held |
 | Juggernaut | juggernaut | 10 | no | 5 | Warthogs | ball carrier is the juggernaut |
 | Stalker | stalker | 10 | no | 5 | Warthogs | hunt the carrier |
 
@@ -55,7 +55,7 @@ Source: OpenCE game/game_engine.c build_game_variant_* (26 builders, :6046 slaye
 | Team Race | team_race | 3 laps | yes | Warthogs | |
 | Team Rally | team_rally | 5 | yes | Warthogs | |
 
-26 built-ins. Xbox retail menu showed these plus "Custom" slots the player edits (saved variants). The menu names above with "Pro" / "Team Ball" / "Chiron"-style wording: MED; code names and numbers: data.
+26 built-ins, names now data (ui.map ustr, 11-03). Xbox retail menu showed these plus "Custom" slots the player edits (saved variants).
 
 ## Variant settings a player expects to edit (Xbox "Edit Game Type" screen, OpenCE universal_variant fields)
 

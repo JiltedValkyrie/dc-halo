@@ -1,0 +1,1856 @@
+{
+  "actors": [],
+  "baseline": "4e00d827be274f5289882125490acfd2c6c0c5661229535658ad2740b9ab609e",
+  "created_utc": "2026-11-01T03:08:01.271261+00:00",
+  "id": "54a4b8ab-f197-4eeb-8751-dc6d72e8cdd2",
+  "name": "Saved 2026-10-31 23:08",
+  "placements": [
+    {
+      "block_index": 4,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #4",
+      "pos": [
+        23.902997970581055,
+        39.66039276123047,
+        61.86960983276367
+      ]
+    },
+    {
+      "block_index": 6,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #6",
+      "pos": [
+        -13.162351608276367,
+        46.62306213378906,
+        60.59278106689453
+      ]
+    },
+    {
+      "block_index": 7,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 69,
+      "name": "tree_pine_tall #7",
+      "pos": [
+        -13.934300422668457,
+        53.1338005065918,
+        61.09400177001953
+      ]
+    },
+    {
+      "block_index": 10,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #10",
+      "pos": [
+        -14.373041152954102,
+        28.63062286376953,
+        60.13276290893555
+      ]
+    },
+    {
+      "block_index": 13,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 69,
+      "name": "tree_pine_tall #13",
+      "pos": [
+        4.2122697830200195,
+        22.709800720214844,
+        61.30229949951172
+      ]
+    },
+    {
+      "block_index": 18,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #18",
+      "pos": [
+        20.16927719116211,
+        47.795799255371094,
+        61.01141357421875
+      ]
+    },
+    {
+      "block_index": 19,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #19",
+      "pos": [
+        -9.656664848327637,
+        35.19538497924805,
+        60.26805114746094
+      ]
+    },
+    {
+      "block_index": 21,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #21",
+      "pos": [
+        -6.524245738983154,
+        62.94387435913086,
+        60.3987922668457
+      ]
+    },
+    {
+      "block_index": 22,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 69,
+      "name": "tree_pine_tall #22",
+      "pos": [
+        15.527999877929688,
+        52.10530090332031,
+        61.27989959716797
+      ]
+    },
+    {
+      "block_index": 30,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #30",
+      "pos": [
+        42.74934387207031,
+        39.391483306884766,
+        65.08136749267578
+      ]
+    },
+    {
+      "block_index": 33,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 69,
+      "name": "tree_pine_tall #33",
+      "pos": [
+        -0.5536810159683228,
+        39.24209976196289,
+        60.63990020751953
+      ]
+    },
+    {
+      "block_index": 37,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 69,
+      "name": "tree_pine_tall #37",
+      "pos": [
+        -6.266670227050781,
+        18.49720001220703,
+        60.73740005493164
+      ]
+    },
+    {
+      "block_index": 38,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #38",
+      "pos": [
+        -35.70872116088867,
+        46.64716339111328,
+        60.734832763671875
+      ]
+    },
+    {
+      "block_index": 41,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #41",
+      "pos": [
+        -32.29417419433594,
+        17.529783248901367,
+        63.67932891845703
+      ]
+    },
+    {
+      "block_index": 45,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 69,
+      "name": "tree_pine_tall #45",
+      "pos": [
+        -21.907400131225586,
+        3.2310400009155273,
+        63.338600158691406
+      ]
+    },
+    {
+      "block_index": 46,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #46",
+      "pos": [
+        -16.23838996887207,
+        -3.0886032581329346,
+        64.79833984375
+      ]
+    },
+    {
+      "block_index": 49,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #49",
+      "pos": [
+        -25.832239151000977,
+        2.591826915740967,
+        62.38969802856445
+      ]
+    },
+    {
+      "block_index": 51,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 69,
+      "name": "tree_pine_tall #51",
+      "pos": [
+        -21.630599975585938,
+        62.62200164794922,
+        62.64670181274414
+      ]
+    },
+    {
+      "block_index": 53,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 69,
+      "name": "tree_pine_tall #53",
+      "pos": [
+        -37.83060073852539,
+        36.45650100708008,
+        62.63520050048828
+      ]
+    },
+    {
+      "block_index": 58,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #58",
+      "pos": [
+        -33.040374755859375,
+        55.117000579833984,
+        61.84974670410156
+      ]
+    },
+    {
+      "block_index": 61,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 69,
+      "name": "tree_pine_tall #61",
+      "pos": [
+        -19.574600219726562,
+        26.97960090637207,
+        60.7036018371582
+      ]
+    },
+    {
+      "block_index": 64,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 69,
+      "name": "tree_pine_tall #64",
+      "pos": [
+        -30.663999557495117,
+        -7.138189792633057,
+        61.0088005065918
+      ]
+    },
+    {
+      "block_index": 82,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #82",
+      "pos": [
+        31.00294303894043,
+        -33.16261672973633,
+        65.5189437866211
+      ]
+    },
+    {
+      "block_index": 86,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 69,
+      "name": "tree_pine_tall #86",
+      "pos": [
+        20.783100128173828,
+        -43.53730010986328,
+        66.21939849853516
+      ]
+    },
+    {
+      "block_index": 113,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 88,
+      "name": "boulder_granite_large #113",
+      "pos": [
+        -78.94471740722656,
+        -72.72972106933594,
+        38.30638885498047
+      ]
+    },
+    {
+      "block_index": 117,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 88,
+      "name": "boulder_granite_large #117",
+      "pos": [
+        -87.27230072021484,
+        -54.0364990234375,
+        38.81919479370117
+      ]
+    },
+    {
+      "block_index": 168,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 29,
+      "name": "lifepod_crashed #168",
+      "pos": [
+        -14.311500549316406,
+        39.07307815551758,
+        60.1121826171875
+      ]
+    },
+    {
+      "block_index": 172,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 29,
+      "name": "pod_of_death",
+      "pos": [
+        31.484493255615234,
+        -102.56769561767578,
+        58.655662536621094
+      ]
+    },
+    {
+      "block_index": 187,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #187",
+      "pos": [
+        46.04118347167969,
+        -108.24736785888672,
+        60.98613739013672
+      ]
+    },
+    {
+      "block_index": 191,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #191",
+      "pos": [
+        37.36677932739258,
+        -87.6611557006836,
+        59.92028045654297
+      ]
+    },
+    {
+      "block_index": 192,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 69,
+      "name": "tree_pine_tall #192",
+      "pos": [
+        20.30820083618164,
+        -75.84390258789062,
+        58.62459945678711
+      ]
+    },
+    {
+      "block_index": 197,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #197",
+      "pos": [
+        31.53113555908203,
+        -76.53741455078125,
+        58.60506820678711
+      ]
+    },
+    {
+      "block_index": 203,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #203",
+      "pos": [
+        23.384708404541016,
+        -84.5381088256836,
+        58.097599029541016
+      ]
+    },
+    {
+      "block_index": 252,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #252",
+      "pos": [
+        37.11547088623047,
+        42.65119934082031,
+        63.60501480102539
+      ]
+    },
+    {
+      "block_index": 256,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #256",
+      "pos": [
+        -5.059441566467285,
+        48.06196212768555,
+        60.18393325805664
+      ]
+    },
+    {
+      "block_index": 263,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #263",
+      "pos": [
+        6.380012512207031,
+        55.496490478515625,
+        60.2373161315918
+      ]
+    },
+    {
+      "block_index": 280,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #280",
+      "pos": [
+        29.12669563293457,
+        -68.01060485839844,
+        58.564266204833984
+      ]
+    },
+    {
+      "block_index": 287,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #287",
+      "pos": [
+        25.378454208374023,
+        -93.01717376708984,
+        58.62860107421875
+      ]
+    },
+    {
+      "block_index": 292,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 69,
+      "name": "tree_pine_tall #292",
+      "pos": [
+        49.1349983215332,
+        -63.975399017333984,
+        59.749900817871094
+      ]
+    },
+    {
+      "block_index": 297,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #297",
+      "pos": [
+        30.22182273864746,
+        -5.46059513092041,
+        72.10400390625
+      ]
+    },
+    {
+      "block_index": 299,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 88,
+      "name": "boulder_granite_large #299",
+      "pos": [
+        27.52806854248047,
+        -7.568811893463135,
+        71.84186553955078
+      ]
+    },
+    {
+      "block_index": 305,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 69,
+      "name": "tree_pine_tall #305",
+      "pos": [
+        -62.632301330566406,
+        -14.99269962310791,
+        53.07709884643555
+      ]
+    },
+    {
+      "block_index": 306,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #306",
+      "pos": [
+        -63.424285888671875,
+        -7.293860912322998,
+        54.2761344909668
+      ]
+    },
+    {
+      "block_index": 308,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 80,
+      "name": "tree_pine #308",
+      "pos": [
+        -62.89240264892578,
+        -19.3901309967041,
+        51.67934036254883
+      ]
+    },
+    {
+      "block_index": 515,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 104,
+      "name": "boulder_granite_gigantic #515",
+      "pos": [
+        24.57038688659668,
+        -29.64080047607422,
+        67.40858459472656
+      ]
+    },
+    {
+      "block_index": 526,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 104,
+      "name": "boulder_granite_gigantic #526",
+      "pos": [
+        -64.37464141845703,
+        -67.05552673339844,
+        39.71689987182617
+      ]
+    },
+    {
+      "block_index": 527,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 104,
+      "name": "boulder_granite_gigantic #527",
+      "pos": [
+        -58.469146728515625,
+        -56.657901763916016,
+        40.303768157958984
+      ]
+    },
+    {
+      "block_index": 528,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 104,
+      "name": "boulder_granite_gigantic #528",
+      "pos": [
+        -72.15315246582031,
+        -71.61946105957031,
+        39.16050720214844
+      ]
+    },
+    {
+      "block_index": 531,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 88,
+      "name": "boulder_granite_large #531",
+      "pos": [
+        -65.66365051269531,
+        -60.75448226928711,
+        40.09355926513672
+      ]
+    },
+    {
+      "block_index": 532,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 88,
+      "name": "boulder_granite_large #532",
+      "pos": [
+        -61.90981674194336,
+        -52.494834899902344,
+        41.08543014526367
+      ]
+    },
+    {
+      "block_index": 574,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 100,
+      "name": "boulder_granite_small #574",
+      "pos": [
+        22.83707046508789,
+        -32.31878662109375,
+        67.9420166015625
+      ]
+    },
+    {
+      "block_index": 577,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 88,
+      "name": "boulder_granite_large #577",
+      "pos": [
+        26.7452392578125,
+        -31.962553024291992,
+        66.7229232788086
+      ]
+    },
+    {
+      "block_index": 2,
+      "disabled": true,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 347,
+      "name": "marine_armored #2",
+      "pos": [
+        30.661056518554688,
+        -100.4864730834961,
+        58.489402770996094
+      ]
+    },
+    {
+      "block_index": 3,
+      "disabled": true,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 347,
+      "name": "marine_armored #3",
+      "pos": [
+        31.241437911987305,
+        -98.859130859375,
+        58.425376892089844
+      ]
+    },
+    {
+      "block_index": 4,
+      "disabled": true,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 347,
+      "name": "marine_armored #4",
+      "pos": [
+        32.08916473388672,
+        -100.4856948852539,
+        58.613792419433594
+      ]
+    },
+    {
+      "block_index": 13,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 347,
+      "name": "dead_marine_1",
+      "pos": [
+        29.626699447631836,
+        -102.24700164794922,
+        58.61980056762695
+      ]
+    },
+    {
+      "block_index": 14,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 347,
+      "name": "dead_marine_2",
+      "pos": [
+        29.83489990234375,
+        -101.68800354003906,
+        58.63759994506836
+      ]
+    },
+    {
+      "block_index": 15,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 347,
+      "name": "dead_marine_3",
+      "pos": [
+        29.738800048828125,
+        -102.8489990234375,
+        58.63999938964844
+      ]
+    },
+    {
+      "block_index": 9,
+      "kind": "vehicle",
+      "lod": "high",
+      "model_tag": 1310,
+      "name": "jeep",
+      "pos": [
+        -131.65977478027344,
+        -31.230207443237305,
+        91.63430786132812
+      ]
+    },
+    {
+      "block_index": 0,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #0",
+      "pos": [
+        31.247600555419922,
+        -101.05799865722656,
+        58.561798095703125
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #1",
+      "pos": [
+        30.948945999145508,
+        -99.25247955322266,
+        58.429298400878906
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 2,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #2",
+      "pos": [
+        31.106063842773438,
+        -100.85218811035156,
+        58.539546966552734
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 3,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #3",
+      "pos": [
+        30.908475875854492,
+        -98.51469421386719,
+        58.39735412597656
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 4,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #4",
+      "pos": [
+        31.40015983581543,
+        -98.94217681884766,
+        58.43540954589844
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 5,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #5",
+      "pos": [
+        32.37557601928711,
+        -100.86582946777344,
+        58.69422149658203
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 6,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #6",
+      "pos": [
+        32.61189651489258,
+        -101.09781646728516,
+        58.75611877441406
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 7,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #7",
+      "pos": [
+        30.081775665283203,
+        -100.7279281616211,
+        58.55592727661133
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 8,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #8",
+      "pos": [
+        29.75540542602539,
+        -100.49559783935547,
+        58.57534408569336
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 9,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1734,
+      "name": "healthpack #9",
+      "pos": [
+        -16.830537796020508,
+        40.49312973022461,
+        60.205814361572266
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 21,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1734,
+      "name": "healthpack #21",
+      "pos": [
+        31.235239028930664,
+        -99.39546966552734,
+        58.4568977355957
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 22,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1734,
+      "name": "healthpack #22",
+      "pos": [
+        5.922566890716553,
+        52.650970458984375,
+        64.21867370605469
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 23,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1734,
+      "name": "healthpack #23",
+      "pos": [
+        5.563183307647705,
+        52.27424621582031,
+        64.21867370605469
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 24,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #24",
+      "pos": [
+        6.4200568199157715,
+        52.10014343261719,
+        64.20967864990234
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 25,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #25",
+      "pos": [
+        6.509677410125732,
+        51.899635314941406,
+        64.20967864990234
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 26,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "frag grenade #26",
+      "pos": [
+        6.226038455963135,
+        51.92676544189453,
+        64.20967864990234
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 27,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1192,
+      "name": "assault rifle ammo #27",
+      "pos": [
+        5.14714241027832,
+        51.932228088378906,
+        64.20867919921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 28,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1192,
+      "name": "assault rifle ammo #28",
+      "pos": [
+        4.685588359832764,
+        51.92622375488281,
+        64.20867919921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 29,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1741,
+      "name": "pistol ammo #29",
+      "pos": [
+        5.08497428894043,
+        51.541561126708984,
+        64.21867370605469
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 30,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1741,
+      "name": "pistol ammo #30",
+      "pos": [
+        5.318342685699463,
+        51.33563232421875,
+        64.21867370605469
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 31,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1192,
+      "name": "assault rifle ammo #31",
+      "pos": [
+        5.795562267303467,
+        51.222984313964844,
+        64.21867370605469
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 32,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1192,
+      "name": "assault rifle ammo #32",
+      "pos": [
+        6.003744602203369,
+        51.13519287109375,
+        64.21867370605469
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 33,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1192,
+      "name": "assault rifle ammo #33",
+      "pos": [
+        5.757766246795654,
+        50.918670654296875,
+        64.21867370605469
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 34,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1192,
+      "name": "assault rifle ammo #34",
+      "offset": [
+        0.0,
+        0.0,
+        -0.3
+      ],
+      "pos": [
+        -16.132831573486328,
+        39.951171875,
+        60.45205307006836
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 35,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1192,
+      "name": "assault rifle ammo #35",
+      "offset": [
+        0.0,
+        0.0,
+        -0.1
+      ],
+      "pos": [
+        -15.594284057617188,
+        40.284912109375,
+        60.345890045166016
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 36,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1192,
+      "name": "assault rifle ammo #36",
+      "pos": [
+        31.90114402770996,
+        -100.25391387939453,
+        58.569889068603516
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 37,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1192,
+      "name": "assault rifle ammo #37",
+      "pos": [
+        32.14591598510742,
+        -100.08497619628906,
+        58.614166259765625
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 38,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1192,
+      "name": "assault rifle ammo #38",
+      "pos": [
+        30.917299270629883,
+        -98.66281127929688,
+        58.41358184814453
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 39,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1741,
+      "name": "pistol ammo #39",
+      "pos": [
+        30.455547332763672,
+        -100.3014144897461,
+        58.502532958984375
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 40,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1741,
+      "name": "pistol ammo #40",
+      "pos": [
+        30.660186767578125,
+        -100.08750915527344,
+        58.46609115600586
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 41,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1741,
+      "name": "pistol ammo #41",
+      "pos": [
+        30.91497230529785,
+        -100.2438735961914,
+        58.495941162109375
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 42,
+      "kind": "equipment",
+      "lod": "low",
+      "model_tag": 1741,
+      "name": "pistol ammo #42",
+      "pos": [
+        31.152647018432617,
+        -98.35601806640625,
+        58.410064697265625
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1,
+      "kind": "weapon",
+      "lod": "low",
+      "model_tag": 108,
+      "name": "assault rifle #1",
+      "pos": [
+        30.888620376586914,
+        -99.02288818359375,
+        58.42715072631836
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 2,
+      "kind": "weapon",
+      "lod": "low",
+      "model_tag": 108,
+      "name": "assault rifle #2",
+      "pos": [
+        32.0720100402832,
+        -100.28372955322266,
+        58.609642028808594
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 3,
+      "kind": "weapon",
+      "lod": "low",
+      "model_tag": 108,
+      "name": "assault rifle #3",
+      "pos": [
+        30.589176177978516,
+        -100.51805114746094,
+        58.50856018066406
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 4,
+      "kind": "weapon",
+      "lod": "low",
+      "model_tag": 108,
+      "name": "assault rifle #4",
+      "pos": [
+        -15.737381935119629,
+        40.0234375,
+        60.145267486572266
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 5,
+      "kind": "weapon",
+      "lod": "low",
+      "model_tag": 108,
+      "name": "assault rifle #5",
+      "pos": [
+        -16.577178955078125,
+        40.855167388916016,
+        60.193119049072266
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 13,
+      "kind": "weapon",
+      "lod": "low",
+      "model_tag": 108,
+      "name": "assault rifle #13",
+      "pos": [
+        4.8290181159973145,
+        51.742706298828125,
+        63.859195709228516
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 14,
+      "kind": "weapon",
+      "lod": "low",
+      "model_tag": 108,
+      "name": "assault rifle #14",
+      "pos": [
+        5.3380656242370605,
+        51.57829284667969,
+        63.859195709228516
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 15,
+      "kind": "weapon",
+      "lod": "low",
+      "model_tag": 108,
+      "name": "assault rifle #15",
+      "pos": [
+        6.243509292602539,
+        51.341007232666016,
+        63.859195709228516
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 0,
+      "cull_distance": 16.4,
+      "kind": "machine",
+      "model_tag": 1924,
+      "name": "bridge",
+      "pos": [
+        -189.35000610351562,
+        -5.0,
+        30.16200065612793
+      ]
+    },
+    {
+      "block_index": 0,
+      "halo": {
+        "brightness": 0.5,
+        "depth": 0.0,
+        "feather": 0.5,
+        "hue": 230.0,
+        "size": 1.0,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "control",
+      "model_tag": 1947,
+      "name": "bridge_control",
+      "pos": [
+        -178.04100036621094,
+        20.113800048828125,
+        35.03810119628906
+      ]
+    }
+  ],
+  "schema": 3,
+  "source_fingerprint": "4e00d827be274f5289882125490acfd2c6c0c5661229535658ad2740b9ab609e",
+  "spawns": [
+    {
+      "encounter": "first_marine",
+      "id": 0,
+      "lod": "low",
+      "squad": "base_marine"
+    },
+    {
+      "encounter": "first_marine",
+      "id": 1,
+      "lod": "low",
+      "squad": "base_marine"
+    },
+    {
+      "encounter": "first_marine",
+      "id": 2,
+      "lod": "low",
+      "squad": "left_back"
+    },
+    {
+      "encounter": "first_marine",
+      "id": 3,
+      "lod": "low",
+      "squad": "left_back"
+    },
+    {
+      "encounter": "first_marine",
+      "id": 4,
+      "lod": "low",
+      "squad": "right_back"
+    },
+    {
+      "encounter": "first_marine",
+      "id": 5,
+      "lod": "low",
+      "squad": "right_back"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 6,
+      "lod": "low",
+      "squad": "wave_1_lz_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 7,
+      "lod": "low",
+      "squad": "wave_1_lz_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 8,
+      "lod": "low",
+      "squad": "wave_1_lz_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 9,
+      "lod": "low",
+      "squad": "wave_1_lz_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 10,
+      "lod": "low",
+      "squad": "wave_1_lz_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 11,
+      "lod": "low",
+      "squad": "wave_1_lz_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 12,
+      "lod": "low",
+      "squad": "wave_1_lz_elite"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 13,
+      "lod": "low",
+      "squad": "wave_1_lz_elite"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 14,
+      "lod": "low",
+      "squad": "wave_2_jackal"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 15,
+      "lod": "low",
+      "squad": "wave_2_jackal"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 16,
+      "lod": "low",
+      "squad": "wave_2_jackal"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 17,
+      "lod": "low",
+      "squad": "wave_2_jackal"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 18,
+      "lod": "low",
+      "squad": "wave_2_elite"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 19,
+      "lod": "low",
+      "squad": "wave_2_elite"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 20,
+      "lod": "low",
+      "squad": "wave_3_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 21,
+      "lod": "low",
+      "squad": "wave_3_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 22,
+      "lod": "low",
+      "squad": "wave_3_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 23,
+      "lod": "low",
+      "squad": "wave_3_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 24,
+      "lod": "low",
+      "squad": "wave_3_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 25,
+      "lod": "low",
+      "squad": "wave_3_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 26,
+      "lod": "low",
+      "squad": "wave_3_elite"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 27,
+      "lod": "low",
+      "squad": "wave_3_elite"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 28,
+      "lod": "low",
+      "squad": "wave_4_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 29,
+      "lod": "low",
+      "squad": "wave_4_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 30,
+      "lod": "low",
+      "squad": "wave_4_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 31,
+      "lod": "low",
+      "squad": "wave_4_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 32,
+      "lod": "low",
+      "squad": "wave_4_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 33,
+      "lod": "low",
+      "squad": "wave_4_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 34,
+      "lod": "low",
+      "squad": "wave_4_elite"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 35,
+      "lod": "low",
+      "squad": "wave_4_elite"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 36,
+      "lod": "low",
+      "squad": "wave_5_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 37,
+      "lod": "low",
+      "squad": "wave_5_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 38,
+      "lod": "low",
+      "squad": "wave_5_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 39,
+      "lod": "low",
+      "squad": "wave_5_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 40,
+      "lod": "low",
+      "squad": "wave_5_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 41,
+      "lod": "low",
+      "squad": "wave_5_elite"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 42,
+      "lod": "low",
+      "squad": "wave_5_elite_2"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 43,
+      "lod": "low",
+      "squad": "wave_5_elite_2"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 44,
+      "lod": "low",
+      "squad": "wave_6_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 45,
+      "lod": "low",
+      "squad": "wave_6_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 46,
+      "lod": "low",
+      "squad": "wave_6_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 47,
+      "lod": "low",
+      "squad": "wave_6_grunt"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 48,
+      "lod": "low",
+      "squad": "wave_6_jackal"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 49,
+      "lod": "low",
+      "squad": "wave_6_jackal"
+    },
+    {
+      "encounter": "first_wave",
+      "id": 50,
+      "lod": "low",
+      "squad": "wave_6_elite"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 51,
+      "lod": "low",
+      "squad": "grunt"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 52,
+      "lod": "low",
+      "squad": "grunt"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 53,
+      "lod": "low",
+      "squad": "grunt"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 54,
+      "lod": "low",
+      "squad": "grunt"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 55,
+      "lod": "low",
+      "squad": "far_grunt"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 56,
+      "lod": "low",
+      "squad": "far_grunt"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 57,
+      "lod": "low",
+      "squad": "far_grunt"
+    },
+    {
+      "disabled": true,
+      "encounter": "lz_search",
+      "id": 58,
+      "lod": "low",
+      "squad": "pass_jackal"
+    },
+    {
+      "disabled": true,
+      "encounter": "lz_search",
+      "id": 59,
+      "lod": "low",
+      "squad": "pass_jackal"
+    },
+    {
+      "disabled": true,
+      "encounter": "lz_search",
+      "id": 60,
+      "lod": "low",
+      "squad": "pass_jackal"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 61,
+      "lod": "low",
+      "squad": "last_jackal"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 62,
+      "lod": "low",
+      "squad": "last_jackal"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 63,
+      "lod": "low",
+      "squad": "pass_elite"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 64,
+      "lod": "low",
+      "squad": "pass_grunt"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 65,
+      "lod": "low",
+      "squad": "pass_grunt"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 66,
+      "lod": "low",
+      "squad": "pass_grunt"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 67,
+      "lod": "low",
+      "squad": "pass_grunt"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 68,
+      "lod": "low",
+      "squad": "elite"
+    },
+    {
+      "encounter": "lz_search",
+      "id": 69,
+      "lod": "low",
+      "squad": "elite"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 70,
+      "lod": "low",
+      "squad": "plank_elite"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 71,
+      "lod": "low",
+      "squad": "plank_elite"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 72,
+      "lod": "low",
+      "squad": "plank_elite"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 73,
+      "lod": "low",
+      "squad": "fat_grunt"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 74,
+      "lod": "low",
+      "squad": "fat_grunt"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 75,
+      "lod": "low",
+      "squad": "fat_grunt"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 76,
+      "lod": "low",
+      "squad": "fat_grunt"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 77,
+      "lod": "low",
+      "squad": "fat_elite"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 78,
+      "lod": "low",
+      "squad": "fat_elite"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 79,
+      "lod": "low",
+      "squad": "fat_right_jackal"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 80,
+      "lod": "low",
+      "squad": "fat_right_jackal"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 81,
+      "lod": "low",
+      "squad": "fat_right_jackal"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 82,
+      "lod": "low",
+      "squad": "fat_left_jackal"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 83,
+      "lod": "low",
+      "squad": "thin_grunt"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 84,
+      "lod": "low",
+      "squad": "thin_grunt"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 85,
+      "lod": "low",
+      "squad": "thin_grunt"
+    },
+    {
+      "encounter": "cave_floor",
+      "id": 86,
+      "lod": "low",
+      "squad": "thin_grunt"
+    },
+    {
+      "encounter": "jeep_marine_2",
+      "id": 207,
+      "lod": "low",
+      "squad": "jeep_marine"
+    },
+    {
+      "encounter": "jeep_marine_2",
+      "id": 208,
+      "lod": "low",
+      "squad": "jeep_marine"
+    },
+    {
+      "encounter": "jeep_marine_2",
+      "id": 209,
+      "lod": "low",
+      "squad": "jeep_marine"
+    },
+    {
+      "encounter": "lz_banshee",
+      "id": 210,
+      "lod": "low",
+      "squad": "pilot_1"
+    },
+    {
+      "encounter": "lz_banshee",
+      "id": 211,
+      "lod": "low",
+      "squad": "pilot_2"
+    },
+    {
+      "encounter": "first_marine",
+      "id": 229,
+      "lod": "low",
+      "squad": "left_back"
+    }
+  ]
+}

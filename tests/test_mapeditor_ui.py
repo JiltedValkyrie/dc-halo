@@ -1141,7 +1141,7 @@ class BuildGame(WindowCase):
         steps = B.game_build_steps(ROOT)
         name = Path(steps[0].env["CDI_OUT"]).name
         self.assertEqual(name, self.expected_image_name())
-        self.assertRegex(name, r"^halo-dce-v\d+\.\d+\.\d+-b\d+\.cdi$")
+        self.assertRegex(name, r"^halo-dce-v\d+\.\d\d-b\d+\.cdi$")   # the percent spelling (v0.55); bake.NUMBERED_IMAGE also takes the old triple
         self.assertNotIn("dev", name)
         self.assertEqual(steps[0].argv[-1], str(ROOT / "tools" / "build-game.ps1"))
         self.assertIn("Bypass", steps[0].argv)

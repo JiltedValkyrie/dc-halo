@@ -79,7 +79,7 @@ class Wiring(unittest.TestCase):
         # the in-game hint says what the row does, in the HUD's capitals
         draw = source("src/menu_draw.c")
         self.assertIn('*label = "VEHICLE PARTICLES";', draw)
-        self.assertIn("Gameplay never changes.", draw)
+        self.assertIn('"Dust, spray, smoke and fire from vehicles."', draw)   # pass 2 wording (Gouache / Scholar 11-03): what, nothing else; the guide keeps the table
 
 
 if __name__ == "__main__":
