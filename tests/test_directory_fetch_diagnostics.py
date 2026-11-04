@@ -62,7 +62,7 @@ class FetchDiagnostics(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)
             sources=[fixture]+[ROOT/"src/net"/("directory_"+s+".c") for s in ("fetch","http","request")]
-            cases=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,30,31,32,33,34,35,36,40]
+            cases=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,30,31,32,33,34,35,36,40,41]
             reference={}
             for mode in (0,1,2):
                 exe=out/("fixture"+str(mode))
@@ -86,15 +86,16 @@ class FetchDiagnostics(unittest.TestCase):
                         self.assertEqual(heap,123456)
                         self.assertEqual(is_active,0 if case in (30,31,32,33,34,35) else 1)
                         self.assertEqual(dns_ms,5 if phase>=9 else 0)
-                        self.assertEqual(hs_ms,9996 if case==33 else 7 if phase>=15 else 0)
+                        if case!=41:self.assertEqual(hs_ms,29996 if case==33 else 7 if phase>=15 else 0)
+                        if case==41:self.assertEqual(error,0)
                         self.assertEqual(stage,"cfg" if phase<=8 else "dns" if phase==9 else "connect" if phase<=14 else "hs" if phase==15 else "verify" if phase==16 else "http" if phase<=21 else "auth")
                         if case==12:self.assertGreater(system_error,0)
-                        expected=22 if case in (0,36,40) else 8 if case in (30,31) else 15 if case in (32,33) else 20 if case==34 else 18 if case==35 else case
+                        expected=22 if case in (0,36,40,41) else 8 if case in (30,31) else 15 if case in (32,33) else 20 if case==34 else 18 if case==35 else case
                         self.assertEqual(phase,expected,str((mode,case,ran.stdout)))
                         if case in (3,4,5,6,7,8,15,18,19,20):self.assertEqual(rc,-7000-case)
                         if case==16:self.assertEqual(verify,0x1234)
                         if case==21:self.assertEqual(http,403)
-                        if case in (0,22,36,40):self.assertEqual(http,200)
+                        if case in (0,22,36,40,41):self.assertEqual(http,200)
             for name in ("directory_fetch.c","directory_runtime.c"):
                 before=out/name
                 before.write_bytes(subprocess.check_output(["git","show","2d19c388:src/net/"+name],cwd=ROOT))

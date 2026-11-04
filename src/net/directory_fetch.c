@@ -119,7 +119,7 @@ static int recv_bytes(void *context,unsigned char *p,size_t n) {
     return errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR?MBEDTLS_ERR_SSL_WANT_READ:MBEDTLS_ERR_SSL_INTERNAL_ERROR;
 }
 static int active(const directory_fetch_ops_t *o,uint32_t started) {
-    return !o->cancelled(o->context)&&(uint32_t)(o->milliseconds(o->context)-started)<DIRECTORY_TIMEOUT_MS;
+    return !o->cancelled(o->context)&&(uint32_t)(o->milliseconds(o->context)-started)<DIRECTORY_TLS_TIMEOUT_MS;
 }
 static int wait_io(int fd,int code,const directory_fetch_ops_t *o,uint32_t started) {
     if(code!=MBEDTLS_ERR_SSL_WANT_READ&&code!=MBEDTLS_ERR_SSL_WANT_WRITE)return 0;

@@ -45,7 +45,8 @@ void __wrap_mbedtls_ssl_set_bio(void *p,void *ctx,void *send_fn,void *recv_fn,vo
 int __wrap_mbedtls_ssl_handshake(void *p){
     (void)p;now_ms+=7;
     if(fail_at==32){callback_cancel=1;return MBEDTLS_ERR_SSL_WANT_READ;}
-    if(fail_at==33){now_ms=10001;return MBEDTLS_ERR_SSL_WANT_READ;}
+    if(fail_at==33){now_ms=30001;return MBEDTLS_ERR_SSL_WANT_READ;}
+    if(fail_at==41&&now_ms<10001){now_ms=10001;return MBEDTLS_ERR_SSL_WANT_READ;} /* past the old limit: keeps going */
     return failure(15);
 }
 uint32_t __wrap_mbedtls_ssl_get_verify_result(void *p){(void)p;return fail_at==16?0x1234u:0;}
@@ -91,7 +92,7 @@ int directory_response_authenticate(const uint8_t *b,size_t n,const directory_he
 }
 static uint32_t milliseconds(void *ctx){(void)ctx;return now_ms;}
 static int cancelled(void *ctx){(void)ctx;return callback_cancel;}
-static int seed(void *ctx,uint8_t out[64],uint32_t *utc){(void)ctx;memset(out,7,64);*utc=1000;if(fail_at==30)callback_cancel=1;if(fail_at==31)now_ms=10001;return fail_at==2?DB_ERR_ENTROPY:0;}
+static int seed(void *ctx,uint8_t out[64],uint32_t *utc){(void)ctx;memset(out,7,64);*utc=1000;if(fail_at==30)callback_cancel=1;if(fail_at==31)now_ms=30001;return fail_at==2?DB_ERR_ENTROPY:0;}
 int main(int argc,char **argv){
     assert(argc==2);fail_at=atoi(argv[1]);
     for(unsigned i=0;i<(fail_at==40?12u:1u);i++) {
