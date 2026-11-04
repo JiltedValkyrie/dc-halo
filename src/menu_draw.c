@@ -1121,7 +1121,7 @@ static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_
     }
 }
 
-/* HOST: STATUS, this console's ADDRESS (the guest types it), START (dim until match play is wired). The plates once the link is up. */
+/* HOST: STATUS, this console's ADDRESS, START only when both peers are READY. */
 static void page_mp_host(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     const char *st = net_link_status(v);
@@ -1132,7 +1132,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     begin(p, "HOST", 0, 0);
     int base = net_line(p, p->list_top, "STATUS", st, 0, 0);
     base = net_line(p, base, "ADDRESS", addr, 0, LIST_DIM);
-    net_line(p, base, "START", NULL, 1, LIST_DIM); /* gameplay start is not wired yet */
+    net_line(p, base, "START", NULL, 1, v->can_start ? 0 : LIST_DIM);
     net_indicator(p, v, "CONNECTION LOST");
     if (v->players) {   /* the link is up: the plates */
         const mw_sink_t *s = p->s;
@@ -1141,7 +1141,8 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         s->text(s->user, MW_FONT_ITEM, CARD_X, 104, head, MW_HEAD, 100);
         s->rect(s->user, CARD_X, 112, CARD_W, 1, MW_RULE);
         for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, NET_PLATE_TOP + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i]);
-        s->text(s->user, MW_FONT_SMALL, CARD_X, NET_PLATE_TOP + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, "Connected lobby. Match play is not available yet.", MW_MUTE, 100);
+        s->text(s->user, MW_FONT_SMALL, CARD_X, NET_PLATE_TOP + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18,
+                v->can_start ? "Both players are ready. Select START." : "Waiting for both players to be ready.", MW_MUTE, 100);
     } else {
         card_t c = { 0 };
         c.name = "START";
@@ -1206,7 +1207,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         c.name = "JOIN";
         c.note = !menu_mp_join_ip(m) || !menu_mp_join_port(m) ? "Set the host's address first." :
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
-                 net_joined(v) ? "Connected lobby. Match play is not available yet." :
+                 net_joined(v) ? "Waiting for the host to start the match." :
                  v->lost ? "Connection lost. JOIN to try again." :
                  v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error ? "Try again, or check the address." :
                  "Play in a game another console started.";

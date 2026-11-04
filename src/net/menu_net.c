@@ -8,7 +8,7 @@
  * Who the player is on the wire (HELLO / WELCOME): the callsign is the OUTPOST profile's (m->op.tag, 1-4 characters; "SPARTAN" when there is none, Lead 2026-11-03: CE has no default player name, SPARTAN is the human default of MP_BOT_NAMES.md), the colour
  * the team's in TEAM SLAYER (RED / BLUE, OpenCE game_engine.c:7150 team colour) else the profile's (m->op.colour, a hue, outpost_profile.h opp_colour_argb).
  * The build fingerprint hashes the actual boot executable; selected map files are verified by mp_data before admission.
- * The menu owns the only controller; main.c must not tick a second lobby. Networking remains pregame, never offline launch. */
+ * The menu owns the only controller; main.c must not tick a second lobby. Online LOAD dispatch never substitutes an offline launch. */
 #define MENU_NET_IMPLEMENTATION
 #include "../menu.h"
 #include "../net_play.h"
@@ -42,6 +42,13 @@ int mp_net_poll(mp_net_data_fn on_data, void *user) {
 
 int mp_net_can_start(void) { return mp_lobby_can_start(&lobby); }
 int mp_net_start(void) { return mp_lobby_start(&lobby); }
+int menu_net_start(void) { return mp_net_start(); }
+int menu_net_load_ready(void) {
+    return lobby.checked && !lobby.preparing && !lobby.data_error &&
+        np.opened && np.link == NET_L_UP && net_link_state() == NET_L_UP && net_play_joined(&np) &&
+        net_pregame_bind(&lobby.pending.game, &np.s) &&
+        lobby.pending.game.phase >= NET_PRE_LOAD && !lobby.pending.game.load_taken;
+}
 
 /* Compare the whole agreed match, not just map/CRC or the current phase. The
  * nonce distinguishes a guest that rejoined while this loader was busy. */
@@ -113,6 +120,7 @@ void menu_net_tick(menu_t *m) {
     v->trying = (uint8_t)net_link_trying();
     v->busy = (uint8_t)mp_lobby_busy(&lobby);
     v->checking = lobby.preparing; v->data_error = lobby.data_error; v->verified = lobby.checked;
+    v->can_start = (uint8_t)mp_net_can_start();
     const int up = net_link_state() == NET_L_UP;
     v->link = up ? (uint8_t)net_link_type() : (uint8_t)NET_LINK_NONE;
     v->ip = up ? net_link_ip() : 0;

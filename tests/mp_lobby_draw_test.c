@@ -38,7 +38,11 @@ int main(void) {
             CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"GAME DATA CHECK FAILED"));
             m.mp_net.data_error=0; m.mp_net.status=NET_PLAY_JOINED;
             m.mp_net.ind.state=NET_IND_ONLINE; m.mp_net.players=2; text[0]=0;
-            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"not available yet"));
+            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"Waiting for"));
+            if (i==0) {
+                m.mp_net.can_start=1;text[0]=0;
+                CHECK(menu_draw_page(&sink,&m,&info)==1);CHECK(strstr(text,"Both players are ready"));
+            }
             memset(&m.mp_net,0,sizeof m.mp_net);
         }
     }

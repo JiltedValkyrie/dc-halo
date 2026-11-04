@@ -63,7 +63,7 @@ static mp_run_t *mp_run;
         self.assertLess(frame.index("mp_level_tick()"), frame.index("mp_level_snapshot_send(&co)"))
         step = function(level, "mp_level_step")
         self.assertNotIn("mp_level_snapshot_send", step)  # never per catch-up step
-        self.assertIn("network player simulation is not connected", level)
+        self.assertNotIn("network player simulation is not connected", level)
         receive = function(level, "mp_level_receive")
         self.assertNotIn("gameplay.", receive)  # inbox acceptance cannot mutate combat/lifecycle
         self.assertNotIn("mp_match_died", receive)

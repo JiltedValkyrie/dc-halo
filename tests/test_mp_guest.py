@@ -118,7 +118,7 @@ static void mp_level_human_spawn(const mp_start_t *s) {
         for call in ("gthrow_busy(&player_throw)", "ACT_SWITCH_WEAPON", "campaign_armed && player_vehicle<0) {",
                      "VEH_ACT_FLIP_VEHICLE", "gameplay_collect_inventory"):
             self.assertRegex(level, r"if \(!mp_level_guest\(\)\)\n#endif\n[^\n]*" + re.escape(call))
-        self.assertIn("network player simulation is not connected", level)
+        self.assertNotIn("network player simulation is not connected", level)
 
 
 if __name__ == "__main__":

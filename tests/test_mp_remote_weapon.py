@@ -45,7 +45,7 @@ typedef struct {mp_match_t match;mp_online_t online;float pitch[7];gthrow_t gthr
 static mp_run_t *mp_run;
 static void mp_level_remote_move(mp_run_t *r,const net_action_t *a) {(void)r;motion_calls++;motion_flags=a->flags;}
 """ + "\n".join(function(level, name) for name in (
-            "mp_level_throw_begin", "player_throw_begin", "player_throw_step",
+            "mp_level_throw_begin", "mp_level_online_assets", "player_throw_begin", "player_throw_step",
             "mp_fire_human_weapon", "mp_level_remote_weapon", "mp_level_remote_tick"))
         with tempfile.TemporaryDirectory(prefix="mp-remote-weapon-") as temp:
             directory = Path(temp)

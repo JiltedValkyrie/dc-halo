@@ -62,11 +62,16 @@ out-of-order authority transitions cannot advance the barrier. A new peer nonce
 resets it. This is accidental-stale-message protection, not authentication.
 
 Host stops RUN repeats after guest RUN or a validated gameplay input; guest stops
-after a validated host snapshot. The future game loop must call
-`net_pregame_playing` at that point. Steady maximum is 216 B/s each way including
+after a validated host snapshot. The game loop calls `mp_net_playing` at that
+point. Steady maximum is 216 B/s each way including
 IPv4/UDP (16 + 10 + 28 B, four per second), plus keep-alives; phase transitions
-send immediately. No retransmission burst after a stall. No game loop uses this
-barrier to load or simulate yet; HOST START stays dim.
+send immediately. No retransmission burst after a stall. HOST START requires
+both peers READY. The menu dispatches the current LOAD once; the level validates
+loaded animation timing before sending LOADED, waits for RUN, then enters the
+host-simulation / guest-application loop. A fresh B/Backspace press cancels the
+loading wait. Failed data or a lost/replaced ticket cannot cross this barrier.
+Native fixtures cover this routing; target and paired runtime acceptance remain
+pending, including incomplete item and transient presentation replication.
 
 OpenCE reference: `network_client_manager.c:2748-2788` sends map-precache status;
 server `network_server_manager.c:5324-5345` gates begin on precached machines.

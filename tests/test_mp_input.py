@@ -54,7 +54,7 @@ static mp_run_t *mp_run;
         self.assertIn("!controller_missing || mp_mode == 2", text)
         self.assertIn("net_input_host_reset(&r->online.input)", function(text, "static int mp_level_bot_spawn("))
         self.assertIn("mp_input_reset(&r->online.outgoing)", text)
-        self.assertIn("network player simulation is not connected", text)
+        self.assertNotIn("network player simulation is not connected", text)
 
 
 if __name__ == "__main__":

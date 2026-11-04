@@ -22,7 +22,7 @@ typedef struct {
     net_ind_t ind;                          /* the dot: NET_IND_*, NET_Q_*, ping ms */
     uint8_t status, trying, link, error;    /* NET_PLAY_*; the link being tried while connecting and the one up (NET_LINK_*); the NET_E_* that ended the last link (0 none) */
     uint8_t reason, lost, players, busy;    /* REJECT / BYE reason; CONNECTION LOST, kept until the next HOST / JOIN; plates present; a link to close (LEAVE asks) */
-    uint8_t checking, data_error, verified; /* local admission only; no peer-ready/start claim */
+    uint8_t checking, data_error, verified, can_start; /* last byte reuses padding; start requires both verified READY */
     uint16_t port;                          /* this console's port, once up */
     uint32_t ip;                            /* this console's address, once up */
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
@@ -514,7 +514,7 @@ typedef struct {
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
     unsigned ff_sides;         /* the sides this disc can host, one bit each; above MENU_FF_DISC_SHIFT 4 bits per side: the disc that hosts a side not here, 0 none (main.c sets it from level_firefight_sides) */
     unsigned ff_arenas[MENU_FF_SIDES];     /* per side (FF_SIDE_*): the ARENA row's picks its host offers, one bit each (main.c, level_firefight_arenas); 0: PURGATORY and TERMINUS */
-    int launch_level;          /* 14 restart the running level (pause menu), 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight), 17 MULTIPLAYER (MP ELF, main.c level_multiplayer),
+    int launch_level;          /* 14 restart the running level (pause menu), 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight), 17 MULTIPLAYER bots, 19 MULTIPLAYER online ticket (MP ELF),
                                  * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
     unsigned previous, direction;
@@ -684,6 +684,8 @@ static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || 
 void menu_net_tick(menu_t *m) MENU_NET_OPTIONAL;    /* every frame (menu_update): poll, then m->mp_net; LINK FAILED closes the link (Senior) */
 int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the link, wait for a player, this page's setup and callsign */
 int menu_net_join(menu_t *m) MENU_NET_OPTIONAL;     /* JOIN: the address and port typed (m->mp_join_digits) */
+int menu_net_start(void) MENU_NET_OPTIONAL;        /* host READY -> LOAD; authoritative checks repeated on press */
+int menu_net_load_ready(void) MENU_NET_OPTIONAL;   /* current LOAD not yet taken by the level */
 void menu_net_end(void) MENU_NET_OPTIONAL;          /* B on HOST / JOIN: the session ends (BYE), the link stays */
 void menu_net_leave(void) MENU_NET_OPTIONAL;        /* DISCONNECT, or START with bots: the session ends, the link closes */
 #undef MENU_NET_OPTIONAL

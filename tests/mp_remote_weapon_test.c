@@ -440,7 +440,17 @@ static void human_grenades(void) {
     CHECK(player_throw_begin() && player_throw.key==6 && player_throw.frames==24);
     gameplay.tick+=5;CHECK(player_throw_step(0)==GTHROW_EV_RELEASE && gthrow_busy(&player_throw));
     CHECK(gthrow_interrupt(&player_throw,gameplay.tick)<0); /* after release cannot duplicate */
+    throw_tags();mp_leave=0;
+    player_throw.state=GTHROW_IDLE;
+    CHECK(mp_level_online_assets() && player_throw.state==GTHROW_IDLE && !mp_leave);
+    const uint32_t rifle_tag=table.weapons[WPN_RIFLE].tag;
+    table.weapons[WPN_RIFLE].tag=WPN_NONE;
+    CHECK(!mp_level_online_assets() && strstr(campaign_error,"starting weapon data missing"));
+    table.weapons[WPN_RIFLE].tag=rifle_tag;
     throw_blob[64+3*48+46]=0;mp_leave=0;
+    CHECK(!mp_level_online_assets() && mp_leave && strstr(campaign_error,"rebake MP anims"));
+    CHECK(player_throw.state==GTHROW_IDLE); /* failed preflight cannot start a throw */
+    mp_leave=0;
     CHECK(!player_throw_begin() && mp_leave && strstr(campaign_error,"rebake MP anims"));
     throw_tags();mp_leave=0;
     CHECK(!gameplay_mp_human_throw(&gameplay,-1,eye,direction,1,&frags,&plasmas,&selected));

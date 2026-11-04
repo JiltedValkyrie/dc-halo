@@ -132,3 +132,10 @@ verified campaign or online-demo completion. Preserve upstream 55 percent
 campaign / 15 percent MP labels and version integers; no image/build increment.
 Campaign converter and anim library untouched; preprocessed campaign identity,
 frozen a10 source guards and formal/runtime gates recorded in PVP_MODERN_PLAN.md.
+
+Contributor online launch wiring, 2026-11-04 after `5b685dcd`:
+Scholar/Parity unavailable to this contributor; no fresh estimates or old
+sessions awakened. Native menu/loaded-barrier checks add no verified campaign
+or online-demo completion. Keep campaign 55 percent / MP 15 percent and
+version integers; no image/build increment. Paired runtime, memory floors and
+formal Haiku review remain open; recovery record is PVP_MODERN_PLAN.md.

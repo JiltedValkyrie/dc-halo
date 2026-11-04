@@ -1,12 +1,14 @@
 # Title controls
 
-On `feature/pvp-modern`, MULTIPLAYER > NETWORK opens the connection lobby.
-Up/down selects ROLE, the four address numbers, or CONNECT; left/right changes
-the selected value. HOST skips address entry. JOIN uses the address shown on
-the host. A connects, or disconnects while connected. B closes the connection
-before returning; this also cancels a game-data check in progress. CONNECT checks
-the executable and selected map before admission. This checkpoint connects peers; network matches are not yet
-playable. START on the original MULTIPLAYER page still starts an offline match.
+On `feature/pvp-modern`, MULTIPLAYER > HOST or JOIN opens the network lobby.
+HOST displays its address; JOIN enters ADDRESS and PORT digit by digit. A edits
+or accepts, up/down changes a digit, and left/right selects the next digit.
+HOST START becomes available after both players pass the game-data check. A on
+START loads the agreed match on both consoles. B on either lobby page cancels
+the session and keeps the link; during the loading wait, B/Backspace cancels on
+a fresh press. START on the original MULTIPLAYER page starts an offline match.
+This source branch has launch wiring and native checks; the playable paired
+demo, DreamPi and hardware qualification remain pending.
 
 - START or A: open menu; select highlighted item.
 - D-pad or stick up/down: select Campaign, Outpost Firefight, Recordings (once you have seen a scene), ONI DATABASE, DISCOGRAPHY, Settings, Credits; MULTIPLAYER is shown greyed out and the cursor skips it when booted from disc 1 or 2 (no way in); booted from disc 3 it opens the MULTIPLAYER page: up/down pick a row (TEAM only in TEAM SLAYER), left/right change it, A on START begins, A on HOST or JOIN opens that network page (JOIN: A on ADDRESS or PORT edits it, up/down the digit, left/right the next digit, A or B done; A on JOIN joins), B on HOST / JOIN keeps the connection and goes back, B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER (up/down, A: STAY CONNECTED or DISCONNECT), B goes back ([GAME_GUIDE.md](GAME_GUIDE.md#multiplayer-disc-3-against-bots)) (over a running campaign the main menu lists only Resume and Settings: the three modes and the credits are not listed; over an OUTPOST or FIREFIGHT run SETTINGS does not list VIDEO) (OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).

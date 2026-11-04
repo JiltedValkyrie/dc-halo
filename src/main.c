@@ -645,6 +645,11 @@ int main(int argc, char **argv) {
                     if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the match could not start (no netgame, no RAM): the same pop-up */
                 }
                 menu.page=PAGE_MP;
+            } else if(action==19) {   /* the current network LOAD ticket owns map/rules; data was checked before READY */
+                level_multiplayer_online(&menu.controls,&menu.video,
+                    (menu.op.flags&OPS_F_CREATED) && menu.op.gender==OPS_GENDER_FEMALE);
+                if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());
+                menu.page=PAGE_MP;
 #endif
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG0",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */

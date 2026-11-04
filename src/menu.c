@@ -579,6 +579,14 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     }
 #endif
     menu_sound_t sound = update(m, input, now);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    /* Back/cancel is processed first. A guest follows only the current host's
+     * LOAD; main consumes the ticket once, without using local match settings. */
+    if ((m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) && !m->launch_level &&
+            menu_net_load_ready && menu_net_load_ready()) {
+        m->launch_level = 19; m->page = PAGE_MAIN;
+    }
+#endif
     if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->unlocks || before.f != m->rumble_strength ||   /* e: SETTINGS > MASTER CHIEF (byte 321) */
        
         memcmp(&before.controls, &m->controls, sizeof(controls_t)) || memcmp(&before.video, &m->video, sizeof(video_t)) ||
@@ -1531,7 +1539,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->page = PAGE_MAIN;
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_MP_HOST) return MENU_SILENT;   /* START: the network match is the next step (F-NET step 5); B goes back, above */
+    if (m->page == PAGE_MP_HOST) {
+        if ((pressed & INPUT_ACCEPT) && menu_net_start && menu_net_start()) return MENU_ACCEPT;
+        return MENU_SILENT;
+    }
     if (m->page == PAGE_MP_JOIN) {   /* ADDRESS, PORT, JOIN: UP / DOWN, wrapping; A on a field edits it, A on JOIN asks the host */
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_join_row = (uint8_t)((m->mp_join_row + ((movement & INPUT_DOWN) ? 1 : MP_JOIN_ROWS - 1)) % MP_JOIN_ROWS); return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
