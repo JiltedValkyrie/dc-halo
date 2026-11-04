@@ -134,6 +134,8 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_SNIPER_TRAIL = 262144,   /* sniper contrail: pos = muzzle, target = actual hitscan endpoint */
 #if DCE_MULTIPLAYER
        GP_EVENT_HUMAN_STUN = 1048576, /* MP-only internal callback: id = remote human id, pos = feet; target = scaled stun increment, scaled maximum, duration seconds. Not a wire event. */
+       GP_EVENT_HUMAN_IMPULSE = 2097152, /* id = remote human; target = this hit's additive impulse, wu/tick. */
+       GP_EVENT_HUMAN_HURT = 4194304, /* id = rumble source, pos = damage source; target = scale, ownerless, killed. After IMPULSE/STUN, before death. */
 #endif
        GP_EVENT_BODY_IMPACT = 524288 };   /* a round hit a body (actor or player; any projectile, grenades too): the response's effect (projectiles.c:1578-1613, the struck material. The port's material is
                                            * the shield-aware actor material (shield > 0 before the hit); OpenCE damage.c:1852-1868 uses the shield's when shield damage > body damage. See gameplay.c emit_body_impact.)

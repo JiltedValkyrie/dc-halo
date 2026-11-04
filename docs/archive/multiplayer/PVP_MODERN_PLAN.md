@@ -25,6 +25,62 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
+### Live damage integration (2026-11-03, after ece2cefb)
+
+Host hits now produce reliable guest-human reactions through the existing
+synchronous gameplay event hook. The payload records this hit's impulse delta,
+resulting stun/timer, source, effect scale and life before death callbacks.
+Health, death and scoring remain snapshot-owned. Guest application runs before
+controls even without a new snapshot; old lives retire, future lives wait, and
+only applied/retired records are acknowledged. The guest ages accepted stun on
+its presentation clock and uses the existing hit feedback/rumble/zoom paths.
+Campaign mode is already enabled for multiplayer, so its existing turning-stun
+path also sees the replicated body stun; no new turning model is introduced.
+
+Guest velocity corrections record their host tick. Reactions already contained
+in that velocity do not accelerate twice; older snapshots cannot erase a newer
+applied impulse. Host movement refuses reported positions while reactions are
+unacknowledged and until the guest tick is newer than the application ACK.
+Normal input controls continue. The live sender makes one capped attempt per
+rendered frame, independent of simulation catch-up. Full/invalid queues fail the
+match explicitly instead of losing an unacknowledged hit.
+
+Memory: online context 4,244 B within the unchanged 17,416 B bot-navigation
+union; added match allocation/VRAM/AICA 0 B. Gameplay storage is unchanged.
+Target text/stack and actual map heap/VRAM/UPFAIL still require the target build
+and runtime gates. Native end-to-end fixture uses real gameplay hits and
+extracted production producer/send/receive/consumer/ACK functions, with copied
+datagrams and synthetic tags at platform boundaries. Eleven focused
+checks PASS, zero skips, 854.055 s (`mp-damage-live-first.log`): gameplay damage,
+input/snapshot/weapon consumers, reliable transport, real room/ramp mover and
+MP-off preprocessed identity. Campaign strict/fast traces remain 7da1ea10 /
+6a53b440; room/ramp traces and the 3,604 B mover pool remain unchanged. The
+final SH4ZAM vector-helper change and added ACK/input ordering, older snapshot
+versus impulse, future-life application and tick-wrap cases pass in strict/fast
+modes; those two repeated native checks plus two path checks PASS in 74.438 s
+(`mp-damage-live-final.log`). Total: 11 focused checks (7 native fixture groups and 4 source guards) plus
+2 path checks. Repeated runs do not add to that count. All run on one Windows
+CPU at BelowNormal with
+the existing Zig/Clang wrapper. No SH-4 build, Flycast, console, DreamPi or WAN
+acceptance is claimed.
+
+OpenCE trace: `port/linux/game/network_damage.c:network_damage_handle_events`
+replays player effects/aftermath without replaying health or statistics;
+`source/objects/damage.c:object_damage_aftermath` and
+`source/units/units.c:unit_damage_aftermath` supply cyborg impulse/stun behavior.
+The single-UDP bounded retry path remains the documented DCE adaptation.
+
+**Next:** connect remote shot presentation and human melee/grenade/item
+ownership in `mp_level_remote_weapon`, then interpolate remote poses. Sustained
+multi-pellet fire plus modem loss needs queue-pressure qualification: the
+32-record queue is a bounded failure policy, not proven modem capacity. Complete
+profiles, teardown/rematch, START/main dispatch and the post-RUN stop before
+paired gameplay. Keep all recurring automations stopped. Heavy Halo work stays
+held while the competing build is active; small Windows checks use one CPU at
+BelowNormal. Last live resource check at 23:06 local still showed competing
+SH-4 compilers and hardware-model jobs. Formal Haiku review remains unavailable,
+not passed.
+
 ### Reliable damage transport (2026-11-03, after 52329907)
 
 `mp_damage.h` now supplies a 32-record ordered reaction queue with explicit

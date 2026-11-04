@@ -1153,9 +1153,16 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     if (def && def->instantaneous_acceleration > 0.0f && source && valid_pos(source) && !(a->flags & GP_ACTOR_INVULNERABLE)) {   /* damage.c :1040-1110 biped_accelerate */
 #if DCE_MULTIPLAYER
         if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN)) {
-            if (!(a->ai_flags & GP_AI_IMPERVIOUS))
-                human_damage_knock(g->knock_actor[body], a->pos, source, d, def,
+            if (!(a->ai_flags & GP_AI_IMPERVIOUS)) {
+                float impulse[3] = {0};
+                human_damage_knock(impulse, a->pos, source, d, def,
                     !killed_instantly && a->health > body_loss, 1.0f / 30.0f);
+                const float *pending = g->knock_actor[body];
+                const shz_vec3_t total = shz_vec3_add(shz_vec3_init(pending[0], pending[1], pending[2]),
+                    shz_vec3_init(impulse[0], impulse[1], impulse[2]));
+                memcpy(g->knock_actor[body], total.e, sizeof impulse);
+                emit(g, world, GP_EVENT_HUMAN_IMPULSE, a->id, a->pos, impulse);
+            }
         } else {
 #endif
             /* direction = normalize(centre - epicentre) + (0, 0, 0.45), normalised; acceleration = the jpt's x the biped's `acceleration scale` / 30 a tick. The scale is a tag field the port does not export per actor: 0.6 for the Elite (characters\elite\elite), 1.0 for the rest of a10's bipeds except the cyborg's 0.7. The vertical part is not applied (the mover has no impulse input): the push is along the ground. */
@@ -1175,6 +1182,11 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         const float hit_scale = d->scale > 0.0f ? d->scale : 1.0f;
         const float reaction[3] = {def->stun * hit_scale, def->maximum_stun * hit_scale, def->stun_time};
         emit(g, world, GP_EVENT_HUMAN_STUN, a->id, a->pos, reaction);
+    }
+    if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN)) {
+        const float reaction[3] = {d->scale > 0.0f ? d->scale : 1.0f,
+            source == NULL, killed_instantly || a->health <= body_loss};
+        emit(g, world, GP_EVENT_HUMAN_HURT, rumble_source, source ? source : a->pos, reaction);
     }
 #endif
     a->hurt = 0.2f;
@@ -4309,6 +4321,10 @@ void gameplay_update_guest(gameplay_t *g, float dt) {
         g->accumulator -= GP_STEP;
         if (g->accumulator < 0.0f) g->accumulator = 0.0f;
         g->tick++;
+        /* The host owns harm; the guest only ages an already accepted reaction. */
+        if (g->player.dead || (g->player.stun_ticks && !--g->player.stun_ticks)) {
+            g->player.stun_ticks = 0; g->player.body_stun = 0.0f;
+        }
         if (g->player.damage_flash > 0.0f) g->player.damage_flash = fmaxf(0.0f, g->player.damage_flash - GP_STEP);
         for (unsigned i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];

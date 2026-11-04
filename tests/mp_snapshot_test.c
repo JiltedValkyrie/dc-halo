@@ -14,6 +14,7 @@
 #include "mp_input.h"
 #include "mp_prediction.h"
 #include "mp_prediction_host.h"
+#include "mp_damage.h"
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#c); exit(1); } } while (0)
 #define NEAR(a,b) (shz_fabsf((a)-(b)) < 0.001f)

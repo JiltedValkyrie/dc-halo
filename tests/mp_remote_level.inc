@@ -11,10 +11,11 @@
 #include "mp_input.h"
 #include "mp_prediction.h"
 #include "mp_prediction_host.h"
+#include "mp_damage.h"
 #include "devices.h"
 #include "elevator.h"
 /* ONLINE_TYPE */
-_Static_assert(sizeof(mp_online_t) == 2656, "current online state uses 2656 B of bot-nav storage");
+_Static_assert(sizeof(mp_online_t) == 4244, "current online state uses 4244 B of bot-nav storage");
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "existing storage fits");
 typedef struct { mp_match_t match; mp_online_t online; float pitch[7]; } mp_run_t;
 static mp_run_t *mp_run;
