@@ -428,3 +428,7 @@ Parity and Scholar retain campaign55/MP15: setup readiness adds no campaign or b
 ### 2026-11-04 - native tick fixture ownership correction
 
 Scholar and Parity: campaign55/MP15 unchanged; test-only correction adds no content or runtime behavior. Lead retains55/15; no version increment. Replace the fixture's second owning gameplay state with opaque bytes solely for the existing full-object no-write assertions. Guard and allowlist unchanged. Final exact-patch review PASS; ownership guard3, compile-out1, strict/fast/sanitizer matrix12 and privacy2 checks PASS. Runtime text/RAM/VRAM/AICA0 B delta. This corrects a b9 source-test gate, not gameplay acceptance.
+
+### 2026-11-04 - b9 image ledger
+
+Scholar and Parity: campaign55/MP15 unchanged; packaging/readback proves provenance, not booted gameplay. Lead records build increment b9, no version bump. Source d8e35290, DCE-only/nativeOFF; 64 staged files and exact ELF PT_LOAD readback PASS. Ten-shard host run reconciled with reviewed fixture fix and targeted environment reruns; documented asset/platform/optional-oracle skips remain. Runtime allocated sections4,249,696 B; actual heap/VRAM fit and paired gameplay remain open. Ledger-only text/RAM/VRAM/AICA0 B delta.
