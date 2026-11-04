@@ -994,6 +994,7 @@ static unsigned mp_carnage_prev;
 static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
 static void mp_tele_flash_draw(void);   /* F15.tele: the human's green flash after a jump (below mp_level_bodies) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
+static int mp_level_vehicles_present(void);   /* the match map has a vehicles.bin: its engine loops load before the ambience (below mp_level_sounds_load) */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's death sound (voice_event; below mp_level_step) */
 #include "mp_items.h"
@@ -1019,6 +1020,7 @@ static void mp_hook_attach(void) {   /* campaign_begin_state, right after gamepl
 #define mp_leave 0
 #define MP_HUMAN_FIRED() ((void)0)
 static inline void mp_level_tick(void) {}
+#define mp_level_vehicles_present() 0
 #define mp_level_sounds_load() ((void)0)   /* a macro, not an inline stub: a new declaration moved GCC's choices in an unrelated function (lamp_bake_apply, 14 B, SH-4 2026-11-03) */
 static inline void mp_hook_attach(void) {}
 #define MP_VEH_OK(pi) 1
@@ -32760,8 +32762,8 @@ resident_fallback:
         if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* a sentinel run's host without vehicles still has the sentinels' hum */
             loading_show("Loading vehicle sound","vehsfx.bin");
             ff_vs_ok = vehsound_load(map_file("sfx/vehsfx.bin"), vehicle_sound_marker, NULL);
-        } else if (campaign_mode && !firefight_mode && vehicle_ready) {
-            /* Bug report b8 (a30): the campaign's Warthog drove silent, the same cause as 9c FFVSND above (on a30 the 1.8 MB area block, the weapons, responses and
+        } else if (campaign_mode && !firefight_mode && (vehicle_ready || mp_level_vehicles_present())) {
+            /* MULTIPLAYER (b5 log: BLOOD GULCH vehh1 + 8 clips 'no AICA room'): vehicle_ready is 0 here (the vehicle tables load after the sounds), so the map's vehicles.bin says it: the loops first, as the campaign. Bug report b8 (a30): the campaign's Warthog drove silent, the same cause as 9c FFVSND above (on a30 the 1.8 MB area block, the weapons, responses and
              * footsteps filled the AICA budget before the vehicle loops, which came last). Same cure, same OpenCE basis (objects.c attachments_new: the vehicle's lsnd
              * attachment is a game_looping_sound of the object): the maps with gameplay vehicles load their loops first. Dreamcast AICA budget departure; a10 (no vehicles) unchanged. */
             loading_show("Loading vehicle sound","vehsfx.bin");
@@ -32892,7 +32894,7 @@ resident_fallback:
         weapon_audio_load();   /* reserve the held gun loop before ambience */
         load_sound_row("tables");
         loading_show("Loading ambient sound","ambient.bin");
-        sfx_set_preload_headroom(AICA_LAZY_HEADROOM);   /* gameplay only: the ambience leaves room for the lazy combat feedback clips (shield hits, melee, device and HUD sounds) */
+        sfx_set_preload_headroom(mp_mode ? 0u : AICA_LAZY_HEADROOM);   /* MULTIPLAYER (b5 sidewinder: ambl0 81 KB refused with 115 KB free, 48 KB held back): the ambience is the rule 'ambient every map' and the lazy combat clips are T1 resident there. Gameplay only: the ambience leaves room for the lazy combat feedback clips (shield hits, melee, device and HUD sounds) */
         const uint32_t aica_t2 = sfx_resident_bytes();
         ambient_defer_details(1);   /* AICA tiers (docs/archive/audio/AUDIO_TIERS.md): beds, then variety, then the details, then chatter */
         ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
@@ -32900,7 +32902,7 @@ resident_fallback:
         load_sound_row("ambient beds");
         const uint32_t aica_t3 = sfx_resident_bytes();
         const int details_first = strncmp(name, "a10", 3) && strcmp(name, "x10hangar");   /* her ruling 2026-11-01 (F-AICA-YIELD, no silent moments): the ambient details before the variety; a10 keeps its order (F78 / F82 frozen, everything fits there) */
-        if (details_first) { sfx_set_preload_headroom(AICA_DETAIL_HEADROOM); ambient_preload_details(); sfx_set_preload_headroom(AICA_LAZY_HEADROOM); }
+        if (details_first) { sfx_set_preload_headroom(mp_mode ? 0u : AICA_DETAIL_HEADROOM); ambient_preload_details(); sfx_set_preload_headroom(AICA_LAZY_HEADROOM); }
         const uint32_t aica_first = sfx_resident_bytes();
         if (campaign_mode && !firefight_mode) {   /* AICA tiers 3b and 4 (her ruling 2026-10-31: ambience before variety, variety before chatter): the material responses' other permutations, then the
                                                    * units' chatter blocks (aivox.py v_<x>_c: idle, sighted, friend died), both under the same lazy headroom; what does not fit is left out (sfx_play plays resident permutations) */
@@ -38703,6 +38705,12 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
  * multiplayer_information at matg +0x164, its sounds block at +0x5C, tag_reference index at +12; game_engine_multiplayer_sounds.c reads the same), then the
  * respawn countdown and respawn sounds made resident (sfx_play plays resident clips only; about 2 KB of AICA at 11 kHz, 97 ms + 261 ms). The kill sounds are
  * the announcer's (sound\dialog\multiplayer1: the dialogue stream, not resident): the queue runs as OpenCE's and they are heard from S8. */
+static int mp_level_vehicles_present(void) {
+    FILE *f = fopen(map_file("vehicles.bin"), "rb");
+    if (f) fclose(f);
+    return f != NULL;
+}
+
 static void mp_level_sounds_load(void) {
     mp_run_t *r = mp_run;
     if (!r) return;
