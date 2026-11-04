@@ -1014,6 +1014,7 @@ static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *ro
 #define MP_ART_RACE_MAX 16         /* Race track flags drawn */
 #define MP_ART_PLACE 24            /* placements a frame appends: 2 flags, 4 balls, MP_ART_RACE_MAX track flags, a few spare */
 static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the flag / ball model rows */
+static void mp_cloth_draw(void);   /* the flags' cloth, after the opaque models (below mp_art_sync) */
 static void mp_art_sync(void);   /* sync_actor_models: the flag, ball and track flags of the match's type */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
 #define MP_DRAW_OPTION VIDEO_DRAW_XTREME   /* F15.d (her b3 item 2): a match draws at 90 %, BUMP MAP off (video_apply_options); DEPARTURE: a Dreamcast video option */
@@ -1741,6 +1742,21 @@ static void mp_vram_min_sample(void) {
 static void mp_vram_min_end(void) {
     if (mp_vram_min_kb != 0xffffffffu)
         printf("MULTIPLAYER VRAM min free %lu KB over %lu s\n", (unsigned long)mp_vram_min_kb, (unsigned long)(((uint32_t)timer_ms_gettime64() - mp_vram_t0_ms + 500u) / 1000u));
+}
+/* F-MP-SAIRA (Lead call 11-05, her words: Saira on the names, the carnage report and the scoreboard; the top-left help keeps the Halo font): dossier_fonts.pak's three atlases
+ * (32 KB VRAM, menu_sink_hud.c) once a match, at its first frame after the world's textures, gated as the pause (free >= 448 + 32 KB, else the Halo fonts and one row);
+ * held to the match's end (the match's pause pages read the same copy), freed after level_view returns (the PVR is still up: level_pvr_start shuts it at the next load). */
+static uint8_t mp_fonts_tried;
+static void render_drain(void);
+static void mp_fonts_open(void) {
+    if (mp_fonts_tried || mw_dossier_loaded) return;
+    mp_fonts_tried = 1;
+    render_drain();   /* no upload under a frame in flight */
+    menu_hud_dossier_open();   /* its own serial row: loaded, or refused with the free KB */
+}
+static void mp_fonts_close(void) {
+    mp_fonts_tried = 0;
+    if (mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }
 }
 #else
 #define mp_vram_min_reset() ((void)0)
@@ -23769,6 +23785,9 @@ static void render_world(void) {
     draw_space_backdrop();
     firefight_draw(0);   /* FIREFIGHT: the floor and the props, after the sky */
     draw_list(0);
+#if DCE_MULTIPLAYER
+    mp_cloth_draw();   /* F15.flag: the flags' cloth after the opaque models */
+#endif
     pvr_list_finish();
 #if SHADERS_TEST
     draw_near_ground_pt();
@@ -24474,6 +24493,7 @@ static void vehicle_damage_smoke(float dt) {
 /* F-DOSSIER-SAIRA: Saira on the pause pages under the DOSSIER theme, gameplay resident 0: called before each menu frame (open 1) and at the end of the modal loop (open 0); THEME may change while paused. FIREFIGHT's overlay stays on the HUD fonts: the world runs under it, no disc read. */
 static void pause_fonts_sync(int open) {
     static int refused;
+    if (mp_mode) return;   /* F-MP-SAIRA: a match holds its own copy (mp_fonts_open .. mp_fonts_close); its pause never loads or frees it (campaign: mp_mode is 0, folds away) */
     const int want = MW_DOSSIER_SAIRA && open;   /* UI-11: both themes */
     if (want && !mw_dossier_loaded && !refused) { render_drain(); refused = menu_hud_dossier_open() != 0; }   /* no upload under a frame in flight */
     else if (!want && mw_dossier_loaded) { mw_dossier_loaded = 0; render_drain(); menu_hud_dossier_close(); }   /* both TA banks may still hold the atlases */
@@ -33166,6 +33186,7 @@ resident_fallback:
                 if(mp_pa==1) { paused=6;break; }
                 if(mp_pa==2) look_scale=0.4f+0.12f*ctl->look_sens;
             }
+            if(mp_mode) mp_fonts_open();   /* F-MP-SAIRA: once a match, before its first frame draws */
             if(mp_mode && serial_verbose) mp_vram_min_sample();
             if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;   /* F15.e: the postgame report's A or B (no timeout) */
             if(mp_pause_was_open && !mp_pause_open) { previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0; }
@@ -38491,10 +38512,12 @@ static void mp_carnage_frame_draw(int in_pause) {
     const int theme = pause_menu ? pause_menu->theme : 0;
     const map_info_t *mi = map_info(map_current());
     const char *title = mi ? mi->title : "";
-    if (in_pause) { mp_carnage_draw(gallery_mw(), &mp_live->game, title, MP_CARNAGE_PAUSE, theme); return; }
-    if (mp_live->game.over && mp_run && mp_run->end_ticks >= MP_LEVEL_POSTGAME_DELAY_TICKS)
+    mw_mp_saira = 1;   /* F-MP-SAIRA: the report and the scoreboard on Saira while the match holds the pak */
+    if (in_pause) mp_carnage_draw(gallery_mw(), &mp_live->game, title, MP_CARNAGE_PAUSE, theme);
+    else if (mp_live->game.over && mp_run && mp_run->end_ticks >= MP_LEVEL_POSTGAME_DELAY_TICKS)
         mp_carnage_draw(gallery_mw(), &mp_live->game, title, mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS ? MP_CARNAGE_PROMPT : MP_CARNAGE_WAIT, theme);
     else if (mp_live->game.over || mp_score_held) mp_scoreboard_draw(gallery_mw(), &mp_live->game, theme);
+    mw_mp_saira = 0;
 }
 /* Once a frame: the postgame report's prompt is up and A (pick game: the MULTIPLAYER page) or B (quit: MAIN, mp_quit) was pressed (game_engine.c:5222-5238,
  * no timeout). 1: leave. */
@@ -38597,8 +38620,8 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
     }
     return count;
 }
-static void mp_art_put(int model, const float pos[3], float rise, float yaw) {
-    if (placement_count >= placement_capacity) return;
+static int mp_art_put(int model, const float pos[3], float rise, float yaw) {   /* the placement's index, -1 none */
+    if (placement_count >= placement_capacity) return -1;
     placement_t *p = &placements[placement_count++];
     memset(p, 0, sizeof(*p));
     p->model = (uint16_t)model; p->actor = -1; p->device = -1; p->script_name = -1; p->scale = 1.0f;
@@ -38607,7 +38630,20 @@ static void mp_art_put(int model, const float pos[3], float rise, float yaw) {
     rotation(yaw, 0.0f, 0.0f, p->r);
     p->anim.anim = -1;
     placement_visibility(p);
+    return (int)(p - placements);
 }
+/* F15.flag (Lead call 11-05, Gouache's tint): the flags' CLOTH. OpenCE draws it as its own object (objects/widgets/flags.c: a 16 x 13 cell cloth, weapons\flag\flag 'flag' tag, simulated :506-686,
+ * hung between the model's markers "flag top" / "flag bottom", flag_render_proper :731-747 its owner team's shader: red for red, blue for any other team). ADAPTATION: no cloth
+ * simulation and no bitmap (flag_red / flags_blue not loaded, 0 VRAM): a strip of 8 columns, 0.40 wu out from the pole (16 cells of 0.025), a slow wave, flat colour per team shaded
+ * 0.9 to 1.0 by its slope (RED 220 40 32, BLUE 40 92 232, Gouache 11-05); the wave and its direction are ADAPTATION / HYPOTHESIS (no cloth physics). The pole model (base map 1604, gold) is drawn as it is.
+ * CTF colours by the flag's loop index (team t): right for the standard two-flag game; a single-flag / reverse variant must follow the owner (game_engine_ctf.c:668-680 flips
+ * owner_team_index), not built. Race: OpenCE creates no flag object (game_engine_race.c): the track flags are port art, blue as flags.c's default for a non-red team. */
+#define MP_CLOTH_COLS 8
+#define MP_CLOTH_LEN 0.40f
+static int16_t mp_cloth_pl[MP_ART_RACE_MAX + 2];
+static int8_t mp_cloth_team[MP_ART_RACE_MAX + 2];
+static uint8_t mp_cloth_n;
+static void mp_cloth_add(int pl, int team) { if (pl >= 0 && mp_cloth_n < MP_ART_RACE_MAX + 2) { mp_cloth_pl[mp_cloth_n] = (int16_t)pl; mp_cloth_team[mp_cloth_n++] = (int8_t)team; } }
 static void mp_art_sync(void) {
     mp_run_t *r = mp_run;
     if (!mp_mode || !r) return;
@@ -38619,9 +38655,16 @@ static void mp_art_sync(void) {
             if (p->pos[2] != MP_ART_PARK_Z) continue;
             for (int k = 0; k < 2; k++) if (r->art_tag[k] != UINT32_MAX && models[p->model].tag == r->art_tag[k]) { r->art_model[k] = p->model; p->hidden = 1; }
         }
+        {   /* F15.ball (Lead call 11-05): the ball's detail layer (weapons\ball\bitmaps\gameball_l00 detail, used by its bone shader only, the third and first person ball) is
+             * never drawn in a match: the texture is then never asked for (texture_for at the detail draw), 7.5 KB VRAM not taken. DEPARTURE (VRAM), the base map unchanged. */
+            const uint32_t fp_ball = named_tag("edom", "weapons\\ball\\fp\\fp");
+            for (uint32_t i = 0; i < model_count; i++)
+                if (models[i].detail && (((int)i == r->art_model[1]) || (fp_ball != UINT32_MAX && models[i].tag == fp_ball))) { free(models[i].detail); models[i].detail = NULL; }
+        }
         printf("MULTIPLAYER art: flag model %d, ball model %d\n", r->art_model[0], r->art_model[1]);
     }
     const mp_game_t *g = &r->match.game;
+    mp_cloth_n = 0;
     const float spin = (float)(gameplay.tick % 300u) * (6.2831853f / 300.0f);   /* one turn in 10 s: it reads as an object, not scenery */
     switch (g->v.mode) {
     case MP_MODE_CTF: {
@@ -38630,7 +38673,7 @@ static void mp_art_sync(void) {
         for (int t = 0; t < 2; t++) {
             const int who = c->carrier[t];
             if (who == 0) continue;
-            mp_art_put(r->art_model[0], c->pos[t], who == MP_NONE ? 0.0f : 0.8f, spin);
+            mp_cloth_add(mp_art_put(r->art_model[0], c->pos[t], who == MP_NONE ? 0.0f : 0.8f, spin), t);
         }
         break;
     }
@@ -38646,11 +38689,69 @@ static void mp_art_sync(void) {
     case MP_MODE_RACE: {
         const mp_race_t *rc = &r->mode_st.race;
         if (r->art_model[0] < 0) break;
-        for (int s = 0; s < rc->nflags && s < MP_ART_RACE_MAX; s++) mp_art_put(r->art_model[0], r->ng.flag[rc->slot_index[s]].pos, 0.0f, spin);
+        for (int s = 0; s < rc->nflags && s < MP_ART_RACE_MAX; s++) mp_cloth_add(mp_art_put(r->art_model[0], r->ng.flag[rc->slot_index[s]].pos, 0.0f, spin), -1);   /* ADAPT, port art (Race has no flag object): blue, flags.c:742's non-red default */
         break;
     }
     default: break;
     }
+}
+/* The cloth of this frame's flags (mp_art_sync's list), in the opaque list after the models: the model's two markers in the world (bind pose, the placement's turn), the strip
+ * from the pole outward along the model's x, waving across it. */
+static __attribute__((noinline)) void mp_cloth_vert(const placement_t *p, const float lm[3], const float rgb[3], float *out) {   /* model space -> the placement -> the camera */
+    const float wp[3] = { p->pos[0] + p->r[0] * lm[0] + p->r[1] * lm[1] + p->r[2] * lm[2],
+                          p->pos[1] + p->r[3] * lm[0] + p->r[4] * lm[1] + p->r[5] * lm[2],
+                          p->pos[2] + p->r[6] * lm[0] + p->r[7] * lm[1] + p->r[8] * lm[2] };
+    ff_vert(wp, rgb, out);
+}
+static void mp_cloth_draw(void) {
+    if (!mp_mode || !mp_run || !mp_cloth_n || mp_run->art_model[0] < 0) return;
+    static int cached_model = -2, ok;
+    static float top_m[3], bot_m[3];
+    const model_t *m = &models[mp_run->art_model[0]];
+    if (cached_model != mp_run->art_model[0]) {   /* the markers once a model */
+        cached_model = mp_run->art_model[0];
+        unsigned nt, nb;
+        anim_mat_t lt, lb, bt, bb, wt, wb;
+        ok = model_marker(m, "flag top", 0, &nt, &lt) && model_marker(m, "flag bottom", 0, &nb, &lb);
+        if (ok) {
+            model_node_bind(m, nt, &bt); anim_mat_mul(&bt, &lt, &wt);
+            model_node_bind(m, nb, &bb); anim_mat_mul(&bb, &lb, &wb);
+            for (int k = 0; k < 3; k++) { top_m[k] = wt.elem[9 + k]; bot_m[k] = wb.elem[9 + k]; }
+        }
+        printf("MULTIPLAYER cloth: flag markers %s\n", ok ? "found" : "MISSING (no cloth)");
+    }
+    if (!ok) return;
+    static pvr_poly_hdr_t header;
+    static int compiled;
+    if (!compiled) { pvr_poly_cxt_t c; pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY); c.gen.culling = PVR_CULLING_NONE; pvr_poly_compile(&header, &c); compiled = 1; }
+    const uint8_t was_alpha = draw_alpha;
+    draw_alpha = 255;
+    prim_world(&header);
+    const float phase = (float)(gameplay.tick % 90u) * (6.2831853f / 90.0f);   /* one wave in 3 s */
+    for (unsigned f = 0; f < mp_cloth_n; f++) {
+        const placement_t *p = &placements[mp_cloth_pl[f]];
+        if (p->hidden) continue;
+        const float along = shz_vec3_dot(shz_vec3_init(p->pos[0] - cam[0], p->pos[1] - cam[1], p->pos[2] - cam[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
+        if (along < -1.0f || along > FAR_Z + 1.0f) continue;   /* behind the camera or past the far clip (Race: up to 16 flags, no other cull) */
+        const float base[3] = { mp_cloth_team[f] == 0 ? 220.0f / 255.0f : 40.0f / 255.0f, mp_cloth_team[f] == 0 ? 40.0f / 255.0f : 92.0f / 255.0f, mp_cloth_team[f] == 0 ? 32.0f / 255.0f : 232.0f / 255.0f };
+        float col[MP_CLOTH_COLS + 1][2][XF_STRIDE];
+        for (int i = 0; i <= MP_CLOTH_COLS; i++) {
+            const float u = (float)i * (1.0f / MP_CLOTH_COLS);
+            const shz_sincos_t w = shz_sincosf(phase + u * 4.0f);
+            const float out = u * MP_CLOTH_LEN, across = 0.04f * u * w.sin;   /* the trailing edge waves most */
+            const float shade = 0.95f + 0.05f * w.cos, rgb[3] = { base[0] * shade, base[1] * shade, base[2] * shade };
+            for (int e = 0; e < 2; e++) {
+                const float *a = e ? bot_m : top_m;
+                const float lm[3] = { a[0] + out, a[1] + across, a[2] };
+                mp_cloth_vert(p, lm, rgb, col[i][e]);
+            }
+        }
+        for (int i = 0; i < MP_CLOTH_COLS; i++) {
+            clip_emit(col[i][0], col[i][1], col[i + 1][1]);
+            clip_emit(col[i][0], col[i + 1][1], col[i + 1][0]);
+        }
+    }
+    draw_alpha = was_alpha;
 }
 /* The taken record of placement i (populate_pickups' id: the scenario position and the model tag) goes, so populate_pickups puts the item down again. */
 static void mp_item_forget(uint32_t i, const placement_t *p) {
@@ -39216,8 +39317,10 @@ static void mp_markers_draw(void) {
     const mp_variant_t *var = &mp_run->match.game.v;
     static const uint32_t teams[2] = { MP_CARNAGE_RED, MP_CARNAGE_BLUE };
     const uint32_t text = hud_game_text_argb();
+    mw_mp_saira = 1;   /* F-MP-SAIRA: the names on Saira while the match holds the pak */
     mpm_draw(gallery_mw(), mpm_tri, NULL, &v, pl, n, 0, var->teams && var->friendly_navpoints, var->motion_sensor && text, teams, text);   /* game_engine.c:5245-5252, :5299-5318 */
     mpm_draw_target(gallery_mw(), &mp_target, pl, n);
+    mw_mp_saira = 0;
 }
 
 static float mp_level_turn(float from, float to, float step) {   /* from towards to, at most step radians, the short way */
@@ -39734,6 +39837,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         mp_vram_min_reset();
         const int status = level_view(map_bsp_name(0), controls, video, 1);
         mp_vram_min_end();
+        mp_fonts_close();   /* F-MP-SAIRA: before the next load's PVR set-up */
         if (status == 5) continue;
         result = status == 6 || status == 1 ? 0 : -1;
         break;

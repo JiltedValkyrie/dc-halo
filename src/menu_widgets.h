@@ -81,7 +81,16 @@ void mw_theme_end(void);        /* the end of a menu page */
 #define MW_DOSSIER_SAIRA 1   /* UI-11 (Gouache 2026-11-04): Saira Semi Condensed Medium on BOTH themes' menu pages (17 / 14 / 11 px); main.c dossier_fonts_sync and level.c pause_fonts_sync load it; 0 = the Halo fonts */
 extern int mw_dossier_loaded;   /* F-DOSSIER-SAIRA: dossier_fonts.pak is in memory (the owner of the pak sets it) */
 extern int mw_menu_page;        /* inside menu_draw_page (mw_theme_set .. mw_theme_end): the overlays, the HUD and the terminal keep their fonts */
-static inline int mw_dossier_text(void) { return MW_DOSSIER_SAIRA && mw_menu_page && mw_dossier_loaded; }   /* this page's text is Saira: a menu page with the pak loaded (MW_DOSSIER_SAIRA 0: never, the Saira paths compile out) */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+extern int mw_mp_saira;        /* F-MP-SAIRA (Lead call 11-05): a match's names, CARNAGE REPORT and SCOREBOARD are drawing (level.c sets it around them); the HUD's top-left help keeps the Halo fonts */
+#define MW_MP_SAIRA mw_mp_saira
+#else
+#define MW_MP_SAIRA 0           /* the campaign ELF: no match, the test folds away */
+#endif
+static inline int mw_dossier_text(void) { return MW_DOSSIER_SAIRA && (mw_menu_page || MW_MP_SAIRA) && mw_dossier_loaded; }   /* this text is Saira: a menu page (or a match's names / report) with the pak loaded (MW_DOSSIER_SAIRA 0: never, the Saira paths compile out) */
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(_arch_dreamcast)   /* the match's (and the host tests'): the campaign ELF never declares it, its objects stay byte-identical */
+static inline mw_font_t mw_saira14_or_small(int *pct) { const int item = mw_dossier_text(); *pct = item ? 84 : 100; return item ? MW_FONT_ITEM : MW_FONT_SMALL; }   /* F-MP-SAIRA: Saira 14 px (the ITEM face at its nominal 84 %) when this text is Saira, else the Halo SMALL font (a match's names and scoreboard rows) */
+#endif
 int mw_dossier_pct(mw_font_t font, int pct);   /* a caller's percent (of the Halo fonts' sizes) as a percent of Saira's atlas: its nominal size draws 1:1 */
 #define MW_HEADER_SCALE 150       /* page headers: INTERSTATE at 150 % */
 

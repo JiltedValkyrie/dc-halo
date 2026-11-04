@@ -1,11 +1,12 @@
 /* tests/mp_markers_test.c (F15.names): src/mp_markers.h, the teammate triangles, the allies' names and the crosshair's name (OpenCE interface/hud.c:902-1257,
  * game/game_engine.c:2966-3035, :8293-8352). Run by tests/test_mp_markers.py. With `fonts.pak outdir` it also writes the look shots (mp_markers_<n>.ppm, 640 x 480)
- * through menu_sink_frame.c, the menus' own text path. */
+ * through menu_sink_frame.c, the menus' own text path; with `fonts.pak outdir dossier_fonts.pak` also shot 3, the names on Saira (F-MP-SAIRA, MPM_NAME_SAIRA_PX). Built with DCE_MULTIPLAYER=1. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "mp_markers.h"
 #include "menu_sink_frame.h"
+#include "font.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -145,6 +146,17 @@ int main(int argc, char **argv) {
     mpm_draw_target(&sink, &t, longp, 2);
     CHECK(texts == 1 && !strcmp(said[0], "ABCDEFGHIJK") && said_x[0] == 320 - 44 && said_y[0] == MPM_TARGET_BASE && said_c[0] == fft_argb(MPM_TARGET_ARGB, 0.5f));
 
+    /* F-MP-SAIRA: the names' face: the Halo SMALL font unless the match holds the pak and the names are drawing (Saira 14 px = the ITEM face at 84 %, drawn 1:1) */
+    int pct = 0;
+    mw_dossier_loaded = 0; mw_mp_saira = 1;
+    CHECK(mpm_name_font(&pct) == MW_FONT_SMALL && pct == 100);   /* the pak refused (VRAM gate): the Halo font */
+    mw_dossier_loaded = 1; mw_mp_saira = 0;
+    CHECK(mpm_name_font(&pct) == MW_FONT_SMALL && pct == 100);   /* the pak held, other HUD text (top-left help): the Halo font */
+    mw_mp_saira = 1;
+    CHECK(mpm_name_font(&pct) == (MPM_NAME_SAIRA_PX == 14 ? MW_FONT_ITEM : MW_FONT_SMALL) && pct == (MPM_NAME_SAIRA_PX == 14 ? 84 : 100));
+    CHECK(mw_dossier_pct(MW_FONT_ITEM, 84) == 100);   /* 14 px at its nominal size */
+    mw_dossier_loaded = 0; mw_mp_saira = 0;
+
     if (argc >= 3) {   /* the look shots */
         if (font_load(argv[1]) != 0) { printf("no fonts.pak\n"); return 2; }
         mpm_player_t a[6] = { { "Me", { 0, 0, 0 }, 0, 1 }, { "Zealot", { 4, 0.8f, -0.62f }, 0, 1 }, { "Bravo", { 12, -2.5f, -0.62f }, 0, 1 }, { "Echo", { 30, 4, -0.62f }, 0, 1 },
@@ -153,6 +165,13 @@ int main(int argc, char **argv) {
         shot(argv[2], 1, a, 6, &tg);   /* team game: three teammates near / mid / far, the crosshair on an enemy */
         a[1].team = 1; a[2].team = 1; a[3].team = 1;
         shot(argv[2], 2, a, 6, NULL);   /* no teammate: nothing over anyone */
+        if (argc >= 4) {   /* shot 3: shot 1 on Saira */
+            if (font_dossier_load(argv[3]) != 0) { printf("no dossier_fonts.pak\n"); return 2; }
+            a[1].team = 0; a[2].team = 0; a[3].team = 0;
+            mw_dossier_loaded = 1; mw_mp_saira = 1;
+            shot(argv[2], 3, a, 6, &tg);
+            mw_dossier_loaded = 0; mw_mp_saira = 0;
+        }
     }
     printf("mp_markers: %d failures\n", failures);
     return failures != 0;

@@ -30,6 +30,9 @@
 #define MPM_TARGET_ARGB 0xff75baffu   /* (0.459, 0.729, 1.0) (:3871-3873) */
 #define MPM_TARGET_BASE 86            /* layout baseline: the message box y 74..89 of a 480 line view (:3880-3881), centred (:3883) */
 #define MPM_NONE (-1)
+#ifndef MPM_NAME_SAIRA_PX
+#define MPM_NAME_SAIRA_PX 14     /* F-MP-SAIRA (Gouache 11-05): the names on Saira 14 px (cap 10, the Halo SMALL's cap; 11 px is too quiet across a map); 11 = Saira's small face */
+#endif
 
 typedef struct {
     const char *name;
@@ -83,14 +86,22 @@ static inline int mpm_cone_pick(const float eye[3], const float fwd[3], const mp
     return best;
 }
 
+/* The names' face: Saira while the match holds its pak (mw_dossier_text: 14 px is the ITEM face at its nominal 84 %, 11 px the SMALL face), else the Halo SMALL font. */
+static inline mw_font_t mpm_name_font(int *pct) {
+    if (MPM_NAME_SAIRA_PX == 14) return mw_saira14_or_small(pct);
+    *pct = 100;
+    return MW_FONT_SMALL;
+}
+
 /* ---- the frame's markers ---- */
 typedef void (*mpm_tri_fn)(void *user, const float x[3], const float y[3], uint32_t argb);
 
 /* The triangles and the allies' names of one frame, for the viewer `self`. team_argb: the triangle's colour per team (0 red, 1 blue). Returns the names drawn (at most 7). */
 static inline int mpm_draw(const mw_sink_t *s, mpm_tri_fn tri, void *tri_user, const fft_view_t *v, const mpm_player_t *p, int count, int self,
                            int triangles, int names, const uint32_t team_argb[2], uint32_t name_argb) {
-    int drawn = 0;
+    int drawn = 0, pct;
     if (self < 0 || self >= count) return 0;
+    const mw_font_t font = mpm_name_font(&pct);
     for (int i = 0; i < count; i++) {
         if (i == self || !p[i].alive || p[i].team != p[self].team) continue;   /* hud.c:978-980: a teammate with a body */
         const float over[3] = { p[i].feet[0], p[i].feet[1], p[i].feet[2] + MPM_HEAD + MPM_OVER };
@@ -104,8 +115,8 @@ static inline int mpm_draw(const mw_sink_t *s, mpm_tri_fn tri, void *tri_user, c
             base -= MPM_TRI_H;   /* hud.c:1173: the name over the triangle (its registration point), then 2 px */
         }
         if (names && drawn < FFT_MAX_TAGS && p[i].name) {
-            const int b = (int)(base + 0.5f) - 2, tw = s->width(s->user, MW_FONT_SMALL, p[i].name, 100);
-            s->text(s->user, MW_FONT_SMALL, (int)(pt.x + 0.5f) - tw / 2, b, p[i].name, fft_argb(name_argb, mpm_name_alpha(pt.depth)), 100);
+            const int b = (int)(base + 0.5f) - 2, tw = s->width(s->user, font, p[i].name, pct);
+            s->text(s->user, font, (int)(pt.x + 0.5f) - tw / 2, b, p[i].name, fft_argb(name_argb, mpm_name_alpha(pt.depth)), pct);
             drawn++;
         }
     }
@@ -120,8 +131,10 @@ static inline void mpm_draw_target(const mw_sink_t *s, const mpm_target_t *t, co
     char name[MPM_TARGET_CHARS + 1];
     strncpy(name, p[t->shown].name, MPM_TARGET_CHARS);
     name[MPM_TARGET_CHARS] = 0;
-    const int w = s->width(s->user, MW_FONT_SMALL, name, 100);
-    s->text(s->user, MW_FONT_SMALL, 320 - w / 2, MPM_TARGET_BASE, name, fft_argb(MPM_TARGET_ARGB, a), 100);
+    int pct;
+    const mw_font_t font = mpm_name_font(&pct);
+    const int w = s->width(s->user, font, name, pct);
+    s->text(s->user, font, 320 - w / 2, MPM_TARGET_BASE, name, fft_argb(MPM_TARGET_ARGB, a), pct);
 }
 
 #endif

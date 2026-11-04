@@ -123,6 +123,8 @@ static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, in
     for (int i = 0; i < n; i++) per[g->v.teams ? (g->p[rows[i].player].team & 1) : 0]++;
     const int cols = g->v.teams ? 2 : 1, shown = per[0] > per[1] ? per[0] : per[1];
     const int width = cols * W_COL + (cols - 1) * GAP, x0 = (640 - width) / 2;
+    int pct;
+    const mw_font_t f = mw_saira14_or_small(&pct);   /* F-MP-SAIRA (Gouache 11-05): the heading and the rows on Saira 14 px while the match holds the pak; the title line stays SMALL */
     int top = (480 - (2 + shown) * LH) / 2;   /* centred on the title, the heading and the rows, never nearer the top than 4 lines (:2174-2182) */
     if (top < 4 * LH) top = 4 * LH;
     s->rect(s->user, x0 - LH / 2, top - LH / 2, width + LH, (3 + shown) * LH, MP_SCOREBOARD_BG);
@@ -131,9 +133,9 @@ static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, in
     for (int c = 0; c < cols; c++) {
         const int x = x0 + c * (W_COL + GAP), y = top + 2 * LH - 4;
         const uint32_t hc = !g->v.teams ? 0xff808080u : c ? 0xff8c8cd9u : 0xffd98c8cu;   /* grey 0.5; a team column its colour + 0.25 (:2283-2297) */
-        mw_text_fit(s, MW_FONT_SMALL, x, y, mp_hud_text(67), hc, W_PLACE - 4, 100, 70, 0);
-        mw_text_fit(s, MW_FONT_SMALL, x + W_PLACE, y, mp_hud_text(68), hc, W_NAME - 4, 100, 70, 0);
-        mw_text_fit(s, MW_FONT_SMALL, x + W_PLACE + W_NAME, y, mp_carnage_score_name(g), hc, W_SCORE - 4, 100, 70, 0);
+        mw_text_fit(s, f, x, y, mp_hud_text(67), hc, W_PLACE - 4, pct, 70, 0);
+        mw_text_fit(s, f, x + W_PLACE, y, mp_hud_text(68), hc, W_NAME - 4, pct, 70, 0);
+        mw_text_fit(s, f, x + W_PLACE + W_NAME, y, mp_carnage_score_name(g), hc, W_SCORE - 4, pct, 70, 0);
     }
     int at[2] = { 0, 0 };
     for (int i = 0; i < n; i++) {
@@ -145,11 +147,11 @@ static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, in
             for (int sh = 0; sh < 24; sh += 8) { const unsigned v = ((colour >> sh) & 0xffu) + 102u; o |= (v > 255u ? 255u : v) << sh; }
             colour = o;
         }
-        mw_text_fit(s, MW_FONT_SMALL, x, y, mp_carnage_place(rows[i].place), colour, W_PLACE - 4, 100, 70, 0);
-        mw_text_fit(s, MW_FONT_SMALL, x + W_PLACE, y, mp_hud_name(g, who), colour, W_NAME - 4, 100, 70, 0);
+        mw_text_fit(s, f, x, y, mp_carnage_place(rows[i].place), colour, W_PLACE - 4, pct, 70, 0);
+        mw_text_fit(s, f, x + W_PLACE, y, mp_hud_name(g, who), colour, W_NAME - 4, pct, 70, 0);
         if (mp_player_out_of_lives(g, who)) snprintf(value, sizeof(value), "%s", mp_hud_text(138));   /* "Dead" in place of the score (:2325-2328) */
         else mp_hud_score_text(g, g->p[who].score, 0, value);
-        mw_text_fit(s, MW_FONT_SMALL, x + W_PLACE + W_NAME, y, value, colour, W_SCORE - 4, 100, 70, 0);
+        mw_text_fit(s, f, x + W_PLACE + W_NAME, y, value, colour, W_SCORE - 4, pct, 70, 0);
     }
 }
 

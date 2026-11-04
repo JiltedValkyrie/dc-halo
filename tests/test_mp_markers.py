@@ -23,7 +23,7 @@ class Host(unittest.TestCase):
     def test_markers(self):
         with tempfile.TemporaryDirectory() as t:
             exe = Path(t) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(SH4ZAM), str(ROOT / "tests/mp_markers_test.c"),
+            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-I", str(ROOT / "src"), "-I", str(SH4ZAM), str(ROOT / "tests/mp_markers_test.c"),
                             str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/menu_sink_frame.c"), str(ROOT / "src/font.c"), str(ROOT / "src/controls.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)
@@ -53,6 +53,39 @@ class Pins(unittest.TestCase):
         self.assertIn("uint32_t hud_game_text_argb(void)", read("src/level_mp.h"))
         hud = read("src/hud_game.c")
         self.assertGreater(hud.index("uint32_t hud_game_text_argb(void) {"), hud.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n#include \"level_mp.h\""))
+
+
+class FlagBall(unittest.TestCase):
+    def test_cloth_and_ball(self):
+        level = read("src/level.c")
+        body = level.split("static void mp_cloth_draw(void) {")[1].split("\n}\n")[0]
+        self.assertIn('model_marker(m, "flag top", 0, &nt, &lt) && model_marker(m, "flag bottom", 0, &nb, &lb)', body)   # flags.c: hung between the markers
+        self.assertIn("mp_cloth_team[f] == 0 ? 220.0f / 255.0f : 40.0f / 255.0f", body)   # RED 220 40 32, else BLUE 40 92 232 (flags.c:742)
+        self.assertIn("0.95f + 0.05f * w.cos", body)   # Gouache: shade 0.9 to 1.0
+        self.assertNotIn("flag_red", body)   # no bitmap
+        self.assertIn("mp_cloth_add(mp_art_put(r->art_model[0], c->pos[t]", level)
+        self.assertIn("    draw_list(0);\n#if DCE_MULTIPLAYER\n    mp_cloth_draw();", level)
+        self.assertIn('named_tag("edom", "weapons\\\\ball\\\\fp\\\\fp")', level)   # the first person ball's detail goes too
+
+
+class Saira(unittest.TestCase):
+    """F-MP-SAIRA (Lead call 11-05, her words; Gouache sizes): the names, the CARNAGE REPORT and the SCOREBOARD on Saira in a match, one copy of the pause's pak; the top-left help keeps the Halo font; the campaign folds it away."""
+    def test_wiring(self):
+        w = read("src/menu_widgets.h")
+        self.assertIn("#else" + "\n" + "#define MW_MP_SAIRA 0", w)   # the campaign ELF: mw_dossier_text unchanged
+        self.assertIn("(mw_menu_page || MW_MP_SAIRA) && mw_dossier_loaded", w)
+        level = read("src/level.c")
+        self.assertIn("static void pause_fonts_sync(int open) {" + "\n" + "    static int refused;" + "\n" + "    if (mp_mode) return;", level)   # the match's pause never frees its copy
+        self.assertIn("            if(mp_mode) mp_fonts_open();", level)
+        self.assertIn("        mp_vram_min_end();" + "\n" + "        mp_fonts_close();", level)   # freed before the next load's PVR set-up
+        self.assertIn("mw_mp_saira = 1;", re.search(r"static void mp_markers_draw[(]void[)] [{](.*?)" + "\n" + "[}]" + "\n", level, re.S).group(1))
+        carn = re.search(r"static void mp_carnage_frame_draw[(]int in_pause[)] [{](.*?)" + "\n" + "[}]" + "\n", level, re.S).group(1)
+        self.assertLess(carn.index("mw_mp_saira = 1;"), carn.index("mp_carnage_draw("))
+        self.assertTrue(carn.rstrip().endswith("mw_mp_saira = 0;"))
+        self.assertNotIn("mw_mp_saira", read("src/hud.c"))   # the top-left help: the Halo font (her rule)
+        self.assertIn("#define MPM_NAME_SAIRA_PX 14", read("src/mp_markers.h"))   # Gouache: 14 px names
+        board = read("src/mp_carnage.h").split("static inline void mp_scoreboard_draw")[1]
+        self.assertEqual(board.count("MW_FONT_SMALL"), 1)   # the title line only; the heading and the rows Saira 14 px
 
 
 if __name__ == "__main__":

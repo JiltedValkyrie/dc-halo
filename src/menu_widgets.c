@@ -18,6 +18,9 @@ int mw_menu_page;
 void mw_theme_set(int theme) { mw_theme = mw_wash_theme = &mw_themes[theme == 1]; mw_menu_page = 1; }
 void mw_theme_end(void) { mw_theme = &mw_themes[2]; mw_menu_page = 0; }
 int mw_dossier_loaded;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+int mw_mp_saira;
+#endif
 int mw_dossier_pct(mw_font_t font, int pct) {
     static const int16_t nominal[3] = { MW_HEADER_SCALE, 84, 100 };
     const int p = pct * 100 / nominal[font];
