@@ -245,14 +245,14 @@ class PlayModeTests(Sandbox):
         out = self.root / "out"
         steps = launcher.build_steps(self.ready_cfg("gdrom"))
         labels = [label for label, _ in steps]
-        self.assertEqual(labels[4:], ["Split the game into disc 1 and disc 2", "Write the disc 1 image", "Write the disc 2 image"])
-        self.assertTrue(steps[4][1][1].endswith("stage_discs.py"))
-        for n, (_, argv) in enumerate(steps[5:], 1):
+        self.assertEqual(labels[5:], ["Split the game into disc 1 and disc 2", "Write the disc 1 image", "Write the disc 2 image"])
+        self.assertTrue(steps[5][1][1].endswith("stage_discs.py"))
+        for n, (_, argv) in enumerate(steps[6:], 1):
             self.assertEqual(argv[4], "-Command")   # -File cannot pass a list to -MakeArgs
             self.assertIn(f"DISC_ASSETS={(launcher.ROOT / 'assets_build' / 'discs' / f'disc{n}').as_posix()}", argv[5])
             self.assertIn(f"CDI_OUT={(out / f'halo-dce-disc{n}.cdi').as_posix()}", argv[5])
             self.assertIn("-SkipProfileBake", argv[5])
-        self.assertEqual(len(launcher.build_steps(self.ready_cfg("gdemu"))), 4)   # one image: the existing build
+        self.assertEqual(len(launcher.build_steps(self.ready_cfg("gdemu"))), 5)   # one image: the existing build
 
     def gdrom_repo(self):
         """A fake repo with the maps staged and a cfg that passes every precheck; tests then break one thing."""

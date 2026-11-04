@@ -1161,6 +1161,7 @@ def build_steps(cfg):
     content = build_content(cfg)
     effort = str((1, 3, 0)[BAKE_EFFORTS.index(bake_effort(cfg))])
     steps = [("Prepare the Halo 2 map for Cortana", [py, str(ROOT / "tools" / "assets" / "h2_cortana.py"), "--prepare-map"]),
+             ("Extract the Halo 2 maps the build reads", [py, str(ROOT / "tools" / "assets" / "h2_maps.py")]),
              ("Extract menu audio", [py, str(ROOT / "tools" / "extract-menu-audio.py")]),
              ("Extract menu graphics", [py, str(ROOT / "tools" / "extract-menu-graphics.py")])]
     quote = lambda text: "'" + text.replace("'", "''") + "'"

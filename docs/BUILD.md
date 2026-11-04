@@ -11,7 +11,7 @@ Halo 2 original Xbox disc images, Flycast or Demul (or real DC).
 4. Build/install [mkdcdisc](https://gitlab.com/simulant/mkdcdisc) following its
    BUILDING.md. The bootstrap puts its source at `third_party/mkdcdisc`; put its native Windows executable at `third_party/mkdcdisc/build/mkdcdisc.exe`, or
    put `mkdcdisc` on MSYS2 PATH. `MKDCDISC` can override the executable path.
-5. `python launcher/launcher.py build`. Before menu extraction or compilation, it runs `tools/assets/h2_cortana.py --prepare-map`. For a Halo 2 XISO it calls `tools/audio/xiso.py extract` to put `maps/01b_spacestation.map` in ignored `export/h2/maps/`; for an extracted Halo 2 disc it copies that file from `maps/`. If `HALO2_XISO` is unset, the exact early failure is:
+5. `python launcher/launcher.py build`. Before menu extraction or compilation, it runs `tools/assets/h2_cortana.py --prepare-map`. For a Halo 2 XISO it calls `tools/audio/xiso.py extract` to put `maps/01b_spacestation.map` in ignored `export/h2/maps/`; for an extracted Halo 2 disc it copies that file from `maps/`. Then `tools/assets/h2_maps.py` does the same for every other Halo 2 map the bakes read (`mainmenu`, `shared`, `single_player_shared`, the scene-clip maps, `03a_oldmombasa`, the MP arenas `cyclotron` `lockout` `midship` `zanzibar`): once, skipping any already in `export/h2/maps/` or `DCE_H2_MAPS`, and stopping by name when the disc lacks one (`build-game.ps1` runs it too, before any bake). If `HALO2_XISO` is unset, the exact early failure is:
 
    ```text
    HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; DCE needs maps/01b_spacestation.map for Cortana.
