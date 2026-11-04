@@ -13,6 +13,7 @@
 #include <string.h>
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12) */
 #endif
 
 static void audio_defaults(menu_t *m) {
@@ -390,6 +391,120 @@ static void mp_join_digit(menu_t *m, int step) {
     v = max;
     for (int i = n - 1; i >= 0; i--, v /= 10u) m->mp_join_digits[at + i] = (uint8_t)(v % 10u);
 }
+/* values and notes: the tree file (Scholar yes on the shortened words) */
+const mpo_def_t mpo_defs[] = {
+    { MP_SET_LIVES, 1, "LIVES", "INFINITE|1|3|5", "How many times you come back." },
+    { MP_SET_HEALTH, 1, "HEALTH", "50%|100%|150%|200%|300%|400%", "Health and shields you start with." },
+    { MP_SET_SHIELDS, 0, "SHIELDS", "ON|OFF", "Off: everyone dies a lot faster." },
+    { MP_SET_RESPAWN, 1, "RESPAWN TIME", "INSTANT|5 S|10 S|15 S", "The wait after you die." },
+    { MP_SET_RESPAWN_GROWTH, 1, "RESPAWN GROWTH", "NONE|5 S|10 S|15 S", "Each death adds this to the wait. A kill takes it off." },
+    { MP_SET_ODD_MAN_OUT, 1, "ODD MAN OUT", "ON|OFF", "Last one dead waits for the next death." },
+    { MP_SET_INVISIBLE, 0, "INVISIBLE PLAYERS", "ON|OFF", "Everyone invisible, all the time." },
+    { MP_SET_SUICIDE, 1, "SUICIDE PENALTY", "NONE|5 S|10 S|15 S", "Extra wait after you kill yourself." },
+    { MP_SET_INFINITE_GRENADES, 0, "INFINITE GRENADES", "ON|OFF", "Grenades never run out. Four players or fewer." },
+    { MP_SET_WEAPON_SET, 0, "WEAPON SET", "NORMAL|PISTOLS|RIFLES|PLASMA|SNIPER|NO SNIPING|ROCKETS|SHOTGUNS|SHORT RANGE|HUMAN|NORMAL", "What replaces the weapons on the map." },
+    { MP_SET_VEHICLE_SET, 0, "VEHICLE SET", "ALL|NONE|WARTHOG|GHOST|SCORPION", "Which vehicles the map gets." },
+    { MP_SET_START_EQ, 0, "STARTING EQUIPMENT", "CUSTOM|GENERIC", "The map's own starting weapons, or the same everywhere." },
+    { MP_SET_RADAR, 0, "OBJECTIVES", "TRACKER|MARKERS|NONE", "Flags, hills and balls on the tracker, on screen, or not at all." },
+    { MP_SET_RADAR_OTHERS, 0, "PLAYERS ON TRACKER", "ON|OFF", "Moving players show on your tracker." },
+    { MP_SET_FRIENDS_ON_SCREEN, 0, "FRIEND MARKERS", "ON|OFF", "Triangles over your teammates." },
+    /* SLAYER */
+    { MP_SET_DEATH_BONUS, 1, "DEATH BONUS", "ON|OFF", "Run a little faster each time you die." },
+    { MP_SET_KILL_PENALTY, 1, "KILL PENALTY", "ON|OFF", "Run a little slower each kill you make." },
+    { MP_SET_KILL_IN_ORDER, 0, "KILL IN ORDER", "ON|OFF", "Only your marked target counts." },
+    /* CTF */
+    { MP_SET_ASSAULT, 0, "ASSAULT", "ON|OFF", "Carry your own flag into their base to score." },
+    { MP_SET_SINGLE_FLAG, 0, "SINGLE FLAG", "OFF|1 MIN|2 MIN|3 MIN|5 MIN|10 MIN", "One flag; sides swap attack and defence on the clock." },
+    { MP_SET_FLAG_MUST_RESET, 1, "FLAG MUST RESET", "ON|OFF", "The flag goes home by itself, not by touch." },
+    { MP_SET_FLAG_AT_HOME, 1, "FLAG AT HOME TO SCORE", "ON|OFF", "No score while your own flag is out." },
+    /* KING */
+    { MP_SET_MOVING_HILL, 1, "MOVING HILL", "ON|OFF", "The hill jumps to a new spot every minute." },
+    /* ODDBALL */
+    { MP_SET_BALL_TRAIT_WITH, 1, "WITH BALL", "NONE|INVISIBLE|EXTRA DAMAGE|DAMAGE RESISTANT", "Your edge while you hold the ball." },
+    { MP_SET_BALL_TRAIT_WITHOUT, 1, "WITHOUT BALL", "NONE|INVISIBLE|EXTRA DAMAGE|DAMAGE RESISTANT", "Everyone else's edge while you hold it." },
+    { MP_SET_BALL_SPEED, 1, "SPEED WITH BALL", "NORMAL|SLOW|FAST", "How fast the carrier runs." },
+    { MP_SET_BALL_TYPE, 1, "BALL TYPE", "NORMAL|REVERSE TAG|JUGGERNAUT", "Hold the ball, be It, or be the Juggernaut." },
+    { MP_SET_BALL_RANDOM_START, 0, "RANDOM START", "ON|OFF", "The ball appears somewhere new." },
+    { MP_SET_BALL_COUNT, 1, "BALLS", "1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16", "How many balls are in play." },
+    /* RACE */
+    { MP_SET_TEAM_SCORING, 1, "TEAM SCORING", "LOWEST|HIGHEST|SUM", "How a team's score is counted." },
+    { MP_SET_RACE_TYPE, 1, "RACE TYPE", "NORMAL|ANY ORDER|RALLY", "Flags in order, any order, or one flag at a time." },
+    /* the mirrors: one stored value, two places */
+    { MPO_SCORE_MIRROR, 1, "SCORE TO WIN", "", "What it takes to win this match." },
+    { MPO_TEAM_MIRROR, 1, "TEAM PLAY", "OFF|ON", "Two sides, Red and Blue." },
+};
+_Static_assert(sizeof(mpo_defs) / sizeof(mpo_defs[0]) == MPO_DEF_COUNT, "menu_mp_opt.h MPO_DEF_COUNT");
+
+uint8_t menu_mp_opt_store[MP_SET_COUNT];   /* GAME OPTIONS: 0 = the type's own, else 1 + the index; session only (menu_mp_opt.h) */
+
+/* GAME OPTIONS (UI-12). The hub: MPO_HUB_* rows; a page: its rows (mpo_page_rows, DREAMCAST: mpo_dc_rows) then RESTORE DEFAULTS. A row the engine does not read is faint and the
+ * cursor skips it. mp_opt_sub counts rows from 0; the row after the last is RESTORE DEFAULTS. */
+static int mpo_sub_rows(const menu_t *m, uint8_t *ids) {
+    if (m->mp_opt_page == MPO_PAGE_DREAMCAST) { for (int i = 0; i < MPO_DC_ROWS; i++) ids[i] = (uint8_t)(MPO_DC_BASE + i); return MPO_DC_ROWS; }
+    return mpo_page_rows(MP_MODE_SLAYER, m->mp_opt_page, ids);   /* the mode: SLAYER / TEAM SLAYER are the only ones this tree starts (level.c) */
+}
+static int mpo_row_live(uint8_t id) {
+    if (MPO_IS_DC(id)) return 1;
+    const mpo_def_t *d = mpo_def(id);
+    return d && d->live;
+}
+/* DREAMCAST: forward LEFT / RIGHT / A to the VIDEO handler on the same row (one stored value) */
+static menu_sound_t update(menu_t *m, unsigned input, uint64_t now);
+static menu_sound_t mpo_dc_step(menu_t *m, unsigned input, unsigned pressed, unsigned movement, uint64_t now, int n) {
+    const video_row_id_t want = (video_row_id_t)mpo_dc_rows[n];
+    for (int tab = 0; tab < VIDEO_TABS; tab++)
+        for (int r = 0; r < video_tab_row_count[tab]; r++) {
+            if (video_tab_rows[tab][r] != want) continue;
+            const menu_page_t page = m->page; const int vtab = m->video_tab, vrow = m->video_row;
+            m->page = PAGE_VIDEO; m->video_tab = tab; m->video_row = r;
+            m->previous = input & ~pressed; if (movement) m->direction = 0;   /* the handler sees this press and this step again (update derives both from these two) */
+            const menu_sound_t sound = update(m, input, now);
+            m->page = page; m->video_tab = vtab; m->video_row = vrow;
+            return sound;
+        }
+    return MENU_SILENT;
+}
+static menu_sound_t mp_opt_update(menu_t *m, unsigned input, unsigned movement, unsigned pressed, uint64_t now) {
+    const int hub = m->page == PAGE_MP_OPT;
+    uint8_t ids[MPO_MAX_ROWS];
+    const int n = hub ? 0 : mpo_sub_rows(m, ids);
+    const int rows = hub ? MPO_HUB_ROWS : n + (m->mp_opt_page == MPO_PAGE_DREAMCAST ? 0 : 1);   /* DREAMCAST has no RESTORE: VIDEO owns those values */
+    uint8_t *cursor = hub ? &m->mp_opt_row : &m->mp_opt_sub;
+    if (*cursor >= rows) *cursor = 0;
+    if (movement & (INPUT_UP | INPUT_DOWN)) {
+        const int step = (movement & INPUT_DOWN) ? 1 : rows - 1;
+        for (int k = 0; k < rows; k++) {
+            *cursor = (uint8_t)((*cursor + step) % rows);
+            if (hub || *cursor >= n || mpo_row_live(ids[*cursor])) break;   /* RESTORE always stops it */
+        }
+        return MENU_MOVE;
+    }
+    if (hub) {
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_opt_row == MPO_HUB_RESTORE) { mpo_restore_all(); return MENU_ACCEPT; }
+        m->mp_opt_page = m->mp_opt_row; m->mp_opt_sub = 0; m->page = PAGE_MP_OPTP;
+        uint8_t sub[MPO_MAX_ROWS];
+        const int c = mpo_sub_rows(m, sub);
+        for (int k = 0; k < c && !mpo_row_live(sub[m->mp_opt_sub]); k++) m->mp_opt_sub++;   /* the first row the engine reads */
+        return MENU_ACCEPT;
+    }
+    const int dir = (movement & INPUT_RIGHT) ? 1 : -1;
+    const int horizontal = (movement & (INPUT_LEFT | INPUT_RIGHT)) != 0, accept = (pressed & INPUT_ACCEPT) != 0;
+    if (m->mp_opt_sub >= n) {   /* RESTORE DEFAULTS */
+        if (!accept) return MENU_SILENT;
+        mpo_restore_page(MP_MODE_SLAYER, m->mp_opt_page);
+        if (m->mp_opt_page == MPO_PAGE_MODE) { m->mp_type = 0; m->mp_score = menu_mp_score_default(0); }   /* the mirrors of the first page */
+        return MENU_ACCEPT;
+    }
+    if (!horizontal && !accept) return MENU_SILENT;
+    const uint8_t id = ids[m->mp_opt_sub];
+    if (!mpo_row_live(id)) return MENU_SILENT;
+    if (MPO_IS_DC(id)) return mpo_dc_step(m, input, pressed, movement, now, id - MPO_DC_BASE);
+    if (id == MPO_SCORE_MIRROR) { m->mp_score = (m->mp_score + (horizontal ? dir : 1) + MENU_MP_SCORES) % MENU_MP_SCORES; return MENU_MOVE; }
+    if (id == MPO_TEAM_MIRROR) { m->mp_type ^= 1; m->mp_score = menu_mp_score_default(m->mp_type); return MENU_MOVE; }
+    return mpo_step(m->mp_type & 1, id, horizontal ? dir : 1) ? MENU_MOVE : MENU_SILENT;
+}
+
 /* CUSTOMISE (UI-09) back to MULTIPLAYER */
 static int mp_custom_leave(menu_t *m) {
     m->profile_edit = 0;
@@ -1084,6 +1199,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial) */
         if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP; return MENU_BACK; }   /* as STAY CONNECTED */
+        if (m->page == PAGE_MP_OPTP) { m->page = PAGE_MP_OPT; m->mp_opt_row = m->mp_opt_page; return MENU_BACK; }   /* B returns to the row you left */
+        if (m->page == PAGE_MP_OPT) { m->page = PAGE_MP; m->mp_row = MP_ROW_OPTIONS; return MENU_BACK; }
         if (m->page == PAGE_MP_CUSTOM) return mp_custom_leave(m);   /* as DONE */
         if (m->page == PAGE_MP && m->mp_net.busy && m->mp_net.ind.state != NET_IND_LEAVING && !m->mp_start_wait) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
         if (m->page == PAGE_MP) m->mp_start_wait = 0;   /* B on MULTIPLAYER calls off a START waiting for the close: no match */
@@ -1511,6 +1628,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (menu_mp_opt_page(m->page)) return mp_opt_update(m, input, movement, pressed, now);
     if (m->page == PAGE_MP) {   /* MULTIPLAYER: UP / DOWN the rows (TEAM only in TEAM SLAYER), LEFT / RIGHT the value, wrapping; A on START begins (B goes back, above) */
         if (movement & (INPUT_UP|INPUT_DOWN)) {
             const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
@@ -1535,6 +1653,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->page = PAGE_MP_CUSTOM; m->mp_custom_row = MP_CUSTOM_NAME; m->profile_edit = 0;
             return MENU_ACCEPT;
         }
+        if (m->mp_row == MP_ROW_OPTIONS) { m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; return MENU_ACCEPT; }   /* UI-12 */
         if (m->mp_row == MP_ROW_HOST || m->mp_row == MP_ROW_JOIN) {   /* HOST opens the link at once (a dial takes about 30 s); JOIN first asks for the address */
             if (!menu_net_host) return MENU_SILENT;   /* a build without the link */
             if (m->mp_row == MP_ROW_HOST) { if (menu_net_host(m) != 0) return MENU_SILENT; m->page = PAGE_MP_HOST; }   /* -1: the link is still closing */

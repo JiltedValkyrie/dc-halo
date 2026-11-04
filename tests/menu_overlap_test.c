@@ -12,6 +12,7 @@
 #include "firefight_players.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* the MULTIPLAYER page (tests/test_menu_overlap.py builds it a second time with the MP ELF's -D) */
+#include "menu_mp_opt.h"
 /* src/net.h stubs: built without -O, every file that includes net_play.h keeps its noinline net_play_open / net_play_end, which call the link.
  * The link never comes up here (DOWN), so the pages draw offline. */
 int net_link_open(uint16_t local_port, const net_static_t *static_ip) { (void)local_port; (void)static_ip; return -1; }
@@ -156,6 +157,22 @@ int main(int argc, char **argv) {
                         snprintf(what, sizeof(what), "MULTIPLAYER wide %d row %d type %d map %d v %d", wide, row, type, map, v);
                         check_page(&m, wide);
                     }
+        /* GAME OPTIONS (UI-12): the hub and every page, every cursor row, both themes, both types, default and custom */
+        for (int pg = 0; pg <= MPO_PAGES; pg++)
+            for (int sub = 0; sub < 9; sub++)
+                for (int theme = 0; theme < 2; theme++)
+                    for (int type = 0; type < 2; type++) {
+                        menu_init(&m);
+                        if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                        m.theme = theme; m.mp_type = type;
+                        if (pg == MPO_PAGES) { m.page = PAGE_MP_OPT; m.mp_opt_row = (uint8_t)(sub % MPO_HUB_ROWS); }
+                        else { m.page = PAGE_MP_OPTP; m.mp_opt_page = (uint8_t)pg; m.mp_opt_sub = (uint8_t)sub; }
+                        memset(menu_mp_opt_store, 0, MP_SET_COUNT);
+                        if (sub & 1) for (int f = 0; f < MP_SET_COUNT; f++) menu_mp_opt_store[f] = 2;
+                        snprintf(what, sizeof(what), "GAME OPTIONS wide %d page %d row %d theme %d type %d", wide, pg, sub, theme, type);
+                        check_page(&m, wide);
+                    }
+        memset(menu_mp_opt_store, 0, MP_SET_COUNT);
         /* CUSTOMISE (UI-09): every row, both themes, every shade, an empty / a 4 character callsign, editing it, GENDER locked */
         for (int row = 0; row < MP_CUSTOM_ROWS; row++)
             for (int theme = 0; theme < 2; theme++)

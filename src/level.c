@@ -981,6 +981,7 @@ static int firefight_mode;
  * text and bss unchanged). mp_live: the match (mp_level.h, heap), NULL outside one; its hook goes back into gameplay.c after EVERY gameplay_init of the match. */
 #if DCE_MULTIPLAYER
 #include "mp_level.h"
+#include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12): menu_mp_opt_apply */
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
@@ -39155,7 +39156,12 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         campaign_valid = checkpoint_valid = 0;
         gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no map.bin", mm->info.id); break; }
-        mp_match_begin(&r->match, teams, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
+        {   /* mp_match_begin with the GAME OPTIONS' choices on the variant (menu_mp_opt.h; none chosen: the same variant) */
+            mp_variant_t mv;
+            mp_variant_slayer(&mv, teams);
+            menu_mp_opt_apply(&mv);
+            mp_match_begin_variant(&r->match, &mv, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
+        }
         r->match.hook.damage = mp_level_on_damage;
         r->match.hook.user = r;
         for (int p = 0; p < MP_MAX_PLAYERS; p++) r->blow[p] = GP_TARGET_NONE;
