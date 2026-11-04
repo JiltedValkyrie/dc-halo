@@ -259,6 +259,13 @@ synthetic readiness are protocol evidence. No new booted gameplay credit.
 No image build increment until a private image is created. Formal Haiku review
 and runtime gates remain open. Tandem delivery requirement remains active.
 
+### 2026-11-04 - native tick seam (after d06a9abf)
+
+Scholar: unavailable; no new campaign assessment.
+Parity: unavailable; no new campaign assessment.
+Lead: source-only observation seam has no gameplay or acceptance credit.
+Campaign remains 55 percent and multiplayer 15 percent.
+
 ### 2026-11-04 - admission worker scheduling (after 4d2be26e)
 
 Scholar: unavailable; no new campaign acceptance assessment.
