@@ -27,7 +27,11 @@ RECORD_SIZE = 136
 MAX_RECORDS = 4096
 UINT32_MAX = 0xFFFFFFFF
 MANIFEST_NAME = "pvp_manifest.bin"
-ROOT_EXCLUDED = {"halo.bin", "mp.bin", "1st_read.bin", "devmode.bin", "image.bin"}
+# Boot and disc metadata, then root files no network match can read: gallery.pak and
+# gallery_shadow_proxy.pak (viewer only; level_multiplayer_online turns the alternate
+# Chief off) and scene.bin (title only). Keep in step with net_manifest_root_payload.
+ROOT_EXCLUDED = {"halo.bin", "mp.bin", "1st_read.bin", "devmode.bin", "image.bin",
+                 "gallery.pak", "gallery_shadow_proxy.pak", "scene.bin"}
 REQUIRED_MAP_FILES = (
     "map.bin",
     "mpgame.bin",
