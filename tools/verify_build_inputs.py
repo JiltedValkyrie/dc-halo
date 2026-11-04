@@ -70,7 +70,8 @@ H2_SCENE_MAPS = ("05b_deltatowers.map", "07b_forerunnership.map", "08b_deltacont
 RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+([-.][^\\/]*)?\.cdi$", re.I)   # docs/VERSIONING.md: a numbered image
 # build step -> the generator files whose bytes its output depends on (bake_record.json keeps their hashes; point 5 of the hardening)
 STEP_SOURCES = {
-    "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py"),
+    "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py",
+               "tools/assets/shadow_proxy.py", *(f"tools/assets/shadow_proxy/{n}.json" for n in ("crewman_shadow_proxy", "crewman_reference_boxes"))),   # shadow_proxy: convert_models writes shadow_proxy.pak in this step (F-SHADOW-PROXY-GUARD)
     "bitmaps": ("tools/assets/convert_bitmaps.py", "tools/assets/convert_bsp.py", "tools/assets/holo_merge.py", "tools/assets/lily_quads.py", "tools/assets/opaque_runtime.py",
                 *(f"tools/assets/opaque_runtime/{m}.json" for m in ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40", "bloodgulch", "hangemhigh"))),   # opaque_runtime: the RGB565 stragglers table (F-RGB565-STRAGGLERS); convert_bsp.base_map: both steps read the map through it; holo_merge: the holo flipbook entries; lily_quads: the lily quads' quad (models) and baked bitmap (bitmaps)
     "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
@@ -84,7 +85,8 @@ RECORD = "bake_record.json"
 GALLERY_SOURCES = tuple("tools/assets/" + n for n in (
     "build_gallery.py", "h2_cortana.py", "h2_cortana_anims.py", "h2_codecs.py", "h2_chief.py", "h2_chief_hands.py", "h2_chief_cuts.json",
     "h2_chief_poses.json", "h2map.py", "texanim.py", "convert_models.py", "convert_bitmaps.py", "convert_anims.py", "custom_models.py",
-    "shadow_proxy.py", "env_reflect.py", "ring_sheen.py", "outpost_bodies.py", "halotags.py")) + ("src/gallery.h", PACKAGE_REL)
+    "shadow_proxy.py", "shadow_proxy/crewman_shadow_proxy.json", "shadow_proxy/crewman_reference_boxes.json",   # F-SHADOW-PROXY-GUARD (Parity): the proxy's JSON too
+    "env_reflect.py", "ring_sheen.py", "outpost_bodies.py", "halotags.py")) + ("src/gallery.h", PACKAGE_REL)
 GALLERY_RECORD = "gallery_inputs.json"
 TEXT_SUFFIXES = (".py", ".h", ".c", ".json", ".txt", ".md")   # hashed with CRLF folded to LF: a Windows checkout and a clone agree
 
