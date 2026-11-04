@@ -3,6 +3,7 @@ PLAY_MODE in the launcher (9 combinations), build-game.ps1 -Content, build_map.p
 the build counter's names, and the game's side of the marker (src/disc_swap.h / disc_prompt.c; the C rules are tests/disc_swap_test.c)."""
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -118,6 +119,29 @@ class LauncherProfiles(unittest.TestCase):
         self.assertEqual(launcher.MP_APPROVED, build_number.MP_APPROVED)   # one switch, her MP approval
         self.assertIn("*-PARITYTEST.cdi) ;; *)", (ROOT / "mk/mp.mk").read_text(encoding="utf-8"))
         self.assertIn("build_number.py name --content multiplayer", (ROOT / "mk/mp.mk").read_text(encoding="utf-8"))
+
+    def test_tester_name_drops_parity_test_only_when_asked(self):
+        """build_number.py name --tester (Lead, on her word): the MP-carrying image for testers has no -PARITYTEST, and with it no SERIAL_VERBOSE 1 (the Makefile / mk/mp.mk read
+        PARITYTEST from the name); the default stays a Parity test image and MP_APPROVED stays False."""
+        text = "| 0.55 | 6 | abc | x.cdi | h | 2026-11-04 |\n"
+        self.assertEqual(build_number.image_name("0.55", text, "both", "0.30", tester=True), "halo-dce-v0.55-b7-full-mp0.30.cdi")
+        self.assertEqual(build_number.image_name("0.55", text, "both", "0.30"), "halo-dce-v0.55-b7-full-mp0.30-PARITYTEST.cdi")
+        self.assertEqual(build_number.image_name("0.55", text, "multiplayer", "0.30", tester=True), "halo-dce-v0.55-b7-mp0.30.cdi")
+        self.assertEqual(build_number.image_name("0.55", text, "campaign", tester=True), "halo-dce-v0.55-b7.cdi")   # the campaign name never had it
+        self.assertFalse(build_number.MP_APPROVED)
+        make = (ROOT / "Makefile").read_text(encoding="utf-8")
+        mp = (ROOT / "mk/mp.mk").read_text(encoding="utf-8")
+        self.assertIn("SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)", make)   # no PARITYTEST in the name: quiet campaign ELF ...
+        self.assertIn("MP_SERIAL_VERBOSE = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)", mp)   # ... and quiet MP ELF on the single image of both halves
+        ps = (ROOT / "tools/build-game.ps1").read_text(encoding="utf-8")
+        self.assertIn("[switch]$Tester", ps)
+        self.assertIn('@(if ($Tester) { "--tester" })', ps)
+        for bad in (["name", "--tester", "--content", "both"], ["next", "--tester"]):
+            r = subprocess.run([sys.executable, str(ROOT / "tools/build_number.py")] + bad, capture_output=True, text=True)
+            self.assertEqual(r.returncode != 0, bad[0] != "name", bad)
+        r = subprocess.run([sys.executable, str(ROOT / "tools/build_number.py"), "name", "--tester", "--content", "both"], capture_output=True, text=True)
+        self.assertNotIn("PARITYTEST", r.stdout)
+        self.assertRegex(r.stdout.strip(), r"^halo-dce-v\d+\.\d\d-b\d+-full-mp\d+\.\d\d\.cdi$")
 
     def test_build_problems_never_delete(self):
         with tempfile.TemporaryDirectory() as t:
