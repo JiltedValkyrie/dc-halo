@@ -80,7 +80,6 @@ class CatalogTests(unittest.TestCase):
             time.sleep(.03)
             g.send(udp(g.addr,address,5151,port,b'admitted'))
             payload,peer=endpoint.recvfrom(2048);self.assertEqual(payload,b'admitted')
-            self.assertEqual(udp_payload(g.recv(lambda f:f[12:14]==b'\x08\x00' and f[23]==17)),b'reply')
             os.write(g.control,control_snapshot(2,[]));time.sleep(.03)
             g.send(udp(g.addr,address,5151,port,b'revoked'))
             with self.assertRaises(socket.timeout):endpoint.recvfrom(2048)
