@@ -27,6 +27,8 @@ enum { DP_CONFIG=1, DP_IDENTITY, DP_SEED, DP_SIGN, DP_HTTP, DP_TICKET, DP_PROOF 
 #define PUBLISH_PROOF_WAIT_MS 8000u
 /* Gameplay heap floor 2 MiB plus TLS transient; under it a PUT waits (no frame cost). */
 #define PUBLISH_HEAP_FLOOR (2097152u+65536u)
+/* Worker shares the CPU only while the lobby pump is seen this recently: a load or a match stops the pump, so the boost lapses by itself. */
+#define PUBLISH_LOBBY_LEASE_MS 500u
 static const uint16_t backoff_ms[]={5000,8000,8000,8000,8000,8000,15000,30000};
 typedef struct {
     uint8_t bytes[121];uint32_t ip;uint16_t port;volatile unsigned ready,claimed,writing;
@@ -50,6 +52,8 @@ typedef struct {
     uint8_t diagnostic_phase,diagnostic_ticket,diagnostic_lines;
     volatile uint8_t diagnostic_rx,diagnostic_sent,diagnostic_send_failed;
 #endif
+    volatile uint32_t lobby_ms;
+    int worker_prio;
 } publisher_t;
 static publisher_t *publisher;
 #if SERIAL_VERBOSE
@@ -65,8 +69,12 @@ static void diagnostic(publisher_t *p) {
 }
 #define DIAG_INC(value) do { if((value)<255)(value)++; } while(0)
 #endif
-static int stopped(void *context) {publisher_t *p=context;return p->stop&&!p->deleting;}
+static int stopped(void *context) {worker_prio(context,1);publisher_t *p=context;return p->stop&&!p->deleting;}
 static uint32_t ms(void *context) {(void)context;return (uint32_t)timer_ms_gettime64();}
+static void worker_prio(publisher_t *p,int boost) {
+    const int want=boost&&!p->stop&&(uint32_t)(ms(p)-p->lobby_ms)<PUBLISH_LOBBY_LEASE_MS?PRIO_DEFAULT:PRIO_DEFAULT+1;
+    if(want!=p->worker_prio){p->worker_prio=want;thd_set_prio(thd_get_current(),want);}
+}
 static int entropy(void *context,uint8_t out[64],uint32_t *utc) {(void)context;return directory_platform_seed(out,utc);}
 static void idle(publisher_t *p,uint32_t span) {
     const uint32_t from=ms(p);
@@ -131,7 +139,7 @@ static void *publish_worker(void *context) {
         directory_dce_ticket_t ticket;memset(&ticket,0,sizeof ticket);
         const uint32_t started=ms(p);
         if(directory_platform_heap_free()<PUBLISH_HEAP_FLOOR)p->error=DB_ERR_MEMORY;
-        else {attempted=1;p->error=exchange(p,++sequence,0,&ticket);}
+        else {attempted=1;worker_prio(p,1);p->error=exchange(p,++sequence,0,&ticket);worker_prio(p,0);}
         if(p->error==DB_ERR_CLOCK){p->status_error=(uint8_t)p->error;p->state=DPUB_EXPIRED;break;}
         const uint32_t settled=ms(p);uint32_t next_proof=settled,base=started,span=PUBLISH_INTERVAL_MS;
         unsigned replied=0,waiting=!p->error;
@@ -174,7 +182,7 @@ int directory_publish_drained(void) {return !publisher;}
 void directory_publish_poll(const directory_publish_info_t *info) {
     if(publisher) {
         publisher_t *p=publisher;
-        if(!info)p->stop=1;else p->players=info->players;
+        if(!info)p->stop=1;else {p->players=info->players;p->lobby_ms=ms(p);}
         if(p->outgoing.ready) {
             __sync_synchronize();
             if(!p->stop&&net_link_state()==NET_L_UP) {
@@ -193,7 +201,7 @@ void directory_publish_poll(const directory_publish_info_t *info) {
     }
     if(!info)return;
     publisher=calloc(1,sizeof *publisher);if(!publisher)return;
-    publisher->info=*info;publisher->players=info->players;publisher->state=DPUB_STARTING;
+    publisher->info=*info;publisher->players=info->players;publisher->state=DPUB_STARTING;publisher->lobby_ms=ms(publisher);publisher->worker_prio=PRIO_DEFAULT+1;
     /* Publisher's player-visible name is local, not remote JSON. Escape-free
      * safe ASCII subset; replace quotes/backslashes/control bytes before PUT. */
     size_t count=0;

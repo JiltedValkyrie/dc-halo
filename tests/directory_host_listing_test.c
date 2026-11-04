@@ -64,6 +64,9 @@ int net_link_send(uint32_t ip,uint16_t port,const void *b,unsigned n) {
     return (int)n;
 }
 void thd_sleep(unsigned ms) {assert(in_worker);advance(ms);}
+static int prio_now=11,prio_sets;
+int thd_set_prio(kthread_t *t,int prio) {(void)t;prio_now=prio;prio_sets++;return 0;}
+kthread_t *thd_get_current(void) {return &thread;}
 void mbedtls_platform_zeroize(void *p,size_t n) {memset(p,0,n);}
 int directory_runtime_endpoint(directory_endpoint_t *e,unsigned f) {
     (void)f;assert(in_worker);memset(e,0,sizeof *e);e->network_version=NET_PROTO;return 1;
@@ -91,6 +94,8 @@ int directory_dce_ticket_read(directory_dce_ticket_t *t,const uint8_t *b,size_t 
     memcpy(t->ticket,ticket,16);t->master_time=tr->now;t->expires=tr->now+30;return 1;
 }
 int directory_https(directory_request_t *r,const directory_endpoint_t *e,const directory_fetch_ops_t *o,const directory_http_request_t *h,directory_http_reply_t *rep) {
+    /* No lobby pump for a while (load or match): never boosted. */
+    if(frozen_to&&clock_ms>=frozen_from+1000&&clock_ms<frozen_to)assert(prio_now==11);
     (void)r;(void)e;assert(in_worker);memset(rep,0,sizeof *rep);
     uint8_t s[64];uint32_t u;const int err=o->seed(o->context,s,&u);if(err)return err;
     if(!strcmp(h->method,"DELETE")){deletes++;expires=0;return 0;}
@@ -182,5 +187,6 @@ int main(void) {
     /* The guard's number: a nearly full arena with 9 MB left to sbrk is above the floor (hosts saw fordblks 8 KB). */
     assert(directory_heap_allocatable(8000u,0x8c400000u,0x8cc00000u)>=2097152u+65536u);
     assert(directory_heap_allocatable(8000u,0x8cc00000u,0x8cc00000u)==8000u);
+    assert(prio_sets&&prio_now==11);
     puts("host listing checks PASS");return 0;
 }
