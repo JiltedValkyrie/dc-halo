@@ -21,6 +21,85 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
+Current execution priority: finish the two-DCE Slayer baseline first. Keep
+OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
+must not hold up the baseline demo. Neither path is accepted by native fixtures.
+
+### Guest state application checkpoint (2026-11-03, after 4a7fe614)
+
+The frame now consumes the guest's validated v3 inbox before local controls.
+Wire guest 1 becomes local player 0; wire host 0 becomes remote actor 1, resolved
+through its real actor slot. A new life resets the local camera/mover/throw state
+or creates the remote actor. Death starts existing presentation without calling
+the score-producing damage/death APIs. Repeated packets do not repeat spawn or
+death callbacks; allocation failure leaves the inbox available for retry.
+Inventory is assigned directly, avoiding `weapon_select`'s reload completion
+and old-slot writeback. Rules/statistics overwrite received values; FFA player
+slots are remapped while Team Slayer red/blue identity is retained.
+
+`gameplay_update_guest` advances only the presentation clock and existing flash,
+hurt and corpse-age fields. It does not run recharge, AI, movement, projectiles,
+damage, pickups or their callbacks. Guest guards also cover frame weapon/melee
+updates, grenade actions, weapon swaps, fall damage, device/vehicle actions,
+AI/actor settle, pickup collection/physics, delayed weapon drops, script events
+and autosave. Offline/host paths retain their simulation. Existing viewmodel,
+FX and render animation can continue with presentation time.
+
+This remains **incomplete network play**, behind HOST START/main dispatch and
+the post-RUN stop. Position correction is direct, not prediction reconciliation
+or remote interpolation. OpenCE's `network_objects.c:3040-3130` preserves local
+weapon choice and waits a round trip before correcting spent ammo; that holdback
+must be added with actual input history, not claimed by these baseline setters.
+Likewise, damage direction/effects, exact powerup durations, shot/kill/pickup
+events, item presence, remote profile/name/colour and final match teardown still
+need their own authority/presentation paths. The current host leaves before
+emitting its final postgame tick; reliable teardown/rematch remains a gate.
+
+OpenCE references: `port/linux/game/network_distributed.c:2608-2740` (no-statistics
+death, unit attachment, host vitality, local correction/remote blending),
+`:4985-4995` (statistics); `port/linux/game/network_objects.c:3040-3130`
+(inventory without pickup/drop rules), `source/objects/damage.c:159-166`
+(no client shield simulation). Existing DCE corpse rendering is reused;
+neither animation fidelity nor visual quality is established by a native stub.
+
+Budget: **916 B** online context (+16 B applied tick/life tracking) remains in
+the existing **17,416 B** bot-nav union: **0 B added match allocation, VRAM or
+AICA**. No protocol/payload change. Target code/stack and loaded-map budgets
+remain unmeasured.
+
+Native evidence: **27 unique scoped checks PASS, zero skips**, across the broad
+run and focused guest rerun. The broad run passed 26/27 in 473.891 s; its only
+failure was an overstrict byte comparison of corpse-age float arithmetic under
+fast-math. A diagnostic isolated one rounding bit. The corrected test allows
+1e-6 only for five permitted presentation floats and still byte-compares every
+other gameplay field, including combat/projectile/pickup state. The three guest
+checks then passed in **71.471 s**, strict and fast-math. Initial fixture-only
+collision macro/helper redeclarations were also corrected before this result.
+Logs: `<PvP evidence>/mp-guest-second.log`, `mp-guest-clock-diagnostic.log` and
+`mp-guest-final.log`; all associated exec sessions have completed.
+
+The lifecycle fixture uses the production guest consumer and real weapon and
+gameplay structures/clock, with counted model/camera/actor-pool boundaries.
+It covers first/missed-life respawns, duplicate state, deaths without scoring,
+FFA/team slot mapping, failed-spawn retry, inventory replacement and invalid
+clock input. Other scoped checks cover snapshots, host weapons, real human
+movement, level wiring, campaign pins and startup. Latest campaign-disabled
+preprocessing of all edited level/gameplay files matches `4a7fe614` after headers
+are excluded on both sides; this is source evidence, not target object identity.
+The two tracked-path checks also passed in **29.584 s**, with new files staged
+(`mp-guest-path-check.log`). No build/test process remains for this checkpoint.
+Compiler: Zig 0.16 / Clang 21.1 native fallback, not GCC or SH-4 qualification.
+Full shards, formal review, target build and paired runtime remain open.
+
+**Next:** transmit real guest input at the simulation boundary, retain input
+history for local prediction and settled inventory correction, interpolate the
+remote pose, and implement reliable combat/item/lifecycle presentation. Complete
+remote human melee/grenade/pickup authority and agreed player metadata before
+lifting the launch stop. Then build the exact candidate and demonstrate paired
+DCE play; opt-in OpenCE and physical DreamPi/WAN stay separate gates. Competing
+WSL work is still live; only one-core BelowNormal Windows tests were admitted.
+Formal Haiku review remains unavailable. Recurring automations remain stopped.
+
 ### Authoritative snapshot checkpoint (2026-11-03, after ef3213ab)
 
 Protocol v3 SNAP now repeats a schema-1 authority envelope with the existing

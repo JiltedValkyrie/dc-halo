@@ -630,6 +630,11 @@ int gameplay_set_waypoints(gameplay_t *g, int actor, const float (*points)[3], u
 int gameplay_living_count(const gameplay_t *g, uint16_t encounter);
 void gameplay_remove_encounter(gameplay_t *g, uint16_t encounter, int killed);
 void gameplay_update(gameplay_t *g, float dt, const float player_feet[3], const gameplay_world_t *world);
+#if DCE_MULTIPLAYER
+/* Client presentation time only: no shield/camo rules, AI, combat, projectile,
+ * pickup or physics callbacks. Authoritative positions/vitality stay intact. */
+void gameplay_update_guest(gameplay_t *g, float dt);
+#endif
 unsigned gameplay_take_events(gameplay_t *g);
 /* A damage without an attacker (a fall, a script): `damage` tag units against the UNSCALED cyborg maxima (damage.c:836-841, :1186-1191:
  * falling damage on the player ignores the friend vitality / shield rows), no enemy-damage row, no material. Everything else that hurts

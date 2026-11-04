@@ -9,7 +9,7 @@
 #include "mp_snapshot.h"
 #include "mp_authority.h"
 /* ONLINE_TYPE */
-_Static_assert(sizeof(mp_online_t) == 900, "current online state uses 900 B of bot-nav storage");
+_Static_assert(sizeof(mp_online_t) == 916, "current online state uses 916 B of bot-nav storage");
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "existing storage fits");
 typedef struct { mp_match_t match; mp_online_t online; float pitch[7]; } mp_run_t;
 static mp_run_t *mp_run;

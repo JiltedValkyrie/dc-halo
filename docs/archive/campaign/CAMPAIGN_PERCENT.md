@@ -4,6 +4,12 @@ Her order (2026-11-01): at every commit Lead asks Scholar and Parity what percen
 (v0.5.0 = 50 %, docs/VERSIONING.md). Each answer is one line with a reason (levels beatable, OpenCE hooks wired, cinematics complete).
 Only Lead changes `src/version.h`.
 
+Contributor guest state application, 2026-11-03 after `4a7fe614`: current Scholar
+and Parity sessions unavailable; no new estimates obtained or old sessions
+awakened. Guest authority/presentation preparation adds no verified campaign
+completion. Lead keeps 0.5.5, no image increment. Formal Haiku review and
+full-suite/target/runtime gates remain open.
+
 Contributor authoritative snapshot, 2026-11-03 after `ef3213ab`: current Scholar
 and Parity sessions unavailable; no new estimates obtained or old sessions
 awakened. Life/inventory/score replication preparation adds no verified campaign
