@@ -89,6 +89,8 @@ Bake before boot (else the check is void): anims a50 / b30 / b40 / c10 / d20 (F-
 | Check | What you do | If right | Row |
 |---|---|---|---|
 | ★4 Load swap (11-01, OPEN) | Run the c40 route with its BSP swaps, quit and restart | `c40_b` loads, no LOAD FAILED; with PARITYTEST read HEAPLEAK / HEAPCENSUS | F-C40-LOAD |
+| F-C40-LOAD bisect route (PARITYTEST) | Same route, N swaps: N = 0, 1, 2, 4, all, then quit and restart; read HEAPCENSUS + largest block at every swap exit and at the failed load | The `c40_b` load needs 2,308,192 B contiguous: the first N whose largest hole drops under 2,254 KB names the swap that leaves the stray block; then repeat with SNOW OFF, then ON, then quit-restart with no swaps | F-C40-LOAD |
+| c40_a heap (never booted) | Load `c40_a`, log HEAP after load AND largest block | Predicted under 2 MB free: the log gives the real number | F-HEAP-GATE |
 | Sentinel spawners | Reach e65_a, e66_a (11-01) | Sentinels arrive, no `no unit made` row | F-PARITY-C40-SPAWN |
 | Cutscene fps | c40 insertion | No Hitch lines in c40_c | F-C40-SERIAL |
 | Pulse generators | Take the three generators | Shield strips, you stay alive | F-PARITY-SWEEP |
@@ -100,6 +102,7 @@ Bake before boot (else the check is void): anims a50 / b30 / b40 / c10 / d20 (F-
 | ★2 Flood spawners | First minutes, then trigger the Flood fight (PARITYTEST) | Quiet at the start; `SPAWNACT` limiter stops spawns, `DIFFCTL` start / restore equal | F-SPAWN-DIAG |
 | Opening | START at the opening, die early | START skips, lands in play; death does not replay the intro | F-D20-BOOT |
 | Load | First load | One BSP hop, no 6.7 s double load | F-D20-OPENING |
+| Hangar and muster | Load d20 hangar, then d20 muster (BSP 4,036,176 B, bigger than the 3,582 KB hole of the old a10 sequence); log HEAP after load AND largest block on each | Both load without LOAD FAILED; the log gives the free heap and largest block | F-HEAP-GATE, F58 |
 | Ending Elites | End of the level | Two Elites fly the Banshees, leave at the end of the recording | F-D20-END-ELITES |
 | ★8e Captain walk | Captain scene | Chief walks (chief_walk_1) | F-CHIEF-WALK |
 
@@ -107,6 +110,7 @@ Bake before boot (else the check is void): anims a50 / b30 / b40 / c10 / d20 (F-
 
 | Check | What you do | If right | Row |
 |---|---|---|---|
+| d40e heap (never booted) | Load `d40e`, log HEAP after load AND largest block | Loads; the log gives the free heap and largest block | F-HEAP-GATE |
 | ★3 Maw route | Play the Maw: press the lit switches, wreck the generators, run the timer | Shutdown advances to the endgame, win; oven heat hurts in the oven; Elites fire slower | F-CAMPAIGN-BEAT, F-PARITY-SWEEP |
 | ★9 x70 finale | Both x70 variants, cockpit shots int_1..int_4 | The Chief climbs in and is seen in every cockpit shot | F-X70-SEAT |
 | x70 space shot | Space shot in x70 (needs d40 rebake) | Stars and nebula, no grey veil | F-X5-SKY |

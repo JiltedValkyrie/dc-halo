@@ -275,6 +275,29 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "screenfx")) {
+        /* tests/test_cinematic.py screen_fx_fixture: OP_SCREEN_FX start / set_filter / tint / stop through validate_event and the ramp of
+         * rasterizer_cinematics.c get_cinematic_parameters (:286-385): lo -> hi over the seconds of game time, time 0 = at once, black tint = green, stop = off */
+        const cinematic_frame_t *f;
+        assert(cinematic_start(0) == 0);
+        f = cinematic_frame();
+        assert(f->screen_light == 1.0f && f->screen_desat == 1.0f);            /* tick 0: set_filter 1 -> 0 over 2 s, fraction 0 */
+        assert(f->screen_tint[0] == 0 && f->screen_tint[1] == 1.0f && f->screen_tint[2] == 0);   /* tint 0 0 0 reads as green */
+        assert(cinematic_update(30.01f / 30.0f) == 1);                         /* 1 s: half way */
+        assert(fabsf(f->screen_light - 0.5f) < 0.01f && fabsf(f->screen_desat - 0.5f) < 0.01f);
+        assert(cinematic_update(40.0f / 30.0f) == 1);                          /* tick 70: the ramp has ended at 0 = no filter */
+        assert(f->screen_light == 0 && f->screen_desat == 0);
+        assert(cinematic_update(10.0f / 30.0f) == 1);                          /* tick 80: set_filter 0 -> 1 with time 0 = 1 at once */
+        assert(f->screen_light == 1.0f && f->screen_desat == 1.0f);
+        assert(cinematic_update(5.0f / 30.0f) == 1);                           /* tick 85: the tint is a direct store */
+        assert(f->screen_tint[0] == 1.0f && f->screen_tint[1] == 1.0f && f->screen_tint[2] == 0);
+        assert(cinematic_update(5.0f / 30.0f) == 1);                           /* tick 90: stop, the effect is gone the same frame */
+        assert(f->screen_light == 0 && f->screen_desat == 0);
+        cinematic_stop();
+        assert(cinematic_start(0) == 0 && cinematic_frame()->screen_light == 1.0f);   /* a restart replays from the scene start */
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "playereffect")) {
         /* tests/test_cinematic.py player_effect_fixture: OP_SHAKE / OP_RUMBLE (player_effects.c scripted_player_effect_*) reach level.c as CINEMATIC_PLAYER_EFFECT, in tick order */
         cinematic_event_t ev;

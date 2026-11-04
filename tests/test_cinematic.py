@@ -290,6 +290,22 @@ def screen_fixture():
     return header + b"".join(struct.pack("<4I", i * 6, 6, 60, 0) for i in range(3)) + events * 3
 
 
+def screen_fx_fixture():
+    """OP_SCREEN_FX (43): start (clear), set_filter 1 -> 0 / 1 -> 0 over 2 s, black tint; at tick 80 set_filter 0 -> 1 with time 0, at 85 tint yellow, at 90 stop."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 43, 0, 1),
+        event(0, 43, 2, 0, (1, 0, 1, 0, 1, 2.0)),
+        event(0, 43, 3, 0, (0, 0, 0)),
+        event(80, 43, 2, 0, (0, 1, 0, 1, 1, 0.0)),
+        event(85, 43, 3, 0, (1, 1, 0)),
+        event(90, 43, 1),
+    ])
+    return struct.pack("<4s5I", b"DCCI", 1, 1, 7, 48, 0) + struct.pack("<4I", 0, 7, 120, 0) + events
+
+
 class CinematicTests(unittest.TestCase):
     @staticmethod
     def call_nodes(name, args):
@@ -716,6 +732,14 @@ class CinematicTests(unittest.TestCase):
                                         (2, 16, 1.5), (5, 24, -0.5), (2, 4, 28)):
                 damaged = bytearray(screen_fixture())
                 struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 72 + event * 48 + field, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(screen_fx_fixture())
+            subprocess.run([str(exe), str(path), "screenfx"], check=True)
+            # SCREEN_FX: arg 0..3, a start's aux 0..1, set_filter intensities 0..1, additive 1, seconds 0..600, tint 0..1; a stale op past it is refused
+            for event, field, value in ((1, 8, 4), (1, 12, 2), (2, 16, 1.5), (2, 32, 0.0), (2, 36, 601.0), (3, 16, -0.5), (5, 20, 2.0)):
+                damaged = bytearray(screen_fx_fixture())
+                struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 40 + event * 48 + field, value)
                 path.write_bytes(damaged)
                 subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(velocity_fixture())

@@ -83,11 +83,11 @@ STAGING_NOTES = {
     "object_beautify": "The visible Chief body is rendered by the cryotube exit choreography; object_beautify itself has no separate render state",
     "player_camera_control": "Only gates the zoom rotation (player_control.c:743), which input control already disables",
     "game_skip_ticks": "main.c:1639 skips up to 15 ticks at once to hide the stutter of a cinematic start: nothing to hide here",
-    "cinematic_screen_effect_start": "The screen filters (desaturation tint, convolution) need a post effect pass the console cannot afford",
-    "cinematic_screen_effect_stop": "The screen filters (desaturation tint, convolution) need a post effect pass the console cannot afford",
-    "cinematic_screen_effect_set_filter": "The screen filters (desaturation tint, convolution) need a post effect pass the console cannot afford",
-    "cinematic_screen_effect_set_filter_desaturation_tint": "The screen filters (desaturation tint, convolution) need a post effect pass the console cannot afford",
-    "cinematic_screen_effect_set_convolution": "The screen filters (desaturation tint, convolution) need a post effect pass the console cannot afford",
+    "cinematic_screen_effect_start": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
+    "cinematic_screen_effect_stop": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
+    "cinematic_screen_effect_set_filter": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
+    "cinematic_screen_effect_set_filter_desaturation_tint": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
+    "cinematic_screen_effect_set_convolution": "The screen warp and blur (convolution) need a post effect pass the console cannot afford",
 }
 CONV_LINE_TEMP = 112   # F103b: four scratch globals, the ai_conversation_line of a conversation another statement polls (its lines run in their own dormant track)
 SHAKE_TEMP = 116   # six scratch globals: max translation (3) then max rotation (3) of a player effect

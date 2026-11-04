@@ -19,6 +19,8 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_OFFSET = 26,  /* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
                          * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
                          * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
+       OP_SCREEN_FX = 43, /* hs cinematic_screen_effect_*: arg 0 start (aux 1 = clear the tint), 1 stop, 2 set_filter (value[0..3] light lo hi, desaturation lo hi, value[4] additive 1,
+                         * value[5] seconds), 3 set_filter_desaturation_tint (value[0..2]); cinematic_frame_t.screen_light / screen_desat / screen_tint. Convolution and set_video are not compiled */
        OP_COUNTDOWN = 42, /* hs numeric_countdown_timer_set (aux 0: value[0] the milliseconds, value[1] 1 = start now), _stop (aux 1), _restart (aux 2); cinematic_frame_t.countdown_ms (shaders.c:735-840) */
        OP_FIRE = 41, /* a command list shoot atom: arg the actor, aux the burst's ticks, value[0..2] the target point, value[3] the muzzle node, value[4..6] the marker in it (CINEMATIC_FIRE) */
        OP_MODEL_TINT = 40, /* hs rasterizer_model_ambient_reflection_tint alpha red green blue: value[0..3], arg = aux = 0; cinematic_frame_t.model_tint (rasterizer_xbox_models.c:543; all 0 = off) */
@@ -82,6 +84,7 @@ static float focus_pending_offset[3], eye_drawn[3];
 static int playing, failed;
 /* player_effects.c:205 screen_fade_definition: colour, start (here the scene tick), ticks (-1 = NONE: no fade), fading out */
 static struct { float rgb[3], start; int ticks, out; } fade;
+static struct { float light[2], desat[2], t0, t1, tint[3]; int control, ever; } sfx;   /* OP_SCREEN_FX: the OpenCE cinematic parameters (rasterizer_cinematics.c:69) minus the convolution and video */
 static const char *titles[] = {"THE PILLAR OF AUTUMN", "CAPTAIN KEYES", "ESCAPE FROM THE AUTUMN"};
 
 /* Bit check remains valid under -ffast-math. */
@@ -104,6 +107,7 @@ void cinematic_stop(void) {
     frame.fp_object = UINT32_MAX;
     fp_vpath = -1;
     focus_pending = eye_noted = 0;
+    memset(&sfx, 0, sizeof(sfx));
     memset(&fade, 0, sizeof(fade));
     fade.ticks = -1;   /* player_effect_initialize_for_new_map: screen_fade.ticks = NONE */
 }
@@ -373,7 +377,7 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE && e->op != OP_SOUND_CLASS && e->op != OP_EMOTION && e->op != OP_MODEL_TINT && e->op != OP_FIRE && e->op != OP_COUNTDOWN) || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE && e->op != OP_SOUND_CLASS && e->op != OP_EMOTION && e->op != OP_MODEL_TINT && e->op != OP_FIRE && e->op != OP_COUNTDOWN && e->op != OP_SCREEN_FX) || e->tick > 108000) return 0;
     if (e->op == OP_COUNTDOWN && (e->arg || e->aux > 2 || !(e->value[0] >= 0.0f && e->value[0] <= 16000000.0f) || !(e->value[1] >= 0.0f && e->value[1] <= 1.0f))) return 0;
     if (e->op == OP_FIRE && (e->arg >= 65536 || e->aux < 1 || e->aux > 3600 || !(e->value[3] >= 0.0f && e->value[3] < 256.0f) || !(e->value[0] > -100000.0f && e->value[0] < 100000.0f) ||
                              !(e->value[1] > -100000.0f && e->value[1] < 100000.0f) || !(e->value[2] > -100000.0f && e->value[2] < 100000.0f) || !(e->value[4] > -100.0f && e->value[4] < 100.0f) ||
@@ -427,6 +431,10 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_NEAR && (e->arg || e->aux || e->value[0] < 0 || e->value[0] > 1)) return 0;
     if (e->op == OP_FADE && (e->arg > 1 || e->aux > 32767 || e->value[0] < 0 || e->value[0] > 1 ||
                              e->value[1] < 0 || e->value[1] > 1 || e->value[2] < 0 || e->value[2] > 1)) return 0;
+    if (e->op == OP_SCREEN_FX && (e->arg > 3 || (e->arg == 0 && e->aux > 1) ||
+                                  (e->arg == 2 && (e->value[0] < 0 || e->value[0] > 1 || e->value[1] < 0 || e->value[1] > 1 || e->value[2] < 0 || e->value[2] > 1 ||
+                                                   e->value[3] < 0 || e->value[3] > 1 || e->value[4] != 1.0f || e->value[5] < 0 || e->value[5] > 600)) ||
+                                  (e->arg == 3 && (e->value[0] < 0 || e->value[0] > 1 || e->value[1] < 0 || e->value[1] > 1 || e->value[2] < 0 || e->value[2] > 1)))) return 0;
     if ((e->op == OP_SOUND || e->op == OP_MUSIC || e->op == OP_MUSIC_STOP || e->op == OP_SFX || e->op == OP_SOUND_STOP) &&
         (e->arg >= 65536 || e->aux > 255)) return 0;
     return 1;
@@ -879,6 +887,17 @@ static int apply(const event_t *e) {
         break;
     case OP_MODEL_TINT: memcpy(frame.model_tint, e->value, sizeof(frame.model_tint)); break;   /* rasterizer_model_ambient_reflection_tint: alpha red green blue */
     case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
+    case OP_SCREEN_FX:   /* rasterizer_cinematics.c: start :193-214, stop :463-472, set_filter :246-283, set_filter_desaturation_tint :402-419 */
+        switch (e->arg) {
+        case 0: if (e->aux || !sfx.ever) memset(sfx.tint, 0, sizeof(sfx.tint)); sfx.ever = sfx.control = 1; break;   /* clear zeroes the parameters, not the ramp */
+        case 1: sfx.control = 0; break;   /* the state is kept, only no longer applied */
+        case 2:
+            sfx.light[0] = e->value[0]; sfx.light[1] = e->value[1]; sfx.desat[0] = e->value[2]; sfx.desat[1] = e->value[3];
+            sfx.t0 = (float)e->tick; sfx.t1 = sfx.t0 + e->value[5] * 30.0f;
+            break;
+        default: memcpy(sfx.tint, e->value, sizeof(sfx.tint)); break;
+        }
+        break;
     case OP_FADE:   /* player_effect_screen_fade_in / _out: colour, ticks, direction, start = now */
         memcpy(fade.rgb, e->value, sizeof(fade.rgb));
         fade.ticks = (int)e->aux; fade.out = e->arg == 1; fade.start = (float)e->tick;
@@ -1031,6 +1050,22 @@ static void update_vpaths(float ticks) {
  * the elapsed fraction, 1 - that for a fade in; ticks 0: intensity 1. A finished fade in clears ticks to NONE. The lighten blend
  * (rasterizer_xbox_screen_effect.c:1259: ONE, INVSRCALPHA with the colour premultiplied by the intensity) is the plain alpha blend of
  * the colour at alpha = intensity, which is what level.c draws. */
+/* rasterizer_cinematics.c:286-385: while the script has control, fraction = pin((now - t0) / (t1 - t0)) with the game clock (ticks / 30), time 0 = at once; light
+ * and desaturation = (1 - f) lo + f hi, 0..1; a black tint reads as green (global_real_rgb_green); both at 0 once the ramp has ended = no filter. */
+static void update_screen_fx(float ticks) {
+    frame.screen_light = frame.screen_desat = 0;
+    if (!sfx.control) return;
+    float f = sfx.t1 > sfx.t0 ? (ticks - sfx.t0) / (sfx.t1 - sfx.t0) : 1.0f;
+    f = f < 0 ? 0 : f > 1 ? 1 : f;
+    const float light = (1.0f - f) * sfx.light[0] + f * sfx.light[1], desat = (1.0f - f) * sfx.desat[0] + f * sfx.desat[1];
+    if (light <= 1e-6f && desat <= 1e-6f) return;
+    frame.screen_light = light > 1 ? 1 : light;
+    frame.screen_desat = desat > 1 ? 1 : desat;
+    const int black = sfx.tint[0] == 0 && sfx.tint[1] == 0 && sfx.tint[2] == 0;
+    frame.screen_tint[0] = 0; frame.screen_tint[1] = black ? 1.0f : sfx.tint[1]; frame.screen_tint[2] = 0;
+    if (!black) { frame.screen_tint[0] = sfx.tint[0]; frame.screen_tint[2] = sfx.tint[2]; }
+}
+
 static void update_fade(float ticks) {
     frame.fade_argb = 0;
     if (fade.ticks < 0) return;
@@ -1081,6 +1116,7 @@ int cinematic_update(float dt) {
             for (int k = 0; k < 3; k++) actors[i].position[k] = actors[i].velocity_origin[k] + actors[i].velocity[k] * s;
         }
     update_fade(elapsed_ticks);
+    update_screen_fx(elapsed_ticks);
     {   /* numeric_countdown_timer_update (shaders.c:803): the milliseconds drop with the game time while the timer runs, never below 0 */
         const int32_t left = cd_on ? cd_ms - (int32_t)((elapsed_ticks - (float)cd_since) * (1000.0f / 30.0f)) : cd_ms;
         frame.countdown_ms = left < 0 ? 0 : left;

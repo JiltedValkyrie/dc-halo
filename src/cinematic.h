@@ -78,6 +78,10 @@ typedef struct {
     /* OP_FADE: player_effects.c screen_fade (fade_in / fade_out, :432-460, drawn :755-771) at this frame: 0 none, else ARGB with
      * alpha = the cosine transition of the fade. A fade_out holds its colour until the next fade; a fade_in ends at its tick count. */
     uint32_t fade_argb;
+    /* OP_SCREEN_FX: the script's cinematic screen filter at this frame (rasterizer_cinematics.c get_cinematic_parameters :286-385, only while the script has
+     * control): light enhancement and desaturation intensity 0..1 (the lo -> hi ramp over the call's seconds of game time) and the desaturation tint
+     * (black = green, :343-350). 0 / 0 = no filter. level.c draws the one additive quad (screen_fx_draw). */
+    float screen_light, screen_desat, screen_tint[3];
     /* hs camera_set_relative (OP_FOCUS): UINT32_MAX = an absolute camera, eye as above. Else the camera point (focus_point, the shot's offset) is relative to
      * that object's bounding sphere centre, its node 0 matrix applied to focus_offset (the tag's bounding offset; OpenCE objects.c:2941), every tick
      * (camera_scripting.c scripted_camera_update): level.c resolves it on the posed actor, eye = focus_from + (centre + focus_point - focus_from) * focus_t,
