@@ -39631,7 +39631,8 @@ MP_NV_SMALL static unsigned mp_level_vehicles_put(mp_run_t *r, uint8_t *out, uin
         if (n < sizeof c / sizeof c[0]) mp_level_vehicle_entry(vi, &c[n++]);
     }
     uint8_t pick[MP_NV_MAX_ENTRIES];
-    const unsigned got = mp_nv_pick(&r->online.nv_host, c, n, MP_NV_KEY_TICKS, tick, pick);
+    const int bba = r->online.ticket.local_link == NET_LINK_BBA && r->online.ticket.peer_link == NET_LINK_BBA;
+    const unsigned got = mp_nv_pick(&r->online.nv_host, c, n, bba ? MP_NV_KEY_TICKS : MP_NV_KEY_TICKS_MODEM, tick, pick);
     if (!got && tick % 30u) return 0;
     mp_nv_entry_t e[MP_NV_MAX_ENTRIES];
     for (unsigned i = 0; i < got; i++) e[i] = c[pick[i]];

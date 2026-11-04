@@ -151,7 +151,7 @@ Vehicles, 20 B each (old estimate), host to guest, in a fight. SNAP is at the 20
 | Moving only: one driver / two | 3,921 / 4,121 | 3,341 / 3,541 |
 | Driver 10 Hz, other 2.5 Hz | n/a | 3,391 |
 
-Host to guest breaks first; guest to host keeps about 1,500 B/s spare. Candidate compatibility mode: modem SNAP every 4 ticks (7.5 Hz) with moving-only piggyback, two drivers: 286 x 7.5 = 2,145 + 681 = 2,826 B/s. Cost: remote players and vehicles update 33 ms later at worst; dial-up RTT unchanged. Measure with `NET A/B ms=` kt/kr, drop, lost, rtt on a DreamPi run.
+Host to guest breaks first; guest to host keeps about 1,500 B/s spare. Compatibility mode (built, v5, modem link only): SNAP every 4 ticks (7.5 Hz), moving vehicles only plus a 2 s keyframe. Real sizes, CALCULATED: entry 34 B, not 20, trailer head 11 B: one driver 291 x 7.5 = 2,182 + 681 = 2,863 B/s, two drivers 325 x 7.5 = 2,437 + 681 = 3,118 B/s, against 3,360 at 33.6k; a keyframe adds about 17 B/s. A 26.4k connect (2,640) overflows in a fight with a driver. The earlier estimate at 20 B a vehicle was 2,826 B/s. Cost: remote players and vehicles update 33 ms later at worst; dial-up RTT unchanged. Measure with `NET A/B ms=` kt/kr, drop, lost, rtt on a DreamPi run.
 
 
 

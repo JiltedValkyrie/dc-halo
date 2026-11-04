@@ -126,6 +126,15 @@ static void test_combat(void) {
     CHECK(mp_nv_splat_attacker(-1, -2) == -2);    /* nobody: killed by an empty vehicle */
     CHECK(mp_nv_splat_attacker(VEHICLE_RESERVED_SLOT, -2) == -2);
 }
+static void test_modem(void) {
+    CHECK(net_rate_period(NET_ROLE_HOST, NET_LINK_BBA, NET_LINK_BBA) == 1 && net_rate_period(NET_ROLE_GUEST, NET_LINK_BBA, NET_LINK_BBA) == 1);   /* BBA unchanged */
+    CHECK(net_rate_period(NET_ROLE_HOST, NET_LINK_MODEM, NET_LINK_BBA) == 4 && net_rate_period(NET_ROLE_HOST, NET_LINK_BBA, NET_LINK_MODEM) == 4);
+    CHECK(net_rate_period(NET_ROLE_GUEST, NET_LINK_MODEM, NET_LINK_BBA) == 2);
+    /* the budget, frame = payload + 46 B (NET_PROTOCOL.md); other traffic 681 B/s in a fight; limit 3,360 B/s at 33.6k */
+    const unsigned two = (MP_AUTH_BYTES + MP_NV_HEAD_BYTES + 2 * MP_NV_ENTRY_BYTES + 46) * 15 / 2 + 681;
+    const unsigned one = (MP_AUTH_BYTES + MP_NV_HEAD_BYTES + MP_NV_ENTRY_BYTES + 46) * 15 / 2 + 681;
+    CHECK(two == 3118 && one == 2863 && two < 3360);
+}
 /* MORE_TESTS */
 int main(void) {
     test_codec(); test_pick();
@@ -133,6 +142,7 @@ int main(void) {
     test_seats();
     test_drive();
     test_combat();
+    test_modem();
     /* MORE_CALLS */
     puts("mp_net_vehicles ok");
     return 0;

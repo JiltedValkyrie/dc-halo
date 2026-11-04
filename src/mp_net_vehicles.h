@@ -17,6 +17,7 @@
 #define MP_NV_PLACEMENTS 64u   /* level.c MP_VEH_OK's mask */
 #define MP_NV_REPEAT 4u        /* a change or a stop is sent this many SNAPs (unreliable; keyframes repair the rest) */
 #define MP_NV_KEY_TICKS 10u    /* one resting vehicle's keyframe; moving vehicles go in every SNAP */
+#define MP_NV_KEY_TICKS_MODEM 60u   /* compatibility mode: moving vehicles only, plus a keyframe every 2 s that repairs a lost stop */
 #define MP_NV_POS_SCALE 1024.0f
 #define MP_NV_POS_BOUND 8191.0f
 #define MP_NV_AXIS_SCALE 511.0f
