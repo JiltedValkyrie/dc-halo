@@ -266,6 +266,9 @@ class Relay:
             return
         now = self.clock()
         if len(data) == HELLO_SIZE and data[:8] == GUEST_MAGIC:
+            if addr == allocation.guest:
+                allocation.guest_seen = now  # Repeat from the admitted guest holds its slot during its file check.
+                return
             entry = self.joins.get(data[8:])
             if entry and entry[0] == allocation.identity and entry[1] > now and not allocation.guest:
                 del self.joins[data[8:]]  # Single use.
