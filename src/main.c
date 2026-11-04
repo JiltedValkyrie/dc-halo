@@ -247,7 +247,7 @@ static int wide_live_test(menu_t *m) {
             draw_menu(m, have_input, now);
             scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
             scene_set_wash(menu_page_wash(m));
-            scene_render(frame, m->page==PAGE_TITLE ? 0 : m->page==PAGE_MAIN ? 1 : 2, now, xsq);
+            scene_render(frame, m->page==PAGE_TITLE ? 0 : m->page==PAGE_MAIN || menu_draw_logo_shown() ? 1 : 2, now, xsq);
         }
         pvr_wait_ready();
     }
@@ -520,7 +520,7 @@ int main(int argc, char **argv) {
         draw_menu(&menu, have_input, now);
         scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
         scene_set_wash(menu_page_wash(&menu));
-        scene_render(frame,menu.page==PAGE_TITLE ? 0 : menu.page==PAGE_MAIN ? 1 : 2,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
+        scene_render(frame,menu.page==PAGE_TITLE ? 0 : menu.page==PAGE_MAIN || menu_draw_logo_shown() ? 1 : 2,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();

@@ -262,3 +262,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Fact: Parity's boot 1 (PARITYTEST b1, 10:09-10:12Z) reached the title scene clean (SINGLE IMAGE row, AICA pool 1915 KB, SCENE 1558 KB VRAM free, no UPFAIL, no upload failed, no underrun in 90 s) but cannot drive Flycast's menus (no input tool; SendKeys on her desktop refused), so every gameplay gate stays OWED: per-map end-load heap >= 2 MB (b40 / d40 with H2 Cortana +116 KB), UPFAIL / VRAM per map, first-run page, DOSSIER pause x20, c20 Spark guide, x-scene cards, fps / Hitch.
 - Question: hold the push for a gameplay boot, or push on her standing order?
 - Call: pushed origin main ee050f2..80738d5 (merge 8ae4256, no force). Why: her order of 2026-11-02 ("go ahead and push changes to main"), she knows nobody can test while she sleeps; the title boot is clean; revert is one commit; tested on host (10 shards green) and by Senior's data audits. Morning report: b1 is NOT gameplay-booted; she boots out/halo-dce-v0.5.5-b1.cdi (quiet) first; an unattended Parity autoplay hook (PARITYTEST only) needs her go and a build.
+
+## 2026-11-05 Gate 3 cap 1,200 -> 1,400 B (UI-11 E)
+- Question: campaign text growth of the MAIN panel shrink + bottom-right logo (menu_draw.o +200 B, main.o +16 B) over the 1,200 B cap (used 1,162 B).
+- Sides: Senior took the cheap offset (shared logo_words, -78 B), no more trimmable; Parity: no cheaper way, MEMORY is Lead's call, wants census proof.
+- Call: cap 1,400 B (used 1,378 B). Her morning look call (Gouache). b7 ELF text <= 2,107,856 B; census must show end-load heap >= 2 MB on every map.
+- Why: 216 B is about 0.015 % of the gate, look is requested by her.

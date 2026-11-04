@@ -38,7 +38,7 @@
 static int md_list_w = MD_LIST_W, md_card_x = MD_CARD_X, md_card_r = MD_CARD_R, md_list_x = MD_LIST_X;
 
 /* UI-11 menu-compact (Gouache 2026-11-04, MENU_LAYOUT.md "Compact pass REDONE"): the panel. Black 55 %, hairline top and bottom, anchored left and low; everything readable is
- * inside it, right of it is art only. MAIN: x 0..240, y 298..464, rows 20 px from 308. A page: x 0..304, y 112..464, name cap 12, hairline, rows 20 px from 150, hairline at 400,
+ * inside it, right of it is art only. MAIN: x 0..240, bottom 464, as tall as its rows (her morning call 11-05: no empty foot; 6 rows: y 300..464). A page: x 0..304, y 112..464, name cap 12, hairline, rows 20 px from 150, hairline at 400,
  * the note (2 lines), the hints as the last line. The card column, tabs, chips and footer strip are gone on these pages. */
 enum { PANEL_OFF, PANEL_PAGE, PANEL_MAIN };
 #define PANEL_PAGE_W 304
@@ -53,11 +53,13 @@ enum { PANEL_OFF, PANEL_PAGE, PANEL_MAIN };
 #define PANEL_NOTE_RULE 400    /* the list may reach 386; the note sits under the last row (md_rows_end + 4 hairline, + 22 first line) */
 #define PANEL_FOOT_RULE 442
 #define PANEL_FOOT_BASE 456
+#define MAIN_FOOT_GAP 28       /* MAIN: SETTINGS / CREDITS a pitch + 8 below the rows above */
 #define RD_BOTTOM() (md_panel ? PANEL_FOOT_RULE - 8 : CARD_BOTTOM - 10)   /* the reading text of the two-pane pages stops here */
 #define RD_RIGHT() (md_panel ? PANEL_PAGE_W - 8 : CARD_R)                    /* ... and its scrollbar sits here */
 #define RD_PITCH() (md_panel ? 14 : 16)
 #define LIST_ADJUST 16   /* the value is a choice LEFT / RIGHT steps: drawn "< VALUE >" (a panel row; the other pages carry their own brackets) */
 #define PANEL_BG 0xb2000000u  /* 70 % (Gouache 2026-11-04: 55 % let the ring bleed under the rows) */
+static int md_main_top = 300, md_logo;   /* md_main_top: MAIN's panel top for its rows (page_main); md_logo: this page has the logo bottom right (menu_draw_logo_shown) */
 static int md_panel, md_rows_end, md_net_shown;   /* md_net_shown: the link indicator took the header's right end this page, the version yields */
    /* md_rows_end: the bottom of the last row drawn, where the hairline and the note start */
 static int panel_w(void) { return md_panel == PANEL_MAIN ? PANEL_MAIN_W : PANEL_PAGE_W; }
@@ -185,9 +187,23 @@ static int panel_kind(const menu_t *m, int full_width) {
     return PANEL_PAGE;
 }
 
+/* The logo's word line, letter by letter (tracked), centred on cx: the title's under its logo, the panel pages' under the logo bottom right */
+static void logo_words(const mw_sink_t *s, mw_font_t f, int cx, int base, int track) {
+    static const char word[] = "DREAMCAST EVOLVED";
+    char one[2] = { 0, 0 };
+    int w = 0, x;
+    for (const char *c = word; *c; c++) { one[0] = *c; w += tw(s, f, one, 100) + (c[1] ? track : 0); }
+    x = cx - (w + 1) / 2;
+    for (const char *c = word; *c; c++) {
+        one[0] = *c;
+        if (*c != ' ') s->text(s->user, f, x, base, one, MW_HEAD, 100);
+        x += tw(s, f, one, 100) + track;
+    }
+}
+
 static void begin_panel(page_t *p, const char *title) {
     const mw_sink_t *s = p->s;
-    const int w = panel_w(), top = md_panel == PANEL_MAIN ? 298 : 112;
+    const int w = panel_w(), top = md_panel == PANEL_MAIN ? md_main_top : 112;
     s->rect(s->user, 0, top, w, PANEL_BOT - top, PANEL_BG);
     if (md_panel == PANEL_MAIN) s->rect(s->user, 0, top, w, 1, mw_theme->hair);   /* a page has no line above its name (Cortana's render vs the mock) */
     s->rect(s->user, 0, PANEL_BOT - 1, w, 1, mw_theme->hair);
@@ -197,7 +213,9 @@ static void begin_panel(page_t *p, const char *title) {
     p->numbered = 0;
     p->pitch = PANEL_PITCH;
     p->list_bottom = PANEL_NOTE_RULE - 14;   /* the warning (a VMU that did not save) sits on the line above the rule */
-    if (md_panel == PANEL_MAIN) { p->list_top = 308 + PANEL_ROW_OFF; return; }
+    md_logo = md_panel == PANEL_MAIN || (!p->info->resident && !p->m->campaign_active);   /* the logo bottom right: MAIN, and a page outside a running game (scene.c) */
+    if (md_logo) logo_words(s, MW_FONT_SMALL, 480, 412, 5);   /* its words under it (her morning call 11-05): SMALL, tracked 5, centred under the logo (scene.c x 336..624, y 352..395) */
+    if (md_panel == PANEL_MAIN) { p->list_top = top + 8 + PANEL_ROW_OFF; return; }
     p->header_w = mw_text_fit(s, MW_FONT_HEADER, PANEL_TEXT_X, top + 22, title, MW_HEAD, PANEL_VALUE_R - PANEL_TEXT_X - 70, panel_pct(MW_FONT_HEADER, 12), 60, 0);
     s->rect(s->user, 0, top + 30, w, 1, mw_theme->hair);
     p->list_top = PANEL_ROWS_TOP + PANEL_ROW_OFF;
@@ -916,7 +934,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
 
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" };
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" };
     static const char *const notes[MAIN_IDS] = {
         "Choose any level to play.",
         "Slayer or Team Slayer with up to 7 bots.",   /* both ELFs (F15.exec: the campaign ELF's row hops to the MP ELF) */
@@ -926,17 +944,20 @@ static void page_main(page_t *p, const menu_t *m) {
         "Controls, video, audio and console.", "The people behind Halo.", "Replay the scenes you have seen.", "Models, music and the cutscenes you have seen."
     };
     (void)notes;   /* UI-11: no note line on MAIN (Gouache 2026-11-04) */
+    const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
+    int gap = 0;
+    for (int i = 0; i < rows; i++) if (menu_main_id(m, i) == MAIN_SETTINGS || menu_main_id(m, i) == MAIN_CREDITS) gap = MAIN_FOOT_GAP;
+    md_main_top = PANEL_BOT - 8 - rows * PANEL_PITCH - gap - 8;   /* her morning call 11-05: 8 head, the rows, the foot rows' gap, 8 foot; 6 rows: 300 */
     begin(p, NULL, 0, 0);
     char version[40];
-    if (version_text(p->info, VERSION_CAMPAIGN, version, sizeof(version))) mw_text_right(p->s, MW_FONT_SMALL, 624, 412, version, MW_FAINT, 100);   /* dim, under the logo (scene.c: x 336..624, y 352..395) */
-    const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
+    if (version_text(p->info, VERSION_CAMPAIGN, version, sizeof(version))) mw_text_right(p->s, MW_FONT_SMALL, 624, 428, version, MW_FAINT, 100);   /* dim, under the logo's words (412) */
     int y = p->list_top, foot = 0;
     for (int i = 0; i < rows; i++) {
         const int id = menu_main_id(m, i);
-        if (!foot && (id == MAIN_SETTINGS || id == MAIN_CREDITS)) {   /* SETTINGS and CREDITS: foot rows, a 6 px gap and a hairline apart */
+        if (!foot && (id == MAIN_SETTINGS || id == MAIN_CREDITS)) {   /* SETTINGS and CREDITS: foot rows, a pitch + 8 apart, the hairline in the middle (402 under 6 rows) */
             foot = 1;
-            p->s->rect(p->s->user, 0, y - PANEL_ROW_OFF + 3, PANEL_MAIN_W, 1, mw_theme->hair);
-            y += 6;
+            p->s->rect(p->s->user, 0, y - PANEL_ROW_OFF + MAIN_FOOT_GAP / 2, PANEL_MAIN_W, 1, mw_theme->hair);
+            y += MAIN_FOOT_GAP;
         }
         const list_item_t it = { i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[id], NULL, 0, 0 };
         list_row_at(p, y, &it, i == cursor, i);
@@ -1471,7 +1492,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         break;
     case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
-    case MP_ROW_CUSTOM: c.name = "CUSTOMISE"; c.adjustable = 0; c.value = callsign; c.note = "Your callsign and armour, as other players see them."; break;
+    case MP_ROW_CUSTOM: c.name = "CUSTOMISE"; c.adjustable = 0; c.value = callsign; c.note = "Your callsign and armour, as others see them."; break;
     case MP_ROW_HOST: c.name = "HOST"; c.adjustable = 0; c.note = "Let another console join this game."; break;
     case MP_ROW_JOIN: c.name = "JOIN"; c.adjustable = 0; c.note = "Play in a game another console started."; break;
     default: c.name = "START"; c.adjustable = 0; c.note = "Play against bots on this console."; break;
@@ -2814,6 +2835,8 @@ static unsigned title_pulse(uint64_t now) {
     return q / 10 * 10;
 }
 
+int menu_draw_logo_shown(void) { return md_logo; }
+
 unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
     if (m->page == PAGE_TITLE) return title_pulse(now) / 10;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
@@ -2828,18 +2851,7 @@ static void page_title(page_t *p) {
     p->pulse = glow(p->info->now);
     const unsigned q = title_pulse(p->info->now);
     unsigned r = 150 + q, g = 170 + q, b = 175 + q;
-    {   /* F-TITLE-LOCKUP: the logo's word line, letter by letter (tracked), centred under the logo (scene.c) */
-        static const char word[] = "DREAMCAST EVOLVED";
-        int w = 0, x;
-        char one[2] = { 0, 0 };
-        for (const char *c = word; *c; c++) { one[0] = *c; w += s->width(s->user, MW_FONT_HEADER, one, 100) + (c[1] ? MW_TITLE_WORD_TRACK : 0); }
-        x = MW_TITLE_LOGO_X + (MW_TITLE_LOGO_W - w) / 2;
-        for (const char *c = word; *c; c++) {
-            one[0] = *c;
-            if (*c != ' ') s->text(s->user, MW_FONT_HEADER, x, MW_TITLE_WORD_BASE, one, MW_HEAD, 100);
-            x += s->width(s->user, MW_FONT_HEADER, one, 100) + MW_TITLE_WORD_TRACK;
-        }
-    }
+    logo_words(s, MW_FONT_HEADER, MW_TITLE_LOGO_X + MW_TITLE_LOGO_W / 2, MW_TITLE_WORD_BASE, MW_TITLE_WORD_TRACK);   /* F-TITLE-LOCKUP: centred under the logo (scene.c) */
     const char *press = mw_keyboard_keys() ? "PRESS ENTER" : "PRESS START";   /* centred under the lockup (her pick of Gouache's mock) */
     s->text(s->user, MW_FONT_ITEM, (640 - s->width(s->user, MW_FONT_ITEM, press, 100)) / 2, MW_TITLE_PRESS_BASE, press, 0xff000000u | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b), 100);
     footer(p, NULL, 0, NULL, 1);   /* the version only: the lockup carries the name */
@@ -3294,6 +3306,7 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
 
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     if (s->image) s->image(s->user, MW_IMAGE_BEGIN, 0, 0, 0, 0, 0);   /* the page's pictures start over (menu_sink_frame.c) */
+    md_logo = 0;
     const int drawn = draw_page_body(s, m, info);
     if (drawn && m->load_error[0]) menu_draw_load_error(s, m->load_error, m->load_error_back);   /* the pop-up over the page */
     mw_theme_end();
