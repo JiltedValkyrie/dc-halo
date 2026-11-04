@@ -209,6 +209,21 @@ listeners with synthetic identities and temporary state. It never restarts the
 configured gateway or directory. Browser VMU, deployment, WAN and paired gameplay
 remain separate acceptance gates.
 
+## Roles and verified destinations
+
+POST may carry `X-Halo-Guest-Role: host|join` (tester page `?role=host` or `?role=join`). Absent
+keeps the old rule: first lease hosts, second is peer. `join` with a room host is a peer. `join`
+with no host is a `guest`: helper mode that may send only DHCP, ARP, the fixed directory DNS/TLS
+and UDP from 5151 to a live signed catalog IP+port. It needs the directory and control pipe, or
+it refuses to start. No request names a destination. Every packet is checked both ways, so when a
+row expires or a fetch or signature fails, new and running flows both stop at once. Catalog
+refresh every 10s; row TTL at most 90s.
+
+Test allowance, off by default, launcher environment only, needs the directory configured:
+`HALO_GATEWAY_TEST_DESTINATION=<ipv4>:<port>`. Guest leases only. On: set it for the server
+process and restart. Off: unset it and restart. While on, gateway log prints `TEST DESTINATION ACTIVE`
+at start and per lease, and counter rows carry `test_destination:true`.
+
 ## Lease renewal and traffic counters
 
 `POST /api/guest-network/<lease>` by its owner grants a fresh bounded TTL: expiry becomes

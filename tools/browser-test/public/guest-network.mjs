@@ -2,7 +2,7 @@ import { createEthernetBridge } from "./browser-ethernet.mjs";
 import { readBounded } from "./model.mjs";
 
 // One authenticated lease per disposable core. No caller-selected destination.
-export function guestNetwork(core, { origin = location.origin, fetcher = fetch,
+export function guestNetwork(core, { role = null, origin = location.origin, fetcher = fetch,
   bridgeFactory = createEthernetBridge, now = () => Date.now(), sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
   setTimer = (run, ms) => { const id = setTimeout(run, ms); id.unref?.(); return id; }, clearTimer = clearTimeout } = {}) {
   const bridge = bridgeFactory(core, { origin });
@@ -53,7 +53,7 @@ export function guestNetwork(core, { origin = location.origin, fetcher = fetch,
     pending = (async () => {
       let issuedPath;
       try {
-        const response = await fetcher("/api/guest-network", { method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
+        const response = await fetcher("/api/guest-network", { method: "POST", ...(role ? { headers: { "X-Halo-Guest-Role": role } } : {}), credentials: "same-origin", redirect: "error", cache: "no-store",
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]) });
         if (!response.ok) { await response.body?.cancel(); return false; }
         const raw = JSON.parse(new TextDecoder().decode(await readBounded(response, 4096)));
