@@ -1,5 +1,13 @@
 # Halo: Dreamcast Evolved -- release notes
 
+## v0.55 b10 -- MP 0.30
+
+Multiplayer:
+- OFFLINE (BOTS) is the first MULTIPLAYER choice: you against bots on this console, no network.
+
+Campaign:
+- The Maw, ending cutscene: the Chief is in the Longsword cockpit shots.
+
 ## v0.55 b8 -- MP 0.30
 
 Multiplayer:
