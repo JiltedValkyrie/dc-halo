@@ -25,6 +25,9 @@ typedef struct {
 } directory_http_request_t;
 typedef struct {
     uint32_t utc;
+#if SERIAL_VERBOSE
+    unsigned diagnostic_http_status; /* Numeric status only; never response bytes. */
+#endif
     char signature_time[16], signature[192], key[128];
 } directory_http_reply_t;
 /* Exact raw response is authenticated with pinned master before success;

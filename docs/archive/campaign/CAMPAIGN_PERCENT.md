@@ -436,3 +436,7 @@ Scholar and Parity: campaign55/MP15 unchanged; packaging/readback proves provena
 ### 2026-11-04 - b10 menu timing diagnostic
 
 Scholar and Parity: campaign55/MP15 unchanged; timing diagnostics add no campaign or paired-gameplay proof. Lead retains55/15, build increment10 only. Clean source1ef20e83; existing MENU_TIMING_PROBE enabled for main and scene, native/world0 and serial1. Scoped probe2 checks PASS; unchanged game/converter code retains the b9 full-suite reconciliation. All64 payload files match frozen b9 and boot bytes match ELF PT_LOAD. Probe96 B state within104 B cap; resident+1664 B, VRAM/AICA0 B. Image prepared only: no boot, timing result, gameplay, or hardware acceptance.
+
+### 2026-11-04 - bounded directory publication diagnostics
+
+Scholar and Parity: campaign55/MP15 unchanged; diagnostic logging adds no campaign or paired-gameplay proof. Lead retains55/15; no image/version increment. Independent review PASS; eight strict/sanitizer scenarios, existing lifetime/request/HTTP/seed checks and quiet-OFF publisher/fetch object identity PASS. Numeric fields only, eight lines per publisher lifetime. Host debug cost +8 B job heap and +4 B reply stack, +418 B text/rodata, data/BSS unchanged; VRAM/AICA0 B. Target ABI/stack sizing and budget gate remain before an image. No live activation or registration fix claimed.

@@ -25,3 +25,5 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | MP-DIRECTORY-SERVICE | DCE discovery service | Signed registration, game-socket proof and optional authenticated device enrollment; source qualified, activation and paired gameplay open | CODED | 2026-11-04 | [Setup](../../tools/dce-directory-server/DCE_README.md), [Enrollment](../../tools/dce-directory-server/docs/DCE_DEVICE_ENROLLMENT.md) |
 
 | MP-DIRECTORY-CLIENT | Signed DCE browser and advertising | TLS discovery, host endpoint proof and normal selected-match admission; source qualified, provisioning and runtime open | CODED | 2026-11-04 | [Runtime and costs](../archive/multiplayer/DIRECTORY_RUNTIME.md) |
+
+| MP-DIR-DIAG | Publication diagnostics | Numeric phase/status/proof counters, cap8; source tests/review PASS, target/runtime pending | CODED | 2026-11-04 | [Detail](../archive/multiplayer/DIRECTORY_PUBLISH_DIAGNOSTICS.md) |

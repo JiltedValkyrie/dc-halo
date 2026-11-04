@@ -145,6 +145,9 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
         strcpy(reply->signature,f->http.signature);strcpy(reply->key,f->http.key);
     }
 done:
+#if SERIAL_VERBOSE
+    reply->diagnostic_http_status=f->http.status;
+#endif
     if(fd>=0)close(fd);
     if(addresses)freeaddrinfo(addresses);
     mbedtls_ssl_free(&f->ssl);mbedtls_ssl_config_free(&f->config);mbedtls_x509_crt_free(&f->ca);
