@@ -186,9 +186,9 @@ typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   
 /* DOSSIER: the rule under a row, where the slab would end; selected: a paper rule and a 2 px slate tick left of the row (v2: no amber) */
 static void row_rule(const page_t *p, int base, int selected, int two_line) {
     const mw_sink_t *s = p->s;
-    const int y = base - 18 + (p->pitch == ROW_PITCH ? ROW_SLAB_H : p->pitch - 3) + (two_line ? VALUE_LINE : 0);   /* under a two-line row's value, selected or not */
+    const int y = base + (p->pitch - 11) / 2 + (two_line ? VALUE_LINE : 0);   /* Gouache 2026-11-04: the rule sits mid-gap under the cap-11 row */
     s->rect(s->user, LIST_X, y, LIST_W, 1, selected ? MW_ACCENT : mw_theme->hair);
-    if (selected) s->rect(s->user, LIST_X - 10, base - 16, 2, y - 2 - (base - 16), mw_theme->tick);
+    if (selected) s->rect(s->user, LIST_X - 10, base - 16, 2, p->pitch - 3 + (two_line ? VALUE_LINE : 0), mw_theme->tick);
 }
 
 static void list_row_at(const page_t *p, int base, const list_item_t *it, int selected, int index) {
@@ -795,7 +795,7 @@ static void page_main(page_t *p, const menu_t *m) {
         "Controls, video, audio and console.", "The people behind Halo.", "Replay the scenes you have seen."
     };
     begin(p, NULL, 0, 0);
-    p->list_top = 170; p->card_top = 120; p->pitch = 36;   /* under the logo and its line; 36 at any row count: nothing jumps when a row appears (F-MP-GREY) */
+    p->list_top = 170; p->card_top = 120; p->pitch = mw_theme->pitch;   /* under the logo and its line; 36 at any row count: nothing jumps when a row appears (F-MP-GREY) */
     p->s->text(p->s->user, MW_FONT_SMALL, 44, 114, "DREAMCAST EVOLVED", MW_MUTE, 100);
     draw_version(p);
     const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
@@ -1270,7 +1270,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
     snprintf(skill_value, sizeof(skill_value), "< %s >", skills[skill]);
     begin(p, "MULTIPLAYER", 0, 0);
-    p->pitch = 36;   /* 9 rows (HOST, JOIN): 40 runs into the help strip */
+    p->pitch = mw_theme->pitch;   /* 9 rows (HOST, JOIN): 40 runs into the help strip */
     list_row(p, MP_ROW_TYPE, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
     list_row(p, MP_ROW_MAP, "MAP", map_value, m->mp_row == MP_ROW_MAP);
     list_row(p, MP_ROW_BOTS, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS);
