@@ -58,12 +58,13 @@ typedef struct {
 enum { MW_WASH_OFF, MW_WASH_LEFT, MW_WASH_ALL };
 /* F-TITLE-LOCKUP (her go 2026-11-03, Gouache's lockup v2 sheet): the title logo 1.44x (576 wide, was 400), centred inside the 32 px TV safe edge, top 105 (scene.c draws
  * it); "DREAMCAST EVOLVED" under it in the header face at native size, tracked 9 px, one cap (13 px) below the logo (menu_draw.c page_title) */
-#define MW_TITLE_LOGO_W 576
-#define MW_TITLE_LOGO_H 86        /* logo_title.argb's 800 x 120 art at 576 wide (scene.c draws art_h x scale, 86.4) */
+#define MW_TITLE_LOGO_W 460       /* her order 2026-11-04: 20 % smaller than the 576 of F-TITLE-LOCKUP (corner logo unchanged) */
+#define MW_TITLE_LOGO_H 69        /* logo_title.argb's 800 x 120 art at 460 wide (scene.c draws art_h x scale, 69.0) */
 #define MW_TITLE_LOGO_X ((640 - MW_TITLE_LOGO_W) / 2)
 #define MW_TITLE_LOGO_Y 105
 #define MW_TITLE_WORD_TRACK 9
-#define MW_TITLE_WORD_BASE (MW_TITLE_LOGO_Y + MW_TITLE_LOGO_H + 13 + 13)   /* the gap one cap, then the caps on their baseline */
+#define MW_TITLE_WORD_BASE (MW_TITLE_LOGO_Y + MW_TITLE_LOGO_H + 10 + 13)   /* 10 px air (Gouache 11-04: 13 read too loose under the smaller logo), then the 13 px caps on their baseline */
+#define MW_TITLE_PRESS_BASE (MW_TITLE_WORD_BASE + 104)   /* PRESS START keeps its distance from the word line (321 - 217 before the logo shrank) */
 /* F-THEME-DOSSIER: one table, no second draw path. rules 0: the amber slab; 1: a 1 px rule under every row, a tick and white text on the selected one.
  * DOSSIER v2 (Gouache, 2026-11-03): steel and white, no amber: the accent (rules, chips, thumbs) is paper, the tick slate, the warning red; numbered rows, the list to x 315 and the card 260 wide. */
 typedef struct {
@@ -77,9 +78,19 @@ extern const mw_theme_t *mw_theme;        /* the colours: the theme during menu_
 extern const mw_theme_t *mw_wash_theme;   /* the wash under the page: the last menu page's, read later by scene.c */
 void mw_theme_set(int theme);   /* 0 FEET FIRST, 1 DOSSIER */
 void mw_theme_end(void);        /* the end of a menu page */
-#define MW_DOSSIER_SAIRA 0   /* DOSSIER v2 (Gouache, 2026-11-03): the Halo fonts; the Saira loads (main.c dossier_fonts_sync, level.c pause_fonts_sync) stay dormant, 1 brings them back */
+#define MW_DOSSIER_SAIRA 1   /* UI-11 (Gouache 2026-11-04): Saira Semi Condensed Medium on BOTH themes' menu pages (17 / 14 / 11 px); main.c dossier_fonts_sync and level.c pause_fonts_sync load it; 0 = the Halo fonts */
 extern int mw_dossier_loaded;   /* F-DOSSIER-SAIRA: dossier_fonts.pak is in memory (the owner of the pak sets it) */
-static inline int mw_dossier_text(void) { return MW_DOSSIER_SAIRA && mw_theme->rules && mw_dossier_loaded; }   /* this page's text is Saira: the DOSSIER theme with the pak loaded (MW_DOSSIER_SAIRA 0: never, the Saira paths compile out) */
+extern int mw_menu_page;        /* inside menu_draw_page (mw_theme_set .. mw_theme_end): the overlays, the HUD and the terminal keep their fonts */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+extern int mw_mp_saira;        /* F-MP-SAIRA (Lead call 11-05): a match's names, CARNAGE REPORT and SCOREBOARD are drawing (level.c sets it around them); the HUD's top-left help keeps the Halo fonts */
+#define MW_MP_SAIRA mw_mp_saira
+#else
+#define MW_MP_SAIRA 0           /* the campaign ELF: no match, the test folds away */
+#endif
+static inline int mw_dossier_text(void) { return MW_DOSSIER_SAIRA && (mw_menu_page || MW_MP_SAIRA) && mw_dossier_loaded; }   /* this text is Saira: a menu page (or a match's names / report) with the pak loaded (MW_DOSSIER_SAIRA 0: never, the Saira paths compile out) */
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(_arch_dreamcast)   /* the match's (and the host tests'): the campaign ELF never declares it, its objects stay byte-identical */
+static inline mw_font_t mw_saira14_or_small(int *pct) { const int item = mw_dossier_text(); *pct = item ? 84 : 100; return item ? MW_FONT_ITEM : MW_FONT_SMALL; }   /* F-MP-SAIRA: Saira 14 px (the ITEM face at its nominal 84 %) when this text is Saira, else the Halo SMALL font (a match's names and scoreboard rows) */
+#endif
 int mw_dossier_pct(mw_font_t font, int pct);   /* a caller's percent (of the Halo fonts' sizes) as a percent of Saira's atlas: its nominal size draws 1:1 */
 #define MW_HEADER_SCALE 150       /* page headers: INTERSTATE at 150 % */
 

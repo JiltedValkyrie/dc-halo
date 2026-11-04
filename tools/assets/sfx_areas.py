@@ -66,6 +66,7 @@ FLAG_UNPLAYABLE, FLAG_LOOP = 1, 2   # src/sfx.h SFX_ENTRY_UNPLAYABLE / SFX_ENTRY
 AICA_RECLAIM_BASE = 0x21100     # src/sfx.h SFX_AICA_RECLAIM_BASE (R2): the KOS driver uses 0x0-0x21003; its reserve up to 0x30000 is reclaimed at boot
 AICA_POOL = 2048 * 1024 - AICA_RECLAIM_BASE   # src/sfx.h SFX_AICA_POOL_RECLAIMED_BYTES: 1915.75 KB (b17 boot: 'AICA pool 1915 KB ... reserve reclaimed')
 MARGIN = 64 * 1024              # allocator safety margin
+MP_WEAPON_PERMS = 2             # permutations of a weapon / projectile / grenade sound kept resident in a MULTIPLAYER match (src/level.c MP_WEAPON_PERMS, F15.aica DEPARTURE)
 DEVICE_SOUND_PERMS = 2            # permutations of a machine's effect sound kept resident (src/level.c DEVICE_SOUND_PERMS); c10 / c40 lifts have 8 or 9 of 21-31 KB
 ESTIMATE_SLACK = 4 * 1024         # sfx quality plan: bytes kept clear of the line for the rounding of the rate-scaled size estimates
 DIALOGUE_STREAMS = 64 * 1024    # dialogue_aica_reserved_bytes(): two KOS streams of 2 x 16 KB, started by campaign maps only
@@ -405,6 +406,15 @@ def share_tags(play, name, entries, bsps):
     return keep
 
 
+def hosted_areas(block, bsps, host):
+    """F15.n: the areas of a play block as the exporters wrote them, plus the Halo 2 maps `host` carries (mp_maps.MP_H2_HOSTED) when the block is the host BSP's: the match death voices and the
+    vehicle blocks of hangemhigh load on Midship, Lockout and Cyclotron too. The host's own ambient beds (ambl<n> / ambd<n>) stay its own: the arena has beds of its own (h2_ambience.py)."""
+    if bsps is None or host not in bsps or re.match(r"amb[ld]\d+$", block):
+        return bsps
+    import mp_maps
+    return sorted(set(bsps) | {arena for arena, h in mp_maps.MP_H2_HOSTED.items() if h == host})
+
+
 def load_play_blocks(path, base, by_tag, sfx_bin, play):
     """Add the blocks of play_blocks.json to `play`. Entry forms (see the module docstring): {"tag", "max_perms"?} takes the
     tag's entries from the sfx pak, {"tag", "file", "offset", "size", "rate", "channels", "samples", "loop"?} reads raw data
@@ -429,9 +439,10 @@ def load_play_blocks(path, base, by_tag, sfx_bin, play):
                     out.append(dict(tag=e["tag"], data=sfx_bin[r["offset"]:r["offset"] + r["size"]], rate=r["rate"],
                                     channels=r["channels"], samples=r["samples"], sound=r.get("sound"), perm=r.get("perm", 0),
                                     gain=r.get("gain", 1.0), cls=r.get("cls", 0), loop=e.get("loop", False), meta=r))
-        out = share_tags(play, b["name"], out, b.get("bsps"))
+        bsps = hosted_areas(b["name"], b.get("bsps"), base.name)
+        out = share_tags(play, b["name"], out, bsps)
         if out:
-            play.add_block(b["name"], out, b.get("bsps"), bool(b.get("ally")))
+            play.add_block(b["name"], out, bsps, bool(b.get("ally")))
 
 
 def split_tags(glob, script, per_bsp, exclude=frozenset()):
@@ -600,8 +611,17 @@ def resident_sound_tags(base, manifest):
     return weapon_sound_tags(base / "weapons.json") | hud
 
 
+MP_MAP_NAMES = frozenset(("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput", "longest"))   # tools/assets/mp_maps.MP_MAPS (a test pins the two equal)
 SCENARIO_MULTIPLAYER = 1   # scenario `type` (export_weapons.SCENARIO_MULTIPLAYER: singleplayer 0, multiplayer 1)
-MP_PINNED_SOUNDS = (29, 31)   # matg multiplayer_information[0].sounds: countdown_for_respawn, player_respawn (OpenCE game/game_engine_multiplayer_sounds.c enum)
+MP_RESPAWN_SOUNDS = (29, 31, 27)   # matg multiplayer_information[0].sounds: countdown_for_respawn, player_respawn, teleporter_activate (OpenCE game/game_engine_multiplayer_sounds.c enum)
+MP_MODE_SOUNDS = {   # the announcer set src/level.c mp_level_sounds_load makes resident per type (the MUST lines, Lead call 11-04): matg rows, 0-based; docs/archive/multiplayer/MP_MODE_*.md
+    "slayer": (1, 14, 15, 16, 17, 18, 21, 35),   # game_over, double_kill..killing_spree, slayer, team_slayer
+    "king": (1, 2, 3, 30, 32, 36, 39, 40, 42),   # + team_king_of_the_hill, hill_move, countdown_timer_end
+    "ctf": (1, 8, 9, 10, 11, 12, 13, 22, 28),   # blue / red has_the_flag, flag_returned, score, capture_the_flag, flag_failure
+    "oddball": (0, 1, 19, 30, 33, 42),   # play_ball, oddball, team_oddball
+    "race": (1, 20, 26, 34, 42),   # race, team_race, countdown_timer
+}
+MP_PINNED_SOUNDS = tuple(sorted(set(MP_RESPAWN_SOUNDS).union(*MP_MODE_SOUNDS.values())))   # every row a match of any type makes resident: the plan counts them, a missing one fails the bake (mp_missing_pins)
 
 
 def mp_hud_sound_tags(m):
@@ -624,6 +644,17 @@ def mp_hud_sound_tags(m):
         if ref and ref.cls == "snd!":
             out[row] = ref.tag.index
     return out
+
+
+def mp_heaviest_set(weight):
+    """The type whose announcer set is the largest resident (ties: the first name): what the AICA plan counts of the sets, since a match loads one."""
+    return max(sorted(weight), key=lambda k: weight[k])
+
+
+def mp_missing_pins(pins):
+    """The MP_PINNED_SOUNDS rows a multiplayer map did not resolve (no matg row): a MUST announcer line without a clip plays silent, so the bake stops (Parity b6 boots: ODDBALL / KING / RACE
+    sets had 3 / 6 / 2 lines NOT resident). Empty for a solo scenario (it pins nothing)."""
+    return [] if not pins else [row for row in MP_PINNED_SOUNDS if row not in pins]
 
 
 def vehicle_shot_tags(path):
@@ -825,6 +856,12 @@ def main(argv):
             for e in bn[pk]:
                 tags.extend(node_deps(m, e))
         per_bsp[short] = reach.sounds(tags)
+    # F15.n: the Halo 2 maps this folder hosts (mp_maps.MP_H2_HOSTED: Midship, Lockout, Cyclotron in hangemhigh) are areas of their own, with the host BSP's sounds (their weapons, projectiles and
+    # units are the host's tags). sfx_enter_area(<arena>) failed without this and every play block restricted to the host's BSP (the match death voices, the vehicle loops) was skipped there.
+    import mp_maps
+    for arena, host in mp_maps.MP_H2_HOSTED.items():
+        if host == name and name in per_bsp and arena not in per_bsp:
+            per_bsp[arena] = set(per_bsp[name])
 
     # Feature exporters (footsteps, ambient loops, vocals) hand over their blocks through side files in the sfx folder; the
     # tags they carry leave the common/script/area groups so each tag is stored once.
@@ -906,6 +943,13 @@ def main(argv):
     script_sfx = script_sound_tags(root / name / "campaign" / "events.json") & set(by_tag) if name in CAMPAIGN_MAPS else set()
     pickups = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in PICKUP_SOUNDS} if name in CAMPAIGN_MAPS else set()
     full_perms = set()
+    mp_caps, mp_shots = {}, set()
+    if name in MP_MAP_NAMES and (root / name / "weapons.bin").exists():   # F15.aica: what a match pins (src/level.c) and the plan did not count: the projectile / grenade sounds, at MP_WEAPON_PERMS permutations; the vehicles' one-shots come last (yield)
+        import sfx_use
+        full, grenade_tags = sfx_use.pinned_sounds(root / name / "weapons.bin", sfx_use.kind_skip_mask(name, root.parent)[0])
+        mp_shots = vehicle_shot_tags(sfx_dir / "vehsfx.bin")
+        mp_caps = {t: MP_WEAPON_PERMS for t in full | grenade_tags | weapon_sound_tags(root / name / "weapons.json")}
+        resident_tags |= full | grenade_tags | mp_shots
     if name in CAMPAIGN_MAPS and name not in UNSEEN_PINS_OLD_PLAN and (root / name / "weapons.bin").exists():   # F142: what src/level.c and src/vehsound.c pin that weapons.json does not name
         import sfx_use
         full_perms, grenade_tags = sfx_use.pinned_sounds(root / name / "weapons.bin", sfx_use.kind_skip_mask(name, root.parent)[0])
@@ -913,6 +957,8 @@ def main(argv):
         full_perms |= weapon_sound_tags(root / name / "weapons.json") | melee_tags | script_sfx | pickups   # src/level.c preloads these whole; a response tag among them has no variety to yield
     resident_tags |= response_tags | melee_tags | script_sfx | pickups
     mp_pins = mp_hud_sound_tags(m)   # MULTIPLAYER: the match's countdown + respawn sounds (src/level.c mp_level_sounds_load); a solo map: none
+    if mp_missing_pins(mp_pins):
+        sys.exit(f"MP announcer rows with no matg sound reference: {mp_missing_pins(mp_pins)} (the match would play them silent)")
     for row, tag in sorted(mp_pins.items()):
         rows = by_tag.get(tag, [])
         size = sum(e["size"] for e in rows)
@@ -920,14 +966,25 @@ def main(argv):
         packed = tag in assigned
         print(f"MP HUD sound row {row}: tag {tag}, {len(rows)} permutation(s), {size / 1024:.1f} KB, {ms:.0f} ms, {'packed' if packed else 'NOT packed (no group: it would play nothing)'}")
         if not rows or not packed:
-            sys.exit(f"MP HUD sound row {row} (tag {tag}) is in no sfx group: the match would play no respawn countdown")
-        resident_tags.add(tag)
+            sys.exit(f"MP HUD sound row {row} (tag {tag}) is in no sfx group: the match would play it silent (tools/assets/mp_audio.py puts the announcer in the sfx pak)")
+        if any(entry_flags(e) & FLAG_UNPLAYABLE for e in rows):
+            sys.exit(f"MP HUD sound row {row} (tag {tag}) is unplayable (stereo or over the AICA counter): the match would play it silent (mp_audio.py encodes it mono)")
+        if row in MP_RESPAWN_SOUNDS:
+            resident_tags.add(tag)
+    if mp_pins:   # one type's set is resident per match (level.c): the plan counts the heaviest, the others are alternatives
+        weight = {k: sum(e["size"] for row in v for e in by_tag.get(mp_pins[row], [])) for k, v in MP_MODE_SOUNDS.items()}
+        heaviest = mp_heaviest_set(weight)
+        resident_tags.update(mp_pins[row] for row in MP_MODE_SOUNDS[heaviest])
+        print(f"MP announcer sets (KB): {', '.join(f'{k} {v / 1024:.1f}' for k, v in sorted(weight.items()))}; planned resident: {heaviest}")
     floor_perms = {t: 1 for t in response_tags - full_perms}
-    play_caps = {e["tag"]: GAMEPLAY_FOOT_PERMS for b in play.blocks if b["name"] == FOOTSTEP_BLOCK for e, _ in play.block_entries(b)} if name in CAMPAIGN_MAPS else {}
+    floor_perms.update({t: 0 for t in mp_shots - set(mp_caps)})   # the vehicles' suspension / crash one-shots load after everything else (vehsound_defer_shots): all of them yield
+    play_caps = {e["tag"]: GAMEPLAY_FOOT_PERMS for b in play.blocks if b["name"] == FOOTSTEP_BLOCK for e, _ in play.block_entries(b)} if name in CAMPAIGN_MAPS or name in MP_MAP_NAMES else {}   # a match keeps one footstep permutation too
+    if mp_caps:
+        report["mp_weapon_perms"] = MP_WEAPON_PERMS   # F15.aica: planned with the match pins and caps (tests/test_mp_announcer_audio.py reads it)
     report["tier_inputs"] = dict(responses=len(response_tags), melee=len(melee_tags), script_sfx=len(script_sfx), pickups=len(pickups))
     report["runtime_budget_bytes"] = budget
     devfx_path = root / name / "campaign" / "devfx.bin"
-    perm_caps = {t: DEVICE_SOUND_PERMS for t in device_sound_tags(devfx_path)}
+    perm_caps = {**mp_caps, **{t: DEVICE_SOUND_PERMS for t in device_sound_tags(devfx_path)}}
     area_tags = device_sound_tags_by_area(devfx_path, areas, scenario_bsp_names(name))
     report["runtime"] = runtime_report(groups, areas, play, resident_tags, budget, perm_caps=perm_caps, area_tags=area_tags, floor_perms=floor_perms, play_caps=play_caps)
     report["runtime_over_budget"] = [k for k, v in report["runtime"].items() if v["floor"] > budget]

@@ -12,7 +12,7 @@
 # The MP image name always carries -PARITYTEST (AGENTS.md "Version and image": a Parity test image, never sent to testers): MP_CDI_OUT defaults to the
 # next numbered name (halo-dce-v<NN>-b<N>-mp<0.NN>-PARITYTEST.cdi, 0.NN = the MP version label) and mp-disc refuses any other name and any existing file (an image is never overwritten). A PARITYTEST image
 # sends every serial row (SERIAL_VERBOSE 1, src/serial_tier.h), as the campaign Makefile does for a PARITYTEST CDI_OUT.
-# v1 boot route (plan section 12, Lead ruling 2026-11-03): disc 3 boots this ELF directly, no arch_exec hop; the campaign ELF is untouched.
+# Boot route: disc 3 boots this ELF directly; F15.exec (her order 2026-11-03, overturns the v1 no-hop ruling) adds the arch_exec hop both ways (src/exec_hop.h).
 
 MP_NAME      = halo-dce-mp
 MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
@@ -20,8 +20,8 @@ MP_OBJS      = $(patsubst build/%,build/mp/%,$(OBJS))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
 # MP-only objects (no campaign counterpart, built from src/net/, not src/*.c): the network link (F-NET-TRANSPORT, API src/net.h) and the MULTIPLAYER
-# HOST / JOIN pages' use of it (F-NET-JOIN-UI, menu.h's weak menu_net_* hooks)
-MP_ONLY_OBJS = build/mp/net_kos.o build/mp/menu_net.o
+# HOST / JOIN pages' use of it (F-NET-JOIN-UI, menu.h's weak menu_net_* hooks), the passive Xbox probe (F-MP-XBOX-PROBE) and FIND MATCH's two hook points (F-MP-FIND-HOOKS)
+MP_ONLY_OBJS = build/mp/net_kos.o build/mp/menu_net.o build/mp/xbox_probe.o build/mp/find_hooks.o
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
 MP_LIBS      = -lppp
 MP_DISC_ASSETS ?= assets_build/discs/disc3
@@ -31,6 +31,12 @@ MP_CDI_OUT   ?= $(DC_OUT)/$(shell "$(PYTHON)" tools/build_number.py name --conte
 MP_PADDING   ?= 1
 MP_CDI_TMP    = $(basename $(MP_CDI_OUT)).tmp.cdi
 MP_SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
+# F15.exec: a campaign disc folder holding the MULTIPLAYER maps (the single image of both halves, build-game.ps1 -Content both) carries MP.BIN, so `make disc`
+# builds the MP ELF first; its serial rows follow the image's name. A campaign-only folder (no */mpgame.bin) changes nothing here.
+ifneq ($(wildcard $(DISC_ASSETS)/*/mpgame.bin),)
+disc: $(MP_TARGET)
+MP_SERIAL_VERBOSE = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
+endif
 
 # The campaign's per-object flags, mirrored one for one onto build/mp/ (keep in step with the Makefile: the test compares each object's command line)
 # The MP ELF's own version stamp: the same build number the image name gets (one counter, tools/build_number.py next / name) and the hash. The MP version
@@ -54,6 +60,9 @@ $(MP_SERIAL_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: $(MP_SERIAL_STAMP)
 build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+# F15.exec PARITYTEST switch (src/exec_hop.c): a PARITYTEST MP image takes the way back's prompt path on a single image too
+build/mp/exec_hop.o: $(MP_SERIAL_STAMP)
+build/mp/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(MP_SERIAL_VERBOSE)
 build/mp/level.o build/mp/sh4dow_dc.o: $(COLUMNS_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
 build/mp/main.o: $(GALLERY_STAMP)
@@ -69,6 +78,11 @@ build/mp/%.o: src/%.c $(SHADERS_STAMP)
 
 # The network link lives in src/net/, outside the Makefile's src/*.c wildcard, so the campaign never builds it. Same flags as the rule above except the shader math flags (MATHFLAGS_SHADERS) and EXTRA_CFLAGS: it has no shader code
 build/mp/net_kos.o: src/net/net_kos.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
+
+# The passive Xbox probe (src/net/xbox_probe.c, F-MP-XBOX-PROBE) and FIND MATCH's hook points (src/net/find_hooks.c, F-MP-FIND-HOOKS): as net_kos.o
+build/mp/xbox_probe.o build/mp/find_hooks.o: build/mp/%.o: src/net/%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
@@ -100,7 +114,9 @@ mp-disc: $(MP_TARGET)
 	"$(PYTHON)" tools/devmode.py "$(MP_DISC_ASSETS)"
 	"$(PYTHON)" tools/verify_build_inputs.py "$(MP_DISC_ASSETS)" --cdi "$(MP_CDI_OUT)"
 	"$(PYTHON)" tools/scrub_build_identity.py "$(MP_TARGET)"
-	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite
+	@mkdir -p build/mp
+	"$(PYTHON)" tools/mp_exec_image.py --disc "$(MP_DISC_ASSETS)" build/mp/exec --mp-elf "$(MP_TARGET)" > build/mp/exec_files.txt   # F15.exec: MP.BIN on release disc 3 (the hop from disc 1); none on the MULTIPLAYER-only single image
+	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(cat build/mp/exec_files.txt)
 	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"
 
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output

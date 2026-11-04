@@ -9,7 +9,8 @@
 /* One match on map MAP_MP_FIRST + mp_index (map_mp.h): Slayer (teams 0) or Team Slayer (1), the human on `team` (0 red, 1 blue; the menu's TEAM row), `bots` bots (0..7) of skill MP_SKILL_*
  * (mp_bot.h), score_to_win > 0 the menu's SCORE row (0: the variant's), human_female 1: the human wears the female Spartan (F-MP-HUMAN-GENDER; main.c: the OUTPOST profile's gender once
  * the profile is finished, else 0). 0 the match ran (ended or quit), -1 it did not start (campaign_error says why). */
-int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int teams, int team, unsigned bots, int skill, int32_t score_to_win, int human_female);
+int level_mp_quit(void);   /* F15.e: the last match was left with B on its report (quit: the main menu), not A (pick game: the MULTIPLAYER page) */
+int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour);   /* human_armour: CUSTOMISE row 0..17, -1 none (get_unique_random_color) */
 
 /* hud_game.c: the hud globals' motion sensor range (wu) and velocity sensitivity (squared wu a tick) for the bots' radar (interface/hud_definitions.h:111). 0: no globals loaded. */
 int hud_game_motion_sensor(float *range, float *velocity_sensitivity);
@@ -17,5 +18,7 @@ int hud_game_motion_sensor(float *range, float *velocity_sensitivity);
 /* hud_game.c S6 HUD: hud_print_message, a line of the message log (the kill feed); hud_set_state_text, the state line under no action prompt (NULL: none). */
 void hud_game_print(const char *text);
 void hud_game_mp_state(const char *text);
+/* hud_game.c F15.names: the HUD's text colour, whole (an ally's name over the head); 0 no globals. */
+uint32_t hud_game_text_argb(void);
 
 #endif

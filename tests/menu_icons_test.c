@@ -25,11 +25,11 @@ static int fake_hook(const mw_sink_t *s, unsigned icon, int x, int y) { (void)s;
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
     (void)u;
     if (w == 6 && h == 6 && y < 200 && x >= MD_CARD_X) slate_6x6++;   /* pass 1's squares: gone (the badge is a word) */
-    if (w == 12 && h == 12 && y < 200 && x >= MD_CARD_R - 64) { if (argb == mw_wash_theme->accent) lit_squares++; else dark_squares++; }   /* the page's accent (FEET FIRST pass 1: paper) */
+    if (w == 12 && h == 12 && y < 200 && (x >= MD_CARD_R - 64 || (x >= 200 && x < 300))) { if (argb == mw_wash_theme->accent) lit_squares++; else dark_squares++; }   /* the page's accent (FEET FIRST pass 1: paper) */
 }
 static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {   /* FIREFIGHT: "BEST HEROIC", slate, note size, on the card */
     (void)u; (void)b; (void)pct;
-    if (!strncmp(s, "BEST ", 5) && f == MW_FONT_SMALL && x >= MD_CARD_X && argb == MW_MUTE) snprintf(best_word, sizeof(best_word), "%s", s);
+    if (!strncmp(s, "BEST ", 5) && f == MW_FONT_SMALL && x >= 150 && argb == MW_MUTE) snprintf(best_word, sizeof(best_word), "%s", s);
 }
 static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }

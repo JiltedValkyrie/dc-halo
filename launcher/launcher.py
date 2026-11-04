@@ -123,8 +123,8 @@ CONTENT_TEXT = {"campaign": "the campaign, OUTPOST and FIREFIGHT: about 1,250 MB
                 "both": "both halves: about 1,550 MB, or 3 CD-Rs"}
 # Images with the MULTIPLAYER half are Parity test images until she approves MULTIPLAYER (tools/build_number.py MP_APPROVED, mk/mp.mk mp-disc).
 MP_APPROVED = False
-# BOTH as ONE single image needs the MULTIPLAYER hop (tracker F15.exec); until then it is the campaign image and the multiplayer image.
-FULL_IMAGE_READY = False
+# BOTH as ONE single image (tracker F15.exec): the campaign ELF boots, MULTIPLAYER hops to the MP ELF on the same image (build-game.ps1 -Content both).
+FULL_IMAGE_READY = True
 FLYCAST_API = "https://api.github.com/repos/flyinghead/flycast/releases/latest"
 FLYCAST_REPO = "https://github.com/flyinghead/flycast"
 DEMUL_URL = "https://demul.emulation64.com/"
@@ -1140,7 +1140,7 @@ def build_problem(cfg):
         if spaced:   # these paths go into make's command line, which build-game.ps1 does not quote
             return (f"The disc build cannot use a path with a space in it ({spaced[0]}). "
                     "Choose an output folder without spaces in Settings (Output folder); a repo folder with spaces has to move.")
-    elif multiplayer:   # the MULTIPLAYER-only single image's stage (tools/stage_discs.py --mp-stage) is made new each build
+    elif multiplayer and not (campaign and FULL_IMAGE_READY):   # the MULTIPLAYER-only single image's stage (tools/stage_discs.py --mp-stage) is made new each build
         stage = ROOT / "assets_build" / "disc_mp"
         if stage.exists():
             return (f"{stage} already exists from an earlier multiplayer build, and the launcher never deletes or overwrites. "
@@ -1155,7 +1155,8 @@ def build_steps(cfg):
     The GDemu image is byte for byte the Emulator image (same steps, same arguments, every map on it), so the game's single-image rule
     (src/disc_prompt.c disc_single_image) holds on it and it never asks for a disc.
     BUILD_CONTENT (F15.content): campaign is exactly that build; multiplayer bakes and stages the MULTIPLAYER half instead (build-game.ps1 -Content
-    multiplayer: one single image, or disc 3 for GD-ROM); both does the two, one after the other (until F15.exec: two single images)."""
+    multiplayer: one single image, or disc 3 for GD-ROM); both is ONE single image of both halves (build-game.ps1 -Content both, F15.exec), or for GD-ROM
+    discs 1 and 2 then disc 3."""
     py = build_python()
     script = ROOT / "tools" / "build-game.ps1"
     content = build_content(cfg)
@@ -1165,6 +1166,10 @@ def build_steps(cfg):
              ("Extract menu audio", [py, str(ROOT / "tools" / "extract-menu-audio.py")]),
              ("Extract menu graphics", [py, str(ROOT / "tools" / "extract-menu-graphics.py")])]
     quote = lambda text: "'" + text.replace("'", "''") + "'"
+    if content == "both" and FULL_IMAGE_READY and play_mode(cfg) != "gdrom":   # F15.exec: one image, the campaign ELF boots and MULTIPLAYER hops on it
+        steps.append(("Bake both halves, compile the game and write the disc image",
+                      ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Content", "both", "-BakeEffort", effort]))
+        return steps
     if content in ("campaign", "both"):
         steps.append(("Compile the game and write the disc image",
                       ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-BakeEffort", effort]))

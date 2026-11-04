@@ -592,10 +592,10 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     #define SX(x) (x_off+320+((x)-320)*x_squeeze)
     osa_menu_draw(x_off,x_squeeze);   /* OUTPOST BRIEFING: the contract's picture over the ring scene, under the logo, the glow and the frame (none on any other page) */
     if (wash_mode!=MW_WASH_OFF) draw_wash(SX(mw_wash_theme->wash_hold_x),SX(mw_wash_theme->wash_end_x),SX(340));
-    if (logo.data && compact_logo != 2) {   /* the art's own size on MAIN (1:1, no softening); the title page: its own art, else this one, 576 wide and centred (F-TITLE-LOCKUP) */
+    if (logo.data && compact_logo != 2) {   /* MAIN and the panel pages outside a game (menu_draw_logo_shown): bottom right, 288 wide; the title page: its own art, else this one, 576 wide and centred (F-TITLE-LOCKUP) */
         logo_t *l=!compact_logo && logo_title.data ? &logo_title : &logo;
-        const float scale=compact_logo ? 1.0f : (float)MW_TITLE_LOGO_W/(float)l->art_w;
-        quad(&l->header,SX(compact_logo ? 44 : MW_TITLE_LOGO_X),compact_logo ? 44 : MW_TITLE_LOGO_Y,(float)l->art_w*scale*x_squeeze,(float)l->art_h*scale,l->u,l->v,1100,0xffffffff);
+        const float scale=compact_logo ? 288.0f/(float)l->art_w : (float)MW_TITLE_LOGO_W/(float)l->art_w;   /* UI-11: MAIN's logo bottom right, 288 wide (Gouache 2026-11-04): x 336..624, y 352 */
+        quad(&l->header,SX(compact_logo ? 336 : MW_TITLE_LOGO_X),compact_logo ? 352 : MW_TITLE_LOGO_Y,(float)l->art_w*scale*x_squeeze,(float)l->art_h*scale,l->u,l->v,1100,0xffffffff);
     }
     if (glow_on) {   /* under the frame (z 1000), where the frame was cleared for it: the page's scrim colour, then the glow, and the row's text on top */
         const float gx=SX(glow_x),gw=glow_w*x_squeeze,gy=(float)glow_y,gh=(float)glow_h;

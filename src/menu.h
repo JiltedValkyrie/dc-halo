@@ -23,10 +23,13 @@ typedef struct {
     uint8_t status, trying, link, error;    /* NET_PLAY_*; the link being tried while connecting and the one up (NET_LINK_*); the NET_E_* that ended the last link (0 none) */
     uint8_t reason, lost, players, busy;    /* REJECT / BYE reason; CONNECTION LOST, kept until the next HOST / JOIN; plates present; a link to close (LEAVE asks) */
     uint16_t port;                          /* this console's port, once up */
+    uint8_t xb_state, xb_count;             /* F-MP-XBOX-PROBE: the search (MENU_XB_*) and the Xbox consoles that answered */
     uint32_t ip;                            /* this console's address, once up */
+    uint32_t xb_ip[4];                      /* the addresses that answered (a << 24 | ...), xb_count of them (the search keeps 4) */
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
     net_play_slot_t slots[NET_MAX_PLAYERS];
 } menu_net_view_t;
+enum { MENU_XB_IDLE, MENU_XB_SEARCHING, MENU_XB_DONE };   /* menu_net_view_t xb_state: none (or stopped, or failed: its pop-up), the link coming up or searching, the 30 s run over */
 #define MENU_MP_JOIN_ADDR 12     /* JOIN: 4 octets x 3 digits ("192.168.001.020") */
 #define MENU_MP_JOIN_PORT 5      /* the port: 5 fixed digits ("05150") */
 #define MENU_MP_JOIN_DIGITS (MENU_MP_JOIN_ADDR + MENU_MP_JOIN_PORT)
@@ -40,6 +43,12 @@ enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
 typedef enum { MENU_SILENT=-1, MENU_MOVE, MENU_ACCEPT, MENU_BACK } menu_sound_t;
 /* Gameplay input options (CONTROLS page), read by the level viewer. */
+#define MENU_MP_NAME_LEN 8   /* UI-09 CUSTOMISE NAME (mp_name); in both ELFs: the campaign's settings save keeps it */
+#define MENU_XPLAY_FIND 0x10u   /* UI-13 menu_t mp_crossplay: the HALOCFG byte 327 bits, both ELFs */
+#define MENU_XPLAY_LAN 0x20u       /* LOCAL (LAN) CROSSPLAY PC */
+#define MENU_XPLAY_LAN_XBOX 0x40u  /* LOCAL (LAN) CROSSPLAY XBOX (her order 11-05, F-MP-XBOX-PROBE; bit 6, an older save has 0 there: NONE or PC as it was) */
+#define MENU_XPLAY_SAVED (MENU_XPLAY_FIND | MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX)
+enum { MENU_POP_LOAD, MENU_POP_HOP, MENU_POP_JOIN, MENU_POP_NET, MENU_POP_HOST, MENU_POP_LOST };   /* menu_t load_error_back: COULD NOT LOAD LEVEL, the hop (no title), CANNOT JOIN, NO NETWORK, CANNOT HOST, CONNECTION LOST */
 typedef struct {
     int scheme;       /* SCHEME_* (controls.h): classic (stick moves), southpaw (stick looks), dual stick, keyboard + mouse */
     int invert_y;     /* push up to look down */
@@ -154,11 +163,14 @@ enum { BASE_MSG_NONE, BASE_MSG_BOUGHT, BASE_MSG_SHORT, BASE_MSG_MAX, BASE_MSG_CL
 enum { PROFILE_TAG, PROFILE_FRIEND, PROFILE_COLOUR, PROFILE_GENDER, PROFILE_INTERESTS, PROFILE_FIELD0, PROFILE_ROMANCE = PROFILE_FIELD0 + OPS_BACKSTORY, PROFILE_RANDOM, PROFILE_ID, PROFILE_DONE, PROFILE_ROWS };
 /* DISCOGRAPHY (src/discography.h, discog_player.h; main.c discog_host): the music player of the main menu, after FIREFIGHT. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */
 #define DISCOGRAPHY_MODE 1
-#define MAIN_ROWS (4 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)   /* the rows of a save that has seen no scene; RECORDINGS is one more once it has (F-THEATRE) */
-#define MAIN_TABLE_ROWS (MAIN_ROWS + 1)
+#define MAIN_ROWS (5 + FIREFIGHT_MODE)   /* CAMPAIGN, MULTIPLAYER, [OUTPOST FIREFIGHT], EXTRAS, SETTINGS, CREDITS (her 11-04 night: ONI DATABASE, DISCOGRAPHY and THEATRE moved under EXTRAS) */
+#define MAIN_TABLE_ROWS MAIN_ROWS
 /* The MAIN MENU rows by id (user 2026-10-24: play modes first, then the extras, then the options, CREDITS last). menu_main_order is the ONE table of the display order: row -> id.
  * Every row keeps its id and its behaviour; only the order on screen is this table's. The pause menu's first row (RESUME) is the CAMPAIGN id and stays on top. */
-typedef enum { MAIN_CAMPAIGN, MAIN_MULTIPLAYER, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_CREDITS, MAIN_RECORDINGS, MAIN_IDS } main_id_t;
+typedef enum { MAIN_CAMPAIGN, MAIN_MULTIPLAYER, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_CREDITS, MAIN_RECORDINGS, MAIN_EXTRAS, MAIN_IDS } main_id_t;   /* GALLERY, DISCOGRAPHY, RECORDINGS keep their ids and behaviour but are rows of PAGE_EXTRAS, not of the main list */
+/* PAGE_EXTRAS (her 11-04 night, like ODST's): ONI DATABASE (the model viewer, id MAIN_GALLERY), DISCOGRAPHY, THEATRE (RECORDINGS: a scene not seen yet shows ?????). A kill switch off (GALLERY_MODE, DISCOGRAPHY_MODE) leaves the row faint. */
+#define PAGE_EXTRAS ((menu_page_t)(PAGE_DEBUG + 6))
+enum { EXTRAS_ONI, EXTRAS_DISCOG, EXTRAS_THEATRE, EXTRAS_ROWS };
 extern const uint8_t menu_main_order[MAIN_TABLE_ROWS];
 extern int menu_codex_max_scroll;   /* see menu.c */
 int menu_main_row_of(int id);   /* the display row of an id in the full list (no campaign running, no scene seen), -1 when that mode is switched off */
@@ -513,18 +525,26 @@ typedef struct {
     int ff_score_row, ff_saved;   /* the highlighted run; ff_saved: 1 the file is on the card, 0 no card or unwritten */
     unsigned ff_sides;         /* the sides this disc can host, one bit each; above MENU_FF_DISC_SHIFT 4 bits per side: the disc that hosts a side not here, 0 none (main.c sets it from level_firefight_sides) */
     unsigned ff_arenas[MENU_FF_SIDES];     /* per side (FF_SIDE_*): the ARENA row's picks its host offers, one bit each (main.c, level_firefight_arenas); 0: PURGATORY and TERMINUS */
-    int launch_level;          /* 14 restart the running level (pause menu), 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight), 17 MULTIPLAYER (MP ELF, main.c level_multiplayer),
+    int launch_level;          /* 14 restart the running level (pause menu), 1 new, 2 resume, 3 checkpoint, 4 abandon, 5 continue the VMU save, 6 DREAMCAST MAGIC (main.c level_gallery), 7 CREDITS (main.c level_credits), 9 FIREFIGHT (main.c level_firefight), 17 MULTIPLAYER (MP ELF, main.c level_multiplayer), 19 the other half's binary (F15.exec, main.c exec_hop; 18 is the MP pause's CARNAGE),
                                  * 8 SAVE, then abandon: XTREME picked in a running game (the host saves; saved -> it runs 4, not saved -> menu_save_failed and the game goes on) */
     int save_present, save_map, save_difficulty, save_won;   /* a campaign save on the VMU (main.c reads its header): the CAMPAIGN page then offers CONTINUE */
     unsigned previous, direction;
     uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
     uint32_t held_ms;                 /* how long the direction has been held */
-    char load_error[160];             /* a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
+    char load_error[147];             /* (147 + mp_crossplay + load_error_back + mp_armour + mp_name + extras_row:  menu_t keeps its size, the frame cache holds a copy) a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
+    uint8_t extras_row;               /* PAGE_EXTRAS: the row (EXTRAS_*) */
+    uint8_t mp_crossplay;             /* UI-13 PC CROSSPLAY, FIND MATCH (MENU_XPLAY_FIND) and LOCAL (LAN) (MENU_XPLAY_LAN): HALOCFG byte 327 bits 4 and 5 as stored, kept by both ELFs; default OFF */
+    uint8_t load_error_back;          /* the pop-up's kind, MENU_POP_*: 0 the failed load, 1 F15.exec's hop (main.c: no title, B BACK, Gouache 11-04), 2.. a MULTIPLAYER failure (menu_mp_fail); menu_show_load_error sets 0 */
+    char mp_name[MENU_MP_NAME_LEN + 1]; /* UI-09 CUSTOMISE NAME: up to 8 characters A-Z 0-9 and a hyphen in place 2 or 3, a 0 ends it; empty reads SPARTAN; HALOCFG bytes 335..342 (both ELFs keep it) */
+    uint8_t mp_armour;                /* UI-09 CUSTOMISE ARMOUR: 0 not set yet, else 1 + the OpenCE profile_color_table row 0..17 (src/mp_colours.h); HALOCFG byte 334, kept by both ELFs */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
-    int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*), SLAYER 0 / TEAM SLAYER 1, the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
+    int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*), MP_TYPE_* (SLAYER 0 ... RACE 6), the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
+    uint8_t mp_custom_row;            /* CUSTOMISE: the row (MP_CUSTOM_*) */
+    uint8_t mp_opt_row, mp_opt_page, mp_opt_sub;   /* GAME OPTIONS (UI-12): the hub's row (MPO_HUB_*), the page opened (MPO_PAGE_*), its row; the choices live in menu_mp_opt_store (menu_mp_opt.h) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
-    uint8_t mp_start_wait;            /* START (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
+    uint8_t mp_start_wait;            /* the lobby's START alone (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
+    uint8_t mp_hub_row, mp_kind, mp_kind_row, mp_opt_back;   /* UI-13: the hub's row (MP_HUB_*, remembered), the match kind picked (MP_KIND_*), FIND MATCH / LOCAL (LAN)'s row, GAME OPTIONS opened from SET UP MATCH (B goes back there) */
     uint8_t mp_join_digits[MENU_MP_JOIN_DIGITS];   /* JOIN: the address and port as typed, session only */
     menu_net_view_t mp_net;           /* HOST / JOIN / the dot: menu_net_tick */
 #endif
@@ -662,15 +682,45 @@ unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four d
  * multiplayer_game_set_text_box_for_map_name :2409 the map name, teams_no_teams_mp_game_bitmap_update :2995 teams or not): this page is its offline adaptation (DEPARTURE: bots, no network). START: launch_level 17, main.c level_multiplayer.
  * Outside the menu_page_t list (its line is pinned and the campaign's enum stays as it is): the next value after it. */
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
-enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_START, MP_ROW_HOST, MP_ROW_JOIN, MP_ROWS };   /* GAME TYPE, MAP, BOTS, TEAM (TEAM SLAYER only), SCORE, BOT SKILL, START (bots), HOST, JOIN */
+/* UI-13 (docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): PAGE_MP is SET UP MATCH, reached from LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST; its START opens the
+ * lobby (PAGE_MP_HOST). PC CROSSPLAY shows from LOCAL (LAN) only (the type page's own bit); START over a map crossplay cannot play does nothing. */
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, GAME OPTIONS, START */
+/* the MULTIPLAYER hub (MAIN's row) and the FIND MATCH / LOCAL (LAN) page; HEAD-TO-HEAD (IP) is PAGE_MP_JOIN with a HOST row (MP_JOIN_HOST). OpenCE: LOCAL (LAN) = "LAN"
+ * (strings.xml join_game_mode); HEAD-TO-HEAD (IP) ADAPTs its SERVER ADDRESS page; FIND MATCH is an ADAPT with no service in this build (JOIN and HOST faint). */
+#define PAGE_MP_HUB ((menu_page_t)(PAGE_DEBUG + 9))
+#define PAGE_MP_KIND ((menu_page_t)(PAGE_DEBUG + 10))
+enum { MP_HUB_FIND, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM, MP_HUB_OPTIONS, MP_HUB_ROWS };   /* a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
+enum { MP_KIND_FIND, MP_KIND_LAN, MP_KIND_H2H };   /* menu_t mp_kind: the hub row picked */
+enum { MP_KIND_XPLAY, MP_KIND_JOIN, MP_KIND_HOST, MP_KIND_ROWS };   /* FIND MATCH / LOCAL (LAN): PC CROSSPLAY, JOIN, HOST */
 /* HOST / JOIN (F-NET-JOIN-UI, a DEPARTURE: OpenCE joins from a LAN broadcast list, network_client_manager.c:585 / :648; a broadcast never crosses a modem or a
  * router, so the address is typed) and LEAVE MULTIPLAYER (the confirm when leaving would close the link). Look: her sheet 3 (2026-11-03). */
 #define PAGE_MP_HOST ((menu_page_t)(PAGE_DEBUG + 2))
 #define PAGE_MP_JOIN ((menu_page_t)(PAGE_DEBUG + 3))
 #define PAGE_MP_LEAVE ((menu_page_t)(PAGE_DEBUG + 4))
-enum { MP_JOIN_ADDRESS, MP_JOIN_PORT, MP_JOIN_GO, MP_JOIN_ROWS };   /* ADDRESS, PORT, JOIN (STATUS is a line, not a row) */
+enum { MP_JOIN_ADDRESS, MP_JOIN_PORT, MP_JOIN_GO, MP_JOIN_ROWS, MP_JOIN_HOST = MP_JOIN_ROWS };   /* ADDRESS, PORT, JOIN (STATUS is a line, not a row); HEAD-TO-HEAD (IP) adds HOST */
+static inline int menu_mp_join_rows(const menu_t *m) { return MP_JOIN_ROWS + (m->mp_kind == MP_KIND_H2H); }
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
+/* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the
+ * OUTPOST TAG stays 4 and is not touched), COLOUR is mp_armour (byte 334), SEX is the OUTPOST profile's gender (set once the profile is made, as there). B or DONE: back to MULTIPLAYER. */
+#define PAGE_MP_CUSTOM ((menu_page_t)(PAGE_DEBUG + 5))
+/* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub (MODE, PLAYERS, ITEMS, INDICATORS, DREAMCAST, RESTORE DEFAULTS) and the page a hub row opens. PAGE_DEBUG + 6 is EXTRAS. */
+#define PAGE_MP_OPT ((menu_page_t)(PAGE_DEBUG + 7))
+#define PAGE_MP_OPTP ((menu_page_t)(PAGE_DEBUG + 8))
+enum { MP_CUSTOM_NAME, MP_CUSTOM_COLOUR, MP_CUSTOM_SEX, MP_CUSTOM_DONE, MP_CUSTOM_ROWS };   /* her words 11-04: NAME, COLOUR, SEX */
+#define MENU_MP_ARMOURS 18   /* OpenCE profile_color_table rows (src/mp_colours.h MP_PROFILE_COLOURS; main.c asserts it) */
+static inline int menu_mp_armour(const menu_t *m) { return m->mp_armour ? m->mp_armour - 1 : 0; }   /* the row; main.c seeds an unset one at boot (0-2 random, the brief) */
+static inline int menu_mp_opt_page(menu_page_t p) { return p == PAGE_MP_OPT || p == PAGE_MP_OPTP; }
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
+/* PC CROSSPLAY of the kind picked (HEAD-TO-HEAD (IP) has none). ON: no bots and only the maps both sides have (menu_mp_map_shared); FIND MATCH never has bots (open
+ * matches). The lock is the setting, fail-safe: a guest is only ever a DCE console (net_proto.h net_host_join_request takes a HELLO with NET_MAGIC, NET_PROTO and this
+ * build, any other is refused), so no wire field has to say "PC" for the count to be 0. main.c passes 0 bots while it holds; the saved count is untouched. */
+static inline int menu_mp_crossplay(const menu_t *m) { return m->mp_crossplay & (m->mp_kind == MP_KIND_FIND ? MENU_XPLAY_FIND : m->mp_kind == MP_KIND_LAN ? MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX : 0u); }
+/* LOCAL (LAN) CROSSPLAY: NONE, PC, XBOX (her order: that order). PC and XBOX alike: no bots, the 13 Halo CE maps (Parity 11-05: OpenCE ui_widget_game_data_input_functions.c:2425-2495
+ * maps 0-12 = the Xbox disc's; the Halo 2 arenas skipped). XBOX also makes LAN JOIN the Xbox search (F-MP-XBOX-PROBE). */
+enum { MENU_LAN_NONE, MENU_LAN_PC, MENU_LAN_XBOX, MENU_LAN_XPLAYS };
+static inline int menu_mp_lan_xplay(const menu_t *m) { return m->mp_crossplay & MENU_XPLAY_LAN_XBOX ? MENU_LAN_XBOX : m->mp_crossplay & MENU_XPLAY_LAN ? MENU_LAN_PC : MENU_LAN_NONE; }
+static inline int menu_mp_bots_locked(const menu_t *m) { return m->mp_kind == MP_KIND_FIND || menu_mp_crossplay(m); }
+int menu_mp_map_shared(int map);   /* the map index (MAP_MP_FIRST + map) is one a PC has too: a Halo CE map, not a Halo 2 arena on a CE folder (map.c mp_maps folder != id) */
 /* The link for those pages: src/net/menu_net.c (MP ELF only, over net_play.h). Weak: NULL in a host test that links menu.c alone, where HOST / JOIN do
  * nothing. Game thread only; none of them waits (the bring-up and the close run on the link's work thread). */
 void menu_net_tick(menu_t *m) __attribute__((weak));    /* every frame (menu_update): poll, then m->mp_net; LINK FAILED closes the link (Senior) */
@@ -678,14 +728,26 @@ int menu_net_host(menu_t *m) __attribute__((weak));     /* HOST: open or keep th
 int menu_net_join(menu_t *m) __attribute__((weak));     /* JOIN: the address and port typed (m->mp_join_digits) */
 void menu_net_end(void) __attribute__((weak));          /* B on HOST / JOIN: the session ends (BYE), the link stays */
 void menu_net_leave(void) __attribute__((weak));        /* DISCONNECT, or START with bots: the session ends, the link closes */
+int menu_net_xbox(menu_t *m) __attribute__((weak));     /* F-MP-XBOX-PROBE: LOCAL (LAN) JOIN with CROSSPLAY XBOX: the passive search (src/net, MP ELF only); -1 started, else an MP_FAIL_* */
+int find_join(menu_t *m) __attribute__((weak));         /* F-MP-FIND-HOOKS (net/find_hooks.c, the network developer's): FIND MATCH > JOIN; -1 under way, else an MP_FAIL_* */
+int find_host(menu_t *m) __attribute__((weak));         /* FIND MATCH > SET UP MATCH > START; -1 listed / hosting, else an MP_FAIL_* */
 uint32_t menu_mp_join_ip(const menu_t *m);              /* the typed address (a << 24 | ...), 0 when it is not one a host can have */
 uint16_t menu_mp_join_port(const menu_t *m);            /* the typed port, 0 when none */
+/* Her rule 11-05: every MULTIPLAYER failure is a pop-up with the plain reason (Gouache's box and words, docs/archive/ui/MP_OPTIONS_TREE.md "MULTIPLAYER failure
+ * pop-ups"; Parity checks each is true to its cause), never a silent return; the serial row the link / session prints stays. menu_mp_fail shows one: the
+ * reason's title (MENU_POP_*) in load_error_back, its words in load_error. Returns the menu tick (MENU_MOVE) for the press that caused it. */
+enum { MP_FAIL_ADDRESS, MP_FAIL_PORT, MP_FAIL_CLOSING_JOIN, MP_FAIL_CLOSING_HOST, MP_FAIL_NO_LINK, MP_FAIL_DHCP, MP_FAIL_DIALTONE, MP_FAIL_CARRIER, MP_FAIL_LOGIN,
+       MP_FAIL_PORT_BUSY_HOST, MP_FAIL_PORT_BUSY_JOIN, MP_FAIL_NOMEM, MP_FAIL_NET_START, MP_FAIL_LINK_LOST, MP_FAIL_NO_ANSWER, MP_FAIL_REFUSED, MP_FAIL_VERSION,
+       MP_FAIL_HOST_LOST, MP_FAIL_XBOX_NONE, MP_FAIL_XBOX_REFUSED, MP_FAIL_XBOX_JOIN, MP_FAIL_FIND_SERVICE, MP_FAIL_FIND_SERVICE_HOST, MP_FAIL_COUNT };
+menu_sound_t menu_mp_fail(menu_t *m, int why);
 #define MENU_MP_BOTS_MAX 7     /* MP_MAX_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */
-#define MENU_MP_SCORES 4
-/* SCORE: kills to win (mp_match_begin score_to_win); the default by type: SLAYER 15, TEAM SLAYER 50 (the variants' own, mp_level.h). */
-static inline int32_t menu_mp_score(int index) { return index == 0 ? 10 : index == 1 ? 15 : index == 2 ? 25 : 50; }
-static inline int menu_mp_score_default(int type) { return type ? 3 : 1; }
+#include "mp_types.h"   /* the GAME TYPE row and each type's SCORE row (F15.mode) */
+#define MENU_MP_TYPES MP_TYPE_COUNT   /* SLAYER, TEAM SLAYER, CTF, KING, CRAZY KING, ODDBALL, RACE */
+/* SCORE: the type's own unit (kills, captures, minutes, laps) from mp_settings.h; the default is the retail variant's (SLAYER 15, TEAM SLAYER 50, CTF 3, KING 5 ...). */
+static inline int menu_mp_score_count(int type) { return mp_type_score_count(type); }
+static inline int32_t menu_mp_score(int type, int index) { return mp_type_score_to_win(type, index); }   /* the engine's score_to_win (ticks for the time types) */
+static inline int menu_mp_score_default(int type) { return mp_type_score_default(type); }
 /* A match's pause page (her b3 note 7): OpenCE's multiplayer pause widget pauses nothing (interface/ui_widget.c:3756-3759, 8268-8293 ui\shell\multiplayer_game\pause_game\1p_pause_game) and
  * only its player's input is cleared (game/player_control.c:606-621, :655-659). No checkpoint, no level restart, no main menu: CARNAGE REPORT (launch 18, F15.e), RESUME GAME (2), SETTINGS, QUIT MATCH (4). */
 enum { MP_PAUSE_CARNAGE, MP_PAUSE_RESUME, MP_PAUSE_SETTINGS, MP_PAUSE_QUIT, MP_PAUSE_ROWS, MP_PAUSE_LAUNCH_CARNAGE = 18 };

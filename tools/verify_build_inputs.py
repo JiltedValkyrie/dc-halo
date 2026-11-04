@@ -49,7 +49,8 @@ import disc_profile  # noqa: E402  (the disc-space cuts and what they were baked
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
-MP_HOSTED_BSP_FILES = (".dcb", ".dco", ".dcn", ".dcc", ".dcm", ".h2bm", ".pl")   # build_map.stage_mp_hosted: what level.c opens of a hosted match map
+MP_CE_MAPS = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput", "longest")   # mp_maps.MP_MAPS (tests/test_mp_dco_touch.py keeps them equal)
+MP_HOSTED_BSP_FILES =(".dcb", ".dco", ".dcn", ".dcc", ".dcm", ".h2bm", ".pl")   # build_map.stage_mp_hosted: what level.c opens of a hosted match map
 DISC_OF = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}   # tools/assets/build_map.py MAPS
 CORTANA_MODELS = {   # map -> the retail model path the H2 package is built onto (apply_preferred_models.py PREFER_ALSO)
     "a10": "characters\\cortana\\cortana",
@@ -422,7 +423,7 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     bad, warn = [], []
     times = times or SourceTimes(root)
 
-    # F-DOSSIER-SAIRA-DISC: the disc carries dossier_fonts.pak (24,492 B) exactly when src/menu_widgets.h MW_DOSSIER_SAIRA is 1. At 0 Makefile DISC_ASSETS can
+    # F-DOSSIER-SAIRA-DISC: the disc carries dossier_fonts.pak (23,422 B) exactly when src/menu_widgets.h MW_DOSSIER_SAIRA is 1. At 0 Makefile DISC_ASSETS can
     # fall back to assets_build/menu, where an old pak stays (nothing is deleted); at 1 a missing pak would leave DOSSIER in the Halo fonts with the Saira credit rolling
     import convert_fonts
     header = root / "src" / "menu_widgets.h"   # absent only in a fixture tree without sources: no check
@@ -470,6 +471,26 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             if gone:
                 bad.append(f"multiplayer: {host} hosts {h2}, but {disc / host / 'bsp'} lacks {', '.join(gone)} (the match would not load). "
                            f"Fix: python tools/assets/build_map.py --map {host} --stage-only, then python tools/stage_discs.py")
+
+    # 0c. MULTIPLAYER chunk owners (F-MP-DCO-TOUCH, tools/assets/dco_touch.py): a staged match map's .dco names every cluster its chunks touch (a wall within 0.2 wu of
+    # a cluster border is drawn from both sides), and the staged copy is the built one
+    for map_name in MP_CE_MAPS:
+        bsp = built / map_name / "bsp"
+        if not (disc / map_name / "mpgame.bin").is_file() or not bsp.is_dir():
+            continue
+        fix = f"python tools/assets/build_map.py --map {map_name} --only dco-touch, then {stage_cmd()}"
+        try:
+            import dco_touch
+            left = [(s, g) for s in dco_touch.bsps_of(bsp) for g in dco_touch.gaps(bsp, s)]
+        except ImportError:   # no numpy on this machine: the bake machine checks it
+            warn.append(f"{map_name}: .dco owners not checked (numpy missing). Check: python tools/assets/dco_touch.py --map {map_name} --check")
+            continue
+        if left:
+            bad.append(f"{map_name}: bsp/{left[0][0]}.dco: {len(left)} chunk-cluster pairs touch a cluster the owner mask lacks (a wall seen from the next cluster would be missing). Fix: {fix}")
+        for dco in sorted(bsp.glob("*.dco")):
+            staged = disc / map_name / "bsp" / dco.name
+            if staged.is_file() and not same_bytes(dco, staged):
+                bad.append(f"{map_name}: staged bsp/{dco.name} differs from assets_build/{map_name}/bsp/{dco.name} (stale stage). Fix: {stage_cmd()}")
 
     staged_maps = [m for m in MAPS if (disc / m / "map.bin").is_file()]
     discs = {DISC_OF[m] for m in staged_maps}

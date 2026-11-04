@@ -5,13 +5,16 @@
 #   -Content multiplayer   the MULTIPLAYER half (F15.content, docs/archive/multiplayer/MP_PORT_PLAN.md sec 14): no campaign bake; build_map.py --mp-all, the
 #                     MP stage (stage_discs.py --mp-stage: assets_build\disc_mp, or with -MpRelease release disc 3 in assets_build\discs\disc3), make mp-disc.
 #                     The default (campaign) is the build as before, plus the image marker (stage_discs.py --marker) in assets_build\disc.
+#   -Content both      F15.exec: ONE single image of both halves (GDemu / emulator): the campaign build, the MP maps baked in the same batch (--all --mp-all),
+#                     staged into assets_build\disc after the campaign stage (stage_discs.py --add-mp), marker "both"; make disc then builds the MP ELF too and
+#                     the image carries MP.BIN + HALO.BIN (tools/mp_exec_image.py --disc), so MAIN > MULTIPLAYER hops with no prompt.
 # A disc build first bakes the pinned dce-map-editor version with WINDOWS Python (numpy + Pillow), because the MSYS2
 # python that make would use has neither. Make is told it is done (PROFILE_BAKED=1).
 # The image is the next numbered one, $DC_OUT/halo-dce-v<NN>-b<N>.cdi (tools/build_number.py name); CDI_OUT names another file. There are no dev builds.
 # Self-checks (docs/BUILD.md "Build self-checks"): the tracked Cortana package must be what h2_cortana.py makes (else stop), gallery.pak is
 # rebuilt when stale and staged after the restage, and make disc runs tools/verify_build_inputs.py (a numbered CDI_OUT = release rules).
 param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly,
-      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer")][string]$Content = "campaign", [switch]$MpRelease)
+      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease, [switch]$Tester)
 # The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
 if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
 $root = Split-Path -Parent $PSScriptRoot
@@ -120,7 +123,7 @@ if (-not $SkipProfileBake -and ($BakeOnly -or ($MakeArgs -contains "disc"))) {
     $mapBuilder = Join-Path $root "tools\assets\build_map.py"
     if ($DryRun) { Write-Host "[dry run] <Windows Python> $mapBuilder --all --effort $BakeEffort, then --map a10 (full when assets_build\a10 is missing, else --stage-only)" }
     else {
-        & $py $mapBuilder --all --effort $BakeEffort
+        & $py $mapBuilder --all @(if ($Content -eq "both") { "--mp-all" }) --effort $BakeEffort   # both: the MP maps in the same batch (F15.exec)
         if ($LASTEXITCODE -ne 0) { throw "Campaign map bake failed (exit $LASTEXITCODE)" }
         # a10 is the full campaign and is never part of --all (docs/BUILD.md step 7). A fresh checkout has no assets_build\a10 yet: bake it now,
         # last and alone (it also stages the whole disc). With a10 already built it only restages, as before; --refresh-stale keeps it current.
@@ -164,7 +167,7 @@ if (($MakeArgs -contains "mp-disc") -and -not $DryRun -and -not $env:MP_CDI_OUT 
     $mpCdiSetByUs = $true
 }
 if (($MakeArgs -contains "disc") -and -not $DryRun -and -not $env:CDI_OUT -and -not ($MakeArgs -match '^CDI_OUT=')) {
-    $imageName = (& $py "$PSScriptRoot/build_number.py" name).Trim()
+    $imageName = (& $py "$PSScriptRoot/build_number.py" name @(if ($Content -eq "both") { "--content", "both" }) @(if ($Tester) { "--tester" })).Trim()   # both: -full-mp<0.NN>[-PARITYTEST] (F15.exec); -Tester: no -PARITYTEST, so SERIAL_VERBOSE 0 follows from the name (Lead, on her word)
     if ($LASTEXITCODE -ne 0 -or -not $imageName) { throw "tools/build_number.py name failed (exit $LASTEXITCODE): no image name" }
     $env:CDI_OUT = Join-Path $(if ($env:DC_OUT) { $env:DC_OUT } else { "out" }) $imageName
     $cdiSetByUs = $true   # the variable is ours: removed at the end so a second build in this window gets the next number
@@ -213,10 +216,15 @@ if ($MakeArgs -contains "mp-disc") {
 }
 # F15.content: the campaign single image says what it holds (/image.bin, src/disc_swap.h); refused when assets_build\disc holds an MP map from another build.
 if (($MakeArgs -contains "disc") -and -not ($MakeArgs -match '^DISC_ASSETS=') -and (Test-Path (Join-Path $root "assets_build\disc\a10\map.bin"))) {
-    $markArgs = @((Join-Path $root "tools\stage_discs.py"), "--marker", (Join-Path $root "assets_build\disc"), "--content", "campaign")
-    if ($DryRun) { Write-Host "[dry run] <Windows Python> $($markArgs -join ' ')" }
+    $markArgs = @((Join-Path $root "tools\stage_discs.py"), "--marker", (Join-Path $root "assets_build\disc"), "--content", $(if ($Content -eq "both") { "both" } else { "campaign" }))
+    $addMp = @((Join-Path $root "tools\stage_discs.py"), "--add-mp", (Join-Path $root "assets_build\disc"))   # both: the MP maps next to the campaign's (after every restage above)
+    if ($DryRun) { if ($Content -eq "both") { Write-Host "[dry run] <Windows Python> $($addMp -join ' ')" }; Write-Host "[dry run] <Windows Python> $($markArgs -join ' ')" }
     else {
         if (-not $py) { $py = Find-WindowsPython }
+        if ($Content -eq "both") {
+            & $py @addMp
+            if ($LASTEXITCODE -ne 0) { throw "Staging the MULTIPLAYER maps into the single image failed (see above; exit $LASTEXITCODE)" }
+        }
         & $py @markArgs
         if ($LASTEXITCODE -ne 0) { throw "The image marker step refused the staged disc (see above; exit $LASTEXITCODE)" }
     }
