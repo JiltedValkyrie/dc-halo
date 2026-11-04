@@ -21,6 +21,10 @@
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#c); exit(1); } } while (0)
 static gameplay_t gameplay;
 static int mp_leave, tags_available=1, motion_calls;
+static float yaw;
+static int devices, opened_device=-1, sound_calls;
+static void devices_melee_open(int *d,unsigned device) { (void)d;opened_device=(int)device; }
+static void world_sound(const float pos[3],uint32_t sound,int volume) { (void)pos;(void)sound;CHECK(volume==200);sound_calls++; }
 static uint16_t motion_flags;
 static char campaign_error[128];
 static int fx_pool;
@@ -32,6 +36,7 @@ static void fx_impact_ex(void *p,const float a[3],const float b[3],int scorch) {
 static int fx_scorch_on_structure(const float a[3],const float b[3]) { (void)a;(void)b;return 0; }
 int amove_player_tags(bipmove_player_info_t *pi,bipmove_kind_t *kind) {
     memset(pi,0,sizeof *pi); memset(kind,0,sizeof *kind);
+    pi->run_forward_speed=2.5f;
     kind->standing_camera_height=.35f;kind->crouching_camera_height=.2f;return tags_available;
 }
 static int actor_slot;
@@ -71,6 +76,12 @@ static void fixture_tags(void) {
     memset(table.projectile_damage,WPN_NO_DAMAGE,sizeof table.projectile_damage);
     for(int i=0;i<WPN_DIFF_ROWS;i++) for(int j=0;j<4;j++) table.difficulty.rows[i][j]=1;
     table.trigger_count=4;table.projectile_count=2;table.loaded=1;
+    table.melee[WPN_RIFLE]=(wpn_melee_t){.damage_min=10,.damage_lo=30,.damage_hi=30,
+        .damage=0,.response=WPN_NO_DAMAGE,.fp_ticks=8,.key_frame=2,.sound_frame=1,.anim_sound=301,.damage_sound=302};
+    table.melee[WPN_PISTOL]=table.melee[WPN_RIFLE];
+    table.melee[WPN_PLASMA_PISTOL]=table.melee[WPN_RIFLE];
+    table.damage_count=1;
+    for(unsigned k=0;k<WPN_MATERIALS;k++) table.damages[0].material_modifier[k]=1;
     gameplay_set_projectile_defs(table.projectiles,2,NULL,0);
 }
 
@@ -122,8 +133,9 @@ static void inventory_and_timing(void) {
 }
 
 static int seen_calls,seen_owner,seen_victim;
+static float seen_damage;
 static void damage_seen(void *u,int victim,int owner,float amount) {
-    (void)u;CHECK(amount>0);seen_calls++;seen_owner=owner;seen_victim=victim;
+    (void)u;CHECK(amount>0);seen_calls++;seen_owner=owner;seen_victim=victim;seen_damage=amount;
 }
 static void production_tick(void) {
     gameplay_init(&gameplay,1,7);
@@ -179,8 +191,123 @@ static void production_tick(void) {
     gameplay_mp_set(NULL);gameplay_release(&gameplay);
 }
 
+static void melee_controls(void) {
+    mp_weapon_t m;
+    CHECK(mp_weapon_spawn(&m,WPN_RIFLE,WPN_PISTOL,71)==2);
+    net_action_t a={.weapon=-1,.grenade=-1,.zoom=-1,.flags=NET_INPUT_MELEE|NET_INPUT_FIRE|NET_INPUT_RELOAD};
+    m.weapon.reload_t=1;const int mag=m.weapon.mag;
+    CHECK(mp_weapon_step(&m,&a,0,eye,direction)==MP_WEAPON_MELEE_BEGIN);
+    CHECK(m.weapon.melee_ticks==6 && m.weapon.reload_t==0 && m.weapon.mag==mag);
+    a.weapon=1;a.zoom=0;   /* swing locks inventory/zoom and the trigger until recovery */
+    for(int tick=1;tick<=6;tick++) {
+        int want=tick==2 ? MP_WEAPON_MELEE_SOUND : tick==3 ? MP_WEAPON_MELEE_HIT : 0;
+        CHECK(mp_weapon_step(&m,&a,0,eye,direction)==want);
+        CHECK(m.weapon.kind==WPN_RIFLE && m.zoom==-1 && m.weapon.mag==mag);
+    }
+    CHECK(!weapon_melee_busy(&m.weapon));
+    a.weapon=-1;a.zoom=-1;
+    CHECK(mp_weapon_step(&m,&a,0,eye,direction)==MP_WEAPON_MELEE_BEGIN);   /* held control repeats only after recovery */
+    CHECK(mp_weapon_spawn(&m,WPN_PISTOL,WPN_RIFLE,71)==2 && !weapon_melee_busy(&m.weapon));
+    a.flags=NET_INPUT_MELEE;a.zoom=0;
+    CHECK(!(mp_weapon_step(&m,&a,0,eye,direction)&MP_WEAPON_MELEE_BEGIN));
+    a.zoom=-1;table.weapons[WPN_PISTOL].flags|=WPN_FLAG_PREVENTS_MELEE;
+    CHECK(!(mp_weapon_step(&m,&a,0,eye,direction)&MP_WEAPON_MELEE_BEGIN));
+    table.weapons[WPN_PISTOL].flags&=~WPN_FLAG_PREVENTS_MELEE;
+    m.weapon.trigger_state=WPN_TRIGGER_CHARGING;
+    CHECK(!(mp_weapon_step(&m,&a,0,eye,direction)&MP_WEAPON_MELEE_BEGIN));
+}
+
+static float melee_world(void *u,const float from[3],const float to[3],float radius,unsigned *mat,int *device) {
+    (void)u;(void)from;(void)to;(void)radius;*mat=WPN_MAT_STONE;*device=4;return .1f;
+}
+
+static void melee_owner_and_keyframe(void) {
+    gameplay_init(&gameplay,1,7);
+    mp_run_t run={0};mp_match_begin(&run.match,0,1,0,10);
+    run.match.hook.damage=damage_seen;run.match.hook.user=NULL;gameplay_mp_set(&run.match.hook);
+    const float pos[3]={0,0,0};
+    actor_slot=gameplay_spawn(&gameplay,0,0,0,GP_MARINE,GP_HUMAN,pos,0);
+    CHECK(actor_slot>=0);
+    gameplay_actor_t *body=&gameplay.actors[actor_slot];
+    body->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;body->faction=(uint8_t)mp_faction_of(1);
+    body->health=body->max_body=100;body->shield=body->max_shield=0;
+    mp_match_bind(&run.match,1,actor_slot);mp_match_human_spawned(&run.match);
+    gameplay.player_pos[0]=.6f;gameplay.player_pos[1]=gameplay.player_pos[2]=0;
+    mp_weapon_spawn(&run.online.arms,WPN_RIFLE,WPN_PISTOL,77);
+    net_input_host_reset(&run.online.input);
+    net_input_guest_t guest={0};net_input_t packet;
+    net_action_t a={.weapon=-1,.grenade=-1,.zoom=-1,.flags=NET_INPUT_MELEE};
+    net_input_guest_tick(&guest,1,0,0,&a,&packet);CHECK(net_input_host_take(&run.online.input,&packet,1,0));
+    a.flags=0;net_input_guest_tick(&guest,1,1,0,&a,&packet);CHECK(net_input_host_take(&run.online.input,&packet,1,0));
+    seen_calls=sound_calls=0;
+    mp_level_remote_tick(&run);CHECK(seen_calls==0 && run.online.arms.weapon.melee_ticks==6);
+    mp_level_remote_tick(&run);mp_level_remote_tick(&run);CHECK(seen_calls==0 && sound_calls==1);
+    run.online.motion.velocity[0]=2.5f;
+    mp_level_remote_tick(&run);
+    CHECK(seen_calls==1 && seen_owner==actor_slot && seen_victim==-1 && seen_damage==30 && sound_calls==3);
+    CHECK(body->health==100 && !net_input_host_take(&run.online.input,&packet,1,0));
+    for(int i=0;i<20;i++) mp_level_remote_tick(&run);
+    CHECK(seen_calls==1 && !weapon_melee_busy(&run.online.arms.weapon));
+
+    /* Aim, position and velocity are taken at the strike, not the press. */
+    a.flags=NET_INPUT_MELEE;mp_level_remote_weapon(&run,&a);a.flags=0;
+    mp_level_remote_weapon(&run,&a);mp_level_remote_weapon(&run,&a);
+    body->yaw=1.57079632679f;mp_level_remote_weapon(&run,&a);CHECK(seen_calls==1);
+    body->yaw=0;mp_weapon_spawn(&run.online.arms,WPN_RIFLE,WPN_PISTOL,77);
+    run.online.motion.air_ticks=16;a.flags=NET_INPUT_MELEE;mp_level_remote_weapon(&run,&a);a.flags=0;
+    mp_level_remote_weapon(&run,&a);mp_level_remote_weapon(&run,&a);mp_level_remote_weapon(&run,&a);
+    CHECK(seen_calls==2 && seen_damage==40);
+
+    /* World occlusion, doors, nearest bodies, self exclusion and teams. */
+    const wpn_melee_t *melee=weapon_melee(WPN_RIFLE);
+    combat_world.trace_m=melee_world;
+    gameplay_melee_t hit=gameplay_mp_human_melee(&gameplay,actor_slot,eye,direction,melee,1,0,&combat_world);
+    CHECK(hit.device==4 && hit.actor==-1 && seen_calls==2);
+    mp_weapon_spawn(&run.online.arms,WPN_RIFLE,WPN_PISTOL,77);
+    a.flags=NET_INPUT_MELEE;mp_level_remote_weapon(&run,&a);a.flags=0;
+    for(int i=0;i<3;i++) mp_level_remote_weapon(&run,&a);
+    CHECK(opened_device==4 && seen_calls==2);combat_world.trace_m=NULL;
+    run.match.hook.team[mp_faction_of(1)]=run.match.hook.team[GP_PLAYER];
+    gameplay.friendly_fire=0;
+    hit=gameplay_mp_human_melee(&gameplay,actor_slot,eye,direction,melee,1,0,&combat_world);
+    CHECK(hit.hit && seen_calls==2);
+    gameplay.friendly_fire=1;
+    hit=gameplay_mp_human_melee(&gameplay,actor_slot,eye,direction,melee,1,0,&combat_world);
+    CHECK(hit.hit && seen_calls==3 && seen_owner==actor_slot);
+    gameplay.friendly_fire=0;run.match.hook.team[mp_faction_of(1)]=1;
+    const float nearer[3]={.3f,0,0};
+    int other=gameplay_spawn(&gameplay,1,0,0,GP_MARINE,GP_HUMAN,nearer,0);CHECK(other>=0);
+    gameplay.actors[other].faction=GP_PLAYER;gameplay.actors[other].health=gameplay.actors[other].max_body=100;
+    gameplay.actors[other].shield=0;
+    hit=gameplay_mp_human_melee(&gameplay,actor_slot,eye,direction,melee,0,0,&combat_world);
+    CHECK(hit.actor==other && seen_victim==other && seen_owner==actor_slot && seen_damage==10);
+    gameplay.actor_veiled[other]=1;
+
+    /* The host's actual facing controls lethal-to-unsuspecting, not a guest claim. */
+    gameplay.player.health=100;gameplay.player.shield=100;gameplay.player.dead=0;
+    table.damages[0].side_effect=WPN_SIDE_EFFECT_LETHAL_TO_THE_UNSUSPECTING;
+    hit=gameplay_mp_human_melee(&gameplay,actor_slot,eye,direction,melee,0,3.14159265359f,&combat_world);
+    CHECK(hit.hit && !gameplay.player.dead);
+    hit=gameplay_mp_human_melee(&gameplay,actor_slot,eye,direction,melee,0,0,&combat_world);
+    CHECK(hit.hit && gameplay.player.dead && seen_victim==-1 && seen_owner==actor_slot);
+    table.damages[0].side_effect=0;
+
+    /* Response belongs to the swinging remote body. Dead/invalid owners never attack. */
+    wpn_melee_t response=*melee;response.response_min=response.response_lo=response.response_hi=2;
+    combat_world.trace_m=melee_world;
+    const float health=body->health;
+    hit=gameplay_mp_human_melee(&gameplay,actor_slot,eye,direction,&response,1,0,&combat_world);
+    CHECK(hit.hit && body->health<health && seen_victim==actor_slot && seen_owner==GP_TARGET_NONE);
+    const int before=seen_calls;body->state=GP_DEAD;
+    CHECK(!gameplay_mp_human_melee(&gameplay,actor_slot,eye,direction,&response,1,0,&combat_world).hit);
+    CHECK(!gameplay_mp_human_melee(&gameplay,-1,eye,direction,&response,1,0,&combat_world).hit);
+    CHECK(!gameplay_mp_human_melee(&gameplay,GP_MAX_ACTORS,eye,direction,&response,1,0,&combat_world).hit);
+    CHECK(seen_calls==before);combat_world.trace_m=NULL;
+    gameplay_mp_set(NULL);gameplay_release(&gameplay);
+}
+
 int main(void) {
-    fixture_tags();inventory_and_timing();production_tick();
-    printf("PASS remote weapon: inventory, real trigger/rounds/reload, shared input, owner damage, FIRE2; state %u B\n",(unsigned)sizeof(mp_online_t));
+    fixture_tags();inventory_and_timing();production_tick();melee_controls();melee_owner_and_keyframe();
+    printf("PASS remote weapon: inventory, shared input, owner damage, FIRE2, human melee timing/ownership/occlusion/backstab; state %u B\n",(unsigned)sizeof(mp_online_t));
     return 0;
 }
