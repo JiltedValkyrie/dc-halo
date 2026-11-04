@@ -1323,7 +1323,7 @@ static void mp_callsign(const menu_t *m, char out[MP_CALLSIGN_CAP]) {
  * while the indicator holds the header's right end, the page's name alone, left of it */
 static void mp_title(page_t *p, const char *parent, const char *page, const char *offline) {
     begin(p, "", 0, 0);
-    const int link_x = net_indicator(p, &p->m->mp_net, offline);
+    const int link_x = offline ? net_indicator(p, &p->m->mp_net, offline) : 0;   /* OFFLINE (BOTS): no link, no indicator */
     if (link_x) {
         p->header_w = mw_text_fit(p->s, MW_FONT_HEADER, PANEL_TEXT_X, 112 + 22, page, MW_HEAD, link_x - 10 - PANEL_TEXT_X, panel_pct(MW_FONT_HEADER, 12), 60, 0);
         return;
@@ -1538,9 +1538,9 @@ static void page_mp(page_t *p, const menu_t *m) {
     };
     const char *const *const types = mp_type_names;
     const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
-    const int locked = menu_mp_bots_locked(m), xplay = menu_mp_crossplay(m) != 0, map_off = xplay && !menu_mp_map_shared(map), lan = m->mp_kind == MP_KIND_LAN;
+    const int locked = menu_mp_bots_locked(m), xplay = menu_mp_crossplay(m) != 0, map_off = xplay && !menu_mp_map_shared(map), lan = m->mp_kind == MP_KIND_LAN, off = menu_mp_offline(m);
     const int lx = lan ? menu_mp_lan_xplay(m) : MENU_LAN_NONE, no_start = map_off || lx == MENU_LAN_XBOX;   /* XBOX: an Xbox cannot join this host */
-    const int bots = locked ? 0 : m->mp_bots >= 0 && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : 0, team = m->mp_team & 1;   /* the saved count is kept; locked shows 0 */
+    const int bots = locked ? 0 : m->mp_bots >= off && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : off ? 3 : 0, team = m->mp_team & 1;   /* OFFLINE (BOTS): 1..7 */   /* the saved count is kept; locked shows 0 */
     const int score_n = menu_mp_score_count(type), score = m->mp_score >= 0 && m->mp_score < score_n ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
     const char *map_names[MAP_MP_COUNT];
     for (int i = 0; i < MAP_MP_COUNT; i++) { const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + i)); map_names[i] = mi ? mi->title : "?"; }
@@ -1558,7 +1558,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
     snprintf(skill_value, sizeof(skill_value), locked ? "%s" : "< %s >", skills[skill]);
     const char *const lock_note = m->mp_kind == MP_KIND_FIND ? "No bots in open matches." : "No bots during crossplay.";
-    mp_title(p, m->mp_kind == MP_KIND_H2H ? "HEAD-TO-HEAD (IP)" : m->mp_kind == MP_KIND_FIND ? "FIND MATCH" : "LOCAL (LAN)", "SET UP MATCH", "CONNECTION LOST");
+    mp_title(p, off ? "OFFLINE (BOTS)" : m->mp_kind == MP_KIND_H2H ? "HEAD-TO-HEAD (IP)" : m->mp_kind == MP_KIND_FIND ? "FIND MATCH" : "LOCAL (LAN)", "SET UP MATCH", off ? NULL : "CONNECTION LOST");
     int k = 0;
     list_row(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
     list_row_ex(p, k++, "MAP", map_value, m->mp_row == MP_ROW_MAP, map_off ? LIST_VALUE_DIM : 0);
@@ -1588,7 +1588,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         if (locked) { c.name = "BOTS"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
         if (!bots) snprintf(note, sizeof(note), "No bots: you alone on the map.");
         else snprintf(note, sizeof(note), tg ? "%d players in all, split across both teams." : "%d players in all.", bots + 1);   /* one line on the card (no orphan word) */
-        c.name = "BOTS"; c.value = bots_value; c.options = bot_counts; c.option_count = MENU_MP_BOTS_MAX + 1; c.option_current = bots; c.note = note;
+        c.name = "BOTS"; c.value = bots_value; c.options = bot_counts + off; c.option_count = MENU_MP_BOTS_MAX + 1 - off; c.option_current = bots - off; c.note = note;
         break;
     case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Pick your side."; break;
     case MP_ROW_SCORE: c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = score_n; c.option_current = score; c.note = "Reach it and the match ends."; break;
@@ -1597,7 +1597,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
         break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
-    default: c.name = "START"; c.adjustable = 0; c.note = lx == MENU_LAN_XBOX ? MP_XBOX_NO_HOST : map_off ? "Not available during crossplay." : "Open the match and wait."; faint = no_start; break;
+    default: c.name = "START"; c.adjustable = 0; c.note = lx == MENU_LAN_XBOX ? MP_XBOX_NO_HOST : map_off ? "Not available during crossplay." : off ? "Start the match." : "Open the match and wait."; faint = no_start; break;
     }
     card_draw(p, &c);
     if (faint) footer(p, hints_back, 1, NULL, 0);
@@ -1606,14 +1606,15 @@ static void page_mp(page_t *p, const menu_t *m) {
 
 /* MULTIPLAYER (UI-13, MP ELF only; docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): the three kinds of match, a hairline, CUSTOMISE and GAME OPTIONS. */
 static void page_mp_hub(page_t *p, const menu_t *m) {
-    static const char *const names[MP_HUB_ROWS] = { "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
+    static const char *const names[MP_HUB_ROWS] = { "OFFLINE (BOTS)", "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
     static const char *const notes[MP_HUB_ROWS] = {
+        "You against bots on this console. No network.",   /* OFFLINE (BOTS): Gouache 11-05 */
         "Matches on the internet, with Crossplay if you want it.", "Consoles on the same network.",   /* FIND MATCH: Gouache 11-05 */ "One other console, by its address.",
         "Your callsign and armour, as others see them.", "Rules, players, items and indicators for matches you host."
     };
     char callsign[MP_CALLSIGN_CAP];
     mp_callsign(m, callsign);
-    const char *values[MP_HUB_ROWS] = { NULL, NULL, NULL, callsign, mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
+    const char *values[MP_HUB_ROWS] = { NULL, NULL, NULL, NULL, callsign, mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
     const int row = m->mp_hub_row < MP_HUB_ROWS ? m->mp_hub_row : 0;
     begin(p, "MULTIPLAYER", 0, 0);
     for (int k = 0; k < MP_HUB_ROWS; k++) {
