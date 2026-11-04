@@ -406,6 +406,15 @@ def share_tags(play, name, entries, bsps):
     return keep
 
 
+def hosted_areas(block, bsps, host):
+    """F15.n: the areas of a play block as the exporters wrote them, plus the Halo 2 maps `host` carries (mp_maps.MP_H2_HOSTED) when the block is the host BSP's: the match death voices and the
+    vehicle blocks of hangemhigh load on Midship, Lockout and Cyclotron too. The host's own ambient beds (ambl<n> / ambd<n>) stay its own: the arena has beds of its own (h2_ambience.py)."""
+    if bsps is None or host not in bsps or re.match(r"amb[ld]\d+$", block):
+        return bsps
+    import mp_maps
+    return sorted(set(bsps) | {arena for arena, h in mp_maps.MP_H2_HOSTED.items() if h == host})
+
+
 def load_play_blocks(path, base, by_tag, sfx_bin, play):
     """Add the blocks of play_blocks.json to `play`. Entry forms (see the module docstring): {"tag", "max_perms"?} takes the
     tag's entries from the sfx pak, {"tag", "file", "offset", "size", "rate", "channels", "samples", "loop"?} reads raw data
@@ -430,9 +439,10 @@ def load_play_blocks(path, base, by_tag, sfx_bin, play):
                     out.append(dict(tag=e["tag"], data=sfx_bin[r["offset"]:r["offset"] + r["size"]], rate=r["rate"],
                                     channels=r["channels"], samples=r["samples"], sound=r.get("sound"), perm=r.get("perm", 0),
                                     gain=r.get("gain", 1.0), cls=r.get("cls", 0), loop=e.get("loop", False), meta=r))
-        out = share_tags(play, b["name"], out, b.get("bsps"))
+        bsps = hosted_areas(b["name"], b.get("bsps"), base.name)
+        out = share_tags(play, b["name"], out, bsps)
         if out:
-            play.add_block(b["name"], out, b.get("bsps"), bool(b.get("ally")))
+            play.add_block(b["name"], out, bsps, bool(b.get("ally")))
 
 
 def split_tags(glob, script, per_bsp, exclude=frozenset()):
@@ -846,6 +856,12 @@ def main(argv):
             for e in bn[pk]:
                 tags.extend(node_deps(m, e))
         per_bsp[short] = reach.sounds(tags)
+    # F15.n: the Halo 2 maps this folder hosts (mp_maps.MP_H2_HOSTED: Midship, Lockout, Cyclotron in hangemhigh) are areas of their own, with the host BSP's sounds (their weapons, projectiles and
+    # units are the host's tags). sfx_enter_area(<arena>) failed without this and every play block restricted to the host's BSP (the match death voices, the vehicle loops) was skipped there.
+    import mp_maps
+    for arena, host in mp_maps.MP_H2_HOSTED.items():
+        if host == name and name in per_bsp and arena not in per_bsp:
+            per_bsp[arena] = set(per_bsp[name])
 
     # Feature exporters (footsteps, ambient loops, vocals) hand over their blocks through side files in the sfx folder; the
     # tags they carry leave the common/script/area groups so each tag is stored once.
