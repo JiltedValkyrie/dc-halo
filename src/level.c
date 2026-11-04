@@ -40299,6 +40299,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
 }
 
 int level_multiplayer_online(const controls_t *controls, const video_t *video, int human_female) {
+    level_set_alt_chief(0);   /* F-DATA-SCOPE: a campaign launch leaves this set; a network match never reads gallery.pak, outside its admission manifest */
 #if DCE_OPENCE_WORLD_PROBE
     opence_lobby_t *native=mp_net_native_probe_take();
     if (native) {

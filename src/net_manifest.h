@@ -69,7 +69,9 @@ static inline int net_manifest_path_valid(const uint8_t *p) {
 
 static inline int net_manifest_root_payload(const char *path) {
     if (strchr(path, '/') || !strcmp(path, "halo.bin") || !strcmp(path, "mp.bin") ||
-        !strcmp(path, "1st_read.bin") || !strcmp(path, "devmode.bin") || !strcmp(path, "image.bin")) return 0;
+        !strcmp(path, "1st_read.bin") || !strcmp(path, "devmode.bin") || !strcmp(path, "image.bin") ||
+        /* out of match scope, tools/net/pvp_manifest.py ROOT_EXCLUDED: a manifest listing one is refused */
+        !strcmp(path, "gallery.pak") || !strcmp(path, "gallery_shadow_proxy.pak") || !strcmp(path, "scene.bin")) return 0;
     const size_t n = strlen(path);
     return n > 4 && (!strcmp(path + n - 4, ".bin") || !strcmp(path + n - 4, ".pak"));
 }
