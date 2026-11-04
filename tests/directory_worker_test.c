@@ -47,7 +47,7 @@ int net_manifest_read_open(FILE *f,uint32_t *size,uint32_t *crc,net_manifest_con
 }
 int directory_https(directory_request_t *r,const directory_endpoint_t *e,const directory_fetch_ops_t *o,
                     const directory_http_request_t *http,directory_http_reply_t *reply) {
-    (void)r;assert(e->network_version==NET_PROTO&&e->advertised_port==45150);
+    (void)r;assert(e->network_version==NET_DIRECTORY_VERSION&&e->advertised_port==45150);
     assert(!strcmp(http->path,"/v1/dce/servers?limit=16"));uint8_t seed_bytes[64];
     assert(!o->seed(o->context,seed_bytes,&reply->utc));strcpy(reply->signature,"fixture");strcpy(reply->key,"fixture");
     return o->cancelled(o->context)?DB_ERR_NETWORK:0;

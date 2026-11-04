@@ -191,7 +191,7 @@ static int fetch_dce(directory_job_t *j,const directory_fetch_ops_t *ops) {
     if(error)return error;
     directory_headers_t h={{reply.signature,strlen(reply.signature)},{reply.key,strlen(reply.key)}};
     directory_trust_t trust={0};memcpy(trust.key,j->endpoint.master_key,32);
-    trust.now=reply.utc;trust.time_trusted=1;trust.network_version=NET_PROTO;
+    trust.now=reply.utc;trust.time_trusted=1;trust.network_version=NET_DIRECTORY_VERSION;
     directory_crypto_t crypto;directory_crypto_native(&crypto);
     if(!directory_dce_read(&j->dce,j->request.response,j->request.length,&h,&trust,&crypto,reply.signature_time))return DB_ERR_VERIFY;
     uint32_t build=0;
@@ -209,7 +209,7 @@ static int fetch_dce(directory_job_t *j,const directory_fetch_ops_t *ops) {
 static void *fetch_worker(void *context) {
     directory_job_t *j=context;
     directory_fetch_ops_t ops={j,cancelled,milliseconds,seed};
-    const unsigned version=j->protocol==DB_PROTOCOL_DCE?NET_PROTO:OPENCE_SESSION_NETWORK_VERSION;
+    const unsigned version=j->protocol==DB_PROTOCOL_DCE?NET_DIRECTORY_VERSION:OPENCE_SESSION_NETWORK_VERSION;
     j->error=directory_runtime_endpoint(&j->endpoint,j->protocol)&&j->endpoint.network_version==version?
         (j->protocol==DB_PROTOCOL_DCE?fetch_dce(j,&ops):directory_fetch(&j->request,&j->endpoint,&ops)):DB_ERR_CONFIG;
     __sync_synchronize();j->done=1;return NULL;

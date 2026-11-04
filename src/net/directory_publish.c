@@ -65,7 +65,7 @@ static int exchange(publisher_t *p,uint32_t sequence,int remove,directory_dce_ti
     int error=entropy(p,random,&utc);if(error)return error;
     const int n=remove?0:snprintf(body,sizeof body,
         "{\"protocol\":1,\"family\":\"dce-net\",\"network_version\":%u,\"build\":%lu,\"map\":%u,\"map_crc\":%lu,\"mode\":%u,\"score\":%u,\"players\":%u,\"capacity\":2,\"name\":\"%s\",\"sequence\":%lu,\"time\":%lu,\"instance\":\"%s\",\"game_port\":%u}",
-        NET_PROTO,(unsigned long)p->info.build,p->info.map,(unsigned long)p->info.map_crc,p->info.mode,p->info.score,
+        NET_DIRECTORY_VERSION,(unsigned long)p->info.build,p->info.map,(unsigned long)p->info.map_crc,p->info.mode,p->info.score,
         (unsigned)p->players,p->info.name,(unsigned long)sequence,(unsigned long)utc,p->instance,p->info.port);
     if(n<0||(size_t)n>=sizeof body){error=DB_ERR_CONFIG;goto done;}
     snprintf(path,sizeof path,"/v1/dce/servers/%s",p->id);
@@ -81,7 +81,7 @@ static int exchange(publisher_t *p,uint32_t sequence,int remove,directory_dce_ti
     DIAG(p->diagnostic_phase=DP_TICKET);
     directory_headers_t h={{reply.signature,strlen(reply.signature)},{reply.key,strlen(reply.key)}};
     directory_trust_t trust={0};memcpy(trust.key,p->endpoint.master_key,32);
-    trust.now=reply.utc;trust.time_trusted=1;trust.network_version=NET_PROTO;
+    trust.now=reply.utc;trust.time_trusted=1;trust.network_version=NET_DIRECTORY_VERSION;
     directory_crypto_t crypto;directory_crypto_native(&crypto);
     if(!directory_dce_ticket_read(ticket,p->request.response,p->request.length,&h,&trust,&crypto,reply.signature_time)||strcmp(ticket->id,p->id))error=DB_ERR_VERIFY;
     DIAG(if(!error){p->diagnostic_ticket=1;p->diagnostic_phase=DP_PROOF;});
@@ -90,7 +90,7 @@ done:mbedtls_platform_zeroize(random,sizeof random);return error;
 static void *publish_worker(void *context) {
     publisher_t *p=context;uint8_t random[64]={0};uint32_t utc=0;
     DIAG(p->diagnostic_phase=DP_CONFIG);
-    if(!directory_runtime_endpoint(&p->endpoint,DB_PROTOCOL_DCE)||p->endpoint.network_version!=NET_PROTO){p->error=DB_ERR_CONFIG;goto done;}
+    if(!directory_runtime_endpoint(&p->endpoint,DB_PROTOCOL_DCE)||p->endpoint.network_version!=NET_DIRECTORY_VERSION){p->error=DB_ERR_CONFIG;goto done;}
     if(p->endpoint.advertised_port)p->info.port=p->endpoint.advertised_port;
     DIAG(p->diagnostic_phase=DP_IDENTITY);
     p->error=directory_platform_identity(p->secret,p->public_key);if(p->error)goto done;

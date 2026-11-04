@@ -39,6 +39,9 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 9 | PREGAME | both | phase u8, format u8 (1), reserved u16 (0), guest nonce u32, match seed u32, map CRC u32 (16 B) | v3 only; repeat current state every 250 ms, immediately on a local transition |
 | 10 | DAMAGE | host -> guest | nonce u32, seed u32, first event sequence u32, count u8, reserved 3 B; 1-3 reaction records of 48 B (64-160 B total) | v3 RUN only; bounded ordered delivery in `mp_damage.h`; gameplay producer/consumer not connected yet |
 | 11 | DAMAGE_ACK | guest -> host | nonce u32, seed u32, last applied event sequence u32, guest application tick u32 (16 B) | v3 RUN only; acknowledges application or retirement of an obsolete life, never receipt alone |
+| 12 | ITEMS | host -> guest | nonce u32, seed u32, tick u32, shown-spot mask u32 x 2 (20 B) | v4 RUN only; 1 Hz, on change at most 4 Hz; whole state, no ACK |
+
+Protocol v4 (2026-11-04) is v3 plus ITEMS; "v3" below describes both. Directory catalog stays network_version 3 (NET_DIRECTORY_VERSION).
 
 HELLO/WELCOME rows describe v2 and v3. INPUT/SNAP retain their v1/v2 layouts
 only in those explicit modes; v3 uses the extensions below. Callsign in v2/v3:
