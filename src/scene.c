@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 #include "scene.h"
+#include "menu_timing_probe.h"
 #include "cam_observer.h"
 #include "menu_widgets.h"
 #include "sky_depth.h"
@@ -547,8 +548,10 @@ static void draw_wash(float x_hold,float x_end,float band_x) {
 void scene_hold_ui(void) { ui_hold=1; }
 
 void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
+    MTP_SCENE_BEGIN();
     x_squeeze=xsq;
     pvr_wait_ready();
+    MTP_SCENE_END(MTP_WAIT);
     if (upload && !(ui_hold && ui_uploaded)) {   /* an unchanged frame (main.c's page cache) is not copied and uploaded again: about 1 MB a frame */
         /* SH4ZAM shz_memcpy32: a row is 1280 bytes (40 x 32), the upload buffer is aligned(32) and its pitch 2048, the frame a memalign(32) buffer (8 is enough for the source) */
         if (!((uintptr_t)ui & 7)) for (int y=0;y<480;++y) shz_memcpy32(upload+y*1024,ui+y*640,640*2);
@@ -557,6 +560,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
         ui_uploaded=1;
     }
     ui_hold=0;
+    MTP_SCENE_END(MTP_UPLOAD);
     if (loaded) {
         update_camera(now);
         shz_sincos_t ya=shz_sincosf(current[3]),pa=shz_sincosf(current[4]),ra=shz_sincosf(current[5]);
@@ -579,6 +583,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
         camera_matrix.elem[9]=-offset.x; camera_matrix.elem[10]=-offset.y; camera_matrix.elem[11]=-offset.z;
     }
     pvr_set_zclip(SKY_ZCLIP_SAFE);   /* the background plane under the sky band; pvr_init resets it to 0.0001 */
+    MTP_SCENE_END(MTP_PREPARE);
     pvr_scene_begin();
     pvr_list_begin(PVR_LIST_OP_POLY);
     if (loaded) for (unsigned i=0;i<part_count;++i) if (!parts[i].blend) draw_part(&parts[i]);
@@ -619,4 +624,5 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     #undef SX
     pvr_list_finish();
     pvr_scene_finish();
+    MTP_SCENE_END(MTP_SUBMIT);
 }
