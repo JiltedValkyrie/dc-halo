@@ -2,9 +2,13 @@
  *   1 teammate triangle: interface/hud.c:960-992 hud_draw_players (every living teammate, no range, no line of sight), :902-958 hud_draw_friendly_indicator (head + 0.30 wu,
  *     the bitmap's top cropped by the view depth, :942 at least 0.075 kept); on when game_engine_display_team_indicators (game/game_engine.c:5245-5252: friendly navpoints and teams).
  *     ADAPTATION: the bitmap (multiplayer_hud sequence 0) is not baked; a flat triangle in the team's colour stands in for it, its top cropped the same way (VRAM 0).
- *   2 names over the heads: hud.c:1224-1257 hud_draw_player_names (an OpenCE port addition), allies only here (same team_index :1247; free for all: everyone, HYPOTHESIS: players.c:1258 player_new puts every player on team 1): over the triangle (:1173), whole to 15 wu, 0.4 from 51 wu (1 - (d - 15) / 60, :1188),
- *     the HUD's text colour (:1111 hud_player_name_color), only while game_engine_draw_object_in_motion_sensor lets it (game_engine.c:5299-5318: the variant's radar).
- *     DEPARTURE (Lead): the enemies' names (motion sensor range :1105, line of sight, camo :1155) are not drawn.
+ *   2 names over the heads: hud.c:1224-1257 hud_draw_player_names (an OpenCE port addition; display.player_names default "all", :1025-1048), as OpenCE (her order 11-05):
+ *     every other player with a body (:1250), only while game_engine_draw_object_in_motion_sensor lets it (game_engine.c:5299-5318: the variant's radar; friends only in a team
+ *     game: the viewer's team). Ally = the same team_index (:1247); free for all: each player is his own team (game_engine.c:7440-7452, players.c:1258's team 1 is only
+ *     player_new's start value), so nobody is an ally there. An ally's name: no range, no sight test, over the triangle (:1167-1173), whole to 15 wu, 0.4 from 51 wu
+ *     (1 - (d - 15) / 60, :1186-1190), the HUD's text colour (:1111-1127). An enemy's: hud_draw_player_name :1151-1157 in this order: nearer than the motion sensor's range
+ *     (:1102-1105, :1153), not camouflaged (active_camouflage > 0.5 hides it, :1155), in sight (hud_player_name_in_sight :1071-1099: the camera to the head; ours the caller's
+ *     ray, ADAPTATION: the BSP through glass as the crosshair's, objects do not block), red (1.0, 0.3, 0.25) at PIN((range - d) / (0.2 range), 0, 1) (:1121-1125, :1194).
  *   3 the crosshair's name: game_engine.c:8293-8352 internal_rasterize_target_name, :2966-3035 find_closest_player_index (the aim assist's target first, else the living bipeds
  *     in a 7.5 degree cone nearer than 20 wu :3022-3023, :3617 any team), held 15 ticks, alpha (hold/10)^1.9 / 2 (:973-979), 11 characters, light blue :3871, centred near the top :3880-3883.
  * Portable (no KOS): tests/mp_markers_test.c. level.c mp_markers_draw feeds the camera (firefight_tags.h fft_view_t), the players and the aim target. */
@@ -28,6 +32,7 @@
 #define MPM_TARGET_HOLD 15            /* ticks (:8331) */
 #define MPM_TARGET_CHARS 11           /* the name's characters (:8341 target_name[12]) */
 #define MPM_TARGET_ARGB 0xff75baffu   /* (0.459, 0.729, 1.0) (:3871-3873) */
+#define MPM_ENEMY_RGB 0xff4c40u       /* an enemy's name (1.0, 0.3, 0.25), hud.c:1121-1125 */
 #define MPM_TARGET_BASE 86            /* layout baseline: the message box y 74..89 of a 480 line view (:3880-3881), centred (:3883) */
 #define MPM_NONE (-1)
 #ifndef MPM_NAME_SAIRA_PX
@@ -37,8 +42,9 @@
 typedef struct {
     const char *name;
     float feet[3];
-    int8_t team;      /* the match's team (free for all: all one team, as OpenCE's player_new team 1, players.c:1258: names over everyone, no triangle) */
+    int8_t team;      /* the match's team_index: 0 red / 1 blue; free for all the player's own slot (game_engine.c:7440-7452: nobody is an ally) */
     uint8_t alive;    /* a body in the world */
+    uint8_t camo;     /* active_camouflage above 0.5 (hud.c:1155): no name for an enemy */
 } mpm_player_t;
 
 /* The share of the triangle's height kept at this view depth (hud.c:938-946: the top is cropped by (1 - fade) / 2). */
@@ -96,15 +102,38 @@ static inline mw_font_t mpm_name_font(int *pct) {
 /* ---- the frame's markers ---- */
 typedef void (*mpm_tri_fn)(void *user, const float x[3], const float y[3], uint32_t argb);
 
-/* The triangles and the allies' names of one frame, for the viewer `self`. team_argb: the triangle's colour per team (0 red, 1 blue). Returns the names drawn (at most 7). */
+/* An enemy's name alpha at this distance (hud.c:1194): whole to four fifths of the range, then fading out. */
+static inline float mpm_enemy_alpha(float distance, float range) {
+    const float a = (range - distance) * shz_invf(0.2f * range);
+    return a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
+}
+
+enum { MPM_NAMES_NONE, MPM_NAMES_ALL, MPM_NAMES_FRIENDS };   /* game_engine_draw_object_in_motion_sensor: the variant's radar off, on, friends only (a team game) */
+/* The triangles and the names of one frame, for the viewer `self` (hud.c:960-992, :1224-1257). triangles: game_engine_display_team_indicators; names: MPM_NAMES_*;
+ * team_argb: the triangle's colour per team (0 red, 1 blue); enemy_range: the motion sensor's range; seen: the caller's line of sight to a player's head (asked last, only of
+ * an enemy that passed range and camo). Returns the names drawn (at most 7). */
 static inline int mpm_draw(const mw_sink_t *s, mpm_tri_fn tri, void *tri_user, const fft_view_t *v, const mpm_player_t *p, int count, int self,
-                           int triangles, int names, const uint32_t team_argb[2], uint32_t name_argb) {
+                           int triangles, int names, const uint32_t team_argb[2], uint32_t name_argb, float enemy_range, int (*seen)(void *user, int player), void *seen_user) {
     int drawn = 0, pct;
     if (self < 0 || self >= count) return 0;
     const mw_font_t font = mpm_name_font(&pct);
     for (int i = 0; i < count; i++) {
-        if (i == self || !p[i].alive || p[i].team != p[self].team) continue;   /* hud.c:978-980: a teammate with a body */
+        if (i == self || !p[i].alive) continue;   /* hud.c:1250: a player with a body */
+        const int ally = p[i].team == p[self].team;   /* :1247 */
+        const int name = names == MPM_NAMES_ALL || (names == MPM_NAMES_FRIENDS && ally);   /* :1252, game_engine.c:5299-5318 */
         const float over[3] = { p[i].feet[0], p[i].feet[1], p[i].feet[2] + MPM_HEAD + MPM_OVER };
+        if (!ally) {   /* an enemy: no triangle; its name only in range, not camouflaged, in sight (hud.c:1151-1157) */
+            if (!name || drawn >= FFT_MAX_TAGS || !p[i].name) continue;
+            const shz_vec3_t d = shz_vec3_init(p[i].feet[0] - v->cam[0], p[i].feet[1] - v->cam[1], p[i].feet[2] + MPM_HEAD - v->cam[2]);
+            const float dist = shz_sqrtf(shz_vec3_dot(d, d));
+            if (dist >= enemy_range || p[i].camo || (seen && !seen(seen_user, i))) continue;
+            fft_point_t pt;
+            if (!fft_project(v, over, &pt)) continue;
+            const int b = (int)(pt.y + 0.5f) - 2, tw = s->width(s->user, font, p[i].name, pct);
+            s->text(s->user, font, (int)(pt.x + 0.5f) - tw / 2, b, p[i].name, fft_argb(0xff000000u | MPM_ENEMY_RGB, mpm_enemy_alpha(dist, enemy_range)), pct);
+            drawn++;
+            continue;
+        }
         fft_point_t pt;
         if (!fft_project(v, over, &pt)) continue;
         float base = pt.y;
@@ -114,7 +143,7 @@ static inline int mpm_draw(const mw_sink_t *s, mpm_tri_fn tri, void *tri_user, c
             tri(tri_user, x, y, team_argb[p[i].team & 1]);
             base -= MPM_TRI_H;   /* hud.c:1173: the name over the triangle (its registration point), then 2 px */
         }
-        if (names && drawn < FFT_MAX_TAGS && p[i].name) {
+        if (name && drawn < FFT_MAX_TAGS && p[i].name) {
             const int b = (int)(base + 0.5f) - 2, tw = s->width(s->user, font, p[i].name, pct);
             s->text(s->user, font, (int)(pt.x + 0.5f) - tw / 2, b, p[i].name, fft_argb(name_argb, mpm_name_alpha(pt.depth)), pct);
             drawn++;

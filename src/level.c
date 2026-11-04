@@ -39328,18 +39328,25 @@ static void mp_tele_flash_draw(void) {
     rect(0, 0, 640, 480, alpha << 24 | 0x59ff59u);
 }
 
-/* F15.names (src/mp_markers.h): the match's players as the markers see them: a body in the world, its feet, its name; the team (free for all: all one team, OpenCE players.c:1258 player_new team 1, so every name shows, HYPOTHESIS until a boot). */
+/* F15.names (src/mp_markers.h): the match's players as the markers see them: a body in the world, its feet, its name, its camo; the team_index (free for all: the player's own
+ * slot, game_engine.c:7440-7452, so nobody is an ally: no triangle, an enemy's name only in range, uncamouflaged and in sight). */
 static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS]) {
     const mp_game_t *g = &r->match.game;
     for (int i = 0; i < g->count; i++) {
         const int s = i ? mp_level_bot_slot(i) : -1;
         out[i].name = mp_hud_name(g, i);
-        out[i].team = (int8_t)(g->v.teams ? g->p[i].team : 0);
+        out[i].team = (int8_t)(g->v.teams ? g->p[i].team : i);
         out[i].alive = (uint8_t)(i ? s >= 0 : !gameplay.player.dead);
+        out[i].camo = (uint8_t)(i && g->v.always_invisible);   /* hud.c:1155; a bot carries no powerup camo (mp_level_mode_units), the variant's always invisible is full camo */
         if (s >= 0) memcpy(out[i].feet, gameplay.actors[s].pos, sizeof(out[i].feet));
         else memcpy(out[i].feet, cam, sizeof(out[i].feet));   /* the human: only his team is read */
     }
     return g->count;
+}
+static int mp_names_seen(void *user, int p) {   /* hud_player_name_in_sight (hud.c:1071-1099): the camera to the head; ADAPTATION: sight_ray_clear's BSP through glass, objects do not block */
+    const mpm_player_t *pl = user;
+    const float head[3] = { pl[p].feet[0], pl[p].feet[1], pl[p].feet[2] + MPM_HEAD };
+    return sight_ray_clear(head);
 }
 static int mp_markers_seen(void *user, int p) {   /* autoaim_compute_target's line of sight (aim_assist.c:388): the body's middle from the camera */
     const mpm_player_t *pl = user;
@@ -39375,7 +39382,10 @@ static void mp_markers_draw(void) {
     static const uint32_t teams[2] = { MP_CARNAGE_RED, MP_CARNAGE_BLUE };
     const uint32_t text = hud_game_text_argb();
     mw_mp_saira = 1;   /* F-MP-SAIRA: the names on Saira while the match holds the pak */
-    mpm_draw(gallery_mw(), mpm_tri, NULL, &v, pl, n, 0, var->teams && var->friendly_navpoints, var->motion_sensor && text, teams, text);   /* game_engine.c:5245-5252, :5299-5318 */
+    const int names = !var->motion_sensor || !text ? MPM_NAMES_NONE : var->teams && var->radar_players == 1 ? MPM_NAMES_FRIENDS : MPM_NAMES_ALL;   /* game_engine.c:5299-5318 */
+    float range = 0.0f, speed;
+    if (!hud_game_motion_sensor(&range, &speed)) range = 0.0f;   /* hud.c:1102-1105: no hud globals, no enemy names */
+    mpm_draw(gallery_mw(), mpm_tri, NULL, &v, pl, n, 0, var->teams && var->friendly_navpoints, names, teams, text, range, mp_names_seen, pl);   /* game_engine.c:5245-5252 */
     mpm_draw_target(gallery_mw(), &mp_target, pl, n);
     mw_mp_saira = 0;
 }
