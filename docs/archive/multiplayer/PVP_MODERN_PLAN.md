@@ -21,6 +21,68 @@ v2 default with an explicit v1 compatibility path; do not silently claim v2 is
 v1-compatible. Crossplay remains an explicit default-OFF mode, never an accidental
 change to the DC connection. Existing CPU/resource, review and runtime gates hold.
 
+### Host human weapon checkpoint (2026-11-03, after fd64091a)
+
+The host remote consumer now keeps a real `weapon_t`: selected inventory, ammo,
+reload, cooldown, error ramp, heat, battery and charged release. One sampled
+`net_action_t` drives both movement and weapons; taking the input queue twice
+would consume its recovered button history before weapons see it. The wire's
+weapon index selects a host-owned inventory slot (0 rifle, 1 pistol at spawn),
+never a `WPN_*` kind. Remote zoom is bounded by the selected weapon's tag.
+
+FIRE and FIRE2 use the persistent weapon's actual trigger/error/random state,
+then call the existing owner-aware gameplay hitscan/projectile functions with
+the remote actor slot. Shot origin is the remote body plus the tag's standing/
+crouching camera height. The local camera/weapon singleton and bot trigger path
+are not used. The remote body carries the selected weapon; its radar firing
+time records a shot. Respawn rebuilds the default human loadout.
+Both starting weapons must have valid tags, triggers and projectile definitions;
+the default pistol's ownership bit alone cannot validate a loaded map.
+
+OpenCE sources: `source/game/player_control.c:698-727,1435-1465`,
+`source/units/units.c:6014-6045,11848-11857` (desired inventory slot and held
+controls); `source/items/weapons.c:2591-2864,3183-3204` (firing and secondary
+restrictions). Secondary/grenade flags are not an immediate charged shot.
+`weapon_update` supplies charged release through FIRE2. Existing DCE weapon
+adaptations remain; this slice does not prove complete OpenCE human parity.
+
+Budget: real weapon 500 B plus 8 B mapping/zoom; online context is now **640 B**
+inside the existing **17,416 B** bot-nav work union. **0 B added match allocation,
+VRAM or AICA**. Target text/stack and loaded-map budgets remain unmeasured.
+Formal Haiku review is still unavailable; supplemental source review is separate.
+
+The real-weapon/gameplay host fixture passes strict and fast-math modes: inventory
+slot selection, independent state, local/remote trigger timing, ammo/reload,
+latched fire, invalid loadouts, recovered transient input, owner-attributed damage
+to the host player, charged FIRE2 projectile ownership and crouched origin.
+Supplemental review found the default-pistol validation gap and two weak fixture
+assertions; corrected before this result. The initial host compile rejected an
+existing GCC optimize attribute under Clang; the harness now handles that
+compiler difference without modifying production gameplay code.
+
+Final evidence: **21 focused checks PASS, zero skips, 42.550 s**, including the
+real remote weapon consumer in strict/fast-math mode, match wiring, campaign
+guards and online entry/wait. The real human-mover fixture also passed all
+strict/fast-math room/ramp variants in the initial two-test selection (whose
+other test failed on that compiler attribute): **22 unique passing checks**
+for this slice. The unchanged bot firing helper and campaign code remain
+guarded; this is not an offline-bot runtime regression pass. Fixture platform
+boundaries and synthetic data do not prove actual asset loading or a full match.
+HOST START/main dispatch and the post-RUN stop remain disabled. Still required:
+guest sampling/sending and authoritative snapshots/events; human melee/grenade/
+pickup ownership; damage stun/knockback; landing damage; aim-assistance parity;
+remote sound/pose/camo effects; and actual match lifecycle qualification.
+No SH-4 build, image, Flycast, console, DreamPi or WAN test has run for this slice.
+The competing WSL workload still has priority; only small Windows-native checks
+run serially on one CPU at BelowNormal priority.
+
+**Next:** wire authoritative guest state and guest input sampling. Snapshot
+weapon indices also denote inventory slots; keep their host mapping consistent.
+Validate the complete two-player snapshot before committing its newest tick;
+guest combat/items/recharge remain host-authoritative. Then finish
+the listed human combat/event paths before enabling the online launch. Preserve
+the required paired DCE demo and DCE/Flycast-to-native-OpenCE demonstration.
+
 ### Host remote controls checkpoint (2026-11-03, after d75ab719)
 
 Validated slot-1 INPUT now reaches the production host movement consumer once
