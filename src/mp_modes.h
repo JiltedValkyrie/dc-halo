@@ -6,11 +6,13 @@
 #include "mp_king.h"
 #include "mp_ctf.h"
 #include "mp_oddball.h"
+#include "mp_race.h"
 
 typedef union {
     mp_king_t king;   /* MP_MODE_KING */
     mp_ctf_t ctf;     /* MP_MODE_CTF */
     mp_oddball_t oddball;   /* MP_MODE_ODDBALL */
+    mp_race_t race;   /* MP_MODE_RACE */
 } mp_mode_state_t;
 
 #endif

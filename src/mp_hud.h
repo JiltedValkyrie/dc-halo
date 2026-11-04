@@ -34,7 +34,7 @@
 /* ---- the words (text/text_group.c fallback_multiplayer_game_text_strings, indices 36..101) ---- */
 
 #define MP_HUD_TEXT_FIRST 36
-#define MP_HUD_TEXT_LAST 166   /* 101: teleporter blocked (game_engine.c:4511, F15.tele); 102..166: places, CTF, King, Oddball (text_group.c) */
+#define MP_HUD_TEXT_LAST 178
 #define MP_HUD_HUMAN_NAME "Spartan"   /* Scholar's pick (MP_BOT_NAMES.md; OpenCE: the profile name) */
 
 enum {
@@ -180,6 +180,18 @@ static const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1
     /* 164 */ "%s has the ball.",
     /* 165 */ "Ally %s has the ball (%d seconds)",
     /* 166 */ "Enemy %s has the ball (%d seconds)",
+    /* 167 */ "You scored a flag!",
+    /* 168 */ "Ally %s scored a flag!",
+    /* 169 */ "Enemy %s scored a flag!",
+    /* 170 */ "You completed lap %d in %.2f seconds.",
+    /* 171 */ "Ally %s completed a lap %d.",
+    /* 172 */ "Enemy %s completed a lap.",
+    /* 173 */ "new best lap time %.2f.",
+    /* 174 */ "%s 1 flag",
+    /* 175 */ "%s %d flags",
+    /* 176 */ "%s all laps complete",
+    /* 177 */ "%s lap %d of %d",
+    /* 178 */ "Flags",
 };
 
 /* unicode_string_list_get_string over the fallback table: NULL past it (OpenCE: "<missing string>"). */
