@@ -38,6 +38,23 @@ movement, combat, load-memory budget, WAN or native PC crossplay acceptance
 is claimed. Exact hashes, failed attempts and captures remain in the private
 execution record; no SD copy or public release.
 
+### Native tick observation seam (2026-11-04)
+
+An optional native-build observer now brackets each actual DCE simulation loop
+iteration, reporting the pre- and post-increment tick. Guest presentation ticks
+are labeled separately; they cannot stand in for player movement or weapon
+simulation. The observer has no binding yet. OpenCE captures actions at the
+pre-increment tick, so the eventual adapter must preserve that value and finish
+the action only after the real simulation step. DCE currently performs movement
+and weapons outside this loop; resolving that ownership remains necessary.
+
+Two focused tests pass with 2,267 assertions across mode configurations;
+offline, hitscan and privacy checks pass, with three optional offline asset
+checks skipped. Campaign and default DCE allocated object sections are
+byte-identical. Native SH-4 text grows 116 B, guest stack 24 B, with zero new
+state, heap, VRAM or AICA allocation. This is source/test evidence; no control,
+combat, image or gameplay acceptance. Formal Haiku review remains unavailable.
+
 ### Admission worker scheduling (2026-11-04)
 
 The b7 HOST screen reaches data verification. Its boot phase completed 99

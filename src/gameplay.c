@@ -4415,6 +4415,18 @@ static void tick_dormancy(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
     if (++a->dormant_ticks >= GP_DORMANT_TICKS) { a->dormant = 1; a->state = GP_IDLE; }   /* no unit control while dormant */
 }
 
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+extern void gameplay_native_tick_boundary(const gameplay_t *, unsigned, unsigned,
+                                           uint32_t, uint32_t) __attribute__((weak));
+/* Observation only; no callback pointer, clock, heap or game state allocation. */
+static void native_tick_boundary(const gameplay_t *g, unsigned phase, unsigned kind) {
+    if (gameplay_native_tick_boundary) {
+        const uint32_t pre = phase == GP_NATIVE_TICK_BEFORE ? g->tick : g->tick - 1u;
+        gameplay_native_tick_boundary(g, phase, kind, pre, pre + 1u);
+    }
+}
+#endif
+
 void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gameplay_world_t *world) {
     if (!valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
     float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
@@ -4425,6 +4437,9 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
     g->accumulator += dt;
     unsigned steps = 0;
     while (g->accumulator + 0.000001f >= GP_STEP && steps++ < GP_MAX_STEPS) {
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+        native_tick_boundary(g, GP_NATIVE_TICK_BEFORE, GP_NATIVE_TICK_SIMULATION);
+#endif
         g->accumulator -= GP_STEP;
         if (g->accumulator < 0.0f) g->accumulator = 0.0f;
         g->tick++;
@@ -4470,6 +4485,9 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         }
         CP_SET(CW_OTHER, CP_ENT_NONE);
         update_projectiles(g, world);
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+        native_tick_boundary(g, GP_NATIVE_TICK_AFTER, GP_NATIVE_TICK_SIMULATION);
+#endif
     }
     CP_POP();
 }
@@ -4484,6 +4502,9 @@ void gameplay_update_guest(gameplay_t *g, float dt) {
     g->accumulator += dt;
     unsigned steps = 0;
     while (g->accumulator + 0.000001f >= GP_STEP && steps++ < GP_MAX_STEPS) {
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+        native_tick_boundary(g, GP_NATIVE_TICK_BEFORE, GP_NATIVE_TICK_PRESENTATION);
+#endif
         g->accumulator -= GP_STEP;
         if (g->accumulator < 0.0f) g->accumulator = 0.0f;
         g->tick++;
@@ -4499,6 +4520,9 @@ void gameplay_update_guest(gameplay_t *g, float dt) {
             if (a->flash > 0.0f) a->flash = fmaxf(0.0f, a->flash - GP_STEP);
             if (a->hurt > 0.0f) a->hurt = fmaxf(0.0f, a->hurt - GP_STEP);
         }
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+        native_tick_boundary(g, GP_NATIVE_TICK_AFTER, GP_NATIVE_TICK_PRESENTATION);
+#endif
     }
 }
 #endif

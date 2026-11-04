@@ -641,6 +641,27 @@ void gameplay_update(gameplay_t *g, float dt, const float player_feet[3], const 
  * pickup or physics callbacks. Authoritative positions/vitality stay intact. */
 void gameplay_update_guest(gameplay_t *g, float dt);
 #endif
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
+enum { GP_NATIVE_TICK_BEFORE, GP_NATIVE_TICK_AFTER };
+enum { GP_NATIVE_TICK_SIMULATION, GP_NATIVE_TICK_PRESENTATION };
+/* Optional synchronous weak observer, only in the explicit native MP build.
+ * BEFORE sees pre_tick before the existing increment/work; AFTER sees post_tick
+ * after that one loop iteration. post_tick == pre_tick + 1 modulo uint32_t.
+ * No call for zero, invalid or discarded ticks. Borrow g only during the call;
+ * never mutate/reenter gameplay here. The observer must ignore non-native mode.
+ *
+ * Pinned OpenCE: game/player_queues_new.c:685-735 captures actions with the
+ * preincrement game_time_get(); game/game_time.c:506-518 advances time after
+ * game_tick, then network_distributed_tick. port/linux/game/network_distributed.c:
+ * 2759-2801 sends that captured input.tick separately from observed host_time.
+ * These are DCE loop boundaries, NOT native host time or full game_tick parity:
+ * level.c currently runs player movement/weapons outside this loop. The guest
+ * loop is PRESENTATION only (no movement/weapon simulation). Do not turn its
+ * clock into simulated native actions, or reconstruct tick history per frame.
+ * Real native input capture and hit flushing require the owning level adapter. */
+void gameplay_native_tick_boundary(const gameplay_t *g, unsigned phase, unsigned kind,
+                                    uint32_t pre_tick, uint32_t post_tick);
+#endif
 unsigned gameplay_take_events(gameplay_t *g);
 /* A damage without an attacker (a fall, a script): `damage` tag units against the UNSCALED cyborg maxima (damage.c:836-841, :1186-1191:
  * falling damage on the player ignores the friend vitality / shield rows), no enemy-damage row, no material. Everything else that hurts
