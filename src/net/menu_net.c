@@ -212,7 +212,7 @@ unsigned mp_net_send(const mp_net_ticket_t *t, int kind, const void *data, unsig
     if (!data || !len || len > NET_MAX_PAYLOAD || mp_net_match_state(t) != 1) return 0;
     const int state_kind = t->role == NET_ROLE_HOST ? NET_K_SNAP : NET_K_INPUT;
     const int damage_kind = t->role == NET_ROLE_HOST ? NET_K_DAMAGE : NET_K_DAMAGE_ACK;
-    if (kind != state_kind && (t->proto != NET_PROTO || kind != damage_kind)) return 0;
+    if (kind != state_kind && (t->proto != NET_PROTO || (kind != damage_kind && !(kind == NET_K_ITEMS && t->role == NET_ROLE_HOST)))) return 0;
     return net_play_send(&np, kind, data, len);
 }
 

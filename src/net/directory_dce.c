@@ -66,7 +66,7 @@ static int entry(directory_dce_entry_t *out,span s,uint32_t now) {
         if(!number(f,&n))return 0;
         switch(i) {
         case 2:if(n!=1)return 0;break;
-        case 4:if(n!=NET_PROTO)return 0;break;
+        case 4:if(n!=NET_DIRECTORY_VERSION)return 0;break;
         case 5:out->build=n;break;
         case 6:if(n>255)return 0;out->map=(uint8_t)n;break;
         case 7:out->map_crc=n;break;
@@ -89,7 +89,7 @@ static int entry(directory_dce_entry_t *out,span s,uint32_t now) {
 }
 static int authenticate(const uint8_t *body,size_t n,const directory_headers_t *h,
     const directory_trust_t *trust,const directory_crypto_t *crypto,const char *stamp,char id[17],uint32_t *utc) {
-    return trust&&trust->time_trusted==1&&trust->network_version==NET_PROTO&&
+    return trust&&trust->time_trusted==1&&trust->network_version==NET_DIRECTORY_VERSION&&
         timestamp(stamp,utc)&&directory_response_authenticate(body,n,h,trust->key,crypto,id)&&
         directory_json_valid(body,n);
 }
@@ -107,7 +107,7 @@ int directory_dce_read(directory_dce_response_t *out,const uint8_t *body,size_t 
         seen|=bit;
         if(bit==1&&(!number(f,&value)||value!=1))goto fail;
         if(bit==2&&!literal(f,"dce-net"))goto fail;
-        if(bit==4&&(!number(f,&value)||value!=NET_PROTO))goto fail;
+        if(bit==4&&(!number(f,&value)||value!=NET_DIRECTORY_VERSION))goto fail;
         if(bit==8&&!directory_json_master(f,id,trust->now,&out->master_time))goto fail;
         if(bit==16&&(!number(f,&value)||value!=90))goto fail;
         if(bit==32){if(!boolean(f,&b))goto fail;out->truncated=(uint8_t)b;}

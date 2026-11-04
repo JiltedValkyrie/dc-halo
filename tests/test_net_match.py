@@ -80,7 +80,7 @@ class MatchSource(unittest.TestCase):
     def test_no_vehicle_entry_online(self):
         start = self.level.index("static void vehicle_player_action(void) {")
         self.assertIn("if (mp_mode == 2) return;", self.level[start:start + 200])
-        self.assertIn("if (mp_mode == 2) vehicle_offer.object = -1;", self.level)
+        self.assertIn("if (mp_mode == 2) { vehicle_offer.object = -1;", self.level)
 
     def test_load_drains_publisher(self):
         self.assertIn("!mp_net_directory_drained()", self.level)
@@ -88,7 +88,37 @@ class MatchSource(unittest.TestCase):
         self.assertIn("mp_lobby_publish_open(&lobby)", menu)
 
 
+ITEMS = r'''
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "mp_damage.h"
+int main(void) {
+    uint8_t w[MP_ITEM_SYNC_BYTES]; uint32_t in[2] = {5, 0x80000000u}, out[2] = {0, 0}, newest = 0;
+    mp_item_sync_put(w, 7, 9, 100, in);
+    if (mp_item_sync_take(out, &newest, 8, 9, w, 20) || mp_item_sync_take(out, &newest, 7, 8, w, 20) ||
+        mp_item_sync_take(out, &newest, 7, 9, w, 19)) return 1;
+    if (!mp_item_sync_take(out, &newest, 7, 9, w, 20) || out[0] != 5 || out[1] != in[1] || newest != 100) return 2;
+    uint32_t old[2] = {1, 1}; mp_item_sync_put(w, 7, 9, 99, old);
+    if (mp_item_sync_take(out, &newest, 7, 9, w, 20) || out[0] != 5) return 3;   /* reordered older state */
+    if (!mp_item_sync_due(0, 0, 0, 0) || mp_item_sync_due(1, 0, 0, 999) || !mp_item_sync_due(1, 0, 0, 1000)) return 4;
+    if (mp_item_sync_due(1, 1, 0, 249) || !mp_item_sync_due(1, 1, 0, 250)) return 5;
+    /* routing: only a v4 guest takes ITEMS */
+    if (!net_kind_for(NET_ROLE_GUEST, NET_S_JOINED, NET_K_ITEMS) || net_kind_for(NET_ROLE_HOST, NET_S_JOINED, NET_K_ITEMS)) return 6;
+    if (NET_PROTO != 4u || NET_DIRECTORY_VERSION != 3u) return 7;
+    return 0;
+}
+'''
+
+
 class Host(unittest.TestCase):
+    def test_item_sync(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        with tempfile.TemporaryDirectory(prefix="net-items-") as temp:
+            src = Path(temp) / "t.c"; src.write_text(ITEMS); exe = Path(temp) / "t.exe"
+            subprocess.check_call([cc, "-std=c11", "-Wall", "-Isrc", "-Itests", str(src), "-o", str(exe)], cwd=ROOT)
+            self.assertEqual(subprocess.run([str(exe)]).returncode, 0)
+
     def test_bba_send_never_waits(self):
         source = (ROOT / "src/net/net_kos.c").read_text(encoding="utf-8")
         start = source.index("static int net_bba_tx(netif_t")

@@ -16,7 +16,7 @@ import statistics
 EVENT = re.compile(r'^NET ([AB]) (join|host|lost|ended|link lost): (.*)$')
 TRAFFIC = re.compile(r'^NET ([AB]) ms=(\d+) rtt=(\d+) q=(\d+) txB/s (\d+) rxB/s (\d+) pkts (\d+) lost (\d+) late (\d+) dup (\d+) drop (\d+)(?: off (-?\d+) txp (\d+) refused (\d+) kt((?: \d+:\d+/\d+)*) kr((?: \d+:\d+/\d+)*))?$')
 MATCH = re.compile(r'^NET ([AB]) match ms=(\d+) tick=(\d+) p0=(\S+) p1=(\S+) score=(-?\d+),(-?\d+) over=(\d+) end=(\d+) off=(-?\d+) fms=(\d+) ticks=(\d+) dpos=(-?[\d.]+) ddrop=(\d+)$')
-KIND_NAMES = {0: 'OTHER', 1: 'HELLO', 2: 'WELCOME', 3: 'REJECT', 4: 'PING', 5: 'PONG', 6: 'BYE', 7: 'INPUT', 8: 'SNAP', 9: 'PREGAME', 10: 'DAMAGE', 11: 'DAMAGE_ACK'}
+KIND_NAMES = {0: 'OTHER', 1: 'HELLO', 2: 'WELCOME', 3: 'REJECT', 4: 'PING', 5: 'PONG', 6: 'BYE', 7: 'INPUT', 8: 'SNAP', 9: 'PREGAME', 10: 'DAMAGE', 11: 'DAMAGE_ACK', 12: 'ITEMS'}
 UNDERRUN = re.compile(r'music underrun: poll gap (\d+) ms, the stream rides out (\d+) ms')
 
 

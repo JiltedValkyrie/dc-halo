@@ -38627,6 +38627,7 @@ typedef struct {
     mp_damage_channel_t damage;           /* role-alternative reliable aftermath, no new allocation */
     float damage_impulse[3];              /* host: per-hit callback scratch, wu/s */
     uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
+    uint32_t item_mask[2], item_ms, item_tick; uint8_t item_valid, item_dirty; /* ITEMS: shown spots, send time / newest tick */
     uint8_t damage_velocity_valid, damage_hit_valid; uint16_t damage_dropped; /* dropped: host reactions refused by a full queue */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
@@ -38734,6 +38735,9 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
             (proto == NET_PROTO_LEGACY || proto == NET_PROTO_V2) && mp_snapshot_take(&r->online.snapshot, data, len);
         if (accepted) (void)mp_net_playing(&r->online.ticket);
     }
+    if (r->online.ticket.proto == NET_PROTO && r->online.ticket.role == NET_ROLE_GUEST && kind == NET_K_ITEMS &&
+            mp_item_sync_take(r->online.item_mask, &r->online.item_tick, r->online.ticket.nonce, r->online.ticket.match.seed, data, len))
+        r->online.item_dirty = 1;
     if (r->online.ticket.proto == NET_PROTO) {
         int accepted = 0;
         if (r->online.ticket.role == NET_ROLE_HOST && kind == NET_K_DAMAGE_ACK)
@@ -38867,7 +38871,7 @@ static void mp_item_refill(mp_run_t *r, unsigned s) {
     p->hidden = (uint8_t)cut;
 }
 /* mp_level_step, each game tick of a running match. */
-static void mp_items_tick(mp_run_t *r) {
+static void mp_items_bind(mp_run_t *r) {
     if (!r->items_bound) {   /* the first tick: each spot's placement (load_models may skip a row, so it is found by its model and scenario position) */
         r->items_bound = 1;
         unsigned bound = 0;
@@ -38885,6 +38889,9 @@ static void mp_items_tick(mp_run_t *r) {
         }
         printf("MULTIPLAYER items: %u of %u spots placed\n", bound, (unsigned)r->items.count);
     }
+}
+static void mp_items_tick(mp_run_t *r) {
+    mp_items_bind(r);
     for (unsigned s = 0; s < r->items.count; s++)
         if (r->items.spot[s].placement >= 0 && mp_item_spot_due(&r->items.spot[s], r->match.game.tick)) mp_item_refill(r, s);
 }
@@ -39951,6 +39958,33 @@ static void mp_level_step(mp_run_t *r) {
     mp_tick(&m->game);
 }
 
+/* Host authority over the floor; guest only mirrors it. A rerolled model on a multi-item
+ * collection and death drops are not carried (F-NET-GUEST-ITEMS). */
+static void mp_level_items_sync(mp_run_t *r) {
+    if (r->online.ticket.proto != NET_PROTO || !r->items_bound && r->online.ticket.role == NET_ROLE_HOST) return;
+    if (r->online.ticket.role == NET_ROLE_GUEST) {
+        if (!r->online.item_dirty) return;
+        r->online.item_dirty = 0; mp_items_bind(r);
+        for (unsigned s = 0; s < r->items.count && s < 64u; s++) {
+            const int at = r->items.spot[s].placement;
+            if (at >= 0) placements[at].hidden = !(r->online.item_mask[s >> 5] >> (s & 31u) & 1u);
+        }
+        return;
+    }
+    uint32_t mask[2] = {0, 0};
+    for (unsigned s = 0; s < r->items.count && s < 64u; s++) {
+        const int at = r->items.spot[s].placement;
+        if (at >= 0 && !placements[at].hidden) mask[s >> 5] |= UINT32_C(1) << (s & 31u);
+    }
+    const int changed = mask[0] != r->online.item_mask[0] || mask[1] != r->online.item_mask[1];
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    if (!mp_item_sync_due(r->online.item_valid, changed, r->online.item_ms, now)) return;
+    uint8_t data[MP_ITEM_SYNC_BYTES];
+    mp_item_sync_put(data, r->online.ticket.nonce, r->online.ticket.match.seed, (uint32_t)r->match.game.tick + r->end_ticks, mask);
+    r->online.item_mask[0] = mask[0]; r->online.item_mask[1] = mask[1]; r->online.item_ms = now; r->online.item_valid = 1;
+    (void)mp_net_send(&r->online.ticket, NET_K_ITEMS, data, sizeof data);
+}
+
 #if SERIAL_VERBOSE
 static uint32_t mp_row_ms, mp_row_frame_ms, mp_row_frame_max, mp_row_due_max;
 /* 1 Hz, wire order (p0 host, p1 guest) so both logs compare directly. Never per frame. */
@@ -40027,7 +40061,7 @@ static void mp_level_tick(void) {
     char state[96];   /* S6 HUD: the state line (hud.c:595 game_engine_get_state_message), once a frame */
     mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);
     hud_game_mp_state(state);
-    if (mp_mode == 2) vehicle_offer.object = -1;   /* no enter prompt online (F-NET-VEHICLES) */
+    if (mp_mode == 2) { vehicle_offer.object = -1; mp_level_items_sync(r); }   /* no enter prompt online (F-NET-VEHICLES) */
 #if SERIAL_VERBOSE
     mp_level_net_row();
 #endif
