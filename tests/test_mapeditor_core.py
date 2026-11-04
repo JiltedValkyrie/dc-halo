@@ -703,7 +703,7 @@ class RealModels(unittest.TestCase):
         cls.cat = catalog()
 
     def test_all_76_models_load_with_sane_data(self):
-        self.assertEqual(len(self.cat.models), 77)
+        self.assertEqual(len(self.cat.models), 76)
         for tag, info in self.cat.models.items():
             m = self.cat.model(tag)
             self.assertEqual(m.positions.dtype, np.float32)
@@ -1462,7 +1462,7 @@ class RealCatalog(unittest.TestCase):
         start = time.time()
         cat = K.Catalog.open(ROOT)
         self.assertLess(time.time() - start, 1.0)
-        self.assertEqual(len(cat.models), 77)
+        self.assertEqual(len(cat.models), 76)
         cat.close()
 
     def test_reload_clears_caches(self):
@@ -1472,7 +1472,7 @@ class RealCatalog(unittest.TestCase):
         cat.reload()
         self.assertEqual(cat._model_cache, {})
         self.assertEqual(cat._bsp_cache, {})
-        self.assertEqual(len(cat.models), 77)
+        self.assertEqual(len(cat.models), 76)
         self.assertIsNotNone(cat.model(420))
         cat.close()
 
