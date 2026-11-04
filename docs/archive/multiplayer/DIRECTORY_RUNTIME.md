@@ -47,6 +47,27 @@ Sources: OpenCE899219cc `port/linux/src/master_list.c` authenticated fetch,
 Monocypher4.0.3 retained with licenses/provenance. Build dependencies extracted
 from immutable local Git objects by `make directory-deps` using OPENCE_SOURCE.
 
+## Host listing lifetime (F-HOST-LISTING, 2026-11-04)
+
+Modelled and code-read, no live or console proof. Row lives 90 s after accepted
+ACK. Success: PUT every 30 s (signed ticket pins interval 30). Failure, or no
+challenge 8 s after reply: retry 5, 8, 8, 8, 8, 8, 15, then 30 s; server allows one
+PUT per 5 s. Newest challenge replaces an unread one. No PUT while free heap is
+under 2 MiB + 64 KiB. TLS, VMU and crypto stay on worker, game thread only copies
+121 bytes. Each attempt still spends fresh ratchet output and a higher sequence.
+A long load blocks recv and ACK send, so a stall past the TTL shows a true gap.
+
+`directory_publish_status()` is for the menu lane, game thread, no I/O. OFF,
+STARTING, LISTED, RETRYING (row may live, see listed_s), FAILED (no config or
+identity), EXPIRED. listed_s is a local estimate from last ACK sent; master never
+confirms ACK. On EXPIRED show "listing expired, match still joinable by address";
+address is net_link_ip/net_link_port. Renewal stays offline: seed validation never
+extends its own window, no seed is spent, no DELETE can be signed, row ages out.
+
+Registry unchanged. PerKeyServers 4 with a fresh instance per publisher: unclean
+exits leave records up to 600 s, so a fifth restart gets 429 until sweep. Retry
+recovers.
+
 ## Private device provisioning
 
 KOS getentropy mixes RAM/time and remains unsuitable here. Local
