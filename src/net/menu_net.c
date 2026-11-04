@@ -14,6 +14,7 @@
 #include "../net_play.h"
 #include "../version.h"
 #include "xbox_probe.h"
+#include "pubaddr.h"
 _Static_assert(sizeof(((menu_net_view_t *)0)->xb_ip) / sizeof(uint32_t) == XBP_MAX, "the page keeps every address the search keeps");
 #include <string.h>
 
@@ -26,6 +27,8 @@ _Static_assert(sizeof(((menu_net_view_t *)0)->xb_ip) / sizeof(uint32_t) == XBP_M
 
 static net_play_t np;
 static xbp_t xbp;
+static pubaddr_t pa;       /* F-MP-PUBADDR: 32 B static, the HOST page's public address */
+static uint8_t pa_tried;   /* a lookup ran for this visit of the HOST page */
 
 static uint32_t menu_net_build(void) {
     uint32_t h = 2166136261u;
@@ -106,6 +109,15 @@ void menu_net_tick(menu_t *m) {
     v->trying = (uint8_t)net_link_trying();
     v->busy = (uint8_t)net_play_link_busy(&np);
     const int up = net_link_state() == NET_L_UP;
+    if (m->page == PAGE_MP_HOST) {   /* once per visit, when the link is up: NAT-PMP, then STUN (src/net/pubaddr.h) */
+        if (!up && pa.state != PA_IDLE) pubaddr_reset(&pa);   /* the link went: what it found is gone */
+        if (up && !pa_tried) { pa_tried = 1; pubaddr_start(&pa, net_link_ms()); }
+        else if (up) pubaddr_tick(&pa, net_link_ms());
+        v->pub_state = !up && v->error ? (uint8_t)PA_NOLINK : pa.state;
+        v->pub_ip = pubaddr_shown(&pa);
+    } else {
+        pa_tried = 0;   /* the next visit asks again; a found mapping stays until B / the link closes */
+    }
     v->link = up ? (uint8_t)net_link_type() : (uint8_t)NET_LINK_NONE;
     v->ip = up ? net_link_ip() : 0;
     v->port = up ? net_link_port() : 0;
@@ -132,5 +144,5 @@ int menu_net_join(menu_t *m) {
     return net_play_join(&np, menu_net_build(), &me, ip, port, SERIAL_VERBOSE);
 }
 
-void menu_net_end(void) { net_play_end(&np, NET_R_QUIT); }
-void menu_net_leave(void) { net_play_leave(&np, NET_R_QUIT); }
+void menu_net_end(void) { pubaddr_stop(&pa); pa_tried = 0; net_play_end(&np, NET_R_QUIT); }
+void menu_net_leave(void) { pubaddr_stop(&pa); pa_tried = 0; net_play_leave(&np, NET_R_QUIT); }

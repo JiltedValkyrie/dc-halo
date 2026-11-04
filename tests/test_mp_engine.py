@@ -579,7 +579,7 @@ class MpFemale(unittest.TestCase):
         self.assertIn("int32_t score_to_win, int human_female, int human_armour) {", lv)
         self.assertIn("mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);", lv)
         self.assertIn("int32_t score_to_win, int human_female, int human_armour);", (ROOT / "src/level_mp.h").read_text(encoding="utf-8"))
-        self.assertIn("menu_mp_score(menu.mp_type,menu.mp_score),\n                                      menu.op.gender==OPS_GENDER_FEMALE,menu_mp_armour(&menu));",
+        self.assertIn("menu_mp_score(menu.mp_type,menu.mp_score),\n                                      menu_mp_female(&menu),menu_mp_armour(&menu));",
                       (ROOT / "src/main.c").read_text(encoding="utf-8"))
         load = lv[lv.index("static void mp_female_load(void) {"):]
         load = load[:load.index("\n}\n")]
