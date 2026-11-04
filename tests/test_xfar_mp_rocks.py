@@ -42,13 +42,13 @@ class RockCards(unittest.TestCase):
 
     def test_flag_is_read_by_main(self):
         text = (ROOT / "tools/assets/xfar.py").read_text(encoding="utf-8")
-        self.assertIn('trees_of(models, "--no-rock-cards" not in argv)', text)
+        self.assertIn('trees_of(models, "--no-rock-cards" not in argv, "--no-cards" not in argv)', text)
 
 
 class RockCardsBakeSteps(unittest.TestCase):
     def test_only_the_mp_maps_drop_rock_cards(self):
         for name in mp_maps.MP_MAPS:
-            self.assertEqual(build_map.steps(name)["cross-quads"][-1], "--no-rock-cards", name)
+            self.assertEqual(build_map.steps(name)["cross-quads"][-2:], ["--no-rock-cards", "--no-cards"], name)
             self.assertEqual(build_map.steps(name)["cross-quads"][0], "tools/assets/xfar.py", name)
         for name in build_map.BUILDABLE:
             if name in mp_maps.MP_MAPS:

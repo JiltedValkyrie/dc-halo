@@ -248,7 +248,7 @@ def steps(name):
         table["dco-touch"] = [T + "dco_touch.py", *m]
         order += [k for k in mp if k not in order]   # a hosted Halo 2 map's netgame / nav steps (mp_maps.MP_H2_HOSTED): last, after the host's own
         table.update(mp)
-        table["cross-quads"] = table["cross-quads"] + ["--no-rock-cards"]   # her 2026-11-04 order: no rock cross-quads in a match; a rock's far form is its models_x.pak hand cut (import/3d/<map>/scenery/<name>/), else it fades at OBJECT DISTANCE. Trees and plants keep their cards. The campaign maps never take this branch.
+        table["cross-quads"] = table["cross-quads"] + ["--no-rock-cards", "--no-cards"]   # her 2026-11-04 order: no rock cross-quads in a match; a rock's far form is its models_x.pak hand cut (import/3d/<map>/scenery/<name>/), else it fades at OBJECT DISTANCE. Trees and plants keep their cards. The campaign maps never take this branch.
         table["anims"] = [T + "mp_anims.py"] + table["anims"][1:]   # convert_anims + the match's player unit's rig map (mp_anims.py; convert_anims.py untouched)
         table["models"] = [T + "mp_models.py"] + table["models"][1:]   # convert_models + the female Spartan (mp_spartan_f.py: spartan_f.bin; convert_models.py untouched)
         table["weapons"] = [T + "mp_weapons.py"] + table["weapons"][1:]   # export_weapons + mpcamo.bin, the weapons' camo ding / regrowth (F15.k; export_weapons.py untouched)
