@@ -69,7 +69,7 @@ int thd_set_prio(kthread_t *t,int prio) {(void)t;prio_now=prio;prio_sets++;retur
 kthread_t *thd_get_current(void) {return &thread;}
 void mbedtls_platform_zeroize(void *p,size_t n) {memset(p,0,n);}
 int directory_runtime_endpoint(directory_endpoint_t *e,unsigned f) {
-    (void)f;assert(in_worker);memset(e,0,sizeof *e);e->network_version=NET_PROTO;return 1;
+    (void)f;assert(in_worker);memset(e,0,sizeof *e);e->network_version=NET_DIRECTORY_VERSION;return 1;
 }
 int directory_platform_identity(uint8_t s[64],uint8_t p[32]) {assert(in_worker);memset(s,1,64);memset(p,2,32);return 0;}
 int directory_platform_seed(uint8_t o[64],uint32_t *utc) {
