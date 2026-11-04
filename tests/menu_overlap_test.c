@@ -143,16 +143,16 @@ int main(int argc, char **argv) {
             check_page(&m, wide);
         }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        /* MULTIPLAYER (F15 S7): every row, both types, every map, 0 / 1 / 7 bots, a release disc and the single image; the main menu with its live row */
+        /* MULTIPLAYER (F15 S7): every row, every game type, every map, 0 / 1 / 7 bots, a release disc and the single image; the main menu with its live row */
         for (int row = 0; row < MP_ROWS; row++)
-            for (int type = 0; type < 2; type++)
+            for (int type = 0; type < MP_TYPE_COUNT; type++)
                 for (int map = 0; map < MAP_MP_COUNT; map++)
                     for (int v = 0; v < 6; v++) {
                         menu_init(&m);
                         if (wide) m.video.res_index = VIDEO_RES_WIDE;
                         m.page = PAGE_MP; m.mp_row = row; m.mp_type = type; m.mp_map = map;
                         m.mp_bots = v % 3 == 0 ? 0 : v % 3 == 1 ? 1 : MENU_MP_BOTS_MAX; m.single_image = (uint8_t)(v >= 3);
-                        m.mp_team = v & 1; m.mp_score = v % MENU_MP_SCORES; m.mp_skill = (v + row) % MENU_MP_SKILLS;
+                        m.mp_team = v & 1; m.mp_score = v % menu_mp_score_count(type); m.mp_skill = (v + row) % MENU_MP_SKILLS;
                         snprintf(what, sizeof(what), "MULTIPLAYER wide %d row %d type %d map %d v %d", wide, row, type, map, v);
                         check_page(&m, wide);
                     }

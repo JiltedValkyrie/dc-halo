@@ -208,6 +208,15 @@ static inline int mp_hud_format(char *out, int cap, const char *format, const mp
     out[0] = 0;
     if (!format) return 0;
     for (const char *p = format; *p && k < cap - 1; p++) {
+        if (p[0] == '%' && p[1] == '.' && p[2] == '2' && p[3] == 'f') {   /* "%.2f": the argument in hundredths */
+            if (a < n) {
+                const int w = snprintf(out + k, (size_t)(cap - k), "%ld.%02ld", (long)(args[a].d / 100), (long)(args[a].d % 100));
+                k += w < 0 ? 0 : w;
+                if (k > cap - 1) k = cap - 1;
+            }
+            a++; p += 3;
+            continue;
+        }
         if (p[0] == '%' && (p[1] == 's' || p[1] == 'd')) {
             if (a < n) {
                 const int w = p[1] == 's' ? snprintf(out + k, (size_t)(cap - k), "%s", args[a].s ? args[a].s : "") : snprintf(out + k, (size_t)(cap - k), "%ld", (long)args[a].d);
@@ -378,6 +387,14 @@ static inline int mp_hud_did_player_win(const mp_game_t *g, int i) {
 
 /* ---- the score line (game_engine_generate_title_string) ---- */
 
+/* A score as the line prints it: the time types (King, Oddball normal / magic) as m:ss (the score is in ticks), Race's individual score as its laps (laps * 33 +
+ * the flags of the lap), the rest as the number. team: the value is a team's. */
+static inline void mp_hud_score_text(const mp_game_t *g, int32_t value, int team, char out[12]) {
+    if (g->v.mode == MP_MODE_KING || (g->v.mode == MP_MODE_ODDBALL && g->v.ball_type != 2)) { mp_time_string(value, out); return; }
+    if (g->v.mode == MP_MODE_RACE && !team) value /= 33;
+    snprintf(out, 12, "%ld", (long)value);
+}
+
 static inline int mp_hud_score_line(char *out, int cap, const mp_game_t *g, int i) {
     char a[12], b[12];
     mp_hud_arg_t arg[3];
@@ -390,15 +407,15 @@ static inline int mp_hud_score_line(char *out, int cap, const mp_game_t *g, int 
     }
     if (g->v.teams) {   /* format_team_name: the team's score */
         const int32_t t0 = g->team_score[0], t1 = g->team_score[1];
-        snprintf(a, sizeof(a), "%ld", (long)t0);
-        snprintf(b, sizeof(b), "%ld", (long)t1);
+        mp_hud_score_text(g, t0, 1, a);
+        mp_hud_score_text(g, t1, 1, b);
         if (t0 > t1) { arg[0].s = a; arg[1].s = b; arg[2].s = ""; return mp_hud_format(out, cap, mp_hud_text(MP_STR_RED_LEADS), arg, 3); }
         if (t0 < t1) { arg[0].s = b; arg[1].s = a; arg[2].s = ""; return mp_hud_format(out, cap, mp_hud_text(MP_STR_BLUE_LEADS), arg, 3); }
         arg[0].s = b; arg[1].s = ""; return mp_hud_format(out, cap, mp_hud_text(MP_STR_TEAMS_TIED), arg, 2);
     }
     int tied;
     const int place = mp_rank_place(g, i, &tied);
-    snprintf(b, sizeof(b), "%ld", (long)g->p[i].score);   /* format_player_score: the individual score */
+    mp_hud_score_text(g, g->p[i].score, 0, b);   /* format_player_score: the individual score */
     arg[0].s = mp_hud_text(MP_STR_PLACE_1ST + (place > 15 ? 15 : place));   /* MP_MAX_PLAYERS 8: never past 16th */
     arg[1].s = b; arg[2].s = "";
     return mp_hud_format(out, cap, mp_hud_text(tied ? MP_STR_TIED_FOR_PLACE : MP_STR_IN_PLACE), arg, 3);
@@ -416,7 +433,7 @@ static inline int mp_hud_state_line(char *out, int cap, const mp_game_t *g, int 
         if (t > 0) { mp_hud_arg_t a = { NULL, t / MP_TICKS_PER_SECOND }; return mp_hud_format(out, cap, mp_hud_text(MP_STR_REJOIN), &a, 1); }
         return mp_hud_format(out, cap, mp_hud_text(MP_STR_WAITING_FOR_SPACE), NULL, 0);
     }
-    if (g->tick < 15 * MP_TICKS_PER_SECOND) return mp_hud_score_line(out, cap, g, i);
+    if (g->tick < 15 * MP_TICKS_PER_SECOND || g->v.mode != MP_MODE_SLAYER) return mp_hud_score_line(out, cap, g, i);   /* the objective types keep their score up (their clock or count is the game) */
     return 0;
 }
 
