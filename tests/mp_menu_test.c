@@ -1,6 +1,7 @@
-/* tests/mp_menu_test.c (F15 S7, MP ELF only: built with -DDCE_MULTIPLAYER=1): the MULTIPLAYER row and page through the real menu.c. The row is live (no F-MP-GREY skip),
- * A opens PAGE_MP, the rows wrap, TEAM is skipped in SLAYER, a new GAME TYPE takes its own SCORE (15 / 50, mp_engine.h mp_variant_slayer), START asks main.c for
- * launch 17, B goes back to the main menu, and a running campaign hides the row. Run by tests/test_mp_engine.py. */
+/* tests/mp_menu_test.c (F15 S7, UI-13; MP ELF only: built with -DDCE_MULTIPLAYER=1): the MULTIPLAYER row and pages through the real menu.c. The row is live (no F-MP-GREY
+ * skip), A opens the hub (FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE, GAME OPTIONS), LOCAL (LAN) HOST opens SET UP MATCH (PAGE_MP): the rows wrap, TEAM is
+ * skipped in SLAYER, a new GAME TYPE takes its own SCORE (15 / 50, mp_engine.h mp_variant_slayer), START (no link in this test) asks main.c for launch 17; PC CROSSPLAY
+ * locks the bots and skips the Halo 2 arenas; B walks back to the main menu, and a running campaign hides the row. Run by tests/test_mp_engine.py. */
 #include <stdio.h>
 #include <string.h>
 #include "menu.h"
@@ -39,10 +40,24 @@ int main(void) {
     for (int k = 0; k < 16 && menu_main_id(&m, m.main_row) != MAIN_MULTIPLAYER; k++) tap(&m, INPUT_DOWN);
     CHECK(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
-    CHECK(m.page == PAGE_MP && m.mp_row == MP_ROW_CUSTOM && m.launch_level == 0);   /* UI-09: you first (CUSTOMISE above GAME TYPE) */
+    CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_FIND && m.launch_level == 0);   /* UI-13: the hub, FIND MATCH first */
+    CHECK(MP_HUB_ROWS == 5 && MP_KIND_ROWS == 3 && MP_ROWS == 9 && MP_JOIN_HOST == MP_JOIN_ROWS);
+    tap(&m, INPUT_UP); CHECK(m.mp_hub_row == MP_HUB_OPTIONS);   /* wraps */
+    tap(&m, INPUT_DOWN);
 
-    /* CUSTOMISE (UI-09): CALLSIGN the OUTPOST TAG editor, ARMOUR 18 shades wrapping (1 + row, 0 unset), GENDER the profile's until it is made, DONE / B back on the row */
-    CHECK(MP_ROW_CUSTOM == 0 && MENU_MP_ARMOURS == 18 && MP_CUSTOM_ROWS == 4);
+    /* FIND MATCH: PC CROSSPLAY its own saved bit; JOIN and HOST faint (no service in this build): the cursor lands, A does nothing */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && m.mp_kind_row == MP_KIND_XPLAY);
+    m.dirty = 0; m.mp_crossplay = 0;
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_FIND && m.dirty);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_MOVE && m.mp_crossplay == 0);   /* A ticks it too */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_JOIN && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_KIND);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_HOST && tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_KIND);
+    CHECK(menu_mp_bots_locked(&m));   /* open matches: never bots */
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_FIND);
+
+    /* CUSTOMISE (UI-09) from the hub: CALLSIGN the OUTPOST TAG editor, ARMOUR 18 shades wrapping (1 + row, 0 unset), GENDER the profile's until it is made, DONE / B back on the row */
+    m.mp_hub_row = MP_HUB_CUSTOM;
+    CHECK(MENU_MP_ARMOURS == 18 && MP_CUSTOM_ROWS == 4);
     CHECK(m.mp_armour == 0 && menu_mp_armour(&m) == 0);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_CUSTOM && m.mp_custom_row == MP_CUSTOM_NAME);
     memset(m.mp_name, 0, sizeof(m.mp_name)); memcpy(m.mp_name, "ABCDEFGH", 8);
@@ -64,10 +79,19 @@ int main(void) {
     tap(&m, INPUT_DOWN); CHECK(m.mp_custom_row == MP_CUSTOM_DONE);
     tap(&m, INPUT_DOWN); CHECK(m.mp_custom_row == MP_CUSTOM_NAME);   /* wraps */
     tap(&m, INPUT_UP);
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_ROW_CUSTOM);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_CUSTOM);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_CUSTOM);
-    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && m.mp_row == MP_ROW_CUSTOM);   /* B: as DONE */
-    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_CUSTOM);   /* B: as DONE */
+
+    /* LOCAL (LAN): JOIN opens JOIN BY ADDRESS (B back on JOIN), HOST opens SET UP MATCH */
+    m.mp_hub_row = MP_HUB_LAN;
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_LAN && !menu_mp_bots_locked(&m));
+    tap(&m, INPUT_DOWN);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_ADDRESS && menu_mp_join_rows(&m) == MP_JOIN_ROWS);
+    tap(&m, INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_GO);   /* three rows: no HOST here */
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_JOIN);
+    tap(&m, INPUT_DOWN);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP && m.mp_row == MP_ROW_TYPE);
 
     /* GAME TYPE: TEAM SLAYER takes 50, SLAYER 15 again */
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE); CHECK(m.mp_type == 1 && menu_mp_score(m.mp_type, m.mp_score) == 50);
@@ -79,7 +103,8 @@ int main(void) {
     for (int k = 0; k < MAP_MP_COUNT; k++) tap(&m, INPUT_RIGHT);
     CHECK(m.mp_map == MAP_MP_DEFAULT);
     tap(&m, INPUT_LEFT); CHECK(m.mp_map == MAP_MP_DEFAULT - 1);
-    /* BOTS: 0..7, wrapping */
+    /* PC CROSSPLAY (LOCAL (LAN)'s bit, mirrored here), then BOTS: 0..7, wrapping */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_XPLAY);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_BOTS);
     for (int k = 0; k < 4; k++) tap(&m, INPUT_LEFT);
     CHECK(m.mp_bots == MENU_MP_BOTS_MAX);
@@ -101,29 +126,58 @@ int main(void) {
     for (int k = 0; k < MENU_MP_SKILLS; k++) tap(&m, INPUT_RIGHT);
     CHECK(m.mp_skill == 1);
     tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT); CHECK(m.mp_skill == MENU_MP_SKILLS - 1);
-    /* A on a value row does nothing; START asks for the match */
+    /* A on a value row does nothing; START (this test links menu.c alone: no link, menu_net_host NULL) asks for the match at once */
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_START);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE); tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_START);   /* wraps */
     CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.launch_level == 17);
     m.launch_level = 0;
-    /* HOST and JOIN under START (F-NET-JOIN-UI); the rows wrap: DOWN from JOIN is GAME TYPE, UP from GAME TYPE is JOIN. Without src/net/menu_net.c
-     * (this test links menu.c alone: the weak hooks are NULL) A on them does nothing; DOWN from JOIN is CUSTOMISE (UI-09) */
     m.page = PAGE_MP;
-    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_HOST);
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP);
-    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_JOIN);
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP);
-    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_CUSTOM);
-    tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_JOIN);
+
+    /* PC CROSSPLAY ON (LOCAL (LAN)): bots 0 and locked (the saved count kept), the Halo 2 arenas skipped; a set arena: START does nothing */
+    CHECK(MAP_MP_COUNT > 1 && menu_mp_map_shared(MAP_MP_DEFAULT));
+    int arena = -1;
+    for (int i = 0; i < MAP_MP_COUNT; i++) if (!menu_mp_map_shared(i)) { arena = i; break; }
+    CHECK(arena >= 0);   /* map.c mp_maps: midship, lockout ... on CE folders */
+    m.mp_row = MP_ROW_XPLAY; m.mp_bots = 5; m.mp_crossplay = 0;
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_crossplay == MENU_XPLAY_LAN && menu_mp_crossplay(&m) && menu_mp_bots_locked(&m));
+    m.mp_row = MP_ROW_BOTS;
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.mp_bots == 5);
+    m.mp_row = MP_ROW_SKILL;
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT);
+    m.mp_row = MP_ROW_MAP;
+    for (int k = 0; k < 2 * MAP_MP_COUNT; k++) { tap(&m, INPUT_RIGHT); CHECK(menu_mp_map_shared(m.mp_map)); }
+    m.mp_map = arena; m.mp_row = MP_ROW_START;
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
+    m.mp_row = MP_ROW_MAP; tap(&m, INPUT_RIGHT); CHECK(menu_mp_map_shared(m.mp_map));   /* the next step leaves it */
+    m.mp_crossplay = 0; m.mp_map = MAP_MP_DEFAULT - 1;
+    CHECK(!menu_mp_bots_locked(&m) && m.mp_bots == 5);
+    m.mp_bots = 0;
+
+    /* B: SET UP MATCH -> LOCAL (LAN) on HOST -> the hub on LOCAL (LAN) -> MAIN; the choices kept for the session */
     m.mp_row = MP_ROW_START;
-    /* B: the main menu, the choices kept for the session */
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_HOST);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_LAN);
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);
     CHECK(m.mp_type == 1 && m.mp_team == 1 && m.mp_score == menu_mp_score_default(1) && m.mp_skill == MENU_MP_SKILLS - 1 && m.mp_map == MAP_MP_DEFAULT - 1);
 
+    /* HEAD-TO-HEAD (IP): ADDRESS, PORT, JOIN, HOST (four rows); HOST opens SET UP MATCH with no PC CROSSPLAY row; B back on HOST, then the hub */
+    m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_H2H;
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_kind == MP_KIND_H2H && menu_mp_join_rows(&m) == MP_JOIN_ROWS + 1);
+    tap(&m, INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_HOST);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP && m.mp_row == MP_ROW_TYPE);
+    m.mp_crossplay = MENU_XPLAY_LAN | MENU_XPLAY_FIND; CHECK(!menu_mp_crossplay(&m) && !menu_mp_bots_locked(&m)); m.mp_crossplay = 0;
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_BOTS);   /* MAP, then BOTS: no PC CROSSPLAY */
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_HOST);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_H2H);
+
     /* GAME OPTIONS (UI-12): the hub, PLAYERS, the faint rows, the mirrors, RESTORE, B; the choices reach the variant */
-    m.page = PAGE_MP; m.mp_row = MP_ROW_OPTIONS; m.mp_type = 0; m.mp_score = 1;
+    m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_OPTIONS;   /* from the hub, B goes back to the hub */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_OPT && m.mp_opt_row == MPO_HUB_MODE && !m.mp_opt_back);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_OPTIONS);
+    m.page = PAGE_MP; m.mp_kind = MP_KIND_LAN; m.mp_row = MP_ROW_OPTIONS; m.mp_type = 0; m.mp_score = 1;
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_OPT && m.mp_opt_row == MPO_HUB_MODE && !mpo_custom_any());
     tap(&m, INPUT_DOWN); CHECK(m.mp_opt_row == MPO_HUB_PLAYERS);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_OPTP && m.mp_opt_page == MPO_PAGE_PLAYERS && m.mp_opt_sub == 0);   /* LIVES */
@@ -243,7 +297,7 @@ int main(void) {
         h.page = PAGE_MAIN; h.main_row = menu_main_row_of(MAIN_MULTIPLAYER);   /* as main.c: menu_init left previous 0 */
         CHECK(h.main_row >= 0);
         menu_update(&h, INPUT_ACCEPT, 0);
-        CHECK(h.page == PAGE_MP && h.launch_level == 0);   /* the MP ELF lands on its MULTIPLAYER page */
+        CHECK(h.page == PAGE_MP_HUB && h.launch_level == 0);   /* the MP ELF lands on its MULTIPLAYER hub */
         tap(&h, INPUT_BACK); CHECK(h.page == PAGE_MAIN);   /* B: the MAIN panel, CAMPAIGN and FIREFIGHT there */
         menu_init(&h);
         h.page = PAGE_MAIN; h.main_row = menu_main_row_of(MAIN_CAMPAIGN);

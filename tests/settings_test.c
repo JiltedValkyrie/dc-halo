@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <stddef.h>
 #include "settings.h"
 
 /* HALOCFG v39 moved OBJECT DETAIL up one value (DYNAMIC is 0). The older-version cases below pack today's values and relabel the version byte; an older build
@@ -1348,6 +1349,18 @@ int main(void) {
         blob[4] = 42;
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.shader_mip_bias == 1);   /* an older save: 0.75 */
         assert(settings_unpack(&b, blob, SETTINGS_SIZE_V40) == 0 && b.video.shader_mip_bias == 1);   /* a short one too */
+        /* UI-13 PC CROSSPLAY: byte 327 bits 4 (FIND MATCH) and 5 (LOCAL (LAN)); this campaign build keeps both through a save (the MP ELF sets them), no version step */
+        menu_init(&a);
+        assert(a.mp_crossplay == 0 && MENU_XPLAY_FIND == 0x10u && MENU_XPLAY_LAN == 0x20u);
+        for (unsigned x = 0; x < 4; x++) {
+            a.mp_crossplay = (uint8_t)(x << 4); a.theme = (int)(x & 1); settings_pack(&a, blob);
+            assert((blob[327] & 0x30u) == x << 4 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.mp_crossplay == a.mp_crossplay && b.theme == a.theme);
+        }
+        a.mp_crossplay = 0xff; settings_pack(&a, blob);
+        assert((blob[327] & 0xc0u) == 0 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.mp_crossplay == (MENU_XPLAY_FIND | MENU_XPLAY_LAN));   /* bits 6, 7 stay free */
+        blob[4] = 41;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.mp_crossplay == 0);   /* a v41 test save has GRASS there: OFF */
+        assert(offsetof(menu_t, mp_name) - offsetof(menu_t, load_error) == 150);   /* load_error 147 + extras_row + mp_crossplay + load_error_back: menu_t keeps its size */
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;

@@ -165,7 +165,7 @@ static int version_text(const menu_draw_info_t *info, int which, char *out, size
 /* MULTIPLAYER's pages and every page over a match's pause (its SETTINGS too) show the MP version; MAIN stays the campaign's (MP ELF only) */
 static int version_which(const menu_t *m) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (m && (m->page == PAGE_MP || m->page == PAGE_MP_CUSTOM || menu_mp_opt_page(m->page) || menu_mp_net_page(m->page) || m->mp_pause)) return VERSION_MP;
+    if (m && (m->page == PAGE_MP || m->page == PAGE_MP_HUB || m->page == PAGE_MP_KIND || m->page == PAGE_MP_CUSTOM || menu_mp_opt_page(m->page) || menu_mp_net_page(m->page) || m->mp_pause)) return VERSION_MP;
 #else
     (void)m;
 #endif
@@ -290,7 +290,13 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
     const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0;   /* an imported friend: its icon before the name (as the other rows) */
     if (shift) opi_draw(s, PANEL_TEXT_X, base - PANEL_ROW_OFF + 1, 1, dim ? 0.5f : 1.0f);
     mw_text_fit(s, MW_FONT_ITEM, PANEL_TEXT_X + shift, base, it->label, colour, room - shift, pct, 60, 0);
-    if (has_value) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base, value, selected ? colour : dim ? MW_FAINT : MW_VALUE, PANEL_VALUE_R - PANEL_TEXT_X - 40, pct, 60, 1);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const int value_dim = dim || (it->dim & LIST_VALUE_DIM);   /* UI-13: SET UP MATCH's MAP that crossplay cannot play, the value alone faint */
+    const uint32_t value_colour = selected ? (value_dim && !dim ? (rules ? 0xff4a5866u : MW_ITEM) : colour) : value_dim ? MW_FAINT : MW_VALUE;
+#else
+    const uint32_t value_colour = selected ? colour : dim ? MW_FAINT : MW_VALUE;
+#endif
+    if (has_value) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base, value, value_colour, PANEL_VALUE_R - PANEL_TEXT_X - 40, pct, 60, 1);
 }
 
 static void list_row_at(const page_t *p, int base, const list_item_t *it, int selected, int index) {
@@ -539,18 +545,25 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
         if (md_panel == PANEL_MAIN) return;
         char version[40];
         const int version_w = version_text(info, version_which(p->m), version, sizeof(version)) ? tw(s, MW_FONT_SMALL, version, 100) : 0;
-        if (version_w && !md_net_shown) mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, 112 + 22, version, MW_FAINT, 100);   /* the page's version, dim, at the header's right end (a link indicator takes that place while it shows) */
         static const char *const words[MW_BTN_COUNT] = { "A", "B", "X", "Y", "L", "R", "START", "UP/DOWN", "LEFT/RIGHT" };
+        int hint_r = PANEL_VALUE_R;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (version_w && version_which(p->m) == VERSION_MP && !p->m->mp_pause) {   /* UI-13: every MULTIPLAYER page, on the footer line at the right (never in the header) */
+            mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, PANEL_FOOT_BASE, version, MW_MUTE, 100);   /* slate, as the DOSSIER breadcrumb (Gouache 11-05) */
+            hint_r -= version_w + 12;
+        } else
+#endif
+        if (version_w && !md_net_shown) mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, 112 + 22, version, MW_FAINT, 100);   /* the page's version, dim, at the header's right end (a link indicator takes that place while it shows) */
         s->rect(s->user, 0, PANEL_FOOT_RULE, PANEL_PAGE_W, 1, mw_theme->hair);   /* plain dim words, no glyphs: "A SELECT    B BACK" */
         int hx = PANEL_TEXT_X;
         for (int i = 0; i < count; i++) {
-            if (hx + tw(s, MW_FONT_SMALL, words[hints[i].button], 100) + 6 + tw(s, MW_FONT_SMALL, hints[i].label, 100) > PANEL_VALUE_R) break;   /* never past the panel: the last hints drop */
+            if (hx + tw(s, MW_FONT_SMALL, words[hints[i].button], 100) + 6 + tw(s, MW_FONT_SMALL, hints[i].label, 100) > hint_r) break;   /* never past the panel (or the version): the last hints drop */
             s->text(s->user, MW_FONT_SMALL, hx, PANEL_FOOT_BASE, words[hints[i].button], MW_MUTE, 100);
             hx += tw(s, MW_FONT_SMALL, words[hints[i].button], 100) + 6;
             s->text(s->user, MW_FONT_SMALL, hx, PANEL_FOOT_BASE, hints[i].label, MW_MUTE, 100);
             hx += tw(s, MW_FONT_SMALL, hints[i].label, 100) + 14;
         }
-        if (plain) mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, PANEL_FOOT_BASE, plain, MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 80, 0);
+        if (plain) mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, PANEL_FOOT_BASE, plain, MW_MUTE, hint_r - PANEL_TEXT_X, 100, 80, 0);
         return;
     }
     mw_help_strip(s, hints, count, LIST_X, CARD_R, FOOTER_BASE, STRIP_Y, 640);
@@ -571,6 +584,9 @@ static const mw_hint_t hints_select[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "
 static const mw_hint_t hints_adjust[2] = { { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 static const mw_hint_t hints_pause[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "RESUME" } };
 static const mw_hint_t hints_choose[3] = { { MW_BTN_UPDOWN, "CHOOSE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "CANCEL" } };
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static const mw_hint_t hints_back[1] = { { MW_BTN_B, "BACK" } };   /* UI-13: a faint row (the cursor lands, A and LEFT / RIGHT do nothing) */
+#endif
 
 /* ---- VIDEO rows: the words of every value, as main.c had them (the hint of a value says what it costs) */
 /* Distances are shown in metres: Halo's world unit (wu) is 10 feet = 3.048 m (the cyborg's 0.70 wu standing height is the Chief's 2.13 m). Only the shown number changes. */
@@ -1202,8 +1218,8 @@ static int net_bars_lit(int quality) { return quality == NET_Q_GOOD ? 3 : qualit
 static uint32_t net_q_colour(int quality) { return quality == NET_Q_GOOD ? NET_DOT_GOOD : quality == NET_Q_OKAY ? MW_ACCENT : NET_DOT_BAD; }
 static const char *net_link_word(int link) { return link == NET_LINK_MODEM ? "DIAL-UP" : link == NET_LINK_BBA ? "BBA" : ""; }
 
-/* offline: the word when no link is open after a lost one (JOIN says OFFLINE, the others CONNECTION LOST) */
-static void net_indicator(const page_t *p, const menu_net_view_t *v, const char *offline) {
+/* offline: the word when no link is open after a lost one (JOIN says OFFLINE, the others CONNECTION LOST); returns the x where it starts (its dot), 0 when none shows */
+static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *offline) {
     const mw_sink_t *s = p->s;
     const char *word = NULL;
     int quality = NET_Q_NONE, ms = -1;
@@ -1216,7 +1232,7 @@ static void net_indicator(const page_t *p, const menu_net_view_t *v, const char 
     case NET_IND_ONLINE: word = "ONLINE"; quality = v->ind.quality; ms = v->ind.ping_ms == NET_PING_NONE ? -1 : v->ind.ping_ms; break;
     default: if (v->lost) { word = offline; quality = NET_Q_BAD; } break;
     }
-    if (!word) return;
+    if (!word) return 0;
     md_net_shown = 1;
     const int bars = v->ind.state == NET_IND_ONLINE || v->ind.state == NET_IND_WAITING ? net_bars_lit(quality) : 0;   /* CONNECTING / LEAVING / LOST: no bars */
     const uint32_t col = net_q_colour(quality), txt = bars == 0 && quality == NET_Q_BAD ? NET_DOT_BAD : bars == 1 ? MW_WARN : MW_WHITE;   /* lost: red, alone */
@@ -1228,6 +1244,7 @@ static void net_indicator(const page_t *p, const menu_net_view_t *v, const char 
     mw_text_right(s, MW_FONT_SMALL, r + 1, NET_IND_BASE + 1, t, 0xff000000u, 100);   /* over a bright limb: a shadow, as the version */
     mw_text_right(s, MW_FONT_SMALL, r, NET_IND_BASE, t, txt, 100);
     if (!net_blinks(v) || !((p->info->now / NET_BLINK_MS) & 1u)) net_dot(s, r - tw(s, MW_FONT_SMALL, t, 100) - 10, NET_IND_BASE - 5, col);
+    return r - tw(s, MW_FONT_SMALL, t, 100) - 10 - 4;   /* the dot is 9 px wide */
 }
 
 static const char *net_error_text(int e) {
@@ -1271,6 +1288,33 @@ static void mp_callsign(const menu_t *m, char out[MP_CALLSIGN_CAP]) {
     if (m->mp_name[0]) { memcpy(out, m->mp_name, MENU_MP_NAME_LEN); out[MENU_MP_NAME_LEN] = 0; } else memcpy(out, "SPARTAN", 8);
 }
 
+/* UI-13: the panel header "PARENT / PAGE" (the page in slate, the two at one size, shrunk together to fit), and the link indicator (offline: its word, net_indicator);
+ * while the indicator holds the header's right end, the page's name alone, left of it */
+static void mp_title(page_t *p, const char *parent, const char *page, const char *offline) {
+    begin(p, "", 0, 0);
+    const int link_x = net_indicator(p, &p->m->mp_net, offline);
+    if (link_x) {
+        p->header_w = mw_text_fit(p->s, MW_FONT_HEADER, PANEL_TEXT_X, 112 + 22, page, MW_HEAD, link_x - 10 - PANEL_TEXT_X, panel_pct(MW_FONT_HEADER, 12), 60, 0);
+        return;
+    }
+    const mw_sink_t *s = p->s;
+    char t[40];
+    snprintf(t, sizeof(t), "/ %s", page);
+    int pct = panel_pct(MW_FONT_HEADER, 12);
+    const int w = tw(s, MW_FONT_HEADER, parent, pct) + 8 + tw(s, MW_FONT_HEADER, t, pct), room = PANEL_VALUE_R - PANEL_TEXT_X;
+    if (w > room) pct = pct * room / w - 1;
+    const int pw = tw(s, MW_FONT_HEADER, parent, pct);
+    s->text(s->user, MW_FONT_HEADER, PANEL_TEXT_X, 112 + 22, parent, MW_HEAD, pct);
+    s->text(s->user, MW_FONT_HEADER, PANEL_TEXT_X + pw + 8, 112 + 22, t, MW_MUTE, pct);
+    p->header_w = pw + 8 + tw(s, MW_FONT_HEADER, t, pct);
+}
+
+/* UI-13: a hairline in an 8 px gap above row k (the rows from k move down MP_GAP), mid-way between the bars */
+#define MP_GAP 8
+static void mp_hairline(const page_t *p, int k) {
+    p->s->rect(p->s->user, 0, p->list_top - PANEL_ROW_OFF + k * p->pitch + (PANEL_PITCH - PANEL_BAR_H + MP_GAP) / 2 - 1, PANEL_PAGE_W, 1, mw_theme->hair);
+}
+
 /* a player plate: the colour swatch (the team's in TEAM SLAYER), callsign, YOU, HOST; the other player's ping and bars (no READY: the wire has no ready state, Lead 2026-11-03; the second line's word is Gouache's and Scholar's) */
 static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_t *sl, uint32_t stripe) {
     const mw_sink_t *s = p->s;
@@ -1292,6 +1336,12 @@ static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_
     }
 }
 
+/* UI-13: the lobby's START alone, as the match it starts: bots, or none while they are locked (PC CROSSPLAY: main.c passes 0) */
+#define MP_ALONE_BOTS "Alone, it is you and the bots."
+#define MP_ALONE_SOLO "Nobody has joined."   /* Gouache 11-05: no bots word while they are locked */
+#define MP_ALONE(m) (menu_mp_bots_locked(m) ? MP_ALONE_SOLO : MP_ALONE_BOTS)
+#define MP_XPLAY_NOTE "No bots. Only maps PC players have."   /* Gouache 11-05: what the switch does in this build (no PC traffic: Parity) */
+
 /* HOST: STATUS, this console's ADDRESS (the guest types it), START (lit once a player joined; the match is step 5). The plates once the link is up. */
 static void page_mp_host(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
@@ -1303,7 +1353,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     begin(p, "HOST", 0, 0);
     int base = net_line(p, p->list_top, "STATUS", st, 0, 0);
     base = net_line(p, base, "ADDRESS", addr, 0, LIST_DIM);
-    net_line(p, base, "START", NULL, 1, net_joined(v) ? 0 : LIST_DIM);
+    net_line(p, base, "START", NULL, 1, net_joined(v) ? LIST_DIM : 0);   /* UI-13: alone, START is the match with bots; with a player the network match is not in this build */
     net_indicator(p, v, "CONNECTION LOST");
     if (v->players) {   /* the link is up: the plates */
         const mw_sink_t *s = p->s;
@@ -1313,15 +1363,15 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         s->text(s->user, MW_FONT_ITEM, CARD_X, hy, head, MW_HEAD, md_panel ? panel_pct(MW_FONT_ITEM, 10) : 100);
         s->rect(s->user, CARD_X, hy + 8, CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
         for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
-        s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, "Two players. No bots in a network game.", MW_MUTE, 100);
+        s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, net_joined(v) ? "Two players. No bots in a network game." : MP_ALONE(m), MW_MUTE, 100);
     } else {
         card_t c = { 0 };
         c.name = "START";
-        c.note = v->ind.state == NET_IND_CONNECTING ? "Opens when a player joins." : v->ind.state == NET_IND_LEAVING ? "Closing the connection." : "Go back and HOST to try again.";
+        c.note = v->ind.state == NET_IND_LEAVING ? "Closing the connection." : MP_ALONE(m);
         if (v->lost) { c.status = "CONNECTION LOST"; c.status_colour = MW_WARN; }
         card_draw(p, &c);
     }
-    footer(p, hints_select, 2, NULL, 0);
+    if (net_joined(v)) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
 }
 
 /* the address with the digit being typed in brackets: "192.168.[0]01.020" */
@@ -1362,18 +1412,20 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
         snprintf(setup, sizeof(setup), "%s, %s, %u kills", types[v->match.gametype & 1u], mi ? mi->title : "?", (unsigned)v->match.score);
     }
-    begin(p, "JOIN", 0, 0);
+    const int h2h = m->mp_kind == MP_KIND_H2H, rows = menu_mp_join_rows(m);
+    if (h2h) mp_title(p, "MULTIPLAYER", "HEAD-TO-HEAD (IP)", "OFFLINE"); else mp_title(p, "LOCAL (LAN)", "JOIN BY ADDRESS", "OFFLINE");
     list_row(p, MP_JOIN_ADDRESS, "ADDRESS", addr, row == MP_JOIN_ADDRESS);
     list_row(p, MP_JOIN_PORT, "PORT", port, row == MP_JOIN_PORT);
     list_row_ex(p, MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
-    const int st_base = p->list_top + MP_JOIN_ROWS * p->pitch;
+    if (h2h) list_row(p, MP_JOIN_HOST, "HOST", NULL, row == MP_JOIN_HOST);
+    const int st_base = p->list_top + rows * p->pitch;
     const int two = net_line(p, st_base, "STATUS", st, 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
     if (setup[0]) mw_text_fit(p->s, MW_FONT_SMALL, LIST_X + LIST_W - 6, st_base + (two ? 2 : 1) * VALUE_LINE, setup, MW_MUTE, LIST_W - 12, 100, 80, 1);
-    net_indicator(p, v, "OFFLINE");
     card_t c = { 0 };
     switch (row) {
-    case MP_JOIN_ADDRESS: c.name = "ADDRESS"; c.value = addr; c.note = "The host console's address."; break;
-    case MP_JOIN_PORT: c.name = "PORT"; c.value = port; c.note = "Leave as is unless the host changed it."; break;
+    case MP_JOIN_ADDRESS: c.name = "ADDRESS"; c.value = addr; c.note = "The other console's address."; break;
+    case MP_JOIN_PORT: c.name = "PORT"; c.value = port; c.note = "Leave it unless your friend says otherwise."; break;
+    case MP_JOIN_HOST: c.name = "HOST"; c.note = "Set up a match and wait for one console."; break;
     default:
         c.name = "JOIN";
         c.note = !menu_mp_join_ip(m) || !menu_mp_join_port(m) ? "Set the host's address first." :
@@ -1381,7 +1433,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
                  net_joined(v) ? "The host starts the match." :
                  v->lost ? "Connection lost. JOIN to try again." :
                  v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error ? "Try again, or check the address." :
-                 "Play in a game another console started.";
+                 "Join that console's match.";
         break;
     }
     card_draw(p, &c);
@@ -1402,7 +1454,8 @@ static void page_mp_leave(page_t *p, const menu_t *m) {
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }
-/* MULTIPLAYER (F15, MP ELF only; a DEPARTURE: offline, against bots): the match setup; START begins (menu.c PAGE_MP, main.c launch 17 level_multiplayer). */
+/* SET UP MATCH (F15, UI-13; MP ELF only): the match a LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST opens; START opens the lobby, where START alone is the match with bots
+ * (menu.c PAGE_MP / PAGE_MP_HOST, main.c launch 17 level_multiplayer). A hairline over START. */
 static void page_mp(page_t *p, const menu_t *m) {
     static const char *const type_notes[MENU_MP_TYPES] = {
         "Every player for themselves. The most kills wins.", "Red against Blue. The team with most kills wins.",
@@ -1436,7 +1489,8 @@ static void page_mp(page_t *p, const menu_t *m) {
     };
     const char *const *const types = mp_type_names;
     const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
-    const int bots = m->mp_bots >= 0 && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : 0, team = m->mp_team & 1;
+    const int locked = menu_mp_bots_locked(m), xplay = menu_mp_crossplay(m) != 0, map_off = xplay && !menu_mp_map_shared(map), lan = m->mp_kind == MP_KIND_LAN;
+    const int bots = locked ? 0 : m->mp_bots >= 0 && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : 0, team = m->mp_team & 1;   /* the saved count is kept; locked shows 0 */
     const int score_n = menu_mp_score_count(type), score = m->mp_score >= 0 && m->mp_score < score_n ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
     const char *map_names[MAP_MP_COUNT];
     for (int i = 0; i < MAP_MP_COUNT; i++) { const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + i)); map_names[i] = mi ? mi->title : "?"; }
@@ -1449,56 +1503,97 @@ static void page_mp(page_t *p, const menu_t *m) {
     char type_value[24], map_value[24], bots_value[16], team_value[12], score_value[12], skill_value[16], note[128];
     snprintf(type_value, sizeof(type_value), "< %s >", types[type]);
     snprintf(map_value, sizeof(map_value), "< %s >", map_names[map]);
-    snprintf(bots_value, sizeof(bots_value), "< %d >", bots);
+    snprintf(bots_value, sizeof(bots_value), locked ? "%d" : "< %d >", bots);
     snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
     snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
-    snprintf(skill_value, sizeof(skill_value), "< %s >", skills[skill]);
-    char callsign[MP_CALLSIGN_CAP];
-    mp_callsign(m, callsign);
-    begin(p, "MULTIPLAYER", 0, 0);
-    if (!md_panel) p->pitch = mw_theme->pitch;   /* 10 rows (CUSTOMISE, HOST, JOIN): theme pitch 30 / 24 (Gouache 2026-11-04) */
-    list_row(p, MP_ROW_CUSTOM, "CUSTOMISE", callsign, m->mp_row == MP_ROW_CUSTOM);
-    list_row(p, MP_ROW_TYPE, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
-    list_row(p, MP_ROW_MAP, "MAP", map_value, m->mp_row == MP_ROW_MAP);
-    list_row(p, MP_ROW_BOTS, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS);
-    list_row_ex(p, MP_ROW_TEAM, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
-    list_row(p, MP_ROW_SCORE, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
-    list_row(p, MP_ROW_SKILL, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL);
-    list_row(p, MP_ROW_OPTIONS, "GAME OPTIONS", mpo_custom_any() ? "CUSTOM" : "DEFAULT", m->mp_row == MP_ROW_OPTIONS);
-    list_row(p, MP_ROW_START, "START", NULL, m->mp_row == MP_ROW_START);
-    list_row(p, MP_ROW_HOST, "HOST", NULL, m->mp_row == MP_ROW_HOST);
-    list_row(p, MP_ROW_JOIN, "JOIN", NULL, m->mp_row == MP_ROW_JOIN);
-    net_indicator(p, &m->mp_net, "CONNECTION LOST");
+    snprintf(skill_value, sizeof(skill_value), locked ? "%s" : "< %s >", skills[skill]);
+    const char *const lock_note = m->mp_kind == MP_KIND_FIND ? "No bots in open matches." : "No bots during crossplay.";
+    mp_title(p, m->mp_kind == MP_KIND_H2H ? "HEAD-TO-HEAD (IP)" : m->mp_kind == MP_KIND_FIND ? "FIND MATCH" : "LOCAL (LAN)", "SET UP MATCH", "CONNECTION LOST");
+    int k = 0;
+    list_row(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
+    list_row_ex(p, k++, "MAP", map_value, m->mp_row == MP_ROW_MAP, map_off ? LIST_VALUE_DIM : 0);
+    if (lan) list_row_ex(p, k++, "PC CROSSPLAY", on_off[xplay], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
+    list_row_ex(p, k++, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS, locked ? LIST_DIM : 0);
+    list_row_ex(p, k++, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
+    list_row(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
+    list_row_ex(p, k++, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL, locked ? LIST_DIM : 0);
+    list_row(p, k++, "GAME OPTIONS", mpo_custom_any() ? "CUSTOM" : "DEFAULT", m->mp_row == MP_ROW_OPTIONS);
+    mp_hairline(p, k);
+    const list_item_t start = { "START", NULL, 0, map_off ? LIST_DIM : 0 };
+    list_row_at(p, p->list_top + k * p->pitch + MP_GAP, &start, m->mp_row == MP_ROW_START, k);
     card_t c = { 0 };
     c.adjustable = 1;
+    int faint = 0;
     switch (m->mp_row) {
     case MP_ROW_TYPE: c.name = "GAME TYPE"; c.value = type_value; c.options = offered_names; c.option_count = offered_n; c.option_current = offered_at; c.note = type_notes[type]; break;
     case MP_ROW_MAP: {
         const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
         const int swapped = mm && strcmp(mm->folder, mm->info.id) != 0;   /* a Halo 2 arena on a CE map's folder (map.c): its weapons are the CE stand-ins */
         snprintf(note, sizeof(note), "%s%s", map_notes[map], swapped ? " Some weapons swapped for their closest match." : "");   /* WHAT, not WHERE: no disc number (Cortana 2026-11-03) */
-        c.name = "MAP"; c.value = map_value; c.options = map_names; c.option_count = MAP_MP_COUNT; c.option_current = map; c.note = note;
+        c.name = "MAP"; c.value = map_value; c.options = map_names; c.option_count = MAP_MP_COUNT; c.option_current = map; c.note = map_off ? "Not available during crossplay." : note;
         break;
     }
+    case MP_ROW_XPLAY: c.name = "PC CROSSPLAY"; c.value = on_off[xplay]; c.note = MP_XPLAY_NOTE; break;
     case MP_ROW_BOTS:
+        if (locked) { c.name = "BOTS"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
         if (!bots) snprintf(note, sizeof(note), "No bots: you alone on the map.");
         else snprintf(note, sizeof(note), tg ? "%d players in all, split across both teams." : "%d players in all.", bots + 1);   /* one line on the card (no orphan word) */
         c.name = "BOTS"; c.value = bots_value; c.options = bot_counts; c.option_count = MENU_MP_BOTS_MAX + 1; c.option_current = bots; c.note = note;
         break;
-    case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Your side in a team game."; break;
-    case MP_ROW_SCORE:
-        snprintf(note, sizeof(note), "%s to win. Standard is %s.", mpo_score_unit(type), scores[menu_mp_score_default(type)]);
-        c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = score_n; c.option_current = score; c.note = note;
+    case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Pick your side."; break;
+    case MP_ROW_SCORE: c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = score_n; c.option_current = score; c.note = "Reach it and the match ends."; break;
+    case MP_ROW_SKILL:
+        if (locked) { c.name = "BOT SKILL"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
+        c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
         break;
-    case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
-    case MP_ROW_CUSTOM: c.name = "CUSTOMISE"; c.adjustable = 0; c.value = callsign; c.note = "Your callsign and armour, as others see them."; break;
-    case MP_ROW_HOST: c.name = "HOST"; c.adjustable = 0; c.note = "Let another console join this game."; break;
-    case MP_ROW_JOIN: c.name = "JOIN"; c.adjustable = 0; c.note = "Play in a game another console started."; break;
-    default: c.name = "START"; c.adjustable = 0; c.note = "Play against bots on this console."; break;
+    default: c.name = "START"; c.adjustable = 0; c.note = map_off ? "Not available during crossplay." : "Open the match and wait."; faint = map_off; break;
     }
     card_draw(p, &c);
-    if (m->mp_row >= MP_ROW_OPTIONS || m->mp_row == MP_ROW_CUSTOM) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
+    if (faint) footer(p, hints_back, 1, NULL, 0);
+    else if (m->mp_row >= MP_ROW_OPTIONS) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
+}
+
+/* MULTIPLAYER (UI-13, MP ELF only; docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): the three kinds of match, a hairline, CUSTOMISE and GAME OPTIONS. */
+static void page_mp_hub(page_t *p, const menu_t *m) {
+    static const char *const names[MP_HUB_ROWS] = { "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
+    static const char *const notes[MP_HUB_ROWS] = {
+        "Internet matches. Join and host are not in this build.", "Consoles on the same network.", "One other console, by its address.",
+        "Your callsign and armour, as others see them.", "Rules, players, items and indicators for matches you host."
+    };
+    char callsign[MP_CALLSIGN_CAP];
+    mp_callsign(m, callsign);
+    const char *values[MP_HUB_ROWS] = { NULL, NULL, NULL, callsign, mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
+    const int row = m->mp_hub_row < MP_HUB_ROWS ? m->mp_hub_row : 0;
+    begin(p, "MULTIPLAYER", 0, 0);
+    for (int k = 0; k < MP_HUB_ROWS; k++) {
+        const list_item_t it = { names[k], values[k], 0, 0 };
+        list_row_at(p, p->list_top + k * p->pitch + (k >= MP_HUB_CUSTOM ? MP_GAP : 0), &it, k == row, k);
+    }
+    mp_hairline(p, MP_HUB_CUSTOM);
+    net_indicator(p, &m->mp_net, "CONNECTION LOST");
+    card_t c = { 0 };
+    c.name = names[row]; c.value = values[row]; c.note = notes[row];
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* FIND MATCH / LOCAL (LAN) (UI-13): PC CROSSPLAY (its own saved bit), JOIN, HOST. FIND MATCH has no service in this build: JOIN and HOST faint. */
+static void page_mp_kind(page_t *p, const menu_t *m) {
+    const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : 0;
+    const int on = (m->mp_crossplay & (find ? MENU_XPLAY_FIND : MENU_XPLAY_LAN)) != 0;
+    mp_title(p, "MULTIPLAYER", find ? "FIND MATCH" : "LOCAL (LAN)", "CONNECTION LOST");
+    list_row_ex(p, MP_KIND_XPLAY, "PC CROSSPLAY", on_off[on], row == MP_KIND_XPLAY, LIST_ADJUST);
+    list_row_ex(p, MP_KIND_JOIN, "JOIN", find ? "Not in this build." : NULL, row == MP_KIND_JOIN, find ? LIST_DIM : 0);
+    list_row_ex(p, MP_KIND_HOST, "HOST", find ? "Not in this build." : NULL, row == MP_KIND_HOST, find ? LIST_DIM : 0);
+    card_t c = { 0 };
+    switch (row) {
+    case MP_KIND_XPLAY: c.name = "PC CROSSPLAY"; c.value = on_off[on]; c.adjustable = 1; c.note = MP_XPLAY_NOTE; break;
+    case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Open matches are not in this build." : "Type the other console's address."; break;
+    default: c.name = "HOST"; c.note = find ? "Hosting on the internet is not in this build." : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
+    }
+    card_draw(p, &c);
+    if (row == MP_KIND_XPLAY) footer(p, hints_adjust, 2, NULL, 0); else if (find) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
 }
 
 /* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub, and the page a hub row opens. A value row is "< VALUE >"; a row the engine does not read yet is faint with
@@ -2840,7 +2935,7 @@ int menu_draw_logo_shown(void) { return md_logo; }
 unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
     if (m->page == PAGE_TITLE) return title_pulse(now) / 10;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if ((m->page == PAGE_MP || menu_mp_net_page(m->page)) && net_blinks(&m->mp_net)) return 1u + (unsigned)((now / NET_BLINK_MS) & 1u);   /* the dot blinks: 2 redraws a second */
+    if ((m->page == PAGE_MP || m->page == PAGE_MP_HUB || m->page == PAGE_MP_KIND || menu_mp_net_page(m->page)) && net_blinks(&m->mp_net)) return 1u + (unsigned)((now / NET_BLINK_MS) & 1u);   /* the dot blinks: 2 redraws a second */
 #endif
     if (m->page == PAGE_WIDE_TEST) return now < m->wide_deadline ? (unsigned)((m->wide_deadline - now + 999) / 1000) : 0;   /* the seconds the page shows */
     return 0;
@@ -3252,6 +3347,8 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page == PAGE_MP) { page_mp(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
+    if (m->page == PAGE_MP_HUB) { page_mp_hub(&p, m); return 1; }
+    if (m->page == PAGE_MP_KIND) { page_mp_kind(&p, m); return 1; }
     if (m->page == PAGE_MP_HOST) { page_mp_host(&p, m); return 1; }
     if (m->page == PAGE_MP_JOIN) { page_mp_join(&p, m); return 1; }
     if (m->page == PAGE_MP_LEAVE) { page_mp_leave(&p, m); return 1; }

@@ -1,8 +1,8 @@
 /* tests/mp_net_menu_test.c (F-NET-JOIN-UI, MP ELF only: -DDCE_MULTIPLAYER=1): the MULTIPLAYER HOST / JOIN / LEAVE pages through the real menu.c and
  * src/net/menu_net.c over the mock link (tests/net_mock.h). Console 0 is the menu's; console 1 a bare net_play.h peer. HOST dials, waits, a player joins
- * (plates, callsigns, colours), B keeps the link, B again asks LEAVE MULTIPLAYER, DISCONNECT closes it; JOIN types the address digit by digit (clamped),
- * joins a peer host and shows its setup; START with bots closes the link first; a failed link is closed at once and its error stays. Run by
- * tests/test_mp_engine.py. */
+ * (plates, callsigns, colours), B keeps the link, B back to the hub asks LEAVE MULTIPLAYER, DISCONNECT closes it; JOIN types the address digit by digit (clamped),
+ * joins a peer host and shows its setup; the lobby's START alone (UI-13: the match with bots) closes the link first; a failed link is closed at once and its error
+ * stays. HOST is SET UP MATCH's START from LOCAL (LAN); JOIN is LOCAL (LAN)'s JOIN BY ADDRESS. Run by tests/test_mp_engine.py. */
 #include <stdio.h>
 #include <string.h>
 #include "menu.h"
@@ -44,7 +44,7 @@ static void reset(uint32_t dial_ms) {
     memset(&peer, 0, sizeof peer);
     menu_init(&m);
     memcpy(m.op.tag, "VALK", 5);
-    m.page = PAGE_MP;
+    m.page = PAGE_MP; m.mp_kind = MP_KIND_LAN;   /* SET UP MATCH from LOCAL (LAN) */
 }
 
 int main(void) {
@@ -53,7 +53,7 @@ int main(void) {
 
     /* HOST on dial-up: CONNECTING while dialling (the status line knows it dials), then WAITING with this console's address and one plate */
     reset(3000);
-    m.mp_row = MP_ROW_HOST;
+    m.mp_row = MP_ROW_START;
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_HOST && mock_opens[0] == 1);
     frames(500);
     CHECK(m.mp_net.ind.state == NET_IND_CONNECTING && m.mp_net.trying == NET_LINK_MODEM && m.mp_net.busy && m.mp_net.players == 0);
@@ -67,14 +67,15 @@ int main(void) {
     CHECK(m.mp_net.status == NET_PLAY_JOINED && m.mp_net.ind.state == NET_IND_ONLINE && m.mp_net.players == 2);
     CHECK(!strcmp(m.mp_net.slots[1].name, "ZEALOT") && m.mp_net.slots[1].colour == 40 && m.mp_net.slots[1].ping_ms != NET_PING_NONE);
     CHECK(st_peer == NET_PLAY_JOINED && !strcmp(peer.s.peer.name, "VALK") && net_play_match(&peer)->map == (uint8_t)m.mp_map && net_play_match(&peer)->score == 15);
-    CHECK(tap(INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_HOST);   /* START: the network match is step 5 */
+    CHECK(tap(INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_HOST && !m.mp_start_wait);   /* START with a player: the network match is not in this build */
     /* B: the session ends (the peer sees it), the link stays up, no second dial */
     CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);
     frames(300);
     CHECK(links[0].state == NET_L_UP && m.mp_net.busy && st_peer == NET_PLAY_ENDED && mock_opens[0] == 1);
-    /* B again: LEAVE MULTIPLAYER asks; STAY CONNECTED goes back; DISCONNECT closes the link and leaves */
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB);   /* SET UP MATCH, LOCAL (LAN): no question */
+    /* B on the hub: LEAVE MULTIPLAYER asks; STAY CONNECTED goes back; DISCONNECT closes the link and leaves */
     CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_LEAVE && m.mp_leave_row == MP_LEAVE_STAY);
-    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP);
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_HUB);
     tap(INPUT_BACK); tap(INPUT_DOWN);
     CHECK(m.page == PAGE_MP_LEAVE && m.mp_leave_row == MP_LEAVE_DISCONNECT);
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MAIN);
@@ -84,7 +85,7 @@ int main(void) {
     /* TEAM SLAYER: the team's colour on the wire (BLUE); no callsign: SPARTAN */
     reset(0);
     m.mp_type = 1; m.mp_team = 1; m.mp_score = menu_mp_score_default(1); m.op.tag[0] = 0;
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(200);
     mock_cur = 1; net_play_join(&peer, build_hash(), &PEER, IPS[0], NET_PORT_DEFAULT, 0);
     frames(1000);
@@ -93,7 +94,7 @@ int main(void) {
 
     /* JOIN: the address is typed; the default (192.168.001.000) is no host, so JOIN does nothing; a digit over 255 reads 255 */
     reset(0);
-    m.mp_row = MP_ROW_JOIN;
+    m.page = PAGE_MP_KIND; m.mp_kind_row = MP_KIND_JOIN;
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_ADDRESS && mock_opens[0] == 0);
     CHECK(menu_mp_join_ip(&m) == 0 && menu_mp_join_port(&m) == NET_PORT_DEFAULT);
     tap(INPUT_UP); tap(INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_PORT); tap(INPUT_DOWN); CHECK(m.mp_join_row == MP_JOIN_GO);
@@ -124,17 +125,20 @@ int main(void) {
     CHECK(m.mp_net.status == NET_PLAY_JOINED && m.mp_net.match.map == 4 && m.mp_net.match.gametype == 1 && m.mp_net.match.score == 25 && st_peer == NET_PLAY_JOINED);
     CHECK(m.mp_net.players == 2 && m.mp_net.slots[0].is_host && !strcmp(m.mp_net.slots[0].name, "ZEALOT") && m.mp_net.slots[1].is_you);
 
-    /* START with bots while joined: the link closes first, the match starts once it is down */
-    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);
+    /* back, HOST, START: the lobby on the same link; its START alone closes the link first, the match with bots starts once it is down */
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_JOIN);
+    tap(INPUT_DOWN); CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP);
     m.mp_row = MP_ROW_START;
-    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_start_wait && m.launch_level == 0 && m.page == PAGE_MP);
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_HOST && mock_opens[0] == 1);
+    frames(100);
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_start_wait && m.launch_level == 0 && m.page == PAGE_MP_HOST);
     frames(200);
     CHECK(!m.mp_start_wait && m.launch_level == 17 && m.page == PAGE_MAIN && links[0].state == NET_L_DOWN);
 
     /* B during the dial: the dial ends with no session (the dot says the link is up, LEAVE asks); START while a dial runs, then B: no LEAVE page, the
      * close goes on and the match starts once the link is down; HOST / JOIN while it closes are refused */
     reset(2000);
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(500);
     CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);
     frames(2000);
@@ -144,18 +148,15 @@ int main(void) {
     CHECK(m.mp_net.status == NET_PLAY_ENDED && st_peer != NET_PLAY_JOINED);   /* nobody listens */
     mock_cur = 0; menu_net_leave(); frames(200);
     reset(2000);
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
-    tap(INPUT_BACK);   /* back on MULTIPLAYER, the dial goes on */
-    m.mp_row = MP_ROW_START;
-    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_start_wait && m.page == PAGE_MP);
-    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN && !m.mp_start_wait);   /* B: no LEAVE page (the close is asked), the match is off */
+    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);   /* the lobby, dialling */
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_start_wait && m.page == PAGE_MP_HOST);   /* START alone while the dial runs: the close is asked */
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP && !m.mp_start_wait);   /* B: the match is off */
     frames(2500);
     CHECK(links[0].state == NET_L_DOWN && m.launch_level == 0);
     reset(0);
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(200);
-    tap(INPUT_BACK);
-    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);   /* the close starts */
+    tap(INPUT_ACCEPT);   /* the lobby's START alone: the close starts */
     CHECK(m.mp_start_wait && links[0].state == NET_L_CLOSING);
     mock_cur = 0; CHECK(menu_net_host(&m) == -1 && menu_net_join(&m) == -1);   /* HOST / JOIN refused while the link closes (the page stays) */
     frames(200);
@@ -164,13 +165,14 @@ int main(void) {
     /* the dial fails (no carrier): the link is closed at once, the error stays on the page; HOST again opens a new one */
     reset(500);
     mock_fail = 1;
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     frames(1000);
     CHECK(m.mp_net.error == NET_E_NO_CARRIER && links[0].state == NET_L_DOWN && !m.mp_net.busy && m.mp_net.ind.state == NET_IND_NONE);
-    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);   /* nothing to close: no LEAVE page */
-    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP);
+    CHECK(tap(INPUT_BACK) == MENU_BACK && tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB);
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MAIN);   /* nothing to close: no LEAVE page */
     m.page = PAGE_MP; mock_fail = 0;
-    m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     CHECK(mock_opens[0] == 2 && m.mp_net.error == 0);
     frames(1000);
     CHECK(m.mp_net.status == NET_PLAY_WAITING);
@@ -182,8 +184,19 @@ int main(void) {
     links[0].state = NET_L_FAILED; links[0].error = NET_E_LINK_LOST;
     frames(300);
     CHECK(m.mp_net.lost && m.mp_net.error == NET_E_LINK_LOST && links[0].state == NET_L_DOWN && m.mp_net.ind.state == NET_IND_NONE);
-    m.page = PAGE_MP; m.mp_row = MP_ROW_HOST; tap(INPUT_ACCEPT);
+    m.page = PAGE_MP; m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
     CHECK(!m.mp_net.lost && mock_opens[0] == 3);
+    mock_cur = 0; menu_net_leave(); frames(200);
+
+    /* a link that never came up: the lobby's START alone is the match with bots at once (nothing to close) */
+    reset(500);
+    mock_fail = 1;
+    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
+    frames(1000);
+    CHECK(!m.mp_net.busy && m.page == PAGE_MP_HOST);
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT);
+    frames(100);
+    CHECK(m.launch_level == 17 && m.page == PAGE_MAIN && !m.mp_start_wait);
 
     printf("mp_net_menu: %d failures\n", failures);
     return failures != 0;
