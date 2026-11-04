@@ -26,7 +26,7 @@ Counters use the gateway row format; read with `tools/net/gateway_report.py`.
 
 ## Install (after the user approves the move)
 
-Build machine: `bash kit/stage.sh <helper> <dce-directory> <lib dir> <out>`. Copy `<out>` to the server. Then, as root, one stage at a time; each stage works without the later ones:
+Build machine: `bash kit/stage.sh <helper> <dce-directory> <out>`. Copy `<out>` to the server. Then, as root, one stage at a time; each stage works without the later ones:
 
 ```sh
 bash install.sh base <domain>
@@ -34,6 +34,8 @@ bash install.sh directory <domain>
 bash install.sh gateway <domain>
 bash install.sh relay <domain>
 ```
+
+Firewall: ufw opens 22, 80, 443 TCP and 5400-5464 UDP. Server target: Ubuntu 26.10.
 
 DNS records, all A records to the server, DNS only (no proxy), TTL 300: `directory`, `origin`, `relay`. `relay` must not be proxied: it carries UDP.
 
