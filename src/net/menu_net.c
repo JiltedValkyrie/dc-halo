@@ -14,6 +14,7 @@
 #include "../net_play.h"
 #include "../version.h"
 #include "xbox_probe.h"
+_Static_assert(sizeof(((menu_net_view_t *)0)->xb_ip) / sizeof(uint32_t) == XBP_MAX, "the page keeps every address the search keeps");
 #include <string.h>
 
 #ifndef SERIAL_VERBOSE
@@ -73,7 +74,8 @@ static int menu_net_xbox_step(menu_t *m) {
     if (m->page != PAGE_MP_KIND || m->mp_kind != MP_KIND_LAN || menu_mp_lan_xplay(m) != MENU_LAN_XBOX) { xbp_stop(&xbp); v->xb_state = menu_net_xb_view(xbp.state); return 0; }
     const unsigned had = xbp.count;
     const int st = xbp_tick(&xbp, net_link_ms());
-    v->xb_state = menu_net_xb_view(st); v->xb_count = xbp.count; v->xb_ip = xbp.count ? xbp.r[0].ip : 0u;
+    v->xb_state = menu_net_xb_view(st); v->xb_count = xbp.count;
+    for (unsigned i = 0; i < XBP_MAX; i++) v->xb_ip[i] = i < xbp.count ? xbp.r[i].ip : 0u;
     const int why = st == XBP_FAILED ? xbp.fail : !had && xbp.count ? MP_FAIL_XBOX_JOIN : st == XBP_DONE && !xbp.count ? MP_FAIL_XBOX_NONE : -1;
     if (why < 0) return 0;
     menu_mp_fail(m, why);
@@ -84,7 +86,7 @@ int menu_net_xbox(menu_t *m) {
     if (np.opened) return MP_FAIL_CLOSING_JOIN;   /* a session still holds the link (Lead: the search only with none) */
     const int r = xbp_start(&xbp, net_link_ms());
     if (r) return r;
-    m->mp_net.xb_state = MENU_XB_SEARCHING; m->mp_net.xb_count = 0; m->mp_net.xb_ip = 0;
+    m->mp_net.xb_state = MENU_XB_SEARCHING; m->mp_net.xb_count = 0; memset(m->mp_net.xb_ip, 0, sizeof m->mp_net.xb_ip);
     return -1;
 }
 
