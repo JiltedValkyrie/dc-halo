@@ -38628,6 +38628,7 @@ typedef struct {
     float damage_impulse[3];              /* host: per-hit callback scratch, wu/s */
     uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
     uint8_t damage_velocity_valid, damage_hit_valid;
+    uint16_t damage_dropped;              /* host: reactions refused by a full queue */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -39673,9 +39674,9 @@ static void mp_level_remote_damage(unsigned kind, uint32_t id, const float sourc
     memset(r->online.damage_impulse, 0, sizeof r->online.damage_impulse);
     r->online.host_prediction.pending.valid = r->online.host_prediction.echo_valid = 0;
     r->online.arms.zoom = -1;
-    if (!mp_damage_push(&r->online.damage.tx, &e)) {
-        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: damage queue unavailable"); mp_leave = 1;
-    }
+    /* Health/score travel in SNAP; this is aftermath only. Backlog on a bad link
+     * loses one reaction, never the match. */
+    if (!mp_damage_push(&r->online.damage.tx, &e) && r->online.damage_dropped < UINT16_MAX) r->online.damage_dropped++;
 }
 
 /* One real-time capped attempt per rendered frame; retries always receive a
