@@ -997,7 +997,7 @@ def in_seat_clips(names, idle_name, seat):
     return name_or_permutations(names, seat + idle_name[at:]) if at > 0 else []
 
 
-def body_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, locomotion=False):
+def body_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, locomotion=False, extra_names=()):
     """The clips of the player's body graph the port can ever play, as antr animation indices (a set).  `index` is the FULL graph's usable_index.
     The body (src/level.c player_body_load) is the death body and the seated driver, and any model over this graph resolves its idle / move / stance
     clips by name and table at load (load_anims_graph):
@@ -1011,10 +1011,11 @@ def body_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, loc
       5. the `next` closure of all of it.
     locomotion=True (--body-trim-safe) also keeps what an actor on this graph would play: the stance rows' move / airborne clips, each idle's move-front / back / left / right and
     crouch idle (anim_find_related / anim_find_in_seat), every clip of the fire (DCFA) and melee (DCMC) rows.
+    extra_names: the clips a baked cutscene walks the Chief in (CINE_BODY_CLIPS, cinematic_paths.bin: recording_play on cyborg / cyborg_unarmed); exact names.
     Everything else (turns, reloads, throws, falls, the 36 crouch / 77 stand variants nothing selects) is not baked."""
     inv = {new: old for old, new in index.items()}
     names = [a.name for a in anims]
-    keep = set()
+    keep = {i for i, n in enumerate(names) if n in extra_names}
     for seat in antr["units"]:
         if (seat["label"] or "").lower() not in seat_labels and (seat["label"] or "").lower() != (CRYO_SEAT if CRYO_MAP else None):
             continue
@@ -1208,6 +1209,17 @@ HELD_ACTIONS = ("dive-", "evade-", "surprise-", "throw-grenade", "land-", "celeb
 # The base-graph clips other data names by exact name, per graph: cinematic_paths.bin (build_cinematics.py fails on a name that is not here), bodies.bin poses, customanim.bin.
 # DEPARTURE (RAM, Lead, b30 only, F-PARITY-EVADE): these held clips leave b30's campaign pak, what the map needs over the gate.  OpenCE plays them, the port plays none today: if F-PARITY-EVADE codes them, this list and b30's offset come back to the Lead.
 DIET_CUT = {"b30": ("stand sword surprise-", "stand sword dive-", "stand sword evade-", "stand sword land-", "celebrate", "warn", "signal-", "panic")}
+# The Chief's walk in a baked cutscene (2026-11-05, her boot: "the Chief's walk doesn't play"): build_cinematics bakes his recorded walk (recording_play) as a path whose clips level.c plays by name on the
+# Chief's OWN graph (anim_find on cyborg / cyborg_unarmed), and the lean body graph (body_keep) drops every move and turn clip because the Chief is never an AI actor, so the unit stood in its idle.
+# The names below are what each map's paths name that its lean cyborg graph lacks (tools/assets/build_cinematics.py checks every path against its own graph at bake time).  Whole graph maps (c40, d40) and a10
+# (frozen, pak golden) need none.  Sizes in the whole graph, table row included: alert unarmed move-front 4936 B, turn-left / turn-right 2928 B each, stand rifle move-front 3648 B, alert rifle move-front 6208 B.
+CINE_BODY_CLIPS = {
+    "a50": ("alert unarmed move-front", "alert unarmed turn-right", "alert unarmed turn-left"),   # rescue chief_walk_1, energy_lift chief_lift_watch
+    "b30": ("alert unarmed move-front",),                                                         # ledge chief_ledge_walk
+    "b40": ("alert unarmed move-front",),                                                         # extraction chief_walk_1 / chief_walk_2
+    "c10": ("stand rifle move-front",),                                                           # x50 chief_crouch_walk
+    "d20": ("alert rifle move-front",),                                                           # captain chief_walk_1
+}
 READER_NAMES = {"a30": {}, "b30": {"characters\\cyborg\\cyborg": ("alert unarmed idle%1", "alert unarmed move-front")}}
 LOOPED_ACTIONS = ("idle", "move-front", "move-back", "move-left", "move-right")
 
@@ -1327,6 +1339,19 @@ def used_actor_rows(scn):
             rows.update(location["actor type"] for location in (locations[:placed] if placed < len(locations) else locations) if placed > 0)
     rows.discard(-1)
     return rows
+
+
+def pak_graph_clips(path):
+    """anims.pak -> {antr tag index: the set of clip names of that DCN2 graph} (build_cinematics.py: a recorded path's clips must be in the graph of the unit that walks it)."""
+    d = Path(path).read_bytes()
+    out = {}
+    for i in range(struct.unpack_from("<I", d, 4)[0]):
+        key, off, size = struct.unpack_from("<III", d, 8 + 12 * i)
+        if (key & 0xF0000000) == 0x80000000 and d[off:off + 4] == b"DCN2":
+            nn, cnt = struct.unpack_from("<HH", d, off + 4)
+            table = off + 64 + ((nn * 2 + 3) & ~3)
+            out[key & 0xFFFF] = {d[table + 48 * c:table + 48 * c + 32].split(b"\0")[0].decode("latin-1") for c in range(cnt)}
+    return out
 
 
 def pak_clip_names(path):
@@ -1518,7 +1543,7 @@ def main(argv):
             if lean:
                 anims = clips_of(at)
                 keep_of[at] = body_keep(by_index[at].node, anims, clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(anims), melee, palette_labels,
-                                         "--body-trim-safe" in argv)
+                                         "--body-trim-safe" in argv, CINE_BODY_CLIPS.get(name, ()))
                 if diet:
                     keep_of[at] &= reader_keep(by_index[at].node, anims, clip_fields(pak[at][1]), clip_keys(pak[at][1]), usable_index(anims), palette_labels, set(),
                                                READER_NAMES[name].get(by_index[at].path, ()), True)
