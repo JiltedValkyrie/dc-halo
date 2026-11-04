@@ -6,8 +6,9 @@
 #include "mp_body.h"
 #include "mp_motion.h"
 #include "mp_weapon.h"
+#include "mp_snapshot.h"
 /* ONLINE_TYPE */
-_Static_assert(sizeof(mp_online_t) == 640, "current online state uses 640 B of bot-nav storage");
+_Static_assert(sizeof(mp_online_t) == 780, "current online state uses 780 B of bot-nav storage");
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "existing storage fits");
 typedef struct { mp_match_t match; mp_online_t online; float pitch[7]; } mp_run_t;
 static mp_run_t *mp_run;

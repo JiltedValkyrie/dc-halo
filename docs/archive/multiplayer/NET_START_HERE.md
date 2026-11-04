@@ -24,11 +24,16 @@ The contributor branch also exposes `amove_human_step` and matching post-clip
 helpers: the real player capsule/physics in a reserved existing actor slot,
 with independent state and identity/reset checks. AI/idle gravity skip that
 slot. No additional body allocation. Validated guest INPUT now drives the host
-remote human movement consumer; its 640 B context reuses existing bot-nav work
+remote human movement consumer; its 780 B context reuses existing bot-nav work
 storage. Sending and valid-gameplay acknowledgement require the current RUN
 ticket. Persistent human weapon state now drives host-owned shots with real
 ammo/reload/heat and validated inventory slots. Human melee/grenade/pickup and
-sound/pose events, guest sampling and authoritative snapshots are still unwired.
+sound/pose events and guest sampling remain unwired. The host now sends current
+two-player SNAP at the modem/BBA cadence after frame simulation; the guest
+validates the whole pair into an inbox before advancing its tick. Applying that
+inbox needs loss-safe unit/life identity, inventory/rules/events and separation
+of guest presentation/prediction from host damage/recharge/pickup authority.
+The current 78 B SNAP has no life generation and cannot identify a missed respawn.
 This remains host-tested preparation behind the post-RUN stop,
 not a playable network gameplay loop. See the latest plan checkpoint for tests.
 
@@ -40,7 +45,7 @@ checks are also required; no compatibility acceptance is implied by a host test.
 
 ## In one paragraph
 
-Multiplayer is its own executable (the "MP ELF", built with `-DDCE_MULTIPLAYER=1`, Disc 3). It already plays Slayer and Team Slayer offline against bots. The network layer underneath it is built and tested: the link to the Broadband Adapter or modem, the join handshake, reliability bits and ping, the HOST and JOIN menu pages, and the encoders for player input and match snapshots. What is not built is the part that makes a match run over the network: driving the remote player from received input, drawing the host's snapshot on the guest, prediction, and reliable game events. That part is yours. Sections 6 and 7 cover the agreed design and the cost estimates done so far.
+Multiplayer is its own executable (the "MP ELF", built with `-DDCE_MULTIPLAYER=1`, Disc 3), with an existing offline bot mode. On this contributor branch the online loader, host remote movement/weapons and host snapshot stream have native fixture coverage. Guest input sending, applying host state, prediction, reliable lifecycle/inventory/rules events and remaining human combat still prevent a network match. Online launch stays disabled. The latest checkpoint above and PVP_MODERN_PLAN.md supersede the original upstream implementation-status and cost estimates below.
 
 ## 1. Branch and who commits
 
