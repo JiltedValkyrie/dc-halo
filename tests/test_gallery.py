@@ -862,7 +862,7 @@ class WiringTests(unittest.TestCase):
     def test_menu_row(self):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertIn("#define GALLERY_MODE 1", menu_h)
-        self.assertIn("#define MAIN_ROWS (4 + GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE)", menu_h)
+        self.assertIn("#define MAIN_ROWS (5 + FIREFIGHT_MODE)", menu_h)
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("if (m->campaign_active) return MENU_SILENT;", menu_c)
         main_c = (ROOT / "src/main.c").read_text(encoding="utf-8")

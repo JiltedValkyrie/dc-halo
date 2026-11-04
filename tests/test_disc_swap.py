@@ -120,7 +120,8 @@ class Wiring(unittest.TestCase):
         single image is a load error, not a disc number."""
         prompt = self.text("src/disc_prompt.c")
         self.assertIn("disc_swap_all_present(&io, MAP_COUNT)", prompt)
-        self.assertIn("disc_swap_ensure(&io, map, disc_single_image(), &shown)", prompt)
+        self.assertIn("disc_swap_ensure(&io, map, ask ? 0 : disc_single_image(), &shown)", prompt)   # ask: F15.exec's file prompt, the caller decided a release disc
+        self.assertIn("return prompt_run(NULL, map);", prompt)
         self.assertIn('"Disc swap: SINGLE IMAGE: all %u maps present, disc prompts off\\n"', prompt)
         self.assertIn("static int single_image = -1;", prompt)   # cached after the first probe
         main = self.text("src/main.c")
@@ -128,7 +129,7 @@ class Wiring(unittest.TestCase):
         self.assertLess(main.index("menu.single_image = (uint8_t)disc_single_image();"), main.index("disc_prompt_ensure((unsigned)menu.level)"))
         level = self.text("src/level.c")
         self.assertIn('"%s: map files missing on this image"', level)
-        self.assertIn('disc_single_image() ? "%s is not on this image" : "%s is on the other disc"', level)
+        self.assertIn('disc_single_image() ? "%s is not on this disc" : "%s is on the other disc"', level)
 
     def test_disc_texts_follow_presence_or_single_image(self):
         """Every disc-number text the menus draw sits under a presence test (con_present) or the single-image rule: a single image never shows

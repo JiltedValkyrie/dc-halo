@@ -13,6 +13,7 @@
 #include <string.h>
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12) */
 #endif
 
 static void audio_defaults(menu_t *m) {
@@ -380,6 +381,43 @@ uint32_t menu_mp_join_ip(const menu_t *m) {
     return a == 0 || d == 0 || d == 255u ? 0 : ip;   /* no host has a network's own number or a broadcast address */
 }
 uint16_t menu_mp_join_port(const menu_t *m) { return (uint16_t)mp_join_field(m, MENU_MP_JOIN_ADDR, MENU_MP_JOIN_PORT); }
+/* the pop-up of each MP_FAIL_*: its title and words (Gouache + Scholar 11-05; the link's own causes named, Gouache asked: net.h NET_E_*, net_play.h NET_PLAY_*) */
+static const struct { uint8_t kind; const char *text; } mp_fails[MP_FAIL_COUNT] = {
+    [MP_FAIL_ADDRESS] = { MENU_POP_JOIN, "The address is not valid. Check all four numbers." },
+    [MP_FAIL_PORT] = { MENU_POP_JOIN, "The port must be between 1 and 65535." },
+    [MP_FAIL_CLOSING_JOIN] = { MENU_POP_JOIN, "The last connection is still closing. Try again." },   /* net_play_open: the link CLOSING (or FAILED, not yet closed) */
+    [MP_FAIL_CLOSING_HOST] = { MENU_POP_HOST, "The last connection is still closing. Try again." },
+    [MP_FAIL_NO_LINK] = { MENU_POP_NET, "No network link. Check the cable and the adapter." },   /* NET_E_NO_ADAPTER: no BBA, no modem */
+    [MP_FAIL_DHCP] = { MENU_POP_NET, "The network gave no address. Check the router." },        /* NET_E_DHCP */
+    [MP_FAIL_DIALTONE] = { MENU_POP_NET, "No dial tone. Check the phone cable." },              /* NET_E_NO_DIALTONE */
+    [MP_FAIL_CARRIER] = { MENU_POP_NET, "The number did not answer." },                        /* NET_E_NO_CARRIER */
+    [MP_FAIL_LOGIN] = { MENU_POP_NET, "The dial-up connection failed." },                        /* NET_E_PPP: ppp_init, no PPP device, the login (Parity 11-05) */
+    [MP_FAIL_PORT_BUSY_HOST] = { MENU_POP_HOST, "The port is in use." },                       /* NET_E_BIND */
+    [MP_FAIL_PORT_BUSY_JOIN] = { MENU_POP_JOIN, "The port is in use." },
+    [MP_FAIL_NOMEM] = { MENU_POP_NET, "Not enough memory for the network." },                  /* NET_E_NOMEM */
+    [MP_FAIL_NET_START] = { MENU_POP_NET, "The network could not start." },                    /* NET_E_SOCKET */
+    [MP_FAIL_LINK_LOST] = { MENU_POP_NET, "The connection dropped." },                         /* NET_E_LINK_LOST */
+    [MP_FAIL_NO_ANSWER] = { MENU_POP_JOIN, "No answer from the host." },                       /* NET_PLAY_NO_ANSWER: no WELCOME in 10 s */
+    [MP_FAIL_REFUSED] = { MENU_POP_JOIN, "The host refused the join." },                       /* NET_PLAY_REFUSED: full, closed, map, game type */
+    [MP_FAIL_VERSION] = { MENU_POP_JOIN, "Different version. Both sides need the same build." },   /* NET_PLAY_REFUSED: NET_R_OLD / NEW / BUILD */
+    [MP_FAIL_HOST_LOST] = { MENU_POP_LOST, "The host stopped answering." },                    /* NET_PLAY_LOST: silent 15 s */
+    [MP_FAIL_XBOX_NONE] = { MENU_POP_JOIN, "No Xbox answered." },
+    [MP_FAIL_XBOX_REFUSED] = { MENU_POP_JOIN, "The Xbox refused." },
+    [MP_FAIL_XBOX_JOIN] = { MENU_POP_JOIN, "This build cannot join Xbox matches." },   /* Parity 11-05: true about us, claims nothing about the Xbox */
+    [MP_FAIL_FIND_SERVICE] = { MENU_POP_JOIN, "This build has no online match service." },   /* find_join (Gouache 11-05) */
+    [MP_FAIL_FIND_SERVICE_HOST] = { MENU_POP_HOST, "This build has no online match service." },   /* find_host */
+};
+/* LOCAL (LAN) CROSSPLAY one step (A or RIGHT +1, LEFT -1), wrapping NONE, PC, XBOX: bit 5 PC, bit 6 XBOX */
+static void mp_lan_xplay_step(menu_t *m, int r) {
+    const int v = (menu_mp_lan_xplay(m) + r + MENU_LAN_XPLAYS) % MENU_LAN_XPLAYS;
+    m->mp_crossplay = (uint8_t)((m->mp_crossplay & ~(MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX)) | (v == MENU_LAN_PC ? MENU_XPLAY_LAN : v == MENU_LAN_XBOX ? MENU_XPLAY_LAN_XBOX : 0u));
+}
+menu_sound_t menu_mp_fail(menu_t *m, int why) {
+    if ((unsigned)why >= MP_FAIL_COUNT) return MENU_SILENT;
+    menu_show_load_error(m, mp_fails[why].text);
+    m->load_error_back = mp_fails[why].kind;
+    return MENU_MOVE;
+}
 /* UP / DOWN on a digit: 0..9 wrapping; an octet over 255 reads 255, a port over 65535 reads 65535 (the digits change to say so) */
 static void mp_join_digit(menu_t *m, int step) {
     const int pos = m->mp_join_pos, port = pos >= MENU_MP_JOIN_ADDR, at = port ? MENU_MP_JOIN_ADDR : pos / 3 * 3, n = port ? MENU_MP_JOIN_PORT : 3;
@@ -389,6 +427,145 @@ static void mp_join_digit(menu_t *m, int step) {
     if (v <= max) return;
     v = max;
     for (int i = n - 1; i >= 0; i--, v /= 10u) m->mp_join_digits[at + i] = (uint8_t)(v % 10u);
+}
+/* values and notes: the tree file (Scholar yes on the shortened words) */
+const mpo_def_t mpo_defs[] = {
+    { MP_SET_LIVES, 1, "LIVES", "INFINITE|1|3|5", "How many times you come back." },
+    { MP_SET_HEALTH, 1, "HEALTH", "50%|100%|150%|200%|300%|400%", "Health and shields you start with." },
+    { MP_SET_SHIELDS, 0, "SHIELDS", "ON|OFF", "Off: everyone dies a lot faster." },
+    { MP_SET_RESPAWN, 1, "RESPAWN TIME", "INSTANT|5 S|10 S|15 S", "The wait after you die." },
+    { MP_SET_RESPAWN_GROWTH, 1, "RESPAWN GROWTH", "NONE|5 S|10 S|15 S", "Each death adds this to the wait. A kill takes it off." },
+    { MP_SET_ODD_MAN_OUT, 1, "ODD MAN OUT", "ON|OFF", "Last one dead waits for the next death." },
+    { MP_SET_INVISIBLE, 0, "INVISIBLE PLAYERS", "ON|OFF", "Everyone invisible, all the time." },
+    { MP_SET_SUICIDE, 1, "SUICIDE PENALTY", "NONE|5 S|10 S|15 S", "Extra wait after you kill yourself." },
+    { MP_SET_INFINITE_GRENADES, 0, "INFINITE GRENADES", "ON|OFF", "Grenades never run out. Four players or fewer." },
+    { MP_SET_WEAPON_SET, 0, "WEAPON SET", "NORMAL|PISTOLS|RIFLES|PLASMA|SNIPER|NO SNIPING|ROCKETS|SHOTGUNS|SHORT RANGE|HUMAN|NORMAL", "What replaces the weapons on the map." },
+    { MP_SET_VEHICLE_SET, 0, "VEHICLE SET", "ALL|NONE|WARTHOG|GHOST|SCORPION", "Which vehicles the map gets." },
+    { MP_SET_START_EQ, 0, "STARTING EQUIPMENT", "CUSTOM|GENERIC", "The map's own starting weapons, or the same everywhere." },
+    { MP_SET_RADAR, 0, "OBJECTIVES", "TRACKER|MARKERS|NONE", "Flags, hills and balls on the tracker, on screen, or not at all." },
+    { MP_SET_RADAR_OTHERS, 0, "PLAYERS ON TRACKER", "ON|OFF", "Moving players show on your tracker." },
+    { MP_SET_FRIENDS_ON_SCREEN, 0, "FRIEND MARKERS", "ON|OFF", "Triangles over your teammates." },
+    /* SLAYER */
+    { MP_SET_DEATH_BONUS, 1, "DEATH BONUS", "ON|OFF", "Run a little faster each time you die." },
+    { MP_SET_KILL_PENALTY, 1, "KILL PENALTY", "ON|OFF", "Run a little slower each kill you make." },
+    { MP_SET_KILL_IN_ORDER, 0, "KILL IN ORDER", "ON|OFF", "Only your marked target counts." },
+    /* CTF */
+    { MP_SET_ASSAULT, 0, "ASSAULT", "ON|OFF", "Carry your own flag into their base to score." },
+    { MP_SET_SINGLE_FLAG, 0, "SINGLE FLAG", "OFF|1 MIN|2 MIN|3 MIN|5 MIN|10 MIN", "One flag; sides swap attack and defence on the clock." },
+    { MP_SET_FLAG_MUST_RESET, 1, "FLAG MUST RESET", "ON|OFF", "The flag goes home by itself, not by touch." },
+    { MP_SET_FLAG_AT_HOME, 1, "FLAG AT HOME TO SCORE", "ON|OFF", "No score while your own flag is out." },
+    /* KING */
+    { MP_SET_MOVING_HILL, 1, "MOVING HILL", "ON|OFF", "The hill jumps to a new spot every minute." },
+    /* ODDBALL */
+    { MP_SET_BALL_TRAIT_WITH, 1, "WITH BALL", "NONE|INVISIBLE|EXTRA DAMAGE|DAMAGE RESISTANT", "Your edge while you hold the ball." },
+    { MP_SET_BALL_TRAIT_WITHOUT, 1, "WITHOUT BALL", "NONE|INVISIBLE|EXTRA DAMAGE|DAMAGE RESISTANT", "Everyone else's edge while you hold it." },
+    { MP_SET_BALL_SPEED, 1, "SPEED WITH BALL", "NORMAL|SLOW|FAST", "How fast the carrier runs." },
+    { MP_SET_BALL_TYPE, 1, "BALL TYPE", "NORMAL|REVERSE TAG|JUGGERNAUT", "Hold the ball, be It, or be the Juggernaut." },
+    { MP_SET_BALL_RANDOM_START, 0, "RANDOM START", "ON|OFF", "The ball appears somewhere new." },
+    { MP_SET_BALL_COUNT, 1, "BALLS", "1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16", "How many balls are in play." },
+    /* RACE */
+    { MP_SET_TEAM_SCORING, 1, "TEAM SCORING", "LOWEST|HIGHEST|SUM", "How a team's score is counted." },
+    { MP_SET_RACE_TYPE, 1, "RACE TYPE", "NORMAL|ANY ORDER|RALLY", "Flags in order, any order, or one flag at a time." },
+    /* the mirrors: one stored value, two places */
+    { MPO_SCORE_MIRROR, 1, "SCORE TO WIN", "", "What it takes to win this match." },
+    { MPO_TEAM_MIRROR, 1, "TEAM PLAY", "OFF|ON", "Two sides, Red and Blue." },
+};
+_Static_assert(sizeof(mpo_defs) / sizeof(mpo_defs[0]) == MPO_DEF_COUNT, "menu_mp_opt.h MPO_DEF_COUNT");
+
+uint8_t menu_mp_opt_store[MP_SET_COUNT];   /* GAME OPTIONS: 0 = the type's own, else 1 + the index; session only (menu_mp_opt.h) */
+
+/* GAME OPTIONS (UI-12). The hub: MPO_HUB_* rows; a page: its rows (mpo_page_rows, DREAMCAST: mpo_dc_rows) then RESTORE DEFAULTS. A row the engine does not read is faint and the
+ * cursor skips it. mp_opt_sub counts rows from 0; the row after the last is RESTORE DEFAULTS. */
+static int mpo_sub_rows(const menu_t *m, uint8_t *ids) {
+    if (m->mp_opt_page == MPO_PAGE_DREAMCAST) { for (int i = 0; i < MPO_DC_ROWS; i++) ids[i] = (uint8_t)(MPO_DC_BASE + i); return MPO_DC_ROWS; }
+    return mpo_page_rows(mpo_mode(m->mp_type), m->mp_opt_page, ids);   /* the game type's mode page */
+}
+static int mpo_row_live(const menu_t *m, uint8_t id) {
+    if (MPO_IS_DC(id)) return 1;
+    if (id == MPO_TEAM_MIRROR) return mpo_mode(m->mp_type) == MP_MODE_SLAYER;   /* SLAYER <-> TEAM SLAYER; the other types have no team twin */
+    const mpo_def_t *d = mpo_def(id);
+    return d && d->live;
+}
+/* DREAMCAST: forward LEFT / RIGHT / A to the VIDEO handler on the same row (one stored value) */
+static menu_sound_t update(menu_t *m, unsigned input, uint64_t now);
+static menu_sound_t mpo_dc_step(menu_t *m, unsigned input, unsigned pressed, unsigned movement, uint64_t now, int n) {
+    const video_row_id_t want = (video_row_id_t)mpo_dc_rows[n];
+    for (int tab = 0; tab < VIDEO_TABS; tab++)
+        for (int r = 0; r < video_tab_row_count[tab]; r++) {
+            if (video_tab_rows[tab][r] != want) continue;
+            const menu_page_t page = m->page; const int vtab = m->video_tab, vrow = m->video_row;
+            m->page = PAGE_VIDEO; m->video_tab = tab; m->video_row = r;
+            m->previous = input & ~pressed; if (movement) m->direction = 0;   /* the handler sees this press and this step again (update derives both from these two) */
+            const menu_sound_t sound = update(m, input, now);
+            m->page = page; m->video_tab = vtab; m->video_row = vrow;
+            return sound;
+        }
+    return MENU_SILENT;
+}
+static menu_sound_t mp_opt_update(menu_t *m, unsigned input, unsigned movement, unsigned pressed, uint64_t now) {
+    const int hub = m->page == PAGE_MP_OPT;
+    uint8_t ids[MPO_MAX_ROWS];
+    const int n = hub ? 0 : mpo_sub_rows(m, ids);
+    const int rows = hub ? MPO_HUB_ROWS : n + (m->mp_opt_page == MPO_PAGE_DREAMCAST ? 0 : 1);   /* DREAMCAST has no RESTORE: VIDEO owns those values */
+    uint8_t *cursor = hub ? &m->mp_opt_row : &m->mp_opt_sub;
+    if (*cursor >= rows) *cursor = 0;
+    if (movement & (INPUT_UP | INPUT_DOWN)) {
+        const int step = (movement & INPUT_DOWN) ? 1 : rows - 1;
+        for (int k = 0; k < rows; k++) {
+            *cursor = (uint8_t)((*cursor + step) % rows);
+            if (hub || *cursor >= n || mpo_row_live(m, ids[*cursor])) break;   /* RESTORE always stops it */
+        }
+        return MENU_MOVE;
+    }
+    if (hub) {
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_opt_row == MPO_HUB_RESTORE) { mpo_restore_all(); return MENU_ACCEPT; }
+        m->mp_opt_page = m->mp_opt_row; m->mp_opt_sub = 0; m->page = PAGE_MP_OPTP;
+        uint8_t sub[MPO_MAX_ROWS];
+        const int c = mpo_sub_rows(m, sub);
+        for (int k = 0; k < c && !mpo_row_live(m, sub[m->mp_opt_sub]); k++) m->mp_opt_sub++;   /* the first row the engine reads */
+        return MENU_ACCEPT;
+    }
+    const int dir = (movement & INPUT_RIGHT) ? 1 : -1;
+    const int horizontal = (movement & (INPUT_LEFT | INPUT_RIGHT)) != 0, accept = (pressed & INPUT_ACCEPT) != 0;
+    if (m->mp_opt_sub >= n) {   /* RESTORE DEFAULTS */
+        if (!accept) return MENU_SILENT;
+        mpo_restore_page(mpo_mode(m->mp_type), m->mp_opt_page);
+        if (m->mp_opt_page == MPO_PAGE_MODE) m->mp_score = menu_mp_score_default(m->mp_type);   /* the mirror of the first page */
+        return MENU_ACCEPT;
+    }
+    if (!horizontal && !accept) return MENU_SILENT;
+    const uint8_t id = ids[m->mp_opt_sub];
+    if (!mpo_row_live(m, id)) return MENU_SILENT;
+    if (MPO_IS_DC(id)) return mpo_dc_step(m, input, pressed, movement, now, id - MPO_DC_BASE);
+    if (id == MPO_SCORE_MIRROR) { const int sc = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + (horizontal ? dir : 1) + sc) % sc; return MENU_MOVE; }
+    if (id == MPO_TEAM_MIRROR) { m->mp_type = m->mp_type == MP_TYPE_SLAYER ? MP_TYPE_TEAM_SLAYER : MP_TYPE_SLAYER; m->mp_score = menu_mp_score_default(m->mp_type); mpo_restore_all(); return MENU_MOVE; }
+    return mpo_step(m->mp_type, id, horizontal ? dir : 1) ? MENU_MOVE : MENU_SILENT;
+}
+
+/* CUSTOMISE (UI-09) back to MULTIPLAYER */
+static int mp_custom_leave(menu_t *m) {
+    m->profile_edit = 0;
+    m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_CUSTOM;
+    return MENU_BACK;
+}
+
+int menu_mp_map_shared(int map) {
+    const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
+    return mm && !strcmp(mm->folder, mm->info.id);
+}
+
+/* MAP LEFT / RIGHT: the next map, wrapping; with PC CROSSPLAY on, the next one a PC has too (UI-13; a CE map is always there) */
+static void mp_map_step(menu_t *m, int r) {
+    for (int i = 0; i < MAP_MP_COUNT; i++) {
+        m->mp_map = (m->mp_map + r + MAP_MP_COUNT) % MAP_MP_COUNT;
+        if (!menu_mp_crossplay(m) || menu_mp_map_shared(m->mp_map)) return;
+    }
+}
+
+/* SET UP MATCH's rows: TEAM only in a team type, PC CROSSPLAY only from LOCAL (LAN); the others always (a faint one takes the cursor) */
+static int mp_row_shown(const menu_t *m, int row) {
+    return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : 1;
 }
 #endif
 
@@ -575,7 +752,7 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
     if (menu_net_tick) menu_net_tick(m);   /* the link and the session (src/net/menu_net.c), every frame: none of it waits */
     if (m->mp_start_wait && !m->mp_net.busy) {   /* START with bots asked while a link was up: the match once it is down */
         m->mp_start_wait = 0;
-        if (m->page == PAGE_MP) { m->launch_level = 17; m->page = PAGE_MAIN; }
+        if (m->page == PAGE_MP_HOST) { m->launch_level = 17; m->page = PAGE_MAIN; }
     }
 #endif
     menu_sound_t sound = update(m, input, now);
@@ -730,7 +907,7 @@ static menu_sound_t discog_page(menu_t *m, unsigned pressed, unsigned movement) 
         if (m->dg_view == DG_VIEW_PLAYER) { m->dg_view = p->scope < 0 ? DG_VIEW_LIST : DG_VIEW_ALBUM; return MENU_BACK; }
         if (m->dg_view == DG_VIEW_ALBUM) { m->dg_view = DG_VIEW_LIST; return MENU_BACK; }
         discog_stop(p);
-        m->page = PAGE_MAIN;
+        m->page = PAGE_EXTRAS;
         return MENU_BACK;
     }
     const int accept = (pressed & INPUT_ACCEPT) != 0;
@@ -785,13 +962,7 @@ const uint8_t menu_main_order[MAIN_TABLE_ROWS] = {
 #if FIREFIGHT_MODE
     MAIN_FIREFIGHT,
 #endif
-    MAIN_RECORDINGS,
-#if GALLERY_MODE
-    MAIN_GALLERY,
-#endif
-#if DISCOGRAPHY_MODE
-    MAIN_DISCOGRAPHY,
-#endif
+    MAIN_EXTRAS,
     MAIN_SETTINGS, MAIN_CREDITS
 };
 #define MENU_STICK_DEAD 48   /* the menu's stick threshold, of 127 */
@@ -832,7 +1003,6 @@ unsigned menu_key_input(const controls_input_t *in) {
 int menu_main_row_of(int id) {
     int k = 0;
     for (int i = 0; i < MAIN_TABLE_ROWS; i++) {
-        if (menu_main_order[i] == MAIN_RECORDINGS) continue;
         if (menu_main_order[i] == id) return k;
         k++;
     }
@@ -841,9 +1011,8 @@ int menu_main_row_of(int id) {
 
 /* Which ids a running campaign hides (menu.h menu_main_rows). */
 /* campaign: 0 title, 1 a campaign running, 2 an OUTPOST / FIREFIGHT run running (its pause menu has no VIDEO row either: the arena's props, world and objects are fixed, VIDEO stays on the title's main menu). */
-/* 4: the title's list with RECORDINGS, once a scene was seen (F-THEATRE) */
-static int main_mode(const menu_t *m) { return m->campaign_active ? (m->run_active ? 2 : 1) : m->played ? 4 : 0; }
-static int main_hidden(int id, int campaign) { return id == MAIN_RECORDINGS ? campaign != 4 : (campaign & 3) && (id == MAIN_MULTIPLAYER || id == MAIN_FIREFIGHT || id == MAIN_GALLERY || id == MAIN_DISCOGRAPHY || id == MAIN_CREDITS); }
+static int main_mode(const menu_t *m) { return m->campaign_active ? (m->run_active ? 2 : 1) : 0; }
+static int main_hidden(int id, int campaign) { return (campaign & 3) && (id == MAIN_MULTIPLAYER || id == MAIN_FIREFIGHT || id == MAIN_EXTRAS || id == MAIN_CREDITS); }
 static int main_rows_for(int campaign) {
     int n = 0;
     for (int i = 0; i < MAIN_TABLE_ROWS; i++) n += !main_hidden(menu_main_order[i], campaign);
@@ -874,6 +1043,7 @@ int menu_main_shown_row_of(const menu_t *m, int id) { return main_row_for(main_m
 #define MENU_REPEAT_INTERVAL_MS 140
 void menu_show_load_error(menu_t *m, const char *text) {
     snprintf(m->load_error, sizeof(m->load_error), "%s", text ? text : "");
+    m->load_error_back = 0;
     m->previous = ~0u;   /* the press that ended the level is not a press on OK: it must be let go first */
     m->direction = 0;
 }
@@ -884,7 +1054,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     m->previous = input;
     if (m->load_error[0]) {   /* the pop-up has the pad: A / ENTER / START (all INPUT_ACCEPT) or B / ESC dismiss it, nothing else gets through to the page behind */
         m->direction = 0;
-        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->load_error[0] = 0; return (pressed & INPUT_ACCEPT) ? MENU_ACCEPT : MENU_BACK; }
+        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) {
+            m->load_error[0] = 0;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            if (m->load_error_back >= MENU_POP_JOIN) return MENU_MOVE;   /* an MP failure: the tick only (Gouache) */
+#endif
+            return (pressed & INPUT_ACCEPT) ? MENU_ACCEPT : MENU_BACK;
+        }
         return MENU_SILENT;
     }
     if (m->page != PAGE_TITLE) m->code_pos = 0;
@@ -1037,9 +1213,19 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_DISCOG) return discog_page(m, pressed, movement);
+    if (m->page == PAGE_EXTRAS) {   /* her 11-04 night: ONI DATABASE (DREAMCAST MAGIC: main.c runs level_gallery, back here), DISCOGRAPHY (DEPARTURE, not OpenCE: the music player), THEATRE (F-THEATRE: a scene seen plays again; unseen rows show ?????) */
+        if (pressed & INPUT_BACK) { m->page = PAGE_MAIN; return MENU_BACK; }
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->extras_row = (uint8_t)((m->extras_row + ((movement & INPUT_DOWN) ? 1 : EXTRAS_ROWS - 1)) % EXTRAS_ROWS); return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->extras_row == EXTRAS_ONI) { if (!GALLERY_MODE) return MENU_SILENT; m->launch_level = 6; return MENU_ACCEPT; }
+        if (m->extras_row == EXTRAS_DISCOG) { if (!DISCOGRAPHY_MODE) return MENU_SILENT; m->page = PAGE_DISCOG; m->dg_view = DG_VIEW_LIST; m->dg_row = 0; return MENU_ACCEPT; }
+        if (!m->played) return MENU_SILENT;   /* THEATRE: no scene seen yet */
+        m->page = PAGE_RECORDINGS; m->rec_row = 0;
+        return MENU_ACCEPT;
+    }
     if (m->page == PAGE_RECORDINGS) {   /* F-THEATRE: A plays a row that was seen; main.c action 16 comes back here */
         const int rows = menu_recording_rows(m);
-        if (pressed & INPUT_BACK) { m->page = PAGE_MAIN; return MENU_BACK; }
+        if (pressed & INPUT_BACK) { m->page = PAGE_EXTRAS; return MENU_BACK; }
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->rec_row = (m->rec_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT) || !(m->played >> menu_recording_id(m, m->rec_row) & 1u)) return MENU_SILENT;
         m->launch_level = 16;
@@ -1054,6 +1240,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_SILENT;
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_MP_CUSTOM && m->profile_edit) {   /* UI-09 NAME: the TAG editor widened to 8 (UP / DOWN the letter, LEFT / RIGHT the next, A or B done; FRIENDS_BRIEF) */
+        m->profile_pos = clamp(m->profile_pos, 0, MENU_MP_NAME_LEN - 1);
+        if (pressed & (INPUT_ACCEPT | INPUT_BACK)) { m->profile_edit = 0; return MENU_ACCEPT; }
+        if (movement & (INPUT_UP | INPUT_DOWN)) { opp_tag_edit(m->mp_name, MENU_MP_NAME_LEN, (unsigned)m->profile_pos, (movement & INPUT_UP) ? 1 : -1); m->dirty = 1; return MENU_MOVE; }
+        if (movement & (INPUT_LEFT | INPUT_RIGHT)) { m->profile_pos = (m->profile_pos + ((movement & INPUT_RIGHT) ? 1 : MENU_MP_NAME_LEN - 1)) % MENU_MP_NAME_LEN; return MENU_MOVE; }
+        return MENU_SILENT;
+    }
     if (m->page == PAGE_MP_JOIN && m->mp_join_edit) {   /* ADDRESS / PORT: UP / DOWN the digit, LEFT / RIGHT the next one (wrapping in the field), A or B is done */
         const int port = m->mp_join_row == MP_JOIN_PORT, lo = port ? MENU_MP_JOIN_ADDR : 0, n = port ? MENU_MP_JOIN_PORT : MENU_MP_JOIN_ADDR;
         m->mp_join_pos = (uint8_t)clamp(m->mp_join_pos, lo, lo + n - 1);
@@ -1066,10 +1259,22 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (pressed & INPUT_BACK) {
         if (m->page == PAGE_TITLE) return MENU_SILENT;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        if (m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial) */
-        if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP; return MENU_BACK; }   /* as STAY CONNECTED */
-        if (m->page == PAGE_MP && m->mp_net.busy && m->mp_net.ind.state != NET_IND_LEAVING && !m->mp_start_wait) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
-        if (m->page == PAGE_MP) m->mp_start_wait = 0;   /* B on MULTIPLAYER calls off a START waiting for the close: no match */
+        if (m->page == PAGE_MP_HOST) { if (menu_net_end) menu_net_end(); m->mp_start_wait = 0; m->page = PAGE_MP; return MENU_BACK; }   /* the session ends, the link stays (no redial); a START waiting for the close is off */
+        if (m->page == PAGE_MP_JOIN) {   /* JOIN BY ADDRESS back to LOCAL (LAN) on JOIN; HEAD-TO-HEAD (IP) back to the hub */
+            if (menu_net_end) menu_net_end();
+            if (m->mp_kind == MP_KIND_LAN) { m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_JOIN; } else m->page = PAGE_MP_HUB;
+            return MENU_BACK;
+        }
+        if (m->page == PAGE_MP) {   /* SET UP MATCH back to the HOST row it came from */
+            if (m->mp_kind == MP_KIND_H2H) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_HOST; m->mp_join_edit = 0; } else { m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_HOST; }
+            return MENU_BACK;
+        }
+        if (m->page == PAGE_MP_KIND) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* the hub's row is the one it left */
+        if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* as STAY CONNECTED */
+        if (m->page == PAGE_MP_OPTP) { m->page = PAGE_MP_OPT; m->mp_opt_row = m->mp_opt_page; return MENU_BACK; }   /* B returns to the row you left */
+        if (m->page == PAGE_MP_OPT) { if (m->mp_opt_back) { m->page = PAGE_MP; m->mp_row = MP_ROW_OPTIONS; } else { m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_OPTIONS; } return MENU_BACK; }
+        if (m->page == PAGE_MP_CUSTOM) return mp_custom_leave(m);   /* as DONE */
+        if (m->page == PAGE_MP_HUB && m->mp_net.busy && m->mp_net.ind.state != NET_IND_LEAVING) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
 #endif
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }
@@ -1494,56 +1699,114 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (m->page == PAGE_MP) {   /* MULTIPLAYER: UP / DOWN the rows (TEAM only in TEAM SLAYER), LEFT / RIGHT the value, wrapping; A on START begins (B goes back, above) */
-        if (movement & (INPUT_UP|INPUT_DOWN)) {
-            const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
-            m->mp_row = (m->mp_row + step) % MP_ROWS;
-            if (m->mp_row == MP_ROW_TEAM && !m->mp_type) m->mp_row = (m->mp_row + step) % MP_ROWS;   /* SLAYER: no teams, the cursor never rests on TEAM */
+    if (menu_mp_opt_page(m->page)) return mp_opt_update(m, input, movement, pressed, now);
+    if (m->page == PAGE_MP_HUB) {   /* MULTIPLAYER (UI-13): FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE, GAME OPTIONS; UP / DOWN wrapping, A opens (B: MAIN, above) */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_hub_row = (uint8_t)((m->mp_hub_row + ((movement & INPUT_DOWN) ? 1 : MP_HUB_ROWS - 1)) % MP_HUB_ROWS); return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        switch (m->mp_hub_row) {
+        case MP_HUB_CUSTOM: m->page = PAGE_MP_CUSTOM; m->mp_custom_row = MP_CUSTOM_NAME; m->profile_edit = 0; break;   /* UI-09 */
+        case MP_HUB_OPTIONS: m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 0; break;   /* UI-12 */
+        case MP_HUB_H2H: m->mp_kind = MP_KIND_H2H; m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; break;
+        default: m->mp_kind = m->mp_hub_row == MP_HUB_FIND ? MP_KIND_FIND : MP_KIND_LAN; m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_XPLAY; break;
+        }
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_MP_KIND) {   /* FIND MATCH / LOCAL (LAN): CROSSPLAY (LEFT / RIGHT or A), JOIN, HOST; FIND MATCH's JOIN and HOST go through find_hooks.c (the service's) */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_kind_row = (uint8_t)((m->mp_kind_row + ((movement & INPUT_DOWN) ? 1 : MP_KIND_ROWS - 1)) % MP_KIND_ROWS); return MENU_MOVE; }
+        if (m->mp_kind_row == MP_KIND_XPLAY) {
+            if (!(movement & (INPUT_LEFT|INPUT_RIGHT)) && !(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+            if (m->mp_kind == MP_KIND_FIND) m->mp_crossplay ^= MENU_XPLAY_FIND;
+            else mp_lan_xplay_step(m, (movement & INPUT_LEFT) ? -1 : 1);
+            m->dirty = 1;
             return MENU_MOVE;
         }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_kind == MP_KIND_FIND && m->mp_kind_row == MP_KIND_JOIN) {   /* F-MP-FIND-HOOKS: the service's list, or its pop-up */
+            if (!find_join) return MENU_SILENT;
+            const int r = find_join(m);
+            return r < 0 ? MENU_ACCEPT : menu_mp_fail(m, r);
+        }
+        if (m->mp_kind_row == MP_KIND_JOIN && menu_mp_lan_xplay(m) == MENU_LAN_XBOX) {   /* F-MP-XBOX-PROBE: the search; its outcome is a pop-up (menu_net.c) */
+            if (!menu_net_xbox || m->mp_net.xb_state == MENU_XB_SEARCHING) return MENU_SILENT;   /* A again while it runs: nothing */
+            const int r = menu_net_xbox(m);
+            return r < 0 ? MENU_ACCEPT : menu_mp_fail(m, r);
+        }
+        if (m->mp_kind_row == MP_KIND_JOIN) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; }   /* JOIN BY ADDRESS */
+        else if (menu_mp_lan_xplay(m) == MENU_LAN_XBOX) return MENU_SILENT;   /* HOST faint: an Xbox cannot join a Dreamcast (no XNet, Parity 11-05) */
+        else { m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; }
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_MP) {   /* SET UP MATCH: UP / DOWN the rows shown, LEFT / RIGHT the value, wrapping; A on START opens the lobby (B goes back, above) */
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
+            do m->mp_row = (m->mp_row + step) % MP_ROWS; while (!mp_row_shown(m, m->mp_row));
+            return MENU_MOVE;
+        }
+        const int locked = menu_mp_bots_locked(m);
         if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
             const int r = (movement & INPUT_RIGHT) ? 1 : -1;
             switch (m->mp_row) {
-            case MP_ROW_TYPE: m->mp_type ^= 1; m->mp_score = menu_mp_score_default(m->mp_type); return MENU_MOVE;   /* a new type: its own score */
-            case MP_ROW_MAP: m->mp_map = (m->mp_map + r + MAP_MP_COUNT) % MAP_MP_COUNT; return MENU_MOVE;
-            case MP_ROW_BOTS: m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1); return MENU_MOVE;
+            case MP_ROW_TYPE: m->mp_type = mp_type_step(m->mp_type, r); m->mp_score = menu_mp_score_default(m->mp_type); mpo_restore_all(); return MENU_MOVE;   /* a new type loads its own settings: the GAME OPTIONS choices go (CE) */   /* a new type: its own score */
+            case MP_ROW_MAP: mp_map_step(m, r); return MENU_MOVE;
+            case MP_ROW_XPLAY: mp_lan_xplay_step(m, r); m->dirty = 1; return MENU_MOVE;   /* the LOCAL (LAN) row's own value */
+            case MP_ROW_BOTS: if (locked) return MENU_SILENT; m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1); return MENU_MOVE;
             case MP_ROW_TEAM: m->mp_team ^= 1; return MENU_MOVE;
-            case MP_ROW_SCORE: m->mp_score = (m->mp_score + r + MENU_MP_SCORES) % MENU_MP_SCORES; return MENU_MOVE;
-            case MP_ROW_SKILL: m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
+            case MP_ROW_SCORE: { const int n = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + r + n) % n; return MENU_MOVE; }
+            case MP_ROW_SKILL: if (locked) return MENU_SILENT; m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
             default: return MENU_SILENT;
             }
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->mp_row == MP_ROW_HOST || m->mp_row == MP_ROW_JOIN) {   /* HOST opens the link at once (a dial takes about 30 s); JOIN first asks for the address */
-            if (!menu_net_host) return MENU_SILENT;   /* a build without the link */
-            if (m->mp_row == MP_ROW_HOST) { if (menu_net_host(m) != 0) return MENU_SILENT; m->page = PAGE_MP_HOST; }   /* -1: the link is still closing */
-            else { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; }
-            m->mp_start_wait = 0;   /* HOST calls off a close START asked for; JOIN leaves the page the match would start from */
+        if (m->mp_row == MP_ROW_XPLAY) { mp_lan_xplay_step(m, 1); m->dirty = 1; return MENU_MOVE; }
+        if (m->mp_row == MP_ROW_OPTIONS) { m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 1; return MENU_ACCEPT; }   /* UI-12 */
+        if (m->mp_row != MP_ROW_START || (menu_mp_crossplay(m) && !menu_mp_map_shared(m->mp_map)) || (m->mp_kind == MP_KIND_LAN && menu_mp_lan_xplay(m) == MENU_LAN_XBOX)) return MENU_SILENT;   /* a map the other side lacks, or XBOX: nothing */
+        if (m->mp_kind == MP_KIND_FIND) {   /* F-MP-FIND-HOOKS: list the match on the service; this build has none (the pop-up) */
+            if (!find_host) return MENU_SILENT;
+            const int r = find_host(m);
+            if (r >= 0) return menu_mp_fail(m, r == MP_FAIL_FIND_SERVICE ? MP_FAIL_FIND_SERVICE_HOST : r);
+            m->page = PAGE_MP_HOST; m->mp_start_wait = 0;
             return MENU_ACCEPT;
         }
-        if (m->mp_row != MP_ROW_START) return MENU_SILENT;
-        if (m->mp_net.busy) {   /* a match with bots on this console: the link closes first (its heap back before the load), then menu_update starts it */
-            if (menu_net_leave) menu_net_leave();
-            m->mp_start_wait = 1;
-            return MENU_ACCEPT;
-        }
-        m->launch_level = 17;   /* main.c: INSERT DISC 3 if needed, then level_multiplayer; back to this page */
-        m->page = PAGE_MAIN;
+        if (!menu_net_host) { m->launch_level = 17; m->page = PAGE_MAIN; return MENU_ACCEPT; }   /* a build without the link: the match with bots at once (main.c: INSERT DISC 3 if needed, then level_multiplayer) */
+        if (menu_net_host(m) != 0) return menu_mp_fail(m, MP_FAIL_CLOSING_HOST);   /* -1: the link is still closing */
+        m->page = PAGE_MP_HOST; m->mp_start_wait = 0;   /* the lobby: a dial takes about 30 s */
         return MENU_ACCEPT;
     }
-    if (m->page == PAGE_MP_HOST) return MENU_SILENT;   /* START: the network match is the next step (F-NET step 5); B goes back, above */
-    if (m->page == PAGE_MP_JOIN) {   /* ADDRESS, PORT, JOIN: UP / DOWN, wrapping; A on a field edits it, A on JOIN asks the host */
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_join_row = (uint8_t)((m->mp_join_row + ((movement & INPUT_DOWN) ? 1 : MP_JOIN_ROWS - 1)) % MP_JOIN_ROWS); return MENU_MOVE; }
+    if (m->page == PAGE_MP_CUSTOM) {   /* UI-09 CUSTOMISE: UP / DOWN the rows; A on NAME edits it, LEFT / RIGHT the COLOUR shade and SEX; A on DONE goes back */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_custom_row = (uint8_t)((m->mp_custom_row + ((movement & INPUT_DOWN) ? 1 : MP_CUSTOM_ROWS - 1)) % MP_CUSTOM_ROWS); return MENU_MOVE; }
+        if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
+            const int r = (movement & INPUT_RIGHT) ? 1 : -1;
+            if (m->mp_custom_row == MP_CUSTOM_COLOUR) { m->mp_armour = (uint8_t)(1 + (menu_mp_armour(m) + r + MENU_MP_ARMOURS) % MENU_MP_ARMOURS); m->dirty = 1; return MENU_MOVE; }
+            if (m->mp_custom_row == MP_CUSTOM_SEX && !(m->op.flags & OPS_F_CREATED)) { m->op.gender ^= 1; m->op_dirty = 1; return MENU_MOVE; }   /* as OUTPOST: set once, with the profile */
+            return MENU_SILENT;
+        }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_custom_row == MP_CUSTOM_NAME) { m->profile_edit = 1; m->profile_pos = 0; return MENU_ACCEPT; }
+        if (m->mp_custom_row != MP_CUSTOM_DONE) return MENU_SILENT;
+        return mp_custom_leave(m);
+    }
+    if (m->page == PAGE_MP_HOST) {   /* the lobby's START: nobody joined, the match with bots (the link closes first, then menu_update starts it); with a player the network match is not in this build */
+        if (!(pressed & INPUT_ACCEPT) || m->mp_net.status == NET_PLAY_JOINED || m->mp_net.status == NET_PLAY_PEER_QUIET || m->mp_start_wait) return MENU_SILENT;
+        if (menu_net_leave) menu_net_leave();
+        m->mp_start_wait = 1;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_MP_JOIN) {   /* ADDRESS, PORT, JOIN: UP / DOWN, wrapping; A on a field edits it, A on JOIN asks the host */
+        const int rows = menu_mp_join_rows(m);
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_join_row = (uint8_t)((m->mp_join_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows); return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->mp_join_row == MP_JOIN_HOST) { if (menu_net_end) menu_net_end(); m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; return MENU_ACCEPT; }   /* HEAD-TO-HEAD (IP): SET UP MATCH */
         if (m->mp_join_row != MP_JOIN_GO) { m->mp_join_edit = 1; m->mp_join_pos = m->mp_join_row == MP_JOIN_PORT ? MENU_MP_JOIN_ADDR : 0; return MENU_ACCEPT; }
-        if (!menu_net_join || !menu_mp_join_ip(m) || !menu_mp_join_port(m)) return MENU_SILENT;   /* the card says to set the address first */
-        return menu_net_join(m) == 0 ? MENU_ACCEPT : MENU_SILENT;   /* -1: the link is still closing */
+        if (!menu_net_join) return MENU_SILENT;
+        if (!menu_mp_join_ip(m)) return menu_mp_fail(m, MP_FAIL_ADDRESS);   /* the card also says to set the address */
+        if (!menu_mp_join_port(m)) return menu_mp_fail(m, MP_FAIL_PORT);
+        return menu_net_join(m) == 0 ? MENU_ACCEPT : menu_mp_fail(m, MP_FAIL_CLOSING_JOIN);   /* -1: the link is still closing */
     }
     if (m->page == PAGE_MP_LEAVE) {   /* STAY CONNECTED / DISCONNECT */
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_leave_row ^= 1u; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->mp_leave_row == MP_LEAVE_DISCONNECT) { if (menu_net_leave) menu_net_leave(); m->page = PAGE_MAIN; }
-        else m->page = PAGE_MP;
+        else m->page = PAGE_MP_HUB;
         return MENU_ACCEPT;
     }
 #endif
@@ -1580,9 +1843,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         const int wrapped_up = !(movement & INPUT_DOWN) && *row == 0;
         *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
         if (wrapped_up && m->page == PAGE_SETTINGS && menu_settings_row_id(m, *row) == SROW_DEFAULTS) (*row)--;   /* a wrap never lands on RESTORE ALL DEFAULTS */
-#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)   /* the MP ELF: the row is live */
-        if (m->page == PAGE_MAIN && menu_main_id(m, *row) == MAIN_MULTIPLAYER) *row = (*row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;   /* F-MP-GREY: the cursor never rests on it */
-#endif
         return MENU_MOVE;
     }
     if (m->page == PAGE_MAIN) {
@@ -1591,16 +1851,24 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
         if (id == MAIN_MULTIPLAYER) {   /* MULTIPLAYER (F15, DEPARTURE: offline, bots): its setup page, then main.c runs level_multiplayer; not over a campaign in progress (hidden there, main_hidden) */
             if (m->campaign_active) return MENU_SILENT;
-            m->page = PAGE_MP;
-            m->mp_row = 0;
+            m->page = PAGE_MP_HUB;   /* UI-13: the row left last time (FIND MATCH the first) */
+            return MENU_ACCEPT;
+        }
+        if ((id == MAIN_CAMPAIGN || id == MAIN_FIREFIGHT) && !m->campaign_active) {   /* F15.exec R1: the campaign half runs in the campaign ELF; main.c hops to HALO.BIN (exec_hop.h) */
+            m->launch_level = 19;
             return MENU_ACCEPT;
         }
 #else
-        if (id == MAIN_MULTIPLAYER) return MENU_SILENT;
-#endif
-        if (id == MAIN_GALLERY) {   /* DREAMCAST MAGIC: main.c runs level_gallery; not over a campaign in progress (it would drop that map's tables) */
+        if (id == MAIN_MULTIPLAYER) {   /* F15.exec: main.c hops to the MP ELF (exec_hop.h: INSERT DISC 3 on a release disc, at once on the single image of both); hidden over a campaign in progress */
             if (m->campaign_active) return MENU_SILENT;
-            m->launch_level = 6;
+            m->launch_level = 19;
+            return MENU_ACCEPT;
+        }
+#endif
+        if (id == MAIN_EXTRAS) {   /* ONI DATABASE, DISCOGRAPHY, THEATRE: menu level only, as the three were (not over a campaign in progress: main_hidden) */
+            if (m->campaign_active) return MENU_SILENT;
+            m->page = PAGE_EXTRAS;
+            m->extras_row = EXTRAS_ONI;
             return MENU_ACCEPT;
         }
         if (FIREFIGHT_MODE && id == MAIN_FIREFIGHT) {   /* FIREFIGHT (DEPARTURE, not OpenCE): its start page (FIGHT, START), then main.c runs level_firefight; not over a campaign in progress (it would drop that map's tables) */
@@ -1612,18 +1880,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->ff_row = 0;
             for (int k = 0; k < MENU_FF_SIDES && !menu_ff_side_ok(m, m->ff_side); k++) m->ff_side = (m->ff_side + 1) % MENU_FF_SIDES;   /* the first side this disc can host */
             menu_ff_arena_fit(m);   /* an arena this side's host offers */
-            return MENU_ACCEPT;
-        }
-        if (DISCOGRAPHY_MODE && id == MAIN_DISCOGRAPHY) {   /* DISCOGRAPHY (DEPARTURE, not OpenCE): the music player; menu level only, and not over a campaign in progress (as the other extras) */
-            if (m->campaign_active) return MENU_SILENT;
-            m->page = PAGE_DISCOG;
-            m->dg_view = DG_VIEW_LIST;
-            m->dg_row = 0;
-            return MENU_ACCEPT;
-        }
-        if (id == MAIN_RECORDINGS) {   /* listed only at the title, with a scene seen */
-            m->page = PAGE_RECORDINGS;
-            m->rec_row = 0;
             return MENU_ACCEPT;
         }
         if (id == MAIN_CREDITS && !m->campaign_active) {   /* CREDITS: the full roll (main.c level_credits); with a campaign in memory the short page, as DREAMCAST MAGIC cannot drop its tables */

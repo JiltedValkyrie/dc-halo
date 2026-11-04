@@ -5,18 +5,22 @@ static const mw_theme_t mw_themes[3] = {
     /* FEET FIRST pass 1 (Gouache, 2026-11-03): one ice line per screen, the 3 px tick of the selected row; every other accent paper, the selected text white, no slab, no slash band */
     /* pass 2 (Gouache, 2026-11-03): one even dim over the whole backdrop, 65 % (166 / 255), no half fade (hold and end past the 768 wide edge); the warning red, failures only */
     { MW_HEAD, MW_BODY, MW_ITEM, MW_MUTE, MW_FAINT, MW_VALUE, MW_WHITE, MW_WASH_RGB, MW_PAPER, 0xffe0786cu, 0x5a96a5b2u, MW_TICK, 800, 800,
-      249, 334, 604, MW_HEADER_SCALE, 40, 166, MW_VIGNETTE, 0, 0 },   /* 249, 334, 604: menu_draw.h MD_LIST_W, MD_CARD_X, MD_CARD_R; 40: menu_draw.c ROW_PITCH */
+      249, 334, 604, MW_HEADER_SCALE, 30, 166, MW_VIGNETTE, 0, 0 },   /* 249, 334, 604: menu_draw.h MD_LIST_W, MD_CARD_X, MD_CARD_R; pitch 30: menu_draw.c list pitch, Gouache 2026-11-04 (was 40) */
     /* DOSSIER v2: white header and selection, paper text #C8D2DC, slate #7F97B0 small type and tick, a red only for a failure */
     { 0xffffffffu, 0xffc8d2dcu, 0xffc8d2dcu, 0xff7f97b0u, 0xff4a5866u, 0xffc8d2dcu, 0xffffffffu, 0x00141c26u, 0xffc8d2dcu, 0xffe0786cu, 0x667f97b0u, 0xff7f97b0u, 200, 360,
-      274, 339, 599, 105, 30, 165, 100, 0, 1 },
+      274, 339, 599, 105, 24, 165, 100, 0, 1 },
     /* outside the menu pages (FIREFIGHT overlays, terminal, picker, gallery, credits, intro): today's widgets, amber, until their own pass */
     { MW_HEAD, MW_BODY, MW_ITEM, MW_MUTE, MW_FAINT, MW_VALUE, MW_INK, MW_WASH_RGB, MW_ACCENT, MW_WARN, 0x5a96a5b2u, MW_ACCENT, MW_WASH_HOLD_X, MW_WASH_END_X,
       249, 334, 604, MW_HEADER_SCALE, 40, MW_WASH_PEAK, MW_VIGNETTE, MW_BAND_ALPHA, 0 },
 };
 const mw_theme_t *mw_theme = &mw_themes[2], *mw_wash_theme = &mw_themes[0];
-void mw_theme_set(int theme) { mw_theme = mw_wash_theme = &mw_themes[theme == 1]; }
-void mw_theme_end(void) { mw_theme = &mw_themes[2]; }
+int mw_menu_page;
+void mw_theme_set(int theme) { mw_theme = mw_wash_theme = &mw_themes[theme == 1]; mw_menu_page = 1; }
+void mw_theme_end(void) { mw_theme = &mw_themes[2]; mw_menu_page = 0; }
 int mw_dossier_loaded;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+int mw_mp_saira;
+#endif
 int mw_dossier_pct(mw_font_t font, int pct) {
     static const int16_t nominal[3] = { MW_HEADER_SCALE, 84, 100 };
     const int p = pct * 100 / nominal[font];
@@ -47,7 +51,7 @@ void mw_chevron(const mw_sink_t *s, int x, int y, int h, mw_dir_t dir, uint32_t 
 
 /* ---- vertical centring */
 __attribute__((noinline)) int mw_cap_height(mw_font_t font, int pct) {
-    if (mw_dossier_text()) return ((font == MW_FONT_HEADER ? 19 : 11) * mw_dossier_pct(font, pct) + 50) / 100;
+    if (mw_dossier_text()) return ((font == MW_FONT_HEADER ? 12 : font == MW_FONT_ITEM ? 10 : 8) * mw_dossier_pct(font, pct) + 50) / 100;   /* Saira Medium 17 / 14 / 11 px: cap 12 / 10 / 8 */
     const int cap = font == MW_FONT_SMALL ? 10 : 13;
     return (cap * pct + 50) / 100;
 }

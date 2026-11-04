@@ -59,6 +59,30 @@ typedef struct {
     int32_t betrayal_penalty;         /* game_variant_options.friendly_fire_penalty x TICKS_PER_SECOND (game_engine.c:5097); 0 by default (:4147 csmemset) */
     uint8_t friendly_fire;            /* game_variant_options.friendly_fire: a team mate's hit does damage (game_engine.c:4153 _friendly_fire_on, :7654 game_engine_friendly_damage) */
     float health;
+    uint8_t mode;                     /* MP_MODE_*: whose rules run (0 = Slayer, what mp_variant_slayer's memset gives) */
+    uint8_t team_bound;               /* a player spawns only at the starts of his own team (ctf_test_flag: game_engine_test_flag(0), CTF) */
+    /* The universal variant's other fields (docs/archive/multiplayer/MP_SETTINGS_INVENTORY.md S1; mp_settings.h holds the spinner tables, mp_presets.h the 26 retail
+     * presets). Zero is Slayer's old behaviour for every one of them, so a Slayer variant built before they existed plays the same. */
+    uint8_t lives;                    /* 0 unlimited (game_engine_player_is_out_of_lives :5744) */
+    uint8_t odd_man_out;              /* game_engine_player_is_odd_man_out :5711 */
+    uint8_t no_shields, always_invisible, infinite_grenades, generic_start_eq;   /* the universal variant's flag bits (spawn code: the level) */
+    uint8_t goal_radar;               /* MP_RADAR_*: 0 motion tracker, 1 nav point, 2 none */
+    uint8_t weapon_set;               /* 0 normal ... 10 no grenades (mp_settings.h MP_WEAPONS_*) */
+    uint8_t vehicle_set;              /* 0 default, 1 none, 2 warthog, 3 ghost, 4 tank */
+    uint8_t no_map_weapons;           /* PC: map weapon spawns off */
+    uint8_t auto_balance;             /* PC: not offered offline (DEPARTURE) */
+    uint8_t radar_players;            /* PC: 0 all, 1 friends, 2 none (other players on the motion tracker) */
+    uint8_t friendly_fire_mode;       /* PC: MP_FF_* (friendly_fire above is the same in short: mode != off; set both with mp_variant_set_friendly_fire) */
+    uint16_t vehicle_respawn;         /* PC: seconds, 0 never */
+    uint8_t vehicle_set_team[2];      /* PC: a team's vehicles: a vehicle set, 0xFE the map's placements, 0xFF the counts below */
+    uint8_t vehicle_count[6];         /* PC: warthog, ghost, scorpion, rocket warthog, banshee, gun turret (0..4 each) */
+    uint8_t loadout, loadout_primary, loadout_secondary;   /* PC: 0 category (weapon set), 1 custom; MP_LOADOUT_WEAPON_* */
+    /* the game type's own rules */
+    uint8_t king_moving;
+    uint8_t ball_type, ball_count, ball_speed, ball_trait_with, ball_trait_without, ball_random_start;   /* Oddball family (OpenCE's values: speed 0 slow-by-default ... see mp_oddball.h) */
+    uint8_t ctf_assault, ctf_at_home, ctf_must_reset;
+    uint16_t ctf_single_flag;         /* ticks; 0 off (single flag is out of v1) */
+    uint8_t race_type, race_team_scoring;
 } mp_variant_t;
 
 typedef struct {
@@ -68,8 +92,10 @@ typedef struct {
     float speed;                              /* player_datum.speed_multiplier */
     int32_t score;                            /* slayer_globals.individual_score */
     uint16_t kills, deaths, suicides, betrayals;
+    uint16_t assists;                         /* statistics.assists[0] (game_statistics.c:205-222, mp_record_assists) */
     uint8_t kills_in_a_row, multiple_kills;
     int32_t last_kill_tick;                   /* MP_NONE: none */
+    int32_t death_time;                       /* player_datum.death_time: the tick of his last death (odd man out compares it) */
 } mp_player_t;
 
 typedef struct {
@@ -81,6 +107,13 @@ typedef struct {
     uint8_t over;                             /* game_engine_end_game called */
     int32_t tick;                             /* game_time */
 } mp_game_t;
+
+/* mp_variant_t.mode. Only SLAYER scores a kill (slayer_engine_player_killed_player); the other types score by their own rules (mp_king.h ...). */
+#define MP_MODE_SLAYER 0
+#define MP_MODE_KING 1
+#define MP_MODE_CTF 2
+#define MP_MODE_ODDBALL 3
+#define MP_MODE_RACE 4
 
 /* ---- variants ---- */
 
@@ -160,6 +193,7 @@ static inline mp_kill_msgs_t mp_player_killed(mp_game_t *g, int killer, int dead
     d->last_kill_tick = MP_NONE;
     d->multiple_kills = 0;
     d->alive = 0;
+    d->death_time = g->tick;
     /* the credited player's statistics */
     if (killer != MP_NONE) {
         mp_player_t *k = &g->p[killer];
@@ -174,7 +208,7 @@ static inline mp_kill_msgs_t mp_player_killed(mp_game_t *g, int killer, int dead
         }
     }
     /* slayer_engine_player_killed_player */
-    if (killer != MP_NONE) {
+    if (killer != MP_NONE && g->v.mode == MP_MODE_SLAYER) {
         mp_player_t *k = &g->p[killer];
         if (!friendly) {
             mp_speed_for_score(g, dead, killer);
@@ -254,9 +288,7 @@ static inline void mp_record_damage(mp_attackers_t *u, int attacker, float amoun
  * also lets any row "of an enemy" count; a row counts when its unsigned stamp is past game_time - 180 (an empty row's NONE stamp always is) and it has the most
  * damage. OpenCE passes the row's PLAYER index as the team to game_team_is_enemy (kept: in free for all the two are the same; an empty row's NONE is an
  * enemy of every team). No row: the killer's row, else the killer. Returns the credited player (MP_NONE: no one). */
-static inline int mp_credit_kill(const mp_game_t *g, const mp_attackers_t *u, int killer, int dead) {
-    if (dead < 0 || dead >= (int)g->count) return MP_NONE;   /* not a player of the match */
-    if (killer < MP_NONE || killer >= (int)g->count) killer = MP_NONE;   /* an unknown killer counts as none (a fall) */
+static inline int mp_credit_row(const mp_game_t *g, const mp_attackers_t *u, int killer, int dead, int *killer_row_out) {
     const int dead_team = g->p[dead].team;
     const int friendly = killer == MP_NONE || g->p[killer].team == dead_team;
     const uint32_t recent = (uint32_t)(g->tick - MP_CREDIT_RECENT_TICKS);
@@ -268,9 +300,85 @@ static inline int mp_credit_kill(const mp_game_t *g, const mp_attackers_t *u, in
         const int enemy_row = r->player < 0 || r->player >= MP_MAX_PLAYERS || r->player != dead_team;   /* game_team_is_enemy(dead team, row player index) */
         if ((killer_row == i || (friendly && enemy_row)) && (uint32_t)r->tick > recent && r->damage > best_damage) { best = i; best_damage = r->damage; }
     }
-    if (best == MP_NONE) best = killer_row;
+    if (killer_row_out) *killer_row_out = killer_row;
+    return best == MP_NONE ? killer_row : best;   /* :166-167: no candidate, the killer's row (no window) */
+}
+static inline int mp_credit_kill(const mp_game_t *g, const mp_attackers_t *u, int killer, int dead) {
+    if (dead < 0 || dead >= (int)g->count) return MP_NONE;   /* not a player of the match */
+    if (killer < MP_NONE || killer >= (int)g->count) killer = MP_NONE;   /* an unknown killer counts as none (a fall) */
+    const int best = mp_credit_row(g, u, killer, dead, NULL);
     if (best != MP_NONE) return u->a[best].player;
     return killer;
+}
+
+/* game_statistics.c:173-177, :205-222: the assists of the death of `dead` (call before mp_attackers_clear; killer and credited as mp_credit_kill took them).
+ * assist damage = 0.4 x the credited row's damage (no row: none, so no assist); every row that is the killer's or did more than that, of a player who is not
+ * the credited one and is an enemy of the dead, gets one assist. No time window on the assisters (only the credit's pick has one). */
+static inline void mp_record_assists(mp_game_t *g, const mp_attackers_t *u, int killer, int dead, int credited) {
+    if (dead < 0 || dead >= (int)g->count) return;
+    if (killer < MP_NONE || killer >= (int)g->count) killer = MP_NONE;
+    int killer_row;
+    const int best = mp_credit_row(g, u, killer, dead, &killer_row);
+    if (best == MP_NONE) return;
+    const float assist_damage = u->a[best].damage * 0.4f;
+    if (!(assist_damage > 0.0f)) return;
+    for (int i = 0; i < MP_ATTACKERS; i++) {
+        const int who = u->a[i].player;
+        if ((i == killer_row || u->a[i].damage > assist_damage) && who >= 0 && who < (int)g->count && who != credited && mp_enemies(g, dead, who))
+            g->p[who].assists++;
+    }
+}
+
+/* ---- lives, odd man out, the last side standing (game_engine.c:5711-5757, :6903 multiple_teams_alive, :5565 game_engine_should_end_game) ---- */
+
+/* no unit and as many deaths as he has lives (lives 0: unlimited) */
+static inline int mp_player_out_of_lives(const mp_game_t *g, int i) {
+    return g->v.lives > 0 && !g->p[i].alive && g->p[i].deaths >= g->v.lives;
+}
+/* lives left (0 unlimited is reported as MP_NONE): lives - deaths, the HUD's count (game_engine.c:1106-1156) */
+static inline int mp_lives_left(const mp_game_t *g, int i) {
+    if (g->v.lives <= 0) return MP_NONE;
+    const int left = g->v.lives - (int)g->p[i].deaths;
+    return left < 0 ? 0 : left;
+}
+/* odd man out: with the option on, the dead player who died LAST waits for good (ties: the highest slot) while the others respawn */
+static inline int mp_player_odd_man_out(const mp_game_t *g, int i) {
+    if (!g->v.odd_man_out || g->p[i].alive) return 0;
+    for (int j = 0; j < g->count; j++) {
+        if (j == i || g->p[j].alive || !g->p[j].in_game) continue;
+        if (g->p[j].death_time > g->p[i].death_time || (g->p[j].death_time == g->p[i].death_time && i < j)) return 0;
+    }
+    return 1;
+}
+/* multiple_teams_alive: false when everyone still in the fight is on one team (a player counts with a unit, or when he is neither odd man out nor out of lives).
+ * One player in the game: true (the match never ends by this). */
+static inline int mp_multiple_teams_alive(const mp_game_t *g) {
+    int in_game = 0;
+    for (int i = 0; i < g->count; i++) in_game += g->p[i].in_game;
+    if (in_game <= 1) return 1;
+    int team = MP_NONE;
+    for (int i = 0; i < g->count; i++) {
+        if (!g->p[i].in_game) continue;
+        if (!(g->p[i].alive || (!mp_player_odd_man_out(g, i) && !mp_player_out_of_lives(g, i)))) continue;
+        if (g->p[i].team != team) {
+            if (team != MP_NONE) return 1;
+            team = g->p[i].team;
+        }
+    }
+    return 0;
+}
+
+/* friendly fire modes (game_engine.h:159) and what a team mate's hit does (game_engine_friendly_damage :7684-7691) */
+enum { MP_FF_ON = 0, MP_FF_OFF, MP_FF_SHIELDS_ONLY, MP_FF_EXPLOSIVES_ONLY };
+enum { MP_FRIENDLY_DAMAGE_NONE = 0, MP_FRIENDLY_DAMAGE_SHIELDS, MP_FRIENDLY_DAMAGE_ALL };
+static inline void mp_variant_set_friendly_fire(mp_variant_t *v, int mode) { v->friendly_fire_mode = (uint8_t)mode; v->friendly_fire = mode != MP_FF_OFF; }
+static inline int mp_friendly_damage(const mp_variant_t *v, int explosive) {
+    switch (v->friendly_fire_mode) {
+    case MP_FF_ON: return MP_FRIENDLY_DAMAGE_ALL;
+    case MP_FF_SHIELDS_ONLY: return MP_FRIENDLY_DAMAGE_SHIELDS;
+    case MP_FF_EXPLOSIVES_ONLY: return explosive ? MP_FRIENDLY_DAMAGE_ALL : MP_FRIENDLY_DAMAGE_NONE;
+    default: return MP_FRIENDLY_DAMAGE_NONE;
+    }
 }
 
 /* game_engine_should_spawn_player for one dead player this tick (the caller has no unit for it). *sound: the countdown sound for a local player (MP_SND_*).
@@ -281,6 +389,7 @@ static inline int mp_should_spawn(mp_game_t *g, int i, int *sound) {
     if (sound) *sound = MP_SND_NONE;
     if (!p->in_game || g->over) return 0;
     if (p->deaths == 0) spawn = 1;
+    else if (mp_player_out_of_lives(g, i) || mp_player_odd_man_out(g, i)) spawn = 0;   /* game_engine_should_spawn_player :5744, :5711 (the timer does not run) */
     else if (p->respawn_timer > 0) {
         if (sound) {
             if (p->respawn_timer == 90 || p->respawn_timer == 60 || p->respawn_timer == 30) *sound = MP_SND_COUNTDOWN;
@@ -307,6 +416,7 @@ static inline void mp_tick(mp_game_t *g) {
         if (mp_score(g, i, 1) >= g->v.score_to_win) g->over = 1;
     }
     if (g->v.time_limit_min > 0 && g->tick >= g->v.time_limit_min * 60 * MP_TICKS_PER_SECOND) g->over = 1;
+    if ((g->v.lives > 0 || g->v.odd_man_out) && !mp_multiple_teams_alive(g)) g->over = 1;   /* game_engine_should_end_game (call after this tick's spawns: a player is without a unit until then) */
     g->tick++;
 }
 
@@ -333,6 +443,21 @@ static inline int mp_place(const mp_game_t *g, int i, int team_score) {
     }
     for (int j = 0; j < g->count; j++) if (j != i && g->p[j].in_game && mp_score(g, j, team_score) > s) place++;
     return place;
+}
+
+/* The score as a time (ticks_to_unicode_time_string, game/game_engine.c:3702): "m:ss". DEPARTURE (Lead 11-04, her "Tied with a time?"): OpenCE prints a BLANK for 0 minutes (" :05"), which
+ * reads as a bug on the Dreamcast; the port prints "0:05". 1:05, 10:00 as OpenCE. out: 8 bytes. */
+static inline void mp_time_string(int32_t ticks, char out[8]) {
+    int32_t s = ticks / MP_TICKS_PER_SECOND, m = s / 60;
+    s %= 60;
+    unsigned n = 0;
+    if (m >= 100) m = 99;
+    if (m >= 10) out[n++] = (char)('0' + m / 10);
+    out[n++] = (char)('0' + m % 10);
+    out[n++] = ':';
+    out[n++] = (char)('0' + s / 10);
+    out[n++] = (char)('0' + s % 10);
+    out[n] = 0;
 }
 
 /* ---- spawn points ---- */
@@ -387,10 +512,16 @@ static inline float mp_friendly_bonus(const mp_game_t *g, int player, const floa
     return r * 3.0f + 1.0f;
 }
 
-/* game_engine_get_starting_location_rating + default_starting_location_rate_function for Slayer (game_engine_test_flag(0) is FALSE: any team's start).
+/* the start game type a mode matches (match_game_type over the start's four types) */
+static inline int mp_mode_start_type(int mode) {
+    return mode == MP_MODE_KING ? MP_GT_KING : mode == MP_MODE_CTF ? MP_GT_CTF : mode == MP_MODE_ODDBALL ? MP_GT_ODDBALL : MP_GT_SLAYER;
+}
+
+/* game_engine_get_starting_location_rating + default_starting_location_rate_function (Slayer, King, Oddball: game_engine_test_flag(0) is FALSE, any team's start; CTF: team_bound).
  * near_vehicle: the start has a vehicle on it (nearby_vehicle; the caller tests it, 0 when it has none). */
 static inline float mp_start_rating(const mp_game_t *g, int player, const mp_start_t *s, const float (*pos)[3], const uint8_t *alive, int near_vehicle) {
-    if (!mp_match_game_type(MP_GT_SLAYER, 4, s->types) || near_vehicle) return 0.0f;
+    if (!mp_match_game_type(mp_mode_start_type(g->v.mode), 4, s->types) || near_vehicle) return 0.0f;
+    if (g->v.team_bound && s->team != g->p[player].team) return 0.0f;   /* default_starting_location_rate_function: team_index != player's team (game_engine.c:3508-3541) */
     float r = mp_distance_rating(g, player, s->pos, pos, alive);
     if (r > 0.0f && g->v.teams) r *= mp_friendly_bonus(g, player, s->pos, pos, alive);
     return r;

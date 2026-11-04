@@ -263,3 +263,21 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Fact: Parity's boot 1 (PARITYTEST b1, 10:09-10:12Z) reached the title scene clean (SINGLE IMAGE row, AICA pool 1915 KB, SCENE 1558 KB VRAM free, no UPFAIL, no upload failed, no underrun in 90 s) but cannot drive Flycast's menus (no input tool; SendKeys on her desktop refused), so every gameplay gate stays OWED: per-map end-load heap >= 2 MB (b40 / d40 with H2 Cortana +116 KB), UPFAIL / VRAM per map, first-run page, DOSSIER pause x20, c20 Spark guide, x-scene cards, fps / Hitch.
 - Question: hold the push for a gameplay boot, or push on her standing order?
 - Call: pushed origin main ee050f2..80738d5 (merge 8ae4256, no force). Why: her order of 2026-11-02 ("go ahead and push changes to main"), she knows nobody can test while she sleeps; the title boot is clean; revert is one commit; tested on host (10 shards green) and by Senior's data audits. Morning report: b1 is NOT gameplay-booted; she boots out/halo-dce-v0.5.5-b1.cdi (quiet) first; an unattended Parity autoplay hook (PARITYTEST only) needs her go and a build.
+
+## 2026-11-05 Gate 3 cap 1,200 -> 1,400 B (UI-11 E)
+- Question: campaign text growth of the MAIN panel shrink + bottom-right logo (menu_draw.o +220 B, main.o +16 B) over the 1,200 B cap (used 1,162 B).
+- Sides: Senior took the cheap offset (shared logo_words, -78 B), no more trimmable; Parity: no cheaper way, MEMORY is Lead's call, wants census proof.
+- Call: cap 1,400 B (used 1,398 B). Her morning look call (Gouache). b7 ELF text <= 2,107,876 B; census must show end-load heap >= 2 MB on every map.
+- Why: 236 B is about 0.015 % of the gate, look is requested by her.
+
+## 2026-11-05 AICA headroom basis: 96 KB plan margin dropped (F15.aica)
+- Question: Sidewinder CTF headroom is 136 KB against the runtime budget 1,851 KB, but 40 KB against the old plan line 1,755.75 KB (96 KB margin).
+- Sides: Parity (condition 1): the old line makes Sidewinder 40 KB, under the 64 KB rule; Junior: the runtime check measures demand, the margin only covered plan error.
+- Call: margin dropped, runtime-measured demand against 1,851 KB, must-have sounds leave >= 64 KB. Vehicle one-shots (112 KB) load last and take what is free (Sidewinder about 24 KB after load); those that do not fit are silent. All savings PREDICTED: Parity's b7 serial (vehicle one-shots row, AICA x of 1851) confirms.
+- Why: the margin hid a plan-vs-runtime gap, the runtime check is the real gate; nothing audible is lost (cap 2 keeps every shot).
+
+## 2026-11-05 Gate 3 cap 1,400 -> 2,200 B, ELF text cap 2,107,876 -> 2,108,640 B (cutscene sun, her first-impression order)
+- Question: the x10 / x30 cutscene sun showed through solid hull (her words: "a first-impression is everything"); option A (rays in cutscenes, own fade state, camera-cut + re-entry fill) adds campaign text over the cap (used 1,398 of 1,400 B).
+- Sides: Parity: PASS on the read (OpenCE rasterizer_lights.c:655-705 per-frame visibility, smoothing unchanged), HOLD until trim or cap move; Senior: trimmed one extra profiler call (-332 B), the rest is the feature; Junior: forced rebuilds, campaign text +672 B (608 option A + 64 re-entry / hitch wrap) with the UI-13 menus' +12 B inside, bss +32 B, MP +3,680 B (item rest MP-only +1,697 B on top).
+- Call: cap 2,200 B growth, ELF text <= 2,108,640 B (linked 2,108,544 B at 59571387 + sun a-c; 96 B left for the MP menu steps' settings mask). Not a trim. Final linked number from Junior goes in the image row.
+- Why: 672 B is 0.03 % of the campaign text, 0 VRAM, 0 AICA, +32 B bss, heap census must still show end-load >= 2 MB; boot gate for Hitch <= 40 ms at the x10 / x30 cuts stays Parity's.

@@ -40,6 +40,9 @@ uint32_t sfx_budget_bytes(void);             /* pool - dialogue_aica_reserved_by
 uint32_t sfx_aica_reclaim(void);   /* R2: call once at boot, before any sound loads; returns the pool in bytes (prints "AICA pool N KB") */
 int sfx_enter_area(const char *bsp_name);    /* selects area, unpins everything, no bulk preload; returns 0, -1 on error */
 int sfx_preload(uint32_t tag_index);          /* load and pin one needed sound's playable permutations before gameplay */
+#if DCE_MULTIPLAYER
+const char *sfx_preload_why_not(uint32_t tag_index);   /* why sfx_preload(tag) gave -1, in a few words (it fails without a log for an index miss or an unplayable clip); MP ELF only (the campaign ELF's size is gated) */
+#endif
 /* Halo: DCE DEPARTURE (FIREFIGHT only, src/level.c): the first max_permutations playable permutations of the tag only. sfx_play then picks among the resident ones (pick_permutation),
  * so the sound is the same sound with fewer variations; the campaign keeps sfx_preload (every permutation). */
 int sfx_preload_n(uint32_t tag_index, uint32_t max_permutations);

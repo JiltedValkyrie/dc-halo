@@ -384,17 +384,37 @@ int main(void) {
     menu_update(&m, INPUT_DOWN, start + 539);
     assert(m.main_row == (base_row + 2) % MAIN_ROWS);
     menu_update(&m, INPUT_DOWN, start + 540);
-    assert(m.main_row == (base_row + 4) % MAIN_ROWS);   /* CREDITS, the wrap to CAMPAIGN, then past MULTIPLAYER (F-MP-GREY) */
+    assert(m.main_row == (base_row + 3) % MAIN_ROWS);   /* CREDITS, the wrap to CAMPAIGN, then MULTIPLAYER (F15.exec: a live row) */
+    assert(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     menu_update(&m, INPUT_DOWN, start + 680);
-    assert(m.main_row == (base_row + 5) % MAIN_ROWS);
+    assert(m.main_row == (base_row + 4) % MAIN_ROWS);
     now = start + 750;
     tap(&m, INPUT_UP | INPUT_DOWN);
-    assert(m.main_row == (base_row + 5) % MAIN_ROWS);
-    m.main_row = menu_main_row_of(MAIN_GALLERY);
-    if (GALLERY_MODE) {   /* DREAMCAST MAGIC: A asks main.c for the gallery (launch 6); never over a campaign in progress */
-        tap(&m, INPUT_ACCEPT);
-        assert(m.launch_level == 6 && m.page == PAGE_MAIN);
-        m.launch_level = 0;
+    assert(m.main_row == (base_row + 4) % MAIN_ROWS);
+    m.main_row = menu_main_row_of(MAIN_MULTIPLAYER);   /* F15.exec: A asks main.c for the hop to the MP ELF (launch 19, exec_hop.h) */
+    tap(&m, INPUT_ACCEPT);
+    assert(m.launch_level == 19 && m.page == PAGE_MAIN);
+    m.launch_level = 0;
+    m.main_row = menu_main_row_of(MAIN_EXTRAS);
+    {   /* EXTRAS (her 11-04 night): ONI DATABASE, DISCOGRAPHY, THEATRE; B goes back to the main row */
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_EXTRAS && m.extras_row == EXTRAS_ONI);
+        if (GALLERY_MODE) {   /* DREAMCAST MAGIC: A asks main.c for the gallery (launch 6); main.c comes back to EXTRAS */
+            tap(&m, INPUT_ACCEPT);
+            assert(m.launch_level == 6 && m.page == PAGE_EXTRAS);
+            m.launch_level = 0;
+        }
+        tap(&m, INPUT_DOWN); assert(m.extras_row == EXTRAS_DISCOG);
+        tap(&m, INPUT_DOWN); assert(m.extras_row == EXTRAS_THEATRE);
+        m.played = 0;
+        assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_EXTRAS);   /* no scene seen: faint */
+        m.played = 1u << 0;
+        assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_RECORDINGS);
+        tap(&m, INPUT_BACK); assert(m.page == PAGE_EXTRAS);
+        m.played = 0;
+        tap(&m, INPUT_DOWN); assert(m.extras_row == EXTRAS_ONI);   /* wraps */
+        tap(&m, INPUT_UP); assert(m.extras_row == EXTRAS_THEATRE);
+        tap(&m, INPUT_BACK);
+        assert(m.page == PAGE_MAIN && m.main_row == menu_main_row_of(MAIN_EXTRAS));
         m.main_row = menu_main_row_of(MAIN_FIREFIGHT);
     }
     if (FIREFIGHT_MODE) {   /* FIREFIGHT: A opens its page (FIGHT, START); never over a campaign in progress; START asks main.c for the arena (launch 9) */
@@ -938,10 +958,12 @@ int main(void) {
         tap(&m, INPUT_BACK);
         if (OUTPOST_RELEASE) { assert(m.page == PAGE_OUTPOST); tap(&m, INPUT_BACK); }
         assert(m.page == PAGE_MAIN && m.main_row == menu_main_row_of(MAIN_FIREFIGHT));
-        m.main_row = menu_main_row_of(MAIN_DISCOGRAPHY);
+        m.main_row = menu_main_row_of(MAIN_EXTRAS);
     }
-    if (DISCOGRAPHY_MODE) {   /* DISCOGRAPHY (the row after FIREFIGHT): the list, an album, the player; menu level only, never over a campaign in progress */
-        assert(m.main_row == menu_main_row_of(MAIN_DISCOGRAPHY));
+    if (DISCOGRAPHY_MODE) {   /* DISCOGRAPHY (under EXTRAS): the list, an album, the player; menu level only, never over a campaign in progress */
+        assert(m.main_row == menu_main_row_of(MAIN_EXTRAS));
+        tap(&m, INPUT_ACCEPT); tap(&m, INPUT_DOWN);   /* EXTRAS, DISCOGRAPHY */
+        assert(m.page == PAGE_EXTRAS && m.extras_row == EXTRAS_DISCOG);
         memset(m.dg_present, 1, sizeof(m.dg_present));   /* main.c probes the disc: every track is on it here */
         assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_DISCOG && m.dg_view == DG_VIEW_LIST && m.launch_level == 0);
         tap(&m, INPUT_DOWN);
@@ -981,7 +1003,7 @@ int main(void) {
         tap(&m, INPUT_BACK);
         assert(m.dg_view == DG_VIEW_LIST);
         tap(&m, INPUT_BACK);
-        assert(m.page == PAGE_MAIN && !m.dg_player.active && m.main_row == menu_main_row_of(MAIN_DISCOGRAPHY));   /* leaving the page stops the player */
+        assert(m.page == PAGE_EXTRAS && !m.dg_player.active && m.extras_row == EXTRAS_DISCOG);   /* leaving the page stops the player */
         memset(m.dg_present, 0, sizeof(m.dg_present));
         m.dg_present[DISCOG_T_HOLD] = 1;   /* a disc with one track: PLAY ALL and the one album only */
         tap(&m, INPUT_ACCEPT);
@@ -990,23 +1012,25 @@ int main(void) {
         tap(&m, INPUT_DOWN);
         assert(m.dg_row == 0);   /* two rows: PLAY ALL, OUTPOST */
         tap(&m, INPUT_BACK);
+        tap(&m, INPUT_BACK);
+        assert(m.page == PAGE_MAIN);
         m.main_row = MAIN_ROWS - 1;
         tap(&m, INPUT_DOWN);
         assert(m.main_row == 0);   /* the list wraps */
     }
     {   /* a campaign running (her ruling 2026-10-25): OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY are not listed at all; CAMPAIGN (RESUME), SETTINGS, VIDEO, CONTROLS and CREDITS stay; from the title every row shows */
-        const int modes = GALLERY_MODE + FIREFIGHT_MODE + DISCOGRAPHY_MODE;
+        const int modes = FIREFIGHT_MODE + 1;   /* OUTPOST FIREFIGHT and EXTRAS */
         menu_t h;
         menu_init(&h);
         h.page = PAGE_MAIN;
         assert(menu_main_rows(&h) == MAIN_ROWS && menu_main_shown_row_of(&h, MAIN_FIREFIGHT) == menu_main_row_of(MAIN_FIREFIGHT));
-        for (int i = 0; i < MAIN_ROWS; i++) assert(menu_main_row_of(menu_main_id(&h, i)) == i && menu_main_id(&h, i) != MAIN_RECORDINGS);   /* no scene seen: RECORDINGS is not listed */
+        for (int i = 0; i < MAIN_ROWS; i++) assert(menu_main_row_of(menu_main_id(&h, i)) == i && menu_main_id(&h, i) != MAIN_RECORDINGS && menu_main_id(&h, i) != MAIN_GALLERY && menu_main_id(&h, i) != MAIN_DISCOGRAPHY);   /* the three are EXTRAS' rows */
         h.main_row = menu_main_row_of(MAIN_SETTINGS);
         h.campaign_active = 1;
         assert(menu_main_rows(&h) == MAIN_ROWS - modes - 2);   /* the three modes, MULTIPLAYER and CREDITS (the real roll is the title's) */
         assert(menu_main_shown_row_of(&h, MAIN_MULTIPLAYER) == -1);
         assert(menu_main_id(&h, 0) == MAIN_CAMPAIGN && menu_main_id(&h, 1) == MAIN_SETTINGS);
-        assert(menu_main_shown_row_of(&h, MAIN_FIREFIGHT) == -1 && menu_main_shown_row_of(&h, MAIN_GALLERY) == -1 && menu_main_shown_row_of(&h, MAIN_DISCOGRAPHY) == -1 && menu_main_shown_row_of(&h, MAIN_CREDITS) == -1);
+        assert(menu_main_shown_row_of(&h, MAIN_FIREFIGHT) == -1 && menu_main_shown_row_of(&h, MAIN_EXTRAS) == -1 && menu_main_shown_row_of(&h, MAIN_CREDITS) == -1);
         assert(menu_main_id(&h, 99) == MAIN_CAMPAIGN && menu_main_id(&h, -1) == MAIN_CAMPAIGN);
         tap(&h, 0);
         assert(h.main_row == 1);   /* the cursor stayed on SETTINGS when the campaign started */
@@ -1025,7 +1049,7 @@ int main(void) {
         h.campaign_active = 0;
         tap(&h, 0);
         assert(menu_main_rows(&h) == MAIN_ROWS && h.main_row == menu_main_row_of(MAIN_SETTINGS));
-        h.main_row = menu_main_row_of(MAIN_GALLERY);   /* a campaign starts with the cursor on a mode that goes away: CAMPAIGN */
+        h.main_row = menu_main_row_of(MAIN_EXTRAS);   /* a campaign starts with the cursor on a mode that goes away: CAMPAIGN */
         h.campaign_active = 1;
         tap(&h, 0);
         assert(h.main_row == 0);

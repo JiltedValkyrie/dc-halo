@@ -12,6 +12,7 @@
 #include "firefight_players.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* the MULTIPLAYER page (tests/test_menu_overlap.py builds it a second time with the MP ELF's -D) */
+#include "menu_mp_opt.h"
 /* src/net.h stubs: built without -O, every file that includes net_play.h keeps its noinline net_play_open / net_play_end, which call the link.
  * The link never comes up here (DOWN), so the pages draw offline. */
 int net_link_open(uint16_t local_port, const net_static_t *static_ip) { (void)local_port; (void)static_ip; return -1; }
@@ -91,7 +92,6 @@ static void analyse(int wide) {
         for (int j = i + 1; j < text_count; j++) {
             const text_t *b = &texts[j];
             if (a->x - b->x <= 1 && b->x - a->x <= 1 && a->base - b->base <= 1 && b->base - a->base <= 1 && !strcmp(a->text, b->text)) continue;   /* the same text, or its 1 px drop shadow (draw_version) */
-            if (!strcmp(a->text, "MULTIPLA") && !strcmp(b->text, "YER")) continue;   /* F-MP-GREY: one word, its two pieces close A-Y by 2 px on purpose */
             int bt, bb;
             cap_of(b->font, b->pct, &bt, &bb);
             const int ox = (a->x + a->width < b->x + b->width ? a->x + a->width : b->x + b->width) - (a->x > b->x ? a->x : b->x);
@@ -144,19 +144,71 @@ int main(int argc, char **argv) {
             check_page(&m, wide);
         }
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        /* MULTIPLAYER (F15 S7): every row, both types, every map, 0 / 1 / 7 bots, a release disc and the single image; the main menu with its live row */
+        /* SET UP MATCH (F15 S7, UI-13): every row, every game type, every map, 0 / 1 / 7 bots, a release disc and the single image, each kind, PC CROSSPLAY off / on */
         for (int row = 0; row < MP_ROWS; row++)
-            for (int type = 0; type < 2; type++)
+            for (int type = 0; type < MP_TYPE_COUNT; type++)
                 for (int map = 0; map < MAP_MP_COUNT; map++)
                     for (int v = 0; v < 6; v++) {
                         menu_init(&m);
                         if (wide) m.video.res_index = VIDEO_RES_WIDE;
                         m.page = PAGE_MP; m.mp_row = row; m.mp_type = type; m.mp_map = map;
                         m.mp_bots = v % 3 == 0 ? 0 : v % 3 == 1 ? 1 : MENU_MP_BOTS_MAX; m.single_image = (uint8_t)(v >= 3);
-                        m.mp_team = v & 1; m.mp_score = v % MENU_MP_SCORES; m.mp_skill = (v + row) % MENU_MP_SKILLS;
-                        snprintf(what, sizeof(what), "MULTIPLAYER wide %d row %d type %d map %d v %d", wide, row, type, map, v);
+                        m.mp_team = v & 1; m.mp_score = v % menu_mp_score_count(type); m.mp_skill = (v + row) % MENU_MP_SKILLS;
+                        m.mp_kind = (uint8_t)((v + map) % 3); m.mp_crossplay = (uint8_t)((v + type) % 3 == 1 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN : (v + type) % 3 == 2 ? MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX : 0);   /* LAN NONE / PC / XBOX */
+                        snprintf(what, sizeof(what), "SET UP MATCH wide %d row %d type %d map %d v %d", wide, row, type, map, v);
                         check_page(&m, wide);
                     }
+        /* UI-13: the hub, FIND MATCH and LOCAL (LAN), JOIN BY ADDRESS and HEAD-TO-HEAD (IP): every row, both themes, PC CROSSPLAY off / on, a link up or not */
+        for (int pg = 0; pg < 5; pg++)
+            for (int row = 0; row < MP_HUB_ROWS; row++)
+                for (int theme = 0; theme < 2; theme++)
+                    for (int v = 0; v < 4; v++) {
+                        if (pg == 0 && row >= MP_HUB_ROWS) continue;
+                        if ((pg == 1 || pg == 2) && row >= MP_KIND_ROWS) continue;
+                        if (pg == 3 && row >= MP_JOIN_ROWS) continue;
+                        if (pg == 4 && row > MP_JOIN_HOST) continue;
+                        menu_init(&m);
+                        if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                        m.theme = theme; m.mp_crossplay = (uint8_t)(v & 1 ? MENU_XPLAY_FIND | (v & 2 ? MENU_XPLAY_LAN_XBOX : MENU_XPLAY_LAN) : 0);
+                        if (v & 2) { m.mp_net.ind.state = NET_IND_ONLINE; m.mp_net.busy = 1; }
+                        if (v & 2) memcpy(m.mp_name, "WWWWWWWW", MENU_MP_NAME_LEN);
+                        if (v == 3) { m.mp_net.xb_state = MENU_XB_DONE; m.mp_net.xb_count = 4; for (int i = 0; i < 4; i++) m.mp_net.xb_ip[i] = 0xFFFFFFF8u + (uint32_t)i; }   /* LAN XBOX JOIN: the count and four widest addresses */
+                        if (pg == 0) { m.page = PAGE_MP_HUB; m.mp_hub_row = (uint8_t)row; }
+                        else if (pg < 3) { m.page = PAGE_MP_KIND; m.mp_kind = pg == 1 ? MP_KIND_FIND : MP_KIND_LAN; m.mp_kind_row = (uint8_t)row; }
+                        else { m.page = PAGE_MP_JOIN; m.mp_kind = pg == 3 ? MP_KIND_LAN : MP_KIND_H2H; m.mp_join_row = (uint8_t)row; }
+                        snprintf(what, sizeof(what), "MP TYPE wide %d page %d row %d theme %d v %d", wide, pg, row, theme, v);
+                        check_page(&m, wide);
+                    }
+        /* GAME OPTIONS (UI-12): the hub and every page, every cursor row, both themes, both types, default and custom */
+        for (int pg = 0; pg <= MPO_PAGES; pg++)
+            for (int sub = 0; sub < 9; sub++)
+                for (int theme = 0; theme < 2; theme++)
+                    for (int type = 0; type < MENU_MP_TYPES; type++) {
+                        menu_init(&m);
+                        if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                        m.theme = theme; m.mp_type = type;
+                        if (pg == MPO_PAGES) { m.page = PAGE_MP_OPT; m.mp_opt_row = (uint8_t)(sub % MPO_HUB_ROWS); }
+                        else { m.page = PAGE_MP_OPTP; m.mp_opt_page = (uint8_t)pg; m.mp_opt_sub = (uint8_t)sub; }
+                        memset(menu_mp_opt_store, 0, MP_SET_COUNT);
+                        if (sub & 1) for (int f = 0; f < MP_SET_COUNT; f++) menu_mp_opt_store[f] = 2;
+                        snprintf(what, sizeof(what), "GAME OPTIONS wide %d page %d row %d theme %d type %d", wide, pg, sub, theme, type);
+                        check_page(&m, wide);
+                    }
+        memset(menu_mp_opt_store, 0, MP_SET_COUNT);
+        /* CUSTOMISE (UI-09): every row, both themes, every shade, an empty / a 4 character callsign, editing it, GENDER locked */
+        for (int row = 0; row < MP_CUSTOM_ROWS; row++)
+            for (int theme = 0; theme < 2; theme++)
+                for (int v = 0; v <= MENU_MP_ARMOURS; v++) {
+                    menu_init(&m);
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    m.page = PAGE_MP_CUSTOM; m.mp_custom_row = (uint8_t)row; m.theme = theme; m.mp_armour = (uint8_t)v;
+                    memset(m.mp_name, 0, sizeof(m.mp_name));
+                    if (v & 1) memcpy(m.mp_name, "WWWWWWWW", MENU_MP_NAME_LEN);
+                    m.profile_edit = row == MP_CUSTOM_NAME && (v & 2); m.profile_pos = v % MENU_MP_NAME_LEN;
+                    m.op.gender = (uint8_t)(v & 1); if (v & 4) m.op.flags |= OPS_F_CREATED;
+                    snprintf(what, sizeof(what), "CUSTOMISE wide %d row %d theme %d v %d", wide, row, theme, v);
+                    check_page(&m, wide);
+                }
         for (int row = 0; row < 8; row++) {
             menu_init(&m);
             if (wide) m.video.res_index = VIDEO_RES_WIDE;
@@ -165,6 +217,15 @@ int main(int argc, char **argv) {
             check_page(&m, wide);
         }
 #endif
+        /* EXTRAS (her 11-04 night): every row, scene seen or not, both themes */
+        for (int row = 0; row < EXTRAS_ROWS; row++)
+            for (int v = 0; v < 4; v++) {
+                menu_init(&m);
+                if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                m.page = PAGE_EXTRAS; m.extras_row = (uint8_t)row; m.theme = v & 1; m.played = (v & 2) ? 1u : 0u;
+                snprintf(what, sizeof(what), "EXTRAS wide %d row %d v %d", wide, row, v);
+                check_page(&m, wide);
+            }
         /* every other page, every row and a few states of each */
         for (int page = 0; page <= PAGE_OP_REWARD; page++)
             for (int row = 0; row < 24; row++)
@@ -183,7 +244,7 @@ int main(int argc, char **argv) {
                     for (int q = 0; q < OPS_FACILITIES; q++) m.op.base[q] = (uint8_t)((q + v + row) % 4);
                     m.rost_row = row % OPS_ROSTER; m.au_old = row % 2; m.au_new = row % 2 + 1; m.op.earned = (uint32_t)(row * 400);
                     for (int q = 0; q < OPS_ROSTER; q++) { m.op.bot[q].state = (uint8_t)((q + v) % 3); m.op.bot[q].affinity = (uint8_t)(q * 5); }
-                    m.op_row = row % OP_ROWS; m.profile_row = row % PROFILE_ROWS; m.int_row = row % OPS_INTEREST_BITS; m.profile_edit = v & 1; m.profile_pos = v % OPS_TAG_LEN;
+                    m.op_row = row % OP_ROWS; m.profile_row = row % PROFILE_ROWS; m.int_row = row % OPS_INTEREST_BITS; m.profile_edit = v & 1; m.profile_pos = v % MENU_MP_NAME_LEN;
                     m.ff_codex_row = row % FFB_BOTS; m.ff_score_row = row % 10; m.ff_table.count = (uint8_t)(v * 5); m.ff_saved = v & 1;
                     for (int q = 0; q < FFR_MAX; q++) { m.ff_table.e[q].score = 999999u - (unsigned)q; m.ff_table.e[q].wave = 255; m.ff_table.e[q].won = 1; ffr_entry_set_difficulty(&m.ff_table.e[q], (unsigned)(q % FF_STEPS), (unsigned)((q + v) % FF_DIFFS), (q & 1) ? 127u : 0u); m.ff_table.e[q].side = (uint8_t)((q % 3) | (q % MENU_FF_ARENAS) << 4); m.ff_table.e[q].seconds = 5999; m.ff_table.e[q].kills = 9999; m.ff_table.e[q].humans = 4; m.ff_table.e[q].bots = 3; m.ff_table.e[q].shots[q % 8] = 9; }
                     for (int q = 0; q < OPS_BACKSTORY; q++) m.op.backstory[q] = (uint8_t)((row + q + v) % OPS_BACKSTORY_CHOICES);
@@ -225,16 +286,38 @@ int main(int argc, char **argv) {
             "Level b30a failed: Out of RAM: render buffers 11 KB free, 283 KB needed after the shadow proxies, the cards and the texture copies took the heap of this map and then some more words", word };
         for (int wide = 0; wide < 2; wide++)
         for (int kb = 0; kb < 2; kb++)
-            for (int e = 0; e < 4; e++) {
+            for (int e = 0; e < 8; e++) {   /* 4..7: F15.exec's hop pop-up (no title, B BACK) */
                 mw_set_keyboard_keys(kb);
                 text_count = 0; chip_count = 0;
-                menu_draw_load_error(&sink, errors[e]);
+                menu_draw_load_error(&sink, errors[e & 3], e >= 4);
                 snprintf(what, sizeof(what), "load error pop-up wide %d keyboard %d error %d", wide, kb, e);
                 states++;
                 analyse(wide);
                 for (int i = 0; i < text_count; i++) if (strstr(texts[i].text, "...") && failures++ < 12) fprintf(stderr, "CUT [%s]: \"%s\"\n", what, texts[i].text);
             }
         mw_set_keyboard_keys(0);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        /* her rule 11-05: each MULTIPLAYER failure pop-up (menu_mp_fail), both themes, keyboard or pad: its texts clear of each other, the reason whole in its two lines (its last word drawn) */
+        for (int why = 0; why < MP_FAIL_COUNT; why++)
+            for (int theme = 0; theme < 2; theme++)
+                for (int kb = 0; kb < 2; kb++) {
+                    menu_t pm;
+                    menu_init(&pm);
+                    menu_mp_fail(&pm, why);
+                    mw_set_keyboard_keys(kb);
+                    mw_theme_set(theme);
+                    text_count = 0; chip_count = 0;
+                    menu_draw_load_error(&sink, pm.load_error, pm.load_error_back);
+                    snprintf(what, sizeof(what), "MP failure pop-up %d theme %d keyboard %d", why, theme, kb);
+                    states++;
+                    analyse(0);
+                    const char *last = strrchr(pm.load_error, ' ');
+                    int whole = 0;
+                    for (int i = 0; i < text_count; i++) if (strstr(texts[i].text, last ? last + 1 : pm.load_error)) whole = 1;
+                    if ((!whole || pm.load_error_back < MENU_POP_JOIN) && failures++ < 12) fprintf(stderr, "MP POP-UP [%s]: \"%s\" not whole or no title\n", what, pm.load_error);
+                }
+        mw_set_keyboard_keys(0);
+#endif
     }
     /* OUTPOST Friend ID (a Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST_SHARE_CODE.md): the PROFILE page with and without the FRIEND ID row, the ROSTER with imported friends, every stage of the IMPORT page */
     for (int wide = 0; wide < 2; wide++) {

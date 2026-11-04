@@ -58,6 +58,11 @@ unsigned disc_image_content(const disc_image_t *marker) {
     return marker && marker->ok && marker->single ? marker->content : DISC_IMAGE_ALL;
 }
 
+disc_hop_t disc_hop_route(int single_image, unsigned content, unsigned want) {
+    if (!single_image) return DISC_HOP_PROMPT;
+    return (content & want) ? DISC_HOP_GO : DISC_HOP_NOT_HERE;
+}
+
 disc_swap_result_t disc_swap_ensure(const disc_swap_io_t *io, unsigned map, int single_image, unsigned *prompts) {
     if (single_image) {
         if (prompts) *prompts = 0;

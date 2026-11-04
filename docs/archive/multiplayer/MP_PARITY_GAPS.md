@@ -34,6 +34,7 @@ Port MP bots (C): `mp_bot.h:156` skips a target whose `body[j].camo` is set. I d
 UPDATE 11-03 (Senior's uncommitted level.c diff, mp_level_bodies): `b->camo = gameplay.player.camo > 0.5f` for the human is now written. That was cause (1). RULE CORRECTION (read again): `actor_perception.c:4181-4184`: with prop->active_camouflage, invisible = prop->enemy || (prop->player && prop->distance > 4.0f), so a camo'd human is also hidden from non-enemy props beyond 4 wu; for an enemy bot it is invisible at ANY distance. The earlier ":4183 invisible when enemy" was the right outcome for enemies, short of the 4 wu term. Not booted.
 Three causes, ranked (all H): (1) bot body.camo never wired (now wired, see UPDATE); (2) the 0.5 threshold: from pickup it takes 60 ticks (2 s) to cross, OpenCE the same; (3) bots that already track you keep acting on the last seen point (OpenCE same, prop memory). Campaign: checked path above reads the same state, so campaign is OK by source; her "maybe campaign too" is not supported by gameplay.c:1509 (not boot-checked).
 Radar stays (C: `interface/motion_sensor.c:1037`, camo does not hide a blip in a game engine); do not "fix" that.
+UPDATE 11-05 (Lead order, F15.camo): a BOT body now wears the camouflage too: a bot that touches the camouflage spot takes it (players.c:3818-3845, :3985, units.c:5612-5670, 45 s), dings per shot, clears at death; level.c mp_bots_camo_tick, mp_player_camo feeds mp_level_bodies b->camo and the names. Rows in FEATURE_GAPS F15.camo.
 Verdict: PASS the plan; code owed: wire body.camo, add the shot-fired step in MP only. a10 identical (campaign hash recheck if the shot-fired step is shared; keep it behind the MP hook).
 
 ### A4. Pause in MP (note 7)
@@ -82,7 +83,7 @@ OpenCE (C): see A2; profile colour `player_ui.c:245` default NONE then server as
 | 7 | Item respawn | game_engine.c:8845-8925 | mp_items.h | ported; 5+ players grenade 45 % kept (plan) |
 | 8 | Equipment remap | game_engine.c:3037 | - | OWED |
 | 9 | Vehicles place / respawn | object_types.c:1180-1240, game_engine.c:7617, :4722 | none | MISSING (A1) |
-| 10 | Teleporters | game_engine.c:4391-4453 | mp_netgame.h pairs | ported (BG 2 pairs) |
+| 10 | Teleporters | game_engine.c:4391-4598 | level.c mp_level_teleport (F15.tele), mp_netgame.h pairs, mpnav.bin TELEPORT links | CODED 2026-11-04 (until then parser + nav edge only, nothing jumped); blocked test ADAPT (another live player on the target) |
 | 11 | Team colour / armour | game_engine.c:7149 | none | MISSING (A2) |
 | 12 | Camo vs AI | actor_perception.c:4066/4183, units.c:5621-5670 | gameplay.c:1509; MP bots unwired (H) | PARTLY (A3) |
 | 13 | Pause | ui_widget.c:8251, game_engine.c:7189 | overlay | ported for FIREFIGHT; MP check |

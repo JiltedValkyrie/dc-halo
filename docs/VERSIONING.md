@@ -80,7 +80,7 @@ then (F15). GD-ROM disc images keep `halo-dce-disc1/2/3.cdi` (disc 3 `-PARITYTES
 ## MULTIPLAYER version (a label, not a counter)
 
 Same idea as the campaign version, for the MULTIPLAYER half only (Lead 2026-11-03): the number is the MP percent, `0.15` = 15 % of a finished MULTIPLAYER (spelled like the campaign: two digits). It is set by hand
-by dc-halo-lead in `src/version.h` (`HALO_MP_VERSION_MAJOR` / `_MINOR` / `_PATCH`) from Scholar's and Parity's percent (lower of the two, only booted and proven
+by dc-halo-lead in `src/version.h` (`HALO_MP_VERSION_MAJOR` / `_MINOR` / `_PATCH`) from Scholar's and Parity's percent (average of the two, only booted and proven
 counts; [MP_PERCENT.md](archive/multiplayer/MP_PERCENT.md), basis [MP_PERCENT_BASIS.md](archive/multiplayer/MP_PERCENT_BASIS.md)). The campaign version is NOT touched by it.
 
 - It is a LABEL: it names the MP / full image (`-mp<0.NN>`); `tools/build_number.py mpversion` prints it. On screen the campaign pages show the campaign version and the MULTIPLAYER menu and match show the MP version (the swap), and the title shows both (Lead 2026-11-03; `src/menu_draw.c` version_text, Senior). The long string (`v0.5.5 Build N (hash)`, `halo_version_long()`) is unchanged.

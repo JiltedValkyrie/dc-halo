@@ -84,7 +84,8 @@ static inline int mp_dv_voc(int falling, int instantaneous, int killed_instantly
     return killed_instantly ? AIVOX_VOC_DEATH_INSTANT : AIVOX_VOC_DEATH_VIOLENT;
 }
 
-/* The voice of a body: the female block when `female` and it is resident, else the male one; -1 none (no table, or neither block loaded). */
+/* The voice of a body: the female block when `female` and it is resident, else the male one; a male body only ever the male one (her order 11-04:
+ * male bodies male voice; missing male block = silent, never the female cry); -1 none. */
 static inline int mp_dv_voice(const aivox_t *a, int female) {
     int male = -1, fem = -1;
     if (!a->loaded) return -1;
@@ -93,7 +94,7 @@ static inline int mp_dv_voice(const aivox_t *a, int female) {
         if (!strcmp(a->voices[i].block, MP_DV_BLOCK_MALE)) male = (int)i;
         else if (!strcmp(a->voices[i].block, MP_DV_BLOCK_FEMALE)) fem = (int)i;
     }
-    return female && fem >= 0 ? fem : male >= 0 ? male : fem;
+    return female && fem >= 0 ? fem : male;
 }
 
 /* The slot of `voc` in voice v (the bake resolved the fallback: aivox.resolve_slot), -1 none. */

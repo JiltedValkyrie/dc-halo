@@ -27,6 +27,7 @@
 #include "outpost_profile.h"
 #include "level.h"
 #include "disc_prompt.h"
+#include "exec_hop.h"   /* F15.exec: MAIN > MULTIPLAYER (campaign ELF) / CAMPAIGN, FIREFIGHT (MP ELF) hand over to the other binary (launch 19) */
 #include "theatre.h"
 #include "video.h"
 #include "settings.h"
@@ -43,7 +44,8 @@
 #include "map_mp.h"
 #include "level_mp.h"
 #include "mp_bot.h"
-_Static_assert(MENU_MP_BOTS_MAX == MP_MAX_PLAYERS - 1 && MENU_MP_SKILLS == MP_SKILL_COUNT, "the MULTIPLAYER page's BOTS and BOT SKILL rows (menu.h)");
+#include "mp_colours.h"
+_Static_assert(MENU_MP_BOTS_MAX == MP_MAX_PLAYERS - 1 && MENU_MP_SKILLS == MP_SKILL_COUNT && MENU_MP_ARMOURS == MP_PROFILE_COLOURS, "the MULTIPLAYER page's BOTS, BOT SKILL and ARMOUR rows (menu.h)");
 #endif
 #include "menu_icons.h"   /* the difficulty badge's icons, /cd/difficulty.argb */
 #include "discio.h"       /* ... read through the disc route (disc_fopen / disc_fread) */
@@ -175,11 +177,12 @@ static void difficulty_icons_load(void) {
  * menu is HUD quads drawn every frame, no frame. */
 static menu_frame_t glow_state = { NULL, W, H, 0, 0, 0, 0, 0 };
 
-/* F-DOSSIER-SAIRA: dossier_fonts.pak while the title menu's theme is DOSSIER (THEME ASK: the row it previews). FEET FIRST loads nothing; a missing pak is the Halo fonts, asked once. */
+/* F-DOSSIER-SAIRA: dossier_fonts.pak (Saira Medium) while the title menu is up, both themes. A missing pak is the Halo fonts, asked once. */
 static void dossier_fonts_free(void) { font_dossier_free(); mw_dossier_loaded = 0; }
 static void dossier_fonts_sync(const menu_t *m) {
+    (void)m;
     static int refused;
-    const int want = MW_DOSSIER_SAIRA && (m->page == PAGE_THEME_ASK ? m->theme_row : m->theme) == 1;
+    const int want = MW_DOSSIER_SAIRA;   /* UI-11: both themes (Gouache 2026-11-04) */
     if (!want) { dossier_fonts_free(); refused = 0; return; }
     if (mw_dossier_loaded || refused) return;
     if (font_dossier_load("/cd/dossier_fonts.pak")) { refused = 1; printf("MENU: dossier_fonts.pak not loaded, the Halo fonts\n"); }
@@ -244,7 +247,7 @@ static int wide_live_test(menu_t *m) {
             draw_menu(m, have_input, now);
             scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
             scene_set_wash(menu_page_wash(m));
-            scene_render(frame, m->page==PAGE_TITLE ? 0 : m->page==PAGE_MAIN ? 1 : 2, now, xsq);
+            scene_render(frame, m->page==PAGE_TITLE ? 0 : m->page==PAGE_MAIN || menu_draw_logo_shown() ? 1 : 2, now, xsq);
         }
         pvr_wait_ready();
     }
@@ -437,6 +440,9 @@ int main(int argc, char **argv) {
     menu.train_new = menu.train_report.merged > 0;   /* the FIELD OPS report opens on the next OUTPOST visit */
     if (menu.train_report.merged) outpost_store();   /* a merge is written now, at the quiet start (a card with no room keeps the RAM copy) */
     menu.op = outpost;   /* the menu edits its own copy; it is written back below */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (!menu.mp_armour) { menu.mp_armour = (uint8_t)(1u + (unsigned)((timer_us_gettime64() ^ (uint64_t)rtc_unix_secs()) % 3u)); menu.dirty = 1; }   /* UI-09: first run, CE's "good random" first three shades (WHITE, BLACK, RED: player_profile.c:131; BLACK is one of them); the clock joins the boot timer, which alone is nearly the same every start; kept on the VMU */
+#endif
     uint8_t ff_flags_card = menu.ff_table.flags;   /* the FRAME RATE choice the card holds: a changed choice is written with the table */
     menu.ff_sides = level_firefight_sides();   /* FIREFIGHT's FIGHT row: the sides this disc can host (the host map must be on it) */
     ff_arenas_refresh(&menu);   /* ... and its ARENA row: the flat two and the host's real-level arenas, the missions that are open */
@@ -466,6 +472,10 @@ int main(int argc, char **argv) {
         return 1;
     }
 #endif
+    {   /* F15.exec: started by the other binary's hop: the page of the chosen row (A on it), no PRESS START (exec_hop.h) */
+        const int hop_row = menu_main_row_of(hop_rec_take((volatile uint32_t *)HOP_REC_ADDR));   /* -1: none, a cold boot */
+        if (hop_row >= 0) { menu.page = PAGE_MAIN; menu.main_row = hop_row; menu_update(&menu, INPUT_ACCEPT, 0); }
+    }
     for (;;) {
         int have_input = 0;
         unsigned input = controls_dc_menu_input(&have_input);
@@ -484,7 +494,12 @@ int main(int argc, char **argv) {
             saved_ok = settings_save(&menu) == 0;
             menu.dirty = 0;
         }
-        if (menu.op_dirty && menu.page != PAGE_OP_PROFILE && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_IMPORT && menu.page != PAGE_OP_BASE && menu.page != PAGE_OP_CODEX && menu.page != PAGE_OP_TALK && menu.page != PAGE_OP_BRIEFING) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        const int mp_editing = menu.page == PAGE_MP_CUSTOM;   /* UI-09: CUSTOMISE edits the OUTPOST callsign and gender too */
+#else
+        const int mp_editing = 0;
+#endif
+        if (menu.op_dirty && !mp_editing && menu.page != PAGE_OP_PROFILE && menu.page != PAGE_OP_INTERESTS && menu.page != PAGE_OP_ROSTER && menu.page != PAGE_OP_IMPORT && menu.page != PAGE_OP_BASE && menu.page != PAGE_OP_CODEX && menu.page != PAGE_OP_TALK && menu.page != PAGE_OP_BRIEFING) {   /* OUTPOST: your Spartan changed; written once the player has left the editing pages (a VMU write stalls) */
             outpost = menu.op;
             outpost_store();
             menu.op_dirty = 0;
@@ -505,7 +520,7 @@ int main(int argc, char **argv) {
         draw_menu(&menu, have_input, now);
         scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
         scene_set_wash(menu_page_wash(&menu));
-        scene_render(frame,menu.page==PAGE_TITLE ? 0 : menu.page==PAGE_MAIN ? 1 : 2,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
+        scene_render(frame,menu.page==PAGE_TITLE ? 0 : menu.page==PAGE_MAIN || menu_draw_logo_shown() ? 1 : 2,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();
@@ -525,7 +540,7 @@ int main(int argc, char **argv) {
                 const int unlocks_before=menu.unlocks;
                 level_gallery(&menu.controls,&menu.video,&menu.unlocks);
                 if(menu.unlocks!=unlocks_before) menu.dirty=1;   /* found the Halo 2 Chief: saved to HALOCFG on the main menu, as any setting */
-                menu.page=PAGE_MAIN;
+                menu.page=PAGE_EXTRAS;
             } else if(action==9 && !ff_disc_ready(&menu)) {   /* F-FF-DISC-PROMPT: B on INSERT DISC: back to the FIREFIGHT page */
                 menu.page=PAGE_FIREFIGHT;
             } else if(action==9) {   /* FIREFIGHT (src/firefight.h, DEPARTURE not OpenCE): the arena, back to the main menu; no campaign save, no setting changes (FRAME RATE 60's video set is in memory only, level_firefight) */
@@ -640,12 +655,16 @@ int main(int argc, char **argv) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
             } else if(action==17) {   /* MULTIPLAYER (F15, level_mp.h; DEPARTURE: offline, bots): INSERT DISC 3 when the match map is not on this disc, then the match; back to its page */
                 if(disc_prompt_ensure(MAP_MP_FIRST+(unsigned)menu.mp_map)) {
-                    level_multiplayer(&menu.controls,&menu.video,(unsigned)menu.mp_map,menu.mp_type,menu.mp_team,(unsigned)menu.mp_bots,menu.mp_skill,menu_mp_score(menu.mp_score),
-                                      (menu.op.flags&OPS_F_CREATED) && menu.op.gender==OPS_GENDER_FEMALE);   /* F-MP-HUMAN-GENDER: the OUTPOST profile's gender once it is finished; no profile: male (temporary: CUSTOMISE's own byte replaces it) */
+                    level_multiplayer(&menu.controls,&menu.video,(unsigned)menu.mp_map,menu.mp_type,menu.mp_team,menu_mp_bots_locked(&menu)?0u:(unsigned)menu.mp_bots,menu.mp_skill,menu_mp_score(menu.mp_type,menu.mp_score),
+                                      menu.op.gender==OPS_GENDER_FEMALE,menu_mp_armour(&menu));   /* UI-09 CUSTOMISE: the profile gender (MALE until set), the ARMOUR row (seeded at boot) */
                     if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* the match could not start (no netgame, no RAM): the same pop-up */
                 }
-                menu.page=PAGE_MP;
+                menu.page=level_mp_quit()?PAGE_MAIN:PAGE_MP;   /* F15.e: B on the report quits to the main menu, A picks the next game */
 #endif
+            } else if(action==19) {   /* F15.exec: the other half's binary (exec_hop.h): INSERT DISC 3 / 1 on a release disc, at once on the single image of both; returns only when nothing started */
+                const char *hop_err=exec_hop(menu_main_id(&menu,menu.main_row));
+                if(hop_err) { menu_show_load_error(&menu,hop_err); menu.load_error_back=1; }   /* not on this disc, no RAM, a read error: the pop-up, B BACK */
+                menu.page=PAGE_MAIN;
             } else if(action==7) {   /* CREDITS (src/credits.h): the roll with its music at the music setting, then the main menu */
                 if(keep_audio) { level_outpost_intro(&menu.video,menu.music_enabled?menu.music_volume*255/10:0,"DBG0",menu.debug_info==2); om_last=-1; }   /* DEBUG INFO on and god mode on: the OUTPOST opening instead (no creation screen exists yet; male, VERBOSE: female) */
                 else level_credits(&menu.video,menu.music_enabled?menu.music_volume*255/10:0);

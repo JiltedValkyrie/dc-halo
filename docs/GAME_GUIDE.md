@@ -163,7 +163,7 @@ Multiplayer saves nothing yet; the friend list is planned. A full card: the game
 
 ## ONI DATABASE (extras: model viewer)
 
-MAIN MENU > ONI DATABASE shows one model at a time on its own, outside any game. It is an extra, not part of Halo
+MAIN MENU > EXTRAS > ONI DATABASE shows one model at a time on its own, outside any game. It is an extra, not part of Halo
 (a departure from OpenCE): it changes no setting and writes nothing to the VMU's memory. While a campaign is in progress the
 row is not listed (the main menu over a running game shows RESUME and SETTINGS only: the credits, the real roll, are the title's main menu only). The title music keeps looping the whole time, through every model load, and is still
 playing when you go back to the menu.
@@ -294,7 +294,6 @@ LONG ENCOUNTER or ENDING; every other page plays the reader's usual theme. A son
   enemies and no more (4 in wave 1, 6, 8 ... 22 in wave 10), one every **3.95 s** in wave 1 down to one every **1.25 s** in wave 10 (two at a time from
   wave 6), never more than **12 alive at once**. A wave **ends when all its enemies are dead**: **12 seconds** of rest follow, with the ring of
   ammo, grenades and health put out again (RESUPPLY), then the next wave. (A wave not cleared in 150 seconds lets the next one in, so a stuck enemy cannot stop the run.)
-  In an OUTPOST contract, if you drop more than 6 m below a ledge and stand still near it for 4 seconds with no way back up, you are put back on the ledge (a short "BACK ON THE LEDGE" line, no fade); this works once every 20 seconds.
   You take less damage early: **40 %** of it in wave 1, 50, 60, 70, 80, 85, 90, 95 %, the full damage from wave 9. Every enemy knows where you are from the moment it appears, in every wave, and comes for you or for the nearest of your team (they still shoot only when they can see you). Enemies appear on a circle at least **30 m** from you and at least **12 m** from where any of the last **8** appeared, so they come from all sides, never in a pile. The enemies are the campaign's own units, mixed per wave: waves 1-2 are grunts (or infection forms and unarmed Flood) with plasma pistols and pistols, jackals and minor elites from wave 3, heavier elites from
   5, stealth elites from 6, hunters (at most 2, never the first of a wave) from 7, the commander at 10; assault rifles and plasma rifles from wave 3, needlers from 5, shotguns, rocket launchers and fuel rods from 6.
   A wave's threat grows with it (14 points in wave 1, 68 in wave 10; a grunt costs 1, a hunter 8), the count stays 2 + 2w. A unit may carry a lighter weapon than its kind usually does (it fires at that weapon's
@@ -406,51 +405,71 @@ Controls: [CONTROLS.md](CONTROLS.md#outpost-firefight-controls).
 
 ## MULTIPLAYER (disc 3: against bots)
 
-MAIN MENU > MULTIPLAYER exists only when you boot from disc 3. The campaign discs (1 and 2) show the row greyed out, with no way in. Halo's own multiplayer is a network game; here it is offline, you against bots
-(a departure from OpenCE). Not over a running campaign. Your picks last until the console is switched off; nothing is saved.
+MAIN MENU > MULTIPLAYER starts the multiplayer half: from disc 1 or 2 it asks for disc 3 (B goes back), on a single image of both it starts at once after a few seconds of black. CAMPAIGN or OUTPOST FIREFIGHT on the multiplayer main menu goes back the same way (disc 1). A single image without multiplayer says so. Halo's own multiplayer is a network game; here it is offline, you against bots
+(a departure from OpenCE). Not over a running campaign. Your picks last until the console is switched off; your CUSTOMISE name and colour and the two CROSSPLAY choices are saved.
+
+**MULTIPLAYER** lists the kinds of match, then your own rows (the cursor comes back to the row you left; B goes to the main menu):
+
+| Row | What it does |
+|---|---|
+| FIND MATCH | internet matches: PC CROSSPLAY (OFF / ON, saved), JOIN, HOST (SET UP MATCH, no bots); JOIN and HOST's START show "This build has no online match service." |
+| LOCAL (LAN) | consoles on the same network: CROSSPLAY (NONE: Dreamcast consoles only, bots and every map; PC: no bots, only maps PC players have; XBOX, EXPERIMENTAL: no bots, the 13 Halo maps, HOST faint, "This build cannot host for Xbox consoles."; saved, its own), JOIN (JOIN BY ADDRESS: type the other console's address; with XBOX it searches your network for Xbox consoles for 30 seconds over the broadband adapter and shows the addresses that answered, then "This build cannot join Xbox matches.", or "No Xbox answered."), HOST (SET UP MATCH) |
+| HEAD-TO-HEAD (IP) | one other console by its address: ADDRESS, PORT, JOIN, HOST (SET UP MATCH) |
+| CUSTOMISE | opens your page: NAME (up to 8 characters, its own: your OUTPOST callsign is not changed; SPARTAN when empty), COLOUR (WHITE, BLACK, RED, BLUE, GRAY, YELLOW, GREEN, PINK, PURPLE, CYAN, COBALT, ORANGE, TEAL, SAGE, BROWN, TAN, MAROON, SALMON; team games use the team colour; default a random one of the first three), SEX (MALE, FEMALE: your voice; the OUTPOST profile's, fixed once that is made), DONE. The name and colour are saved |
+| GAME OPTIONS | DEFAULT or CUSTOM: opens the hub (below) |
+
+A faint row takes the cursor but A and LEFT / RIGHT do nothing on it. The multiplayer version is at the bottom right of every multiplayer page.
+
+**SET UP MATCH** (HOST on LOCAL (LAN) or HEAD-TO-HEAD (IP); B goes back to HOST):
 
 | Row | Values | Default |
 |---|---|---|
 | GAME TYPE | SLAYER (every player for themselves), TEAM SLAYER (Red against Blue) | SLAYER |
 | MAP | BATTLE CREEK, SIDEWINDER, DAMNATION, RAT RACE, PRISONER, HANG 'EM HIGH, CHILL OUT, DERELICT, BOARDING ACTION, BLOOD GULCH, WIZARD, CHIRON TL34, LONGEST (Halo's own list order), then MIDSHIP, LOCKOUT, IVORY TOWER (from Halo 2: some weapons swapped for their closest match) | BLOOD GULCH |
-| BOTS | 0 to 7 (up to 8 players) | 3 |
+| CROSSPLAY | NONE, PC, XBOX (LOCAL (LAN) only: the same choice as on its page). PC or XBOX: no bots, only the 13 Halo maps; XBOX: START faint | NONE |
+| BOTS | 0 to 7 (up to 8 players); 0 and faint with crossplay (your count is kept) | 3 |
 | TEAM | RED, BLUE (TEAM SLAYER only; bots split across both teams) | RED |
 | SCORE | 10, 15, 25, 50 kills to win; a new GAME TYPE takes its standard: SLAYER 15, TEAM SLAYER 50 | 15 |
-| BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s) | NORMAL |
-| START | a match against bots on this console; pause to quit | |
-| HOST | lets another console join this game (network) | |
-| JOIN | joins a game another console started (network) | |
+| BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s); faint with BOTS | NORMAL |
+| GAME OPTIONS | DEFAULT or CUSTOM: the same hub as on MULTIPLAYER | DEFAULT |
+| START | opens the match on HOST and waits for a player | |
 
-START asks for disc 3 if another disc is in the drive.
+With crossplay (PC or XBOX), MAP steps over MIDSHIP, LOCKOUT and IVORY TOWER (a PC does not have them); one already set shows faint, "Not available during crossplay.", and START does nothing until you pick another.
+
+On HOST, START with nobody joined is a match against bots on this console ("Alone, it is you and the bots."; with crossplay, no bots: "Nobody has joined."): the connection closes first, then it asks for disc 3 if another disc is in the drive. With a player joined START is faint: the two-console match is not in this build.
+
+**GAME OPTIONS** (kept until the console is switched off or the disc is changed; not saved): the hub lists the game type's rules (SLAYER), PLAYERS, ITEMS, INDICATORS, DREAMCAST and RESTORE DEFAULTS (A restores every page; each page has its own). A opens a page; LEFT / RIGHT change a row at once; B goes back to the row you left. A row shown faint with one value does nothing in a match and is skipped.
+PLAYERS: LIVES (INFINITE, 1, 3, 5), HEALTH (50 to 400 %), RESPAWN TIME (INSTANT, 5, 10, 15 S), RESPAWN GROWTH, ODD MAN OUT, SUICIDE PENALTY (SHIELDS and INVISIBLE PLAYERS are faint). SLAYER: DEATH BONUS, KILL PENALTY, KILLS TO WIN (the same as SCORE) and TEAM PLAY (the same as GAME TYPE). ITEMS and INDICATORS are all faint. DREAMCAST: OBJECT DETAIL, DRAW DISTANCE, OBJECT DISTANCE, DETAIL DISTANCE, OBJECT SHADOWS, PARTICLES, VEHICLE PARTICLES: the SETTINGS > VIDEO rows, one value in two places.
 
 **Network play (two consoles, a departure: Halo lists the games on the local network; here you type the host's address).** Needs a Broadband Adapter
-or the modem (dial-up, through a DreamPi). HOST starts the connection at once (dial-up: about 30 seconds) and shows this console's ADDRESS and port
-(5150); the other player types them on JOIN: ADDRESS and PORT are digits (A to edit, up/down the digit, left/right the next one, A or B when done), then
-A on JOIN. The address typed lasts until the console is switched off (nothing is saved yet). Over the internet the host's router must pass port 5150 to the host console. Two players, no bots; the game type, map and score are the
-host's, and the JOIN page shows them once joined. The match itself is the next step: START on HOST stays dim for now.
+or the modem (dial-up, through a DreamPi). START on SET UP MATCH starts the connection at once (dial-up: about 30 seconds) and the HOST page shows this console's ADDRESS and port
+(5150); the other player types them on JOIN BY ADDRESS or HEAD-TO-HEAD (IP): ADDRESS and PORT are digits (A to edit, up/down the digit, left/right the next one, A or B when done), then
+A on JOIN. The address typed lasts until the console is switched off (it is not saved). Over the internet the host's router must pass port 5150 to the host console. Two players, no bots; the game type, map and score are the
+host's, and the JOIN page shows them once joined.
 
 The dot at the top right while connected: green, amber or red with 1 to 3 bars is how good the connection is (BBA: under 80 ms green, under 200 ms
 amber; dial-up: under 250 ms, under 450 ms), with the round trip in ms. It blinks while connecting or joining. CONNECTION LOST (red) when the line
-drops or the other console goes silent for 15 seconds: nothing retries by itself, HOST or JOIN again. On the HOST page a plate per player: callsign
+drops or the other console goes silent for 15 seconds: nothing retries by itself, HOST or JOIN again. Every failure shows a box with the reason (CANNOT JOIN, NO NETWORK, CANNOT HOST or CONNECTION LOST: a wrong address or port, no answer, a refused join, a different version, no adapter, no dial tone, the port in use); A or B closes it. On the HOST page a plate per player: callsign
 (your OUTPOST profile's, SPARTAN when there is none), colour (your team's in TEAM SLAYER), HOST, and the other player's ping.
 
 B on HOST or JOIN ends that game but keeps the connection (no second dial). B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER:
-STAY CONNECTED, or DISCONNECT (hangs up; the other player's game ends too). While connected on dial-up the phone line is busy. START (bots) closes the
-connection first, then begins.
+STAY CONNECTED, or DISCONNECT (hangs up; the other player's game ends too). While connected on dial-up the phone line is busy.
 
-In a match, START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes.
+In a match, a tap of START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes. Hold START (or Tab on a keyboard) to see the scores while you play: every player's place, name and score, in TEAM SLAYER red on the left and blue on the right.
 
-CARNAGE REPORT: every player's place, name, score, kills and deaths so far, the best of each column in amber (as Halo's postgame report; it has an assists column, this one does not). In TEAM SLAYER the two team scores come first, the leading team on top, and each name is in its team's colour. A or B goes back to the pause rows. When a match ends, the result shows for 7 seconds, then the report for 10 seconds, then the MULTIPLAYER page.
+CARNAGE REPORT: every player's place, name, score, kills, assists and deaths so far, the best of each column in white (as Halo's postgame report). An assist: you hurt a player someone else killed, with more than 40 % of the killer's damage. In TEAM SLAYER the two team scores come first, the leading team on top, and each name is in its team's colour. A or B goes back to the pause rows. When a match ends, the scores show for 7 seconds with the result, then the report; after 5 seconds A picks the next game (SET UP MATCH) and B quits to the main menu. It waits as long as you like.
+
+TEAM games: a small triangle in your team's colour floats over every teammate at any distance (FRIEND MARKERS on); it shrinks the farther they are, smallest from about 30 m. With RADAR OTHERS on, each teammate's name sits over it, dimmer from 45 m; enemies show no name. In a free for all there is no triangle and every player's name shows (RADAR OTHERS on). Hold your aim on any player within 60 m and their name (11 letters at most) fades in at the top of the screen.
 
 Video in a match: draw distance fixed at 90%, bump maps off, whatever the preset (see [Video settings](#video-settings)).
 
 ## RECORDINGS (extras: scene replay)
 
-MAIN MENU > RECORDINGS is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE). The row appears after you have seen your first cutscene in the campaign, and is not listed over a running game. A plays a scene, B goes back. A scene you have not seen shows as ?????; a scene counts as seen even if you skipped it. CREDITS joins the list after the last level's ending. A replay plays alone: scene changes in the world around it are those of the map's start, and it writes no save.
+MAIN MENU > EXTRAS > THEATRE (the RECORDINGS list) is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE). The row is faint until you have seen your first cutscene in the campaign, and EXTRAS is not listed over a running game. A plays a scene, B goes back. A scene you have not seen shows as ?????; a scene counts as seen even if you skipped it. CREDITS joins the list after the last level's ending. A replay plays alone: scene changes in the world around it are those of the map's start, and it writes no save.
 
 ## DISCOGRAPHY (extras: music player)
 
-MAIN MENU > DISCOGRAPHY is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no music player). It plays music from the
+MAIN MENU > EXTRAS > DISCOGRAPHY is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no music player). It plays music from the
 menu: nothing else is loaded, so it uses no extra video memory and no extra main RAM (the title music's own stream and 256 KB read-ahead are reused). With a campaign
 in progress the row is not listed, like the other extras. Leaving the page stops the player and the title music comes back.
 

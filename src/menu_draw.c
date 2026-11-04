@@ -19,6 +19,8 @@
 #include "map.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#include "mp_colours.h"   /* CUSTOMISE: the 18 armour shades */
+#include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12) */
 #endif
 #include "font.h"                   /* font_tabular_digits */
 #include "version.h"                /* F-MP-VERSION: the short line's numbers (HALO_VERSION_SHOWN) */
@@ -27,13 +29,43 @@
 
 /* Layout (menu pixels, 640x480): the header sits under the logo (scene.c draws it at 200x80 from (40, 8) on every page but the title); the list
  * column is 232 wide, the card takes the rest down to the help strip. */
-#define LIST_X MD_LIST_X
+#define LIST_X md_list_x
 #define LIST_W md_list_w   /* the theme's (DOSSIER v2: the list to x 315, the card 260 wide), set per page by begin(); MD_LIST_W, MD_CARD_X, MD_CARD_R are FEET FIRST's */
 #define CARD_X md_card_x
 #define CARD_R md_card_r
 #define CARD_W (CARD_R - CARD_X)
 #define CARD_BOTTOM 440
-static int md_list_w = MD_LIST_W, md_card_x = MD_CARD_X, md_card_r = MD_CARD_R;
+static int md_list_w = MD_LIST_W, md_card_x = MD_CARD_X, md_card_r = MD_CARD_R, md_list_x = MD_LIST_X;
+
+/* UI-11 menu-compact (Gouache 2026-11-04, MENU_LAYOUT.md "Compact pass REDONE"): the panel. Black 55 %, hairline top and bottom, anchored left and low; everything readable is
+ * inside it, right of it is art only. MAIN: x 0..240, bottom 464, as tall as its rows (her morning call 11-05: no empty foot; 6 rows: y 300..464). A page: x 0..304, y 112..464, name cap 12, hairline, rows 20 px from 150, hairline at 400,
+ * the note (2 lines), the hints as the last line. The card column, tabs, chips and footer strip are gone on these pages. */
+enum { PANEL_OFF, PANEL_PAGE, PANEL_MAIN };
+#define PANEL_PAGE_W 304
+#define PANEL_MAIN_W 240
+#define PANEL_BOT 464
+#define PANEL_TEXT_X 16
+#define PANEL_VALUE_R 288
+#define PANEL_BAR_H 18
+#define PANEL_PITCH 20
+#define PANEL_ROW_OFF 14      /* bar top to the cap-10 baseline: (18 - 10) / 2 + 10 */
+#define PANEL_ROWS_TOP 150
+#define PANEL_NOTE_RULE 400    /* the list may reach 386; the note sits under the last row (md_rows_end + 4 hairline, + 22 first line) */
+#define PANEL_FOOT_RULE 442
+#define PANEL_FOOT_BASE 456
+#define MAIN_FOOT_GAP 28       /* MAIN: SETTINGS / CREDITS a pitch + 8 below the rows above */
+#define RD_BOTTOM() (md_panel ? PANEL_FOOT_RULE - 8 : CARD_BOTTOM - 10)   /* the reading text of the two-pane pages stops here */
+#define RD_RIGHT() (md_panel ? PANEL_PAGE_W - 8 : CARD_R)                    /* ... and its scrollbar sits here */
+#define RD_PITCH() (md_panel ? 14 : 16)
+#define LIST_ADJUST 16   /* the value is a choice LEFT / RIGHT steps: drawn "< VALUE >" (a panel row; the other pages carry their own brackets) */
+#define PANEL_BG 0xb2000000u  /* 70 % (Gouache 2026-11-04: 55 % let the ring bleed under the rows) */
+static int md_main_top = 300, md_logo;   /* md_main_top: MAIN's panel top for its rows (page_main); md_logo: this page has the logo bottom right (menu_draw_logo_shown) */
+static int md_panel, md_rows_end, md_net_shown;   /* md_net_shown: the link indicator took the header's right end this page, the version yields */
+   /* md_rows_end: the bottom of the last row drawn, where the hairline and the note start */
+static int panel_w(void) { return md_panel == PANEL_MAIN ? PANEL_MAIN_W : PANEL_PAGE_W; }
+static int panel_pct(mw_font_t f, int cap) {
+    if (mw_dossier_text()) return f == MW_FONT_HEADER ? MW_HEADER_SCALE : f == MW_FONT_ITEM ? MD_ROW_SCALE : 100;   /* Saira: its nominal sizes draw 1:1 (cap 12 / 10 / 8) */
+    const int c = mw_cap_height(f, 100); return c > 0 ? cap * 100 / c : 100; }
 #define HEADER_BASE 59
 #define TAB_BASE 91
 #define FOOTER_BASE 456
@@ -82,7 +114,7 @@ static int glow(uint64_t now) {
 static int tw(const mw_sink_t *s, mw_font_t f, const char *t, int pct) { return s->width(s->user, f, t, pct); }
 
 /* DOSSIER v2: a row's value in the rows' own font (FEET FIRST: SMALL) */
-#define VALUE_FONT (mw_theme->rules ? MW_FONT_ITEM : MW_FONT_SMALL)
+#define VALUE_FONT (mw_theme->rules || md_panel ? MW_FONT_ITEM : MW_FONT_SMALL)
 #define VALUE_FLOOR 70   /* a row's value shrinks to this before it is shortened (pass 2: never a second line) */
 #define VALUE_PCT (mw_theme->rules ? MD_ROW_SCALE : 100)
 #define NUMBER_W 24   /* DOSSIER v2: the "01" before a numbered row's label */
@@ -95,11 +127,15 @@ static const uint8_t crumb_file[PAGE_DEBUG + 1] = {   /* by page; 0: no line */
     [PAGE_OUTPOST] = 3, [PAGE_FIREFIGHT] = 3, [PAGE_FF_SCORES] = 3, [PAGE_FF_CODEX] = 3, [PAGE_OP_PROFILE] = 3, [PAGE_OP_INTERESTS] = 3, [PAGE_OP_ROSTER] = 3,
     [PAGE_OP_ARMOUR_UP] = 3, [PAGE_OP_BASE] = 3, [PAGE_OP_CODEX] = 3, [PAGE_OP_TALK] = 3, [PAGE_OP_REWARD] = 3, [PAGE_OP_STORY] = 3, [PAGE_OP_CONTRACTS] = 3,
     [PAGE_OP_BRIEFING] = 3, [PAGE_OP_IMPORT] = 3, [PAGE_OP_FIELDOPS] = 3,
-    [PAGE_DISCOG] = 5,
-    [PAGE_SETTINGS] = 6, [PAGE_AUDIO] = 6, [PAGE_CONSOLE] = 6, [PAGE_VMU] = 6, [PAGE_CONTROLS] = 6, [PAGE_REMAP] = 6, [PAGE_GUIDE] = 6, [PAGE_VIDEO] = 6, [PAGE_DEBUG] = 6,
-    [PAGE_VIDEO_CONFIRM] = 6, [PAGE_DEFAULTS_CONFIRM] = 6, [PAGE_WIDE_TEST] = 6,
+    [PAGE_DISCOG] = 4, [PAGE_RECORDINGS] = 4,   /* EXTRAS' pages (row 4 of the main list since her 11-04 night) */
+    [PAGE_SETTINGS] = 5, [PAGE_AUDIO] = 5, [PAGE_CONSOLE] = 5, [PAGE_VMU] = 5, [PAGE_CONTROLS] = 5, [PAGE_REMAP] = 5, [PAGE_GUIDE] = 5, [PAGE_VIDEO] = 5, [PAGE_DEBUG] = 5,
+    [PAGE_VIDEO_CONFIRM] = 5, [PAGE_DEFAULTS_CONFIRM] = 5, [PAGE_WIDE_TEST] = 5,
     [PAGE_THEME_ASK] = CRUMB_FIRST, [PAGE_EXPERIENCE] = CRUMB_FIRST, [PAGE_SCHEME_ASK] = CRUMB_FIRST, [PAGE_SCHEME_WARN] = CRUMB_FIRST };
 static int crumb_text(const menu_t *m, const char *title, const char *tab, char *out, size_t cap) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (m->page == PAGE_MP_CUSTOM) { snprintf(out, cap, "FILE 02 / MULTIPLAYER / %s", title); return 1; }   /* UI-09 brief */
+#endif
+    if (m->page == PAGE_EXTRAS) { snprintf(out, cap, "FILE 04 / EXTRAS"); return 1; }
     const int file = (unsigned)m->page <= PAGE_DEBUG ? crumb_file[m->page] : 0;
     if (!file) return 0;
     if (file == 1 && (m->page == PAGE_CAMPAIGN || m->page == PAGE_CAMPAIGN_START)) title = "CAMPAIGN";
@@ -129,7 +165,7 @@ static int version_text(const menu_draw_info_t *info, int which, char *out, size
 /* MULTIPLAYER's pages and every page over a match's pause (its SETTINGS too) show the MP version; MAIN stays the campaign's (MP ELF only) */
 static int version_which(const menu_t *m) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (m && (m->page == PAGE_MP || menu_mp_net_page(m->page) || m->mp_pause)) return VERSION_MP;
+    if (m && (m->page == PAGE_MP || m->page == PAGE_MP_HUB || m->page == PAGE_MP_KIND || m->page == PAGE_MP_CUSTOM || menu_mp_opt_page(m->page) || menu_mp_net_page(m->page) || m->mp_pause)) return VERSION_MP;
 #else
     (void)m;
 #endif
@@ -145,9 +181,51 @@ static void draw_version(const page_t *p) {
     }
 }
 
+static int panel_kind(const menu_t *m, int full_width) {
+    if (m->page == PAGE_MAIN) return PANEL_MAIN;
+    if (full_width) return PANEL_OFF;   /* the text sheets (HELP, the questions) */
+    return PANEL_PAGE;
+}
+
+/* The logo's word line, letter by letter (tracked), centred on cx: the title's under its logo, the panel pages' under the logo bottom right */
+static void logo_words(const mw_sink_t *s, mw_font_t f, int cx, int base, int track) {
+    static const char word[] = "DREAMCAST EVOLVED";
+    char one[2] = { 0, 0 };
+    int w = 0, x;
+    for (const char *c = word; *c; c++) { one[0] = *c; w += tw(s, f, one, 100) + (c[1] ? track : 0); }
+    x = cx - (w + 1) / 2;
+    for (const char *c = word; *c; c++) {
+        one[0] = *c;
+        if (*c != ' ') s->text(s->user, f, x, base, one, MW_HEAD, 100);
+        x += tw(s, f, one, 100) + track;
+    }
+}
+
+static void begin_panel(page_t *p, const char *title) {
+    const mw_sink_t *s = p->s;
+    const int w = panel_w(), top = md_panel == PANEL_MAIN ? md_main_top : 112;
+    s->rect(s->user, 0, top, w, PANEL_BOT - top, PANEL_BG);
+    if (md_panel == PANEL_MAIN) s->rect(s->user, 0, top, w, 1, mw_theme->hair);   /* a page has no line above its name (Cortana's render vs the mock) */
+    s->rect(s->user, 0, PANEL_BOT - 1, w, 1, mw_theme->hair);
+    md_rows_end = PANEL_ROWS_TOP; md_net_shown = 0;
+    md_list_x = PANEL_TEXT_X; md_list_w = PANEL_VALUE_R + 6 - PANEL_TEXT_X; md_card_x = PANEL_TEXT_X; md_card_r = PANEL_VALUE_R;
+    p->pulse = glow(p->info->now);
+    p->numbered = 0;
+    p->pitch = PANEL_PITCH;
+    p->list_bottom = PANEL_NOTE_RULE - 14;   /* the warning (a VMU that did not save) sits on the line above the rule */
+    md_logo = md_panel == PANEL_MAIN || (!p->info->resident && !p->m->campaign_active);   /* the logo bottom right: MAIN, and a page outside a running game (scene.c) */
+    if (md_logo) logo_words(s, MW_FONT_SMALL, 480, 412, 5);   /* its words under it (her morning call 11-05): SMALL, tracked 5, centred under the logo (scene.c x 336..624, y 352..395) */
+    if (md_panel == PANEL_MAIN) { p->list_top = top + 8 + PANEL_ROW_OFF; return; }
+    p->header_w = mw_text_fit(s, MW_FONT_HEADER, PANEL_TEXT_X, top + 22, title, MW_HEAD, PANEL_VALUE_R - PANEL_TEXT_X - 70, panel_pct(MW_FONT_HEADER, 12), 60, 0);
+    s->rect(s->user, 0, top + 30, w, 1, mw_theme->hair);
+    p->list_top = PANEL_ROWS_TOP + PANEL_ROW_OFF;
+}
+
 static void begin_tab(page_t *p, const char *title, const char *tab, int full_width) {
     const mw_sink_t *s = p->s;
     const int dossier = mw_theme->rules;
+    md_panel = panel_kind(p->m, full_width);
+    if (md_panel) { begin_panel(p, title ? title : ""); return; }
     if (!p->info->on_scene) s->rect(s->user, 0, 0, full_width ? 640 : LIST_X + LIST_W + 14, 480, MW_SCRIM);
     if (!title) title = "";   /* MAIN: the logo has the place */
     else if (dossier) {   /* DOSSIER v2: the line in slate, the file at the right, a slate rule under the title */
@@ -186,13 +264,44 @@ typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   
 /* DOSSIER: the rule under a row, where the slab would end; selected: a paper rule and a 2 px slate tick left of the row (v2: no amber) */
 static void row_rule(const page_t *p, int base, int selected, int two_line) {
     const mw_sink_t *s = p->s;
-    const int y = base - 18 + (p->pitch == ROW_PITCH ? ROW_SLAB_H : p->pitch - 3) + (two_line ? VALUE_LINE : 0);   /* under a two-line row's value, selected or not */
+    const int y = base + (p->pitch - 11) / 2 + (two_line ? VALUE_LINE : 0);   /* Gouache 2026-11-04: the rule sits mid-gap under the cap-11 row */
     s->rect(s->user, LIST_X, y, LIST_W, 1, selected ? MW_ACCENT : mw_theme->hair);
-    if (selected) s->rect(s->user, LIST_X - 10, base - 16, 2, y - 2 - (base - 16), mw_theme->tick);
+    if (selected) s->rect(s->user, LIST_X - 10, base - 16, 2, p->pitch - 3 + (two_line ? VALUE_LINE : 0), mw_theme->tick);
+}
+
+/* a panel row: the selected one a full-width bar (FEET FIRST: ice 22 % over the black, white text; DOSSIER: paper 80 %, dark text, a lighter 1 px top line), label at x 16, the
+ * value right-aligned at x 288 in the same face */
+static void panel_row(const page_t *p, int base, const list_item_t *it, int selected) {
+    const mw_sink_t *s = p->s;
+    const int dim = it->dim & LIST_DIM, pct = panel_pct(MW_FONT_ITEM, 10), rules = mw_theme->rules;
+    if (selected) {
+        if (rules) { s->rect(s->user, 0, base - PANEL_ROW_OFF, panel_w(), PANEL_BAR_H, (mw_theme->accent & 0x00ffffffu) | 0xcc000000u); s->rect(s->user, 0, base - PANEL_ROW_OFF, panel_w(), 1, 0xffe8eef4u); }
+        else s->rect(s->user, 0, base - PANEL_ROW_OFF, panel_w(), PANEL_BAR_H, (mw_theme->tick & 0x00ffffffu) | 0x4d000000u);   /* ice at 30 % over the panel: the mock's #2a3640 */
+    }
+    const uint32_t on = rules ? 0xff141c26u : mw_theme->selected;
+    const uint32_t colour = selected ? (dim ? (rules ? 0xff4a5866u : MW_ITEM) : on) : dim ? MW_FAINT : MW_ITEM;   /* a dim row under the cursor stays readable */
+    char bracket[48];
+    const char *value = it->value;
+    if (value && value[0] && (it->dim & LIST_ADJUST)) { snprintf(bracket, sizeof(bracket), "< %s >", value); value = bracket; }
+    const int has_value = value && value[0];
+    int room = PANEL_VALUE_R - PANEL_TEXT_X;
+    if (has_value) room -= tw(s, MW_FONT_ITEM, value, pct) + 14;
+    if (base - PANEL_ROW_OFF + PANEL_PITCH > md_rows_end) md_rows_end = base - PANEL_ROW_OFF + PANEL_PITCH;
+    const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0;   /* an imported friend: its icon before the name (as the other rows) */
+    if (shift) opi_draw(s, PANEL_TEXT_X, base - PANEL_ROW_OFF + 1, 1, dim ? 0.5f : 1.0f);
+    mw_text_fit(s, MW_FONT_ITEM, PANEL_TEXT_X + shift, base, it->label, colour, room - shift, pct, 60, 0);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const int value_dim = dim || (it->dim & LIST_VALUE_DIM);   /* UI-13: SET UP MATCH's MAP that crossplay cannot play, the value alone faint */
+    const uint32_t value_colour = selected ? (value_dim && !dim ? (rules ? 0xff4a5866u : MW_ITEM) : colour) : value_dim ? MW_FAINT : MW_VALUE;
+#else
+    const uint32_t value_colour = selected ? colour : dim ? MW_FAINT : MW_VALUE;
+#endif
+    if (has_value) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base, value, value_colour, PANEL_VALUE_R - PANEL_TEXT_X - 40, pct, 60, 1);
 }
 
 static void list_row_at(const page_t *p, int base, const list_item_t *it, int selected, int index) {
     const mw_sink_t *s = p->s;
+    if (md_panel) { panel_row(p, base, it, selected); return; }
     if (mw_theme->rules) row_rule(p, base, selected, it->two_line);
     else if (selected) s->rect(s->user, LIST_X - 14, base - 18, 3, (p->pitch == ROW_PITCH ? ROW_SLAB_H : p->pitch - 3) + (it->two_line ? VALUE_LINE : 0), mw_theme->tick);   /* FEET FIRST pass 1 (Gouache): a 3 px square tick at the list's margin, no slab; a two-line row's tick runs under its value */
     int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0;
@@ -241,16 +350,16 @@ static void list_rows(const page_t *p, const list_item_t *items, int count, int 
     int heights[LIST_ROWS_MAX] = { 0 }, first, shown;
     if (count > LIST_ROWS_MAX) count = LIST_ROWS_MAX;
     for (int i = 0; i < count; i++) heights[i] = p->pitch + (items[i].two_line ? VALUE_LINE : 0);
-    const int top = p->list_top - 18, avail = (p->list_bottom ? p->list_bottom : CARD_BOTTOM) - 4 - top;
+    const int top = p->list_top - (md_panel ? PANEL_ROW_OFF : 18), avail = (p->list_bottom ? p->list_bottom : CARD_BOTTOM) - 4 - top;
     mw_list_window(heights, count, selected, avail, &first, &shown);
     int y = top;
     for (int i = first; i < first + shown; i++) {
-        list_row_at(p, y + 18, &items[i], i == selected, i);
+        list_row_at(p, y + (md_panel ? PANEL_ROW_OFF : 18), &items[i], i == selected, i);
         y += heights[i];
     }
     if (shown < count) {
         mw_scrollbar_t bar;
-        mw_scrollbar_layout(&bar, LIST_X + LIST_W + 4, top, avail - 6, first, shown, count);
+        mw_scrollbar_layout(&bar, md_panel ? PANEL_PAGE_W - 6 : LIST_X + LIST_W + 4, top, avail - 6, first, shown, count);
         mw_scrollbar_draw(p->s, &bar);
     }
 }
@@ -312,13 +421,14 @@ static void memory_meter(const mw_sink_t *s, int x, int r, int y, const char *la
 static int mb100(uint32_t kb) { return (int)(kb * 100u / 1024u); }   /* hundredths of a MB */
 static void memory_draw(const page_t *p, int x, int r) {
     const mw_sink_t *s = p->s;
+    const int MEM_TOP_Y = md_panel ? PANEL_FOOT_RULE - 50 : MEM_TOP;   /* the panel: the block sits above the hints */
     const menu_memory_t *mem = &menu_memory;
-    s->text(s->user, MW_FONT_SMALL, x, MEM_TOP, "MEMORY", MW_ACCENT, 100);
-    if (!mem->vram_pool_kb || !mem->ram_free_kb) { s->text(s->user, MW_FONT_SMALL, x, MEM_TOP + 22, "After a level loads", MW_MUTE, 100); return; }
-    mw_text_right(s, MW_FONT_SMALL, r, MEM_TOP, p->info->resident ? "THIS LEVEL" : "LAST LEVEL", MW_MUTE, 100);
+    s->text(s->user, MW_FONT_SMALL, x, MEM_TOP_Y, "MEMORY", MW_ACCENT, 100);
+    if (!mem->vram_pool_kb || !mem->ram_free_kb) { s->text(s->user, MW_FONT_SMALL, x, MEM_TOP_Y + 22, "After a level loads", MW_MUTE, 100); return; }
+    mw_text_right(s, MW_FONT_SMALL, r, MEM_TOP_Y, p->info->resident ? "THIS LEVEL" : "LAST LEVEL", MW_MUTE, 100);
     const uint32_t ram_free = mem->ram_free_kb < MEM_RAM_KB ? mem->ram_free_kb : MEM_RAM_KB, vram_free = mem->vram_free_kb < mem->vram_pool_kb ? mem->vram_free_kb : mem->vram_pool_kb;
-    memory_meter(s, x, r, MEM_TOP + 22, "SYSTEM", mb100(MEM_RAM_KB - ram_free), mb100(MEM_RAM_KB));
-    memory_meter(s, x, r, MEM_TOP + 42, "VIDEO", mb100(mem->vram_pool_kb - vram_free), mb100(mem->vram_pool_kb));
+    memory_meter(s, x, r, MEM_TOP_Y + 22, "SYSTEM", mb100(MEM_RAM_KB - ram_free), mb100(MEM_RAM_KB));
+    memory_meter(s, x, r, MEM_TOP_Y + 42, "VIDEO", mb100(mem->vram_pool_kb - vram_free), mb100(mem->vram_pool_kb));
 }
 
 /* The difficulty badge (menu_draw.h): Halo CE's icon for `icon` at the top right of the card, right aligned to its edge, beside the SELECTED tag and above the
@@ -332,9 +442,63 @@ static void badge_draw(const page_t *p, unsigned icon) {
     for (int i = 0; i < MENU_ICONS; i++) p->s->rect(p->s->user, CARD_R - MENU_ICONS * 16 + i * 16 + 2, p->card_top + 8, 12, 12, i <= (int)icon ? MW_ACCENT : 0x99324858u);
 }
 
+/* a panel page's colour chip or icon: at the header's right end, where the card's corner was (a page with a link indicator never carries one) */
+#define PANEL_DECO_X (PANEL_VALUE_R - 44)
+#define PANEL_DECO_Y 116
+#define DECO_X() (md_panel ? PANEL_DECO_X : CARD_R - 44)
+#define DECO_Y(p) (md_panel ? PANEL_DECO_Y : (p)->card_top + 8)
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* An extra block of short lines split at '\n' (the Xbox search's addresses, Gouache 11-05): each line whole on its own, or none when they do not all fit above bottom
+ * (the note keeps the count). Any other extra wraps as before. */
+static int card_extra_lines(const mw_sink_t *s, int x, int y, const char *text, int w, int lead, int bottom) {
+    if (!strchr(text, '\n')) return mw_wrap_fit(s, MW_FONT_SMALL, x, y, text, MW_WHITE, w, lead, bottom, 100, 70);
+    int n = 1;
+    for (const char *c = text; *c; c++) n += *c == '\n';
+    if (y + (n - 1) * lead > bottom) return 0;
+    for (int i = 0; i < n; i++) {
+        const char *e = strchr(text, '\n');
+        char line[24];
+        size_t len = e ? (size_t)(e - text) : strlen(text);
+        if (len >= sizeof line) len = sizeof line - 1;
+        memcpy(line, text, len); line[len] = 0;
+        mw_text_fit(s, MW_FONT_SMALL, x, y + i * lead, line, MW_WHITE, w, 100, 70, 0);
+        text = e ? e + 1 : text;
+    }
+    return n * lead;
+}
+#define CARD_EXTRA(s, x, y, t, w, lead, bottom) card_extra_lines(s, x, y, t, w, lead, bottom)
+#else
+#define CARD_EXTRA(s, x, y, t, w, lead, bottom) mw_wrap_fit(s, MW_FONT_SMALL, x, y, t, MW_WHITE, w, lead, bottom, 100, 70)
+#endif
 /* the card: SELECTED tag, name, the value large (chevrons when LEFT / RIGHT change it), the options as a row of chips, a rule, the note */
 static void card_draw(const page_t *p, const card_t *c) {
     const mw_sink_t *s = p->s;
+    if (md_panel) {   /* the panel keeps the note (2 lines at most, under a hairline), the OBJECTIVE under the rows, a warning where the second note line goes */
+        if (md_panel == PANEL_MAIN) return;
+        if (c->badge > 0 && !c->badge_slate) {   /* a contract's difficulty: Halo CE's icon (or the four squares) at the header's right end, in the version's place */
+            const unsigned icon = (unsigned)c->badge - 1u < MENU_ICONS ? (unsigned)c->badge - 1u : MENU_ICON_LEGENDARY;
+            if (!icon_hook || !icon_hook(s, icon, PANEL_VALUE_R - MENU_ICON_W, 114))
+                for (int i = 0; i < MENU_ICONS; i++) s->rect(s->user, PANEL_VALUE_R - MENU_ICONS * 16 + i * 16 + 2, 118, 12, 12, i <= (int)icon ? MW_ACCENT : 0x99324858u);
+            md_net_shown = 1;
+        }
+        if (c->badge > 0 && c->badge_slate) {   /* the hardest difficulty beaten, a word at the header's right end */
+            static const char *const best[MENU_ICONS] = { "BEST EASY", "BEST NORMAL", "BEST HEROIC", "BEST LEGENDARY" };
+            mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, 112 + 22, best[(c->badge - 1) % MENU_ICONS], MW_MUTE, 100);
+            md_net_shown = 1;   /* it takes the version's place on this page */
+        }
+        const int rule = md_rows_end + 4, base = rule + 18, warn = c->status && c->status[0];
+        s->rect(s->user, 0, rule, PANEL_PAGE_W, 1, mw_theme->hair);
+        const int note_h = c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + 14, 100, 70) : 0;
+        if (warn) mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 80, 0);
+        const int ey = base + note_h + (warn ? 20 : 8) + 14;
+        if (c->extra && c->extra[0] && ey + 16 + 14 <= PANEL_FOOT_RULE - 4) {   /* no room under a full list: the block goes (the note and the footer keep theirs) */
+            const int y = ey;
+            mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, y, c->extra_title ? c->extra_title : "", MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 70, 0);   /* the longest title (the adapter warning) fits the column */
+            CARD_EXTRA(s, PANEL_TEXT_X, y + 16, c->extra, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8);
+        }
+        return;
+    }
     const int top = p->card_top;
        /* the pips are approximate: said on the tag line, at the right */
     if (c->badge > 0 && !c->badge_slate) badge_draw(p, (unsigned)c->badge - 1u);
@@ -390,7 +554,7 @@ static void card_draw(const page_t *p, const card_t *c) {
     }
     if (c->extra && c->extra[0]) {
         if (c->extra_title) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, CARD_W, 100, 80, 0); y += 22; }
-        y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, c->extra_title ? y + 6 : y - 6, c->extra, MW_WHITE, CARD_W, 20, CARD_BOTTOM - 26, 100, 70);
+        y += CARD_EXTRA(s, CARD_X, c->extra_title ? y + 6 : y - 6, c->extra, CARD_W, 20, CARD_BOTTOM - 26);
     }
     if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->status, c->status_colour ? c->status_colour : MW_MUTE, CARD_W, 100, 80, 0);
 }
@@ -400,6 +564,31 @@ static void footer(const page_t *p, const mw_hint_t *hints, int count, const cha
     const mw_sink_t *s = p->s;
     const menu_draw_info_t *info = p->info;
     if (!info->controller) { hints = NULL; count = 0; plain = "CONNECT DREAMCAST CONTROLLER"; }
+    if (md_panel) {   /* the hints are the panel's last line */
+        if (md_panel == PANEL_MAIN) return;
+        char version[40];
+        const int version_w = version_text(info, version_which(p->m), version, sizeof(version)) ? tw(s, MW_FONT_SMALL, version, 100) : 0;
+        static const char *const words[MW_BTN_COUNT] = { "A", "B", "X", "Y", "L", "R", "START", "UP/DOWN", "LEFT/RIGHT" };
+        int hint_r = PANEL_VALUE_R;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        if (version_w && version_which(p->m) == VERSION_MP && !p->m->mp_pause) {   /* UI-13: every MULTIPLAYER page, on the footer line at the right (never in the header) */
+            mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, PANEL_FOOT_BASE, version, MW_MUTE, 100);   /* slate, as the DOSSIER breadcrumb (Gouache 11-05) */
+            hint_r -= version_w + 12;
+        } else
+#endif
+        if (version_w && !md_net_shown) mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, 112 + 22, version, MW_FAINT, 100);   /* the page's version, dim, at the header's right end (a link indicator takes that place while it shows) */
+        s->rect(s->user, 0, PANEL_FOOT_RULE, PANEL_PAGE_W, 1, mw_theme->hair);   /* plain dim words, no glyphs: "A SELECT    B BACK" */
+        int hx = PANEL_TEXT_X;
+        for (int i = 0; i < count; i++) {
+            if (hx + tw(s, MW_FONT_SMALL, words[hints[i].button], 100) + 6 + tw(s, MW_FONT_SMALL, hints[i].label, 100) > hint_r) break;   /* never past the panel (or the version): the last hints drop */
+            s->text(s->user, MW_FONT_SMALL, hx, PANEL_FOOT_BASE, words[hints[i].button], MW_MUTE, 100);
+            hx += tw(s, MW_FONT_SMALL, words[hints[i].button], 100) + 6;
+            s->text(s->user, MW_FONT_SMALL, hx, PANEL_FOOT_BASE, hints[i].label, MW_MUTE, 100);
+            hx += tw(s, MW_FONT_SMALL, hints[i].label, 100) + 14;
+        }
+        if (plain) mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, PANEL_FOOT_BASE, plain, MW_MUTE, hint_r - PANEL_TEXT_X, 100, 80, 0);
+        return;
+    }
     mw_help_strip(s, hints, count, LIST_X, CARD_R, FOOTER_BASE, STRIP_Y, 640);
     if (plain) mw_text_fit(s, MW_FONT_SMALL, LIST_X, FOOTER_BASE, plain, MW_BODY, CARD_R - LIST_X, 100, 80, 0);
     const char *status = !info->music_ready && !info->resident ? "Music unavailable" :   /* resident (pause) menu: the title stream is shut down on purpose (main.c audio_shutdown before a level) */
@@ -418,6 +607,9 @@ static const mw_hint_t hints_select[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "
 static const mw_hint_t hints_adjust[2] = { { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 static const mw_hint_t hints_pause[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "RESUME" } };
 static const mw_hint_t hints_choose[3] = { { MW_BTN_UPDOWN, "CHOOSE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "CANCEL" } };
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static const mw_hint_t hints_back[1] = { { MW_BTN_B, "BACK" } };   /* UI-13: a faint row (the cursor lands, A and LEFT / RIGHT do nothing) */
+#endif
 
 /* ---- VIDEO rows: the words of every value, as main.c had them (the hint of a value says what it costs) */
 /* Distances are shown in metres: Halo's world unit (wu) is 10 feet = 3.048 m (the cyborg's 0.70 wu standing height is the Chief's 2.13 m). Only the shown number changes. */
@@ -781,40 +973,50 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
 
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
-    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", OUTPOST_RELEASE ? "OUTPOST" : "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS" };
+    static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" };
     static const char *const notes[MAIN_IDS] = {
         "Choose any level to play.",
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-        "Slayer or Team Slayer with up to 7 bots.",
-#else
-        "",
-#endif
+        "Slayer or Team Slayer with up to 7 bots.",   /* both ELFs (F15.exec: the campaign ELF's row hops to the MP ELF) */
         "Waves of Flood or Covenant in an arena. Alone or with up to 3 bots.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Albums, or one track at a time.",
-        "Controls, video, audio and console.", "The people behind Halo.", "Replay the scenes you have seen."
+        "Controls, video, audio and console.", "The people behind Halo.", "Replay the scenes you have seen.", "Models, music and the cutscenes you have seen."
     };
-    begin(p, NULL, 0, 0);
-    p->list_top = 170; p->card_top = 120; p->pitch = 36;   /* under the logo and its line; 36 at any row count: nothing jumps when a row appears (F-MP-GREY) */
-    p->s->text(p->s->user, MW_FONT_SMALL, 44, 114, "DREAMCAST EVOLVED", MW_MUTE, 100);
-    draw_version(p);
+    (void)notes;   /* UI-11: no note line on MAIN (Gouache 2026-11-04) */
     const int rows = menu_main_rows(m), cursor = m->main_row >= 0 && m->main_row < rows ? m->main_row : 0;   /* a running campaign hides OUTPOST FIREFIGHT, DREAMCAST MAGIC and DISCOGRAPHY */
+    int gap = 0;
+    for (int i = 0; i < rows; i++) if (menu_main_id(m, i) == MAIN_SETTINGS || menu_main_id(m, i) == MAIN_CREDITS) gap = MAIN_FOOT_GAP;
+    md_main_top = PANEL_BOT - 8 - rows * PANEL_PITCH - gap - 8;   /* her morning call 11-05: 8 head, the rows, the foot rows' gap, 8 foot; 6 rows: 300 */
+    begin(p, NULL, 0, 0);
+    char version[40];
+    if (version_text(p->info, VERSION_CAMPAIGN, version, sizeof(version))) mw_text_right(p->s, MW_FONT_SMALL, 624, 428, version, MW_FAINT, 100);   /* dim, under the logo's words (412) */
+    int y = p->list_top, foot = 0;
     for (int i = 0; i < rows; i++) {
-#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)   /* the MP ELF: a live row */
-        if (menu_main_id(m, i) == MAIN_MULTIPLAYER) {   /* F-MP-GREY: faint, no slab, no card; two pieces close the font's wide A-Y */
-            const int x = LIST_X + 4, base = p->list_top + i * p->pitch;
-            p->s->text(p->s->user, MW_FONT_ITEM, x, base, "MULTIPLA", MW_FAINT, MD_ROW_SCALE);
-            p->s->text(p->s->user, MW_FONT_ITEM, x + tw(p->s, MW_FONT_ITEM, "MULTIPLA", MD_ROW_SCALE) - 2, base, "YER", MW_FAINT, MD_ROW_SCALE);
-            if (mw_theme->rules) row_rule(p, base, 0, 0);
-            continue;
+        const int id = menu_main_id(m, i);
+        if (!foot && (id == MAIN_SETTINGS || id == MAIN_CREDITS)) {   /* SETTINGS and CREDITS: foot rows, a pitch + 8 apart, the hairline in the middle (402 under 6 rows) */
+            foot = 1;
+            p->s->rect(p->s->user, 0, y - PANEL_ROW_OFF + MAIN_FOOT_GAP / 2, PANEL_MAIN_W, 1, mw_theme->hair);
+            y += MAIN_FOOT_GAP;
         }
-#endif
-        list_row(p, i, i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[menu_main_id(m, i)], NULL, i == cursor);
+        const list_item_t it = { i == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[id], NULL, 0, 0 };
+        list_row_at(p, y, &it, i == cursor, i);
+        y += PANEL_PITCH;
     }
-    const int sel = menu_main_id(m, cursor);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* EXTRAS (her 11-04 night, like ODST's): ONI DATABASE, DISCOGRAPHY, THEATRE; the words are Gouache's and Scholar's (MENU_LAYOUT.md "Compact pass REDONE"). THEATRE with no scene seen sits faint. */
+static void page_extras(page_t *p, const menu_t *m) {
+    static const char *const labels[EXTRAS_ROWS] = { "ONI DATABASE", "DISCOGRAPHY", "THEATRE" };
+    static const char *const notes[EXTRAS_ROWS] = { "The models, up close.", "The music, track by track.", "Replay the cutscenes you have seen." };
+    const int row = m->extras_row < EXTRAS_ROWS ? m->extras_row : 0;
+    list_item_t items[EXTRAS_ROWS];
+    for (int i = 0; i < EXTRAS_ROWS; i++) items[i] = (list_item_t){ labels[i], NULL, 0, (i == EXTRAS_THEATRE && !m->played) || (i == EXTRAS_ONI && !GALLERY_MODE) || (i == EXTRAS_DISCOG && !DISCOGRAPHY_MODE) ? LIST_DIM : 0 };
+    begin(p, "EXTRAS", 0, 0);
+    list_rows(p, items, EXTRAS_ROWS, row);
     card_t c = { 0 };
-    c.name = cursor == 0 && (p->info->level_paused || p->info->resident) ? "RESUME" : labels[sel];
-    c.note = notes[sel];
+    c.name = labels[row];
+    c.note = row == EXTRAS_THEATRE && !m->played ? "No cutscenes seen yet." : notes[row];
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }
@@ -1020,7 +1222,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
  * quality (net_play.h NET_Q_*: GOOD green, OKAY amber, BAD red), the words the state; a dial, a join and a lost link blink the dot (menu_draw_time_key). */
 #define NET_DOT_GOOD 0xff6fd08cu   /* sheet 3's two new colours (option A) */
 #define NET_DOT_BAD 0xffff6b5eu
-#define NET_IND_BASE 56            /* the dot's baseline: beside the header, under the version */
+#define NET_IND_BASE (md_panel ? 134 : 56)            /* the dot's baseline: beside the header, under the version */
 #define NET_BARS_W 13              /* the 3 bars: 3 px wide, 5 px apart */
 #define NET_BLINK_MS 500u          /* the dot blinks every half second (menu_draw_time_key redraws on the same beat) */
 #define NET_PLATE_H 44             /* a player plate; plates 6 px apart, from NET_PLATE_TOP */
@@ -1039,8 +1241,8 @@ static int net_bars_lit(int quality) { return quality == NET_Q_GOOD ? 3 : qualit
 static uint32_t net_q_colour(int quality) { return quality == NET_Q_GOOD ? NET_DOT_GOOD : quality == NET_Q_OKAY ? MW_ACCENT : NET_DOT_BAD; }
 static const char *net_link_word(int link) { return link == NET_LINK_MODEM ? "DIAL-UP" : link == NET_LINK_BBA ? "BBA" : ""; }
 
-/* offline: the word when no link is open after a lost one (JOIN says OFFLINE, the others CONNECTION LOST) */
-static void net_indicator(const page_t *p, const menu_net_view_t *v, const char *offline) {
+/* offline: the word when no link is open after a lost one (JOIN says OFFLINE, the others CONNECTION LOST); returns the x where it starts (its dot), 0 when none shows */
+static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *offline) {
     const mw_sink_t *s = p->s;
     const char *word = NULL;
     int quality = NET_Q_NONE, ms = -1;
@@ -1053,7 +1255,8 @@ static void net_indicator(const page_t *p, const menu_net_view_t *v, const char 
     case NET_IND_ONLINE: word = "ONLINE"; quality = v->ind.quality; ms = v->ind.ping_ms == NET_PING_NONE ? -1 : v->ind.ping_ms; break;
     default: if (v->lost) { word = offline; quality = NET_Q_BAD; } break;
     }
-    if (!word) return;
+    if (!word) return 0;
+    md_net_shown = 1;
     const int bars = v->ind.state == NET_IND_ONLINE || v->ind.state == NET_IND_WAITING ? net_bars_lit(quality) : 0;   /* CONNECTING / LEAVING / LOST: no bars */
     const uint32_t col = net_q_colour(quality), txt = bars == 0 && quality == NET_Q_BAD ? NET_DOT_BAD : bars == 1 ? MW_WARN : MW_WHITE;   /* lost: red, alone */
     char t[48];
@@ -1064,6 +1267,7 @@ static void net_indicator(const page_t *p, const menu_net_view_t *v, const char 
     mw_text_right(s, MW_FONT_SMALL, r + 1, NET_IND_BASE + 1, t, 0xff000000u, 100);   /* over a bright limb: a shadow, as the version */
     mw_text_right(s, MW_FONT_SMALL, r, NET_IND_BASE, t, txt, 100);
     if (!net_blinks(v) || !((p->info->now / NET_BLINK_MS) & 1u)) net_dot(s, r - tw(s, MW_FONT_SMALL, t, 100) - 10, NET_IND_BASE - 5, col);
+    return r - tw(s, MW_FONT_SMALL, t, 100) - 10 - 4;   /* the dot is 9 px wide */
 }
 
 static const char *net_error_text(int e) {
@@ -1096,18 +1300,54 @@ static void net_ip_text(uint32_t ip, char out[16]) {   /* 3 digits an octet, as 
 static int net_line(const page_t *p, int base, const char *label, const char *value, int selected, int dim) {
     /* merge with menu-themes pass 2 (two_line_value gone: menu rows are one line now): the network page keeps its own rule, the value under the label when it does not fit */
     const int room = LIST_W - 22 - tw(p->s, MW_FONT_ITEM, label, MD_ROW_SCALE);
-    const list_item_t it = { label, value, value && value[0] && tw(p->s, MW_FONT_SMALL, value, 100) >= room, dim };
+    const list_item_t it = { label, value, value && value[0] && !md_panel && tw(p->s, MW_FONT_SMALL, value, 100) >= room, dim };
     list_row_at(p, base, &it, selected, (base - p->list_top) / p->pitch);   /* DOSSIER numbers it as the row in its place */
     return base + p->pitch + (it.two_line ? VALUE_LINE : 0);
 }
 
+/* CUSTOMISE: your name (menu_t mp_name); none yet: SPARTAN (Lead ruling 11-03: everywhere, CE has no default name) */
+#define MP_CALLSIGN_CAP (MENU_MP_NAME_LEN + 1)
+static void mp_callsign(const menu_t *m, char out[MP_CALLSIGN_CAP]) {
+    if (m->mp_name[0]) { memcpy(out, m->mp_name, MENU_MP_NAME_LEN); out[MENU_MP_NAME_LEN] = 0; } else memcpy(out, "SPARTAN", 8);
+}
+
+/* UI-13: the panel header "PARENT / PAGE" (the page in slate, the two at one size, shrunk together to fit), and the link indicator (offline: its word, net_indicator);
+ * while the indicator holds the header's right end, the page's name alone, left of it */
+static void mp_title(page_t *p, const char *parent, const char *page, const char *offline) {
+    begin(p, "", 0, 0);
+    const int link_x = net_indicator(p, &p->m->mp_net, offline);
+    if (link_x) {
+        p->header_w = mw_text_fit(p->s, MW_FONT_HEADER, PANEL_TEXT_X, 112 + 22, page, MW_HEAD, link_x - 10 - PANEL_TEXT_X, panel_pct(MW_FONT_HEADER, 12), 60, 0);
+        return;
+    }
+    const mw_sink_t *s = p->s;
+    char t[40];
+    snprintf(t, sizeof(t), "/ %s", page);
+    int pct = panel_pct(MW_FONT_HEADER, 12);
+    const int w = tw(s, MW_FONT_HEADER, parent, pct) + 8 + tw(s, MW_FONT_HEADER, t, pct), room = PANEL_VALUE_R - PANEL_TEXT_X;
+    if (w > room) pct = pct * room / w - 1;
+    const int pw = tw(s, MW_FONT_HEADER, parent, pct);
+    s->text(s->user, MW_FONT_HEADER, PANEL_TEXT_X, 112 + 22, parent, MW_HEAD, pct);
+    s->text(s->user, MW_FONT_HEADER, PANEL_TEXT_X + pw + 8, 112 + 22, t, MW_MUTE, pct);
+    p->header_w = pw + 8 + tw(s, MW_FONT_HEADER, t, pct);
+}
+
+/* UI-13: a hairline in an 8 px gap above row k (the rows from k move down MP_GAP), mid-way between the bars */
+#define MP_GAP 8
+static void mp_hairline(const page_t *p, int k) {
+    p->s->rect(p->s->user, 0, p->list_top - PANEL_ROW_OFF + k * p->pitch + (PANEL_PITCH - PANEL_BAR_H + MP_GAP) / 2 - 1, PANEL_PAGE_W, 1, mw_theme->hair);
+}
+
 /* a player plate: the colour swatch (the team's in TEAM SLAYER), callsign, YOU, HOST; the other player's ping and bars (no READY: the wire has no ready state, Lead 2026-11-03; the second line's word is Gouache's and Scholar's) */
-static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_t *sl) {
+static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_t *sl, uint32_t stripe) {
     const mw_sink_t *s = p->s;
     const int h = NET_PLATE_H;
-    mw_card(s, x, y, w, h);
+    if (md_panel) {   /* the panel: a hair outline, the colour bar at the left */
+        s->rect(s->user, x, y, w, 1, mw_theme->hair); s->rect(s->user, x, y + h - 1, w, 1, mw_theme->hair);
+        s->rect(s->user, x, y, 1, h, mw_theme->hair); s->rect(s->user, x + w - 1, y, 1, h, mw_theme->hair);
+    } else mw_card(s, x, y, w, h);
     if (!sl->present) { s->text(s->user, MW_FONT_SMALL, x + 16, y + h / 2 + 5, "WAITING", MW_FAINT, 100); return; }
-    s->rect(s->user, x, y, 6, h, opp_colour_argb(sl->colour));
+    s->rect(s->user, x, y, 6, h, stripe);
     s->text(s->user, MW_FONT_ITEM, x + 16, y + 19, sl->name, MW_WHITE, 90);
     if (sl->is_you) s->text(s->user, MW_FONT_SMALL, x + 16 + tw(s, MW_FONT_ITEM, sl->name, 90) + 8, y + 19, "YOU", MW_MUTE, 100);
     if (sl->is_host) mw_text_right(s, MW_FONT_SMALL, x + w - 8, y + 19, "HOST", MW_ACCENT, 100);
@@ -1118,6 +1358,16 @@ static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_
         net_bars(s, x + w - 21, y + 35, net_bars_lit(sl->quality), MW_WHITE);
     }
 }
+
+/* UI-13: the lobby's START alone, as the match it starts: bots, or none while they are locked (PC CROSSPLAY: main.c passes 0) */
+#define MP_ALONE_BOTS "Alone, it is you and the bots."
+#define MP_ALONE_SOLO "Nobody has joined."   /* Gouache 11-05: no bots word while they are locked */
+#define MP_ALONE(m) (menu_mp_bots_locked(m) ? MP_ALONE_SOLO : MP_ALONE_BOTS)
+#define MP_XPLAY_NOTE "No bots. Only maps PC players have."   /* Gouache 11-05: what the switch does in this build (no PC traffic: Parity) */
+/* LOCAL (LAN) CROSSPLAY NONE / PC / XBOX (her order 11-05; Gouache words): the value and its note */
+static const char *const lan_xplay_names[MENU_LAN_XPLAYS] = { "NONE", "PC", "XBOX" };
+static const char *const lan_xplay_notes[MENU_LAN_XPLAYS] = { "Dreamcast consoles only. Bots and every map.", MP_XPLAY_NOTE, "EXPERIMENTAL. Searches your network for Xbox consoles." };   /* Lead 11-05 */
+#define MP_XBOX_NO_HOST "This build cannot host for Xbox consoles."   /* Lead 11-05; Parity: the Xbox joins over its secure layer (XNet), which a Dreamcast has not */
 
 /* HOST: STATUS, this console's ADDRESS (the guest types it), START (lit once a player joined; the match is step 5). The plates once the link is up. */
 static void page_mp_host(page_t *p, const menu_t *m) {
@@ -1130,24 +1380,25 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     begin(p, "HOST", 0, 0);
     int base = net_line(p, p->list_top, "STATUS", st, 0, 0);
     base = net_line(p, base, "ADDRESS", addr, 0, LIST_DIM);
-    net_line(p, base, "START", NULL, 1, net_joined(v) ? 0 : LIST_DIM);
+    net_line(p, base, "START", NULL, 1, net_joined(v) ? LIST_DIM : 0);   /* UI-13: alone, START is the match with bots; with a player the network match is not in this build */
     net_indicator(p, v, "CONNECTION LOST");
     if (v->players) {   /* the link is up: the plates */
         const mw_sink_t *s = p->s;
         char head[24];
         snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)NET_MAX_PLAYERS);
-        s->text(s->user, MW_FONT_ITEM, CARD_X, 104, head, MW_HEAD, 100);
-        s->rect(s->user, CARD_X, 112, CARD_W, 1, MW_RULE);
-        for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, NET_PLATE_TOP + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i]);
-        s->text(s->user, MW_FONT_SMALL, CARD_X, NET_PLATE_TOP + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, "Two players. No bots in a network game.", MW_MUTE, 100);
+        const int hy = md_panel ? md_rows_end + 18 : 104, top = md_panel ? hy + 14 : NET_PLATE_TOP;   /* UI-11: the plates under the rows, inside the panel */
+        s->text(s->user, MW_FONT_ITEM, CARD_X, hy, head, MW_HEAD, md_panel ? panel_pct(MW_FONT_ITEM, 10) : 100);
+        s->rect(s->user, CARD_X, hy + 8, CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
+        for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
+        s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, net_joined(v) ? "Two players. No bots in a network game." : MP_ALONE(m), MW_MUTE, 100);
     } else {
         card_t c = { 0 };
         c.name = "START";
-        c.note = v->ind.state == NET_IND_CONNECTING ? "Opens when a player joins." : v->ind.state == NET_IND_LEAVING ? "Closing the connection." : "Go back and HOST to try again.";
+        c.note = v->ind.state == NET_IND_LEAVING ? "Closing the connection." : MP_ALONE(m);
         if (v->lost) { c.status = "CONNECTION LOST"; c.status_colour = MW_WARN; }
         card_draw(p, &c);
     }
-    footer(p, hints_select, 2, NULL, 0);
+    if (net_joined(v)) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
 }
 
 /* the address with the digit being typed in brackets: "192.168.[0]01.020" */
@@ -1188,18 +1439,20 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
         snprintf(setup, sizeof(setup), "%s, %s, %u kills", types[v->match.gametype & 1u], mi ? mi->title : "?", (unsigned)v->match.score);
     }
-    begin(p, "JOIN", 0, 0);
+    const int h2h = m->mp_kind == MP_KIND_H2H, rows = menu_mp_join_rows(m);
+    if (h2h) mp_title(p, "MULTIPLAYER", "HEAD-TO-HEAD (IP)", "OFFLINE"); else mp_title(p, "LOCAL (LAN)", "JOIN BY ADDRESS", "OFFLINE");
     list_row(p, MP_JOIN_ADDRESS, "ADDRESS", addr, row == MP_JOIN_ADDRESS);
     list_row(p, MP_JOIN_PORT, "PORT", port, row == MP_JOIN_PORT);
     list_row_ex(p, MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
-    const int st_base = p->list_top + MP_JOIN_ROWS * p->pitch;
+    if (h2h) list_row(p, MP_JOIN_HOST, "HOST", NULL, row == MP_JOIN_HOST);
+    const int st_base = p->list_top + rows * p->pitch;
     const int two = net_line(p, st_base, "STATUS", st, 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
     if (setup[0]) mw_text_fit(p->s, MW_FONT_SMALL, LIST_X + LIST_W - 6, st_base + (two ? 2 : 1) * VALUE_LINE, setup, MW_MUTE, LIST_W - 12, 100, 80, 1);
-    net_indicator(p, v, "OFFLINE");
     card_t c = { 0 };
     switch (row) {
-    case MP_JOIN_ADDRESS: c.name = "ADDRESS"; c.value = addr; c.note = "The host console's address."; break;
-    case MP_JOIN_PORT: c.name = "PORT"; c.value = port; c.note = "Leave as is unless the host changed it."; break;
+    case MP_JOIN_ADDRESS: c.name = "ADDRESS"; c.value = addr; c.note = "The other console's address."; break;
+    case MP_JOIN_PORT: c.name = "PORT"; c.value = port; c.note = "Leave it unless your friend says otherwise."; break;
+    case MP_JOIN_HOST: c.name = "HOST"; c.note = "Set up a match and wait for one console."; break;
     default:
         c.name = "JOIN";
         c.note = !menu_mp_join_ip(m) || !menu_mp_join_port(m) ? "Set the host's address first." :
@@ -1207,7 +1460,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
                  net_joined(v) ? "The host starts the match." :
                  v->lost ? "Connection lost. JOIN to try again." :
                  v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error ? "Try again, or check the address." :
-                 "Play in a game another console started.";
+                 "Join that console's match.";
         break;
     }
     card_draw(p, &c);
@@ -1228,12 +1481,16 @@ static void page_mp_leave(page_t *p, const menu_t *m) {
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
 }
-/* MULTIPLAYER (F15, MP ELF only; a DEPARTURE: offline, against bots): the match setup; START begins (menu.c PAGE_MP, main.c launch 17 level_multiplayer). */
+/* SET UP MATCH (F15, UI-13; MP ELF only): the match a LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST opens; START opens the lobby, where START alone is the match with bots
+ * (menu.c PAGE_MP / PAGE_MP_HOST, main.c launch 17 level_multiplayer). A hairline over START. */
 static void page_mp(page_t *p, const menu_t *m) {
-    static const char *const types[2] = { "SLAYER", "TEAM SLAYER" };
-    static const char *const type_notes[2] = { "Every player for themselves. The most kills wins.", "Red against Blue. The team with most kills wins." };
+    static const char *const type_notes[MENU_MP_TYPES] = {
+        "Every player for themselves. The most kills wins.", "Red against Blue. The team with most kills wins.",
+        "Take their flag to your base. The most captures wins.", "Hold the hill. The most time on it wins.",
+        "Hold the hill, which moves every minute.", "Carry the ball. The most time holding it wins.",
+        "Touch every flag in order. The most laps wins."
+    };
     static const char *const teams[2] = { "RED", "BLUE" };
-    static const char *const scores[MENU_MP_SCORES] = { "10", "15", "25", "50" };   /* menu.h menu_mp_score */
     static const char *const skills[MENU_MP_SKILLS] = { "EASY", "NORMAL", "HEROIC", "LEGENDARY" };
     static const char *const skill_notes[MENU_MP_SKILLS] = {   /* the reaction times of mp_bot.h mp_bot_skill (react_ticks / 30) */
         "Bots react in 0.8 s and miss often.", "Bots react in 0.5 s.", "Bots react in 0.33 s and aim well.", "Bots react in 0.23 s and rarely miss."
@@ -1257,58 +1514,260 @@ static void page_mp(page_t *p, const menu_t *m) {
         "A snowy tower of walkways and long drops.",
         "A tall white tower of floors joined by lifts."
     };
-    const int type = m->mp_type & 1, map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
-    const int bots = m->mp_bots >= 0 && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : 0, team = m->mp_team & 1;
-    const int score = m->mp_score >= 0 && m->mp_score < MENU_MP_SCORES ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
+    const char *const *const types = mp_type_names;
+    const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, tg = mp_type_teams(type), map = m->mp_map >= 0 && m->mp_map < MAP_MP_COUNT ? m->mp_map : 0;
+    const int locked = menu_mp_bots_locked(m), xplay = menu_mp_crossplay(m) != 0, map_off = xplay && !menu_mp_map_shared(map), lan = m->mp_kind == MP_KIND_LAN;
+    const int lx = lan ? menu_mp_lan_xplay(m) : MENU_LAN_NONE, no_start = map_off || lx == MENU_LAN_XBOX;   /* XBOX: an Xbox cannot join this host */
+    const int bots = locked ? 0 : m->mp_bots >= 0 && m->mp_bots <= MENU_MP_BOTS_MAX ? m->mp_bots : 0, team = m->mp_team & 1;   /* the saved count is kept; locked shows 0 */
+    const int score_n = menu_mp_score_count(type), score = m->mp_score >= 0 && m->mp_score < score_n ? m->mp_score : 0, skill = m->mp_skill >= 0 && m->mp_skill < MENU_MP_SKILLS ? m->mp_skill : 1;
     const char *map_names[MAP_MP_COUNT];
     for (int i = 0; i < MAP_MP_COUNT; i++) { const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + i)); map_names[i] = mi ? mi->title : "?"; }
-    char type_value[20], map_value[24], bots_value[16], team_value[12], score_value[12], skill_value[16], note[128];
+    char score_names[16][8];
+    const char *scores[16];
+    for (int i = 0; i < score_n && i < 16; i++) { snprintf(score_names[i], sizeof(score_names[i]), "%d", mp_type_score_value(type, i)); scores[i] = score_names[i]; }
+    const char *offered_names[MENU_MP_TYPES];   /* only the types whose art draws (mp_type_offered) */
+    int offered_n = 0, offered_at = 0;
+    for (int t = 0; t < MENU_MP_TYPES; t++) if (mp_type_offered(t)) { if (t == type) offered_at = offered_n; offered_names[offered_n++] = types[t]; }
+    char type_value[24], map_value[24], bots_value[16], team_value[12], score_value[12], skill_value[16], note[128];
     snprintf(type_value, sizeof(type_value), "< %s >", types[type]);
     snprintf(map_value, sizeof(map_value), "< %s >", map_names[map]);
-    snprintf(bots_value, sizeof(bots_value), "< %d >", bots);
+    snprintf(bots_value, sizeof(bots_value), locked ? "%d" : "< %d >", bots);
     snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
     snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
-    snprintf(skill_value, sizeof(skill_value), "< %s >", skills[skill]);
-    begin(p, "MULTIPLAYER", 0, 0);
-    p->pitch = 36;   /* 9 rows (HOST, JOIN): 40 runs into the help strip */
-    list_row(p, MP_ROW_TYPE, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
-    list_row(p, MP_ROW_MAP, "MAP", map_value, m->mp_row == MP_ROW_MAP);
-    list_row(p, MP_ROW_BOTS, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS);
-    list_row_ex(p, MP_ROW_TEAM, "TEAM", type ? team_value : NULL, m->mp_row == MP_ROW_TEAM, type ? 0 : LIST_DIM);   /* SLAYER: no teams, faint (the cursor skips it) */
-    list_row(p, MP_ROW_SCORE, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
-    list_row(p, MP_ROW_SKILL, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL);
-    list_row(p, MP_ROW_START, "START", NULL, m->mp_row == MP_ROW_START);
-    list_row(p, MP_ROW_HOST, "HOST", NULL, m->mp_row == MP_ROW_HOST);
-    list_row(p, MP_ROW_JOIN, "JOIN", NULL, m->mp_row == MP_ROW_JOIN);
-    net_indicator(p, &m->mp_net, "CONNECTION LOST");
+    snprintf(skill_value, sizeof(skill_value), locked ? "%s" : "< %s >", skills[skill]);
+    const char *const lock_note = m->mp_kind == MP_KIND_FIND ? "No bots in open matches." : "No bots during crossplay.";
+    mp_title(p, m->mp_kind == MP_KIND_H2H ? "HEAD-TO-HEAD (IP)" : m->mp_kind == MP_KIND_FIND ? "FIND MATCH" : "LOCAL (LAN)", "SET UP MATCH", "CONNECTION LOST");
+    int k = 0;
+    list_row(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
+    list_row_ex(p, k++, "MAP", map_value, m->mp_row == MP_ROW_MAP, map_off ? LIST_VALUE_DIM : 0);
+    if (lan) list_row_ex(p, k++, "CROSSPLAY", lan_xplay_names[lx], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
+    list_row_ex(p, k++, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS, locked ? LIST_DIM : 0);
+    list_row_ex(p, k++, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
+    list_row(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
+    list_row_ex(p, k++, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL, locked ? LIST_DIM : 0);
+    list_row(p, k++, "GAME OPTIONS", mpo_custom_any() ? "CUSTOM" : "DEFAULT", m->mp_row == MP_ROW_OPTIONS);
+    mp_hairline(p, k);
+    const list_item_t start = { "START", NULL, 0, no_start ? LIST_DIM : 0 };
+    list_row_at(p, p->list_top + k * p->pitch + MP_GAP, &start, m->mp_row == MP_ROW_START, k);
     card_t c = { 0 };
     c.adjustable = 1;
+    int faint = 0;
     switch (m->mp_row) {
-    case MP_ROW_TYPE: c.name = "GAME TYPE"; c.value = type_value; c.options = types; c.option_count = 2; c.option_current = type; c.note = type_notes[type]; break;
+    case MP_ROW_TYPE: c.name = "GAME TYPE"; c.value = type_value; c.options = offered_names; c.option_count = offered_n; c.option_current = offered_at; c.note = type_notes[type]; break;
     case MP_ROW_MAP: {
         const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
         const int swapped = mm && strcmp(mm->folder, mm->info.id) != 0;   /* a Halo 2 arena on a CE map's folder (map.c): its weapons are the CE stand-ins */
         snprintf(note, sizeof(note), "%s%s", map_notes[map], swapped ? " Some weapons swapped for their closest match." : "");   /* WHAT, not WHERE: no disc number (Cortana 2026-11-03) */
-        c.name = "MAP"; c.value = map_value; c.options = map_names; c.option_count = MAP_MP_COUNT; c.option_current = map; c.note = note;
+        c.name = "MAP"; c.value = map_value; c.options = map_names; c.option_count = MAP_MP_COUNT; c.option_current = map; c.note = map_off ? "Not available during crossplay." : note;
         break;
     }
+    case MP_ROW_XPLAY: c.name = "CROSSPLAY"; c.value = lan_xplay_names[lx]; c.note = lan_xplay_notes[lx]; break;
     case MP_ROW_BOTS:
+        if (locked) { c.name = "BOTS"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
         if (!bots) snprintf(note, sizeof(note), "No bots: you alone on the map.");
-        else snprintf(note, sizeof(note), type ? "%d players in all, split across both teams." : "%d players in all.", bots + 1);   /* one line on the card (no orphan word) */
+        else snprintf(note, sizeof(note), tg ? "%d players in all, split across both teams." : "%d players in all.", bots + 1);   /* one line on the card (no orphan word) */
         c.name = "BOTS"; c.value = bots_value; c.options = bot_counts; c.option_count = MENU_MP_BOTS_MAX + 1; c.option_current = bots; c.note = note;
         break;
-    case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Your side in Team Slayer."; break;
-    case MP_ROW_SCORE:
-        snprintf(note, sizeof(note), "Kills to win. Standard is %s.", scores[menu_mp_score_default(type)]);
-        c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = MENU_MP_SCORES; c.option_current = score; c.note = note;
+    case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Pick your side."; break;
+    case MP_ROW_SCORE: c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = score_n; c.option_current = score; c.note = "Reach it and the match ends."; break;
+    case MP_ROW_SKILL:
+        if (locked) { c.name = "BOT SKILL"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
+        c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
         break;
-    case MP_ROW_SKILL: c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill]; break;
-    case MP_ROW_HOST: c.name = "HOST"; c.adjustable = 0; c.note = "Let another console join this game."; break;
-    case MP_ROW_JOIN: c.name = "JOIN"; c.adjustable = 0; c.note = "Play in a game another console started."; break;
-    default: c.name = "START"; c.adjustable = 0; c.note = "Play against bots on this console."; break;
+    case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
+    default: c.name = "START"; c.adjustable = 0; c.note = lx == MENU_LAN_XBOX ? MP_XBOX_NO_HOST : map_off ? "Not available during crossplay." : "Open the match and wait."; faint = no_start; break;
     }
     card_draw(p, &c);
-    if (m->mp_row >= MP_ROW_START) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
+    if (faint) footer(p, hints_back, 1, NULL, 0);
+    else if (m->mp_row >= MP_ROW_OPTIONS) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
+}
+
+/* MULTIPLAYER (UI-13, MP ELF only; docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): the three kinds of match, a hairline, CUSTOMISE and GAME OPTIONS. */
+static void page_mp_hub(page_t *p, const menu_t *m) {
+    static const char *const names[MP_HUB_ROWS] = { "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
+    static const char *const notes[MP_HUB_ROWS] = {
+        "Matches on the internet, with Crossplay if you want it.", "Consoles on the same network.",   /* FIND MATCH: Gouache 11-05 */ "One other console, by its address.",
+        "Your callsign and armour, as others see them.", "Rules, players, items and indicators for matches you host."
+    };
+    char callsign[MP_CALLSIGN_CAP];
+    mp_callsign(m, callsign);
+    const char *values[MP_HUB_ROWS] = { NULL, NULL, NULL, callsign, mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
+    const int row = m->mp_hub_row < MP_HUB_ROWS ? m->mp_hub_row : 0;
+    begin(p, "MULTIPLAYER", 0, 0);
+    for (int k = 0; k < MP_HUB_ROWS; k++) {
+        const list_item_t it = { names[k], values[k], 0, 0 };
+        list_row_at(p, p->list_top + k * p->pitch + (k >= MP_HUB_CUSTOM ? MP_GAP : 0), &it, k == row, k);
+    }
+    mp_hairline(p, MP_HUB_CUSTOM);
+    net_indicator(p, &m->mp_net, "CONNECTION LOST");
+    card_t c = { 0 };
+    c.name = names[row]; c.value = values[row]; c.note = notes[row];
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* FIND MATCH / LOCAL (LAN) (UI-13): CROSSPLAY (FIND MATCH: PC OFF / ON, its own saved bit; LOCAL (LAN): NONE / PC / XBOX), JOIN, HOST. FIND MATCH's JOIN and HOST ask the
+ * service's hooks (find_hooks.c: this build has none, its pop-up). LOCAL (LAN) JOIN with XBOX is the Xbox search (F-MP-XBOX-PROBE): its note follows the search. */
+/* The JOIN note during and after the Xbox search: what it found, never more (Lead 11-05: never found / joined / play). Several: the count, and each address on its
+ * own line under it in *list (Gouache 11-05; the card drops the list when it does not fit). */
+static void mp_ip_text(char *out, size_t cap, uint32_t a, const char *tail) {
+    snprintf(out, cap, "%03u.%03u.%03u.%03u%s", (unsigned)(a >> 24), (unsigned)(a >> 16 & 255u), (unsigned)(a >> 8 & 255u), (unsigned)(a & 255u), tail);
+}
+static const char *mp_xbox_note(const menu_net_view_t *v, char *buf, size_t cap, char *list, size_t list_cap, const char **extra) {
+    *extra = NULL;
+    if (v->xb_state == MENU_XB_SEARCHING) return "Searching your network...";
+    if (v->xb_count == 1) { mp_ip_text(buf, cap, v->xb_ip[0], " answered."); return buf; }
+    if (v->xb_count) {
+        const unsigned n = v->xb_count < 4u ? v->xb_count : 4u;
+        size_t at = 0;
+        list[0] = 0;
+        for (unsigned i = 0; i < n && at + 17 <= list_cap; i++) { mp_ip_text(list + at, list_cap - at, v->xb_ip[i], i + 1 < n ? "\n" : ""); at += strlen(list + at); }
+        *extra = list;
+        snprintf(buf, cap, "%u Xbox consoles answered.", n);
+        return buf;
+    }
+    return v->xb_state == MENU_XB_DONE ? "No Xbox answered." : "Looks for Xbox consoles and lists what answers.";   /* Gouache 11-05: not the CROSSPLAY note again */
+}
+static void page_mp_kind(page_t *p, const menu_t *m) {
+    const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : 0;
+    const int on = (m->mp_crossplay & (find ? MENU_XPLAY_FIND : MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX)) != 0, lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), xbox = lx == MENU_LAN_XBOX;
+    const char *const xname = find ? "PC CROSSPLAY" : "CROSSPLAY", *const xvalue = find ? on_off[on] : lan_xplay_names[lx];
+    mp_title(p, "MULTIPLAYER", find ? "FIND MATCH" : "LOCAL (LAN)", "CONNECTION LOST");
+    list_row_ex(p, MP_KIND_XPLAY, xname, xvalue, row == MP_KIND_XPLAY, LIST_ADJUST);
+    list_row_ex(p, MP_KIND_JOIN, "JOIN", NULL, row == MP_KIND_JOIN, 0);
+    list_row_ex(p, MP_KIND_HOST, "HOST", NULL, row == MP_KIND_HOST, xbox ? LIST_DIM : 0);
+    char xnote[40], xlist[4 * 16 + 1];
+    card_t c = { 0 };
+    switch (row) {
+    case MP_KIND_XPLAY: c.name = xname; c.value = xvalue; c.adjustable = 1; c.note = find ? MP_XPLAY_NOTE : lan_xplay_notes[lx]; break;
+    case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Pick an open match from the list." : xbox ? mp_xbox_note(&m->mp_net, xnote, sizeof xnote, xlist, sizeof xlist, &c.extra) : "Type the other console's address."; break;   /* Gouache 11-05 */
+    default: c.name = "HOST"; c.note = find ? "Set up a match and open it to the internet." : xbox ? MP_XBOX_NO_HOST : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
+    }
+    card_draw(p, &c);
+    if (row == MP_KIND_XPLAY) footer(p, hints_adjust, 2, NULL, 0); else if (xbox && row == MP_KIND_HOST) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
+}
+
+/* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub, and the page a hub row opens. A value row is "< VALUE >"; a row the engine does not read yet is faint with
+ * its one value (a fixed list never jumps); the last row of a page is RESTORE DEFAULTS. DREAMCAST rows are the VIDEO page's rows (one stored value, two places). */
+static void page_mp_opt(page_t *p, const menu_t *m) {
+    static const char *const hub_names[MPO_HUB_ROWS] = { "SLAYER", "PLAYERS", "ITEMS", "INDICATORS", "DREAMCAST", "RESTORE DEFAULTS" };
+    static const char *const hub_notes[MPO_HUB_ROWS] = { "The rules of this game type.", "Lives, health, shields and respawn.", "Weapons, vehicles and grenades on the map.",
+                                                         "What the tracker and the screen show you.", "Dreamcast settings that act in a match.", "A restores every page. B keeps them." };
+    static const mw_hint_t hints_hub[2] = { { MW_BTN_A, "OPEN" }, { MW_BTN_B, "BACK" } };
+    card_t c = { 0 };
+    if (m->page == PAGE_MP_OPT) {
+        begin(p, "GAME OPTIONS", 0, 0);
+        for (int i = 0; i < MPO_HUB_ROWS; i++)
+            list_row(p, i, i == MPO_HUB_MODE ? mp_type_names[m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0] : hub_names[i], i == MPO_HUB_RESTORE ? NULL : i == MPO_HUB_DREAMCAST ? (video_preset_match(&m->video, m->campaign_active) == VIDEO_PRESET_CUSTOM ? "CUSTOM" : "DEFAULT") : mpo_page_custom(mpo_mode(m->mp_type), i) ? "CUSTOM" : "DEFAULT", m->mp_opt_row == i);
+        c.note = hub_notes[m->mp_opt_row < MPO_HUB_ROWS ? m->mp_opt_row : 0];
+        card_draw(p, &c);
+        footer(p, m->mp_opt_row == MPO_HUB_RESTORE ? hints_select : hints_hub, 2, NULL, 0);
+        return;
+    }
+    const int type = m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0, page = m->mp_opt_page < MPO_PAGES ? m->mp_opt_page : 0, mode = mpo_mode(type);
+    uint8_t ids[MPO_MAX_ROWS];
+    int n;
+    if (page == MPO_PAGE_DREAMCAST) { n = MPO_DC_ROWS; for (int i = 0; i < n; i++) ids[i] = (uint8_t)(MPO_DC_BASE + i); }
+    else n = mpo_page_rows(mode, page, ids);
+    mp_variant_t cur;
+    mpo_variant(&cur, type);
+    begin(p, page == MPO_PAGE_MODE ? "GAME OPTIONS" : hub_names[page], 0, 0);   /* a breadcrumb "GAME OPTIONS / X" collides with the version at the header right */
+    const int sub = m->mp_opt_sub, restore = page != MPO_PAGE_DREAMCAST;
+    const char *note = NULL, *status = NULL;
+    int adjust = 0;
+    for (int i = 0; i < n; i++) {
+        const char *label = "", *dc_note = NULL;
+        char value[48], word[24];
+        value[0] = 0;
+        int flags = LIST_ADJUST;
+        if (MPO_IS_DC(ids[i])) {
+            video_row_text(m, (video_row_id_t)mpo_dc_rows[ids[i] - MPO_DC_BASE], &label, value, sizeof(value), &dc_note);
+            flags = 0;   /* VIDEO's value text carries its own "< >" */
+            if (mpo_dc_rows[ids[i] - MPO_DC_BASE] == VROW_OBJECT_SHADOWS) label = "SHADOWS";   /* the long value would shrink the label */
+        } else if (ids[i] == MPO_SCORE_MIRROR) {
+            label = mpo_score_label(mode);
+            mpo_score_word(type, m->mp_score, value, sizeof(value));
+        } else if (ids[i] == MPO_TEAM_MIRROR) {
+            label = "TEAM PLAY";
+            snprintf(value, sizeof(value), "%s", mpo_word("OFF|ON", mp_type_teams(type), word, sizeof(word)));
+            if (mode != MP_MODE_SLAYER) flags = LIST_DIM;
+        } else {
+            const mpo_def_t *d = mpo_def(ids[i]);
+            const int idx = mp_setting_get(&cur, ids[i]);
+            label = d->label;
+            snprintf(value, sizeof(value), "%s", mpo_word(d->vals, idx < 0 ? 0 : idx, word, sizeof(word)));
+            if (!d->live) flags = LIST_DIM;
+        }
+        list_row_ex(p, i, label, value, sub == i, flags);
+        if (i == n - 1 && restore && md_panel) {   /* the hairline above RESTORE DEFAULTS */
+            const int top = p->list_top - PANEL_ROW_OFF + PANEL_PITCH * n;
+            p->s->rect(p->s->user, PANEL_TEXT_X, top - 1, PANEL_VALUE_R - PANEL_TEXT_X, 1, mw_theme->hair);
+        }
+        if (sub == i) {
+            const mpo_def_t *d = MPO_IS_DC(ids[i]) ? NULL : mpo_def(ids[i]);
+            note = dc_note ? dc_note : d ? d->note : NULL;
+            if (d && !d->live) status = "Not part of the match yet.";
+            adjust = !(flags & LIST_DIM);
+        }
+    }
+    if (restore) {
+        list_row(p, n, "RESTORE DEFAULTS", NULL, sub == n);
+        if (sub == n) note = "A restores this page. B keeps it.";
+    }
+    c.note = note; c.status = status;
+    card_draw(p, &c);
+    (void)adjust;
+    footer(p, sub < n ? hints_adjust : hints_select, 2, NULL, 0);   /* a page of chevron rows says ADJUST; RESTORE says SELECT */
+}
+
+/* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): NAME (8 characters), COLOUR (one of OpenCE's 18 profile_color_table shades, CE names in CE
+ * order, player_profile.c:199-219), SEX (MALE / FEMALE), DONE. The card's foot is your lobby plate as net_plate draws it (no model, no new asset). */
+static void page_mp_custom(page_t *p, const menu_t *m) {
+    static const char *const shades[MENU_MP_ARMOURS] = { "WHITE", "BLACK", "RED", "BLUE", "GRAY", "YELLOW", "GREEN", "PINK", "PURPLE", "CYAN", "COBALT", "ORANGE",
+                                                          "TEAL", "SAGE", "BROWN", "TAN", "MAROON", "SALMON" };
+    static const char *const genders[2] = { "MALE", "FEMALE" };
+    static const mw_hint_t hints_custom[3] = { { MW_BTN_LEFTRIGHT, "CHANGE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "BACK" } };
+    const int row = m->mp_custom_row < MP_CUSTOM_ROWS ? m->mp_custom_row : MP_CUSTOM_NAME, armour = menu_mp_armour(m), female = m->op.gender == OPS_GENDER_FEMALE;
+    const int locked = (m->op.flags & OPS_F_CREATED) != 0;   /* SEX: set with the OUTPOST profile, as there */
+    const uint32_t shade = 0xff000000u | mp_profile_colours[armour];
+    char callsign[MP_CALLSIGN_CAP], tag[MENU_MP_NAME_LEN + 3];
+    mp_callsign(m, callsign);
+    if (m->profile_edit) { int n = 0; for (int i = 0; i < MENU_MP_NAME_LEN; i++) { const int at = i == m->profile_pos; if (at) tag[n++] = '['; tag[n++] = m->mp_name[i] ? m->mp_name[i] : ' '; if (at) tag[n++] = ']'; } tag[n] = 0; }   /* as the PROFILE page */
+    else snprintf(tag, sizeof(tag), "%s", callsign);
+    begin(p, "CUSTOMISE", 0, 0);
+    list_row(p, MP_CUSTOM_NAME, "NAME", tag, row == MP_CUSTOM_NAME);
+    list_row_ex(p, MP_CUSTOM_COLOUR, "COLOUR", shades[armour], row == MP_CUSTOM_COLOUR, LIST_ADJUST);
+    list_row_ex(p, MP_CUSTOM_SEX, "SEX", genders[female], row == MP_CUSTOM_SEX, locked ? LIST_DIM : LIST_ADJUST);
+    list_row(p, MP_CUSTOM_DONE, "DONE", NULL, row == MP_CUSTOM_DONE);
+    if (md_panel) {   /* the swatch left of the COLOUR value, 44 x 22 centred on the 18 px bar */
+        char v[24];
+        snprintf(v, sizeof(v), "< %s >", shades[armour]);
+        const int sx = PANEL_VALUE_R - tw(p->s, MW_FONT_ITEM, v, panel_pct(MW_FONT_ITEM, 10)) - 10 - 44, sy = p->list_top - PANEL_ROW_OFF + PANEL_PITCH * MP_CUSTOM_COLOUR - 2;
+        p->s->rect(p->s->user, sx, sy, 44, 22, shade);
+        p->s->rect(p->s->user, sx, sy, 44, 1, mw_theme->hair); p->s->rect(p->s->user, sx, sy + 21, 44, 1, mw_theme->hair);
+        p->s->rect(p->s->user, sx, sy, 1, 22, mw_theme->hair); p->s->rect(p->s->user, sx + 43, sy, 1, 22, mw_theme->hair);
+    }
+    const int plate_y = md_panel ? PANEL_ROWS_TOP + 4 * PANEL_PITCH + 74 : CARD_BOTTOM - NET_PLATE_H - 20;   /* the panel: under the four rows */
+    card_t c = { 0 };
+    c.foot = plate_y - 16;
+    switch (row) {
+    case MP_CUSTOM_NAME: c.name = "NAME"; c.value = tag; c.note = "Up to eight characters. Other players see it on your plate."; break;
+    case MP_CUSTOM_COLOUR: c.name = "COLOUR"; c.value = shades[armour]; c.adjustable = 1; c.note = "Your shade in free-for-all. Team games use the team colour."; break;
+    case MP_CUSTOM_SEX:
+        c.name = "SEX"; c.value = genders[female]; c.adjustable = !locked; c.options = genders; c.option_count = 2; c.option_current = female;
+        c.note = locked ? "Set when the profile was made." : "Your voice and build. Same armour, same stats.";
+        break;
+    default: c.name = "DONE"; c.note = "Back to MULTIPLAYER. B does the same."; break;
+    }
+    card_draw(p, &c);
+    if (row == MP_CUSTOM_COLOUR && !md_panel) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, shade);   /* the swatch, as the PROFILE page's */
+    if (mw_theme->rules && !md_panel) p->s->rect(p->s->user, CARD_X, plate_y - 10, CARD_W, 1, MW_RULE);   /* DOSSIER: the plate under a hairline */
+    if (md_panel) p->s->text(p->s->user, MW_FONT_SMALL, PANEL_TEXT_X, plate_y - 8, "YOUR PLATE", MW_MUTE, 100);
+    net_play_slot_t you = { 0 };
+    you.present = 1; you.is_you = 1; you.ping_ms = NET_PING_NONE;
+    snprintf(you.name, sizeof(you.name), "%s", callsign);
+    net_plate(p, CARD_X, plate_y, CARD_W, &you, shade);
+    if (m->profile_edit) footer(p, hints_adjust, 2, NULL, 0); else footer(p, hints_custom, 3, NULL, 0);
 }
 #endif
 
@@ -1544,7 +2003,7 @@ static void page_op_profile(page_t *p, const menu_t *m) {
     }
     if (made && row != PROFILE_TAG && row != PROFILE_DONE && row != PROFILE_ID && row != PROFILE_FRIEND) { c.adjustable = 0; c.note = "Set when the profile was made; only your callsign changes now."; }
     card_draw(p, &c);
-    if (row == PROFILE_COLOUR) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, opp_colour_argb(o->colour));   /* the swatch, by the tag line */
+    if (row == PROFILE_COLOUR) p->s->rect(p->s->user, DECO_X(), DECO_Y(p), 44, 22, opp_colour_argb(o->colour));   /* the swatch, by the tag line */
     footer(p, m->profile_edit ? hints_adjust : hints_select, 2, NULL, 0);
 }
 
@@ -1619,8 +2078,8 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     c.name = name; c.value = value; c.note = note;
     card_draw(p, &c);
-    if (imp >= 0) opi_draw(p->s, CARD_R - opi_size(1), p->card_top + 8, 1, 1.0f);   /* the icon at the card's corner, as the list row has it */
-    if (row < OPS_ROSTER && st != OPS_BOT_LOCKED && (r->flags & OPR_F_FIXED_COLOUR)) p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, r->argb);   /* the armour colour of a companion */
+    if (imp >= 0) opi_draw(p->s, md_panel ? PANEL_VALUE_R - opi_size(1) : CARD_R - opi_size(1), DECO_Y(p), 1, 1.0f);   /* the icon at the card's corner, as the list row has it */
+    if (row < OPS_ROSTER && st != OPS_BOT_LOCKED && (r->flags & OPR_F_FIXED_COLOUR)) p->s->rect(p->s->user, DECO_X(), DECO_Y(p), 44, 22, r->argb);   /* the armour colour of a companion */
     static const mw_hint_t hints[2] = { { MW_BTN_A, "RECRUIT / SEAT" }, { MW_BTN_B, "BACK" } };
     static const mw_hint_t hints_import[2] = { { MW_BTN_A, "IMPORT" }, { MW_BTN_B, "BACK" } };
     static const mw_hint_t hints_friend[3] = { { MW_BTN_A, "SEAT" }, { MW_BTN_L, "SEND HOME" }, { MW_BTN_B, "BACK" } };
@@ -1654,6 +2113,7 @@ static void page_op_import(page_t *p, const menu_t *m) {
     c.name = name; c.value = value; c.note = note;
     name[0] = value[0] = note[0] = 0;
     int icon = 0;
+    if (md_panel && m->imp_stage == IMP_GRID) md_rows_end = 180 + IMP_ROWS * 22 + 40;   /* the pad grid and a refusal line are the rows: the note starts under them */
     if (m->imp_stage == IMP_GRID) {
         const int x0 = LIST_X, cell_w = LIST_W / IMP_COLS, cell_h = 22, y0 = 180;
         mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, p->list_top + 2, code, MW_WHITE, LIST_W - 8, MD_ROW_SCALE, 72, 0);
@@ -1670,6 +2130,7 @@ static void page_op_import(page_t *p, const menu_t *m) {
         snprintf(value, sizeof(value), "%d OF %d", m->imp_n, OPSH_SYMBOLS);
         snprintf(note, sizeof(note), "8 symbols, case sensitive (A-Z, a-z, 0-9, + /). D-pad picks, A types, B deletes, R clears.");
     } else if (m->imp_stage == IMP_CONFIRM) {
+        if (md_panel) md_rows_end = PANEL_ROWS_TOP + 36;   /* the typed code is the row */
         const ops_share_t *d = &m->imp_decoded;
         mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, p->list_top + 2, code, MW_WHITE, LIST_W - 8, MD_ROW_SCALE, 72, 0);
         menu_imp_new_name(m, newname);
@@ -1706,7 +2167,7 @@ static void page_op_import(page_t *p, const menu_t *m) {
         }
     }
     card_draw(p, &c);
-    if (icon) opi_draw(s, CARD_R - opi_size(1), p->card_top + 8, 1, 1.0f);
+    if (icon) opi_draw(s, md_panel ? PANEL_VALUE_R - opi_size(1) : CARD_R - opi_size(1), DECO_Y(p), 1, 1.0f);
     static const mw_hint_t hints_grid[3] = { { MW_BTN_A, "TYPE" }, { MW_BTN_B, "DELETE" }, { MW_BTN_R, "CLEAR" } };
     static const mw_hint_t hints_ok[2] = { { MW_BTN_A, "KEEP" }, { MW_BTN_B, "BACK" } };
     static const mw_hint_t hints_pick[3] = { { MW_BTN_UPDOWN, "CHOOSE" }, { MW_BTN_A, "SELECT" }, { MW_BTN_B, "BACK" } };
@@ -1750,8 +2211,9 @@ static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_lin
 static void codex_tabs(page_t *p, int tab) {
     static const char *const names[2] = { "PEOPLE", "ARCHIVE" };
     s_tab_tight = 1;
-    mw_draw_tabs(p->s, names, 2, tab, LIST_X + 5, CARD_R, TAB_BASE, NULL, NULL);
+    mw_draw_tabs(p->s, names, 2, tab, md_panel ? PANEL_TEXT_X : LIST_X + 5, md_panel ? PANEL_VALUE_R : CARD_R, md_panel ? PANEL_ROWS_TOP + 10 : TAB_BASE, NULL, NULL);
     s_tab_tight = 0;
+    if (md_panel) p->list_top += 22;   /* the tab names are the line under the page name */
 }
 
 /* The CODEX's ARCHIVE section (OUTPOST, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.4): the 31 documents of 83's story file: the opening (listed once it has played), a report for each contract (once cleared), the ending (once TERMINUS is held);
@@ -1765,7 +2227,7 @@ static void page_op_codex_story(page_t *p, const menu_t *m) {
     for (unsigned id = 0; id < OD_DOCS; id++) {
         const int open = od_open(o, id);
         od_title(id, titles[id], sizeof(titles[id]));
-        items[id] = (list_item_t){ open ? titles[id] : "? ? ?", open ? (od_read(o, id) ? "READ" : "NEW") : NULL, 0, !open };
+        items[id] = (list_item_t){ open ? titles[id] : "?????", open ? (od_read(o, id) ? "READ" : "NEW") : NULL, 0, !open };
     }
     begin(p, "CODEX", 1, 0);
     codex_tabs(p, 1);
@@ -1801,16 +2263,18 @@ static void page_op_codex(page_t *p, const menu_t *m) {
     }
     begin(p, "CODEX", 1, 0);
     codex_tabs(p, 0);
+    if (md_panel) p->list_bottom = 256;   /* four people in the window, the card text under them */
     list_rows(p, items, OPS_ROSTER, row);
     const opr_row_t *r = &opr_rows[row];
     const int locked = o->bot[row].state == OPS_BOT_LOCKED;
-    const int top = p->card_top, x = CARD_X, right = CARD_R;
+    const int top = md_panel ? 262 - 14 : p->card_top, x = CARD_X, right = RD_RIGHT();
+    if (md_panel) s->rect(s->user, 0, 262, PANEL_PAGE_W, 1, mw_theme->hair);
     ocx_card_t card;
     const int have = ocx_card(row, &card);
     codex_line_t lines[CODEX_LINES_MAX];
     int count = 0;
     if (locked || !have) {
-        mw_text_fit(s, MW_FONT_HEADER, x, top + 30, "LOCKED", MW_HEAD, CARD_W, 100, 80, 0);
+        mw_text_fit(s, MW_FONT_HEADER, x, top + 30, "LOCKED", MW_HEAD, CARD_W, md_panel ? panel_pct(MW_FONT_HEADER, 12) : 100, 60, 0);
         static char hint[120];
         if (r->flags & OPR_F_REWARD) snprintf(hint, sizeof(hint), "%s", OCX_SIM_LOCKED_HINT);
         else if (opc_unlocking((unsigned)row)) snprintf(hint, sizeof(hint), "Clear contract %u, %s, to bring this person to the outpost.", opc_unlocking((unsigned)row), opc_contracts[opc_unlocking((unsigned)row) - 1u].place);
@@ -1819,7 +2283,7 @@ static void page_op_codex(page_t *p, const menu_t *m) {
     } else {
         char head[96];
         if (r->flags & OPR_F_FIXED_COLOUR) s->rect(s->user, x, top + 14, 14, 14, r->argb);
-        mw_text_fit(s, MW_FONT_HEADER, x + ((r->flags & OPR_F_FIXED_COLOUR) ? 22 : 0), top + 30, r->callsign, MW_HEAD, CARD_W - 120, 100, 80, 0);
+        mw_text_fit(s, MW_FONT_HEADER, x + ((r->flags & OPR_F_FIXED_COLOUR) ? 22 : 0), top + 30, r->callsign, MW_HEAD, CARD_W - 120, md_panel ? panel_pct(MW_FONT_HEADER, 12) : 100, 60, 0);
         snprintf(head, sizeof(head), "%s   AGE %d", card.full ? card.full : "", card.age);
         mw_text_fit(s, MW_FONT_SMALL, x, top + 52, head, MW_BODY, CARD_W, 100, 70, 0);
         s->rect(s->user, x, top + 60, CARD_W, 1, MW_RULE);
@@ -1833,7 +2297,7 @@ static void page_op_codex(page_t *p, const menu_t *m) {
             count = codex_wrap(s, fields[f].text, CARD_W - 16, lines, count, CODEX_LINES_MAX);
         }
     }
-    const int pitch = 16, first_y = top + 80, last_y = CARD_BOTTOM - 10;
+    const int pitch = RD_PITCH(), first_y = top + 80, last_y = RD_BOTTOM();
     const int visible = (last_y - first_y) / pitch + 1;
     menu_codex_max_scroll = count > visible ? count - visible : 0;
     int scroll = m->cdx_scroll < 0 ? 0 : m->cdx_scroll > menu_codex_max_scroll ? menu_codex_max_scroll : m->cdx_scroll;
@@ -1847,7 +2311,7 @@ static void page_op_codex(page_t *p, const menu_t *m) {
     }
     if (count > visible) {
         mw_scrollbar_t bar;
-        mw_scrollbar_layout(&bar, right + 4, first_y - 12, last_y - first_y + 8, scroll, visible, count);
+        mw_scrollbar_layout(&bar, md_panel ? right : right + 4, first_y - 12, last_y - first_y + 8, scroll, visible, count);
         mw_scrollbar_draw(s, &bar);
     }
     static const mw_hint_t hints[5] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "SCROLL" }, { MW_BTN_A, "TALK" }, { MW_BTN_B, "BACK" } };
@@ -1877,12 +2341,13 @@ static void page_op_talk(page_t *p, const menu_t *m) {
     char title[40];
     snprintf(title, sizeof(title), "TALK: %.12s", opr_rows[id].callsign);
     begin(p, title, 0, 0);
+    if (md_panel) p->list_bottom = 238;   /* four topics in the window, the talk under them */
     list_rows(p, items, count, sel);
-    const int top = p->card_top, x = CARD_X;
+    const int top = md_panel ? 232 : p->card_top, x = CARD_X;
     char head[48];
     snprintf(head, sizeof(head), "%s   %s", m->op.tag, m->talk_stage ? "CHOOSE" : oaf_tier_name[ops_affinity_tier(&m->op, (unsigned)id)]);
     mw_text_fit(s, MW_FONT_SMALL, x, top + 26, head, MW_MUTE, CARD_W, 100, 70, 0);
-    s->rect(s->user, x, top + 34, CARD_W, 1, MW_RULE);
+    s->rect(s->user, md_panel ? 0 : x, top + 34, md_panel ? PANEL_PAGE_W : CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
     codex_line_t lines[48];
     int nl = 0;
     char texts[MENU_TALK_LOG][MENU_TALK_LINE + 24];
@@ -1892,7 +2357,7 @@ static void page_op_talk(page_t *p, const menu_t *m) {
         if (who == 2) snprintf(texts[i], sizeof(texts[i]), "%s", m->talk_log[i]);
         nl = codex_wrap(s, texts[i], CARD_W - 16, lines, nl, 48);
     }
-    const int pitch = 16, first_y = top + 58, last_y = CARD_BOTTOM - 10, visible = (last_y - first_y) / pitch + 1;
+    const int pitch = RD_PITCH(), first_y = top + 58, last_y = RD_BOTTOM(), visible = (last_y - first_y) / pitch + 1;
     const int from = nl > visible ? nl - visible : 0;   /* the newest at the bottom */
     for (int i = from; i < nl; i++) {
         char buf[96];
@@ -1911,8 +2376,8 @@ static void page_op_reward(page_t *p, const menu_t *m) {
     begin(p, "SIMULATOR ONLINE", 0, 0);
     list_row(p, 0, "NEW ENTRY", OCX_SIM_NAME, 1);
     const mw_sink_t *s = p->s;
-    const int top = p->card_top, x = CARD_X;
-    for (int i = 0; i < OCX_SIM_UNLOCK_LINES; i++) mw_text_fit(s, MW_FONT_SMALL, x, top + 34 + i * 20, ocx_sim_unlock[i], i == 0 || i == OCX_SIM_UNLOCK_LINES - 1 ? MW_HEAD : MW_WHITE, CARD_W, 100, 70, 0);
+    const int top = md_panel ? md_rows_end - 4 - 34 + 22 : p->card_top, x = CARD_X;   /* the panel: the lines under the one row */
+    for (int i = 0; i < OCX_SIM_UNLOCK_LINES; i++) mw_text_fit(s, MW_FONT_SMALL, x, top + 34 + i * (md_panel ? 16 : 20), ocx_sim_unlock[i], i == 0 || i == OCX_SIM_UNLOCK_LINES - 1 ? MW_HEAD : MW_WHITE, CARD_W, 100, 70, 0);
     static const mw_hint_t hints[1] = { { MW_BTN_A, "CONTINUE" } };
     footer(p, hints, 1, NULL, 0);
 }
@@ -2027,7 +2492,7 @@ static void page_op_armour_up(page_t *p, const menu_t *m) {
     c.name = name; c.value = value; c.slider_max = 100; c.slider_value = (int)oa_service_percent(m->op.chain, tier);
     c.note = note;
     card_draw(p, &c);
-    p->s->rect(p->s->user, CARD_R - 44, p->card_top + 8, 44, 22, opp_colour_argb(m->op.colour));   /* the colour chip: your armour takes it */
+    p->s->rect(p->s->user, DECO_X(), DECO_Y(p), 44, 22, opp_colour_argb(m->op.colour));   /* the colour chip: your armour takes it */
     static const mw_hint_t hints[1] = { { MW_BTN_A, "CONTINUE" } };
     footer(p, hints, 1, NULL, 0);
 }
@@ -2102,7 +2567,7 @@ static void page_pause(page_t *p, const menu_t *m) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->mp_pause) {   /* a match's pause: the game runs on behind it (menu.h MP_PAUSE_*) */
         static const char *const mp_labels[MP_PAUSE_ROWS] = { "CARNAGE REPORT", "RESUME GAME", "SETTINGS", "QUIT MATCH" };
-        static const char *const mp_notes[MP_PAUSE_ROWS] = { "Every player's score, kills and deaths so far.", "Back to the match.", "Controls, video, audio and console.", "Leave the match." };
+        static const char *const mp_notes[MP_PAUSE_ROWS] = { "Every player's score, kills, assists and deaths so far.", "Back to the match.", "Controls, video, audio and console.", "Leave the match." };
         const int row = m->pause_row < MP_PAUSE_ROWS ? m->pause_row : 0;
         begin(p, "MATCH", 0, 0);
         for (int i = 0; i < MP_PAUSE_ROWS; i++) list_row(p, i, mp_labels[i], NULL, i == row);
@@ -2139,7 +2604,7 @@ static void page_settings(page_t *p, const menu_t *m) {
     const int alt = (m->unlocks & (int)MENU_FLAG_ALT_CHIEF) != 0;
     const int rows = menu_settings_rows(m);
     begin(p, "SETTINGS", 0, 0);
-    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row(p, i, labels[id], id == SROW_CHIEF ? chiefs[alt] : id == SROW_THEME ? theme_names[m->theme != 0] : NULL, i == m->settings_row); }
+    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row_ex(p, i, labels[id], id == SROW_CHIEF ? chiefs[alt] : id == SROW_THEME ? theme_names[m->theme != 0] : NULL, i == m->settings_row, LIST_ADJUST); }
     const int r = menu_settings_row_id(m, m->settings_row);
     card_t c = { 0 };
     c.name = labels[r];
@@ -2159,7 +2624,7 @@ static void page_audio(page_t *p, const menu_t *m) {
     else snprintf(volume, sizeof(volume), "OFF");
     const char *values[AUDIO_ROWS] = { volume, on_off[!!m->effects_enabled], NULL };
     begin(p, "AUDIO", 0, 0);
-    for (int i = 0; i < AUDIO_ROWS; i++) list_row(p, i, labels[i], values[i], i == m->audio_row);
+    for (int i = 0; i < AUDIO_ROWS; i++) list_row_ex(p, i, labels[i], values[i], i == m->audio_row, LIST_ADJUST);
     card_t c = { 0 };
     c.name = labels[m->audio_row];
     c.value = values[m->audio_row];
@@ -2265,10 +2730,10 @@ static void page_campaign_start(page_t *p, const menu_t *m) {
 /* F-MENU-BANNERS: the level banner of LEVEL SELECT (her mock, 2026-11-03): 270 x 152 at (334, 76), the card's text below it (card_top 208). The frame sink
  * records the request (menu_sink_frame.c) and scene.c draws the picture over the frame; the game in progress (the pause) and every sink without images keep the
  * text and the card where they were. Returns 1 when the picture is drawn on this page. */
-#define BANNER_X CARD_X
-#define BANNER_Y 76
-#define BANNER_W CARD_W   /* the card's width: LEVEL SELECT 236 x 133 (DOSSIER) / 241 x 136 (FEET FIRST); 270 x 152 at FEET FIRST's full card */
-#define BANNER_H ((CARD_W * 152 + 135) / 270)
+#define BANNER_X 336   /* UI-11: the level picture on the art side, right of the panel */
+#define BANNER_Y 112
+#define BANNER_W 288   /* the card's width: LEVEL SELECT 236 x 133 (DOSSIER) / 241 x 136 (FEET FIRST); 270 x 152 at FEET FIRST's full card */
+#define BANNER_H ((BANNER_W * 152 + 135) / 270)
 #define BANNER_CARD_TOP 208
 static int page_banner(const page_t *p, int level) {
     const mw_sink_t *s = p->s;
@@ -2303,9 +2768,11 @@ static void page_campaign(page_t *p, const menu_t *m) {
     md_list_w = MD_LEVEL_LIST_W; md_card_x = MD_LEVEL_CARD_X;
     if (!active && !p->info->level_paused && page_banner(p, m->level)) p->card_top = BANNER_CARD_TOP;   /* after the scrim begin() draws: the rule stays on top */
     list_item_t items[LIST_ROWS_MAX];
+    char level_number[16];
+    snprintf(level_number, sizeof(level_number), "%02d", m->level + 1);   /* the campaign order, 01-10 */
     for (int i = 0; i < rows; i++) {
         const char *label = i == level_row ? level->title : active ? active_labels[i] : i == 0 ? "START" : "DIFFICULTY";
-        items[i] = (list_item_t){ label, i == diff_row ? difficulty_names[m->difficulty & 3] : NULL, 0, 0 };
+        items[i] = (list_item_t){ label, i == diff_row ? difficulty_names[m->difficulty & 3] : i == level_row ? level_number : NULL, 0, i == diff_row || i == level_row ? LIST_ADJUST : 0 };   /* UI-11: both rows step with LEFT / RIGHT */
     }
     const int r = m->campaign_row < 0 || m->campaign_row >= rows ? 0 : m->campaign_row;   /* a stale row (the list shrank) reads as the first row */
     list_rows(p, items, rows, r);
@@ -2436,18 +2903,14 @@ static void page_experience(page_t *p, const menu_t *m) {
         "The middle road. Detail steps down on slow frames, so the frame rate holds.",
         "Best picture that still plays. For graphics snobs who want to see what a Dreamcast can do.",
         "Everything up to 11. Best at 320x240. Not responsible if your Dreamcast catches fire at 640x480." };   /* MENU_WORDING.md G1 (her jokes kept) */
-    const mw_sink_t *s = p->s;
     const int row = m->experience_row < 0 ? 0 : m->experience_row >= VIDEO_PRESETS ? VIDEO_PRESETS - 1 : m->experience_row;
     begin(p, "EXPERIENCE", 0, 0);
-    const int top = p->card_top;
     for (int i = 0; i < VIDEO_PRESETS; i++) list_row(p, i, names[i], NULL, i == row);
-    mw_wrap(s, MW_FONT_ITEM, CARD_X + 1, top + 53, names[row], MW_HEAD, CARD_W, 22, 2, MD_ROW_SCALE);
-    int y = top + 84;
-    y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, y, notes[row], MW_BODY, CARD_W, 20, CARD_BOTTOM - 90, 100, 85);
-    const int rule = y - 8;
-    s->rect(s->user, CARD_X, rule, CARD_W, 1, mw_theme->rules ? 0x5a96a5b2u : MW_RULE);
-    mw_wrap(s, MW_FONT_SMALL, CARD_X, rule + 24, "SETTINGS changes it later.", MW_MUTE, CARD_W, 20, 3, 100);
-    memory_draw(p, CARD_X, CARD_R);   /* pass 2 (Gouache): the MEMORY block, both themes */
+    card_t c = { 0 };
+    c.note = notes[row];
+    c.extra = "SETTINGS changes it later.";   /* UI-11: the panel */
+    card_draw(p, &c);
+    memory_draw(p, PANEL_TEXT_X, PANEL_VALUE_R);
     footer(p, hints_select, 2, NULL, 0);
 }
 
@@ -2518,10 +2981,12 @@ static unsigned title_pulse(uint64_t now) {
     return q / 10 * 10;
 }
 
+int menu_draw_logo_shown(void) { return md_logo; }
+
 unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
     if (m->page == PAGE_TITLE) return title_pulse(now) / 10;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if ((m->page == PAGE_MP || menu_mp_net_page(m->page)) && net_blinks(&m->mp_net)) return 1u + (unsigned)((now / NET_BLINK_MS) & 1u);   /* the dot blinks: 2 redraws a second */
+    if ((m->page == PAGE_MP || m->page == PAGE_MP_HUB || m->page == PAGE_MP_KIND || menu_mp_net_page(m->page)) && net_blinks(&m->mp_net)) return 1u + (unsigned)((now / NET_BLINK_MS) & 1u);   /* the dot blinks: 2 redraws a second */
 #endif
     if (m->page == PAGE_WIDE_TEST) return now < m->wide_deadline ? (unsigned)((m->wide_deadline - now + 999) / 1000) : 0;   /* the seconds the page shows */
     return 0;
@@ -2532,20 +2997,9 @@ static void page_title(page_t *p) {
     p->pulse = glow(p->info->now);
     const unsigned q = title_pulse(p->info->now);
     unsigned r = 150 + q, g = 170 + q, b = 175 + q;
-    {   /* F-TITLE-LOCKUP: the logo's word line, letter by letter (tracked), centred under the logo (scene.c) */
-        static const char word[] = "DREAMCAST EVOLVED";
-        int w = 0, x;
-        char one[2] = { 0, 0 };
-        for (const char *c = word; *c; c++) { one[0] = *c; w += s->width(s->user, MW_FONT_HEADER, one, 100) + (c[1] ? MW_TITLE_WORD_TRACK : 0); }
-        x = MW_TITLE_LOGO_X + (MW_TITLE_LOGO_W - w) / 2;
-        for (const char *c = word; *c; c++) {
-            one[0] = *c;
-            if (*c != ' ') s->text(s->user, MW_FONT_HEADER, x, MW_TITLE_WORD_BASE, one, MW_HEAD, 100);
-            x += s->width(s->user, MW_FONT_HEADER, one, 100) + MW_TITLE_WORD_TRACK;
-        }
-    }
+    logo_words(s, MW_FONT_HEADER, MW_TITLE_LOGO_X + MW_TITLE_LOGO_W / 2, MW_TITLE_WORD_BASE, MW_TITLE_WORD_TRACK);   /* F-TITLE-LOCKUP: centred under the logo (scene.c) */
     const char *press = mw_keyboard_keys() ? "PRESS ENTER" : "PRESS START";   /* centred under the lockup (her pick of Gouache's mock) */
-    s->text(s->user, MW_FONT_ITEM, (640 - s->width(s->user, MW_FONT_ITEM, press, 100)) / 2, 321, press, 0xff000000u | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b), 100);
+    s->text(s->user, MW_FONT_ITEM, (640 - s->width(s->user, MW_FONT_ITEM, press, 100)) / 2, MW_TITLE_PRESS_BASE, press, 0xff000000u | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b), 100);
     footer(p, NULL, 0, NULL, 1);   /* the version only: the lockup carries the name */
 }
 
@@ -2653,14 +3107,15 @@ static void page_video(page_t *p, const menu_t *m) {
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
     begin_tab(p, first ? "DEBUG" : "VIDEO", tab_names[tab], 0);
-    if (mw_theme->rules) {   /* DOSSIER v2 ledger (Gouache): the rows full width, the card a foot block under them (rule at 262), MEMORY at its right */
+    if (md_panel) { p->list_top += 22; p->list_bottom = PANEL_FOOT_RULE - 50 - 70; }   /* UI-11: the tab names are the line under the page name; the rows stop above the note and MEMORY */
+    else if (mw_theme->rules) {   /* DOSSIER v2 ledger (Gouache): the rows full width, the card a foot block under them (rule at 262), MEMORY at its right */
         md_list_w = CARD_R - LIST_X; md_card_x = LIST_X; md_card_r = MEM_X - 20;
         p->ledger = 1; p->list_bottom = 262; p->card_top = 262 - 27;
         p->s->rect(p->s->user, LIST_X, 262, MEM_R - LIST_X, 1, MW_MUTE);
         memory_draw(p, MEM_X, MEM_R);   /* every row, not only the ones with a cost */
     }
     s_tab_tight = 1;
-    mw_draw_tabs(p->s, tab_names + first, first ? VIDEO_TABS_ALL - VIDEO_TABS : VIDEO_TABS, tab - first, LIST_X + (mw_theme->rules ? 0 : 5), mw_theme->rules ? MEM_R : CARD_R, TAB_BASE, NULL, NULL);
+    mw_draw_tabs(p->s, tab_names + first, first ? VIDEO_TABS_ALL - VIDEO_TABS : VIDEO_TABS, tab - first, md_panel ? PANEL_TEXT_X : LIST_X + (mw_theme->rules ? 0 : 5), md_panel ? PANEL_VALUE_R : mw_theme->rules ? MEM_R : CARD_R, md_panel ? PANEL_ROWS_TOP + 10 : TAB_BASE, NULL, NULL);
     s_tab_tight = 0;
     card_t c = { 0 };
     chips_t chips = { { { 0 } }, { NULL }, 0, -1 };
@@ -2681,7 +3136,7 @@ static void page_video(page_t *p, const menu_t *m) {
                            (m->video.res_index == VIDEO_RES_WIDE && row_id == VROW_ANTI_ALIASING);   /* ... or 2X anti-aliasing at 768x480 */
         video_chips(&m->video, row_id, &row_chips, quality);
         if (row_id == VROW_DEBUG_INFO) chips_from(&row_chips, debug_options, DEBUG_INFO_TIERS, m->debug_info);
-        items[r] = (list_item_t){ label, row_value, 0, locked };
+        items[r] = (list_item_t){ label, row_value, 0, locked | (locked ? 0 : LIST_ADJUST) };
         if (r == m->video_row) {
             c.name = label; picked_note = note;
             snprintf(current, sizeof(current), "%.39s", shown[r]);
@@ -2695,14 +3150,15 @@ static void page_video(page_t *p, const menu_t *m) {
     c.value = current[0] ? current : NULL;
     c.note = picked_note;
     if (chips.count > 1) { c.options = chips.chip; c.option_count = chips.count; c.option_current = chips.current; }
-    if (!mw_theme->rules) c.foot = MEM_TOP - 12;   /* pass 2 (Gouache): MEMORY under the card replaces the cost pips */
+    if (!mw_theme->rules && !md_panel) c.foot = MEM_TOP - 12;   /* pass 2 (Gouache): MEMORY under the card replaces the cost pips */
     if (video_tab_rows[tab][m->video_row] == VROW_CAMPAIGN_FOV) { c.slider_max = VIDEO_FOV_MAX - VIDEO_FOV_MIN; c.slider_value = m->video.campaign_fov - VIDEO_FOV_MIN; }
     if (video_tab_rows[tab][m->video_row] == VROW_SHADER_WATER) { c.slider_max = VIDEO_WATER_RIPPLE_STEPS; c.slider_value = m->video.shader_water; }
     if (video_tab_rows[tab][m->video_row] == VROW_AGE) { c.slider_max = VIDEO_AGE_MAX; c.slider_value = m->video.age; }   /* AGE: a number slider, no chips */
     if (!p->info->saved_ok) { c.status = "No VMU: settings not saved."; c.status_colour = MW_WARN; }   /* G3: a save that worked is silence */
     if (m->video_notice[0]) { c.extra_title = "XTREME NOT APPLIED"; c.extra = m->video_notice; }
     card_draw(p, &c);
-    if (!mw_theme->rules) memory_draw(p, CARD_X, CARD_R);
+    if (md_panel) memory_draw(p, PANEL_TEXT_X, PANEL_VALUE_R);
+    else if (!mw_theme->rules) memory_draw(p, CARD_X, CARD_R);
     footer(p, hints_video, 4, NULL, 0);
 }
 
@@ -2721,39 +3177,43 @@ static void binding_name(const controls_binding_t *b, char *name, size_t cap) {
 static void page_remap(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
     begin(p, "REMAP", 0, 0);
-    p->pitch = REMAP_PITCH;
-    mw_text_fit(s, MW_FONT_SMALL, LIST_X + p->header_w + 12, HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, LIST_X + LIST_W + 14 - 8 - (LIST_X + p->header_w + 12), 100, 70, 0);   /* beside the header, inside the panel */
-    const int first = mw_window_first(m->remap_row, REMAP_VISIBLE, REMAP_ROWS);
-    for (int k = 0; k < REMAP_VISIBLE && first + k < REMAP_ROWS; k++) {
+    if (!md_panel) p->pitch = REMAP_PITCH;
+    const int visible = md_panel ? 6 : REMAP_VISIBLE, pitch = md_panel ? PANEL_PITCH : REMAP_PITCH;   /* the panel: six actions, the slots under them */
+    if (md_panel) md_net_shown = 1;   /* the scheme name takes the header end: no version here */
+    mw_text_fit(s, MW_FONT_SMALL, LIST_X + p->header_w + 12, md_panel ? 134 : HEADER_BASE, controls_scheme_name(m->controls.scheme), MW_MUTE, LIST_X + LIST_W + 14 - 8 - (LIST_X + p->header_w + 12), 100, 70, 0);   /* beside the header, inside the panel */
+    const int first = mw_window_first(m->remap_row, visible, REMAP_ROWS);
+    for (int k = 0; k < visible && first + k < REMAP_ROWS; k++) {
         const int row = first + k;
         list_row(p, k, row == ACT_COUNT ? "RESTORE THIS SCHEME" : controls_action_name(row), NULL, row == m->remap_row);
     }
     mw_scrollbar_t bar;
-    mw_scrollbar_layout(&bar, LIST_X + LIST_W + 4, p->list_top - 18, REMAP_VISIBLE * REMAP_PITCH - 4, first, REMAP_VISIBLE, REMAP_ROWS);
+    mw_scrollbar_layout(&bar, md_panel ? PANEL_PAGE_W - 6 : LIST_X + LIST_W + 4, p->list_top - (md_panel ? PANEL_ROW_OFF : 18), visible * pitch - 4, first, visible, REMAP_ROWS);
     mw_scrollbar_draw(s, &bar);
-    const int top = p->card_top;
-    s->text(s->user, MW_FONT_SMALL, CARD_X, top + 26, "ACTION", MW_MUTE, 100);
+    const int top = md_panel ? PANEL_ROWS_TOP + 6 * PANEL_PITCH + 14 - 100 + 58 : p->card_top;   /* the panel: the slots from y 258 + 58 under a hairline */
+    if (md_panel) s->rect(s->user, 0, PANEL_ROWS_TOP + 6 * PANEL_PITCH + 6, PANEL_PAGE_W, 1, mw_theme->hair);
+    else s->text(s->user, MW_FONT_SMALL, CARD_X, top + 26, "ACTION", MW_MUTE, 100);
     if (m->remap_row == ACT_COUNT) {
-        mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, "RESTORE THIS SCHEME", MW_HEAD, CARD_W, 22, 2, 100);
-        mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 100, "Put every button of this scheme back to its default.", MW_BODY, CARD_W, 16, 3, 100);
+        if (!md_panel) mw_wrap(s, MW_FONT_ITEM, CARD_X, top + 54, "RESTORE THIS SCHEME", MW_HEAD, CARD_W, 22, 2, 100);
+        mw_wrap(s, MW_FONT_SMALL, CARD_X, md_panel ? top + 58 : top + 100, "Put every button of this scheme back to its default.", MW_BODY, CARD_W, 16, 3, 100);
     } else {
-        mw_text_fit(s, MW_FONT_ITEM, CARD_X, top + 54, controls_action_name(m->remap_row), MW_HEAD, CARD_W, 100, 75, 0);
+        if (!md_panel) mw_text_fit(s, MW_FONT_ITEM, CARD_X, top + 54, controls_action_name(m->remap_row), MW_HEAD, CARD_W, 100, 75, 0);
         const controls_map_t *map = &m->controls.maps[m->controls.scheme];
         for (int slot = 0; slot < CONTROLS_SLOTS; slot++) {
             char name[40];
-            const int active = slot == m->remap_slot, y = top + 100 + slot * 58;
+            const int active = slot == m->remap_slot, y = top + 100 + slot * (md_panel ? 50 : 58);
             binding_name(&map->slot[m->remap_row][slot], name, sizeof(name));
-            const uint32_t edge = active ? MW_ACCENT : mw_theme->hair;   /* pass 2 (Gouache): a hairline box, no filled panel */
+            const uint32_t edge = active && !md_panel ? MW_ACCENT : mw_theme->hair;   /* pass 2 (Gouache): a hairline box, no filled panel */
             s->rect(s->user, CARD_X, y - 18, CARD_W, 1, edge); s->rect(s->user, CARD_X, y + 23, CARD_W, 1, edge);
             s->rect(s->user, CARD_X, y - 18, 1, 42, edge); s->rect(s->user, CARD_R - 1, y - 18, 1, 42, edge);
             char label[8];
             snprintf(label, sizeof(label), "SLOT %d", slot + 1);
             s->text(s->user, MW_FONT_SMALL, CARD_X + 10, y - 2, label, MW_MUTE, 100);
             mw_text_fit(s, MW_FONT_ITEM, CARD_X + 10, y + 17, name, active ? MW_WHITE : MW_BODY, CARD_W - 20 - (active ? 36 : 0), 100, 75, 0);
-            if (active) { mw_chevron(s, CARD_R - 26, y - 2, 10, MW_LEFT, MW_ACCENT); mw_chevron(s, CARD_R - 14, y - 2, 10, MW_RIGHT, MW_ACCENT); }
+            if (active && md_panel) { s->rect(s->user, CARD_X, y - 18, 3, 42, MW_ACCENT); mw_text_right(s, MW_FONT_SMALL, CARD_R - 10, y + 17, "< >", MW_MUTE, 100); }   /* UI-11: a hair box, the accent bar at its left */
+            else if (active) { mw_chevron(s, CARD_R - 26, y - 2, 10, MW_LEFT, MW_ACCENT); mw_chevron(s, CARD_R - 14, y - 2, 10, MW_RIGHT, MW_ACCENT); }
         }
-        if (m->remap_capture) mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 240, "PRESS THE NEW BUTTON, KEY OR MOUSE ...  START / ESC: CLEAR", MW_ACCENT,   /* DOSSIER: a prompt, not a failure: paper */ CARD_W, 16, 3, 100);
-        else mw_wrap(s, MW_FONT_SMALL, CARD_X, top + 240, mw_keyboard_keys() ? "LEFT / RIGHT: slot 1 or 2. ENTER: change it, then press the new button." : "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.", MW_BODY, CARD_W, 16, 3, 100);
+        if (m->remap_capture) mw_wrap(s, MW_FONT_SMALL, CARD_X, md_panel ? top + 50 : top + 240, "PRESS THE NEW BUTTON, KEY OR MOUSE ...  START / ESC: CLEAR", MW_ACCENT,   /* DOSSIER: a prompt, not a failure: paper */ CARD_W, 16, 3, 100);
+        else mw_wrap(s, MW_FONT_SMALL, CARD_X, md_panel ? top + 50 : top + 240, mw_keyboard_keys() ? "LEFT / RIGHT: slot 1 or 2. ENTER: change it, then press the new button." : "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.", MW_BODY, CARD_W, 16, 3, 100);
     }
     static const mw_hint_t hints[3] = { { MW_BTN_UPDOWN, "ACTION" }, { MW_BTN_A, "CHANGE" }, { MW_BTN_B, "BACK" } };
     footer(p, hints, m->remap_capture ? 0 : 3, m->remap_capture ? "WAITING FOR AN INPUT" : NULL, 0);
@@ -2774,7 +3234,8 @@ static void page_discog(page_t *p, const menu_t *m) {
         char note[200], now[16], total[16];
         discog_time_text(dp->pos_ms, now, sizeof(now));
         discog_time_text(dp->len_ms, total, sizeof(total));
-        snprintf(note, sizeof(note), "%s / %s. %s%s%s. %s%s", now, total, tr->subtitle, tr->subtitle[0] ? ". " : "", discog_albums[album].name,
+        const char *artist = discog_artist(dp->flat);
+        snprintf(note, sizeof(note), "%s%s%s / %s. %s%s%s. %s%s", md_panel ? artist : "", md_panel && artist[0] ? ". " : "", now, total, tr->subtitle, tr->subtitle[0] ? ". " : "", discog_albums[album].name,
                  dp->paused ? "Paused" : "Playing", dp->loop == DP_LOOP_ONE ? ". Loop 1." : dp->loop == DP_LOOP_ALL ? ". Loop all." : "");
         begin(p, discog_albums[album].name, 0, 0);
         list_row(p, 0, tr->title, NULL, 1);
@@ -2802,9 +3263,11 @@ static void page_discog(page_t *p, const menu_t *m) {
         list_rows(p, items, n, sel);
         if (n) {
             const discog_track_t *tr = discog_track(flats[sel]);
+            static char track_note[160];
             c.name = tr->title;
             c.value = discog_artist(flats[sel]);
-            c.note = tr->subtitle[0] ? tr->subtitle : "Press A to play it.";
+            if (md_panel && c.value[0]) { snprintf(track_note, sizeof(track_note), "%s. %s", c.value, tr->subtitle[0] ? tr->subtitle : "Press A to play it."); c.note = track_note; }   /* UI-11: the panel has no card name / value: the credit leads the note */
+            else c.note = tr->subtitle[0] ? tr->subtitle : "Press A to play it.";
         }
         card_draw(p, &c);
         footer(p, hints_select, 2, NULL, 0);
@@ -2823,7 +3286,7 @@ static void page_discog(page_t *p, const menu_t *m) {
         } else {
             static char note[64];
             const int count = dp_album_rows(m->dg_present, rows[row], flats);
-            snprintf(note, sizeof(note), "%d track%s. Press A to see them.", count, count == 1 ? "" : "s");
+            snprintf(note, sizeof(note), "%s%s%d track%s. Press A to see them.", md_panel && discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : "", md_panel && discog_albums[rows[row]].artist[0] ? ". " : "", count, count == 1 ? "" : "s");
             c.name = discog_albums[rows[row]].name;
             c.value = discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : NULL;
             c.note = note;
@@ -2845,11 +3308,12 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
     for (int i = 0; i < FFB_BOTS; i++) {
         list_row(p, i, ffb_people[i].name, ffb_people[i].colour, i == bot);
         const int base = p->list_top + i * p->pitch;
-        s->rect(s->user, LIST_X - 4, base - 12, 6, 14, ffb_people[i].argb);   /* the armour colour chip */
+        s->rect(s->user, md_panel ? 5 : LIST_X - 4, base - (md_panel ? 11 : 12), md_panel ? 4 : 6, md_panel ? 12 : 14, ffb_people[i].argb);   /* the armour colour chip */
     }
-    const int top = p->card_top, x = CARD_X, right = CARD_R;
+    const int top = md_panel ? PANEL_ROWS_TOP + FFB_BOTS * PANEL_PITCH + 12 - 14 : p->card_top, x = CARD_X, right = RD_RIGHT();
+    if (md_panel) s->rect(s->user, 0, top + 14, PANEL_PAGE_W, 1, mw_theme->hair);
     s->rect(s->user, x, top + 14, 14, 14, who->argb);
-    mw_text_fit(s, MW_FONT_HEADER, x + 22, top + 30, who->name, MW_HEAD, CARD_W - 120, 100, 80, 0);
+    mw_text_fit(s, MW_FONT_HEADER, x + 22, top + 30, who->name, MW_HEAD, CARD_W - 120, md_panel ? panel_pct(MW_FONT_HEADER, 12) : 100, 60, 0);
     char head[96];
     snprintf(head, sizeof(head), "%s   AGE %d", who->full, who->age);
     mw_text_fit(s, MW_FONT_SMALL, x, top + 52, head, MW_BODY, CARD_W, 100, 70, 0);
@@ -2866,7 +3330,7 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
         lines[count++] = (codex_line_t){ fields[f].title, (int)strlen(fields[f].title), 1 };
         count = codex_wrap(s, fields[f].text, CARD_W - 16, lines, count, CODEX_LINES_MAX);
     }
-    const int pitch = 16, first_y = top + 80, last_y = CARD_BOTTOM - 10;
+    const int pitch = RD_PITCH(), first_y = top + 80, last_y = RD_BOTTOM();
     const int visible = (last_y - first_y) / pitch + 1;
     menu_codex_max_scroll = count > visible ? count - visible : 0;
     int scroll = m->ff_codex_scroll < 0 ? 0 : m->ff_codex_scroll > menu_codex_max_scroll ? menu_codex_max_scroll : m->ff_codex_scroll;
@@ -2880,7 +3344,7 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
     }
     if (count > visible) {
         mw_scrollbar_t bar;
-        mw_scrollbar_layout(&bar, right + 4, first_y - 12, last_y - first_y + 8, scroll, visible, count);
+        mw_scrollbar_layout(&bar, md_panel ? right : right + 4, first_y - 12, last_y - first_y + 8, scroll, visible, count);
         mw_scrollbar_draw(s, &bar);
     }
     static const mw_hint_t hints[3] = { { MW_BTN_UPDOWN, "BOT" }, { MW_BTN_LEFTRIGHT, "SCROLL" }, { MW_BTN_B, "BACK" } };
@@ -2892,25 +3356,55 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
  * never "..."), and the OK button is lit. */
 #define POPUP_W 440
 #define POPUP_PAD 24
-void menu_draw_load_error(const mw_sink_t *s, const char *text) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* a MULTIPLAYER failure (menu_mp_fail; Gouache 11-05, MP_OPTIONS_TREE.md "MULTIPLAYER failure pop-ups"): solid black over the page dimmed 40 %, x 168..472, a hairline top and bottom,
+ * the title cap 12, the reason cap 8 (one or two lines), "A CLOSE" slate at the foot, left; both themes alike */
+#define MP_POP_X 168
+#define MP_POP_W 304
+#define MP_POP_PAD 16
+static void mp_fail_popup(const mw_sink_t *s, const char *text, int kind) {
+    static const char *const titles[] = { [MENU_POP_JOIN] = "CANNOT JOIN", [MENU_POP_NET] = "NO NETWORK", [MENU_POP_HOST] = "CANNOT HOST", [MENU_POP_LOST] = "CONNECTION LOST" };
+    const int tx = MP_POP_X + MP_POP_PAD, tw_ = MP_POP_W - 2 * MP_POP_PAD, small = panel_pct(MW_FONT_SMALL, 8);
+    int lines = mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, small);
+    lines = lines < 1 ? 1 : lines > 2 ? 2 : lines;
+    const int lead = 14, h = 76 + (lines - 1) * lead, y = (480 - h) / 2;
+    s->rect(s->user, MP_POP_X, y, MP_POP_W, h, 0xff000000u);   /* solid: the rows behind never read through (Gouache 11-05) */
+    s->rect(s->user, MP_POP_X, y, MP_POP_W, 1, mw_theme->hair);
+    s->rect(s->user, MP_POP_X, y + h - 1, MP_POP_W, 1, mw_theme->hair);
+    mw_text_fit(s, MW_FONT_HEADER, tx, y + 26, kind < (int)(sizeof titles / sizeof titles[0]) && titles[kind] ? titles[kind] : "", MW_WHITE, tw_, panel_pct(MW_FONT_HEADER, 12), 60, 0);
+    mw_wrap(s, MW_FONT_SMALL, tx, y + 44, text, MW_WHITE, tw_, lead, 2, small);
+    const int foot = y + h - 14;
+    const int cw = mw_chip(s, MW_BTN_A, tx, foot);
+    s->text(s->user, MW_FONT_SMALL, tx + cw + 6, foot, "CLOSE", MW_MUTE, 100);
+}
+#endif
+void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /* kind MENU_POP_*: HOP = F15.exec's hop pop-up, no title, B BACK (Gouache 11-04) */
     if (!text || !text[0]) return;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (kind >= MENU_POP_JOIN) { s->rect(s->user, 0, 0, 640, 480, 0x66000000u); mp_fail_popup(s, text, kind); return; }   /* the page behind dimmed, black 40 % (Gouache 11-05) */
+#endif
+    const int back = kind;   /* LOAD 0 or HOP 1 here */
     const int x = (640 - POPUP_W) / 2, tx = x + POPUP_PAD, tw_ = POPUP_W - 2 * POPUP_PAD;
     int pct = 100;
     while (pct > 70 && mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, pct) > MD_POPUP_LINES) pct -= 5;
     int lines = mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, pct);
     if (lines > MD_POPUP_LINES) lines = MD_POPUP_LINES;
     if (lines < 1) lines = 1;
-    const int lead = 16, title_h = 52, button_h = 30;
+    const int lead = 16, title_h = back ? 20 : 52, button_h = 30;
     const int h = title_h + lines * lead + 20 + button_h + 22;
     const int y = (480 - h) / 2;
     s->rect(s->user, 0, 0, 640, 480, 0xa0000000u);   /* the page behind stays visible, dimmed */
     mw_card(s, x, y, POPUP_W, h);
     s->rect(s->user, x, y + h - 2, POPUP_W, 2, (0xe6u << 24) | MW_ACCENT_RGB);
-    mw_text_fit(s, MW_FONT_ITEM, tx, y + 32, "COULD NOT LOAD LEVEL", MW_WARN, tw_, 100, 80, 0);
-    s->rect(s->user, tx, y + 42, tw_, 1, MW_RULE);
+    if (!back) {
+        mw_text_fit(s, MW_FONT_ITEM, tx, y + 32, "COULD NOT LOAD LEVEL", MW_WARN, tw_, 100, 80, 0);
+        s->rect(s->user, tx, y + 42, tw_, 1, MW_RULE);
+    }
     mw_wrap(s, MW_FONT_SMALL, tx, y + title_h + 14, text, MW_WHITE, tw_, lead, MD_POPUP_LINES, pct);
     /* OK, lit: the A / ENTER chip and the word, centred in a bright button */
-    const int chip_w = mw_chip_width(s, MW_BTN_A), word_w = tw(s, MW_FONT_ITEM, "OK", 100);
+    const mw_button_t chip = back ? MW_BTN_B : MW_BTN_A;
+    const char *const word = back ? "BACK" : "OK";
+    const int chip_w = mw_chip_width(s, chip), word_w = tw(s, MW_FONT_ITEM, word, 100);
     const int bw = chip_w + 10 + word_w + 36, bx = x + (POPUP_W - bw) / 2, by = y + h - 22 - button_h;
     s->rect(s->user, bx, by, bw, button_h, (0x50u << 24) | MW_ACCENT_RGB);
     s->rect(s->user, bx, by, bw, 2, MW_ACCENT);
@@ -2918,22 +3412,27 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text) {
     s->rect(s->user, bx, by, 2, button_h, MW_ACCENT);
     s->rect(s->user, bx + bw - 2, by, 2, button_h, MW_ACCENT);
     const int baseline = mw_text_centre_y(MW_FONT_ITEM, 100, by, button_h);
-    mw_chip(s, MW_BTN_A, bx + 18, mw_text_centre_y(MW_FONT_SMALL, 100, by, button_h));
-    s->text(s->user, MW_FONT_ITEM, bx + 18 + chip_w + 10, baseline, "OK", MW_WHITE, 100);
+    mw_chip(s, chip, bx + 18, mw_text_centre_y(MW_FONT_SMALL, 100, by, button_h));
+    s->text(s->user, MW_FONT_ITEM, bx + 18 + chip_w + 10, baseline, word, MW_WHITE, 100);
 }
 
 static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     page_t p = { s, info, 0, ROW_PITCH, 0, 0, 0, m, 0, 0, 0 };
     mw_theme_set(m->page == PAGE_THEME_ASK ? m->theme_row : m->theme);
-    md_list_w = mw_theme->list_w; md_card_x = mw_theme->card_x; md_card_r = mw_theme->card_r;
+    md_list_w = mw_theme->list_w; md_card_x = mw_theme->card_x; md_card_r = mw_theme->card_r; md_list_x = MD_LIST_X; md_panel = PANEL_OFF; md_rows_end = 0;
     font_tabular_digits = mw_theme->rules;   /* DOSSIER v2: figures in columns */
     mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);   /* the chips name the keyboard's keys, the title says PRESS ENTER */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page == PAGE_MP) { page_mp(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
+    if (m->page == PAGE_MP_HUB) { page_mp_hub(&p, m); return 1; }
+    if (m->page == PAGE_MP_KIND) { page_mp_kind(&p, m); return 1; }
     if (m->page == PAGE_MP_HOST) { page_mp_host(&p, m); return 1; }
     if (m->page == PAGE_MP_JOIN) { page_mp_join(&p, m); return 1; }
     if (m->page == PAGE_MP_LEAVE) { page_mp_leave(&p, m); return 1; }
+    if (m->page == PAGE_MP_CUSTOM) { page_mp_custom(&p, m); return 1; }
+    if (menu_mp_opt_page(m->page)) { page_mp_opt(&p, m); return 1; }
 #endif
+    if (m->page == PAGE_EXTRAS) { page_extras(&p, m); return 1; }   /* outside the menu_page_t list (menu.h), in both ELFs */
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;
@@ -2981,11 +3480,12 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
 
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
     if (s->image) s->image(s->user, MW_IMAGE_BEGIN, 0, 0, 0, 0, 0);   /* the page's pictures start over (menu_sink_frame.c) */
+    md_logo = 0;
     const int drawn = draw_page_body(s, m, info);
-    if (drawn && m->load_error[0]) menu_draw_load_error(s, m->load_error);   /* the pop-up over the page */
+    if (drawn && m->load_error[0]) menu_draw_load_error(s, m->load_error, m->load_error_back);   /* the pop-up over the page */
     mw_theme_end();
     font_tabular_digits = 0;
-    md_list_w = MD_LIST_W; md_card_x = MD_CARD_X; md_card_r = MD_CARD_R;
+    md_list_w = MD_LIST_W; md_card_x = MD_CARD_X; md_card_r = MD_CARD_R; md_list_x = MD_LIST_X; md_panel = PANEL_OFF;
     if (s->image) s->image(s->user, MW_IMAGE_END, 0, 0, 0, 0, 0);   /* no picture asked for on this page: the banners are freed */
     return drawn;
 }

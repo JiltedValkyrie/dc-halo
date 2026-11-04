@@ -83,6 +83,24 @@ int main(void) {
     }
     CHECK(seen == 0x7Fu);
 
+    /* F15.camo: only the active camouflage (powerup type 3) is a bot's to take; the touch is mp_bot_items_touch's (1 wu in 2D, 0.62 wu in height) */
+    w = item(WPN_ITEM_POWERUP, 0); w.powerup = 3;
+    CHECK(mp_bot_item_is_camo(&w));
+    w.powerup = 1;
+    CHECK(!mp_bot_item_is_camo(&w));                       /* double speed */
+    w = item(WPN_ITEM_SHIELD, 0);
+    CHECK(!mp_bot_item_is_camo(&w) && !mp_bot_item_is_camo(NULL));
+    w = item(WPN_ITEM_HEALTH, 0);
+    CHECK(!mp_bot_item_is_camo(&w));
+    {
+        const float feet[3] = { 10.0f, 20.0f, 5.0f };
+        const float on[3] = { 10.5f, 20.5f, 5.3f }, far2d[3] = { 11.2f, 20.0f, 5.0f }, above[3] = { 10.0f, 20.0f, 5.7f }, edge[3] = { 11.0f, 20.0f, 5.62f };
+        CHECK(mp_bot_item_reach(feet, on));
+        CHECK(!mp_bot_item_reach(feet, far2d));            /* 1.2 wu away */
+        CHECK(!mp_bot_item_reach(feet, above));            /* the floor above: not touched (Parity 2026-11-03) */
+        CHECK(mp_bot_item_reach(feet, edge));              /* exactly the radius and the height: touched */
+    }
+
     printf("mp_bot_items: %d failures\n", failures);
     return failures != 0;
 }

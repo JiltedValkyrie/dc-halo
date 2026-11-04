@@ -5,6 +5,7 @@
   python tools/stage_discs.py --sizes [SRC]      copies nothing: each disc's size as mkdcdisc counts it (sectors, MiB) against the 800 MB CD-R
   python tools/stage_discs.py --marker FOLDER --content campaign|multiplayer|both   a single image's /image.bin (F15.content), after the content check
   python tools/stage_discs.py --mp-stage [DEST] [--release]   the MULTIPLAYER-only single image (assets_build/disc_mp) or release disc 3 from the built MP maps
+  python tools/stage_discs.py --add-mp FOLDER    F15.exec: the built MP maps into a staged campaign folder (the single image of both halves; then --marker both)
 
 Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R, the user's ruling 2026-10-28 (mkdcdisc's own warning stays at 80 minutes, 360,000 sectors,
 third_party/mkdcdisc/src/disc_layout.hpp CD_80MIN_SECTORS) and the release keeps 3 % of the 800 MB disc free (DISC_LIMIT, 392,850 sectors). DEST/disc1 and DEST/disc2 each get:
@@ -16,7 +17,7 @@ third_party/mkdcdisc/src/disc_layout.hpp CD_80MIN_SECTORS) and the release keeps
 Disc 1 also gets FIREFIGHT's Flood host (build_map.stage_firefight_disc1: ffc40 when SRC has c40, else ffmaw from d40; no campaign data; a Halo: DCE departure).
 DEST/disc3 (MULTIPLAYER, tools/assets/mp_maps.py; docs/archive/multiplayer/MP_PORT_PLAN.md S4) only when SRC has a built MP map folder: those folders + the root
 files root_on_disc(name, 3) takes (every root file but the one-disc songs); no ROOT_DIRS (FIREFIGHT's music stays on discs 1-2). The exec images (MP.BIN on
-disc 3, HALO.BIN on disc 1: arch_exec's plain images, tools/mp_exec_image.py) go in with stage_exec_image once the Makefile builds them (S7).
+disc 3, HALO.BIN on disc 1: arch_exec's plain images) are not staged: make disc / mp-disc add them to the image (tools/mp_exec_image.py --disc, mkdcdisc -f).
 It copies, never moves, and refuses a DEST disc folder that already exists (delete it yourself, or pick another DEST): nothing is overwritten.
 Then, per disc:
   make disc DISC_ASSETS=<DEST>/disc1 CDI_OUT=<DC_OUT>/halo-dce-disc1.cdi        (and disc2; tools/build-game.ps1 -MakeArgs disc,DISC_ASSETS=...,CDI_OUT=...)
@@ -163,8 +164,10 @@ def stage_exec_image(target, name, image):
     return len(image)
 
 
-def plan(src):
-    """{disc: {disc path: bytes}} of the release discs from the staged folder src, without copying; disc 0 is the single image (src itself)."""
+def plan(src, exec_bytes=None):
+    """{disc: {disc path: bytes}} of the release discs from the staged folder src, without copying; disc 0 is the single image (src itself).
+    exec_bytes {"HALO.BIN": n, "MP.BIN": n} (F15.exec, the images make disc / mp-disc add): HALO.BIN on disc 1, MP.BIN on disc 3, both on a single image
+    that holds the MP maps (the single image of both halves)."""
     src = Path(src)
     discs = release_discs(src)
     out = {0: {}, **{d: {} for d in discs}}
@@ -183,6 +186,9 @@ def plan(src):
         out[1][f"/{folder}/{rel}"] = size
     for disc in discs:   # F15.content: each release disc's own marker (stage writes it over any single-image marker of src)
         out[disc]["/" + MARKER] = len(image_marker(False, CONTENTS["both"]))
+    for name, size in (exec_bytes or {}).items():
+        for disc in [d for d in (1 if name == "HALO.BIN" else mp_maps.DISC_MP,) if d in out] + ([0] if mp_maps.DISC_MP in discs else []):
+            out[disc]["/" + name] = size
     return out
 
 
@@ -278,6 +284,21 @@ def stage_mp(dest, single, build=None):
     return {"files": files + 1, "maps": maps}
 
 
+def add_mp(folder, build=None):
+    """F15.exec: stage every built MP map into a staged campaign folder (a10/map.bin there), for the single image of both halves; the root files the MP
+    half reads are the campaign's own (mp_root_files is a subset of stage_a10_disc's). Refuses an unbuilt MP map; returns {"maps": [...], "bytes": n}."""
+    folder = Path(folder)
+    if not (folder / "a10" / "map.bin").is_file():
+        raise ValueError(f"{folder} is not a staged campaign folder (no a10/map.bin): python tools/assets/build_map.py --map a10 --stage-only first")
+    unbuilt = [m for m in mp_maps.MP_MAPS if not build_map.built(m)]
+    if unbuilt:
+        raise ValueError(f"MULTIPLAYER map{'s' if len(unbuilt) > 1 else ''} {', '.join(unbuilt)} not built: python tools/assets/build_map.py --mp-all")
+    total = 0
+    for m in mp_maps.MP_MAPS:
+        total += build_map.stage_map(m, folder)
+    return {"maps": list(mp_maps.MP_MAPS), "bytes": total}
+
+
 def stage(src, dest):
     src, dest = Path(src), Path(dest)
     if not (src / "a10" / "map.bin").exists():
@@ -309,10 +330,10 @@ def stage(src, dest):
     return made
 
 
-def size_report(src, boot_bytes=BOOT_BYTES):
+def size_report(src, boot_bytes=BOOT_BYTES, exec_bytes=None):
     """[(label, files, bytes, sectors)] for the single image and each release disc."""
     rows = []
-    for disc, files in plan(src).items():
+    for disc, files in plan(src, exec_bytes).items():
         rows.append(("single image" if disc == 0 else f"disc {disc}", len(files), sum(files.values()), disc_sectors(files, boot_bytes)))
     return rows
 
@@ -334,6 +355,15 @@ def main(argv):
         write_marker(argv[1], True, CONTENTS[argv[3]])
         print(f"stage_discs: {Path(argv[1]) / MARKER}: single image, {argv[3]}")
         return 0
+    if argv and argv[0] == "--add-mp":   # --add-mp FOLDER: the MP maps into a staged campaign folder (F15.exec, build-game.ps1 -Content both)
+        if len(argv) != 2:
+            sys.exit("usage: stage_discs.py --add-mp FOLDER")
+        try:
+            got = add_mp(argv[1])
+        except ValueError as e:
+            sys.exit(f"stage_discs: {e}")
+        print(f"stage_discs: {argv[1]}: + MULTIPLAYER maps {', '.join(got['maps'])}, {got['bytes'] / 1048576:.1f} MiB")
+        return 0
     if argv and argv[0] == "--mp-stage":   # --mp-stage [DEST] [--release]: the MULTIPLAYER-only single image (default assets_build/disc_mp) or release disc 3
         release = "--release" in argv
         rest = [a for a in argv[1:] if a != "--release"]
@@ -350,9 +380,12 @@ def main(argv):
         src = Path(argv[1]) if len(argv) > 1 else ROOT / "assets_build" / "disc"
         elf = ROOT / "out" / "halo-dce.elf"
         boot = elf_boot_bytes(elf) if elf.is_file() else BOOT_BYTES
+        mp_elf = ROOT / "out" / "halo-dce-mp.elf"
+        pad = lambda n: n + (-n % mp_exec_image.ALIGN)
+        exec_bytes = {"HALO.BIN": pad(boot), "MP.BIN": pad(elf_boot_bytes(mp_elf) if mp_elf.is_file() else boot)}   # F15.exec (the image copies, ELF span padded to 32)
         print(f"stage_discs: sizes of {src} (1ST_READ.BIN {boot} B); CD-R limit {CDR_SECTORS} sectors (800 MB class), release limit {DISC_LIMIT} (3 % free)")
         over = 0
-        for label, n, total, sectors in size_report(src, boot):
+        for label, n, total, sectors in size_report(src, boot, exec_bytes):
             verdict = "fits" if sectors <= DISC_LIMIT else "OVER the CD-R limit" if sectors > CDR_SECTORS else "over the 3 % margin"
             print(f"  {label:12} {n:5} files {total / 1048576:7.1f} MiB data  {sectors:7} sectors = {sectors * SECTOR / 1048576:6.1f} MiB  "
                   f"{100 * (1 - sectors / CDR_SECTORS):5.1f} % free  {verdict if label != 'single image' else '(GDemu / emulator: no limit)'}")

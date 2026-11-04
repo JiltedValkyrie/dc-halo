@@ -51,12 +51,20 @@ class SunGlowTests(unittest.TestCase):
                 self.assertEqual(row["tag"], tag)
                 self.assertEqual(len(row["data"]), 7)
 
-    def test_cutscene_runs_no_rays_and_says_its_vram(self):
+    def test_cutscene_runs_the_rays_and_says_its_vram(self):
+        # Lead 11-05 option A (her x10 sun through the hull): a cutscene traces the same 12 rays against the scene BSP; a camera cut fires all 12 at once
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        here = level[level.index("static int sun_occl_here(void) {"):]
+        self.assertIn("((campaign_mode && walk_mode) || cinema_mode || cinematic_on) && !gallery_on && coll_loaded()", here[:here.index("\n}\n")])
         draw = level[level.index("static void draw_sun(void) {"):]
         draw = draw[:draw.index("/* CALIBUR")]
-        self.assertIn("else if (!pause_active) sun_occl_update();", draw)
+        self.assertIn("const int cut = occl && sun_in_cine && (sun_cam_cut() | sun_was_reset);", draw)   # gameplay: never a cut, two rays a frame as before; the camera check every cutscene frame (| not ||)
+        self.assertIn("sun_occ_last_ms = 0; sun_was_reset = 1; return; }", draw)   # off screen: the pan back is a cut
+        self.assertIn("""            sun_was_reset = 0;
+            sun_occl_update(cut ? SUN_OCC_POINTS : 2);""", draw)   # a cut's 12 rays go through the same frame_profile FP_PHYSICS wrap as the two
         self.assertNotIn("sun_occ.visibility =", draw)   # gameplay's fade does not start from a cutscene's full
+        self.assertIn("if (sun_in_cine != (uint8_t)(cinema_mode || cinematic_on)) {", draw)   # Lead 11-05: the cutscene's own state, swapped in and out
+        self.assertIn("sun_occ = sun_occ_away; sun_occ_away = o;", draw)
         self.assertEqual(level.count("SUN FLARE on:"), 1)
 
     def test_draw_sits_on_the_translucent_list(self):
