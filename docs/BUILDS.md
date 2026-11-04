@@ -62,3 +62,4 @@ MP images carry `-PARITYTEST` (always last) until she approves MULTIPLAYER.
 
 | 0.55 | 8 | d06a9abf (feature/pvp-modern) | halo-dce-v0.55-b8-mp0.15-PARITYTEST.cdi | 3dee2b44af84b53001348175107c1a3f5d866dfe0974a3aaf99f5809aafcacab | 2026-11-04 |
 | 0.55 | 9 | d8e352901c83a610c26b2ec38eb7e1e28960b640 | halo-dce-v0.55-b9-mp0.15-PARITYTEST.cdi | 6998e8824259be64c698aec7e188e8c6a8eb23f2b5cdeacd39f17ee591b73fa3 | 2026-11-04 |
+ï»¿| 0.55 | 10 | 1ef20e8397bc597959514d7ae6123605fd5885fd | halo-dce-v0.55-b10-mp0.15-PARITYTEST.cdi | b5ab136b0a00f6daec69103d5df32b3c8ed1d818bdf15fe4a61f465197e81fda | 2026-11-04 | Diagnostic only: MENU_TIMING_PROBE=1; 96 B state, +1664 B resident, VRAM/AICA0. Payload identical b9; no boot or performance acceptance. |

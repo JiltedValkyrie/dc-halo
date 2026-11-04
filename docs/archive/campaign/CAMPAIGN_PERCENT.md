@@ -432,3 +432,7 @@ Scholar and Parity: campaign55/MP15 unchanged; test-only correction adds no cont
 ### 2026-11-04 - b9 image ledger
 
 Scholar and Parity: campaign55/MP15 unchanged; packaging/readback proves provenance, not booted gameplay. Lead records build increment b9, no version bump. Source d8e35290, DCE-only/nativeOFF; 64 staged files and exact ELF PT_LOAD readback PASS. Ten-shard host run reconciled with reviewed fixture fix and targeted environment reruns; documented asset/platform/optional-oracle skips remain. Runtime allocated sections4,249,696 B; actual heap/VRAM fit and paired gameplay remain open. Ledger-only text/RAM/VRAM/AICA0 B delta.
+
+### 2026-11-04 - b10 menu timing diagnostic
+
+Scholar and Parity: campaign55/MP15 unchanged; timing diagnostics add no campaign or paired-gameplay proof. Lead retains55/15, build increment10 only. Clean source1ef20e83; existing MENU_TIMING_PROBE enabled for main and scene, native/world0 and serial1. Scoped probe2 checks PASS; unchanged game/converter code retains the b9 full-suite reconciliation. All64 payload files match frozen b9 and boot bytes match ELF PT_LOAD. Probe96 B state within104 B cap; resident+1664 B, VRAM/AICA0 B. Image prepared only: no boot, timing result, gameplay, or hardware acceptance.
