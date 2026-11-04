@@ -55,9 +55,37 @@ static void test_pick(void) {
     for (int t = 0; t < 8; t++) { unsigned g = mp_nv_pick(&h, c, 4, 0, (uint32_t)t, out); CHECK(g == 3); for (unsigned k = 0; k < g; k++) seen |= (uint8_t)(1u << out[k]); }
     CHECK(seen == 15);
 }
+static void test_smooth(void) {
+    mp_nv_track_t t; mp_nv_entry_t e = ent(1, MP_NV_MOVING);
+    memset(&t, 0, sizeof t);
+    float com[3] = {0, 0, 0}, f[3] = {1, 0, 0}, u[3] = {0, 0, 1}, v[3] = {0, 0, 0};
+    CHECK(!mp_nv_smooth(&t, com, f, u, v, 2) && com[0] == 0);     /* nothing yet: stays at its placement */
+    mp_nv_track_set(&t, &e);
+    CHECK(mp_nv_smooth(&t, com, f, u, v, 1) == 1 && near(com[0], -123.206f, 0.01f));   /* far: a respawn jumps */
+    /* easing closes the error along the moving target */
+    e.com[0] = com[0] + 1.0f; e.vel[0] = 0.0f; mp_nv_track_set(&t, &e);
+    float was = e.com[0] - com[0];
+    (void)mp_nv_smooth(&t, com, f, u, v, 4); CHECK(fabsf(e.com[0] - com[0]) < was * 0.5f);
+    /* no news: stops dead reckoning instead of running away */
+    e.vel[0] = 0.5f; mp_nv_track_set(&t, &e);
+    (void)mp_nv_smooth(&t, com, f, u, v, 60);
+    CHECK(near(t.com[0], e.com[0] + 0.5f * MP_NV_COAST_TICKS, 0.01f) && v[0] == 0.0f);
+    /* axes stay unit through a turn */
+    e.forward[0] = 0; e.forward[1] = 1; e.vel[0] = 0; mp_nv_track_set(&t, &e); f[0] = 1; f[1] = 0;
+    (void)mp_nv_smooth(&t, com, f, u, v, 3); CHECK(near(f[0]*f[0] + f[1]*f[1] + f[2]*f[2], 1.0f, 0.001f) && f[1] > 0.3f);
+}
+static void test_snap_take(void) {
+    static mp_snapshot_t pose; static mp_authority_t a; uint8_t d[NET_MAX_PAYLOAD]; mp_nv_packet_t t; uint8_t fresh = 0;
+    memset(&t, 0, sizeof t);
+    CHECK(!mp_nv_snap_take(&pose, &a, 1, 2, d, MP_AUTH_BYTES - 1, &t, &fresh));
+    memset(d, 0, sizeof d);
+    d[MP_AUTH_BYTES] = 9;   /* an invalid trailer: refused before the state is even looked at */
+    CHECK(!mp_nv_snap_take(&pose, &a, 1, 2, d, MP_AUTH_BYTES + 11, &t, &fresh) && !fresh && !pose.clock.valid);
+}
 /* MORE_TESTS */
 int main(void) {
     test_codec(); test_pick();
+    test_smooth(); test_snap_take();
     /* MORE_CALLS */
     puts("mp_net_vehicles ok");
     return 0;

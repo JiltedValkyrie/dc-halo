@@ -1034,6 +1034,7 @@ static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *ro
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
 #define MP_DRAW_OPTION VIDEO_DRAW_XTREME   /* F15.d (her b3 item 2): a match draws at 90 %, BUMP MAP off (video_apply_options); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
+static void mp_level_vehicles_guest(float dt, float focus[3]);   /* a guest's vehicles: the host's, eased (F-NET-VEH-GUEST) */
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
 #include "mp_colours.h"   /* F15.c: each match player's change colour (team red / blue, else the profile row) */
@@ -8826,7 +8827,7 @@ static uint32_t vehicle_armed_types(void) {
 /* One frame of the vehicles: reconcile, then the 30 Hz solver (vehicles_advance accumulates, 4 ticks at most). The focus is the player. */
 static void vehicles_frame(float dt, float focus[3]) {
 #if DCE_MULTIPLAYER
-    if (mp_level_guest()) return;
+    if (mp_level_guest()) { mp_level_vehicles_guest(dt, focus); return; }
 #endif
     vehicle_traces_frame = 0;
     if (!vehicle_ready || !coll_loaded()) { memset(actor_vehicle, 0, sizeof(actor_vehicle)); return; }
@@ -38630,6 +38631,8 @@ typedef struct {
     uint32_t item_mask[2], item_ms, item_tick; uint8_t item_valid, item_dirty; /* ITEMS: shown spots, send time / newest tick */
     uint8_t damage_velocity_valid, damage_hit_valid; uint16_t damage_dropped; /* dropped: host reactions refused by a full queue */
     mp_nv_host_t nv_host;                 /* vehicles on the wire (mp_net_vehicles.h), same work union */
+    mp_nv_packet_t nv_rx; uint8_t nv_fresh; /* guest: newest trailer, not yet applied */
+    mp_nv_track_t nv_track[MP_NV_TRACKS]; /* guest: per vehicle slot, the host's newest pose */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -38731,8 +38734,8 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
     }
     if (r->online.ticket.role == NET_ROLE_GUEST && kind == NET_K_SNAP) {
         const unsigned proto = r->online.ticket.proto;
-        const int accepted = proto == NET_PROTO ? mp_authority_take(&r->online.snapshot, &r->online.authority,
-            r->online.ticket.nonce, r->online.ticket.match.seed, data, len) :
+        const int accepted = proto == NET_PROTO ? mp_nv_snap_take(&r->online.snapshot, &r->online.authority,
+            r->online.ticket.nonce, r->online.ticket.match.seed, data, len, &r->online.nv_rx, &r->online.nv_fresh) :
             (proto == NET_PROTO_LEGACY || proto == NET_PROTO_V2) && mp_snapshot_take(&r->online.snapshot, data, len);
         if (accepted) (void)mp_net_playing(&r->online.ticket);
     }
@@ -39919,6 +39922,56 @@ static void mp_level_remote_tick(mp_run_t *r) {
     net_input_host_action(&r->online.input, r->match.game.tick, &action);   /* consumes pending once, shared by both systems */
     mp_level_remote_move(r, &action);
     if (!mp_leave) mp_level_remote_weapon(r, &action);
+}
+
+_Static_assert(MP_NV_TRACKS == VEHICLE_MAX, "one track a vehicle slot");
+
+/* The newest trailer: the live set (variant placement rules already filtered both ends' tables), then each entry's pose and draw data.
+ * OpenCE: the host's word creates and deletes (network_objects.c:16); guest vehicles never decide anything. */
+static void mp_level_vehicles_apply(mp_run_t *r) {
+    const mp_nv_packet_t *p = &r->online.nv_rx;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        if (v->created && (v->placement >= MP_NV_PLACEMENTS || !(p->live >> v->placement & 1u))) {
+            vehicle_destroy(&vehicles, vi); r->online.nv_track[vi].have = 0;
+        }
+    }
+    for (unsigned pi = 0; pi < MP_NV_PLACEMENTS && pi < vehicle_defs.placement_count; pi++) {
+        if (!(p->live >> pi & 1u) || !MP_VEH_OK(pi) || vehicle_defs.placements[pi].type >= VEHICLE_TYPES_MAX ||
+                vehicle_model[vehicle_defs.placements[pi].type] < 0 || vehicle_find_placement(&vehicles, (int)pi) >= 0) continue;
+        (void)vehicle_create(&vehicles, &vehicle_defs, &(vehicle_world_t){ vehicle_trace, NULL }, (int)pi, NULL, NULL, 0);
+    }
+    for (unsigned i = 0; i < p->count; i++) {
+        const mp_nv_entry_t *e = &p->entry[i];
+        const int vi = vehicle_find_placement(&vehicles, e->placement);
+        if (vi < 0) continue;
+        vehicle_t *v = &vehicles.v[vi];
+        const dcvh_type_t *t = &vehicle_defs.types[v->type];
+        mp_nv_track_set(&r->online.nv_track[vi], e);
+        v->at_rest = !(e->flags & MP_NV_MOVING);
+        v->body = (float)e->body / 255.0f; v->flags |= VEH_F_DAMAGED;
+        if (e->flags & MP_NV_DEAD) v->flags |= VEH_F_DEAD; else v->flags &= ~VEH_F_DEAD;
+        v->turn = (float)e->turn / 127.0f; v->speed = (float)e->speed / 127.0f;
+        v->wheel = (float)e->wheel / 255.0f * t->wheel_circumference;
+        memcpy(v->susp, e->susp, sizeof e->susp);
+    }
+}
+
+static void mp_level_vehicles_guest(float dt, float focus[3]) {
+    mp_run_t *r = mp_run;
+    vehicle_traces_frame = 0;
+    if (!r || !vehicle_ready || !coll_loaded()) return;
+    vehicle_defs.armed_mask = vehicle_armed_types();
+    if (r->online.nv_fresh) { r->online.nv_fresh = 0; mp_level_vehicles_apply(r); }
+    unsigned ticks = 0;
+    for (vehicle_accum += dt; vehicle_accum >= VEHICLE_STEP && ticks < VEHICLE_MAX_STEPS; ticks++) vehicle_accum -= VEHICLE_STEP;
+    if (vehicle_accum > VEHICLE_STEP) vehicle_accum = 0.0f;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        vehicle_t *v = &vehicles.v[vi];
+        if (v->created) (void)mp_nv_smooth(&r->online.nv_track[vi], v->com, v->forward, v->up, v->vel, ticks);
+    }
+    vehicle_player_frame(focus);
+    vehicle_riders_frame();
 }
 
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */

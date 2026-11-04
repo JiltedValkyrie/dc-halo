@@ -133,5 +133,52 @@ static inline unsigned mp_nv_pick(mp_nv_host_t *h, const mp_nv_entry_t *c, unsig
     return got;
 }
 
-/* MP_NV_GUEST_SECTION */
+/* The SNAP payload: match state, then the trailer if any. A bad trailer refuses the whole packet before anything commits. */
+static inline int mp_nv_snap_take(mp_snapshot_t *pose, mp_authority_t *a, uint32_t nonce, uint32_t seed,
+        const uint8_t *data, unsigned len, mp_nv_packet_t *trailer, uint8_t *fresh) {
+    mp_nv_packet_t next;
+    if (!data || len < MP_AUTH_BYTES) return 0;
+    const int has = len > MP_AUTH_BYTES;
+    if (has && !mp_nv_take(&next, data + MP_AUTH_BYTES, len - MP_AUTH_BYTES)) return 0;
+    if (!mp_authority_take(pose, a, nonce, seed, data, MP_AUTH_BYTES)) return 0;
+    if (has) { *trailer = next; *fresh = 1; }
+    return 1;
+}
+
+/* ---- guest: what it draws. Not simulated: each vehicle eases toward the host's newest pose, dead reckoned along the host's velocity. ---- */
+#define MP_NV_TRACKS 36u         /* == VEHICLE_MAX (level.c asserts) */
+#define MP_NV_SNAP_WU 3.0f       /* further than this: jump, a respawn or a teleport */
+#define MP_NV_COAST_TICKS 15u    /* dead reckoning stops after half a second without news */
+#define MP_NV_BLEND 0.25f        /* of the error, each tick */
+typedef struct { float com[3], forward[3], up[3], vel[3]; uint16_t age; uint8_t have, pad; } mp_nv_track_t;
+
+static inline void mp_nv_track_set(mp_nv_track_t *t, const mp_nv_entry_t *e) {
+    memcpy(t->com, e->com, 12); memcpy(t->forward, e->forward, 12); memcpy(t->up, e->up, 12); memcpy(t->vel, e->vel, 12);
+    t->age = 0; t->have = 1;
+}
+static inline void mp_nv_ease_axis(float v[3], const float to[3], float k) {
+    for (unsigned i = 0; i < 3; i++) v[i] += (to[i] - v[i]) * k;
+    const float m = v[0]*v[0] + v[1]*v[1] + v[2]*v[2];
+    if (m < 0.01f) { memcpy(v, to, 12); return; }
+    const float s = 1.0f / shz_sqrtf(m);
+    for (unsigned i = 0; i < 3; i++) v[i] *= s;
+}
+/* ticks of presentation for one vehicle. Returns 1 when it jumped. */
+static inline int mp_nv_smooth(mp_nv_track_t *t, float com[3], float forward[3], float up[3], float vel[3], unsigned ticks) {
+    if (!t->have) return 0;
+    int jumped = 0;
+    for (unsigned n = 0; n < ticks; n++) {
+        if (t->age < MP_NV_COAST_TICKS) { t->age++; for (unsigned k = 0; k < 3; k++) t->com[k] += t->vel[k]; }
+        else memset(t->vel, 0, 12);
+        float d2 = 0.0f;
+        for (unsigned k = 0; k < 3; k++) { const float d = t->com[k] - com[k]; d2 += d*d; }
+        if (d2 > MP_NV_SNAP_WU * MP_NV_SNAP_WU) { memcpy(com, t->com, 12); memcpy(forward, t->forward, 12); memcpy(up, t->up, 12); jumped = 1; continue; }
+        for (unsigned k = 0; k < 3; k++) com[k] += (t->com[k] - com[k]) * MP_NV_BLEND;
+        mp_nv_ease_axis(forward, t->forward, MP_NV_BLEND); mp_nv_ease_axis(up, t->up, MP_NV_BLEND);
+    }
+    memcpy(vel, t->vel, 12);
+    return jumped;
+}
+
+/* MP_NV_SEAT_SECTION */
 #endif
