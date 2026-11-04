@@ -38493,7 +38493,7 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
     static const char *const path[2] = { "weapons\\flag\\flag", "weapons\\ball\\ball" };
     mp_variant_t v;
     mp_type_variant(&v, r->type);
-    const int want[2] = { v.mode == MP_MODE_CTF || v.mode == MP_MODE_RACE, v.mode == MP_MODE_ODDBALL };
+    const int want[2] = { v.mode == MP_MODE_CTF || v.mode == MP_MODE_RACE, v.mode == MP_MODE_ODDBALL && v.ball_type == MP_BALL_NORMAL };   /* the magic / terminator types (1, 2) hand a token: no ball object, no model */
     uint32_t count = 0;
     for (int k = 0; k < 2; k++) {
         r->art_tag[k] = UINT32_MAX;
