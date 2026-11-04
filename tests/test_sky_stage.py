@@ -59,6 +59,43 @@ class SkyStageTests(unittest.TestCase):
             self.assertIsNone(cb.sky_stage(s), path)
             self.assertEqual(cb.base_map(s)[0], 1, path)
 
+    def test_d40_space_is_two_additive_layers_and_nothing_else_moves(self):   # X5: sky\sky_x10 `space` = star mask (multiply), stars 16 x 10 (add), nebula 1 x 1 (add)
+        maps = [stage(27, 3.0, "multiply", "multiply"), stage(28, 16.0, "add"), stage(29, 1.0, "add")]
+        maps[1]["map v scale"] = 10.0
+        path = "sky\\sky_x10\\shaders\\space"
+        was = cb.BUILD_MAP
+        try:
+            for build in ("a10", "carousel", "boardingaction", ""):   # every map but d40: the exclusion stands, the star mask stays the base (a10's own space path draws it)
+                cb.BUILD_MAP = build
+                s = shader(path, "schi", maps)
+                s.tag.node["framebuffer blend function"] = "add"
+                self.assertIsNone(cb.sky_stage(s), build)
+                self.assertEqual(cb.base_map(s)[0], 27, build)
+                self.assertEqual(cb.sky_extra_picks(s), (), build)
+            cb.BUILD_MAP = "d40"
+            s = shader(path, "schi", maps)
+            s.tag.node["framebuffer blend function"] = "add"
+            self.assertEqual(cb.sky_stage(s), (2, 1.0, 1.0))   # the nebula
+            self.assertEqual(cb.base_map(s), (29, 2))
+            self.assertEqual(cb.sky_extra_picks(s), (1,))
+            stars = cb.SkyPick(s, 1)                              # the stars layer: the same shader seen through map 1
+            self.assertEqual(cb.sky_stage(stars), (1, 16.0, 10.0))
+            self.assertEqual(cb.base_map(stars), (28, 2))
+            self.assertEqual(cb.sky_extra_picks(stars), ())
+            self.assertEqual(cb.sky_uv_scale(stars), (16.0, 10.0))
+            other = shader("sky\\sky_x10\\shaders\\galaxy", "schi", [stage(1), stage(2)])   # the galaxy, threshold and basis shaders stay as they are
+            self.assertIsNone(cb.sky_stage(other))
+            self.assertEqual(cb.sky_extra_picks(other), ())
+        finally:
+            cb.BUILD_MAP = was
+
+    def test_the_converter_names_the_map_and_stores_the_stars_part(self):
+        models = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8")
+        self.assertIn("cb.BUILD_MAP = name", models)
+        self.assertIn("cb.sky_extra_picks(s[\"shader\"])", models)
+        self.assertIn("if sh in star_of and not tier:", models)
+        self.assertEqual(cb.SKY_SPLIT_MAPS, frozenset({"d40"}))   # a10 is never in it (F78 / F82 frozen)
+
     def test_a_reflection_keeps_its_own_rule(self):
         s = shader("sky\\clear afternoon\\shaders\\water simple", "sotr", [stage(1), stage(2, 50.0)], first="cube map")
         self.assertIsNone(cb.sky_stage(s))

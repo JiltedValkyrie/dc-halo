@@ -120,6 +120,36 @@ def alpha_cuts(tag):
 
 
 SKY_A10 = ("sky\\space\\", "sky\\sky_x10\\")   # a10's space backdrop is drawn by level.c from its own bitmaps and layer scales (a10_space), not from the shader stages
+# d40 x70 (X5, Lead ruling 2026-11-05, option A): the space shader's star mask (map 0, multiply) cannot be baked into a composite (4096 x 2560), so the mask is left out as on a10 and the
+# shader draws two additive layers: the stars (map 1, 16 x 10) and the nebula (map 2, 1 x 1).  Only the maps of SKY_SPLIT_MAPS; every other map (a10, carousel, boardingaction) keeps SKY_A10 out
+# of the stage rule, so their bytes do not move.  BUILD_MAP is set by the converter's main (convert_models.py); unset, nothing is split.
+SKY_SPLIT_MAPS = frozenset({"d40"})
+SKY_SPACE_SHADER = "sky\\sky_x10\\shaders\\space"
+BUILD_MAP = ""
+
+
+class SkyPick:
+    """A shader seen through one of its stages: sky_stage answers with that stage (the stars layer of the split space shader)."""
+    def __init__(self, shader, stage):
+        self._shader = shader
+        self.sky_pick = stage
+
+    def __getattr__(self, name):
+        return getattr(self._shader, name)
+
+
+def sky_space_split(shader):
+    """True for the space shader of a map in SKY_SPLIT_MAPS with its three maps (star mask, stars, nebula)."""
+    path = getattr(shader, "path", None) or ""
+    tag = getattr(shader, "tag", None)
+    if BUILD_MAP not in SKY_SPLIT_MAPS or path != SKY_SPACE_SHADER or getattr(shader, "cls", None) != "schi" or not tag:
+        return False
+    return len(tag.node["maps"]) == 3 and all(m["map"] for m in tag.node["maps"])
+
+
+def sky_extra_picks(shader):
+    """The stage indices a shader draws as parts of its own besides the one sky_stage names: the stars layer of the split space shader, else none."""
+    return (1,) if sky_space_split(shader) and getattr(shader, "sky_pick", None) is None else ()
 
 
 def sky_stage(shader):
@@ -130,14 +160,15 @@ def sky_stage(shader):
     its map scale; the earlier maps (the mask's soft edge, the stars, the scroll) are not reproduced (docs/MAPS.md departure 5)."""
     path = getattr(shader, "path", None) or ""
     if not shader or not getattr(shader, "tag", None) or getattr(shader, "cls", None) not in ("schi", "scex") or \
-            not path.startswith("sky\\") or path.startswith(SKY_A10):   # not a sotr: its second map is a detail (a50 `desert_night` + `detail ground`), not a stage
+            not path.startswith("sky\\") or (path.startswith(SKY_A10) and not sky_space_split(shader)):   # not a sotr: its second map is a detail (a50 `desert_night` + `detail ground`), not a stage
         return None
     n = shader.tag.node
     maps = (n["maps 4 stage"] or n["maps 2 stage"]) if shader.cls == "scex" else n["maps"]
     if len(maps) < 2 or not maps[-1]["map"] or n["first map type"] != "2d map":   # a reflection (the water) keeps its own rule in base_map
         return None
-    last = maps[-1]
-    return len(maps) - 1, float(last["map u scale"] or 1.0), float(last["map v scale"] or 1.0)
+    pick = getattr(shader, "sky_pick", None)
+    last = maps[-1] if pick is None else maps[pick]
+    return (len(maps) - 1 if pick is None else pick), float(last["map u scale"] or 1.0), float(last["map v scale"] or 1.0)
 
 
 SKY_COMPOSITE_BASE = 0x80   # bitmaps.pak data index of a sky cloud composite = this + the picture's map scale; the DCMD shader's base tag carries it in bits 16..23 (and the slide period in 24..31)

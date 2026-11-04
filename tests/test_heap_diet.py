@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
-MAPS = ("a30", "b30")
+MAPS = ("a30", "b30", "b40")
 
 
 def available(name):

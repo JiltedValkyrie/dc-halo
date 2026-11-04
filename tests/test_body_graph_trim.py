@@ -242,7 +242,7 @@ class BodyGraphTrim(unittest.TestCase):
             off, size = anims[key]
             blob = data[off:off + size]
             allowed = [b["full"], b["lean"], b["lean_before"]]   # lean_before: a pak baked before CINE_BODY_CLIPS (build_cinematics.py then refuses the walk paths: rebake anims)
-            if name in ca.SHARE_CLIP_MAPS:   # F-HEAP-GATE: byte-equal clips stored once (convert_anims.share_equal_clips), a30 only
+            if name in ca.SHARE_CLIP_MAPS:   # F-HEAP-GATE: byte-equal clips stored once (convert_anims.share_equal_clips), a30 and b40
                 allowed += [ca.share_equal_clips(b["full"]), ca.share_equal_clips(b["lean"]), ca.share_equal_clips(b["lean_before"])]
             self.assertIn(blob, allowed, f"{name}: anims.pak holds the whole body graph or the lean one (clip-shared on a share map), nothing in between (rebuild: convert_anims.py --map {name})")
 
