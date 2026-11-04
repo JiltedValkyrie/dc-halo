@@ -37,8 +37,12 @@ The shared menu/gallery bake has completed (89 gallery entries, 23.30 MB per
 disc). The 584-module suite ran in ten shards; nine executed and exposed stale
 fixtures, missing asset prerequisites and strict GCC portability issues. Their
 focused fixes are checked in without claiming a green full-suite result.
-Shard 9 could not collect because Qt was absent; private Qt/OpenGL dependencies
-are now prepared for its first complete run. Partial campaign assets explicitly
+Shard 9 initially could not collect because Qt was absent. After private
+Qt/OpenGL installation it reached the UI tests, but Qt offscreen lacked a valid
+OpenGL context and the process exited 139. The replacement run needs a real
+virtual display; a crashed shard is not a pass. The launcher discovery fixture
+now uses the platform-native Flycast executable name; seven focused checks
+pass on Windows and POSIX without production changes. Partial campaign assets explicitly
 skip unavailable data checks; they do not establish campaign acceptance. The
 32-bit OpenCE gameplay oracle still lacks a compatible libc on this host.
 Small runtime fixes initialize a roster card, bound callsign copying, preserve
@@ -67,6 +71,37 @@ Do not send a fake loaded/readiness acknowledgement from the runtime. Both
 tracks remain open until two real clients show shared movement and combat.
 Exact local paths, active sessions, hashes and logs remain in the private demo
 execution record. Never duplicate a running job after recovery.
+
+### Native C session core checkpoint (2026-11-04, after 0a8789b5)
+
+`src/net/opence_session.c/h` now implements bounded native v41 framing,
+admission, streamed settings and explicit content/precache/load events. It is
+not linked into either game image and does not open sockets or enable the
+CROSSPLAY menu. It consumes one frame per feed, retains at most two players,
+and never labels opaque native gameplay packets as DCE authoritative state.
+The caller must verify real map/rules/assets before readiness; CLIENT_LOADED
+requires a real successful load. Byte-identical settings repeats preserve
+readiness, while partial records block it and changed records revoke it.
+Queued stale writes require transport closure/re-admission.
+
+Six focused native/privacy tests pass with no skips; strict and fast-math runs
+each execute 1,517 C assertions. ASan/UBSan pass. Request bytes match the
+live-tested Python session encoder. SH-4 GCC compiles the standalone object:
+4,128 B text, 0 B data/BSS; state is 5,016 B and compact settings 364 B on native
+and SH-4 targets. Current linked-image RAM/VRAM/AICA impact is 0 B because the
+core is unused. Future integration needs that state, a 350 B request buffer,
+socket/transport state and a proven lobby-to-match lifetime. The navigation
+union does not yet establish an offset because match storage is absent in the
+lobby. Static feed stack is 48 B, excluding callees; no live memory acceptance.
+
+Source basis and remaining path: native `network_client_manager.c` real load,
+`network_game_globals.c` reliable TCP/unreliable UDP, then
+`port/linux/game/network_objects.c` client_ready/object synchronization and
+`network_distributed.c` native object/unit/input state. Actual salted object
+and source-tag mappings, player slots, hit reporting and per-stream validity
+must be translated before shared movement/combat can pass. A Python admission
+probe or an unlinked C core is not playable cross-platform delivery. Formal
+Haiku review remains unavailable; coordinating source review is supplemental.
 
 ## Latest direction (2026-11-03, after a49b8d86)
 
