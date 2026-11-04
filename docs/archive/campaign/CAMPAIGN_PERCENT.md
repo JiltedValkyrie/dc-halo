@@ -147,3 +147,11 @@ demo completion. Campaign preprocessing remains identical; keep campaign 55
 percent / MP 15 percent and version integers, with no image/build increment.
 Target memory/runtime gates and formal Haiku review remain open; receipt and
 next action are in PVP_MODERN_PLAN.md.
+
+Contributor remote inventory collection, 2026-11-04 after `efe35177`:
+Scholar/Parity unavailable to this contributor; no fresh estimates or old
+sessions awakened. Host-owned inventory fixtures add no verified campaign or
+online demo completion. Campaign preprocessing remains identical; keep 55
+percent campaign / 15 percent MP and version integers, no image/build increment.
+Target memory/runtime gates and formal Haiku review remain open; receipt and
+next action are in PVP_MODERN_PLAN.md.

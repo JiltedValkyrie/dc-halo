@@ -25,6 +25,55 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
+### Remote inventory collection checkpoint (2026-11-04, after efe35177)
+
+The host's production remote weapon tick now collects ammunition, grenades and
+an automatically accepted weapon through the existing pickup transaction.
+Capacity comes from the remote weapon inventory; interaction origin is the
+host-simulated remote body and tag-derived eye. The local player's death does
+not block collection. Role, match membership, living remote-human identity,
+finite positions and line of sight are checked. Grenade counts and selection,
+partial ammunition depletion, dropped magazine/battery state and persistent
+item removal are retained. Acquired weapons preserve inventory-slot identity;
+the existing authority snapshot carries their resulting state.
+
+OpenCE basis: `source/game/players.c` player_examine_nearby_objects calls
+player_examine_nearby_item (`:4276-4460`), which uses players_decide_pickups for
+server-owned ammunition/grenade/weapon collection. The must-be-readied gate
+checks both primary and secondary trigger flags. The shared local pickup
+transaction remains the source for capacity, depletion and sight rules;
+campaign preprocessing is identical. No global player state is swapped.
+
+Health, overshield, camouflage and FIREFIGHT supply are deliberately left on the
+ground by this inventory-only API. Health/powerups need human vitality/timer and
+damage handling, not the bot health-pack helper. Guest pickup messages/sounds,
+item visibility, refills/drops and hold-to-swap interaction remain unwired.
+This is an inventory source checkpoint, not complete pickup or demo acceptance.
+
+Budget: persistent allocation, VRAM and AICA increase 0 B; online state stays
+4,244 B, weapon state 508 B, and snapshots 200 B. Temporary collection room is
+72 B, result 20 B and peer pointer context 12 B on the 32-bit target; compiler
+frame/code cost and live memory floors remain unmeasured. No new resident pool.
+
+`mp-human-inventory-first.log`: 15 focused Windows-native checks passed,
+202.006 s, zero skips. The real weapon/gameplay fixture exercises collection
+through the production tick, blocked sight, partial ammo, caps, both weapon
+slots, trigger gating, invalid actors/positions, host death and unchanged local
+player state, in strict and fast-math builds. Existing campaign/MP pickup cases
+pass in both math modes; two-center residency, campaign preprocessing and frozen
+a10/bridge guards also pass. `mp-human-inventory-trigger.log` repeats the real
+weapon fixture with the secondary-trigger case: PASS in both math modes,
+39.320 s, zero skips.
+Tests use one Windows CPU at BelowNormal, Zig/Clang, with synthetic tags rather
+than a loaded map. New private logs/TEMP use the user-selected secondary drive;
+existing evidence and both WSL distros are preserved. No target build or boot.
+
+Next: remote reload/hold-to-swap using the host's nearby-item offer and actual
+drop pose; then human health/powerups and item/refill/drop/event replication.
+Continue combat presentation and the full paired lifecycle. RE4 PID 1892459 was
+still live at 00:45 local; the no-competing-Halo-build hold remains. Formal Haiku
+review is pending/unavailable. No SH-4/Flycast/console/DreamPi/WAN acceptance.
+
 ### Two-human pickup residency checkpoint (2026-11-04, after 6b25aaa8)
 
 The host's pickup interaction pool formerly followed only its camera, evicting
