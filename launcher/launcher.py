@@ -63,12 +63,12 @@ LABELS = {
     "DC_OUT": "Output folder",
 }
 L = "python launcher/launcher.py"   # how the steps are typed in the terminal (dc-halo.bat <step> does the same)
-BAKE_EFFORTS = ("Sequentially (Slow)", "Hunks (3 at a time, sequentially)", "Max (Full concurrent)")
+BAKE_EFFORTS = ("Sequentially (full threads)", "Hunks (3 at a time, sequentially)", "Max (Full concurrent)")
 
 
 def bake_effort(cfg):
     value = cfg.get("BAKE_EFFORT", "")
-    return value if value in BAKE_EFFORTS else BAKE_EFFORTS[-1]
+    return value if value in BAKE_EFFORTS else BAKE_EFFORTS[0]
 
 # What to do about each failed doctor line: the same words in the terminal and in the window.
 FIX = {

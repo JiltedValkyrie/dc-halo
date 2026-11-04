@@ -1,4 +1,5 @@
 # Build Halo: DCE (elf + disc image). Reads paths from env or config\config.local.
+#   -BakeEffort N     1 (default, her rule 2026-11-03) = maps one at a time with ALL threads; 3 = three at a time; 0 = every map at once (never use)
 #   -SkipProfileBake  do not bake the pinned dce-map-editor version before building
 #   -DryRun           show the Python and the commands, run nothing
 #   -BakeOnly         bake the pinned version (placements, cinematics, scripted cards) and stop; no make
@@ -14,13 +15,12 @@
 # Self-checks (docs/BUILD.md "Build self-checks"): the tracked Cortana package must be what h2_cortana.py makes (else stop), gallery.pak is
 # rebuilt when stale and staged after the restage, and make disc runs tools/verify_build_inputs.py (a numbered CDI_OUT = release rules).
 param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly,
-      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease, [switch]$Tester)
+      [ValidateSet(0, 1, 3)][int]$BakeEffort = 1, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease, [switch]$Tester)
 # The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
 if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
 $root = Split-Path -Parent $PSScriptRoot
-# Her rule (2026-11-02): a build leaves at least 6 logical cores free. BelowNormal here is inherited by every child (bake, python, make, gcc, ffmpeg);
-# the thread budget (tools/assets/bake_limits.py: logical - BAKE_RESERVE_THREADS, default 6) caps the bake workers and make -j below.
-try { (Get-Process -Id $PID).PriorityClass = "BelowNormal" } catch { Write-Host "warning: could not lower priority: $_" }
+# Her rule (2026-11-03, supersedes 2026-11-02): a build leaves 2 logical threads free and runs at NORMAL priority, full speed. Never a low priority, never 8 threads.
+# The thread budget (tools/assets/bake_limits.py: logical - BAKE_RESERVE_THREADS, default 2) caps the bake workers and make -j below.
 $cfg = Join-Path $root "config\config.local"
 $cfgValues = @{}
 if (Test-Path $cfg) {
