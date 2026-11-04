@@ -410,7 +410,9 @@ class VerifyBuildInputsTests(unittest.TestCase):
             self.assertEqual(len(vbi.missing_h2_scene_maps(self.fx.root)), 3)
 
     def test_release_names(self):
-        for name in ("halo-dce-v0.3.8-b4.cdi", "out/halo-dce-v0.3.8-b3-majorissues.cdi", "halo-dce-v1.0.0-b12.cdi"):
+        for name in ("halo-dce-v0.3.8-b4.cdi", "out/halo-dce-v0.3.8-b3-majorissues.cdi", "halo-dce-v1.0.0-b12.cdi",
+                     "out/halo-dce-v0.5.5-b4-mp0.1.5.cdi", "halo-dce-v0.5.5-b4-mp0.1.5-PARITYTEST.cdi", "out/halo-dce-v0.5.5-b4-full-mp0.1.5-PARITYTEST.cdi",
+                     "halo-dce-v0.55-b4.cdi", "out/halo-dce-v0.55-b4-mp0.15-PARITYTEST.cdi", "halo-dce-v0.55-b4-full-mp0.15-PARITYTEST.cdi", "halo-dce-v1.00-b1.cdi"):   # the percent spelling too (v0.55), the old triple stays a release name   # MP / full: a numbered release image too (never skipped silently)
             self.assertTrue(vbi.is_release(name), name)
         with mock.patch.dict(os.environ, {"DCE_RELEASE": ""}):
             for name in ("halo-dce-v0.3.8.cdi", "out/gallery.cdi", "halo-dce.cdi", None):

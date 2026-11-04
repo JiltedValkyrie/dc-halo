@@ -27,7 +27,7 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
      current (gallery_status), story_art.pak = assets_build/story_art.pak and newer than docs/images/outpost (absent folder: warning).
   6a. Disc profile (tools/assets/disc_profile.py): the map audio (audio_manifest.json encoding.profile) and the songs (profile_record.json) were
      baked with the cuts the build is made with (DISC_CUTS, PLAY_MODE); a switch needs the audio steps run again. Nothing recorded is "full".
-  6. A release (numbered) image (--release, or --cdi named halo-dce-v<M.m.p>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
+  6. A release (numbered) image (--release, or --cdi named halo-dce-v<NN>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
      scene clips (H2_SCENE_MAPS, in DCE_H2_MAPS or export/h2/maps).  Any other build: a warning.
 """
 import hashlib
@@ -67,7 +67,7 @@ FF_TERMINAL_NATIVE = ("a10", "d40")
 FF_FOLDERS = {"ffc40": "c40", "ffmaw": "d40"}   # disc 1's FIREFIGHT copies (build_map.stage_firefight_disc1) -> their host map
 # the Halo 2 maps of her scene clips in DREAMCAST MAGIC (tools/assets/h2_cortana_anims.py H2_SCENES); build_gallery.py skips a missing one silently
 H2_SCENE_MAPS = ("05b_deltatowers.map", "07b_forerunnership.map", "08b_deltacontrol.map")
-RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+([-.][^\\/]*)?\.cdi$", re.I)   # docs/VERSIONING.md: a numbered image
+RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+(?:\.\d+)?-b\d+([-.][^\\/]*)?\.cdi$", re.I)   # docs/VERSIONING.md: a numbered image
 # build step -> the generator files whose bytes its output depends on (bake_record.json keeps their hashes; point 5 of the hardening)
 STEP_SOURCES = {
     "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py",

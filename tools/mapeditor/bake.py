@@ -161,7 +161,7 @@ def parse_progress(line: str) -> "ProgressEvent | None":
                          {k: v for k, v in data.items() if k not in known})
 
 
-NUMBERED_IMAGE = re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+\.cdi$")   # every game image: halo-dce-v<M.m.p>-b<N>.cdi (AGENTS.md)
+NUMBERED_IMAGE = re.compile(r"^halo-dce-v\d+\.\d+(?:\.\d+)?-b\d+\.cdi$")   # every game image: halo-dce-v<NN>-b<N>.cdi (AGENTS.md)
 
 
 def _build_number_module():
@@ -206,7 +206,7 @@ def game_build_steps(root: Path = ROOT, command=None) -> list:
     numbered is refused). `command` replaces the argv (tests run a fake command; the real build never runs in tests)."""
     out = game_image_path(root)
     if not NUMBERED_IMAGE.match(out.name):
-        raise ValueError(f"the game build only writes a numbered image (halo-dce-v<M.m.p>-b<N>.cdi), not {out.name}")
+        raise ValueError(f"the game build only writes a numbered image (halo-dce-v<NN>-b<N>.cdi), not {out.name}")
     argv = list(command) if command else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                                           str(Path(root) / "tools" / "build-game.ps1")]
     return [BuildStep("Build the game", "build", argv, {"CDI_OUT": str(out)})]

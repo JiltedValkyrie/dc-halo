@@ -532,9 +532,9 @@ def serial_log_dir(cfg):
 
 
 def serial_log_path(cfg, image, now=None):
-    """A new, unused file in the log folder named like the existing logs: <date>-v<M.m.p>b<N>-<HHMM>.txt (-2, -3 if that minute is taken)."""
+    """A new, unused file in the log folder named like the existing logs: <date>-v<version>b<N>-<HHMM>.txt (-2, -3 if that minute is taken)."""
     now = now or time.localtime()
-    m = re.search(r"halo-dce-v(\d+\.\d+\.\d+)-b(\d+)", Path(image).name)
+    m = re.search(r"halo-dce-v(\d+\.\d+(?:\.\d+)?)-b(\d+)", Path(image).name)
     tag = f"v{m.group(1)}b{m.group(2)}" if m else re.sub(r"[^A-Za-z0-9._-]+", "_", Path(image).stem)
     base = f"{time.strftime('%Y%m%d', now)}-{tag}-{time.strftime('%H%M', now)}"
     folder = serial_log_dir(cfg)
@@ -1212,15 +1212,15 @@ def cmd_build(_):
 
 
 IMAGE_NAMES = {   # docs/VERSIONING.md "CDI file names": one build counter, the suffix names the content (F15.content)
-    "campaign": re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+\.cdi$"),
-    "multiplayer": re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+-mp(-PARITYTEST)?\.cdi$"),
-    "both": re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+-full(-PARITYTEST)?\.cdi$"),
+    "campaign": re.compile(r"^halo-dce-v\d+\.\d+(?:\.\d+)?-b\d+\.cdi$"),   # v0.55 (percent) and the old v0.5.5 triple both stay launchable
+    "multiplayer": re.compile(r"^halo-dce-v\d+\.\d+(?:\.\d+)?-b\d+-mp(?:\d+\.\d+(?:\.\d+)?)?(-PARITYTEST)?\.cdi$"),   # -mp0.15: the MP version, a label and not a counter
+    "both": re.compile(r"^halo-dce-v\d+\.\d+(?:\.\d+)?-b\d+-full-mp(?:\d+\.\d+(?:\.\d+)?)?(-PARITYTEST)?\.cdi$"),
 }
-IMAGE_SUFFIX = {"campaign": "", "multiplayer": "-mp", "both": "-full"}
+IMAGE_SUFFIX = {"campaign": "", "multiplayer": "-mp*", "both": "-full-mp*"}   # the glob shown while there is no image yet
 
 
 def built_image(cfg, content=None):
-    """The newest numbered image of `content` in the output folder (halo-dce-v<M.m.p>-b<N>[-mp|-full].cdi, newest by file time); None = what this
+    """The newest numbered image of `content` in the output folder (halo-dce-v<NN>-b<N>[-mp<NN>|-full-mp<NN>].cdi, newest by file time); None = what this
     build makes first (the multiplayer image for BUILD_CONTENT multiplayer, else the campaign one). With none yet, the pattern itself is returned, so
     the screens say there is no image yet."""
     content = content or ("multiplayer" if build_content(cfg) == "multiplayer" else "both" if build_content(cfg) == "both" and FULL_IMAGE_READY else "campaign")

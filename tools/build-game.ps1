@@ -7,7 +7,7 @@
 #                     The default (campaign) is the build as before, plus the image marker (stage_discs.py --marker) in assets_build\disc.
 # A disc build first bakes the pinned dce-map-editor version with WINDOWS Python (numpy + Pillow), because the MSYS2
 # python that make would use has neither. Make is told it is done (PROFILE_BAKED=1).
-# The image is the next numbered one, $DC_OUT/halo-dce-v<M.m.p>-b<N>.cdi (tools/build_number.py name); CDI_OUT names another file. There are no dev builds.
+# The image is the next numbered one, $DC_OUT/halo-dce-v<NN>-b<N>.cdi (tools/build_number.py name); CDI_OUT names another file. There are no dev builds.
 # Self-checks (docs/BUILD.md "Build self-checks"): the tracked Cortana package must be what h2_cortana.py makes (else stop), gallery.pak is
 # rebuilt when stale and staged after the restage, and make disc runs tools/verify_build_inputs.py (a numbered CDI_OUT = release rules).
 param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly,
@@ -153,7 +153,7 @@ if ($BakeOnly) { exit 0 }
 # the built pak into the staged disc AFTER every restage above (tools/stage_discs.py takes both release discs' root files from there).
 # make disc refuses an image whose staged gallery.pak is not the current build.
 # The default image name is the next numbered one (docs/VERSIONING.md "CDI file names"), set here so make, the gallery check and the BUILDS row all see the same file.
-if (($MakeArgs -contains "mp-disc") -and -not $DryRun -and -not $env:MP_CDI_OUT -and -not ($MakeArgs -match '^MP_CDI_OUT=')) {   # F15.content: one counter, -mp suffix
+if (($MakeArgs -contains "mp-disc") -and -not $DryRun -and -not $env:MP_CDI_OUT -and -not ($MakeArgs -match '^MP_CDI_OUT=')) {   # F15.content: one counter, -mp<0.NN> suffix (the MP version label)
     if (-not $py) { $py = Find-WindowsPython }
     $imageName = (& $py "$PSScriptRoot/build_number.py" name --content multiplayer).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $imageName) { throw "tools/build_number.py name --content multiplayer failed (exit $LASTEXITCODE): no image name" }
@@ -218,8 +218,8 @@ if (($MakeArgs -contains "disc") -and -not ($MakeArgs -match '^DISC_ASSETS=') -a
         if ($LASTEXITCODE -ne 0) { throw "The image marker step refused the staged disc (see above; exit $LASTEXITCODE)" }
     }
 }
-if ($DryRun -and ($MakeArgs -contains "mp-disc")) { Write-Host "[dry run] make $($MakeArgs -join ' ') with MP_CDI_OUT=$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-v<M.m.p>-b<N>-mp-PARITYTEST.cdi (the next numbered name)"; exit 0 }
-if ($DryRun) { Write-Host "[dry run] make $($MakeArgs -join ' ') with CDI_OUT=$(if ($env:CDI_OUT) { $env:CDI_OUT } else { "$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-v<M.m.p>-b<N>.cdi (the next numbered name)" })"; exit 0 }
+if ($DryRun -and ($MakeArgs -contains "mp-disc")) { Write-Host "[dry run] make $($MakeArgs -join ' ') with MP_CDI_OUT=$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-v<NN>-b<N>-mp<0.NN>-PARITYTEST.cdi (the next numbered name, 0.NN = the MP version label)"; exit 0 }
+if ($DryRun) { Write-Host "[dry run] make $($MakeArgs -join ' ') with CDI_OUT=$(if ($env:CDI_OUT) { $env:CDI_OUT } else { "$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-v<NN>-b<N>.cdi (the next numbered name)" })"; exit 0 }
 # Preflight: the same input check make disc runs (tools/verify_build_inputs.py), now, before the compile, so a refusal costs seconds and not a 25 minute build.
 # make runs it again and writes the same flag file first (tools/devmode.py), so nothing changes between the two.
 $preDisc = Join-Path $root "assets_build\disc"

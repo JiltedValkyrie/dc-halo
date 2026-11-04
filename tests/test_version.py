@@ -38,6 +38,29 @@ def spelled(major, minor, patch):
     return "%d.%02d" % (n // 100, n % 100)
 
 
+class PythonSpellingPinTests(unittest.TestCase):
+    """The image names (tools/build_number.py) and the screen (version.h HALO_VERSION_SHOWN, spelled() above) say the same version: 0.55 / 0.15 / 1.00."""
+
+    def test_build_number_spelling_is_the_screen_spelling(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        import build_number as bn
+        self.assertEqual(bn.version(), spelled(*ints("HALO_VERSION")))
+        self.assertEqual(bn.mp_version(), spelled(*ints("HALO_MP_VERSION")))
+        for triple, shown in (((0, 5, 5), "0.55"), ((0, 1, 5), "0.15"), ((1, 0, 0), "1.00")):
+            self.assertEqual(spelled(*triple), shown)
+            self.assertEqual(bn.spell(bn.percent_of(".".join(map(str, triple)))), shown)
+            self.assertEqual(bn.key(shown), shown)
+
+    def test_launcher_accepts_the_shown_spelling_in_every_image_name(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "launcher"))
+        import launcher
+        v, mp = spelled(*ints("HALO_VERSION")), spelled(*ints("HALO_MP_VERSION"))
+        for content, name in (("campaign", f"halo-dce-v{v}-b3.cdi"), ("multiplayer", f"halo-dce-v{v}-b3-mp{mp}-PARITYTEST.cdi"), ("both", f"halo-dce-v{v}-b3-full-mp{mp}.cdi")):
+            self.assertRegex(name, launcher.IMAGE_NAMES[content])
+
+
 class VersionTests(unittest.TestCase):
     def test_format(self):
         short, long = run(["-DHALO_BUILD_NUMBER=12", '-DHALO_BUILD_HASH="d68b288"'])
@@ -161,6 +184,7 @@ class BuildNumberTests(unittest.TestCase):
         self.assertEqual(self.bn.next_build("0.3.6", text), 1)   # a new version starts fresh
         self.assertEqual(self.bn.next_build("0.3.4", text), 10)
         self.assertEqual(self.bn.next_build("0.3.5", ""), 1)
+        self.assertEqual(self.bn.next_build("0.35", text), 3)   # the percent spelling is the same key as the triple
 
     def test_record_appends_one_row_and_the_next_moves(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -176,7 +200,7 @@ class BuildNumberTests(unittest.TestCase):
                 self.assertEqual((n1, n2, self.bn.next_build("0.3.5")), (1, 2, 3))
             finally:
                 self.bn.BUILDS, self.bn.stamped = old, old_stamp
-            rows = [l for l in builds.read_text(encoding="utf-8").splitlines() if l.startswith("| 0.3.5 |")]
+            rows = [l for l in builds.read_text(encoding="utf-8").splitlines() if l.startswith("| 0.35 |")]   # a new row is the percent spelling
             self.assertEqual(len(rows), 2)
             self.assertIn("img.cdi", rows[0])
 

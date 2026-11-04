@@ -1,6 +1,7 @@
 """F15.content build profiles (Lead 2026-11-03; docs/archive/multiplayer/MP_PORT_PLAN.md sec 14): BUILD_CONTENT = campaign | multiplayer | both next to
 PLAY_MODE in the launcher (9 combinations), build-game.ps1 -Content, build_map.py --mp-all, tools/stage_discs.py's image marker and MULTIPLAYER stage,
 the build counter's names, and the game's side of the marker (src/disc_swap.h / disc_prompt.c; the C rules are tests/disc_swap_test.c)."""
+import os
 import re
 import sys
 import tempfile
@@ -67,23 +68,47 @@ class LauncherProfiles(unittest.TestCase):
                     self.assertEqual("Split the game into disc 1 and disc 2" in labels, content != "multiplayer")
                 else:
                     pats = [i.name for i in images]
-                    want = (["halo-dce-v*-b*.cdi"] if content != "multiplayer" else []) + (["halo-dce-v*-b*-mp-PARITYTEST.cdi"] if content != "campaign" else [])
+                    want = (["halo-dce-v*-b*.cdi"] if content != "multiplayer" else []) + (["halo-dce-v*-b*-mp*-PARITYTEST.cdi"] if content != "campaign" else [])
                     self.assertEqual(pats, want, (mode, content))   # BOTH stays two single images until F15.exec (FULL_IMAGE_READY)
         self.assertEqual(launcher.build_steps(cfg("gdemu", "both")), launcher.build_steps(cfg("emulator", "both")))   # GDemu = the emulator image
 
     def test_image_names_follow_one_counter(self):
+        old = ("halo-dce-v0.5.5-b4.cdi", "halo-dce-v0.5.5-b5-mp-PARITYTEST.cdi")   # earlier spellings: the triple, and the first MP names
+        new = ("halo-dce-v0.55-b6.cdi", "halo-dce-v0.55-b7-mp0.15-PARITYTEST.cdi", "halo-dce-v0.55-b8-full-mp0.15-PARITYTEST.cdi", "halo-dce-v0.55-b3-PARITYTEST.cdi")
         with tempfile.TemporaryDirectory() as t:
             out = Path(t)
-            for n in ("halo-dce-v0.5.5-b4.cdi", "halo-dce-v0.5.5-b5-mp-PARITYTEST.cdi", "halo-dce-v0.5.5-b3-PARITYTEST.cdi"):
-                (out / n).write_bytes(b"x")
-            self.assertEqual(launcher.built_image(cfg("emulator", out=str(out))).name, "halo-dce-v0.5.5-b4.cdi")   # never the Parity test image
-            self.assertEqual(launcher.built_image(cfg("emulator", "multiplayer", str(out))).name, "halo-dce-v0.5.5-b5-mp-PARITYTEST.cdi")
+            for n, name in enumerate(old + new):
+                (out / name).write_bytes(b"x")
+                os.utime(out / name, (1000 + n, 1000 + n))   # the order listed = oldest first
+            self.assertEqual(launcher.built_image(cfg("emulator", out=str(out))).name, "halo-dce-v0.55-b6.cdi")   # newest across both spellings, never the Parity test image
+            self.assertEqual(launcher.built_image(cfg("emulator", "multiplayer", str(out))).name, "halo-dce-v0.55-b7-mp0.15-PARITYTEST.cdi")   # -full is not the MP-only image
             self.assertEqual([i.name for i in launcher.built_images(cfg("gdemu", "both", str(out)))],
-                             ["halo-dce-v0.5.5-b4.cdi", "halo-dce-v0.5.5-b5-mp-PARITYTEST.cdi"])
+                             ["halo-dce-v0.55-b6.cdi", "halo-dce-v0.55-b7-mp0.15-PARITYTEST.cdi"])
+            self.assertTrue(all((out / n).exists() for n in old))   # old images keep their names
+        for n in ("halo-dce-v0.5.5-b4.cdi", "halo-dce-v0.55-b6.cdi"):   # an old image alone stays launchable, and so does a new one
+            with tempfile.TemporaryDirectory() as t:
+                (Path(t) / n).write_bytes(b"x")
+                self.assertEqual(launcher.built_image(cfg("emulator", out=t)).name, n)
         text = "| 0.5.5 | 3 | abc | x.cdi | h | 2026-11-03 |\n"
-        self.assertEqual(build_number.image_name("0.5.5", text), "halo-dce-v0.5.5-b4.cdi")
-        self.assertEqual(build_number.image_name("0.5.5", text, "multiplayer"), "halo-dce-v0.5.5-b4-mp-PARITYTEST.cdi")
-        self.assertEqual(build_number.image_name("0.5.5", text, "both"), "halo-dce-v0.5.5-b4-full-PARITYTEST.cdi")
+        self.assertEqual(build_number.image_name("0.5.5", text), "halo-dce-v0.55-b4.cdi")   # the triple still counts, the name is the percent spelling
+        self.assertEqual(build_number.image_name("0.55", text), "halo-dce-v0.55-b4.cdi")
+        self.assertEqual(build_number.image_name("0.55", text, "multiplayer", "0.15"), "halo-dce-v0.55-b4-mp0.15-PARITYTEST.cdi")   # the MP version is a label: -PARITYTEST stays last
+        self.assertEqual(build_number.image_name("0.55", text, "both", "0.1.5"), "halo-dce-v0.55-b4-full-mp0.15-PARITYTEST.cdi")
+        self.assertEqual(build_number.image_name("0.55", text, "multiplayer", "0.20"), "halo-dce-v0.55-b4-mp0.20-PARITYTEST.cdi")   # a new MP version never moves the counter
+        self.assertEqual(build_number.image_name("0.55", text, "campaign", "0.20"), "halo-dce-v0.55-b4.cdi")
+        self.assertEqual(build_number.rows(text), [("0.55", 3)])   # the triple row is the key 0.55
+        mixed = text + "| 0.55 | 4 | def | y.cdi | h | 2026-11-04 |\n"
+        self.assertEqual(build_number.rows(mixed), [("0.55", 3), ("0.55", 4)])
+        self.assertEqual(build_number.next_build("0.55", mixed), 5)   # old triple row + new percent row: ONE counter (Parity gate 2)
+        self.assertEqual(build_number.next_build("0.5.5", mixed), 5)
+        self.assertEqual(build_number.next_build("0.56", mixed), 1)
+        self.assertEqual(build_number.image_name("0.55", mixed), "halo-dce-v0.55-b5.cdi")
+        self.assertEqual((build_number.percent_of("0.5.5"), build_number.percent_of("0.55"), build_number.percent_of("1.0.0"), build_number.percent_of("1.00")), (55, 55, 100, 100))
+        self.assertEqual((build_number.spell(55), build_number.spell(15), build_number.spell(100), build_number.spell(5)), ("0.55", "0.15", "1.00", "0.05"))
+        self.assertEqual(build_number.version("#define HALO_VERSION_MAJOR 0\n#define HALO_VERSION_MINOR 5\n#define HALO_VERSION_PATCH 5\n"), "0.55")
+        self.assertEqual(build_number.mp_version("#define HALO_MP_VERSION_MAJOR 0\n#define HALO_MP_VERSION_MINOR 1\n#define HALO_MP_VERSION_PATCH 5\n"), "0.15")
+        self.assertRegex(build_number.mp_version(), r"^\d+\.\d\d$")   # src/version.h carries it
+        self.assertRegex(build_number.version(), r"^\d+\.\d\d$")
         self.assertEqual(launcher.MP_APPROVED, build_number.MP_APPROVED)   # one switch, her MP approval
         self.assertIn("*-PARITYTEST.cdi) ;; *)", (ROOT / "mk/mp.mk").read_text(encoding="utf-8"))
         self.assertIn("build_number.py name --content multiplayer", (ROOT / "mk/mp.mk").read_text(encoding="utf-8"))

@@ -1,0 +1,10 @@
+# MP percent log
+
+The MULTIPLAYER version (`HALO_MP_VERSION_*` in `src/version.h`, docs/VERSIONING.md "MULTIPLAYER version") is MP percent as the two-digit percent: `0.15` = 15 %. Like the
+campaign log ([CAMPAIGN_PERCENT.md](../campaign/CAMPAIGN_PERCENT.md)), Lead asks Scholar and Parity for the MP percent at a commit that moves it and takes the
+LOWER of the two; only booted and proven counts, CODED-not-booted counts 0 (basis: [MP_PERCENT_BASIS.md](MP_PERCENT_BASIS.md)). Only Lead changes `src/version.h`. It is a
+label in the image names and the title text, never a build counter.
+
+| Date | Commit | Scholar % | Parity % | Lead call | MP version |
+|---|---|---|---|---|---|
+| 2026-11-03 | - | 15 % (one PARITYTEST boot, b3: BG + HEH load, Slayer FFA runs to a score, bots spawn and shoot, menu starts it; every 11-03 fix CODED, not booted) | 20 % (booted only, range 15-20, sent to Lead 2026-11-03) | 15 (lower of 15 and 20) | 0.15 |
