@@ -124,6 +124,90 @@ class EnsureTests(unittest.TestCase):
         self.assertEqual(list(self.dest.iterdir()), [])
 
 
+class ConvertTests(unittest.TestCase):
+    """convert(): the four arena conversions and the gallery sky, each skipped when its output exists (the converters are run by a fake)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.assets = Path(self.tmp.name) / "assets_build"
+        self.maps = Path(self.tmp.name) / "maps"
+        self.calls = []
+
+    def fake(self, make=True, code=0):
+        def run(argv, env=None):
+            self.calls.append((argv, env))
+            if make and not code:
+                if "convert_h2bsp.py" in argv[1]:
+                    out = Path(argv[argv.index("--out") + 1])
+                    out.mkdir(parents=True, exist_ok=True)
+                    (out / (argv[2][:-4] + ".dcb")).write_bytes(b"x")
+                    (out / (argv[2][:-4] + ".h2b.json")).write_bytes(b"{}")
+                else:
+                    out = Path(argv[argv.index("--output") + 1])
+                    out.mkdir(parents=True, exist_ok=True)
+                    (out / (hm.THEME_NAME if "extract-h2-music" in argv[1] else hm.SKY_NAME)).write_bytes(b"x")
+            return types.SimpleNamespace(returncode=code)
+        return run
+
+    def test_makes_the_four_arenas_then_the_sky_with_the_documented_arguments(self):
+        made = hm.convert(self.assets, self.maps, run=self.fake())
+        self.assertEqual(made, ["lockout", "zanzibar", "midship", "cyclotron", "gallery sky", "gallery theme"])
+        arenas = [c[0] for c in self.calls[:4]]
+        self.assertEqual([a[2] for a in arenas], [n + ".map" for n in hm.ARENAS])
+        self.assertEqual(arenas[0][3:], ["--out", str(self.assets / "h2" / "lockout")])   # docs/archive/multiplayer/H2B_WAR_GAMES.md: map + --out, plain level
+        self.assertEqual(self.calls[4][0][2:], ["--output", str(self.assets / "menu")])
+        self.assertTrue(self.calls[5][0][1].endswith("extract-h2-music.py") and self.calls[5][0][2:] == ["--output", str(self.assets / "menu")])
+        self.assertTrue(all(str(self.maps) in c[1]["DCE_H2_MAPS"] for c in self.calls))
+
+    def test_second_run_converts_nothing(self):
+        hm.convert(self.assets, self.maps, run=self.fake())
+        self.calls.clear()
+        self.assertEqual(hm.convert(self.assets, self.maps, run=self.fake()), [])
+        self.assertEqual(self.calls, [])
+
+    def test_only_the_missing_product_is_made(self):
+        (self.assets / "h2" / "midship").mkdir(parents=True)
+        (self.assets / "h2" / "midship" / "midship.dcb").write_bytes(b"mine")
+        (self.assets / "h2" / "midship" / "midship.h2b.json").write_bytes(b"{}")
+        self.assertNotIn("midship", hm.convert(self.assets, self.maps, run=self.fake()))
+        self.assertEqual((self.assets / "h2" / "midship" / "midship.dcb").read_bytes(), b"mine")
+
+    def test_a_failed_or_empty_conversion_stops_naming_the_step(self):
+        for kwargs in ({"code": 3}, {"make": False}):
+            with self.assertRaises(SystemExit) as stop:
+                hm.convert(self.assets, self.maps, run=self.fake(**kwargs))
+            self.assertIn("lockout", str(stop.exception))
+
+    def test_an_arena_that_died_after_its_dcb_is_converted_again(self):
+        half = self.assets / "h2" / "lockout"
+        half.mkdir(parents=True)
+        (half / "lockout.dcb").write_bytes(b"half")   # the converter writes the .dcb first, the report last
+        made = hm.convert(self.assets, self.maps, run=self.fake())
+        self.assertIn("lockout", made)
+        self.assertTrue((half / "lockout.h2b.json").is_file())
+
+    def test_dce_h2_maps_folders_come_before_the_export_cache(self):
+        with mock.patch.dict(os.environ, {"DCE_H2_MAPS": "first"}):
+            hm.convert(self.assets, self.maps, run=self.fake())
+        self.assertEqual(self.calls[0][1]["DCE_H2_MAPS"].split(os.pathsep), ["first", str(self.maps)])
+
+    def test_the_real_converters_take_the_arguments_convert_passes(self):
+        import subprocess
+        for script, args in (("convert_h2bsp.py", ["x.map", "--out", "o"]), ("export_h2_sky.py", ["--output", "o"]), ("../extract-h2-music.py", ["--output", "o"])):
+            out = subprocess.run([sys.executable, str(ROOT / "tools" / "assets" / script), "--help"], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, script)
+            for flag in [a for a in args if a.startswith("--")]:
+                self.assertIn(flag, out.stdout, script)
+
+    def test_the_cli_extracts_then_converts_unless_told_not_to(self):
+        with mock.patch.object(hm, "ensure", return_value=([], [], [])), mock.patch.object(hm, "convert", return_value=[]) as conv:
+            self.assertEqual(hm.main(["--no-convert"]), 0)
+            conv.assert_not_called()
+            self.assertEqual(hm.main([]), 0)
+            conv.assert_called_once()
+
+
 class ListAndWiringTests(unittest.TestCase):
     def test_list_covers_the_maps_the_build_sources_name(self):
         read = lambda rel: (ROOT / rel).read_text(encoding="utf-8")

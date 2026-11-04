@@ -46,7 +46,7 @@ class LauncherProfiles(unittest.TestCase):
                 steps = launcher.build_steps(cfg(mode, content))
                 labels = [label for label, _ in steps]
                 images = launcher.built_images(cfg(mode, content))
-                self.assertEqual(labels[:4], ["Prepare the Halo 2 map for Cortana", "Extract the Halo 2 maps the build reads", "Extract menu audio", "Extract menu graphics"], (mode, content))
+                self.assertEqual(labels[:4], ["Prepare the Halo 2 map for Cortana", "Extract and convert the Halo 2 maps", "Extract menu audio", "Extract menu graphics"], (mode, content))
                 camp = "Compile the game and write the disc image" in labels
                 mp = [s for s in steps if s[0].startswith("Bake multiplayer")]
                 self.assertEqual(camp, content in ("campaign", "both"), (mode, content))
