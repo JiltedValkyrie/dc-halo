@@ -11,9 +11,9 @@ int main(int argc, char **argv) {
     CHECK(!font_dossier_ready());
     CHECK(font_dossier_load("no such pak") == -1 && !font_dossier_ready());
     CHECK(font_dossier_load(argv[1]) == 0 && font_dossier_ready());
-    CHECK(font_glyph(FONT_DOSSIER_TITLE, 'H', NULL, NULL) && font_glyph(FONT_DOSSIER_TEXT, '~', NULL, NULL));
-    CHECK(font_ascent(FONT_DOSSIER_TITLE) > font_ascent(FONT_DOSSIER_TEXT));
-    CHECK(font_atlas(FONT_DOSSIER_TEXT, &w, &h) && w == 256);
+    CHECK(font_glyph(FONT_DOSSIER_TITLE, 'H', NULL, NULL) && font_glyph(FONT_DOSSIER_TEXT, '~', NULL, NULL) && font_glyph(FONT_DOSSIER_SMALL, 'a', NULL, NULL));
+    CHECK(font_ascent(FONT_DOSSIER_TITLE) > font_ascent(FONT_DOSSIER_TEXT) && font_ascent(FONT_DOSSIER_TEXT) > font_ascent(FONT_DOSSIER_SMALL));
+    CHECK(font_atlas(FONT_DOSSIER_TEXT, &w, &h) && w == 256 && font_atlas(FONT_DOSSIER_SMALL, &w, &h) && w == 256);
     CHECK(font_dossier_load(argv[1]) == 0);   /* over itself: the old block goes */
     font_dossier_free();
     font_dossier_free();

@@ -177,11 +177,12 @@ static void difficulty_icons_load(void) {
  * menu is HUD quads drawn every frame, no frame. */
 static menu_frame_t glow_state = { NULL, W, H, 0, 0, 0, 0, 0 };
 
-/* F-DOSSIER-SAIRA: dossier_fonts.pak while the title menu's theme is DOSSIER (THEME ASK: the row it previews). FEET FIRST loads nothing; a missing pak is the Halo fonts, asked once. */
+/* F-DOSSIER-SAIRA: dossier_fonts.pak (Saira Medium) while the title menu is up, both themes. A missing pak is the Halo fonts, asked once. */
 static void dossier_fonts_free(void) { font_dossier_free(); mw_dossier_loaded = 0; }
 static void dossier_fonts_sync(const menu_t *m) {
+    (void)m;
     static int refused;
-    const int want = MW_DOSSIER_SAIRA && (m->page == PAGE_THEME_ASK ? m->theme_row : m->theme) == 1;
+    const int want = MW_DOSSIER_SAIRA;   /* UI-11: both themes (Gouache 2026-11-04) */
     if (!want) { dossier_fonts_free(); refused = 0; return; }
     if (mw_dossier_loaded || refused) return;
     if (font_dossier_load("/cd/dossier_fonts.pak")) { refused = 1; printf("MENU: dossier_fonts.pak not loaded, the Halo fonts\n"); }

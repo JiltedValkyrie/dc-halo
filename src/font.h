@@ -5,7 +5,7 @@
 
 /* Original Halo UI fonts (tools/assets/convert_fonts.py -> fonts.pak). Pen model: glyph drawn at
  * (pen_x - origin_x, baseline - origin_y), pen_x += advance. Latin-1 only. */
-typedef enum { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL, FONT_SYSTEM, FONT_COUNT, FONT_DOSSIER_TITLE = FONT_COUNT, FONT_DOSSIER_TEXT, FONT_ALL } font_id_t;   /* FONT_DOSSIER_*: dossier_fonts.pak, while font_dossier_ready */
+typedef enum { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL, FONT_SYSTEM, FONT_COUNT, FONT_DOSSIER_TITLE = FONT_COUNT, FONT_DOSSIER_TEXT, FONT_DOSSIER_SMALL, FONT_ALL } font_id_t;   /* FONT_DOSSIER_*: dossier_fonts.pak (Saira Semi Condensed Medium 17 / 14 / 11 px: page name, rows, notes), while font_dossier_ready */
 
 typedef struct {
     uint16_t x, y;       /* atlas position */
