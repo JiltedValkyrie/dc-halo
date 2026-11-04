@@ -17,10 +17,19 @@
 #include "mp_level.h"
 #include "mp_nav.h"
 #include "grenade_throw.h"
+#include "anim.h"
 
 #define CHECK(c) do { if (!(c)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#c); exit(1); } } while (0)
 static gameplay_t gameplay;
 static int mp_leave, tags_available=1, motion_calls;
+static int mp_mode=2;
+static weapon_t weapon;
+static gthrow_t player_throw;
+static struct { anim_set_t set; } throw_graph;
+typedef struct { uint32_t tag; typeof(throw_graph) *graph; int16_t stance_idle[WPN_TYPES+1]; } model_t;
+static model_t models[1];
+static unsigned model_count=1;
+static uint8_t throw_blob[64+4*48];
 static float yaw;
 static int devices, opened_device=-1, sound_calls;
 static void devices_melee_open(int *d,unsigned device) { (void)d;opened_device=(int)device; }
@@ -44,6 +53,17 @@ static int mp_level_bot_slot(int p) { return p==1 ? actor_slot : -1; }
 #include "mp_remote_weapon_generated.h"
 
 static const float eye[3]={0,0,.35f}, direction[3]={1,0,0};
+static void throw_tags(void) {
+    memset(throw_blob,0,sizeof throw_blob);memcpy(throw_blob,"DCN2",4);throw_blob[6]=4;
+    const char *names[]={"stand rifle idle","stand rifle throw-grenade","stand pistol idle","stand pistol throw-grenade"};
+    for(unsigned i=0;i<4;i++) {
+        uint8_t *e=throw_blob+64+i*48;strcpy((char *)e,names[i]);
+        e[32]=(i==1?38:i==3?24:1);e[46]=(i==1?9:i==3?7:0);
+    }
+    CHECK(!anim_set_init(&throw_graph.set,throw_blob,sizeof throw_blob));
+    models[0].tag=0;models[0].graph=&throw_graph;
+    models[0].stance_idle[WPN_RIFLE]=0;models[0].stance_idle[WPN_PISTOL]=2;
+}
 static void fixture_tags(void) {
     builtin_init();
     memset(&table,0,sizeof table);
@@ -313,6 +333,7 @@ static int live_grenades(void) {
 }
 
 static void human_grenades(void) {
+    throw_tags();
     table.projectiles[2]=table.projectiles[0];table.projectiles[2].tag=202;
     table.projectiles[2].render_class=WPN_RENDER_GRENADE;table.projectiles[2].v0=table.projectiles[2].vf=0;
     table.projectiles[3]=table.projectiles[2];table.projectiles[3].tag=203;
@@ -322,6 +343,7 @@ static void human_grenades(void) {
     gameplay_set_projectile_defs(table.projectiles,4,NULL,0);gameplay_set_grenade_defs(2,3);
     gameplay_init(&gameplay,1,17);
     mp_run_t run={0};mp_match_begin(&run.match,0,1,0,10);gameplay_mp_set(&run.match.hook);
+    mp_run=&run;
     const float pos[3]={0,0,0};
     actor_slot=gameplay_spawn(&gameplay,0,0,0,GP_MARINE,GP_HUMAN,pos,0);CHECK(actor_slot>=0);
     gameplay_actor_t *body=&gameplay.actors[actor_slot];
@@ -332,23 +354,34 @@ static void human_grenades(void) {
     gameplay.player.grenades=3;gameplay.player.plasma_grenades=2;
     net_action_t a={.weapon=-1,.grenade=1,.zoom=-1,.flags=NET_INPUT_GRENADE|NET_INPUT_FIRE};
     int mag=run.online.arms.weapon.mag;gameplay.tick=100;
+    weapon=run.online.arms.weapon;memset(&player_throw,0,sizeof player_throw);
+    CHECK(player_throw_begin() && player_throw.frames==38 && player_throw.key==8);
     mp_level_remote_weapon(&run,&a);
     CHECK(gthrow_busy(&run.gthrow[0]) && inventory->grenade_type==1 && inventory->plasma==1 && !live_grenades());
     a.weapon=1;a.grenade=0;   /* neither type nor weapon changes during the wind-up */
     for(gameplay.tick=101;gameplay.tick<107;gameplay.tick++) {
+        CHECK(player_throw_step(1)==GTHROW_EV_NONE);
         mp_level_remote_weapon(&run,&a);CHECK(!live_grenades() && inventory->grenade_type==1);
         CHECK(run.online.arms.weapon.kind==WPN_RIFLE && run.online.arms.weapon.mag==mag);
     }
     body->pos[0]=4;body->pos[1]=5;body->pos[2]=6;body->yaw=1.57079632679f;
     run.online.motion.crouch=1;a.flags=NET_INPUT_GRENADE;
     mp_level_remote_weapon(&run,&a);
+    CHECK(player_throw_step(1)==GTHROW_EV_RELEASE && gthrow_busy(&player_throw));
     CHECK(live_grenades()==1 && inventory->plasma==0 && run.gren[0]==2 && inventory->grenade_type==0);
     gameplay_projectile_t *p=&gameplay.projectiles[0];
     CHECK(p->def==3 && p->owner==actor_slot && p->ignore==actor_slot && p->faction==body->faction);
     CHECK(shz_fabsf(p->pos[0]-3.95f)<.00001f && shz_fabsf(p->pos[1]-5)<.00001f && shz_fabsf(p->pos[2]-6.2f)<.00001f);
     CHECK(shz_fabsf(p->vel[0])<.00001f && shz_fabsf(p->vel[1]-1.0f/3.0f)<.00001f && shz_fabsf(p->vel[2])<.00001f);
     CHECK(gameplay.player.grenades==3 && gameplay.player.plasma_grenades==2);
-    for(gameplay.tick=108;gameplay.tick<125;gameplay.tick++) mp_level_remote_weapon(&run,&a);
+    for(gameplay.tick=108;gameplay.tick<138;gameplay.tick++) {
+        mp_level_remote_weapon(&run,&a);CHECK(player_throw_step(1)==GTHROW_EV_NONE);
+        CHECK(gthrow_busy(&run.gthrow[0]) && gthrow_busy(&player_throw));
+        CHECK(run.online.arms.weapon.kind==WPN_RIFLE && run.online.arms.weapon.mag==mag);
+    }
+    a.weapon=-1;mp_level_remote_weapon(&run,&a);CHECK(player_throw_step(1)==GTHROW_EV_NONE);
+    CHECK(!gthrow_busy(&run.gthrow[0]) && !gthrow_busy(&player_throw));
+    CHECK(!player_throw_begin()); /* button still held, gun free but another throw refused */
     CHECK(live_grenades()==1 && run.gren[0]==2);   /* holding and duplicate-tick calls do not repeat */
 
     /* A fresh press releases one frag; an unavailable requested type stays out. */
@@ -358,6 +391,7 @@ static void human_grenades(void) {
     mp_level_remote_weapon(&run,&a);CHECK(live_grenades()==2 && run.gren[0]==1);
 
     /* Reload/melee/prevent-grenades reject the press; death cancels without spending. */
+    gameplay.tick+=38;
     a.flags=0;mp_level_remote_weapon(&run,&a);run.online.arms.weapon.reload_t=1;
     a.flags=NET_INPUT_GRENADE;mp_level_remote_weapon(&run,&a);CHECK(!gthrow_busy(&run.gthrow[0]));
     run.online.arms.weapon.reload_t=0;a.flags=0;mp_level_remote_weapon(&run,&a);
@@ -400,6 +434,15 @@ static void human_grenades(void) {
     CHECK(gameplay_throw_grenade(&gameplay,eye,direction));
     CHECK(!memcmp(remote.pos,gameplay.projectiles[1].pos,sizeof remote.pos));
     CHECK(!memcmp(remote.vel,gameplay.projectiles[1].vel,sizeof remote.vel));
+    /* A different weapon class reads its own key and length. Missing/old data
+     * refuses online play with an actionable error, never fixed rifle timing. */
+    memset(&player_throw,0,sizeof player_throw);weapon.kind=WPN_PISTOL;
+    CHECK(player_throw_begin() && player_throw.key==6 && player_throw.frames==24);
+    gameplay.tick+=5;CHECK(player_throw_step(0)==GTHROW_EV_RELEASE && gthrow_busy(&player_throw));
+    CHECK(gthrow_interrupt(&player_throw,gameplay.tick)<0); /* after release cannot duplicate */
+    throw_blob[64+3*48+46]=0;mp_leave=0;
+    CHECK(!player_throw_begin() && mp_leave && strstr(campaign_error,"rebake MP anims"));
+    throw_tags();mp_leave=0;
     CHECK(!gameplay_mp_human_throw(&gameplay,-1,eye,direction,1,&frags,&plasmas,&selected));
     body->state=GP_DEAD;
     CHECK(!gameplay_mp_human_throw(&gameplay,actor_slot,eye,direction,1,&frags,&plasmas,&selected) && plasmas==1);

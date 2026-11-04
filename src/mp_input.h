@@ -109,7 +109,7 @@ static inline int mp_input_owned(const mp_authority_player_t *a, int slot) {
  * removed/replaced. No weapon, inventory, ammo or gameplay object is mutated. */
 static inline void mp_input_sample(mp_input_t *s, const controls_out_t *co,
         const net_snap_player_t *pose, const mp_authority_player_t *a,
-        const uint8_t zooms[MP_AUTH_WEAPONS], float yaw, float pitch,
+        const uint8_t zooms[MP_AUTH_WEAPONS], uint8_t no_grenades, float yaw, float pitch,
         int crouch, int blocked, net_action_t *out) {
     const int alive = a && pose && a->life && (pose->flags & NET_SNAP_ALIVE);
     if (alive && (!s->valid || s->life != a->life)) {
@@ -145,6 +145,14 @@ static inline void mp_input_sample(mp_input_t *s, const controls_out_t *co,
     if (a->reload_ticks || s->zoom >= (int)levels) s->zoom = NET_INPUT_NONE;
     if ((co->pressed & (1u << ACT_ZOOM)) && levels && !a->reload_ticks)
         s->zoom = s->zoom + 1 < (int)levels ? (int8_t)(s->zoom + 1) : NET_INPUT_NONE;
+    /* unit_throw_grenade_begin unzooms. Clear the desired selector too, or
+     * a later INPUT would reapply the pre-throw scope without a new zoom press.
+     * Rejected empty/prevented/reloading throws do not clear it. Host busy
+     * feedback also discards zoom presses received during the animation. */
+    if ((pose->unit_flags & MP_AUTH_THROWING) ||
+            ((co->pressed & (1u << ACT_GRENADE)) && (a->grenades || a->plasma) &&
+             !a->reload_ticks && mp_input_owned(a, pose->weapon) && !(no_grenades & (1u << pose->weapon))))
+        s->zoom = NET_INPUT_NONE;
     out->weapon = s->weapon; out->grenade = s->grenade; out->zoom = s->zoom;
     out->throttle_i = co->value[ACT_FORWARD] - co->value[ACT_BACK];
     out->throttle_j = co->value[ACT_STRAFE_LEFT] - co->value[ACT_STRAFE_RIGHT];

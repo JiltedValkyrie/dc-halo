@@ -36,7 +36,7 @@ class MatchSnapshot(unittest.TestCase):
         generated = online + """
 _Static_assert(sizeof(mp_online_t)==4244,"online state budget");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"existing storage fits");
-typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;} mp_run_t;
+typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;gthrow_t gthrow[7];} mp_run_t;
 static mp_run_t *mp_run;
 """ + functions
         with tempfile.TemporaryDirectory(prefix="mp-snapshot-") as temp:

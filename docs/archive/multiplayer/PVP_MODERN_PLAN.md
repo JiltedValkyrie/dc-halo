@@ -25,6 +25,63 @@ Current execution priority: finish the two-DCE Slayer baseline first. Keep
 OpenCE crossplay separate and opt-in; its feasibility and playable demonstration
 must not hold up the baseline demo. Neither path is accepted by native fixtures.
 
+### Grenade recovery checkpoint (2026-11-04, after 60ecfa5b)
+
+Both online humans now select the loaded weapon-class third-person throw clip
+for release and recovery timing. OpenCE references: `source/units/units.c`,
+`unit_throw_grenade_begin`, `unit_update`, `unit_animation_busy` and
+`unit_update_animation`; `source/models/model_animations.c`,
+`animation_update_internal`. The primary key releases once at start+key-1;
+weapon control remains busy through the clip and resumes at start+frames.
+Button release gates the next throw, not weapon use after recovery. A melee
+interruption can release the pending grenade once and cannot duplicate an
+already released one. Offline throw scheduling remains the legacy path.
+
+The MP-only animation wrapper writes primary-key+1 into each retained throw
+clip's existing DCN2 spare u16. The campaign converter and anim library are
+untouched. Old MP data without this metadata fails explicitly with a rebake
+message instead of silently assuming rifle timing. No real assets have been
+rebaked yet. Native tests use synthetic rifle key 8 / 38 frames and pistol
+key 6 / 24 frames; those fixtures are not a new asset census or runtime result.
+
+Guest desired zoom clears on a permitted throw request and on host recovery
+feedback, preventing stale input from restoring the previous scope. v3 uses
+the existing unit-flags bit 2 for this feedback; v1/v2 leave it clear. Local
+online zoom also respects recovery. Packet-loss/presentation qualification is
+still pending; transient busy feedback alone is not a reliable event stream.
+
+Budget: throw state remains 8 B, key/frame fields reuse padding; the DCN2
+entry remains 48 B. Online state remains 4,244 B inside existing storage;
+v3 INPUT/SNAP remain 60/200 B and legacy layouts remain 28/78 B. Added resident
+data, VRAM and AICA storage: 0 B. Target text/stack and live heap/VRAM are
+unmeasured; the 2 MiB heap / 448 KiB VRAM / zero UPFAIL gates remain open.
+
+Windows-native validation: 28 distinct focused checks passed, with zero skips.
+`mp-grenade-unzoom-first.log` passed the four input/snapshot checks before the
+campaign identity check found the new wrappers in the offline output; those
+wrappers now preprocess to the original calls when MP is off.
+`mp-grenade-recovery-final.log` passed ten metadata, legacy, melee/team and
+real remote-weapon checks before the old campaign baseline exposed upstream's
+merged shared presentation changes. Direct comparison proved current MP-off
+`level.c` identical to `60ecfa5b`, while `gameplay.c/h` still match `4a7fe614`.
+The level baseline now uses that merged checkpoint, without changing either
+frozen a10 pin. `mp-grenade-guest-isolation-final.log` passed all 14 guest,
+campaign identity, frozen-source and local-path checks (43.389 s). Real weapon
+and guest fixtures passed strict and fast-math modes; local melee/team fixtures
+also passed MP off/on. The metadata runner read Invader definitions from the
+configured WSL checkout without launching a WSL conversion. These are
+Zig/Clang Windows tests, not SH-4 compiler results.
+
+No SH-4 build, image, Flycast, console, modem or WAN acceptance is added.
+Formal Haiku review remains unavailable/pending. RE4 conversions and packaging
+were still active at 00:03 local on November 4, so the resource hold remains.
+
+Next: validate required animation metadata before entering RUN, then finish
+the minimum menu/match launch path and remaining replicated combat/item and
+rematch state. After the competing build is idle, rebake the MP map, build a
+private image and exercise two actual DCE instances. START and the post-RUN
+simulation stop remain explicit gates; this source checkpoint is not a demo.
+
 ### Upstream refresh (2026-11-03, after 70223788)
 
 Merged `origin/feature/multiplayer` at `68f24377` into this feature branch.
