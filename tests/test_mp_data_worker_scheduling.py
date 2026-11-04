@@ -23,7 +23,8 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 class WorkerScheduling(unittest.TestCase):
     def compile(self, root, harness, native, verbose, flags=()):
         exe = root / f"worker-{native}-{verbose}.exe"
-        sources = [ROOT / "tests" / harness, ROOT / "src/net/mp_data_kos.c", ROOT / "src/map.c"]
+        sources = [ROOT / "tests" / harness, ROOT / "src/net/mp_data_kos.c",
+                   ROOT / "src/net/net_manifest_io.c", ROOT / "src/map.c"]
         if native:
             sources += [ROOT / "src/net/opence_content_kos.c", ROOT / "src/net/opence_content.c"]
         subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",

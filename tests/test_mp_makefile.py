@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = "-include mk/mp.mk"
-MP_ONLY = ("build/mp/net_kos.o", "build/mp/menu_net.o", "build/mp/mp_data_kos.o")
+MP_ONLY = ("build/mp/net_kos.o", "build/mp/menu_net.o", "build/mp/mp_data_kos.o", "build/mp/net_manifest_io.o")
 
 
 def find_make():
@@ -59,11 +59,12 @@ class MpMakefile(unittest.TestCase):
         self.assertNotIn("-DDCE_OPENCE=1", default)
         enabled = dry("mp-elf", None, "MP_OPENCE=1")
         built = compiles(enabled)
-        for name in ("menu", "menu_draw", "main", "menu_net", "mp_data_kos",
+        for name in ("menu", "menu_draw", "main", "menu_net", "mp_data_kos", "net_manifest_io",
                      "opence_session", "opence_transport", "opence_content", "opence_content_kos", "opence_lobby"):
             self.assertIn("-DDCE_OPENCE=1", built["build/mp/" + name + ".o"])
         links = [line for line in enabled.splitlines() if line.startswith("kos-cc") and " -c " not in line]
         self.assertEqual(len(links), 1)
+        self.assertEqual(links[0].split().count("build/mp/net_manifest_io.o"), 1)
         for name in ("net_kos", "menu_net", "opence_lobby", "opence_content_kos", "opence_transport"):
             self.assertIn("build/mp/" + name + ".o", links[0])
         self.assertIn("opence_stamp.txt", enabled)

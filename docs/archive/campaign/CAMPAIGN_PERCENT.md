@@ -366,3 +366,10 @@ Scholar and Parity: campaign55/MP15 unchanged; diagnostic supplies no measured
 performance improvement, boot or gameplay credit. Lead retains55/15. DefaultOFF
 SH4 objects match baseline, RAM/VRAM/AICA0B. Optional ON code+state3028B,
 main stack+164B, VRAM/AICA0; runtime measurements remain OPEN.
+
+### 2026-11-04 - shared admission read batching
+
+Scholar and Parity: campaign55/MP15 unchanged; no booted milestone or measured
+speed gain. Lead accepts shared-reader source checkpoint: combined native
+SH4 text falls196B quiet/195B verbose; heap/BSS/VRAM/AICA delta0. Existing
+16KiB worker stack retained; target high-water and elapsed-time gates OPEN.
