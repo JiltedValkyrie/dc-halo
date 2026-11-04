@@ -12,6 +12,17 @@
 #include "../menu_native_arena.h"
 #if DCE_OPENCE_WORLD_PROBE
 #include "opence_world.h"
+#include "opence_clock.h"
+/* Observation only. This probe never advances a native client simulation.
+ * A future tick owner MUST invalidate control/prediction/hit histories and tick
+ * debt before applying correction_target. No completed tick is implied. */
+typedef struct {
+    opence_clock_t gate;
+    opence_clock_update_t host; /* latest parsed packet, including invalid time */
+    uint32_t correction_target;
+    uint8_t seen, time_valid, correction_required, decision;
+} opence_probe_clock_t;
+_Static_assert(sizeof(opence_probe_clock_t)==32, "native clock icon loan budget");
 #endif
 
 enum opence_lobby_phase { OPENCE_LOBBY_CHECK, OPENCE_LOBBY_LINK,
@@ -32,6 +43,7 @@ typedef struct {
     opence_load_ticket_t probe_ticket;
     opence_world_t *world; /* borrowed match-union storage; detach before free */
     int32_t probe_tick; /* actual loaded game clock, not a fabricated frame */
+    opence_probe_clock_t probe_clock;
     uint32_t probe_request_ms; /* transport retry clock, never a simulation tick */
     uint16_t probe_retry_ms;
     uint8_t probe_valid, probe_taken, probe_ready, probe_reserved;
@@ -48,5 +60,11 @@ void opence_lobby_end(opence_lobby_t *l);
 int opence_lobby_probe_current(const opence_lobby_t *);
 int opence_lobby_probe_loaded(opence_lobby_t *, opence_world_t *, int32_t loaded_tick);
 void opence_lobby_probe_detach(opence_lobby_t *);
+/* NULL outside the exact active loaded ticket/connection. host.game_time is
+ * host-local full packet20 time, NOT world distributed-header time. time_valid
+ * distinguishes a decoded invalid native time; seen alone never releases hold.
+ * probe_tick stays the actual frozen loader tick. correction_required is sticky
+ * until detach/end; target is a request, never an applied simulation clock. */
+const opence_probe_clock_t *opence_lobby_probe_clock(const opence_lobby_t *);
 #endif
 #endif

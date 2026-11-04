@@ -323,3 +323,12 @@ beat or playable crossplay. Parity (b8 gate review): six-file tests-only
 checkpoint and mapped failure corrections PASS; no new runtime acceptance.
 Lead: retain55/15. Fresh sealed-source reruns reconcile all15 original failures;
 packaged CDI readback PASS. Test/doc changes cost RAM/VRAM/AICA0B.
+
+
+### 2026-11-04 - native clock and local movement source checkpoint
+
+Scholar: campaign55 / MP15 unchanged; no lore objection, no new accepted beat,
+completed tick, input transmission or paired-play evidence. Parity: scoped
+PASS for nine frozen files and OFF identity; linked/live budgets remain OPEN.
+Lead: retain55/15, source checkpoint only. New heap/VRAM/AICA0B; lobby+32B
+within existing loan, isolated clock text+1112B, unused local wrapper1280B.

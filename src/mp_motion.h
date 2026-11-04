@@ -58,12 +58,12 @@ static inline float mp_motion_landing_damage(mp_motion_t *m, int events, float i
  * supplies match speed/stun, never values claimed by the guest. Returns -1
  * without an available mover; otherwise jump/land events, impact in wu/s.
  * The caller owns damage, animation, sounds and effects for those events. */
-static inline int mp_motion_step(mp_motion_t *m, unsigned body, uint32_t id,
+static inline int mp_motion_step_body(mp_motion_t *m, unsigned body, uint32_t id, int local,
         const net_action_t *a, const bipmove_player_info_t *pi, const bipmove_kind_t *kind,
         float speed, float stun, float pos[3], amove_sweep_fn clip, void *user, float *impact) {
     const float dt = 1.0f / PM_TICKS;
     *impact = 0.0f;
-    if (!amove_on() || body >= GP_MAX_ACTORS || id == GP_INVALID_ID) return -1;
+    if (!amove_on() || (!local && (body >= GP_MAX_ACTORS || id == GP_INVALID_ID))) return -1;
     float feet[3] = {pos[0], pos[1], pos[2] + kind->collision_radius};
     const int cannot_stand = m->crouch > 0.0f && amove_player_cannot_stand(feet);
     const int crouch = cannot_stand || (a->flags & NET_INPUT_CROUCH) != 0;
@@ -91,14 +91,27 @@ static inline int mp_motion_step(mp_motion_t *m, unsigned body, uint32_t id,
         {yaw.cos, yaw.sin}, dt, m->crouch, m->fall, !m->grounded};
     const float aim[3] = {pitch.cos * yaw.cos, pitch.cos * yaw.sin, pitch.sin};
     amove_player_out_t out;
+    #if DCE_OPENCE_WORLD_PROBE
+    if (local) {
+        if (amove_player_step_aim(&in, aim, feet, &out) < 0) return -1;
+    } else
+#endif
     if (amove_human_step(body, id, &in, aim, feet, &out) < 0) return -1;
     m->fall = out.fall_speed; m->grounded = (uint8_t)out.grounded; *impact = out.impact;
     if (clip) {
         amove_clip_t contact;
+        #if DCE_OPENCE_WORLD_PROBE
+        if (local) amove_player_clip(out.start, feet, m->crouch, clip, user, &contact);
+        else
+#endif
         amove_human_clip(body, id, out.start, feet, m->crouch, clip, user, &contact);
         if (contact.on_floor) {
             if (!out.grounded && m->fall > 0.0f) *impact = m->fall;
             m->fall = 0.0f; m->grounded = 1;
+            #if DCE_OPENCE_WORLD_PROBE
+            if (local) amove_player_on_floor(contact.floor_normal);
+            else
+#endif
             amove_human_on_floor(body, id, contact.floor_normal);
         } else if (contact.ceiling && m->fall < 0.0f) m->fall = 0.0f;
     }
@@ -109,4 +122,23 @@ static inline int mp_motion_step(mp_motion_t *m, unsigned body, uint32_t id,
     pos[0] = feet[0]; pos[1] = feet[1]; pos[2] = feet[2] - kind->collision_radius;
     return events;
 }
+/* Existing host path: the constant selector eliminates all native-only dispatch. */
+static inline int mp_motion_step(mp_motion_t *m, unsigned body, uint32_t id,
+        const net_action_t *a, const bipmove_player_info_t *pi, const bipmove_kind_t *kind,
+        float speed, float stun, float pos[3], amove_sweep_fn clip, void *user, float *impact) {
+    return mp_motion_step_body(m, body, id, 0, a, pi, kind, speed, stun, pos, clip, user, impact);
+}
+#if DCE_OPENCE_WORLD_PROBE
+/* Native local movement bridge: one actual 30Hz collision step, using the
+ * existing local player body (never an actor slot or guest presentation tick).
+ * Caller must reset mover + motion on life/clock discontinuity. This alone is
+ * not a whole gameplay tick, does not send input and grants no readiness.
+ * OpenCE899219cc bipeds.c:3775-3864, player_control.c:1609.
+ * No additional state: the caller's36B motion fits the existing match union. */
+static inline int mp_motion_local_step(mp_motion_t *m, const net_action_t *a,
+        const bipmove_player_info_t *pi, const bipmove_kind_t *kind,
+        float speed, float stun, float pos[3], amove_sweep_fn clip, void *user, float *impact) {
+    return mp_motion_step_body(m, 0, 0, 1, a, pi, kind, speed, stun, pos, clip, user, impact);
+}
+#endif
 #endif

@@ -2453,3 +2453,23 @@ scrubbed before packaging. Build-input verifier warns that absent OUTPOST story
 pictures prevent that optional picture comparison; no OUTPOST acceptance.
 Launched for user inspection. Host checking-data fix, paired gameplay, native
 crossplay, WAN and physical-device acceptance remain OPEN. See BUILDS row8.
+
+
+### Native clock and local collision helper checkpoint (2026-11-04)
+
+Parity and Scholar scoped PASS; campaign55 / MP15 unchanged. Actual OpenCE
+899219cc network_client_manager.c:1631-1681 is the clock oracle; first valid
+clock releases hold, only forward corrections apply. Input remains prohibited
+until a real completed local tick (port/linux/game/network_distributed.c:2766).
+Clock strict/fast/sanitizer389 checks pass; frozen tick37 retained. Scoped
+native level compilation passes. Local motion strict/fast/sanitizer room/ramp
+checks match existing remote movement across480 steps per arm; helper is not
+yet wired into native gameplay. OFF lobby and remote-motion allocated bytes
+remain identical. No synthetic simulation completion or readiness added.
+
+Native isolated text+1112B; lobby+32B fits existing8960B loan. Local wrapper
+1280B text proxy currently unused. New heap/VRAM/AICA0B; full linked delta,
+stack-chain/free-memory floor and paired-play acceptance remain OPEN. Next:
+bounded scheduler/life resets, then real physics plus weapon/life work before
+input completion/transmission. Inventory and authoritative respawn unresolved.
+This checkpoint is newer than b8 and is not present in that disc.

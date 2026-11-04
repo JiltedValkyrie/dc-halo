@@ -83,7 +83,7 @@ int main(int argc,char **argv) {
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("exact pixels restored", result.stdout)
 
-    def lifecycle(self, probe=False):
+    def lifecycle(self, probe=False, clock=False):
         if not CC:
             self.skipTest("needs host C compiler")
         source = os.environ.get("OPENCE_SOURCE")
@@ -122,8 +122,8 @@ int main(int argc,char **argv) {
                        "src/net/menu_net.c", "src/net/opence_lobby.c",
                        "src/net/opence_session.c", "src/net/opence_content.c"]
             if probe:
-                sources[0] = "tests/opence_probe_lobby_test.c"
-                sources += ["src/net/opence_world.c", "src/net/opence_player_state.c", "src/net/opence_distributed.c"]
+                sources[0] = "tests/opence_probe_clock_test.c" if clock else "tests/opence_probe_lobby_test.c"
+                sources += ["src/net/opence_world.c", "src/net/opence_player_state.c", "src/net/opence_distributed.c", "src/net/opence_clock.c"]
             include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):
@@ -136,7 +136,8 @@ int main(int argc,char **argv) {
                                    check=True, timeout=90)
                     result = subprocess.run([str(exe), str(first), str(second)], capture_output=True, text=True, timeout=20)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn("opence_probe_lobby: 0 failures" if probe else "opence_lobby: 0 failures", result.stdout)
+                    expected = "opence_probe_clock: 0 failures" if clock else "opence_probe_lobby: 0 failures" if probe else "opence_lobby: 0 failures"
+                    self.assertIn(expected, result.stdout)
                     print(mode, result.stdout.strip())
 
     def test_actual_menu_lifecycle_and_no_game_readiness(self):
@@ -144,6 +145,9 @@ int main(int argc,char **argv) {
 
     def test_private_probe_load_ack_retry_cancel_and_transition(self):
         self.lifecycle(probe=True)
+
+    def test_private_probe_actual_session_packet20_clock_observation(self):
+        self.lifecycle(probe=True, clock=True)
 
     def test_native_menu_draw_pending_and_bounds(self):
         from tests.test_mp_lobby import MpLobbyHost
