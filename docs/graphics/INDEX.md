@@ -33,3 +33,4 @@ Visuals: culling, detail maps, sh4der glow, props, lighting, Chief look. One row
 | GFX-27 | World look vs OpenCE / the Xbox build: ranked differences (READ-ONLY study, parity + powervr) | World look vs Xbox, ranked differences (study) | LIVING | 2026-10-31 | [WORLD_LOOK.md](../archive/graphics/WORLD_LOOK.md) |
 | GFX-28 | docs/images/ | Pictures linked from the docs, storyboard and story art outputs | LIVING | 2026-10-30 | [images/](../images/) |
 | GFX-29 | Video budget: measured cost table (F-VIDEO-BUDGET) | Per mode, map and extra VRAM / RAM numbers from her logs and code; boot cells listed | LIVING | 2026-11-02 | [VIDEO_BUDGET_COSTS.md](../archive/graphics/VIDEO_BUDGET_COSTS.md) |
+| GFX-30 | SH4DER-CORE sun module: look spec | One look, no slider, Xbox parity; rays and lens flare stages (superseded in part by F-SUN-MAPS) | LIVING | 2026-11-02 | [SH4DER_SUN.md](../archive/graphics/SH4DER_SUN.md) |
