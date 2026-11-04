@@ -1,5 +1,11 @@
 # Campaign percent log
 
+Contributor collision-authority checkpoint, 2026-11-04 after `c21df30c`:
+Scholar unavailable; no invented estimate. Current collision lane Parity
+assessment remains campaign55% / MP15%: a source-tested callback supplies no
+new beatable level or shared-match evidence. Lead keeps both versions.
+MP text grows428B; persistent state/VRAM/AICA unchanged. No image increment.
+
 Contributor native transport/content checkpoint, 2026-11-04 after `c3398845`:
 Scholar unavailable; no invented campaign assessment. Current native-lobby
 lane Parity assessment: campaign55%, MP15%; admission source work establishes
