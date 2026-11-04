@@ -52,3 +52,32 @@ Emblems, service tag numbers, voice packs, a model preview, interests, backstory
 ## Networking answer (2026-11-03)
 
 Callsign: already in HELLO + WELCOME, 12 B field, menu sends the OUTPOST tag (empty = "PLAYER"). Plate needs nothing longer. Colour byte exists (today hue 0-255); switches to armour index 0-17 with team override, same byte, protocol unchanged (nothing shipped). Gender: no field; (a) bit 7 of the colour byte (index fits 5 bits), 0 B, or (b) +1 B in HELLO and WELCOME. Networking leans (a); Parity / Lead call. Gouache: (a) is fine by me, it is a bit nobody sees. Default callsign when empty: SPARTAN everywhere (CUSTOMISE, plates, FRIENDS, wire); Lead ruling 11-03, CE has no default player name. Callsign clamp 11 on the wire (CE max, Parity).
+
+## MULTIPLAYER page order (Gouache 2026-11-04; her words via Lead: "Start isn't at the top or bottom. I hate it. See how Halo 3: ODST does it.")
+
+Logic: what needs no setup first, the setup, the one action last (every Bungie lobby ends on the START bar). HOST and JOIN were never peers of START: JOIN uses none of this page, HOST is a mode of starting. Both themes, pitch 30 / 24 (row pitch ruling, same day).
+
+| # | row | value | note |
+|---|---|---|---|
+| 01 | CUSTOMISE | callsign | as this brief |
+| 02 | JOIN | a saved friend's name if one, else ADDRESS in the value colour, never blank | the JOIN page carries the FRIENDS list above the typed address (FRIENDS_BRIEF.md); no separate FRIENDS row |
+| | hairline (paper / slate) centred in a gap 8 px wider than the pitch (next base = base + pitch + 8); Cortana's half-pitch air each side was too much (START at 437 on the 456 footer) | | |
+| 03 | GAME TYPE | | |
+| 04 | MAP | | |
+| 05 | BOTS | | |
+| 06 | TEAM | | team games; slot fixed, nothing jumps |
+| 07 | SCORE | | |
+| 08 | BOT SKILL | | |
+| 09 | NETWORK | < OFFLINE > / < HOST ONLINE > | a LEFT / RIGHT value row with chevrons like every other; HOST stops being a button |
+| | hairline, same 8 px gap | | |
+| 10 | START | | full width, white, no fill; note "Start the match." or, on HOST ONLINE, "Open the match to other consoles and wait." |
+
+Fit: last baseline 122 + 9 x 30 + 16 = 408 FEET FIRST, 354 DOSSIER, card bottom 440. No section labels, hairlines only. Cursor: GAME TYPE on first visit, remembered after; wrap at the ends so UP from CUSTOMISE lands on START. B = main menu, settings kept.
+
+DOSSIER: the ledger as every page, numbered 01-10, START row 10 under the second rule (Gouache 11-04 on Cortana's mock; the earlier two-column line is withdrawn, no such layout exists for this page).
+
+Open: her three MCC screenshots (custom game lobby, a settings page, the campaign lobby) via Lead; Cortana mocks both themes before it goes to her; Senior codes with the CUSTOMISE page on feature/mp-row-live.
+
+Mock 1 (Cortana 11-04, <scratch>/cortana/row_pitch/mp_modes_*): order GOOD. Values SLAYER, TEAM SLAYER, CTF, KING OF THE HILL, ODDBALL, RACE; SCORE 15 KILLS / 50 KILLS / 3 FLAGS / 2:00 / 3 LAPS, TEAM lit for TEAM SLAYER + CTF. KING OF THE HILL: FEET FIRST label 97 % passes; DOSSIER label floor 72 % refused -> the ROW takes a short form on both themes (Scholar's CE-true word, fallback HILL), chip and card title keep KING OF THE HILL. Card value line must not repeat the row's chevrons. Card notes placeholder until Scholar's text via Gouache (MENU_WORDING.md G9).
+
+## Her rows (2026-11-04 night, via Lead; supersede the table above): 01 NAME (8 chars, TAG editor widened as FRIENDS; was CALLSIGN 1-4), 02 COLOUR (18 CE shades, swatch beside the value), 03 SEX (MALE / FEMALE, her word, F-MP-HUMAN-GENDER voice rule), 04 DONE. Panel frame (MENU_LAYOUT.md "Compact pass REDONE"): list, hairline, note, the lobby plate preview under the note, footer line. Default name SPARTAN stays; wire field 12 B holds 8.

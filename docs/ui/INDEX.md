@@ -16,3 +16,5 @@ Menus, pause, button labels, pregame theme, player guide and controls. One row p
 | UI-10 | FRIENDS brief (MP friend list) | Own page under JOIN, saved name + address, 16 max | LIVING | 2026-11-03 | [FRIENDS_BRIEF.md](../archive/ui/FRIENDS_BRIEF.md) |
 | UI-11 | ODST + Reach menu reference | Layout and tone reference for the themes (no art copied) | LIVING | 2026-11-03 | [ODST_MENU_REFERENCE.md](../archive/ui/ODST_MENU_REFERENCE.md) |
 | UI-12 | VMU LOADOUT screen | Gouache layout of the VMU loadout LCD; CODED, Gouache GOOD | LIVING | 2026-11-03 | [VMU_LOADOUT.md](../archive/ui/VMU_LOADOUT.md) |
+| UI-13 | MULTIPLAYER options tree (Gouache) | Every Xbox CE custom-game setting in the ODST panel plus DC extras, page by page | LIVING | 2026-11-04 | [MP_OPTIONS_TREE.md](../archive/ui/MP_OPTIONS_TREE.md) |
+| UI-14 | Menu layout morning call (Gouache) | Her 11-05 morning rulings on logo and the MAIN panel, answered | DONE | 2026-11-05 | [MORNING_NOTE_2026-11-05.md](../archive/ui/MORNING_NOTE_2026-11-05.md) |

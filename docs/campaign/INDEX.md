@@ -51,3 +51,5 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-47 | Cutscene hookup rank vs OpenCE | 28 baked + 17 in-level rows, status and OpenCE script, ranked 1-9 for Senior | OPEN | 2026-11-02 | [CUTSCENE_HOOKUP_RANK.md](../archive/campaign/CUTSCENE_HOOKUP_RANK.md) |
 | CMP-26 | docs/cutscenes/ | Generated scene tables per map, plus the credits roll text | GENERATED | 2026-10-30 | [cutscenes/](../cutscenes/) |
 | CMP-48 | Campaign percent log | Scholar + Parity percent per commit, Lead's call; the campaign version | LIVING | 2026-11-01 | [CAMPAIGN_PERCENT.md](../archive/campaign/CAMPAIGN_PERCENT.md) |
+| CMP-49 | Cutscene parity table (Scholar) | Every baked scene: OpenCE statement counts vs port C/D/H/M, cross-cutting gaps X1-X11, canon note, priority P0-P3 | OPEN | 2026-11-04 | [CUTSCENE_PARITY_TABLE.md](../archive/campaign/CUTSCENE_PARITY_TABLE.md) |
+| CMP-50 | Cutscene audit, OpenCE source side (Parity) | What OpenCE does per cutscene step vs src/, P0 rows ranked, read-only | OPEN | 2026-11-04 | [CUTSCENE_OPENCE_AUDIT.md](../archive/campaign/CUTSCENE_OPENCE_AUDIT.md) |
