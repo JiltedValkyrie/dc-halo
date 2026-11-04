@@ -559,11 +559,11 @@ def scene_list(catalog) -> list:
 
 # --------------------------------------------------------------------------------------------------------- the state
 class EditorState:
-    def __init__(self, catalog, store=None, ctx=None, *, autosave=True, project_dir=None, clock=None):
+    def __init__(self, catalog, store=None, ctx=None, *, autosave=True, project_dir=None, clock=None, recommended=True):
         self.catalog = catalog
         self.assets = Path(catalog.paths.assets)
         self.project_dir = Path(project_dir) if project_dir else Path(catalog.paths.profiles)
-        self.store = store or cp.ProfileStore(self.assets, project_dir=self.project_dir)
+        self.store = store or cp.ProfileStore(self.assets, project_dir=self.project_dir, use_recommended=recommended)   # recommended: a NEW profile starts from Recommended Settings
         self.ctx = ctx or cp.ProfileContext.from_assets(self.assets)
         self.autosave = autosave
         self._clock = clock or time.monotonic
@@ -2244,6 +2244,20 @@ class EditorState:
     def load_version(self, profile_id: str):
         loaded = self.store.activate_version(profile_id)
         self._replace_profile(f"Load version {self.working_name()}", loaded)
+
+    @property
+    def has_recommended(self) -> bool:
+        """True when this map ships Recommended Settings (tools/mapeditor/recommended)."""
+        return bool(getattr(self.store, "recommended_map", None))
+
+    def load_recommended(self):
+        """Recommended Settings into the working copy (the version is saved into this profile first if it is not there; the build pin stays where it is)."""
+        rid = self.store.ensure_recommended()
+        if rid is None:
+            raise ValueError("this map has no Recommended Settings")
+        self._saved_cache = None
+        self._emit("versions")
+        self.load_version(rid)
 
     def reset_defaults(self):
         fresh = self.store.reset_defaults()

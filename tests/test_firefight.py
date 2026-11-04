@@ -65,7 +65,7 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("not in the original Halo", read("docs/GAME_GUIDE.md"))
         self.assertIn("DEPARTURE, not in OpenCE", read("docs/CONTROLS.md"))
         self.assertIn("DEPARTURE, not OpenCE", read("docs/archive/ui/MENU_LAYOUT.md"))
-        self.assertIn("Survive waves of the Flood", read("src/menu_draw.c"))
+        self.assertIn("Waves of Flood or Covenant in an arena.", read("src/menu_draw.c"))   # MENU_WORDING.md G3 MAIN: FIREFIGHT
 
     def test_menu_wiring(self):
         menu_h = read("src/menu.h")
@@ -111,6 +111,14 @@ class FirefightPins(unittest.TestCase):
         self.assertIn("_Static_assert(MENU_FF_SIDES <= FF_SIDES", level)   # the menu's third side is QUARANTINE (MENU_FF_SIDES 3)
         self.assertIn("unsigned level_firefight_sides(void)", level)
         self.assertIn("menu.ff_sides = level_firefight_sides();", read("src/main.c"))
+        main = read("src/main.c")   # F-FF-DISC-PROMPT: START on a side the other disc hosts asks for it before the run, B goes back to the page
+        self.assertIn("} else if(action==9 && !ff_disc_ready(&menu)) {", main)
+        self.assertLess(main.index("action==9 && !ff_disc_ready(&menu)"), main.index("} else if(action==9) {"))
+        ready = main[main.index("static int ff_disc_ready(menu_t *m) {"):]
+        ready = ready[:ready.index("\n}\n")]
+        self.assertIn("disc_prompt_ensure((unsigned)map)", ready)
+        self.assertIn("return ok && menu_ff_side_ok(m, m->ff_side);", ready)
+        self.assertIn("firefight_map_index(ff_hosts[side][0].map, 0xFFFFu)", read("src/level.c"))   # the same map level_firefight_sides numbers the disc from
         self.assertIn("case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;", read("src/menu_draw.c"))
 
     def test_waves_docs_agree_with_the_numbers(self):
@@ -417,7 +425,7 @@ class FirefightPins(unittest.TestCase):
         body = level[level.index("int level_firefight("):]
         self.assertLess(body.index("level_set_map_folder((unsigned)host, host_folder);"), body.index("level_set_map(entry_map);"))   # the menu's map and folder come back
         self.assertNotIn("disc 2 only", read("src/menu_draw.c"))
-        self.assertIn("Hosted on both discs.", read("src/menu_draw.c"))
+        self.assertIn("Infection, combat and carrier forms. Their guns drop for you.", read("src/menu_draw.c"))   # G4: the note no longer names discs (the FIGHT card names a disc only when it must)
         self.assertIn("int map_select_folder(unsigned map, const char *folder);", read("src/map.h"))
         readme = read("docs/GAME_GUIDE.md")
         self.assertIn("**FLOOD** (both discs", readme)

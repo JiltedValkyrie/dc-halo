@@ -31,19 +31,21 @@ class MenuText(unittest.TestCase):
 
     def test_readme_video_settings(self):
         readme = read("docs/GAME_GUIDE.md")
-        section = readme[readme.index("## Video settings"):readme.index("## ONI DATABASE")]
-        legend_start = section.index("### Cost pips on the card")
+        section = readme[readme.index("## Video settings"):readme.index("## Saving (VMU)")]   # Saving (VMU) follows Video settings and says "memory card" on purpose
+        legend_start = section.index("### MEMORY on the card")   # pass 2 (2026-11-03): the measured MEMORY block replaced the cost pips
         legend_end = section.index("### Every row, by tab")
         text = section[:legend_start] + section[legend_end:]
         self.assertEqual(FORBIDDEN.findall(text), [], "cost or memory wording in README Video settings")
         legend = section[legend_start:legend_end]
-        self.assertIn("**CPU**, **GPU** and **VRAM**", legend)   # the pips' own legend stays
+        self.assertIn("**SYSTEM**", legend)   # the block's own legend
+        self.assertIn("**VIDEO**", legend)
+        self.assertNotIn("Cost pips", section)
 
     def test_controls_video_settings(self):
         controls = read("docs/CONTROLS.md")
         section = controls[controls.index("## Video settings (main menu > VIDEO)"):]
         section = section[:section.index("\n# ")] if "\n# " in section else section
-        lines = [l for l in section.splitlines() if "pips" not in l.lower() and "VERBOSE GPU row" not in l]
+        lines = [l for l in section.splitlines() if "pips" not in l.lower() and "MEMORY on the card" not in l and "VERBOSE GPU row" not in l]
         self.assertEqual(FORBIDDEN.findall("\n".join(lines)), [], "cost or memory wording in CONTROLS.md Video settings")
 
     def test_no_wu_and_no_geometry_counts_in_player_text(self):

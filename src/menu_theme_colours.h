@@ -12,3 +12,10 @@
 #define MW_MUTE (mw_theme->mute)
 #define MW_FAINT (mw_theme->faint)
 #define MW_VALUE (mw_theme->value)
+/* DOSSIER v2: the accent and the warning read the theme too (FEET FIRST: the same constants) */
+#undef MW_ACCENT
+#undef MW_ACCENT_RGB
+#undef MW_WARN
+#define MW_ACCENT (mw_theme->accent)
+#define MW_ACCENT_RGB (mw_theme->accent & 0x00ffffffu)
+#define MW_WARN (mw_theme->warn)

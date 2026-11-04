@@ -27,6 +27,7 @@ const ff_bsp_arena_t *level_firefight_contract_arena(int contract);   /* OUTPOST
 void level_firefight_contract_free(void);
 int level_firefight_contract(const controls_t *controls, const video_t *video, int music_volume, unsigned contract, unsigned level, ffr_table_t *record);   /* OUTPOST M3: play chain contract 1..27 at MISSION DIFFICULTY level (FF_DIFF_*); docs/archive/outpost/OUTPOST_CHAIN_API.md */
 unsigned level_firefight_sides(void);
+int level_firefight_side_map(int side);   /* F-FF-DISC-PROMPT: the map whose disc START asks for when this disc cannot host the side (the disc level_firefight_sides numbers), -1 none */
 unsigned level_firefight_arenas(int side);   /* the ARENA row's picks a side's host offers, one bit each (firefight.h FF_PICKS) */   /* the sides this disc can host, one bit each (FF_SIDE_*): the FIREFIGHT page's FIGHT row */
 extern int level_gallery_dev;   /* 1 only in the gallery-only image (make gallery, main.c): ONI DATABASE then keeps its tuning tabs and readouts; 0 in the game */
 int level_gallery(const controls_t *controls, const video_t *video, int *unlocks);   /* unlocks: menu_t.unlocks (MENU_UNLOCK_*), the viewer may set bits */

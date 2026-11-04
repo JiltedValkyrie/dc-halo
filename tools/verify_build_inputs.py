@@ -27,7 +27,7 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
      current (gallery_status), story_art.pak = assets_build/story_art.pak and newer than docs/images/outpost (absent folder: warning).
   6a. Disc profile (tools/assets/disc_profile.py): the map audio (audio_manifest.json encoding.profile) and the songs (profile_record.json) were
      baked with the cuts the build is made with (DISC_CUTS, PLAY_MODE); a switch needs the audio steps run again. Nothing recorded is "full".
-  6. A release (numbered) image (--release, or --cdi named halo-dce-v<M.m.p>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
+  6. A release (numbered) image (--release, or --cdi named halo-dce-v<NN>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
      scene clips (H2_SCENE_MAPS, in DCE_H2_MAPS or export/h2/maps).  Any other build: a warning.
 """
 import hashlib
@@ -67,10 +67,11 @@ FF_TERMINAL_NATIVE = ("a10", "d40")
 FF_FOLDERS = {"ffc40": "c40", "ffmaw": "d40"}   # disc 1's FIREFIGHT copies (build_map.stage_firefight_disc1) -> their host map
 # the Halo 2 maps of her scene clips in DREAMCAST MAGIC (tools/assets/h2_cortana_anims.py H2_SCENES); build_gallery.py skips a missing one silently
 H2_SCENE_MAPS = ("05b_deltatowers.map", "07b_forerunnership.map", "08b_deltacontrol.map")
-RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+\.\d+-b\d+([-.][^\\/]*)?\.cdi$", re.I)   # docs/VERSIONING.md: a numbered image
+RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+(?:\.\d+)?-b\d+([-.][^\\/]*)?\.cdi$", re.I)   # docs/VERSIONING.md: a numbered image
 # build step -> the generator files whose bytes its output depends on (bake_record.json keeps their hashes; point 5 of the hardening)
 STEP_SOURCES = {
-    "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py"),
+    "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py",
+               "tools/assets/shadow_proxy.py", *(f"tools/assets/shadow_proxy/{n}.json" for n in ("crewman_shadow_proxy", "crewman_reference_boxes"))),   # shadow_proxy: convert_models writes shadow_proxy.pak in this step (F-SHADOW-PROXY-GUARD)
     "bitmaps": ("tools/assets/convert_bitmaps.py", "tools/assets/convert_bsp.py", "tools/assets/holo_merge.py", "tools/assets/lily_quads.py", "tools/assets/opaque_runtime.py",
                 *(f"tools/assets/opaque_runtime/{m}.json" for m in ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40", "bloodgulch", "hangemhigh"))),   # opaque_runtime: the RGB565 stragglers table (F-RGB565-STRAGGLERS); convert_bsp.base_map: both steps read the map through it; holo_merge: the holo flipbook entries; lily_quads: the lily quads' quad (models) and baked bitmap (bitmaps)
     "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
@@ -84,7 +85,8 @@ RECORD = "bake_record.json"
 GALLERY_SOURCES = tuple("tools/assets/" + n for n in (
     "build_gallery.py", "h2_cortana.py", "h2_cortana_anims.py", "h2_codecs.py", "h2_chief.py", "h2_chief_hands.py", "h2_chief_cuts.json",
     "h2_chief_poses.json", "h2map.py", "texanim.py", "convert_models.py", "convert_bitmaps.py", "convert_anims.py", "custom_models.py",
-    "shadow_proxy.py", "env_reflect.py", "ring_sheen.py", "outpost_bodies.py", "halotags.py")) + ("src/gallery.h", PACKAGE_REL)
+    "shadow_proxy.py", "shadow_proxy/crewman_shadow_proxy.json", "shadow_proxy/crewman_reference_boxes.json",   # F-SHADOW-PROXY-GUARD (Parity): the proxy's JSON too
+    "env_reflect.py", "ring_sheen.py", "outpost_bodies.py", "halotags.py")) + ("src/gallery.h", PACKAGE_REL)
 GALLERY_RECORD = "gallery_inputs.json"
 TEXT_SUFFIXES = (".py", ".h", ".c", ".json", ".txt", ".md")   # hashed with CRLF folded to LF: a Windows checkout and a clone agree
 
@@ -420,6 +422,19 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     bad, warn = [], []
     times = times or SourceTimes(root)
 
+    # F-DOSSIER-SAIRA-DISC: the disc carries dossier_fonts.pak (24,492 B) exactly when src/menu_widgets.h MW_DOSSIER_SAIRA is 1. At 0 Makefile DISC_ASSETS can
+    # fall back to assets_build/menu, where an old pak stays (nothing is deleted); at 1 a missing pak would leave DOSSIER in the Halo fonts with the Saira credit rolling
+    import convert_fonts
+    header = root / "src" / "menu_widgets.h"   # absent only in a fixture tree without sources: no check
+    known = header.is_file()
+    ships, staged = known and convert_fonts.dossier_ships(header), (disc / "dossier_fonts.pak").is_file()
+    if known and staged and not ships:
+        bad.append(f"menu: dossier_fonts.pak is in {disc} but src/menu_widgets.h MW_DOSSIER_SAIRA is 0 (the Halo fonts; the pak and its credit do not ship). "
+                   f"Fix: {stage_cmd()} (the stage skips it), or move the file out of {disc}")
+    elif known and ships and not staged:
+        bad.append(f"menu: src/menu_widgets.h MW_DOSSIER_SAIRA is 1 but dossier_fonts.pak is not in {disc} (DOSSIER would fall back to the Halo fonts). "
+                   f"Fix: python tools/assets/convert_fonts.py, then {stage_cmd()}")
+
     # the disc root: the gallery (her viewer, the H2 Chief and OUTPOST's bodies read it outside the viewer too)
     gpak = built / "gallery" / "disc1"
     stale = gallery_status(root, built, times)
@@ -569,6 +584,13 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             t, src = times.newest(pictures + ["tools/assets/story_art.py"])
             if t > art.stat().st_mtime:
                 bad.append(f"story art: story_art.pak ({stamp(art.stat().st_mtime)}) is older than {src} ({stamp(t)}). Fix: {art_fix}")
+    # level banners (tools/assets/build_menu_banners.py, F-MENU-BANNERS): menu_banners_sp.pak is optional (LEVEL SELECT shows no pictures without it, the text stays)
+    banner_pak = built / "menu" / "menu_banners_sp.pak"
+    banner_fix = f"python tools/assets/build_menu_banners.py, then {stage_cmd()}"
+    if banner_pak.is_file():   # absent = no pictures on LEVEL SELECT (not a stale build); present but older than the tool = stale
+        t, src = times.newest(["tools/assets/build_menu_banners.py"])
+        if t > banner_pak.stat().st_mtime:
+            warn.append(f"menu banners: menu_banners_sp.pak ({stamp(banner_pak.stat().st_mtime)}) is older than {src} ({stamp(t)}). Fix: {banner_fix}")
     if art.is_file() and staged_maps:
         if not staged_art.is_file():
             bad.append(f"story art: story_art.pak is built but not staged. Fix: {stage_cmd()}")

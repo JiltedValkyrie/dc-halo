@@ -28,6 +28,13 @@ class MpEngineHost(unittest.TestCase):
         inc = sh4zam_include()
         if not CC or not inc:
             self.skipTest("needs a host compiler and SH4ZAM (third_party/sh4zam or SH4ZAM)")
+        flags = list(flags)
+        if "-ffast-math" in flags:
+            version = subprocess.check_output([CC, "--version"], text=True, timeout=30).lower()
+            if "clang" in version:
+                # SH4ZAM's unused complex helpers name INFINITY. Retain fast-math
+                # and Werror; suppress only Clang's warning for that declaration.
+                flags.append("-Wno-nan-infinity-disabled")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([CC, "-std=c11", "-O2", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(inc),
@@ -213,9 +220,9 @@ class MpVideo(unittest.TestCase):
         counts = re.findall(r"const int video_tab_row_count\[VIDEO_TABS_ALL\] = \{ ([\d, ]+) \};", mp)
         self.assertEqual([[int(x) for x in c.split(",")] for c in counts], [shaders_test, shaders_off])
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        for note in ("Sets all but RESOLUTION. In a match: 90% distance, no bump.", "Sets every option. In a match: 90% distance, no bump."):
+        for note in ("Sets all but resolution and AGE. XTREME asks first. In a match: 90% distance, no bump.", "Sets every tab, AGE aside. In a match: 90% distance, no bump."):   # Gouache + Scholar 11-03 (AGE and the XTREME question as the campaign line)
             self.assertIn(note, draw)
-            self.assertLessEqual(len(note), 60)
+            self.assertLessEqual(len(note), 100)
 
 
 class MpCarnage(MpEngineHost):

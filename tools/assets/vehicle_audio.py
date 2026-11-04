@@ -5,7 +5,7 @@ version 3, of its placed machines and controls (docs/AUDIO.md "Machine and contr
   python tools/assets/vehicle_audio.py --map a30 [--plan]
       --plan   census only: no audio is converted, nothing is written
 
-Only a map whose campaign module declares VEHICLES = True has gameplay vehicles (tools/assets/export_vehicles.py); a map without them (a10: its
+Only a map with gameplay vehicles (build_map.has_vehicles: campaign module VEHICLES = True, or an F15.v multiplayer vehicle map) gets their loops; a map without them (a10: its
 ships are cutscene cards) gets only the loops of its machines and controls, and a map with neither is left alone: any earlier output of this tool
 is removed.  A machine type is a machine or control tag with an `lsnd` attachment that the scenario places: the loops share the vehicles' voices.
 
@@ -666,13 +666,25 @@ def actor_census(m, name, index, boxes):
     return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, machines=machines)
 
 
+def other_users(m, name, scn):
+    """ambient_bank.other_users with F15.v's reach: a multiplayer vehicle map's globals list its vehicle types (matg multiplayer information, the
+    game engine's vehicle sets), so the globals reach every vehicle's own sounds; those are the vehicle object's (OpenCE attachments_new), not a
+    one-shot of the globals, and the walk stops at a vehi tag there. Every other map walks the whole graph as before."""
+    import ambient_bank as ab
+    import build_map
+    import sfx_areas as sa
+
+    class ObjectReach(sa.Reach):
+        def deps_of(self, tag):
+            return [] if tag.cls == "vehi" else super().deps_of(tag)
+    return ab.other_users(m, ObjectReach(m) if name in build_map.MP_VEHICLE_MAPS else sa.Reach(m), scn)
+
+
 def oneshots(m, name, by_tag, snds_needed_elsewhere):
     """snd! tags of the vehicle sound folder that a script or the globals play as one-shots and that the sound pak cannot play (stereo or too
     long): the lifeboat crash is stereo, so sfx_play never started it.  Returns tag list (sorted)."""
-    import ambient_bank as ab
-    import sfx_areas as sa
     scn = m.find("scnr")[0].node
-    shared = ab.other_users(m, sa.Reach(m), scn)
+    shared = other_users(m, name, scn)
     out = []
     for tag in sorted(shared):
         t = m.tags[tag]
@@ -749,13 +761,13 @@ def build(name, plan_only=False, jobs=None):
     base = ROOT / "assets_build" / name
     sfx_dir = base / "sfx"
     out_dir = base / SOUND_DIR
+    import build_map
     import campaign_maps
-    module = campaign_maps.load(name)
-    if module is None:
+    has_vehicles = build_map.has_vehicles(name)   # the build steps' rule: a campaign module's VEHICLES, or a multiplayer map that places them (F15.v)
+    if campaign_maps.load(name) is None and not has_vehicles:
         clean(base)
         print(f"{name}: no campaign module, no vehicle or machine sound")
         return None
-    has_vehicles = bool(getattr(module, "VEHICLES", False))
     audio = ht.audio_dir(name)
     manifest = json.loads((audio / "audio_manifest.json").read_text(encoding="utf-8"))
     index = json.loads((base / "bsp" / "bsp_index.json").read_text(encoding="utf-8"))
@@ -796,7 +808,7 @@ def build(name, plan_only=False, jobs=None):
         c["fns"] += extra["fns"]
         c["snds"].update(extra["snds"])
         c["shots"] += [dict(tag=NONE32, path=None, gain=0.0, zero_gain=0.0, one_gain=0.0, min_dist=0.0, max_dist=0.0)] * (2 * len(extra["types"]))
-    shared = ab.other_users(m, sa.Reach(m), scn)
+    shared = other_users(m, name, scn)
     wanted = {}                                   # snd tag -> {area}
     for a in c["atts"]:
         t = a["track"]

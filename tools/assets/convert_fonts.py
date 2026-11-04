@@ -13,6 +13,8 @@ Font blob (little endian):
 The system font (id 3) has no reader in the port: an empty row, so FONT_COUNT stands (heap diet, -32 KB on every map).
 Also writes assets_build/menu/dossier_fonts.pak (F-DOSSIER-SAIRA, the DOSSIER theme): the same layout with two rows, Saira Semi Condensed Bold and Medium (OFL 1.1, third_party/saira-semi-condensed),
 packed 2: linear coverage, nibble * 17. Tracking is baked into the advance; no kerning. ASCII 32..126.
+Only while src/menu_widgets.h MW_DOSSIER_SAIRA is 1 (F-DOSSIER-SAIRA-DISC, Lead 11-03): at 0 the Saira loaders compile out, so the pak is not written and
+tools/assets/build_map.py never stages one (24,492 B off the disc); the credits' typeface lines go with it (src/credits_text.c).
 Pen model: draw the glyph at (pen_x - origin_x, baseline_y - origin_y), then pen_x += advance.
 """
 import argparse
@@ -29,11 +31,23 @@ DOSSIER_OUT = OUT.with_name("dossier_fonts.pak")
 SAIRA = ROOT / "third_party" / "saira-semi-condensed"
 DOSSIER_FONTS = (("SairaSemiCondensed-Bold", 27, 2), ("SairaSemiCondensed-Medium", 16, 1))   # font.h FONT_DOSSIER_TITLE, _TEXT; px em, px tracking (Cortana's spec, her pick)
 ATLAS_W = 256
+MENU_WIDGETS_H = ROOT / "src" / "menu_widgets.h"
 # font id (runtime enum order) -> tag path
 SYSTEM_FONT = 3
 FONTS = [r"ui\interstate", r"ui\large_ui", r"ui\small_ui", r"old tags\internal system plain"]
 NONE = 0xFFFF
 ATLAS_LEVELS = (0, 104, 124, 140, 154, 167, 178, 189, 199, 208, 217, 225, 233, 240, 248, 255)   # every coverage value of the three UI fonts: the packed atlas is lossless (raises on any other)
+
+
+def dossier_ships(header=MENU_WIDGETS_H):
+    """True when the build carries the Saira loaders (src/menu_widgets.h MW_DOSSIER_SAIRA 1): only then dossier_fonts.pak is written and staged
+    (and tools/verify_build_inputs.py refuses a disc folder holding one at 0)."""
+    header = Path(header)
+    import re
+    m = re.search(r"^#define MW_DOSSIER_SAIRA ([01])\b", header.read_text(encoding="utf-8"), re.M)
+    if not m:
+        raise ValueError(f"MW_DOSSIER_SAIRA not found in {header}")
+    return m.group(1) == "1"
 
 
 def pack(glyphs):
@@ -168,7 +182,10 @@ def main():
             OUT.parent.mkdir(parents=True, exist_ok=True)
             preview(i, name, info)
     print(f"Original Halo fonts: {OUT} ({write_pak(OUT, blobs)} bytes)")
-    print(f"DOSSIER fonts: {DOSSIER_OUT} ({write_pak(DOSSIER_OUT, [build_saira(SAIRA / (name + '.ttf'), size, track) for name, size, track in DOSSIER_FONTS])} bytes)")
+    if dossier_ships():
+        print(f"DOSSIER fonts: {DOSSIER_OUT} ({write_pak(DOSSIER_OUT, [build_saira(SAIRA / (name + '.ttf'), size, track) for name, size, track in DOSSIER_FONTS])} bytes)")
+    else:
+        print("DOSSIER fonts: not written (MW_DOSSIER_SAIRA 0: the Halo fonts; the disc stage skips dossier_fonts.pak)")
 
 
 if __name__ == "__main__":

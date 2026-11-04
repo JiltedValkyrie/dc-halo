@@ -500,8 +500,15 @@ class ExplicitProfileBakeTests(unittest.TestCase):
             self.assertFalse([p for p in on_disc if p.suffix in (".json", ".png", ".obj", ".md", ".txt")])   # PC only
 
     def test_no_project_means_no_pin(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(cp, "PROJECT", Path(tmp) / "none"):
+        # a folder that ships no Recommended Settings (an explicit / test folder): no project.json means no pin
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(cp, "PROJECT", Path(tmp) / "none"), mock.patch.object(cp, "RECOMMENDED_DIR", Path(tmp) / "no-recommended"):
             self.assertIsNone(self.builder.freeze_pin(Path(tmp) / "pin.json"))
+
+    def test_default_folder_without_project_gives_the_recommended_pin(self):
+        # by design (tools/mapeditor/recommended): the editor's default folder with no project.json is served the shipped Recommended Settings
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(cp, "PROJECT", Path(tmp) / "none"):
+            self.assertEqual(cp.recommended_map_of(cp.PROJECT), "a10")
+            self.assertFalse(cp.PROJECT.exists())   # served from memory, nothing written
 
 
 class BuildScriptTests(unittest.TestCase):

@@ -58,7 +58,7 @@ static int run(const char *root, const ff_bsp_arena_t *a, const char *label, uns
 int main(int argc, char **argv) {
     const char *root = argc > 1 ? argv[1] : "assets_build", *pieces = argc > 2 ? argv[2] : "tools/assets/outpost_arenas";
     for (unsigned k = 0; k < FFSR_ANGLES; k++) { cs[k] = cosf((float)k * (6.2831853f / FFSR_ANGLES)); sn[k] = sinf((float)k * (6.2831853f / FFSR_ANGLES)); }
-    static const int pinned[4] = { 17, 11, 13, 15 };   /* LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT */   /* measured with the connectivity check (lanes of 24, the number printed in the table) */
+    static const int pinned[4] = { 17, 11, 13, 15 };   /* BEACHHEAD, HIGH GROUND, ICEFALL, WHITEOUT */   /* measured with the connectivity check (lanes of 24, the number printed in the table) */
     int ran = 0;
     for (unsigned ai = 0; ai < 4; ai++) {
         const ff_bsp_arena_t *a = &ff_bsp_arenas[ai];

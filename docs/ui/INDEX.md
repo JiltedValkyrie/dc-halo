@@ -11,3 +11,8 @@ Menus, pause, button labels, pregame theme, player guide and controls. One row p
 | UI-05 | Resident pause lifecycle | Pause lifecycle, OpenCE evidence | LIVING | 2026-10-26 | [PAUSE.md](../archive/ui/PAUSE.md) |
 | UI-06 | Pre-game menu theme and MESSENGER plan | Pre-game menu theme and MESSENGER plan (pending) | LIVING | 2026-10-28 | [PREGAME_MENU_THEME.md](../archive/ui/PREGAME_MENU_THEME.md) |
 | UI-07 | Settings + Video rearrangement | Proposed settings tree, DEBUG out of VIDEO, Halo 2 menu reference, locked look + theme table spec, port pending | OPEN | 2026-11-01 | [SETTINGS_REARRANGE.md](../archive/ui/SETTINGS_REARRANGE.md) |
+| UI-08 | Menu wording sheet (Gouache + Scholar, Parity confirmed) | Every menu / help / note string, today vs final; VMU lines | LIVING | 2026-11-03 | [MENU_WORDING.md](../archive/ui/MENU_WORDING.md) |
+| UI-09 | CUSTOMISE brief (MP player page) | Callsign, armour shade, gender; first row of MULTIPLAYER | LIVING | 2026-11-03 | [CUSTOMISE_BRIEF.md](../archive/ui/CUSTOMISE_BRIEF.md) |
+| UI-10 | FRIENDS brief (MP friend list) | Own page under JOIN, saved name + address, 16 max | LIVING | 2026-11-03 | [FRIENDS_BRIEF.md](../archive/ui/FRIENDS_BRIEF.md) |
+| UI-11 | ODST + Reach menu reference | Layout and tone reference for the themes (no art copied) | LIVING | 2026-11-03 | [ODST_MENU_REFERENCE.md](../archive/ui/ODST_MENU_REFERENCE.md) |
+| UI-12 | VMU LOADOUT screen | Gouache layout of the VMU loadout LCD; CODED, Gouache GOOD | LIVING | 2026-11-03 | [VMU_LOADOUT.md](../archive/ui/VMU_LOADOUT.md) |

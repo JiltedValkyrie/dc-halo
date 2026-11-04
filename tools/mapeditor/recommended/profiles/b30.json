@@ -1,0 +1,804 @@
+{
+  "actors": [],
+  "baseline": "b38c819e8d99bb7657075505782cec51c7570ff8d48bdf343f87f386eb50dfb2",
+  "created_utc": "2026-10-31T00:32:09.211756+00:00",
+  "id": "1cc902f1-2562-406c-992d-27fc4fb26ac6",
+  "name": "Saved 2026-10-30 20:32",
+  "placements": [
+    {
+      "block_index": 152,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #152",
+      "pos": [
+        30.312278747558594,
+        -14.936002731323242,
+        9.045280456542969
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 538,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "shaft_box_7",
+      "pos": [
+        29.490856170654297,
+        26.535839080810547,
+        18.045923233032227
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 539,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "shaft_box_6",
+      "pos": [
+        29.472387313842773,
+        17.42539405822754,
+        18.045923233032227
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 540,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "shaft_box_5",
+      "pos": [
+        31.462488174438477,
+        21.358646392822266,
+        18.045923233032227
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 541,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #541",
+      "pos": [
+        27.99644660949707,
+        -29.383010864257812,
+        9.242477416992188
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 542,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #542",
+      "pos": [
+        31.098222732543945,
+        -16.522014617919922,
+        9.045280456542969
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 543,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #543",
+      "pos": [
+        54.65003204345703,
+        -20.368730545043945,
+        2.2096166610717773
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 544,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #544",
+      "pos": [
+        57.461788177490234,
+        -20.397441864013672,
+        1.7436696290969849
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 545,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "shaft_box_4",
+      "pos": [
+        32.1346321105957,
+        22.04995346069336,
+        18.273927688598633
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 573,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "shaft_box_1",
+      "pos": [
+        22.518497467041016,
+        20.803136825561523,
+        18.045923233032227
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 574,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "shaft_box_2",
+      "pos": [
+        22.385051727294922,
+        23.956783294677734,
+        18.045923233032227
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 575,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "shaft_box_3",
+      "pos": [
+        23.234731674194336,
+        25.070615768432617,
+        18.277841567993164
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 580,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 60,
+      "name": "tree_leafydense_doublewide #580",
+      "pos": [
+        0.13899658620357513,
+        9.572249412536621,
+        17.509958267211914
+      ]
+    },
+    {
+      "block_index": 585,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 60,
+      "name": "tree_leafydense_doublewide #585",
+      "pos": [
+        -13.19745922088623,
+        3.03558349609375,
+        16.021366119384766
+      ]
+    },
+    {
+      "block_index": 586,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 34,
+      "name": "tree_leafy_doublewide #586",
+      "pos": [
+        -9.849106788635254,
+        0.6036707758903503,
+        16.282920837402344
+      ]
+    },
+    {
+      "block_index": 611,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 34,
+      "name": "tree_leafy_doublewide #611",
+      "pos": [
+        -18.348350524902344,
+        26.41558265686035,
+        12.460090637207031
+      ]
+    },
+    {
+      "block_index": 616,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #616",
+      "pos": [
+        -1.584235429763794,
+        20.80858612060547,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 617,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #617",
+      "pos": [
+        -1.4585680961608887,
+        20.337448120117188,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 618,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #618",
+      "pos": [
+        -0.3037050664424896,
+        19.378896713256836,
+        10.237675666809082
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 619,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #619",
+      "pos": [
+        0.4648870527744293,
+        21.201072692871094,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 620,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #620",
+      "pos": [
+        0.7694981694221497,
+        20.829755783081055,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 621,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #621",
+      "pos": [
+        2.244412660598755,
+        18.940736770629883,
+        10.19166374206543
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 622,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #622",
+      "pos": [
+        2.5975592136383057,
+        19.483537673950195,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 623,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #623",
+      "pos": [
+        1.3708266019821167,
+        16.374860763549805,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 624,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #624",
+      "pos": [
+        4.449395656585693,
+        16.110502243041992,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 625,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #625",
+      "pos": [
+        4.46211576461792,
+        16.608169555664062,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 626,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #626",
+      "pos": [
+        4.349656581878662,
+        23.516159057617188,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 627,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #627",
+      "pos": [
+        6.161538600921631,
+        21.981351852416992,
+        10.228483200073242
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 628,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #628",
+      "pos": [
+        7.510658264160156,
+        25.013368606567383,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 629,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #629",
+      "pos": [
+        6.14715051651001,
+        18.37759017944336,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 630,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #630",
+      "pos": [
+        6.403009414672852,
+        18.787525177001953,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 631,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #631",
+      "pos": [
+        6.638364791870117,
+        19.20943260192871,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 632,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #632",
+      "pos": [
+        27.060575485229492,
+        -29.99522590637207,
+        9.045280456542969
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 633,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #633",
+      "pos": [
+        2.9716243743896484,
+        22.12228012084961,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 634,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #634",
+      "pos": [
+        1.6943355798721313,
+        23.479934692382812,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 635,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #635",
+      "pos": [
+        1.456434726715088,
+        22.705869674682617,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 636,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #636",
+      "pos": [
+        14.02141284942627,
+        15.537423133850098,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 637,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #637",
+      "pos": [
+        13.58177375793457,
+        15.327558517456055,
+        10.0008544921875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 644,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #644",
+      "pos": [
+        -54.547607421875,
+        2.0825114250183105,
+        3.18564772605896
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 646,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #646",
+      "pos": [
+        -55.1134033203125,
+        2.0475003719329834,
+        3.185892105102539
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 653,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #653",
+      "pos": [
+        -54.65279006958008,
+        13.121021270751953,
+        2.847551107406616
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 654,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #654",
+      "pos": [
+        -56.824119567871094,
+        13.778322219848633,
+        2.674006700515747
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 657,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #657",
+      "pos": [
+        -53.95738220214844,
+        2.1074113845825195,
+        3.182560920715332
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 658,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #658",
+      "pos": [
+        -55.834716796875,
+        8.00843334197998,
+        4.278622627258301
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 659,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #659",
+      "pos": [
+        -52.50298309326172,
+        5.049000263214111,
+        3.703829288482666
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 660,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #660",
+      "pos": [
+        -52.5286979675293,
+        4.546067237854004,
+        3.615798234939575
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 662,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "c_storage #662",
+      "pos": [
+        -54.81427001953125,
+        12.676920890808105,
+        2.9373977184295654
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 0,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1925,
+      "name": "insertion_pelican_2",
+      "pos": [
+        -70.95850372314453,
+        28.00819969177246,
+        1.9723299741744995
+      ]
+    },
+    {
+      "block_index": 1,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1925,
+      "name": "insertion_pelican_1",
+      "pos": [
+        -59.45949935913086,
+        35.373199462890625,
+        3.3058600425720215
+      ]
+    },
+    {
+      "block_index": 2,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1925,
+      "name": "temp_pelican",
+      "pos": [
+        -23.0,
+        35.0,
+        18.0
+      ]
+    },
+    {
+      "block_index": 4,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1961,
+      "name": "lid_cship",
+      "pos": [
+        26.710296630859375,
+        28.737215042114258,
+        20.869592666625977
+      ]
+    },
+    {
+      "block_index": 6,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1925,
+      "name": "hog_pelican",
+      "pos": [
+        66.0,
+        59.0,
+        8.0
+      ]
+    },
+    {
+      "block_index": 9,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1925,
+      "name": "extraction_pelican",
+      "pos": [
+        63.90517044067383,
+        60.06306838989258,
+        0.19250407814979553
+      ]
+    },
+    {
+      "block_index": 1,
+      "kind": "equipment",
+      "model_tag": 2041,
+      "name": "active camoflage #1",
+      "pos": [
+        2.1918752193450928,
+        -18.27687644958496,
+        -14.864139556884766
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 2,
+      "kind": "equipment",
+      "model_tag": 2069,
+      "name": "frag grenade #2",
+      "pos": [
+        3.835880994796753,
+        -22.566987991333008,
+        -2.363382577896118
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 3,
+      "kind": "equipment",
+      "model_tag": 2069,
+      "name": "frag grenade #3",
+      "pos": [
+        3.7461249828338623,
+        -22.19344711303711,
+        -2.3631386756896973
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 4,
+      "kind": "equipment",
+      "model_tag": 2069,
+      "name": "frag grenade #4",
+      "pos": [
+        3.253420352935791,
+        -22.051908493041992,
+        -2.363382577896118
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 5,
+      "kind": "equipment",
+      "model_tag": 2057,
+      "name": "healthpack #5",
+      "pos": [
+        3.2878735065460205,
+        -23.7149600982666,
+        -2.3543832302093506
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 23,
+      "kind": "equipment",
+      "model_tag": 546,
+      "name": "pistol ammo #23",
+      "pos": [
+        3.7833192348480225,
+        -23.60808753967285,
+        -2.2237110137939453
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 24,
+      "kind": "equipment",
+      "model_tag": 546,
+      "name": "pistol ammo #24",
+      "pos": [
+        3.31899094581604,
+        -24.264381408691406,
+        -2.2210400104522705
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 25,
+      "kind": "equipment",
+      "model_tag": 546,
+      "name": "pistol ammo #25",
+      "pos": [
+        3.695742130279541,
+        -21.75279426574707,
+        -2.295910120010376
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 26,
+      "kind": "equipment",
+      "model_tag": 2064,
+      "name": "over shield #26",
+      "pos": [
+        20.368515014648438,
+        -34.746246337890625,
+        -10.820076942443848
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 27,
+      "kind": "equipment",
+      "model_tag": 2057,
+      "name": "healthpack #27",
+      "pos": [
+        3.9015815258026123,
+        -24.404888153076172,
+        -2.3543832302093506
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 2,
+      "kind": "weapon",
+      "model_tag": 514,
+      "name": "pistol #2",
+      "pos": [
+        12.666899681091309,
+        -31.859365463256836,
+        -2.3643782138824463
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 3,
+      "kind": "weapon",
+      "model_tag": 171,
+      "name": "assault rifle #3",
+      "pos": [
+        4.005337715148926,
+        -23.004545211791992,
+        -2.3543832302093506
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 4,
+      "kind": "weapon",
+      "model_tag": 514,
+      "name": "pistol #4",
+      "pos": [
+        3.3458919525146484,
+        -22.326520919799805,
+        -2.36438250541687
+      ],
+      "representation": "card"
+    }
+  ],
+  "schema": 3,
+  "source_fingerprint": "b38c819e8d99bb7657075505782cec51c7570ff8d48bdf343f87f386eb50dfb2",
+  "spawns": []
+}

@@ -21,12 +21,14 @@ int main(int argc, char **argv) {
     m.theme = 1;
     CHECK(menu_draw_page(&sink, &m, &info));
     CHECK(mw_theme->rules == 0 && mw_wash_theme->rules == 1);
+    CHECK(mw_theme->accent == MW_ACCENT && mw_theme->band_alpha == MW_BAND_ALPHA);   /* outside a page: today's amber widgets (FIREFIGHT overlays, terminal, picker) */
     m.page = PAGE_THEME_ASK; m.theme = 0; m.theme_row = 1;
     CHECK(menu_draw_page(&sink, &m, &info));
     CHECK(mw_theme->rules == 0 && mw_wash_theme->rules == 1);   /* the highlighted row is the preview */
     m.page = PAGE_MAIN;
     CHECK(menu_draw_page(&sink, &m, &info));
     CHECK(mw_wash_theme->rules == 0);
+    CHECK(mw_wash_theme->accent == MW_PAPER && mw_wash_theme->tick == MW_TICK && mw_wash_theme->band_alpha == 0);   /* FEET FIRST pass 1: paper, the tick, no band */
     puts("menu_theme_test: ok");
     return 0;
 }

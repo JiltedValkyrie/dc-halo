@@ -105,10 +105,47 @@ int menu_frame_icon(const mw_sink_t *s, unsigned icon, int x, int y) {
     return 1;
 }
 
+/* Level banners: the page's request (set, id, rectangle) for the scene to draw, and whether it is on. Set by frame_image during a frame draw (the page draws only
+ * when what it shows changed, menu_cache.c), so the request holds between draws exactly as the frame does. */
+static struct { int on, set, id, x, y, w, h; } banner_req;
+static const menu_frame_banners_t *banners;
+
+void menu_frame_set_banners(const menu_frame_banners_t *set) { banners = set; }
+
+static int asked, refused = -1;   /* see frame_image */
+void menu_frame_banner_forget(void) { banner_req.on = 0; refused = -1; }
+
+int menu_frame_banner(int *set, int *id, int *x, int *y, int *w, int *h) {
+    if (!banner_req.on) return 0;
+    *set = banner_req.set; *id = banner_req.id; *x = banner_req.x; *y = banner_req.y; *w = banner_req.w; *h = banner_req.h;
+    return 1;
+}
+
+/* asked: this page asked for a picture (BEGIN clears it). refused: the set the loader refused (no pack, no VRAM above the reserve) on this page: not asked
+ * again on every redraw (LEFT / RIGHT on LEVEL would reopen the pak each time); cleared when the page leaves (END with no request frees) or the scene shuts down. */
+static int frame_image(void *user, int set, int id, int x, int y, int w, int h) {
+    (void)user;
+    if (set == MW_IMAGE_BEGIN) { banner_req.on = 0; asked = 0; return 0; }
+    if (set == MW_IMAGE_END) {   /* the page asked for no banner: they go (leaving the campaign list frees the video memory) */
+        if (!asked) { if (banners && banners->free) banners->free(); refused = -1; }
+        return 0;
+    }
+    asked = 1;
+    if (!banners || !banners->load || !banners->has || id < 0) { banner_req.on = 0; return 0; }
+    if (set != refused) {
+        if (!banners->load(set)) refused = set;
+        else refused = -1;
+    }
+    if (set == refused || !banners->has(set, id)) { banner_req.on = 0; return 0; }
+    banner_req.on = 1; banner_req.set = set; banner_req.id = id; banner_req.x = x; banner_req.y = y; banner_req.w = w; banner_req.h = h;
+    return 1;
+}
+
 void menu_frame_sink(mw_sink_t *sink, menu_frame_t *frame) {
     sink->user = frame;
     sink->rect = frame_rect;
     sink->text = frame_text;
     sink->width = frame_width;
     sink->glow = frame_glow;
+    sink->image = frame_image;
 }

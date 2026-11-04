@@ -34,7 +34,7 @@ static uint16_t reference_blend(uint16_t d, uint32_t argb) {
 }
 
 static int glow_calls, glow_rects;
-static int slab_top(const uint16_t *frame) { for (int y = 0; y < 480; y++) if (frame[y * 640 + 2] == 0xffb3) return y; return -1; }
+static int slab_top(const uint16_t *frame) { for (int y = 0; y < 480; y++) if (frame[y * 640 + MD_LIST_X - 13] == menu_argb4444(MW_TICK)) return y; return -1; }   /* FEET FIRST pass 1: the 3 px tick */
 static void g_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; (void)x; (void)y; (void)w; (void)h; (void)argb; glow_rects++; }
 static void g_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) { (void)u; (void)f; (void)x; (void)b; (void)s; (void)argb; (void)pct; }
 static int g_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; (void)f; (void)pct; return (int)strlen(s) * 8; }
@@ -88,7 +88,7 @@ int main(int argc, char **argv) {
         }
 
     /* the glow is the PVR's: a sink with a glow callback gets it and no rect of that area; one without draws a plain rect; the accent bar stays a rect */
-    mw_sink_t with = { NULL, g_rect, g_text, g_width, g_glow }, without = { NULL, g_rect, g_text, g_width, NULL };
+    mw_sink_t with = { NULL, g_rect, g_text, g_width, g_glow, NULL }, without = { NULL, g_rect, g_text, g_width, NULL, NULL };
     glow_calls = glow_rects = 0;
     mw_selected_bar(&with, 30, 100, 244, 25, 20);
     CHECK(glow_calls == 1 && glow_rects == 1);
@@ -102,7 +102,7 @@ int main(int argc, char **argv) {
     }
     CHECK(mw_glow_alpha(0) == 0x38 && mw_glow_alpha(400) == 0x38 + 50 / 3);
 
-    /* a list page's selected row is the amber slab in the frame, from the screen's left edge; the glow quad is not used; a page without a selection has none */
+    /* a list page's selected row is the ice tick in the frame (FEET FIRST pass 1, was the slab); the glow quad is not used; a page without a selection has none */
     static uint16_t frame[640 * 480];
     menu_frame_t shown = { frame, 640, 480, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &shown);

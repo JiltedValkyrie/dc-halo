@@ -45,7 +45,7 @@ class OutpostTrain(unittest.TestCase):
         self.assertIn("OP_ROW_PROFILE, OP_ROW_FIELDOPS, OP_ROWS", read("src/menu.h"))
         draw = read("src/menu_draw.c")
         self.assertIn('"PROFILE", "FIELD OPS (VMU)" };', draw)
-        note = re.search(r'"(Your Spartan\'s training on a VMU card[^"]*)"', draw)
+        note = re.search(r'"(Training on a VMU card[^"]*)"', draw)   # pass 2 wording (Gouache / Scholar 11-03)
         self.assertIsNotNone(note)
         # the menu note rule (AGENTS.md): what, not where, 100 characters at most
         self.assertLessEqual(len(note.group(1)), 100)

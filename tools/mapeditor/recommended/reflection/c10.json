@@ -1,0 +1,9 @@
+{
+ "bsp": {},
+ "models": {
+  "scenery\\vehicles\\pelican_crashed\\pelican_crashed": {
+   "vehicles\\pelican\\shaders\\pelican_glass": true
+  }
+ },
+ "version": 1
+}

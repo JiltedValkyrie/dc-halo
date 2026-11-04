@@ -36,7 +36,7 @@ static uint64_t timer_ms_gettime64(void) { return clock_us / 1000; }
 static uint64_t screen_us, split_tick_us, split_wait_us, split_draw_us;
 static unsigned split_drawn, split_skipped, session_skips;
 static uint64_t last_draw_ms;
-static int force_draw;
+static int force_draw, message;
 static float overall_fraction(size_t done, int known) { (void)done; (void)known; fractions++; return 0; }
 static void progress_draw(size_t done, size_t total, int known) { (void)done; (void)total; (void)known; draws++; clock_us += 30000; split_wait_us += 25000; }
 '''
@@ -54,7 +54,7 @@ int main(void) {
     if (draws != 2) bad |= 4;
     force_draw = 1;   /* loading_show_now */
     progress(0, 0, 0);
-    if (draws != 3 || force_draw) bad |= 8;
+    if (draws != 3 || force_draw || !message) bad |= 8;   /* G7: a forced screen is a message: its lines show */
     if (split_drawn != 3 || split_wait_us != 75000 || split_draw_us != 15000) bad |= 16;   /* the wait is apart from the draw: 3 x 30 ms, 25 of each the vsync */
     if (fractions != 100) bad |= 32;   /* the skipped calls keep the session's bookkeeping */
     printf(bad ? "bad %d\n" : "ok\n", bad);
@@ -84,7 +84,8 @@ class Throttle(unittest.TestCase):
         self.assertIn("void loading_show_now(const char *stage,const char *asset)", loading)
         self.assertIn("void loading_show_now(const char *stage, const char *asset);", read("src/loading.h"))
         # a message nothing follows is drawn at once
-        self.assertIn("loading_show_now(stage, mi ? mi->title : \"\")", read("src/disc_prompt.c"))
+        self.assertIn("loading_title(mi ? mi->title : NULL);", read("src/disc_prompt.c"))   # G7: the level is the title
+        self.assertIn("loading_show_now(stage, \"\");", read("src/disc_prompt.c"))
         level = read("src/level.c")
         self.assertIn('loading_show_now("768x480 not used"', level)
         self.assertEqual(level.count('loading_show_now("Reloading everything"'), 2)

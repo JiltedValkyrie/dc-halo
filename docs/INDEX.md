@@ -10,7 +10,7 @@ Start with [ROADMAP.md](ROADMAP.md) (live status tables). One INDEX per category
 - [firefight/INDEX.md](firefight/INDEX.md): FIREFIGHT mode and bot bible (2 rows)
 - [graphics/INDEX.md](graphics/INDEX.md): Visuals: culling, detail maps, sh4der glow, props, lighting, Chief look (28 rows)
 - [audio/INDEX.md](audio/INDEX.md): Audio conversion, census, generated audio reports, music notes (8 rows)
-- [ui/INDEX.md](ui/INDEX.md): Menus, pause, button labels, pregame theme, player guide and controls (6 rows)
+- [ui/INDEX.md](ui/INDEX.md): Menus, pause, button labels, pregame theme, player guide and controls (10 rows)
 - [build/INDEX.md](build/INDEX.md): Build, versioning, profiling, map editor, probe images, perf notes (12 rows)
 - [reference/INDEX.md](reference/INDEX.md): Asset pipeline, design overview, OpenCE traces, halo-64 notes, surveys, handoffs (14 rows)
 

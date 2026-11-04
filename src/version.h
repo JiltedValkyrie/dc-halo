@@ -8,6 +8,17 @@
 #define HALO_VERSION_MAJOR 0
 #define HALO_VERSION_MINOR 5
 #define HALO_VERSION_PATCH 5
+/* F-MP-VERSION (her 2026-11-03): the MULTIPLAYER half's own version, the same rule, set by hand by dc-halo-lead like the campaign's (never lowered). A label only: one
+ * build counter for every image (docs/BUILDS.md). halo_version_string / halo_version_long do not carry it. */
+#define HALO_MP_VERSION_MAJOR 0
+#define HALO_MP_VERSION_MINOR 1
+#define HALO_MP_VERSION_PATCH 5
+/* The screens' and image names' spelling (her 2026-11-03): the percent is the number, two digits: 0,5,5 -> "0.55" (10*5+5), MP 0,1,5 -> "0.15", 1,0,0 -> "1.00". MINOR
+ * and PATCH are one digit each, so the two digits are MINOR then PATCH: a literal, built at compile time (menu_draw.c version_text; image names spell it the same way, tools/build_number.py).
+ * The two strings below keep "0.5.5" (menu_net.c hash, launcher log tag). */
+#define HALO_VERSION_STR_(x) #x
+#define HALO_VERSION_STR(x) HALO_VERSION_STR_(x)
+#define HALO_VERSION_SHOWN(major, minor, patch) HALO_VERSION_STR(major) "." HALO_VERSION_STR(minor) HALO_VERSION_STR(patch)
 
 void halo_version_set_dev(int dev);   /* a dev image: halo_version_string says "Debug Mode" after the build number */
 const char *halo_version_string(void);   /* "v0.3.8 Build 12 (d68b288)" */

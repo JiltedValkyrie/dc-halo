@@ -30,7 +30,7 @@ static void backdrop(uint16_t *px) {
     }
 }
 
-/* the logo as scene.c draws it: its art 1:1 at (44, 44) on every page but the title (400 wide at (52, 105)) */
+/* the logo as scene.c draws it: its art 1:1 at (44, 44) on every page but the title (F-TITLE-LOCKUP: MW_TITLE_LOGO_W wide at MW_TITLE_LOGO_X, MW_TITLE_LOGO_Y) */
 static int logo_art_w, logo_art_h;
 static void draw_logo(uint16_t *px, const uint16_t *logo, int x0, int y0, int w, int h) {
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
@@ -138,7 +138,7 @@ int main(int argc, char **argv) {
     mw_sink_t sink;
     menu_frame_t shown = { frame, W, H, 0, 0, 0, 0, 0 };
     menu_frame_sink(&sink, &shown);
-    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "0.3.6  b412  25f0f40", "", section_name, 0 };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "v0.5.5 Build 999 Debug Mode (abcdef0-dirty)", "", section_name, 0 };
     static menu_t m;
     char name[64];
     static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";
@@ -186,7 +186,7 @@ int main(int argc, char **argv) {
         }
         overlay(out, frame);
         if (logo) {
-            if (m.page == PAGE_TITLE) draw_logo(out, logo, 52, 105, 400, 400 * logo_art_h / logo_art_w);
+            if (m.page == PAGE_TITLE) draw_logo(out, logo, MW_TITLE_LOGO_X, MW_TITLE_LOGO_Y, MW_TITLE_LOGO_W, MW_TITLE_LOGO_W * logo_art_h / logo_art_w);
             else if (m.page == PAGE_MAIN) draw_logo(out, logo, 44, 44, logo_art_w, logo_art_h);
         }
         snprintf(name, sizeof(name), "%02d_%s", n, label);

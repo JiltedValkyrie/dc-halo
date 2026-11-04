@@ -32,6 +32,19 @@ def _root(root):
     return Path(root) if root is not None else ROOT
 
 
+SHIPPED = ROOT / "tools" / "mapeditor" / "recommended" / "reflection"   # Recommended Settings: her choices, used where the editor folder has no file yet
+
+
+def _read_file(path, shipped, root):
+    """The file's text; the shipped Recommended Settings file when this clone's editor folder has none (only for the repo's own root). OSError if neither."""
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except OSError:
+        if _root(root).resolve() != ROOT.resolve():
+            raise
+        return (SHIPPED / shipped).read_text(encoding="utf-8")
+
+
 def project_dir(map_id, root=None):
     base = _root(root) / "assets_editable" / "dce-map-editor"
     return base if map_id == DEFAULT_MAP else base / "maps" / map_id
@@ -63,7 +76,7 @@ def global_file_path(root=None):
 def load_global(root=None):
     """{name_key: bool}; {} when the file is missing or unreadable, non-bool values dropped."""
     try:
-        raw = json.loads(global_file_path(root).read_text(encoding="utf-8"))
+        raw = json.loads(_read_file(global_file_path(root), "all_maps.json", root))
     except (OSError, ValueError):
         return {}
     names = raw.get("names") if isinstance(raw, dict) else None
@@ -99,7 +112,7 @@ def load(map_id, root=None):
     """The file's data; the empty skeleton when it is missing or unreadable."""
     data = _skeleton()
     try:
-        raw = json.loads(file_path(map_id, root).read_text(encoding="utf-8"))
+        raw = json.loads(_read_file(file_path(map_id, root), f"{map_id}.json", root))
     except (OSError, ValueError):
         return data
     if isinstance(raw, dict):

@@ -1,0 +1,6230 @@
+{
+  "actors": [
+    {
+      "lod": "low",
+      "object_index": 295,
+      "object_name": "rifle",
+      "scene": "x20"
+    }
+  ],
+  "baseline": "86c8224d2016d3443569221d16143723f915f1b0d398f42f2f487950e915305c",
+  "created_utc": "2026-10-30T23:55:15.740792+00:00",
+  "id": "334e5650-f583-4906-94a5-7371c0be24ac",
+  "name": "Saved 2026-10-30 19:55 (2)",
+  "placements": [
+    {
+      "block_index": 0,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1689,
+      "name": "crashed_c_dropship",
+      "pos": [
+        -102.0770034790039,
+        -64.47720336914062,
+        44.430999755859375
+      ]
+    },
+    {
+      "block_index": 1,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1698,
+      "name": "crashed_dropship",
+      "pos": [
+        -120.8483657836914,
+        -39.83988571166992,
+        39.00746154785156
+      ]
+    },
+    {
+      "block_index": 2,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #2",
+      "pos": [
+        -91.55142974853516,
+        -52.194557189941406,
+        42.344234466552734
+      ]
+    },
+    {
+      "block_index": 3,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #3",
+      "pos": [
+        -115.31255340576172,
+        -15.128002166748047,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 4,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #4",
+      "pos": [
+        -128.3220977783203,
+        -11.610716819763184,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 5,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #5",
+      "pos": [
+        -133.35353088378906,
+        -9.753447532653809,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 6,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #6",
+      "pos": [
+        -134.31405639648438,
+        -7.747652530670166,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 7,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #7",
+      "pos": [
+        -154.44744873046875,
+        -15.656045913696289,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 8,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #8",
+      "pos": [
+        -148.42515563964844,
+        -19.354267120361328,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 9,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #9",
+      "pos": [
+        -147.6868438720703,
+        -20.508995056152344,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 10,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #10",
+      "pos": [
+        -148.65957641601562,
+        -48.62611389160156,
+        40.003902435302734
+      ]
+    },
+    {
+      "block_index": 11,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #11",
+      "pos": [
+        -148.64649963378906,
+        -47.23561477661133,
+        39.96196746826172
+      ]
+    },
+    {
+      "block_index": 12,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #12",
+      "pos": [
+        -143.18399047851562,
+        -49.46723175048828,
+        40.013736724853516
+      ]
+    },
+    {
+      "block_index": 13,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #13",
+      "pos": [
+        -147.0681915283203,
+        -41.709999084472656,
+        39.87158966064453
+      ]
+    },
+    {
+      "block_index": 14,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #14",
+      "pos": [
+        -122.14535522460938,
+        -57.984375,
+        38.58852005004883
+      ]
+    },
+    {
+      "block_index": 15,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #15",
+      "pos": [
+        -122.7474136352539,
+        -57.5260009765625,
+        38.59849166870117
+      ]
+    },
+    {
+      "block_index": 16,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #16",
+      "pos": [
+        -124.01797485351562,
+        -55.31111145019531,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 17,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #17",
+      "pos": [
+        -111.01042175292969,
+        -29.99203109741211,
+        38.75382614135742
+      ]
+    },
+    {
+      "block_index": 18,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #18",
+      "pos": [
+        -88.45024871826172,
+        -28.937028884887695,
+        41.909122467041016
+      ]
+    },
+    {
+      "block_index": 19,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #19",
+      "pos": [
+        -86.27661895751953,
+        -33.327083587646484,
+        42.576087951660156
+      ]
+    },
+    {
+      "block_index": 20,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #20",
+      "pos": [
+        -87.17367553710938,
+        -34.091552734375,
+        41.80252456665039
+      ]
+    },
+    {
+      "block_index": 21,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "x50_rock",
+      "pos": [
+        -82.10953521728516,
+        -5.401859283447266,
+        42.99232482910156
+      ]
+    },
+    {
+      "block_index": 22,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #22",
+      "pos": [
+        -82.18191528320312,
+        -12.917342185974121,
+        43.992862701416016
+      ]
+    },
+    {
+      "block_index": 23,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #23",
+      "pos": [
+        -107.17007446289062,
+        1.7508118152618408,
+        39.20148468017578
+      ]
+    },
+    {
+      "block_index": 24,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #24",
+      "pos": [
+        -116.11845397949219,
+        -4.914031028747559,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 25,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #25",
+      "pos": [
+        -122.51570892333984,
+        -12.123221397399902,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 26,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #26",
+      "pos": [
+        -133.4944305419922,
+        -61.78860092163086,
+        40.26474380493164
+      ]
+    },
+    {
+      "block_index": 27,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #27",
+      "pos": [
+        -133.3427734375,
+        -53.243778228759766,
+        41.0482063293457
+      ]
+    },
+    {
+      "block_index": 28,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #28",
+      "pos": [
+        -129.42166137695312,
+        -40.55708694458008,
+        38.61198425292969
+      ]
+    },
+    {
+      "block_index": 29,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #29",
+      "pos": [
+        -129.06602478027344,
+        -41.243629455566406,
+        38.799217224121094
+      ]
+    },
+    {
+      "block_index": 30,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #30",
+      "pos": [
+        -133.2109832763672,
+        -40.18738555908203,
+        38.647884368896484
+      ]
+    },
+    {
+      "block_index": 31,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #31",
+      "pos": [
+        -126.0754623413086,
+        -41.129600524902344,
+        38.76450729370117
+      ]
+    },
+    {
+      "block_index": 32,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #32",
+      "pos": [
+        -114.62369537353516,
+        -66.38529968261719,
+        39.514793395996094
+      ]
+    },
+    {
+      "block_index": 33,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #33",
+      "pos": [
+        -113.92074584960938,
+        -62.3366584777832,
+        39.700714111328125
+      ]
+    },
+    {
+      "block_index": 34,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #34",
+      "pos": [
+        -115.6284408569336,
+        -66.0396728515625,
+        39.44895935058594
+      ]
+    },
+    {
+      "block_index": 35,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #35",
+      "pos": [
+        -117.82231140136719,
+        -63.925010681152344,
+        38.85215377807617
+      ]
+    },
+    {
+      "block_index": 36,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #36",
+      "pos": [
+        -109.7735824584961,
+        -64.2613296508789,
+        39.77756881713867
+      ]
+    },
+    {
+      "block_index": 37,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #37",
+      "pos": [
+        -100.26429748535156,
+        -71.64494323730469,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 38,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #38",
+      "pos": [
+        -99.97716522216797,
+        -61.82814407348633,
+        40.54203796386719
+      ]
+    },
+    {
+      "block_index": 39,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #39",
+      "pos": [
+        -98.73565673828125,
+        -64.47884368896484,
+        39.5653076171875
+      ]
+    },
+    {
+      "block_index": 40,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #40",
+      "pos": [
+        -92.84162902832031,
+        -58.587982177734375,
+        41.13132095336914
+      ]
+    },
+    {
+      "block_index": 41,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #41",
+      "pos": [
+        -93.71900177001953,
+        -59.36006546020508,
+        40.85725784301758
+      ]
+    },
+    {
+      "block_index": 42,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #42",
+      "pos": [
+        -95.38814544677734,
+        -45.41593551635742,
+        42.29447937011719
+      ]
+    },
+    {
+      "block_index": 43,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #43",
+      "pos": [
+        -82.11577606201172,
+        -1.9384050369262695,
+        44.02136993408203
+      ]
+    },
+    {
+      "block_index": 44,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #44",
+      "pos": [
+        -111.4776611328125,
+        -42.698917388916016,
+        45.12699890136719
+      ]
+    },
+    {
+      "block_index": 45,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #45",
+      "pos": [
+        -111.43939971923828,
+        -41.7453727722168,
+        45.00901412963867
+      ]
+    },
+    {
+      "block_index": 46,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #46",
+      "pos": [
+        -109.42410278320312,
+        -38.412540435791016,
+        44.75010299682617
+      ]
+    },
+    {
+      "block_index": 47,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #47",
+      "pos": [
+        -112.96176147460938,
+        -51.79390335083008,
+        45.10366439819336
+      ]
+    },
+    {
+      "block_index": 48,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #48",
+      "pos": [
+        -112.8041000366211,
+        -50.186126708984375,
+        45.02385330200195
+      ]
+    },
+    {
+      "block_index": 49,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #49",
+      "pos": [
+        -110.49526977539062,
+        -37.01725769042969,
+        44.25718688964844
+      ]
+    },
+    {
+      "block_index": 50,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #50",
+      "pos": [
+        -108.35436248779297,
+        -45.60145568847656,
+        44.28954315185547
+      ]
+    },
+    {
+      "block_index": 51,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #51",
+      "pos": [
+        -125.97291564941406,
+        -10.321488380432129,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 52,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #52",
+      "pos": [
+        -118.12635040283203,
+        -34.51652526855469,
+        38.82279968261719
+      ]
+    },
+    {
+      "block_index": 53,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #53",
+      "pos": [
+        -119.1512222290039,
+        -35.20842742919922,
+        38.63554000854492
+      ]
+    },
+    {
+      "block_index": 54,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #54",
+      "pos": [
+        -108.58919525146484,
+        -68.69110870361328,
+        39.416015625
+      ]
+    },
+    {
+      "block_index": 55,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #55",
+      "pos": [
+        -90.98045349121094,
+        -67.15560150146484,
+        38.66560745239258
+      ]
+    },
+    {
+      "block_index": 56,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #56",
+      "pos": [
+        -129.9289093017578,
+        -61.90565872192383,
+        40.068511962890625
+      ]
+    },
+    {
+      "block_index": 57,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #57",
+      "pos": [
+        -141.21876525878906,
+        -60.92814254760742,
+        40.36915588378906
+      ]
+    },
+    {
+      "block_index": 58,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #58",
+      "pos": [
+        -137.33038330078125,
+        -56.033912658691406,
+        40.83186721801758
+      ]
+    },
+    {
+      "block_index": 59,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #59",
+      "pos": [
+        -129.39622497558594,
+        -50.50480651855469,
+        40.030311584472656
+      ]
+    },
+    {
+      "block_index": 60,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #60",
+      "pos": [
+        -130.7742156982422,
+        -60.97645950317383,
+        39.958473205566406
+      ]
+    },
+    {
+      "block_index": 61,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #61",
+      "pos": [
+        -127.07042694091797,
+        -61.05452346801758,
+        39.502349853515625
+      ]
+    },
+    {
+      "block_index": 62,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #62",
+      "pos": [
+        -134.777587890625,
+        -56.8493537902832,
+        40.31153106689453
+      ]
+    },
+    {
+      "block_index": 63,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #63",
+      "pos": [
+        -131.7451171875,
+        -58.03941345214844,
+        39.92988586425781
+      ]
+    },
+    {
+      "block_index": 64,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #64",
+      "pos": [
+        -111.53705596923828,
+        -11.445868492126465,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 65,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #65",
+      "pos": [
+        -133.19418334960938,
+        -2.378000497817993,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 66,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #66",
+      "pos": [
+        -123.25682067871094,
+        -2.0320403575897217,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 67,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #67",
+      "pos": [
+        -125.21451568603516,
+        -34.60665512084961,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 68,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #68",
+      "pos": [
+        -132.43417358398438,
+        -35.41477966308594,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 69,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #69",
+      "pos": [
+        -94.09619903564453,
+        -66.51422882080078,
+        38.83509063720703
+      ]
+    },
+    {
+      "block_index": 70,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #70",
+      "pos": [
+        -94.03195190429688,
+        -55.964359283447266,
+        41.251468658447266
+      ]
+    },
+    {
+      "block_index": 71,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #71",
+      "pos": [
+        -152.25123596191406,
+        -25.888980865478516,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 72,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #72",
+      "pos": [
+        -152.947998046875,
+        -24.684268951416016,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 73,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #73",
+      "pos": [
+        -156.2249755859375,
+        -21.578920364379883,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 74,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #74",
+      "pos": [
+        -144.2765350341797,
+        -32.70463943481445,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 75,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1729,
+      "name": "boulder_moss_gigantic #75",
+      "pos": [
+        -152.28895568847656,
+        -5.769860744476318,
+        39.730064392089844
+      ]
+    },
+    {
+      "block_index": 78,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #78",
+      "pos": [
+        -145.16595458984375,
+        -1.3460575342178345,
+        40.114418029785156
+      ]
+    },
+    {
+      "block_index": 79,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #79",
+      "pos": [
+        -136.6516571044922,
+        0.8748996257781982,
+        39.4702033996582
+      ]
+    },
+    {
+      "block_index": 80,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #80",
+      "pos": [
+        -149.2584686279297,
+        -6.182888984680176,
+        38.77845001220703
+      ]
+    },
+    {
+      "block_index": 81,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #81",
+      "pos": [
+        -148.16668701171875,
+        -9.111778259277344,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 82,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #82",
+      "pos": [
+        -129.00079345703125,
+        -24.732099533081055,
+        40.44784164428711
+      ]
+    },
+    {
+      "block_index": 84,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #84",
+      "pos": [
+        -113.02896118164062,
+        -26.64330291748047,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 85,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #85",
+      "pos": [
+        -97.76294708251953,
+        -61.67290115356445,
+        40.31279754638672
+      ]
+    },
+    {
+      "block_index": 87,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #87",
+      "pos": [
+        -98.26209259033203,
+        -39.417789459228516,
+        42.29755401611328
+      ]
+    },
+    {
+      "block_index": 88,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #88",
+      "pos": [
+        -97.89215087890625,
+        -37.924644470214844,
+        41.82389831542969
+      ]
+    },
+    {
+      "block_index": 89,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #89",
+      "pos": [
+        -81.10297393798828,
+        -40.89763259887695,
+        45.79005813598633
+      ]
+    },
+    {
+      "block_index": 90,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #90",
+      "pos": [
+        -95.26070404052734,
+        -31.880704879760742,
+        40.733856201171875
+      ]
+    },
+    {
+      "block_index": 91,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #91",
+      "pos": [
+        -97.13626098632812,
+        -29.148401260375977,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 92,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #92",
+      "pos": [
+        -97.11289978027344,
+        -29.831296920776367,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 93,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #93",
+      "pos": [
+        -98.9361343383789,
+        -27.963640213012695,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 96,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #96",
+      "pos": [
+        -100.2173080444336,
+        -10.153840065002441,
+        46.11652374267578
+      ]
+    },
+    {
+      "block_index": 97,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #97",
+      "pos": [
+        -95.91822814941406,
+        -8.376501083374023,
+        43.82495880126953
+      ]
+    },
+    {
+      "block_index": 98,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #98",
+      "pos": [
+        -83.0774917602539,
+        -1.5521787405014038,
+        43.81624984741211
+      ]
+    },
+    {
+      "block_index": 99,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #99",
+      "pos": [
+        -84.69000244140625,
+        -2.574676513671875,
+        42.78280258178711
+      ]
+    },
+    {
+      "block_index": 100,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #100",
+      "pos": [
+        -128.55606079101562,
+        -6.624189853668213,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 101,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #101",
+      "pos": [
+        -140.1170654296875,
+        -18.09328842163086,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 102,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #102",
+      "pos": [
+        -99.86605072021484,
+        -55.517208099365234,
+        42.556365966796875
+      ]
+    },
+    {
+      "block_index": 103,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #103",
+      "pos": [
+        -99.69780731201172,
+        -56.196529388427734,
+        41.9719352722168
+      ]
+    },
+    {
+      "block_index": 104,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #104",
+      "pos": [
+        -102.83792114257812,
+        -62.34222412109375,
+        40.51127243041992
+      ]
+    },
+    {
+      "block_index": 105,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #105",
+      "pos": [
+        -101.92792510986328,
+        -62.554561614990234,
+        40.3660888671875
+      ]
+    },
+    {
+      "block_index": 106,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1729,
+      "name": "boulder_moss_gigantic #106",
+      "pos": [
+        -147.92593383789062,
+        -55.21964645385742,
+        40.12797164916992
+      ]
+    },
+    {
+      "block_index": 107,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #107",
+      "pos": [
+        -131.89874267578125,
+        -47.9496955871582,
+        40.71940994262695
+      ]
+    },
+    {
+      "block_index": 108,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #108",
+      "pos": [
+        -133.49880981445312,
+        -44.75654983520508,
+        39.883888244628906
+      ]
+    },
+    {
+      "block_index": 109,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #109",
+      "pos": [
+        -143.6881866455078,
+        -39.726707458496094,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 110,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #110",
+      "pos": [
+        -140.91513061523438,
+        -58.85321807861328,
+        40.132843017578125
+      ]
+    },
+    {
+      "block_index": 112,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #112",
+      "pos": [
+        -144.8917694091797,
+        -56.76348114013672,
+        40.03448486328125
+      ]
+    },
+    {
+      "block_index": 113,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #113",
+      "pos": [
+        -90.86199951171875,
+        -35.921871185302734,
+        40.25956344604492
+      ]
+    },
+    {
+      "block_index": 114,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #114",
+      "pos": [
+        -91.24156951904297,
+        -37.21586227416992,
+        40.25385665893555
+      ]
+    },
+    {
+      "block_index": 115,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #115",
+      "pos": [
+        -88.18557739257812,
+        -30.06744384765625,
+        41.4480094909668
+      ]
+    },
+    {
+      "block_index": 116,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #116",
+      "pos": [
+        -91.66729736328125,
+        -7.028360843658447,
+        42.45185470581055
+      ]
+    },
+    {
+      "block_index": 117,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #117",
+      "pos": [
+        -90.99285125732422,
+        -7.123387813568115,
+        42.30971908569336
+      ]
+    },
+    {
+      "block_index": 118,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #118",
+      "pos": [
+        -98.50817108154297,
+        -3.469111442565918,
+        45.97454071044922
+      ]
+    },
+    {
+      "block_index": 119,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #119",
+      "pos": [
+        -94.33668518066406,
+        1.5450831651687622,
+        46.11473846435547
+      ]
+    },
+    {
+      "block_index": 120,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #120",
+      "pos": [
+        -90.96651458740234,
+        -15.67371654510498,
+        44.60013198852539
+      ]
+    },
+    {
+      "block_index": 132,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #132",
+      "pos": [
+        -94.2425765991211,
+        46.867305755615234,
+        4.1619768142700195
+      ]
+    },
+    {
+      "block_index": 135,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1729,
+      "name": "boulder_moss_gigantic #135",
+      "pos": [
+        -120.33045196533203,
+        38.169464111328125,
+        1.8619391918182373
+      ]
+    },
+    {
+      "block_index": 136,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1729,
+      "name": "boulder_moss_gigantic #136",
+      "pos": [
+        -130.92311096191406,
+        38.717193603515625,
+        1.6397782564163208
+      ]
+    },
+    {
+      "block_index": 141,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1729,
+      "name": "boulder_moss_gigantic #141",
+      "pos": [
+        -155.99269104003906,
+        93.49571990966797,
+        1.1812437772750854
+      ]
+    },
+    {
+      "block_index": 142,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #142",
+      "pos": [
+        -116.6933822631836,
+        86.6613998413086,
+        1.5937408208847046
+      ]
+    },
+    {
+      "block_index": 146,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #146",
+      "pos": [
+        -163.6473846435547,
+        83.71294403076172,
+        4.008177280426025
+      ]
+    },
+    {
+      "block_index": 147,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #147",
+      "pos": [
+        -165.32858276367188,
+        86.32984161376953,
+        4.319983959197998
+      ]
+    },
+    {
+      "block_index": 155,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #155",
+      "pos": [
+        -120.97517395019531,
+        73.71930694580078,
+        1.768287181854248
+      ]
+    },
+    {
+      "block_index": 163,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #163",
+      "pos": [
+        -126.48501586914062,
+        100.69427490234375,
+        2.0485446453094482
+      ]
+    },
+    {
+      "block_index": 169,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1729,
+      "name": "boulder_moss_gigantic #169",
+      "pos": [
+        -154.66421508789062,
+        61.54929733276367,
+        1.998215913772583
+      ]
+    },
+    {
+      "block_index": 188,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #188",
+      "pos": [
+        -80.97525024414062,
+        82.87638092041016,
+        3.5300405025482178
+      ]
+    },
+    {
+      "block_index": 191,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #191",
+      "pos": [
+        -104.27533721923828,
+        51.03360366821289,
+        2.6908464431762695
+      ]
+    },
+    {
+      "block_index": 198,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #198",
+      "pos": [
+        -116.87926483154297,
+        46.376956939697266,
+        1.4617441892623901
+      ]
+    },
+    {
+      "block_index": 199,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #199",
+      "pos": [
+        -96.10340118408203,
+        53.41207504272461,
+        4.564510345458984
+      ]
+    },
+    {
+      "block_index": 201,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1729,
+      "name": "boulder_moss_gigantic #201",
+      "pos": [
+        -142.87380981445312,
+        58.86936950683594,
+        1.1812437772750854
+      ]
+    },
+    {
+      "block_index": 203,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #203",
+      "pos": [
+        -148.7868194580078,
+        54.23422622680664,
+        1.2550313472747803
+      ]
+    },
+    {
+      "block_index": 205,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #205",
+      "pos": [
+        -148.0694580078125,
+        56.6688117980957,
+        1.1926069259643555
+      ]
+    },
+    {
+      "block_index": 212,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1729,
+      "name": "boulder_moss_gigantic #212",
+      "pos": [
+        -149.3196258544922,
+        36.08877182006836,
+        1.3570196628570557
+      ]
+    },
+    {
+      "block_index": 220,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 18,
+      "name": "entrance_asr_1",
+      "pos": [
+        -80.99539947509766,
+        -5.101144790649414,
+        43.95413589477539
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 221,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 18,
+      "name": "ledge_asr_2",
+      "pos": [
+        -87.05484008789062,
+        -21.925153732299805,
+        46.542694091796875
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 222,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 18,
+      "name": "entrance_asr_2",
+      "pos": [
+        -77.41098022460938,
+        -7.796419143676758,
+        43.97028732299805
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 223,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 18,
+      "name": "entrance_asr_3",
+      "pos": [
+        -97.931884765625,
+        -2.3020377159118652,
+        46.275943756103516
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 224,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 18,
+      "name": "ledge_asr_3",
+      "pos": [
+        -82.58677673339844,
+        -25.726581573486328,
+        51.401222229003906
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 225,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #225",
+      "pos": [
+        -78.63310241699219,
+        -3.097059726715088,
+        43.73110580444336
+      ]
+    },
+    {
+      "block_index": 226,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #226",
+      "pos": [
+        -84.30377960205078,
+        -1.9295912981033325,
+        43.16776657104492
+      ]
+    },
+    {
+      "block_index": 227,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #227",
+      "pos": [
+        -89.31490325927734,
+        -3.805269956588745,
+        42.64002227783203
+      ]
+    },
+    {
+      "block_index": 228,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #228",
+      "pos": [
+        -86.51946258544922,
+        -10.640348434448242,
+        42.72393798828125
+      ]
+    },
+    {
+      "block_index": 229,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #229",
+      "pos": [
+        -80.92724609375,
+        -10.938251495361328,
+        43.93404769897461
+      ]
+    },
+    {
+      "block_index": 230,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #230",
+      "pos": [
+        -91.66519927978516,
+        -12.195184707641602,
+        43.09498596191406
+      ]
+    },
+    {
+      "block_index": 231,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #231",
+      "pos": [
+        -85.10699462890625,
+        -12.794135093688965,
+        43.23879623413086
+      ]
+    },
+    {
+      "block_index": 232,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #232",
+      "pos": [
+        -83.24919128417969,
+        -15.594125747680664,
+        44.44132995605469
+      ]
+    },
+    {
+      "block_index": 233,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #233",
+      "pos": [
+        -86.69285583496094,
+        -7.737793922424316,
+        42.5097541809082
+      ]
+    },
+    {
+      "block_index": 234,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #234",
+      "pos": [
+        -92.38579559326172,
+        -9.992417335510254,
+        42.79469299316406
+      ]
+    },
+    {
+      "block_index": 235,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #235",
+      "pos": [
+        -81.14253997802734,
+        -5.6613898277282715,
+        43.176734924316406
+      ]
+    },
+    {
+      "block_index": 236,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #236",
+      "pos": [
+        -91.3749008178711,
+        -16.002809524536133,
+        44.686439514160156
+      ]
+    },
+    {
+      "block_index": 237,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #237",
+      "pos": [
+        -85.26956939697266,
+        -19.90398597717285,
+        45.93351364135742
+      ]
+    },
+    {
+      "block_index": 238,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #238",
+      "pos": [
+        -89.7870101928711,
+        -15.938042640686035,
+        44.30225372314453
+      ]
+    },
+    {
+      "block_index": 239,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #239",
+      "pos": [
+        -87.15081787109375,
+        -14.442755699157715,
+        43.415428161621094
+      ]
+    },
+    {
+      "block_index": 240,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #240",
+      "pos": [
+        -97.58995056152344,
+        -2.293318748474121,
+        45.90499496459961
+      ]
+    },
+    {
+      "block_index": 241,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #241",
+      "pos": [
+        -98.88874816894531,
+        -10.145825386047363,
+        45.60592269897461
+      ]
+    },
+    {
+      "block_index": 242,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #242",
+      "pos": [
+        -86.24951934814453,
+        -4.638044357299805,
+        42.47040939331055
+      ]
+    },
+    {
+      "block_index": 243,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #243",
+      "pos": [
+        -96.47767639160156,
+        -17.426042556762695,
+        46.29690933227539
+      ]
+    },
+    {
+      "block_index": 244,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #244",
+      "pos": [
+        -96.28313446044922,
+        -23.802751541137695,
+        43.688636779785156
+      ]
+    },
+    {
+      "block_index": 245,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #245",
+      "pos": [
+        -92.24317932128906,
+        -21.313859939575195,
+        46.28078842163086
+      ]
+    },
+    {
+      "block_index": 246,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #246",
+      "pos": [
+        -89.56026458740234,
+        -29.04817008972168,
+        41.43949890136719
+      ]
+    },
+    {
+      "block_index": 247,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #247",
+      "pos": [
+        -97.67330932617188,
+        -28.072057723999023,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 248,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #248",
+      "pos": [
+        -98.50013732910156,
+        -30.285049438476562,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 249,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #249",
+      "pos": [
+        -94.6069107055664,
+        -31.210927963256836,
+        40.95468521118164
+      ]
+    },
+    {
+      "block_index": 250,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #250",
+      "pos": [
+        -88.97167205810547,
+        -28.060016632080078,
+        42.09765625
+      ]
+    },
+    {
+      "block_index": 251,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #251",
+      "pos": [
+        -92.62239837646484,
+        -14.431073188781738,
+        44.168601989746094
+      ]
+    },
+    {
+      "block_index": 252,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1711,
+      "name": "c10_bigplant #252",
+      "pos": [
+        -95.2686538696289,
+        -8.844444274902344,
+        43.55443572998047
+      ]
+    },
+    {
+      "block_index": 256,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #256",
+      "pos": [
+        -78.63327026367188,
+        -9.249710083007812,
+        43.64112091064453
+      ]
+    },
+    {
+      "block_index": 258,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #258",
+      "pos": [
+        -86.0234375,
+        -34.4832763671875,
+        42.63050842285156
+      ]
+    },
+    {
+      "block_index": 260,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #260",
+      "pos": [
+        -88.28807067871094,
+        -29.4129695892334,
+        41.735145568847656
+      ]
+    },
+    {
+      "block_index": 261,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #261",
+      "pos": [
+        -94.8421859741211,
+        -28.766555786132812,
+        41.30512619018555
+      ]
+    },
+    {
+      "block_index": 262,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #262",
+      "pos": [
+        -90.45133209228516,
+        -37.38816452026367,
+        40.63862228393555
+      ]
+    },
+    {
+      "block_index": 263,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #263",
+      "pos": [
+        -98.3387680053711,
+        -40.614952087402344,
+        42.58726501464844
+      ]
+    },
+    {
+      "block_index": 266,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #266",
+      "pos": [
+        -98.05633544921875,
+        -48.702945709228516,
+        42.52572250366211
+      ]
+    },
+    {
+      "block_index": 267,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #267",
+      "pos": [
+        -99.46456146240234,
+        -48.641448974609375,
+        42.939918518066406
+      ]
+    },
+    {
+      "block_index": 268,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #268",
+      "pos": [
+        -92.0926284790039,
+        -51.03768539428711,
+        42.27581787109375
+      ]
+    },
+    {
+      "block_index": 271,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #271",
+      "pos": [
+        -100.4853744506836,
+        -57.12777328491211,
+        41.745208740234375
+      ]
+    },
+    {
+      "block_index": 272,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #272",
+      "pos": [
+        -92.85704040527344,
+        -56.37699508666992,
+        41.29815673828125
+      ]
+    },
+    {
+      "block_index": 273,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #273",
+      "pos": [
+        -92.49040985107422,
+        -59.48125076293945,
+        41.08622741699219
+      ]
+    },
+    {
+      "block_index": 274,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #274",
+      "pos": [
+        -90.94515228271484,
+        -66.76023864746094,
+        38.69663619995117
+      ]
+    },
+    {
+      "block_index": 276,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #276",
+      "pos": [
+        -94.00170135498047,
+        -65.34258270263672,
+        39.180908203125
+      ]
+    },
+    {
+      "block_index": 277,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #277",
+      "pos": [
+        -98.948486328125,
+        -72.18107604980469,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 278,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #278",
+      "pos": [
+        -102.24252319335938,
+        -73.40018463134766,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 279,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1732,
+      "name": "c10_smallplant #279",
+      "pos": [
+        -102.46086120605469,
+        -72.12596893310547,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 283,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #283",
+      "pos": [
+        -99.10304260253906,
+        -61.00883102416992,
+        40.65863800048828
+      ]
+    },
+    {
+      "block_index": 287,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #287",
+      "pos": [
+        -104.09317016601562,
+        -61.294429779052734,
+        40.95557403564453
+      ]
+    },
+    {
+      "block_index": 288,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #288",
+      "pos": [
+        -102.0454330444336,
+        -60.7452278137207,
+        40.76267623901367
+      ]
+    },
+    {
+      "block_index": 289,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #289",
+      "pos": [
+        -108.26703643798828,
+        -64.44650268554688,
+        39.647361755371094
+      ]
+    },
+    {
+      "block_index": 290,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #290",
+      "pos": [
+        -112.9063949584961,
+        -63.258209228515625,
+        39.74714279174805
+      ]
+    },
+    {
+      "block_index": 291,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #291",
+      "pos": [
+        -115.64909362792969,
+        -65.47681427001953,
+        39.204063415527344
+      ]
+    },
+    {
+      "block_index": 292,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #292",
+      "pos": [
+        -110.9764404296875,
+        -63.762943267822266,
+        39.93894577026367
+      ]
+    },
+    {
+      "block_index": 293,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #293",
+      "pos": [
+        -107.57141876220703,
+        -68.8895263671875,
+        39.251869201660156
+      ]
+    },
+    {
+      "block_index": 295,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #295",
+      "pos": [
+        -122.88399505615234,
+        -62.68819046020508,
+        39.31613540649414
+      ]
+    },
+    {
+      "block_index": 296,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #296",
+      "pos": [
+        -123.39563751220703,
+        -56.737159729003906,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 297,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #297",
+      "pos": [
+        -115.45021057128906,
+        -61.246864318847656,
+        39.39948654174805
+      ]
+    },
+    {
+      "block_index": 298,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #298",
+      "pos": [
+        -119.70467376708984,
+        -46.261837005615234,
+        39.67192459106445
+      ]
+    },
+    {
+      "block_index": 299,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #299",
+      "pos": [
+        -91.17216491699219,
+        -65.37444305419922,
+        39.10036849975586
+      ]
+    },
+    {
+      "block_index": 300,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #300",
+      "pos": [
+        -98.71537017822266,
+        -62.868404388427734,
+        40.04738235473633
+      ]
+    },
+    {
+      "block_index": 301,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1732,
+      "name": "c10_smallplant #301",
+      "pos": [
+        -97.97176361083984,
+        -60.67609786987305,
+        40.56734085083008
+      ]
+    },
+    {
+      "block_index": 303,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #303",
+      "pos": [
+        -113.21127319335938,
+        -66.79710388183594,
+        39.67426681518555
+      ]
+    },
+    {
+      "block_index": 313,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #313",
+      "pos": [
+        -119.7386703491211,
+        -58.994712829589844,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 316,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #316",
+      "pos": [
+        -130.649658203125,
+        -51.369529724121094,
+        40.515419006347656
+      ]
+    },
+    {
+      "block_index": 317,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #317",
+      "pos": [
+        -135.52964782714844,
+        -54.92746353149414,
+        41.01620101928711
+      ]
+    },
+    {
+      "block_index": 318,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #318",
+      "pos": [
+        -137.4198455810547,
+        -53.47795486450195,
+        42.020137786865234
+      ]
+    },
+    {
+      "block_index": 319,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1732,
+      "name": "c10_smallplant #319",
+      "pos": [
+        -133.04771423339844,
+        -52.84944152832031,
+        41.15191650390625
+      ]
+    },
+    {
+      "block_index": 321,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #321",
+      "pos": [
+        -131.27044677734375,
+        -61.61924362182617,
+        40.1100959777832
+      ]
+    },
+    {
+      "block_index": 322,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #322",
+      "pos": [
+        -128.7240447998047,
+        -61.92329025268555,
+        39.96308135986328
+      ]
+    },
+    {
+      "block_index": 323,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #323",
+      "pos": [
+        -129.6947479248047,
+        -48.81956100463867,
+        40.1022834777832
+      ]
+    },
+    {
+      "block_index": 324,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #324",
+      "pos": [
+        -134.46224975585938,
+        -47.25187683105469,
+        41.211883544921875
+      ]
+    },
+    {
+      "block_index": 326,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #326",
+      "pos": [
+        -133.49908447265625,
+        -45.38836669921875,
+        40.144134521484375
+      ]
+    },
+    {
+      "block_index": 327,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #327",
+      "pos": [
+        -135.38291931152344,
+        -44.864017486572266,
+        40.19904708862305
+      ]
+    },
+    {
+      "block_index": 328,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #328",
+      "pos": [
+        -137.688232421875,
+        -48.436012268066406,
+        41.66059875488281
+      ]
+    },
+    {
+      "block_index": 329,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #329",
+      "pos": [
+        -148.83155822753906,
+        -52.06073760986328,
+        40.203834533691406
+      ]
+    },
+    {
+      "block_index": 330,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #330",
+      "pos": [
+        -140.1982879638672,
+        -60.033504486083984,
+        40.24296951293945
+      ]
+    },
+    {
+      "block_index": 331,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #331",
+      "pos": [
+        -121.71597290039062,
+        -44.77322006225586,
+        39.27508544921875
+      ]
+    },
+    {
+      "block_index": 334,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #334",
+      "pos": [
+        -127.90960693359375,
+        -40.48777389526367,
+        38.58734893798828
+      ]
+    },
+    {
+      "block_index": 336,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #336",
+      "pos": [
+        -131.28225708007812,
+        -29.655353546142578,
+        39.86540603637695
+      ]
+    },
+    {
+      "block_index": 337,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #337",
+      "pos": [
+        -129.6177215576172,
+        -26.281103134155273,
+        40.60113525390625
+      ]
+    },
+    {
+      "block_index": 338,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #338",
+      "pos": [
+        -128.53981018066406,
+        -25.23359489440918,
+        40.70109176635742
+      ]
+    },
+    {
+      "block_index": 339,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #339",
+      "pos": [
+        -141.6307373046875,
+        -48.99565124511719,
+        40.36805725097656
+      ]
+    },
+    {
+      "block_index": 340,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #340",
+      "pos": [
+        -139.83140563964844,
+        -51.205101013183594,
+        41.358604431152344
+      ]
+    },
+    {
+      "block_index": 341,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1732,
+      "name": "c10_smallplant #341",
+      "pos": [
+        -140.3218231201172,
+        -51.76871871948242,
+        41.01919937133789
+      ]
+    },
+    {
+      "block_index": 342,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #342",
+      "pos": [
+        -147.06639099121094,
+        -58.33201599121094,
+        40.24823760986328
+      ]
+    },
+    {
+      "block_index": 343,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #343",
+      "pos": [
+        -143.00901794433594,
+        -40.74796676635742,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 345,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #345",
+      "pos": [
+        -124.58980560302734,
+        -33.66859436035156,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 347,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #347",
+      "pos": [
+        -133.98382568359375,
+        -34.83528518676758,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 349,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #349",
+      "pos": [
+        -124.4800033569336,
+        -61.11483383178711,
+        38.895565032958984
+      ]
+    },
+    {
+      "block_index": 350,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #350",
+      "pos": [
+        -131.9371337890625,
+        -58.69432067871094,
+        39.921512603759766
+      ]
+    },
+    {
+      "block_index": 351,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #351",
+      "pos": [
+        -138.9490203857422,
+        -56.057334899902344,
+        40.57781219482422
+      ]
+    },
+    {
+      "block_index": 352,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #352",
+      "pos": [
+        -148.93161010742188,
+        -46.65684127807617,
+        40.062416076660156
+      ]
+    },
+    {
+      "block_index": 354,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1732,
+      "name": "c10_smallplant #354",
+      "pos": [
+        -145.00778198242188,
+        -55.84067153930664,
+        40.002708435058594
+      ]
+    },
+    {
+      "block_index": 357,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #357",
+      "pos": [
+        -134.35939025878906,
+        -50.713279724121094,
+        42.27091979980469
+      ]
+    },
+    {
+      "block_index": 358,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #358",
+      "pos": [
+        -126.87623596191406,
+        -29.465147018432617,
+        39.35786437988281
+      ]
+    },
+    {
+      "block_index": 359,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #359",
+      "pos": [
+        -123.938720703125,
+        -27.441946029663086,
+        38.64951705932617
+      ]
+    },
+    {
+      "block_index": 360,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #360",
+      "pos": [
+        -118.86685180664062,
+        -33.81531524658203,
+        38.569000244140625
+      ]
+    },
+    {
+      "block_index": 361,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #361",
+      "pos": [
+        -114.93389129638672,
+        -27.519977569580078,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 362,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #362",
+      "pos": [
+        -115.86080932617188,
+        -25.594348907470703,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 363,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #363",
+      "pos": [
+        -121.38109588623047,
+        -25.744487762451172,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 364,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #364",
+      "pos": [
+        -117.87641143798828,
+        -20.841197967529297,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 365,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #365",
+      "pos": [
+        -116.74784088134766,
+        -21.600744247436523,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 366,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #366",
+      "pos": [
+        -116.47547912597656,
+        -7.46331787109375,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 367,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #367",
+      "pos": [
+        -131.6610870361328,
+        -18.992172241210938,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 368,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #368",
+      "pos": [
+        -129.9467010498047,
+        -20.717288970947266,
+        38.85061264038086
+      ]
+    },
+    {
+      "block_index": 369,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #369",
+      "pos": [
+        -132.45156860351562,
+        -28.003217697143555,
+        39.62905502319336
+      ]
+    },
+    {
+      "block_index": 371,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #371",
+      "pos": [
+        -137.84327697753906,
+        -29.737781524658203,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 372,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #372",
+      "pos": [
+        -140.35377502441406,
+        -31.48122215270996,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 373,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #373",
+      "pos": [
+        -149.2427978515625,
+        -27.562896728515625,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 374,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #374",
+      "pos": [
+        -146.31539916992188,
+        -31.788619995117188,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 375,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #375",
+      "pos": [
+        -148.1824951171875,
+        -21.6586971282959,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 376,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #376",
+      "pos": [
+        -152.7069854736328,
+        -14.753713607788086,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 377,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #377",
+      "pos": [
+        -153.03231811523438,
+        -11.889233589172363,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 378,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #378",
+      "pos": [
+        -151.50387573242188,
+        -24.578588485717773,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 379,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #379",
+      "pos": [
+        -155.5491943359375,
+        -31.141645431518555,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 380,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #380",
+      "pos": [
+        -156.81341552734375,
+        -28.63887596130371,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 381,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #381",
+      "pos": [
+        -140.94650268554688,
+        -18.84380340576172,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 382,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #382",
+      "pos": [
+        -143.01930236816406,
+        -18.7534236907959,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 383,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #383",
+      "pos": [
+        -136.10079956054688,
+        -23.88262176513672,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 384,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #384",
+      "pos": [
+        -137.82806396484375,
+        -21.284639358520508,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 385,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #385",
+      "pos": [
+        -138.2761688232422,
+        -15.730995178222656,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 386,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #386",
+      "pos": [
+        -136.42800903320312,
+        -17.760135650634766,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 387,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #387",
+      "pos": [
+        -134.40444946289062,
+        -10.671529769897461,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 388,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #388",
+      "pos": [
+        -142.0225830078125,
+        -12.223686218261719,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 389,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #389",
+      "pos": [
+        -141.8617706298828,
+        -14.541404724121094,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 390,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #390",
+      "pos": [
+        -137.81838989257812,
+        -13.476582527160645,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 391,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #391",
+      "pos": [
+        -148.82606506347656,
+        -5.34823751449585,
+        38.948970794677734
+      ]
+    },
+    {
+      "block_index": 392,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #392",
+      "pos": [
+        -150.1567840576172,
+        -7.320841312408447,
+        38.77067565917969
+      ]
+    },
+    {
+      "block_index": 393,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #393",
+      "pos": [
+        -154.72450256347656,
+        -8.039155960083008,
+        39.8778190612793
+      ]
+    },
+    {
+      "block_index": 394,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #394",
+      "pos": [
+        -153.95103454589844,
+        -8.190302848815918,
+        39.4862174987793
+      ]
+    },
+    {
+      "block_index": 395,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #395",
+      "pos": [
+        -143.5634002685547,
+        -3.6706154346466064,
+        38.65654754638672
+      ]
+    },
+    {
+      "block_index": 396,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #396",
+      "pos": [
+        -144.05418395996094,
+        -5.215480327606201,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 397,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #397",
+      "pos": [
+        -137.9892120361328,
+        0.91409832239151,
+        39.544063568115234
+      ]
+    },
+    {
+      "block_index": 398,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #398",
+      "pos": [
+        -138.98526000976562,
+        -6.991540908813477,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 399,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #399",
+      "pos": [
+        -136.3619384765625,
+        -7.632990837097168,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 400,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #400",
+      "pos": [
+        -134.4137725830078,
+        -14.833722114562988,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 401,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #401",
+      "pos": [
+        -129.48802185058594,
+        -11.597746849060059,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 402,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #402",
+      "pos": [
+        -123.84908294677734,
+        -17.563154220581055,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 403,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #403",
+      "pos": [
+        -123.27532958984375,
+        -15.616565704345703,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 404,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #404",
+      "pos": [
+        -130.2952880859375,
+        -15.59816837310791,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 405,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #405",
+      "pos": [
+        -129.81072998046875,
+        -13.545880317687988,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 406,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #406",
+      "pos": [
+        -141.75794982910156,
+        -9.95781421661377,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 409,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #409",
+      "pos": [
+        -125.59529876708984,
+        -19.643098831176758,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 410,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #410",
+      "pos": [
+        -125.5782699584961,
+        -12.015830993652344,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 411,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #411",
+      "pos": [
+        -124.3844223022461,
+        -2.217111349105835,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 412,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #412",
+      "pos": [
+        -134.97093200683594,
+        0.5534331202507019,
+        39.30690383911133
+      ]
+    },
+    {
+      "block_index": 413,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #413",
+      "pos": [
+        -138.69415283203125,
+        -2.812750816345215,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 416,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #416",
+      "pos": [
+        -127.96759796142578,
+        1.872092843055725,
+        39.60589599609375
+      ]
+    },
+    {
+      "block_index": 419,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #419",
+      "pos": [
+        -104.80003356933594,
+        0.9754965305328369,
+        39.415428161621094
+      ]
+    },
+    {
+      "block_index": 420,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #420",
+      "pos": [
+        -113.6291732788086,
+        -1.9835866689682007,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 421,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #421",
+      "pos": [
+        -117.25079345703125,
+        -3.9450230598449707,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 422,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #422",
+      "pos": [
+        -112.98831939697266,
+        -11.25031852722168,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 423,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #423",
+      "pos": [
+        -114.5802993774414,
+        -12.649324417114258,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 424,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #424",
+      "pos": [
+        -114.0189437866211,
+        -15.642566680908203,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 425,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #425",
+      "pos": [
+        -107.12775421142578,
+        -10.584244728088379,
+        40.347103118896484
+      ]
+    },
+    {
+      "block_index": 426,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #426",
+      "pos": [
+        -108.29724884033203,
+        -9.654979705810547,
+        39.62811279296875
+      ]
+    },
+    {
+      "block_index": 427,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #427",
+      "pos": [
+        -106.45695495605469,
+        -5.4055986404418945,
+        39.96971130371094
+      ]
+    },
+    {
+      "block_index": 428,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #428",
+      "pos": [
+        -112.17650604248047,
+        -24.4423770904541,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 429,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #429",
+      "pos": [
+        -105.87945556640625,
+        -24.959501266479492,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 430,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #430",
+      "pos": [
+        -106.1998519897461,
+        -21.774110794067383,
+        38.831016540527344
+      ]
+    },
+    {
+      "block_index": 431,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #431",
+      "pos": [
+        -107.11256408691406,
+        -14.08613109588623,
+        39.73172378540039
+      ]
+    },
+    {
+      "block_index": 434,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #434",
+      "pos": [
+        -115.2219009399414,
+        -23.892364501953125,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 435,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #435",
+      "pos": [
+        -121.5600814819336,
+        -23.690176010131836,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 436,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #436",
+      "pos": [
+        -110.186767578125,
+        -29.928403854370117,
+        38.78948974609375
+      ]
+    },
+    {
+      "block_index": 438,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #438",
+      "pos": [
+        -156.17539978027344,
+        -22.748451232910156,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 439,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #439",
+      "pos": [
+        -155.46888732910156,
+        -16.760766983032227,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 440,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #440",
+      "pos": [
+        -155.93821716308594,
+        -17.926668167114258,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 441,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #441",
+      "pos": [
+        -108.34857177734375,
+        -18.322795867919922,
+        38.89604568481445
+      ]
+    },
+    {
+      "block_index": 442,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #442",
+      "pos": [
+        -117.93633270263672,
+        3.852342128753662,
+        39.044986724853516
+      ]
+    },
+    {
+      "block_index": 443,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #443",
+      "pos": [
+        -120.10610961914062,
+        2.987114191055298,
+        38.681976318359375
+      ]
+    },
+    {
+      "block_index": 444,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #444",
+      "pos": [
+        -122.4641342163086,
+        3.415438413619995,
+        39.28059768676758
+      ]
+    },
+    {
+      "block_index": 445,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #445",
+      "pos": [
+        -121.14958190917969,
+        3.4031615257263184,
+        38.95793914794922
+      ]
+    },
+    {
+      "block_index": 448,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #448",
+      "pos": [
+        -89.50926971435547,
+        -6.892807483673096,
+        42.26019287109375
+      ]
+    },
+    {
+      "block_index": 449,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #449",
+      "pos": [
+        -111.24433135986328,
+        -40.72427749633789,
+        44.93959426879883
+      ]
+    },
+    {
+      "block_index": 450,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #450",
+      "pos": [
+        -111.16031646728516,
+        -44.15262222290039,
+        44.91276168823242
+      ]
+    },
+    {
+      "block_index": 451,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #451",
+      "pos": [
+        -108.23170471191406,
+        -46.33218765258789,
+        44.31676483154297
+      ]
+    },
+    {
+      "block_index": 452,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #452",
+      "pos": [
+        -112.3877944946289,
+        -50.7848014831543,
+        44.96183395385742
+      ]
+    },
+    {
+      "block_index": 456,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #456",
+      "pos": [
+        -99.02957153320312,
+        -38.04249954223633,
+        42.289337158203125
+      ]
+    },
+    {
+      "block_index": 457,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #457",
+      "pos": [
+        -98.58651733398438,
+        -36.584129333496094,
+        41.89804458618164
+      ]
+    },
+    {
+      "block_index": 458,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #458",
+      "pos": [
+        -103.65089416503906,
+        -24.91211700439453,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 545,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #545",
+      "pos": [
+        -142.06593322753906,
+        -25.629905700683594,
+        38.57126998901367
+      ]
+    },
+    {
+      "block_index": 546,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #546",
+      "pos": [
+        -140.6590576171875,
+        -27.76376724243164,
+        38.57102584838867
+      ]
+    },
+    {
+      "block_index": 627,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #627",
+      "pos": [
+        -80.69170379638672,
+        -39.844635009765625,
+        45.60049057006836
+      ]
+    },
+    {
+      "block_index": 628,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #628",
+      "pos": [
+        -81.15534973144531,
+        -37.1246337890625,
+        45.51457977294922
+      ]
+    },
+    {
+      "block_index": 629,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #629",
+      "pos": [
+        -85.32036590576172,
+        -39.489837646484375,
+        42.696998596191406
+      ]
+    },
+    {
+      "block_index": 631,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #631",
+      "pos": [
+        -154.68533325195312,
+        58.47359848022461,
+        1.777418613433838
+      ]
+    },
+    {
+      "block_index": 636,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #636",
+      "pos": [
+        -148.854248046875,
+        50.93503189086914,
+        1.4921213388442993
+      ]
+    },
+    {
+      "block_index": 639,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #639",
+      "pos": [
+        -145.7612762451172,
+        49.249202728271484,
+        1.5652109384536743
+      ]
+    },
+    {
+      "block_index": 652,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #652",
+      "pos": [
+        -165.25894165039062,
+        75.64030456542969,
+        2.1522297859191895
+      ]
+    },
+    {
+      "block_index": 653,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #653",
+      "pos": [
+        -166.99720764160156,
+        76.49320983886719,
+        2.4645678997039795
+      ]
+    },
+    {
+      "block_index": 658,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #658",
+      "pos": [
+        -159.15615844726562,
+        90.61652374267578,
+        1.186942458152771
+      ]
+    },
+    {
+      "block_index": 661,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #661",
+      "pos": [
+        -147.21279907226562,
+        82.05985260009766,
+        1.2287348508834839
+      ]
+    },
+    {
+      "block_index": 662,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #662",
+      "pos": [
+        -148.88833618164062,
+        77.86131286621094,
+        1.2195810079574585
+      ]
+    },
+    {
+      "block_index": 666,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #666",
+      "pos": [
+        -149.39486694335938,
+        87.30479431152344,
+        1.3761721849441528
+      ]
+    },
+    {
+      "block_index": 669,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #669",
+      "pos": [
+        -143.51925659179688,
+        82.4801025390625,
+        1.2348979711532593
+      ]
+    },
+    {
+      "block_index": 674,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #674",
+      "pos": [
+        -134.89218139648438,
+        88.06385803222656,
+        1.2302637100219727
+      ]
+    },
+    {
+      "block_index": 675,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #675",
+      "pos": [
+        -136.2072296142578,
+        90.4189453125,
+        1.3060685396194458
+      ]
+    },
+    {
+      "block_index": 676,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #676",
+      "pos": [
+        -138.79234313964844,
+        86.46363830566406,
+        1.237103819847107
+      ]
+    },
+    {
+      "block_index": 677,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #677",
+      "pos": [
+        -131.39346313476562,
+        96.55744934082031,
+        1.180999994277954
+      ]
+    },
+    {
+      "block_index": 681,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #681",
+      "pos": [
+        -125.51063537597656,
+        100.12753295898438,
+        2.116150140762329
+      ]
+    },
+    {
+      "block_index": 686,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #686",
+      "pos": [
+        -119.9208755493164,
+        88.01445770263672,
+        1.8002595901489258
+      ]
+    },
+    {
+      "block_index": 687,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #687",
+      "pos": [
+        -121.82459259033203,
+        80.5794906616211,
+        1.247826337814331
+      ]
+    },
+    {
+      "block_index": 688,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #688",
+      "pos": [
+        -123.42316436767578,
+        77.88394927978516,
+        1.5955753326416016
+      ]
+    },
+    {
+      "block_index": 689,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #689",
+      "pos": [
+        -122.05517578125,
+        83.52921295166016,
+        1.413236379623413
+      ]
+    },
+    {
+      "block_index": 690,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #690",
+      "pos": [
+        -127.71234893798828,
+        83.76423645019531,
+        1.409841537475586
+      ]
+    },
+    {
+      "block_index": 691,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #691",
+      "pos": [
+        -119.35769653320312,
+        77.2123031616211,
+        1.3066391944885254
+      ]
+    },
+    {
+      "block_index": 692,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #692",
+      "pos": [
+        -124.8504867553711,
+        75.99677276611328,
+        2.020387649536133
+      ]
+    },
+    {
+      "block_index": 694,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #694",
+      "pos": [
+        -122.59611511230469,
+        74.3743667602539,
+        2.2056589126586914
+      ]
+    },
+    {
+      "block_index": 698,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #698",
+      "pos": [
+        -125.54743957519531,
+        82.57010650634766,
+        1.3423869609832764
+      ]
+    },
+    {
+      "block_index": 699,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #699",
+      "pos": [
+        -131.08193969726562,
+        88.26438903808594,
+        1.2890108823776245
+      ]
+    },
+    {
+      "block_index": 704,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1732,
+      "name": "c10_smallplant #704",
+      "pos": [
+        -128.95285034179688,
+        78.7569580078125,
+        1.348107933998108
+      ]
+    },
+    {
+      "block_index": 706,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #706",
+      "pos": [
+        -121.41211700439453,
+        66.43338775634766,
+        1.2260075807571411
+      ]
+    },
+    {
+      "block_index": 707,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #707",
+      "pos": [
+        -116.62224578857422,
+        67.92021942138672,
+        1.3337950706481934
+      ]
+    },
+    {
+      "block_index": 713,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1732,
+      "name": "c10_smallplant #713",
+      "pos": [
+        -116.46823120117188,
+        85.58193969726562,
+        1.4500107765197754
+      ]
+    },
+    {
+      "block_index": 714,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #714",
+      "pos": [
+        -115.82416534423828,
+        87.10442352294922,
+        1.8185776472091675
+      ]
+    },
+    {
+      "block_index": 715,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #715",
+      "pos": [
+        -115.58966827392578,
+        86.3517837524414,
+        1.7205511331558228
+      ]
+    },
+    {
+      "block_index": 722,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #722",
+      "pos": [
+        -107.77349090576172,
+        61.73634338378906,
+        1.6741461753845215
+      ]
+    },
+    {
+      "block_index": 735,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #735",
+      "pos": [
+        -132.83213806152344,
+        49.275062561035156,
+        1.2323219776153564
+      ]
+    },
+    {
+      "block_index": 736,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #736",
+      "pos": [
+        -133.1522979736328,
+        55.730228424072266,
+        1.3385233879089355
+      ]
+    },
+    {
+      "block_index": 737,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #737",
+      "pos": [
+        -139.5315704345703,
+        54.13265609741211,
+        1.1812437772750854
+      ]
+    },
+    {
+      "block_index": 741,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1732,
+      "name": "c10_smallplant #741",
+      "pos": [
+        -138.5147247314453,
+        47.87065887451172,
+        1.1809998750686646
+      ]
+    },
+    {
+      "block_index": 744,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #744",
+      "pos": [
+        -135.9058074951172,
+        50.07136154174805,
+        1.2406893968582153
+      ]
+    },
+    {
+      "block_index": 747,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #747",
+      "pos": [
+        -121.72444152832031,
+        48.008827209472656,
+        1.2442079782485962
+      ]
+    },
+    {
+      "block_index": 754,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #754",
+      "pos": [
+        -110.25808715820312,
+        53.01057052612305,
+        1.2252936363220215
+      ]
+    },
+    {
+      "block_index": 755,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #755",
+      "pos": [
+        -108.56364440917969,
+        50.12722396850586,
+        2.0526039600372314
+      ]
+    },
+    {
+      "block_index": 758,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #758",
+      "pos": [
+        -110.50741577148438,
+        47.45045852661133,
+        2.459232807159424
+      ]
+    },
+    {
+      "block_index": 768,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1732,
+      "name": "c10_smallplant #768",
+      "pos": [
+        -142.87188720703125,
+        92.17922973632812,
+        1.3525865077972412
+      ]
+    },
+    {
+      "block_index": 770,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #770",
+      "pos": [
+        -145.37823486328125,
+        87.2436752319336,
+        1.1869990825653076
+      ]
+    },
+    {
+      "block_index": 771,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #771",
+      "pos": [
+        -144.15402221679688,
+        88.1043930053711,
+        1.18824303150177
+      ]
+    },
+    {
+      "block_index": 774,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #774",
+      "pos": [
+        -155.5946044921875,
+        67.25582885742188,
+        1.7720547914505005
+      ]
+    },
+    {
+      "block_index": 775,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #775",
+      "pos": [
+        -157.57403564453125,
+        68.71772003173828,
+        1.9103909730911255
+      ]
+    },
+    {
+      "block_index": 776,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #776",
+      "pos": [
+        -157.18458557128906,
+        70.29581451416016,
+        1.8492670059204102
+      ]
+    },
+    {
+      "block_index": 784,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #784",
+      "pos": [
+        -161.6651611328125,
+        62.15462112426758,
+        2.358999729156494
+      ]
+    },
+    {
+      "block_index": 786,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #786",
+      "pos": [
+        -159.5169219970703,
+        61.99877166748047,
+        2.563617467880249
+      ]
+    },
+    {
+      "block_index": 790,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #790",
+      "pos": [
+        -159.28904724121094,
+        42.756980895996094,
+        1.1809998750686646
+      ]
+    },
+    {
+      "block_index": 795,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #795",
+      "pos": [
+        -160.5404815673828,
+        52.563533782958984,
+        1.1812437772750854
+      ]
+    },
+    {
+      "block_index": 802,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #802",
+      "pos": [
+        -150.05523681640625,
+        38.730682373046875,
+        1.2810523509979248
+      ]
+    },
+    {
+      "block_index": 812,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #812",
+      "pos": [
+        -116.28504180908203,
+        47.64413070678711,
+        1.3394275903701782
+      ]
+    },
+    {
+      "block_index": 815,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #815",
+      "pos": [
+        -103.02384948730469,
+        58.265445709228516,
+        2.916008949279785
+      ]
+    },
+    {
+      "block_index": 818,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #818",
+      "pos": [
+        -103.17224884033203,
+        50.56650161743164,
+        3.062199354171753
+      ]
+    },
+    {
+      "block_index": 823,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #823",
+      "pos": [
+        -94.77566528320312,
+        52.7756233215332,
+        4.751598358154297
+      ]
+    },
+    {
+      "block_index": 824,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #824",
+      "pos": [
+        -95.31916046142578,
+        46.9443473815918,
+        4.393523693084717
+      ]
+    },
+    {
+      "block_index": 825,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #825",
+      "pos": [
+        -96.78848266601562,
+        47.669166564941406,
+        4.257685661315918
+      ]
+    },
+    {
+      "block_index": 826,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #826",
+      "pos": [
+        -93.1197509765625,
+        46.80146408081055,
+        3.8165860176086426
+      ]
+    },
+    {
+      "block_index": 831,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #831",
+      "pos": [
+        -84.10588836669922,
+        59.75214385986328,
+        3.6338613033294678
+      ]
+    },
+    {
+      "block_index": 834,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #834",
+      "pos": [
+        -85.99716186523438,
+        62.51051330566406,
+        4.422112941741943
+      ]
+    },
+    {
+      "block_index": 835,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #835",
+      "pos": [
+        -88.13787841796875,
+        64.77197265625,
+        5.295677661895752
+      ]
+    },
+    {
+      "block_index": 839,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #839",
+      "pos": [
+        -76.08985900878906,
+        54.70709991455078,
+        3.1575772762298584
+      ]
+    },
+    {
+      "block_index": 855,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #855",
+      "pos": [
+        -79.08137512207031,
+        51.6571159362793,
+        3.1969997882843018
+      ]
+    },
+    {
+      "block_index": 856,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #856",
+      "pos": [
+        -80.53177642822266,
+        71.36715698242188,
+        3.4293525218963623
+      ]
+    },
+    {
+      "block_index": 857,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #857",
+      "pos": [
+        -83.90624237060547,
+        67.8633041381836,
+        3.8677027225494385
+      ]
+    },
+    {
+      "block_index": 858,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #858",
+      "pos": [
+        -84.07888793945312,
+        73.37840270996094,
+        3.9223616123199463
+      ]
+    },
+    {
+      "block_index": 859,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #859",
+      "pos": [
+        -85.99217224121094,
+        79.51062774658203,
+        3.2533130645751953
+      ]
+    },
+    {
+      "block_index": 862,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #862",
+      "pos": [
+        -83.93831634521484,
+        86.78854370117188,
+        3.890082836151123
+      ]
+    },
+    {
+      "block_index": 869,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #869",
+      "pos": [
+        -75.66331481933594,
+        80.16551971435547,
+        4.913902282714844
+      ]
+    },
+    {
+      "block_index": 876,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #876",
+      "pos": [
+        -59.33445739746094,
+        71.723876953125,
+        3.284627914428711
+      ]
+    },
+    {
+      "block_index": 878,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #878",
+      "pos": [
+        -57.56943130493164,
+        77.244384765625,
+        3.374060869216919
+      ]
+    },
+    {
+      "block_index": 879,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #879",
+      "pos": [
+        -59.05572509765625,
+        76.39891815185547,
+        3.2022366523742676
+      ]
+    },
+    {
+      "block_index": 889,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #889",
+      "pos": [
+        -68.46939086914062,
+        80.33373260498047,
+        4.770308971405029
+      ]
+    },
+    {
+      "block_index": 1118,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1732,
+      "name": "c10_smallplant #1118",
+      "pos": [
+        -130.22523498535156,
+        79.24211883544922,
+        1.2006253004074097
+      ]
+    },
+    {
+      "block_index": 1123,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1123",
+      "pos": [
+        -89.03553009033203,
+        46.31798553466797,
+        3.804388999938965
+      ]
+    },
+    {
+      "block_index": 1124,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1124",
+      "pos": [
+        -88.74647521972656,
+        47.77768325805664,
+        3.7008235454559326
+      ]
+    },
+    {
+      "block_index": 1127,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1127",
+      "pos": [
+        -76.22339630126953,
+        50.48503112792969,
+        3.2807631492614746
+      ]
+    },
+    {
+      "block_index": 1128,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1128",
+      "pos": [
+        -71.4184341430664,
+        52.68693161010742,
+        3.1937363147735596
+      ]
+    },
+    {
+      "block_index": 1134,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1711,
+      "name": "c10_bigplant #1134",
+      "pos": [
+        -79.01318359375,
+        -36.723140716552734,
+        45.63787841796875
+      ]
+    },
+    {
+      "block_index": 1135,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #1135",
+      "pos": [
+        -79.36358642578125,
+        -39.321571350097656,
+        45.945499420166016
+      ]
+    },
+    {
+      "block_index": 1136,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1136",
+      "pos": [
+        -92.37255096435547,
+        -19.791025161743164,
+        46.101322174072266
+      ]
+    },
+    {
+      "block_index": 1137,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1137",
+      "pos": [
+        -87.1947021484375,
+        -22.833940505981445,
+        46.17881393432617
+      ]
+    },
+    {
+      "block_index": 1138,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1138",
+      "pos": [
+        -86.87351989746094,
+        -22.33445167541504,
+        46.303932189941406
+      ]
+    },
+    {
+      "block_index": 1139,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1139",
+      "pos": [
+        -82.93891143798828,
+        -25.341432571411133,
+        50.66678237915039
+      ]
+    },
+    {
+      "block_index": 1140,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1711,
+      "name": "c10_bigplant #1140",
+      "pos": [
+        -82.59112548828125,
+        -25.931344985961914,
+        50.3362922668457
+      ]
+    },
+    {
+      "block_index": 1141,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 18,
+      "name": "entrance_asr_4",
+      "pos": [
+        -73.70347595214844,
+        -8.6890230178833,
+        43.141937255859375
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1142,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 18,
+      "name": "entrance_asr_5",
+      "pos": [
+        -76.46446228027344,
+        -8.145919799804688,
+        43.96051788330078
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1144,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1144",
+      "pos": [
+        -92.76740264892578,
+        -43.95860290527344,
+        42.34138870239258
+      ]
+    },
+    {
+      "block_index": 1145,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1145",
+      "pos": [
+        -90.64948272705078,
+        -45.22666549682617,
+        43.8742561340332
+      ]
+    },
+    {
+      "block_index": 1146,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1146",
+      "pos": [
+        -84.95658111572266,
+        -35.45393753051758,
+        43.318206787109375
+      ]
+    },
+    {
+      "block_index": 1148,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1148",
+      "pos": [
+        -76.50967407226562,
+        -9.788945198059082,
+        43.71115493774414
+      ]
+    },
+    {
+      "block_index": 1149,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1149",
+      "pos": [
+        -76.93045043945312,
+        -10.420344352722168,
+        44.820213317871094
+      ]
+    },
+    {
+      "block_index": 1150,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1150",
+      "pos": [
+        -76.05293273925781,
+        -9.82237434387207,
+        45.04750061035156
+      ]
+    },
+    {
+      "block_index": 1151,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1151",
+      "pos": [
+        -75.83616638183594,
+        -8.91762924194336,
+        45.04523849487305
+      ]
+    },
+    {
+      "block_index": 1152,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1152",
+      "pos": [
+        -77.05789947509766,
+        -2.5244152545928955,
+        44.1448974609375
+      ]
+    },
+    {
+      "block_index": 1153,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1153",
+      "pos": [
+        -76.29905700683594,
+        -2.6750500202178955,
+        45.05282211303711
+      ]
+    },
+    {
+      "block_index": 1154,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1154",
+      "pos": [
+        -75.74925994873047,
+        -3.5399413108825684,
+        45.52011489868164
+      ]
+    },
+    {
+      "block_index": 1155,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1155",
+      "pos": [
+        -75.89405059814453,
+        -2.7943289279937744,
+        46.39398956298828
+      ]
+    },
+    {
+      "block_index": 1156,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1156",
+      "pos": [
+        -82.53752136230469,
+        -1.5058300495147705,
+        44.16514587402344
+      ]
+    },
+    {
+      "block_index": 1157,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1157",
+      "pos": [
+        -95.79412078857422,
+        3.5425453186035156,
+        46.78282928466797
+      ]
+    },
+    {
+      "block_index": 1158,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1158",
+      "pos": [
+        -125.82450103759766,
+        -48.35702133178711,
+        39.21004104614258
+      ]
+    },
+    {
+      "block_index": 1164,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1701,
+      "name": "c_storage #1164",
+      "pos": [
+        -104.88126373291016,
+        -72.00699615478516,
+        39.68505859375
+      ]
+    },
+    {
+      "block_index": 1165,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1701,
+      "name": "c_storage #1165",
+      "pos": [
+        -105.31237030029297,
+        -69.80644226074219,
+        39.03396987915039
+      ]
+    },
+    {
+      "block_index": 1167,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 18,
+      "name": "enc_swamp1_asr1",
+      "pos": [
+        -97.6197738647461,
+        -80.81291961669922,
+        45.82484436035156
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1168,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 18,
+      "name": "enc_swamp1_asr2",
+      "pos": [
+        -95.42205047607422,
+        -81.09110260009766,
+        45.83342742919922
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1169,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 18,
+      "name": "enc_swamp1_asr3",
+      "pos": [
+        -86.39031982421875,
+        -74.94361114501953,
+        45.924461364746094
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1171,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1171",
+      "pos": [
+        -109.4469223022461,
+        -60.954803466796875,
+        42.55107498168945
+      ]
+    },
+    {
+      "block_index": 1172,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1172",
+      "pos": [
+        -108.4797592163086,
+        -60.50045394897461,
+        41.9010009765625
+      ]
+    },
+    {
+      "block_index": 1173,
+      "cutscene_hidden": true,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1173",
+      "pos": [
+        -109.69241333007812,
+        -58.51809310913086,
+        42.78678512573242
+      ]
+    },
+    {
+      "block_index": 1311,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1890,
+      "name": "c_uplink #1311",
+      "pos": [
+        -44.16135787963867,
+        36.04462814331055,
+        -39.99793243408203
+      ]
+    },
+    {
+      "block_index": 1325,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1890,
+      "name": "c_uplink #1325",
+      "pos": [
+        -17.735597610473633,
+        -34.09800338745117,
+        0.00144272914621979
+      ]
+    },
+    {
+      "block_index": 1326,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1890,
+      "name": "c_uplink #1326",
+      "pos": [
+        -15.820934295654297,
+        -21.995080947875977,
+        1.9009668827056885
+      ]
+    },
+    {
+      "block_index": 1345,
+      "halo": {
+        "brightness": 0.75,
+        "depth": 0.0,
+        "feather": 0.5,
+        "hue": 240.0,
+        "size": 0.35,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "scenery",
+      "model_tag": 1904,
+      "name": "baton #1345",
+      "pos": [
+        -127.73100280761719,
+        -41.71030044555664,
+        38.98683547973633
+      ]
+    },
+    {
+      "block_index": 1346,
+      "halo": {
+        "brightness": 0.75,
+        "depth": 0.0,
+        "feather": 0.5,
+        "hue": 240.0,
+        "size": 0.35,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "scenery",
+      "model_tag": 1904,
+      "name": "baton #1346",
+      "pos": [
+        -127.5790023803711,
+        -43.30540084838867,
+        39.24903869628906
+      ]
+    },
+    {
+      "block_index": 1347,
+      "halo": {
+        "brightness": 0.75,
+        "depth": 0.0,
+        "feather": 0.5,
+        "hue": 240.0,
+        "size": 0.35,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "scenery",
+      "model_tag": 1904,
+      "name": "baton #1347",
+      "pos": [
+        -126.5632553100586,
+        -44.62456512451172,
+        39.344696044921875
+      ]
+    },
+    {
+      "block_index": 1348,
+      "halo": {
+        "brightness": 0.75,
+        "depth": 0.0,
+        "feather": 0.5,
+        "hue": 240.0,
+        "size": 0.35,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "scenery",
+      "model_tag": 1904,
+      "name": "baton #1348",
+      "pos": [
+        -125.12107849121094,
+        -45.65961456298828,
+        39.33196258544922
+      ]
+    },
+    {
+      "block_index": 1349,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1349",
+      "pos": [
+        -118.11637115478516,
+        -35.33543395996094,
+        39.00483703613281
+      ]
+    },
+    {
+      "block_index": 1350,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #1350",
+      "pos": [
+        -119.40888214111328,
+        -40.679481506347656,
+        39.125850677490234
+      ]
+    },
+    {
+      "block_index": 1351,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #1351",
+      "pos": [
+        -120.38912200927734,
+        -41.9401741027832,
+        39.21335983276367
+      ]
+    },
+    {
+      "block_index": 1353,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #1353",
+      "pos": [
+        -118.2799072265625,
+        -41.21363067626953,
+        39.75399398803711
+      ]
+    },
+    {
+      "block_index": 1354,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1707,
+      "name": "plant fern #1354",
+      "pos": [
+        -121.59864807128906,
+        -39.318050384521484,
+        38.57124328613281
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1355,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1707,
+      "name": "plant fern #1355",
+      "pos": [
+        -120.37791442871094,
+        -40.14537048339844,
+        38.78791809082031
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1356,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1707,
+      "name": "plant fern #1356",
+      "pos": [
+        -122.77330017089844,
+        -45.03961944580078,
+        39.32036209106445
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1357,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1707,
+      "name": "plant fern #1357",
+      "pos": [
+        -123.6549301147461,
+        -46.15787124633789,
+        39.305301666259766
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1358,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1707,
+      "name": "plant fern #1358",
+      "pos": [
+        -126.99443054199219,
+        -41.705406188964844,
+        38.94939422607422
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1359,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1707,
+      "name": "plant fern #1359",
+      "pos": [
+        -125.49945831298828,
+        -41.92231369018555,
+        38.94255065917969
+      ],
+      "representation": "mesh"
+    },
+    {
+      "block_index": 1360,
+      "halo": {
+        "brightness": 0.75,
+        "depth": 0.0,
+        "feather": 0.5,
+        "hue": 240.0,
+        "size": 0.35,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "scenery",
+      "model_tag": 1904,
+      "name": "baton #1360",
+      "pos": [
+        -122.42718505859375,
+        -40.41144561767578,
+        38.69877624511719
+      ]
+    },
+    {
+      "block_index": 1361,
+      "halo": {
+        "brightness": 0.75,
+        "depth": 0.0,
+        "feather": 0.5,
+        "hue": 240.0,
+        "size": 0.35,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "scenery",
+      "model_tag": 1904,
+      "name": "baton #1361",
+      "pos": [
+        -120.9936752319336,
+        -40.68659210205078,
+        38.85783004760742
+      ]
+    },
+    {
+      "block_index": 1362,
+      "halo": {
+        "brightness": 0.75,
+        "depth": 0.0,
+        "feather": 0.5,
+        "hue": 240.0,
+        "size": 0.35,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "scenery",
+      "model_tag": 1904,
+      "name": "baton #1362",
+      "pos": [
+        -124.06256103515625,
+        -46.20232009887695,
+        39.319923400878906
+      ]
+    },
+    {
+      "block_index": 1363,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #1363",
+      "pos": [
+        -94.21849060058594,
+        -46.0762939453125,
+        42.25620651245117
+      ]
+    },
+    {
+      "block_index": 1364,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #1364",
+      "pos": [
+        -94.1991958618164,
+        -48.523826599121094,
+        42.07609939575195
+      ]
+    },
+    {
+      "block_index": 1365,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #1365",
+      "pos": [
+        -90.59580993652344,
+        -28.995309829711914,
+        41.26491165161133
+      ]
+    },
+    {
+      "block_index": 1366,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #1366",
+      "pos": [
+        -89.17876434326172,
+        -30.161155700683594,
+        40.97340393066406
+      ]
+    },
+    {
+      "block_index": 1367,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #1367",
+      "pos": [
+        -90.60979461669922,
+        -30.00832176208496,
+        40.899497985839844
+      ]
+    },
+    {
+      "block_index": 1368,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #1368",
+      "pos": [
+        -91.33897399902344,
+        -28.0472412109375,
+        41.83924865722656
+      ]
+    },
+    {
+      "block_index": 1371,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 1748,
+      "name": "c10_plantclump #1371",
+      "pos": [
+        -98.85105895996094,
+        -45.85954666137695,
+        42.840110778808594
+      ]
+    },
+    {
+      "block_index": 1372,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1718,
+      "name": "boulder_moss_small #1372",
+      "pos": [
+        -96.38819122314453,
+        -46.25745391845703,
+        42.024173736572266
+      ]
+    },
+    {
+      "block_index": 1389,
+      "halo": {
+        "brightness": 1.0,
+        "depth": 0.0,
+        "feather": 1.0,
+        "hue": 270.0,
+        "size": 1.0,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "scenery",
+      "model_tag": 1864,
+      "name": "c_field_generator #1389",
+      "pos": [
+        -56.079559326171875,
+        -9.802184104919434,
+        1.9009864330291748
+      ]
+    },
+    {
+      "block_index": 1390,
+      "halo": {
+        "brightness": 1.0,
+        "depth": 0.0,
+        "feather": 1.0,
+        "hue": 270.0,
+        "size": 1.0,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "scenery",
+      "model_tag": 1864,
+      "name": "c_field_generator #1390",
+      "pos": [
+        -56.41059494018555,
+        -2.747253656387329,
+        1.9009864330291748
+      ]
+    },
+    {
+      "block_index": 1393,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1890,
+      "name": "c_uplink #1393",
+      "pos": [
+        -50.36266326904297,
+        -8.73752498626709,
+        1.9012303352355957
+      ]
+    },
+    {
+      "block_index": 1414,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1890,
+      "name": "c_uplink #1414",
+      "pos": [
+        -33.868778228759766,
+        -6.250568866729736,
+        1.9009864330291748
+      ]
+    },
+    {
+      "block_index": 1439,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1890,
+      "name": "c_uplink #1439",
+      "pos": [
+        -15.447406768798828,
+        30.43042755126953,
+        -38.09794616699219
+      ]
+    },
+    {
+      "block_index": 1449,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1890,
+      "name": "c_uplink #1449",
+      "pos": [
+        -56.6611442565918,
+        -6.502615928649902,
+        1.9009864330291748
+      ]
+    },
+    {
+      "block_index": 1452,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1726,
+      "name": "boulder_moss_large #1452",
+      "pos": [
+        -91.92121124267578,
+        0.7704021334648132,
+        46.00450897216797
+      ]
+    },
+    {
+      "block_index": 1489,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1890,
+      "name": "c_uplink #1489",
+      "pos": [
+        -44.28565979003906,
+        37.09844970703125,
+        -39.99793243408203
+      ]
+    },
+    {
+      "block_index": 0,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1419,
+      "name": "insertion_pelican",
+      "pos": [
+        -141.71499633789062,
+        -35.70009994506836,
+        38.5713005065918
+      ]
+    },
+    {
+      "block_index": 3,
+      "kind": "equipment",
+      "model_tag": 2378,
+      "name": "healthpack #3",
+      "pos": [
+        -123.21583557128906,
+        -44.76923751831055,
+        39.29500198364258
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 4,
+      "kind": "equipment",
+      "model_tag": 2369,
+      "name": "over shield #4",
+      "pos": [
+        -78.94976806640625,
+        -36.73151397705078,
+        45.72862243652344
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 6,
+      "kind": "equipment",
+      "model_tag": 2378,
+      "name": "healthpack #6",
+      "pos": [
+        -123.18663024902344,
+        -44.30435562133789,
+        39.238800048828125
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 7,
+      "kind": "equipment",
+      "model_tag": 2378,
+      "name": "healthpack #7",
+      "pos": [
+        -123.0161361694336,
+        -44.56879806518555,
+        39.27293014526367
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 8,
+      "kind": "equipment",
+      "model_tag": 2385,
+      "name": "shotgun ammo #8",
+      "pos": [
+        -124.04603576660156,
+        -45.22923278808594,
+        39.289424896240234
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 9,
+      "kind": "equipment",
+      "model_tag": 2385,
+      "name": "shotgun ammo #9",
+      "pos": [
+        -124.06790161132812,
+        -45.476646423339844,
+        39.29731750488281
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 10,
+      "kind": "equipment",
+      "model_tag": 2385,
+      "name": "shotgun ammo #10",
+      "pos": [
+        -124.06655883789062,
+        -45.707664489746094,
+        39.2979736328125
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 11,
+      "kind": "equipment",
+      "model_tag": 2385,
+      "name": "shotgun ammo #11",
+      "pos": [
+        -124.34884643554688,
+        -45.58414840698242,
+        39.29151153564453
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 12,
+      "kind": "equipment",
+      "model_tag": 2385,
+      "name": "shotgun ammo #12",
+      "pos": [
+        -124.37000274658203,
+        -45.31119918823242,
+        39.36338806152344
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 13,
+      "kind": "equipment",
+      "model_tag": 194,
+      "name": "assault rifle ammo #13",
+      "pos": [
+        -126.59232330322266,
+        -42.44803237915039,
+        39.059078216552734
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 14,
+      "kind": "equipment",
+      "model_tag": 194,
+      "name": "assault rifle ammo #14",
+      "pos": [
+        -126.63912200927734,
+        -42.73860549926758,
+        39.103702545166016
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 15,
+      "kind": "equipment",
+      "model_tag": 194,
+      "name": "assault rifle ammo #15",
+      "pos": [
+        -126.87857818603516,
+        -42.60729217529297,
+        39.09038162231445
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 16,
+      "kind": "equipment",
+      "model_tag": 194,
+      "name": "assault rifle ammo #16",
+      "pos": [
+        -126.95490264892578,
+        -42.312660217285156,
+        39.0486946105957
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 17,
+      "kind": "equipment",
+      "model_tag": 194,
+      "name": "assault rifle ammo #17",
+      "pos": [
+        -126.70919036865234,
+        -42.1069450378418,
+        39.01158142089844
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 0,
+      "kind": "weapon",
+      "model_tag": 18,
+      "name": "assault rifle #0",
+      "pos": [
+        -120.84300231933594,
+        -43.28960037231445,
+        40.097900390625
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 1,
+      "kind": "weapon",
+      "model_tag": 2486,
+      "name": "needler #1",
+      "pos": [
+        -118.00205993652344,
+        -65.02461242675781,
+        39.351341247558594
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 2,
+      "kind": "weapon",
+      "model_tag": 2022,
+      "name": "plasma pistol #2",
+      "pos": [
+        -106.20877075195312,
+        -66.44938659667969,
+        38.93019485473633
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 3,
+      "kind": "weapon",
+      "model_tag": 2486,
+      "name": "needler #3",
+      "pos": [
+        -107.32828521728516,
+        -62.821353912353516,
+        40.661766052246094
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 4,
+      "kind": "weapon",
+      "model_tag": 18,
+      "name": "assault rifle #4",
+      "pos": [
+        -95.67570495605469,
+        -49.576534271240234,
+        42.24597930908203
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 5,
+      "kind": "weapon",
+      "model_tag": 2022,
+      "name": "plasma pistol #5",
+      "pos": [
+        -92.26219177246094,
+        -49.74717330932617,
+        44.965248107910156
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 6,
+      "kind": "weapon",
+      "model_tag": 18,
+      "name": "assault rifle #6",
+      "pos": [
+        -126.2169189453125,
+        -42.83209991455078,
+        39.10792922973633
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 7,
+      "kind": "weapon",
+      "model_tag": 18,
+      "name": "assault rifle #7",
+      "pos": [
+        -126.25089263916016,
+        -43.12408447265625,
+        39.15342712402344
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 36,
+      "kind": "weapon",
+      "model_tag": 2408,
+      "name": "easy_shotgun_1",
+      "pos": [
+        -124.22004699707031,
+        -44.99135971069336,
+        39.278560638427734
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 37,
+      "kind": "weapon",
+      "model_tag": 2408,
+      "name": "easy_shotgun_2",
+      "pos": [
+        -124.3162612915039,
+        -44.47849655151367,
+        39.22165298461914
+      ],
+      "representation": "card"
+    },
+    {
+      "block_index": 97,
+      "disabled": true,
+      "kind": "light_fixture",
+      "model_tag": 2644,
+      "name": "light_ground #97",
+      "pos": [
+        -103.66034698486328,
+        -70.84356689453125,
+        38.68707275390625
+      ]
+    },
+    {
+      "block_index": 125,
+      "halo": {
+        "brightness": 1.0,
+        "depth": 0.0,
+        "feather": 0.5,
+        "hue": 0.0,
+        "size": 1.0,
+        "top": false,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "kind": "light_fixture",
+      "model_tag": 2644,
+      "name": "light_ground #125",
+      "pos": [
+        -66.69985961914062,
+        -9.861808776855469,
+        41.90098571777344
+      ]
+    }
+  ],
+  "schema": 3,
+  "source_fingerprint": "86c8224d2016d3443569221d16143723f915f1b0d398f42f2f487950e915305c",
+  "spawns": []
+}

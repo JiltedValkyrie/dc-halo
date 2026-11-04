@@ -34,7 +34,7 @@ python tools/assets/build_map.py --all       # converts the nine maps other than
 python tools/assets/build_map.py --map a10   # converts a10 (models, textures, levels, audio, campaign), stages every built map
 .\tools\build-game.ps1                       # PowerShell: bakes the editor's pinned version, builds the game image
 ```
-The output is `out/halo-dce-v<M.m.p>-b<N>.cdi`, the version and build number from [docs/VERSIONING.md](docs/VERSIONING.md). Open it in Emulator or GDemu, or burn it for a real console. Emulator and GDemu use one image with all ten maps; GD-ROM uses two discs (a10-b40, c10-d40). More: [docs/BUILD.md](docs/BUILD.md) (outputs, host tests).
+The output is `out/halo-dce-v<NN>-b<N>.cdi`, the version and build number from [docs/VERSIONING.md](docs/VERSIONING.md). Open it in Emulator or GDemu, or burn it for a real console. Emulator and GDemu use one image with all ten maps; GD-ROM uses two discs (a10-b40, c10-d40). More: [docs/BUILD.md](docs/BUILD.md) (outputs, host tests).
 
 ## Launcher
 
@@ -67,7 +67,7 @@ drawn as impostor cards or models, with multi-select, group convert, card baking
 support grows as Halo DCE development progresses.
 `python -m pip install PySide6-Essentials PyOpenGL numpy pillow`, build the map assets, then run `dce-map-editor.bat` (or
 `python -m tools.mapeditor`). **Save** (Ctrl+S) stores your changes as a version and makes it the one the next game build
-uses. **Build game** (Ctrl+B) saves if needed and builds the game image `out/halo-dce-v<M.m.p>-b<N>.cdi`. Outside the editor, `tools/build-game.ps1` or `python tools/assets/build_map.py --map a10` bakes the same saved
+uses. **Build game** (Ctrl+B) saves if needed and builds the game image `out/halo-dce-v<NN>-b<N>.cdi`. Outside the editor, `tools/build-game.ps1` or `python tools/assets/build_map.py --map a10` bakes the same saved
 version (a bare `make disc` needs a Windows Python with numpy and Pillow). See [dce-map-editor](docs/archive/build/DCE_MAP_EDITOR.md) and
 [version settings](docs/archive/build/CUTSCENE_EDITOR.md).
 

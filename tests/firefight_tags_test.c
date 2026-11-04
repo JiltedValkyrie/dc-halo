@@ -21,7 +21,7 @@ static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t
     (void)u; (void)f; (void)pct;
     if (text_count < 64) { text_t *t = &texts[text_count++]; t->x = x; t->base = b; t->argb = argb; t->width = font_width_scaled(FONT_SMALL, s, 100); snprintf(t->text, sizeof(t->text), "%s", s); }
 }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL };
 
 /* a view at the origin looking along +x with y left and z up, 4:3 (focal 457 = 320 / tan 35 deg) or a wide 768 x 480 shape (the 3D view squeezed to 0.75 about the centre, the HUD offset 64 px) */
 static fft_view_t view(int wide) {
