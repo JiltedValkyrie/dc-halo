@@ -182,6 +182,30 @@ class MpCamo(MpEngineHost):
         self.assertIn('table["weapons"] = [T + "mp_weapons.py"] + table["weapons"][1:]', bm)
         self.assertIn('"mpcamo.bin"', bm)   # staged to disc 3
 
+    def test_bot_camo_wiring(self):   # F15.camo: a bot that reaches the camouflage spot wears it (players.c:3818-3845, units.c:5612-5670), MP ELF only
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        mp = lv[lv.index('#if DCE_MULTIPLAYER\n#include "mp_level.h"'):]
+        tick = mp[mp.index("static void mp_bots_camo_tick(mp_run_t *r) {"):]
+        tick = tick[:tick.index("\n}\n")]
+        self.assertIn("if (s < 0) { r->bot_camo[b] = 0.0f; r->bot_camo_ticks[b] = 0; r->bot_camo_cause[b] = 0; continue; }", tick)   # a dead body: none
+        self.assertIn("if (!r->bot_camo_ticks[b] && r->items_bound)", tick)   # players.c:3830: a camouflaged unit takes no second
+        self.assertIn("mp_bot_item_is_camo(weapon_item(models[pl->model].tag))", tick)
+        self.assertIn("mp_bot_item_reach(gameplay.actors[s].pos, r->ng.item[sp->item].pos)", tick)
+        self.assertIn("r->bot_camo_ticks[b] = GP_CAMO_TICKS;", tick)   # the human's 45 s
+        self.assertIn("mp_item_take((uint32_t)sp->placement, pl);", tick)
+        self.assertIn("mp_camo_tick(&r->bot_camo[b], &r->bot_camo_ticks[b], &r->bot_camo_cause[b]", tick)
+        take = mp[mp.index("static void mp_item_take(uint32_t i, placement_t *p) {"):]
+        take = take[:take.index("\n}\n")]
+        self.assertIn("p->hidden = 1;", take)   # the spot is used up whole, as the human's
+        self.assertIn("gameplay.pickups[k].occupied = 0;", take)
+        self.assertIn("    mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */\n    mp_bots_camo_tick(r);", mp)
+        self.assertIn("b->camo = mp_player_camo(r, p) > 0.5f;", mp)   # the other bots' eyes (actor_perception.c:4066)
+        self.assertIn("return invisible ? 1.0f : r->bot_camo[i - 1];", mp)   # the names (hud.c:1155) read the same value
+        self.assertIn("mp_camo_fired(&r->bot_camo[b], &r->bot_camo_cause[b], mp_camo_decrease(", mp)   # a bot's shot dings it
+        self.assertIn("if ((depower >> (b + 1) & 1u) && r->bot_camo[b] > 0.5f) r->bot_camo[b] = 0.5f;", mp)
+        self.assertIn("r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0;", mp)   # a new unit
+        self.assertNotIn("bot_camo", lv[:lv.index('#if DCE_MULTIPLAYER\n#include "mp_level.h"')])   # nothing in the campaign half
+
     def test_mpcamo_rows(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
         import mp_weapons
@@ -729,7 +753,8 @@ class LevelMatchWiring(unittest.TestCase):
         body = body[:body.index("\n}\n")]
         human = body[body.index("if (p == 0) {"):body.index("continue;")]
         self.assertIn("b->camo = gameplay.player.camo > 0.5f;", human)   # actor_perception.c:4066; mp_bot_sees misses it at any range (:4183 prop->enemy), tests/mp_bot_test.c
-        self.assertEqual(body.count("b->camo"), 1)   # the bots carry no camouflage (no powerup pickup for a bot)
+        self.assertEqual(body.count("b->camo"), 2)   # F15.camo: and a bot body carries its own (the pickup, the variant, the ball trait), the next line
+        self.assertIn("b->camo = mp_player_camo(r, p) > 0.5f;", body)
 
     def test_match_pause_never_stops_the_match(self):   # her b3 note 7: OpenCE's multiplayer pause pauses nothing (ui_widget.c:3756-3759), only its player's input is cleared (player_control.c:606-621, :655-659)
         lv = self.lv

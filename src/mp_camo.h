@@ -48,6 +48,13 @@ static inline void mp_camo_grow(float *camo, uint8_t *cause, float rate) {
     if (*camo > 1.0f) { *camo = 1.0f; *cause = 0; }
 }
 
+/* units.c:5612-5670, one unit's tick: while the powerup runs (players.c:2336 counts `ticks` down; the flag is on until it reaches 0) the value climbs, after it ends it falls
+ * 1/120 a tick to 0. F15.camo: the same step for a BOT body (a bot has no player datum in the port, so the match keeps ticks / value / cause for it). */
+static inline void mp_camo_tick(float *camo, uint16_t *ticks, uint8_t *cause, float rate) {
+    if (*ticks) { (*ticks)--; mp_camo_grow(camo, cause, rate); }
+    else if (*camo > 0.0f) { *camo -= MP_CAMO_REGROWTH_DEFAULT; if (*camo < 0.0f) *camo = 0.0f; }
+}
+
 /* mpcamo.bin ("DCMC", u32 row count, rows): the ding and regrowth rate of weap tag `tag`. 1 found, 0 not (both 0: OpenCE's fallback), -1 a bad file. */
 static inline int mp_camo_find(const void *blob, uint32_t len, uint32_t tag, float *ding, float *rate) {
     const uint8_t *b = (const uint8_t *)blob;

@@ -76,6 +76,28 @@ int main(void) {
     CHECK(mp_camo_find(&blob, sizeof(blob), 160, &d, &r) == 1 && d == 0.0f && NEAR(r, 0.04f));
     CHECK(mp_camo_find(NULL, 0, 160, &d, &r) == -1);
 
+    /* F15.camo, a bot body's pickup (players.c:3818-3845, units.c:5612-5670): the 45 s timer, the climb 1/120 a tick, the end, the fall 1/120 to 0 */
+    {
+        float bc = 0.0f; uint16_t bt = 45u * 30u; uint8_t bcause = 0;
+        int tick = 0, over_half = 0, full = 0;
+        while (bt && tick < 5000) { mp_camo_tick(&bc, &bt, &bcause, 0.0f); tick++; if (!over_half && bc > 0.5f) over_half = tick; if (!full && bc >= 1.0f) full = tick; }
+        CHECK(tick == 1350 && bt == 0 && NEAR(bc, 1.0f));   /* 45 s of ticks */
+        CHECK(over_half >= 60 && over_half <= 61 && full >= 119 && full <= 121);   /* hidden about the 61st tick (the sum of 1/120 lands on 0.5 within a ulp), whole about the 120th */
+        int fall = 0;
+        while (bc > 0.0f && fall < 1000) { mp_camo_tick(&bc, &bt, &bcause, 0.0f); fall++; }
+        CHECK(fall >= 119 && fall <= 121 && bc == 0.0f);    /* the flag is off: 1/120 down to 0, then it stays */
+        mp_camo_tick(&bc, &bt, &bcause, 0.0f);
+        CHECK(bc == 0.0f && bt == 0);
+        bc = 1.0f; bt = 100; bcause = 0;                    /* a shot while it runs: the ding, then the weapon's regrowth rate */
+        mp_camo_fired(&bc, &bcause, mp_camo_decrease(0.25f, 0u));
+        CHECK(NEAR(bc, 0.75f) && bcause == MP_CAMO_CAUSE_SHOT);
+        mp_camo_tick(&bc, &bt, &bcause, 0.04f);
+        CHECK(NEAR(bc, 0.79f) && bt == 99);
+        bc = 0.6f; bt = 0; bcause = 0;                      /* the timer over: a shot dings only while the value is at least 0.05, and it keeps falling */
+        mp_camo_tick(&bc, &bt, &bcause, 0.04f);
+        CHECK(NEAR(bc, 0.6f - 1.0f / 120.0f));
+    }
+
     printf("mp_camo: %d failures\n", failures);
     return failures != 0;
 }
