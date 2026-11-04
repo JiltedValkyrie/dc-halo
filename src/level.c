@@ -39431,7 +39431,7 @@ static float mp_body_camo(int slot) {
 }
 static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS]) {
     const mp_game_t *g = &r->match.game;
-    for (int i = 0; i < g->count; i++) {
+    for (int i = 0; i < g->count && i < MP_MAX_PLAYERS; i++) {
         const int s = i ? mp_level_bot_slot(i) : -1;
         out[i].name = mp_hud_name(g, i);
         out[i].team = (int8_t)(g->v.teams ? g->p[i].team : i);
@@ -39440,7 +39440,7 @@ static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS
         if (s >= 0) memcpy(out[i].feet, gameplay.actors[s].pos, sizeof(out[i].feet));
         else memcpy(out[i].feet, cam, sizeof(out[i].feet));   /* the human: only his team is read */
     }
-    return g->count;
+    return g->count < MP_MAX_PLAYERS ? g->count : MP_MAX_PLAYERS;
 }
 /* The line of sight of hud_player_name_in_sight (hud.c:1071-1099) and autoaim's aim_assist_clear_line_of_sight (aim_assist.c:238-262): collision_test_vector from the camera to the
  * point with _collision_test_for_line_of_sight_flags 0xC2AD (physics/collisions.h:75: front facing surfaces, two sided and invisible ones ignored, the structure, objects of the
