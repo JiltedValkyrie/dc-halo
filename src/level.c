@@ -1004,6 +1004,7 @@ static int mp_level_vehicles_present(void);   /* the match map has a vehicles.bi
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's death sound (voice_event; below mp_level_step) */
 #include "mp_items.h"
+#include "mp_item_rest.h" /* F15.itemrest: the pose a netgame item rests in (pickups_settle_placed, mp_item_refill) */
 #include "mp_loadout.h"   /* the human's spawn loadout (mp_level_human_loadout) */
 static uint8_t mp_female_players;   /* bit p: match player p wears the female Spartan (mp_loadout_female_mask, each match) */
 static int mp_player_female(int p) { return mp_mode && p >= 0 && p < MP_MAX_PLAYERS && ((mp_female_players >> p) & 1u); }   /* p 0 the human, 1..7 the bots */
@@ -9311,6 +9312,37 @@ static const float *pickup_original_pos(unsigned placement, const float pos[3]) 
     for (unsigned k = 0; k < pickup_settled_count; k++) if (pickup_settled[k].placement == placement) return pickup_settled[k].pos;
     return pos;
 }
+#if DCE_MULTIPLAYER
+/* F15.itemrest (her b6 shot: the guns lie half in the ground): a netgame item rests by its model's "ground point" marker, not its origin. OpenCE items.c item_update :689-703 puts the marker
+ * ON the contact point (collision.point) with its up along the surface normal (item_align_to_normal_and_point :503-572); the start rotation is the identity (game_engine.c:8896 gives a
+ * facing only on a custom edition map). No marker (the gravity rifle, the flag): the origin on the floor as before. DEPARTURE: yaw fixed by the marker forward's arc; no tumble in flight, no random spin at rest (items.c :437-459, objects.c:1966-1977); a slope of 45 degrees or more (n.z <= 0.7071) or no hit keeps the origin on the floor (OpenCE slides the item on).
+ * contact: where the drop came to rest. One short trace for the normal, two 3x4 products: once per item at the load, once per refill that rolls another weapon, never per frame. */
+static int mp_item_rest_pose(placement_t *p, const float contact[3]) {
+    const model_t *m = &models[p->model];
+    unsigned node;
+    anim_mat_t local, bind, marker;
+    float from[3] = { contact[0], contact[1], contact[2] + 0.1f }, to[3] = { contact[0], contact[1], contact[2] - 0.1f }, fraction, n[3];
+    if (!model_marker(m, "ground point", p->variant, &node, &local) || !pickup_trace(NULL, from, to, &fraction, n) || n[2] <= 0.7071f) return 0;
+    model_node_bind(m, node, &bind);
+    anim_mat_mul(&bind, &local, &marker);
+    mp_item_rest(marker.elem, contact, n, p->r, p->pos);
+    placement_visibility(p);
+    return 1;
+}
+/* mp_item_refill rolled another weapon for this spot: the same drop from the scenario position (the contact is not kept), then the new model's pose. */
+static void mp_item_rest_again(uint32_t i, placement_t *p) {
+    const float *scenario = pickup_original_pos(i, p->pos);
+    if (scenario == p->pos || !coll_loaded()) return;   /* the drop left it where the scenario put it: kept */
+    item_phys_t s;
+    float pos[3] = { scenario[0], scenario[1], scenario[2] + PICKUP_PLACE_LIFT };
+    item_phys_start(&s, NULL);
+    while (!s.at_rest) item_phys_tick(&s, pos, pickup_trace, NULL);
+    if (mp_item_rest_pose(p, pos)) return;
+    static const float identity[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 };   /* the new weapon has no ground point: upright on the floor, not in the last weapon's lying pose */
+    memcpy(p->r, identity, sizeof(identity));
+    memcpy(p->pos, pos, 12);
+}
+#endif
 static void pickups_settle_placed(void) {
     pickup_settled_count = 0;
     if (!coll_loaded()) return;
@@ -9327,6 +9359,9 @@ static void pickups_settle_placed(void) {
         pickup_settled[pickup_settled_count].placement = (uint16_t)i;
         memcpy(pickup_settled[pickup_settled_count++].pos, p->pos, 12);
         memcpy(p->pos, pos, 12);
+#if DCE_MULTIPLAYER
+        if (mp_mode) mp_item_rest_pose(p, pos);   /* F15.itemrest: pos is the contact; the marker, not the origin, lies on it */
+#endif
         placement_visibility(p);
     }
     printf("PICKUP SETTLE %u placed pickups on their floors\n", pickup_settled_count);
@@ -38800,6 +38835,7 @@ static void mp_item_refill(mp_run_t *r, unsigned s) {
             p->model = (uint16_t)m;
             p->kind = wi && wi->kind == WPN_ITEM_WEAPON ? 4 : 3;
             r->item_model[s] = model;
+            mp_item_rest_again((uint32_t)sp->placement, p);   /* F15.itemrest: the new weapon's own ground point */
             break;
         }
     }
