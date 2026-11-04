@@ -63,7 +63,7 @@ LABELS = {
     "DC_OUT": "Output folder",
 }
 L = "python launcher/launcher.py"   # how the steps are typed in the terminal (dc-halo.bat <step> does the same)
-BAKE_EFFORTS = ("Sequentially (full threads)", "Hunks (3 at a time, sequentially)", "Max (Full concurrent)")
+BAKE_EFFORTS = ("Max (Sequential)", "Hunks (3 at a time, sequentially)")
 
 
 def bake_effort(cfg):
@@ -1160,7 +1160,7 @@ def build_steps(cfg):
     py = build_python()
     script = ROOT / "tools" / "build-game.ps1"
     content = build_content(cfg)
-    effort = str((1, 3, 0)[BAKE_EFFORTS.index(bake_effort(cfg))])
+    effort = str((1, 3)[BAKE_EFFORTS.index(bake_effort(cfg))])
     steps = [("Prepare the Halo 2 map for Cortana", [py, str(ROOT / "tools" / "assets" / "h2_cortana.py"), "--prepare-map"]),
              ("Extract and convert the Halo 2 maps", [py, str(ROOT / "tools" / "assets" / "h2_maps.py")]),
              ("Extract menu audio", [py, str(ROOT / "tools" / "extract-menu-audio.py")]),

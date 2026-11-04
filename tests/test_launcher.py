@@ -17,7 +17,7 @@ spec.loader.exec_module(launcher)
 class ImageLaunchTests(unittest.TestCase):
     def test_bake_effort_defaults_and_build_arguments(self):
         for value, expected in ((None, "1"), ("bad", "1"),
-                                *zip(launcher.BAKE_EFFORTS, ("1", "3", "0"))):
+                                *zip(launcher.BAKE_EFFORTS, ("1", "3"))):
             cfg = {} if value is None else {"BAKE_EFFORT": value}
             argv = launcher.build_steps(cfg)[4][1]
             self.assertEqual(argv[argv.index("-BakeEffort") + 1], expected)
