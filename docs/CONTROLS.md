@@ -10,6 +10,13 @@ a fresh press. START on the original MULTIPLAYER page starts an offline match.
 This source branch has launch wiring and native checks; the playable paired
 demo, DreamPi and hardware qualification remain pending.
 
+Private native test images built with `MP_OPENCE=1` add CROSSPLAY on JOIN.
+It starts OFF; A or left/right toggles it while disconnected. ON connects to
+the supplied native OpenCE PC address for admission and roster testing only;
+shared gameplay is still pending. HOST requires OFF. B cancels the native
+connection; leaving MULTIPLAYER waits for cleanup before returning to MAIN.
+The ordinary DC mode remains available in the same image.
+
 - START or A: open menu; select highlighted item.
 - D-pad or stick up/down: select Campaign, Outpost Firefight, Recordings (once you have seen a scene), ONI DATABASE, DISCOGRAPHY, Settings, Credits; MULTIPLAYER is shown greyed out and the cursor skips it when booted from disc 1 or 2 (no way in); booted from disc 3 it opens the MULTIPLAYER page: up/down pick a row (TEAM only in TEAM SLAYER), left/right change it, A on START begins, A on HOST or JOIN opens that network page (JOIN: A on ADDRESS or PORT edits it, up/down the digit, left/right the next digit, A or B done; A on JOIN joins), B on HOST / JOIN keeps the connection and goes back, B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER (up/down, A: STAY CONNECTED or DISCONNECT), B goes back ([GAME_GUIDE.md](GAME_GUIDE.md#multiplayer-disc-3-against-bots)) (over a running campaign the main menu lists only Resume and Settings: the three modes and the credits are not listed; over an OUTPOST or FIREFIGHT run SETTINGS does not list VIDEO) (OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).
 - Hold direction: repeat after 400 ms, then every 140 ms.

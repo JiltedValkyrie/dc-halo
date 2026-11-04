@@ -1,5 +1,8 @@
 #ifndef DCE_MENU_H
 #define DCE_MENU_H
+#ifndef DCE_OPENCE
+#define DCE_OPENCE 0 /* explicit MP_OPENCE image option; runtime choice also OFF */
+#endif
 #ifndef SHADERS_TEST
 #define SHADERS_TEST 0   /* make SHADERS_TEST=1: the test image's GRASS and SNOW rows and pass; release builds none of it until she rules on the look (EXECUTIVEACTIONS.md) */
 #endif
@@ -527,6 +530,9 @@ typedef struct {
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
     uint8_t mp_start_wait;            /* START (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
     uint8_t mp_join_digits[MENU_MP_JOIN_DIGITS];   /* JOIN: the address and port as typed, session only */
+#if DCE_OPENCE
+    uint8_t mp_crossplay;            /* session only, consumes old alignment byte; default OFF */
+#endif
     menu_net_view_t mp_net;           /* HOST / JOIN / the dot: menu_net_tick */
 #endif
 } menu_t;
@@ -669,7 +675,16 @@ enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_S
 #define PAGE_MP_HOST ((menu_page_t)(PAGE_DEBUG + 2))
 #define PAGE_MP_JOIN ((menu_page_t)(PAGE_DEBUG + 3))
 #define PAGE_MP_LEAVE ((menu_page_t)(PAGE_DEBUG + 4))
-enum { MP_JOIN_ADDRESS, MP_JOIN_PORT, MP_JOIN_GO, MP_JOIN_ROWS };   /* ADDRESS, PORT, JOIN (STATUS is a line, not a row) */
+enum { MP_JOIN_ADDRESS, MP_JOIN_PORT,
+#if DCE_OPENCE
+       MP_JOIN_CROSSPLAY,
+#endif
+       MP_JOIN_GO, MP_JOIN_ROWS };   /* STATUS is a line, not a row */
+#if DCE_OPENCE
+/* Native admission status, separate from DN refusal codes. No launch implied. */
+enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
+       MENU_NATIVE_GAME_PENDING, MENU_NATIVE_REJECTED, MENU_NATIVE_CONNECTION };
+#endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
 /* The link for those pages: src/net/menu_net.c (MP ELF only, over net_play.h). Weak: NULL in a host test that links menu.c alone, where HOST / JOIN do
@@ -688,6 +703,9 @@ int menu_net_start(void) MENU_NET_OPTIONAL;        /* host READY -> LOAD; author
 int menu_net_load_ready(void) MENU_NET_OPTIONAL;   /* current LOAD not yet taken by the level */
 void menu_net_end(void) MENU_NET_OPTIONAL;          /* B on HOST / JOIN: the session ends (BYE), the link stays */
 void menu_net_leave(void) MENU_NET_OPTIONAL;        /* DISCONNECT, or START with bots: the session ends, the link closes */
+#if DCE_OPENCE
+int menu_net_crossplay(menu_t *m, int enabled) MENU_NET_OPTIONAL;
+#endif
 #undef MENU_NET_OPTIONAL
 uint32_t menu_mp_join_ip(const menu_t *m);              /* the typed address (a << 24 | ...), 0 when it is not one a host can have */
 uint16_t menu_mp_join_port(const menu_t *m);            /* the typed port, 0 when none */

@@ -46,6 +46,10 @@
 _Static_assert(MENU_MP_BOTS_MAX == MP_MAX_PLAYERS - 1 && MENU_MP_SKILLS == MP_SKILL_COUNT, "the MULTIPLAYER page's BOTS and BOT SKILL rows (menu.h)");
 #endif
 #include "menu_icons.h"   /* the difficulty badge's icons, /cd/difficulty.argb */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && DCE_OPENCE
+#include "menu_native_arena.h"
+#include "net/opence_lobby.h"
+#endif
 #include "discio.h"       /* ... read through the disc route (disc_fopen / disc_fread) */
 #include "outpost_story_art.h"   /* OUTPOST story pictures: the BRIEFING page's, the reader's document */
 
@@ -155,6 +159,46 @@ static int bios_width(void *user, mw_font_t font, const char *s, int pct) {
 
 /* Halo CE's four difficulty icons (menu_icons.h, tools/extract-menu-graphics.py): 9 KB of main RAM for the whole session, blitted into the title menu's CPU frame
  * (no VRAM). Missing or not the expected size: the OUTPOST and FIREFIGHT cards draw the small squares instead. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && DCE_OPENCE
+/* Pixels and native connection never coexist. The 12-byte DIF1 header is
+ * transient now: 8960+4 generation +4 menu_net pointer <= old8972B blob.
+ * Generation lives outside the resettable loan. High bit means loan active. */
+static union { opence_lobby_t native; uint16_t pixels[MENU_NATIVE_ARENA_BYTES / 2u]; } native_arena;
+static uint32_t native_arena_generation;
+_Static_assert(sizeof native_arena == MENU_NATIVE_ARENA_BYTES, "icon loan size");
+_Static_assert(_Alignof(native_arena) >= _Alignof(uint32_t), "native loan alignment");
+static void difficulty_icons_load(void) {
+    if (native_arena_generation & 0x80000000u) return;
+    uint8_t header[MENU_ICONS_HEAD];
+    menu_frame_set_icons(NULL); menu_draw_set_icon_hook(NULL);
+    FILE *f = disc_fopen("/cd/difficulty.argb", "rb");
+    if (!f) { printf("MENU: difficulty.argb missing, the difficulty badge is squares\n"); return; }
+    long size = -1;
+    if (!fseek(f, 0, SEEK_END)) size = ftell(f);
+    const int valid = size == (long)MENU_ICONS_BYTES && !fseek(f, 0, SEEK_SET) &&
+        disc_fread(header, 1, sizeof header, f) == sizeof header &&
+        !menu_icons_header(header, (size_t)size) &&
+        disc_fread(native_arena.pixels, 1, sizeof native_arena.pixels, f) == sizeof native_arena.pixels;
+    fclose(f);
+    if (!valid) { printf("MENU: difficulty.argb invalid, the difficulty badge is squares\n"); return; }
+    const menu_icons_t icons = { native_arena.pixels };
+    menu_frame_set_icons(&icons); menu_draw_set_icon_hook(menu_frame_icon);
+}
+void *menu_native_arena_acquire(size_t bytes, uint32_t *generation) {
+    if (!generation || !bytes || bytes > sizeof native_arena ||
+        (native_arena_generation & 0x80000000u) || native_arena_generation == 0x7fffffffu) return NULL;
+    *generation = ++native_arena_generation;
+    native_arena_generation |= 0x80000000u;
+    menu_frame_set_icons(NULL); menu_draw_set_icon_hook(NULL);
+    return &native_arena.native;
+}
+void menu_native_arena_release(void *arena) {
+    if (arena != &native_arena.native || !(native_arena_generation & 0x80000000u)) return;
+    native_arena_generation &= 0x7fffffffu;
+    difficulty_icons_load(); /* exactly once after all users were joined */
+    menu_cache_invalidate(&frame_cache);
+}
+#else
 static void difficulty_icons_load(void) {
     static uint16_t blob[MENU_ICONS_BYTES / 2u];   /* 2 byte aligned for the ARGB4444 texels */
     FILE *f = disc_fopen("/cd/difficulty.argb", "rb");
@@ -168,6 +212,7 @@ static void difficulty_icons_load(void) {
     menu_frame_set_icons(&icons);
     menu_draw_set_icon_hook(menu_frame_icon);
 }
+#endif
 
 /* The title menu's frame is a 640 x 480 CPU picture the scene uploads and draws over the 3D scene. It is redrawn only when what it shows changed (menu_cache.h: the
  * loop used to redraw it, about 280,000 translucent pixels and a few hundred glyphs, every iteration: 15 frames a second on the SH4), and an unchanged frame is not

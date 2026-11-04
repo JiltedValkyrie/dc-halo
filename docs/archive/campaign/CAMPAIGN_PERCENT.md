@@ -1,5 +1,12 @@
 # Campaign percent log
 
+Contributor native menu checkpoint, 2026-11-04 after `fa1bc9fa`:
+Scholar unavailable; no new campaign acceptance assessment. Native lane
+assessment: campaign55% / MP15%, unchanged because linked admission and host
+fixtures establish no shared match or campaign completion. Lead keeps both
+versions; next image7 is a build increment. SH-4 state offset -4B, added native
+text18157B before worker/link effects; live memory and formal review gates open.
+
 Contributor native worker checkpoint, 2026-11-04 after `2675aed6`:
 Scholar unavailable. Current source-lane assessments remain campaign55% /
 MP15%; private staged-file verification and worker tests prove no new playable

@@ -1,0 +1,162 @@
+/* Real menu/controller/session/profile code with delayed link/content and a
+ * synthetic native host. No game objects, real network or runtime acceptance. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "menu.h"
+#include "mp_net.h"
+#include "mp_data.h"
+#include "map_mp.h"
+#include "net/opence_lobby.h"
+static int failures, checks;
+#define CHECK(x) do { ++checks; if (!(x)) { ++failures; printf("FAIL %d: %s\n", __LINE__, #x); } } while (0)
+static int link_state, opens, closes, reaps, releases, loans, active;
+static int data_job, data_ticks, data_fail, cancelled, transport_stage, player_requests, forbidden;
+static int reject_host, fail_transport;
+static uint32_t now, generation;
+static opence_verified_content_t *data_output;
+static union { opence_lobby_t native; uint32_t align; uint8_t bytes[MENU_NATIVE_ARENA_BYTES]; } arena;
+static uint8_t *initial_wire, *players_wire;
+static size_t initial_size, players_size;
+
+int net_link_open(uint16_t p,const net_static_t *s) { (void)p;(void)s; ++opens;link_state=NET_L_STARTING; return 0; }
+int net_link_state(void) { return link_state; }
+int net_link_error(void) { return NET_E_DHCP; }
+int net_link_trying(void) { return link_state==NET_L_STARTING?NET_LINK_BBA:0; }
+uint32_t net_link_tx_dropped(void) { return 0; }
+int net_link_type(void) { return NET_LINK_BBA; }
+uint32_t net_link_ip(void) { return 0x0a000002; }
+uint16_t net_link_port(void) { return 5151; }
+int net_link_set_port(uint16_t p) { (void)p;return 0; }
+int net_link_send(uint32_t ip,uint16_t p,const void *b,unsigned n) { (void)ip;(void)p;(void)b;return (int)n; }
+int net_link_recv(void *b,unsigned n,uint32_t *ip,uint16_t *p) { (void)b;(void)n;(void)ip;(void)p;return 0; }
+void net_link_close(void) { ++closes;link_state=NET_L_CLOSING; }
+int net_link_ppp_load(void) { return -1; }
+uint32_t net_link_ms(void) { return now; }
+int mp_data_begin(int map) { (void)map; ++forbidden;return -1; }
+int mp_data_poll(mp_data_result_t *d) { (void)d;++forbidden;return -1; }
+int mp_data_begin_native(int map,opence_verified_content_t *out) {
+    CHECK(map==MAP_MP_DEFAULT); if (data_job) return -1;
+    data_job=1;data_output=out;memset(out,0,sizeof *out);return 0;
+}
+int mp_data_poll_native(int *error) {
+    CHECK(data_job); if (data_ticks-- > 0) return 0;
+    data_job=0;++reaps;*error=data_fail||cancelled;
+    if (*error) return -1;
+    data_output->view.tags=1806;data_output->manifest_crc=123;
+    memset(data_output->source_sha256,0x5a,32);return 1;
+}
+void mp_data_cancel(void) { cancelled=1; }
+void *menu_native_arena_acquire(size_t n,uint32_t *g) {
+    if (active || n>sizeof arena) return NULL;
+    active=1;++loans;*g=++generation;return &arena.native;
+}
+void menu_native_arena_release(void *p) {
+    CHECK(p==&arena.native && active && !data_job && link_state==NET_L_DOWN);
+    active=0;++releases;memset(&arena,0xab,sizeof arena);
+}
+const opence_transport_io_t *opence_transport_socket_io(void) { return NULL; }
+int opence_transport_init(opence_transport_t *t,opence_session_t *s,
+                         const opence_transport_io_t *io,void *ctx,
+                         const char *machine,const char *player,void *udp,size_t cap) {
+    (void)io;(void)ctx;CHECK(udp && cap==1201);memset(t,0,sizeof *t);t->session=s;
+    const uint8_t token[16]={0};return opence_session_init(s,machine,player,token);
+}
+int opence_transport_start(opence_transport_t *t,uint32_t ip,uint16_t port,
+                          uint16_t local,const uint8_t nonce[8],uint32_t gen) {
+    CHECK(link_state==NET_L_UP && ip==0x0a000001 && port==5150 && !local);
+    CHECK(gen==generation && nonce[0]==(uint8_t)gen);
+    uint8_t request[350];CHECK(opence_session_prepare(t->session,OPENCE_REQUEST_JOIN,request,sizeof request)>0);
+    CHECK(opence_session_sent(t->session));
+    t->connection_generation=gen;t->phase=OPENCE_TRANSPORT_STREAM;transport_stage=0;return 1;
+}
+static void feed(opence_transport_t *t, const uint8_t *p,size_t n,
+                 opence_transport_callback_t fn,void *ctx) {
+    while(n) { size_t used=0;opence_session_event_t e;
+        int r=opence_session_feed(t->session,p,n,&used,&e);CHECK(r>=0 && used);
+        if(r<0||!used)break;
+        p+=used;n-=used;if(r && fn)fn(ctx,OPENCE_TRANSPORT_TCP,&e);
+        if(r && e.kind==OPENCE_EVENT_ACCEPTED) {
+            uint8_t request[350];CHECK(opence_session_prepare(t->session,OPENCE_REQUEST_SETTINGS,request,sizeof request)>0);
+            CHECK(opence_session_sent(t->session));
+        }
+    }
+}
+int opence_transport_poll(opence_transport_t *t,opence_transport_callback_t fn,void *ctx) {
+    if(fail_transport){t->error=OPENCE_TRANSPORT_PEER_CLOSED;return -1;}
+    if(transport_stage==0) {
+        if(reject_host){ const uint8_t wire[]={0,0x6c,1,0,2,5};feed(t,wire,sizeof wire,fn,ctx);return 1; }
+        feed(t,initial_wire,initial_size,fn,ctx);transport_stage=1;
+    } else if(transport_stage==1 && t->session->player_requested) {
+        feed(t,players_wire,players_size,fn,ctx);transport_stage=2;
+    }
+    return 0;
+}
+int opence_transport_request(opence_transport_t *t,unsigned req) {
+    CHECK(req==OPENCE_REQUEST_PLAYER);if(req!=OPENCE_REQUEST_PLAYER){++forbidden;return 0;}
+    uint8_t request[350];CHECK(opence_session_prepare(t->session,req,request,sizeof request)>0);
+    CHECK(opence_session_sent(t->session));++player_requests;return 1;
+}
+void opence_transport_close(opence_transport_t *t) { if(t->session)opence_session_close(t->session);t->phase=OPENCE_TRANSPORT_CLOSED; }
+int opence_transport_reliable(opence_transport_t *t,const void *f,size_t n){(void)t;(void)f;(void)n;++forbidden;return 0;}
+int opence_transport_datagram(opence_transport_t *t,const void *f,size_t n){(void)t;(void)f;(void)n;++forbidden;return 0;}
+static void tick(menu_t *m) { now+=33;menu_update(m,0,now); }
+static void tap(menu_t *m,unsigned input) { tick(m);now+=33;menu_update(m,input,now);tick(m); }
+static void setup(menu_t *m) {
+    CHECK(!active && !data_job);link_state=NET_L_DOWN;data_fail=cancelled=reject_host=fail_transport=0;data_ticks=4;
+    menu_init(m);m->page=PAGE_MP_JOIN;m->mp_join_row=MP_JOIN_CROSSPLAY;
+    const uint8_t digits[]={0,1,0,0,0,0,0,0,0,0,0,1,0,5,1,5,0};memcpy(m->mp_join_digits,digits,sizeof digits);
+    CHECK(!m->mp_crossplay);tap(m,INPUT_RIGHT);CHECK(m->mp_crossplay && !m->dirty);
+}
+static void finish(menu_t *m) {
+    menu_net_leave();tick(m);while(data_job)tick(m);
+    CHECK(link_state==NET_L_CLOSING || link_state==NET_L_DOWN);
+    link_state=NET_L_DOWN;tick(m);CHECK(!active && !m->mp_net.busy);
+}
+static uint8_t *readfile(const char *path,size_t *n) {
+    FILE *f=fopen(path,"rb");if(!f)return NULL;fseek(f,0,SEEK_END);*n=(size_t)ftell(f);rewind(f);
+    uint8_t *p=malloc(*n);if(!p||fread(p,1,*n,f)!=*n){fclose(f);free(p);return NULL;}fclose(f);return p;
+}
+int main(int argc,char **argv) {
+    if(argc!=3)return 2;
+    initial_wire=readfile(argv[1],&initial_size);players_wire=readfile(argv[2],&players_size);
+    if(!initial_wire||!players_wire)return 2;
+    /* A refused address never exposes poisoned loan bytes to transport close. */
+    memset(&arena,0xab,sizeof arena);
+    CHECK(opence_lobby_begin(&arena.native,"DCE",0xe0010001u,5150,1)<0);
+    CHECK(arena.native.phase==OPENCE_LOBBY_CLOSED && !data_job && !opens);
+    opence_lobby_end(&arena.native);
+    menu_t m;setup(&m);CHECK(menu_net_join(&m)==0);CHECK(active && data_job && !opens);
+    CHECK(menu_net_crossplay(&m,0)<0 && m.mp_crossplay);CHECK(menu_net_host(&m)<0);
+    while(data_job)tick(&m);
+    CHECK(opens==1 && link_state==NET_L_STARTING);
+    CHECK(!player_requests && !menu_net_load_ready());
+    link_state=NET_L_UP;tick(&m);tick(&m);tick(&m);
+    CHECK(player_requests==1 && m.mp_net.players==2 && m.mp_net.status==NET_PLAY_JOINED);
+    CHECK(!strcmp(m.mp_net.slots[0].name,"DCE") && !strcmp(m.mp_net.slots[1].name,"PC"));
+    CHECK(m.mp_net.reason==MENU_NATIVE_GAME_PENDING && m.mp_net.verified);
+    CHECK(!menu_net_load_ready() && !mp_net_can_start() && !mp_net_start());
+    mp_net_ticket_t ticket;CHECK(!mp_net_take_load(&ticket));
+    CHECK(!arena.native.session.precached && !arena.native.session.loaded_revision && !m.launch_level);
+    const uint32_t first=generation;finish(&m);CHECK(releases==1);
+    CHECK(menu_net_crossplay(&m,0)==0 && !m.mp_crossplay);
+
+    setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);CHECK(generation>first);
+    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP && cancelled && data_job);
+    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_LEAVE);
+    m.mp_leave_row=MP_LEAVE_DISCONNECT;tap(&m,INPUT_ACCEPT);
+    CHECK(m.mp_start_wait==2 && m.page==PAGE_MP_LEAVE && active);
+    tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);CHECK(m.page!=PAGE_MAIN && active);
+    data_ticks=0;tick(&m);tick(&m);CHECK(!active && m.page==PAGE_MAIN && !m.launch_level);
+
+    setup(&m);data_fail=1;data_ticks=0;CHECK(menu_net_join(&m)==0);tick(&m);
+    CHECK(!active && m.mp_net.data_error==NET_R_MAP);CHECK(menu_net_crossplay(&m,0)==0);
+    setup(&m);data_ticks=0;CHECK(menu_net_join(&m)==0);link_state=NET_L_FAILED;tick(&m);tick(&m);
+    CHECK(link_state==NET_L_CLOSING && active);link_state=NET_L_DOWN;tick(&m);CHECK(!active && m.mp_net.error==NET_E_DHCP);
+
+    setup(&m);data_ticks=0;reject_host=1;CHECK(menu_net_join(&m)==0);link_state=NET_L_UP;tick(&m);tick(&m);
+    link_state=NET_L_DOWN;tick(&m);CHECK(!active && m.mp_net.reason==MENU_NATIVE_REJECTED);
+    CHECK(!forbidden && loans==releases && reaps==loans);
+    printf("opence_lobby: %d failures, %d checks; context=%zu menu=%zu loan=%zu\n",failures,checks,sizeof(opence_lobby_t),sizeof(menu_t),sizeof arena);
+    free(initial_wire);free(players_wire);return failures!=0;
+}

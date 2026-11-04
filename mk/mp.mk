@@ -19,9 +19,18 @@ MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
 MP_OBJS      = $(patsubst build/%,build/mp/%,$(OBJS))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
+MP_OPENCE ?= 0
+# Explicit native-PC test image; ordinary DC and campaign builds remain identical.
+# The CROSSPLAY runtime choice in this image still starts OFF.
+ifeq ($(MP_OPENCE),1)
+MP_FLAGS += -DDCE_OPENCE=1
+endif
 # MP-only objects (no campaign counterpart, built from src/net/, not src/*.c): the network link (F-NET-TRANSPORT, API src/net.h) and the MULTIPLAYER
 # HOST / JOIN pages' use of it (F-NET-JOIN-UI, menu.h's weak menu_net_* hooks)
 MP_ONLY_OBJS = build/mp/net_kos.o build/mp/menu_net.o build/mp/mp_data_kos.o
+ifeq ($(MP_OPENCE),1)
+MP_ONLY_OBJS += build/mp/opence_session.o build/mp/opence_transport.o build/mp/opence_content.o build/mp/opence_content_kos.o build/mp/opence_lobby.o
+endif
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
 MP_LIBS      = -lppp
 MP_DISC_ASSETS ?= assets_build/discs/disc3
@@ -52,8 +61,8 @@ $(MP_SERIAL_STAMP): FORCE
 	@mkdir -p build/mp
 	@echo "$(MP_SERIAL_VERBOSE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
-build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: $(MP_SERIAL_STAMP)
-build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/mp_data_kos.o: $(MP_SERIAL_STAMP)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/mp_data_kos.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
 build/mp/level.o build/mp/sh4dow_dc.o: $(COLUMNS_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
 build/mp/main.o: $(GALLERY_STAMP)
@@ -62,6 +71,15 @@ build/mp/scene.o: $(TITLE_PITCH_STAMP)
 build/mp/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
 $(MP_COLD_OBJS): EXTRA_CFLAGS += -Os
 $(MP_COLD_OBJS): Makefile mk/mp.mk
+
+# Switching the explicit image option invalidates objects with conditional menu
+# layout/linkage; never reuse an OFF object's definitions in an ON image.
+MP_OPENCE_STAMP = build/mp/opence_stamp.txt
+$(MP_OPENCE_STAMP): FORCE
+	@mkdir -p build/mp
+	@echo "$(MP_OPENCE)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+$(MP_OBJS) $(MP_ONLY_OBJS): $(MP_OPENCE_STAMP)
 
 build/mp/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
@@ -75,7 +93,11 @@ build/mp/net_kos.o: src/net/net_kos.c $(SHADERS_STAMP)
 # Admission I/O uses a worker and is linked only into the MP executable.
 build/mp/mp_data_kos.o: src/net/mp_data_kos.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+
+build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
 
 # The pages' link (src/net/menu_net.c): as net_kos.o, plus SERIAL_VERBOSE (a PARITYTEST image sends net_play's 1 Hz traffic row)
 build/mp/menu_net.o: src/net/menu_net.c $(SHADERS_STAMP)

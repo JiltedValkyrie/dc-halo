@@ -34,6 +34,10 @@ int main(void) {
             m.page=pages[i]; m.mp_join_row=MP_JOIN_GO;
             m.mp_net.checking=1; text[0]=0;
             CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"CHECKING GAME DATA"));
+            CHECK(strstr(text,"Checking the game files.") && !strstr(text,"try again"));
+            m.mp_net.checking=3; text[0]=0;
+            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"CANCELLING DATA CHECK"));
+            CHECK(strstr(text,"Finishing cancellation.") && !strstr(text,"try again"));
             m.mp_net.checking=0; m.mp_net.data_error=NET_R_MAP; text[0]=0;
             CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"GAME DATA CHECK FAILED"));
             m.mp_net.data_error=0; m.mp_net.status=NET_PLAY_JOINED;
