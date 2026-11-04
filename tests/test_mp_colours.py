@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tools"))   # verify_build_inputs
+sys.path.insert(0, str(ROOT))   # `tests` is a namespace package of the repo root: the shard runner starts in tests/
 from tests import test_mp_engine as tme  # noqa: E402  (the host compiler lookup only)
 
 import build_map  # noqa: E402
@@ -109,12 +110,12 @@ class MpColoursWiring(unittest.TestCase):
 
         for at in ('#include "mp_colours.h"', "static uint8_t mp_colour_row[MP_MAX_PLAYERS];", "static int mp_cc_player(const model_t *m, const placement_t *pl) {",
                    "static int mp_cc_prepare(const model_t *m, const placement_t *pl) {", "if (mp_mode && mp_cc_prepare(m, pl)) return;",
-                   "static void mp_level_colours(mp_run_t *r) {", "        mp_level_colours(r);\n"):
+                   "static void mp_level_colours(mp_run_t *r, int human_row) {", "        mp_level_colours(r, human_armour);\n"):
             mp_only(at)
         body = lv[lv.index("static void cc_colour_prepare(const model_t *m, const placement_t *pl) {"):]
         body = body[:body.index("\n}\n")]
         self.assertLess(body.index("if (mp_mode && mp_cc_prepare(m, pl)) return;"), body.index("if (pl->bot) {"))   # before FIREFIGHT's and the actor rows
-        begin = lv.index("        mp_level_colours(r);\n")
+        begin = lv.index("        mp_level_colours(r, human_armour);\n")
         self.assertLess(lv.rindex("r->bot[b].persona = mp_bot_persona_of(", 0, begin), begin)   # the personas are in
         self.assertIn("mp_change_colour(mp_live->game.v.teams, mp_live->game.p[p].team, mp_colour_row[p], rgb);", lv)
 

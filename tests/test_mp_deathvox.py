@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tools" / "audio"))
+sys.path.insert(0, str(ROOT))   # `tests` is a namespace package of the repo root: the shard runner starts in tests/
 from tests import test_mp_engine as tme  # noqa: E402  (the host compiler and SH4ZAM lookup only: no test class imported)
 
 import aivox  # noqa: E402
