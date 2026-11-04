@@ -1,5 +1,12 @@
 # Campaign percent log
 
+Contributor native transport/content checkpoint, 2026-11-04 after `c3398845`:
+Scholar unavailable; no invented campaign assessment. Current native-lobby
+lane Parity assessment: campaign55%, MP15%; admission source work establishes
+no playable campaign or MP gates. Lead keeps both versions. Actual native
+protocol exchange and private content checks pass, but modules remain
+unlinked; no new image or live-memory acceptance. Current image cost0B.
+
 Contributor private image b6 record, 2026-11-04 after `1e15771e`: current
 Scholar/Parity unavailable. Lead keeps campaign 55% and multiplayer 15%.
 Image source `3821f3cd`, full package/readback checks and a real Flycast title

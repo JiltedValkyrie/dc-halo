@@ -35,6 +35,37 @@ only. No shared movement, combat, load-memory budget, WAN or native PC
 crossplay acceptance is claimed. Source/receipt/image hashes and captures
 remain in the private execution record; no SD copy or public release.
 
+### Native transport and content checkpoint (2026-11-04)
+
+The bounded C socket adapter exchanged actual admission and four settings
+records with pinned native OpenCE, reaching revision 2 / Slayer. This used a
+byte-preserving local Windows/WSL relay after direct virtual-link discovery
+timed out. It proves native protocol interoperability, not direct Dreamcast,
+playable crossplay or WAN acceptance. Final source hashes match the receipt;
+the host exited cleanly. No precache or loaded acknowledgement was fabricated.
+Four transport tests pass; strict, fast-math and sanitizer runs each pass
+3,383 assertions. SH-4 adapter448B, external session5016B, optional UDP1201B;
+standalone text3660B, data/BSS0B. KOS TCP buffers peak at131070B before
+shrinking to6144B; UDP queue and queued-close lifetime remain resource gates.
+
+Nine content checks pass without skips, including actual private Blood Gulch:
+1806 full salted tag identities,35 damage definitions,15 projectile mappings.
+The22440B private sidecar requires DPM inclusion, independent build provenance
+for source identity, and runtime hashes of actual staged tag/weapon files.
+The original map stays off disc. Ticket64B, view20B, scratch128B;
+standalone SH-4 text2963B/data+BSS0B, module stack276B plus external calls.
+Both modules remain unlinked here, native capabilities zero. Next: real menu
+admission/shared content worker, then host-owned objects, controls and actual
+collision reports. Shared movement/combat/death/score/respawn and live fit
+remain unproven. Formal Haiku review remains unavailable; lead review is
+supplemental and does not replace it.
+
+The b6 HOST capture does not prove a hang: verification invokes23999 voluntary
+sleeps over48865862 CRC bytes. KOS's100Hz scheduler can stretch these to
+minutes. A longer bounded unchanged-image capture is underway. The retry
+instruction during CHECKING is a separate confirmed menu defect; missing IP
+is expected until verification opens the network. No completed map load yet.
+
 Current source checkpoint follows `839ef968`. The MP SH-4 ELF at `890f3947`
 compiled and linked successfully. Blood Gulch conversion reached MP animation
 metadata, where it exposed two real blockers: first-person throw key 0 was
@@ -49,7 +80,8 @@ All nine first-person graph packages remain byte-identical. Fresh MP compilation
 and the complete remaining Blood Gulch bake passed at `15fd2b4b`. The new ELF
 has 2,330,116 B text, 16,840 B data and 1,752,840 B BSS: text grew 432 B from the
 earlier candidate; data/BSS did not grow. These are build sizes, not live heap
-or frame-time evidence. A final identity stamp and disc verification remain.
+or frame-time evidence. The final identity stamp and disc verification passed
+for b6 as recorded above.
 
 Disc preflight exposed a verifier portability bug: preferred-model metadata
 written on POSIX used forward slashes, while the verifier accepted only the
