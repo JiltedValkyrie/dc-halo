@@ -7,4 +7,6 @@
 int directory_platform_seed(uint8_t out[64],uint32_t *utc);
 /* Separate persistent HALONETK signing identity. Caller wipes secret64. */
 int directory_platform_identity(uint8_t secret[64],uint8_t public_key[32]);
+/* Free heap bytes; publisher gates its TLS transient on this. */
+uint32_t directory_platform_heap_free(void);
 #endif
