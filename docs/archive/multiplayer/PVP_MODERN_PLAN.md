@@ -2429,7 +2429,6 @@ persistent roster/heap/VRAM/AICA. vmu.c SH4 text +452 B, show stack +4 B;
 extracted hook proxy 3307 B text and 132 B stack, full link cost pending.
 Source implemented, image/Flycast/hardware and paired match acceptance pending.
 
-
 ### Private b8 image qualified and opened (2026-11-04)
 
 Clean runtime source d06a9abf, feature/pvp-modern. Build increment only:
