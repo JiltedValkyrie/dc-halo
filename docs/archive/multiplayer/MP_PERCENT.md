@@ -8,3 +8,4 @@ label in the image names and the title text, never a build counter.
 | Date | Commit | Scholar % | Parity % | Lead call | MP version |
 |---|---|---|---|---|---|
 | 2026-11-03 | - | 15 % (one PARITYTEST boot, b3: BG + HEH load, Slayer FFA runs to a score, bots spawn and shoot, menu starts it; every 11-03 fix CODED, not booted) | 20 % (booted only, range 15-20, sent to Lead 2026-11-03) | 15 (lower of 15 and 20) | 0.15 |
+| 2026-11-03 | aa6299a1 (image commit) | 15 % (only her b3 PARITYTEST play proven; every 11-03 fix coded, not booted = 0) | 20 % (booted only: her b3 Slayer + Team Slayer vs bots on BG + HEH; net is out of the denominator) | 15 (lower of 15 and 20, never lowers) | 0.15 |
