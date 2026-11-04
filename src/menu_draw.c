@@ -2532,8 +2532,21 @@ static void page_title(page_t *p) {
     p->pulse = glow(p->info->now);
     const unsigned q = title_pulse(p->info->now);
     unsigned r = 150 + q, g = 170 + q, b = 175 + q;
-    s->text(s->user, MW_FONT_ITEM, 64, 321, mw_keyboard_keys() ? "PRESS ENTER" : "PRESS START", 0xff000000u | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b), 100);
-    footer(p, NULL, 0, "HALO: DREAMCAST EVOLVED", 1);
+    {   /* F-TITLE-LOCKUP: the logo's word line, letter by letter (tracked), centred under the logo (scene.c) */
+        static const char word[] = "DREAMCAST EVOLVED";
+        int w = 0, x;
+        char one[2] = { 0, 0 };
+        for (const char *c = word; *c; c++) { one[0] = *c; w += s->width(s->user, MW_FONT_HEADER, one, 100) + (c[1] ? MW_TITLE_WORD_TRACK : 0); }
+        x = MW_TITLE_LOGO_X + (MW_TITLE_LOGO_W - w) / 2;
+        for (const char *c = word; *c; c++) {
+            one[0] = *c;
+            if (*c != ' ') s->text(s->user, MW_FONT_HEADER, x, MW_TITLE_WORD_BASE, one, MW_HEAD, 100);
+            x += s->width(s->user, MW_FONT_HEADER, one, 100) + MW_TITLE_WORD_TRACK;
+        }
+    }
+    const char *press = mw_keyboard_keys() ? "PRESS ENTER" : "PRESS START";   /* centred under the lockup (her pick of Gouache's mock) */
+    s->text(s->user, MW_FONT_ITEM, (640 - s->width(s->user, MW_FONT_ITEM, press, 100)) / 2, 321, press, 0xff000000u | (r > 255 ? 255 : r) << 16 | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b), 100);
+    footer(p, NULL, 0, NULL, 1);   /* the version only: the lockup carries the name */
 }
 
 /* ---- VIDEO: five tabs; the value arrays above give each row's name, value and note; the chips list every choice of the rows that have few */
