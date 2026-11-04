@@ -28,7 +28,6 @@ typedef struct {
     kthread_t *thread;
     mailbox_t incoming,outgoing;
     volatile unsigned stop,done,players;
-    volatile uint8_t ticket_ok,proof_seen,proof_sent;
     unsigned deleting;
     int error;
     uint8_t secret[64],public_key[32];
@@ -85,7 +84,6 @@ static int exchange(publisher_t *p,uint32_t sequence,int remove,directory_dce_ti
     trust.now=reply.utc;trust.time_trusted=1;trust.network_version=NET_PROTO;
     directory_crypto_t crypto;directory_crypto_native(&crypto);
     if(!directory_dce_ticket_read(ticket,p->request.response,p->request.length,&h,&trust,&crypto,reply.signature_time)||strcmp(ticket->id,p->id))error=DB_ERR_VERIFY;
-    if(!error)p->ticket_ok=1;
     DIAG(if(!error){p->diagnostic_ticket=1;p->diagnostic_phase=DP_PROOF;});
 done:mbedtls_platform_zeroize(random,sizeof random);return error;
 }
@@ -128,13 +126,6 @@ done:
     mbedtls_platform_zeroize(random,sizeof random);mbedtls_platform_zeroize(p->secret,sizeof p->secret);
     __sync_synchronize();p->done=1;return NULL;
 }
-directory_publish_status_t directory_publish_status(void) {
-    directory_publish_status_t s={DPUB_OFF,0,0};const publisher_t *p=publisher;
-    if(!p)return s;
-    s.reachable=p->proof_seen&&p->proof_sent;s.error=(int16_t)p->error;
-    s.state=p->proof_sent?DPUB_PROOF_SENT:p->error?DPUB_FAILED:p->ticket_ok?DPUB_WAITING_PROBE:DPUB_REGISTERING;
-    return s;
-}
 void directory_publish_stop(void) {if(publisher)publisher->stop=1;}
 int directory_publish_drained(void) {return !publisher;}
 void directory_publish_poll(const directory_publish_info_t *info) {
@@ -146,11 +137,10 @@ void directory_publish_poll(const directory_publish_info_t *info) {
 #if SERIAL_VERBOSE
             if(!p->stop&&net_link_state()==NET_L_UP) {
                 int sent=net_link_send(p->outgoing.ip,p->outgoing.port,p->outgoing.bytes,121);
-                if(sent==121)p->proof_sent=1;
                 if(sent==121)DIAG_INC(p->diagnostic_sent);else DIAG_INC(p->diagnostic_send_failed);
             }
 #else
-            if(!p->stop&&net_link_state()==NET_L_UP&&net_link_send(p->outgoing.ip,p->outgoing.port,p->outgoing.bytes,121)==121)p->proof_sent=1;
+            if(!p->stop&&net_link_state()==NET_L_UP)(void)net_link_send(p->outgoing.ip,p->outgoing.port,p->outgoing.bytes,121);
 #endif
             __sync_synchronize();p->outgoing.ready=0;
         }
@@ -179,7 +169,6 @@ int directory_publish_intercept(const void *data,unsigned size,uint32_t ip,uint1
     if(size!=121||memcmp(data,"DCEDIR1\0",8))return 0;
     publisher_t *p=publisher;
     if(p&&!p->stop&&!p->done&&!p->incoming.ready&&((const uint8_t *)data)[8]==2) {
-        p->proof_seen=1;
         DIAG(DIAG_INC(p->diagnostic_rx));
         memcpy(p->incoming.bytes,data,121);p->incoming.ip=ip;p->incoming.port=port;
         __sync_synchronize();p->incoming.ready=1;
