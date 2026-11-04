@@ -1022,6 +1022,9 @@ static void mp_vehicles_filter(void);   /* vehicle_models_load, before its model
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
 #include "mp_colours.h"   /* F15.c: each match player's change colour (team red / blue, else the profile row) */
 static uint8_t mp_colour_row[MP_MAX_PLAYERS];   /* the profile row of player p this match (mp_level_colours) */
+#include "mp_markers.h"   /* F15.names: the teammate triangles, the allies' names, the crosshair's name (OpenCE hud.c:902-1257, game_engine.c:8293) */
+static mpm_target_t mp_target;   /* the human's crosshair name: player_display_index / _count (game_engine.c:8325-8334), a game tick at a time */
+static void mp_markers_draw(void);   /* the frame's markers (below mp_tele_flash_draw) */
 static void mp_hook_attach(void) {   /* campaign_begin_state, right after gameplay_init (which clears the hook, gameplay.c) */
     gameplay_mp_set(mp_live ? &mp_live->hook : NULL);
     if (mp_live && gameplay_mp_get() != &mp_live->hook) printf("MP: match hook lost at the level start\n");   /* level_multiplayer's assert (plan S2 notes) */
@@ -23757,6 +23760,7 @@ static void render_world(void) {
     firefight_hud();   /* FIREFIGHT: the wave, the score, the callouts */
     firefight_overlay_draw();   /* ... and START's overlay over them: the game runs on behind it */
 #if DCE_MULTIPLAYER
+    if (!mp_pause_open) mp_markers_draw();   /* F15.names: the teammate triangles, the allies' names, the crosshair's name */
     mp_tele_flash_draw();   /* F15.tele: under the pause and the report */
     mp_pause_draw();   /* a match's pause, over the running match */
     if (mp_live && !mp_pause_open) mp_carnage_frame_draw(0);   /* F15.e: the SCOREBOARD (START held, the 7 s delay), then the postgame report */
@@ -39129,6 +39133,56 @@ static void mp_tele_flash_draw(void) {
     rect(0, 0, 640, 480, alpha << 24 | 0x59ff59u);
 }
 
+/* F15.names (src/mp_markers.h): the match's players as the markers see them: a body in the world, its feet, its name; the team (free for all: all one team, OpenCE players.c:1258 player_new team 1, so every name shows, HYPOTHESIS until a boot). */
+static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS]) {
+    const mp_game_t *g = &r->match.game;
+    for (int i = 0; i < g->count; i++) {
+        const int s = i ? mp_level_bot_slot(i) : -1;
+        out[i].name = mp_hud_name(g, i);
+        out[i].team = (int8_t)(g->v.teams ? g->p[i].team : 0);
+        out[i].alive = (uint8_t)(i ? s >= 0 : !gameplay.player.dead);
+        if (s >= 0) memcpy(out[i].feet, gameplay.actors[s].pos, sizeof(out[i].feet));
+        else memcpy(out[i].feet, cam, sizeof(out[i].feet));   /* the human: only his team is read */
+    }
+    return g->count;
+}
+static int mp_markers_seen(void *user, int p) {   /* autoaim_compute_target's line of sight (aim_assist.c:388): the body's middle from the camera */
+    const mpm_player_t *pl = user;
+    const float mid[3] = { pl[p].feet[0], pl[p].feet[1], pl[p].feet[2] + MPM_HEAD * 0.5f };
+    return sight_ray_clear(mid);
+}
+/* Each game tick (mp_level_step): the crosshair's target (find_closest_player_index, game_engine.c:2966-3035): the aim assist's target while it has one, else the cone. */
+static void mp_target_step(const mp_run_t *r) {
+    mpm_player_t pl[MP_MAX_PLAYERS];
+    const int n = mp_markers_players(r, pl);
+    int target = MPM_NONE;
+    if (!gameplay.player.dead) {
+        if (aim_has && aim_cur.autoaim > 0.0f && aim_cur.actor >= 0 && aim_cur.actor < GP_MAX_ACTORS) {
+            const uint32_t id = gameplay.actors[aim_cur.actor].id;
+            if (id + 1u < (uint32_t)n && mp_level_bot_slot((int)id + 1) == aim_cur.actor) target = (int)id + 1;
+        }
+        if (target == MPM_NONE) target = mpm_cone_pick(cam, fwd_axis, pl, n, 0, mp_markers_seen, pl);
+    }
+    mpm_target_tick(&mp_target, target);
+}
+static void mpm_tri(void *user, const float x[3], const float y[3], uint32_t argb) { (void)user; ff_tri(x, y, argb); }
+/* The frame's markers (hud_draw_screen, hud.c:1411-1419, then game_engine_post_rasterize's target name): drawn inside render_world, like firefight_tags_draw. */
+static void mp_markers_draw(void) {
+    if (!mp_run || mp_run->match.game.over || cinema_mode || !hud_text_ready()) return;
+    fft_view_t v;
+    memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
+    v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
+    if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
+    mpm_player_t pl[MP_MAX_PLAYERS];
+    const int n = mp_markers_players(mp_run, pl);
+    const mp_variant_t *var = &mp_run->match.game.v;
+    static const uint32_t teams[2] = { MP_CARNAGE_RED, MP_CARNAGE_BLUE };
+    const uint32_t text = hud_game_text_argb();
+    mpm_draw(gallery_mw(), mpm_tri, NULL, &v, pl, n, 0, var->teams && var->friendly_navpoints, var->motion_sensor && text, teams, text);   /* game_engine.c:5245-5252, :5299-5318 */
+    mpm_draw_target(gallery_mw(), &mp_target, pl, n);
+}
+
 static float mp_level_turn(float from, float to, float step) {   /* from towards to, at most step radians, the short way */
     float d = to - from;
     while (d > 3.14159265f) d -= 6.28318531f;
@@ -39441,6 +39495,7 @@ static void mp_level_step(mp_run_t *r) {
     for (int p = 1; p < n; p++) if (m->game.p[p].alive && mp_level_bot_slot(p) < 0) mp_level_died(r, p);
     mp_deathvox_sample(r);
     mp_level_bodies(r);
+    mp_target_step(r);   /* F15.names: the crosshair's name, a tick at a time (game_engine.c:8318-8334) */
     mp_level_teleport(r);   /* game_engine_update: game_engine_update_teleporter per player, before the respawns' spawn test reads the bodies */
     float pos[MP_MAX_PLAYERS][3];
     uint8_t alive[MP_MAX_PLAYERS];
@@ -39558,7 +39613,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     mp_run_t *r = calloc(1, sizeof(*r));
     if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)sizeof(*r)); return -1; }
     campaign_mode = 1;
-    mp_mode = 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mp_human_fired = INT32_MIN / 2;
+    mp_mode = 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); mp_human_fired = INT32_MIN / 2;
     mp_run = r;
     r->rng = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
     r->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);

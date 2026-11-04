@@ -446,6 +446,8 @@ In a match, a tap of START opens the pause menu over the running match: the matc
 
 CARNAGE REPORT: every player's place, name, score, kills, assists and deaths so far, the best of each column in white (as Halo's postgame report). An assist: you hurt a player someone else killed, with more than 40 % of the killer's damage. In TEAM SLAYER the two team scores come first, the leading team on top, and each name is in its team's colour. A or B goes back to the pause rows. When a match ends, the scores show for 7 seconds with the result, then the report; after 5 seconds A picks the next game (the MULTIPLAYER page) and B quits to the main menu. It waits as long as you like.
 
+TEAM games: a small triangle in your team's colour floats over every teammate at any distance (FRIEND MARKERS on); it shrinks the farther they are, smallest from about 30 m. With RADAR OTHERS on, each teammate's name sits over it, dimmer from 45 m; enemies show no name. In a free for all there is no triangle and every player's name shows (RADAR OTHERS on). Hold your aim on any player within 60 m and their name (11 letters at most) fades in at the top of the screen.
+
 Video in a match: draw distance fixed at 90%, bump maps off, whatever the preset (see [Video settings](#video-settings)).
 
 ## RECORDINGS (extras: scene replay)
