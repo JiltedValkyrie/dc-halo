@@ -34,9 +34,9 @@ static uint16_t reference_blend(uint16_t d, uint32_t argb) {
 }
 
 static int glow_calls, glow_rects;
-static int slab_top(const uint16_t *frame) {   /* UI-11: the selected row is a full-width bar in the panel: the first row of column 6 (inside the bar's left end) that differs from the panel's black under the top hairline */
-    const uint16_t bg = frame[300 * 640 + 6];
-    for (int y = 301; y < 464; y++) if (frame[y * 640 + 6] != bg) return y;
+static int slab_top(const uint16_t *frame) {   /* UI-11: the selected row is a full-width bar in the panel: the first row of column 6 (inside the bar's left end) that differs from the panel's black under the top hairline (MAIN's at 300, 11-05) */
+    const uint16_t bg = frame[304 * 640 + 6];
+    for (int y = 305; y < 464; y++) if (frame[y * 640 + 6] != bg) return y;
     return -1;
 }
 static void g_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; (void)x; (void)y; (void)w; (void)h; (void)argb; glow_rects++; }
