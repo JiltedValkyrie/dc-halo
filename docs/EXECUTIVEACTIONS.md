@@ -281,3 +281,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: PASS on the read (OpenCE rasterizer_lights.c:655-705 per-frame visibility, smoothing unchanged), HOLD until trim or cap move; Senior: trimmed one extra profiler call (-332 B), the rest is the feature; Junior: forced rebuilds, campaign text +672 B (608 option A + 64 re-entry / hitch wrap) with the UI-13 menus' +12 B inside, bss +32 B, MP +3,680 B (item rest MP-only +1,697 B on top).
 - Call: cap 2,200 B growth, ELF text <= 2,108,640 B (linked 2,108,544 B at 59571387 + sun a-c; 96 B left for the MP menu steps' settings mask). Not a trim. Final linked number from Junior goes in the image row.
 - Why: 672 B is 0.03 % of the campaign text, 0 VRAM, 0 AICA, +32 B bss, heap census must still show end-load >= 2 MB; boot gate for Hitch <= 40 ms at the x10 / x30 cuts stays Parity's.
+
+## 2026-11-05 Cutscene screen effects: warp / blur convolution
+- Question: Parity: 7 of 8 convolution calls are a radial zoom blur (4 taps), ghost it with zoom copies; Cortana: skip it (no PVR form).
+- Sides: Parity: cites rasterizer_xbox_screen_effect.c:128-130, accepts cost ~3 ms a layer, 4 layers ~12 ms worst; Cortana: needs a front-buffer read (feasibility unproven) or render-to-texture (150-600 KB VRAM); a ghost of the wrong shape invents a look.
+- Call: SKIP the convolution (warp and blur), DEPARTURE row; build tint, additive desaturation glow and light enhancement (Parity fixes 1 and 2); set_video x3 (c10 x50 scanline/noise) out, own row. a10 FROZEN.
+- Why: c40 cutscenes already run slow (8 fps), 4 extra full-screen layers on top cost more than the effect is worth; no front-buffer proof; reopen only if a boot shows the moments missing.
