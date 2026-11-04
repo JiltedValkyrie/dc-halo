@@ -132,3 +132,7 @@ One row ADDRESS, value right-aligned in the JOIN digit form (203.000.113.007), p
 | 5 no answer from the router (no NAT-PMP, modem line) | NONE (mute) | The router did not answer. Look up your address there and open port 05150. |
 | 6 no network link | NONE (mute) | No network link. Check the cable and the adapter. |
 Cases 4-6 leave the row faint-looking (mute value) but the cursor lands so the note reads. No pop-up for these; the row itself is the message. "Port 05150 is open." prints only when the router confirmed the mapping, never on a guess (Scholar). Scholar PASS 11-05.
+
+## OFFLINE (BOTS) hub row (her order via Lead 11-05; Gouache final)
+
+Hub order: OFFLINE (BOTS), FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP) | hairline | CUSTOMISE, GAME OPTIONS. Cursor on OFFLINE (BOTS) first visit. Note "You against bots on this console. No network." SET UP MATCH crumb OFFLINE (BOTS) / SET UP MATCH: GAME TYPE, MAP, BOTS (live, default 3), TEAM, SCORE, BOT SKILL, GAME OPTIONS | START "Start the match."; CROSSPLAY row hidden, no LISTING; START begins the match at once, no lobby, no dial. (This section belongs in the feature/multiplayer copy too; Lead ports it.)
