@@ -125,6 +125,8 @@ static size_t read_run(music_t *m, uint8_t *dst, size_t want, int to_sector) {
     const uint64_t left = d->payload_bytes - m->src;
     if (len > left) len = left;
     const uint64_t abs = (uint64_t)d->data_offset + m->src;
+    /* off a sector (loop restart, seek, DCM1): this slot takes only the head, so the next run is aligned and streams */
+    if (to_sector && abs % DCM_SECTOR && len > DCM_SECTOR - abs % DCM_SECTOR) len = DCM_SECTOR - abs % DCM_SECTOR;
     uint64_t end = abs + len;
     if (to_sector && len < left && end % DCM_SECTOR) {   /* stop on a sector, the next run starts there */
         const uint64_t aligned = end - end % DCM_SECTOR;
