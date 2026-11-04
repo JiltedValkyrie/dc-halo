@@ -84,6 +84,14 @@ class RockCuts(unittest.TestCase):
         b = (ROOT / "import/3d/sidewinder/scenery/snowrock/snowrock_xfar.obj").read_text(encoding="utf-8")
         self.assertEqual(a.replace("boulder_large_grey_xfar", "snowrock_xfar"), b)
 
+    def test_every_mp_rock_cut_has_uvs_in_0_1(self):
+        # the MP bake stopped on raw 16 bit integers in the v2 cuts' `vt` lines (snowrock u 8288..27271: import_3d "UV u spans ... the model stores -1..1"); a vt is value / 32767
+        for mp in ("bloodgulch", "sidewinder"):
+            for obj in sorted((ROOT / "import/3d" / mp / "scenery").glob("*/*_xfar.obj")):
+                uv = [float(x) for x in " ".join(l[3:] for l in obj.read_text(encoding="utf-8").splitlines() if l.startswith("vt ")).split()]
+                self.assertTrue(uv, obj)
+                self.assertTrue(all(0.0 <= x <= 1.0 for x in uv), obj)
+
     def test_built_campaign_cards_untouched_if_present(self):
         for name in ("a30", "a50", "b30"):
             path = ROOT / "assets_build" / name / "cross_quads.json"
