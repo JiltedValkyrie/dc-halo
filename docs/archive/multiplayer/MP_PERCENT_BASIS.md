@@ -1,6 +1,6 @@
 # MP build percent basis (Scholar draft, 2026-11-03; read-only research, no code)
 
-Separate from campaign % (v0.5.5 = 55 stays campaign only). Rule: same lower-of-two with Parity. Count ONLY booted and proven; CODED-not-booted = 0. Only MP boot so far: her b3 PARITYTEST play 2026-11-03 (docs/archive/multiplayer/MP_USER_NOTES_1.md). Tracker: FEATURE_GAPS F15 + sub-rows (feature/multiplayer).
+Separate from campaign % (v0.5.5 = 55 stays campaign only). Rule: average of the two with Parity (her order 2026-11-05; was the lower). Count ONLY booted and proven; CODED-not-booted = 0. Only MP boot so far: her b3 PARITYTEST play 2026-11-03 (docs/archive/multiplayer/MP_USER_NOTES_1.md). Tracker: FEATURE_GAPS F15 + sub-rows (feature/multiplayer).
 
 | # | Milestone (= 100 % of a finished MP) | Weight | State today | Proven pts | Source |
 |---|---|---|---|---|---|
