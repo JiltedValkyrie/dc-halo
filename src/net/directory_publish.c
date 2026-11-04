@@ -18,8 +18,18 @@ enum { DP_CONFIG=1, DP_IDENTITY, DP_SEED, DP_SIGN, DP_HTTP, DP_TICKET, DP_PROOF 
 #else
 #define DIAG(code) ((void)0)
 #endif
+/* Registry contract: listing lives 90 s after an accepted ACK; PUT every 30 s
+ * (the signed ticket pins interval 30, server allows one PUT per 5 s, burst 4).
+ * After a failed attempt retry sooner, so several tries fit inside the 90 s. */
+#define PUBLISH_INTERVAL_MS 30000u
+#define PUBLISH_LISTING_MS 90000u
+/* Server sends 3 probes over about 4.4 s from PUT, so silence past this is loss. */
+#define PUBLISH_PROOF_WAIT_MS 8000u
+/* Gameplay heap floor 2 MiB plus TLS transient; under it a PUT waits (no frame cost). */
+#define PUBLISH_HEAP_FLOOR (2097152u+65536u)
+static const uint16_t backoff_ms[]={5000,8000,8000,8000,8000,8000,15000,30000};
 typedef struct {
-    uint8_t bytes[121];uint32_t ip;uint16_t port;volatile unsigned ready;
+    uint8_t bytes[121];uint32_t ip;uint16_t port;volatile unsigned ready,claimed,writing;
 } mailbox_t;
 typedef struct {
     directory_publish_info_t info;
@@ -30,6 +40,9 @@ typedef struct {
     volatile unsigned stop,done,players;
     unsigned deleting;
     int error;
+    volatile uint8_t state,status_error,failures,acks;
+    volatile uint8_t ever_acked;
+    volatile uint32_t last_ack;
     uint8_t secret[64],public_key[32];
     char instance[17],id[17];
 #if SERIAL_VERBOSE
@@ -55,6 +68,16 @@ static void diagnostic(publisher_t *p) {
 static int stopped(void *context) {publisher_t *p=context;return p->stop&&!p->deleting;}
 static uint32_t ms(void *context) {(void)context;return (uint32_t)timer_ms_gettime64();}
 static int entropy(void *context,uint8_t out[64],uint32_t *utc) {(void)context;return directory_platform_seed(out,utc);}
+static void idle(publisher_t *p,uint32_t span) {
+    const uint32_t from=ms(p);
+    while(!p->stop&&(uint32_t)(ms(p)-from)<span)thd_sleep(20);
+}
+static uint32_t record_failure(publisher_t *p,int error) {
+    const unsigned n=p->failures,last=sizeof backoff_ms/sizeof *backoff_ms-1;
+    if(n<255)p->failures=(uint8_t)(n+1);
+    p->status_error=(uint8_t)error;p->state=DPUB_RETRYING;
+    return backoff_ms[n<last?n:last];
+}
 static void hex8(const uint8_t in[8],char out[17]) {
     static const char digits[]="0123456789abcdef";
     for(unsigned i=0;i<8;i++){out[i*2]=digits[in[i]>>4];out[i*2+1]=digits[in[i]&15];}out[16]=0;
@@ -88,40 +111,60 @@ static int exchange(publisher_t *p,uint32_t sequence,int remove,directory_dce_ti
 done:mbedtls_platform_zeroize(random,sizeof random);return error;
 }
 static void *publish_worker(void *context) {
-    publisher_t *p=context;uint8_t random[64]={0};uint32_t utc=0;
+    publisher_t *p=context;uint8_t random[64]={0};uint32_t utc=0,sequence=0;int attempted=0;
     DIAG(p->diagnostic_phase=DP_CONFIG);
     if(!directory_runtime_endpoint(&p->endpoint,DB_PROTOCOL_DCE)||p->endpoint.network_version!=NET_PROTO){p->error=DB_ERR_CONFIG;goto done;}
     if(p->endpoint.advertised_port)p->info.port=p->endpoint.advertised_port;
     DIAG(p->diagnostic_phase=DP_IDENTITY);
     p->error=directory_platform_identity(p->secret,p->public_key);if(p->error)goto done;
     DIAG(p->diagnostic_phase=DP_SEED);
-    p->error=entropy(p,random,&utc);if(p->error)goto done;
+    /* Busy or absent VMU can recover. A closed seed window cannot: offline only. */
+    while((p->error=entropy(p,random,&utc))!=DB_ERR_NONE) {
+        if(p->error==DB_ERR_CLOCK){p->status_error=(uint8_t)p->error;p->state=DPUB_EXPIRED;goto park;}
+        idle(p,record_failure(p,p->error));
+        if(p->stop)goto done;
+    }
     hex8(random,p->instance);char key_id[17];directory_key_id(p->public_key,key_id);directory_server_id(key_id,p->instance,p->id);
     mbedtls_platform_zeroize(random,sizeof random);
-    uint32_t sequence=0;int attempted=0;
+    uint8_t seen=p->acks;
     while(!p->stop&&sequence<UINT32_MAX) {
         directory_dce_ticket_t ticket;memset(&ticket,0,sizeof ticket);
-        const uint32_t started=ms(p);attempted=1;
-        p->error=exchange(p,++sequence,0,&ticket);
-        uint32_t next_proof=ms(p);unsigned replied=0;
-        while(!p->stop&&(uint32_t)(ms(p)-started)<30000) {
+        const uint32_t started=ms(p);
+        if(directory_platform_heap_free()<PUBLISH_HEAP_FLOOR)p->error=DB_ERR_MEMORY;
+        else {attempted=1;p->error=exchange(p,++sequence,0,&ticket);}
+        if(p->error==DB_ERR_CLOCK){p->status_error=(uint8_t)p->error;p->state=DPUB_EXPIRED;break;}
+        const uint32_t settled=ms(p);uint32_t next_proof=settled,base=started,span=PUBLISH_INTERVAL_MS;
+        unsigned replied=0,waiting=!p->error;
+        if(p->error){base=settled;span=record_failure(p,p->error);}
+        while(!p->stop&&(uint32_t)(ms(p)-base)<span) {
             const uint32_t now=ms(p);
             if(!p->error&&replied<3&&p->incoming.ready&&!p->outgoing.ready&&(int32_t)(now-next_proof)>=0) {
-                __sync_synchronize();
-                /* Ticket expiry uses elapsed monotonic time from PUT start;
-                 * server enforces exact expiry independently. */
-                if(directory_proof_reply(p->incoming.bytes,ticket.ticket,p->endpoint.master_key,p->secret,p->outgoing.bytes)) {
-                    p->outgoing.ip=p->incoming.ip;p->outgoing.port=p->incoming.port;
-                    __sync_synchronize();p->outgoing.ready=1;replied++;
+                p->incoming.claimed=1;__sync_synchronize();
+                if(p->incoming.writing)p->incoming.claimed=0;
+                else {
+                    /* Ticket expiry uses elapsed monotonic time from PUT start;
+                     * server enforces exact expiry independently. */
+                    if(directory_proof_reply(p->incoming.bytes,ticket.ticket,p->endpoint.master_key,p->secret,p->outgoing.bytes)) {
+                        p->outgoing.ip=p->incoming.ip;p->outgoing.port=p->incoming.port;
+                        __sync_synchronize();p->outgoing.ready=1;replied++;waiting=0;
+                    }
+                    p->incoming.ready=0;__sync_synchronize();p->incoming.claimed=0;next_proof=now+334;
                 }
-                __sync_synchronize();p->incoming.ready=0;next_proof=now+334;
+            }
+            if(p->acks!=seen){seen=p->acks;waiting=0;p->failures=0;p->status_error=0;p->state=DPUB_LISTED;}
+            else if(waiting&&(uint32_t)(now-settled)>=PUBLISH_PROOF_WAIT_MS) {
+                waiting=0;base=now;span=record_failure(p,DB_ERR_NETWORK);
             }
             thd_sleep(20);
         }
         DIAG(diagnostic(p));
     }
+park:
+    /* Expired: nothing else can be signed, and no seed is spent. Row ages out. */
+    while(!p->stop&&p->state==DPUB_EXPIRED)thd_sleep(20);
     if(attempted) {p->deleting=1;(void)exchange(p,sequence,1,NULL);}
 done:
+    if(p->state!=DPUB_EXPIRED&&p->error&&!attempted){p->status_error=(uint8_t)p->error;p->state=DPUB_FAILED;}
     DIAG(if(!p->diagnostic_lines)diagnostic(p));
     mbedtls_platform_zeroize(random,sizeof random);mbedtls_platform_zeroize(p->secret,sizeof p->secret);
     __sync_synchronize();p->done=1;return NULL;
@@ -134,14 +177,12 @@ void directory_publish_poll(const directory_publish_info_t *info) {
         if(!info)p->stop=1;else p->players=info->players;
         if(p->outgoing.ready) {
             __sync_synchronize();
-#if SERIAL_VERBOSE
             if(!p->stop&&net_link_state()==NET_L_UP) {
                 int sent=net_link_send(p->outgoing.ip,p->outgoing.port,p->outgoing.bytes,121);
-                if(sent==121)DIAG_INC(p->diagnostic_sent);else DIAG_INC(p->diagnostic_send_failed);
+                if(sent==121) {
+                    p->last_ack=ms(p);p->ever_acked=1;p->acks++;DIAG(DIAG_INC(p->diagnostic_sent));
+                } else DIAG(DIAG_INC(p->diagnostic_send_failed));
             }
-#else
-            if(!p->stop&&net_link_state()==NET_L_UP)(void)net_link_send(p->outgoing.ip,p->outgoing.port,p->outgoing.bytes,121);
-#endif
             __sync_synchronize();p->outgoing.ready=0;
         }
         if(p->done&&p->stop) {
@@ -152,7 +193,7 @@ void directory_publish_poll(const directory_publish_info_t *info) {
     }
     if(!info)return;
     publisher=calloc(1,sizeof *publisher);if(!publisher)return;
-    publisher->info=*info;publisher->players=info->players;
+    publisher->info=*info;publisher->players=info->players;publisher->state=DPUB_STARTING;
     /* Publisher's player-visible name is local, not remote JSON. Escape-free
      * safe ASCII subset; replace quotes/backslashes/control bytes before PUT. */
     size_t count=0;
@@ -168,10 +209,27 @@ void directory_publish_poll(const directory_publish_info_t *info) {
 int directory_publish_intercept(const void *data,unsigned size,uint32_t ip,uint16_t port) {
     if(size!=121||memcmp(data,"DCEDIR1\0",8))return 0;
     publisher_t *p=publisher;
-    if(p&&!p->stop&&!p->done&&!p->incoming.ready&&((const uint8_t *)data)[8]==2) {
-        DIAG(DIAG_INC(p->diagnostic_rx));
-        memcpy(p->incoming.bytes,data,121);p->incoming.ip=ip;p->incoming.port=port;
-        __sync_synchronize();p->incoming.ready=1;
+    /* Newest challenge replaces an unread one: a stale ticket from a failed
+     * cycle must never block its successor. Dekker pair with worker's claim. */
+    if(p&&!p->stop&&!p->done&&((const uint8_t *)data)[8]==2) {
+        p->incoming.writing=1;__sync_synchronize();
+        if(!p->incoming.claimed) {
+            DIAG(DIAG_INC(p->diagnostic_rx));
+            memcpy(p->incoming.bytes,data,121);p->incoming.ip=ip;p->incoming.port=port;
+            __sync_synchronize();p->incoming.ready=1;
+        }
+        __sync_synchronize();p->incoming.writing=0;
     }
     return 1;
+}
+void directory_publish_status(directory_publish_status_t *out) {
+    memset(out,0,sizeof *out);
+    const publisher_t *p=publisher;
+    if(!p||p->stop)return;
+    out->state=p->state;out->error=p->status_error;out->failures=p->failures;
+    if(p->ever_acked) {
+        const uint32_t age=(uint32_t)timer_ms_gettime64()-p->last_ack;
+        if(age<PUBLISH_LISTING_MS)out->listed_s=(uint8_t)((PUBLISH_LISTING_MS-age+999)/1000);
+    }
+    if(out->state==DPUB_LISTED&&!out->listed_s)out->state=DPUB_RETRYING;
 }

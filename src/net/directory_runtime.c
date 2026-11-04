@@ -17,6 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef __DREAMCAST__
+#include <malloc.h>
+#endif
 #include "mbedtls/platform_util.h"
 #include "mbedtls/sha256.h"
 #include "monocypher-ed25519.h"
@@ -121,6 +124,14 @@ static int seed(void *context,uint8_t out[64],uint32_t *utc) {
     int error=directory_platform_seed(out,utc);
     if(!error){j->trusted_utc=*utc;j->trusted_ms=(uint32_t)timer_ms_gettime64();}
     return error;
+}
+uint32_t directory_platform_heap_free(void) {
+#ifdef __DREAMCAST__
+    const struct mallinfo info=mallinfo();
+    return (uint32_t)info.fordblks;
+#else
+    return UINT32_MAX;
+#endif
 }
 int directory_platform_identity(uint8_t secret[64],uint8_t public_key[32]) {
     if(!secret||!public_key)return DB_ERR_IDENTITY;
