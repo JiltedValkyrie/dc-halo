@@ -260,7 +260,7 @@ int main(void) {
     links[0].type = NET_LINK_BBA;   /* the mock dials a modem; this one is a BBA */
     CHECK(tap(INPUT_ACCEPT) == MENU_SILENT);   /* A again while it runs: nothing */
     CHECK(xbox_frames(3000, 1) >= 1);
-    CHECK(m.mp_net.xb_count == 1 && m.mp_net.xb_ip == XBOX_IP && popup(MENU_POP_JOIN, "This build cannot join Xbox matches.") && close_popup(INPUT_ACCEPT));
+    CHECK(m.mp_net.xb_count == 1 && m.mp_net.xb_ip[0] == XBOX_IP && popup(MENU_POP_JOIN, "This build cannot join Xbox matches.") && close_popup(INPUT_ACCEPT));
     xbox_frames(XBP_RUN_MS, 1);
     CHECK(m.mp_net.xb_state == MENU_XB_DONE && m.mp_net.xb_count == 1 && !m.load_error[0]);   /* the same Xbox again: no second pop-up */
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.mp_net.xb_state == MENU_XB_SEARCHING && m.mp_net.xb_count == 0 && mock_opens[0] == 1);   /* a new run on the kept link */

@@ -448,6 +448,29 @@ static void badge_draw(const page_t *p, unsigned icon) {
 #define DECO_X() (md_panel ? PANEL_DECO_X : CARD_R - 44)
 #define DECO_Y(p) (md_panel ? PANEL_DECO_Y : (p)->card_top + 8)
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* An extra block of short lines split at '\n' (the Xbox search's addresses, Gouache 11-05): each line whole on its own, or none when they do not all fit above bottom
+ * (the note keeps the count). Any other extra wraps as before. */
+static int card_extra_lines(const mw_sink_t *s, int x, int y, const char *text, int w, int lead, int bottom) {
+    if (!strchr(text, '\n')) return mw_wrap_fit(s, MW_FONT_SMALL, x, y, text, MW_WHITE, w, lead, bottom, 100, 70);
+    int n = 1;
+    for (const char *c = text; *c; c++) n += *c == '\n';
+    if (y + (n - 1) * lead > bottom) return 0;
+    for (int i = 0; i < n; i++) {
+        const char *e = strchr(text, '\n');
+        char line[24];
+        size_t len = e ? (size_t)(e - text) : strlen(text);
+        if (len >= sizeof line) len = sizeof line - 1;
+        memcpy(line, text, len); line[len] = 0;
+        mw_text_fit(s, MW_FONT_SMALL, x, y + i * lead, line, MW_WHITE, w, 100, 70, 0);
+        text = e ? e + 1 : text;
+    }
+    return n * lead;
+}
+#define CARD_EXTRA(s, x, y, t, w, lead, bottom) card_extra_lines(s, x, y, t, w, lead, bottom)
+#else
+#define CARD_EXTRA(s, x, y, t, w, lead, bottom) mw_wrap_fit(s, MW_FONT_SMALL, x, y, t, MW_WHITE, w, lead, bottom, 100, 70)
+#endif
 /* the card: SELECTED tag, name, the value large (chevrons when LEFT / RIGHT change it), the options as a row of chips, a rule, the note */
 static void card_draw(const page_t *p, const card_t *c) {
     const mw_sink_t *s = p->s;
@@ -472,7 +495,7 @@ static void card_draw(const page_t *p, const card_t *c) {
         if (c->extra && c->extra[0] && ey + 16 + 14 <= PANEL_FOOT_RULE - 4) {   /* no room under a full list: the block goes (the note and the footer keep theirs) */
             const int y = ey;
             mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, y, c->extra_title ? c->extra_title : "", MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 100, 70, 0);   /* the longest title (the adapter warning) fits the column */
-            mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, y + 16, c->extra, MW_WHITE, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8, 100, 70);
+            CARD_EXTRA(s, PANEL_TEXT_X, y + 16, c->extra, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8);
         }
         return;
     }
@@ -531,7 +554,7 @@ static void card_draw(const page_t *p, const card_t *c) {
     }
     if (c->extra && c->extra[0]) {
         if (c->extra_title) { mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->extra_title, MW_MUTE, CARD_W, 100, 80, 0); y += 22; }
-        y += mw_wrap_fit(s, MW_FONT_SMALL, CARD_X, c->extra_title ? y + 6 : y - 6, c->extra, MW_WHITE, CARD_W, 20, CARD_BOTTOM - 26, 100, 70);
+        y += CARD_EXTRA(s, CARD_X, c->extra_title ? y + 6 : y - 6, c->extra, CARD_W, 20, CARD_BOTTOM - 26);
     }
     if (c->status && c->status[0]) mw_text_fit(s, MW_FONT_SMALL, CARD_X, y + 6, c->status, c->status_colour ? c->status_colour : MW_MUTE, CARD_W, 100, 80, 0);
 }
@@ -1563,7 +1586,7 @@ static void page_mp(page_t *p, const menu_t *m) {
 static void page_mp_hub(page_t *p, const menu_t *m) {
     static const char *const names[MP_HUB_ROWS] = { "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
     static const char *const notes[MP_HUB_ROWS] = {
-        "Internet matches.", "Consoles on the same network.", "One other console, by its address.",
+        "Matches on the internet, with Crossplay if you want it.", "Consoles on the same network.",   /* FIND MATCH: Gouache 11-05 */ "One other console, by its address.",
         "Your callsign and armour, as others see them.", "Rules, players, items and indicators for matches you host."
     };
     char callsign[MP_CALLSIGN_CAP];
@@ -1585,16 +1608,25 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
 
 /* FIND MATCH / LOCAL (LAN) (UI-13): CROSSPLAY (FIND MATCH: PC OFF / ON, its own saved bit; LOCAL (LAN): NONE / PC / XBOX), JOIN, HOST. FIND MATCH's JOIN and HOST ask the
  * service's hooks (find_hooks.c: this build has none, its pop-up). LOCAL (LAN) JOIN with XBOX is the Xbox search (F-MP-XBOX-PROBE): its note follows the search. */
-/* The JOIN note during and after the Xbox search: what it found, never more (Lead 11-05: never found / joined / play) */
-static const char *mp_xbox_note(const menu_net_view_t *v, char *buf, size_t cap) {
+/* The JOIN note during and after the Xbox search: what it found, never more (Lead 11-05: never found / joined / play). Several: the count, and each address on its
+ * own line under it in *list (Gouache 11-05; the card drops the list when it does not fit). */
+static void mp_ip_text(char *out, size_t cap, uint32_t a, const char *tail) {
+    snprintf(out, cap, "%03u.%03u.%03u.%03u%s", (unsigned)(a >> 24), (unsigned)(a >> 16 & 255u), (unsigned)(a >> 8 & 255u), (unsigned)(a & 255u), tail);
+}
+static const char *mp_xbox_note(const menu_net_view_t *v, char *buf, size_t cap, char *list, size_t list_cap, const char **extra) {
+    *extra = NULL;
     if (v->xb_state == MENU_XB_SEARCHING) return "Searching your network...";
-    if (v->xb_count == 1) {
-        const uint32_t a = v->xb_ip;
-        snprintf(buf, cap, "%03u.%03u.%03u.%03u answered.", (unsigned)(a >> 24), (unsigned)(a >> 16 & 255u), (unsigned)(a >> 8 & 255u), (unsigned)(a & 255u));
+    if (v->xb_count == 1) { mp_ip_text(buf, cap, v->xb_ip[0], " answered."); return buf; }
+    if (v->xb_count) {
+        const unsigned n = v->xb_count < 4u ? v->xb_count : 4u;
+        size_t at = 0;
+        list[0] = 0;
+        for (unsigned i = 0; i < n && at + 17 <= list_cap; i++) { mp_ip_text(list + at, list_cap - at, v->xb_ip[i], i + 1 < n ? "\n" : ""); at += strlen(list + at); }
+        *extra = list;
+        snprintf(buf, cap, "%u Xbox consoles answered.", n);
         return buf;
     }
-    if (v->xb_count) { snprintf(buf, cap, "%u Xbox consoles answered.", (unsigned)v->xb_count); return buf; }
-    return v->xb_state == MENU_XB_DONE ? "No Xbox answered." : "Searches your network for Xbox consoles.";
+    return v->xb_state == MENU_XB_DONE ? "No Xbox answered." : "Looks for Xbox consoles and lists what answers.";   /* Gouache 11-05: not the CROSSPLAY note again */
 }
 static void page_mp_kind(page_t *p, const menu_t *m) {
     const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : 0;
@@ -1604,11 +1636,11 @@ static void page_mp_kind(page_t *p, const menu_t *m) {
     list_row_ex(p, MP_KIND_XPLAY, xname, xvalue, row == MP_KIND_XPLAY, LIST_ADJUST);
     list_row_ex(p, MP_KIND_JOIN, "JOIN", NULL, row == MP_KIND_JOIN, 0);
     list_row_ex(p, MP_KIND_HOST, "HOST", NULL, row == MP_KIND_HOST, xbox ? LIST_DIM : 0);
-    char xnote[40];
+    char xnote[40], xlist[4 * 16 + 1];
     card_t c = { 0 };
     switch (row) {
     case MP_KIND_XPLAY: c.name = xname; c.value = xvalue; c.adjustable = 1; c.note = find ? MP_XPLAY_NOTE : lan_xplay_notes[lx]; break;
-    case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Pick an open match from the list." : xbox ? mp_xbox_note(&m->mp_net, xnote, sizeof xnote) : "Type the other console's address."; break;   /* Gouache 11-05 */
+    case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Pick an open match from the list." : xbox ? mp_xbox_note(&m->mp_net, xnote, sizeof xnote, xlist, sizeof xlist, &c.extra) : "Type the other console's address."; break;   /* Gouache 11-05 */
     default: c.name = "HOST"; c.note = find ? "Set up a match and open it to the internet." : xbox ? MP_XBOX_NO_HOST : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
     }
     card_draw(p, &c);
