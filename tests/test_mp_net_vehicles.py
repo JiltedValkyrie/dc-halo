@@ -44,6 +44,13 @@ class Glue(unittest.TestCase):
         self.assertIn("vi != own && vehicles.v[vi].created", guest)
         self.assertIn("vehicle_traces_frame = (uint32_t)traces", guest)
 
+    def test_splat_and_gun_credit(self):
+        damage = self.body("static void mp_level_on_damage(")
+        self.assertIn("attacker = mp_nv_splat_by", damage)
+        self.assertIn("mp_nv_splat_attacker(v->driver", self.body("static void vehicle_runover_frame(void) {"))
+        self.assertIn("remote_gun = mp_level_remote_gun(ai, desired, &held)", self.body("static void vehicle_guns_frame(float dt) {"))
+        self.assertIn("NET_SNAP_KILLED_BY_VEHICLE", self.body("static void mp_level_died("))
+
     def test_guest_never_simulates_unowned(self):
         self.assertIn("mp_level_vehicles_guest(dt, focus); return;", self.body("static void vehicles_frame("))
 

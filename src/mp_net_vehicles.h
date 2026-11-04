@@ -92,5 +92,7 @@ void mp_nv_own_note(mp_nv_own_t *o, uint32_t tick, const float com[3]);
 int mp_nv_own_correct(mp_nv_own_t *o, const mp_nv_entry_t *e, uint16_t echo, uint32_t now, float com[3], float forward[3], float up[3], float vel[3]);
 void mp_nv_own_tick(mp_nv_own_t *o, float com[3], unsigned ticks);
 
-/* MP_NV_COMBAT_SECTION */
+/* physics.c:1153-1170: a run-over's damage is owned by the driver, else the vehicle. attacker, gameplay's code: -1 the host's human, an actor slot, none. */
+static inline int mp_nv_splat_attacker(int driver, int none) { return driver == 0 ? -1 : driver > 0 && driver != VEHICLE_RESERVED_SLOT ? driver - 1 : none; }
+
 #endif

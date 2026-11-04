@@ -1036,6 +1036,8 @@ static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *ro
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
 static void mp_level_seat_rule(int vi, int self_rider, vehicle_entrant_t *rule);   /* who may enter: the other human (units.c:2993) */
 #define MP_NV_SMALL __attribute__((noinline, cold))   /* cold glue: resident offset budget */
+static int mp_nv_splat_by, mp_nv_runover;   /* the driver a run-over's damage belongs to, while vehicle_runover_frame runs */
+static int mp_level_remote_gun(int ai, float aim[3], unsigned *held);   /* the guest human at a gun (F-NET-VEH-COMBAT) */
 static int mp_nv_wire_exit;   /* a guest's exit starts only on the host's word */
 static void mp_level_vehicle_ctl(void);   /* the guest's INPUT drives its vehicle (F-NET-VEH-DRIVE) */
 static void mp_level_vehicles_guest(float dt, float focus[3]);   /* a guest's vehicles: the host's, eased (F-NET-VEH-GUEST) */
@@ -31517,6 +31519,11 @@ static void vehicle_guns_frame(float dt) {
                 held = vehicle_gun_player_held; want = vehicle_gun_player_aim; owner = -1;
             } else if (ai >= 0) {
                 owner = ai;
+#if DCE_MULTIPLAYER
+                const int remote_gun = mp_level_remote_gun(ai, desired, &held);   /* units.c:5590: a human gunner's own aim and triggers */
+                if (remote_gun) want = desired;
+                else
+#endif
                 if (vehicle_gun_has_aim[vi]) {
                     /* 9c AIM_barrel: the gunner's aim is its burst aim vector (actor_combat.c:1891-1900 weapon_aim -> projectiles.c:2061 projectile_aim: the Wraith mortar's
                      * ballistic low arc, a straight line for the rest) from the muzzle to the burst target; the vehicle's aim follows it (units.c:5590), so the mortar lifts */
@@ -31536,6 +31543,9 @@ static void vehicle_guns_frame(float dt) {
                 }
                 if (vehicle_gun_pulls[vi]) vehicle_gun_pulls[vi]--;
                 error = vehicle_gun_error[vi];
+#if DCE_MULTIPLAYER
+                if (remote_gun) error = -1.0f;
+#endif
             } else {   /* the AI pilot of a fighter: fixed guns along the hull, fired when the target is in range and aligned */
                 owner = pilot;
                 held = vehicle_pilot_fire(vi, v, pilot, wpn_vehicle_ai_fire(m->weapon), wants, aim_dot >= VEHICLE_GUN_ALIGNED, strafe);
@@ -31600,6 +31610,9 @@ static void vehicle_runover_frame(void) {
         /* No hull parts (a stale vehcoll.pak, a type not baked solid): the spheres stand in for the hull and reach past it, so they hurt only a vehicle that moves
          * (physics.c:1145 vehicle_speed > 1/15); OpenCE's relative-speed clause (:1146-1149) needs the real hull contact. Dreamcast adaptation, see above. */
         const int moving = v->vel[0] * v->vel[0] + v->vel[1] * v->vel[1] + v->vel[2] * v->vel[2] > VEHICLE_RUNOVER_SLOW * VEHICLE_RUNOVER_SLOW;
+#if DCE_MULTIPLAYER
+        mp_nv_runover = mp_mode == 2; mp_nv_splat_by = mp_nv_splat_attacker(v->driver, GP_TARGET_NONE);
+#endif
         for (int slot = 0; slot < GP_MAX_ACTORS; slot++) {
             gameplay_actor_t *a = &gameplay.actors[slot];
             if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED)) continue;
@@ -31628,6 +31641,9 @@ static void vehicle_runover_frame(void) {
             if (r.damage && !grace) gameplay_damage_player(&gameplay, damage, &combat_world);
         }
     }
+#if DCE_MULTIPLAYER
+    mp_nv_runover = 0;
+#endif
 }
 
 /* After the vehicles ran: every seated actor is held at its seat marker (the vehicle's pose, units.c object_attach_to_marker); one whose vehicle went away, or who
@@ -38648,6 +38664,7 @@ typedef struct {
     mp_nv_track_t nv_track[MP_NV_TRACKS]; /* guest: per vehicle slot, the host's newest pose */
     mp_nv_own_t nv_own;                   /* guest: its own vehicle's history */
     net_action_t nv_action;               /* host: the guest's latest action while seated */
+    int32_t nv_empty_hit[NET_MAX_PLAYERS]; /* host: last run over by an empty vehicle, match tick + 1 */
     uint8_t nv_seated, nv_rebase;         /* host: the guest's actor had a seat last tick; guest: take the next placed pose whole */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
@@ -38968,6 +38985,10 @@ static float mp_level_rand(void *user) {   /* the start picker's random (xorshif
 static void mp_level_on_damage(void *user, int victim, int attacker, float amount) {
     mp_run_t *r = (mp_run_t *)user;
     const int v = mp_match_player(&r->match, victim);
+    if (mp_nv_runover) {
+        if (mp_nv_splat_by != GP_TARGET_NONE) attacker = mp_nv_splat_by;   /* physics.c:1153-1170 */
+        else if (v >= 0 && (unsigned)v < NET_MAX_PLAYERS) r->online.nv_empty_hit[v] = (int32_t)r->match.game.tick + 1;
+    }
     if (v != MP_NONE && v < MP_MAX_PLAYERS && amount > 0.0f) r->blow[v] = (int16_t)attacker;
     mp_match_on_damage(&r->match, victim, attacker, amount);
 }
@@ -39266,6 +39287,8 @@ static void mp_level_died(mp_run_t *r, int p) {
         r->online.dead_killer[p] = credited >= 0 && (unsigned)credited < NET_MAX_PLAYERS ? (uint8_t)credited : NET_SNAP_NO_PLAYER;
         r->online.dead_flags[p] = credited >= 0 && (unsigned)credited < NET_MAX_PLAYERS && !mp_enemies(&r->match.game, p, credited)
             ? NET_SNAP_FRIENDLY_FIRE : 0;
+        if (r->online.nv_empty_hit[p] && r->match.game.tick + 1 - r->online.nv_empty_hit[p] <= 2 && (credited < 0 || credited == p))
+            r->online.dead_flags[p] |= NET_SNAP_KILLED_BY_VEHICLE;   /* NDc:3383 */
     }
     r->blow[p] = GP_TARGET_NONE;
     if (p == 0) mp_deathvox_play(0, mp_dv_voc(gameplay.player.hit_ownerless, 0, 0, mp_dv_severe(&mp_dv, 0)), cam, 1);   /* F15.y: the human's (a bot's: voice_event) */
@@ -40004,6 +40027,17 @@ MP_NV_SMALL static int mp_level_remote_seat(mp_run_t *r, const net_action_t *act
     r->online.arms.zoom = NET_INPUT_NONE;   /* unit_enter_seat: unit_unzoom */
     r->online.nv_seated = 1; r->online.nv_action = *action;
     r->online.remote_buttons = action->flags;
+    return 1;
+}
+
+/* units.c:5578-5592 for the guest at a gun: the same two triggers as the host's seat (vehicle_seated_input), its INPUT's aim. */
+MP_NV_SMALL static int mp_level_remote_gun(int ai, float aim[3], unsigned *held) {
+    const mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || !(gameplay.actors[ai].ai_flags & GP_AI_REMOTE_HUMAN)) return 0;
+    const net_action_t *a = &r->online.nv_action;
+    const shz_sincos_t y = shz_sincosf(a->yaw), p = shz_sincosf(a->pitch);
+    aim[0] = p.cos * y.cos; aim[1] = p.cos * y.sin; aim[2] = p.sin;
+    *held = ((a->flags & NET_INPUT_FIRE) ? 1u : 0u) | ((a->flags & NET_INPUT_GRENADE) ? 2u : 0u);
     return 1;
 }
 
