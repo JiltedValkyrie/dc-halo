@@ -86,6 +86,31 @@ the unchanged 368 B caller, plus future callback/library frames. No native
 backend binds this hook yet; moving projectiles, explosions, melee, hit queue
 and shared gameplay remain open. No capability or acceptance credit is added.
 
+### Staging and real content worker (2026-11-04)
+
+The native staging command now creates the private sidecar and an independent
+source-identity record before generating DPM. The actual original map stays
+outside the disc. The production C reader verifies every staged record, hashes
+actual converted tag/weapon files, and validates the native mappings. A fresh
+private Blood Gulch stage passes this reader under sanitizers: 55 records,
+1,806 tags and 27,163 cancellation checkpoints. This is local file evidence.
+
+Native verification reuses the existing worker's 40 B static state and 16 KiB
+stack; its 56 B result belongs to the caller. Wrong-kind polls cannot reap the
+other mode's job, and new work waits for cancellation and join. Ordinary quiet
+DCE worker text remains 2,271 B. The new native I/O/SHA object is 4,358 B text,
+zero data/BSS; known worker/verifier stack sum is 5,356 B plus external calls.
+Twenty focused checks pass with one legacy Windows-only skip; the new actual
+POSIX-thread lifecycle fixture verifies eight joins. Diagnostic and privacy
+checks also pass. No native precache, loaded or gameplay acceptance is set.
+
+PARITYTEST worker diagnostics now include queue/start, boot-to-map transition,
+completion/cancel and at most eight progress rows at 5, 10, 20, 40, 80, 160,
+320 and 640 seconds. Baseline sleep scheduling remains unchanged until the
+next runtime trace identifies the long-check behavior. Native menu/build
+linkage is the next pending checkpoint; physical I/O responsiveness remains
+unverified.
+
 Current source checkpoint follows `839ef968`. The MP SH-4 ELF at `890f3947`
 compiled and linked successfully. Blood Gulch conversion reached MP animation
 metadata, where it exposed two real blockers: first-person throw key 0 was
