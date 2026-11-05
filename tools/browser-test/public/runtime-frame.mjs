@@ -91,7 +91,7 @@ window.haloRuntime = {
       'system_directory = "/system"', 'savefile_directory = "/data/saves"', 'video_driver = "gl"',
       'audio_driver = "openal"', 'video_vsync = true', 'video_smooth = false', 'pause_nonactive = false', `audio_latency = ${AUDIO_LATENCY_MS}`,
     ].join("\n") + "\n");
-    const options = 'reicast_hle_bios = "enabled"\nreicast_boot_to_bios = "disabled"\nreicast_threaded_rendering = "disabled"\nreicast_synchronous_rendering = "disabled"\nreicast_internal_resolution = "640x480"\nreicast_mipmapping = "enabled"\nreicast_emulate_bba = "enabled"\nreicast_per_content_vmus = "disabled"\n';
+    const options = 'reicast_hle_bios = "enabled"\nreicast_boot_to_bios = "disabled"\nreicast_threaded_rendering = "disabled"\nreicast_synchronous_rendering = "disabled"\nreicast_internal_resolution = "640x480"\nreicast_mipmapping = "enabled"\nreicast_emulate_bba = "enabled"\nreicast_per_content_vmus = "disabled"\nreicast_vmu1_screen_display = "enabled"\nreicast_vmu1_screen_position = "Lower Right"\nreicast_vmu1_screen_size_mult = "2x"\n';
     core.callbacks.setupCoreSettingFile = path => { FS.mkdirTree(path.slice(0, path.lastIndexOf("/"))); FS.writeFile(path, options); };
     core.callMain(["/halo.cdi"]); core.pauseMainLoop?.();
     metrics.networkStartupFrames = core._get_current_frame_count();
