@@ -31,7 +31,7 @@ class FlashlightTests(unittest.TestCase):
     def test_crosshair_splash_uses_camera_forward_and_authored_range(self):
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
         self.assertIn("static void flashlight_aim_update(void)", text)
-        self.assertIn("cam[k] + fwd_axis[k] * FLASHLIGHT_RADIUS", text)
+        self.assertIn("cam[k] + aim_fwd[k] * FLASHLIGHT_RADIUS", text)
         self.assertIn("flashlight_aim_update();", text)
         self.assertNotIn("FX_TIMED(1, draw_flashlight_aim())", text)   # the yellow impact card is not drawn (user ruling 2026-10-20)
 

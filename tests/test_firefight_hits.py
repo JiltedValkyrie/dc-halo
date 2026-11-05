@@ -40,7 +40,7 @@ class Pins(unittest.TestCase):
         self.assertLess(hud.index("if (ff.report_on) {"), hud.index("firefight_hits_draw();"))
         self.assertLess(hud.index("firefight_hits_draw();"), hud.index("firefight_tags_draw();"))
         draw = re.search(r"static void firefight_hits_draw\(void\) \{\n(.*?)\n\}\n", level, re.S).group(1)
-        for needle in ("gameplay.player.dead", "fhit_arrows(&ff.hits, cam, right_axis, fwd_axis, a)", "fhit_triangle(", "FHIT_RED"):
+        for needle in ("gameplay.player.dead", "fhit_arrows(&ff.hits, view_eye, right_axis, fwd_axis, a)", "fhit_triangle(", "FHIT_RED"):
             self.assertIn(needle, draw, needle)
         self.assertIn("fx_enemy_flash(&fx_pool,pos,t && !t->hitscan)", level)
         self.assertIn("!ff_is_bot_id(id)", level)   # the bots' own shots keep the plain flash

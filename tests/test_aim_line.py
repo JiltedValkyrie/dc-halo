@@ -113,9 +113,9 @@ class WiringTests(unittest.TestCase):
         unit = function("player_unit_origin")
         self.assertIn("out[k] = cam[k] - v->up[k] * VEHICLE_SEAT_EYE;", unit)
         self.assertIn("out[2] = cam[2] - coll_eye_offset(campaign_mode ? player_head : COLL_HEAD) - COLL_RADIUS;", unit)
-        self.assertIn("aim_line_segment(o, fwd_axis, unit, start, end);", function("ff_tp_aim"))
-        self.assertNotIn("aim_line_segment(view, fwd_axis, cam, start, end);", LEVEL)   # the eye is not the unit
-        self.assertIn("aim_line_segment(view, fwd_axis, unit, start, end);", LEVEL)    # the seated passenger
+        self.assertIn("aim_line_segment(o, aim_fwd, unit, start, end);", function("ff_tp_aim"))
+        self.assertNotIn("aim_line_segment(view, aim_fwd, cam, start, end);", LEVEL)   # the eye is not the unit
+        self.assertIn("aim_line_segment(view, aim_fwd, unit, start, end);", LEVEL)    # the seated passenger
 
     def test_the_seat_and_the_own_vehicle(self):
         self.assertIn("if (slot == -1) return player_vehicle >= 0 && player_vehicle < VEHICLE_MAX ? player_vehicle : -1;", function("vc_seat_of"))

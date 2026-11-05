@@ -241,7 +241,7 @@ class WiringSourceRules(unittest.TestCase):
 
     def test_offer_press_and_priorities(self):
         offer = self.function("control_offer_update")
-        self.assertIn("device_control_examine(&devices, &device_controls, centre, DEVICE_BIPED_RADIUS, cam, fwd_axis)", offer)
+        self.assertIn("device_control_examine(&devices, &device_controls, centre, DEVICE_BIPED_RADIUS, cam, aim_fwd)", offer)
         self.assertIn("player_vehicle >= 0 || gameplay.player.dead || player_input_off || cinematic_on", offer)
         self.assertIn("vehicle_action_reset(&vehicle_offer);", offer)                    # touch_device (10) outranks enter_vehicle (8)
         self.assertIn("hud_game_vehicle_prompt(3, c->custom_name, -1);", offer)

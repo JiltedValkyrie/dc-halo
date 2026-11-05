@@ -45,7 +45,7 @@ class DeviceSounds(unittest.TestCase):
 
     def test_device_sounds_use_the_opence_law(self):
         fn = body(LEVEL, "static void device_sound(const float pos[3],uint32_t sound,int volume,float min_dist,float max_dist) {")
-        self.assertIn("spatial_gains(cam,fwd_axis,right_axis,pos,min_dist,&fade,&pan)", fn)
+        self.assertIn("spatial_gains(cam,aim_fwd,aim_right,pos,min_dist,&fade,&pan)", fn)
         self.assertIn("if(d>max_dist) return;", fn)
         self.assertIn("#define DEVICE_SOUND_MIN 0.9f", LEVEL)    # sound class device_door (docs/archive/audio/AUDIO.md)
         self.assertIn("#define DEVICE_SOUND_MAX 5.0f", LEVEL)

@@ -872,7 +872,12 @@ static float scr_off, scr_mid = 320.0f, view_half_w = 320.0f;
 static int screen_fsaa;
 static float fsaa_x = 1.0f, rscale_x = 1.0f;
 static float frustum_x, frustum_y; /* refreshed with camera, reused per vertex */
-static float right_axis[3], up_axis[3], fwd_axis[3];
+static float right_axis[3], up_axis[3], fwd_axis[3];   /* the camera every DRAW pass sees (set_camera): the player effect's shake included, as OpenCE's one camera (main/main.c:1154-1213 set_window_camera_values, effects/player_effects.c player_effect_get_camera_effect_matrix) */
+static float view_eye[3];   /* the eye every DRAW pass sees (set_camera): cam plus the player effect's translation shake, the eye view_mat holds; cam stays the player's eye for aim, rays and distance tests.
+ * ACCEPTED (Lead 2026-11-05): a DEPTH dot of a cam based vector with fwd_axis (tier, LOD, sort, fog and cull decisions: enemy_ship_fog, balanced_note, draw_models, firefight_seals_draw,
+ * gallery_model_pass, mp_cloth_draw) stays on cam. Its error is dot(eye shift, fwd), under the shake's own size, and a shake must not flip a model between two detail levels.
+ * A pass that PROJECTS a point to the screen with the axes takes view_eye (tests/test_view_axes_split.py DEPTH_ON_CAM lists the accepted ones). */
+static float aim_right[3], aim_up[3], aim_fwd[3];   /* the same axes WITHOUT the shake: aim, fire, walk, collision rays, the audio listener (OpenCE's observer camera, sound/game_sound.c:955) */
 static shz_mat3x4_t view_mat;   /* world -> view (x right, y up, z depth), loaded into XMTRX for every transform */
 static float brightness = 1.0f;   /* multiplies baked vertex colours */
 
@@ -5147,6 +5152,7 @@ static float cutscene_focal(float fov) {
 }
 
 static float shake_eye;   /* how far the camera shake moved the eye from cam (set_camera) */
+static uint32_t cine_shake_tick;   /* cinematic_models: the scene tick (elapsed * 30), the shake's seed in a cutscene */
 static void set_camera(void) {
     frustum_x = view_half_w * shz_invf_fsrra(focal * xsq);
     frustum_y = 240.0f * shz_invf_fsrra(focal);
@@ -5162,6 +5168,7 @@ static void set_camera(void) {
             up_axis[k]=up_axis[k]*r.cos-old*r.sin;
         }
     }
+    memcpy(aim_right, right_axis, sizeof(aim_right)); memcpy(aim_up, up_axis, sizeof(aim_up)); memcpy(aim_fwd, fwd_axis, sizeof(aim_fwd));   /* the unshaken camera, kept before the shake rotates the draw axes */
     shz_vec3_t eye = shz_vec3_init(cam[0], cam[1], cam[2]);
     shz_vec3_t vr = shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]);
     shz_vec3_t vu = shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]);
@@ -5172,7 +5179,8 @@ static void set_camera(void) {
 #endif
     shake_eye = 0.0f;
     if(shake > 0.0f) {
-        uint32_t seed = (uint32_t)(timer_ms_gettime64() * 30 / 1000) * 0x9E3779B1u;   /* one shake a tick, as on the Xbox */
+        /* one shake per game tick (OpenCE effects/player_effects.c:893-908 rolls it in the tick update): the game tick in a campaign, the scene tick in a cutscene, so a held frame, a BSP load or a slow frame repeats the shake and a scene replays it */
+        uint32_t seed = (campaign_mode ? (cinema_mode ? cine_shake_tick : gameplay.tick) : (uint32_t)(timer_ms_gettime64() * 30 / 1000)) * 0x9E3779B1u;
         seed ^= seed >> 16; seed *= 0x7FEB352Du; seed ^= seed >> 15;
         float roll = shake_rotation[2] * shake_random(&seed) * shake;
         float pitch_s = shake_rotation[1] * shake_random(&seed) * shake;
@@ -5191,7 +5199,11 @@ static void set_camera(void) {
         eye = shz_vec3_add(eye, eye_shift);
         shake_eye = shz_sqrtf(shz_vec3_magnitude_sqr(eye_shift)); /* shz_sqrtf: shz_vec3_magnitude is NaN at 0 (fsrra(0) * 0) */
         vf = f; vu = u; vr = shz_vec3_neg(l);
+        right_axis[0] = vr.x; right_axis[1] = vr.y; right_axis[2] = vr.z;   /* the draw passes read the shaken axes (sky, sun, cards, effects, decals, the viewmodel), the same ones view_mat holds */
+        up_axis[0] = vu.x; up_axis[1] = vu.y; up_axis[2] = vu.z;
+        fwd_axis[0] = vf.x; fwd_axis[1] = vf.y; fwd_axis[2] = vf.z;
     }
+    view_eye[0] = eye.x; view_eye[1] = eye.y; view_eye[2] = eye.z;   /* cam unshaken, or cam plus the translation shake */
     {   /* chunk_flash_d is measured from cam, the vertices from the shaken eye: widen the reach by the offset */
         float beam = FLASHLIGHT_RADIUS + shake_eye + 0.01f, near = FLASHLIGHT_NEAR + shake_eye + 0.01f;
         flash_beam_sq = beam * beam;
@@ -10835,8 +10847,8 @@ static void head_ss_prepare(const model_t *m, const placement_t *pl, uint32_t pl
     mid = shz_vec3_scale(mid, 1.0f / (float)nl);
     soft_figure_t *f = &soft_figures[soft_casters++];
     f->placement = (uint16_t)placement;
-    f->x = cam[0] + mid.x * right_axis[0] + mid.y * up_axis[0] + mid.z * fwd_axis[0];   /* view back to world: the axes are orthonormal */
-    f->y = cam[1] + mid.x * right_axis[1] + mid.y * up_axis[1] + mid.z * fwd_axis[1];
+    f->x = view_eye[0] + mid.x * right_axis[0] + mid.y * up_axis[0] + mid.z * fwd_axis[0];   /* view back to world: the axes are orthonormal */
+    f->y = view_eye[1] + mid.x * right_axis[1] + mid.y * up_axis[1] + mid.z * fwd_axis[1];
     if (show_stats == STATS_FOGGY) { foggy_tubes += (unsigned)head_ss.frame.count; foggy_chars++; }
     foggy_lap(&foggy_prep_us, ft);
 }
@@ -11820,7 +11832,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             const float *vv[3] = { va, vb, vc };
             for (int k = 0; k < 3; k++)
                 for (int axis = 0; axis < 3; axis++)
-                    w[k][axis] = cam[axis] + vv[k][0] * right_axis[axis] + vv[k][1] * up_axis[axis] + vv[k][2] * fwd_axis[axis];
+                    w[k][axis] = view_eye[axis] + vv[k][0] * right_axis[axis] + vv[k][1] * up_axis[axis] + vv[k][2] * fwd_axis[axis];
             const float uv0[2] = { va[3], va[4] }, uv1[2] = { vb[3], vb[4] }, uv2[2] = { vc[3], vc[4] };
             uint32_t packed;
             if (!gallery_bump_params(w[0], w[1], w[2], uv0, uv1, uv2, bump_light_world, &packed)) continue;
@@ -12668,7 +12680,7 @@ static void chief_light_log(const model_t *m, const placement_t *pl, const objli
 
 /* A view space point back to the world (the inverse of to_camera). */
 static void view_to_world(const float v[3], float out[3]) {
-    for (int a = 0; a < 3; a++) out[a] = cam[a] + v[0] * right_axis[a] + v[1] * up_axis[a] + v[2] * fwd_axis[a];
+    for (int a = 0; a < 3; a++) out[a] = view_eye[a] + v[0] * right_axis[a] + v[1] * up_axis[a] + v[2] * fwd_axis[a];
 }
 
 /* FAIRY: after build_ctx and dyn_object_prepare, this character's posed feet (draw_ctx.row x its foot nodes' bind sphere centres, to the world) and the
@@ -15185,7 +15197,7 @@ static void xfar_draw_in(const model_t *m, const placement_t *pl, float dist2, i
         for (int i = 0; i < 4; i++) {
             const shz_vec3_t w = shz_vec3_add(shz_vec3_init(pl->pos[0], pl->pos[1], pl->pos[2]),
                                               shz_vec3_scale(shz_mat3x3_transform_vec3_transpose(rot, shz_vec3_init(q[k][i][0], q[k][i][1], q[k][i][2])), pl->scale));
-            const shz_vec3_t e = shz_vec3_dot3(shz_vec3_init(w.x - cam[0], w.y - cam[1], w.z - cam[2]), shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]),
+            const shz_vec3_t e = shz_vec3_dot3(shz_vec3_init(w.x - view_eye[0], w.y - view_eye[1], w.z - view_eye[2]), shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]),
                                                shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
             memset(vx[i], 0, sizeof(vx[i]));
             vx[i][0] = e.x; vx[i][1] = e.y; vx[i][2] = e.z;
@@ -15524,7 +15536,7 @@ static void draw_models(int translucent) {
             if (show_stats == 2 && m->tag == C1_TAG && !translucent) c1_debug_line((uint32_t)k, pl, any, leaked, has_cluster, dist2);   /* VERBOSE only (C1), -DHALO_CULL_PROBE only */
 #endif
         }
-        shz_vec3_t eye = shz_vec3_dot3(shz_vec3_init(dx, dy, dz),
+        shz_vec3_t eye = shz_vec3_dot3(shz_vec3_init(dx + (cam[0] - view_eye[0]), dy + (cam[1] - view_eye[1]), dz + (cam[2] - view_eye[2])),   /* the frustum is the shaken camera's; range above is cam's */
             shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]),
             shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]),
             shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
@@ -16057,7 +16069,7 @@ static uint32_t frame_cards;
 static int emit_card(const impostor_t *im, unsigned first_cell, const pvr_poly_hdr_t *hdr, const float centre[3],
                      const shz_mat3x3_t *rot, float half, float bias, uint32_t argb) {
     float local[3], view[3], vu[3], vr[3], q[4][3], uv[4];
-    shz_vec3_t offset = shz_vec3_sub(shz_vec3_init(cam[0], cam[1], cam[2]),
+    shz_vec3_t offset = shz_vec3_sub(shz_vec3_init(view_eye[0], view_eye[1], view_eye[2]),   /* the cell and the card's view position both come from the shaken view */
                                      shz_vec3_init(centre[0], centre[1], centre[2]));
     shz_vec3_t in_model = shz_mat3x3_transform_vec3(rot, offset);   /* model = r^T * world */
     local[0] = in_model.x; local[1] = in_model.y; local[2] = in_model.z;
@@ -16688,7 +16700,7 @@ static void weapon_effect_position(const char *name, float out[3]) {
         anim_mat_mul(&fp_world[viewmodel->rig->map[node]], &marker, &posed);
         local = shz_vec3_init(posed.elem[9], posed.elem[10], posed.elem[11]);
     }
-    shz_vec3_t p = shz_vec3_add(shz_vec3_init(cam[0],cam[1],cam[2]),
+    shz_vec3_t p = shz_vec3_add(shz_vec3_init(view_eye[0],view_eye[1],view_eye[2]),
         shz_vec3_add(shz_vec3_scale(shz_vec3_init(fwd_axis[0],fwd_axis[1],fwd_axis[2]),local.x),
         shz_vec3_add(shz_vec3_scale(shz_vec3_init(right_axis[0],right_axis[1],right_axis[2]),-local.y),
                      shz_vec3_scale(shz_vec3_init(up_axis[0],up_axis[1],up_axis[2]),local.z))));
@@ -16699,7 +16711,7 @@ static int fp_skin_ready;
 static void viewmodel_place(placement_t *pl) {
     pl->scale = 1.0f;
     for (int i = 0; i < 3; i++) {
-        pl->pos[i] = cam[i];
+        pl->pos[i] = view_eye[i];
         pl->r[i * 3 + 0] = fwd_axis[i];
         pl->r[i * 3 + 1] = -right_axis[i];
         pl->r[i * 3 + 2] = up_axis[i];
@@ -16801,7 +16813,7 @@ static void draw_viewmodel(int translucent) {
     } else {   /* no animations on the disc: the bare gun in front of the camera, bind pose */
         pl.scale = 1.5f;
         for (int i = 0; i < 3; i++)
-            pl.pos[i] = cam[i] + fwd_axis[i] * 0.30f + right_axis[i] * 0.11f - up_axis[i] * 0.085f;
+            pl.pos[i] = view_eye[i] + fwd_axis[i] * 0.30f + right_axis[i] * 0.11f - up_axis[i] * 0.085f;
         viewmodel_env(viewmodel, &pl, light);
         build_ctx(viewmodel, &pl, NULL, light);
         draw_regions(viewmodel, 0, translucent, 0);
@@ -16912,7 +16924,7 @@ static void add_sniper_trail(const float a[3], const float b[3]) {
 }
 
 static void to_camera(const float p[3], float out[3]) {
-    float dx = p[0] - cam[0], dy = p[1] - cam[1], dz = p[2] - cam[2];
+    float dx = p[0] - view_eye[0], dy = p[1] - view_eye[1], dz = p[2] - view_eye[2];
     out[0] = dx * right_axis[0] + dy * right_axis[1] + dz * right_axis[2];
     out[1] = dx * up_axis[0] + dy * up_axis[1] + dz * up_axis[2];
     out[2] = dx * fwd_axis[0] + dy * fwd_axis[1] + dz * fwd_axis[2];
@@ -16931,7 +16943,7 @@ static void flashlight_aim_update(void) {
         return;
     flash_aim_next_ms = now + 33;   /* one point trace per 30 Hz tick at most */
     float end[3];
-    for (int k = 0; k < 3; k++) end[k] = cam[k] + fwd_axis[k] * FLASHLIGHT_RADIUS;
+    for (int k = 0; k < 3; k++) end[k] = cam[k] + aim_fwd[k] * FLASHLIGHT_RADIUS;
     coll_trace_t t;
     if (!coll_trace(cam, end, 0.0f, &t) || t.fraction >= 1.0f) {
         flash_aim.hit = 0;
@@ -17847,7 +17859,7 @@ static void draw_lens_flares(void) {
         const dynlight_flare_def_t *f = &dyn_set.flares[pick[k]];
         dynlight_flare_frame_t fr;
         if (!dynlight_flare_eval(&dyn_set, pick[k], &fr)) continue;
-        float to[3] = { fr.pos[0] - cam[0], fr.pos[1] - cam[1], fr.pos[2] - cam[2] };
+        float to[3] = { fr.pos[0] - view_eye[0], fr.pos[1] - view_eye[1], fr.pos[2] - view_eye[2] };
         const float len = shz_sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
         if (len < 1e-4f) continue;
         const float inv_len = 1.0f / len;
@@ -18276,7 +18288,7 @@ static void att_part(void *user, const fx_emitter_t *src, const fx_part_t *part,
         float dx = pos[0] - cam[0], dy = pos[1] - cam[1], dz = pos[2] - cam[2];
         float dist = shz_sqrtf(dx * dx + dy * dy + dz * dz);
         float near = shz_clampf(1.0f - dist * (1.0f / 40.0f), 0.2f, 1.0f);
-        float side = dist > 1e-3f ? (dx * right_axis[0] + dy * right_axis[1] + dz * right_axis[2]) / dist : 0.0f;
+        float side = dist > 1e-3f ? (dx * aim_right[0] + dy * aim_right[1] + dz * aim_right[2]) / dist : 0.0f;
         sfx_play(part->tag, (int)(120.0f * near * dialogue_duck_gain()), 128 + (int)(side * 90.0f));   /* sound_manager.c master gain: every non-dialogue class under dialogue */
     }
 }
@@ -18447,7 +18459,7 @@ static void draw_fx(void) {
         const fx_particle_t *p = &fx_pool.p[i];
         if (!p->live || (!p->tag && !fx_sheet_ready(p->sheet)))
             continue;
-        float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
+        float dx = p->pos[0] - view_eye[0], dy = p->pos[1] - view_eye[1], dz = p->pos[2] - view_eye[2];
         float vx = dx * right_axis[0] + dy * right_axis[1] + dz * right_axis[2];
         float vy = dx * up_axis[0] + dy * up_axis[1] + dz * up_axis[2];
         float vz = dx * fwd_axis[0] + dy * fwd_axis[1] + dz * fwd_axis[2];
@@ -21957,7 +21969,7 @@ static void draw_weapon_effects(void) {
                        (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES);   /* hud_weapon.c:581 + weapons.c:803: no weapon, the sword, a reload, a driver / gunner seat */
     f.zoom_level = zoom_level;
     f.motion_sensor = campaign_mode;
-    memcpy(f.eye, cam, sizeof(f.eye)); memcpy(f.right, right_axis, sizeof(f.right));
+    memcpy(f.eye, view_eye, sizeof(f.eye)); memcpy(f.right, right_axis, sizeof(f.right));
     memcpy(f.forward, fwd_axis, sizeof(f.forward)); memcpy(f.up, up_axis, sizeof(f.up));
     f.yaw = yaw;
     f.focal = focal;
@@ -21994,14 +22006,14 @@ static void draw_weapon_effects(void) {
         /* The local player's own unit is scanned too (game_engine_draw_object_in_motion_sensor is TRUE in the campaign): blip_type_get :849 gives it the self colour. */
         unit_flag[units] = 0;
         if (!gameplay.player.dead) {
-            memcpy(unit_pos[units], cam, sizeof(unit_pos[units]));
+            memcpy(unit_pos[units], view_eye, sizeof(unit_pos[units]));   /* the self blip: hud_sensor takes unit - eye, and f.eye is view_eye */
             unit_flag[units] = HUD_UNIT_VALID | HUD_UNIT_SELF | ((hud_trigger || hud_throw) ? HUD_UNIT_FIRING : 0);
         }
         units++;
         f.unit_count = units; f.unit_pos = unit_pos; f.unit_flags = unit_flag;
         if (gameplay.player.hit_serial != last_hit_serial) {   /* player_effects.c:1282: the damage arrows */
             last_hit_serial = gameplay.player.hit_serial;
-            if (!firefight_mode && !gameplay.player.hit_ownerless) hud_game_hit(f.ticks, gameplay.player.hit_source, cam, right_axis, fwd_axis, up_axis);   /* OUTPOST FIREFIGHT draws its own (firefight_hits_draw): never two sets */
+            if (!firefight_mode && !gameplay.player.hit_ownerless) hud_game_hit(f.ticks, gameplay.player.hit_source, view_eye, right_axis, fwd_axis, up_axis);   /* OUTPOST FIREFIGHT draws its own (firefight_hits_draw): never two sets */
         }
         /* hud_update_nav_point_local_player (hud_nav_points.c:975): flag nav points to the cutscene flag position plus the script's z
          * offset; hud_get_nav_point_render_type (:639) is occluded when a line-of-sight test from the head hits anything. The hit test
@@ -23062,8 +23074,8 @@ static int sun_occl_here(void) {
 static __attribute__((noinline)) int sun_cam_cut(void) {
     static float last_cam[3], last_fwd[3];
     const shz_vec3_t d = shz_vec3_init(cam[0] - last_cam[0], cam[1] - last_cam[1], cam[2] - last_cam[2]);
-    const int cut = shz_vec3_dot(shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]), shz_vec3_init(last_fwd[0], last_fwd[1], last_fwd[2])) < 0.985f || shz_vec3_dot(d, d) > 2.25f;
-    memcpy(last_cam, cam, sizeof(last_cam)); memcpy(last_fwd, fwd_axis, sizeof(last_fwd));
+    const int cut = shz_vec3_dot(shz_vec3_init(aim_fwd[0], aim_fwd[1], aim_fwd[2]), shz_vec3_init(last_fwd[0], last_fwd[1], last_fwd[2])) < 0.985f || shz_vec3_dot(d, d) > 2.25f;
+    memcpy(last_cam, cam, sizeof(last_cam)); memcpy(last_fwd, aim_fwd, sizeof(last_fwd));
     return cut;
 }
 
@@ -23074,7 +23086,7 @@ static int sun_ray_clear(int i) {
     float dir[3];
     sun_glow_direction(map_current(), sky_index, dir);
     for (int k = 0; k < 3; k++)
-        end[k] = cam[k] + (dir[k] + (right_axis[k] * ox + up_axis[k] * oy) * SUN_OCC_SPREAD) * SUN_OCC_RAY_LEN;
+        end[k] = cam[k] + (dir[k] + (aim_right[k] * ox + aim_up[k] * oy) * SUN_OCC_SPREAD) * SUN_OCC_RAY_LEN;
     float from[3] = { cam[0], cam[1], cam[2] };
     coll_trace_t s;
     float n[3];
@@ -23806,7 +23818,7 @@ static void firefight_tags_draw(void) {
     }
     if (!n) return;
     fft_view_t v;
-    memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    memcpy(v.cam, view_eye, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
     v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
     v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
     if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
@@ -23833,7 +23845,7 @@ static void ff_tri(const float x[3], const float y[3], uint32_t argb) {
 static void firefight_hits_draw(void) {
     if (gameplay.player.dead) return;
     fhit_arrow_t a[FHIT_MAX];
-    const int n = fhit_arrows(&ff.hits, cam, right_axis, fwd_axis, a);
+    const int n = fhit_arrows(&ff.hits, view_eye, right_axis, fwd_axis, a);
     for (int i = 0; i < n; i++) {
         float x[3], y[3];
         fhit_triangle(&a[i], 3.0f, x, y);
@@ -23923,7 +23935,7 @@ static void firefight_wave_plate_draw(void) {
     }
     if (!n) return;
     fft_view_t v;
-    memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    memcpy(v.cam, view_eye, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
     v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
     v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
     if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
@@ -23965,7 +23977,7 @@ static void firefight_pickup_tags_draw(void) {
         top[i] = ffp_item_top(mi >= 0 && (uint32_t)mi < model_count ? models[mi].hi[2] : FFP_TOP_UNKNOWN);
     }
     fft_view_t v;
-    memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    memcpy(v.cam, view_eye, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
     v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
     v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
     if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;
@@ -24744,7 +24756,7 @@ static void render(void) {
 static void ambient_frame(float dt) {
     ambient_view_t v;
     memcpy(v.cam, cam, sizeof(v.cam));
-    memcpy(v.right, right_axis, sizeof(v.right));
+    memcpy(v.right, aim_right, sizeof(v.right));
     v.cluster = cluster_at(cam);
     if (v.cluster < 0 || (uint32_t)v.cluster >= counts[1]) v.cluster = -1;
     v.bg_palette = v.cluster >= 0 ? clusters[v.cluster].bg_sound : -1;
@@ -24797,7 +24809,7 @@ static void vehicle_sound_frame(float dt) {
         view.right[0] = y.sin; view.right[1] = -y.cos; view.right[2] = 0.0f;   /* set_camera: right = (sin yaw, -cos yaw, 0) */
     } else {
         memcpy(view.cam, cam, sizeof(view.cam));
-        memcpy(view.right, right_axis, sizeof(view.right));
+        memcpy(view.right, aim_right, sizeof(view.right));
     }
     view.cluster = view.bg_palette = view.sound_env = -1;
     view.dialogue = dialogue_busy();
@@ -26738,7 +26750,7 @@ static void player_died(const float pos[3]) {
     death_timer_start(&death_clock, gameplay.tick);
     set_camera();   /* the axes of the view the player died looking through */
     dead_cam_seed ^= (uint32_t)timer_us_gettime64() * 2654435761u;   /* dead_camera_new draws from the LOCAL render seed */
-    deadcam_start(&dead_cam, &dead_cam_seed, cam, fwd_axis, 2.0f * shz_atan2f(320.0f, focal));   /* focal: tan(half horizontal fov) = 320 / focal */
+    deadcam_start(&dead_cam, &dead_cam_seed, cam, aim_fwd, 2.0f * shz_atan2f(320.0f, focal));   /* focal: tan(half horizontal fov) = 320 / focal */
     dead_cam.fov1 = 2.0f * gameplay_half_fov(); /* Campaign slider also sets the non-cinematic death lens. */
     dead_view_on = 0;
     const model_t *bm = player_body >= 0 && (uint32_t)player_body < model_count ? &models[player_body] : NULL;
@@ -26787,7 +26799,7 @@ static void script_camera_set_dead(uint32_t ref) {
         if (scam.cur[6] > 0.01f) fov = scam.cur[6];
     } else {
         memcpy(eye, cam, sizeof(eye));
-        memcpy(fwd, fwd_axis, sizeof(fwd));
+        memcpy(fwd, aim_fwd, sizeof(fwd));
         fov = 2.0f * shz_atan2f(320.0f, focal);
     }
     dead_cam_seed ^= (uint32_t)timer_us_gettime64() * 2654435761u;   /* dead_camera_new draws from the LOCAL render seed */
@@ -26852,7 +26864,7 @@ static void world_sound(const float pos[3],uint32_t sound,int volume) {
     float dist=sqrtf(dx*dx+dy*dy+dz*dz);
     float near=1.0f-dist*(1.0f/45.0f);
     near=near<0.15f ? 0.15f : near>1.0f ? 1.0f : near;
-    float side=dist>1e-3f ? (dx*right_axis[0]+dy*right_axis[1]+dz*right_axis[2])/dist : 0.0f;
+    float side=dist>1e-3f ? (dx*aim_right[0]+dy*aim_right[1]+dz*aim_right[2])/dist : 0.0f;
     sfx_play(sound,(int)((float)volume*near),128+(int)(side*90.0f));
 }
 
@@ -26903,7 +26915,7 @@ static void device_sound(const float pos[3],uint32_t sound,int volume,float min_
     if(sound==WPN_NONE) return;
     if(!(min_dist>0.0f) || !(max_dist>0.0f)) { min_dist=DEVICE_SOUND_MIN; max_dist=DEVICE_SOUND_MAX; }
     float fade; int pan;
-    const float d=spatial_gains(cam,fwd_axis,right_axis,pos,min_dist,&fade,&pan);
+    const float d=spatial_gains(cam,aim_fwd,aim_right,pos,min_dist,&fade,&pan);
     if(d>max_dist) return;
     sfx_play(sound,(int)((float)volume*fade),pan);
 }
@@ -28493,9 +28505,9 @@ static void firefight_spawn_spot(ff_order_t *o, const float player[2]) {
     if (!gameplay.player.dead) {   /* the player: the camera's eye and facing */
         ffsp_watcher_t *p = &w[nw++];
         memcpy(p->pos, cam, sizeof(p->pos));
-        const float l2 = fwd_axis[0] * fwd_axis[0] + fwd_axis[1] * fwd_axis[1];
+        const float l2 = aim_fwd[0] * aim_fwd[0] + aim_fwd[1] * aim_fwd[1];
         const float k = l2 > 1e-6f ? shz_inv_sqrtf(l2) : 0.0f;
-        p->fwd[0] = fwd_axis[0] * k; p->fwd[1] = fwd_axis[1] * k;
+        p->fwd[0] = aim_fwd[0] * k; p->fwd[1] = aim_fwd[1] * k;
         p->range = FFSP_VIEW_WU; p->all_round = l2 <= 1e-6f;   /* looking straight up or down: all round */
     }
     for (unsigned i = 0; i < FFA_BOTS && nw < FFSP_MAX_WATCHERS; i++) {   /* the live bots (a downed one sees nothing) */
@@ -29212,7 +29224,7 @@ void ff_tp_swap_shoulder(void) { ff_tp_side_manual = -ff_tp_side_manual; }
 /* TP2: the shoulder offset of the aim's frame this frame (yaw / pitch now, the shoulder and the aim blend of the last camera frame): right x side - forward x back + up. */
 static void ff_tp_offset(float offset[3]) {
     const shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
-    const float f[3] = { p.cos * y.cos, p.cos * y.sin, p.sin }, r[3] = { y.sin, -y.cos, 0.0f };   /* set_camera's forward and right_axis */
+    const float f[3] = { p.cos * y.cos, p.cos * y.sin, p.sin }, r[3] = { y.sin, -y.cos, 0.0f };   /* set_camera's forward and aim_right */
     const float back = shz_lerpf(FF_TP_BACK, FF_TP_AIM_BACK, ff_tp_aim_k), side = shz_lerpf(FF_TP_RIGHT, FF_TP_AIM_RIGHT, ff_tp_aim_k), up = shz_lerpf(FF_TP_UP, FF_TP_AIM_UP, ff_tp_aim_k);
     for (int i = 0; i < 3; i++) offset[i] = r[i] * ff_tp_side * side - f[i] * back + (i == 2 ? up : 0.0f);
 }
@@ -29227,7 +29239,7 @@ static void ff_tp_socket_blend(float pos[3]) {
     fftp_socket_cam(player_tp_muzzle, f, FF_TP_SOCKET_BACK, to);
     fftp_cam_blend(pos, to, ff_tp_aim_k);
 }
-/* aim_line.h: where the reticle's ray starts this frame; it runs along fwd_axis (the reticle is the middle of the picture: hud_layout.c crosshairs at HUD_ANCHOR_CENTER, offset 0, 0 in the
+/* aim_line.h: where the reticle's ray starts this frame; it runs along aim_fwd (the reticle is the middle of the picture: hud_layout.c crosshairs at HUD_ANCHOR_CENTER, offset 0, 0 in the
  * tags; the picture is projected about scr_mid / 240, the same centre). Seated: the seat's chase camera unsmoothed (vehicle_view_position: OpenCE director_camera_deterministic ->
  * following_camera_deterministic, then observer_postcheck's wall pull, which keeps the ray; the drawn camera is on it once the observer has settled, the 1 s ease on boarding aside).
  * FIREFIGHT third person (Halo: DCE DEPARTURE, no OpenCE counterpart): the shoulder camera with THIS frame's aim, the last pivot and the last wall pull; chase_view_pos is the last
@@ -29262,7 +29274,7 @@ static int player_seat_camera(float out[3]) {
     return 1;
 }
 static void player_unit_origin(float out[3]);   /* the player's unit position (OpenCE object.position), below with the seat's eye */
-/* What is under the reticle is what is hit: the camera ray (player_view_ray along fwd_axis) is traced from abreast of the body (aim_line_segment: the camera-to-unit distance along it,
+/* What is under the reticle is what is hit: the camera ray (player_view_ray along aim_fwd) is traced from abreast of the body (aim_line_segment: the camera-to-unit distance along it,
  * aim_assist.c:600-606, the unit's object.position = player_unit_origin, so nothing between the camera and the body counts) for 128 wu to P through what one of his shots would strike
  * (gameplay_player_aim_point: the world, water, the bodies, the hulls), and the shot leaves the EYE toward P (fftp_converge: a P under FF_TP_MIN_AHEAD ahead of the eye keeps the eye's
  * forward, the bend is at most 25 degrees). 0: first person (the eye ray, unchanged). hit: P. */
@@ -29271,10 +29283,10 @@ static int ff_tp_aim(float out[3], float hit[3]) {
     float o[3], start[3], end[3], p[3], unit[3];
     player_view_ray(o);
     player_unit_origin(unit);
-    aim_line_segment(o, fwd_axis, unit, start, end);
+    aim_line_segment(o, aim_fwd, unit, start, end);
     gameplay_player_aim_point(&gameplay, start, end, &combat_world, p);
     if (hit) memcpy(hit, p, sizeof(p));
-    fftp_converge(cam, fwd_axis, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);
+    fftp_converge(cam, aim_fwd, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);
     return 1;
 }
 /* The body's weapon class: the weapon kind's stance columns, [WPN_TYPES] unarmed. */
@@ -29312,7 +29324,7 @@ static void player_melee_blow(void) {
     scale=scale<0.0f ? 0.0f : scale>1.0f ? 1.0f : scale;
     if(air_time>15.0f/30.0f) scale=1.5f;
     float dir[3];
-    if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle */
+    if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle */
     gameplay_melee_t r=gameplay_melee(&gameplay,cam,dir,m,scale,&combat_world);
     if(r.device>=0) devices_melee_open(&devices,(unsigned)r.device);
     if(r.hit && r.material!=0xFFFFu) {
@@ -30253,7 +30265,7 @@ static void firefight_player_body(void) {
         if (aim_ok && seat && seat->idle >= 0) {
             p->aim_on = 1; p->aim_idle = seat->idle; p->aim_yaw = yaw;
             p->aim_moving = fftp_move_slot_dz(ff_tp_stick[0], ff_tp_stick[1], FFTP_STICK_DEAD) != -2;
-            memcpy(p->aim, fwd_axis, sizeof(p->aim));
+            memcpy(p->aim, aim_fwd, sizeof(p->aim));
         }
     }
     placement_visibility(p);
@@ -30531,7 +30543,7 @@ static void player_hand_muzzle(float out[3]) {
     const int tp = ff_tp_active();
     if (tp && held_muzzle_usable(gameplay.tick, player_tp_muzzle_tick, player_tp_muzzle_kind, weapon.kind, player_tp_muzzle, cam)) { memcpy(out, player_tp_muzzle, 12); return; }
     const float m_fwd = tp ? 0.40f : 0.5f, m_up = tp ? 0.10f : 0.06f, m_right = tp ? 0.08f : 0.10f;
-    for (int k = 0; k < 3; k++) out[k] = cam[k] + fwd_axis[k] * m_fwd + right_axis[k] * m_right - up_axis[k] * m_up;
+    for (int k = 0; k < 3; k++) out[k] = cam[k] + aim_fwd[k] * m_fwd + aim_right[k] * m_right - aim_up[k] * m_up;
 }
 /* DIAGNOSTICS (her sniper report, bug list W1; Halo: DCE DEPARTURE, no effect on the shot): VERBOSE only (debug_info 2 or more), one row per player sniper round.
  * The row says the zoom, whether the aim assist found a target (aim_cur, the autoaim point), the shot's origin and direction, how many bodies the ray struck
@@ -30697,13 +30709,13 @@ static void pickups_physics_frame(void) {
 }
 
 static void drop_weapon(unsigned kind,int loaded,int reserve,float age,const float feet[3]) {
-    float pos[3]={feet[0]+fwd_axis[0]*0.3f,feet[1]+fwd_axis[1]*0.3f,feet[2]};
+    float pos[3]={feet[0]+aim_fwd[0]*0.3f,feet[1]+aim_fwd[1]*0.3f,feet[2]};
     pos[2]+=COLL_RADIUS;coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;
     pos[2]+=PICKUP_DROP_HEIGHT;   /* F124: it leaves the hand (units.c unit_drop_item: the left hand marker) and falls (item_phys.h) */
     unsigned q=(unsigned)(age*255.0f+0.5f);
     const uint32_t id=0x20000000u|(drop_serial++&0xfffffffu);
     pickup_launch.id=id;   /* unit_drop_item: 0.027-0.040 wu a tick inside 22.5 degrees of the aim; the port takes the middle speed along the aim (no random cone) */
-    for(int k=0;k<3;k++) pickup_launch.vel[k]=fwd_axis[k]*PICKUP_DROP_SPEED;
+    for(int k=0;k<3;k++) pickup_launch.vel[k]=aim_fwd[k]*PICKUP_DROP_SPEED;
     gameplay_spawn_weapon_pickup(&gameplay,id,0,kind,(unsigned)(reserve<0?0:reserve),(unsigned)(loaded<0?0:loaded),q>255?255:q,pos);
 }
 
@@ -30852,7 +30864,7 @@ static void control_offer_update(void) {
     if (!device_controls.count || player_vehicle >= 0 || gameplay.player.dead || player_input_off || cinematic_on) return;
     float centre[3];
     vehicle_body_centre(centre);
-    control_offer = device_control_examine(&devices, &device_controls, centre, DEVICE_BIPED_RADIUS, cam, fwd_axis);
+    control_offer = device_control_examine(&devices, &device_controls, centre, DEVICE_BIPED_RADIUS, cam, aim_fwd);
     if (control_offer < 0) return;
     const device_control_t *c = &device_controls.c[control_offer];
     vehicle_action_reset(&vehicle_offer);   /* the higher action result wins the player's one action */
@@ -31370,11 +31382,11 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
     }
     pitch += dpitch * look_scale * ticks + mouse_pitch;
     pitch = pitch > pmax ? pmax : pitch < pmin ? pmin : pitch;
-    set_camera();   /* fwd_axis from the new facing */
+    set_camera();   /* aim_fwd from the new facing */
     /* units.c :5546-5596 unit_update: the vehicle copies its DRIVER's throttle and facing; a passenger's or a gunner's stick moves nothing (her playtest 2: "he can drive"
      * from the side seat, where a bot or nobody held the wheel). The gunner's aim below is the seat's own. */
     if (vehicle_player_seat(v) < 0 || v->driver != 0) {
-        memcpy(vehicle_gun_player_aim, fwd_axis, 12);
+        memcpy(vehicle_gun_player_aim, aim_fwd, 12);
         vehicle_gun_player_held = ((co->held >> ACT_FIRE) & 1u) | ((((co->held >> ACT_GRENADE) & 1u)) << 1);
         throttle_forward = throttle_left = 0.0f;
         if (cv.action_pressed && !entered_now && seat_exit_ok(v->seat_phase == VEHICLE_PHASE_SEATED, gameplay.player.dead, player_input_off, cinematic_on, scam.on && scam.have)) vehicle_player_request_exit();   /* the exit, as below */
@@ -31390,11 +31402,11 @@ static void vehicle_seated_input(const controls_out_t *co, float dt, float look_
         const float m2 = c->throttle_i * c->throttle_i + c->throttle_j * c->throttle_j;
         if (m2 > 1.0f) { const float k = 1.0f / shz_sqrtf(m2); c->throttle_i *= k; c->throttle_j *= k; }
     }
-    memcpy(c->facing, fwd_axis, 12);
+    memcpy(c->facing, aim_fwd, 12);
     c->flags = (cv.brake ? VEHICLE_CTL_JUMP : 0u) | (cv.crouch ? VEHICLE_CTL_CROUCH : 0u);
     /* CE fidelity G / V1 (units.c :5590): the seat's gunner aims along the facing and pulls the primary trigger with fire, the secondary with the grenade
      * button (the Xbox left trigger: the Banshee's fuel rod, the tank's machine gun). vehicle_guns_frame uses it only when this seat holds the gunner slot. */
-    memcpy(vehicle_gun_player_aim, fwd_axis, 12);
+    memcpy(vehicle_gun_player_aim, aim_fwd, 12);
     vehicle_gun_player_held = ((co->held >> ACT_FIRE) & 1u) | ((((co->held >> ACT_GRENADE) & 1u)) << 1);
     throttle_forward = throttle_left = 0.0f;
     /* Halo: DCE DEPARTURE horn (no CE source; Halo 2 lsnd sound\vehicles\warthog\warthog_horn, docs/archive/audio/AUDIO.md "Vehicle sound: the horn"): the Warthog's
@@ -31432,7 +31444,7 @@ static void chase_camera_frame(float dt) {
     }
     if (ff_tp_active()) {   /* FIREFIGHT, TP2: over the shoulder (firefight_tp.h FF_TP_*), the eye's trailing pivot plus the rigid shoulder offset, pulled in by the arena (firefight.h) and whatever else coll_trace knows */
         const shz_sincos_t y = shz_sincosf(yaw);
-        const float r[3] = { y.sin, -y.cos, 0.0f };   /* set_camera's right_axis */
+        const float r[3] = { y.sin, -y.cos, 0.0f };   /* set_camera's aim_right */
         const float step = dt > 0.0f ? dt * shz_invf(FF_TP_MODE_S) : 0.0f;
         ff_tp_aim_k = shz_clampf(ff_tp_aim_k + (zoom_level >= 0 ? step : -step), 0.0f, 1.0f);   /* the aim camera while a zoom level is on */
         const float side = shz_lerpf(FF_TP_RIGHT, FF_TP_AIM_RIGHT, ff_tp_aim_k);
@@ -32604,7 +32616,7 @@ static void voice_frame(void) {
     if(!aivox.loaded) return;
     aivox_set_scripted(&aivox,voice_started || voice_read!=voice_write || dialogue_busy());
     aivox_listener_t ears;
-    memcpy(ears.eye,cam,12);memcpy(ears.right,right_axis,12);memcpy(ears.forward,fwd_axis,12);
+    memcpy(ears.eye,cam,12);memcpy(ears.right,aim_right,12);memcpy(ears.forward,aim_fwd,12);
     aivox_world_t world={voice_trace,NULL};
     aivox_update(&aivox,gameplay.tick,&gameplay,&ears,&world);
 }
@@ -32624,7 +32636,7 @@ static void campaign_step(float dt,const float player[3]) {
             campaign_spawn_pos[gameplay.actors[k].id][2]+=gameplay.actors[k].height*0.5f;   /* F98: the body centre, not the feet (scenario.c:898 tests the unit's bounding sphere centre) */
         }
     campaign.spawn_pos=rows ? (const float (*)[3])campaign_spawn_pos : NULL;
-    memcpy(campaign.view_eye,cam,12); memcpy(campaign.view_dir,fwd_axis,12);
+    memcpy(campaign.view_eye,cam,12); memcpy(campaign.view_dir,aim_fwd,12);
     campaign.player_grenades=(float)(gameplay.player.grenades+gameplay.player.plasma_grenades);
     campaign.player_shield=gameplay.player.shield*0.01f;   /* gameplay.c shield is 0..100 */
     campaign.allegiance_broken=(uint8_t)(gameplay_allegiance_broken(&gameplay,0) | gameplay_allegiance_broken(&gameplay,1)<<1);   /* ai_allegiance_broken */
@@ -32728,7 +32740,7 @@ static void scripted_effect(const float pos[3],uint32_t sound,float radius) {
     float dist=sqrtf(dx*dx+dy*dy+dz*dz);
     float near=1.0f-dist*(1.0f/40.0f);
     near=near<0.2f ? 0.2f : near>1.0f ? 1.0f : near;
-    float side=dist>1e-3f ? (dx*right_axis[0]+dy*right_axis[1]+dz*right_axis[2])/dist : 0.0f;
+    float side=dist>1e-3f ? (dx*aim_right[0]+dy*aim_right[1]+dz*aim_right[2])/dist : 0.0f;
     sfx_play(sound,(int)(120.0f*near),128+(int)(side*90.0f));
 }
 
@@ -34002,7 +34014,7 @@ resident_fallback:
 #endif
             if(campaign_mode && gthrow_busy(&player_throw) && (gameplay.player.dead || player_vehicle>=0)) {   /* the throw left early: a seat releases a grenade in the hand at its power (units.c:5963-5965, 11903-11916); a death cancels it (2847-2848) */
                 const float power=gthrow_interrupt(&player_throw,gameplay.tick);
-                if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,fwd_axis,power); }
+                if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,aim_fwd,power); }
             }
             if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=0.0f;previous=st->buttons;goto after_input; }
             if(campaign_mode && player_vehicle<0) {
@@ -34049,7 +34061,7 @@ resident_fallback:
                 if(gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE) {   /* units.c:10319-10324: the throw clip's key frame releases it, the aim read now (units.c:11877) */
                     set_camera();
                     float dir[3];
-                    if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle; else the eye's forward */
+                    if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle; else the eye's forward */
                     gameplay_throw_grenade(&gameplay,cam,dir);
                 }
                 if(((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)) gameplay_switch_grenade(&gameplay);   /* units.c grenade type switch: the next type the player has; not during a throw (5753-5754) */
@@ -34151,7 +34163,7 @@ resident_fallback:
                     set_camera();
                     float aim_from[3];   /* TP2: the reticle's ray is the camera's in FIREFIGHT third person (the red reticle shows what that ray finds), this frame's (player_view_ray); else the eye */
                     if (player_vehicle >= 0) memcpy(aim_from, cam, sizeof(aim_from)); else player_view_ray(aim_from);
-                    if (aw && aim_parameters(aw, zoom_level, &ap)) aim_has = aim_find_c(&gameplay, ac, &ap, aim_from, fwd_axis, &combat_world, &aim_cur);
+                    if (aw && aim_parameters(aw, zoom_level, &ap)) aim_has = aim_find_c(&gameplay, ac, &ap, aim_from, aim_fwd, &combat_world, &aim_cur);
                     float moved[2] = { look[0], look[1] };
                     aim_magnetism(ac, &aim_track, aim_has ? &aim_cur : NULL, cam, moved, dt);
                     if (aim_has && !aim_mouse_last && (yin != 0 || pin != 0 || move_f != 0 || move_s != 0)) { look[0] = moved[0]; look[1] = moved[1]; }
@@ -34238,11 +34250,11 @@ resident_fallback:
                  * come from the collision BSP, gravity 3.2 wu/s^2 (9.8 m/s^2) */
                 float head=campaign_mode?player_head:COLL_HEAD,eye=coll_eye_offset(head);
                 float feet[3] = { cam[0], cam[1], cam[2] - eye };
-                float flat2 = shz_vec2_magnitude_sqr(shz_vec2_init(fwd_axis[0], fwd_axis[1]));
+                float flat2 = shz_vec2_magnitude_sqr(shz_vec2_init(aim_fwd[0], aim_fwd[1]));
                 int bip = amove_on();   /* the player walks on OpenCE's mover (src/actor_mover.c) when this BSP's .dcm loaded; else the old trace mover below */
                 if (!bip && flat2 > 0.0001f && (fwd != 0 || strafe != 0)) {
                     float inv_flat = shz_inv_sqrtf(flat2);
-                    float move[3] = { fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe, fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe, 0 };
+                    float move[3] = { aim_fwd[0] * inv_flat * fwd + aim_right[0] * strafe, aim_fwd[1] * inv_flat * fwd + aim_right[1] * strafe, 0 };
                     const float before[3] = { feet[0], feet[1], feet[2] };
                     hull_body_on = 1; hull_body_ignore = -1;   /* the flat arenas: the player on foot meets the vehicle hulls (firefight_extra_trace) */
                     PERF_ADD(trace_player);PHYS_JOB(PS_PLAYER, move_body(feet, move,head));
@@ -34263,10 +34275,10 @@ resident_fallback:
                     float move[3] = { 0, 0, 0 }, heading[2] = { 1, 0 }, impact;
                     if (flat2 > 0.0001f) {
                         float inv_flat = shz_inv_sqrtf(flat2);
-                        heading[0] = fwd_axis[0] * inv_flat; heading[1] = fwd_axis[1] * inv_flat;
-                        move[0] = heading[0] * fwd + right_axis[0] * strafe; move[1] = heading[1] * fwd + right_axis[1] * strafe;
+                        heading[0] = aim_fwd[0] * inv_flat; heading[1] = aim_fwd[1] * inv_flat;
+                        move[0] = heading[0] * fwd + aim_right[0] * strafe; move[1] = heading[1] * fwd + aim_right[1] * strafe;
                     }
-                    PERF_ADD(trace_player);PHYS_JOB(PS_PLAYER, player_walk_bip(feet, move, heading, fwd_axis, dt, head, &fall_speed, &grounded, &impact));
+                    PERF_ADD(trace_player);PHYS_JOB(PS_PLAYER, player_walk_bip(feet, move, heading, aim_fwd, dt, head, &fall_speed, &grounded, &impact));
                     if (!was_grounded && grounded && !cinema_mode) {
                         float floor_feet[3] = { feet[0], feet[1], feet[2] - COLL_RADIUS };
                         footstep_player_land(impact, floor_feet);
@@ -34307,11 +34319,11 @@ resident_fallback:
                 cam[0] = feet[0]; cam[1] = feet[1]; cam[2] = feet[2] + eye;
             } else if (walk_mode) {
                 /* no collision file: eye 0.55 wu (~1.7 m) above the highest floor under the camera */
-                float flat2 = shz_vec2_magnitude_sqr(shz_vec2_init(fwd_axis[0], fwd_axis[1]));
+                float flat2 = shz_vec2_magnitude_sqr(shz_vec2_init(aim_fwd[0], aim_fwd[1]));
                 if (flat2 > 0.0001f) {
                     float inv_flat = shz_inv_sqrtf(flat2);
-                    cam[0] += fwd_axis[0] * inv_flat * fwd + right_axis[0] * strafe;
-                    cam[1] += fwd_axis[1] * inv_flat * fwd + right_axis[1] * strafe;
+                    cam[0] += aim_fwd[0] * inv_flat * fwd + aim_right[0] * strafe;
+                    cam[1] += aim_fwd[1] * inv_flat * fwd + aim_right[1] * strafe;
                 }
                 float floor_z = floor_below(cam[0], cam[1], cam[2] + 0.3f);
                 if (floor_z > -1e29f) {
@@ -34322,7 +34334,7 @@ resident_fallback:
                 }
             } else {
                 for (int k = 0; k < 3; k++)
-                    cam[k] += fwd_axis[k] * fwd + right_axis[k] * strafe;
+                    cam[k] += aim_fwd[k] * fwd + aim_right[k] * strafe;
                 cam[2] += lift * speed;
                 fall_speed = 0;
                 grounded = 0;
@@ -34341,9 +34353,9 @@ after_input:
             int fire_held = ((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw) && !MP_CARRYING();   /* the weapon is busy while a grenade is thrown (units.c:6007-6010); MULTIPLAYER: the flag or ball in his hands is the weapon and fires nothing */
             hud_trigger = fire_held;
             /* player_aim_projectile (aim_assist.c:542): the shot bends toward the autoaim target, within the deviation cone */
-            float fire_dir[3] = { fwd_axis[0], fwd_axis[1], fwd_axis[2] }, tp_hit[3];
+            float fire_dir[3] = { aim_fwd[0], aim_fwd[1], aim_fwd[2] }, tp_hit[3];
             const int tp_aim = ff_tp_aim(fire_dir, tp_hit);   /* TP2: from the eye toward what is under the reticle (FIREFIGHT third person); first person: the eye's forward */
-            float view[3];   /* aim_line.h: where the reticle's ray starts (the eye on foot, the shoulder camera); it runs along fwd_axis. Seated, the reticle's target of every frame uses the last
+            float view[3];   /* aim_line.h: where the reticle's ray starts (the eye on foot, the shoulder camera); it runs along aim_fwd. Seated, the reticle's target of every frame uses the last
                               * drawn camera (no trace); a shot takes the seat's chase camera of this frame (player_view_ray, one camera trace) below */
             if (seated_fire) memcpy(view, chase_view_on ? chase_view_pos : cam, sizeof(view)); else player_view_ray(view);
             float seat_origin[3] = { cam[0], cam[1], cam[2] };   /* seated: where the shot starts (below: on the seat camera's line, units.c:4992-5002) */
@@ -34352,7 +34364,7 @@ after_input:
                 memcpy(seat_origin, player_seat_aim.muzzle, sizeof(seat_origin));
                 const aim_weapon_t *aw = aim_tags_load() == 0 ? aim_tags_weapon(weapon.kind) : NULL;
                 aim_params_t ap;
-                aim_has = aw && aim_parameters(aw, zoom_level, &ap) ? aim_find_c(&gameplay, aim_tags_control(), &ap, view, fwd_axis, &combat_world, &aim_cur) : 0;
+                aim_has = aw && aim_parameters(aw, zoom_level, &ap) ? aim_find_c(&gameplay, aim_tags_control(), &ap, view, aim_fwd, &combat_world, &aim_cur) : 0;
             }
             const float aim_base[3] = { fire_dir[0], fire_dir[1], fire_dir[2] };   /* first person: the eye's forward, as before; seated: the clipped aim */
             if (campaign_mode && fire_held && weapon.cooldown <= 0 && (weapon.mag > 0 || weapon_mag_capacity(&weapon) == 0) && weapon.reload_t <= 0 && aim_tags_load() == 0) {
@@ -34364,19 +34376,19 @@ after_input:
                     if (player_seat_camera(marker)) aim_line_origin_on_camera(marker, aim_base, player_seat_aim.muzzle, seat_origin);
                 }
                 if (aw && aim_parameters(aw, zoom_level, &ap)) {
-                    aim_has = aim_find_c(&gameplay, aim_tags_control(), &ap, view, fwd_axis, &combat_world, &aim_cur);
+                    aim_has = aim_find_c(&gameplay, aim_tags_control(), &ap, view, aim_fwd, &combat_world, &aim_cur);
                     if (seated_fire) {   /* aim_line.h, player_aim_projectile from the seat: the chase camera's ray traced from abreast of the body, the shot from its origin toward that point, bent to the
                                           * target, within the weapon's cone around the clipped aim (it was the clipped aim alone without a target: parallel to the ray, off by the camera's offset) */
                         float start[3], end[3], point[3], unit[3];
                         player_unit_origin(unit);   /* the seated biped's position: the seat marker */
-                        aim_line_segment(view, fwd_axis, unit, start, end);
+                        aim_line_segment(view, aim_fwd, unit, start, end);
                         gameplay_player_aim_point(&gameplay, start, end, &combat_world, point);
                         aim_projectile(&ap, aim_has ? &aim_cur : NULL, seat_origin, aim_base, point, fire_dir);
                     } else if (aim_has && tp_aim) {   /* TP2: the target found along the camera ray, the bend from the eye's converged direction */
                         const float base[3] = { fire_dir[0], fire_dir[1], fire_dir[2] };
                         aim_projectile(&ap, &aim_cur, cam, base, tp_hit, fire_dir);
                     } else if (aim_has) {
-                        float end[3] = { cam[0] + fwd_axis[0] * 128.0f, cam[1] + fwd_axis[1] * 128.0f, cam[2] + fwd_axis[2] * 128.0f };
+                        float end[3] = { cam[0] + aim_fwd[0] * 128.0f, cam[1] + aim_fwd[1] * 128.0f, cam[2] + aim_fwd[2] * 128.0f };
                         float frac = world_trace(NULL, cam, end, 0.0f), hit[3];
                         for (int k = 0; k < 3; k++) hit[k] = cam[k] + (end[k] - cam[k]) * frac;
                         aim_projectile(&ap, &aim_cur, cam, aim_base, hit, fire_dir);
@@ -34444,7 +34456,7 @@ after_input:
             foot.crouched=campaign_mode && gameplay.player.crouched;
             foot.armed=!campaign_mode || campaign_armed;
             foot.dead=campaign_mode && gameplay.player.dead;
-            footstep_frame(dt,cam,fwd_axis,right_axis);
+            footstep_frame(dt,cam,aim_fwd,aim_right);
             footstep_player_update(dt,&foot);
         }
         if(campaign_mode) {
@@ -34490,7 +34502,7 @@ after_input:
             UPD_MARK("pre");
             PROFILE_JOB(FP_AI, ai_frame(dt));
             UPD_MARK("ai_frame");
-            gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
+            gameplay_set_player_aim(&gameplay,aim_fwd);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             pickups_physics_frame();   /* F124: the dropped pickups fall to the floor, one trace a falling pickup a tick */
             aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (her c40 "infinite fire" report) */
@@ -34843,6 +34855,7 @@ static int cine_preload_ran;   /* play_campaign_scene: preload_scene_models ran 
 static int cinematic_models(const cinematic_frame_t *frame) {
     if(!models || !placements || !placement_order) { printf("Cinematic models: no model or placement table\n");return -1; }
     placement_count=static_placement_count;
+    cine_shake_tick=frame->elapsed>0.0f?(uint32_t)(frame->elapsed*30.0f):0u;
     cine_lifepod_scene=0;   /* shadow.h shadow_actor_t.lifepod_scene: set below by any lifepod actor of the scene */
     for(uint32_t i=0;i<frame->actor_count;i++) {
         const cinematic_actor_t *a=&frame->actors[i];unsigned model=model_count;
@@ -40047,7 +40060,7 @@ __attribute__((noinline)) static void mp_deathvox_play(int p, int voc, const flo
     int volume = 255, pan = 128;
     if (!own) {
         aivox_listener_t ears;
-        memcpy(ears.eye, cam, 12); memcpy(ears.right, right_axis, 12); memcpy(ears.forward, fwd_axis, 12);
+        memcpy(ears.eye, cam, 12); memcpy(ears.right, aim_right, 12); memcpy(ears.forward, aim_fwd, 12);
         const float d = shz_vec3_distance(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_init(at[0], at[1], at[2]));
         volume = (int)(255.0f * aivox_volume(d) + 0.5f);
         if (volume < 3) return;
@@ -40402,7 +40415,7 @@ static void mp_target_step(const mp_run_t *r) {
             const uint32_t id = gameplay.actors[aim_cur.actor].id;
             if (id + 1u < (uint32_t)n && mp_level_bot_slot((int)id + 1) == aim_cur.actor) target = (int)id + 1;
         }
-        if (target == MPM_NONE) target = mpm_cone_pick(cam, fwd_axis, pl, n, 0, mp_markers_seen, pl);
+        if (target == MPM_NONE) target = mpm_cone_pick(cam, aim_fwd, pl, n, 0, mp_markers_seen, pl);
     }
     mpm_target_tick(&mp_target, target);
 }
@@ -40411,7 +40424,7 @@ static void mpm_tri(void *user, const float x[3], const float y[3], uint32_t arg
 static void mp_markers_draw(void) {
     if (!mp_run || mp_run->match.game.over || cinema_mode || !hud_text_ready()) return;
     fft_view_t v;
-    memcpy(v.cam, cam, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
+    memcpy(v.cam, view_eye, sizeof(v.cam)); memcpy(v.right, right_axis, sizeof(v.right)); memcpy(v.up, up_axis, sizeof(v.up)); memcpy(v.fwd, fwd_axis, sizeof(v.fwd));
     v.scr_cx = scr_cx; v.scr_cy = scr_cy; v.scr_sx = scr_sx; v.scr_sy = scr_sy;
     v.hud_scale = hud_scale; v.hud_scale_x = hud_scale_x; v.hud_off = hud_off; v.aspect = hud_get_aspect();
     if (v.hud_scale <= 0.0f || v.hud_scale_x <= 0.0f || v.aspect <= 0.0f) return;

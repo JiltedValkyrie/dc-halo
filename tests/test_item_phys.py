@@ -107,7 +107,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("#define PICKUP_DROP_SPEED 0.0333f", LEVEL)
         drop = LEVEL[LEVEL.index("static void drop_weapon(unsigned kind"):]
         drop = drop[:drop.index("\n}\n")]
-        self.assertIn("pickup_launch.vel[k]=fwd_axis[k]*PICKUP_DROP_SPEED;", drop)
+        self.assertIn("pickup_launch.vel[k]=aim_fwd[k]*PICKUP_DROP_SPEED;", drop)
         self.assertLess(drop.index("pickup_launch.id=id;"), drop.index("gameplay_spawn_weapon_pickup"))
         now = LEVEL[LEVEL.index("static void drop_weapon_now(const weapon_drop_t *w) {"):]
         self.assertLess(now.index("pos[2] += PICKUP_DROP_HEIGHT;"), now.index("gameplay_spawn_weapon_pickup"))

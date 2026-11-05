@@ -45,7 +45,7 @@ class Pins(unittest.TestCase):
         self.assertIn("mpm_draw_target(gallery_mw(), &mp_target, pl, n);", draw)
         step = re.search(r"static void mp_target_step\(const mp_run_t \*r\) \{\n(.*?)\n\}\n", level, re.S).group(1)
         self.assertIn("aim_has && aim_cur.autoaim > 0.0f", step)       # find_closest_player_index: the aim assist's target first (:2971-2976)
-        self.assertIn("mpm_cone_pick(cam, fwd_axis, pl, n, 0, mp_markers_seen, pl)", step)
+        self.assertIn("mpm_cone_pick(cam, aim_fwd, pl, n, 0, mp_markers_seen, pl)", step)
         self.assertIn("    mp_level_bodies(r);\n    mp_target_step(r);", level)   # a game tick at a time
         self.assertIn("if (!mp_pause_open && !mp_report_up()) mp_markers_draw();", level)   # not under the report that went in first (F15.e.first)
         self.assertIn("mpm_target_reset(&mp_target);", level)

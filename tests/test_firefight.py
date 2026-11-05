@@ -175,9 +175,9 @@ class FirefightPins(unittest.TestCase):
         self.assertNotIn("FF_TP_LOOKAHEAD", level + tp)   # the old lookahead cancelled the run's trail
         for needle in ("fftp_cam_follow(&ff_tp_cam, cam, offset, dt, pos);", "if (coll_trace(cam, pos, FF_TP_RADIUS, &t) && t.fraction < 1.0f) {",
                        # aim_line.h (tests/test_aim_line.py): the ray of this frame's camera, traced from abreast of the body through what his shots strike
-                       "aim_line_segment(o, fwd_axis, unit, start, end);", "gameplay_player_aim_point(&gameplay, start, end, &combat_world, p);",
-                       "fftp_converge(cam, fwd_axis, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);",
-                       "const int tp_aim = ff_tp_aim(fire_dir, tp_hit);", "if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));",
+                       "aim_line_segment(o, aim_fwd, unit, start, end);", "gameplay_player_aim_point(&gameplay, start, end, &combat_world, p);",
+                       "fftp_converge(cam, aim_fwd, p, FF_TP_MIN_AHEAD, FF_TP_BEND_COS, out);",
+                       "const int tp_aim = ff_tp_aim(fire_dir, tp_hit);", "if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));",
                        "ff_tp_action_start(FF_TP_ACT_MELEE);", "ff_tp_action_start(FF_TP_ACT_THROW);", "gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE",
                        'anim_find(&m->graph->set, "stand rifle throw-grenade")', 'snprintf(act, sizeof(act), "%.4s melee", d->label);',
                        '"turn-left"', '"turn-right"', "fftp_pose_in_t pose_in = {", "int clip = fftp_pose(&pose_in, &one_shot), looping = !one_shot;",   # the pose is firefight_tp.h's (tests/test_firefight_tp_pose.py)

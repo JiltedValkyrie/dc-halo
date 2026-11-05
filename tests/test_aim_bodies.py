@@ -36,7 +36,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("int aim_ok = 1;", fn)
         self.assertIn("looping = 0; t_fixed = (float)el; aim_ok = 0; }", fn)
         self.assertIn("if (aim_ok && seat && seat->idle >= 0) {", fn)
-        self.assertIn("memcpy(p->aim, fwd_axis, sizeof(p->aim));", fn)
+        self.assertIn("memcpy(p->aim, aim_fwd, sizeof(p->aim));", fn)
         self.assertIn("p->aim_moving = fftp_move_slot_dz(ff_tp_stick[0], ff_tp_stick[1], FFTP_STICK_DEAD) != -2;", fn)
 
 

@@ -33,18 +33,18 @@ class Wiring(unittest.TestCase):
         for needle in ("gthrow_begin(&player_throw,gameplay.tick)", "if(gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE) {", "gameplay_throw_grenade(&gameplay,cam,dir);",
                        "fp_message(&fp,FP_MSG_THROW_GRENADE);", "campaign_armed && !gthrow_busy(&player_throw) && weapon_switch(&weapon)",
                        "((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw)", "((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw)",
-                       "((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)", "gameplay_throw_grenade_power(&gameplay,cam,fwd_axis,power);",
+                       "((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)", "gameplay_throw_grenade_power(&gameplay,cam,aim_fwd,power);",
                        "memset(&player_throw, 0, sizeof(player_throw));", "memset(&player_throw,0,sizeof(player_throw));"):
             self.assertIn(needle, level, needle)
         loop = level[level.index("int level_view(const char *name"):]
         release = loop.index("if(gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE) {")
         self.assertIn("set_camera();", loop[release:release + 400])   # the aim of the release tick, not the press's
-        self.assertNotIn("if(gameplay_throw_grenade(&gameplay,cam,fwd_axis)) {", loop)   # no instant throw on the press any more
+        self.assertNotIn("if(gameplay_throw_grenade(&gameplay,cam,aim_fwd)) {", loop)   # no instant throw on the press any more
         # one throw for the campaign, first person and FIREFIGHT third person (its release T + 7 like OpenCE; it was T + 8 on its own timer)
         self.assertNotIn("ff_tp_throw_pending", level)
         self.assertNotIn("FF_TP_GRENADE_KEY", level)
         self.assertIn("ff_tp_action_start(FF_TP_ACT_THROW);   /* FIREFIGHT third person: the body's throw clip from the press", loop)
-        self.assertIn("if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle", loop)
+        self.assertIn("if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle", loop)
 
     def test_first_person_animation(self):
         self.assertIn("FP_MSG_THROW_GRENADE", read("src/fp_weapon.h"))
