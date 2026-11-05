@@ -48,6 +48,9 @@ int mp_net_from(const mp_net_ticket_t *ticket);
 int mp_net_slot_live(const mp_net_ticket_t *ticket, unsigned slot);
 /* Stop RUN retries only after the caller accepts valid gameplay input/state from that slot. */
 int mp_net_playing(const mp_net_ticket_t *ticket, unsigned slot);
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+void mp_net_ceiling_stats(uint32_t *srtt, uint32_t *rx, uint32_t *lost, uint32_t *age);
+#endif
 /* A stale loader cannot end a replacement session. Link stays up for the menu. */
 void mp_net_finish(const mp_net_ticket_t *ticket, int reason);
 
