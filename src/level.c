@@ -39014,6 +39014,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 #include "mp_bot_fill.h"
 #include "mp_hud.h"
 #include "mp_bot_items.h"   /* the bots' item list and persona (F15.r wiring) */
+#include "mp_bot_inv.h"     /* what a bot carries and takes (F-MP-BOT-AMMO, F-MP-BOT-TAKE) */
 #include "mp_carnage.h"   /* the CARNAGE REPORT (F15.e) */
 #include "mp_types.h"     /* the GAME TYPE row: the retail variants and their SCORE rows (F15.mode) */
 #include "mp_modes.h"     /* the game types' rules: King, CTF, Oddball, Race (one state in the match) */
@@ -39046,9 +39047,9 @@ typedef struct {
     gthrow_t gthrow[MP_LEVEL_BOTS];        /* a bot's throw under way (grenade_throw.h: the cyborg's wind-up, released at the key frame) */
     mp_body_t body[MP_MAX_PLAYERS];
     int16_t blow[MP_MAX_PLAYERS];          /* gameplay's attacker of the last hit on each player's unit (-1 the human, a slot, GP_TARGET_NONE) */
-    mp_bot_gun_t gun;                      /* the gun every bot carries (the spawn loadout's assault rifle) */
-    unsigned gun_kind;
-    int16_t gun_reserve;
+    mp_bot_gun_t guns[WPN_TYPES];          /* every kind's gun row (mp_bot_gun_fill): refused kinds are class REFUSED */
+    mp_bot_inv_t inv[MP_LEVEL_BOTS];       /* each bot's two guns: the spawn loadout's rifle in hand, the pistol holstered (the human's) */
+    int16_t gun_reserve;                   /* the rifle's reserve at a spawn */
     mp_nav_t nav;
     mp_nav_work_t work;
     mp_netgame_t ng;
@@ -39567,7 +39568,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     a->health = a->max_body; a->shield = a->max_shield;
     a->ai_flags |= GP_AI_BRAINDEAD; a->goal_valid = 0;
     a->target = -2; a->last_seen = 0.0f;
-    a->weapon = mp_body_weapon(r->gun_kind, WPN_TYPES, weapon_def(r->gun_kind) && weapon_def(r->gun_kind)->tag != WPN_NONE);   /* F15.h: its gun in hand, its class's clips (mp_body.h) */
+    a->weapon = mp_body_weapon(WPN_RIFLE, WPN_TYPES, weapon_def(WPN_RIFLE) && weapon_def(WPN_RIFLE)->tag != WPN_NONE);   /* F15.h: its gun in hand, its class's clips (mp_body.h); mp_level_bot_act follows a swap */
     a->grenades = 0;   /* the campaign actor's own count stays 0: gameplay.c grenade_update never runs for the braindead bot; its frags are r->gren */
     r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);   /* as the human (mp_level_human_loadout) */
     memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
@@ -39575,7 +39576,12 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */
     mp_match_bind(&r->match, p, slot);
     r->blow[p] = GP_TARGET_NONE;
-    mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
+    {   /* F-MP-BOT-AMMO: the human's loadout, the rifle in hand and the pistol holstered (mp_loadout.h: a new weapon's loaded / reserve rounds); the rifle keeps its old give */
+        unsigned loaded, reserve;
+        mp_loadout_rounds(WPN_PISTOL, &loaded, &reserve);
+        const int pistol = mp_inv_usable(WPN_PISTOL, r->guns, WPN_TYPES);
+        mp_inv_arm(&r->inv[p - 1], &r->trig[p - 1], WPN_RIFLE, r->guns[WPN_RIFLE].magazine, r->gun_reserve, pistol ? WPN_PISTOL : MP_INV_NONE, (int)loaded, (int)reserve);
+    }
     r->pitch[p - 1] = 0.0f;
     return 0;
 }
@@ -39735,6 +39741,50 @@ static uint8_t mp_level_noise(unsigned kind) {
  * (players.c:2336-2351 player_update_powerups, player_powerup_off :4020) and it falls 1/120 to 0. A shot dings it (game_engine.c:5378-5417, mp_level_bot_act). DEPARTURE (no bots in
  * OpenCE): the brain walks to the spot (mp_bot_items.h MP_ITEM_POWER) and the take is the same touch it marks done (mp_bot_item_reach), the first bot up takes it. A dead body: none (unit_new). */
 static float mp_player_camo(const mp_run_t *r, int i);   /* below, with the markers */
+/* F-MP-BOT-TAKE / F-MP-BOT-AMMO, once a game tick for bot b (body slot s), after the camouflage: a bot that touches a netgame item takes it as the human would, the same touch as the camouflage
+ * (mp_bot_item_reach), the first body up takes it and the human first when he stands in reach too (no tick race). OpenCE: players.c:4398-4470 player_handle_powerup_equipment, a health pack is
+ * damage.c:515 object_restore_body (the body to full, refused at full: the spot stays), players.c:3706 unit_should_autopick_weapon, items/weapons.c:1080-1084 ammo up to the room.
+ * DEPARTURE (no bots in OpenCE): two guns and the rank rule of mp_bot_inv.h, ammo and a same-kind gun are used up whole, no gun is dropped; the over shield is not taken (ruling B 2026-11-03).
+ * One take a tick; BOTTAKE rows are capped (16 a boot). */
+static void mp_bot_take(mp_run_t *r, int b, int s) {
+    static unsigned rows;
+    if (!r->items_bound) return;
+    gameplay_actor_t *a = &gameplay.actors[s];
+    const int human_here = r->match.game.p[0].alive && !gameplay.player.dead;
+    for (unsigned k = 0; k < r->items.count; k++) {
+        const mp_item_spot_t *sp = &r->items.spot[k];
+        if (sp->placement < 0) continue;
+        placement_t *pl = &placements[sp->placement];
+        const float *at = r->ng.item[sp->item].pos;
+        if (pl->hidden || !mp_bot_item_reach(a->pos, at) || (human_here && mp_bot_item_reach(gameplay.player_pos, at))) continue;
+        const wpn_item_t *wi = weapon_item(models[pl->model].tag);
+        if (!wi) continue;
+        int took = 0;
+        switch (wi->kind) {
+        case WPN_ITEM_HEALTH:
+            if (a->health < a->max_body) { a->health = a->max_body; took = 1; }
+            break;
+        case WPN_ITEM_AMMO:
+            took = wi->weapon_kind < WPN_TYPES &&
+                   mp_inv_take_ammo(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, wi->weapon_kind, wi->amount ? wi->amount : r->guns[wi->weapon_kind].magazine) > 0;
+            break;
+        case WPN_ITEM_WEAPON:
+            if (wi->weapon_kind < WPN_TYPES) {
+                unsigned loaded, reserve;
+                mp_loadout_rounds(wi->weapon_kind, &loaded, &reserve);   /* a new weapon's rounds (weapons.c:863-864) */
+                const mp_bot_persona_t *pr = mp_bot_persona_row(r->bot[b].persona);
+                took = mp_inv_take_weapon(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, pr ? pr->pref : NULL, wi->weapon_kind, (int)loaded, (int)reserve) > 0;
+            }
+            break;
+        default: break;
+        }
+        if (!took) continue;
+        if (rows < 16) { rows++; printf("BOTTAKE: bot %d item kind %u weapon %u: health %.0f hand %u/%u rounds %d+%d\n", b + 1, (unsigned)wi->kind, (unsigned)wi->weapon_kind, (double)a->health,
+                                       (unsigned)r->inv[b].kind[0], (unsigned)r->inv[b].kind[1], r->trig[b].rounds, r->trig[b].reserve); }
+        mp_item_take((uint32_t)sp->placement, pl);
+        return;
+    }
+}
 static void mp_bots_camo_tick(mp_run_t *r) {
     const int n = r->match.game.count;
     for (int b = 0; b + 1 < n; b++) {
@@ -39753,7 +39803,8 @@ static void mp_bots_camo_tick(mp_run_t *r) {
                 break;
             }
         }
-        mp_camo_tick(&r->bot_camo[b], &r->bot_camo_ticks[b], &r->bot_camo_cause[b], r->gun_kind < WPN_TYPES ? r->camo_rate[r->gun_kind] : 0.0f);
+        mp_bot_take(r, b, s);   /* F-MP-BOT-TAKE: health, ammo, guns */
+        mp_camo_tick(&r->bot_camo[b], &r->bot_camo_ticks[b], &r->bot_camo_cause[b], r->inv[b].kind[0] < WPN_TYPES ? r->camo_rate[r->inv[b].kind[0]] : 0.0f);
     }
 }
 
@@ -39780,7 +39831,7 @@ static void mp_level_bodies(mp_run_t *r) {
         memcpy(b->pos, a->pos, 12);
         for (int k = 0; k < 3; k++) b->vel[k] = a->vel[k] * 30.0f;
         b->firing = r->trig[p - 1].held || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
-        b->noise = mp_level_noise(r->gun_kind);
+        b->noise = mp_level_noise(r->inv[p - 1].kind[0]);
         b->camo = mp_player_camo(r, p) > 0.5f;   /* actor_perception.c:4066 for a bot body too: the camouflage pickup, the variant's always invisible, the ball's trait */
     }
 }
@@ -40051,6 +40102,7 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         a->state = GP_MOVE;
         a->moving = 1;   /* control.moving for one tick (GP_MOVING_TICKS, gameplay.c: 1 with GP_MOVE_GROUPS 1) */
     } else a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
+    }
     /* the frag (F15 bot grenades): the brain asks (o->grenade: its band, cooldown, the 30 degree facing and no body damage), the cyborg's throw clock releases it at the key frame
      * aimed at where the target is known then (units.c:11877); the weapon is busy meanwhile, no shot (units.c:6007-6010). DEPARTURE: no throw clip is drawn (as the actors') */
     gthrow_t *gt = &r->gthrow[b];
@@ -40062,14 +40114,16 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         const float to[3] = { k[0], k[1], k[2] + 0.2f };   /* the body + 0.2, as actor_combat.c:805 find_grenade_target (gameplay.c grenade_consider) */
         if (gameplay_mp_bot_throw(&gameplay, s, eye, to) && r->gren[b]) r->gren[b]--;
     }
-    const int shots = mp_bot_trigger(&r->trig[b], &r->gun, o->fire && !throwing, r->match.game.tick);
+    const int shots = mp_inv_step(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, o->fire && !throwing, r->match.game.tick);   /* F-MP-BOT-AMMO: a dry gun goes away for the other */
+    const unsigned gk = r->inv[b].kind[0];
+    const uint8_t in_hand = mp_body_weapon(gk, WPN_TYPES, weapon_def(gk) && weapon_def(gk)->tag != WPN_NONE);
+    if (a->weapon != in_hand) a->weapon = in_hand;   /* its swap or take shows in the hand (mp_body.h) */
     if (shots > 0) {
         const shz_sincos_t y = shz_sincosf(a->yaw), pt = shz_sincosf(r->pitch[b]);
         const float dir[3] = { pt.cos * y.cos, pt.cos * y.sin, pt.sin };   /* where it looks: the skill's aim error is in aim_at */
-        const unsigned gk = r->gun_kind;
         const wpn_def_t *gdef = gk < WPN_TYPES ? weapon_def(gk) : NULL;
         for (int k = 0; k < shots; k++) mp_camo_fired(&r->bot_camo[b], &r->bot_camo_cause[b], mp_camo_decrease(gk < WPN_TYPES ? r->camo_ding[gk] : 0.0f, gdef ? gdef->flags : 0u));   /* game_engine.c:5378-5417, per shot */
-        for (int k = 0; k < shots; k++) mp_fire_as_actor(r->gun_kind, 0, eye, dir, s, (uint32_t)gameplay.tick * 2654435761u + (uint32_t)p * 40503u + (uint32_t)k, r->gun.automatic);
+        for (int k = 0; k < shots; k++) mp_fire_as_actor(gk, 0, eye, dir, s, (uint32_t)gameplay.tick * 2654435761u + (uint32_t)p * 40503u + (uint32_t)k, r->guns[gk].automatic);
     }
 }
 
@@ -40347,9 +40401,6 @@ static void mp_level_step(mp_run_t *r) {
         else mp_level_bot_spawn(r, who[k], &m->start[at[k]]);
     }
     if (spawns) mp_level_bodies(r);
-    const wpn_trigger_def_t *t = weapon_trigger(r->gun_kind, 0);
-    const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
-    const float range = mp_bot_gun_class(&r->gun) == MP_GUN_REFUSED ? 0.0f : pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;   /* its projectile's reach (60 wu: fire_player_shot's tracer default) */
     for (int b = 0; b + 1 < n; b++) {   /* the bot's own numbers (mp_bot_self_t) */
         mp_bot_self_t *sf = &r->self[b];
         const int s = mp_level_bot_slot(b + 1);
@@ -40360,8 +40411,16 @@ static void mp_level_step(mp_run_t *r) {
         sf->facing[0] = pt.cos * y.cos; sf->facing[1] = pt.cos * y.sin; sf->facing[2] = pt.sin;
         sf->health = a->max_body > 0.0f ? a->health / a->max_body : 0.0f;
         sf->shield = a->max_shield > 0.0f ? a->shield / a->max_shield : 0.0f;
-        sf->range = range;
-        sf->fight = range * 0.4f;   /* HYPOTHESIS: the rifle likes 40 % of its reach */
+        {   /* the gun in hand: its projectile's reach (60 wu: fire_player_shot's tracer default), zero for a refused kind */
+            const unsigned gk = r->inv[b].kind[0];
+            const wpn_trigger_def_t *t = gk < WPN_TYPES ? weapon_trigger(gk, 0) : NULL;
+            const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
+            const float range = gk >= WPN_TYPES || mp_bot_gun_class(&r->guns[gk]) == MP_GUN_REFUSED ? 0.0f : pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;
+            sf->range = range;
+            sf->gun[0] = r->inv[b].kind[0]; sf->gun[1] = r->inv[b].kind[1];
+            sf->low = (uint8_t)mp_inv_low(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES);
+        }
+        sf->fight = sf->range * 0.4f;   /* HYPOTHESIS: the rifle likes 40 % of its reach */
         sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : r->gren[b];
         sf->hurt = a->current_body_damage > 0.0f;   /* actions.c:3311 try_to_throw: unit current_body_damage > 0 refuses */
     }
@@ -40419,7 +40478,7 @@ static void mp_level_tick(void) {
         r->hearing = pc && pc->hearing_distance > 0.0f ? pc->hearing_distance : MP_BOT_HEARING_WU;
         r->last_tick = gameplay.tick;
         printf("MULTIPLAYER bots: radar %.1f wu, hearing %.1f wu, walk %.2f wu/s, gun kind %u class %d noise %u, %u nav nodes\n", (double)r->radar_range,
-               (double)r->hearing, (double)r->speed, r->gun_kind, mp_bot_gun_class(&r->gun), (unsigned)mp_level_noise(r->gun_kind), (unsigned)r->nav.node_count);
+               (double)r->hearing, (double)r->speed, (unsigned)WPN_RIFLE, mp_bot_gun_class(&r->guns[WPN_RIFLE]), (unsigned)mp_level_noise(WPN_RIFLE), (unsigned)r->nav.node_count);
     }
     uint32_t due = gameplay.tick - r->last_tick;
     if (due > GP_MAX_STEPS) due = 1u;   /* a load: one tick, never a burst; a long frame runs every tick gameplay_update ran (up to GP_MAX_STEPS 6: frame skip) */
@@ -40517,10 +40576,9 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
         gameplay.friendly_damage = r->match.game.v.friendly_fire;   /* the variant's friendly fire (Lead ruling 2026-11-03: ON, OpenCE game/game_engine.c:4151-4153, :7654-7691; free for all: everyone is an enemy anyway) */
         campaign_valid = 1;
-        r->gun_kind = WPN_RIFLE;
-        mp_bot_gun_fill(&r->gun, r->gun_kind, weapon_def(r->gun_kind), weapon_trigger(r->gun_kind, 0));
-        const wpn_def_t *gd = weapon_def(r->gun_kind);
-        r->gun_reserve = (int16_t)(gd && gd->rounds_total_maximum > r->gun.magazine ? gd->rounds_total_maximum - r->gun.magazine : 0);   /* the human's give: the magazine from the total */
+        for (unsigned k = 0; k < WPN_TYPES; k++) mp_bot_gun_fill(&r->guns[k], k, weapon_def(k), weapon_trigger(k, 0));   /* the refused kinds fill too: class REFUSED */
+        const wpn_def_t *gd = weapon_def(WPN_RIFLE);
+        r->gun_reserve = (int16_t)(gd && gd->rounds_total_maximum > r->guns[WPN_RIFLE].magazine ? gd->rounds_total_maximum - r->guns[WPN_RIFLE].magazine : 0);   /* the human's give: the magazine from the total */
         mp_level_camo_load(r);
         mp_level_colours(r, human_armour);
         mp_level_human_loadout();

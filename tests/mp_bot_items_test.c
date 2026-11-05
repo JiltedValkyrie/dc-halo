@@ -24,7 +24,10 @@ int main(void) {
     CHECK(r.kind == MP_ITEM_POWER && r.wpn == WPN_ROCKET && r.value == MP_BOT_ITEM_POWER_VALUE && r.present && r.respawn_tick == 0 && r.pos[2] == 3.0f);
     w = item(WPN_ITEM_WEAPON, WPN_SNIPER);
     mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
-    CHECK(r.kind == MP_ITEM_POWER && r.wpn == WPN_SNIPER);
+    CHECK(r.kind == MP_ITEM_POWER && r.wpn == WPN_SNIPER && r.value == 0);   /* F-MP-BOT-TAKE: refused guns (zoom, heat, charge) are no goal */
+    w = item(WPN_ITEM_WEAPON, WPN_PLASMA_RIFLE);
+    mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
+    CHECK(r.kind == MP_ITEM_WEAPON && r.wpn == WPN_PLASMA_RIFLE && r.value == 0);
     w = item(WPN_ITEM_WEAPON, WPN_SHOTGUN);
     mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
     CHECK(r.kind == MP_ITEM_WEAPON && r.wpn == WPN_SHOTGUN && r.value == MP_BOT_ITEM_WEAPON_VALUE);
@@ -40,9 +43,9 @@ int main(void) {
     w = item(WPN_ITEM_GRENADE, 0);
     mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
     CHECK(r.kind == MP_ITEM_WEAPON && r.value == 0 && r.wpn == MP_PREF_NONE);
-    w = item(WPN_ITEM_AMMO, 0);
+    w = item(WPN_ITEM_AMMO, WPN_RIFLE);
     mp_bot_item_row(&r, &w, at, 1, 900, 10, 1);
-    CHECK(r.value == 0);
+    CHECK(r.kind == MP_ITEM_AMMO && r.wpn == WPN_RIFLE && r.value == 0);   /* wanted only by a low bot of that gun (mp_bot_ammo_wanted) */
     mp_bot_item_row(&r, NULL, at, 1, 900, 10, 1);   /* no record: never wanted */
     CHECK(r.value == 0 && r.kind == MP_ITEM_WEAPON);
 

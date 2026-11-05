@@ -659,6 +659,66 @@ int main(void) {
     }
     world.item = NULL; world.item_count = 0;
 
+    /* F-MP-BOT-AMMO: ammo is wanted by a bot that is low on that gun, never otherwise; a dry bot breaks off a fight and walks to ammo, then a gun, then health */
+    {
+        reset(2);
+        body[1].alive = 0;
+        mp_item_t ammo[2] = { { { 8.0f, 0.0f, 0.0f }, MP_ITEM_AMMO, 1, 0, WPN_RIFLE, 0 }, { { 20.0f, 0.0f, 0.0f }, MP_ITEM_WEAPON, 1, 80, WPN_SHOTGUN, 0 } };
+        world.item = ammo; world.item_count = 2;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 4);
+        self.gun[0] = WPN_RIFLE; self.gun[1] = WPN_PISTOL; self.low = 0;
+        world.tick = 0; think(&b, 8, &o); world.tick = MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        CHECK(b.goal_item == 1, "not low: the ammo pack is no goal, the gun is");
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 4);
+        self.low = 1;
+        world.tick = 0; think(&b, 8, &o); world.tick = MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        CHECK(b.goal_item == 0 && o.move, "low: it walks to the ammo of its gun first");
+        ammo[0].wpn = WPN_ROCKET;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 4);
+        world.tick = 0; think(&b, 8, &o); world.tick = MP_BOT_SPAWN_TICKS; think(&b, 8, &o);
+        CHECK(b.goal_item == 1, "ammo of a gun it does not carry: not wanted");
+        ammo[0].wpn = WPN_RIFLE;
+
+        reset(2);
+        body[1].pos[0] = 10.0f;
+        mp_item_t dry[3] = { { { -6.0f, 3.0f, 0.0f }, MP_ITEM_HEALTH, 1, 0, MP_PREF_NONE, 0 }, { { 0.0f, -9.0f, 0.0f }, MP_ITEM_WEAPON, 1, 80, WPN_SHOTGUN, 0 },
+                             { { 0.0f, 15.0f, 0.0f }, MP_ITEM_AMMO, 1, 0, WPN_PISTOL, 0 } };
+        world.item = dry; world.item_count = 3;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        self.gun[0] = WPN_RIFLE; self.gun[1] = WPN_PISTOL; self.low = 2;
+        think(&b, 8, &o);
+        CHECK(b.state == MP_BOT_RETREAT && o.move && o.move_to[1] == 15.0f && o.aim, "both dry, full health: it breaks off for the ammo of its gun, even the far one");
+        dry[2].present = 0;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick++;
+        think(&b, 8, &o);
+        CHECK(b.state == MP_BOT_RETREAT && o.move_to[1] == -9.0f, "no ammo up: a gun it takes");
+        dry[1].value = 0;   /* a refused gun carries value 0 (mp_bot_item_row) */
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick++;
+        think(&b, 8, &o);
+        CHECK(b.state == MP_BOT_RETREAT && o.move_to[0] == -6.0f && o.move_to[1] == 3.0f, "no ammo, no gun: the health pack");
+        self.low = 0;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick++;
+        think(&b, 8, &o);
+        CHECK(b.state == MP_BOT_ENGAGE, "ammo back: it fights again");
+        /* nothing to reach (no item at all): the dry retreat is given up after MP_BOT_DRY_GIVEUP_TICKS, it fights on; ammo back clears the count */
+        world.item = NULL; world.item_count = 0;
+        self.low = 2;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        world.tick++;
+        think(&b, 8, &o);
+        CHECK(b.state == MP_BOT_RETREAT, "both dry, nothing to reach: it starts a retreat");
+        for (int k = 0; k < MP_BOT_DRY_GIVEUP_TICKS + 2; k++) { world.tick++; think(&b, 8, &o); }
+        CHECK(b.state == MP_BOT_ENGAGE && b.dry_ticks == MP_BOT_DRY_GIVEUP_TICKS, "15 s with nothing to reach: the retreat is given up, it fights");
+        self.low = 1; world.tick++; think(&b, 8, &o);
+        CHECK(b.dry_ticks == 0, "a gun with rounds again clears the give-up");
+        world.item = dry; world.item_count = 3;
+        memset(&self.gun, 0, sizeof(self.gun));
+    }
+    world.item = NULL; world.item_count = 0;
+
     /* camper anchor: Ranger takes the highest node within 20 wu of his spawn and wanders only inside 20 wu of it; Zealot anchors at his spawn's node */
     reset(2);
     body[1].alive = 0;

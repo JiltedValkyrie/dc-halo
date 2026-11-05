@@ -1,0 +1,121 @@
+/* MULTIPLAYER bots: what a bot carries and takes (F-MP-BOT-AMMO, F-MP-BOT-TAKE). Pure (mp_bot_gun.h, no KOS), host tested by tests/mp_bot_inv_test.c.
+ * DEPARTURE, no OpenCE source for bots; the rules it copies are the human's:
+ *   - two guns, as the human's spawn loadout (players.c:1357 player_spawn, the rifle and the pistol; mp_loadout.h): kind[0] in hand with the bot's mp_bot_trigger_t (level.c
+ *     r->trig), kind[1] holstered with `other`. unit_should_autopick_weapon players.c:3706 (MAXIMUM_WEAPONS_PER_UNIT 2).
+ *   - never stands dry: a gun with no round and no reserve is put away for the other while that one has rounds (swap delay MP_INV_SWAP_TICKS, HYPOTHESIS: the ready
+ *     animation, no shot meanwhile). Both dry: `low` 2 to the brain (mp_bot.h walks to ammo).
+ *   - ammo of one of its guns: rounds up to rounds_total_maximum (weapons.c:1080-1084 gives rounds up to the room left); no room: refused, the spot stays.
+ *   - a weapon of a kind it carries gives its rounds the same way; another kind replaces the lower scored gun (class + the persona's pref place) when it scores more
+ *     or that gun is dry. The dropped gun is not dropped (DEPARTURE: counters only, no litter). Refused kinds (heat, charge, sniper: mp_bot_gun_class) are never taken. */
+#ifndef MP_BOT_INV_H
+#define MP_BOT_INV_H
+
+#include <stdint.h>
+#include <string.h>
+#include "mp_bot_gun.h"
+
+#define MP_INV_SWAP_TICKS 15
+#define MP_INV_NONE 0xFF
+
+typedef struct {
+    uint8_t kind[2];        /* WPN_*: [0] in hand, [1] holstered; MP_INV_NONE a free slot */
+    uint8_t swap_left;      /* ticks of a running swap (no shot) */
+    uint8_t pad;
+    mp_bot_trigger_t other; /* the holstered gun's rounds and reserve */
+} mp_bot_inv_t;   /* 16 B a bot */
+
+static inline int mp_inv_rounds(const mp_bot_trigger_t *t) { return t->rounds + t->reserve; }
+
+/* No round and no reserve for the next shot (a reload that is running counts as rounds on its way). */
+static inline int mp_inv_dry(const mp_bot_trigger_t *t, const mp_bot_gun_t *g) {
+    return t->reload_left <= 0 && t->rounds < g->rounds_per_shot && t->reserve < g->rounds_per_shot;
+}
+
+static inline int mp_inv_usable(uint8_t kind, const mp_bot_gun_t *guns, unsigned kinds) {
+    return kind < kinds && mp_bot_gun_class(&guns[kind]) != MP_GUN_REFUSED;
+}
+
+/* A new bot's guns: `hand` and `holster` kinds with their loaded / reserve rounds. */
+static inline void mp_inv_arm(mp_bot_inv_t *v, mp_bot_trigger_t *hand, uint8_t k0, int loaded0, int reserve0, uint8_t k1, int loaded1, int reserve1) {
+    memset(v, 0, sizeof(*v));
+    v->kind[0] = k0; v->kind[1] = k1;
+    mp_bot_trigger_arm(hand, loaded0, reserve0);
+    mp_bot_trigger_arm(&v->other, loaded1, reserve1);
+}
+
+static inline void mp_inv_swap(mp_bot_inv_t *v, mp_bot_trigger_t *hand) {
+    const mp_bot_trigger_t held = *hand;
+    const uint8_t k = v->kind[0];
+    *hand = v->other; hand->held = 0;
+    v->other = held; v->other.held = 0;
+    v->kind[0] = v->kind[1]; v->kind[1] = k;
+    v->swap_left = MP_INV_SWAP_TICKS;
+}
+
+/* One tick of the bot's finger: the swap clock, the dry swap, the swap back to the better class while idle, else mp_bot_trigger of the gun in hand. Returns the shots to spawn. */
+static inline int mp_inv_step(mp_bot_inv_t *v, mp_bot_trigger_t *hand, const mp_bot_gun_t *guns, unsigned kinds, int want, int32_t tick) {
+    if (v->swap_left) { v->swap_left--; hand->held = 0; return 0; }
+    if (v->kind[0] >= kinds) return 0;
+    const mp_bot_gun_t *g = &guns[v->kind[0]];
+    if (mp_inv_dry(hand, g) && v->kind[1] < kinds && mp_inv_usable(v->kind[1], guns, kinds) && !mp_inv_dry(&v->other, &guns[v->kind[1]])) {
+        mp_inv_swap(v, hand);
+        return 0;
+    }
+    if (!want && !hand->reload_left && v->kind[1] < kinds && mp_inv_usable(v->kind[1], guns, kinds)) {   /* idle: back to the better class once it has half a magazine */
+        const mp_bot_gun_t *o = &guns[v->kind[1]];
+        if (o->cls > g->cls && mp_inv_rounds(&v->other) * 2 >= o->magazine) { mp_inv_swap(v, hand); return 0; }
+    }
+    return mp_bot_trigger(hand, g, want, tick);
+}
+
+/* The brain's need: 0 fine, 1 both guns under a magazine of rounds, 2 both dry. */
+static inline unsigned mp_inv_low(const mp_bot_inv_t *v, const mp_bot_trigger_t *hand, const mp_bot_gun_t *guns, unsigned kinds) {
+    const int h = v->kind[0] < kinds, o = v->kind[1] < kinds;
+    const int hd = !h || mp_inv_dry(hand, &guns[v->kind[0]]), od = !o || mp_inv_dry(&v->other, &guns[v->kind[1]]);
+    if (hd && od) return 2;
+    const int hl = hd || mp_inv_rounds(hand) < guns[v->kind[0]].magazine, ol = od || mp_inv_rounds(&v->other) < guns[v->kind[1]].magazine;
+    return hl && ol ? 1 : 0;
+}
+
+static inline mp_bot_trigger_t *mp_inv_slot(mp_bot_inv_t *v, mp_bot_trigger_t *hand, int slot) { return slot ? &v->other : hand; }
+
+/* Ammo rounds for a gun of `kind` the bot carries: the rounds taken (0: not carried or no room, the spot stays). */
+static inline int mp_inv_take_ammo(mp_bot_inv_t *v, mp_bot_trigger_t *hand, const mp_bot_gun_t *guns, unsigned kinds, unsigned kind, int rounds) {
+    for (int s = 0; s < 2; s++) {
+        if (v->kind[s] != kind || kind >= kinds) continue;
+        mp_bot_trigger_t *t = mp_inv_slot(v, hand, s);
+        const int room = guns[kind].total_max - mp_inv_rounds(t);
+        const int give = rounds < room ? rounds : room;
+        if (give <= 0) return 0;
+        t->reserve = (int16_t)(t->reserve + give);
+        return give;
+    }
+    return 0;
+}
+
+/* How much a bot likes a gun: its class (the rifle and rocket 2, shotgun and pistol 1) and its place in the persona's pref (4, 3, 2, 1; pref may be NULL). */
+static inline int mp_inv_score(const uint8_t *pref, unsigned kind, const mp_bot_gun_t *g) {
+    int score = g->cls == MP_GUN_RIFLE || g->cls == MP_GUN_ROCKET ? 2 : 1;
+    for (int k = 0; pref && k < 4; k++) if (pref[k] == kind) { score += 4 - k; break; }
+    return score;
+}
+
+/* A weapon of `kind` with loaded / reserve rounds, touched. 0 refused (the spot stays); 1 its rounds went into a carried gun; 2 replaced the gun in slot 0; 3 in slot 1. */
+static inline int mp_inv_take_weapon(mp_bot_inv_t *v, mp_bot_trigger_t *hand, const mp_bot_gun_t *guns, unsigned kinds, const uint8_t *pref, unsigned kind, int loaded, int reserve) {
+    if (!mp_inv_usable((uint8_t)kind, guns, kinds)) return 0;
+    for (int s = 0; s < 2; s++) if (v->kind[s] == kind) return mp_inv_take_ammo(v, hand, guns, kinds, kind, loaded + reserve) > 0 ? 1 : 0;
+    int slot = -1, low_score = 1 << 20;
+    for (int s = 0; s < 2; s++) {
+        const int free_slot = v->kind[s] >= kinds;
+        const int dry = !free_slot && mp_inv_dry(mp_inv_slot(v, hand, s), &guns[v->kind[s]]);
+        const int score = free_slot ? -1 : dry ? 0 : mp_inv_score(pref, v->kind[s], &guns[v->kind[s]]);
+        if (score < low_score) { low_score = score; slot = s; }
+    }
+    if (slot < 0 || mp_inv_score(pref, kind, &guns[kind]) <= low_score) return 0;
+    mp_bot_trigger_arm(mp_inv_slot(v, hand, slot), loaded, reserve);
+    v->kind[slot] = (uint8_t)kind;
+    if (!slot) v->swap_left = MP_INV_SWAP_TICKS;   /* a new gun in hand: readied */
+    return 2 + slot;
+}
+
+#endif
