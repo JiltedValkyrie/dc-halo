@@ -34765,8 +34765,48 @@ static int cine_held_card_test(uint32_t child_model, uint32_t parent_model) {
     return !(name && (!strcmp(name, "characters\\captain\\captain") || is_cortana_model_name(name)));
 }
 
+#if SERIAL_VERBOSE
+/* F-LIPSYNC-DIAG (Junior's lip sync note B, 2026-11-05; OpenCE units.c:2677 unit_set_mouth_aperture, :11424-11441 the stand-seat mouth overlay): one row per dialogue line of a baked
+ * scene, SERIAL LOG = FULL only (nothing is kept or sent otherwise), 48 rows a scene: which link of speaker object -> actor -> model mouth overlay -> aperture breaks.
+ * CINE MOUTH tag T obj O actor 0/1 mouth_anim N raw R shown S in X s moved|silent: actor = the speaker object is in the scene's actor list, mouth_anim = the model's DCMA mouth overlay clip (-1 none),
+ * raw = the peak of the dialogue's mouth bytes (dialogue_mouth_aperture), shown = the peak the actor's smoothed aperture reached; the row prints when the mouth first moves (shown > 0.05) or
+ * after 3 s of the line. Cost: 28 B of statics, one printf a line, no per-frame print; Compiled out of every image without SERIAL_VERBOSE (release level.o byte-identical); RAM / VRAM / AICA 0. */
+#define CINE_MOUTH_ROWS 48
+#define CINE_MOUTH_WAIT 3.0f
+static struct { uint32_t tag, obj; float start, raw, shown, last; int16_t mouth_anim; uint8_t open, actor, rows; } cine_mouth;
+static void cine_mouth_reset(void) { memset(&cine_mouth, 0, sizeof(cine_mouth)); }
+static void cine_mouth_close(const char *what, float since) {
+    printf("CINE MOUTH tag %lu obj %ld actor %d mouth_anim %d raw %.2f shown %.2f in %.2f s %s\n", (unsigned long)cine_mouth.tag, cine_mouth.obj == UINT32_MAX ? -1L : (long)cine_mouth.obj, cine_mouth.actor, cine_mouth.mouth_anim, cine_mouth.raw, cine_mouth.shown, (double)since, what);
+    cine_mouth.open = 0;
+}
+static void cine_mouth_line(const cinematic_frame_t *frame, uint32_t tag, uint32_t obj) {
+    if (!serial_verbose || cine_mouth.rows >= CINE_MOUTH_ROWS) return;
+    if (cine_mouth.open) cine_mouth_close("replaced", frame->elapsed - cine_mouth.start);
+    cine_mouth.rows++;
+    cine_mouth.tag = tag; cine_mouth.obj = obj; cine_mouth.start = frame->elapsed; cine_mouth.raw = cine_mouth.shown = cine_mouth.last = 0.0f; cine_mouth.mouth_anim = -1; cine_mouth.actor = 0; cine_mouth.open = 1;
+    for (uint32_t i = 0; i < frame->actor_count; i++) {
+        if (frame->actors[i].object_index != obj) continue;
+        cine_mouth.actor = 1;
+        for (unsigned j = 0; j < model_count; j++) if (models[j].tag == frame->actors[i].model_tag) { cine_mouth.mouth_anim = models[j].mouth_anim; break; }
+        break;
+    }
+}
+static void cine_mouth_end(void) { if (cine_mouth.open) cine_mouth_close("scene end", cine_mouth.last); }   /* a line open when the scene ends (skipped or finished) still prints */
+static void cine_mouth_tick(const cinematic_frame_t *frame, float raw) {
+    if (!cine_mouth.open) return;
+    if (raw > cine_mouth.raw) cine_mouth.raw = raw;
+    for (uint32_t i = 0; i < frame->actor_count; i++)
+        if (frame->actors[i].object_index == cine_mouth.obj && frame->actors[i].mouth_aperture > cine_mouth.shown) cine_mouth.shown = frame->actors[i].mouth_aperture;
+    const float since = frame->elapsed - cine_mouth.start;
+    cine_mouth.last = since;
+    if (cine_mouth.shown <= 0.05f && since < CINE_MOUTH_WAIT) return;
+    cine_mouth_close(cine_mouth.shown > 0.05f ? "moved" : "silent", since);
+}
+#endif
+
 #define CINEMATIC_FLOOR_RISE 1.0f   /* wu above and below a path actor that the floor snap looks */
 #define CINEMATIC_FLOOR_DROP 1.0f
+
 static int cine_preload_ran;   /* play_campaign_scene: preload_scene_models ran for the BSP the scene shows now (a failure print tells a missing preload from a missing model) */
 static int cinematic_models(const cinematic_frame_t *frame) {
     if(!models || !placements || !placement_order) { printf("Cinematic models: no model or placement table\n");return -1; }
@@ -35332,6 +35372,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     stats_scene=scene;stats_previous_end=0;stats_valid=0;
     memset(&frame_profile,0,sizeof(frame_profile));memset(cine_foot,0,sizeof(cine_foot));io_prof_reset(&io_prof);   /* a scene start: its load is not frame IO */
     cinema_mode=1;wide_forced_off=1;   /* cutscenes run at 640x480: the heroes' textures need the whole pool, and no fallback reload mid-scene */
+#if SERIAL_VERBOSE
+    cine_mouth_reset();   /* F-LIPSYNC-DIAG */
+#endif
     unsigned current=CAMPAIGN_NONE,previous=~0u;uint32_t mouth_speaker=UINT32_MAX;int result=0,loaded=0,sfx_checked=0,sfx_loaded=0,loaded_once=0;
     cam_observer_reset(&cine_obs);cine_obs_serial=0;cine_obs_elapsed=0.0f;float frame_fov=1.22173048f;
     uint64_t last=timer_ms_gettime64();
@@ -35418,6 +35461,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 if(event.volume>0) {
                     PROFILE_JOB(FP_AUDIO, dialogue_play_at(event.tag,event.volume,event.source_object,event.pos[0],event.pos[1]));   /* scripted_sound_new: the same sound again replaces itself, a line of another sound plays beside it */
                     mouth_speaker=event.source_object;
+#if SERIAL_VERBOSE
+                    cine_mouth_line(frame,event.tag,event.source_object);   /* F-LIPSYNC-DIAG */
+#endif
                 }
             }
             /* mouth_speaker stays: a stop also comes from a zero-volume timing impulse while another line speaks, and the aperture is 0 once the voice ends */
@@ -35467,6 +35513,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             }
         }
         cinematic_set_mouth_aperture(mouth_speaker, dialogue_mouth_aperture());
+#if SERIAL_VERBOSE
+        cine_mouth_tick(frame, dialogue_mouth_aperture());   /* F-LIPSYNC-DIAG */
+#endif
         numeric_countdown_ms = frame->countdown_ms;
         int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
         if(model_result>=0) { cinematic_marker_effects(frame); cinematic_fire_beams(frame); }
@@ -35569,6 +35618,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     menu_pvr_start();
     if(cine_class_saved) sndclass_restore(cine_class_before,15);   /* the scene's class gains end with it, back to what the campaign script had set (a skipped scene never reaches its own restore) */
     cine_class_saved=0;
+#if SERIAL_VERBOSE
+    cine_mouth_end();   /* F-LIPSYNC-DIAG */
+#endif
     cinematic_stop();dialogue_stop();dialogue_music_kill_keep(cine_music_carry);cine_music_carry=UINT32_MAX;   /* a marked loop plays on into the level */
     cinema_devices=0;
     rumble_clear();memset(shake_translation,0,sizeof(shake_translation));memset(shake_rotation,0,sizeof(shake_rotation));   /* a skipped scene ends mid shake: the scripted effect is the scene's own */
