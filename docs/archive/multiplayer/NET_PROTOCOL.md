@@ -2,6 +2,8 @@
 
 Source of truth: `src/net_proto.h` and `src/net_pregame.h` (pure C; host tests in `tests/test_net.py`). Protocol v3 is the default: it adds PREGAME without changing v2's HELLO/WELCOME layouts. Explicit v1 and v2 compatibility must be selected on both peers before the first packet; neither sends or accepts PREGAME. There is no automatic downgrade. All versions require matching executable fingerprints; selecting a legacy mode does not make arbitrary old builds compatible. v2/v3 HELLO is 23 B and WELCOME 27 B; v1 retains its 6 B HELLO and 12 B WELCOME. Source/host integration is not target or playable-match acceptance.
 
+**Colour byte in HELLO, WELCOME and ROSTER (Build 13, 2026-11-05, no NET_PROTO step: Build 13 not shipped, layouts unchanged):** bits 0-4 CUSTOMISE armour row, bit 5 SEX female, bit 6 host resolved for a team game, bit 7 team asked is blue. Every older "colour" hue below is history. `src/net_roster.h`.
+
 **NET_PROTO 6 (2026-11-05, feature/build13, Build 13) is the match wire: read "Player limits" and "v5" just below. Every 2-player layout further down is history, kept for the older explicit modes and their reasoning.**
 
 ## Player limits (src/net_limits.h, F-NET-PLAYERS)

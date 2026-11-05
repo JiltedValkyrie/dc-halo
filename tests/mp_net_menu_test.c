@@ -281,7 +281,7 @@ int main(void) {
     mock_cur = 1; CHECK(net_play_join(&peer, build_hash(), &PEER, IPS[0], NET_PORT_DEFAULT, 0) == 0);   /* its own 3 s dial */
     frames(4500);
     CHECK(m.mp_net.status == NET_PLAY_JOINED && m.mp_net.ind.state == NET_IND_ONLINE && m.mp_net.players == 2);
-    CHECK(!strcmp(m.mp_net.slots[1].name, "ZEALOT") && m.mp_net.slots[1].colour == net_colour_row(40) && m.mp_net.slots[1].ping_ms != NET_PING_NONE);
+    CHECK(!strcmp(m.mp_net.slots[1].name, "ZEALOT") && net_colour_row(m.mp_net.slots[1].colour) == net_colour_row(40) && m.mp_net.slots[1].ping_ms != NET_PING_NONE);
     CHECK(st_peer == NET_PLAY_JOINED && !strcmp(peer.s.peer.name, "VALK") && net_play_match(&peer)->map == (uint8_t)m.mp_map && net_play_match(&peer)->score == 15);
     CHECK(tap(INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_HOST);   /* START: the network match is step 5 */
     /* Leave menu_update for 20 seconds, as a cooperative asset load does.
