@@ -102,6 +102,19 @@ int main(void) {
         cam_observer_result(&o, e, f, u, &fov);
         CHECK(fabsf(e[0] - 97.0f) < 1.0e-3f && fabsf(e[1] + 54.6f) < 1.0e-3f && fabsf(e[2] - 1.6f) < 1.0e-3f, "relative eye %f %f %f", e[0], e[1], e[2]);
     }
+    {   /* a shot's cut and its drift on one tick (retail `camera_set a 0` then `camera_set b N`; level.c issues both): the drift eases from a, not from the last shot's end */
+        cam_obs_params_t last = point(500.0f, 0.0f, 0.0f, 1.2f), shot_a = point(0.0f, 0.0f, 0.0f, 1.2f), shot_b = point(30.0f, 0.0f, 0.0f, 1.2f);
+        cam_observer_t o2, o3;
+        cam_observer_reset(&o2); cam_observer_command(&o2, &last, 0.0f, 0);
+        o3 = o2;
+        cam_observer_reset(&o2); cam_observer_command(&o2, &shot_a, 0.0f, 0); cam_observer_command(&o2, &shot_b, 3.0f, 0);   /* cut (level.c: reset + command jumps), then drift */
+        cam_observer_command(&o3, &shot_b, 3.0f, 0);                                                  /* the drift alone: the old glide in from x = 500 */
+        cam_observer_update(&o2, dt); cam_observer_update(&o3, dt);
+        float e2[3], e3[3], f[3], u[3], fov;
+        cam_observer_result(&o2, e2, f, u, &fov); cam_observer_result(&o3, e3, f, u, &fov);
+        CHECK(e2[0] >= -0.01f && e2[0] < 1.0f, "cut + drift starts at the shot: x %f", e2[0]);
+        CHECK(e3[0] > 100.0f, "the drift alone glides in from the last shot: x %f", e3[0]);
+    }
     printf(failures ? "FAILED\n" : "ok\n");
     return failures != 0;
 }

@@ -98,6 +98,10 @@ typedef struct {
      * OpenCE's observer on it (src/cam_observer.h); eye / yaw / pitch / roll / fov above are the old straight interpolation, kept for the tools. */
     uint32_t camera_serial;
     float camera_target[7], camera_seconds;
+    /* The last CAMERA event with a 0 tick transition and no focus object (a cut): camera_cut_serial is its camera_serial (0: none), camera_cut its point. Retail pairs a shot's
+     * `camera_set a 0` with `camera_set b N` on one tick; level.c's observer sees one frame, so it jumps to `a` first and eases to `b` from there (no glide across the cut). */
+    uint32_t camera_cut_serial;
+    float camera_cut[7];
     /* hs camera_set_first_person (OP_FIRST_PERSON; OpenCE camera_scripting.c:488 -> first_person_camera.c:159 first_person_camera_for_unit_and_vector): UINT32_MAX = none,
      * else the camera is that unit's (units.c:7377 unit_get_camera_position): standing, its origin raised by fp_height (bipeds.c:995 biped_get_sight_position); seated
      * (fp_seated), the parent's seat camera marker (fp_marker in node fp_node of the parent; node -1: the parent's origin). It looks along fp_forward (the unit's
