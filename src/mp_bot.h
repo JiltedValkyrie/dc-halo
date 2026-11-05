@@ -400,7 +400,7 @@ static inline void mp_bot_sense(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         return;
     }
     const int changed = pick != b->target || fresh_target;
-    if (eyes && (changed || w->tick - b->eyes_tick > MP_BOT_MEMORY_TICKS)) b->react_tick = w->tick + mp_bot_skill(b->skill).react_ticks;
+    if (eyes && (changed || w->tick - b->eyes_tick > MP_BOT_MEMORY_TICKS)) b->react_tick = w->tick + mp_bot_react(b);
     else if (changed) {   /* heard / radar only: no shot until the eyes find it, and no turn toward it until it is noticed (OpenCE acknowledgement: a new prop is
                            * unacknowledged -> becoming_acknowledged for its reaction time, actor_perception.c:1460-1475; ADAPT: the skill's react_ticks, Parity 11-03) */
         b->react_tick = INT32_MAX;
