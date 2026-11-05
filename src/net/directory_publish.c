@@ -57,6 +57,9 @@ typedef struct {
     volatile uint32_t lobby_ms;
     int worker_prio;
 } publisher_t;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+int directory_console_enroll_listing(directory_request_t *,const directory_endpoint_t *,const directory_fetch_ops_t *);
+#endif
 static publisher_t *publisher;
 #if SERIAL_VERBOSE
 /* Hard lifetime cap, worker only. Counts cumulative/saturating, not packet data.
@@ -126,6 +129,10 @@ done:mbedtls_platform_zeroize(random,sizeof random);return error;
 }
 static void *publish_worker(void *context) {
     publisher_t *p=context;uint8_t random[64]={0};uint32_t utc=0,sequence=0;int attempted=0;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    int enroll_tried=0;
+#endif
+
     DIAG(p->diagnostic_phase=DP_CONFIG);
     if(!directory_runtime_endpoint(&p->endpoint,DB_PROTOCOL_DCE)||p->endpoint.network_version!=NET_DIRECTORY_VERSION){p->error=DB_ERR_CONFIG;goto done;}
     if(p->endpoint.advertised_port)p->info.port=p->endpoint.advertised_port;
@@ -145,7 +152,19 @@ static void *publish_worker(void *context) {
         directory_dce_ticket_t ticket;memset(&ticket,0,sizeof ticket);
         const uint32_t started=ms(p);
         if(directory_platform_heap_free()<PUBLISH_HEAP_FLOOR)p->error=DB_ERR_MEMORY;
-        else {attempted=1;worker_prio(p,1);p->error=exchange(p,++sequence,0,&ticket);worker_prio(p,0);}
+        else {
+            attempted=1;worker_prio(p,1);p->error=exchange(p,++sequence,0,&ticket);
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+            /* Refused as not approved: enroll once for this listing, then one more PUT. An approved key spends nothing here. */
+            if(p->error==DB_ERR_APPROVAL&&!enroll_tried&&!p->stop) {
+                const directory_fetch_ops_t ops={p,stopped,ms,entropy};
+                enroll_tried=1;(void)directory_console_enroll_listing(&p->request,&p->endpoint,&ops);
+                if(!p->stop)p->error=exchange(p,++sequence,0,&ticket);
+            }
+#endif
+            if(p->error==DB_ERR_APPROVAL)p->error=DB_ERR_VERIFY; /* the player sees the refusal as before */
+            worker_prio(p,0);
+        }
         if(!p->error&&ticket.relay_ip&&!p->grant_ready) {
             memcpy(p->grant,"DCERLY1",8);memcpy(p->grant+8,ticket.relay_token,16);
             p->grant_ip=ticket.relay_ip;p->grant_port=ticket.relay_port;
