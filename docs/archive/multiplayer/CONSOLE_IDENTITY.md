@@ -12,7 +12,7 @@ Build flag `DIRECTORY_CONSOLE_SETUP`, default 0. Wording approved 11-05, panel f
 3. Link up (DreamPi or BBA). One TLS GET `/v1/dce/servers?limit=1`, certificate time flags ignored for this request only.
 4. Master-signed `master.time` = UTC. Clock set in RAM only (`dc_boot_time`). Console RTC never written.
 5. HKDF makes key seed and ratchet seed. Write HALONETK (new file only), readback. Write HALONETR, readback.
-6. POST public key to `/v1/public-enrollment/challenge`, sign proof, POST `register`. Failure keeps VMU, JOIN still works, retried next HOST.
+6. POST public key to `/v1/public-enrollment/challenge`, sign proof, POST `register`. Failure keeps VMU, JOIN still works. HOST tries PUT first: a 403 enrolls once, then one more PUT; an approved key spends nothing.
 7. Recheck VMU, resume original action.
 
 Every later power-on: first online action runs step 3-4 without asking (record flag 2). Ratchet first, write and readback, then use.
