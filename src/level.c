@@ -40517,14 +40517,20 @@ static void mp_level_tick(void) {
 #ifdef MP_VEH_PROOF   /* proof image only: stand beside the first vehicle and name what stands */
     {
         static unsigned frames;
-        const int due = ++frames == 90u, row = frames % 90u == 0u || frames == 360u || frames == 450u;
+        const int due = ++frames == 90u, row = frames % 30u == 0u;
         for (int vi = 0, first = 1; (due || row) && vi < VEHICLE_MAX; vi++) {
             const vehicle_t *pv = &vehicles.v[vi];
             if (!pv->created) continue;
             printf("VEHPROOF frame=%u vi=%d pl=%d type=%u model=%d pos=%.1f,%.1f,%.1f hull=%u\n", frames, vi, (int)pv->placement, (unsigned)pv->type, (int)vehicle_model[pv->type], (double)pv->com[0], (double)pv->com[1], (double)pv->com[2], (unsigned)vehicle_coll.part_count);
-            if (frames == 450u && first) { printf("VEHPROOF offer=%d object=%d seat=%d near=%d\n", (int)vehicle_offer.result, (int)vehicle_offer.object, (int)vehicle_offer.seat, (int)(vehicle_offer.result == VEH_ACT_ENTER_VEHICLE)); if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE) vehicle_player_enter(vehicle_offer.object, vehicle_offer.seat); first = 0; }
-            if (frames == 360u && first) { cam[0] = pv->com[0] + 1.2f; cam[1] = pv->com[1] + 1.2f; cam[2] = pv->com[2] + 0.9f; player_fall = 0; player_grounded = 0; first = 0; }
-            if (frames > 450u && first) { printf("VEHPROOF seated me=%d seat=%d phase=%d\n", player_vehicle, player_seat, (int)pv->seat_phase); first = 0; }
+            if (frames >= 360u && first && player_vehicle < 0 && !(frames % 30u)) {   /* walk round it: 8 spots, enter on the first real offer */
+                float c[3]; vehicle_body_centre(c); int st = -1; float dist = 0.0f;
+                st = vehicle_find_seat_for(&vehicle_defs, pv, vehicle_seat_marker[pv->type], c, NULL, &(int){0}, &dist);
+                printf("VEHPROOF scan frame=%u offer=%d seatstate=%d dist=%.2f at=%.1f,%.1f,%.1f\n", frames, (int)vehicle_offer.result, st, (double)dist, (double)c[0], (double)c[1], (double)c[2]);
+                if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE) { const int ov = vehicle_offer.object, os = vehicle_offer.seat; printf("VEHPROOF enter vi=%d seat=%d\n", ov, os); vehicle_player_enter(ov, os); }
+                else { const float ang = (float)(frames / 30u) * 0.7853982f; cam[0] = pv->com[0] + 2.4f * cosf(ang); cam[1] = pv->com[1] + 2.4f * sinf(ang); cam[2] = pv->com[2] + 0.9f; yaw = ang + 3.1415927f; player_fall = 0; player_grounded = 0; }
+                first = 0;
+            }
+            if (frames >= 360u && first && player_vehicle >= 0 && !(frames % 90u)) { printf("VEHPROOF seated vi=%d seat=%d phase=%d\n", player_vehicle, player_seat, (int)pv->seat_phase); first = 0; }
             if (due && first) { cam[0] = pv->com[0] + 5.0f; cam[1] = pv->com[1] + 5.0f; cam[2] = pv->com[2] + 1.0f; yaw = -2.3561945f; pitch = 0.0f; player_fall = 0; player_grounded = 0; first = 0; }
         }
     }
