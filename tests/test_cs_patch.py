@@ -124,7 +124,12 @@ class OneBuilderTests(unittest.TestCase):
         with mock.patch.object(build_map, "build_a10_map") as a10, mock.patch.object(build_map, "build") as other:
             build_map.main(["--all"])
         a10.assert_not_called()
-        self.assertEqual([c.args[0] for c in other.call_args_list], build_map.BUILDABLE)
+        # build_batches builds the nine maps phase by phase (docs/archive/build/BUILD_PHASES.md): one call per map and phase, args = (name, only, skip_audio, rebake_impostors, phase)
+        calls = [(c.args[0], c.args[4]) for c in other.call_args_list]
+        self.assertEqual(sorted(n for n, ph in calls if ph == "P0"), sorted(build_map.BUILDABLE))   # P0 is the old per-map build: every map once
+        self.assertEqual({ph for _, ph in calls}, set(build_map.PHASES))
+        for phase in build_map.PHASES:
+            self.assertEqual(sorted(n for n, ph in calls if ph == phase), sorted(build_map.BUILDABLE), phase)
 
     def test_a10_flags_are_refused_for_another_map(self):
         with mock.patch("sys.stderr"), self.assertRaises(SystemExit):

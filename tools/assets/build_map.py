@@ -274,6 +274,28 @@ def run(command, env=None):
 CHUNK_VIS_STEPS = ("chunk-vis",)
 CHUNK_VIS_LOCK = threading.Lock()
 
+# Her order 2026-11-05 (a bake of several maps): schedule by STEP TYPE, not map by map. Every campaign map finishes a phase before any map starts the next one: the light bakes
+# together, the sound bakes together, the cards together, then chunk-vis one map after another on the whole budget. Four groups became seven phases because of real inputs
+# (docs/archive/build/BUILD_PHASES.md): vehfx reads matfx <- footsteps <- the converted audio (so it rides with the sound); campaign-runtime and cinematics read the audio and dialogue
+# durations; aivox, sfx and sfx-use read cinematics.bin and the campaign audit (so the sound splits around the campaign chain); cutscene-cards reads cinematics.bin.
+# A step not listed is P0 (core: tags ... anims, in its table order). One map alone, and the MULTIPLAYER maps, keep the table's own order (build(phase=None)).
+PHASES = ("P0", "P1", "P2a", "P2b", "P2c", "P3", "P4")
+PHASE = {
+    "object-lights": "P1", "dynamic-lights": "P1", "planar-fog": "P1",
+    "audio": "P2a", "stitch-music": "P2a", "dialogue": "P2a", "discography-arena": "P2a", "weapon-audio": "P2a", "ambient": "P2a", "footsteps": "P2a", "matfx": "P2a", "vehfx": "P2a", "vehicle-audio": "P2a",
+    "campaign": "P2b", "vehicle-paths": "P2b", "campaign-runtime": "P2b", "cinematics": "P2b",
+    "aivox": "P2c", "outpost-voices": "P2c", "h2-ambience": "P2c", "sfx": "P2c", "sfx-use": "P2c", "credits-audio": "P2c", "credits-art": "P2c",
+    "impostors": "P3", "cutscene-cards": "P3", "ff-terminal": "P3",
+    "chunk-vis": "P4",
+}
+AUDIO_PHASES = ("P2a", "P2c")
+AUDIO_PHASE_WIDTH = 6   # Lead 2026-11-05: at most six maps convert audio at once (ffmpeg pools, RAM); the first phased run measures the free RAM peak
+LAST_STEP = {}   # map -> the step it started last (the report of a failed phase names it)
+
+
+def step_phase(step):
+    return PHASE.get(step, "P0")
+
 
 def run_exclusive(command):
     """One chunk-vis step at a time over all maps being built, with the whole bake thread budget (not the 1/width share the maps side by side get)."""
@@ -344,7 +366,8 @@ def impostors_current(name):
     return (root / "impostors.pak").is_file() and (root / "impostors.json").is_file() and recorded == pack_fingerprint(name)
 
 
-def build(name, only=None, skip_audio=False, rebake_impostors=False):
+def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None):
+    """phase: only the steps of that PHASES entry (build_batches runs every phase over all the maps); None = the whole table in its own order."""
     if name == FULL_CAMPAIGN:
         raise SystemExit(f"{name} is the full campaign: build it with build_map.py --map {name} (build_a10_map)")
     check_cs_patch(name)
@@ -357,6 +380,8 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False):
     for step, command in table.items():
         if only and step not in only:
             continue
+        if phase is not None and step_phase(step) != phase:
+            continue
         if skip_audio and step == "audio" and (B / name / "audio" / "audio_manifest.json").exists():
             continue
         if IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS and not (only and step in only):
@@ -368,7 +393,8 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False):
             print(f"== {name} impostors: kept (every pack is byte-identical to the last bake's; --bake-impostors rebakes them)", flush=True)
             continue
         t = time.time()
-        print(f"== {name} {step}", flush=True)
+        LAST_STEP[name] = step
+        print(f"== {phase + ' ' if phase else ''}{name} {step}", flush=True)
         try:
             run_exclusive(command) if step in CHUNK_VIS_STEPS else run(command)
         except subprocess.CalledProcessError as e:
@@ -1302,21 +1328,74 @@ def refresh_stale():
     return refreshed
 
 
+def phase_environment(width, original):
+    """The thread share of a phase that runs `width` maps at once, in this process's environment (the children inherit it). bake_limits.apply only ever lowers a share, so a phase
+    of fewer maps than the first sets its larger share here; a thread count the caller set in the environment before the bake stays the ceiling (`original`)."""
+    import bake_limits
+    os.environ[bake_limits.WIDTH_VAR] = str(width)
+    share = bake_limits.worker_threads(width=width)
+    for var in bake_limits.THREAD_VARS:
+        os.environ[var] = str(max(1, min(original.get(var, share), share)))
+
+
+def run_phase(names, phase, width, original, only=None, skip_audio=False, rebake_impostors=False):
+    """One phase over all the maps: side by side (width at once; AUDIO_PHASE_WIDTH at most in the audio phases), chunk-vis one map after another. Every map finishes the phase even
+    when another failed in it; then the failures are named (map + step) and the bake stops before the next phase. -> list of (map, step, error)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    failed = []
+    if phase == "P4":   # one chunk-vis at a time on the whole thread budget (run_exclusive); the maps' other steps of this phase do not exist
+        for name in names:
+            try:
+                build(name, only, skip_audio, rebake_impostors, phase)
+            except Exception as error:
+                failed.append((name, LAST_STEP.get(name, "?"), error))
+        return failed
+    workers = max(1, min(width, len(names), AUDIO_PHASE_WIDTH if phase in AUDIO_PHASES else width))
+    phase_environment(workers, original)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [(name, pool.submit(build, name, only, skip_audio, rebake_impostors, phase)) for name in names]
+        for name, future in futures:
+            try:
+                future.result()
+            except Exception as error:
+                failed.append((name, LAST_STEP.get(name, "?"), error))
+    return failed
+
+
 def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors=False):
-    """Finish each batch before starting another; callers stage only after success."""
+    """Several campaign maps: PHASES (every map finishes a phase before the next starts). One map alone, and the MULTIPLAYER maps (their appended steps follow the host's own),
+    build in the table's own order, side by side like before. Callers stage only after success."""
     from concurrent.futures import ThreadPoolExecutor
 
     if not names:
         return
     import bake_limits
+    original = {}
+    for var in bake_limits.THREAD_VARS:
+        try:
+            original[var] = int(os.environ[var])
+        except (KeyError, ValueError):
+            pass
     width = bake_limits.plan(effort or len(names))[0]   # total threads of all maps at once <= the bake budget
     bake_limits.apply(width=width)
-    with ThreadPoolExecutor(max_workers=width) as pool:
-        for start in range(0, len(names), width):
-            futures = [pool.submit(build, name, only, skip_audio, rebake_impostors)
-                       for name in names[start:start + width]]
-            for future in futures:
-                future.result()
+    campaign = [n for n in names if n not in mp_maps.MP_MAPS]
+    own_order = [n for n in names if n in mp_maps.MP_MAPS] if len(campaign) > 1 else list(names)
+    if len(campaign) > 1:
+        for phase in PHASES:
+            failed = run_phase(campaign, phase, width, original, only, skip_audio, rebake_impostors)
+            if failed:
+                for name, step, error in failed:
+                    print(f"== PHASE {phase} FAILED: {name} step {step}: {error}", flush=True)
+                raise SystemExit(f"phase {phase} failed on {', '.join(f'{n} ({s})' for n, s, _ in failed)}: the later phases did not start")
+    if own_order:
+        phase_environment(width, original)
+        with ThreadPoolExecutor(max_workers=width) as pool:
+            for start in range(0, len(own_order), width):
+                futures = [pool.submit(build, name, only, skip_audio, rebake_impostors)
+                           for name in own_order[start:start + width]]
+                for future in futures:
+                    future.result()
 
 
 def main(argv=None):
