@@ -1,8 +1,9 @@
-"""GOLDEN for the FROZEN a10 work (AGENTS.md "F78 and F82 are FROZEN"): any change to shared code (level.c SI_*, texanim.py, convert_bsp / device texture rows,
-convert_bitmaps self_illum_entry, export_dynamic_lights) that alters a10's baked output fails here. Never re-pin to make it pass: prove a10 identical instead.
+"""GOLDEN for the FROZEN a10 DISPLAYS (AGENTS.md "F78 and F82 FROZEN"; narrowed 2026-11-04, her order: only the two screens stay identical, the rest of a10 is open): any change to shared
+code (level.c SI_*, texanim.py, convert_bsp / device texture rows, convert_bitmaps self_illum_entry, export_dynamic_lights) that alters those displays fails here, together with
+tests/test_a10_displays_locked.py (the whole lock) and tests/test_a10_bridge_isolation.py. Never re-pin to make it pass: prove the displays identical instead.
 F78: the a10 command display model (models.pak tag 1704) keeps its texanim section and NO extra layer table (multiplied_only drops the seven band rows).
-F82: per a10 BSP the self-illumination rows (the `monitors` family: scale, flags, on / off colour, function, period, phase), the materials that carry them,
-the BSP texanim table, and the derived RED masks (bitmaps.pak data index 0xA0). Baked files are skipped when absent; the level.c source pins always run."""
+F82: per a10 BSP the `monitors` self-illumination row (scale, flags, on / off colour, function, period, phase), the materials that carry it, and its RED mask (bitmaps.pak data index 0xA0,
+bitmap 3277). No other self-illumination row, no BSP texanim table, no other mask is pinned here any more. Baked files are skipped when absent; the level.c source pins always run."""
 import hashlib
 import re
 import struct
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 A10 = ROOT / "assets_build" / "a10"
 LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
 CMD_DISPLAY_TAG = 1704
+MONITORS_SHADER, MONITORS_MASK = 3274, 3277      # levels\a10\shaders\monitors (the nav wall screens' senv) and its `monitors glow` map
 SI_ROW = struct.Struct("<IIfI3f3fb3xff12x")        # export_dynamic_lights.SELF_ILLUM
 DYL_HEADER = struct.Struct("<4sI7HH8x")
 DYL_OBJECT, DYL_CC, DYL_LIGHT, DYL_FUNCTION, DYL_GEL = 48, 32, 128, 64, 6 * 16 * 16 * 3
@@ -47,21 +49,16 @@ def si_rows(dyl):
 
 def bsp_facts(dcb, dyl):
     b = dcb.read_bytes()
-    version = struct.unpack_from("<I", b, 4)[0]
     n_mat = struct.unpack_from("<I", b, 8)[0]
     mat_off = struct.unpack_from("<I", b, 64)[0]
-    rows = si_rows(dyl)
-    shaders = {r[0] for r in rows}
+    rows = [r for r in si_rows(dyl) if r[0] == MONITORS_SHADER]
+    shaders = {MONITORS_SHADER}
     mats = []
     for i in range(n_mat):
         shader, lm, flags, base, kind, two = struct.unpack_from("<IhHIHH", b, mat_off + 16 * i)
         if shader in shaders:
             mats.append((i, shader, kind, flags, two))
-    table = b""
-    if version >= 7:
-        t_off, t_n = struct.unpack_from("<II", b, 128)
-        table = b[t_off:t_off + 80 * t_n]
-    return dict(version=version, si=rows, si_materials=mats, texanim=(len(table) // 80, sha(table)))
+    return dict(si=rows, si_materials=mats)
 
 
 def mask_facts():
@@ -70,7 +67,7 @@ def mask_facts():
     sys.path.insert(0, str(ROOT / "tools" / "assets"))
     import texture_audit as ta
     for (tag, idx), e in sorted(ta.pak_entries(data).items()):
-        if idx == 0xA0:
+        if idx == 0xA0 and tag == MONITORS_MASK:
             out[tag] = (e["size"], e["side"], e["height"], sha(data[e["off"]:e["off"] + e["size"]]))
     return out
 
@@ -128,13 +125,14 @@ class A10FrozenBake(unittest.TestCase):
         self.assertEqual(c["layers"], (0, 0), "F78: the band layer table must stay empty")
         self.assertEqual(c, GOLDEN["command_display"])
 
-    def test_f82_self_illumination_rows_and_materials_per_bsp(self):
+    def test_f82_monitors_row_and_materials_per_bsp(self):
         self.assertEqual(sorted(self.now["bsp"]), sorted(GOLDEN["bsp"]))
         for name, g in GOLDEN["bsp"].items():
             with self.subTest(bsp=name):
                 self.assertEqual(self.now["bsp"][name], g)
 
-    def test_f82_red_masks_are_unchanged(self):
+    def test_f82_monitors_red_mask_is_unchanged(self):
+        self.assertEqual(sorted(GOLDEN["masks"]), [MONITORS_MASK])
         self.assertEqual(self.now["masks"], GOLDEN["masks"])
 
 
