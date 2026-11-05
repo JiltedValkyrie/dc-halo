@@ -97,6 +97,29 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_bot_test.c", "mp_bot")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_test.c", "mp_bot")
 
+    def test_bot_quirks(self):   # F-MP-BOT-QUIRKS src/mp_bot.h: teabag, walk, hop, zerg, coward hold, clown notice and blind; docs/archive/multiplayer/MP_BOT_QUIRKS_DESIGN.md
+        self.run_c([], "mp_bot_quirk_test.c", "mp_bot_quirk")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_quirk_test.c", "mp_bot_quirk")
+
+    def test_bot_quirks_wiring(self):   # the brain stays pure (no print), the body uses the existing crouch bits and the mover, the hop checks its room, carry comes from the mode state
+        brain = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
+        self.assertNotIn("printf", brain)
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        mp = lv[lv.index('#if DCE_MULTIPLAYER\n#include "mp_level.h"'):]
+        act = mp[mp.index("static void mp_level_bot_act(mp_run_t *r, int p) {"):]
+        act = act[:act.index("\n}\n")]
+        self.assertIn("a->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN)", act)   # the existing defensive crouch path, no new physics
+        self.assertIn("mp_bot_speed_pct(&r->bot[b])", act)
+        self.assertIn("mp_level_hop_room(a, o)", act)
+        self.assertIn("amove_moved((unsigned)s, a->pos)", act)
+        room = mp[mp.index("static int mp_level_hop_room("):]
+        room = room[:room.index("\n}\n")]
+        self.assertIn("if (!amove_on()) return 0;", room)                   # the old mover re-grounds by snapping: no hop
+        self.assertIn("if (!ff_bot_los(NULL, top, hi)) return 0;", room)    # head room
+        self.assertIn("if (ff_bot_los(NULL, from, to)) return 0;", room)    # a floor ahead, no ledge
+        self.assertIn("sf->carry = (uint8_t)mp_level_bot_carries(r, b + 1);", mp)
+        self.assertIn("mp_bot_killed(&r->bot[credited - 1], r->body[credited].pos, r->body[p].pos,", mp)
+
     def test_bot_angle(self):   # her ask 2026-11-03: does a bot shoot a target off its facing (field of view, turn, react), tests/mp_bot_angle_test.c prints the table
         self.run_c([], "mp_bot_angle_test.c", "mp_bot_angle")
 

@@ -89,9 +89,29 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
  *   power_timer   1: walks to a power item MP_BOT_POWER_EARLY_TICKS before it comes back
  *   stick         Team Slayer: 1 follows the nearest mate (a leader first), 2 leads
  *   pref          WPN_* most wanted first (x3, x2, x1.5, x1.25 on the item's value). Scholar's grenade entries (frag, plasma grenade) are grenade_rate's;
- *                 Ranger's sniper is left out while mp_bot_gun.h refuses the sniper (he falls to the pistol, as the table says). */
+ *                 Ranger's sniper is left out while mp_bot_gun.h refuses the sniper (he falls to the pistol, as the table says).
+ * Quirks (F-MP-BOT-QUIRKS, docs/archive/multiplayer/MP_BOT_QUIRKS_DESIGN.md; flavour only, never a new skill; all HYPOTHESIS):
+ *   walk_pct      %: of the run speed while no target (ROAM / SPAWN); 100 = runs (0 reads as 100)
+ *   teabag        most crouch pairs after a kill (3 .. teabag drawn per kill; 0 = never): only within MP_BOT_TEABAG_START_WU of the corpse, and only when safe
+ *   hop           %: a strafe segment or a chase leg starts with a hop (jump a lot); the strafe segments are also a third as long
+ *   hold          x15 ticks a retreat stays after the shield is back (a coward holds its cover)
+ *   notice_pct    %: of the skill's react / notice ticks (a byte; the skill still sets the base, so difficulty is unchanged)
+ *   flags         MP_Q_RECKLESS: the teabag ignores the safety gate; MP_Q_CHARGE: closes to melee, no standoff, no strafe; MP_Q_FLANK, MP_Q_OBJECTIVE: phase 2, unread */
 #define MP_PERSONA_NONE 0xFF        /* no persona: the skill row alone (every field neutral) */
-#define MP_PERSONA_COUNT 7
+#define MP_PERSONA_COUNT 14
+#define MP_Q_RECKLESS 1u
+#define MP_Q_CHARGE 2u
+#define MP_Q_FLANK 4u               /* phase 2: no code reads it yet */
+#define MP_Q_OBJECTIVE 8u           /* phase 2: no code reads it yet (the bot has no objective input) */
+#define MP_BOT_TEABAG_START_WU 8.0f  /* a kill this near the bot is worth the walk to the corpse */
+#define MP_BOT_TEABAG_NEAR_WU 1.5f   /* the toggles start this close to the corpse (2D) */
+#define MP_BOT_TEABAG_HALF_TICKS 6   /* down 6 ticks, up 6 ticks per pair */
+#define MP_BOT_TEABAG_COOL_TICKS 600 /* 20 s from a kill that started a sequence to the next one */
+#define MP_BOT_TEABAG_GIVEUP_TICKS 240 /* 8 s: the walk to the corpse and the whole sequence end by then */
+#define MP_BOT_BLIND_TICKS 20        /* CLOWN: 0.7 s without a new target after a hit it did not see coming */
+#define MP_BOT_BLIND_REARM_TICKS 150
+#define MP_BOT_HOP_COOL_TICKS 45     /* a hop at most every 1.5 s */
+#define MP_BOT_MELEE_WU 1.5f         /* MP_Q_CHARGE closes to this and stays */
 #define MP_PREF_NONE 0xFF
 #define MP_BOT_POWER_EARLY_TICKS 300   /* 10 s (Scholar: leaders go back to the pad 10 s before it returns) */
 #define MP_BOT_FOLLOW_WU 4.0f          /* a follower closer than this to its mate holds */
@@ -101,19 +121,28 @@ enum { MP_STICK_NONE, MP_STICK_FOLLOW, MP_STICK_LEAD };
 typedef struct {
     uint8_t aggression, roam_radius, accuracy, retreat_hp, grenade_rate, power_timer, stick, camper;
     uint8_t pref[4];
-} mp_bot_persona_t;   /* 12 B */
+    uint8_t walk_pct, teabag, hop, hold, notice_pct, flags;   /* the quirks (above) */
+} mp_bot_persona_t;   /* 18 B */
 
 /* Row i of the table (rodata, no state), NULL past it (MP_PERSONA_NONE). */
 static inline const mp_bot_persona_t *mp_bot_persona_row(unsigned i) {
     static const mp_bot_persona_t rows[MP_PERSONA_COUNT] = {
-        /* aggr roam acc  ret  gren pow stick camp  pref */
-        { 90, 60,  90,  20,  30,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SHOTGUN, WPN_PISTOL, WPN_PLASMA_RIFLE } },          /* 1 Zealot: hunts, close range */
-        { 60, 40,  80,  50,  40,  1, MP_STICK_LEAD,   0, { WPN_PISTOL, WPN_ROCKET, WPN_PLASMA_RIFLE, WPN_RIFLE } },            /* 2 Ultra: mid range, leads */
-        { 40, 20,  85,  60,  20,  1, MP_STICK_NONE,   1, { WPN_PISTOL, WPN_PLASMA_RIFLE, MP_PREF_NONE, MP_PREF_NONE } },       /* 3 Ranger: high ground camper */
-        { 80, 50, 120,  30,  70,  0, MP_STICK_FOLLOW, 0, { WPN_SHOTGUN, WPN_RIFLE, MP_PREF_NONE, MP_PREF_NONE } },             /* 4 Bravo: charges, sprays */
-        { 50, 35, 100,  50,  50,  0, MP_STICK_FOLLOW, 0, { WPN_PISTOL, WPN_NEEDLER, WPN_PLASMA_PISTOL, MP_PREF_NONE } },       /* 5 Echo: kites */
-        { 30, 70, 130,  70,  60,  0, MP_STICK_NONE,   0, { WPN_PLASMA_PISTOL, MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE } },    /* 6 Kilo: whatever is nearest, wanders */
-        { 70, 45, 110,  40,  80,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SHOTGUN, MP_PREF_NONE, MP_PREF_NONE } },            /* 7 Tango: splash */
+        /* aggr roam acc  ret  gren pow stick camp  pref                                                              walk tea hop hold notice flags */
+        { 90, 60,  90,  20,  30,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SHOTGUN, WPN_PISTOL, WPN_PLASMA_RIFLE }, 100, 0, 0, 0, 100, 0 },          /* 1 Zealot: hunts, close range */
+        { 60, 40,  80,  50,  40,  1, MP_STICK_LEAD,   0, { WPN_PISTOL, WPN_ROCKET, WPN_PLASMA_RIFLE, WPN_RIFLE }, 100, 0, 0, 0, 100, 0 },            /* 2 Ultra: mid range, leads */
+        { 40, 20,  85,  60,  20,  1, MP_STICK_NONE,   1, { WPN_PISTOL, WPN_PLASMA_RIFLE, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },       /* 3 Ranger: high ground camper */
+        { 80, 50, 120,  30,  70,  0, MP_STICK_FOLLOW, 0, { WPN_SHOTGUN, WPN_RIFLE, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },             /* 4 Bravo: charges, sprays */
+        { 50, 35, 100,  50,  50,  0, MP_STICK_FOLLOW, 0, { WPN_PISTOL, WPN_NEEDLER, WPN_PLASMA_PISTOL, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },       /* 5 Echo: kites */
+        { 30, 70, 130,  70,  60,  0, MP_STICK_NONE,   0, { WPN_PLASMA_PISTOL, MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },    /* 6 Kilo: whatever is nearest, wanders */
+        { 70, 45, 110,  40,  80,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SHOTGUN, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },            /* 7 Tango: splash */
+        /* the quirk personas (Scholar's names, docs/archive/multiplayer/MP_BOT_QUIRKS_DESIGN.md; Ranger is the one camper) */
+        { 30, 60, 100,  40,  20,  0, MP_STICK_NONE,   0, { WPN_PISTOL, WPN_RIFLE, MP_PREF_NONE, MP_PREF_NONE },                 55, 0, 0, 0, 100, 0 },                /* 8 Walker: strolls the lane, calm until shot */
+        { 65, 45,  95,  45,  30,  0, MP_STICK_NONE,   0, { WPN_PISTOL, WPN_PLASMA_RIFLE, MP_PREF_NONE, MP_PREF_NONE },          100, 5, 0, 0, 100, 0 },               /* 9 Teabagger: competent, taunts only when safe */
+        { 60, 55, 120,  40,  30,  0, MP_STICK_NONE,   0, { WPN_SHOTGUN, WPN_PISTOL, MP_PREF_NONE, MP_PREF_NONE },               100, 0, 70, 0, 100, 0 },              /* 10 Jumper: jittery, hops, bad aim */
+        { 20, 30, 100,  80,  50,  0, MP_STICK_NONE,   0, { WPN_PISTOL, WPN_NEEDLER, MP_PREF_NONE, MP_PREF_NONE },               100, 0, 0, 4, 100, 0 },               /* 11 Coward: breaks early, holds cover 2 s, back at full shield */
+        { 100, 70, 110,  0,  10,  0, MP_STICK_NONE,   0, { WPN_SHOTGUN, WPN_ROCKET, MP_PREF_NONE, MP_PREF_NONE },               100, 0, 0, 0, 100, MP_Q_CHARGE },     /* 12 Zerger: charges, never retreats */
+        { 55, 40, 100,  35,  30,  0, MP_STICK_NONE,   0, { WPN_PISTOL, MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE },              100, 0, 0, 0, 100, MP_Q_OBJECTIVE },  /* 13 Objective Hog: tunnel vision (phase 2: flag unread, plays a plain hunter) */
+        { 25, 100, 135,  30,  40,  0, MP_STICK_NONE,   0, { MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE },            100, 5, 0, 0, 250, MP_Q_RECKLESS },   /* 14 Clown: oblivious and arrogant */
     };
     return i < MP_PERSONA_COUNT ? &rows[i] : NULL;
 }
@@ -160,6 +189,7 @@ typedef struct {   /* the bot's own body, the level's numbers */
     uint8_t hurt;           /* body damage this tick (current_body_damage > 0): no throw (actions.c:3326-3331) */
     uint8_t gun[2];         /* WPN_* in hand and holstered (MP_PREF_NONE a free slot): the ammo it asks for (mp_bot_inv.h) */
     uint8_t low;            /* 0 fine, 1 both guns under a magazine, 2 both dry: walks to ammo, a dry fight is broken off (mp_bot_inv.h mp_inv_low) */
+    uint8_t carry;          /* holds the flag, the ball or a hill token: a teabag never starts or goes on (the level's mode state fills it) */
 } mp_bot_self_t;
 
 typedef struct {
@@ -185,12 +215,18 @@ typedef struct {
     int32_t avoid_tick;             /* steering away from a grenade until this tick (mp_bot_avoid) */
     int32_t notice_tick;            /* a target known by radar or hearing only is not turned to before this tick */
     float avoid_from[3];            /* the nearest point of its danger line */
+    /* quirks (mp_bot_killed / mp_bot_teabag, mp_bot_think): 12 + 24 + 1 = 37 B, 40 with the alignment */
+    float tb_pos[3];                /* the corpse it teabags */
+    int32_t tb_tick, tb_end, tb_cool;   /* the tick the toggles began (-1 still walking to the corpse); the sequence is over by here; no new sequence before here */
+    int32_t hold_until, hop_tick, blind_until;
+    uint8_t tb_n;                   /* crouch pairs still to do (0 = no sequence) */
     uint16_t route[MP_BOT_ROUTE];
 } mp_bot_t;
 
 typedef struct {
     float move_to[3], aim_at[3];
     uint8_t move, aim, fire, grenade;
+    uint8_t crouch, hop;   /* quirks: hold the crouch this tick (a teabag); ask the body for one hop (the level checks the room) */
 } mp_bot_out_t;
 
 static inline float mp_bot_rand(mp_bot_t *b) {   /* xorshift32, [0, 1) */
@@ -251,6 +287,40 @@ static inline int mp_bot_retreats(const mp_bot_t *b, const mp_bot_self_t *s, int
     int hp = p->retreat_hp + (b->skill == MP_SKILL_EASY ? 10 : b->skill == MP_SKILL_LEGENDARY ? -10 : 0);
     if (retreating) return s->shield < sk.retreat_resume;
     return s->shield <= 0.0f && s->health * 100.0f < (float)hp;
+}
+
+/* The skill's reaction / notice ticks x the persona's notice_pct (a byte, 255 at most): a clown sees late; the skill still sets the base, so the difficulty is unchanged. */
+static inline int32_t mp_bot_react(const mp_bot_t *b) {
+    const int32_t t = mp_bot_skill(b->skill).react_ticks;
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    if (!p || !p->notice_pct || p->notice_pct == 100) return t;
+    return t * p->notice_pct / 100;
+}
+
+static inline int mp_bot_q(const mp_bot_t *b, unsigned flag) {
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    return p && (p->flags & flag);
+}
+
+/* Walking speed in %: a walker strolls while it has no target (the level multiplies its step). */
+static inline unsigned mp_bot_speed_pct(const mp_bot_t *b) {
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    return p && p->walk_pct && b->target == MP_NONE ? p->walk_pct : 100u;
+}
+
+/* The level, when this bot killed a player (mp_level_died, F-MP-BOT-QUIRKS): a teabagger with the corpse within MP_BOT_TEABAG_START_WU starts a sequence of
+ * 3 .. teabag pairs; none within MP_BOT_TEABAG_COOL_TICKS of the last one. A counter and a position, no other state. */
+static inline void mp_bot_killed(mp_bot_t *b, const float me[3], const float victim[3], int32_t tick) {
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    if (!p || p->teabag < 3 || tick < b->tb_cool) return;
+    if (shz_vec2_distance_sqr(shz_vec2_init(me[0], me[1]), shz_vec2_init(victim[0], victim[1])) > MP_BOT_TEABAG_START_WU * MP_BOT_TEABAG_START_WU || shz_fabsf(me[2] - victim[2]) > 2.0f * MP_BOT_EYE_WU) return;
+    unsigned n = 3u + (unsigned)(mp_bot_rand(b) * (float)(p->teabag - 2));
+    if (n > p->teabag) n = p->teabag;
+    b->tb_n = (uint8_t)n;
+    b->tb_tick = -1;
+    memcpy(b->tb_pos, victim, sizeof(b->tb_pos));
+    b->tb_end = tick + MP_BOT_TEABAG_GIVEUP_TICKS;
+    b->tb_cool = tick + MP_BOT_TEABAG_COOL_TICKS;
 }
 
 /* Hearing a shot (OpenCE: weapons.c:2813 ai_handle_unit_effect(owner, shooting, the trigger's firing_noise) -> ai.c:1433 -> actors.c:4041
@@ -334,7 +404,7 @@ static inline void mp_bot_sense(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     else if (changed) {   /* heard / radar only: no shot until the eyes find it, and no turn toward it until it is noticed (OpenCE acknowledgement: a new prop is
                            * unacknowledged -> becoming_acknowledged for its reaction time, actor_perception.c:1460-1475; ADAPT: the skill's react_ticks, Parity 11-03) */
         b->react_tick = INT32_MAX;
-        b->notice_tick = w->tick + mp_bot_skill(b->skill).react_ticks;
+        b->notice_tick = w->tick + mp_bot_react(b);
     }
     if (changed && !eyes) b->eyes_tick = w->tick - MP_BOT_MEMORY_TICKS - 1;
     if (changed) {   /* a new fight: a persona opens it with a grenade grenade_rate % of the time */
@@ -528,6 +598,32 @@ static inline void mp_bot_retreat(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_o
     mp_bot_go(b, w, goal, o);
 }
 
+/* One tick of a teabag (mp_bot_killed set it up): walk to the corpse, then MP_BOT_TEABAG_HALF_TICKS crouched, as many standing, tb_n pairs, in place. The safe gate
+ * (no target, nothing carried, not hurt, not retreating) is checked every tick and ends the sequence; MP_Q_RECKLESS skips it (the clown teabags under fire). The crouch
+ * is the body's existing defensive-crouch pose (the level sets o->crouch on the actor); aim and fire from the state machine stay. */
+static inline void mp_bot_teabag(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, mp_bot_out_t *o) {
+    if (!b->tb_n) return;
+    if (w->tick >= b->tb_end || (!mp_bot_q(b, MP_Q_RECKLESS) && (b->target != MP_NONE || s->carry || s->hurt || b->state == MP_BOT_RETREAT))) { b->tb_n = 0; return; }
+    const float *me = w->body[b->self].pos;
+    const int near = shz_vec2_distance_sqr(shz_vec2_init(me[0], me[1]), shz_vec2_init(b->tb_pos[0], b->tb_pos[1])) <= MP_BOT_TEABAG_NEAR_WU * MP_BOT_TEABAG_NEAR_WU;
+    if (b->tb_tick < 0) {
+        if (!near) { mp_bot_go(b, w, b->tb_pos, o); return; }
+        b->tb_tick = w->tick;
+    }
+    const int32_t half = (w->tick - b->tb_tick) / MP_BOT_TEABAG_HALF_TICKS;
+    if (half >= 2 * (int32_t)b->tb_n) { b->tb_n = 0; return; }
+    o->crouch = (uint8_t)!(half & 1);
+    o->move = 0;
+}
+
+/* A jumper's hop: at most one roll every MP_BOT_HOP_COOL_TICKS, hop % of them ask the body for a hop (the level checks the room above and ahead). */
+static inline void mp_bot_hop_roll(mp_bot_t *b, int32_t tick, mp_bot_out_t *o) {
+    const mp_bot_persona_t *p = mp_bot_persona(b);
+    if (!p || !p->hop || tick < b->hop_tick) return;
+    b->hop_tick = tick + MP_BOT_HOP_COOL_TICKS;
+    if (mp_bot_rand(b) * 100.0f < (float)p->hop) o->hop = 1;
+}
+
 /* Aim at the target (with this skill's error), fire and throw when allowed. Shared by ENGAGE and RETREAT (a retreat fires back). */
 static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, mp_bot_out_t *o) {
     const float *me = w->body[b->self].pos;
@@ -564,6 +660,11 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
     const float *me = w->body[b->self].pos;
     const float d = mp_bot_aim_fire(b, w, s, o);
     const int fresh = w->tick - b->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS;
+    mp_bot_hop_roll(b, w->tick, o);
+    if (mp_bot_q(b, MP_Q_CHARGE)) {   /* a zerger: straight at where it was sensed, to melee reach, no standoff, no back-off, no strafe */
+        if (d > MP_BOT_MELEE_WU) mp_bot_go(b, w, b->known, o);
+        return;
+    }
     if (!fresh || d > s->range || d > s->fight * 1.5f) {
         const mp_bot_persona_t *p = mp_bot_persona(b);
         if (!fresh && p && p->aggression < 50) return;   /* lost sight, a cautious persona: holds and watches where it was */
@@ -579,7 +680,10 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
     if (w->tick >= b->repos_tick) {   /* hold a strafe for a random time, then the other way or the same (action_fight.c:84-93) */
         b->strafe = mp_bot_rand(b) < 0.5f ? -1.0f : 1.0f;
         const mp_bot_skill_t sk = mp_bot_skill(b->skill);
-        b->repos_tick = w->tick + sk.repos_min + (int32_t)(mp_bot_rand(b) * (float)(sk.repos_max - sk.repos_min));
+        int32_t span = sk.repos_min + (int32_t)(mp_bot_rand(b) * (float)(sk.repos_max - sk.repos_min));
+        const mp_bot_persona_t *jp = mp_bot_persona(b);
+        if (jp && jp->hop) span = span / 3 + 1;   /* a jumper jitters: a third of the strafe segment */
+        b->repos_tick = w->tick + span;
     }
     o->move = 1;   /* sidestep across the line of fire */
     o->move_to[0] = me[0] - to.y * b->strafe * MP_BOT_STRAFE_WU;
@@ -632,19 +736,28 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     if (!w->body[b->self].alive) {
         b->state = MP_BOT_DEAD; b->target = MP_NONE; b->route_n = b->route_i = 0; b->need_route = b->route_more = b->plan_failed = 0;
         b->goal_node = MP_NAV_NONE; b->goal_item = b->skip_item = -1;
+        b->tb_n = 0; b->hold_until = 0;   /* a death ends a teabag and a cover hold */
         return;
     }
     if (b->state == MP_BOT_DEAD) { b->state = MP_BOT_SPAWN; b->state_tick = w->tick; b->goal_pos[0] = 3.4e38f; mp_bot_set_anchor(b, w); }
     b->gun[0] = s->gun[0]; b->gun[1] = s->gun[1]; b->low = s->low;
     if (s->low < 2) b->dry_ticks = 0;
     mp_bot_items_touch(b, w);
-    mp_bot_sense(b, w, s, rays);
+    if (b->target == MP_NONE && s->hurt && mp_bot_q(b, MP_Q_RECKLESS) && (!b->blind_until || w->tick >= b->blind_until + MP_BOT_BLIND_REARM_TICKS)) b->blind_until = w->tick + MP_BOT_BLIND_TICKS;   /* a clown hit from nowhere looks the other way a moment */
+    if (!(b->target == MP_NONE && w->tick < b->blind_until)) mp_bot_sense(b, w, s, rays);
     const int target = b->target != MP_NONE;
     int next = b->state;
     if (b->state == MP_BOT_SPAWN && !target && w->tick - b->state_tick < MP_BOT_SPAWN_TICKS) next = MP_BOT_SPAWN;
     else if (!target) next = MP_BOT_ROAM;
     else if (mp_bot_retreats(b, s, b->state == MP_BOT_RETREAT)) next = MP_BOT_RETREAT;
     else next = MP_BOT_ENGAGE;
+    if (b->state == MP_BOT_RETREAT && next != MP_BOT_RETREAT && target) {   /* a coward holds its cover a while after the shield is back */
+        const mp_bot_persona_t *p = mp_bot_persona(b);
+        if (p && p->hold) {
+            if (!b->hold_until) b->hold_until = w->tick + (int32_t)p->hold * 15;
+            if (w->tick < b->hold_until) next = MP_BOT_RETREAT; else b->hold_until = 0;
+        }
+    }
     if (next != b->state) { b->state = (uint8_t)next; b->state_tick = w->tick; b->goal_item = -1; }
     switch (b->state) {
     case MP_BOT_ROAM: mp_bot_roam(b, w, o); break;
@@ -652,7 +765,9 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     case MP_BOT_RETREAT: mp_bot_aim_fire(b, w, s, o); mp_bot_retreat(b, w, o); break;
     default: break;   /* SPAWN: stand and look */
     }
+    mp_bot_teabag(b, w, s, o);
     mp_bot_avoid(b, w, o);
+    if (o->move) o->crouch = 0;   /* a bot that walks (a grenade to run from) stands */
 }
 
 /* Team Slayer: each follower persona takes the nearest living mate, a leader persona's bot first (Scholar: Ultra leads, Bravo and Echo follow the nearest

@@ -480,8 +480,9 @@ int main(void) {
     CHECK(redraw0 == 10 && redraw1 == 9, "aim redraw: bot 0 at tick 10, bot 1 at tick 9");
 
     /* ---- personas (Scholar's table, MP_BOT_PERSONALITIES.md; Senior 2026-11-03) ---- */
-    CHECK(mp_bot_persona_row(0) && mp_bot_persona_row(6) && !mp_bot_persona_row(7) && !mp_bot_persona_row(MP_PERSONA_NONE), "seven rows, NONE has none");
-    CHECK(sizeof(mp_bot_persona_t) == 12, "a row is 12 B");
+    CHECK(mp_bot_persona_row(0) && mp_bot_persona_row(13) && !mp_bot_persona_row(14) && !mp_bot_persona_row(MP_PERSONA_NONE), "fourteen rows (seven plus the quirk personas), NONE has none");
+    CHECK(sizeof(mp_bot_persona_t) == 18, "a row is 18 B");
+    for (unsigned q = 0; q < 7; q++) { const mp_bot_persona_t *r = mp_bot_persona_row(q); CHECK(r->walk_pct == 100 && !r->teabag && !r->hop && !r->hold && r->notice_pct == 100 && !r->flags, "the first seven rows have neutral quirks"); }
     mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
     CHECK(b.persona == MP_PERSONA_NONE && b.follow == MP_NONE && b.anchor == MP_NAV_NONE && mp_bot_memory(&b) == MP_BOT_MEMORY_TICKS, "init: no persona, the skill alone");
     b.persona = 0;   /* Zealot, aggression 90 */
