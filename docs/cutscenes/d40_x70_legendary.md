@@ -9,11 +9,8 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 | status | statements |
 | --- | ---: |
 | CONFIRMED | 370 |
-| DEPARTURE | 95 |
+| DEPARTURE | 96 |
 | HYPOTHESIS | 3 |
-| MISSING | 1 |
-
-Missing, by function: `cinematic_screen_effect_set_convolution` x1
 
 ## Statements
 
@@ -314,7 +311,7 @@ Missing, by function: `cinematic_screen_effect_set_convolution` x1
 | 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
 | 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 1.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
 | 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 5.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
-| 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_set_convolution 1 2 10.0 0.0010000000474974513 5.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | MISSING | screen filters (convolution blur): owned by session b1 |
+| 1504 | 0:50.1 | int_1 | `(cinematic_screen_effect_set_convolution 1 2 10.0 0.0010000000474974513 5.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
 | 1504 | 0:50.1 | int_1 | `(object_create_anew fighter_clouds)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED |  |
 | 1504 | 0:50.1 | int_1 | `(object_pvs_activate fighter_clouds)` | hs/hs.c:6766 object_pvs_activate_evaluate | - | DEPARTURE | the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach) |
 | 1504 | 0:50.1 | int_1 | `(scenery_animation_start fighter_clouds x70 "x70_3")` | hs/hs.c:6811 scenery_animation_start_evaluate | ANIMATION | CONFIRMED |  |

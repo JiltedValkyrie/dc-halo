@@ -9,10 +9,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 | status | statements |
 | --- | ---: |
 | CONFIRMED | 41 |
-| DEPARTURE | 4 |
-| MISSING | 2 |
-
-Missing, by function: `cinematic_screen_effect_set_convolution` x2
+| DEPARTURE | 6 |
 
 ## Statements
 
@@ -44,7 +41,7 @@ Missing, by function: `cinematic_screen_effect_set_convolution` x2
 | 75 | 0:02.5 | cutscene_lift | `(custom_animation chief a50 "a50energylift" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |
 | 75 | 0:02.5 | cutscene_lift | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
 | 105 | 0:03.5 | cutscene_lift | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 105 | 0:03.5 | cutscene_lift | `(cinematic_screen_effect_set_convolution 3 2 0.0010000000474974513 10.0 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | MISSING | screen filters (convolution blur): owned by session b1 |
+| 105 | 0:03.5 | cutscene_lift | `(cinematic_screen_effect_set_convolution 3 2 0.0010000000474974513 10.0 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
 | 105 | 0:03.5 | cutscene_lift | `(cinematic_screen_effect_set_filter_desaturation_tint 0.800000011920929 0.0 1.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
 | 105 | 0:03.5 | cutscene_lift | `(cinematic_screen_effect_set_filter 0.0 1.0 0.0 1.0 true 1.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
 | 105 | 0:03.5 | cutscene_lift | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
@@ -60,7 +57,7 @@ Missing, by function: `cinematic_screen_effect_set_convolution` x2
 | 135 | 0:04.5 | cutscene_lift | `(cinematic_show_letterbox true)` | hs/hs.c:10193 cinematic_show_letterbox_evaluate | - | DEPARTURE | a baked scene always draws its fixed letterbox bars (level.c play_campaign_scene); the argument is ignored |
 | 135 | 0:04.5 | cutscene_lift | `(sleep 60)` | hs/hs.c:5767 | - | CONFIRMED | waits 60 ticks (hs_runtime.c sleep: the scene clock) |
 | 195 | 0:06.5 | cutscene_lift | `(fade_in 0.800000011920929 0.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
-| 195 | 0:06.5 | cutscene_lift | `(cinematic_screen_effect_set_convolution 3 2 10.0 0.0010000000474974513 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | MISSING | screen filters (convolution blur): owned by session b1 |
+| 195 | 0:06.5 | cutscene_lift | `(cinematic_screen_effect_set_convolution 3 2 10.0 0.0010000000474974513 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
 | 195 | 0:06.5 | cutscene_lift | `(cinematic_screen_effect_set_filter_desaturation_tint 0.800000011920929 0.0 1.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
 | 195 | 0:06.5 | cutscene_lift | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 1.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
 | 195 | 0:06.5 | cutscene_lift | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |

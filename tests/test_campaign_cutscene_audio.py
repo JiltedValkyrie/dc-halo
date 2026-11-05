@@ -54,8 +54,9 @@ class RuleTests(unittest.TestCase):
         self.assertIn("x0.25", note)
         self.assertEqual(self.cca.port_status(row(streamed=False), self.facts(gain=1.0), {})[0], "CONFIRMED")
 
-    def test_screen_effects_are_missing_and_player_effects_are_a_hypothesis(self):
-        self.assertEqual(self.cca.port_status(dict(name="cinematic_screen_effect_start"), None, {})[0], "MISSING")
+    def test_screen_effects_are_the_convolution_departure_and_player_effects_are_a_hypothesis(self):
+        self.assertEqual(self.cca.port_status(dict(name="cinematic_screen_effect_start"), None, {})[0], "DEPARTURE")
+        self.assertIn("F-X1-CONVOLUTION", self.cca.port_status(dict(name="cinematic_screen_effect_set_convolution"), None, {})[1])
         self.assertEqual(self.cca.port_status(dict(name="player_effect_start"), None, {})[0], "HYPOTHESIS")
 
 

@@ -65,7 +65,7 @@ NOT_EMITTED = {
     "cinematic_screen_effect_stop": ("MISSING", "screen filters: owned by session b1"),
     "cinematic_screen_effect_set_filter": ("MISSING", "screen filters: owned by session b1"),
     "cinematic_screen_effect_set_filter_desaturation_tint": ("MISSING", "screen filters: owned by session b1"),
-    "cinematic_screen_effect_set_convolution": ("MISSING", "screen filters (convolution blur): owned by session b1"),
+    "cinematic_screen_effect_set_convolution": ("DEPARTURE", "DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only"),
     "rasterizer_model_ambient_reflection_tint": ("HYPOTHESIS", "OP_MODEL_TINT -> cinematic_frame_t.model_tint (alpha red green blue; rasterizer_xbox_models.c:543, used by the model pass :2155-2175 while any is > 0); the scene renderer's env pass reading it is dc-halo-graphics' (level.c)"),
     "device_set_power": ("MISSING", "devices do not run inside a baked scene"),
     "unit_set_emotion_unused": ("DEPARTURE", "a10 only: the face keeps its neutral pose and the mouth follows the voice (a10 is frozen, its cinematics pak must stay byte-identical, so build_cinematics.py skips unit_set_emotion there). Every other map bakes OP_EMOTION (src/cinematic.c, OpenCE units.c:4051 unit_set_emotion: the stand seat's emotions overlay clip at that frame)"),

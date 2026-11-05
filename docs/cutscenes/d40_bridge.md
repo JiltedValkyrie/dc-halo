@@ -11,10 +11,7 @@ Weapon departure outside the table: the 2 initial weapons of the scene's units (
 | status | statements |
 | --- | ---: |
 | CONFIRMED | 270 |
-| DEPARTURE | 33 |
-| MISSING | 1 |
-
-Missing, by function: `cinematic_screen_effect_set_convolution` x1
+| DEPARTURE | 34 |
 
 ## Statements
 
@@ -305,7 +302,7 @@ Missing, by function: `cinematic_screen_effect_set_convolution` x1
 | 3713 | 2:03.8 | bridge_2 | `(camera_set chief_spring_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 3713 | 2:03.8 | bridge_2 | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
 | 3743 | 2:04.8 | bridge_2 | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 3743 | 2:04.8 | bridge_2 | `(cinematic_screen_effect_set_convolution 3 2 1.0 10.0 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | MISSING | screen filters (convolution blur): owned by session b1 |
+| 3743 | 2:04.8 | bridge_2 | `(cinematic_screen_effect_set_convolution 3 2 1.0 10.0 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
 | 3743 | 2:04.8 | bridge_2 | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
 | 3743 | 2:04.8 | bridge_2 | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
 | 3758 | 2:05.3 | bridge_2 | `(object_destroy chief_armed)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |

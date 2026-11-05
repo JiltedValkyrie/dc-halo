@@ -96,7 +96,7 @@ def port_status(row, facts, port):
     if name in ("sound_looping_stop", "sound_looping_set_alternate", "sound_impulse_stop"):
         return "CONFIRMED", "CAMP_MUSIC / CAMP_DIALOGUE event (dialogue.c stop_tag / set_alternate)"
     if name in ("cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter", "cinematic_screen_effect_set_convolution"):
-        return "MISSING", "screen filters are not in the port (owned by session b1, docs/cutscenes: the baked tables list them the same way)"
+        return "DEPARTURE", "DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled (an in-level audio table: the effect is the convolution blur alone, F-X1-CONVOLUTION)"
     if name.startswith("player_effect"):
         return "HYPOTHESIS", "CAMP_SHAKE / CAMP_RUMBLE_* events (level.c rumble_scripted_*, shake_translation / shake_rotation): played, the effect ramp not compared with OpenCE player_effects.c here"
     if name == "sound_class_set_gain":

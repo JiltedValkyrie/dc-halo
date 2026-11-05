@@ -9,11 +9,8 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 | status | statements |
 | --- | ---: |
 | CONFIRMED | 473 |
-| DEPARTURE | 41 |
+| DEPARTURE | 43 |
 | HYPOTHESIS | 6 |
-| MISSING | 2 |
-
-Missing, by function: `cinematic_screen_effect_set_convolution` x2
 
 ## Statements
 
@@ -181,7 +178,7 @@ Missing, by function: `cinematic_screen_effect_set_convolution` x2
 | 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
 | 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_set_filter_desaturation_tint 1.0 1.0 0.0)` | hs/hs.c:11434 rasterizer_screen_effect_set_filter_desaturation_tint_evaluate | 43 | CONFIRMED |  |
 | 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_set_filter 1.0 0.0 1.0 0.0 true 1.0)` | hs/hs.c:11418 rasterizer_screen_effect_set_filter_evaluate | 43 | CONFIRMED |  |
-| 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_set_convolution 1 2 10.0 0.0010000000474974513 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | MISSING | screen filters (convolution blur): owned by session b1 |
+| 1923 | 1:04.1 | handoff | `(cinematic_screen_effect_set_convolution 1 2 10.0 0.0010000000474974513 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
 | 1923 | 1:04.1 | handoff | `(fade_in 1.0 1.0 1.0 15)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
 | 1923 | 1:04.1 | handoff | `(camera_set blow_back_1a 0)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 1923 | 1:04.1 | handoff | `(camera_set blow_back_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
@@ -519,7 +516,7 @@ Missing, by function: `cinematic_screen_effect_set_convolution` x2
 | 6862 | 3:48.7 | revelation | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
 | 6892 | 3:49.7 | revelation | `(camera_set chief_zoom_1b 30)` | hs/hs.c:9285 scripted_camera_set_absolute_evaluate -> scripted_camera_set_absolute camera/camera_scripting.c:304 | CAMERA | CONFIRMED |  |
 | 6892 | 3:49.7 | revelation | `(cinematic_screen_effect_start true)` | hs/hs.c:11387 rasterizer_screen_effect_start_evaluate -> rasterizer_screen_effect_start rasterizer/rasterizer_cinematics.c:193 | 43 | CONFIRMED |  |
-| 6892 | 3:49.7 | revelation | `(cinematic_screen_effect_set_convolution 3 2 1.0 10.0 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | MISSING | screen filters (convolution blur): owned by session b1 |
+| 6892 | 3:49.7 | revelation | `(cinematic_screen_effect_set_convolution 3 2 1.0 10.0 1.0)` | hs/hs.c:11402 rasterizer_screen_effect_set_convolution_evaluate | - | DEPARTURE | DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04): needs a front-buffer read or render-to-texture (150-600 KB VRAM, 3+ ms), no cheap PVR form; not compiled, the scene shows the tint / flash only |
 | 6892 | 3:49.7 | revelation | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
 | 6907 | 3:50.2 | revelation | `(fade_out 1.0 1.0 1.0 15)` | hs/hs.c:10129 player_effect_screen_fade_out_evaluate | FADE | CONFIRMED |  |
 | 6907 | 3:50.2 | revelation | `(sleep 30)` | hs/hs.c:5767 | - | CONFIRMED | waits 30 ticks (hs_runtime.c sleep: the scene clock) |
