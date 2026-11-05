@@ -22,6 +22,9 @@ typedef struct {
     const uint8_t *body;
     size_t body_size;
     unsigned expected_status;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    uint8_t clock_unknown,unsigned_reply; /* CONSOLE_IDENTITY.md (b), (c) */
+#endif
 } directory_http_request_t;
 typedef struct {
     uint32_t utc;

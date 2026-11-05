@@ -42,7 +42,11 @@ static int line_done(directory_http_t *h) {
     }
     if(h->state==H_TRAILER) { if(*s)return 0;h->state=H_DONE;return 1; }
     if(!*s) {
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        if((!h->unsigned_reply&&(!h->have_signature||!h->have_key))||h->chunked==h->have_length)return 0;
+#else
         if(!h->have_signature||!h->have_key||h->chunked==h->have_length)return 0;
+#endif
         h->state=h->chunked?H_CHUNK_SIZE:h->remaining?H_FIXED:H_DONE;
         return 1;
     }

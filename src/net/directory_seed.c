@@ -75,3 +75,20 @@ done:
     mbedtls_platform_zeroize(record,sizeof record);
     return result;
 }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+int directory_seed_intact(const uint8_t record[DIRECTORY_SEED_BYTES]) {
+    uint8_t hash[32]={0};
+    const int good=record&&!memcmp(record,"DCERN001",8)&&!mbedtls_sha256(record,64,hash,0)&&!memcmp(hash,record+64,32)&&u32(record+40)!=UINT32_MAX;
+    mbedtls_platform_zeroize(hash,sizeof hash);return good;
+}
+int directory_seed_build(uint8_t record[DIRECTORY_SEED_BYTES],const uint8_t seed[32],uint32_t counter,uint32_t flag,uint32_t provisioned,uint32_t last,uint32_t expiry) {
+    memset(record,0,DIRECTORY_SEED_BYTES);memcpy(record,"DCERN001",8);memcpy(record+8,seed,32);
+    put32(record+40,counter);put32(record+44,flag);put32(record+48,provisioned);put32(record+52,last);put32(record+56,expiry);
+    return mbedtls_sha256(record,64,record+64,0)?-1:0;
+}
+void directory_seed_arm(directory_seed_session_t *s,void *device,const uint8_t material[64],uint32_t utc,uint32_t expiry) {
+    mbedtls_platform_zeroize(s,sizeof *s);
+    if(session_step(s,material,64,s->key,sizeof s->key))return;
+    s->device=device;s->floor=utc;s->expiry=expiry;s->armed=1;
+}
+#endif

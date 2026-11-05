@@ -118,6 +118,12 @@ static int recv_bytes(void *context,unsigned char *p,size_t n) {
     if(r>=0)return (int)r;
     return errno==EAGAIN||errno==EWOULDBLOCK||errno==EINTR?MBEDTLS_ERR_SSL_WANT_READ:MBEDTLS_ERR_SSL_INTERNAL_ERROR;
 }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+/* Signed-time request only: console clock unknown. Chain, anchor and hostname still bind. */
+static int ignore_certificate_time(void *context,mbedtls_x509_crt *crt,int depth,uint32_t *flags) {
+    (void)context;(void)crt;(void)depth;*flags&=~(uint32_t)(MBEDTLS_X509_BADCERT_EXPIRED|MBEDTLS_X509_BADCERT_FUTURE);return 0;
+}
+#endif
 static int active(const directory_fetch_ops_t *o,uint32_t started) {
     return !o->cancelled(o->context)&&(uint32_t)(o->milliseconds(o->context)-started)<DIRECTORY_TLS_TIMEOUT_MS;
 }
@@ -132,7 +138,11 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
     if(!request||!endpoint||!ops||!ops->seed||!ops->milliseconds||!ops->cancelled||!http||!reply)return DB_ERR_CONFIG;
     memset(reply,0,sizeof *reply);
     if(!http->method||!http->path||http->path[0]!='/'||strlen(http->path)>128||
-       (strcmp(http->method,"GET")&&strcmp(http->method,"PUT")&&strcmp(http->method,"DELETE"))||
+       (strcmp(http->method,"GET")&&strcmp(http->method,"PUT")&&strcmp(http->method,"DELETE")
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        &&(!http->unsigned_reply||strcmp(http->method,"POST"))
+#endif
+       )||
        http->body_size>2048||(!http->body&&http->body_size)||
        (http->expected_status!=200&&http->expected_status!=202))return DB_ERR_CONFIG;
     for(const char *p=http->path;*p;p++)if((unsigned char)*p<=32||(unsigned char)*p>=127)return DB_ERR_CONFIG;
@@ -155,6 +165,9 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
     if(!generation)goto done;
     directory_http_init(&f->http,request,generation);
     directory_http_expect(&f->http,http->expected_status);
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    f->http.unsigned_reply=http->unsigned_reply;
+#endif
     FETCH_PHASE(DF_SEED);
     error=ops->seed(ops->context,f->seed,&utc);if(error)goto done;
     if(!utc){error=DB_ERR_CLOCK;goto done;}
@@ -166,6 +179,9 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
     if(FETCH_CALL(DF_CONFIG,mbedtls_ssl_config_defaults(&f->config,MBEDTLS_SSL_IS_CLIENT,MBEDTLS_SSL_TRANSPORT_STREAM,MBEDTLS_SSL_PRESET_DEFAULT)))goto done;
     mbedtls_ssl_conf_authmode(&f->config,MBEDTLS_SSL_VERIFY_REQUIRED);
     mbedtls_ssl_conf_ca_chain(&f->config,&f->ca,NULL);
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if(http->clock_unknown)mbedtls_ssl_conf_verify(&f->config,ignore_certificate_time,NULL);
+#endif
     mbedtls_ssl_conf_rng(&f->config,mbedtls_ctr_drbg_random,&f->drbg);
     if(FETCH_CALL(DF_SETUP,mbedtls_ssl_setup(&f->ssl,&f->config))||FETCH_CALL(DF_HOSTNAME,mbedtls_ssl_set_hostname(&f->ssl,endpoint->hostname)))goto done;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
@@ -241,6 +257,9 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
     FETCH_PHASE(DF_AUTH);
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     phase_started=ops->milliseconds(ops->context);
+#endif
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if(http->unsigned_reply)error=DB_ERR_NONE;else
 #endif
     error=directory_response_authenticate(request->response,request->length,&headers,endpoint->master_key,&crypto,key_id)?DB_ERR_NONE:DB_ERR_VERIFY;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE

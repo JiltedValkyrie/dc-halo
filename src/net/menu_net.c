@@ -45,6 +45,9 @@ static pubaddr_t pa;          /* F-MP-PUBADDR: 32 B static, the typed-direct HOS
 static uint8_t pa_tried;      /* a lookup ran for this visit of the HOST page */
 #define np lobby.play
 static int host_open(menu_t *m);
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+#include "directory_console_kos.h"
+#endif
 static uint32_t online_identity(const menu_t *m,unsigned action) {
     uint32_t h=2166136261u;
     const unsigned values[]={action,(unsigned)m->page,(unsigned)m->mp_row,(unsigned)menu_mp_crossplay_on(m),
@@ -56,7 +59,13 @@ static uint32_t online_identity(const menu_t *m,unsigned action) {
     return h;
 }
 const struct directory_setup_view *menu_online_view(void) {return directory_setup_view();}
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+int menu_online_capture(void) {return directory_console_active();}
+#endif
 void menu_online_cancel(void) {
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    directory_console_cancel();
+#endif
     if(online_action||!directory_setup_drained()) {
         online_action=0;directory_setup_cancel();
     }
@@ -65,6 +74,10 @@ static int online_begin(menu_t *m,unsigned action) {
     if(online_action) {
         const directory_setup_view_t *v=directory_setup_view();
         if(v->state==DSET_CHECKING)return 1;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        if(directory_console_active())return 1;
+        if(v->state==DSET_NEEDS_TRANSFER)return directory_console_begin(1,action==2)?1:-1;
+#endif
         /* CHECK VMU retries validation only. KOS may reuse the same device
          * pointer after removal/reinsertion; no private setup is implied. */
     }
@@ -77,6 +90,13 @@ static int online_begin(menu_t *m,unsigned action) {
 }
 static void online_poll(menu_t *m) {
     if(online_action&&online_stamp!=online_identity(m,online_action))menu_online_cancel();
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if(directory_console_active()) {
+        if(directory_console_poll()&&online_action)online_generation=directory_setup_begin(online_action==2);
+        m->mp_setup_revision=directory_setup_view()->revision;
+        if(directory_console_active())return;
+    }
+#endif
     if(directory_runtime_drained()&&directory_publish_drained())directory_setup_poll();
     const directory_setup_view_t *v=directory_setup_view();
     m->mp_setup_revision=v->revision;
@@ -84,6 +104,9 @@ static void online_poll(menu_t *m) {
     if(directory_setup_device_changed()) {
         online_generation=directory_setup_begin(online_action==2);return;
     }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if(v->state==DSET_SYNC){directory_console_begin(0,online_action==2);return;}
+#endif
     if(v->state!=DSET_READY)return;
     const unsigned action=online_action;online_action=0;
     if(action==1)directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
