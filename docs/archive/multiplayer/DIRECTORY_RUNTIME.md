@@ -47,6 +47,27 @@ Sources: OpenCE899219cc `port/linux/src/master_list.c` authenticated fetch,
 Monocypher4.0.3 retained with licenses/provenance. Build dependencies extracted
 from immutable local Git objects by `make directory-deps` using OPENCE_SOURCE.
 
+## Host listing lifetime (F-HOST-LISTING, 2026-11-04)
+
+Modelled and code-read, no live or console proof. Row lives 90 s after accepted
+ACK. Success: PUT every 30 s (signed ticket pins interval 30). Failure, or no
+challenge 8 s after reply: retry 5, 8, 8, 8, 8, 8, 15, then 30 s; server allows one
+PUT per 5 s. Newest challenge replaces an unread one. No PUT while free heap is
+under 2 MiB + 64 KiB. TLS, VMU and crypto stay on worker, game thread only copies
+121 bytes. Each attempt still spends fresh ratchet output and a higher sequence.
+A long load blocks recv and ACK send, so a stall past the TTL shows a true gap.
+
+`directory_publish_status()` is for the menu lane, game thread, no I/O. OFF,
+STARTING, LISTED, RETRYING (row may live, see listed_s), FAILED (no config or
+identity), EXPIRED. listed_s is a local estimate from last ACK sent; master never
+confirms ACK. On EXPIRED show "listing expired, match still joinable by address";
+address is net_link_ip/net_link_port. Renewal stays offline: seed validation never
+extends its own window, no seed is spent, no DELETE can be signed, row ages out.
+
+Registry unchanged. PerKeyServers 4 with a fresh instance per publisher: unclean
+exits leave records up to 600 s, so a fifth restart gets 429 until sweep. Retry
+recovers.
+
 ## Private device provisioning
 
 KOS getentropy mixes RAM/time and remains unsuitable here. Local
@@ -188,3 +209,26 @@ run strict+ASan/UBSan; menu tests cover pending failures, cancel/navigation/rese
 same-pointer repair/retry and manual LAN bypass. Parity source PASS; Designer
 approved eight states in both themes from synthetic real-font renders. No device
 hotplug, secure transfer, game boot or paired-play acceptance is inferred.
+
+## Post-fetch search read cadence (2026-11-04)
+
+CODED, source-only. After signed directory fetch, boot fingerprint and catalog
+prechecks now sleep1 ms every32 callbacks instead of yielding every callback.
+One worker-local job pointer/counter spans boot and all catalog scans; cancellation
+is checked every callback and again after sleep. All reads, CRCs, catalog contracts
+and selected-match full admission remain unchanged, with no retained cache.
+This changes post-fetch search only, not HOST's separate full game-data check.
+It is not included in frozen build11 and has no measured runtime speed result.
+
+OpenCE `source/networking/network_client_manager.c:1315-1344` rejects missing or
+incompatible maps before precache. This KOS scheduling adaptation preserves that
+contract, signed-directory trust and existing DCE compatibility/expiry policy.
+
+Context layout8 B on SH-4, within existing32768 B worker stack; compiler stack/text
+delta remains unmeasured pending SDK qualification. Job heap/static state,
+VRAM and AICA delta0 B. Blocking disc latency remains unbounded.
+Actual runtime plus shared reader passes strict and ASan/UBSan with independent
+Python zlib boot/catalog oracles, changed bytes/CRC refusal, mid-batch cancellation,
+cancellation during the boundary sleep, missing boot, malformed catalog and
+drain/retry. Parity source review PASS. Hardware, emulator timing and image
+acceptance remain OPEN; this is no claim to fix the observed long HOST check.

@@ -74,6 +74,7 @@ $(MP_SERIAL_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/mp_data_kos.o: $(MP_SERIAL_STAMP)
 build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/mp_data_kos.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+$(DIRECTORY_SERIAL_OBJS): $(MP_SERIAL_STAMP)
 build/mp/level.o build/mp/sh4dow_dc.o: $(COLUMNS_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
 build/mp/main.o: $(GALLERY_STAMP)

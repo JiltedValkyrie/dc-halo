@@ -8,6 +8,7 @@
 #define DCE_DIRECTORY_REQUEST_H
 #include "directory_response.h"
 #define DIRECTORY_TIMEOUT_MS 10000u
+#define DIRECTORY_TLS_TIMEOUT_MS 30000u /* whole TLS fetch, search and publish: SH-4 crypto on a shared CPU */
 typedef enum {
     DIRECTORY_UNAVAILABLE, DIRECTORY_PENDING, DIRECTORY_READY,
     DIRECTORY_FAILED, DIRECTORY_CANCELLED
