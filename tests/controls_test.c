@@ -222,9 +222,6 @@ static void test_keyboard_mouse(void) {
     in.wheel = 0;
     frame(0.033f);
     assert(!PRESSED(ACT_SWITCH_WEAPON));
-    /* no mouse: U fires, on the scheme and on the extra map of a pad scheme */
-    assert(map.slot[ACT_FIRE][1].input == IN_KEY + 0x18 && controls_keyboard_mouse_extra_map()->slot[ACT_FIRE][1].input == IN_KEY + 0x18);
-    key(0x18, 1); frame(0.033f); assert(HELD(ACT_FIRE)); key(0x18, 0); frame(0.033f); assert(!HELD(ACT_FIRE));
     /* the pad still plays beside the keyboard (OpenCE adds the first gamepad to controller 1) */
     button(IN_PAD + PAD_R, 1);
     frame(0.033f);

@@ -482,11 +482,6 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             if (!memcmp(&old, &m->controls.maps[sc], sizeof(old))) controls_scheme_defaults(&m->controls.maps[sc], sc);
         }
     }
-    if (version >= 2) {   /* U fires on KEYBOARD + MOUSE (2026-11-05): a map still exactly the old default takes it; a remapped map is kept; by content, no version step */
-        controls_map_t old;
-        controls_key_mouse_defaults_before_u(&old);
-        if (!memcmp(&old, &m->controls.maps[SCHEME_KEY_MOUSE], sizeof(old))) controls_scheme_defaults(&m->controls.maps[SCHEME_KEY_MOUSE], SCHEME_KEY_MOUSE);
-    }
     if (version == 9) {
         static const int current_preset_of_old[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_XTREME };
         int old_preset = video_preset_of_v9(&m->video);

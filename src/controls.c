@@ -127,7 +127,7 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_LOOK_RIGHT, MOUSE(MOUSE_MOVE_RIGHT), 0);
         set(m, ACT_JUMP, KEY(KEY_SPACE), 0);
         set(m, ACT_CROUCH, KEY(KEY_LCTRL), KEY(0x06));            /* left ctrl, C */
-        set(m, ACT_FIRE, MOUSE(MOUSE_BTN_LEFT), KEY(0x18));         /* left mouse button, U (DEPARTURE from OpenCE: a keyboard with no mouse can still fire) */
+        set(m, ACT_FIRE, MOUSE(MOUSE_BTN_LEFT), 0);
         set(m, ACT_GRENADE, MOUSE(MOUSE_BTN_RIGHT), KEY(0x0a));   /* right mouse button, G */
         set(m, ACT_MELEE, KEY(0x09), MOUSE(MOUSE_BTN_SIDE));      /* F, side mouse button */
         set(m, ACT_RELOAD, KEY(0x15), 0);                         /* R */
@@ -152,12 +152,6 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         pad_actions(m, PAD(PAD_B));
         break;
     }
-}
-
-/* KEYBOARD + MOUSE as it was before U fired (2026-11-05): for the settings migration (settings.c), by content. */
-void controls_key_mouse_defaults_before_u(controls_map_t *m) {
-    controls_scheme_defaults(m, SCHEME_KEY_MOUSE);
-    set(m, ACT_FIRE, MOUSE(MOUSE_BTN_LEFT), 0);
 }
 
 /* CLASSIC and SOUTHPAW as they were from 2026-10-23 (batch 16) until jump moved to the top of the diamond and crouch / swap to the bottom: for the settings migration (settings.c), by content. */
