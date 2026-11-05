@@ -40199,6 +40199,30 @@ static void mp_level_net_row(void) {
         (int)pl[guest].score, (int)pl[!guest].score, (unsigned)r->match.game.over, (unsigned)r->end_ticks,
         has_offset ? (long)offset : 0L, (unsigned long)mp_row_frame_max, (unsigned long)mp_row_due_max, (double)dpos, (unsigned)r->online.damage_dropped);
     mp_row_frame_max = mp_row_due_max = 0;
+    /* Test images: every position one side holds of the guest. The camera drives the guest's view, the body is what the host simulates, the claim is what the guest sends. */
+    const float mover[3] = {cam[0], cam[1], cam[2] - coll_eye_offset(player_head) - COLL_RADIUS};
+    const float *body = slot >= 0 ? gameplay.actors[slot].pos : v[!guest];
+    if (guest) {
+        const mp_prediction_position_t *own = &r->online.prediction.own[gameplay.tick & (MP_PREDICTION_TICKS - 1u)];
+        const net_snap_player_t *s0 = &r->online.snapshot.wire[0], *s1 = &r->online.snapshot.wire[1];
+        printf("NET B pos tick=%lu cam=%.2f,%.2f,%.2f mover=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f vel=%.3f,%.3f claim=%.2f,%.2f,%.2f claimtick=%lu life=%lu hostbody=%.2f,%.2f,%.2f snap0=%.2f,%.2f,%.2f snap1=%.2f,%.2f,%.2f
+",
+            (unsigned long)gameplay.tick, (double)cam[0], (double)cam[1], (double)cam[2], (double)mover[0], (double)mover[1], (double)mover[2],
+            (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2], (double)gameplay.player_vel[0], (double)gameplay.player_vel[1],
+            (double)own->pos[0], (double)own->pos[1], (double)own->pos[2], (unsigned long)own->tick, (unsigned long)own->life,
+            (double)body[0], (double)body[1], (double)body[2],
+            (double)s0->pos[0], (double)s0->pos[1], (double)s0->pos[2], (double)s1->pos[0], (double)s1->pos[1], (double)s1->pos[2]);
+    } else {
+        const mp_prediction_host_t *h = &r->online.host_prediction;
+        printf("NET A pos tick=%lu cam=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f guestbody=%.2f,%.2f,%.2f motion=%.3f,%.3f speed=%.2f life=%lu anchor=%.2f,%.2f,%.2f taken=%.2f,%.2f,%.2f echo=%lu
+",
+            (unsigned long)r->match.game.tick, (double)cam[0], (double)cam[1], (double)cam[2],
+            (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2],
+            (double)body[0], (double)body[1], (double)body[2], (double)r->online.motion.velocity[0], (double)r->online.motion.velocity[1],
+            (double)r->match.game.p[1].speed, (unsigned long)r->online.authority.player[1].life,
+            (double)h->anchor.position.x, (double)h->anchor.position.y, (double)h->anchor.position.z,
+            (double)h->anchor.taken_position.x, (double)h->anchor.taken_position.y, (double)h->anchor.taken_position.z, (unsigned long)h->echo_time);
+    }
 }
 #endif
 
