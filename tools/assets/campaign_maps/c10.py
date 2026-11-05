@@ -43,8 +43,10 @@ CINEMATIC_SCENES = (("x50", "x50", {"bsp": 2, "skippable": True, "movie_at": "ci
 CINEMATIC_WAKE_INLINE = ("door_open", "the_horror", "control_infection", "extraction_music")   # extraction_music: the campaign VM only woke it after the scene, the music plays inside it
 CINEMATIC_WAKE_VM_SKIP = ("extraction_music",)
 # control_infection's ai_place rows as baked scene actors (Halo: DCE DEPARTURE, no AI in a baked scene, F-C10-X50): OpenCE's 3 places of control_room_f (24 each) and back_r 18 + back_l 12 are 62-102 forms, here 24, 8 per place (+0, +91, +181),
-# at their real starting locations, walking their own command lists; back_r and back_l places bake nothing. Same-list forms share one path (54 of 64 CINE_PATH_COUNT used): the route is offset by the form's start.
-CINEMATIC_BAKED_PLACES = {"x50": {"encounter": "infection", "squad": "control_room_f", "template": "infection_1", "waves": ((10, 11, 0, 6, 18, 24, 27, 12), (13, 14, 1, 7, 19, 25, 28, 17), (15, 2, 8, 20, 26, 29, 16, 3))}}
+# at their real starting locations, walking their own command lists. Same-list forms share one path (54 of 64 CINE_PATH_COUNT used): the route is offset by the form's start.
+# The 4th and 5th places ("back"): back_r 6 of 18 and back_l 4 of 12, a third as the waves, at 4:31.5 (+271); their list forward_3s is one move immediate of 15 s (the form runs where it faces).
+CINEMATIC_BAKED_PLACES = {"x50": {"encounter": "infection", "squad": "control_room_f", "template": "infection_1", "waves": ((10, 11, 0, 6, 18, 24, 27, 12), (13, 14, 1, 7, 19, 25, 28, 17), (15, 2, 8, 20, 26, 29, 16, 3)),
+                                  "back": (("back_r", (0, 5, 10, 15, 20, 25)), ("back_l", (0, 8, 16, 24)))}}
 strict_starts = False
 # The bipeds the scripts make actors with ai_attach_free (ai_script.c:3513: no encounter): the_horror: Jenkins' infection forms (9), the extraction cutscene's marines (skipped scenes keep theirs uncreated). Each is a named spawn row in no scenario encounter, made by its
 # object_create(_anew)(_containing), put on its flag by object_teleport and driven by ai_command_list_by_unit (convert_campaign.py FREE_ACTORS, docs/CAMPAIGN_RUNTIME.md "Free actors").

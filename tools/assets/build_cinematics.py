@@ -833,9 +833,13 @@ class Compiler:
 
     def baked_place(self, options):
         """F-C10-X50: the next ai_place of this scene as options["waves"] says: scene actors of the template's model at the squad's own starting locations, each walking its location's command list."""
-        wave = options["waves"][self.baked_place_count] if self.baked_place_count < len(options["waves"]) else ()
+        place, squad_name, wave = self.baked_place_count, options["squad"], ()
+        if place < len(options["waves"]):
+            wave = options["waves"][place]
+        elif place - len(options["waves"]) < len(options.get("back", ())):   # the places after the waves: other squads of the encounter, (name, starts) in script order (c10 x50: back_r, back_l)
+            squad_name, wave = options["back"][place - len(options["waves"])]
         self.baked_place_count += 1
-        squad = next(s for e in self.inventory["encounters"] if e["name"] == options["encounter"] for s in e["squads"] if s["name"] == options["squad"])
+        squad = next(s for e in self.inventory["encounters"] if e["name"] == options["encounter"] for s in e["squads"] if s["name"] == squad_name)
         template = next(i for i, row in enumerate(self.inventory["object names"]) if row["name"] == options["template"])
         for start in wave:
             location = squad["starting locations"][start]
@@ -847,12 +851,20 @@ class Compiler:
             self.create(index)
             self.baked_forms.append(index)
             number = location["command list"]
-            if number not in self.baked_walks:   # the first form of the list bakes it; the others take the same path from their own start
-                self.baked_walks[number] = self.command_list_walk(index, number, moves=True)
-            for offset, path, _ in self.baked_walks[number] or ():
+            # a list that is only a run (no point) goes where the form faces: one walk per list and facing; any other list is one walk
+            walk_key = (number, round(location["facing"], 3)) if self.command_list_run_only(number) else number
+            if walk_key not in self.baked_walks:   # the first form of the list bakes it; the others take the same path from their own start
+                self.baked_walks[walk_key] = self.command_list_walk(index, number, moves=True)
+            for offset, path, _ in self.baked_walks[walk_key] or ():
                 self.emit_at(self.tick + offset, PATH, index, path, (*location["position"], location["facing"]))
-            if not self.baked_walks[number]:
+            if not self.baked_walks[walk_key]:
                 self.approximations["baked_form_stands"] += 1
+
+    def command_list_run_only(self, number):
+        """True for a command list whose atoms are all move immediate (c10 x50 forward_3s, list 75): no point, the form runs where it faces."""
+        lists = self.inventory.get("command lists") or []
+        commands = lists[number].get("commands", []) if 0 <= number < len(lists) else []
+        return bool(commands) and all(a.get("atom type") == "move immediate" for a in commands)
 
     def command_list_walk(self, index, number, moves=False):
         """hs ai_command_list_by_unit on a biped of the scene (an ai_attach_free actor: d40 x70's marching and running Flood) -> [(tick offset, path number, start pose)]
@@ -900,7 +912,12 @@ class Compiler:
             elif kind == "wait" and atom.get("parameter1", 0) > 0 and controls:
                 controls += [control((0.0, 0.0), controls[-1].facing)] * round(atom["parameter1"] * 30)
             elif moves and kind == "move immediate":
-                continue   # the forms' free run before and after the route: not baked
+                # OpenCE ai/action_obey.c:1959 starts a direct movement for parameter1 seconds (pause_timer, done at :2527), its vector the actor's facing
+                # (:1619 action_obey_directmovement_update_facing, atom modifier forwards), followed through actor_moving.c:3052 override_movement_direction_vector.
+                # A list that is only this atom is the whole walk (back_r, back_l); the run before and after a route (the other lists) is not baked.
+                if self.command_list_run_only(number) and atom.get("atom modifier", 0) == 0 and atom.get("parameter1", 0) > 0:
+                    controls += [control((1.0, 0.0), (math.cos(pose[3]), math.sin(pose[3]), 0.0))] * round(atom["parameter1"] * 30)
+                continue
             elif kind in ("animation mode", "set radius", "crouch", "look", "look object", "look player"):
                 continue   # posture and gaze: not baked
             else:
