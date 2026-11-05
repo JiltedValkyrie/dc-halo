@@ -56,7 +56,9 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define WEAPONS_BIN_V12 12       /* still read: the AI fire record without the grenade floats */
 #define WEAPONS_BIN_V11 11       /* still read: the damage record without the stun / camo / acceleration floats */
 #define WEAPONS_BIN_V13 13       /* still read: no perception rows (wpn_percep_at answers NULL) */
-#define WEAPONS_BIN_VERSION 14   /* 14: the perception rows (parallel to the variants); 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
+#define WEAPONS_BIN_V14 14       /* still read: the perception rows without the grenade dive chance (52 B, WPN_PERCEP_V14)  */
+#define WPN_PERCEP_V14 52
+#define WEAPONS_BIN_VERSION 15   /* 15: the perception row + grenade_dive (56 B); 14: the perception rows (parallel to the variants); 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
                                 * charge / super detonation sounds, the damage passthrough penalty; 7: the actors' defense block; 8: the actors' change colours and
                                 * shader tints; 9: the change colour palettes; 10: the weapons' zoom in / out sounds; 11: the spatter blocks (blood on characters).
                                 * 10 is still read (no spatter); an older file is refused. */
@@ -100,7 +102,8 @@ typedef struct {
 _Static_assert(sizeof(header_t) == 164, "weapons.bin header");
 _Static_assert(offsetof(header_t, spatter_link_off) == 144, "weapons.bin v10 header is the first 144 bytes");
 _Static_assert(offsetof(header_t, percep_off) == 156, "weapons.bin v11 to v13 header is the first 156 bytes");
-_Static_assert(sizeof(wpn_percep_t) == 52, "weapons.bin v14 perception row");
+_Static_assert(sizeof(wpn_percep_t) == 56, "weapons.bin v15 perception row");
+_Static_assert(offsetof(wpn_percep_t, grenade_dive) == WPN_PERCEP_V14, "a v14 row is the v15 row without its last float");
 
 /* The loaded table (copied: the file buffer is not kept). */
 static struct {
@@ -220,7 +223,7 @@ static int percep_float_ok(float v) { uint32_t b; memcpy(&b, &v, 4); return (b &
 static int percep_row_valid(const wpn_percep_t *p) {
     return percep_float_ok(p->max_vision) && percep_float_ok(p->central_angle) && percep_float_ok(p->max_angle) && percep_float_ok(p->peripheral_angle) && percep_float_ok(p->peripheral_distance) &&
            percep_float_ok(p->hearing_distance) && percep_float_ok(p->notice_projectile) && percep_float_ok(p->notice_vehicle) && percep_float_ok(p->time_combat) && percep_float_ok(p->time_guard) &&
-           percep_float_ok(p->time_non_combat) && percep_float_ok(p->modified_vision);
+           percep_float_ok(p->time_non_combat) && percep_float_ok(p->modified_vision) && percep_float_ok(p->grenade_dive);
 }
 /* One AI fire record of a file of `stride` bytes: a v12 record (192) lacks the eight grenade floats, which sit before the four byte tail (defense .. berserk_range_hi): the head and the tail are copied, the grenade floats stay 0. */
 static void ai_fire_read(wpn_ai_fire_t *out, const uint8_t *src, uint32_t stride) {
@@ -246,9 +249,10 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memset(&h, 0, sizeof(h));
     if (!data || size < v10_size) return -1;
     memcpy(&h, data, v10_size);
-    if (memcmp(h.magic, "DCWP", 4) || (h.version != WEAPONS_BIN_V10 && h.version != WEAPONS_BIN_V11 && h.version != WEAPONS_BIN_V12 && h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_VERSION)) return -1;
+    if (memcmp(h.magic, "DCWP", 4) || (h.version != WEAPONS_BIN_V10 && h.version != WEAPONS_BIN_V11 && h.version != WEAPONS_BIN_V12 && h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_V14 && h.version != WEAPONS_BIN_VERSION)) return -1;
     const int spatter = h.version >= WEAPONS_BIN_V11;
-    const int percep = h.version >= WEAPONS_BIN_VERSION;
+    const int percep = h.version >= WEAPONS_BIN_V14;
+    const uint32_t percep_stride = h.version >= WEAPONS_BIN_VERSION ? (uint32_t)sizeof(wpn_percep_t) : WPN_PERCEP_V14;
     const uint32_t damage_stride = h.version >= WEAPONS_BIN_V12 ? (uint32_t)sizeof(wpn_damage_def_t) : WPN_DAMAGE_RECORD_V11;
     const uint32_t ai_stride = h.version >= WEAPONS_BIN_V13 ? (uint32_t)sizeof(wpn_ai_fire_t) : WPN_AI_RECORD_V12;
     const uint32_t hsize = percep ? (uint32_t)sizeof(h) : spatter ? (uint32_t)offsetof(header_t, percep_off) : v10_size;
@@ -277,7 +281,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
         blocks[21].off = h.spatter_link_off; blocks[21].count = (uint32_t)h.projectile_count * WPN_SPATTER_COLUMNS; blocks[21].size = 2;
         blocks[22].off = h.spatter_off; blocks[22].count = h.spatter_count; blocks[22].size = sizeof(wpn_spatter_row_t);
     }
-    if (percep) { blocks[23].off = h.percep_off; blocks[23].count = h.variant_count; blocks[23].size = sizeof(wpn_percep_t); }
+    if (percep) { blocks[23].off = h.percep_off; blocks[23].count = h.variant_count; blocks[23].size = percep_stride; }
     const int block_count = percep ? 24 : spatter ? 23 : 21;
     uint32_t expected = hsize;
     for (int b = 0; b < block_count; b++) {   /* the blocks follow each other exactly */
@@ -455,7 +459,10 @@ int weapon_defs_load(const void *data, uint32_t size) {
     table.percep_count = percep ? h.variant_count : 0;
     table.version = h.version;
     if (percep) {
-        memcpy(table.percep, p + h.percep_off, sizeof(wpn_percep_t) * h.variant_count);
+        for (unsigned i = 0; i < h.variant_count; i++) {   /* a v14 row has no grenade_dive: it reads 0 (no dive for a grenade of an enemy; a hostile zone always allows it) */
+            memset(&table.percep[i], 0, sizeof(table.percep[i]));
+            memcpy(&table.percep[i], p + h.percep_off + (size_t)percep_stride * i, percep_stride);
+        }
         for (unsigned i = 0; i < h.variant_count; i++) if (!percep_row_valid(&table.percep[i])) memset(&table.percep[i], 0, sizeof(table.percep[i]));   /* a corrupt row is no row: the flat sensing */
     }
     if (spatter) {

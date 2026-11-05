@@ -67,6 +67,36 @@ class BakeTests(unittest.TestCase):
         d = ca.read_damage(self.bake([0] + [-1] * 175, (-1, -1), clips, [(0.5, 0), (1.0, 0)], [variant(1)])[0])
         self.assertEqual((d["table"][0], d["clips"][0]["main"]), (-1, -1))   # a lost head is -1, never an index into the wrong clip
 
+    def test_dive_clips_get_their_frame_info_baked(self):
+        """F-PARITY-EVADE step 2: the dive and evade heads (and their chains) of an actor graph join the `used` set, so their root motion is in the DCDA row."""
+        clips = [Clip("stand rifle dive-left%0", 6, 1, info_type=2, info=floats(*range(18))), Clip("stand rifle dive-left%1", 4, info_type=1, info=floats(*range(8))),
+                 Clip("stand rifle evade-right", 5, info_type=3, info=floats(*range(20))), Clip("stand rifle idle", 8, info_type=1, info=floats(*range(16)))]
+        fields = [(0.5, 0), (1.0, 0), (1.0, 2), (1.0, 3)]
+        none = self.bake([-1] * 176, (-1, -1), clips, fields, [variant(7)])
+        d0 = ca.read_damage(none[0])
+        self.assertEqual([c["info_type"] for c in d0["clips"]], [0, 0, 0, 0])
+        blob, report = ca.bake_damage([-1] * 176, (-1, -1), clips, fields, ca.usable_index(clips), [variant(7)], dive=[0, 2, -1])
+        d = ca.read_damage(blob)
+        self.assertEqual([c["flags"] for c in d["clips"]], [1, 1, 1, 0])                  # the idle is no dive clip
+        self.assertEqual([c["info_type"] for c in d["clips"]], [2, 1, 3, 0])             # dive-left%0, its chain, evade-right: root motion baked; idle none
+        self.assertEqual(d["clips"][1]["info"], [(0.0, 1.0), (2.0, 3.0), (4.0, 5.0), (6.0, 7.0)])
+        self.assertEqual(len(blob) - len(none[0]), (18 + 8 + 20) * 4)                     # exactly the frame info of the three dive clips
+
+    def test_dive_heads_are_the_stand_seat_slots_of_the_carried_classes(self):
+        def seat(label, classes):
+            return {"label": label, "weapons": [{"weapon types": [{"label": lbl} for lbl in labels], "animations": [{"animation": a} for a in slots]} for labels, slots in classes]}
+        slots_a = [None] * 32
+        slots_b = [None] * 32
+        for k, v in zip(ca.DIVE_SLOTS, (40, 41, 42, 43, 44, 45)):
+            slots_a[k] = v
+        for k, v in zip(ca.DIVE_SLOTS, (50, 51, 52, 53, 54, 55)):
+            slots_b[k] = v
+        slots_b[4] = -1                                                                   # a class with no front dive
+        antr = {"units": [seat("stand", [(["Rifle"], slots_a), ([""], slots_b), (["sword"], [60] * 32)]), seat("crouch", [(["rifle"], slots_a)])]}
+        self.assertEqual(ca.dive_heads(antr, {"rifle"}), [40, 41, 42, 43, 44, 45, 51, 52, 53, 54, 55])   # rifle + the unarmed class; the sword class, the crouch seat and the -1 slot are out
+        self.assertEqual(ca.dive_heads(antr, set()), [51, 52, 53, 54, 55])
+        self.assertEqual(ca.DIVE_SLOTS, (4, 5, 6, 7, 30, 31))                             # units.h diving front, back, left, right; evade left, right
+
     def test_frame_info_that_does_not_fit_its_clip_is_reported_not_guessed(self):
         clips = [Clip("a", 4, info_type=2, info=floats(1, 2, 3)), Clip("b", 2, info_type=3, info=floats(*range(8))), Clip("c", 2, info_type=7, info=b"xx")]
         blob, report = self.bake([0, 1, 2] + [-1] * 173, (-1, -1), clips, [(1.0, 0), (1.0, 1), (1.0, 2)], [variant(1)])

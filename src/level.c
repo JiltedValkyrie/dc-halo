@@ -25870,7 +25870,7 @@ static actor_ping_t actor_ping[GP_MAX_ACTORS];
  * Level-side per actor slot, runtime only like actor_ping (actor_death_reset and a new spawn clear it). pending / tick: GP_EVENT_ACTOR_MELEE is in,
  * sync_actor_models starts the clip at that tick; active: the animator's base clip is the swing (clip), the hard ping end and the locomotion follow
  * of actor_advance stand aside. */
-typedef struct { uint32_t id, tick; int16_t clip; uint8_t pending, active, perm; } actor_melee_t;
+typedef struct { uint32_t id, tick; int16_t clip; uint8_t pending, active, perm, dive; } actor_melee_t;   /* dive: the active base clip is an AI dive / evade (F-PARITY-EVADE), posed from gameplay.c's dive age, not the swing's */
 static actor_melee_t actor_melee[GP_MAX_ACTORS];
 /* A weapon that falls weapon_drop_delay ticks after the death (units.c:6817). */
 typedef struct { uint32_t id, due; float pos[3]; unsigned kind, reserve, loaded, age_q; } weapon_drop_t;
@@ -26039,6 +26039,7 @@ static void actor_advance(int slot, gameplay_actor_t *a, const model_t *m, int l
  * replay and a checkpoint agree. HYPOTHESIS (not traced, at most one tick): whether frame 0 is shown on the tick of the shot. */
 static int actor_unit_state(int slot, const gameplay_actor_t *a) {
     if (a->state == GP_DEAD) return ANIM_UNIT_DYING;
+    if (gameplay_actor_diving(&gameplay, a) >= 0) return ANIM_UNIT_AI_IMPULSE;   /* the dive is an animation impulse (units.c:8678): no weapon overlay */
     if (actor_swinging(a)) return ANIM_UNIT_MELEE_ATTACK;   /* units.c:4388 (an actor does not swing in the air: no melee_airborne), refuses a weapon overlay */
     if (a->anim.base.anim >= 0 && !a->anim.base.looping) return ANIM_UNIT_HARD_PING;   /* the only other non-looping base of a living actor */
     if (actor_in_air(slot, a)) return ANIM_UNIT_AIRBORNE;   /* bipeds.c:2168 biped_update_airborne */
@@ -26125,6 +26126,7 @@ static void actor_melee_start(int slot, gameplay_actor_t *a, const model_t *m, u
     animator_start(&a->anim, clip, 0, STATE_BLEND_TICKS);
     actor_melee[slot].clip = (int16_t)clip;
     actor_melee[slot].active = 1;
+    actor_melee[slot].dive = 0;
 }
 
 /* The swing is over (melee_end, or a hard ping that interrupted it): the unit applies its desired state again, with the 6 tick blend, unless
@@ -26133,6 +26135,73 @@ static void actor_melee_end(int slot, gameplay_actor_t *a, int locomotion) {
     actor_melee_t *g = &actor_melee[slot];
     g->active = 0;
     if (locomotion >= 0 && a->anim.base.anim == g->clip && !a->anim.base.looping) animator_start(&a->anim, locomotion, 1, STATE_BLEND_TICKS);
+}
+
+/* ---- AI dive and evade (F-PARITY-EVADE, F-AI-GRENADE-DANGER leftover 2) ----
+ * OpenCE: ai/actions.c:3495 actor_action_try_to_dive plays an animation impulse (units.c:8517-8553: impulses 8, 9, 10, 11 = the weapon class' diving front / back / left / right, 6, 7 = evade
+ * left / right); the unit asks its CURRENT seat's weapon class (units.c:8678-8690 unit_test_animation_impulse), plays the clip as the ai impulse unit state (a weapon overlay is refused,
+ * units.c:3527-3540) and biped_update_moving moves and turns it by the clip's frame info every tick (bipeds.c:3643-3774, the corpse_motion convention). gameplay.c owns the state and
+ * the move (gameplay_actor_dive, "AI dive"); this is the clip and the frame info it asks for.
+ * DC adaptations: the clip is found by name from the actor's stand idle (anim_find_related), as every other action; an actor whose graph has no such clip with baked frame info
+ * (the DCDA row of tools/assets/convert_anims.py dive_heads: the maps' paks decide, a10's trimmed graphs, b30's DIET_CUT sword class) simply cannot do it (ticks 0) and the AI keeps its
+ * walk-off. A crouched actor looks the clip up from its crouch idle, which has none. The pose is anim_dive_pose_frame of gameplay.c's dive age (like the swing's melee_age, so a
+ * checkpoint restored in a dive resumes it); the 6 tick blend into and out of it is the swing's. */
+static int actor_dive_clip(const gameplay_actor_t *a, const model_t *m, unsigned kind) {
+    const char *action = anim_dive_action(kind);
+    if (!action || !m || !m->graph || !m->graph->has_damage) return -1;
+    int idle, move;
+    actor_locomotion(a, m, &idle, &move);
+    const int clip = anim_find_related(&m->graph->set, idle, action);
+    float info[4];
+    if (clip < 0 || !anim_dive_ticks(anim_frame_count(&m->graph->set, clip)) || anim_damage_frame_info(&m->graph->damage, clip, 0, info) == ANIM_INFO_NONE) return -1;   /* no frame info: it would dive on the spot */
+    return clip;
+}
+
+/* gameplay_dive_ops_t: the clip of a running dive is looked up once (the lookups are string searches, the motion asks every tick). The entry is written by the call that starts the dive (nothing
+ * is diving yet, so it misses) and read while gameplay_actor_diving says that kind runs for the slot; a dive restored from a checkpoint misses once and looks the clip up again. */
+typedef struct { int16_t clip; uint8_t kind, valid; } actor_dive_cache_t;
+static actor_dive_cache_t actor_dive_cache[GP_MAX_ACTORS];
+static int dive_ops_clip(int slot, unsigned kind, const model_t **out) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS) return -1;
+    const gameplay_actor_t *a = &gameplay.actors[slot];
+    const model_t *m = animated_model(a->model_tag);
+    *out = m;
+    if (!m) return -1;
+    actor_dive_cache_t *c = &actor_dive_cache[slot];
+    if (c->valid && c->kind == kind && gameplay_actor_diving(&gameplay, a) == (int)kind) return c->clip;   /* a running dive: the lookup that started it */
+    const int clip = actor_dive_clip(a, m, kind);
+    c->clip = (int16_t)clip; c->kind = (uint8_t)kind; c->valid = 1;
+    return clip;
+}
+static unsigned level_dive_ticks(void *user, int slot, unsigned kind) {
+    (void)user;
+    const model_t *m;
+    const int clip = dive_ops_clip(slot, kind, &m);
+    return clip < 0 ? 0u : anim_dive_ticks(anim_frame_count(&m->graph->set, clip));
+}
+static int level_dive_motion(void *user, int slot, unsigned kind, unsigned frame, float out[3]) {
+    (void)user;
+    const model_t *m;
+    const int clip = dive_ops_clip(slot, kind, &m);
+    float info[4];
+    if (clip < 0 || (int)frame >= anim_frame_count(&m->graph->set, clip) - 1 || anim_damage_frame_info(&m->graph->damage, clip, (int)frame, info) == ANIM_INFO_NONE) return 0;
+    out[0] = info[0]; out[1] = info[1]; out[2] = info[3];   /* dx forward, dy left, dyaw (corpse_motion) */
+    return 1;
+}
+static const gameplay_dive_ops_t level_dive_ops = { level_dive_ticks, level_dive_motion, NULL };
+
+/* The dive begins (GP_EVENT_ACTOR_DIVE): its clip replaces the base clip with a 6 tick blend from the pose it leaves, like the swing. */
+static void actor_dive_start(int slot, gameplay_actor_t *a, const model_t *m) {
+    const int kind = gameplay_actor_diving(&gameplay, a);
+    const int clip = kind >= 0 ? actor_dive_clip(a, m, (unsigned)kind) : -1;
+    if (clip < 0) return;
+    animator_start(&a->anim, clip, 0, STATE_BLEND_TICKS);
+    actor_melee[slot].clip = (int16_t)clip;
+    actor_melee[slot].active = 1;
+    actor_melee[slot].dive = 1;
+}
+static float actor_dive_time(const gameplay_actor_t *a, const model_t *m) {
+    return (float)anim_dive_pose_frame(gameplay_actor_dive_age(&gameplay, a), anim_frame_count(&m->graph->set, a->anim.base.anim));
 }
 
 /* The bipd's DCDA row: the variant's unit tag (wpn_variant_t.unit_tag, export_weapons.py: actv `unit`) picks its thresholds, an actor
@@ -26326,7 +26395,8 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     unsigned before = delta;
     int ping = pg->pending && pg->id == a->id && a->state != GP_DEAD && m->graph->has_damage &&
                (a->ping_kind == GP_PING_SOFT || a->ping_kind == GP_PING_HARD);
-    int swing = actor_swinging(a);
+    const int dive = gameplay_actor_diving(&gameplay, a) >= 0;   /* an AI dive owns the base clip like a swing (see the block above actor_dive_clip) */
+    int swing = actor_swinging(a) || dive;
     int begin = swing && !mg->active, end = !swing && mg->active;
     if (ping || (begin && mg->pending)) {
         uint32_t at = ping ? pg->tick : mg->tick;
@@ -26339,7 +26409,7 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     mg->pending = 0;
     actor_advance(slot, a, m, begin ? -1 : locomotion, before);   /* a unit that strikes while walking leaves the walk pose for the swing, not an idle in between (units.c:10501 blends from the pose it is in) */
     if (ping) actor_ping_start(slot, a, m);
-    if (begin) actor_melee_start(slot, a, m, perm);
+    if (begin) { if (dive) actor_dive_start(slot, a, m); else actor_melee_start(slot, a, m, perm); }
     /* A hard ping that interrupts the swing ends it AT the ping's tick (units.c:6683-6720 unit_ping_animation sets the hard_ping state at once; the
      * state then counts every later tick, 10425-10500 unit_update_animation). The swing flag must go before the ticks after the ping are advanced:
      * actor_advance skips the base clip and the blend of a swinging actor, so with the flag still set the ping clip lost those (delta - before)
@@ -26352,7 +26422,7 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     }
     actor_advance(slot, a, m, locomotion, delta - before);
     if (end) actor_melee_end(slot, a, locomotion);   /* the swing ended on its own (melee_end), or under a soft ping: after the ticks, as before */
-    if (mg->active) a->anim.base.t = actor_melee_time(a, m);
+    if (mg->active) a->anim.base.t = mg->dive ? actor_dive_time(a, m) : actor_melee_time(a, m);
     actor_fire_advance(slot, a, m, animator_tick + delta);   /* the weapon overlay counts the ticks since its shot, after the base clip's state is known */
 }
 
@@ -26513,6 +26583,7 @@ static void actor_death_reset(int drops) {
     memset(actor_ping, 0, sizeof(actor_ping));
     memset(actor_fire, 0, sizeof(actor_fire));
     memset(actor_melee, 0, sizeof(actor_melee));
+    memset(actor_dive_cache, 0, sizeof(actor_dive_cache));   /* a restored checkpoint brings dives (gameplay_t.dive) the cache never saw: the clip is looked up again */
     animator_tick = gameplay.tick;
 }
 
@@ -28799,6 +28870,13 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             if(actor_melee[i].id!=id) actor_melee[i].active=0;
             actor_melee[i].id=id;actor_melee[i].tick=gameplay.tick;actor_melee[i].pending=1;
             actor_melee[i].perm=(uint8_t)target[2];   /* the permutation gameplay.c drew as the swing began (0 the chain head, 1 its next): it times the swing */
+            break;
+        }
+    }
+    if(kind==GP_EVENT_ACTOR_DIVE) {   /* a dive / evade clip began (gameplay.c gameplay_actor_dive): sync_actor_models starts it at this tick (actor_animate) */
+        for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) {
+            if(actor_melee[i].id!=id) actor_melee[i].active=0;
+            actor_melee[i].id=id;actor_melee[i].tick=gameplay.tick;actor_melee[i].pending=1;
             break;
         }
     }
@@ -35714,7 +35792,7 @@ static int campaign_begin_state(unsigned difficulty) {
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
-    energy_history_reset();gameplay_init(&gameplay,difficulty,7);aifire_map_reset();if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
+    energy_history_reset();gameplay_init(&gameplay,difficulty,7);aifire_map_reset();if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);gameplay_set_dive_ops(&level_dive_ops);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
     gameplay.friendly_damage=1;   /* game_engine_friendly_damage (game_engine.c:7676): no game engine, the campaign hurts allies too; FIREFIGHT / OUTPOST do not start here and keep their ally rule */
     diag_difficulty_row();   /* F-SPAWN-DIAG: one DIFF row per level start */
     gameplay.player.god_mode=0;

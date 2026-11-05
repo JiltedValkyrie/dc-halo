@@ -435,6 +435,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     perception_forget(slot);
     actor_speed_scale[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
     memset(&g->gren[slot], 0, sizeof(g->gren[slot]));
+    g->dive[slot].kind = g->dive[slot].age = 0;
     memset(g->knock_actor[slot], 0, sizeof(g->knock_actor[slot]));
     actor_aim_scale[slot][0] = actor_aim_scale[slot][1] = 0.0f;   /* ... and aims with its own error */
     a->occupied = 1; a->id = id; a->encounter = encounter; a->model_tag = model_tag;
@@ -817,6 +818,7 @@ static void classify_ping(gameplay_t *g, gameplay_actor_t *a, const gameplay_hit
         if (swing_is_fatal(a)) return;   /* the dying state of a suicide strike is not interruptable (:7987-7996): no hard ping, and no soft one either (a hard_ping verdict never takes the soft branch, :6628) */
         if (ping_clip_query && !ping_clip_query(ping_clip_user, (int)(a - g->actors), GP_PING_HARD, side, part)) return;   /* :6797 no clip: nothing happens */
         if (a->melee_state == GP_MELEE_SWING) melee_end(a);   /* :6797-6808 the hard_ping state replaces melee_attack; the key frame event (:10325) is a switch on that state: no blow */
+        g->dive[a - g->actors].kind = 0; g->dive[a - g->actors].age = 0;   /* the hard ping state replaces a dive animation too (HYPOTHESIS: units.c:6797 sets it whatever the unit was playing) */
     }
     memcpy(a->ping_dir, dir, sizeof(dir));
     a->ping_kind = hard ? GP_PING_HARD : GP_PING_SOFT;
@@ -1957,7 +1959,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         /* action_charge.c:752-775 actor_move_to_prop: the charge runs at the target, whatever the fight action wanted. A weaponless unit (src/ai.c charge) follows the
          * path points src/ai.c steers it by (its goal_valid can only be that: it fights no firing position); the others, and a unit inside the accept radius, go straight. */
         goal = melee_only(a) && a->goal_valid ? a->goal : contact_goal(g, a, contact);   /* a unit at the pill's edge stands and turns: melee_try_strike needs its alignment */
-    } else if (crouch_halts(g, a)) {
+    } else if (crouch_halts(g, a) && !(a->goal_valid && (a->ai_flags & GP_AI_DANGER))) {   /* a danger goal (src/ai.c danger_tick) outranks the crouch: handle_danger_avoidance runs before the fight action's crouch (actions.c:4433) */
         if (a->state != GP_ATTACK) a->state = GP_IDLE;   /* J2a: halts and shoots crouched (action_fight.c:107-120 shoots at status >= 5) */
         a->blocked = 0;
         face_target(a);
@@ -2810,6 +2812,66 @@ static void melee_end(gameplay_actor_t *a) {
 }
 
 static void carrier_pop(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world);   /* below, with area_damage */
+
+/* ---- AI dive and evade (F-PARITY-EVADE; the declarations in gameplay.h say what the level supplies) ----
+ * OpenCE: actions.c:3495 actor_action_try_to_dive starts the unit's animation impulse, the clip's frame info then moves and turns the biped every tick (bipeds.c:3643-3774
+ * biped_update_moving, dx forward / dy left / dyaw, turn first and then the offset in the new frame; the last frame's info is never applied, units.c:10385). The clip plays one frame
+ * a 30 Hz tick, so the dive age is the frame. Dreamcast: the move goes through the world's move at every tick (the groups of move_actor would apply a fraction of the clip), the
+ * actor is busy for the whole clip (the loop in gameplay_update skips its step, shot and throw) and the body does not turn to a target: the clip's dyaw is all the turn it gets. */
+static const gameplay_dive_ops_t *dive_ops;
+void gameplay_set_dive_ops(const gameplay_dive_ops_t *ops) { dive_ops = ops; }
+
+unsigned gameplay_actor_dive_ticks(const gameplay_t *g, const gameplay_actor_t *a, unsigned kind) {
+    if (!g || !a || kind >= GP_DIVE_KINDS || !dive_ops || !dive_ops->ticks) return 0;
+    const int slot = (int)(a - g->actors);
+    if (slot < 0 || slot >= GP_MAX_ACTORS) return 0;
+    const unsigned t = dive_ops->ticks(dive_ops->user, slot, kind);
+    return t > 255u ? 255u : t;   /* the age is a byte */
+}
+
+static int actor_slot_ok(const gameplay_t *g, const gameplay_actor_t *a) { return g && a && a >= g->actors && a < g->actors + GP_MAX_ACTORS; }
+int gameplay_actor_diving(const gameplay_t *g, const gameplay_actor_t *a) { return actor_slot_ok(g, a) && g->dive[a - g->actors].kind && a->state != GP_DEAD ? (int)g->dive[a - g->actors].kind - 1 : -1; }
+unsigned gameplay_actor_dive_age(const gameplay_t *g, const gameplay_actor_t *a) { return actor_slot_ok(g, a) ? g->dive[a - g->actors].age : 0u; }
+
+int gameplay_actor_dive(gameplay_t *g, gameplay_actor_t *a, unsigned kind, const gameplay_world_t *world) {
+    if (!actor_slot_ok(g, a) || !a->occupied || a->state == GP_DEAD || a->dormant || g->dive[a - g->actors].kind) return 0;
+    if (a->ai_flags & (GP_AI_SEATED | GP_AI_BRAINDEAD) || a->melee_state != GP_MELEE_NONE) return 0;   /* a swing or a charge owns the body (the charge is faithful, actions.c:4770; a charging actor does not dive) */
+    if (a->dcrouch & GP_DCROUCH_DOWN) return 0;   /* OpenCE asks the unit's CURRENT seat (units.c:8678-8690 unit_test_animation_impulse); the port bakes the stand seat's clips only, so a crouched actor does not dive (DEPARTURE until the crouch seat's slots are read) */
+    const int slot = (int)(a - g->actors);
+    if (g->gren[slot].wind) return 0;   /* in the wind-up of a throw */
+    if (!gameplay_actor_dive_ticks(g, a, kind)) return 0;
+    g->dive[slot].kind = (uint8_t)(kind + 1u); g->dive[slot].age = 0;
+    a->goal_valid = 0;
+    a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
+    if (a->state != GP_ATTACK) a->state = GP_IDLE;
+    shz_sincos_t sc = shz_sincosf(a->yaw);
+    const float to[3] = { sc.cos, sc.sin, (float)kind };
+    emit(g, world, GP_EVENT_ACTOR_DIVE, a->id, a->pos, to);
+    return 1;
+}
+
+static void dive_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+    const unsigned kind = (unsigned)g->dive[slot].kind - 1u, ticks = gameplay_actor_dive_ticks(g, a, kind);
+    if (!ticks || g->dive[slot].age >= ticks) { g->dive[slot].kind = 0; g->dive[slot].age = 0; a->vel[0] = a->vel[1] = a->vel[2] = 0.0f; return; }
+    float m[3] = { 0.0f, 0.0f, 0.0f };
+    float delta[3] = { 0.0f, 0.0f, 0.0f };
+    if (dive_ops->motion && dive_ops->motion(dive_ops->user, slot, kind, g->dive[slot].age, m) && finite_float(m[0]) && finite_float(m[1]) && finite_float(m[2])) {
+        a->yaw += m[2];   /* bipeds.c:3719-3741: turn first, then the offset in the new forward / left frame */
+        shz_sincos_t sc = shz_sincosf(a->yaw);
+        delta[0] = m[0] * sc.cos - m[1] * sc.sin;
+        delta[1] = m[0] * sc.sin + m[1] * sc.cos;
+    }
+    for (int k = 0; k < 3; k++) a->vel[k] = delta[k];
+    if (delta[0] != 0.0f || delta[1] != 0.0f) {
+        if (world && world->move) world_move(g, a, world, delta);
+        else for (int k = 0; k < 3; k++) a->pos[k] += delta[k];
+        remember(g, a);
+    }
+    a->blocked = 0;
+    if (a->state != GP_ATTACK) a->state = GP_IDLE;
+    g->dive[slot].age++;
+    if (g->dive[slot].age >= ticks) { g->dive[slot].kind = 0; g->dive[slot].age = 0; a->vel[0] = a->vel[1] = a->vel[2] = 0.0f; }   /* the clip's last tick */
+}
 
 /* units.c:4395 melee_attack_is_fatal: the strike sets the unit's animation state to dying at once, so the key frame event of the swing (units.c:10325, a switch on
  * that state) reaches no unit_cause_melee_damage; the swing's last frame ends the state (:10345 result 2) and a unit destroyed after dying is destroyed (:10374
@@ -4349,6 +4411,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         for (int i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];
             if (!a->occupied || a->state == GP_DEAD || a->dormant) continue;   /* actors.c:4217: no movement or combat while dormant */
+            if (g->dive[i].kind) { dive_update(g, a, i, world); continue; }   /* the dive clip owns the body: its root motion only, no step of its own, no shot, no throw, and no melee (a charge would start under the clip: the animation is busy, actor_move_animation_busy) */
             CP_SET(CW_MELEE, i);
             melee_update(g, a, i, world);
             if (a->state == GP_DEAD) continue;                /* the carrier's blow killed it */
