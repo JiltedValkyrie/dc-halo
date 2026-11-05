@@ -40448,7 +40448,17 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     mp_guest_player(&gameplay.player, local, la);
     if (!(local->flags & NET_SNAP_ALIVE) && r->online.prediction.life)
         mp_prediction_reset(&r->online.prediction, 0);
-    mp_guest_rules(&r->match, &r->online.authority, snap, me);
+    {   /* a guest runs no kills, so no death cries: each human's, by their body, when SNAP takes them down (unit_dialogue.c:1032, local on every machine; severity is not on the wire: the quiet cry). Bots unchanged. */
+        uint8_t was = 0;
+        for (int p = 0; p < r->match.game.count; p++) if (r->match.game.p[p].alive) was |= (uint8_t)(1u << p);
+        mp_guest_rules(&r->match, &r->online.authority, snap, me);
+        for (int p = 0; p < r->match.game.count; p++) {
+            const int w = mp_snapshot_slot(me, (unsigned)p), sl = p ? mp_level_bot_slot(p) : -1;
+            if (!(was >> p & 1u) || r->match.game.p[p].alive || !r->match.game.p[p].in_game || w < 0 || (unsigned)w >= r->online.ticket.humans) continue;
+            if (!p) mp_deathvox_play(0, mp_dv_voc(0, 0, 0, 0), cam, 1);
+            else if (sl >= 0) { const gameplay_actor_t *a = &gameplay.actors[sl]; const float head[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height * 0.9f }; mp_deathvox_play(p, mp_dv_voc(0, 0, 0, 0), head, 0); }
+        }
+    }
     r->end_ticks = r->online.authority.end_ticks;
     /* These are state references, not a reliable event stream or a kill feed. */
     for (unsigned p = 0; p < n; p++) {
