@@ -209,6 +209,16 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
 #include "serial_tier.h"   /* QUIET / FULL serial rows (F-SERIAL-TIER) */
+#if DCE_MULTIPLAYER
+#include <kos/dbgio.h>
+#include <kos/dbglog.h>
+#include <kos/mutex.h>
+#include <kos/thread.h>
+#include <arch/arch.h>
+#include <dc/g2bus.h>
+#include <dc/vblank.h>
+#include <dc/net/broadband_adapter.h>
+#endif
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* DEBUG MEMORY LOG / LOG ON SCREEN (dev images): this file's printf lines go to the serial log as before and, while one of the rows is on, into a ring the
@@ -38915,15 +38925,6 @@ static int mp_level_guest(void) {
 }
 
 #if SERIAL_VERBOSE
-#include <arch/irq.h>
-#include <kos/dbgio.h>
-#include <kos/dbglog.h>
-#include <kos/mutex.h>
-#include <kos/thread.h>
-#include <arch/arch.h>
-#include <dc/g2bus.h>
-#include <dc/vblank.h>
-#include <dc/net/broadband_adapter.h>
 #define MP_NIC(reg) (0xa1000000u + 0x1700 + (reg))   /* broadband_adapter.c NIC() */
 /* Test images: DMA channel 0 is reserved and KOS never starts it, yet a guest panicked on its end interrupt (0640).
  * Name the registers, the interrupted thread and the last step, then carry on so the next fault shows too. */

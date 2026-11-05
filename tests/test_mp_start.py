@@ -74,10 +74,10 @@ void mp_net_finish(const mp_net_ticket_t *ticket, int reason) {
     assert(ticket); ended++; last_reason=reason;
 }
 static int level_multiplayer_run(const controls_t *ctl, const video_t *vid,
-        unsigned map, int teams, int team, unsigned bodies, int skill,
-        int32_t score, int female, const mp_net_ticket_t *ticket, void *native_probe) {
-    assert(!ctl && !vid && map==7 && teams==1 && team==1 && bodies==1 &&
-           skill==MP_SKILL_NORMAL && score==25 && female==1);
+        unsigned map, int type, int team, unsigned bodies, int skill,
+        int32_t score, int female, int armour, const mp_net_ticket_t *ticket, void *native_probe) {
+    assert(!ctl && !vid && map==7 && type==1 && team==1 && bodies==1 &&
+           skill==MP_SKILL_NORMAL && score==25 && female==1 && !armour);
     assert(!native_probe);
     assert(ticket && ticket->role==role && ticket->match.seed==177);
     ran++; return -1; /* failed real loader must unwind the same ticket */
@@ -108,13 +108,13 @@ int main(void) {
     reset(6); assert(mp_level_wait_loaded(active)==-1);
     assert(asset_checks==1 && !loaded && !reads && !shows); /* old timing never crosses LOADED */
     reset(0); admitted=0;
-    assert(level_multiplayer_online(NULL,NULL,1)==-1 && !ran && !ended);
+    assert(level_multiplayer_online(NULL,NULL,1,0)==-1 && !ran && !ended);
     assert(strstr(campaign_error,"no current network match"));
     for (role=NET_ROLE_HOST; role<=NET_ROLE_GUEST; role++) {
         reset(0); admitted=1;
         offered=(mp_net_ticket_t){.match={1,7,1,25,177,1234},.nonce=19,.role=role};
         offered.player[role==NET_ROLE_HOST ? 0 : 1].colour=170;
-        assert(level_multiplayer_online(NULL,NULL,1)==-1);
+        assert(level_multiplayer_online(NULL,NULL,1,0)==-1);
         assert(ran==1 && ended==1 && last_reason==NET_R_CLOSED && !admitted);
     }
     puts("mp_start: PASS"); return 0;
@@ -144,7 +144,7 @@ int main(void) {
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("menu_net_load_ready && menu_net_load_ready()", menu)
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        online = main[main.index("} else if(action==19)"):main.index("#endif", main.index("} else if(action==19)"))]
+        online = main[main.index("} else if(action==20)"):main.index("#endif", main.index("} else if(action==20)"))]
         self.assertIn("level_multiplayer_online(&menu.controls,&menu.video,", online)
         self.assertNotIn("menu.mp_map", online)  # immutable agreed ticket owns the map
         self.assertIn("if (status == 5 && !online && !native_probe) continue;", level)  # fresh ticket for online rematch

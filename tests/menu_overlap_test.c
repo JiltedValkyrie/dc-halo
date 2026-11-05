@@ -264,10 +264,10 @@ int main(int argc, char **argv) {
                         if (pg == 4 && row > MP_JOIN_HOST) continue;
                         menu_init(&m);
                         if (wide) m.video.res_index = VIDEO_RES_WIDE;
-                        m.theme = theme; m.mp_crossplay = (uint8_t)(v & 1 ? MENU_XPLAY_FIND | (v & 2 ? MENU_XPLAY_LAN_XBOX : MENU_XPLAY_LAN) : 0);
+                        m.theme = theme; m.mp_crossplay = (uint8_t)(v & 1 ? MENU_XPLAY_FIND | (v & 2 ? MENU_XPLAY_LAN : 0) : 0);
                         if (v & 2) { m.mp_net.ind.state = NET_IND_ONLINE; m.mp_net.busy = 1; }
                         if (v & 2) memcpy(m.mp_name, "WWWWWWWW", MENU_MP_NAME_LEN);
-                        if (v == 3) { m.mp_net.xb_state = MENU_XB_DONE; m.mp_net.xb_count = 4; for (int i = 0; i < 4; i++) m.mp_net.xb_ip[i] = 0xFFFFFFF8u + (uint32_t)i; }   /* LAN XBOX JOIN: the count and four widest addresses */
+                        if (v == 3) m.mp_net.pub_ip = 0xFFFFFFF8u;   /* the longest address the HOST page can show */
                         if (pg == 0) { m.page = PAGE_MP_HUB; m.mp_hub_row = (uint8_t)row; }
                         else if (pg < 3) { m.page = PAGE_MP_KIND; m.mp_kind = pg == 1 ? MP_KIND_FIND : MP_KIND_LAN; m.mp_kind_row = (uint8_t)row; }
                         else { m.page = PAGE_MP_JOIN; m.mp_kind = pg == 3 ? MP_KIND_LAN : MP_KIND_H2H; m.mp_join_row = (uint8_t)row; }

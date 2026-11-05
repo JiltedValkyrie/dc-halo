@@ -178,8 +178,8 @@ int main(int argc,char **argv) {
     CHECK(menu_net_crossplay(&m,0)==0 && !m.mp_native);
 
     setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);CHECK(generation>first);
-    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_FIND && cancelled && data_job);
-    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP);
+    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_KIND && cancelled && data_job);
+    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_HUB);
     tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_LEAVE);
     m.mp_leave_row=MP_LEAVE_DISCONNECT;tap(&m,INPUT_ACCEPT);
     CHECK(m.mp_start_wait==2 && m.page==PAGE_MP_LEAVE && active);
@@ -188,11 +188,11 @@ int main(int argc,char **argv) {
 
     /* LOCAL cannot escape an active native arena; Back cancels its deferred launch. */
     setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);
-    tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP && active);
-    m.mp_row=MP_HUB_LOCAL;tap(&m,INPUT_ACCEPT);CHECK(m.page==PAGE_MP_LOCAL);
-    m.mp_row=MP_ROW_START;tap(&m,INPUT_ACCEPT);
+    tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_HUB && active);
+    m.mp_hub_row=MP_HUB_LAN;tap(&m,INPUT_ACCEPT);CHECK(m.page==PAGE_MP_KIND && m.mp_kind==MP_KIND_LAN);
+    m.page=PAGE_MP;m.mp_map=m.mp_type=0;m.mp_score=0;m.mp_row=MP_ROW_START;tap(&m,INPUT_ACCEPT);
     CHECK(m.mp_start_wait==1 && !m.launch_level && active);
-    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP && !m.mp_start_wait && active);
+    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_KIND && !m.mp_start_wait && active);
     data_ticks=0;tick(&m);tick(&m);CHECK(!active && !m.launch_level);
     finish(&m);
 

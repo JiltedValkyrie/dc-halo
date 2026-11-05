@@ -3,6 +3,9 @@
 #include "io_prof.h"   /* the IO tab: time on the game thread inside disc calls (docs/plans/FEATURE_GAPS.md F127) */
 #if defined(_arch_dreamcast) || defined(DISCIO_REAL)
 #include <string.h>
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
+#include <kos/thread.h>
+#endif
 
 #define DISC_SECTOR 2048u
 #define DISC_BOUNCE 16384u   /* 8 sectors: a misaligned destination streams through this in order */
@@ -95,6 +98,27 @@ out:
     return done / size;
 #endif
 }
+
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
+/* F-MP-DISC-RETRY: KOS iso_read fails a read with EIO when it finds its own last stream request still marked in progress (cdrom_stream_request, "Previous DMA
+ * request"): the short tail of a stream read waits on the transfer count, the flag clears later, in the G1 interrupt. Which reads meet it follows the heap's
+ * alignment. A failed read has moved the file position, so go back, let the interrupt run, ask again. A true read error still fails after the tries. MP ELF only. */
+#define DISC_RETRIES 8u
+static size_t disc_fread_retry(void *dst, size_t size, size_t count, FILE *f) {
+    const long pos = ftell(f);
+    size_t got = disc_fread_impl(dst, size, count, f);
+    static unsigned said;
+    for (unsigned i = 0; got != count && ferror(f) && pos >= 0 && i < DISC_RETRIES; i++) {
+        if (said < SLOW_ROWS) { said++; printf("DISC RETRY read at %ld, %lu B, try %u\n", pos, (unsigned long)(size * count), i + 1); }
+        clearerr(f);
+        thd_sleep(2);
+        if (fseek(f, pos, SEEK_SET)) break;
+        got = disc_fread_impl(dst, size, count, f);
+    }
+    return got;
+}
+#define disc_fread_impl disc_fread_retry
+#endif
 
 size_t disc_fread(void *dst, size_t size, size_t count, FILE *f) {
     const uint64_t io_t = IO_T0();

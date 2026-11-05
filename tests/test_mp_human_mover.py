@@ -47,7 +47,7 @@ class HumanMover(unittest.TestCase):
                     exe = directory / f"mover-{int(fast)}-{multiplayer}.exe"
                     flags = ["-ffast-math", "-Wno-nan-infinity-disabled"] if fast else []
                     cmd = [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                           f"-DDCE_MULTIPLAYER={multiplayer}", "-Dmemalign(a,n)=malloc(n)",
+                           f"-DDCE_MULTIPLAYER={multiplayer}", "-Dmemalign(a,n)=malloc(n)", "-DMP_CRUMB(step)=((void)0)",
                            "-Isrc", f"-I{directory}", f"-I{sh4zam / 'include'}",
                            "tests/mp_human_mover_test.c", "src/bipmove.c", "src/collision.c",
                            "-lm", "-o", str(exe)]

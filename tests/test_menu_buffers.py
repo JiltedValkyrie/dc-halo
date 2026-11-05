@@ -66,7 +66,7 @@ class MenuBuffersTest(unittest.TestCase):
         level["level_view_match"] = re.sub(r"^\s*#endif\b", "", shared.split("{", 1)[1][:-1], count=1)
         for wrapper, call in (
             ("level_view", "level_view_match(name, controls, video, resume, NULL)"),
-            ("level_multiplayer", "level_multiplayer_run(controls, video, mp_index, teams, team, bots, skill, score_to_win, human_female, NULL, NULL)"),
+            ("level_multiplayer", "level_multiplayer_run(controls, video, mp_index, type, team, bots, skill, score_to_win, human_female, human_armour, NULL, NULL)"),
         ):
             self.assertEqual(" ".join(strip_comments(level[wrapper]).split()), f"return {call};", wrapper)
         # Online admission may inspect its ticket before entering the shared
@@ -78,11 +78,11 @@ class MenuBuffersTest(unittest.TestCase):
         probe = " ".join(online[probe_start:probe_end].split())
         self.assertEqual(probe, "#if DCE_OPENCE_WORLD_PROBE opence_lobby_t *native=mp_net_native_probe_take(); "
                          "if (native) { const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,"
-                         "MP_SKILL_NORMAL,15,0,NULL,native); mp_net_native_probe_finish(native); return result; } #endif")
+                         "MP_SKILL_NORMAL,15,0,0,NULL,native); mp_net_native_probe_finish(native); return result; } #endif")
         baseline = online[:probe_start] + online[probe_end:]
         prefix = baseline[:baseline.index("const int result = level_multiplayer_run(")]
         calls = set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", prefix)) - {"if", "sizeof"}
-        self.assertLessEqual(calls, {"mp_net_poll", "mp_net_take_load", "snprintf"})
+        self.assertLessEqual(calls, {"mp_net_poll", "mp_net_take_load", "snprintf", "level_set_alt_chief", "mp_net_directory_drained", "timer_ms_gettime64", "thd_sleep", "for", "thd_create_ex", "vblank_handler_add", "irq_set_handler", "irq_set_global_handler"})
         for name in ENTRY_POINTS:
             self.assertIn(name, level, name)
             target = RELEASE_DELEGATES.get(name, name)

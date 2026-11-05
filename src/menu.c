@@ -1283,7 +1283,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             if (m->mp_kind != MP_KIND_H2H) { m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_JOIN; } else m->page = PAGE_MP_HUB;
             return MENU_BACK;
         }
-        if (m->page == PAGE_MP) {   /* SET UP MATCH back to the HOST row it came from */
+        if (m->page == PAGE_MP) {   /* SET UP MATCH back to the HOST row it came from; a START waiting for the link to close is cancelled */
+            m->mp_start_wait = 0;
             if (m->mp_kind == MP_KIND_H2H) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_HOST; m->mp_join_edit = 0; } else { m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_HOST; }
             return MENU_BACK;
         }
