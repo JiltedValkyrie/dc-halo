@@ -287,3 +287,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: cites rasterizer_xbox_screen_effect.c:128-130, accepts cost ~3 ms a layer, 4 layers ~12 ms worst; Cortana: needs a front-buffer read (feasibility unproven) or render-to-texture (150-600 KB VRAM); a ghost of the wrong shape invents a look.
 - Call: SKIP the convolution (warp and blur), DEPARTURE row; build tint, additive desaturation glow and light enhancement (Parity fixes 1 and 2); set_video x3 (c10 x50 scanline/noise) out, own row. a10 FROZEN.
 - Why: c40 cutscenes already run slow (8 fps), 4 extra full-screen layers on top cost more than the effect is worth; no front-buffer proof; reopen only if a boot shows the moments missing.
+
+## 2026-11-05 Cortana chest light: resident +996 B, no offset
+- Question: Parity: resident growth with no offset = BACK by the review gate; Senior: no dead path or table found to cancel it (shared dyn_shade_chunk already saved 448 B).
+- Sides: Parity: PASS on the code, cannot waive by the letter, a10a 2,732 KB free (11-02 serial), a10b 1,081 KB free already under the floor (accepted departure F90), -996 B changes neither verdict; Senior: release level.o text +968 B, BSS +28 B, MP = HEAD, VRAM 0, AICA 0, 0.96-1.68 ms only while she is on screen.
+- Call: WAIVE the offset, accept +996 B resident (her order 2026-11-05: "Just put the chest light in and finish"). On in every preset, no player text, a10 screens skipped, no MP.
+- Why: 996 B is 0.05 % of the 2 MB floor, her explicit order; a real heap-after-load row from the new image's a10 gameplay boot replaces the stale logs (boot check: LOADRAM, HEAP after load).
