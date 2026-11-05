@@ -321,7 +321,7 @@ class MpBotItems(MpEngineHost):
 
 
 class MpVideo(unittest.TestCase):
-    """F15.d (her b3 items 1 + 2): a match draws at 90 % with BUMP MAP off (level.c video_apply_options, MP ELF only), and the MP ELF's VIDEO tabs list no row
+    """F15.d (her b3 items 1 + 2): a match draws at 90 % (level.c video_apply_options, MP ELF only), and the MP ELF's VIDEO tabs list no row
     that changes nothing in a match (menu.c, Cortana's list). The campaign tables and notes stay as they are (SH-4 compared)."""
 
     def test_fixed_profile(self):
@@ -329,7 +329,7 @@ class MpVideo(unittest.TestCase):
         self.assertIn("#define MP_DRAW_OPTION VIDEO_DRAW_XTREME", lv)
         self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) scenery_option = MP_DRAW_OPTION;", lv)   # before DYNAMIC is read: no DYNAMIC in a match
         self.assertLess(lv.index("if (mp_mode) scenery_option = MP_DRAW_OPTION;"), lv.index("    dd_on = video_draw_dynamic(scenery_option) && !firefight_mode;"))
-        self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) bump_far = 0.0f;", lv)
+        self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) bump_screen_far = 0.0f;", lv)   # F-BUMP-REMOVE: no bump on the a10 screen in a match (it is no a10 there); pinned positively
         # Parity 11-03: no player hidden by range in a match (veil: alpha 0 and no reticle / shot / melee / projectile, gameplay.c:1391, :1416, :2518, :3048)
         self.assertIn("veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && reach < far_gameplay && !hide_off;", lv)
         self.assertIn("gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode &&", lv)   # nor asleep
@@ -355,7 +355,7 @@ class MpVideo(unittest.TestCase):
         counts = re.findall(r"const int video_tab_row_count\[VIDEO_TABS_ALL\] = \{ ([\d, ]+) \};", mp)
         self.assertEqual([[int(x) for x in c.split(",")] for c in counts], [shaders_test, shaders_off])
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        for note in ("Sets all but resolution and AGE. XTREME asks first. In a match: 90% distance, no bump.", "Sets every tab, AGE aside. In a match: 90% distance, no bump."):   # Gouache + Scholar 11-03 (AGE and the XTREME question as the campaign line)
+        for note in ("Sets all but resolution and AGE. XTREME asks first. In a match: 90% distance.", "Sets every tab, AGE aside. In a match: 90% distance."):   # Gouache + Scholar 11-03 (AGE and the XTREME question as the campaign line)
             self.assertIn(note, draw)
             self.assertLessEqual(len(note), 100)
 

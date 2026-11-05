@@ -73,7 +73,7 @@ typedef struct {
     int particles;        /* index into video_particle_cap[]: fx.c particle pool and scorch quality */
     int flash_objects;    /* the flashlight lights actors and scenery too (off: the world only) */
     int detail_distance;  /* index into video_detail_distance[]: detail map range, 0 = off */
-    int bump_distance;    /* index into video_bump_distance[]: native PVR bump range, 0 = off */
+    int bump_distance;    /* F-BUMP-REMOVE: the HALOCFG byte (VIDEO_MORE_AT + 5), index into video_bump_distance[]. No menu row and not part of a preset match (a saved value never reads CUSTOM); QUALITY writes it. ONLY the a10 monitors screen (F82, frozen) reads it: the only live bump left (level.c bump_far) */
     int object_distance;  /* index into video_object_distance[]: how far props, vehicles and allied / neutral bipeds draw (level.c object_reach), last entry = the far clip */
     int far_props;        /* FAR PROPS (user 2026-10-29, Halo: DCE DEPARTURE): 0 OFF, 1 ON. The XFAR far-far trees (2-card crosses) and rocks past OBJECT DISTANCE (level.c xfar_on); OFF loads no xfar paks and
                            * trees and rocks fade out at the object distance. Campaign only: OUTPOST / FIREFIGHT always run XFAR. HALOCFG v40: byte 319 bit 1 (a v39 or older save: ON). Every preset ON (video_presets) */
@@ -213,7 +213,7 @@ enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_SHINE
        VIDEO_TABS_ALL };   /* INFO .. TOOLS: PAGE_DEBUG's tabs (SETTINGS > DEBUG, dev images only), the same row table and input as PAGE_VIDEO */
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS,    /* DISPLAY */
-    VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
+    VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
     VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
     VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_ANTI_ALIASING, /* SHADERS: */ VROW_SHADER_WATER,
@@ -321,7 +321,7 @@ extern const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT];  
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_BUMP_DISTANCE_COUNT 7
 #define VIDEO_BUMP_DISTANCE_DEFAULT 1   /* 3 wu: Balanced (v28; 6 wu before) */
-extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
+extern const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24; F-BUMP-REMOVE: read by the a10 monitors screen only (Performance 0, Balanced 3, Fidelity 9, Xtreme 24) */
 #define VIDEO_OBJECT_DISTANCE_COUNT 6
 #define VIDEO_OBJECT_DISTANCE_DEFAULT 1   /* 16 wu: Balanced (v37, user 2026-10-22; 24 wu in v28-36, 36 wu before) */
 #define VIDEO_OBJECT_DISTANCE_FAR (VIDEO_OBJECT_DISTANCE_COUNT - 1)   /* the last entry is 0 = the far clip */

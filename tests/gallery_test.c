@@ -641,7 +641,7 @@ int main(void) {
     CHECK(g.res_index == VIDEO_RES_DEFAULT && video_res_width[g.res_index] == 640, "640x480");
     CHECK(g.anti_aliasing == VIDEO_AA_2X, "AA 2X");
     CHECK(g.draw_distance == VIDEO_DRAW_COUNT - 1 && video_draw_scale[g.draw_distance] == 1.0f, "draw 100%%");
-    CHECK(g.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && g.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1, "detail / bump furthest");
+    CHECK(g.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1, "detail furthest");
     CHECK(g.object_distance == VIDEO_OBJECT_DISTANCE_FAR && g.object_detail == VIDEO_OBJECT_XTREME, "objects FAR, XTREME");
     CHECK(g.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && g.object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH, "lighting top, shadows FOGGY HILL (HIGH) (the viewer's fixed shadow)");
     CHECK(g.armour_detail == 1 && g.flash_objects == 1 && g.age == 55, "on / on / the player's AGE (CHEST MOTION), not forced to the top");
@@ -657,7 +657,7 @@ int main(void) {
         unsigned sq = 0, sg = 0;   /* the shadow by its cost position (video_shadow_order), not its enum value */
         for (unsigned k = 0; k < VIDEO_SHADOW_MENU; k++) { if (video_shadow_order[k] == q.object_shadows) sq = k; if (video_shadow_order[k] == g.object_shadows) sg = k; }
         CHECK(g.res_index >= q.res_index && video_draw_percent(g.draw_distance) >= video_draw_percent(q.draw_distance) && video_object_tier(g.object_detail) >= video_object_tier(q.object_detail) && g.particles >= q.particles &&
-              g.flash_objects >= q.flash_objects && g.detail_distance >= q.detail_distance && g.bump_distance >= q.bump_distance && wg >= wq &&
+              g.flash_objects >= q.flash_objects && g.detail_distance >= q.detail_distance && wg >= wq &&
               g.reflection_vehicles >= q.reflection_vehicles && g.reflection_armour >= q.reflection_armour && g.object_lighting >= q.object_lighting &&
               sg >= sq && g.reflection_distance >= q.reflection_distance && g.anti_aliasing >= q.anti_aliasing &&
               g.object_distance >= q.object_distance && g.armour_detail >= q.armour_detail, "preset %d sets a knob above the gallery", preset);

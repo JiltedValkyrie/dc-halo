@@ -405,7 +405,7 @@ int main(void) {
     assert(b.video.res_index == 1 && !memcmp(&a.controls, &b.controls, sizeof(a.controls)));
     assert(b.video.draw_distance == VIDEO_DRAW_DEFAULT && b.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT &&
            b.video.particles == VIDEO_PARTICLE_DEFAULT && b.video.flash_objects == 1 &&
-           b.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT && b.video.bump_distance == VIDEO_BUMP_DISTANCE_DEFAULT &&
+           b.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT &&
            b.video.reflection_environment == video_presets[VIDEO_PRESET_DEFAULT].reflection_environment &&
            b.video.reflection_vehicles == video_presets[VIDEO_PRESET_DEFAULT].reflection_vehicles &&
            b.video.reflection_armour == video_presets[VIDEO_PRESET_DEFAULT].reflection_armour &&
@@ -428,7 +428,7 @@ int main(void) {
     assert(video_draw_scale[VIDEO_DRAW_60] == 0.6f && video_draw_scale[video_presets[VIDEO_PRESET_PERFORMANCE].draw_distance] == 0.3f &&
            video_presets[VIDEO_PRESET_FIDELITY].draw_distance == VIDEO_DRAW_INDEX(75) && video_presets[VIDEO_PRESET_XTREME].draw_distance == VIDEO_DRAW_INDEX(90));
     assert(VIDEO_DRAW_DEFAULT == VIDEO_DRAW_DYNAMIC && video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 &&   /* Balanced v28 (user 2026-10-21) */
-           video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 16.0f && video_bump_distance[VIDEO_BUMP_DISTANCE_DEFAULT] == 3.0f &&
+           video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 16.0f &&
            video_detail_distance[0] == 0.0f);
     /* versions 1-3 stored a render scale index: 100% (5) is 640x480, every lower scale the 320x240 video mode; the old 66%
      * default (index 3, versions 1-2) becomes 640x480 */
@@ -663,7 +663,7 @@ int main(void) {
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     assert(a.video.draw_distance == VIDEO_DRAW_DYNAMIC && video_detail_distance[a.video.detail_distance] == 16.0f &&
-           video_bump_distance[a.video.bump_distance] == 3.0f && video_object_distance[a.video.object_distance] == 16.0f &&
+           video_object_distance[a.video.object_distance] == 16.0f &&
            a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_reflection_distance[a.video.reflection_distance] == 12.0f &&
            a.video.reflection_armour == VIDEO_REFL_FULL && a.video.reflection_vehicles == VIDEO_REFL_BASIC &&
            a.video.reflection_environment == VIDEO_WALL_GLASS && a.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && a.video.object_detail == VIDEO_OBJECT_DYNAMIC &&

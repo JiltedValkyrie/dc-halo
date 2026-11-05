@@ -18,7 +18,7 @@ to set them all. Defaults are **Balanced**. Screen shape and HUD margin are neve
 
 Distances are shown in metres. Halo measures in world units (1 world unit = 10 feet = 3.048 m), so 16 world units is 49 m.
 
-In a MULTIPLAYER match (disc 3) every preset draws at a fixed **90%** with **bump maps off**; your saved values are kept for the campaign. On disc 3 the VIDEO tabs leave out the rows that change nothing in a match: Draw distance, Bump map, Cutscene detail, Chest motion (and on test images Grass, Snow, Play scene and Enemy hide/sleep off). In a match no player is hidden by distance.
+In a MULTIPLAYER match (disc 3) every preset draws at a fixed **90%**; your saved values are kept for the campaign. On disc 3 the VIDEO tabs leave out the rows that change nothing in a match: Draw distance, Cutscene detail, Chest motion (and on test images Grass, Snow, Play scene and Enemy hide/sleep off). In a match no player is hidden by distance.
 
 Pause-menu changes apply on resume; a resolution
 or anti-aliasing change applies only after exiting to the menu and loading again. **XTREME** recommends 320x240; its confirmation (UP / DOWN choose, A selects) can keep the current resolution instead. Menus and movies stay 640x480.
@@ -53,7 +53,7 @@ shine. Fidelity keeps Medium's character models and spends the rest on distance:
 | Flashlight on objects | on | on | on | on |
 | Flashlight sensitivity (not set by QUALITY) | 125% | 125% | 125% | 125% |
 | Detail maps | 9 m | 49 m | 73 m | 73 m |
-| Bump maps | off | 9 m | 27 m | 73 m |
+| Bridge screen bump (Pillar of Autumn nav screens, no menu row) | off | 9 m | 27 m | 73 m |
 | Object distance | 49 m | 49 m | 73 m | far clip |
 | Far props | On | On | On | On |
 | Enemies past the object distance | hidden until they fight you (they fade in over half a second) | same | same | always drawn |
@@ -104,7 +104,7 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 | Tab | Rows |
 |---|---|
 | DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, Field of view, HUD margin, Restore defaults |
-| DISTANCE | Draw distance, Object distance, Far props, Detail distance, Bump map, Reflection distance |
+| DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
 | OBJECTS | Object detail, Cutscene detail, Object lighting, Object shadows, Armour detail, Flashlight on objects, Flashlight sensitivity, Chest motion |
 | SHINE | Wall + glass shine, Vehicle shine, Character shine |
 | EFFECTS | Particles, Vehicle particles, Water ripples (test images also: Grass, Snow) |
@@ -123,7 +123,6 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 | Moving beach surf (no menu row, QUALITY only) | 1 or 2 layers | The Silent Cartographer's surf band slides in: the wave picture drifts across a soft mask in two layers at 14 and 19 second speeds. Performance draws one layer (thinner foam), every other tier two. The clouds on that map drift too, once around the sky every 3 minutes. |
 | Anti-aliasing | off, 2X | (Greyed and off at 768x480 WIDE.) Smoother, steadier near-vertical edges (poles, door frames, walls' sides), the HUD included. Horizontal only: flat, near-horizontal edges keep their steps. Performance off, 2X on the others. Applies after exiting to the menu and loading again. |
 | Detail distance | off, 9, 18, 27, 37, 49, 73 m | How far Halo's fine grain detail maps draw on near walls; they fade over the last 30%. Water ripples and the sliding picture on a30's rivers and waterfalls and d20's coolant drain show out to 146 m (the draw distance when that is shorter) at every setting, even with this off. [docs/archive/graphics/DETAIL_MAPS.md](archive/graphics/DETAIL_MAPS.md), [docs/archive/campaign/MAPS.md](archive/campaign/MAPS.md) Water. |
-| Bump map | off, 9, 18, 27, 37, 49, 73 m | Real bump lighting on supported walls: the moving light reveals the surface. Range fades over the last 30%. Performance off, Balanced 9 m, Fidelity 27 m, Xtreme 73 m; off in a MULTIPLAYER match. [docs/archive/graphics/DETAIL_MAPS.md](archive/graphics/DETAIL_MAPS.md). |
 | Object distance | 37, 49, 73, 110, 168 m, far clip | How far props (rocks, trees, crates, other scenery), vehicles, and friendly or neutral characters (marines and the like) are drawn, never past the draw distance's far clip. They fade in over the last 15% of the distance instead of popping. With FAR PROPS on, trees fade into simple crossed pictures and big rocks into simple low-detail rocks over the last 15% of this distance, and these stay out to 152 m (never past the far clip; only when the object distance is under 152 m), fading out over the last 15% of that; small rocks keep their own shape. With FAR PROPS off trees and rocks fade out at this distance like every other prop. Performance 49 m, Balanced 49 m, Fidelity 73 m, Xtreme far clip. Doors, panels and wall lights follow this distance too and fade the same way; a door that fills a doorway draws to 46 m x draw distance instead (a doorway door that vanished would leave an open hole); the weapons and equipment lying in the level draw to 91 m x draw distance and fade over their last 15% (27 m at 30%, Performance; 69 m at 75%, Fidelity; 82 m at 90%, Xtreme, and on DYNAMIC, Balanced, which counts its 90% start; 91 m at 100%): DYNAMIC shortening the distance, its 50% floor in a vehicle and a30's cave never draw them shorter than that, though at DYNAMIC's lowest distances the fog may thin the farthest few metres; anything the map editor gave its own draw distance keeps that distance and fades over its last 15% too. Enemies past it are hidden and your shots and aim assist pass through them, until one fights you: it fades in over half a second and stays until it dies or stops fighting, then fades out (explosions still reach hidden enemies, and any hurt one wakes up). Hidden enemies are still there for the mission. An enemy fighting your allies counts as fighting. Dead bodies fade out over a second. Not affected: snipers and anyone shooting at you, enemies riding a vehicle (they follow the vehicle), the world itself and cutscenes. A vehicle you ride, or one with a gunner or driver shooting at you, always draws to the far clip, and so does the Chief seated in a vehicle. Enemy ships (Banshee, Ghost, Wraith, Covenant dropship) ignore this slider and DRAW DISTANCE: they draw out to the map's full fog distance (a30 488 m, b40 610 m, most maps 274 m), and once one is under 32 pixels across it becomes a flat picture of itself. Allies past 37 m use their low model and keep animating. |
 | Far props | Off, On | Trees and rocks past the object distance. **On** keeps simple far trees (crossed pictures) and rocks out to 152 m (never past the far clip), fading out over the last 15%; **Off** fades them out at the object distance like every other prop, and the simple shapes are not loaded at all. Takes effect at the next load. Only the campaign: OUTPOST and FIREFIGHT always show trees and rocks this way, whatever the setting says. |
 | Wall + glass shine | off, low, medium, high, max | In play, MAX looks as HIGH and real glass as glass chrome (the real maps show in cutscenes and the ONI DATABASE). Shine on the level's metal walls, floors and pipes, and on every glass (windows, doors, cryo tubes, monitors, lifepods, vehicle windshields). OFF: no shine, glass only tinted. LOW (Balanced): the chrome picture on every glass, nothing on the walls. MEDIUM: a chrome picture slides over metal walls too, as you turn and move (the N64 look), on the nearest reflective walls. HIGH: the chrome tinted by each map's colour, on twice as many walls. MAX: Halo's own reflection maps over walls and glass. When the allowance runs out, the reach pulls in and fades. Glass shine stops at REFLECTION DISTANCE too. Performance off, Balanced low, Fidelity high, Xtreme max. |
@@ -172,7 +171,7 @@ playing when you go back to the menu.
 - Tabs: HEROES (the Chief, Cortana's Halo 2 model, Keyes, Johnson, 343 Guilty Spark, the Halo ring), HUMANS, ENEMY
   (COVENANT / FLOOD / FORERUNNER), VEHICLES, WEAPONS, PROPS. 58 models; an entry from the other disc reads OTHER DISC.
 - Its own video settings, whatever the VIDEO tabs say (yours are not changed): every option at its top value, 640x480,
-  ANTI-ALIASING 2X, DRAW DISTANCE 100%, DETAIL and BUMP 73 m, OBJECT DETAIL XTREME, every reflection at MAX,
+  ANTI-ALIASING 2X, DRAW DISTANCE 100%, DETAIL 73 m, OBJECT DETAIL XTREME, every reflection at MAX,
   REFLECTION DISTANCE 98 m, ARMOUR DETAIL on, PARTICLES 256, no texture cap, plus the graphics chip's super-sampled
   texture filter. Only WIDESCREEN and HUD MARGIN are yours (they describe your TV). OBJECT LIGHTING and OBJECT SHADOWS
   use the viewer's lights and floor. CALIBUR and WORLD SERIES use each character's custom shadow shell when available.
@@ -462,7 +461,7 @@ CARNAGE REPORT: every player's place, name, score, kills, assists and deaths so 
 
 TEAM games: a small triangle in your team's colour floats over every teammate at any distance (FRIEND MARKERS on); it shrinks the farther they are, smallest from about 30 m. With RADAR OTHERS on, each teammate's name sits over it, dimmer from 45 m; enemies show no name. In a free for all there is no triangle and every player's name shows (RADAR OTHERS on). Hold your aim on any player within 60 m and their name (11 letters at most) fades in at the top of the screen.
 
-Video in a match: draw distance fixed at 90%, bump maps off, whatever the preset (see [Video settings](#video-settings)).
+Video in a match: draw distance fixed at 90%, whatever the preset (see [Video settings](#video-settings)).
 
 ## RECORDINGS (extras: scene replay)
 
