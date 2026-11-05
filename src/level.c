@@ -10290,6 +10290,9 @@ static const float *draw_cc;   /* draw_part: the change colour of the part being
 #if DCE_MULTIPLAYER
 /* F15.c: the match player a drawn Spartan belongs to: a bot's actor (row p - 1) or its body, the human's body (player_body, on foot or seated) or his
  * corpse; -1 none. */
+#if SERIAL_VERBOSE
+static uint32_t mp_body_drawn[2];
+#endif
 static int mp_cc_player(const model_t *m, const placement_t *pl) {
     if (!mp_live) return -1;
     uint32_t id;
@@ -10309,6 +10312,9 @@ static int mp_cc_player(const model_t *m, const placement_t *pl) {
 static int mp_cc_prepare(const model_t *m, const placement_t *pl) {
     const int p = mp_cc_player(m, pl);
     if (p < 0) return 0;
+#if SERIAL_VERBOSE
+    if (p < 2) mp_body_drawn[p]++;   /* NET body row: this body reached the draw (F-NET-REMOTE-BODY) */
+#endif
     float rgb[3];
     mp_change_colour(mp_live->game.v.teams, mp_live->game.p[p].team, mp_colour_row[p], rgb);
     for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) { memcpy(cc_colour.rgb[c], rgb, sizeof(rgb)); cc_colour.row[c] = 0xFFu; }
@@ -39032,6 +39038,7 @@ static mp_run_t *mp_run;
 #include "vmu_leaderboard.h"
 /* Synchronous sample: local game rows already contain applied guest authority.
  * Native presentation probe has no score binding and must not display zeros. */
+int vmu_match_active(void) { return mp_run && !mp_leave && (mp_mode == 1 || mp_mode == 2); }
 void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) {
     mp_run_t *r=mp_run;
     if (!r || !r->ready || mp_leave || (mp_mode!=1 && mp_mode!=2) ||
@@ -41493,6 +41500,16 @@ static void mp_level_net_row(void) {
     mp_level_veh_rows(r, now - mp_row_ms >= 1000u);
     if (now - mp_row_ms < 1000u) return;
     mp_row_ms = now;
+    {   /* F-NET-REMOTE-BODY: the other human's actor, its placement and whether it reached the draw */
+        const int sl = mp_level_bot_slot(1);
+        int pi = -1;
+        if (sl >= 0) for (uint32_t k = static_placement_count; k < placement_count; k++) if (placements[k].actor == sl) pi = (int)k;
+        const gameplay_actor_t *ba = sl >= 0 ? &gameplay.actors[sl] : NULL;
+        const placement_t *bp = pi >= 0 ? &placements[pi] : NULL;
+        printf("NET body slot=%d st=%d fl=%x tag=%lu pl=%d model=%d hid=%d clus=%d veil=%.2f pos=%.1f,%.1f,%.1f drawn me=%lu other=%lu\n", sl, ba ? ba->state : -1, ba ? (unsigned)ba->ai_flags : 0u, ba ? (unsigned long)ba->model_tag : 0ul,
+               pi, bp ? (int)bp->model : -1, bp ? bp->hidden : -1, bp ? bp->cluster : -9, bp ? (double)placement_veil(bp) : -1.0, ba ? (double)ba->pos[0] : 0.0, ba ? (double)ba->pos[1] : 0.0, ba ? (double)ba->pos[2] : 0.0,
+               (unsigned long)mp_body_drawn[0], (unsigned long)mp_body_drawn[1]);
+    }
     float v[2][5]; memset(v, 0, sizeof v);
     const int guest = r->online.ticket.role == NET_ROLE_GUEST, slot = mp_level_bot_slot(1);
     memcpy(v[guest], gameplay.player_pos, 12);
