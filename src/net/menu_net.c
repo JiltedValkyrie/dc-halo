@@ -6,7 +6,7 @@
  * its error and CONNECTION LOST stay on the page until the next HOST / JOIN.
  *
  * Who the player is on the wire (HELLO / WELCOME): the callsign is the OUTPOST profile's (m->op.tag, 1-4 characters; "SPARTAN" when there is none, Lead 2026-11-03: CE has no default player name, SPARTAN is the human default of MP_BOT_NAMES.md), the colour
- * the team's in TEAM SLAYER (RED / BLUE, OpenCE game_engine.c:7150 team colour) else the profile's (m->op.colour, a hue, outpost_profile.h opp_colour_argb).
+ * byte the CUSTOMISE row and the team asked for (net_roster.h; the host resolves both in its roster, OpenCE game_engine.c:7150 team colour).
  * The build value comes from the version string, no disc read (src/net/mp_data_kos.c, her rule 11-05); a listed or joined match is admitted on it alone.
  * The menu owns the only controller; main.c must not tick a second lobby. Online LOAD dispatch never substitutes an offline launch. */
 #define MENU_NET_IMPLEMENTATION
@@ -36,8 +36,6 @@ static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
 #endif
 
 #define NET_POLL_GAP_ROW_MS 3000u
-#define MENU_NET_HUE_RED 0u      /* opp_colour_argb hues: 0 red, 170 blue (240 degrees) */
-#define MENU_NET_HUE_BLUE 170u
 
 static mp_lobby_t lobby;
 static uint8_t directory_leave_pending;
@@ -131,7 +129,7 @@ static void directory_host_poll(void) {
 
 static void menu_net_me(const menu_t *m, net_player_t *me) {
     memset(me, 0, sizeof *me);
-    me->colour = mp_type_teams(m->mp_type) ? (m->mp_team ? MENU_NET_HUE_BLUE : MENU_NET_HUE_RED) : m->op.colour;
+    me->colour = (uint8_t)((unsigned)menu_mp_armour(m) | (mp_type_teams(m->mp_type) && m->mp_team ? NET_COLOUR_BLUE : 0u));   /* net_roster.h: the CUSTOMISE row, and the team asked for */
     /* UI-09 CUSTOMISE NAME first, then the OUTPOST tag, then the default. The wire's name field is unchanged (NET_NAME_LEN, no protocol step). */
     size_t custom = 0, tag = 0;
     while (custom < MENU_MP_NAME_LEN && m->mp_name[custom]) custom++;
@@ -464,6 +462,8 @@ void menu_net_tick(menu_t *m) {
     v->players = (uint8_t)net_play_slots(&np, v->slots);
     v->capacity = (uint8_t)net_play_capacity(&np);
     v->vehicles = (uint8_t)(np.role == NET_ROLE_HOST ? np.vehicles : lobby.roster.valid && (lobby.roster.flags & NET_LIMIT_VEHICLES));
+    if (np.role == NET_ROLE_HOST && lobby.roster.valid && !np.locked && lobby.roster.humans == v->players)   /* the host's plates read what it sends: same order until START */
+        for (unsigned i = 0; i < v->players; i++) { v->slots[i].colour = lobby.roster.p[i].colour; memcpy(v->slots[i].name, lobby.roster.p[i].name, sizeof v->slots[i].name); }
     if (np.role == NET_ROLE_GUEST && lobby.roster.valid && net_play_joined(&np) && v->players) {   /* the host's list, its own ping kept on the host's plate */
         const net_roster_t *r = &lobby.roster;
         const net_play_slot_t host_plate = v->slots[0];

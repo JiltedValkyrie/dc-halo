@@ -27,6 +27,7 @@ typedef struct {
     uint8_t roster_sent[NET_MAX_GUESTS], slot_peer[NET_MAX_HUMANS];   /* host: slot -> play.peer index, 0xFF the host */
     uint8_t role, preparing, checked, data_error, verbose;
     uint8_t host_phase, host_load_taken, wait_valid, bots_wanted;     /* host: NET_PRE_* of this console; BOTS row */
+    uint8_t peer_age[NET_MAX_GUESTS], age_next;                       /* host: join order per peer, 0 not in the room (roster: the later joiner gives way) */
     uint8_t vehicles_wanted;                                          /* host: this match places vehicles (menu_net.c host_open) */
 } mp_lobby_t;
 /* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap. */
@@ -93,6 +94,25 @@ static inline void mp_lobby_dispatch(void *user, int kind, const uint8_t *data, 
              net_pregame_bind(mp_lobby_game_of(l, from), mp_lobby_session_of(l, from)) && mp_lobby_game_of(l, from)->phase == NET_PRE_RUN)
         d->game(d->user, kind, data, len);
 }
+/* Host: the roster's slots oldest first: the host, then the guests in the order they joined. Stamps newcomers, frees those gone. */
+static inline void mp_lobby_join_order(mp_lobby_t *l, unsigned humans, uint8_t *order) {
+    const net_play_t *p = &l->play;
+    for (unsigned i = 0; i < NET_MAX_GUESTS; i++) {
+        if (p->peer[i].state != NET_S_JOINED) { l->peer_age[i] = 0; continue; }
+        if (l->peer_age[i]) continue;
+        if (l->age_next == 0xFFu) {   /* compact, keeping the order */
+            uint8_t rank = 0;
+            for (unsigned a = 1; a <= 0xFFu; a++) for (unsigned g = 0; g < NET_MAX_GUESTS; g++) if (l->peer_age[g] == a) l->peer_age[g] = ++rank;
+            l->age_next = rank;
+        }
+        l->peer_age[i] = ++l->age_next;
+    }
+    unsigned k = 0;
+    order[k++] = 0;
+    for (unsigned a = 1; a <= l->age_next && k < humans; a++)
+        for (unsigned s = 1; s < humans; s++) if (l->peer_age[l->slot_peer[s]] == a) order[k++] = (uint8_t)s;
+}
+
 /* Host: the plates as the wire shows them. Before START it follows the room; START locks it, so slots stay the ticket's. */
 static inline void mp_lobby_roster_build(mp_lobby_t *l) {
     net_play_t *p = &l->play;
@@ -110,6 +130,11 @@ static inline void mp_lobby_roster_build(mp_lobby_t *l) {
     }
     t.humans = (uint8_t)n;
     t.bots = (uint8_t)net_limit_bots(l->bots_wanted, n, t.flags);
+    {
+        uint8_t order[NET_MAX_HUMANS];
+        mp_lobby_join_order(l, n, order);
+        net_roster_resolve_colours(&t, order, p->match.gametype == 1);
+    }
     if (!l->roster.valid || memcmp(&t.you, &l->roster.you, sizeof t - offsetof(net_roster_t, you))) {
         t.version = (uint8_t)(l->roster.version + 1u);
         if (!t.version) t.version = 1;

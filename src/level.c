@@ -39901,6 +39901,10 @@ static void mp_level_colours(mp_run_t *r, int human_row) {
     const int n = r->match.game.count < MP_MAX_PLAYERS ? r->match.game.count : MP_MAX_PLAYERS;
     for (int p = 1; p < n; p++) { mp_colour_row[p] = (uint8_t)mp_bot_colour_row(r->bot[p - 1].persona); used |= 1u << mp_colour_row[p]; }
     mp_colour_row[0] = (uint8_t)(human_row >= 0 && human_row < MP_PROFILE_COLOURS ? (unsigned)human_row : mp_unique_colour(used, mp_level_rand, r));
+    if (mp_mode == 2) {   /* a network match: each human's row from the host's roster (net_roster.h), the same on every console; the bots keep theirs */
+        const mp_net_ticket_t *t = &r->online.ticket;
+        for (int p = 0; p < n; p++) { const int w = mp_snapshot_slot(t->me, (unsigned)p); if (w >= 0 && (unsigned)w < t->humans) mp_colour_row[p] = (uint8_t)net_colour_row(t->player[w].colour); }
+    }
     printf("MP colours: %s, you profile row %u\n", r->match.game.v.teams ? "team red / blue" : "free for all", (unsigned)mp_colour_row[0]);
 }
 
@@ -42273,7 +42277,7 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
         (void)mp_net_poll(NULL, NULL);
     /* No offline START, second controller or local menu settings can
      * substitute a different map/variant/score after admission. A host's bots run at its skill; a guest only draws them. */
-    const int team = ticket.player[ticket.me].colour == 170;
+    const int team = (ticket.player[ticket.me].colour & NET_COLOUR_BLUE) != 0;
     const int result = level_multiplayer_run(controls, video, ticket.match.map, ticket.match.gametype, team,
                                             (unsigned)ticket.humans + ticket.bots - 1u, MP_SKILL_NORMAL, ticket.match.score, human_female, human_armour, &ticket, NULL);
     mp_net_finish(&ticket, result < 0 ? NET_R_CLOSED : NET_R_QUIT);
