@@ -29,16 +29,18 @@ class MatchSnapshot(unittest.TestCase):
         sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
         self.assertTrue((sh4zam / "sh4zam/shz_sh4zam.h").is_file())
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        begin = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
+        begin = level.index("/* Host: one per guest, slot p is remote[p - 1].")
         online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
+        begin = level.index("/* The guest's row on this host;")
+        helpers = level[begin:level.index('#include "vmu_leaderboard.h"', begin)]
         functions = "\n".join(function(level, name) for name in (
             "mp_level_receive", "mp_level_poll", "mp_level_snapshot_players", "mp_level_snapshot_authority", "mp_level_snapshot_send"))
         generated = online + """
-_Static_assert(sizeof(mp_online_t)==4264,"online state budget");
-_Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"existing storage fits");
-typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;gthrow_t gthrow[7];} mp_run_t;
+_Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"a network match costs less than the bots' A* work");
+typedef struct {uint8_t held;} mp_bot_trigger_t;
+typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;gthrow_t gthrow[7];mp_bot_trigger_t trig[7];float bot_camo[7];uint16_t bot_camo_ticks[7];} mp_run_t;
 static mp_run_t *mp_run;
-""" + functions
+""" + helpers + functions
         with tempfile.TemporaryDirectory(prefix="mp-snapshot-") as temp:
             directory = Path(temp)
             (directory / "mp_snapshot_generated.h").write_text(generated, encoding="utf-8")
@@ -68,7 +70,7 @@ static mp_run_t *mp_run;
         self.assertNotIn("gameplay.", receive)  # inbox acceptance cannot mutate combat/lifecycle
         self.assertNotIn("mp_match_died", receive)
         self.assertIn("mp_snapshot_reset(&r->online.snapshot)", level)
-        self.assertIn("net_rate_reset(&r->online.snapshot_rate)", level)
+        self.assertIn("net_rate_reset(&r->online.remote[g].snapshot_rate)", level)
 
 
 if __name__ == "__main__":

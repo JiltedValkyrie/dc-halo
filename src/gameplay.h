@@ -515,6 +515,7 @@ typedef struct {
     gameplay_player_t player;
     gameplay_actor_t actors[GP_MAX_ACTORS];
     gameplay_pickup_t pickups[GP_MAX_PICKUPS];
+    uint32_t mp_hurt_id;   /* GP_EVENT_HUMAN_HURT: whose body (its id carries the rumble source) */
     gameplay_projectile_t projectiles[GP_MAX_PROJECTILES];
     /* The actor records are a heap pool of persistent_cap entries (one per spawn row at most: a record is looked up by its id first), sized by gameplay_reserve to the
      * campaign's rows (DREAMCAST ADAPTATION, RAM: docs/archive/campaign/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"). The struct holds a pointer: never copy it with `=`;
@@ -813,6 +814,7 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
 /* Online host: one bounded pool around both authoritative human positions.
  * NULL/nonfinite peer falls back to the original single-center refresh. */
 void gameplay_update_pickup_residency_pair(gameplay_t *g, const float pos[3], const float peer[3], float range);
+void gameplay_update_pickup_residency_peers(gameplay_t *g, const float pos[3], const float (*peer)[3], unsigned peers, float range);
 #endif
 /* Collect at most one pickup. Ammo room supplied by current weapon inventory.
  * Health/shield/grenades applied here; caller applies returned ammo/weapon. */

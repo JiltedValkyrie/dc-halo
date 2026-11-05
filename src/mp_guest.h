@@ -9,21 +9,24 @@
 #include "mp_authority.h"
 #include "mp_level.h"
 
+/* Local slots: 0 this console, the rest as mp_snapshot_slot. Scores come from RULES, life and clock from SNAP. */
 static inline void mp_guest_rules(mp_match_t *m, const mp_authority_t *a,
-        const mp_snapshot_t *pose) {
+        const mp_snapshot_t *pose, unsigned me) {
     m->game.tick = a->rules_tick; m->game.over = a->over;
-    for (unsigned local = 0; local < NET_MAX_PLAYERS; local++) {
-        const unsigned wire = (unsigned)mp_snapshot_slot(NET_ROLE_GUEST, local);
+    for (unsigned local = 0; local < m->game.count && local < NET_MAX_PLAYERS; local++) {
+        const unsigned wire = (unsigned)mp_snapshot_slot(me, local);
         const mp_authority_player_t *s = &a->player[wire];
         mp_player_t *p = &m->game.p[local];
         p->alive = (pose->wire[wire].flags & NET_SNAP_ALIVE) != 0;
+        if (a->rules_valid) p->in_game = (a->in_game >> wire) & 1u;
+        if (pose->wire[wire].unit_flags & NET_SNAP_UNIT_GONE) { p->in_game = 0; p->alive = 0; }
         p->score = s->score; p->respawn_timer = s->respawn; p->speed = s->speed;
         p->kills = s->kills; p->deaths = s->deaths;
         p->suicides = s->suicides; p->betrayals = s->betrayals;
         /* FFA teams are player slots; team games retain red/blue identity. */
         p->team = m->game.v.teams ? (int8_t)s->team : (int8_t)local;
         m->hook.team[mp_faction_of((int)local)] = p->team;
-        m->game.team_score[local] = a->team_score[m->game.v.teams ? local : wire];
+        m->game.team_score[local] = m->game.v.teams ? (local < 2u ? a->team_score[local] : 0) : s->score;
     }
 }
 

@@ -1,9 +1,12 @@
-"""DCE UDP relay. One host and one guest per allocation; no chosen destinations.
+"""DCE UDP relay. One host and up to 7 guests per allocation; no chosen destinations.
 
 Host: after a signed directory PUT, sends HOST_MAGIC+token from its game socket to the
 hello port every 10 s. That opens its NAT, and all host traffic then uses that one tuple.
 Guest: after a signed directory join, sends GUEST_MAGIC+token from its game socket to the
-allocation port. Game packets then pass unchanged, so neither side's protocol changes.
+allocation port. Every guest reaches the host from one relay tuple, so the relay stamps the
+guest's channel into the game header's flags byte (offset 3) on the way in, and reads and
+clears it on the way out. Channel 0 from the host goes to the only guest. Nothing else in a
+game packet changes.
 Directory challenge: arrives on the allocation port from one configured tuple, reaches the
 host through the relay, and the ack leaves from the allocation port. The directory's
 exact-tuple proof therefore still proves the real game socket answered.
@@ -26,13 +29,15 @@ HELLO_SIZE = 24
 DIR_MAGIC = b'DCEDIR1\0'
 DIR_SIZE = 121
 KIND_CHALLENGE, KIND_ACK = 2, 3
-GAME_MAX = 256
+GAME_MAX = 460           # NET_MAX_PAYLOAD 400 + session head, with room to spare.
+MAX_GUESTS = 7
+FLAGS_AT = 3
 HOST_SILENCE = 60        # Host hellos every 10 s.
 GUEST_SILENCE = 20       # Game drop timer is 15 s.
 TOKEN_SECONDS = 60
 JOIN_SECONDS = 30
-RATE_PACKETS = 256       # Per second, per direction. 30 Hz game traffic uses about 60.
-RATE_BYTES = 64*1024
+RATE_PACKETS = 256       # Per second, per guest, per direction. 30 Hz game traffic uses about 60.
+RATE_BYTES = 64*1024     # 8 players at 30 Hz: about 10 KB/s to each guest.
 TOTAL_BYTES = 2*1024**3  # Per allocation lifetime.
 MAX_ALLOCATIONS = 64
 MAX_PER_KEY = 4
@@ -63,24 +68,48 @@ def game_packet(data):
     return 10 <= len(data) <= GAME_MAX and data[:2] == b'DN'
 
 
+class Guest:
+    """One admitted guest: its own limits and its own proof."""
+
+    def __init__(self, clock, addr, channel, now):
+        self.addr, self.channel, self.seen = addr, channel, now
+        self.to_host = Bucket(clock)
+        self.to_guest = Bucket(clock)
+        self.proved = False
+        self.host_seqs = collections.deque(maxlen=32)
+        self.guest_bytes_session = self.host_bytes_session = 0
+
+
 class Allocation:
     def __init__(self, relay, ordinal, key, identity, port, transport):
         self.relay, self.ordinal, self.key, self.identity = relay, ordinal, key, identity
         self.port, self.transport = port, transport
-        self.host = self.guest = None
+        self.host = None
+        self.joined = {}         # Guest address -> Guest.
+        self.channels = {}       # Channel -> Guest.
+        self.next_channel = 1
         self.tokens = {}
         now = relay.clock()
         self.created = self.host_seen = now
-        self.guest_seen = 0
         self.first_host = None
-        self.to_host = Bucket(relay.clock)
-        self.to_guest = Bucket(relay.clock)
-        self.proved = False
-        self.host_seqs = collections.deque(maxlen=32)
-        self.guest_bytes_session = self.host_bytes_session = 0
         self.guest_frames = self.guest_bytes = self.host_frames = self.host_bytes = 0
         self.refused = self.dropped = self.guests = self.challenges = self.acks = 0
         self.challenge_at = 0
+
+    def admit(self, addr, now):
+        """A channel not used lately, so a late packet for the last guest cannot reach the next."""
+        while self.next_channel in self.channels:
+            self.next_channel = self.next_channel % 255+1
+        guest = Guest(self.relay.clock, addr, self.next_channel, now)
+        self.next_channel = self.next_channel % 255+1
+        self.joined[addr] = guest
+        self.channels[guest.channel] = guest
+        self.guests += 1
+        return guest
+
+    def remove(self, guest):
+        self.joined.pop(guest.addr, None)
+        self.channels.pop(guest.channel, None)
 
     def row(self, reason):
         now = self.relay.clock()
@@ -190,8 +219,9 @@ class Relay:
                 if until <= now:
                     del allocation.tokens[token]
                     self.by_token.pop(token, None)
-            if allocation.guest and now-allocation.guest_seen >= GUEST_SILENCE:
-                self.unbind(allocation)
+            for guest in list(allocation.joined.values()):
+                if now-guest.seen >= GUEST_SILENCE:
+                    allocation.remove(guest)
             if now-allocation.host_seen >= HOST_SILENCE:
                 self.close(allocation, 'host_silent')
         for token, (_, until) in list(self.joins.items()):
@@ -202,13 +232,6 @@ class Relay:
         while True:
             await asyncio.sleep(1)
             self.sweep()
-
-    @staticmethod
-    def unbind(allocation):
-        allocation.guest = None
-        allocation.proved = False
-        allocation.host_seqs.clear()
-        allocation.guest_bytes_session = allocation.host_bytes_session = 0
 
     def on_hello(self, data, addr):
         if len(data) == HELLO_SIZE and data[:8] == HOST_MAGIC:
@@ -234,20 +257,28 @@ class Relay:
                 allocation.acks += 1
                 allocation.transport.sendto(data, self.directory_udp)
             return
-        if not game_packet(data) or not allocation.guest:
+        if not game_packet(data):
             allocation.refused += 1
             return
-        if not allocation.proved and allocation.host_bytes_session+len(data) > allocation.guest_bytes_session*UNPROVEN_FACTOR+UNPROVEN_SLACK:
+        channel = data[FLAGS_AT]
+        if channel:
+            guest = allocation.channels.get(channel)
+        else:
+            guest = next(iter(allocation.joined.values())) if len(allocation.joined) == 1 else None
+        if not guest:
+            allocation.refused += 1
+            return
+        if not guest.proved and guest.host_bytes_session+len(data) > guest.guest_bytes_session*UNPROVEN_FACTOR+UNPROVEN_SLACK:
             allocation.dropped += 1
             return
-        if not allocation.to_guest.take(len(data)) or not self.budget(allocation, len(data)):
+        if not guest.to_guest.take(len(data)) or not self.budget(allocation, len(data)):
             allocation.dropped += 1
             return
-        allocation.host_seqs.append(data[4:6])
+        guest.host_seqs.append(data[4:6])
         allocation.host_frames += 1
         allocation.host_bytes += len(data)
-        allocation.host_bytes_session += len(data)
-        allocation.transport.sendto(data, allocation.guest)
+        guest.host_bytes_session += len(data)
+        allocation.transport.sendto(data[:FLAGS_AT]+b'\0'+data[FLAGS_AT+1:], guest.addr)
 
     def budget(self, allocation, size):
         if allocation.guest_bytes+allocation.host_bytes+size > TOTAL_BYTES:
@@ -265,33 +296,31 @@ class Relay:
                 self.hello.sendto(data, allocation.host)
             return
         now = self.clock()
+        guest = allocation.joined.get(addr)
         if len(data) == HELLO_SIZE and data[:8] == GUEST_MAGIC:
-            if addr == allocation.guest:
-                allocation.guest_seen = now  # Repeat from the admitted guest holds its slot during its file check.
+            if guest:
+                guest.seen = now  # Repeat from an admitted guest holds its slot during its file check.
                 return
             entry = self.joins.get(data[8:])
-            if entry and entry[0] == allocation.identity and entry[1] > now and not allocation.guest:
+            if entry and entry[0] == allocation.identity and entry[1] > now and len(allocation.joined) < MAX_GUESTS:
                 del self.joins[data[8:]]  # Single use.
-                self.unbind(allocation)
-                allocation.guest = addr
-                allocation.guest_seen = now
-                allocation.guests += 1
+                allocation.admit(addr, now)
             else:
                 allocation.refused += 1
             return
-        if addr != allocation.guest or not allocation.host or not game_packet(data):
+        if not guest or not allocation.host or not game_packet(data):
             allocation.refused += 1
             return
-        if not allocation.to_host.take(len(data)) or not self.budget(allocation, len(data)):
+        if not guest.to_host.take(len(data)) or not self.budget(allocation, len(data)):
             allocation.dropped += 1
             return
-        allocation.guest_seen = now
-        if not allocation.proved and data[6:8] in allocation.host_seqs:
-            allocation.proved = True  # Echoed a host sequence: this address really receives.
+        guest.seen = now
+        if not guest.proved and data[6:8] in guest.host_seqs:
+            guest.proved = True  # Echoed a host sequence: this address really receives.
         allocation.guest_frames += 1
         allocation.guest_bytes += len(data)
-        allocation.guest_bytes_session += len(data)
-        self.hello.sendto(data, allocation.host)
+        guest.guest_bytes_session += len(data)
+        self.hello.sendto(data[:FLAGS_AT]+bytes([guest.channel])+data[FLAGS_AT+1:], allocation.host)
 
 
 class Control:

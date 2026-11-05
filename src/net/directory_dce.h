@@ -5,7 +5,7 @@ typedef struct {
     char id[17], key_id[17], instance[17], name[33];
     uint32_t build,map_crc,ip,updated,expires,sequence,time;
     uint16_t port;
-    uint8_t map,mode,score,players,capacity;
+    uint8_t map,mode,score,players,capacity,flags;
 } directory_dce_entry_t;
 typedef struct {
     directory_dce_entry_t entries[DIRECTORY_ROWS_MAX];

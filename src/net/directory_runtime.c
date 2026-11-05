@@ -8,6 +8,7 @@
 #include "directory_crypto.h"
 #include "opence_session.h"
 #include "../net.h"
+#include "../net_limits.h"
 #include "../map_mp.h"
 #include "../net_manifest_io.h"
 #include <kos.h>
@@ -307,7 +308,7 @@ void directory_runtime_poll(void) {
                     clean_text(row->map,sizeof row->map,map?map->info.title:"UNAVAILABLE");
                     clean_text(row->mode,sizeof row->mode,e->mode?"TEAM SLAYER":"SLAYER");
                     row->players=e->players;row->capacity=e->capacity;row->protocol=DB_PROTOCOL_DCE;
-                    row->joinable=job->compatible[i]&&e->players<e->capacity;
+                    row->joinable=job->compatible[i]&&net_limit_row_open(e->players,e->capacity,e->flags,net_link_type());
                 }
                 else for(unsigned i=0;i<job->request.result.count;i++) {
                     const directory_entry_t *entry=&job->request.result.entries[i];

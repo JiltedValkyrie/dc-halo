@@ -98,7 +98,7 @@ static void v1_control_bytes(void) {
     net_session_set_match(&s, &m);
     CHECK(net_session_protocol(&s, NET_PROTO_LEGACY) == 0);
     CHECK(net_session_welcome(&s, b) == sizeof welcome && memcmp(b, welcome, sizeof welcome) == 0);
-    CHECK(NET_MAX_PAYLOAD == 200);
+    CHECK(NET_MAX_PAYLOAD == 400);
 }
 
 int main(void) {
@@ -113,7 +113,7 @@ int main(void) {
     round_trip(); /* rematch: payload tick state must reset without redialling */
     mock_cur = 1; net_play_leave(&guest, NET_R_QUIT);
     for (unsigned i = 0; i < 10; i++) poll_frame();
-    CHECK(host.s.state == NET_S_CLOSED && links[1].state == NET_L_DOWN);
+    CHECK(host.s.state == NET_S_WAITING && links[1].state == NET_L_DOWN);
     mock_cur = 1; CHECK(net_play_join(&guest, 1234, NULL, IPS[0], NET_PORT_DEFAULT, 0) == 0);
     CHECK(net_play_protocol(&guest, NET_PROTO_LEGACY) == 0);
     for (unsigned i = 0; i < 35; i++) poll_frame();

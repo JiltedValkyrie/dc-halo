@@ -70,7 +70,7 @@ class CatalogVerifier:
             raise ValueError('invalid_catalog_signature') from exc
         data=json.loads(body.decode('utf-8'),object_pairs_hook=strict_object)
         if (not isinstance(data,dict) or data.get('protocol')!=1 or type(data.get('protocol')) is not int or
-            data.get('family')!='dce-net' or data.get('network_version')!=3 or
+            data.get('family')!='dce-net' or data.get('network_version')!=4 or
             type(data.get('network_version')) is not int or data.get('ttl')!=90 or
             type(data.get('ttl')) is not int or type(data.get('truncated')) is not bool or
             not isinstance(data.get('master'),dict) or data['master'].get('key_id')!=self.key_id or
@@ -98,7 +98,7 @@ class CatalogVerifier:
                 raise ValueError('invalid_entry_id')
             ids.add(row['id'])
             if (row.get('protocol')!=1 or type(row.get('protocol')) is not int or row.get('family')!='dce-net' or
-                row.get('network_version')!=3 or type(row.get('network_version')) is not int or
+                row.get('network_version')!=4 or type(row.get('network_version')) is not int or
                 row.get('reachable') is not True or not isinstance(row.get('endpoint'),dict) or
                 not integer(row.get('updated'),0,data['master']['time']) or
                 not integer(row.get('expires'),0,data['master']['time']+TTL_MAX) or

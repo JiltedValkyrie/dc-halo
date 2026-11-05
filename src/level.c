@@ -1068,7 +1068,7 @@ static void mp_tele_flash_draw(void);   /* F15.tele: the human's green flash aft
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
 static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
 static int mp_level_guest(void);
-static int mp_level_pickup_peer(float out[3]);
+static unsigned mp_level_pickup_peers(float out[][3]);
 static int mp_level_throw_begin(gthrow_t *t, unsigned kind);
 static int mp_level_online_assets(void);
 static void mp_level_remote_stun(uint32_t id, const float hit[3]);
@@ -29982,9 +29982,9 @@ static unsigned firefight_pickup_amount(unsigned kind, unsigned amount) {
 static void populate_pickups(void) {
     float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
 #if DCE_MULTIPLAYER
-    float peer[3];
-    const int has_peer=mp_level_pickup_peer(peer);
-    if(has_peer) gameplay_update_pickup_residency_pair(&gameplay,feet,peer,4.0f);
+    float peer[NET_MAX_GUESTS][3];
+    const unsigned peers=mp_level_pickup_peers(peer);
+    if(peers) gameplay_update_pickup_residency_peers(&gameplay,feet,(const float (*)[3])peer,peers,4.0f);
     else
 #endif
     gameplay_update_pickup_residency(&gameplay,feet,4.0f);
@@ -30017,11 +30017,11 @@ static void populate_pickups(void) {
         for(unsigned k=0;k<gameplay.pickup_save_count;k++) if(gameplay.pickup_save[k].id==id && !gameplay.pickup_save[k].remaining) p->hidden=1;
         float dx=p->pos[0]-cam[0],dy=p->pos[1]-cam[1];
 #if DCE_MULTIPLAYER
-        /* Interaction residency follows both host-simulated humans, never a
+        /* Interaction residency follows every host-simulated human, never a
          * guest's claimed position. Keep the existing authored-item reach. */
-        if(has_peer && shz_vec2_distance_sqr(shz_vec2_init(p->pos[0],p->pos[1]),
-                shz_vec2_init(peer[0],peer[1])) < dx*dx+dy*dy) {
-            dx=p->pos[0]-peer[0]; dy=p->pos[1]-peer[1];
+        for(unsigned q=0;q<peers;q++) if(shz_vec2_distance_sqr(shz_vec2_init(p->pos[0],p->pos[1]),
+                shz_vec2_init(peer[q][0],peer[q][1])) < dx*dx+dy*dy) {
+            dx=p->pos[0]-peer[q][0]; dy=p->pos[1]-peer[q][1];
         }
 #endif
         const float reach=firefight_mode && kind==GP_PICKUP_HEALTH ? gameplay.pickup_pack_range : 3.0f;   /* FIREFIGHT: a health pack is on the floor for the bots from further away (ffa_bot_pickup) */
@@ -38881,31 +38881,39 @@ static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death soun
 #define MP_LEVEL_PROMPT_TICKS (MP_LEVEL_POSTGAME_DELAY_TICKS + 150)   /* game_engine.c:5215-5220 rasterize_delay 5 s: the report, its prompt not yet up */
 #define MP_LEVEL_FILE_MAX (256u * 1024u)
 
+/* Host: one per guest, slot p is remote[p - 1]. About 2.4 KB. */
 typedef struct {
-    mp_net_ticket_t ticket;
     net_input_host_t input;
     mp_motion_t motion;
     mp_weapon_t arms;
     int32_t fired;                       /* last successful remote shot, gameplay tick */
-    mp_snapshot_t snapshot;              /* guest: complete validated pair, not yet a lifecycle authority */
     net_rate_t snapshot_rate;
-    uint16_t remote_buttons;             /* last action consumed, including recovered transient buttons */
+    uint16_t buttons;                    /* last action consumed, including recovered transient buttons */
+    uint16_t damage_dropped;             /* reactions refused by a full queue */
+    mp_prediction_host_t prediction;     /* bounded remote positions */
+    mp_damage_tx_t damage;               /* reliable aftermath */
+    float damage_impulse[3];             /* per-hit callback scratch, wu/s */
+    uint32_t item_mask[2], item_ms;      /* ITEMS as last sent to this guest */
+    uint32_t rules_sig, rules_ms;        /* RULES as last sent to this guest */
+    uint8_t item_valid, rules_valid;
+} mp_remote_t;
+/* mp_run_t's tail, allocated only for a network match. Wire order unless it says local. */
+typedef struct {
+    mp_net_ticket_t ticket;
+    mp_snapshot_t snapshot;              /* guest: last accepted poses */
+    mp_authority_t authority;            /* host life serials / guest atomically received rules and own inventory */
     uint8_t local_slots[NET_INPUT_WEAPONS];
-    uint8_t dead_killer[NET_MAX_PLAYERS], dead_flags[NET_MAX_PLAYERS];
-    mp_authority_t authority;            /* host life serials / guest atomically received rules and inventory */
+    uint8_t dead_killer[NET_MAX_PLAYERS], dead_flags[NET_MAX_PLAYERS];   /* host: wire; guest: local */
+    uint8_t guest_valid, item_dirty, damage_velocity_valid, damage_hit_valid;
     uint32_t guest_tick, guest_life[NET_MAX_PLAYERS]; /* applied tick and local-slot life identities */
-    uint8_t guest_valid;
-    mp_input_t outgoing;                 /* guest controls/history/cadence, no separate allocation */
-    mp_prediction_t prediction;          /* guest own-position history, same work union */
-    mp_prediction_host_t host_prediction; /* bounded remote positions; same work union */
-    mp_damage_channel_t damage;           /* role-alternative reliable aftermath, no new allocation */
-    float damage_impulse[3];              /* host: per-hit callback scratch, wu/s */
+    mp_input_t outgoing;                 /* guest controls/history/cadence */
+    uint32_t item_mask[2], item_tick;    /* guest: ITEMS shown spots, newest tick */
     uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
-    uint32_t item_mask[2], item_ms, item_tick; uint8_t item_valid, item_dirty; /* ITEMS: shown spots, send time / newest tick */
-    uint8_t damage_velocity_valid, damage_hit_valid; uint16_t damage_dropped; /* dropped: host reactions refused by a full queue */
+    union {
+        mp_remote_t remote[NET_MAX_GUESTS];
+        struct { mp_prediction_t prediction; mp_damage_rx_t damage_rx; };   /* guest: own-position history, reliable aftermath */
+    };
 } mp_online_t;
-_Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
-_Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
 #if DCE_OPENCE_WORLD_PROBE
 typedef struct {
     opence_world_t world;
@@ -38914,8 +38922,6 @@ typedef struct {
     uint16_t placement_first, placement_end;
     unsigned previous;
 } mp_native_t;
-_Static_assert(sizeof(mp_native_t)<=sizeof(mp_nav_work_t), "native world reuses navigation memory");
-_Static_assert(_Alignof(mp_native_t)<=_Alignof(mp_nav_work_t), "native world alignment budget");
 #endif
 
 typedef struct {
@@ -38933,11 +38939,10 @@ typedef struct {
     unsigned gun_kind;
     int16_t gun_reserve;
     mp_nav_t nav;
-    union { mp_nav_work_t work; mp_online_t online;
+    mp_nav_work_t *work;                   /* behind this struct, only when bots run here (level_multiplayer_run) */
 #if DCE_OPENCE_WORLD_PROBE
-        mp_native_t native;
+    mp_native_t native;
 #endif
-    };   /* online modes have two humans, no bot navigation */
     mp_netgame_t ng;
     void *ng_buf, *nav_buf;
     uint32_t model_tag;                    /* the bots' model: the player body's (the cyborg) */
@@ -38975,8 +38980,16 @@ typedef struct {
     uint32_t art_tag[2];                   /* the flag / ball model tag of this match (UINT32_MAX none; mp_art_rows) */
     int16_t art_model[2];                  /* their model slots once bound (-1 none) */
     uint8_t art_bound;
+    mp_online_t online;                    /* last: an offline match does not allocate it */
 } mp_run_t;
 static mp_run_t *mp_run;
+/* The guest's row on this host; NULL for a bot, the host, a guest console or offline. */
+static inline mp_remote_t *mp_level_remote(mp_run_t *r, int p) {
+    return mp_mode == 2 && r->online.ticket.role == NET_ROLE_HOST && p >= 1 && (unsigned)p < r->online.ticket.humans ? &r->online.remote[p - 1] : NULL;
+}
+static inline unsigned mp_level_humans(const mp_run_t *r) { return mp_mode == 2 ? r->online.ticket.humans : 1u; }
+static inline unsigned mp_level_me(const mp_run_t *r) { return r->online.ticket.me; }
+static inline uint32_t mp_level_tag(const mp_run_t *r, unsigned slot) { return mp_authority_tag(r->online.ticket.nonce[slot], r->online.ticket.match.seed); }
 
 #include "vmu_leaderboard.h"
 /* Synchronous sample: local game rows already contain applied guest authority.
@@ -38995,10 +39008,7 @@ void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) {
     const int p=rows[page].player;
     const mp_player_t *player=&r->match.game.p[p];
     const char *name=mp_hud_name(&r->match.game,p);
-    if (mp_mode==2 && p<2) {
-        const int wire=p^(r->online.ticket.role==NET_ROLE_GUEST);
-        name=r->online.ticket.player[wire].name;
-    }
+    if (mp_mode==2 && !p) name=r->online.ticket.player[mp_level_me(r)].name;
     vmu_leaderboard_render(bitmap,name,rows[page].place+1u,page,(unsigned)n,
         player->kills,player->deaths,p==0);
 }
@@ -39163,34 +39173,29 @@ static void mp_wd_vblank(uint32_t code, void *data) {
 static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned len) {
     mp_run_t *r = user;
     if (!r || mp_mode != 2 || mp_net_match_state(&r->online.ticket) != 1) return;
-    if (r->online.ticket.role == NET_ROLE_HOST && kind == NET_K_INPUT) {
-        if (mp_input_take(&r->online.input, r->online.ticket.proto, r->online.ticket.nonce,
-                r->online.ticket.match.seed, r->online.authority.player[1].life, data, len, r->match.game.tick,
-                &r->online.host_prediction.pending)) {
-            if (!mp_damage_prediction_allowed(&r->online.damage.tx, r->online.host_prediction.pending.tick))
-                r->online.host_prediction.pending.valid = 0;
-            (void)mp_net_playing(&r->online.ticket);
-        }
-    }
-    if (r->online.ticket.role == NET_ROLE_GUEST && kind == NET_K_SNAP) {
-        const unsigned proto = r->online.ticket.proto;
-        const int accepted = proto == NET_PROTO ? mp_authority_take(&r->online.snapshot, &r->online.authority,
-            r->online.ticket.nonce, r->online.ticket.match.seed, data, len) :
-            (proto == NET_PROTO_LEGACY || proto == NET_PROTO_V2) && mp_snapshot_take(&r->online.snapshot, data, len);
-        if (accepted) (void)mp_net_playing(&r->online.ticket);
-    }
-    if (r->online.ticket.proto == NET_PROTO && r->online.ticket.role == NET_ROLE_GUEST && kind == NET_K_ITEMS &&
-            mp_item_sync_take(r->online.item_mask, &r->online.item_tick, r->online.ticket.nonce, r->online.ticket.match.seed, data, len))
-        r->online.item_dirty = 1;
-    if (r->online.ticket.proto == NET_PROTO) {
+    const mp_net_ticket_t *t = &r->online.ticket;
+    if (t->proto != NET_PROTO) return;
+    if (t->role == NET_ROLE_HOST) {
+        const int from = mp_net_from(t);
+        if (from < 1) return;
+        mp_remote_t *o = &r->online.remote[from - 1];
         int accepted = 0;
-        if (r->online.ticket.role == NET_ROLE_HOST && kind == NET_K_DAMAGE_ACK)
-            accepted = mp_damage_ack_receive(&r->online.damage.tx, r->online.ticket.nonce,
-                r->online.ticket.match.seed, data, len);
-        if (r->online.ticket.role == NET_ROLE_GUEST && kind == NET_K_DAMAGE)
-            accepted = mp_damage_receive(&r->online.damage.rx, r->online.ticket.nonce,
-                r->online.ticket.match.seed, data, len);
-        if (accepted) (void)mp_net_playing(&r->online.ticket);
+        if (kind == NET_K_INPUT && (accepted = mp_input_take(&o->input, t->proto, t->nonce[from], t->match.seed,
+                r->online.authority.player[from].life, data, len, r->match.game.tick, &o->prediction.pending))) {
+            if (!mp_damage_prediction_allowed(&o->damage, o->prediction.pending.tick)) o->prediction.pending.valid = 0;
+        }
+        if (kind == NET_K_DAMAGE_ACK) accepted = mp_damage_ack_receive(&o->damage, t->nonce[from], t->match.seed, data, len);
+        if (accepted) (void)mp_net_playing(t, (unsigned)from);
+    } else {
+        const unsigned me = t->me, n = (unsigned)t->humans + t->bots;
+        const uint32_t nonce = t->nonce[me], tag = mp_authority_tag(nonce, t->match.seed);
+        int accepted = 0;
+        if (kind == NET_K_SNAP) accepted = mp_authority_take(&r->online.snapshot, &r->online.authority, me, n, tag, data, len);
+        if (kind == NET_K_RULES) accepted = mp_rules_take(&r->online.authority, n, tag, data, len);
+        if (kind == NET_K_ITEMS && mp_item_sync_take(r->online.item_mask, &r->online.item_tick, nonce, t->match.seed, data, len))
+            r->online.item_dirty = 1;
+        if (kind == NET_K_DAMAGE) accepted = mp_damage_receive(&r->online.damage_rx, nonce, t->match.seed, data, len);
+        if (accepted) (void)mp_net_playing(t, 0);
     }
     /* The frame applies this inbox before controls. Reception itself never
      * runs damage, score, recharge or respawn simulation. */
@@ -39618,14 +39623,17 @@ static int mp_level_bot_slot(int p) {   /* the live actor of bot p's row, -1 non
 
 /* OpenCE players.c player_examine_nearby_objects runs for each player, and
  * players_decide_pickups leaves collection to the server. DCE's small resident
- * pool therefore needs the remote human's host-simulated body as well as cam. */
-static int mp_level_pickup_peer(float out[3]) {
-    if (mp_mode != 2 || !mp_run || mp_run->online.ticket.role != NET_ROLE_HOST ||
-            !mp_run->match.game.p[1].in_game || !mp_run->match.game.p[1].alive) return 0;
-    const int slot = mp_level_bot_slot(1);
-    if (slot < 0 || !mp_prediction_point(gameplay.actors[slot].pos)) return 0;
-    memcpy(out, gameplay.actors[slot].pos, 12);
-    return 1;
+ * pool therefore needs every remote human's host-simulated body as well as cam. */
+static unsigned mp_level_pickup_peers(float out[][3]) {
+    if (mp_mode != 2 || !mp_run || mp_run->online.ticket.role != NET_ROLE_HOST) return 0;
+    unsigned n = 0;
+    for (unsigned p = 1; p < mp_run->online.ticket.humans; p++) {
+        if (!mp_run->match.game.p[p].in_game || !mp_run->match.game.p[p].alive) continue;
+        const int slot = mp_level_bot_slot((int)p);
+        if (slot < 0 || !mp_prediction_point(gameplay.actors[slot].pos)) continue;
+        memcpy(out[n++], gameplay.actors[slot].pos, 12);
+    }
+    return n;
 }
 
 /* Both humans use the loaded cyborg's weapon-class throw clip. MP's anim bake
@@ -39765,23 +39773,25 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
     r->pitch[p - 1] = 0.0f;
     if (mp_mode == 2) {
-        mp_motion_reset(&r->online.motion); amove_reset((unsigned)slot);
-        a->ai_flags |= GP_AI_REMOTE_HUMAN;
-        if (!weapon_defs_loaded() || mp_weapon_spawn(&r->online.arms, WPN_RIFLE, WPN_PISTOL,
-                r->rng ^ (uint32_t)r->match.game.tick ^ 0x9e3779b9u) != 2) {
-            snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote loadout unavailable"); mp_leave = 1; return -1;
-        }
-        a->weapon = (uint8_t)r->online.arms.weapon.kind;
-        r->online.fired = INT32_MIN / 2;
-        r->online.remote_buttons = 0;
-        r->online.dead_killer[1] = NET_SNAP_NO_PLAYER; r->online.dead_flags[1] = 0;
-        if (r->online.ticket.role == NET_ROLE_HOST) {
-            r->online.authority.player[1].grenades = r->gren[0];
-            r->online.authority.player[1].plasma = 0;
-            r->online.authority.player[1].grenade_type = 0;
-            mp_authority_spawn(&r->online.authority, 1);
-            net_input_host_reset(&r->online.input); /* old-life held/pending actions cannot drive the new unit */
-            mp_prediction_host_reset(&r->online.host_prediction);
+        mp_remote_t *o = mp_level_remote(r, p);
+        const int host = r->online.ticket.role == NET_ROLE_HOST;
+        r->online.dead_killer[p] = NET_SNAP_NO_PLAYER; r->online.dead_flags[p] = 0;
+        if (!host || o) { a->ai_flags |= GP_AI_REMOTE_HUMAN; amove_reset((unsigned)slot); }   /* a guest's bodies are all drawn from SNAP; a host's bot rows keep the bot path */
+        if (host) mp_authority_spawn(&r->online.authority, (unsigned)p);
+        if (o) {
+            mp_motion_reset(&o->motion);
+            if (!weapon_defs_loaded() || mp_weapon_spawn(&o->arms, WPN_RIFLE, WPN_PISTOL,
+                    r->rng ^ (uint32_t)r->match.game.tick ^ 0x9e3779b9u ^ (uint32_t)p * 40503u) != 2) {
+                snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote loadout unavailable"); mp_leave = 1; return -1;
+            }
+            a->weapon = (uint8_t)o->arms.weapon.kind;
+            o->fired = INT32_MIN / 2;
+            o->buttons = 0;
+            r->online.authority.player[p].grenades = r->gren[p - 1];
+            r->online.authority.player[p].plasma = 0;
+            r->online.authority.player[p].grenade_type = 0;
+            net_input_host_reset(&o->input); /* old-life held/pending actions cannot drive the new unit */
+            mp_prediction_host_reset(&o->prediction);
         }
     }
     return 0;
@@ -39949,7 +39959,7 @@ static uint8_t mp_level_noise(unsigned kind) {
 static float mp_player_camo(const mp_run_t *r, int i);   /* below, with the markers */
 static void mp_bots_camo_tick(mp_run_t *r) {
     const int n = r->match.game.count;
-    for (int b = 0; b + 1 < n; b++) {
+    for (int b = (int)mp_level_humans(r) - 1; b + 1 < n; b++) {   /* bot rows only: a remote human has no local powerup authority yet */
         const int s = mp_level_bot_slot(b + 1);
         if (s < 0) { r->bot_camo[b] = 0.0f; r->bot_camo_ticks[b] = 0; r->bot_camo_cause[b] = 0; continue; }
         mp_camo_hit(&r->bot_camo[b], r->bot_camo_ticks[b], gameplay.actor_camo_damage[s]);   /* units.c:7050: the hits since the last tick (gameplay.c cause_damage) */
@@ -39991,8 +40001,9 @@ static void mp_level_bodies(mp_run_t *r) {
         b->alive = m->game.p[p].alive;
         memcpy(b->pos, a->pos, 12);
         for (int k = 0; k < 3; k++) b->vel[k] = a->vel[k] * 30.0f;
-        b->firing = (mp_mode == 2 ? (int32_t)gameplay.tick - r->online.fired <= 1 : r->trig[p - 1].held) || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
-        b->noise = mp_level_noise(mp_mode == 2 ? r->online.arms.weapon.kind : r->gun_kind);
+        const mp_remote_t *o = mp_level_remote((mp_run_t *)r, p);
+        b->firing = (o ? (int32_t)gameplay.tick - o->fired <= 1 : r->trig[p - 1].held) || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
+        b->noise = mp_level_noise(o ? o->arms.weapon.kind : r->gun_kind);
         b->camo = mp_player_camo(r, p) > 0.5f;   /* actor_perception.c:4066 for a bot body too: the camouflage pickup, the variant's always invisible, the ball's trait */
     }
 }
@@ -40005,9 +40016,11 @@ static void mp_level_bodies(mp_run_t *r) {
 static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net_snap_player_t out[NET_MAX_PLAYERS]) {
     memset(out, 0, NET_MAX_PLAYERS * sizeof *out);
     mp_weapon_slots_sync(r->online.local_slots, &weapon);
-    for (unsigned p = 0; p < NET_MAX_PLAYERS; p++) {
+    const unsigned n = r->match.game.count;
+    for (unsigned p = 0; p < n && p < NET_MAX_PLAYERS; p++) {
         net_snap_player_t *s = &out[p];
-        s->player = (uint8_t)p; s->killer = NET_SNAP_NO_PLAYER; s->weapon = NET_INPUT_NONE;
+        s->player = (uint8_t)p; s->killer = NET_SNAP_NO_PLAYER; s->weapon = NET_INPUT_NONE; s->kind = NET_SNAP_NO_KIND;
+        if (!r->match.game.p[p].in_game) { s->unit_flags = NET_SNAP_UNIT_GONE; continue; }
         const int slot = p ? mp_level_bot_slot((int)p) : -1;
         const int alive = r->match.game.p[p].alive && (p ? slot >= 0 : !gameplay.player.dead);
         if (!alive) {
@@ -40015,13 +40028,13 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
             continue;
         }
         s->flags = NET_SNAP_ALIVE | NET_SNAP_PLACED;
-        if (r->online.ticket.proto == NET_PROTO && gthrow_busy(p ? &r->gthrow[p-1] : &player_throw))
-            s->unit_flags |= MP_AUTH_THROWING;
+        if (gthrow_busy(p ? &r->gthrow[p-1] : &player_throw)) s->unit_flags |= MP_AUTH_THROWING;
         if (p == 0) {
             const gameplay_player_t *a = &gameplay.player;
             memcpy(s->pos, gameplay.player_pos, sizeof s->pos); memcpy(s->vel, gameplay.player_vel, sizeof s->vel);
             s->yaw = yaw; s->pitch = pitch; s->body = a->health * 0.01f; s->shield = a->shield * 0.01f;
             s->weapon = mp_weapon_selected_slot(r->online.local_slots, &weapon);
+            s->kind = weapon.kind < WPN_TYPES && s->weapon != NET_INPUT_NONE ? (uint8_t)weapon.kind : NET_SNAP_NO_KIND;
             s->camo = a->camo;
             if (a->camo_ticks) s->unit_flags |= NET_SNAP_CAMOUFLAGED;
             if (a->over_charging) s->flags |= NET_SNAP_SHIELD_OVER_CHARGING;
@@ -40037,39 +40050,50 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
             if (co->pressed & (1u << ACT_SWITCH_WEAPON)) s->buttons |= NET_INPUT_SWAP;
         } else {
             const gameplay_actor_t *a = &gameplay.actors[slot];
+            mp_remote_t *o = mp_level_remote(r, (int)p);
             memcpy(s->pos, a->pos, sizeof s->pos); memcpy(s->vel, a->vel, sizeof s->vel);
             s->yaw = a->yaw; s->pitch = r->pitch[p - 1];
             s->body = a->max_body > 0.0f ? shz_divf(a->health, a->max_body) : 0.0f;
             s->shield = a->max_shield > 0.0f ? shz_divf(a->shield, a->max_shield) : 0.0f;
-            s->weapon = mp_weapon_selected_slot(r->online.arms.slot_kind, &r->online.arms.weapon);
-            s->buttons = r->online.remote_buttons;
-            if (mp_prediction_host_echo(&r->online.host_prediction, (uint32_t)r->match.game.tick,
-                    r->online.authority.player[p].life, &s->predicted_time)) s->flags |= NET_SNAP_PREDICTED;
+            s->kind = a->weapon < WPN_TYPES ? a->weapon : NET_SNAP_NO_KIND;
+            if (o) {
+                s->weapon = mp_weapon_selected_slot(o->arms.slot_kind, &o->arms.weapon);
+                s->buttons = o->buttons;
+                if (mp_prediction_host_echo(&o->prediction, (uint32_t)r->match.game.tick,
+                        r->online.authority.player[p].life, &s->predicted_time)) s->flags |= NET_SNAP_PREDICTED;
+                /* Remote human powerups still need authoritative inventory/events. */
+            } else {
+                s->camo = r->bot_camo[p - 1];
+                if (r->bot_camo_ticks[p - 1]) s->unit_flags |= NET_SNAP_CAMOUFLAGED;
+                if (r->trig[p - 1].held) s->buttons |= NET_INPUT_FIRE;
+            }
             if (!a->shield_stun && a->shield > 0.0f && a->shield < a->max_shield) s->flags |= NET_SNAP_SHIELD_CHARGING;
-            /* Remote human powerups still need authoritative inventory/events. */
         }
         if (s->shield <= 0.0f) s->flags |= NET_SNAP_SHIELD_DEPLETED;
     }
 }
 
-/* Rules/identity/inventory accompany v3 poses. A generation advances only when
+/* Rules/identity/inventory accompany poses. A generation advances only when
  * its actual human/actor spawn succeeds, never because we sent another frame.
  * This repeats current state, not transient shot/kill/pickup presentation. */
 static void mp_level_snapshot_authority(mp_run_t *r) {
     mp_authority_t *a = &r->online.authority;
     const mp_game_t *g = &r->match.game;
-    a->rules_tick = g->tick; a->over = g->over; a->end_ticks = r->end_ticks;
-    for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) {
+    a->rules_tick = g->tick; a->over = g->over; a->end_ticks = r->end_ticks; a->in_game = 0;
+    a->team_score[0] = g->team_score[0]; a->team_score[1] = g->team_score[1];
+    for (unsigned i = 0; i < g->count && i < NET_MAX_PLAYERS; i++) {
         const mp_player_t *p = &g->p[i];
         mp_authority_player_t *d = &a->player[i];
-        a->team_score[i] = g->team_score[i];
+        if (p->in_game) a->in_game |= (uint8_t)(1u << i);
         d->score = p->score; d->respawn = p->respawn_timer; d->speed = p->speed;
         d->kills = p->kills; d->deaths = p->deaths; d->suicides = p->suicides; d->betrayals = p->betrayals;
         d->team = (uint8_t)p->team;
-        mp_authority_inventory(d, i ? &r->online.arms.weapon : &weapon, i ? r->online.arms.slot_kind : r->online.local_slots);
-        d->grenades = i ? r->gren[i - 1] : gameplay.player.grenades;
+        if (i >= r->online.ticket.humans) continue;   /* a bot's inventory stays here: its body shows the kind in hand */
+        const mp_remote_t *o = i ? &r->online.remote[i - 1] : NULL;
+        mp_authority_inventory(d, o ? &o->arms.weapon : &weapon, o ? o->arms.slot_kind : r->online.local_slots);
+        d->grenades = o ? r->gren[i - 1] : gameplay.player.grenades;
         if (!i) { d->plasma = gameplay.player.plasma_grenades; d->grenade_type = gameplay.player.grenade_type; }
-        const int zoom = i ? r->online.arms.zoom : zoom_level;
+        const int zoom = o ? o->arms.zoom : zoom_level;
         d->zoom = zoom >= -1 && zoom <= 127 ? (int8_t)zoom : NET_INPUT_NONE;
     }
 }
@@ -40081,7 +40105,7 @@ static void mp_level_snapshot_authority(mp_run_t *r) {
  * Apply before frame-local controls, including their fall state. */
 static void mp_level_guest_damage(mp_run_t *r) {
     const mp_damage_event_t *e;
-    while ((e = mp_damage_peek(&r->online.damage.rx)) != NULL) {
+    while ((e = mp_damage_peek(&r->online.damage_rx)) != NULL) {
         const uint32_t life = r->online.guest_life[0];
         if (!life || (e->life != life && e->life - life < UINT32_C(0x80000000))) break; /* future spawn awaits SNAP */
         if (e->life == life) {
@@ -40108,8 +40132,50 @@ static void mp_level_guest_damage(mp_run_t *r) {
             zoom_level = -1;
             r->online.damage_hit_tick = e->tick; r->online.damage_hit_valid = 1;
         }
-        (void)mp_damage_applied(&r->online.damage.rx, gameplay.tick); /* old life is retired, never replayed */
+        (void)mp_damage_applied(&r->online.damage_rx, gameplay.tick); /* old life is retired, never replayed */
     }
+}
+
+/* A player whose console left: no body, no row, never back this match. Both ends. */
+static void mp_level_gone(mp_run_t *r, int p) {
+    if (p < 1 || p >= r->match.game.count || !r->match.game.p[p].in_game) return;
+    const int slot = r->match.actor_of[p];
+    if (slot >= 0 && slot < GP_MAX_ACTORS) r->match.player_of_actor[slot] = -1;
+    forget_actor((uint32_t)(p - 1));
+    r->match.actor_of[p] = -1;
+    r->match.game.p[p].alive = 0; r->match.game.p[p].in_game = 0;
+    r->body[p].alive = 0; r->gthrow[p - 1].state = GTHROW_IDLE;
+    mp_attackers_clear(&r->match.att[p]);
+    printf("MULTIPLAYER: player %d left the match\n", p);
+}
+
+/* One body this console draws from SNAP. 0: the body pool was full, retry this inbox. */
+static int mp_level_guest_proxy(mp_run_t *r, int p, const net_snap_player_t *s, uint32_t life) {
+    if (s->unit_flags & NET_SNAP_UNIT_GONE) { mp_level_gone(r, p); return 1; }
+    int slot = mp_level_bot_slot(p);
+    if (s->flags & NET_SNAP_ALIVE) {
+        if (life != r->online.guest_life[p] || slot < 0) {
+            mp_start_t start; memset(&start, 0, sizeof start);
+            memcpy(start.pos, s->pos, sizeof start.pos); start.facing = s->yaw;
+            if (mp_level_bot_spawn(r, p, &start) < 0) return 0;
+            slot = mp_level_bot_slot(p);
+            if (slot < 0) return 0;
+        }
+        gameplay_actor_t *a = &gameplay.actors[slot];
+        mp_guest_actor(a, s); r->pitch[p - 1] = s->pitch;
+        a->weapon = s->kind == NET_SNAP_NO_KIND ? GP_NO_WEAPON : s->kind;
+        r->bot_camo[p - 1] = s->camo;
+    } else if (slot >= 0) {
+        gameplay_actor_t *a = &gameplay.actors[slot];
+        a->state = GP_DEAD; a->health = a->shield = 0.0f; a->death_age = 0.0f;
+        memset(a->death_dir, 0, sizeof a->death_dir); /* damage direction is not in this packet */
+        unsigned unused_delay;
+        (void)actor_death_start(slot, a, &unused_delay);
+        campaign_set_dead(&campaign, a->id);
+        r->match.player_of_actor[slot] = -1; r->match.actor_of[p] = -1;
+        mp_attackers_clear(&r->match.att[p]);
+    }
+    return 1;
 }
 
 static void mp_level_guest_apply(float *fall_speed, int *grounded) {
@@ -40120,35 +40186,13 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     if (r->online.guest_valid && r->online.guest_tick == snap->clock.tick) {
         mp_level_guest_damage(r); return; /* reliable data can arrive without a new snapshot */
     }
-    const net_snap_player_t *local = mp_snapshot_local(snap, NET_ROLE_GUEST, 0);
-    const net_snap_player_t *remote = mp_snapshot_local(snap, NET_ROLE_GUEST, 1);
-    const mp_authority_player_t *la = mp_authority_local(&r->online.authority, snap, NET_ROLE_GUEST, 0);
-    const mp_authority_player_t *ra = mp_authority_local(&r->online.authority, snap, NET_ROLE_GUEST, 1);
+    const unsigned me = mp_level_me(r), n = r->match.game.count;
+    const net_snap_player_t *local = mp_snapshot_local(snap, me, 0);
+    const mp_authority_player_t *la = mp_authority_local(&r->online.authority, snap, me, 0);
     const int local_new = la->life != r->online.guest_life[0];
-    const int remote_new = ra->life != r->online.guest_life[1];
-    int slot = mp_level_bot_slot(1);
-    if (remote->flags & NET_SNAP_ALIVE) {
-        if (remote_new || slot < 0) {
-            mp_start_t start; memset(&start, 0, sizeof start);
-            memcpy(start.pos, remote->pos, sizeof start.pos); start.facing = remote->yaw;
-            if (mp_level_bot_spawn(r, 1, &start) < 0) return; /* retry this inbox if the body pool was full */
-            slot = mp_level_bot_slot(1);
-            if (slot < 0) return;
-        }
-        gameplay_actor_t *a = &gameplay.actors[slot];
-        mp_guest_actor(a, remote); r->pitch[0] = remote->pitch;
-        (void)mp_guest_inventory(&r->online.arms.weapon, r->online.arms.slot_kind, ra, remote->weapon);
-        r->online.arms.zoom = ra->zoom; a->weapon = (uint8_t)r->online.arms.weapon.kind;
-        r->gren[0] = ra->grenades;
-    } else if (slot >= 0) {
-        gameplay_actor_t *a = &gameplay.actors[slot];
-        a->state = GP_DEAD; a->health = a->shield = 0.0f; a->death_age = 0.0f;
-        memset(a->death_dir, 0, sizeof a->death_dir); /* damage direction is not in this packet */
-        unsigned unused_delay;
-        (void)actor_death_start(slot, a, &unused_delay);
-        campaign_set_dead(&campaign, a->id);
-        r->match.player_of_actor[slot] = -1; r->match.actor_of[1] = -1;
-        mp_attackers_clear(&r->match.att[1]);
+    for (unsigned p = 1; p < n; p++) {
+        const unsigned wire = (unsigned)mp_snapshot_slot(me, p);
+        if (!mp_level_guest_proxy(r, (int)p, &snap->wire[wire], r->online.authority.player[wire].life)) return;
     }
     if (local->flags & NET_SNAP_ALIVE) {
         if (local_new || !r->online.guest_valid) {
@@ -40201,13 +40245,14 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     mp_guest_player(&gameplay.player, local, la);
     if (!(local->flags & NET_SNAP_ALIVE) && r->online.prediction.life)
         mp_prediction_reset(&r->online.prediction, 0);
-    mp_guest_rules(&r->match, &r->online.authority, snap);
+    mp_guest_rules(&r->match, &r->online.authority, snap, me);
     r->end_ticks = r->online.authority.end_ticks;
-    r->online.remote_buttons = remote->buttons;
     /* These are state references, not a reliable event stream or a kill feed. */
-    r->online.dead_killer[0] = (uint8_t)mp_snapshot_slot(NET_ROLE_GUEST, local->killer);
-    r->online.dead_killer[1] = (uint8_t)mp_snapshot_slot(NET_ROLE_GUEST, remote->killer);
-    r->online.guest_life[0] = la->life; r->online.guest_life[1] = ra->life;
+    for (unsigned p = 0; p < n; p++) {
+        const unsigned wire = (unsigned)mp_snapshot_slot(me, p);
+        r->online.dead_killer[p] = (uint8_t)mp_snapshot_slot(me, snap->wire[wire].killer);
+        r->online.guest_life[p] = r->online.authority.player[wire].life;
+    }
     r->online.guest_tick = snap->clock.tick; r->online.guest_valid = 1;
     mp_level_guest_damage(r);
     if (r->match.game.over && r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1;
@@ -40218,10 +40263,11 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
  * most one send. Menu ownership/disconnect/death release pending buttons. */
 static void mp_level_input_send(const controls_out_t *co, int blocked) {
     mp_run_t *r = mp_run;
-    if (!co || !mp_level_guest() || mp_leave || !r->ready || r->match.game.count != NET_MAX_PLAYERS ||
+    if (!co || !mp_level_guest() || mp_leave || !r->ready || r->match.game.count != r->online.ticket.humans + r->online.ticket.bots ||
             r->online.ticket.proto != NET_PROTO || mp_net_match_state(&r->online.ticket) != 1) return;
-    const net_snap_player_t *pose = mp_snapshot_local(&r->online.snapshot, NET_ROLE_GUEST, 0);
-    const mp_authority_player_t *a = mp_authority_local(&r->online.authority, &r->online.snapshot, NET_ROLE_GUEST, 0);
+    const unsigned me = mp_level_me(r);
+    const net_snap_player_t *pose = mp_snapshot_local(&r->online.snapshot, me, 0);
+    const mp_authority_player_t *a = mp_authority_local(&r->online.authority, &r->online.snapshot, me, 0);
     if (r->online.guest_valid && !gameplay.player.dead && !r->match.game.over && player_vehicle < 0) {
         const int lift = player_grounded && player_lift.ticks == ELEVATOR_STICKY_TICKS ? player_lift.device : -1;
         (void)mp_prediction_note(&r->online.prediction, gameplay.tick,
@@ -40253,8 +40299,8 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
     }
     uint8_t data[MP_INPUT_BYTES];
     const unsigned len = mp_input_put(data, r->online.ticket.proto, &input,
-        r->online.ticket.nonce, r->online.ticket.match.seed, r->online.outgoing.life, &prediction);
-    if (len) (void)mp_net_send(&r->online.ticket, NET_K_INPUT, data, len);
+        r->online.ticket.nonce[me], r->online.ticket.match.seed, r->online.outgoing.life, &prediction);
+    if (len) (void)mp_net_send(&r->online.ticket, 0, NET_K_INPUT, data, len);
 }
 
 /* Once per rendered frame after all due simulation steps: send only the newest
@@ -40262,23 +40308,35 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
  * interval carries fresh state. Ticket/role checks prevent stale match sends. */
 static void mp_level_snapshot_send(const controls_out_t *co) {
     mp_run_t *r = mp_run;
-    if (!co || !r || mp_mode != 2 || mp_leave || !r->ready || r->match.game.count != NET_MAX_PLAYERS ||
-            r->online.ticket.role != NET_ROLE_HOST || mp_net_match_state(&r->online.ticket) != 1) return;
-    const unsigned proto = r->online.ticket.proto;
-    if (proto != NET_PROTO && proto != NET_PROTO_LEGACY && proto != NET_PROTO_V2) return;
-    const uint32_t tick = (uint32_t)r->match.game.tick + (proto == NET_PROTO ? r->end_ticks : 0u);
-    if (!net_rate_due(&r->online.snapshot_rate, NET_ROLE_HOST, r->online.ticket.local_link,
-            r->online.ticket.peer_link, tick)) return;
+    const mp_net_ticket_t *t = r ? &r->online.ticket : NULL;
+    if (!co || !r || mp_mode != 2 || mp_leave || !r->ready || t->role != NET_ROLE_HOST || t->proto != NET_PROTO ||
+            r->match.game.count != t->humans + t->bots || mp_net_match_state(t) != 1) return;
+    const uint32_t tick = (uint32_t)r->match.game.tick + r->end_ticks;
+    const unsigned n = r->match.game.count;
     net_snap_player_t state[NET_MAX_PLAYERS];
     uint8_t data[NET_MAX_PAYLOAD];
-    mp_level_snapshot_players(r, co, state);
-    unsigned len;
-    if (proto == NET_PROTO) {
-        mp_level_snapshot_authority(r);
-        len = mp_authority_put(data, tick, state, &r->online.authority, r->online.ticket.nonce, r->online.ticket.match.seed);
-    } else len = net_snap_put(data, tick, state, NET_MAX_PLAYERS);
-    if (!len) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: invalid host state"); mp_leave = 1; return; }
-    (void)mp_net_send(&r->online.ticket, NET_K_SNAP, data, len);
+    int built = 0;
+    for (unsigned g = 1; g < t->humans; g++) {
+        mp_remote_t *o = &r->online.remote[g - 1];
+        if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g) ||
+                !net_rate_due(&o->snapshot_rate, NET_ROLE_HOST, t->local_link, t->link[g], tick)) continue;
+        if (!built) { mp_level_snapshot_players(r, co, state); mp_level_snapshot_authority(r); built = 1; }
+        const unsigned len = mp_authority_put(data, tick, state, n, &r->online.authority, g, mp_level_tag(r, g));
+        if (!len) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: invalid host state"); mp_leave = 1; return; }
+        (void)mp_net_send(t, g, NET_K_SNAP, data, len);
+    }
+    /* RULES: the scoreboard, on its own bounded clock per guest. */
+    mp_level_snapshot_authority(r);
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    for (unsigned g = 1; g < t->humans; g++) {
+        mp_remote_t *o = &r->online.remote[g - 1];
+        if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g)) continue;
+        const unsigned len = mp_rules_put(data, &r->online.authority, n, tick, mp_level_tag(r, g));
+        const uint32_t sig = mp_rules_sig(data, len);
+        if (!mp_rules_due(o->rules_valid, o->rules_sig, sig, o->rules_ms, now, t->local_link != NET_LINK_BBA || t->link[g] != NET_LINK_BBA)) continue;
+        (void)mp_net_send(t, g, NET_K_RULES, data, len);
+        o->rules_valid = 1; o->rules_sig = sig; o->rules_ms = now;
+    }
 }
 
 
@@ -40381,8 +40439,8 @@ static void mp_level_teleport(mp_run_t *r) {
 
 /* The bots' route across a teleporter (mpnav.bin TELEPORT link): the source node is the grid node nearest the flag, so a bot past it would walk to the far
  * end on foot; on that step it walks onto the flag itself. */
-static void mp_level_tele_steer(mp_run_t *r, int bots) {
-    for (int b = 0; b < bots && r->tele_n; b++) {
+static void mp_level_tele_steer(mp_run_t *r, int base, int bots) {
+    for (int b = base; b < base + bots && r->tele_n; b++) {
         const mp_bot_t *bot = &r->bot[b];
         mp_bot_out_t *o = &r->out[b];
         if (!o->move || bot->route_i < 1 || bot->route_i >= bot->route_n) continue;
@@ -40587,43 +40645,44 @@ static int mp_level_prediction_riding(const float pos[3], float radius, int grou
 static void mp_level_remote_stun(uint32_t id, const float hit[3]) {
     mp_run_t *r = mp_run;
     if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST || r->match.game.over) return;
-    const int slot = mp_level_bot_slot(1);
-    if (slot < 0 || gameplay.actors[slot].id != id || !(gameplay.actors[slot].ai_flags & GP_AI_REMOTE_HUMAN)) return;
+    const int p = (int)id + 1, slot = mp_level_bot_slot(p);
+    mp_remote_t *o = mp_level_remote(r, p);
+    if (!o || slot < 0 || gameplay.actors[slot].id != id || !(gameplay.actors[slot].ai_flags & GP_AI_REMOTE_HUMAN)) return;
     bipmove_player_info_t pi; bipmove_kind_t kind;
     if (!amove_player_tags(&pi, &kind)) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: player physics unavailable"); mp_leave = 1; return;
     }
-    mp_motion_stun(&r->online.motion, hit, pi.minimum_stun_time, pi.maximum_stun_time, gameplay.tick);
+    mp_motion_stun(&o->motion, hit, pi.minimum_stun_time, pi.maximum_stun_time, gameplay.tick);
 }
 
 /* OpenCE network_damage_handle_events: send aftermath beside authoritative
  * state, never ask the guest to re-run harm. Existing synchronous callbacks
- * provide this hit's delta (not accumulated knock from earlier pellets). */
+ * provide this hit's delta (not accumulated knock from earlier pellets).
+ * IMPULSE names the body in id; HURT's id is the rumble source, gameplay.mp_hurt_id its body. */
 static void mp_level_remote_damage(unsigned kind, uint32_t id, const float source[3], const float hit[3]) {
     mp_run_t *r = mp_run;
     if (mp_mode != 2 || !r || mp_leave || r->online.ticket.role != NET_ROLE_HOST ||
             r->online.ticket.proto != NET_PROTO || r->match.game.over) return;
-    const int slot = mp_level_bot_slot(1);
-    if (slot < 0 || !(gameplay.actors[slot].ai_flags & GP_AI_REMOTE_HUMAN)) return;
+    const int p = (int)(kind == GP_EVENT_HUMAN_IMPULSE ? id : gameplay.mp_hurt_id) + 1, slot = mp_level_bot_slot(p);
+    mp_remote_t *o = mp_level_remote(r, p);
+    if (!o || slot < 0 || !(gameplay.actors[slot].ai_flags & GP_AI_REMOTE_HUMAN)) return;
     if (kind == GP_EVENT_HUMAN_IMPULSE) {
-        if (gameplay.actors[slot].id == id) {
-            const shz_vec3_t impulse = shz_vec3_scale(mp_prediction_vector(hit), 30.0f);
-            memcpy(r->online.damage_impulse, impulse.e, sizeof r->online.damage_impulse);
-        }
+        const shz_vec3_t impulse = shz_vec3_scale(mp_prediction_vector(hit), 30.0f);
+        memcpy(o->damage_impulse, impulse.e, sizeof o->damage_impulse);
         return;
     }
-    mp_motion_stun_tick(&r->online.motion, gameplay.tick);
-    mp_damage_event_t e = {.life = r->online.authority.player[1].life,
+    mp_motion_stun_tick(&o->motion, gameplay.tick);
+    mp_damage_event_t e = {.life = r->online.authority.player[p].life,
         .tick = (uint32_t)r->match.game.tick + 1u, .effect = id,
-        .stun = r->online.motion.stun, .stun_ticks = r->online.motion.stun_ticks, .scale = hit[0],
+        .stun = o->motion.stun, .stun_ticks = o->motion.stun_ticks, .scale = hit[0],
         .flags = (uint16_t)((hit[1] ? MP_DAMAGE_OWNERLESS : 0) | (hit[2] ? MP_DAMAGE_KILLED : 0))};
-    memcpy(e.source, source, sizeof e.source); memcpy(e.impulse, r->online.damage_impulse, sizeof e.impulse);
-    memset(r->online.damage_impulse, 0, sizeof r->online.damage_impulse);
-    r->online.host_prediction.pending.valid = r->online.host_prediction.echo_valid = 0;
-    r->online.arms.zoom = -1;
-    /* Health/score travel in SNAP; this is aftermath only. Backlog on a bad link
+    memcpy(e.source, source, sizeof e.source); memcpy(e.impulse, o->damage_impulse, sizeof e.impulse);
+    memset(o->damage_impulse, 0, sizeof o->damage_impulse);
+    o->prediction.pending.valid = o->prediction.echo_valid = 0;
+    o->arms.zoom = -1;
+    /* Health/score travel in SNAP/RULES; this is aftermath only. Backlog on a bad link
      * loses one reaction, never the match. */
-    if (!mp_damage_push(&r->online.damage.tx, &e) && r->online.damage_dropped < UINT16_MAX) r->online.damage_dropped++;
+    if (!mp_damage_push(&o->damage, &e) && o->damage_dropped < UINT16_MAX) o->damage_dropped++;
 }
 
 /* One real-time capped attempt per rendered frame; retries always receive a
@@ -40633,24 +40692,28 @@ static void mp_level_damage_send(void) {
     if (mp_mode != 2 || !r || mp_leave || !r->ready || r->online.ticket.proto != NET_PROTO ||
             mp_net_match_state(&r->online.ticket) != 1) return;
     const mp_net_ticket_t *t = &r->online.ticket;
-    const int modem = t->local_link != NET_LINK_BBA || t->peer_link != NET_LINK_BBA;
     const uint32_t now = (uint32_t)timer_ms_gettime64();
-    uint8_t data[MP_DAMAGE_BYTES]; unsigned len; int kind;
+    uint8_t data[MP_DAMAGE_BYTES]; unsigned len;
     if (t->role == NET_ROLE_HOST) {
-        len = mp_damage_send(&r->online.damage.tx, t->nonce, t->match.seed, now, modem, data); kind = NET_K_DAMAGE;
+        for (unsigned g = 1; g < t->humans; g++) {
+            if (!mp_net_slot_live(t, g)) continue;
+            const int modem = t->local_link != NET_LINK_BBA || t->link[g] != NET_LINK_BBA;
+            len = mp_damage_send(&r->online.remote[g - 1].damage, t->nonce[g], t->match.seed, now, modem, data);
+            if (len) (void)mp_net_send(t, g, NET_K_DAMAGE, data, len);
+        }
     } else {
-        len = mp_damage_ack_send(&r->online.damage.rx, t->nonce, t->match.seed, now, modem, data); kind = NET_K_DAMAGE_ACK;
+        const int modem = t->local_link != NET_LINK_BBA || t->peer_link != NET_LINK_BBA;
+        len = mp_damage_ack_send(&r->online.damage_rx, t->nonce[t->me], t->match.seed, now, modem, data);
+        if (len) (void)mp_net_send(t, 0, NET_K_DAMAGE_ACK, data, len);
     }
-    if (len) (void)mp_net_send(t, kind, data, len);
 }
 
-static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
-    if (r->online.ticket.role != NET_ROLE_HOST) return;
+static void mp_level_remote_move(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *input) {
     net_action_t action = *input;
-    const int slot = mp_level_bot_slot(1);
-    if (slot < 0 || !r->match.game.p[1].alive) return;
+    const int slot = mp_level_bot_slot(p);
+    if (slot < 0 || !r->match.game.p[p].alive) return;
     gameplay_actor_t *a = &gameplay.actors[slot];
-    if (!r->online.input.valid) { action.yaw = a->yaw; action.pitch = r->pitch[0]; }   /* preserve spawn facing until the first input */
+    if (!o->input.valid) { action.yaw = a->yaw; action.pitch = r->pitch[p - 1]; }   /* preserve spawn facing until the first input */
     bipmove_player_info_t pi;
     bipmove_kind_t kind;
     if (!amove_player_tags(&pi, &kind)) {
@@ -40659,56 +40722,55 @@ static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
     const float before[3] = {a->pos[0], a->pos[1], a->pos[2]};
     float *knock = gameplay.knock_actor[slot];
     if (knock[0] != 0.0f || knock[1] != 0.0f || knock[2] != 0.0f) {
-        r->online.motion.velocity[0] += knock[0] * 30.0f;
-        r->online.motion.velocity[1] += knock[1] * 30.0f;
-        r->online.motion.fall -= knock[2] * 30.0f;
-        r->online.motion.grounded = 0; r->online.motion.grounded_ticks = 0.0f;
+        o->motion.velocity[0] += knock[0] * 30.0f;
+        o->motion.velocity[1] += knock[1] * 30.0f;
+        o->motion.fall -= knock[2] * 30.0f;
+        o->motion.grounded = 0; o->motion.grounded_ticks = 0.0f;
         knock[0] = knock[1] = knock[2] = 0.0f;
         /* A queued pre-hit endpoint cannot cancel this tick's host impulse;
          * the reliable application fence below also covers later packets. */
-        r->online.host_prediction.pending.valid = 0;
-        r->online.host_prediction.echo_valid = 0;
+        o->prediction.pending.valid = 0;
+        o->prediction.echo_valid = 0;
     }
-    mp_motion_stun_tick(&r->online.motion, gameplay.tick);
-    if (r->online.motion.stun > 0.0f) {
-        r->online.host_prediction.pending.valid = 0;
-        r->online.host_prediction.echo_valid = 0; /* a client pose cannot undo host stun */
+    mp_motion_stun_tick(&o->motion, gameplay.tick);
+    if (o->motion.stun > 0.0f) {
+        o->prediction.pending.valid = 0;
+        o->prediction.echo_valid = 0; /* a client pose cannot undo host stun */
     }
-    if (r->online.ticket.proto == NET_PROTO &&
-            !mp_damage_prediction_allowed(&r->online.damage.tx, r->online.host_prediction.pending.tick)) {
-        r->online.host_prediction.pending.valid = 0;
-        r->online.host_prediction.echo_valid = 0;
+    if (!mp_damage_prediction_allowed(&o->damage, o->prediction.pending.tick)) {
+        o->prediction.pending.valid = 0;
+        o->prediction.echo_valid = 0;
     }
     float impact;
-    const int motion_events = mp_motion_step(&r->online.motion, (unsigned)slot, a->id, &action, &pi, &kind,
-            r->match.game.p[1].speed, r->online.motion.stun, a->pos, player_clip, NULL, &impact);
+    const int motion_events = mp_motion_step(&o->motion, (unsigned)slot, a->id, &action, &pi, &kind,
+            r->match.game.p[p].speed, o->motion.stun, a->pos, player_clip, NULL, &impact);
     if (motion_events < 0) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote player move failed"); mp_leave = 1; return;
     }
-    const float landing_damage = mp_motion_landing_damage(&r->online.motion, motion_events, impact);
+    const float landing_damage = mp_motion_landing_damage(&o->motion, motion_events, impact);
     if (landing_damage > 0.0f) {
         gameplay_damage_actor(&gameplay, slot, landing_damage, &combat_world);
         if (a->state == GP_DEAD) return; /* never overwrite the death with MOVE/IDLE below */
     }
-    a->yaw = action.yaw; r->pitch[0] = shz_clampf(action.pitch, -1.4922565f, 1.4922565f);
+    a->yaw = action.yaw; r->pitch[p - 1] = shz_clampf(action.pitch, -1.4922565f, 1.4922565f);
     a->target = GP_TARGET_NONE; a->last_seen = 0.0f;
     for (int k = 0; k < 3; k++) a->vel[k] = a->pos[k] - before[k];
-    if (r->online.ticket.proto == NET_PROTO) {
-        const net_input_host_t *queue = &r->online.input;
+    {
+        const net_input_host_t *queue = &o->input;
         const float rtt = queue->rtt_valid ? queue->rtt_avg + 2.0f * queue->rtt_dev : 6.0f;
-        const int riding = mp_level_prediction_riding(a->pos, kind.collision_radius, r->online.motion.grounded);
+        const int riding = mp_level_prediction_riding(a->pos, kind.collision_radius, o->motion.grounded);
         /* mp_tick advances the match clock after this completed physical move. */
-        const int accepted = mp_prediction_host_step(&r->online.host_prediction, (uint32_t)r->match.game.tick + 1u,
-            r->online.authority.player[1].life, &pi, &kind, r->match.game.p[1].speed,
+        const int accepted = mp_prediction_host_step(&o->prediction, (uint32_t)r->match.game.tick + 1u,
+            r->online.authority.player[p].life, &pi, &kind, r->match.game.p[p].speed,
             AMOVE_PLAYER_GRAVITY / (30.0f * 30.0f) * bipmove_gravity_scale(), rtt,
-            r->online.motion.grounded, riding, a->pos, a->vel);
+            o->motion.grounded, riding, a->pos, a->vel);
         if (accepted < 0) {
             snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote prediction state invalid"); mp_leave = 1; return;
         }
         if (accepted == MP_HOST_PREDICTION_APPLIED) {
-            r->online.motion.velocity[0] = a->vel[0] * 30.0f;
-            r->online.motion.velocity[1] = a->vel[1] * 30.0f;
-            r->online.motion.fall = -a->vel[2] * 30.0f;
+            o->motion.velocity[0] = a->vel[0] * 30.0f;
+            o->motion.velocity[1] = a->vel[1] * 30.0f;
+            o->motion.fall = -a->vel[2] * 30.0f;
         }
     }
     a->move_dir = mp_body_move_dir(a->vel[0], a->vel[1], a->yaw);
@@ -40721,12 +40783,11 @@ static void mp_level_remote_move(mp_run_t *r, const net_action_t *input) {
 /* Same inventory room and must-be-readied rule as the local collection path.
  * The host consumes one shared pickup; the next authority snapshot carries the
  * resulting inventory. Item visibility and pickup feedback need replication. */
-static void mp_level_remote_pickup(mp_run_t *r, const net_action_t *action, const float eye[3]) {
-    if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST ||
-            !r->match.game.p[1].in_game || !r->match.game.p[1].alive) return;
-    const int slot = mp_level_bot_slot(1);
+static void mp_level_remote_pickup(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *action, const float eye[3]) {
+    if (!r->match.game.p[p].in_game || !r->match.game.p[p].alive) return;
+    const int slot = mp_level_bot_slot(p);
     if (slot < 0) return;
-    weapon_t *w = &r->online.arms.weapon;
+    weapon_t *w = &o->arms.weapon;
     gameplay_inventory_room_t room;
     for (unsigned k = 0; k < WPN_TYPES; ++k) {
         room.ammo[k] = weapon_ammo_room(w, k);
@@ -40734,63 +40795,63 @@ static void mp_level_remote_pickup(mp_run_t *r, const net_action_t *action, cons
             (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED)) ? weapon_pickup_room(w, k) : 0;
         room.carried[k] = (uint8_t)weapon_has(w, k);
     }
-    mp_authority_player_t *inventory = &r->online.authority.player[1];
+    mp_authority_player_t *inventory = &r->online.authority.player[p];
     gameplay_collected_t c;
-    if (!gameplay_mp_human_collect_inventory(&gameplay, slot, eye, &r->gren[0], &inventory->plasma, &room, &c, &combat_world)) return;
+    if (!gameplay_mp_human_collect_inventory(&gameplay, slot, eye, &r->gren[p - 1], &inventory->plasma, &room, &c, &combat_world)) return;
     if (c.kind >= GP_PICKUP_AMMO) weapon_add_ammo(w, c.kind - GP_PICKUP_AMMO, c.amount);
     else if (c.kind >= GP_PICKUP_WEAPON) {
         const unsigned kind = c.kind - GP_PICKUP_WEAPON;
         const wpn_def_t *d = weapon_def(kind);
         const unsigned loaded = c.loaded == GP_LOADED_FULL ? (unsigned)(d->rounds_loaded_maximum > 0 ? d->rounds_loaded_maximum : 0) : c.loaded;
-        if (weapon_take(w, kind, (int)loaded, (int)c.amount, (float)c.age_q / 255.0f)) r->online.arms.zoom = NET_INPUT_NONE;
-        mp_weapon_slots_sync(r->online.arms.slot_kind, w);
+        if (weapon_take(w, kind, (int)loaded, (int)c.amount, (float)c.age_q / 255.0f)) o->arms.zoom = NET_INPUT_NONE;
+        mp_weapon_slots_sync(o->arms.slot_kind, w);
         gameplay.actors[slot].weapon = (uint8_t)w->kind;
     } else inventory->grenade_type = (uint8_t)(c.kind - GP_PICKUP_GRENADE);
 }
 
-static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
-    const uint16_t pressed = (uint16_t)(action->flags & ~r->online.remote_buttons);
-    r->online.remote_buttons = action->flags;
-    const int slot = mp_level_bot_slot(1);
-    if (slot < 0 || !r->match.game.p[1].alive) { r->gthrow[0].state = GTHROW_IDLE; return; }
+static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *action) {
+    const uint16_t pressed = (uint16_t)(action->flags & ~o->buttons);
+    o->buttons = action->flags;
+    const int slot = mp_level_bot_slot(p);
+    if (slot < 0 || !r->match.game.p[p].alive) { r->gthrow[p - 1].state = GTHROW_IDLE; return; }
     gameplay_actor_t *a = &gameplay.actors[slot];
     bipmove_player_info_t pi;
     bipmove_kind_t kind;
     if (!amove_player_tags(&pi, &kind)) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: player physics unavailable"); mp_leave = 1; return;
     }
-    const float height = kind.standing_camera_height + r->online.motion.crouch * (kind.crouching_camera_height - kind.standing_camera_height);
+    const float height = kind.standing_camera_height + o->motion.crouch * (kind.crouching_camera_height - kind.standing_camera_height);
     const float eye[3] = {a->pos[0], a->pos[1], a->pos[2] + height};
-    const shz_sincos_t yaw_sc = shz_sincosf(a->yaw), pitch_sc = shz_sincosf(r->pitch[0]);
+    const shz_sincos_t yaw_sc = shz_sincosf(a->yaw), pitch_sc = shz_sincosf(r->pitch[p - 1]);
     const float dir[3] = {pitch_sc.cos * yaw_sc.cos, pitch_sc.cos * yaw_sc.sin, pitch_sc.sin};
-    mp_authority_player_t *inventory = &r->online.authority.player[1];
-    gthrow_t *throwing = &r->gthrow[0];
-    weapon_t *w = &r->online.arms.weapon;
+    mp_authority_player_t *inventory = &r->online.authority.player[p];
+    gthrow_t *throwing = &r->gthrow[p - 1];
+    weapon_t *w = &o->arms.weapon;
     /* INPUT requests a type, never a count. The loaded third-person clip owns
      * release and recovery; button-up gates the next throw, not weapon use. */
     if (!gthrow_busy(throwing) && action->grenade >= 0 && action->grenade < GP_GRENADE_TYPES &&
-            (action->grenade ? inventory->plasma : r->gren[0])) inventory->grenade_type = (uint8_t)action->grenade;
-    if ((pressed & NET_INPUT_GRENADE) && (r->gren[0] || inventory->plasma) && !weapon_melee_busy(w) &&
+            (action->grenade ? inventory->plasma : r->gren[p - 1])) inventory->grenade_type = (uint8_t)action->grenade;
+    if ((pressed & NET_INPUT_GRENADE) && (r->gren[p - 1] || inventory->plasma) && !weapon_melee_busy(w) &&
             w->reload_t <= 0.0f && !(weapon_def(w->kind)->flags & WPN_FLAG_PREVENTS_GRENADES) &&
             mp_level_throw_begin(throwing, w->kind)) {
-        if (!(inventory->grenade_type ? inventory->plasma : r->gren[0])) inventory->grenade_type ^= 1u;
-        r->online.arms.zoom = NET_INPUT_NONE;
+        if (!(inventory->grenade_type ? inventory->plasma : r->gren[p - 1])) inventory->grenade_type ^= 1u;
+        o->arms.zoom = NET_INPUT_NONE;
         const wpn_grenade_def_t *grenade = weapon_grenade(inventory->grenade_type);
         if (grenade && grenade->throw_sound != WPN_NONE) world_sound(a->pos, grenade->throw_sound, 200);
     }
     if (mp_leave) return;
     if (gthrow_step_online(throwing, gameplay.tick, action->flags & NET_INPUT_GRENADE) == GTHROW_EV_RELEASE)
-        (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, 1.0f, &r->gren[0], &inventory->plasma, &inventory->grenade_type);
-    const int ev = mp_weapon_step(&r->online.arms, action, gthrow_busy(&r->gthrow[0]), eye, dir);
+        (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, 1.0f, &r->gren[p - 1], &inventory->plasma, &inventory->grenade_type);
+    const int ev = mp_weapon_step(&o->arms, action, gthrow_busy(&r->gthrow[p - 1]), eye, dir);
     if ((ev & MP_WEAPON_MELEE_BEGIN) && gthrow_busy(throwing)) {
         const float power = gthrow_interrupt(throwing, gameplay.tick);
         if (power >= 0.0f)
-            (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, power, &r->gren[0], &inventory->plasma, &inventory->grenade_type);
+            (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, power, &r->gren[p - 1], &inventory->plasma, &inventory->grenade_type);
     }
     a->weapon = (uint8_t)w->kind;
     if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
-        if (mp_fire_human_weapon(w, r->online.arms.zoom >= 0, eye, dir, slot) > 0)
-            r->online.fired = (int32_t)gameplay.tick;
+        if (mp_fire_human_weapon(w, o->arms.zoom >= 0, eye, dir, slot) > 0)
+            o->fired = (int32_t)gameplay.tick;
     }
     const wpn_melee_t *melee = weapon_melee(w->kind);
     if ((ev & MP_WEAPON_MELEE_SOUND) && melee->anim_sound != WPN_NONE) world_sound(a->pos, melee->anim_sound, 200);
@@ -40798,10 +40859,10 @@ static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
         /* units.c unit_cause_player_melee_damage: actual forward velocity over
          * run speed; collision/stun/crouch already affected that velocity.
          * Read aim and feet on the keyframe, not when the button arrived. */
-        const float forward = shz_vec2_dot(shz_vec2_init(r->online.motion.velocity[0], r->online.motion.velocity[1]),
+        const float forward = shz_vec2_dot(shz_vec2_init(o->motion.velocity[0], o->motion.velocity[1]),
                                            shz_vec2_init(yaw_sc.cos, yaw_sc.sin));
         float scale = pi.run_forward_speed > 0.0f ? shz_clampf(shz_divf(forward, pi.run_forward_speed), 0.0f, 1.0f) : 1.0f;
-        if (r->online.motion.air_ticks > 15) scale = 1.5f;
+        if (o->motion.air_ticks > 15) scale = 1.5f;
         const gameplay_melee_t hit = gameplay_mp_human_melee(&gameplay, slot, eye, dir, melee, scale, yaw, &combat_world);
         if (hit.device >= 0) devices_melee_open(&devices, (unsigned)hit.device);
         if (hit.hit && hit.material != 0xFFFFu) {
@@ -40810,17 +40871,18 @@ static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
             if (melee->damage_sound != WPN_NONE) world_sound(a->pos, melee->damage_sound, 200);
         }
     }
-    mp_level_remote_pickup(r, action, eye);
+    mp_level_remote_pickup(r, o, p, action, eye);
     /* Human vitality/camo, swaps, item visibility and shot/swing/grenade
      * presentation still need wiring; entering RUN is not demo acceptance. */
 }
 
-static void mp_level_remote_tick(mp_run_t *r) {
-    if (mp_leave) return;
+static void mp_level_remote_tick(mp_run_t *r, int p) {
+    mp_remote_t *o = mp_level_remote(r, p);
+    if (mp_leave || !o || !r->match.game.p[p].in_game) return;
     net_action_t action;
-    net_input_host_action(&r->online.input, r->match.game.tick, &action);   /* consumes pending once, shared by both systems */
-    mp_level_remote_move(r, &action);
-    if (!mp_leave) mp_level_remote_weapon(r, &action);
+    net_input_host_action(&o->input, r->match.game.tick, &action);   /* consumes pending once, shared by both systems */
+    mp_level_remote_move(r, o, p, &action);
+    if (!mp_leave) mp_level_remote_weapon(r, o, p, &action);
 }
 
 /* F15.mode: the game type's rules (OpenCE order: item scan and touches, player updates, engine update; the type's sounds go through the announcer queue like
@@ -41077,8 +41139,11 @@ static void mp_level_step(mp_run_t *r) {
         if (r->end_ticks < MP_LEVEL_PROMPT_TICKS) r->end_ticks++;   /* no timeout: the report waits for A or B (mp_end_frame) */
         return;
     }
+    if (mp_mode == 2)   /* a guest gone: its body and row go, the rest play on */
+        for (unsigned g = 1; g < r->online.ticket.humans; g++)
+            if (m->game.p[g].in_game && !mp_net_slot_live(&r->online.ticket, g)) mp_level_gone(r, (int)g);
     mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */
-    if (mp_mode != 2) mp_bots_camo_tick(r);   /* F15.camo: a bot that reached the camouflage spot wears it (a network match's remote human is not a bot: no local powerup authority yet) */
+    mp_bots_camo_tick(r);   /* F15.camo: a bot that reached the camouflage spot wears it (bot rows; a network match's remote human is not a bot: no local powerup authority yet) */
     if (m->game.p[0].alive && gameplay.player.dead) mp_level_died(r, 0);
     for (int p = 1; p < n; p++) if (m->game.p[p].alive && mp_level_bot_slot(p) < 0) mp_level_died(r, p);
     mp_deathvox_sample(r);
@@ -41099,11 +41164,17 @@ static void mp_level_step(mp_run_t *r) {
         else mp_level_bot_spawn(r, who[k], &m->start[at[k]]);
     }
     if (spawns) mp_level_bodies(r);
-    if (mp_mode == 2) { mp_level_remote_tick(r); if (!mp_leave) mp_tick(&m->game); return; }
+    const int first_bot = (int)mp_level_humans(r);   /* player rows from here are bots: the humans' rows run player controls */
+    if (mp_mode == 2) {
+        for (int p = 1; p < first_bot && !mp_leave; p++) mp_level_remote_tick(r, p);
+        if (mp_leave) return;
+        if (first_bot >= n) { mp_tick(&m->game); return; }
+    }
+    const int bots = n - first_bot, base = first_bot - 1;   /* r->bot[base] .. are the bots of this match */
     const wpn_trigger_def_t *t = weapon_trigger(r->gun_kind, 0);
     const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
     const float range = mp_bot_gun_class(&r->gun) == MP_GUN_REFUSED ? 0.0f : pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;   /* its projectile's reach (60 wu: fire_player_shot's tracer default) */
-    for (int b = 0; b + 1 < n; b++) {   /* the bot's own numbers (mp_bot_self_t) */
+    for (int b = base; b + 1 < n; b++) {   /* the bot's own numbers (mp_bot_self_t) */
         mp_bot_self_t *sf = &r->self[b];
         const int s = mp_level_bot_slot(b + 1);
         memset(sf, 0, sizeof(*sf));
@@ -41137,8 +41208,8 @@ static void mp_level_step(mp_run_t *r) {
     w.danger = danger; w.danger_count = nd;
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
     w.tick = m->game.tick;
-    mp_bots_think(r->bot, n - 1, &w, r->self, MP_LEVEL_RAYS, r->out);
-    for (int b = 0; b + 1 < n && m->game.v.mode != MP_MODE_SLAYER; b++) {   /* the type's objective (a bot in a fight keeps its own steering) */
+    mp_bots_think(r->bot + base, bots, &w, r->self + base, MP_LEVEL_RAYS, r->out + base);
+    for (int b = base; b + 1 < n && m->game.v.mode != MP_MODE_SLAYER && mp_mode != 2; b++) {   /* the type's objective (a bot in a fight keeps its own steering) */
         float goal[3];
         int hold;
         mp_bot_out_t *o = &r->out[b];
@@ -41146,10 +41217,10 @@ static void mp_level_step(mp_run_t *r) {
         if (hold) o->move = 0;
         else mp_bot_go(&r->bot[b], &w, goal, o);
     }
-    mp_level_tele_steer(r, n - 1);
-    if (w.nav) mp_bots_plan_one(r->bot, n - 1, &w, &r->work, 1);
-    for (int p = 1; p < n; p++) mp_level_bot_act(r, p);
-    mp_level_mode_tick(r, (const float (*)[3])pos, alive);
+    mp_level_tele_steer(r, base, bots);
+    if (w.nav) mp_bots_plan_one(r->bot + base, bots, &w, r->work, 1);
+    for (int p = first_bot; p < n; p++) mp_level_bot_act(r, p);
+    if (mp_mode != 2) mp_level_mode_tick(r, (const float (*)[3])pos, alive);   /* online: Slayer only (F-NET-PLAYERS) */
     mp_tick(&m->game);
 }
 
@@ -41171,13 +41242,17 @@ static void mp_level_items_sync(mp_run_t *r) {
         const int at = r->items.spot[s].placement;
         if (at >= 0 && !placements[at].hidden) mask[s >> 5] |= UINT32_C(1) << (s & 31u);
     }
-    const int changed = mask[0] != r->online.item_mask[0] || mask[1] != r->online.item_mask[1];
     const uint32_t now = (uint32_t)timer_ms_gettime64();
-    if (!mp_item_sync_due(r->online.item_valid, changed, r->online.item_ms, now)) return;
-    uint8_t data[MP_ITEM_SYNC_BYTES];
-    mp_item_sync_put(data, r->online.ticket.nonce, r->online.ticket.match.seed, (uint32_t)r->match.game.tick + r->end_ticks, mask);
-    r->online.item_mask[0] = mask[0]; r->online.item_mask[1] = mask[1]; r->online.item_ms = now; r->online.item_valid = 1;
-    (void)mp_net_send(&r->online.ticket, NET_K_ITEMS, data, sizeof data);
+    for (unsigned g = 1; g < r->online.ticket.humans; g++) {
+        mp_remote_t *o = &r->online.remote[g - 1];
+        if (!mp_net_slot_live(&r->online.ticket, g)) continue;
+        const int changed = mask[0] != o->item_mask[0] || mask[1] != o->item_mask[1];
+        if (!mp_item_sync_due(o->item_valid, changed, o->item_ms, now)) continue;
+        uint8_t data[MP_ITEM_SYNC_BYTES];
+        mp_item_sync_put(data, r->online.ticket.nonce[g], r->online.ticket.match.seed, (uint32_t)r->match.game.tick + r->end_ticks, mask);
+        o->item_mask[0] = mask[0]; o->item_mask[1] = mask[1]; o->item_ms = now; o->item_valid = 1;
+        (void)mp_net_send(&r->online.ticket, g, NET_K_ITEMS, data, sizeof data);
+    }
 }
 
 #if SERIAL_VERBOSE
@@ -41192,7 +41267,8 @@ static void mp_level_net_row(void) {
     if (now - mp_row_ms < 1000u) return;
     mp_row_ms = now;
     float v[2][5]; memset(v, 0, sizeof v);
-    const int guest = r->online.ticket.role == NET_ROLE_GUEST, slot = mp_level_bot_slot(1);
+    const int guest = r->online.ticket.role == NET_ROLE_GUEST, slot = mp_level_bot_slot(guest ? (int)mp_level_me(r) : 1);
+    const mp_remote_t *first = !guest && r->online.ticket.humans > 1 ? &r->online.remote[0] : NULL;
     memcpy(v[guest], gameplay.player_pos, 12);
     v[guest][3] = gameplay.player.health; v[guest][4] = gameplay.player.shield;
     if (slot >= 0) {
@@ -41203,8 +41279,8 @@ static void mp_level_net_row(void) {
     }
     /* Own view against the other side's claim: guest vs last SNAP, host vs last INPUT position. */
     float dpos = -1.0f; const float *claim = NULL; const float *mine = gameplay.player_pos;
-    if (guest && r->online.guest_valid) claim = mp_snapshot_local(&r->online.snapshot, NET_ROLE_GUEST, 0)->pos;
-    else if (!guest && r->online.host_prediction.pending.valid && slot >= 0) { claim = r->online.host_prediction.pending.pos; mine = gameplay.actors[slot].pos; }
+    if (guest && r->online.guest_valid) claim = mp_snapshot_local(&r->online.snapshot, mp_level_me(r), 0)->pos;
+    else if (first && first->prediction.pending.valid && slot >= 0) { claim = first->prediction.pending.pos; mine = gameplay.actors[slot].pos; }
     if (claim) { const float x = mine[0]-claim[0], y = mine[1]-claim[1], z = mine[2]-claim[2]; dpos = shz_sqrtf(x*x + y*y + z*z); }
     int32_t offset = 0; const int has_offset = mp_net_clock_offset(&offset);
     const mp_player_t *pl = r->match.game.p;
@@ -41212,27 +41288,27 @@ static void mp_level_net_row(void) {
         guest ? 'B' : 'A', (unsigned long)now, (unsigned long)r->match.game.tick,
         (double)v[0][0], (double)v[0][1], (double)v[0][2], (double)v[0][3], (double)v[0][4],
         (double)v[1][0], (double)v[1][1], (double)v[1][2], (double)v[1][3], (double)v[1][4],
-        (int)pl[guest].score, (int)pl[!guest].score, (unsigned)r->match.game.over, (unsigned)r->end_ticks,
-        has_offset ? (long)offset : 0L, (unsigned long)mp_row_frame_max, (unsigned long)mp_row_due_max, (double)dpos, (unsigned)r->online.damage_dropped);
+        (int)pl[guest ? mp_level_me(r) : 0].score, (int)pl[guest ? 0 : 1].score, (unsigned)r->match.game.over, (unsigned)r->end_ticks,
+        has_offset ? (long)offset : 0L, (unsigned long)mp_row_frame_max, (unsigned long)mp_row_due_max, (double)dpos, first ? (unsigned)first->damage_dropped : 0u);
     mp_row_frame_max = mp_row_due_max = 0;
     /* Test images: every position one side holds of the guest. The camera drives the guest's view, the body is what the host simulates, the claim is what the guest sends. */
     const float mover[3] = {cam[0], cam[1], cam[2] - coll_eye_offset(player_head) - COLL_RADIUS};
     const float *body = slot >= 0 ? gameplay.actors[slot].pos : v[!guest];
     if (guest) {
         const mp_prediction_position_t *own = &r->online.prediction.own[gameplay.tick & (MP_PREDICTION_TICKS - 1u)];
-        const net_snap_player_t *s0 = &r->online.snapshot.wire[0], *s1 = &r->online.snapshot.wire[1];
+        const net_snap_player_t *s0 = &r->online.snapshot.wire[0], *s1 = &r->online.snapshot.wire[mp_level_me(r)];
         printf("NET B pos tick=%lu cam=%.2f,%.2f,%.2f mover=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f vel=%.3f,%.3f claim=%.2f,%.2f,%.2f claimtick=%lu life=%lu hostbody=%.2f,%.2f,%.2f snap0=%.2f,%.2f,%.2f snap1=%.2f,%.2f,%.2f\n",
             (unsigned long)gameplay.tick, (double)cam[0], (double)cam[1], (double)cam[2], (double)mover[0], (double)mover[1], (double)mover[2],
             (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2], (double)gameplay.player_vel[0], (double)gameplay.player_vel[1],
             (double)own->pos[0], (double)own->pos[1], (double)own->pos[2], (unsigned long)own->tick, (unsigned long)own->life,
             (double)body[0], (double)body[1], (double)body[2],
             (double)s0->pos[0], (double)s0->pos[1], (double)s0->pos[2], (double)s1->pos[0], (double)s1->pos[1], (double)s1->pos[2]);
-    } else {
-        const mp_prediction_host_t *h = &r->online.host_prediction;
+    } else if (first) {
+        const mp_prediction_host_t *h = &first->prediction;
         printf("NET A pos tick=%lu cam=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f guestbody=%.2f,%.2f,%.2f motion=%.3f,%.3f speed=%.2f life=%lu anchor=%.2f,%.2f,%.2f taken=%.2f,%.2f,%.2f echo=%lu\n",
             (unsigned long)r->match.game.tick, (double)cam[0], (double)cam[1], (double)cam[2],
             (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2],
-            (double)body[0], (double)body[1], (double)body[2], (double)r->online.motion.velocity[0], (double)r->online.motion.velocity[1],
+            (double)body[0], (double)body[1], (double)body[2], (double)first->motion.velocity[0], (double)first->motion.velocity[1],
             (double)r->match.game.p[1].speed, (unsigned long)r->online.authority.player[1].life,
             (double)h->anchor.position.x, (double)h->anchor.position.y, (double)h->anchor.position.z,
             (double)h->anchor.taken_position.x, (double)h->anchor.taken_position.y, (double)h->anchor.taken_position.z, (unsigned long)h->echo_time);
@@ -41458,8 +41534,13 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     const unsigned entry_map = map_current();
     const int menu_campaign_active = pause_menu ? pause_menu->campaign_active : 0;
     loading_error = 0;
-    mp_run_t *r = calloc(1, sizeof(*r));
-    if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)sizeof(*r)); return -1; }
+    /* One block: the match; the network tail only online; the A* work only where bots run (offline, or a host with bots). */
+    const int bots_here = !native_probe && (!online || (online->role == NET_ROLE_HOST && online->bots));
+    const size_t run_bytes = online ? sizeof(mp_run_t) : offsetof(mp_run_t, online);
+    const size_t work_at = (run_bytes + _Alignof(mp_nav_work_t) - 1u) & ~(size_t)(_Alignof(mp_nav_work_t) - 1u);
+    mp_run_t *r = calloc(1, work_at + (bots_here ? sizeof(mp_nav_work_t) : 0u));
+    if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)(work_at + sizeof(mp_nav_work_t))); return -1; }
+    if (bots_here) r->work = (mp_nav_work_t *)(void *)((char *)r + work_at);
     campaign_mode = 1;
     mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); mp_sight_reset(); mp_human_fired = INT32_MIN / 2;
     mp_run = r;
@@ -41467,9 +41548,14 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     r->native.lobby=native_probe;
 #endif
     if (online) {
-        r->online.ticket = *online; net_input_host_reset(&r->online.input); mp_motion_reset(&r->online.motion);
-        mp_snapshot_reset(&r->online.snapshot); net_rate_reset(&r->online.snapshot_rate);
+        r->online.ticket = *online;
+        mp_snapshot_reset(&r->online.snapshot);
         mp_input_reset(&r->online.outgoing);
+        if (online->role == NET_ROLE_HOST)
+            for (unsigned g = 0; g + 1u < online->humans; g++) {
+                net_input_host_reset(&r->online.remote[g].input); mp_motion_reset(&r->online.remote[g].motion);
+                net_rate_reset(&r->online.remote[g].snapshot_rate);
+            }
         memset(r->online.dead_killer, NET_SNAP_NO_PLAYER, sizeof r->online.dead_killer);
     }
     r->rng = online ? online->match.seed : (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
@@ -41484,7 +41570,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     else if (!mp_match_load_starts(&r->match, &r->ng, mp_type_start_type(type))) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s start", mm->info.id, mp_type_names[mp_type_valid(type) ? type : 0]);
     else {
         if (r->match.dropped_starts) printf("MULTIPLAYER: %u starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
-        if (!online && !native_probe) {
+        if (bots_here) {
             if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
             if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
         }
@@ -41530,7 +41616,16 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         mp_dv_reset_all(&mp_dv);
         for (int b = 0; b < MP_LEVEL_BOTS; b++) {
             mp_bot_init(&r->bot[b], b + 1, r->skill, r->rng ^ (0x9e3779b9u * (uint32_t)(b + 1)));
+            if (online) continue;
             if (b + 1 < r->match.game.count) r->bot[b].persona = mp_bot_persona_of(mp_hud_name(&r->match.game, b + 1), mp_hud_bot_names, MP_MAX_PLAYERS - 1);   /* F15.r: its name's row (Zealot .. Tango) */
+        }
+        if (online) {   /* network names and rows by wire slot, so a bot is the same on every console; a guest shows the host on its own free row. Wire order is locked: these never move. */
+            const unsigned me = mp_level_me(r);
+            for (int p = 1; p < r->match.game.count; p++) {
+                const unsigned wire = (unsigned)mp_snapshot_slot(me, (unsigned)p);
+                r->match.game.name[p] = wire < r->online.ticket.humans ? r->online.ticket.player[wire].name : mp_hud_bot_names[wire ? wire - 1u : 0u];
+                r->bot[p - 1].persona = (uint8_t)(wire ? wire - 1u : me - 1u);
+            }
         }
         {
             uint8_t persona[MP_LEVEL_BOTS];
@@ -41640,12 +41735,11 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
      * go before the map allocates. Keep-alives continue. Bound: one HTTPS deadline. */
     for (const uint64_t settle = timer_ms_gettime64(); !mp_net_directory_drained() && timer_ms_gettime64() - settle < 12000; thd_sleep(16))
         (void)mp_net_poll(NULL, NULL);
-    /* One non-local body. No offline START, second controller or local menu
-     * settings can substitute a different map/variant/score after admission. */
-    const int local = ticket.role == NET_ROLE_HOST ? 0 : 1;
-    const int team = ticket.player[local].colour == 170;
+    /* No offline START, second controller or local menu settings can
+     * substitute a different map/variant/score after admission. A host's bots run at its skill; a guest only draws them. */
+    const int team = ticket.player[ticket.me].colour == 170;
     const int result = level_multiplayer_run(controls, video, ticket.match.map, ticket.match.gametype, team,
-                                            1, MP_SKILL_NORMAL, ticket.match.score, human_female, human_armour, &ticket, NULL);
+                                            (unsigned)ticket.humans + ticket.bots - 1u, MP_SKILL_NORMAL, ticket.match.score, human_female, human_armour, &ticket, NULL);
     mp_net_finish(&ticket, result < 0 ? NET_R_CLOSED : NET_R_QUIT);
     return result;
 }

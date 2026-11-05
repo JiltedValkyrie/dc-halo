@@ -87,8 +87,8 @@ static void test_take(void) {
 static void test_checks(void) {
     uint8_t b[NET_MAX_PAYLOAD];
     net_snap_player_t p = mk(0), got;
-    p.player = 2; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));   /* NET_MAX_PLAYERS 2 */
-    p = mk(1); p.killer = 5; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));
+    p.player = NET_MAX_PLAYERS; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));
+    p = mk(1); p.killer = NET_MAX_PLAYERS; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));
     p = mk(1); net_snap_put(b, 1, &p, 1); net_put32(b + 12, 0x7FC00000u); CHECK(!net_snap_get_player(&got, b, 0));
     p = mk(1); net_snap_put(b, 1, &p, 1); net_put32(b + 16, 0x7F800000u); CHECK(!net_snap_get_player(&got, b, 0));
     p = mk(1); p.pos[0] = -40000.0f; net_snap_put(b, 1, &p, 1); CHECK(!net_snap_get_player(&got, b, 0));   /* UNIT_WORLD_BOUND 32768 */

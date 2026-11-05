@@ -103,6 +103,7 @@ typedef struct {
     mp_player_t p[MP_MAX_PLAYERS];
     int32_t team_score[MP_MAX_PLAYERS];       /* slayer_globals.team_score: team index (free for all: the slot) */
     int32_t betrayal[MP_MAX_PLAYERS];         /* game_engine_betrayal_penalty (game_engine.c:4976): ticks added to the player's next respawn timer */
+    const char *name[MP_MAX_PLAYERS];         /* a network match: each player's name, NULL offline and for this console (mp_hud_name) */
     uint8_t count;                            /* players in the game, slots 0..count-1 */
     uint8_t over;                             /* game_engine_end_game called */
     int32_t tick;                             /* game_time */

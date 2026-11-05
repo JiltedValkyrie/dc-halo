@@ -5,6 +5,7 @@
  * READY means actual local file verification, not a player-facing READY button.
  * LOAD is host-authorized; RUN requires both loaders to finish. The caller must
  * keep polling during loading and must not simulate the guest ahead of snapshots.
+ * One per guest on a host; RUN is the host's call over all of them (mp_lobby.h). PREGAME names the ROSTER version: a guest takes LOAD only with that list.
  * 24 B caller state; no heap/VRAM/AICA. Current state repeats at most 4 Hz until
  * both peers confirm RUN, using fresh packet sequence numbers on each retry.
  * The guest stops its RUN echoes when the match validates a host snapshot.
@@ -20,6 +21,7 @@ enum { NET_PRE_OFF, NET_PRE_CHECK, NET_PRE_READY, NET_PRE_LOAD, NET_PRE_LOADED, 
 typedef struct {
     uint32_t nonce, seed, last_tx, wait_since;
     uint8_t phase, peer_phase, load_taken, sent, wait_valid;
+    uint8_t roster, roster_valid, peer_roster;   /* roster version this end holds (host: sends), whether it holds one, version the host named */
 } net_pregame_t;
 _Static_assert(sizeof(net_pregame_t) == 24, "pregame state budget");
 _Static_assert(NET_PREGAME_BYTES <= NET_MAX_PAYLOAD, "pregame payload budget");
@@ -41,19 +43,11 @@ static inline void net_pregame_phase(net_pregame_t *g, int phase) {
 }
 static inline void net_pregame_advance(net_pregame_t *g, int role, int verified) {
     if (verified && g->phase == NET_PRE_CHECK) net_pregame_phase(g, NET_PRE_READY);
-    if (role == NET_ROLE_GUEST && g->phase == NET_PRE_READY && g->peer_phase >= NET_PRE_LOAD)
+    if (role == NET_ROLE_GUEST && g->phase == NET_PRE_READY && g->peer_phase >= NET_PRE_LOAD &&
+        g->roster_valid && g->roster == g->peer_roster)
         net_pregame_phase(g, NET_PRE_LOAD);
-    if (g->phase == NET_PRE_LOADED &&
-        ((role == NET_ROLE_HOST && g->peer_phase >= NET_PRE_LOADED) ||
-         (role == NET_ROLE_GUEST && g->peer_phase == NET_PRE_RUN)))
+    if (role == NET_ROLE_GUEST && g->phase == NET_PRE_LOADED && g->peer_phase == NET_PRE_RUN)
         net_pregame_phase(g, NET_PRE_RUN);
-}
-static inline int net_pregame_can_start(const net_pregame_t *g, int role) {
-    return role == NET_ROLE_HOST && g->phase == NET_PRE_READY && g->peer_phase == NET_PRE_READY;
-}
-static inline int net_pregame_start(net_pregame_t *g, int role) {
-    if (!net_pregame_can_start(g, role)) return 0;
-    net_pregame_phase(g, NET_PRE_LOAD); return 1;
 }
 static inline int net_pregame_take_load(net_pregame_t *g) {
     if (g->phase != NET_PRE_LOAD || g->load_taken) return 0;
@@ -70,15 +64,9 @@ static inline void net_pregame_playing(net_pregame_t *g) {
 }
 /* The 15 s session timeout handles silence. As in OpenCE's loading state, a
  * live but unfinished peer has at most 60 s after the first machine finishes.
- * Two-player adaptation: abort this match, rather than remove one and play solo. */
-static inline int net_pregame_timed_out(net_pregame_t *g, int role, uint32_t now) {
-    if (role != NET_ROLE_HOST || g->phase < NET_PRE_LOAD || g->phase >= NET_PRE_RUN ||
-        (g->phase < NET_PRE_LOADED && g->peer_phase < NET_PRE_LOADED)) return 0;
-    if (!g->wait_valid) { g->wait_valid = 1; g->wait_since = now; }
-    return now - g->wait_since >= NET_PREGAME_LOAD_WAIT_MS;
-}
+ * mp_lobby.h keeps that clock: the late guest is dropped, the rest play. */
 static inline int net_pregame_recv(net_pregame_t *g, const net_session_t *s, const uint8_t *b, unsigned n) {
-    if (!net_pregame_bind(g, s) || n != NET_PREGAME_BYTES || b[1] != 1 || b[2] || b[3] ||
+    if (!net_pregame_bind(g, s) || n != NET_PREGAME_BYTES || b[1] != 1 || b[3] ||
         net_get32(b + 4) != g->nonce || net_get32(b + 8) != g->seed || net_get32(b + 12) != s->match.map_crc)
         return 0;
     const int phase = b[0];
@@ -88,6 +76,7 @@ static inline int net_pregame_recv(net_pregame_t *g, const net_session_t *s, con
     if (s->role == NET_ROLE_GUEST && phase >= NET_PRE_LOAD && g->phase < NET_PRE_READY) return 0;
     if (phase == NET_PRE_RUN && g->phase < (s->role == NET_ROLE_HOST ? NET_PRE_RUN : NET_PRE_LOADED)) return 0;
     g->peer_phase = (uint8_t)phase;
+    if (s->role == NET_ROLE_GUEST) g->peer_roster = b[2];
     net_pregame_advance(g, s->role, 0);
     return 1;
 }
@@ -100,7 +89,7 @@ static inline unsigned net_pregame_tick(net_pregame_t *g, const net_session_t *s
      * gameplay supplies an authoritative snapshot (future match-loop hook). */
     if (s->role == NET_ROLE_HOST && g->phase == NET_PRE_RUN && (g->peer_phase == NET_PRE_RUN || g->load_taken == 2)) return 0;
     if (s->role == NET_ROLE_GUEST && g->phase == NET_PRE_RUN && g->load_taken == 2) return 0;
-    out[0] = g->phase; out[1] = 1; out[2] = out[3] = 0;
+    out[0] = g->phase; out[1] = 1; out[2] = g->roster; out[3] = 0;
     net_put32(out + 4, g->nonce); net_put32(out + 8, g->seed); net_put32(out + 12, s->match.map_crc);
     g->last_tx = now; g->sent = 1;
     return NET_PREGAME_BYTES;
