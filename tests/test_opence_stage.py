@@ -179,7 +179,7 @@ class RuntimeContent(unittest.TestCase):
                     self.assertIsNotNone(current); current += 1
                 elif line.startswith("MPDATA done"):
                     self.assertIsNotNone(current); counts.append(current); current = None
-            self.assertEqual(len(counts), 8)
+            self.assertEqual(len(counts), 7)
             self.assertTrue(all(n <= 8 for n in counts), counts)
             self.assertIn(8, counts)
             print(result.stdout.splitlines()[-1])
