@@ -36,6 +36,17 @@ typedef struct {
 } console_t;
 static console_t *c;
 static uint8_t enroll_tried;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+/* Test images only: one row per step, never a secret. Heap low point sampled on the game thread each frame. */
+static uint32_t heap_low=UINT32_MAX;
+static void dcon_log(const char *step) {
+    const uint32_t heap=directory_platform_heap_free();
+    if(heap<heap_low)heap_low=heap;
+    printf("DCON %s ms=%u heap=%u low=%u\n",step,(unsigned)timer_ms_gettime64(),(unsigned)heap,(unsigned)heap_low);
+}
+#else
+#define dcon_log(step) ((void)0)
+#endif
 static volatile uint8_t vmu_writing; /* worker sets it around the real write; the game thread shows the save line only then */
 int directory_console_active(void){return c!=NULL;}
 int directory_console_enroll_due(void){return !enroll_tried;}
@@ -43,7 +54,13 @@ void directory_console_kos_set_clock(uint32_t utc) {
     /* RAM only. The RTC, BIOS clock and other software keep their time. */
     dc_boot_time=(time_t)utc-(time_t)(timer_ms_gettime64()/1000);
 }
+#ifdef DCON_TEST_PULL_VMU
+static int pulled; /* test image only: the card goes away at the second write */
+#endif
 static int file_read(void *context,const char *name,uint8_t *body,size_t size) {
+#ifdef DCON_TEST_PULL_VMU
+    if(pulled>=2)return -1;
+#endif
     void *data=NULL;int length=0,result=-1;vmu_pkg_t package;
     if((void *)maple_enum_type(0,MAPLE_FUNC_MEMCARD)!=context)return -1;
     if(mutex_lock_timed(directory_platform_lock(),3000))return -1;
@@ -59,6 +76,9 @@ static int file_read(void *context,const char *name,uint8_t *body,size_t size) {
 static int file_write(void *context,const char *name,const uint8_t *body,size_t size,int replace) {
     vmu_pkg_t package;uint8_t *data=NULL;int length=0,result=0;
     const int key=!strcmp(name,"HALONETK");
+#ifdef DCON_TEST_PULL_VMU
+    if(++pulled>=2)return 0;
+#endif
     memset(&package,0,sizeof package);
     strcpy(package.desc_short,key?"Halo host key":"Halo network RNG");
     strcpy(package.desc_long,key?"Private directory host identity":"Private device network seed");strcpy(package.app_id,"HaloDCE");
@@ -66,9 +86,11 @@ static int file_write(void *context,const char *name,const uint8_t *body,size_t 
     if((void *)maple_enum_type(0,MAPLE_FUNC_MEMCARD)!=context||vmu_pkg_build(&package,&data,&length)<0)return 0;
     if(!mutex_lock_timed(directory_platform_lock(),3000)) {
         /* No VMUFS_OVERWRITE: vmufs refuses an existing file. */
+        dcon_log(key?"write-key":"write-seed");
         vmu_writing=1;
         result=vmufs_write(context,name,data,length,replace?VMUFS_OVERWRITE:0)>=0;
         vmu_writing=0;
+        dcon_log(result?"write-ok":"write-fail");
         mutex_unlock(directory_platform_lock());
     }
     mbedtls_platform_zeroize(data,(size_t)length);free(data);return result;
@@ -104,8 +126,10 @@ static int signed_time(void *context,const uint8_t random[64],uint32_t *utc,uint
     const directory_http_request_t http={"GET","/v1/dce/servers?limit=1",NULL,NULL,0,200,1,0};
     directory_http_reply_t reply;
     memcpy(j->random,random,64);j->random_ready=1;
+    dcon_log("time-start");
     const int error=directory_https(&j->request,&j->endpoint,&ops,&http,&reply);
     j->random_ready=0;mbedtls_platform_zeroize(j->random,64);
+    dcon_log(error?"time-fail":"time-reply");
     if(error)return error;
     /* Signature-Time is unsigned: only a guess for the parser, which requires it to match signed master.time. */
     uint32_t stamp=0;
@@ -122,6 +146,7 @@ static int post(void *context,const char *route,const char *body,size_t size,cha
     (void)context;console_t *j=c;char path[64];
     snprintf(path,sizeof path,"/v1/public-enrollment/%s",route);
     const directory_fetch_ops_t ops={j,stopped,ms,live_seed};
+    dcon_log(route);
     const directory_http_request_t http={"POST",path,NULL,(const uint8_t *)body,size,200,0,1};
     directory_http_reply_t reply;
     const int error=directory_https(&j->request,&j->endpoint,&ops,&http,&reply);
@@ -130,7 +155,9 @@ static int post(void *context,const char *route,const char *body,size_t size,cha
     memcpy(out,j->request.response,j->request.length);*length=j->request.length;return 0;
 }
 static void *worker(void *context) {
+    directory_stack_paint();
     console_t *j=context;directory_console_ops_t o;
+    dcon_log("worker-start");
     directory_console_kos_vmu_ops(&o,j->device);
     o.signed_time=signed_time;o.post=post;o.master_key=j->endpoint.master_key;
     if(!directory_runtime_endpoint(&j->endpoint,DB_PROTOCOL_DCE)||j->endpoint.network_version!=NET_DIRECTORY_VERSION)j->result=DCON_NET;
@@ -144,10 +171,15 @@ static void *worker(void *context) {
         (void)directory_console_enroll(&o); /* failure keeps VMU; PUT reports it, next power-on retries */
     }
     mbedtls_platform_zeroize(j->root,sizeof j->root);
+    dcon_log(j->result?"worker-fail":"worker-ok");
+    directory_stack_row();
     __sync_synchronize();j->done=1;return NULL;
 }
 int directory_console_begin(int gather,int hosting) {
     if(c)return 1;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    printf("DCON job=%u\n",(unsigned)sizeof(console_t));heap_low=UINT32_MAX;dcon_log("begin");
+#endif
     maple_device_t *device=maple_enum_type(0,MAPLE_FUNC_MEMCARD);
     if(!device||directory_platform_heap_free()<MIN_HEAP||!(c=calloc(1,sizeof *c))){directory_setup_present(DSET_SETUP_FAILED,0);return 0;}
     c->device=device;c->gather=(uint8_t)(gather!=0);c->hosting=(uint8_t)(hosting!=0);
@@ -176,13 +208,16 @@ static int gather_step(void) {
 static void fail(uint8_t state){release();directory_setup_present(state,0);}
 int directory_console_poll(void) {
     if(!c)return 0;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    {const uint32_t heap=directory_platform_heap_free();if(heap<heap_low)heap_low=heap;}
+#endif
     if(!c->thread) {
         if(!c->gathered) {
             if(!gather_step())return 0;
             const struct {uint64_t ns;time_t rtc;uintptr_t stack;} extra={timer_ns_gettime64(),rtc_unix_secs(),(uintptr_t)&c};
             directory_pool_mix(&c->pool,&extra,sizeof extra);
             if(directory_pool_finish(&c->pool,c->root)){fail(DSET_SETUP_FAILED);return 0;}
-            c->gathered=1;directory_setup_present(DSET_CONNECTING,0);
+            c->gathered=1;directory_setup_present(DSET_CONNECTING,0);dcon_log("gather-done");
         }
         if(net_link_state()==NET_L_DOWN){if(net_link_open(0,NULL)<0)fail(DSET_SETUP_FAILED);return 0;}
         if(net_link_state()==NET_L_FAILED){net_link_close();fail(DSET_SETUP_FAILED);return 0;}

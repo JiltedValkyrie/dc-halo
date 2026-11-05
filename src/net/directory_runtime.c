@@ -72,7 +72,12 @@ void directory_platform_check(int hosting,directory_setup_result_t *out) {
         int result=vmufs_read(device,names[i],&data,&length);
         if(result==-2){out->needed++;continue;}
         if(result<0){out->state=DSET_IO;break;}
-        if(length<128||vmu_pkg_parse(data,(size_t)length,&package)||package.data_len!=(i?104:(int)DIRECTORY_SEED_BYTES))out->state=DSET_CORRUPT;
+        if(length<128||vmu_pkg_parse(data,(size_t)length,&package)||package.data_len!=(i?104:(int)DIRECTORY_SEED_BYTES))
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+            out->state=i?DSET_CORRUPT:DSET_NEEDS_TRANSFER; /* a torn seed write fails the package CRC: fresh gather replaces it */
+#else
+            out->state=DSET_CORRUPT;
+#endif
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
         else if(!i&&!directory_seed_intact(package.data))out->state=DSET_NEEDS_TRANSFER; /* fresh gather replaces it, old bytes never reused */
         else if(!i&&net_get32(package.data+44)==2) {
