@@ -217,3 +217,7 @@ Everything on the wire is in [NET_PROTOCOL.md](NET_PROTOCOL.md): the header, eve
 ## 9. Who to ask
 
 The project lead routes questions to the owner. Follow the finish-review rule in `LEADAGENT.md`: one fresh Haiku reviewer checks both OpenCE fidelity and correctness/shared-tree conflicts. Formal review remains pending when that reviewer is unavailable; never substitute a pass claim. Send the lead the file list, tests and cost line.
+
+## N players (feature/net-players, Build 13)
+
+`NET_PROTOCOL.md` "Player limits" and "v5" supersede every 2-player line above. Who fits is `src/net_limits.h`; the host owns one session per guest in `src/net_play.h`; slots are `src/net_roster.h`; the match side is `mp_remote_t` in `src/level.c`. PC proof: `tests/test_net_players.py` runs several consoles over real UDP, direct and through the real relay.

@@ -2,9 +2,80 @@
 
 Source of truth: `src/net_proto.h` and `src/net_pregame.h` (pure C; host tests in `tests/test_net.py`). Protocol v3 is the default: it adds PREGAME without changing v2's HELLO/WELCOME layouts. Explicit v1 and v2 compatibility must be selected on both peers before the first packet; neither sends or accepts PREGAME. There is no automatic downgrade. All versions require matching executable fingerprints; selecting a legacy mode does not make arbitrary old builds compatible. v2/v3 HELLO is 23 B and WELCOME 27 B; v1 retains its 6 B HELLO and 12 B WELCOME. Source/host integration is not target or playable-match acceptance.
 
+**NET_PROTO 5 (2026-11-05, feature/net-players, Build 13) is the match wire: read "Player limits" and "v5" just below. Every 2-player layout further down is history, kept for the older explicit modes and their reasoning.**
+
+## Player limits (src/net_limits.h, F-NET-PLAYERS)
+
+| Limit | Value | Why |
+|---|---|---|
+| Players, wire slots | 8 (`NET_MAX_PLAYERS`) | the offline match's `MP_MAX_PLAYERS` |
+| Consoles, broadband host | 4 (`NET_MAX_HUMANS`), host included | RAM and bytes allow more; host CPU with N remote bodies has no console number yet, so it does not rise before one |
+| Bots | fill to 8, host only | guests see them through SNAP; 24 B a SNAP, as a remote console |
+| Any modem in the match, vehicles off | 4 players, bots count | user rule 2026-11-05 |
+| Any modem in the match, vehicles on | 2 players, bots count | user rule 2026-11-05 |
+| Modem host | itself + 1 guest, bots up to the rule | two guests are over 33.6k both ways, below |
+
+The rule is one pure function set: the host judges at every HELLO and at START, ROSTER and the listing's `capacity` and `flags` say the result, a modem client's listing hides what it could not join (the host still judges).
+
+- Modem console, broadband lobby, room under the rule: **the mode applies**. It joins, bots are trimmed so the total stays inside. The mode goes off when it leaves before START.
+- Modem console and the humans already at the limit, or vehicles on and it would make more than 2: **refused**, REJECT reason 4 (the existing pop-up, no new words).
+- Broadband console and the mode on: same limit.
+
+Modem numbers, CALCULATED, one frame = payload + 46 (session head 10, UDP/IP 28, PPP about 8), never measured on a line:
+
+| Players | SNAP frame | Host to one guest, 10 Hz SNAP + DAMAGE 515, ITEMS 66, RULES 118-178, PING+PONG 100 | of 3,360 (33.6k) | of 2,640 (26.4k) |
+|---|---|---|---|---|
+| 2 | 155 | 2,349-2,409 | fits | fits |
+| 4 | 203 | 2,829-2,889 | **fits, about 470 spare** | over in a fight, 2,314 without: a reaction waits, nothing is lost |
+| 5 | 227 | 3,081-3,141 | fits by bytes, over the rule | over |
+| 6 | 251 | 3,321-3,381 | at the line | over |
+| 8 | 299 | 3,801-3,861 | over | over |
+
+Bots count: a bot costs a SNAP what a console costs. Guest to host is INPUT 106 x 15 + ACK 155 + PING+PONG 100 = 1,845 B/s at any size. A modem host with two guests sends 3,113 only with SNAP at 5 Hz and receives 3,690: not offered.
+
+Broadband, MEASURED on a PC over real UDP (`tools/net_pc/net_match_sim.c`, session bytes without UDP/IP, 30 Hz SNAP, RULES 1 Hz, no DAMAGE): 2 players 3,706 B/s to each guest, 5 players 5,940, 8 players 8,173. With Ethernet + IP + UDP 42 B a frame add about 1,300 B/s. Host upload with 3 guests at 8 players is about 28 KB/s. Console CPU for the host and real BBA throughput remain unmeasured.
+
+## v5: what changed from v4 (src/net_proto.h, src/net_roster.h, src/mp_authority.h)
+
+Old images are refused by the HELLO version check and by directory version (`NET_DIRECTORY_VERSION` 4: an old PUT is refused, an old row filtered, so image and directory must go together).
+
+- **Header flags byte = relay channel.** 0 direct. A relay stamps the guest's channel on the way to the host and reads and clears it on the way out. A host keys a guest by (ip, port, channel). Channel 0 from a host reaches the allocation's only guest, or nobody.
+- **`NET_MAX_PAYLOAD` 400** (was 200). A packet at most 410 B, under the IPv4 minimum of 576 B with its headers.
+- **WELCOME** layout unchanged. `slot` is the lobby place, `players` the capacity for this console.
+- **PREGAME** byte 2 is the ROSTER version: a guest takes LOAD only with that list.
+- **Host with N guests.** One `net_session_t` per guest, one pregame per guest. START needs every guest READY and locks the roster. RUN needs the host and every guest still here LOADED; 60 s after the first machine finished, a late guest is dropped and the rest play; a late host, or nobody left and no bots, ends it.
+- **After the lock** a new console gets REJECT reason 5. A known address with a new session nonce is dropped and refused: no mid-match join, no refill, no host migration.
+- **A guest gone in a match** (BYE or 15 s silence): body removed, `in_game` 0, off the scoreboard, UNIT_GONE in the next SNAP. Host and bots play on. No guests and no bots ends the match as before. Host gone ends it for all.
+
+### New messages
+
+| Kind | Name | Dir | Payload | When |
+|---|---|---|---|---|
+| 13 | ROSTER | host -> each guest | nonce u32, seed u32, version u8, you u8, humans u8, bots u8, capacity u8, flags u8, then per console link u8, colour u8, name 12 B (14 + 14 x humans B, 70 B at 4) | on change, 1 Hz in the lobby, 4 Hz from LOAD until RUN |
+| 14 | RULES | host -> each guest | tag u32, tick u32, in-game mask u8, count u8, team score s32 x 2, per player score s32, kills, deaths, suicides, betrayals u16, team u8 (18 + 13 x n B, 122 B at 8) | on change at most every 200 ms (modem 500), 1 Hz repeat; whole state |
+
+Slots: host wire 0, guests 1..H-1 by place, bots H..n-1. A guest's local 0 is itself: `mp_snapshot_slot(me, x)` swaps 0 and me and leaves the rest. Its own inverse; it is the old host/guest swap for any seat.
+
+### SNAP, per guest (src/mp_authority.h)
+
+| Part | Bytes | Fields |
+|---|---|---|
+| Head | 12 | tick u32, tag u32 (guest nonce xor seed), postgame ticks u16, over u8, count u8 |
+| Own block | 36 | life u32, respawn s32, speed f32, two weapons x 7 B (kind + overheated, mag u16, reserve u16, heat u8, age u8), reload, cooldown, charge u16, team u8, grenades + plasma << 4, grenade type u8, zoom s8 |
+| Own pose | 37 | the full entry below: prediction needs the precision |
+| Each other player | 24 | player, flags, life low byte, unit flags, position s24 x 3 at 1/256 wu, velocity s8 x 3 at 1/128 wu a tick, yaw u16, pitch u8, body u8 x 255, shield u8 x 85, weapon kind u8 (0xFF none), buttons u8, camo u8 (dead: killer) |
+
+Exact length 85 + 24 x (n - 1): 109 B at 2, 157 B at 4, 253 B at 8. Scores moved to RULES; a guest's own inventory stays in SNAP because it must commit with its own life. Every player appears exactly once; a malformed packet changes nothing.
+
+Unit flags bit 3 `NET_SNAP_UNIT_GONE`: that console left, for good.
+
+### Memory
+
+`mp_online_t` sits at the end of `mp_run_t` and is allocated only online; the bots' `mp_nav_work_t` (17,416 B) is appended only where bots run (offline, or a host with bots). A guest pays for neither remote rows it does not use (guest fields share a union with `remote[]`) nor the bots' A*. Sizes and the resident change are in the F-NET-PLAYERS row.
+
 ## Topology and transport
 
-- One host and one guest in all versions (star: the guest talks only to the host). Player count is `NET_MAX_PLAYERS` (2). One UDP socket per side, non-blocking, drained once per frame. Host port 5150, guest port 5151: OpenCE's own (`NETWORK_GAME_SERVER_PORT` 0x141E, `NETWORK_GAME_CLIENT_PORT` 0x141F, `networking/network_game_protocol.h:15-16`); editable on the JOIN / HOST page.
+- Older text: one host and one guest in versions before 5 (star: the guest talks only to the host). v5 keeps the star with up to 3 guests. One UDP socket per side, non-blocking, drained once per frame. Host port 5150, guest port 5151: OpenCE's own (`NETWORK_GAME_SERVER_PORT` 0x141E, `NETWORK_GAME_CLIENT_PORT` 0x141F, `networking/network_game_protocol.h:15-16`); editable on the JOIN / HOST page.
 - Same packets over the BBA (Ethernet, DHCP or static) and the modem (PPP through DreamPi). A host behind a router or DreamPi needs UDP 5150 forwarded to the console.
 - Unreliable datagrams. Every packet carries a sequence number and acks the last 16 it got, so the game can see loss and resend what must arrive (events, later).
 - Why not OpenCE's TCP + UDP pair (`network_connection.c:239-267`): a lost TCP segment stalls everything behind it, which a 33.6k modem cannot hide (F-NET-SNAPSHOT row, DEPARTURE).
@@ -15,7 +86,7 @@ Source of truth: `src/net_proto.h` and `src/net_pregame.h` (pure C; host tests i
 |---|---|---|---|
 | 0 | 2 | magic | `0x4E44` ("DN"); anything else on the port is dropped |
 | 2 | 1 | kind | message kind, table below |
-| 3 | 1 | flags | 0 in all versions, ignored on receive |
+| 3 | 1 | flags | v5: relay channel, 0 direct (above). Older: 0, ignored on receive |
 | 4 | 2 | seq | sender's packet number, +1 per packet, wraps at 65536 |
 | 6 | 2 | ack | newest seq received from the other side (0 before it has received any) |
 | 8 | 2 | ack bits | bit n set = seq `ack - 1 - n` also received (16 seqs behind `ack`) |
@@ -41,7 +112,7 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 11 | DAMAGE_ACK | guest -> host | nonce u32, seed u32, last applied event sequence u32, guest application tick u32 (16 B) | v3 RUN only; acknowledges application or retirement of an obsolete life, never receipt alone |
 | 12 | ITEMS | host -> guest | nonce u32, seed u32, tick u32, shown-spot mask u32 x 2 (20 B) | v4 RUN only; 1 Hz, on change at most 4 Hz; whole state, no ACK |
 
-Protocol v4 (2026-11-04) is v3 plus ITEMS; "v3" below describes both. Directory catalog stays network_version 3 (NET_DIRECTORY_VERSION).
+Protocol v4 (2026-11-04) is v3 plus ITEMS; "v3" below describes both. Directory catalog was network_version 3 until v5.
 
 HELLO/WELCOME rows describe v2 and v3. INPUT/SNAP retain their v1/v2 layouts
 only in those explicit modes; v3 uses the extensions below. Callsign in v2/v3:

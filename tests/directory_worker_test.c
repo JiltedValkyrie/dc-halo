@@ -1,3 +1,4 @@
+int net_link_type(void);
 #include "net/directory_runtime.h"
 #include "net/directory_fetch.h"
 #include "net/directory_seed.h"
@@ -200,3 +201,5 @@ int main(void) {
 #endif
     puts("directory worker cancel/drain/refresh/sanitize/protocol/catalog/select/read-cadence checks PASS");return 0;
 }
+/* directory_runtime reads it to judge rows for this console (src/net_limits.h); broadband here. */
+int net_link_type(void) { return 1; }

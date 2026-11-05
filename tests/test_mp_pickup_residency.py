@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def function(text, name):
-    start = re.search(r"^static (?:int|void) " + name + r"\([^;{]*\) \{", text, re.M).start()
+    start = re.search(r"^static (?:int|void|unsigned) " + name + r"\([^;{]*\) \{", text, re.M).start()
     return text[start:text.index("\n}\n", start) + 3]
 
 
@@ -40,7 +40,7 @@ int main(void) {
                 source = ROOT / "tests/mp_pickup_residency_test.c"
                 constants = re.search(r"^#define WPN_PLAYABLE[^\n]+", level, re.M).group() + "\n"
                 (directory / "mp_pickup_generated.h").write_text(constants + "\n".join(function(level, name) for name in (
-                    "mp_level_bot_slot", "mp_level_pickup_peer", "populate_pickups")), encoding="utf-8")
+                    "mp_level_bot_slot", "mp_level_pickup_peers", "populate_pickups")), encoding="utf-8")
             for mp in ((0, 1) if local else (1,)):
                 for fast in (False, True):
                     flags = ["-Wno-unknown-attributes"] if clang else []
