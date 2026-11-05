@@ -1216,7 +1216,7 @@ DIET_CUT = {"b30": ("stand sword surprise-", "stand sword dive-", "stand sword e
 CINE_BODY_CLIPS = {
     "a50": ("alert unarmed move-front", "alert unarmed turn-right", "alert unarmed turn-left"),   # rescue chief_walk_1, energy_lift chief_lift_watch
     "b30": ("alert unarmed move-front",),                                                         # ledge chief_ledge_walk
-    "b40": ("alert unarmed move-front",),                                                         # extraction chief_walk_1 / chief_walk_2
+    "b40": ("alert unarmed move-front", "crouch pistol move-front"),                              # extraction chief_walk_1 / chief_walk_2; a recorded crouch walk (v0.60 rebake: reader_keep alone cannot keep a clip body_keep dropped)
     "c10": ("stand rifle move-front",),                                                           # x50 chief_crouch_walk
     "d20": ("alert rifle move-front",),                                                           # captain chief_walk_1
 }
