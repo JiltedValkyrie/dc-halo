@@ -89,7 +89,7 @@ static inline void mp_lobby_dispatch(void *user, int kind, const uint8_t *data, 
     const unsigned from = l->play.rx_from;
     if (kind == NET_K_PREGAME || kind == NET_K_ROSTER) mp_lobby_data(l, kind, data, len);
     else if (d->game && l->checked && !l->preparing && !l->data_error &&
-             (kind == NET_K_INPUT || kind == NET_K_SNAP || kind == NET_K_DAMAGE || kind == NET_K_DAMAGE_ACK || kind == NET_K_ITEMS || kind == NET_K_RULES) &&
+             (kind == NET_K_INPUT || kind == NET_K_SNAP || kind == NET_K_DAMAGE || kind == NET_K_DAMAGE_ACK || kind == NET_K_ITEMS || kind == NET_K_RULES || kind == NET_K_BLAST) &&
              net_pregame_bind(mp_lobby_game_of(l, from), mp_lobby_session_of(l, from)) && mp_lobby_game_of(l, from)->phase == NET_PRE_RUN)
         d->game(d->user, kind, data, len);
 }

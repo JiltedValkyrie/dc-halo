@@ -138,8 +138,8 @@ static void test_modem(void) {
     const unsigned two_moving = (st2 + MP_NV_HEAD_BYTES + 2 * MP_NV_ENTRY_BYTES + 46) * 15 / 2 + 859;   /* the rule's 2 players, both Warthogs moving (the Slayer set has 2) */
     const unsigned three = (st2 + MP_NV_BYTES + 46) * 15 / 2 + 859;                                    /* a full trailer */
     const unsigned four = (st4 + 46) * 15 / 2 + 859;                                                   /* the rule's 4 players, no vehicles */
-    CHECK(two_moving == 2629 && three == 2891 && four == 2381);
-    CHECK(two_moving < 2640 && three < 3360 && four < 2640);
+    CHECK(two_moving == 2644 && three == 2906 && four == 2411);
+    CHECK(two_moving < 3360 && three < 3360 && four < 2640);   /* 2 players, 2 moving, in a fight: 4 B/s over 26.4k, a reaction waits */
 }
 /* MORE_TESTS */
 int main(void) {

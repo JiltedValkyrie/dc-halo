@@ -2,7 +2,7 @@
 
 Source of truth: `src/net_proto.h` and `src/net_pregame.h` (pure C; host tests in `tests/test_net.py`). Protocol v3 is the default: it adds PREGAME without changing v2's HELLO/WELCOME layouts. Explicit v1 and v2 compatibility must be selected on both peers before the first packet; neither sends or accepts PREGAME. There is no automatic downgrade. All versions require matching executable fingerprints; selecting a legacy mode does not make arbitrary old builds compatible. v2/v3 HELLO is 23 B and WELCOME 27 B; v1 retains its 6 B HELLO and 12 B WELCOME. Source/host integration is not target or playable-match acceptance.
 
-**NET_PROTO 5 (2026-11-05, feature/net-players, Build 13) is the match wire: read "Player limits" and "v5" just below. Every 2-player layout further down is history, kept for the older explicit modes and their reasoning.**
+**NET_PROTO 6 (2026-11-05, feature/build13, Build 13) is the match wire: read "Player limits" and "v5" just below. Every 2-player layout further down is history, kept for the older explicit modes and their reasoning.**
 
 ## Player limits (src/net_limits.h, F-NET-PLAYERS)
 
@@ -10,7 +10,7 @@ Source of truth: `src/net_proto.h` and `src/net_pregame.h` (pure C; host tests i
 |---|---|---|
 | Players, wire slots | 8 (`NET_MAX_PLAYERS`) | the offline match's `MP_MAX_PLAYERS` |
 | Consoles, broadband host | 4 (`NET_MAX_HUMANS`), host included | RAM and bytes allow more; host CPU with N remote bodies has no console number yet, so it does not rise before one |
-| Bots | fill to 8, host only | guests see them through SNAP; 24 B a SNAP, as a remote console |
+| Bots | fill to 8, host only | guests see them through SNAP; 25 B a SNAP, as a remote console |
 | Any modem in the match, vehicles off | 4 players, bots count | user rule 2026-11-05 |
 | Any modem in the match, vehicles on | 2 players, bots count | user rule 2026-11-05 |
 | Modem host | itself + 1 guest, bots up to the rule | two guests are over 33.6k both ways, below |
@@ -124,6 +124,8 @@ Protocol v6 (2026-11-05) is the N-player wire below plus an optional vehicle tra
 The whole trailer validates before the state commits; an invalid one drops the SNAP. A slot twice in one vehicle or a slot above 8 refuses it. Picked per guest: moving and just-changed vehicles travel in every SNAP (a change or stop repeats 4 times); one resting vehicle goes per keyframe. No trailer when nothing is due, except once a second for the live mask. No trailer at all when the ticket says no vehicles.
 
 Vehicles in a match: ROSTER flag 2 (`NET_LIMIT_VEHICLES`), set by the host: the map has drawn vehicles (Blood Gulch, Sidewinder) and GAME OPTIONS VEHICLE SET is not NONE. Off: no placement stands on either side.
+
+Presentation (F-NET-SHOT-FX, cosmetic): SNAP's per-player byte, 25th of a compact entry and 37th of the own block: 4-bit shots, 2-bit swings, 2-bit throws, each wrapping. The guest shows the change since the last SNAP it took (a lost SNAP loses nothing), at most 2 shots a SNAP per player. BLAST (kind 13, host to guest, 11 B, unreliable, not repeated): tag, position 3 x s16 at 1/8 wu, radius u8 /16; a modem guest gets at most 2 a second, more are dropped.
 
 Guest driving: a guest's INPUT is the driver's control on the host, which simulates the vehicle. The guest also runs the solver on its own vehicle, compares the host's pose with its own at the echoed tick, works off the error 20 % a tick, eases orientation and velocity 10 % per entry, and jumps past 3 wu. CALCULATED feel only. Approximated: no rewind and replay; collisions with another player or a vehicle predict late. DEPARTURE from OpenCE network_objects.c:28-30 (host takes the client's word within bounds).
 

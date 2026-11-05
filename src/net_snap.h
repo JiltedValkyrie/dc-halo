@@ -44,7 +44,17 @@
 #define NET_SNAP_PART_MAX 32767.0f        /* a vector part's s16 (NDc:801) */
 #define NET_SNAP_VITALITY_MAX 65535.0f    /* NDc:840 */
 #define NET_SNAP_CAMO_MAX 255.0f          /* active_camouflage of 255 (NDc:1398) */
-#define NET_SNAP_COMPACT_BYTES 24u        /* another player's entry, NET_PROTO 5 */
+#define NET_SNAP_COMPACT_BYTES 25u        /* another player's entry, NET_PROTO 6 */
+/* Presentation counters (cosmetic, F-NET-SHOT-FX): low 4 bits shots, then 2 melee swings, 2 grenade throws. Each wraps; a guest shows the change since the last SNAP it took,
+ * so a lost SNAP loses no event and the byte never grows. */
+#define NET_SNAP_EV_SHOT 1u
+#define NET_SNAP_EV_MELEE 16u
+#define NET_SNAP_EV_THROW 64u
+static inline uint8_t net_snap_ev_add(uint8_t ev, unsigned which) {
+    if (which == NET_SNAP_EV_SHOT) return (uint8_t)((ev & 0xF0u) | ((ev + 1u) & 0x0Fu));
+    if (which == NET_SNAP_EV_MELEE) return (uint8_t)((ev & 0xCFu) | ((ev + 16u) & 0x30u));
+    return (uint8_t)(ev + 64u);
+}
 #define NET_SNAP_COMPACT_POS 256.0f       /* s24: the whole +-32768 world at 1/256 wu */
 #define NET_SNAP_COMPACT_VEL 128.0f       /* s8: +-0.99 wu a tick (30 wu/s) */
 #define NET_SNAP_COMPACT_SHIELD 85.0f     /* u8: shield fraction 0..3 */
@@ -78,6 +88,7 @@ typedef struct {
     uint8_t kind;                                /* compact entry: the kind in hand, NET_SNAP_NO_KIND none */
     uint16_t buttons;                            /* the control_flags the host ran this tick */
     uint16_t predicted_time;                     /* the guest tick, low 16 bits (NET_SNAP_PREDICTED) */
+    uint8_t events;                              /* compact entry and own block: NET_SNAP_EV_* counters */
     float camo;                                  /* active camouflage 0..1 */
 } net_snap_player_t;
 
@@ -155,6 +166,7 @@ static inline void net_snap_compact_put(uint8_t *e, const net_snap_player_t *p, 
     e[20] = net_snap_u8_pack(net_f32_or_zero(&p->shield), NET_SNAP_COMPACT_SHIELD);
     e[21] = p->kind; e[22] = net_snap_buttons_pack(p->buttons);
     e[23] = (p->flags & NET_SNAP_ALIVE) ? net_snap_u8_pack(net_f32_or_zero(&p->camo), NET_SNAP_CAMO_MAX) : p->killer;
+    e[24] = p->events;
 }
 
 /* 0: bad player or killer (the whole SNAP is refused by the caller). Position cannot leave the world: s24 at 1/256 wu. */
@@ -172,6 +184,7 @@ static inline int net_snap_compact_get(net_snap_player_t *p, uint8_t *life, cons
     p->body = (float)e[19] / 255.0f; p->shield = (float)e[20] / NET_SNAP_COMPACT_SHIELD;
     p->weapon = NET_INPUT_NONE; p->kind = e[21]; p->buttons = net_snap_buttons_unpack(e[22]);
     p->camo = (p->flags & NET_SNAP_ALIVE) ? (float)e[23] / NET_SNAP_CAMO_MAX : 0.0f;
+    p->events = e[24];
     return 1;
 }
 

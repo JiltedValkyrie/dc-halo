@@ -14,7 +14,7 @@
 #include "mp_weapon.h"
 
 #define MP_AUTH_HEAD_BYTES 12u
-#define MP_AUTH_OWN_BYTES 36u
+#define MP_AUTH_OWN_BYTES 37u
 #define MP_AUTH_SNAP_BYTES(n) (MP_AUTH_HEAD_BYTES + MP_AUTH_OWN_BYTES + NET_SNAP_PLAYER_BYTES + ((n) - 1u) * NET_SNAP_COMPACT_BYTES)
 #define MP_AUTH_THROWING (1u << 2) /* pose unit_flags only: host animation still busy */
 #define MP_AUTH_WEAPONS 2u
@@ -24,7 +24,7 @@
 #define MP_RULES_REPEAT_MS 1000u
 #define MP_RULES_MIN_MS 200u
 #define MP_RULES_MODEM_MIN_MS 500u
-_Static_assert(MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) == 253 && MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) <= NET_MAX_PAYLOAD, "match state fits one packet");
+_Static_assert(MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) == 261 && MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) <= NET_MAX_PAYLOAD, "match state fits one packet");
 _Static_assert(MP_RULES_BYTES(NET_MAX_PLAYERS) <= NET_MAX_PAYLOAD, "scoreboard fits one packet");
 
 typedef struct {
@@ -127,7 +127,7 @@ static inline unsigned mp_authority_put(uint8_t *out, uint32_t tick, const net_s
         net_put16(v + 1, w->mag); net_put16(v + 3, w->reserve); v[5] = w->heat; v[6] = w->age;
     }
     net_put16(b + 26, p->reload_ticks); net_put16(b + 28, p->cooldown_ticks); net_put16(b + 30, p->charge_ticks);
-    b[32] = p->team; b[33] = (uint8_t)(p->grenades | (p->plasma << 4)); b[34] = p->grenade_type; b[35] = (uint8_t)p->zoom;
+    b[32] = p->team; b[33] = (uint8_t)(p->grenades | (p->plasma << 4)); b[34] = p->grenade_type; b[35] = (uint8_t)p->zoom; b[36] = pose[me].events;
     net_snap_put_one(out + MP_AUTH_HEAD_BYTES + MP_AUTH_OWN_BYTES, &pose[me]);
     uint8_t *e = out + MP_AUTH_HEAD_BYTES + MP_AUTH_OWN_BYTES + NET_SNAP_PLAYER_BYTES;
     for (unsigned i = 0; i < n; i++) {
@@ -172,6 +172,7 @@ static inline int mp_authority_take(mp_snapshot_t *pose, mp_authority_t *a, unsi
     net_snap_player_t entry; memset(&entry, 0, sizeof entry);
     if (net_snap_take(&unused, own, sizeof own, &own_tick) != 1 || !net_snap_get_player(&entry, own, 0) || entry.player != me) return 0;
     entry.kind = entry.weapon >= 0 && (unsigned)entry.weapon < MP_AUTH_WEAPONS && p->weapon[entry.weapon].kind < WPN_TYPES ? p->weapon[entry.weapon].kind : NET_SNAP_NO_KIND;
+    entry.events = b[36];
     next_pose.wire[me] = entry;
     if (!mp_authority_own_valid(p, &entry, me)) return 0;
 
@@ -193,6 +194,22 @@ static inline int mp_authority_take(mp_snapshot_t *pose, mp_authority_t *a, unsi
     next.over = over; next.end_ticks = end_ticks; next.rules_tick = (int32_t)(tick - end_ticks);
     next_pose.clock.valid = 1; next_pose.clock.tick = tick; next_pose.count = (uint8_t)n;
     *pose = next_pose; *a = next;
+    return 1;
+}
+
+/* BLAST (cosmetic, F-NET-SHOT-FX): an explosion the guest cannot derive: where and how big. Unreliable, never repeated: a lost one is a missed flash. */
+#define MP_BLAST_BYTES 11u
+#define MP_BLAST_MODEM_MS 500u   /* a modem guest gets at most 2 a second; more are dropped */
+static inline unsigned mp_blast_put(uint8_t *o, uint32_t tag, const float pos[3], float radius) {
+    net_put32(o, tag);
+    for (unsigned k = 0; k < 3; k++) net_put16(o + 4 + 2 * k, (uint16_t)(int16_t)net_snap_round(net_input_pin(net_f32_or_zero(&pos[k]), -4000.0f, 4000.0f) * 8.0f));
+    o[10] = net_snap_u8_pack(net_f32_or_zero(&radius), 16.0f);
+    return MP_BLAST_BYTES;
+}
+static inline int mp_blast_take(const uint8_t *d, unsigned len, uint32_t tag, float pos[3], float *radius) {
+    if (!d || len != MP_BLAST_BYTES || net_get32(d) != tag) return 0;
+    for (unsigned k = 0; k < 3; k++) pos[k] = (float)(int16_t)net_get16(d + 4 + 2 * k) / 8.0f;
+    *radius = (float)d[10] / 16.0f;
     return 1;
 }
 

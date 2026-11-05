@@ -61,7 +61,7 @@ enum { NET_O_MAGIC = 0, NET_O_KIND = 2, NET_O_FLAGS = 3, NET_O_SEQ = 4, NET_O_AC
 _Static_assert(NET_DROP_MS <= 0xFFFFu, "rtt samples (<= NET_DROP_MS) are stored in a u16");
 
 /* ---- enums ------------------------------------------------------------------------------------------------------------------------------------------------- */
-enum { NET_K_HELLO = 1, NET_K_WELCOME, NET_K_REJECT, NET_K_PING, NET_K_PONG, NET_K_BYE, NET_K_INPUT, NET_K_SNAP, NET_K_PREGAME, NET_K_DAMAGE, NET_K_DAMAGE_ACK, NET_K_ITEMS, NET_K_ROSTER, NET_K_RULES, NET_K_COUNT };   /* packet kinds, wire value = enum value */
+enum { NET_K_HELLO = 1, NET_K_WELCOME, NET_K_REJECT, NET_K_PING, NET_K_PONG, NET_K_BYE, NET_K_INPUT, NET_K_SNAP, NET_K_PREGAME, NET_K_DAMAGE, NET_K_DAMAGE_ACK, NET_K_ITEMS, NET_K_ROSTER, NET_K_RULES, NET_K_BLAST, NET_K_COUNT };   /* packet kinds, wire value = enum value */
 enum { NET_ROLE_HOST = 1, NET_ROLE_GUEST };
 /* session state. Host: WAITING -> JOINED -> (LOST | CLOSED) and back to taking a guest; guest: JOINING -> JOINED | REFUSED | TIMEOUT, then LOST | CLOSED. */
 enum { NET_S_IDLE = 0, NET_S_JOINING, NET_S_WAITING, NET_S_JOINED, NET_S_REFUSED, NET_S_TIMEOUT, NET_S_LOST, NET_S_CLOSED };
@@ -142,7 +142,7 @@ static inline void net_session_set_me(net_session_t *s, const net_player_t *me) 
 
 /* Wraps payload (len <= NET_MAX_PAYLOAD) into out (NET_MAX_PACKET bytes); returns the packet length, 0 if too long. Every packet carries seq / ack / ack bits. */
 static inline unsigned net_session_wrap(net_session_t *s, int kind, const void *payload, unsigned len, uint8_t *out) {
-    if (len > NET_MAX_PAYLOAD || ((kind == NET_K_PREGAME || kind == NET_K_DAMAGE || kind == NET_K_DAMAGE_ACK || kind == NET_K_ITEMS || kind == NET_K_ROSTER || kind == NET_K_RULES) && s->proto != NET_PROTO)) return 0;
+    if (len > NET_MAX_PAYLOAD || ((kind == NET_K_PREGAME || kind == NET_K_DAMAGE || kind == NET_K_DAMAGE_ACK || kind == NET_K_ITEMS || kind == NET_K_ROSTER || kind == NET_K_RULES || kind == NET_K_BLAST) && s->proto != NET_PROTO)) return 0;
     net_put16(out + NET_O_MAGIC, NET_MAGIC); out[NET_O_KIND] = (uint8_t)kind; out[NET_O_FLAGS] = s->peer_chan;
     net_put16(out + NET_O_SEQ, ++s->seq_out); net_put16(out + NET_O_ACK, s->seq_in); net_put16(out + NET_O_ACK_BITS, s->in_bits);
     if (len) memcpy(out + NET_HDR_BYTES, payload, len);
@@ -202,7 +202,7 @@ static inline int net_kind_for(int role, int state, int k) {
     if (k == NET_K_BYE) return 1;
     if (state == NET_S_JOINING) return k == NET_K_WELCOME || k == NET_K_REJECT;
     if (k == NET_K_PING || k == NET_K_PONG || k == NET_K_PREGAME) return 1;
-    return role == NET_ROLE_HOST ? (k == NET_K_INPUT || k == NET_K_HELLO || k == NET_K_DAMAGE_ACK) : (k == NET_K_SNAP || k == NET_K_DAMAGE || k == NET_K_ITEMS || k == NET_K_ROSTER || k == NET_K_RULES);
+    return role == NET_ROLE_HOST ? (k == NET_K_INPUT || k == NET_K_HELLO || k == NET_K_DAMAGE_ACK) : (k == NET_K_SNAP || k == NET_K_DAMAGE || k == NET_K_ITEMS || k == NET_K_ROSTER || k == NET_K_RULES || k == NET_K_BLAST);
 }
 
 /* A datagram is ours when it is long enough, short enough and starts with the magic; returns its kind, 0 if not. */
