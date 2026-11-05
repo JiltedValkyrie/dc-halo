@@ -90,6 +90,7 @@ const controls_map_t *controls_key_mouse_pad_map(void);
 /* The extra map every pad scheme evaluates beside the player's own: the keyboard and mouse defaults (unplugged devices read zero). */
 const controls_map_t *controls_keyboard_mouse_extra_map(void);
 void controls_classic_defaults_v38(controls_map_t *m);   /* the CLASSIC layout before 2026-10-23, for the settings migration (settings.c) */
+void controls_key_mouse_defaults_before_u(controls_map_t *m);   /* for settings.c: a save still on this default takes U; a remapped map is kept */
 void controls_defaults_v39(controls_map_t *m, int scheme);   /* CLASSIC / SOUTHPAW before jump moved to the top and crouch to the bottom of the diamond (settings migration, by content) */
 
 void controls_state_reset(controls_state_t *state);

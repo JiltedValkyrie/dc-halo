@@ -215,6 +215,21 @@ int main(void) {
         assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
         assert(n.controls.maps[sc].slot[ACT_JUMP][0].input == (sc == SCHEME_CLASSIC ? IN_PAD + PAD_A : IN_PAD + PAD_DDOWN) && n.controls.maps[sc].slot[ACT_RELOAD][0].input == IN_PAD + PAD_L);
     }
+    /* U fires on KEYBOARD + MOUSE: a map still the old default takes it, a remapped map stays whole with no U */
+    {
+        menu_t o, n;
+        menu_init(&o);
+        controls_key_mouse_defaults_before_u(&o.controls.maps[SCHEME_KEY_MOUSE]);
+        settings_pack(&o, blob);
+        menu_init(&n);
+        assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
+        assert(n.controls.maps[SCHEME_KEY_MOUSE].slot[ACT_FIRE][1].input == IN_KEY + 0x18);
+        controls_bind(&o.controls.maps[SCHEME_KEY_MOUSE], ACT_RELOAD, 0, IN_KEY + 0x13);
+        settings_pack(&o, blob);
+        menu_init(&n);
+        assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
+        assert(n.controls.maps[SCHEME_KEY_MOUSE].slot[ACT_FIRE][1].input == 0 && n.controls.maps[SCHEME_KEY_MOUSE].slot[ACT_RELOAD][0].input == IN_KEY + 0x13);
+    }
     /* damaged binding ids are dropped, an out of range scheme is clamped */
     settings_pack(&a, blob);
     blob[8] = 77; blob[16] = 0xff; blob[17] = 0xff;
