@@ -296,19 +296,21 @@ class GatewayServer:
             used={lease.index for lease in self.leases.values()}
             index = next(i for i in range(1,251) if i not in used)
             hosted=any(lease.mode=='host' for lease in self.leases.values())
+            relayed=bool(self.directory and os.environ.get('HALO_GATEWAY_RELAY'))
             if self.mode=='native':
                 mode='native'
             elif role=='host':
-                if hosted:
+                # Through the relay a host needs no shared address, so hosts do not collide.
+                if hosted and not relayed:
                     raise ValueError('host_taken')
                 mode='host'
             elif role=='join':
                 # A room's host is reachable as before; otherwise only signed catalog hosts.
                 if not hosted and not self.directory:
                     raise ValueError('guest_unavailable')
-                mode='peer' if hosted else 'guest'
+                mode='peer' if hosted and not relayed else 'guest'
             else:
-                mode='host' if not self.leases else 'peer'
+                mode='host' if not self.leases else 'guest' if relayed else 'peer'
             if mode == 'host':
                 # Bind is checked again by libslirp; a race fails lease creation.
                 if self.game_host:

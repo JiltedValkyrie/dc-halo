@@ -195,6 +195,19 @@ class ServerRoles(unittest.IsolatedAsyncioTestCase):
         finally:
             await server.shutdown()
 
+    async def test_relay_lets_hosts_share_a_gateway(self):
+        server = self.directory()
+        try:
+            with patch.dict(os.environ, {'HALO_GATEWAY_RELAY': '192.0.2.9:5400'}), patch('server.MAX_LEASES', 8):
+                first = await server.create('a'*64, now_ms()+60000, 'host')
+                second = await server.create('b'*64, now_ms()+60000, 'host')
+                self.assertEqual((first.mode, second.mode), ('host', 'host'))
+                self.assertNotEqual(first.index, second.index)
+                self.assertEqual((await server.create('c'*64, now_ms()+60000, 'join')).mode, 'guest')
+                self.assertEqual((await server.create('d'*64, now_ms()+60000)).mode, 'guest')
+        finally:
+            await server.shutdown()
+
     async def test_bad_signature_clears_guest_access(self):
         endpoint = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         endpoint.bind((ADDRESS, 0))

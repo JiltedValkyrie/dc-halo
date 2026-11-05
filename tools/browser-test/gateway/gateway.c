@@ -399,7 +399,8 @@ int main(int argc,char **argv) {
         .register_poll_socket=reg_socket,.unregister_poll_socket=reg_socket};
     g.slirp=slirp_new(&cfg,&cb,&g); if(!g.slirp)return 3;
     struct in_addr loop; inet_pton(AF_INET,"127.0.0.1",&loop);
-    if(g.host) {
+    /* Through the relay a host needs no inbound port. A forward would pin its source to loopback and hide the relay's address from the game. */
+    if(g.host && !g.relay_port) {
         const char *bind_ip=getenv("HALO_GATEWAY_HOST_BIND_IP");
         if(bind_ip) {
             if(inet_pton(AF_INET,bind_ip,&loop)!=1){slirp_cleanup(g.slirp);return 2;}
