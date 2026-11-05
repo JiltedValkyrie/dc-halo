@@ -84,6 +84,7 @@ typedef int (*ai_fire_clear_t)(void *user, const float to[3]);   /* ai_test_line
 #include <sh4zam/shz_sh4zam.h>
 
 #define AIF_TICKS 30.0f
+#define AIF_FLOOR_TICKS 2.0f   /* the fewest ticks between two shots of a trigger with no rate limit */
 #define AIF_DEGREE 0.017453292f
 
 static inline uint32_t aif_next(uint32_t *s) {
@@ -221,7 +222,7 @@ __attribute__((noinline)) static int aif_weapon(ai_fire_t *f, const ai_fire_in_t
     int fired = 0;
     if (down) {
         float rate = in->rof_initial + (in->rof_final - in->rof_initial) * (float)f->trig_rate * (1.0f / 255.0f);
-        float need = rate > 0.0001f ? AIF_TICKS / rate : 0.0f;
+        float need = rate > 0.0001f ? AIF_TICKS / rate : AIF_FLOOR_TICKS;   /* a trigger with no rate (rof 0, no trigger, no charge: OpenCE "no limit") still takes 2 ticks a shot: nothing fires every tick (a real 30 / s rate, the sentinel beam, is not touched) */
         if ((float)idle + 1.0f >= need) { fired = 1; idle = 0; }
     }
     if (!fired && idle < 127u) idle++;

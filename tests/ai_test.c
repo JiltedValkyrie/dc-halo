@@ -1548,6 +1548,11 @@ int main(int argc, char **argv) {
     jackal_panic();   /* after jackal_cover: the tables it loaded */
     grunt_panic();
     grunt_grenade();
+    {   /* AIFIRE: a new map starts the counters over (gameplay_init -> gameplay_aifire_reset) */
+        uint16_t shots = 7;
+        gameplay_init(&game, 1, 5);
+        CHECK(gameplay_aifire_worst(&shots) == -1 && shots == 0);   /* the counters start over with the map */
+    }
     hunter_charge();
     printf("ai checks: %s\n", failed ? "FAILED" : "passed");
     return failed != 0;
