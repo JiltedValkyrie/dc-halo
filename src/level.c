@@ -134,6 +134,7 @@ static int fx_scorch_surface(const float pos[3], const float into[3], float reac
 #include "env_reflect.h"
 #include "objlight.h"
 #include "dynlight.h"
+#include "chest_light.h"   /* F-CORTANA-CHEST-LIGHT */
 #include "chunkvis.h"
 #include "fall_damage.h"
 #include "player_motion.h"   /* the player's falling damage (OpenCE bipeds.c biped_falling_damage) */
@@ -299,6 +300,19 @@ static dynlight_frame_t dyn_frame;
 static dynlight_draw_t dyn_obj;          /* the object being drawn: its lights in view space (dyn_object_prepare); count 0 for every other draw */
 static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame: the WORLD's chunks (dyn_chunk) and everything below take them (dyn_obj_lights is for objects only) */
 static int dyn_obj_lights;               /* the frame list has lights for the OBJECTS only (not the world's chunks): dyn_lights_on's cases, and a baked cutscene's characters at ROOM LIGHT (cine_point_lights) */
+#ifndef CHEST_LIGHT_ON
+#define CHEST_LIGHT_ON (!DCE_MULTIPLAYER)   /* the Halo 2 Cortana's chest light (F-CORTANA-CHEST-LIGHT): not in a match; -DCHEST_LIGHT_ON=0 builds the campaign with every one of its hooks out */
+#endif
+#if CHEST_LIGHT_ON
+/* F-CORTANA-CHEST-LIGHT state (src/chest_light.h; the passes are below dyn_chunk). pos, breath: her chest as chest_light_capture saw it; left: the vertex budget of this frame; seen: she was drawn this frame;
+ * on: she was drawn last frame (the light is live); need: the chunk being drawn takes the light (set in draw_chunk before xform_chunk, cleared after chest_chunk). */
+static struct { float pos[3], breath; uint32_t left; uint8_t seen, on, need; } chest_light;
+#define CHEST_NEEDED (chest_light.need)
+#define CHEST_RESET() memset(&chest_light, 0, sizeof(chest_light))
+#else
+#define CHEST_NEEDED 0
+#define CHEST_RESET() ((void)0)
+#endif
 static uint32_t dyn_world_left;          /* BSP vertices the dynamic lights may still touch this frame */
 /* Dreamcast adaptation: BSP vertices lit per frame at ROOM + LAMPS (chunks past it keep the lightmap alone; the user's ruling 2026-10-21:
  * 1500, was 3000). ROOM + ALL LAMPS (the Xtreme preset) has no cap, as OpenCE (every wall in a lamp's radius). */
@@ -3395,6 +3409,7 @@ static void unload_models(void);
 static void actor_death_reset(int drops);
 
 static void unload_bsp(void) {
+    CHEST_RESET();   /* F-CORTANA-CHEST-LIGHT: no old position, breath or budget into the next map */
 #if SHADERS_TEST
     ng_lists_free();   /* before the next BSP's hold: a list malloc'd in play must not pin the heap under it */
 #endif
@@ -4391,7 +4406,7 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
     const uint32_t n = c->vertex_count;
     const uint32_t any = xform_positions(c, src);
     /* The floats r g b of xf are read only by clip_emit (a triangle with a near or guard vertex; the strip loop sends every other triangle from
-     * xf_argb) and dyn_chunk. A chunk with no such vertex (and no dynamic light) never reads them: they are not written, and an exact baked colour
+     * xf_argb), dyn_chunk and chest_chunk. A chunk with no such vertex (and no dynamic light, and not one the chest light takes) never reads them: they are not written, and an exact baked colour
      * (and the white of XF_FLAT) is stored without its float conversions. A BSP not in strips (bsp_strips 0) calls clip_emit for every triangle. */
     const int lazy = bsp_strips && !(any & (OUT_NEAR | OUT_GUARD));
     if (lazy) {
@@ -4399,7 +4414,7 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
             for (uint32_t i = 0; i < n; i++) xf_argb[i] = alpha | 0x00ffffffu;
             return;
         }
-        if (((mode == XF_LIT && !sample && !dyn_lights_on) || mode == XF_ADD) && unit) {
+        if (((mode == XF_LIT && !sample && !dyn_lights_on && !CHEST_NEEDED) || mode == XF_ADD) && unit) {
             xf_argb_exact(src, xf_argb, n, alpha, mode == XF_LIT && floor_on, bk);
             return;
         }
@@ -4656,10 +4671,31 @@ static void si_fill(const bsp_chunk *c) {
     }
 }
 
+static dynlight_draw_t dyn_draw;   /* the lights of the chunk being drawn: dyn_chunk's, then the chest light's (chest_chunk) */
+
+/* The world pass of dyn_draw's lights over a chunk: each vertex gets the lights' sum added to its colour (dyn_chunk and chest_chunk). */
+#if !CHEST_LIGHT_ON
+static inline __attribute__((always_inline))   /* no chest light in a match: the loop stays inside dyn_chunk, byte for byte as before */
+#else
+static __attribute__((noinline))
+#endif
+void dyn_shade_chunk(const bsp_chunk *c, const bsp_vertex *src) {
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    for (uint32_t i = 0; i < c->vertex_count; i++) {
+        const shz_vec3_t n = world_oct_normal(src[i].lu, src[i].lv);
+        float rgb[3] = { 0.0f, 0.0f, 0.0f };
+        dynlight_shade(&dyn_draw, src[i].x, src[i].y, src[i].z, n.x, n.y, n.z, rgb);
+        if (rgb[0] + rgb[1] + rgb[2] <= 0.0f) continue;
+        float *o = &xf[i * XF_STRIDE];
+        o[5] += rgb[0]; o[6] += rgb[1]; o[7] += rgb[2];
+        xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+    }
+}
+
 static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_vertex *src) {
     if (!dyn_lights_on || dyn_world_left < c->vertex_count) return;
-    static dynlight_draw_t d;
-    d.count = 0;
+    dynlight_draw_t *const d = &dyn_draw;
+    d->count = 0;
     for (int k = 0; k < dyn_frame.count; k++) {
         const dynlight_frame_light_t *fl = &dyn_frame.l[k];
         float dd = 0.0f;
@@ -4667,21 +4703,38 @@ static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_ve
             const float v = fl->pos[a] < c->lo[a] ? c->lo[a] - fl->pos[a] : fl->pos[a] > c->hi[a] ? fl->pos[a] - c->hi[a] : 0.0f;
             dd += v * v;
         }
-        if (dd < fl->radius * fl->radius) dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN * brightness, &d.l[d.count++]);
+        if (dd < fl->radius * fl->radius) dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN * brightness, &d->l[d->count++]);
     }
-    if (!d.count) return;
+    if (!d->count) return;
     dyn_world_left -= c->vertex_count;
-    const uint32_t alpha = (uint32_t)draw_alpha << 24;
-    for (uint32_t i = 0; i < c->vertex_count; i++) {
-        const shz_vec3_t n = world_oct_normal(src[i].lu, src[i].lv);
-        float rgb[3] = { 0.0f, 0.0f, 0.0f };
-        dynlight_shade(&d, src[i].x, src[i].y, src[i].z, n.x, n.y, n.z, rgb);
-        if (rgb[0] + rgb[1] + rgb[2] <= 0.0f) continue;
-        float *o = &xf[i * XF_STRIDE];
-        o[5] += rgb[0]; o[6] += rgb[1]; o[7] += rgb[2];
-        xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
-    }
+    dyn_shade_chunk(c, src);
 }
+
+/* F-CORTANA-CHEST-LIGHT (src/chest_light.h; her order 2026-11-05, look yes on the mock): a soft violet omni light from inside Cortana's chest that lights the walls near her. It is NOT a dyn_frame
+ * light: the frame list is the objects' list too (dynlight_pick, the F78 command display model among them) and dyn_world_left is shared, so a light in it would reach the display model and
+ * its chunks would spend the lamps' vertices. This pass has its own budget (CHEST_WORLD_BUDGET, at every setting) and is a world pass only: the chunks of a self-illuminated material
+ * (material_si, the a10 nav wall screens of F82 and every other glowing material) take nothing from it, nobody else's light changes, the objects do not see it. The carrier of the light's
+ * place and breath is chest_light_capture (cortana2_prepare's caller in draw_models, which runs before the world: the place and breath are this frame's), switched on by chest_light_update (dyn_frame_update): the light starts one frame after she is first drawn and stays one frame after she leaves. On at every quality preset and OBJECT LIGHTING value (her word 2026-11-05);
+ * the Halo 2 Cortana only, so nothing in a match (CHEST_LIGHT_ON is 0 there and compiles all of it out). */
+#if CHEST_LIGHT_ON
+static __attribute__((noinline)) int chest_wants(const bsp_chunk *c) {   /* a lit chunk (XF_LIT / XF_BEAM) of this frame: does the chest light take it */
+    return chest_light_wants(chest_light.left, c->vertex_count, material_si ? material_si[c->material] >= 0 : dyn_set.si_count != 0, chest_light.pos, c->lo, c->hi);   /* no table although the BSP has self-illumination rows (dyn_bind's malloc failed): fail CLOSED, nothing is lit */
+}
+static __attribute__((noinline)) void chest_chunk(const bsp_chunk *c, const bsp_vertex *src) {   /* only after chest_wants */
+    dynlight_frame_light_t fl;
+    chest_light_make(&fl, chest_light.pos, chest_light.breath);
+    dyn_draw.count = 1;
+    dynlight_draw_world(&dyn_set, &fl, OBJ_LIGHT_GAIN * brightness, &dyn_draw.l[0]);
+    chest_light.left -= c->vertex_count;
+    dyn_shade_chunk(c, src);
+}
+/* draw_chunk, lit branch: PREPARE before xform_chunk (a chunk the light takes must write the floats r g b, so no lazy exact colour), CHUNK after dyn_chunk. */
+#define CHEST_PREPARE(c) do { chest_light.need = chest_light.on && chest_wants(c); } while (0)
+#define CHEST_CHUNK(c, src) do { if (chest_light.need) { chest_chunk(c, src); chest_light.need = 0; } } while (0)
+#else
+#define CHEST_PREPARE(c) ((void)0)
+#define CHEST_CHUNK(c, src) ((void)0)
+#endif
 
 /* Triangle strips of a chunk after its transform (PERF_NOTES "BSP emission"). SH4 does all vertex work (no vertex shader on the
  * PVR), so this loop is pure CPU: it was inlined into draw_chunk, where the register pressure spilled the loop constants (scr_*, the
@@ -4893,6 +4946,7 @@ static void draw_chunk(const bsp_chunk *c) {
         else if (kind == 2) xform_chunk(c, src, XF_ADD, 0, 0);
         else if (kind == KIND_MULTIPLY) xform_chunk(c, src, XF_FLAT, 0, 0);   /* unlit: the texel alone scales the frame */
         else {
+            CHEST_PREPARE(c);   /* Cortana's chest light (F-CORTANA-CHEST-LIGHT): before the transform, it decides whether the colour floats are written */
             const int near_sample = chunk_flash_d <= flash_sample_sq;
             if (flash.power > 0.0f && chunk_flash_d <= flash_beam_sq) {
                 if (near_sample) xform_chunk(c, src, XF_BEAM, floor_on, 1);
@@ -4900,6 +4954,7 @@ static void draw_chunk(const bsp_chunk *c) {
             } else if (near_sample) xform_chunk(c, src, XF_LIT, floor_on, 1);
             else xform_chunk(c, src, XF_LIT, floor_on, 0);
             if (dyn_lights_on) dyn_chunk(c, src);   /* OBJECT LIGHTING value 2: the dynamic lights within reach */
+            CHEST_CHUNK(c, src);   /* Cortana's chest light (F-CORTANA-CHEST-LIGHT) */
         }
         if (kind == 0 && material_detail_texture && chunk_flash_d <= detail_pool_sq()) {
             if (bsd_list) { const uint64_t t0 = timer_us_gettime64(); detail_store(c); bsd_dst_chunk += (uint32_t)(timer_us_gettime64() - t0); }
@@ -11260,6 +11315,9 @@ static const float cortana2_pelvis_bind[3] = { -0.006444950f, 0.0f, 0.094386101f
 typedef struct { int32_t index; uint32_t ms; float average; } cortana2_slot_t;
 static cortana2_slot_t cortana2_slots[2] = { { -1, 0, 0.0f }, { -1, 0, 0.0f } };
 static float cortana2_a = SH4DER_HOLO_GLOW_BASE * SH4DER_HOLO_BODY, cortana2_k = SH4DER_HOLO_BASE * SH4DER_HOLO_ADD;
+#if CHEST_LIGHT_ON
+static float cortana2_breath;   /* the breath of the placement cortana2_prepare saw last (the chest light's strength) */
+#endif
 /* The viewer's INNER light (gallery_ui.h HALO / INNER sliders, her ask after gallery-2): a point light inside her, in her bind model space, that adds
  * rgb x (1 - d^2 / range^2) to her vertex level. Set only around the viewer's draw of her (gallery_model_pass), off (on = 0) everywhere else. */
 static struct { int on; float pos[3], rgb[3], inv_r2; } cortana2_inner;
@@ -11311,9 +11369,27 @@ static float cortana2_breath_of(int index, const anim_mat_t *skin, unsigned node
 /* Once per Cortana placement per frame, before its parts are drawn (draw_models): this placement's a and k. */
 static void cortana2_prepare(int index, const anim_mat_t *skin, unsigned nodes) {
     const float b = cortana2_breath_of(index, skin, nodes);
+#if CHEST_LIGHT_ON
+    cortana2_breath = b;
+#endif
     cortana2_a = shz_fmaf(SH4DER_HOLO_GLOW_AMP, b, SH4DER_HOLO_GLOW_BASE) * SH4DER_HOLO_BODY;
     cortana2_k = shz_fmaf(SH4DER_HOLO_AMP, b, SH4DER_HOLO_BASE) * SH4DER_HOLO_ADD;
 }
+#if CHEST_LIGHT_ON
+/* F-CORTANA-CHEST-LIGHT: where her chest core is this frame (node 6 through the pose and the placement, the core centre cortana2_breath_of uses) and how hard she breathes; the light
+ * this frame's world pass uses once chest_light_update has switched it on (one frame late). Called for each of her placements drawn (two at most: the last one wins), after cortana2_prepare. */
+static void chest_light_capture(const placement_t *pl, const anim_mat_t *skin, unsigned nodes) {
+    static const float core[3] = { SH4DER_HOLO_X, SH4DER_HOLO_Y, SH4DER_HOLO_Z };
+    anim_mat_t place;
+    placement_matrix(pl, &place);
+    chest_light_point(place.elem, skin && nodes > CORTANA2_SPINE1_NODE ? skin[CORTANA2_SPINE1_NODE].elem : NULL, core, chest_light.pos);
+    chest_light.breath = cortana2_breath;
+    chest_light.seen = 1;
+}
+#define CHEST_CAPTURE(pl, skin, nodes) chest_light_capture(pl, skin, nodes)
+#else
+#define CHEST_CAPTURE(pl, skin, nodes) ((void)0)
+#endif
 /* CORTANA HAIR: her Halo 2 idle's hair motion on top of her pose. Halo 2 moves her 12 hair bones only by keyframes in each clip (no physics model,
  * no cloth); her Halo 1 clips hold the 4 Halo 1 hair nodes still against the head. The loop (load_model_hair: per node a 50 key, 3.3 s loop of a
  * rotation in bind model space about the node's pivot, the Halo 2 root bones' bind origin) is sampled on the texture clock (a pause freezes it),
@@ -12469,7 +12545,18 @@ static void dyn_frame_finish(void) {
 
 /* Once a frame (render_world): the objects' incoming values (the device function modes, devices.c:273-350, else the exported constant), their
  * object functions at this game time, then this frame's lights (lights_preprocess_scene). Nothing unless OBJECT LIGHTING is value 2. */
+#if CHEST_LIGHT_ON
+static void chest_light_update(void) {   /* she was drawn last frame: the light is on, whatever the quality preset or OBJECT LIGHTING says */
+    chest_light.on = chest_light.seen;
+    chest_light.seen = 0;
+    chest_light.left = CHEST_WORLD_BUDGET;
+}
+#define CHEST_UPDATE() chest_light_update()
+#else
+#define CHEST_UPDATE() ((void)0)
+#endif
 static void dyn_frame_update(void) {
+    CHEST_UPDATE();
     dyn_lights_on = 0;
     dyn_obj_lights = 0;
     dyn_frame.count = 0;
@@ -15880,7 +15967,7 @@ static void draw_models(int translucent) {
         draw_veh_matcap = pl->vehicle && m->has_env && vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle;
         draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;   /* the enemy matcap: Balanced and up (CHARACTER SHINE FINE / FINEST), drawn only over a near mesh the opaque pass marked */
         jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
-        if (CORTANA2 && m->cortana) cortana2_prepare((int)placement_order[k].i, posed ? skin : NULL, m->nodes);   /* CORTANA2: her breath, this placement */
+        if (CORTANA2 && m->cortana) { cortana2_prepare((int)placement_order[k].i, posed ? skin : NULL, m->nodes); CHEST_CAPTURE(pl, posed ? skin : NULL, m->nodes); }   /* CORTANA2: her breath, this placement; her chest light */
         /* Her halos, inner light and SHADE in the game (her ask 2026-10-27, after the b5 a10b screenshot: "ship them to the game, only at Balanced and above"):
          * OBJECT DETAIL Balanced, Fidelity, Xtreme; Performance keeps the plain look. Her approved values (sh4der_knobs: the knob table's defaults; the ONI
          * DATABASE keeps its live sliders), her near mesh only, not while she fades (as her code rain), no SOLID pass (the viewer's: her tier choice). */
