@@ -34,7 +34,7 @@ MP_FLAGS += -DDCE_OPENCE=1
 endif
 # MP-only objects (no campaign counterpart, built from src/net/, not src/*.c): the network link (F-NET-TRANSPORT, API src/net.h) and the MULTIPLAYER
 # HOST / JOIN pages' use of it (F-NET-JOIN-UI, menu.h's weak menu_net_* hooks) and the typed-direct host's public-address lookup (F-MP-PUBADDR)
-MP_ONLY_OBJS = build/mp/net_kos.o build/mp/menu_net.o build/mp/mp_data_kos.o build/mp/net_manifest_io.o build/mp/pubaddr.o
+MP_ONLY_OBJS = build/mp/mp_net_vehicles.o build/mp/net_kos.o build/mp/menu_net.o build/mp/mp_data_kos.o build/mp/net_manifest_io.o build/mp/pubaddr.o
 ifeq ($(MP_OPENCE),1)
 MP_ONLY_OBJS += build/mp/opence_session.o build/mp/opence_transport.o build/mp/opence_content.o build/mp/opence_content_kos.o build/mp/opence_lobby.o
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
@@ -115,6 +115,11 @@ build/mp/net_kos.o: src/net/net_kos.c $(SHADERS_STAMP)
 build/mp/mp_data_kos.o: src/net/mp_data_kos.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+
+# Vehicles on the wire: cold per-SNAP code, built for size (resident offset budget), absent from campaign.
+build/mp/mp_net_vehicles.o: src/net/mp_net_vehicles.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
 
 # One shared read loop for both DC and native admission, absent from campaign.
 build/mp/net_manifest_io.o: src/net/net_manifest_io.c $(SHADERS_STAMP)

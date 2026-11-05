@@ -17,7 +17,7 @@ typedef struct { uint32_t last; uint8_t valid; } net_rate_t;
 static inline unsigned net_rate_period(int role, int local_link, int peer_link) {
     if (role != NET_ROLE_HOST && role != NET_ROLE_GUEST) return 0;
     if (local_link == NET_LINK_BBA && peer_link == NET_LINK_BBA) return 1;
-    return role == NET_ROLE_HOST ? 3u : 2u; /* SNAP 10 Hz, INPUT 15 Hz */
+    return role == NET_ROLE_HOST ? 4u : 2u; /* SNAP 7.5 Hz (vehicle compatibility mode, NET_PROTOCOL.md), INPUT 15 Hz */
 }
 
 static inline void net_rate_reset(net_rate_t *r) { r->last = 0; r->valid = 0; }

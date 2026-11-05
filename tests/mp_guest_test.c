@@ -53,6 +53,7 @@ static void weapon_audio_silence(void) { audio_stops++; }
 static void player_died(const float *pos) { CHECK(pos==gameplay.player_pos); died_local++; }
 static void campaign_set_dead(int *c, uint32_t row) { CHECK(c==&campaign && row<7); }
 static int forgot[8];
+static uint8_t actor_vehicle[GP_MAX_ACTORS]; static void vehicle_actor_leave(int s) { (void)s; }
 static void forget_actor(uint32_t row) { forgot[row+1]++; for (unsigned s=0;s<GP_MAX_ACTORS;s++) if (gameplay.actors[s].occupied && gameplay.actors[s].id==row) gameplay.actors[s].occupied=0; }
 static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *delay) {
     CHECK(slot>=5 && a==&gameplay.actors[slot] && a->state==GP_DEAD);

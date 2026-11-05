@@ -236,4 +236,5 @@ static inline int mp_rules_due(int sent, uint32_t last_sig, uint32_t sig, uint32
     const uint32_t age = now - last_ms;
     return !sent || age >= MP_RULES_REPEAT_MS || (sig != last_sig && age >= (modem ? MP_RULES_MODEM_MIN_MS : MP_RULES_MIN_MS));
 }
+#include "mp_net_vehicles.h"
 #endif

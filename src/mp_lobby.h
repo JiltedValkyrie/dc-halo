@@ -27,6 +27,7 @@ typedef struct {
     uint8_t roster_sent[NET_MAX_GUESTS], slot_peer[NET_MAX_HUMANS];   /* host: slot -> play.peer index, 0xFF the host */
     uint8_t role, preparing, checked, data_error, verbose;
     uint8_t host_phase, host_load_taken, wait_valid, bots_wanted;     /* host: NET_PRE_* of this console; BOTS row */
+    uint8_t vehicles_wanted;                                          /* host: this match places vehicles (menu_net.c host_open) */
 } mp_lobby_t;
 /* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap. */
 static inline int mp_lobby_rules_valid(const net_match_t *m) {
@@ -187,6 +188,7 @@ static inline int mp_lobby_poll(mp_lobby_t *l, net_play_data_fn on_data, void *u
                 const int r = l->role == NET_ROLE_HOST ?
                     net_play_host(p, d.build, &l->opening.request, &l->opening.me, l->verbose) :
                     net_play_join(p, d.build, &l->opening.me, l->opening.host_ip, l->opening.host_port, l->verbose);
+                if (r >= 0 && l->role == NET_ROLE_HOST) p->vehicles = l->vehicles_wanted;   /* before any HELLO is read: the limits depend on it */
                 if (r < 0) l->data_error = NET_R_CLOSED;
                 else l->checked = (uint8_t)(l->role == NET_ROLE_HOST);
             }

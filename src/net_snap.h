@@ -2,7 +2,7 @@
  * Host tested by tests/net_snap_test.c. The wire table is docs/archive/multiplayer/NET_PROTOCOL.md: change both together.
  *
  * Who calls it (the MULTIPLAYER match loop, game thread):
- *   host:  each send tick (BBA every tick, modem every 3rd) fills a net_snap_player_t per player -> net_snap_put -> net_play_send(NET_K_SNAP);
+ *   host:  each send tick (BBA every tick, modem every 4th) fills a net_snap_player_t per player -> net_snap_put -> net_play_send(NET_K_SNAP);
  *   guest: net_play_poll hands each SNAP payload over -> net_snap_take (newest tick only) -> net_snap_get_player for i < the count it returned;
  *          predicted_time means something only with NET_SNAP_PREDICTED (as OpenCE). net_snap_guest_reset at each match start: the host's tick starts over.
  *

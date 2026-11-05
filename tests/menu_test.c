@@ -275,9 +275,9 @@ int main(void) {
     assert(m.page == PAGE_CONSOLE && m.console_row == COROW_VMU);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_VMU && m.vmu_row == 0);   /* VMU SCREENS: which screen each LCD shows in a level */
-    /* F-VMU-LOADOUT (her 11-03): two VMUs, LOADOUT and CORTANA by default; the picker offers LOADOUT, CORTANA, FPS COUNTER on a release image */
+    /* F-VMU-LOADOUT (her 11-03): two VMUs, LEADERBOARD and CORTANA by default (user 11-05); the picker offers LOADOUT, CORTANA, FPS COUNTER on a release image */
     assert(VMU_SLOTS == 2 && VMU_ROWS == 3 && VMU_SCREEN_LOADOUT == 6 && VMU_SCREEN_LEADERBOARD == 7 && VMU_SCREEN_COUNT == 8);   /* ids append only (a nibble in HALOCFG) */
-    assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.vmu_spare == VMU_SPARE_DEFAULT);
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.vmu_spare == VMU_SPARE_DEFAULT);
     assert(!strcmp(vmu_screen_name(VMU_SCREEN_LOADOUT), "LOADOUT") && !strcmp(vmu_screen_name(VMU_SCREEN_FPS), "FPS COUNTER"));
     m.dirty = 0;
     tap(&m, INPUT_RIGHT);   /* VMU 1: LOADOUT -> CORTANA, the screen VMU 2 shows: any screen on any VMU, no swap */
@@ -308,14 +308,14 @@ int main(void) {
     tap(&m, INPUT_LEFT);
     assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && vmu_screen_effective(m.vmu_screen, 0) == VMU_SCREEN_FRAME);
     menu_dev_image = 0;   /* debug off: the saved FRAME TIME stays saved, VMU 1 shows its default; RIGHT steps on from what shows */
-    assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && vmu_screen_effective(m.vmu_screen, 0) == VMU_SCREEN_LOADOUT);
+    assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && vmu_screen_effective(m.vmu_screen, 0) == VMU_SCREEN_LEADERBOARD);
     menu_sanitize(&m);
     assert(m.vmu_screen[0] == VMU_SCREEN_FRAME);
     tap(&m, INPUT_RIGHT);
     assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA);
     { int saved[VMU_SLOTS] = { VMU_SCREEN_LOGO, VMU_SCREEN_LOGO };   /* a saved HALO LOGO: each VMU's own default */
-      assert(vmu_screen_effective(saved, 0) == VMU_SCREEN_LOADOUT && vmu_screen_effective(saved, 1) == VMU_SCREEN_CORTANA);
-      assert(vmu_screen_effective(NULL, 0) == VMU_SCREEN_LOADOUT && vmu_screen_effective(NULL, 1) == VMU_SCREEN_CORTANA && vmu_screen_effective(saved, 2) == -1); }
+      assert(vmu_screen_effective(saved, 0) == VMU_SCREEN_LEADERBOARD && vmu_screen_effective(saved, 1) == VMU_SCREEN_CORTANA);
+      assert(vmu_screen_effective(NULL, 0) == VMU_SCREEN_LEADERBOARD && vmu_screen_effective(NULL, 1) == VMU_SCREEN_CORTANA && vmu_screen_effective(saved, 2) == -1); }
     tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_UP);   /* VMU 2 on to LOADOUT */
     assert(m.vmu_screen[1] == VMU_SCREEN_LOADOUT && m.vmu_row == 0);
     tap(&m, INPUT_UP);

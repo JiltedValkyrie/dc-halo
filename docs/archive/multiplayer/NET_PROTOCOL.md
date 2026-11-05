@@ -91,7 +91,7 @@ Unit flags bit 3 `NET_SNAP_UNIT_GONE`: that console left, for good.
 | 6 | 2 | ack | newest seq received from the other side (0 before it has received any) |
 | 8 | 2 | ack bits | bit n set = seq `ack - 1 - n` also received (16 seqs behind `ack`) |
 
-Payload after the header: at most 200 B (`NET_MAX_PAYLOAD`), so a packet is at most 210 B (under the 576 B IPv4 minimum MTU). A datagram shorter than 10 B, longer than 210 B, with a wrong magic or a kind outside 1-9 is dropped without a trace. Legacy sessions additionally reject kind 9 before moving the receive window.
+Payload after the header: at most 313 B (`NET_MAX_PAYLOAD`: 200 B match state + 113 B vehicle trailer, v5), so a packet is at most 323 B (under the 576 B IPv4 minimum MTU). A datagram shorter than 10 B, longer than 210 B, with a wrong magic or a kind outside 1-9 is dropped without a trace. Legacy sessions additionally reject kind 9 before moving the receive window.
 
 Receive window: the first accepted packet starts it; a newer seq slides it (skipped seqs count as lost, a late arrival inside the 16 gives one back); a repeat is a dup and is dropped; a seq more than 16 behind is late and dropped. A jump of more than 16 clears all ack bits. The window only moves for a kind the receiver accepts in its state (table below), so a stray packet never shifts the acks.
 
@@ -112,7 +112,22 @@ Receive window: the first accepted packet starts it; a newer seq slides it (skip
 | 11 | DAMAGE_ACK | guest -> host | nonce u32, seed u32, last applied event sequence u32, guest application tick u32 (16 B) | v3 RUN only; acknowledges application or retirement of an obsolete life, never receipt alone |
 | 12 | ITEMS | host -> guest | nonce u32, seed u32, tick u32, shown-spot mask u32 x 2 (20 B) | v4 RUN only; 1 Hz, on change at most 4 Hz; whole state, no ACK |
 
-Protocol v4 (2026-11-04) is v3 plus ITEMS; "v3" below describes both. Directory catalog was network_version 3 until v5.
+Protocol v6 (2026-11-05) is the N-player wire below plus an optional vehicle trailer after the match state in SNAP; no new kind. Layout: `mp_net_vehicles.h`. Both earlier v5 forms (N players; two-player trailer) were never released to testers as a pair and are refused.
+
+| Trailer field | Bytes | Meaning |
+|---|---|---|
+| count | 1 | entries, 0..3 |
+| echo | 2 | low 16 bits of this guest's newest input tick the host had |
+| live | 8 | bit p: vehicles.bin placement p exists; a clear bit destroys it on the guest |
+| entry | 35 x count | placement u8, flags u8 (1 moving, 2 dead, bits 2..5 seat 0..3 rider exiting), riders 2 x u8 (a nibble per seat 0..3: wire slot + 1, 0 empty; Warthog 3 seats), body u8 /255, turn s8 rad x127, wheel u8 /255 of circumference, speed s8 wu/tick x127, suspension u8 x 4, position s24 x 3 (1/1024 wu), velocity s16 x 3 (1/1024 wu/tick), forward and up u32 each (10-bit signed axes /511) |
+
+The whole trailer validates before the state commits; an invalid one drops the SNAP. A slot twice in one vehicle or a slot above 8 refuses it. Picked per guest: moving and just-changed vehicles travel in every SNAP (a change or stop repeats 4 times); one resting vehicle goes per keyframe. No trailer when nothing is due, except once a second for the live mask. No trailer at all when the ticket says no vehicles.
+
+Vehicles in a match: ROSTER flag 2 (`NET_LIMIT_VEHICLES`), set by the host: the map has drawn vehicles (Blood Gulch, Sidewinder) and GAME OPTIONS VEHICLE SET is not NONE. Off: no placement stands on either side.
+
+Guest driving: a guest's INPUT is the driver's control on the host, which simulates the vehicle. The guest also runs the solver on its own vehicle, compares the host's pose with its own at the echoed tick, works off the error 20 % a tick, eases orientation and velocity 10 % per entry, and jumps past 3 wu. CALCULATED feel only. Approximated: no rewind and replay; collisions with another player or a vehicle predict late. DEPARTURE from OpenCE network_objects.c:28-30 (host takes the client's word within bounds).
+
+Protocol v4 (2026-11-04) is v3 plus ITEMS; "v3" below describes both. Directory catalog was network_version 3 until the N-player wire (4).
 
 HELLO/WELCOME rows describe v2 and v3. INPUT/SNAP retain their v1/v2 layouts
 only in those explicit modes; v3 uses the extensions below. Callsign in v2/v3:
@@ -209,7 +224,7 @@ Vehicles, 20 B each (old estimate), host to guest, in a fight. SNAP is at the 20
 | Moving only: one driver / two | 3,921 / 4,121 | 3,341 / 3,541 |
 | Driver 10 Hz, other 2.5 Hz | n/a | 3,391 |
 
-Host to guest breaks first; guest to host keeps about 1,500 B/s spare. Candidate compatibility mode: modem SNAP every 4 ticks (7.5 Hz) with moving-only piggyback, two drivers: 286 x 7.5 = 2,145 + 681 = 2,826 B/s. Cost: remote players and vehicles update 33 ms later at worst; dial-up RTT unchanged. Measure with `NET A/B ms=` kt/kr, drop, lost, rtt on a DreamPi run.
+Host to guest breaks first; guest to host keeps about 1,500 B/s spare. Compatibility mode (built, v5, modem link only): SNAP every 4 ticks (7.5 Hz), moving vehicles only plus a 2 s keyframe. Real sizes, CALCULATED: entry 34 B, not 20, trailer head 11 B: one driver 291 x 7.5 = 2,182 + 681 = 2,863 B/s, two drivers 325 x 7.5 = 2,437 + 681 = 3,118 B/s, against 3,360 at 33.6k; a keyframe adds about 17 B/s. A 26.4k connect (2,640) overflows in a fight with a driver. The earlier estimate at 20 B a vehicle was 2,826 B/s. Cost: remote players and vehicles update 33 ms later at worst; dial-up RTT unchanged. Measure with `NET A/B ms=` kt/kr, drop, lost, rtt on a DreamPi run.
 
 
 
@@ -371,7 +386,7 @@ guest-to-host. PPP framing/escaping/compression and actual line quality require
 measurement. The 5.2 KB/s session-byte gate is not an on-wire bandwidth result;
 control and reliable-event traffic need budget before the match loop is accepted.
 
-`net_rate.h` implements v2 send intervals at a 30 Hz simulation tick. Both
+`net_rate.h` implements send intervals at a 30 Hz simulation tick; since v5 the modem SNAP is every 4th tick, not 3rd, for every protocol (the tables above and below quote 10 Hz). Both
 links must be known BBA to use the fast profile; never infer that from RTT. Legacy
 v1 WELCOME has no host-link field, so v1 stays on the conservative slow profile.
 Reset the scheduler and codec states at each match. A late tick produces at most

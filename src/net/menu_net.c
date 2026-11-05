@@ -15,6 +15,9 @@
 #include "../mp_lobby.h"
 #include "../mp_data.h"
 #include "../mp_net.h"
+#include "../map_mp.h"
+#include "../menu_mp_opt.h"
+#include "../mp_vehicles.h"
 #include "directory_runtime.h"
 #include "directory_publish.h"
 #include "directory_relay.h"
@@ -437,6 +440,7 @@ void menu_net_tick(menu_t *m) {
     v->match = np.role == NET_ROLE_GUEST && net_play_joined(&np) ? *net_play_match(&np) : (net_match_t){ 0 };
     v->players = (uint8_t)net_play_slots(&np, v->slots);
     v->capacity = (uint8_t)net_play_capacity(&np);
+    v->vehicles = (uint8_t)(np.role == NET_ROLE_HOST ? np.vehicles : lobby.roster.valid && (lobby.roster.flags & NET_LIMIT_VEHICLES));
     if (np.role == NET_ROLE_GUEST && lobby.roster.valid && net_play_joined(&np) && v->players) {   /* the host's list, its own ping kept on the host's plate */
         const net_roster_t *r = &lobby.roster;
         const net_play_slot_t host_plate = v->slots[0];
@@ -457,6 +461,14 @@ int menu_net_host(menu_t *m) {
     if(!host_listed)return host_open(m);   /* LOCAL (LAN), HEAD-TO-HEAD (IP): no directory, no VMU step, no listing */
     const int setup=online_begin(m,2);return setup?setup:host_open(m);
 }
+/* This match places vehicles: a map with drawn vehicles (tools/assets/convert_vehicle_collision.py MP_VEHICLE_HULLS) and GAME OPTIONS VEHICLE SET not NONE.
+ * Goes in ROSTER flags; the dial-up limits follow (user 11-05: 4 players no vehicles, or 2 with). */
+static int menu_net_match_vehicles(const menu_t *m) {
+    const map_mp_t *map = map_mp((unsigned)m->mp_map);
+    if (!map || (strcmp(map->info.id, "bloodgulch") && strcmp(map->info.id, "sidewinder"))) return 0;
+    return menu_mp_opt_store[MP_SET_VEHICLE_SET] != 1u + MP_VEH_SET_NONE;
+}
+
 static int host_open(menu_t *m) {
     directory_runtime_cancel();
     if(!directory_runtime_drained()||!directory_publish_drained())return -1;
@@ -469,6 +481,7 @@ static int host_open(menu_t *m) {
     const net_match_t match = { 1, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)(score > 255 ? 255 : score), net_link_ms() | 1u, 0u };   /* score: the SCORE row's number; mp_lobby_rules_valid refuses what the network match cannot carry; map crc filled from verified map bytes before listening */
     menu_net_fresh(m);
     lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
+    lobby.vehicles_wanted = (uint8_t)menu_net_match_vehicles(m);
     return mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
 }
 

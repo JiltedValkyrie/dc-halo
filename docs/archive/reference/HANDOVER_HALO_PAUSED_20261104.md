@@ -46,7 +46,7 @@ B11 HOST:24070 checks/error0/68629ms guest; older b9 307318/318164ms.
 Uncontrolled practical comparison, no console A/B or batching-benefit claim.
 User says still too slow. Search-yield patch separate, NOT in b11.
 
-Authenticated tester: https://halo-dce.lamb-d-steven.workers.dev . Frontend
+Authenticated tester: the private tester site. Frontend
 1f40e2fe/deploy2e5cf075; exact hosted manifest/image, unauth401/login200,
 directory200/enrollment-config200 previously verified. No handover deployment.
 Requested URL email already sent; do not send unsolicited messages.
