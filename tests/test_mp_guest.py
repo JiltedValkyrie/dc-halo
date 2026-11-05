@@ -46,6 +46,10 @@ class GuestState(unittest.TestCase):
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"a network match costs less than the bots' A* work");
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;float bot_camo[7];gthrow_t gthrow[7];struct {uint8_t alive;} body[8];} mp_run_t;
 static mp_run_t *mp_run;
+static int death_cries;
+static float cam[3];
+#define mp_dv_voc(a,b,c,d) 0
+static void mp_deathvox_play(int p,int voc,const float at[3],int own) { (void)p;(void)voc;(void)at;(void)own; death_cries++; }
 static void mp_level_guest_own_shot(void) { own_shots++; }
 static int mp_level_bot_slot(int p) {
     int slot=mp_run->match.actor_of[p];

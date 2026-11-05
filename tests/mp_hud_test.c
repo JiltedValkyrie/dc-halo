@@ -35,6 +35,16 @@ static void game(mp_game_t *g, int teams, unsigned count) {
     mp_game_init(g, &v, count, NULL);
 }
 
+/* level_multiplayer_run's online block */
+static void mp_hud_test_online(mp_game_t *g, unsigned me, unsigned humans, const char *const *human, unsigned count) {
+    game(g, 0, count);
+    g->name[0] = mp_hud_wire_name(me, humans, human[me]);
+    for (unsigned p = 1; p < count; p++) {
+        const unsigned wire = p == me ? 0u : p;
+        g->name[p] = mp_hud_wire_name(wire, humans, wire < humans ? human[wire] : NULL);
+    }
+}
+
 static void words(void) {
     CHECK(mp_hud_text(35) == NULL && mp_hud_text(179) == NULL, "past the table: none");
     SAME(mp_hud_text(36), "1st", "place 0");
@@ -119,6 +129,27 @@ static void names(void) {   /* Scholar's pick (docs/archive/multiplayer/MP_BOT_N
     static const char *const blue_own[8] = { "Spartan", "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };
     for (int p = 0; p < 8; p++) SAME(mp_hud_name(&g, p), blue_own[p], "four red bots on the odd rows, three blue on the even");
     CHECK(mp_hud_name(&g, 8)[0] == 0 && mp_hud_name(&g, -1)[0] == 0, "not a player: empty");
+    /* network names by wire slot, 2 humans + 2 bots, as level.c fills them: each human's own name on both ends, every bot its wire row on both */
+    { static const char *const human[2] = { "HOST", "GUEST" };
+      for (unsigned me = 0; me < 2; me++) {
+          mp_hud_test_online(&g, me, 2, human, 4);
+          SAME(mp_hud_name(&g, 0), human[me], "your own name, not the offline Spartan");
+          SAME(mp_hud_name(&g, 1), human[me ^ 1u], "the other human's own name, never a bot row");
+          SAME(mp_hud_name(&g, 2), "Ultra", "a bot's wire row, the same on both consoles");
+          SAME(mp_hud_name(&g, 3), "Ranger", "a bot's wire row, the same on both consoles");
+      }
+      char line[96]; int sound;
+      mp_hud_test_online(&g, 0, 2, human, 4);
+      CHECK(mp_hud_kill_text(line, sizeof line, &g, MP_MSG_KILLED_BY_PLAYER, 0, 1, &sound) > 0 && strstr(line, "HOST") && strstr(line, "GUEST") && !strstr(line, "Zealot") && !strstr(line, "Spartan"), "the feed names both humans");
+      { static const char *const longest[2] = { "ABCDEFGHIJK", "ABCDEFGHI-2" };   /* the longest roster names (net_roster.h): the feed's buffer holds both whole */
+        mp_hud_test_online(&g, 0, 2, longest, 4);
+        CHECK(mp_hud_kill_text(line, sizeof line, &g, MP_MSG_KILLED_BY_PLAYER, 0, 1, &sound) > 0 && strstr(line, longest[0]) && strstr(line, longest[1]), "the longest names fit the feed"); }
+      SAME(mp_hud_wire_name(0, 1, ""), MP_HUD_HUMAN_NAME, "an empty wire name is never a blank label");
+      SAME(mp_hud_wire_name(1, 1, NULL), "Zealot", "a lone host's first bot keeps its name");
+      game(&g, 0, 2);
+      SAME(mp_hud_name(&g, 0), MP_HUD_HUMAN_NAME, "offline: the human stays Spartan");
+      SAME(mp_hud_name(&g, 1), "Zealot", "offline: the bot stays Zealot");
+    }
 }
 
 static void places(void) {

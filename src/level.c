@@ -7104,7 +7104,7 @@ static void xfar_load_meshes(void) {
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
     mp_female_free();
-    if (!(mp_female_players & 0xFEu)) return;   /* no female BOT this match: no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
+    if (!(mp_female_players & 0xFEu)) return;   /* no female body another player draws this match (a bot or a remote human): no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
     const model_t *body = NULL;
     for (uint32_t i = 0; i < model_count && !body; i++) if (models[i].chief && models[i].data) body = &models[i];
     FILE *f = body ? fopen(map_file("spartan_f.bin"), "rb") : NULL;
@@ -39150,7 +39150,6 @@ void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) {
     const int p=rows[page].player;
     const mp_player_t *player=&r->match.game.p[p];
     const char *name=mp_hud_name(&r->match.game,p);
-    if (mp_mode==2 && !p) name=r->online.ticket.player[mp_level_me(r)].name;
     vmu_leaderboard_render(bitmap,name,rows[page].place+1u,page,(unsigned)n,
         player->kills,player->deaths,p==0);
 }
@@ -39952,6 +39951,10 @@ static void mp_level_colours(mp_run_t *r, int human_row) {
     const int n = r->match.game.count < MP_MAX_PLAYERS ? r->match.game.count : MP_MAX_PLAYERS;
     for (int p = 1; p < n; p++) { mp_colour_row[p] = (uint8_t)mp_bot_colour_row(r->bot[p - 1].persona); used |= 1u << mp_colour_row[p]; }
     mp_colour_row[0] = (uint8_t)(human_row >= 0 && human_row < MP_PROFILE_COLOURS ? (unsigned)human_row : mp_unique_colour(used, mp_level_rand, r));
+    if (mp_mode == 2) {   /* a network match: each human's row from the host's roster (net_roster.h), the same on every console; the bots keep theirs */
+        const mp_net_ticket_t *t = &r->online.ticket;
+        for (int p = 0; p < n; p++) { const int w = mp_snapshot_slot(t->me, (unsigned)p); if (w >= 0 && (unsigned)w < t->humans) mp_colour_row[p] = (uint8_t)net_colour_row(t->player[w].colour); }
+    }
     printf("MP colours: %s, you profile row %u\n", r->match.game.v.teams ? "team red / blue" : "free for all", (unsigned)mp_colour_row[0]);
 }
 
@@ -40498,7 +40501,17 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     mp_guest_player(&gameplay.player, local, la);
     if (!(local->flags & NET_SNAP_ALIVE) && r->online.prediction.life)
         mp_prediction_reset(&r->online.prediction, 0);
-    mp_guest_rules(&r->match, &r->online.authority, snap, me);
+    {   /* a guest runs no kills, so no death cries: each human's, by their body, when SNAP takes them down (unit_dialogue.c:1032, local on every machine; severity is not on the wire: the quiet cry). Bots unchanged. */
+        uint8_t was = 0;
+        for (int p = 0; p < r->match.game.count; p++) if (r->match.game.p[p].alive) was |= (uint8_t)(1u << p);
+        mp_guest_rules(&r->match, &r->online.authority, snap, me);
+        for (int p = 0; p < r->match.game.count; p++) {
+            const int w = mp_snapshot_slot(me, (unsigned)p);
+            if (!(was >> p & 1u) || r->match.game.p[p].alive || !r->match.game.p[p].in_game || w < 0 || (unsigned)w >= r->online.ticket.humans) continue;
+            if (!p) mp_deathvox_play(0, mp_dv_voc(0, 0, 0, 0), cam, 1);
+            else mp_deathvox_play(p, mp_dv_voc(0, 0, 0, 0), snap->wire[w].pos, 0);   /* its actor has gone by now: the wire's position */
+        }
+    }
     r->end_ticks = r->online.authority.end_ticks;
     /* These are state references, not a reliable event stream or a kill feed. */
     for (unsigned p = 0; p < n; p++) {
@@ -42309,17 +42322,22 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         }
         if (online) {   /* network names and rows by wire slot, so a bot is the same on every console; a guest shows the host on its own free row. Wire order is locked: these never move. */
             const unsigned me = mp_level_me(r);
+            r->match.game.name[0] = mp_hud_wire_name(me, r->online.ticket.humans, r->online.ticket.player[me].name);
             for (int p = 1; p < r->match.game.count; p++) {
                 const unsigned wire = (unsigned)mp_snapshot_slot(me, (unsigned)p);
-                r->match.game.name[p] = wire < r->online.ticket.humans ? r->online.ticket.player[wire].name : mp_hud_bot_names[wire ? wire - 1u : 0u];
+                r->match.game.name[p] = mp_hud_wire_name(wire, r->online.ticket.humans, wire < NET_MAX_HUMANS ? r->online.ticket.player[wire].name : NULL);
                 r->bot[p - 1].persona = (uint8_t)(wire ? wire - 1u : me - 1u);
             }
         }
         {
             uint8_t persona[MP_LEVEL_BOTS];
             for (int b = 0; b < MP_LEVEL_BOTS; b++) persona[b] = r->bot[b].persona;
-            mp_female_players = mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human by main.c's profile bit
-                                                                                                          * (F-MP-HUMAN-GENDER; a remote human shows male until the wire carries it, part B) */
+            mp_female_players = mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human by main.c's profile bit (F-MP-HUMAN-GENDER) */
+            if (online) {   /* every human by the roster, on every console (F-NET-SEX) */
+                unsigned wf = 0;
+                for (unsigned w = 0; w < r->online.ticket.humans; w++) if (r->online.ticket.player[w].colour & NET_COLOUR_FEMALE) wf |= 1u << w;
+                mp_female_players = net_roster_female_mask(mp_female_players, wf, mp_level_me(r), r->online.ticket.humans, r->match.game.count);
+            }
         }
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;
@@ -42358,7 +42376,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         loading_bsp = 0;
         printf("MULTIPLAYER %s: %s%s, %u bots skill %u, score %ld, %u starts, nav %lu B, match %u B, %lu KB RAM free, %lu KB VRAM free\n", mm->info.id,
                mp_type_names[r->type], !r->match.game.v.teams ? "" : (team & 1) ? " (you blue)" : " (you red)",
-               (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
+               online ? (unsigned)r->online.ticket.bots : (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
                (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
         mp_vram_min_reset();
         const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);
@@ -42430,7 +42448,7 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
         (void)mp_net_poll(NULL, NULL);
     /* No offline START, second controller or local menu settings can
      * substitute a different map/variant/score after admission. A host's bots run at its skill; a guest only draws them. */
-    const int team = ticket.player[ticket.me].colour == 170;
+    const int team = (ticket.player[ticket.me].colour & NET_COLOUR_BLUE) != 0;
     const int result = level_multiplayer_run(controls, video, ticket.match.map, ticket.match.gametype, team,
                                             (unsigned)ticket.humans + ticket.bots - 1u, MP_SKILL_NORMAL, ticket.match.score, human_female, human_armour, &ticket, NULL);
     mp_net_finish(&ticket, result < 0 ? NET_R_CLOSED : NET_R_QUIT);

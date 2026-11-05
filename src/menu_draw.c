@@ -23,6 +23,8 @@
 #include "net/directory_setup.h"
 #include "net/pubaddr.h"   /* HOST: the ADDRESS row's states (F-MP-PUBADDR) */
 #include "mp_colours.h"   /* CUSTOMISE: the 18 armour shades */
+#include "net_roster.h"   /* a plate's colour byte */
+_Static_assert(NET_COLOUR_ROWS == MP_PROFILE_COLOURS, "the wire row is the armour row");
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12) */
 #endif
 #include "font.h"                   /* font_tabular_digits */
@@ -1239,6 +1241,11 @@ static void page_firefight(page_t *p, const menu_t *m) {
 #define NET_PLATE_PITCH 50
 #define NET_PLATE_TOP 122
 static const mw_hint_t hints_digit[3] = { { MW_BTN_UPDOWN, "DIGIT" }, { MW_BTN_LEFTRIGHT, "MOVE" }, { MW_BTN_B, "BACK" } };
+/* a plate's colour from the roster byte (net_roster.h): team red / blue in a team game, else the player's armour row */
+static uint32_t net_plate_argb(uint8_t c) {
+    if (c & NET_COLOUR_TEAM_GAME) return opp_colour_argb(c & NET_COLOUR_BLUE ? 170u : 0u);
+    return 0xFF000000u | mp_profile_colours[net_colour_row(c)];
+}
 static int net_blinks(const menu_net_view_t *v) { return v->ind.state == NET_IND_CONNECTING || v->ind.state == NET_IND_JOINING || v->ind.state == NET_IND_LOST; }
 static void net_dot(const mw_sink_t *s, int cx, int cy, uint32_t col) {
     static const int half[9] = { 2, 3, 4, 4, 4, 4, 4, 3, 2 };
@@ -1435,7 +1442,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         s->text(s->user, MW_FONT_ITEM, CARD_X, hy, head, MW_HEAD, md_panel ? panel_pct(MW_FONT_ITEM, 10) : 100);
         s->rect(s->user, CARD_X, hy + 8, CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
         const unsigned plates = v->players > 2u ? v->players : 2u;   /* two plates as ever; a third and fourth under them (look decision, F-NET-PLAYERS) */
-        for (unsigned i = 0; i < plates; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
+        for (unsigned i = 0; i < plates; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], net_plate_argb(v->slots[i].colour));
         s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 18, v->can_start ? (v->players > 2u ? "All players are ready. Select START." : "Both players are ready. Select START.") : net_joined(v) ? (v->players > 2u ? "Waiting for all players to be ready." : "Waiting for both players to be ready.") : m->mp_kind == MP_KIND_FIND ? "Waiting for another console to join." : MP_ALONE(m), MW_MUTE, 100);
 #if DCE_MULTIPLAYER
         if (v->link == NET_LINK_MODEM && v->vehicles) {   /* two lines, as JOIN's note wraps it: one would leave the panel */
@@ -1560,7 +1567,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     if (m->mp_native && row == MP_JOIN_GO && v->players) {
         const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;   /* UI-11: under the rows, inside the panel, as the lobby */
         for (unsigned i = 0; i < v->players && i < 2u; i++)   /* a PC host's native match: two plates */
-            net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
+            net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], net_plate_argb(v->slots[i].colour));
         mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 18,
                     c.note, MW_MUTE, CARD_W, 100, 80, 0);
     } else
