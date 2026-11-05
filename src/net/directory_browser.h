@@ -11,7 +11,7 @@ enum directory_browser_state {
 enum directory_browser_error {
     DB_ERR_NONE, DB_ERR_NETWORK, DB_ERR_VERIFY, DB_ERR_MEMORY,
     DB_ERR_ENTROPY, DB_ERR_CLOCK, DB_ERR_CONFIG, DB_ERR_PROTOCOL,
-    DB_ERR_IDENTITY, DB_ERR_APPROVAL, DB_ERR_JOIN
+    DB_ERR_IDENTITY, DB_ERR_APPROVAL, DB_ERR_JOIN, DB_ERR_NOT_FOUND
 };
 enum directory_browser_protocol { DB_PROTOCOL_DCE=1, DB_PROTOCOL_NATIVE=2 };
 typedef struct {
