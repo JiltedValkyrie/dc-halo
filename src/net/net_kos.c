@@ -124,7 +124,7 @@ static void net_sockaddr(struct sockaddr_in *a, uint32_t ip, uint16_t port) {
 #ifndef NET_MODEM_DIAG
 #define NET_MODEM_DIAG 0      /* 1 = test image: counters, numbers on the failure pop-up, connect speed in the lobby status (mk/mp.mk) */
 #endif
-#define NET_MODEM_STALL_MS 5000u   /* no byte taken for this long: the line is dead. A full 1 KB ring drains in under 1 s on any line seen */
+#define NET_MODEM_STALL_MS 2000u   /* no byte taken for this long: stop waiting (net_modem_tx.h). A full 1 KB ring drains in under 1 s on any line seen; this wait holds the game thread */
 
 #if NET_MODEM_DIAG
 /* The bytes both ways, seen at the modem driver (link --wrap=modem_write_data / modem_read_data): no serial port on a console. */
@@ -191,7 +191,7 @@ const char *net_link_modem_row(void);
 
 /* KOS's own (ppp_modem.c:35-48) loops until the modem takes every byte, forever on a dropped line and holding the PPP mutex. Ours loops the same way on a healthy
  * line, and a frame is never cut for a refusal (first console runs 11-05: dropping at a full ring gave 36% bad frames; the looping send gave 0 at the full rates).
- * Only a dead line ends it (net_modem_tx.h): no carrier, or no byte taken for NET_MODEM_STALL_MS. CTS is read before each write because modem_write_data waits on
+ * Only a stopped line ends it, and never for good (net_modem_tx.h): no carrier, or no byte taken for NET_MODEM_STALL_MS. CTS is read before each write because modem_write_data waits on
  * CTS with no timeout, holding its lock (mdata.c). libppp ignores the result, so sendto still reports the bytes: drops show only in net.tx_dropped (the close row).
  * Set with ppp_set_device after ppp_modem_init dialled (it sets KOS's own); the rest is ppp_modem.c's, the hang-up is the close thread's (net_down_main). */
 static int net_modem_detect(ppp_device_t *self) { (void)self; return modem_is_connected() ? 0 : -1; }   /* also the device's init */
@@ -205,10 +205,23 @@ static void net_mio_wait(void *c) { (void)c; thd_pass(); }
 static const net_modem_io_t net_modem_io = { net_mio_ready, net_mio_write, net_mio_connected, net_mio_now, net_mio_wait, NULL };
 static net_modem_frame_t net_modem_frame;   /* under libppp's mutex: ppp_send holds it for the whole frame; cleared at each dial */
 
+#if NET_MODEM_DIAG
+static uint32_t net_diag_stalls;
+static uint8_t net_diag_stall_regs[4];
+#endif
 static int net_modem_tx(ppp_device_t *self, const uint8_t *data, size_t len, uint32_t flags) {
     (void)self;
     const int rc = net_modem_tx_piece(&net_modem_frame, &net_modem_io, data, len, (flags & PPP_TX_END_OF_PKT) != 0, NET_MODEM_STALL_MS);
     if (rc) net.tx_dropped++;
+#if NET_MODEM_DIAG
+    if (net_modem_frame.stalls != net_diag_stalls) {   /* the modem's own words as the stall begins (mintr.c): F status (80 carrier, 20 CTS), E (80 retrain detected, 1F speed), C CONF, A ABCODE */
+        net_diag_stalls = net_modem_frame.stalls;
+        net_diag_stall_regs[0] = g2_read_8(0xA0600400 + 0xF * 4);
+        net_diag_stall_regs[1] = g2_read_8(0xA0600400 + 0xE * 4);
+        net_diag_stall_regs[2] = g2_read_8(0xA0600400 + 0x12 * 4);
+        net_diag_stall_regs[3] = g2_read_8(0xA0600400 + 0x14 * 4);
+    }
+#endif
     return rc;
 }
 
@@ -221,7 +234,7 @@ static const uint8_t *net_modem_rx(ppp_device_t *self, ssize_t *out_len) {   /* 
 }
 
 static ppp_device_t net_modem_dev = {
-    .name = "modem", .descr = "PPP over the Dreamcast modem, send ends only on a dead line",
+    .name = "modem", .descr = "PPP over the Dreamcast modem, send ends only on a stopped line",
     .detect = net_modem_detect, .init = net_modem_detect, .shutdown = net_modem_shutdown, .tx = net_modem_tx, .rx = net_modem_rx,
 };
 
@@ -305,6 +318,9 @@ static void net_isp_read(net_isp_t *isp) {
 static int net_modem_dial(const char *number) {
     int rate = 0;   /* the connect rate, not used */
     memset(&net_modem_frame, 0, sizeof net_modem_frame);
+#if NET_MODEM_DIAG
+    net_diag_stalls = 0; memset(net_diag_stall_regs, 0, sizeof net_diag_stall_regs);
+#endif
     if (ppp_init() < 0) return NET_E_PPP;
     net.ppp_on = net.modem_on = 1;   /* modem_on before ppp_modem_init: a dial that fails half-way still gets modem_shutdown */
     switch (ppp_modem_init(number, 1, &rate)) {   /* blind dial: a DreamPi gives no dial tone */
@@ -521,9 +537,15 @@ int net_link_state(void) {
 
 #if NET_MODEM_DIAG
 const char *net_link_modem_row(void) {   /* the lobby's status: connect speed and uplink drops; "" off the modem */
-    static char row[24];
+    static char row[40];
     if (net.state != NET_L_UP || net.type != NET_LINK_MODEM) return "";
-    snprintf(row, sizeof row, "%lu BPS D%lu", (unsigned long)modem_get_connection_rate(), (unsigned long)net.tx_dropped);
+    snprintf(row, sizeof row, "%lu BPS D%lu S%lu", (unsigned long)modem_get_connection_rate(), (unsigned long)net.tx_dropped, (unsigned long)net_modem_frame.stalls);
+    return row;
+}
+const char *net_link_modem_stall_row(void) {   /* the lost-session pop-up: kept from the dial on, so it reads after the link has closed. Registers: the last stall's */
+    static char row[48];
+    const uint8_t *m = net_diag_stall_regs;
+    snprintf(row, sizeof row, "D%lu S%lu M%02X E%02X C%02X A%02X", (unsigned long)net.tx_dropped, (unsigned long)net_modem_frame.stalls, m[0], m[1], m[2], m[3]);
     return row;
 }
 #endif

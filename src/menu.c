@@ -418,6 +418,8 @@ menu_sound_t menu_mp_fail(menu_t *m, int why) {
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG   /* TEST IMAGE ONLY text: the dial's numbers (no serial port on a console) */
     extern const char *net_link_modem_diag(void);
     if (why == MP_FAIL_LOGIN) snprintf(m->load_error, sizeof m->load_error, "Dial-up failed. %s", net_link_modem_diag());
+    extern const char *net_link_modem_stall_row(void);
+    if (why == MP_FAIL_HOST_LOST) snprintf(m->load_error, sizeof m->load_error, "%s %s", mp_fails[why].text, net_link_modem_stall_row());
 #endif
     m->load_error_back = mp_fails[why].kind;
     return MENU_MOVE;
