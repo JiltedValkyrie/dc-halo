@@ -8,8 +8,14 @@ DIRECTORY_TLS_OBJS = $(addprefix build/mp/directory-tls/,$(addsuffix .o,$(DIRECT
 DIRECTORY_CFLAGS = -Os -Wall -Wextra -ffunction-sections -fdata-sections -I$(DIRECTORY_TLS)/include -I$(DIRECTORY_TLS)/library -Isrc -Isrc/net -I$(DIRECTORY_NATIVE) -DMBEDTLS_CONFIG_FILE=\"directory_tls_profile.h\"
 MP_ONLY_OBJS += $(addprefix build/mp/,directory_runtime.o directory_setup.o directory_publish.o directory_relay.o directory_fetch.o directory_http.o directory_seed.o directory_dce.o directory_sign.o directory_crypto.o directory_request.o directory_response.o directory_listing.o directory_native_crypto.o directory_monocypher.o directory_ed25519.o)
 MP_LIBS += build/mp/libdirectory-tls.a
+# Console online setup. Stays off by default; wording in src/net/directory_console_text.h.
+DIRECTORY_CONSOLE_SETUP ?= 0
+ifeq ($(DIRECTORY_CONSOLE_SETUP),1)
+MP_FLAGS += -DDIRECTORY_CONSOLE_SETUP=1
+MP_ONLY_OBJS += build/mp/directory_console.o build/mp/directory_console_kos.o
+endif
 # Every unit built by the directory_%.o rule; layout of reply/job follows SERIAL_VERBOSE. Same value as menu_net.o (mk/mp.mk). Vendored crypto rules stay out.
-DIRECTORY_SERIAL_OBJS = $(addprefix build/mp/,directory_runtime.o directory_setup.o directory_publish.o directory_relay.o directory_fetch.o directory_http.o directory_seed.o directory_dce.o directory_sign.o directory_crypto.o directory_request.o directory_response.o directory_listing.o)
+DIRECTORY_SERIAL_OBJS = $(addprefix build/mp/,directory_console.o directory_console_kos.o directory_runtime.o directory_setup.o directory_publish.o directory_relay.o directory_fetch.o directory_http.o directory_seed.o directory_dce.o directory_sign.o directory_crypto.o directory_request.o directory_response.o directory_listing.o)
 
 $(DIRECTORY_TLS)/provenance.json:
 	@test -n "$(OPENCE_SOURCE)" || { echo "Set OPENCE_SOURCE to pinned native checkout for directory TLS"; exit 1; }

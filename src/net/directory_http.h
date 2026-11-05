@@ -12,6 +12,9 @@ typedef struct {
     uint32_t header_names[6]; /* duplicate security/framing fields refuse */
     unsigned header_count;
     unsigned expected_status, status;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    uint8_t unsigned_reply; /* console enrollment only: reply trusted through TLS */
+#endif
     uint8_t state, have_length, chunked, have_signature, have_key, cr;
 } directory_http_t;
 void directory_http_init(directory_http_t *, directory_request_t *, uint32_t);

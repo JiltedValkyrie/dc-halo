@@ -755,6 +755,9 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
         { m->vmu_screen[0], m->vmu_screen[1] }
     };
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if(menu_online_capture&&menu_online_capture())input&=INPUT_BACK;
+#endif
     /* Navigation/back wins over a worker completing on this same frame. */
     if((input&(INPUT_BACK|INPUT_UP|INPUT_DOWN|INPUT_LEFT|INPUT_RIGHT))&&menu_online_cancel)menu_online_cancel();
     if (menu_net_tick) menu_net_tick(m);   /* the link and the session (src/net/menu_net.c), every frame: none of it waits */

@@ -1583,6 +1583,13 @@ static void page_mp_leave(page_t *p, const menu_t *m) {
     footer(p, hints_choose, 3, NULL, 0);
 }
 static const mw_hint_t hints_check_vmu[2]={{MW_BTN_A,"CHECK VMU"},{MW_BTN_B,"BACK"}};
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+#include "net/directory_console_text.h"
+static const mw_hint_t hints_set_up[2]={{MW_BTN_A,DCON_TEXT_BUTTON},{MW_BTN_B,"BACK"}};
+#define ONLINE_HINTS (menu_online_view()->state==DSET_NEEDS_TRANSFER?hints_set_up:hints_check_vmu)
+#else
+#define ONLINE_HINTS hints_check_vmu
+#endif
 static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     const directory_setup_view_t *v=menu_online_view?menu_online_view():NULL;
     if(!v||v->state==DSET_IDLE||v->state==DSET_CANCELLED||v->state==DSET_READY)return 0;
@@ -1594,7 +1601,15 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     switch(v->state) {
     case DSET_CHECKING:c->note="Checking online-play setup...";break;
     case DSET_NO_CARD:c->note="Insert a VMU to continue.";break;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    case DSET_NEEDS_TRANSFER:c->note=DCON_TEXT_OFFER;break;
+    case DSET_GATHER:snprintf(note,96,DCON_TEXT_GATHER " %u%%",v->needed);c->note=note;break;
+    case DSET_SYNC:case DSET_CONNECTING:c->note=DCON_TEXT_CONNECTING;break;
+    case DSET_SAVING:c->note=DCON_TEXT_SAVING;break;
+    case DSET_SETUP_FAILED:c->note=DCON_TEXT_FAILED;break;
+#else
     case DSET_NEEDS_TRANSFER:c->note="Online-play setup cannot be created in this build.";break;
+#endif
     case DSET_CLOCK:c->note="Set the console clock, then check again.";break;
     case DSET_RENEW:c->note="Online-play setup needs to be renewed.";break;
     case DSET_CORRUPT:c->note="Online-play setup could not be verified.";break;
@@ -1603,6 +1618,9 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     case DSET_CHANGED:c->note="The VMU changed. Checking again...";break;
     default:c->note="Could not read this VMU. Reinsert it.";break;
     }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if(v->state==DSET_GATHER||v->state==DSET_SYNC||v->state==DSET_CONNECTING||v->state==DSET_SAVING)return 1;
+#endif
     return v->state==DSET_CHECKING?1:2;
 }
 static void page_mp_browser(page_t *p, const menu_t *m) {
@@ -1645,7 +1663,7 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     char online_slot[16],online_note[96];
     const int setup=selected==0?online_setup_card(&c,online_slot,online_note):0;
     card_draw(p, &c);
-    footer(p,setup==1?hints_select+1:setup==2?hints_check_vmu:hints_select,setup==1?1:2,NULL,0);
+    footer(p,setup==1?hints_select+1:setup==2?ONLINE_HINTS:hints_select,setup==1?1:2,NULL,0);
 }
 
 /* SET UP MATCH (F15, UI-13; MP ELF only): the match a LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST opens; START opens the lobby, where START alone is the match with bots
@@ -1747,7 +1765,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     char online_slot[16], online_note[96];
     const int setup = m->mp_kind == MP_KIND_FIND && m->mp_row == MP_ROW_START ? online_setup_card(&c, online_slot, online_note) : 0;
     card_draw(p, &c);
-    if (setup) footer(p, setup == 1 ? hints_select + 1 : hints_check_vmu, setup == 1 ? 1 : 2, NULL, 0);
+    if (setup) footer(p, setup == 1 ? hints_select + 1 : ONLINE_HINTS, setup == 1 ? 1 : 2, NULL, 0);
     else if (faint) footer(p, hints_back, 1, NULL, 0);
     else if (m->mp_row >= MP_ROW_OPTIONS) footer(p, hints_select, 2, NULL, 0); else footer(p, hints_adjust, 2, NULL, 0);
 }
