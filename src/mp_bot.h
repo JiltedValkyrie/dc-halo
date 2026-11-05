@@ -37,6 +37,7 @@
 #define MP_BOT_FIRE_COS 0.985f       /* ... and only when the look is within about 10 degrees of the aim point */
 #define MP_BOT_SWITCH 0.7f           /* a new target must be this much nearer than the current one */
 #define MP_BOT_SPAWN_TICKS 15        /* 0.5 s look around after a spawn (HYPOTHESIS) */
+#define MP_BOT_DRY_GIVEUP_TICKS 450   /* both guns dry and nothing to reach for this long (15 s): the retreat is given up, it roams and fights on (items still count in its roam score) */
 #define MP_BOT_RETREAT_SEEK_WU 12.0f /* a retreat goes to a node this near, the one farthest from the threat */
 #define MP_BOT_TOO_CLOSE_WU 4.0f     /* FFA_TOO_CLOSE_WU */
 #define MP_BOT_STRAFE_WU 2.5f        /* FFA_STRAFE_WU */
@@ -54,7 +55,8 @@
 
 enum { MP_BOT_SPAWN, MP_BOT_ROAM, MP_BOT_ENGAGE, MP_BOT_RETREAT, MP_BOT_DEAD };
 enum { MP_SKILL_EASY, MP_SKILL_NORMAL, MP_SKILL_HEROIC, MP_SKILL_LEGENDARY, MP_SKILL_COUNT };
-enum { MP_ITEM_WEAPON, MP_ITEM_POWER, MP_ITEM_HEALTH };
+enum { MP_ITEM_WEAPON, MP_ITEM_POWER, MP_ITEM_HEALTH, MP_ITEM_AMMO };   /* AMMO: an ammo pack, wpn = its gun; wanted only by a bot that is low on that gun (F-MP-BOT-AMMO) */
+#define MP_BOT_AMMO_VALUE 150u       /* a low bot's want of an ammo pack of one of its guns (HYPOTHESIS: above a weapon 80, under a power item 200) */
 
 typedef struct {
     int16_t react_ticks, aim_ticks;     /* first shot after a fresh sighting; the aim error is drawn again this often */
@@ -156,6 +158,8 @@ typedef struct {   /* the bot's own body, the level's numbers */
     float range, fight;     /* held weapon: firing range and the range it likes to fight from, wu */
     uint8_t grenades;       /* frags in hand (0 while a throw runs) */
     uint8_t hurt;           /* body damage this tick (current_body_damage > 0): no throw (actions.c:3326-3331) */
+    uint8_t gun[2];         /* WPN_* in hand and holstered (MP_PREF_NONE a free slot): the ammo it asks for (mp_bot_inv.h) */
+    uint8_t low;            /* 0 fine, 1 both guns under a magazine, 2 both dry: walks to ammo, a dry fight is broken off (mp_bot_inv.h mp_inv_low) */
 } mp_bot_self_t;
 
 typedef struct {
@@ -176,6 +180,8 @@ typedef struct {
     uint32_t items_done[MP_BOT_ITEM_BITS / 32];   /* Lead ruling B: bit i = it stood on w->item[i] (a bot takes nothing, the item stays for the human); not
                                                    * wanted again until the spot refills (mp_bots_item_refill). Kept across its deaths: spot state, not unit state */
     uint32_t rng;
+    uint16_t dry_ticks;             /* ticks of a dry retreat with no ammo, gun or pack to walk to (MP_BOT_DRY_GIVEUP_TICKS)  */
+    uint8_t gun[2], low;            /* the level's mp_bot_self_t.gun / low of this tick (mp_bot_think): ammo asked for, how badly */
     int32_t avoid_tick;             /* steering away from a grenade until this tick (mp_bot_avoid) */
     int32_t notice_tick;            /* a target known by radar or hearing only is not turned to before this tick */
     float avoid_from[3];            /* the nearest point of its danger line */
@@ -236,6 +242,7 @@ static inline float mp_bot_pref_mul(const mp_bot_persona_t *p, unsigned wpn) {
 static inline int mp_bot_retreats(const mp_bot_t *b, const mp_bot_self_t *s, int retreating) {
     const mp_bot_skill_t sk = mp_bot_skill(b->skill);
     const mp_bot_persona_t *p = mp_bot_persona(b);
+    if (s->low >= 2 && b->dry_ticks < MP_BOT_DRY_GIVEUP_TICKS) return 1;   /* both guns dry: no fight to stay in, ammo first (retreat looks for it); with nothing to reach it gives up */
     if (!p) {
         const float vit = (s->health + s->shield) * 0.5f;
         return vit < sk.retreat_at || (retreating && vit < sk.retreat_resume);
@@ -403,10 +410,15 @@ static inline void mp_bot_items_touch(mp_bot_t *b, const mp_bot_world_t *w) {
     }
 }
 
+/* An ammo pack for one of this bot's guns, while it is low (F-MP-BOT-AMMO): the level fills value 0 for ammo, the bot's need makes it wanted. */
+static inline int mp_bot_ammo_wanted(const mp_bot_t *b, const mp_item_t *it) {
+    return it->kind == MP_ITEM_AMMO && b->low && (it->wpn == b->gun[0] || it->wpn == b->gun[1]);
+}
+
 /* Is item i worth walking to: not done, and up, or (a power_timer persona) a power item back within MP_BOT_POWER_EARLY_TICKS. */
 static inline int mp_bot_item_wanted(const mp_bot_t *b, const mp_bot_world_t *w, int i) {
     const mp_item_t *it = &w->item[i];
-    if (!it->value || mp_bot_item_done(b, i)) return 0;
+    if ((!it->value && !mp_bot_ammo_wanted(b, it)) || mp_bot_item_done(b, i)) return 0;
     if (it->present) return 1;
     const mp_bot_persona_t *p = mp_bot_persona(b);
     const int32_t left = it->respawn_tick - w->tick;
@@ -468,7 +480,8 @@ static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_
         for (int i = 0; i < w->item_count; i++) {
             const mp_item_t *it = &w->item[i];
             if (i == b->skip_item || !mp_bot_item_wanted(b, w, i)) continue;
-            const float score = (float)it->value * mp_bot_pref_mul(p, it->wpn) / (1.0f + shz_vec3_distance(mp_bot_v(me), mp_bot_v(it->pos)) * 0.1f);
+            const float value = it->value ? (float)it->value : (float)MP_BOT_AMMO_VALUE;   /* value 0 and wanted: an ammo pack */
+            const float score = value * mp_bot_pref_mul(p, it->wpn) / (1.0f + shz_vec3_distance(mp_bot_v(me), mp_bot_v(it->pos)) * 0.1f);
             if (score > best) { best = score; b->goal_item = (int16_t)i; }
         }
     }
@@ -486,12 +499,19 @@ static inline void mp_bot_retreat(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_o
     const float *me = w->body[b->self].pos;
     int pack = -1;
     float best = 3.4e38f;
-    for (int i = 0; i < w->item_count; i++) {
-        if (!w->item[i].present || w->item[i].kind != MP_ITEM_HEALTH || mp_bot_item_done(b, i)) continue;
-        const float d = shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(w->item[i].pos));
-        if (d < best) { best = d; pack = i; }
+    for (int pass = 0; pass < 3 && pack < 0; pass++) {   /* a low bot: its ammo, then (both dry) any gun it takes, then health */
+        if (pass == 0 && !b->low) continue;
+        if (pass == 1 && b->low < 2) continue;
+        for (int i = 0; i < w->item_count; i++) {
+            const mp_item_t *it = &w->item[i];
+            if (!it->present || mp_bot_item_done(b, i)) continue;
+            if (pass == 0 ? !mp_bot_ammo_wanted(b, it) : pass == 1 ? !((it->kind == MP_ITEM_WEAPON || it->kind == MP_ITEM_POWER) && it->value) : it->kind != MP_ITEM_HEALTH) continue;
+            const float d = shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(it->pos));
+            if (d < best) { best = d; pack = i; }
+        }
     }
-    if (pack >= 0) { mp_bot_go(b, w, w->item[pack].pos, o); return; }
+    if (pack >= 0) { b->dry_ticks = 0; mp_bot_go(b, w, w->item[pack].pos, o); return; }
+    if (b->low >= 2 && b->dry_ticks < MP_BOT_DRY_GIVEUP_TICKS) b->dry_ticks++;
     if (w->nav && w->nav->node_count) {
         int far_node = -1;
         float far_d = -1.0f;
@@ -615,6 +635,8 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         return;
     }
     if (b->state == MP_BOT_DEAD) { b->state = MP_BOT_SPAWN; b->state_tick = w->tick; b->goal_pos[0] = 3.4e38f; mp_bot_set_anchor(b, w); }
+    b->gun[0] = s->gun[0]; b->gun[1] = s->gun[1]; b->low = s->low;
+    if (s->low < 2) b->dry_ticks = 0;
     mp_bot_items_touch(b, w);
     mp_bot_sense(b, w, s, rays);
     const int target = b->target != MP_NONE;

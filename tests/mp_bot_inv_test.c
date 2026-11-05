@@ -1,0 +1,92 @@
+/* Host test of src/mp_bot_inv.h (MULTIPLAYER bot inventory: F-MP-BOT-AMMO, F-MP-BOT-TAKE). Run by tests/test_mp_engine.py. */
+#include <stdio.h>
+#include "mp_bot_inv.h"
+#include "mp_bot_fill.h"
+
+static int failures;
+#define CHECK(c, msg) do { if (!(c)) { failures++; fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, msg); } } while (0)
+
+static mp_bot_gun_t guns[WPN_TYPES];
+
+static void gun(unsigned kind, float rate, int automatic, int mag, int total, int reload, int cls, int per_round) {
+    mp_bot_gun_t *g = &guns[kind];
+    memset(g, 0, sizeof(*g));
+    g->rate_of_fire = rate; g->automatic = (uint8_t)automatic; g->magazine = (int16_t)mag; g->total_max = (int16_t)total;
+    g->rounds_per_shot = 1; g->reload_ticks = (int16_t)reload; g->cls = (uint8_t)cls; g->per_round = (uint8_t)per_round;
+}
+
+int main(void) {
+    gun(WPN_RIFLE, 10.0f, 1, 60, 300, 44, MP_GUN_RIFLE, 0);
+    gun(WPN_PISTOL, 5.0f, 0, 12, 72, 35, MP_GUN_PISTOL, 0);
+    gun(WPN_ROCKET, 1.0f, 0, 2, 8, 90, MP_GUN_ROCKET, 0);
+    gun(WPN_SHOTGUN, 1.0f, 0, 12, 48, 12, MP_GUN_SHOTGUN, 1);
+    gun(WPN_PLASMA_RIFLE, 8.0f, 1, 100, 100, 40, MP_GUN_REFUSED, 0);
+    guns[WPN_PLASMA_RIFLE].heat_per_round = 0.01f;
+    gun(WPN_SNIPER, 1.0f, 0, 4, 20, 60, MP_GUN_REFUSED, 0);
+    guns[WPN_SNIPER].zoom_levels = 2;
+    const unsigned K = WPN_TYPES;
+
+    mp_bot_inv_t v; mp_bot_trigger_t hand;
+
+    /* a dry gun in hand goes away for the holstered one, no shot during the swap, then the pistol fires */
+    mp_inv_arm(&v, &hand, WPN_RIFLE, 0, 0, WPN_PISTOL, 12, 60);
+    CHECK(mp_inv_dry(&hand, &guns[WPN_RIFLE]) && !mp_inv_dry(&v.other, &guns[WPN_PISTOL]), "rifle dry, pistol not");
+    CHECK(mp_inv_low(&v, &hand, guns, K) == 0, "low 0: the pistol still has a magazine and a reserve");
+    int shots = mp_inv_step(&v, &hand, guns, K, 1, 0);
+    CHECK(shots == 0 && v.kind[0] == WPN_PISTOL && v.kind[1] == WPN_RIFLE && v.swap_left == MP_INV_SWAP_TICKS, "swap to the pistol");
+    int swap_shots = 0, first = -1;
+    for (int t = 1; t < 60; t++) { const int s = mp_inv_step(&v, &hand, guns, K, 1, t); if (t <= MP_INV_SWAP_TICKS) swap_shots += s; if (s && first < 0) first = t; }
+    CHECK(swap_shots == 0 && first > MP_INV_SWAP_TICKS && first <= MP_INV_SWAP_TICKS + 2, "no shot while the swap runs, the first one right after it");
+
+    /* both dry: low 2, no swap loop, no shot */
+    mp_inv_arm(&v, &hand, WPN_RIFLE, 0, 0, WPN_PISTOL, 0, 0);
+    CHECK(mp_inv_low(&v, &hand, guns, K) == 2, "both dry: low 2");
+    shots = 0;
+    for (int t = 0; t < 100; t++) shots += mp_inv_step(&v, &hand, guns, K, 1, t);
+    CHECK(shots == 0 && v.kind[0] == WPN_RIFLE && v.swap_left == 0, "both dry: no shot, no swap");
+
+    /* never dry for long: fires 20000 ticks, a pack (70 rifle rounds, 36 pistol) 25 ticks after both guns went dry: the longest stretch without a shot (25 walking + swap 15 + a reload) stays under 3 s */
+    mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 0, WPN_PISTOL, 12, 36);
+    int total = 0, gap = 0, worst = 0, swaps = 0, walking = 0;
+    for (int t = 0; t < 20000; t++) {
+        if (mp_inv_low(&v, &hand, guns, K) == 2) walking++; else walking = 0;
+        if (walking == 25) { mp_inv_take_ammo(&v, &hand, guns, K, WPN_RIFLE, 70); mp_inv_take_ammo(&v, &hand, guns, K, WPN_PISTOL, 36); walking = 0; }   /* both dry: the brain walks to a pack 25 ticks away */
+        const uint8_t before = v.kind[0];
+        const int s = mp_inv_step(&v, &hand, guns, K, t % 120 < 100, t);   /* 20 idle ticks in 4 s: the swap back to the rifle happens there */
+        if (v.kind[0] != before) swaps++;
+        total += s;
+        if (s) gap = 0; else if (t % 120 < 100 && ++gap > worst) worst = gap;   /* ticks it wanted to fire and could not */
+    }
+    CHECK(worst <= 90, "never dry more than 3 s with ammo coming (longest stretch without a shot, ticks)");
+    CHECK(total > 1500 && swaps >= 10, "it shoots all the time and swaps guns when one runs dry (shots, swaps)");
+    printf("  inventory sim: %d shots in 20000 ticks, longest wait %d ticks, %d swaps\n", total, worst, swaps);
+
+    /* ammo: only for a gun it carries, up to the total maximum, a full gun refuses (the spot stays) */
+    mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 230, WPN_PISTOL, 12, 60);
+    CHECK(mp_inv_take_ammo(&v, &hand, guns, K, WPN_ROCKET, 4) == 0, "ammo of a gun it does not carry: refused");
+    CHECK(mp_inv_take_ammo(&v, &hand, guns, K, WPN_RIFLE, 60) == 10 && hand.reserve == 240, "rifle ammo up to the 300 total: 10 of 60");
+    CHECK(mp_inv_take_ammo(&v, &hand, guns, K, WPN_RIFLE, 60) == 0, "full: refused");
+    CHECK(mp_inv_take_ammo(&v, &hand, guns, K, WPN_PISTOL, 24) == 0, "pistol at 72 of 72: refused");
+
+    /* weapons: refused kinds never, a carried kind gives rounds, another kind replaces the lower scored gun */
+    static const uint8_t rocket_fan[4] = { WPN_ROCKET, WPN_SHOTGUN, WPN_PISTOL, WPN_PLASMA_RIFLE };
+    mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
+    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_PLASMA_RIFLE, 100, 0) == 0, "plasma rifle (heat): refused");
+    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_SNIPER, 4, 16) == 0, "sniper (zoom): refused");
+    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_SHOTGUN, 12, 24) == 0 && v.kind[1] == WPN_PISTOL, "a shotgun does not beat the pistol with no pref (score 1 <= 1)");
+    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_PISTOL, 12, 20) == 1 && v.other.reserve == 60, "a second pistol: its rounds into the carried one, up to the 72 total (20 of 32)");
+    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, rocket_fan, WPN_ROCKET, 2, 6) == 2 && v.kind[0] == WPN_ROCKET && v.kind[1] == WPN_PISTOL && hand.rounds == 2 && hand.reserve == 6,
+          "a rocket launcher (pref 1st, score 6) replaces the lowest scored gun: the rifle (2) under the pistol (3 by the pref)");
+    CHECK(v.swap_left == MP_INV_SWAP_TICKS, "the new gun in hand is readied");
+    mp_inv_arm(&v, &hand, WPN_RIFLE, 60, 100, WPN_PISTOL, 12, 40);
+    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_ROCKET, 2, 6) == 3 && v.kind[0] == WPN_RIFLE && v.kind[1] == WPN_ROCKET && v.swap_left == 0,
+          "no pref: a rocket launcher (2) beats the pistol (1), goes to the holster, no swap");
+    mp_inv_arm(&v, &hand, WPN_RIFLE, 0, 0, WPN_PISTOL, 12, 40);
+    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_SHOTGUN, 12, 24) == 2 && v.kind[0] == WPN_SHOTGUN && v.swap_left == MP_INV_SWAP_TICKS,
+          "a dry rifle in hand is replaced by any usable gun, readied");
+    mp_inv_arm(&v, &hand, WPN_PISTOL, 12, 40, WPN_SHOTGUN, 0, 0);
+    CHECK(mp_inv_take_weapon(&v, &hand, guns, K, NULL, WPN_RIFLE, 60, 120) == 3 && v.kind[1] == WPN_RIFLE, "a dry holstered gun is replaced");
+
+    printf("mp_bot_inv: %d failures\n", failures);
+    return failures ? 1 : 0;
+}

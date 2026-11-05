@@ -40,6 +40,7 @@ static inline int mp_bot_gun_fill(mp_bot_gun_t *g, unsigned kind, const wpn_def_
     g->zoom_levels = d->zoom_levels;
     g->automatic = (uint8_t)!(t->flags & WPN_TRIGGER_LATCHED);
     g->magazine = d->rounds_loaded_maximum;
+    g->total_max = d->rounds_total_maximum;
     g->rounds_per_shot = (int16_t)(t->rounds_per_shot > 0 ? t->rounds_per_shot : 1);
     const int ticks = d->fp_ticks[WFP_RELOAD_EMPTY] > 1 ? d->fp_ticks[WFP_RELOAD_EMPTY] : 67;
     g->reload_ticks = (int16_t)(ticks - 1);

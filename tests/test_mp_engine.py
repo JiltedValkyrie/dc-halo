@@ -144,6 +144,10 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_bot_gun_test.c", "mp_bot_gun")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_gun_test.c", "mp_bot_gun")
 
+    def test_bot_inventory(self):   # F-MP-BOT-AMMO / F-MP-BOT-TAKE src/mp_bot_inv.h: two guns, dry swap, ammo and weapon take
+        self.run_c([], "mp_bot_inv_test.c", "mp_bot_inv")
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_bot_inv_test.c", "mp_bot_inv")
+
     def test_bot_trigger_source(self):   # pure, no player singleton path, refusals named
         t = (ROOT / "src/mp_bot_gun.h").read_text(encoding="utf-8")
         self.assertNotRegex(t, r"#include <(kos|dc/|arch/)")
@@ -194,6 +198,7 @@ class MpCamo(MpEngineHost):
         self.assertIn("r->bot_camo_ticks[b] = GP_CAMO_TICKS;", tick)   # the human's 45 s
         self.assertIn("mp_item_take((uint32_t)sp->placement, pl);", tick)
         self.assertIn("mp_camo_tick(&r->bot_camo[b], &r->bot_camo_ticks[b], &r->bot_camo_cause[b]", tick)
+        self.assertIn("mp_bot_take(r, b, s);", tick)   # F-MP-BOT-TAKE: health, ammo and guns, after the camouflage
         take = mp[mp.index("static void mp_item_take(uint32_t i, placement_t *p) {"):]
         take = take[:take.index("\n}\n")]
         self.assertIn("p->hidden = 1;", take)   # the spot is used up whole, as the human's
@@ -205,6 +210,24 @@ class MpCamo(MpEngineHost):
         self.assertIn("if ((depower >> (b + 1) & 1u) && r->bot_camo[b] > 0.5f) r->bot_camo[b] = 0.5f;", mp)
         self.assertIn("r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0;", mp)   # a new unit
         self.assertNotIn("bot_camo", lv[:lv.index('#if DCE_MULTIPLAYER\n#include "mp_level.h"')])   # nothing in the campaign half
+
+    def test_bot_take_wiring(self):   # F-MP-BOT-TAKE / F-MP-BOT-AMMO: the bots take health, ammo and guns as the human would, MP ELF only
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        mp = lv[lv.index('#if DCE_MULTIPLAYER\n#include "mp_level.h"'):]
+        take = mp[mp.index("static void mp_bot_take(mp_run_t *r, int b, int s) {"):]
+        take = take[:take.index("\n}\n")]
+        self.assertIn("(human_here && mp_bot_item_reach(gameplay.player_pos, at))", take)   # the human first when he stands in reach too
+        self.assertIn("if (a->health < a->max_body) { a->health = a->max_body; took = 1; }", take)   # damage.c:515 object_restore_body: refused at full
+        self.assertIn("mp_inv_take_ammo(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, wi->weapon_kind,", take)
+        self.assertIn("mp_inv_take_weapon(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, pr ? pr->pref : NULL, wi->weapon_kind,", take)
+        self.assertIn("if (rows < 16)", take)   # BOTTAKE rows are capped
+        self.assertLess(take.index("if (!took) continue;"), take.index("mp_item_take((uint32_t)sp->placement, pl);"))   # a refused take leaves the spot
+        self.assertNotIn("WPN_ITEM_SHIELD", take)   # the over shield is not taken (ruling B)
+        self.assertNotIn("bot_take", lv[:lv.index('#if DCE_MULTIPLAYER\n#include "mp_level.h"')])   # nothing in the campaign half
+        inv = (ROOT / "src/mp_bot_inv.h").read_text(encoding="utf-8")
+        self.assertNotRegex(inv, r"#include <(kos|dc/|arch/)")
+        self.assertIn("mp_inv_usable((uint8_t)kind, guns, kinds)", inv)   # refused kinds are never taken
+        self.run_c([], test="mp_bot_inv_test.c", tag="mp_bot_inv")
 
     def test_bot_cloak_draw_and_hits(self):   # F15.camo: the cloaked body on the translucent list (ENEMY HIDE veil) and units.c:7050, MP ELF only
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
@@ -443,7 +466,8 @@ class MpBody(MpEngineHost):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         spawn = lv[lv.index("static int mp_level_bot_spawn("):]
         spawn = spawn[:spawn.index("\n}\n")]
-        self.assertIn("a->weapon = mp_body_weapon(r->gun_kind,", spawn)   # players.c:1357 player_spawn: the loadout in hand
+        self.assertIn("a->weapon = mp_body_weapon(WPN_RIFLE,", spawn)   # players.c:1357 player_spawn: the loadout in hand (the rifle; mp_level_bot_act follows a swap)
+        self.assertIn("mp_inv_arm(&r->inv[p - 1], &r->trig[p - 1], WPN_RIFLE,", spawn)   # F-MP-BOT-AMMO: rifle in hand, pistol holstered
         self.assertNotIn("a->weapon = GP_NO_WEAPON", spawn)              # the bug: an unarmed body (no held weapon, the unarmed class)
         act = lv[lv.index("static void mp_level_bot_act("):]
         act = act[:act.index("\n}\n")]
@@ -468,7 +492,7 @@ class MpHearing(unittest.TestCase):
         bodies = lv[lv.index("static void mp_level_bodies(mp_run_t *r) {"):]
         bodies = bodies[:bodies.index("\n}\n")]
         self.assertIn("b->noise = mp_level_noise(weapon.kind);", bodies)   # the human: the weapon in hand
-        self.assertIn("b->noise = mp_level_noise(r->gun_kind);", bodies)   # a bot: the gun every bot carries
+        self.assertIn("b->noise = mp_level_noise(r->inv[p - 1].kind[0]);", bodies)   # a bot: the gun in its hand
         noise = lv[lv.index("static uint8_t mp_level_noise(unsigned kind) {"):]
         self.assertIn("weapon_trigger(kind, 0)", noise[:noise.index("\n}\n")])
         bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8")
@@ -906,7 +930,7 @@ class LevelMatchWiring(unittest.TestCase):
         for used in ("campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, st->pos, st->facing, 1);",
                      "a->faction = (uint8_t)mp_faction_of(p);\n    gameplay_set_actor_variant(&gameplay, slot, 0);",
                      "a->ai_flags |= GP_AI_BRAINDEAD;", "a->target = -2; a->last_seen = 0.0f;", "actor_move_slot(NULL, s, a->pos, delta);",
-                     "mp_bot_trigger(&r->trig[b], &r->gun, o->fire && !throwing, r->match.game.tick);", "mp_fire_as_actor(r->gun_kind, 0, eye, dir, s,",
+                     "mp_inv_step(&r->inv[b], &r->trig[b], r->guns, WPN_TYPES, o->fire && !throwing, r->match.game.tick);", "mp_fire_as_actor(gk, 0, eye, dir, s,",
                      "mp_bots_think(", "mp_match_respawns(", "if (mp_bot_row_linked(wpn_variant_at(0), a->vlink)) printf(\"MP bot variant linked:",
                      "printf(\"MP bot variant NOT linked (vlink", "r->row_checked = 0;", "mp_match_bind(&r->match, p, slot);", "campaign_begin_state(1)",
                      "gameplay.friendly_damage = r->match.game.v.friendly_fire;", "game/game_engine.c:4151-4153"):

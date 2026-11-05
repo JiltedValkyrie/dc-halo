@@ -25,6 +25,7 @@ typedef struct {   /* one weapon as a bot sees it: the level's numbers from weap
     int16_t magazine;            /* rounds loaded maximum; 0: no magazine (refused) */
     int16_t rounds_per_shot;     /* 1 for every gun a bot keeps (the shotgun too: fire_as_actor spawns its projectiles-per-shot pellets with spread for one round) */
     int16_t reload_ticks;        /* a reload, ticks; per_round: a shell, ticks (the shotgun: shells missing x this) */
+    int16_t total_max;           /* rounds_total_maximum: loaded + reserve never above this (mp_bot_inv.h ammo take) */
     uint8_t cls;                 /* MP_GUN_*: the level's kind table (the AR / pistol / rocket launcher / shotgun rows; the rocket: magazine 2, about 3 s) */
     uint8_t per_round;           /* 1: the reload loads one round at a time (the shotgun) */
 } mp_bot_gun_t;

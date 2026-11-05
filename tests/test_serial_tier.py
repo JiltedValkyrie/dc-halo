@@ -17,7 +17,7 @@ ALWAYS = ("LOAD FAILED: x", "Texture upload failed: x", "UPFAIL 3 x", "RAM MODE 
 # FULL only.
 VERBOSE = ("SPAWNACT: enc 3 ref 00000003 track mission living 2 -> 3 cap-row 0 of 24 globals g16=1.100", "DIFFCTL: restore difficulty 2 track mission pc 27 g16=1.100", "DECALDIST 3: hover 0.000 wu", "UPDSPLIT 1: frame 212 ms", "LOADRAM 4428 KB free","HEAPCENSUS after load", "HEAPWALK hole x", "HEAPFRAG menu buffers", "HEAP menu buffers: free", "LOADTIME pvr start", "LOADTIME   file bsp dcb", "LOADTIME   sound voices",
            "LOADTIME slow anims", "LOADTIME kind models", "AUDIO: sfx clip 105 (tag 344) failed", "SFX block footsteps (campaign): 26 sounds", "CAMDIAG view", "VEH EVT op1 n2 no vehicle", "VEH DEL 3", "SCRIPT WAKE section1",
-           "AIFIRE x", "DEVFX x", "TEXANIM DEV x", "VOICE start x", "MUSIC start tag 1", "MSG item x", "ANIM damage x", "LOADING text sheet", "Dynamic lights 3", "HUD: message tags level hmt ok", "Change colour maps on", "CINE WATCH placement 1")
+           "AIFIRE x", "BOTTAKE: bot 1 item kind 0", "DEVFX x", "TEXANIM DEV x", "VOICE start x", "MUSIC start tag 1", "MSG item x", "ANIM damage x", "LOADING text sheet", "Dynamic lights 3", "HUD: message tags level hmt ok", "Change colour maps on", "CINE WATCH placement 1")
 
 
 class Table(unittest.TestCase):
