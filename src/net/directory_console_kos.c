@@ -38,7 +38,19 @@ static console_t *c;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
 /* Test images only: one row per step, never a secret. Heap low point sampled on the game thread each frame. */
 static uint32_t heap_low=UINT32_MAX;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+static const char *dcon_last_step="none";
+static int dcon_last_result=-1;
+void directory_fetch_last_text(char *out,size_t size);
+void directory_console_last_text(char *out,size_t size) {
+    char fetch[40];directory_fetch_last_text(fetch,sizeof fetch);
+    snprintf(out,size,"%s R%d %s",dcon_last_step,dcon_last_result,fetch);
+}
+#endif
 static void dcon_log(const char *step) {
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    dcon_last_step=step;
+#endif
     const uint32_t heap=directory_platform_heap_free();
     if(heap<heap_low)heap_low=heap;
     printf("DCON %s ms=%u heap=%u low=%u\n",step,(unsigned)timer_ms_gettime64(),(unsigned)heap,(unsigned)heap_low);
@@ -246,6 +258,9 @@ int directory_console_poll(void) {
     if(!c->done){if(!c->cancel)directory_setup_present(vmu_writing?DSET_SAVING:DSET_CONNECTING,0);return 0;}
     __sync_synchronize();
     const int result=c->result,cancelled=c->cancel;release();
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG && defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    dcon_last_result=result;
+#endif
     if(cancelled){directory_setup_present(DSET_CANCELLED,0);return 0;}
     if(!result)return 1;
     directory_setup_present(result==DCON_FULL?DSET_FULL:result==DCON_KEY_BAD||result==DCON_SEED_BAD||result==DCON_STALE?DSET_CORRUPT:DSET_SETUP_FAILED,0);
