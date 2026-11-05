@@ -1,5 +1,28 @@
 # Halo: Dreamcast Evolved -- release notes
 
+## v0.60 b2 -- MP 0.30
+
+Campaign:
+- The Pillar of Autumn: grunts and elites panic, grunts throw grenades.
+- The Pillar of Autumn cutscenes: faces on Keyes and Cortana, speaker mouths, screen filters and sound levels. The cryo and final-words music carries on into the level.
+- Cutscene music plays in the scenes: The Maw, The Silent Cartographer, Assault on the Control Room, 343 Guilty Spark, Keyes.
+- Keyes: the captain and fall music carries into the level.
+- Hunters: the charge glow shows from far away.
+- Fuel rod shots: bigger ball with a trail.
+- Banshee: wingtip ribbon.
+- Spec Ops Elites with plasma rifles no longer fire every tick; every weapon holds its own rate.
+
+Multiplayer:
+- Bots swap and pick up weapons.
+- Bot personalities: walker, teabagger, jumper, coward, zerger, clown.
+
+Map editor:
+- Recommended Settings button: adds a fresh all-enabled version with every enemy and ally spawn on.
+- Pins placed in the editor are baked into the maps.
+
+VMU:
+- VMU 2 Cortana redrawn as a solid pixel chibi. She knocks, waves, spins with a bounce, and walks up to the glass to wink at you.
+
 ## v0.55 b10 -- MP 0.30
 
 Multiplayer:
