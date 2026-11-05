@@ -40514,6 +40514,18 @@ static void mp_level_net_row(void) {
 #endif
 
 static void mp_level_tick(void) {
+#ifdef MP_VEH_PROOF   /* proof image only: stand beside the first vehicle and name what stands */
+    {
+        static unsigned frames;
+        const int due = ++frames == 90u, row = frames % 90u == 0u;
+        for (int vi = 0, first = 1; (due || row) && vi < VEHICLE_MAX; vi++) {
+            const vehicle_t *pv = &vehicles.v[vi];
+            if (!pv->created) continue;
+            printf("VEHPROOF frame=%u vi=%d pl=%d type=%u model=%d pos=%.1f,%.1f,%.1f hull=%u\n", frames, vi, (int)pv->placement, (unsigned)pv->type, (int)vehicle_model[pv->type], (double)pv->com[0], (double)pv->com[1], (double)pv->com[2], (unsigned)vehicle_coll.part_count);
+            if (due && first) { cam[0] = pv->com[0] + 5.0f; cam[1] = pv->com[1] + 5.0f; cam[2] = pv->com[2] + 1.0f; yaw = -2.3561945f; pitch = 0.0f; player_fall = 0; player_grounded = 0; first = 0; }
+        }
+    }
+#endif
     mp_run_t *r = mp_run;
     if (!r || !mp_live || mp_mode==3) return;
     gameplay.player.camo_regrowth = weapon.kind < WPN_TYPES ? r->camo_rate[weapon.kind] : 0.0f;   /* F15.k: units.c:5631-5645 reads the weapon in hand each tick */
@@ -40816,6 +40828,10 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         r->model_tag = named_tag("edom", PLAYER_BODY_NAME);
         for (uint32_t row = 0; row < rows; row++) campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, NULL, 0.0f, 0);   /* place 0: the model is made resident */
         ai_free(&ai_data);   /* no ai.bin: nothing of the campaign's AI runs */
+        if (!native_probe) {   /* the map's vehicles: before the BSP load, whose vehicle_models_load filters them to the variant set (as the campaign, before its begin state) */
+            vehicle_defs_load(map_file("vehicles.bin"), NULL, NULL);
+            vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));
+        }
         mp_live = &r->match;
         if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
         gameplay.friendly_damage = r->match.game.v.friendly_fire;   /* the variant's friendly fire (Lead ruling 2026-11-03: ON, OpenCE game/game_engine.c:4151-4153, :7654-7691; free for all: everyone is an enemy anyway) */
@@ -40846,6 +40862,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         mp_net_native_probe_finish(native_probe);
     }
 #endif
+    vehicle_defs_free();   /* the match's vehicles go with it; a campaign start loads its map's own */
     gameplay_mp_set(NULL);   /* before the match struct goes (mp_level.h) */
     hud_game_mp_state(NULL);
     mp_live = NULL;

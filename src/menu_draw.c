@@ -1150,6 +1150,9 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, NET_PLATE_TOP + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i]);
         s->text(s->user, MW_FONT_SMALL, CARD_X, NET_PLATE_TOP + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18,
                 v->can_start ? "Both players are ready. Select START." : "Waiting for both players to be ready.", MW_MUTE, 100);
+#if DCE_MULTIPLAYER
+        if (v->link == NET_LINK_MODEM) s->text(s->user, MW_FONT_SMALL, CARD_X, NET_PLATE_TOP + NET_MAX_PLAYERS * NET_PLATE_PITCH + 36, "Dial-up compatibility mode: vehicles update less often", MW_MUTE, 100);
+#endif
     } else {
         card_t c = { 0 };
         c.name = "START";
@@ -1246,6 +1249,9 @@ static void page_mp_join(page_t *p, const menu_t *m) {
                  "Play in a game another console started.";
         break;
     }
+#if DCE_MULTIPLAYER
+    if (row == MP_JOIN_GO && net_joined(v) && v->link == NET_LINK_MODEM) c.note = "Dial-up compatibility mode: vehicles update less often";   /* F-NET-VEH-MODEM, user-approved wording */
+#endif
 #if DCE_OPENCE
     if (m->mp_crossplay && row == MP_JOIN_GO) {
         if (net_joined(v)) c.note = v->reason == MENU_NATIVE_UNSUPPORTED ? "This match is not supported." :
