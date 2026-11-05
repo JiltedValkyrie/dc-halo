@@ -58,11 +58,15 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a['mode'],'dce');self.assertEqual(a['role'],'host');self.assertEqual(len(a['lease']),43)
         status,b=await self.request('POST',session='b'*64);self.assertEqual(status,201)
         self.assertEqual(b['role'],'peer');self.assertEqual(b['joinEndpoint']['host'],b['routerIPv4'])
-        self.assertEqual((await self.request('POST',session='c'*64))[0],409)
+        with patch('server.MAX_LEASES',2):self.assertEqual((await self.request('POST',session='c'*64))[0],409)
         self.assertEqual((await self.request('GET',a['websocketPath'],session='b'*64))[0],404)
         self.assertEqual((await self.request('DELETE',a['websocketPath']))[0],204)
         self.assertEqual((await self.request('GET',b['websocketPath'],session='b'*64))[0],404)
         self.assertFalse(self.server.leases)
+
+    async def test_default_limit_fits_four_consoles(self):
+        for mark in 'abcd':self.assertEqual((await self.request('POST',session=mark*64))[0],201)
+        self.assertEqual((await self.request('POST',session='e'*64))[0],409)
 
     async def test_websocket_actual_arp_and_disconnect_cleanup(self):
         _,lease=await self.request('POST');r,w=await self.websocket(lease)

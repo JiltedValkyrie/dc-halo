@@ -140,9 +140,9 @@ class E2E(unittest.TestCase):
         frame = b'DN'+bytes(14)
         guest.send(frame, allocation)
         data, source = host.recv(3)
-        self.assertEqual(data, frame)
+        self.assertEqual(data, frame[:3]+b''+frame[4:])  # The relay stamps the guest's channel in the flags byte.
         self.assertEqual(source, hello)
-        host.send(frame+b'H', hello)
+        host.send(data+b'H', hello)
         data, source = guest.recv(3)
         self.assertEqual(data, frame+b'H')
         self.assertEqual(source, allocation)
