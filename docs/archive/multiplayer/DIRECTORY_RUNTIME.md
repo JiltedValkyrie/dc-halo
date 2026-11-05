@@ -100,6 +100,9 @@ origin, pinned Ed25519 public key and DER trust anchor. `--advertised-port P`
 sets the operator-approved external game port, leaving local5150 unchanged;
 zero uses actual game port. DCEDIR02 retains original46-byte header then adds
 little-endian port2 bytes before hostname+DER. DCEDIR01 remains readable.
+The tool refuses to overwrite; `--replace` makes the file again after a version bump.
+`tools/net/net_version.py` (run by `make mp-disc`) stops an image whose staged config
+version differs from source; a stage script calling mkdcdisc itself runs `--configs-only STAGE`.
 `--family native` writes the legacy native config. Copy into private test
 disc staging explicitly. No private credentials in config. Current profile
 supports TLS1.2 ECDHE-ECDSA AES128GCM with P256/P384 certificate chains; an
