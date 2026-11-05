@@ -35,12 +35,13 @@ import import_3d as i3  # noqa: E402  (edited textures from import/3d/textures)
 import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen masks)
 import sky_clouds as sc  # noqa: E402  (the sky cloud composites)
 import pvr_bump
+import metal_relief as mrel  # noqa: E402  (F-BUMP-BAKE-METAL: the bump relief of the metal panel family baked into the base map)
 import opaque_runtime as orun  # noqa: E402  (bitmap tags whose alpha the game never reads: F-RGB565-STRAGGLERS)
 
-# F-RGB565-STRAGGLERS (her ask 2026-11-02, opaque textures RGB565): a `default` base map whose alpha the game never reads (tools/assets/opaque_runtime.py, TIER A table per map, a10 never)
+# F-RGB565-STRAGGLERS (her ask 2026-11-02, opaque textures RGB565): a `default` base map whose alpha the game never reads (tools/assets/opaque_runtime.py, TIER A table per map; a10: only the metal relief family, never a display)
 # is stored RGB565 although its source alpha dips (junk / gloss data on opaque-list materials). Same VQ bytes as 4444, colour only, alpha is gone from the data nobody reads.
 OPAQUE_AT_RUNTIME = frozenset()   # set by main() from tools/assets/opaque_runtime/<map>.json
-OPAQUE_TIER_B = False             # second bake step (Parity: model shader users, flags 0, kind 0): off until Parity and Lead say so
+OPAQUE_TIER_B = True              # second bake step: the table's tier_b_ok, model users verified from the tags (Parity's conditions, OpenCE rasterizer_xbox_models.c:1155-1180 senv, :1824-1834 soso); False = tier A only
 OPAQUE_EXCLUDE = {}               # tag index -> why it stays 4444 / 1555 although the table lists it (named exceptions)
 MAP_ID = "a10"        # set by main(); the map whose import_3d texture overrides apply
 BS_LILY = "\\lily top (baked)"   # bitmaps.json name suffix of a lily quad's baked bitmap (lily_quads.py; no tag behind it)
@@ -621,6 +622,9 @@ def cbm_decode_mask(m, tag, size):
 # (OpenCE bitmaps.c: entries 250..255 are alpha 0).  The DC draws the base map alone, so bake the bump alpha into it:
 # base tag index -> bump tag.  Kind 3 materials (convert_bsp.base_map) then cut on that alpha.
 ALPHA_FROM_BUMP = {}
+# F-BUMP-BAKE-METAL (her order 2026-11-05: no live bump pass, the relief is pre-baked): base tag index -> bump tag, the pairs of tools/assets/metal_relief.json this map has. Set by main();
+# empty elsewhere (the gallery build never bakes it). Light, depth and the formula: tools/assets/metal_relief.py.
+RELIEF_FROM_BUMP = {}
 
 
 def bump_alpha_table(m):
@@ -1474,7 +1478,7 @@ def opaque_flatten(img):
 
 def opaque_at_runtime(tag_index, cat, bi, veh, cc):
     """True when this base map's alpha is never read (opaque_runtime table) and no bake hook gives its alpha a job."""
-    return (MAP_ID != "a10" and cat == "default" and bi == 0 and tag_index in OPAQUE_AT_RUNTIME and tag_index not in OPAQUE_EXCLUDE
+    return ((MAP_ID != "a10" or tag_index in RELIEF_FROM_BUMP) and cat == "default" and bi == 0 and tag_index in OPAQUE_AT_RUNTIME and tag_index not in OPAQUE_EXCLUDE
             and not veh and cc is None and tag_index not in CC_COPIES and tag_index not in ALPHA_FROM_BUMP and tag_index not in TINT and tag_index not in REFLECT and tag_index not in WEAR
             and tag_index not in globals().get("EMBOSS_BUMP", ()))   # F-BEAUTY-BUMP (a10 / a50 branches): its relief is colour only, but the map keeps its decided format
 
@@ -1544,6 +1548,9 @@ def convert_tag(m, tag, cc=None):
             img = apply_windshield_sheen(m, img) if MAP_ID == "a10" else apply_windshield_fresnel(m, img)   # a10 frozen: sheen A; every other map: her fresnel (F-WARTHOG-GLASS-FRESNEL)
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
+        if bi == 0 and tag.index in RELIEF_FROM_BUMP:   # after the alpha: the cut-out stays, only the colour takes the relief
+            img = mrel.apply_relief(img, mrel.bump_normals(m, RELIEF_FROM_BUMP[tag.index], img.size, morton_unswizzle))
+            sub["relief"] = RELIEF_FROM_BUMP[tag.index].path
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
             img = apply_cortana_scale(img)
         if veh and bi == 0 and veh["bake"] is not None:
@@ -1575,7 +1582,8 @@ def convert_tag(m, tag, cc=None):
             # mips stay neutral under the double biased multiply instead of taking a tinted cluster mean.  Kept VQ over
             # raw for VRAM (~8 KB vs ~43 KB a 128 px detail map, 4-5 per outdoor map).
             grey_px = int(pack_pixels(np.array([[DETAIL_GREY, DETAIL_GREY, DETAIL_GREY, 0xFF]], np.uint8), FMT_565)[0])
-        px = [pack_pixels(np.asarray(l), fmt) for l in levels]
+        pack = pack_pixels_rounded if fmt == FMT_565 and bi == 0 and tag.index in RELIEF_FROM_BUMP else pack_pixels   # the relief is a smooth ramp: round to nearest, not truncate (a 565 truncation darkens every texel by half a step)
+        px = [pack(np.asarray(l), fmt) for l in levels]
         vq_ui = cat == "interface" and tag.path.lower().split(chr(92))[-1] in VQ_INTERFACE and side * (height or side) >= 64 * 64   # 32 px: codebook > raw
         env_vq = cat == "env" and ENV_VQ and tag.path.lower() not in ENV_RAW_PATHS
         use_vq = side * (height or side) >= 32 * 32 and (cat not in ("interface", "env") or vq_ui or env_vq) and tag.index not in GALLERY_RAW
@@ -1872,6 +1880,9 @@ def main(argv):
     ALPHA_FROM_BUMP.clear()
     ALPHA_FROM_BUMP.update(bump_alpha_table(m))
     print(f"  {len(ALPHA_FROM_BUMP)} bitmaps take alpha from an alpha-tested bump map")
+    RELIEF_FROM_BUMP.clear()
+    RELIEF_FROM_BUMP.update(mrel.relief_table(m))
+    print(f"  {len(RELIEF_FROM_BUMP)} metal bitmaps take the baked bump relief (F-BUMP-BAKE-METAL)")
     ALPHA_TESTED.clear()
     ALPHA_TESTED.update(alpha_tested_bitmaps(m))
     FLOW_BITMAPS.clear()
