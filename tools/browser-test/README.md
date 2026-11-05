@@ -65,3 +65,7 @@ guest-device/transport readiness and frame/drop counts, never packet contents,
 addresses, lease tokens or keys. The latest full Node suite passes 73 tests;
 the local b9 runtime evidence is detailed in the browser test track. No paired
 automation or additional headless probing is active.
+
+## VMU screen
+
+Every session, host or guest, shows VMU 1's LCD in the game picture's lower right at 2x, in the core's default colours. It uses the pinned core's own options (`reicast_vmu1_screen_*`, set in `public/runtime-frame.mjs`), so no core rebuild and no game change. Local headless check on the mp030 image reached menus, not a match.
