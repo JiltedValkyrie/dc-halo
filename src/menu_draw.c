@@ -1755,20 +1755,21 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* FIND MATCH / LOCAL (LAN) (UI-13): CROSSPLAY (FIND MATCH: PC OFF / ON, native admission, only in an MP_OPENCE image; LOCAL (LAN): NONE / PC), JOIN, HOST. FIND MATCH's JOIN is the signed list. */
+/* FIND MATCH / LOCAL (LAN) (UI-13): CROSSPLAY (FIND MATCH: PC OFF / ON, native admission, the row only in an MP_OPENCE image; LOCAL (LAN): NONE / PC), JOIN, HOST. FIND MATCH's JOIN is the signed list. */
 static void page_mp_kind(page_t *p, const menu_t *m) {
-    const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : 0;
+    const int first = menu_mp_kind_first(m);   /* FIND MATCH without MP_OPENCE: no PC CROSSPLAY row, JOIN and HOST move up */
+    const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row >= first && m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : first;
     const int crossplay = menu_mp_crossplay_on(m), lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), on = find ? crossplay : lx != MENU_LAN_NONE;
     const char *const xname = find ? "PC CROSSPLAY" : "CROSSPLAY", *const xvalue = find ? on_off[on] : lan_xplay_names[lx];
     mp_title(p, "MULTIPLAYER", find ? "FIND MATCH" : "LOCAL (LAN)", "CONNECTION LOST");
 #if DCE_OPENCE
     const int xdim = find && m->mp_net.busy;
 #else
-    const int xdim = find;
+    const int xdim = 0;
 #endif
-    list_row_ex(p, MP_KIND_XPLAY, xname, xvalue, row == MP_KIND_XPLAY, xdim ? LIST_DIM : LIST_ADJUST);
-    list_row_ex(p, MP_KIND_JOIN, "JOIN", NULL, row == MP_KIND_JOIN, 0);
-    list_row_ex(p, MP_KIND_HOST, "HOST", NULL, row == MP_KIND_HOST, find && crossplay ? LIST_DIM : 0);
+    if (first == MP_KIND_XPLAY) list_row_ex(p, MP_KIND_XPLAY, xname, xvalue, row == MP_KIND_XPLAY, xdim ? LIST_DIM : LIST_ADJUST);
+    list_row_ex(p, MP_KIND_JOIN - first, "JOIN", NULL, row == MP_KIND_JOIN, 0);
+    list_row_ex(p, MP_KIND_HOST - first, "HOST", NULL, row == MP_KIND_HOST, find && crossplay ? LIST_DIM : 0);
     card_t c = { 0 };
     switch (row) {
     case MP_KIND_XPLAY:
@@ -1781,7 +1782,7 @@ static void page_mp_kind(page_t *p, const menu_t *m) {
             "Tests a PC connection; PC gameplay is not available yet.";
 #endif
 #else
-        c.note = find ? "PC connections are not available in this build." : lan_xplay_notes[lx];
+        c.note = lan_xplay_notes[lx];
 #endif
         break;
     case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Pick an open match from the list." : "Type the other console's address."; break;   /* Gouache 11-05 */

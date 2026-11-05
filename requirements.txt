@@ -5,3 +5,5 @@ numba
 # Map editor only:
 # PySide6-Essentials
 # PyOpenGL
+# Directory tests (test_directory_dce, test_directory_runtime) and the identity tool only:
+# cryptography

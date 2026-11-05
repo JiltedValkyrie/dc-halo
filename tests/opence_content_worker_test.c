@@ -86,6 +86,7 @@ static int finish_dc(mp_data_result_t *out) {
     for (unsigned i=0;i<5000;++i) { int st=mp_data_poll(out); if (st) return st; pause_ms(1); }
     CHECK(0); return 0;
 }
+const char *halo_version_long(void) { return "test"; }
 int main(int argc, char **argv) {
     if (argc!=2) return 99;
     root=argv[1]; opence_verified_content_t native; mp_data_result_t dc; int error=99;
@@ -115,7 +116,7 @@ int main(int argc, char **argv) {
     CHECK(finish_native(&error)==-1 && error==NET_DATA_CANCEL && !native.view.tags && live_threads==0);
     atomic_store(&allowed,0);
     CHECK(mp_data_begin(-1)==0);
-    CHECK(mp_data_poll_native(&error)==-1 && live_threads==1);
+    CHECK(mp_data_poll_native(&error)==-1 && live_threads==0);   /* a DC request has no thread */
     atomic_store(&allowed,1); CHECK(finish_dc(&dc)==1 && dc.build && !dc.error);
     CHECK(mp_data_begin(MAP_MP_DEFAULT)==0 && finish_dc(&dc)==1 && dc.map_crc);
     atomic_store(&sleeping,0); atomic_store(&park,1);
@@ -126,7 +127,7 @@ int main(int argc, char **argv) {
     mp_data_cancel(); atomic_store(&park,0);
     CHECK(finish_native(&error)==-1 && error==NET_DATA_CANCEL && !native.view.tags && live_threads==0);
     CHECK(mp_data_begin_native(MAP_MP_DEFAULT,&native)==0 && finish_native(&error)==1);
-    CHECK(joins==7 && live_threads==0); /* one DC request answered from RAM */
+    CHECK(joins==6 && live_threads==0); /* native jobs only: DC requests have no thread */
     printf("opence_content_worker: %d failures; joins=%d output=%zu\n",failures,joins,sizeof native);
     return failures!=0;
 }

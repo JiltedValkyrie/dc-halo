@@ -86,7 +86,7 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_settings_test.c", "mp_settings")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_settings_test.c", "mp_settings")
 
-    def test_presets_are_opence(self):   # the 26 rows are generated from OpenCE's builders (game/game_engine.c:5984-6858)
+    def test_presets_are_opence(self):   # the 26 rows are generated from OpenCE's builders (game/game_engine.c build_game_variant_*)
         src = opence_file("game/game_engine.c")
         if src is None:
             self.skipTest(UNAVAILABLE)
@@ -878,7 +878,7 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn('#include "mp_net.h"', block)
         self.assertIn('#include "mp_motion.h"', block)
         self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(self.lv, at))
-        self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"
+        self.assertIn("#else\n#define mp_mode 0\n#define mp_leave 0\n#define MP_LEAVE_STATUS 6\n#define MP_HUMAN_FIRED() ((void)0)\nstatic inline void mp_level_tick(void) {}\n"
                       "#define mp_level_vehicles_present() 0\n#define mp_level_sounds_load() ((void)0)", self.lv)   # a macro: an inline stub moved lamp_bake_apply's code (SH-4, S6)
         self.assertIn("static inline void mp_hook_attach(void) {}\n#define MP_VEH_OK(pi) 1\n#endif", self.lv)   # F15.v: no vehicle filter in the campaign ELF
         self.assertEqual(self.lv.count('#include "mp_level.h"'), 1)
@@ -922,7 +922,7 @@ class LevelMatchWiring(unittest.TestCase):
     def test_level_view_sites_fold_in_the_campaign(self):   # S5b: every level_view site tests mp_mode (the constant 0 there)
         self.assertIn("if(!firefight_mode && !mp_mode && death_timer_expired(&death_clock,", self.lv)   # a match respawns, never reverts
         self.assertIn("if(mp_mode) {   /* MULTIPLAYER: the match's ticks", self.lv)
-        self.assertIn("PROFILE_JOB(FP_SCRIPT, mp_level_tick());\n                if(mp_leave) { paused=campaign_error[0] ? -1 : 6;break; }", self.lv)
+        self.assertIn("PROFILE_JOB(FP_SCRIPT, mp_level_tick());\n                if(mp_leave) { paused=MP_LEAVE_STATUS;break; }", self.lv)
         self.assertIn("if(mp_mode) MP_HUMAN_FIRED();", self.lv)
 
     def test_bot_actor_per_ruling(self):   # Lead ruling 2026-11-03 "A1 as data": gameplay.c untouched, the variant row, no campaign AI, the level's mover

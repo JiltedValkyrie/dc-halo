@@ -31,6 +31,9 @@ int main(void) {
         CHECK(strstr(text,"FIND MATCH") && strstr(text,"LOCAL") && strstr(text,"HEAD-TO-HEAD"));
         m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_FIND; text[0] = 0;
         CHECK(menu_draw_page(&sink, &m, &info) == 1);
+        CHECK((strstr(text,"CROSSPLAY") != NULL) == (DCE_OPENCE != 0) && strstr(text,"JOIN") && strstr(text,"HOST"));   /* no PC CROSSPLAY row without MP_OPENCE */
+        m.mp_kind = MP_KIND_LAN; text[0] = 0;
+        CHECK(menu_draw_page(&sink, &m, &info) == 1);
         CHECK(strstr(text,"CROSSPLAY") && strstr(text,"JOIN") && strstr(text,"HOST"));
         const menu_page_t pages[] = {PAGE_MP_HOST,PAGE_MP_JOIN};
         for (unsigned i=0; i<2; i++) {

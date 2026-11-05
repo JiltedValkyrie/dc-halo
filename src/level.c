@@ -421,6 +421,16 @@ static const pvr_init_params_t level_pvr_fsaa = {
     .fsaa_enabled = 1
 };
 static uint32_t verts_left;
+#if DCE_MULTIPLAYER
+/* F-MP-VRAM-TA (MP ELF, a match only): the vertex bank 64 KB smaller, 128 KB more texture RAM (KOS lays out both banks twice in the 64-bit view). Both lists' whole budget still fits with room for
+ * 3,400 polygon headers; a frame never gets near it: Blood Gulch peaks about 7,000 vertices (Flycast) against 60,000. The budget is unchanged, so what draws is unchanged. */
+#define MP_VERTEX_BUF (2u * 1024u * 1024u - 64u * 1024u)
+_Static_assert(MP_VERTEX_BUF >= 2u * LIST_VERTEX_BUDGET * 32u + 96u * 1024u, "both list budgets and their headers fit");
+static uint32_t level_vtx_bytes = 2u * 1024u * 1024u;
+#define LEVEL_VTX_BYTES level_vtx_bytes
+#else
+#define LEVEL_VTX_BYTES level_pvr.vertex_buf_size
+#endif
 static campaign_t campaign;
 static gameplay_t gameplay;
 /* game_team_is_enemy(player team, actor team) (game/game_allegiance.c:192) through the allegiance table a mission script edits (ai_allegiance,
@@ -20064,7 +20074,7 @@ static void verbose_build(float y) {
     unsigned long vtx_max_kb=pvr_get_stats(&vstat)==0?(unsigned long)(vstat.vtx_buffer_used_max/1024):0;
     snprintf(line,sizeof(line),"PEAK RAM %lu KB  VRAM %lu KB  VTX %lu/%lu KB  AICA %lu KB",
              (unsigned long)(resource_peak_ram/1024),(unsigned long)(resource_peak_vram/1024),
-             vtx_max_kb,(unsigned long)(level_pvr.vertex_buf_size/1024),(unsigned long)(resource_peak_audio/1024));
+             vtx_max_kb,(unsigned long)(LEVEL_VTX_BYTES/1024),(unsigned long)(resource_peak_audio/1024));
     vb_row(y+70,line);
     {   /* VOL: the shadow volumes (draw_shadow_volumes): the modifier bins' VRAM, volumes / modifier triangles / heroes sent, the cheap-shadow factor.
          * Demul check: volumes counted here but no darkening on screen = the emulator ignores the modifier list. "reload": the option needs a level load. */
@@ -21047,7 +21057,7 @@ static void perf_build(void) {
         snprintf(perf_ui.mem[n++], 120, "          peak used %lu KB since the campaign began (sampled each frame and after each BSP load)", (unsigned long)(resource_peak_ram / 1024));
         snprintf(perf_ui.mem[n++], 120, "TEXTURE POOL  %lu KB  used %u%%  free %lu KB  peak used %lu KB", (unsigned long)(vram_total / 1024), vram, (unsigned long)(free_vram / 1024),
                  (unsigned long)(resource_peak_vram / 1024));
-        snprintf(perf_ui.mem[n++], 120, "TA VERTEX BUFFER  largest frame %lu of %lu KB", vtx, (unsigned long)(level_pvr.vertex_buf_size / 1024));
+        snprintf(perf_ui.mem[n++], 120, "TA VERTEX BUFFER  largest frame %lu of %lu KB", vtx, (unsigned long)(LEVEL_VTX_BYTES / 1024));
         snprintf(perf_ui.mem[n++], 120, "AICA  resident now %lu KB  peak %lu KB (SFX + stream buffers, not the KOS driver)", (unsigned long)((sfx_resident_bytes() + dialogue_aica_reserved_bytes()) / 1024),
                  (unsigned long)(resource_peak_audio / 1024));
         char vrows[6][128];
@@ -21714,7 +21724,7 @@ static void draw_weapon_effects(void) {
     hud_game_frame(&f);
     {   /* MSGDIAG (hud_game_diag): the TA vertex buffer of the last frame and what the world left of the TR budget; a serial line when the buffer is nearly full */
         pvr_stats_t stat;
-        if (pvr_get_stats(&stat) == 0) hud_game_diag((unsigned)stat.vtx_buffer_used, (unsigned)level_pvr.vertex_buf_size, (unsigned)verts_left, f.ticks);
+        if (pvr_get_stats(&stat) == 0) hud_game_diag((unsigned)stat.vtx_buffer_used, (unsigned)LEVEL_VTX_BYTES, (unsigned)verts_left, f.ticks);
     }
     if (campaign_valid) {   /* the scripted HUD timer (d40): only while a script shows it; its draw also writes the timer state as hud_render_timer does */
         int timer_ticks, timer_flash, timer_up;
@@ -21951,6 +21961,10 @@ static void level_pvr_start(const video_t *video) {
         const int sv = video ? video_shadow_volume[video_option(video->object_shadows, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT)] : 0;
         pvr_init_params_t p = screen_fsaa ? level_pvr_fsaa : level_pvr;
         if (sv) p.opb_sizes[PVR_LIST_OP_MOD] = PVR_BINSIZE_8;
+#if DCE_MULTIPLAYER
+        if (mp_mode) p.vertex_buf_size = MP_VERTEX_BUF;
+        level_vtx_bytes = p.vertex_buf_size;
+#endif
 #if SHADERS_TEST
         /* GRASS PT: the punch-through bin, same bytes as the OP_MOD bin above (640x480 131 KB, AA 2X 262 KB, 768 wide about 157 KB, 320x240 AA 2X 70 KB); a30 only, the one map with its grass: every other map's PVR set-up as without the row. */
         ng_pt_bin = video && video->shader_grass == NG_GRASS_PT && strstr(map_root(), "a30");
@@ -21981,7 +21995,7 @@ static void level_pvr_start(const video_t *video) {
      * 64-bit texture view): the number the VRAM budget work measures against, per video mode. */
     printf("PVR: %s%s, %lu KB vertex buffer x2, %lu KB texture RAM free after init\n", screen_low ? "320x240" : screen_wide ? "768x480 WIDE" : "640x480",
            screen_fsaa ? " AA 2X" : "",
-           (unsigned long)(level_pvr.vertex_buf_size / 1024), (unsigned long)(pvr_mem_available() / 1024));
+           (unsigned long)(LEVEL_VTX_BYTES / 1024), (unsigned long)(pvr_mem_available() / 1024));
     if (screen_wide) printf("WIDE: DM_768x480, %u tiles (24 x 15; 640x480 has 300), %lu KB texture pool (640x480: 1832 KB), texture cap %s, xsq set by video_apply_options\n", 24u * 15u,
                             (unsigned long)(pvr_mem_available() / 1024), WIDE_TEXCAP ? "on" : "off");
 }
