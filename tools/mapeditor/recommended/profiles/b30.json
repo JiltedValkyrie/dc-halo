@@ -1,10 +1,46 @@
 {
   "actors": [],
   "baseline": "b38c819e8d99bb7657075505782cec51c7570ff8d48bdf343f87f386eb50dfb2",
-  "created_utc": "2026-10-31T00:32:09.211756+00:00",
-  "id": "1cc902f1-2562-406c-992d-27fc4fb26ac6",
-  "name": "Saved 2026-10-30 20:32",
+  "created_utc": "2026-11-05T03:02:14.184637+00:00",
+  "id": "7719ecf4-34f1-4a44-a79e-bf7ced2038f7",
+  "name": "Saved 2026-11-04 22:02",
   "placements": [
+    {
+      "block_index": 3,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 60,
+      "name": "tree_leafydense_doublewide #3",
+      "pos": [
+        46.12848663330078,
+        58.16255187988281,
+        2.272871971130371
+      ]
+    },
+    {
+      "block_index": 15,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 34,
+      "name": "tree_leafy_doublewide #15",
+      "pos": [
+        37.716331481933594,
+        -46.35652160644531,
+        7.839320659637451
+      ]
+    },
+    {
+      "block_index": 36,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 75,
+      "name": "boulder_doublewide #36",
+      "pos": [
+        31.59148406982422,
+        -36.57991409301758,
+        9.332494735717773
+      ]
+    },
     {
       "block_index": 152,
       "kind": "scenery",
@@ -16,6 +52,138 @@
         9.045280456542969
       ],
       "representation": "mesh"
+    },
+    {
+      "block_index": 321,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 60,
+      "name": "tree_leafydense_doublewide #321",
+      "pos": [
+        34.004695892333984,
+        -40.655574798583984,
+        8.994499206542969
+      ]
+    },
+    {
+      "block_index": 322,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 34,
+      "name": "tree_leafy_doublewide #322",
+      "pos": [
+        42.265037536621094,
+        -36.63823318481445,
+        2.7499706745147705
+      ]
+    },
+    {
+      "block_index": 323,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 25,
+      "name": "tree_leafy #323",
+      "pos": [
+        31.378246307373047,
+        -45.227783203125,
+        9.06715202331543
+      ]
+    },
+    {
+      "block_index": 342,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 60,
+      "name": "tree_leafydense_doublewide #342",
+      "pos": [
+        52.96613311767578,
+        -14.34381103515625,
+        3.30307674407959
+      ]
+    },
+    {
+      "block_index": 343,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 34,
+      "name": "tree_leafy_doublewide #343",
+      "pos": [
+        47.73896026611328,
+        -13.008368492126465,
+        3.557518720626831
+      ]
+    },
+    {
+      "block_index": 455,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 60,
+      "name": "tree_leafydense_doublewide #455",
+      "pos": [
+        41.278778076171875,
+        -11.91986083984375,
+        4.98868465423584
+      ]
+    },
+    {
+      "block_index": 456,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 75,
+      "name": "boulder_doublewide #456",
+      "pos": [
+        40.53219985961914,
+        -14.790197372436523,
+        4.6122941970825195
+      ]
+    },
+    {
+      "block_index": 458,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 25,
+      "name": "tree_leafy #458",
+      "pos": [
+        38.015743255615234,
+        -13.245011329650879,
+        5.964149475097656
+      ]
+    },
+    {
+      "block_index": 493,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 34,
+      "name": "tree_leafy_doublewide #493",
+      "pos": [
+        49.644386291503906,
+        52.75593185424805,
+        2.864868640899658
+      ]
+    },
+    {
+      "block_index": 495,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 44,
+      "name": "tree_leafy_fallentrunk_short #495",
+      "pos": [
+        47.565284729003906,
+        56.47597885131836,
+        2.5017154216766357
+      ]
+    },
+    {
+      "block_index": 501,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 75,
+      "name": "boulder_doublewide #501",
+      "pos": [
+        42.20276641845703,
+        55.271018981933594,
+        3.45623779296875
+      ]
     },
     {
       "block_index": 538,
@@ -55,6 +223,7 @@
     },
     {
       "block_index": 541,
+      "disabled": true,
       "kind": "scenery",
       "model_tag": 90,
       "name": "c_storage #541",
@@ -618,6 +787,18 @@
       ]
     },
     {
+      "block_index": 5,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1961,
+      "name": "shafta_cship",
+      "pos": [
+        55.0,
+        -22.0,
+        4.5
+      ]
+    },
+    {
       "block_index": 6,
       "kind": "vehicle",
       "lod": "low",
@@ -630,6 +811,30 @@
       ]
     },
     {
+      "block_index": 7,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1961,
+      "name": "shafta_inv_cship",
+      "pos": [
+        31.92671775817871,
+        -22.026037216186523,
+        10.459610939025879
+      ]
+    },
+    {
+      "block_index": 8,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1806,
+      "name": "beach_lz_banshee",
+      "pos": [
+        -60.0,
+        -1.2999999523162842,
+        3.549999952316284
+      ]
+    },
+    {
       "block_index": 9,
       "kind": "vehicle",
       "lod": "low",
@@ -639,6 +844,54 @@
         63.90517044067383,
         60.06306838989258,
         0.19250407814979553
+      ]
+    },
+    {
+      "block_index": 17,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1925,
+      "name": "extraction_pelican_2",
+      "pos": [
+        36.84559631347656,
+        19.581504821777344,
+        -168.0440216064453
+      ]
+    },
+    {
+      "block_index": 18,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1961,
+      "name": "ghost_cship",
+      "pos": [
+        2.5999999046325684,
+        -61.5,
+        6.0
+      ]
+    },
+    {
+      "block_index": 23,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1806,
+      "name": "shafta_banshee_1",
+      "pos": [
+        25.170574188232422,
+        -6.489681243896484,
+        23.93709945678711
+      ]
+    },
+    {
+      "block_index": 24,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 1806,
+      "name": "shafta_banshee_2",
+      "pos": [
+        21.09017562866211,
+        -36.41596984863281,
+        21.77528190612793
       ]
     },
     {
