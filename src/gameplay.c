@@ -4442,7 +4442,20 @@ unsigned gameplay_actor_take_pickup(gameplay_t *g, int actor, int pickup) {
     if (!g || actor < 0 || actor >= GP_MAX_ACTORS || pickup < 0 || pickup >= GP_MAX_PICKUPS) return 0;
     gameplay_actor_t *a = &g->actors[actor];
     gameplay_pickup_t *p = &g->pickups[pickup];
-    if (!a->occupied || a->state == GP_DEAD || !p->occupied || (p->kind != GP_PICKUP_HEALTH && p->kind != GP_PICKUP_SHIELD)) return 0;
+    if (!a->occupied || a->state == GP_DEAD || !p->occupied) return 0;
+    if (p->kind >= GP_PICKUP_GRENADE && p->kind < GP_PICKUP_GRENADE + GP_GRENADE_TYPES) {   /* F-OUTPOST-BOT-LOOT: a bot restocks the grenades of its own type, up to GP_GRENADE_MAX (actors.c:2459) */
+        if (a->grenade_type != p->kind - GP_PICKUP_GRENADE || a->grenades >= GP_GRENADE_MAX) return 0;
+        unsigned room = GP_GRENADE_MAX - a->grenades, grab = p->amount < room ? p->amount : room;
+        if (!grab) return 0;
+        a->grenades = (uint8_t)(a->grenades + grab);
+        p->amount -= (uint16_t)grab;
+        p->occupied = p->amount != 0;
+        for (unsigned k = 0; k < g->pickup_save_count; k++)
+            if (g->pickup_save[k].id == p->id) { g->pickup_save[k].remaining = p->amount; break; }
+        emit(g, NULL, GP_EVENT_PICKUP, p->id, p->pos, p->pos);
+        return grab;
+    }
+    if (p->kind != GP_PICKUP_HEALTH && p->kind != GP_PICKUP_SHIELD) return 0;
     float *value = p->kind == GP_PICKUP_HEALTH ? &a->health : &a->shield;
     const float max = p->kind == GP_PICKUP_HEALTH ? a->max_body : a->max_shield;
     if (!(max > 0.0f) || *value >= max) return 0;

@@ -150,6 +150,16 @@ int main(void) {
         ffh_assign(&in, bots, &out);
         CHECK(out.bot[0].act == FFH_BOARD, "re-boards at the next seat check");
     }
+    {   /* F-OUTPOST-BOT-LOOT: a bot low on grenades walks to a drop of its own type; never the other type, never when stocked, never out of a seat */
+        ffhl_pack_t p[2] = { pack(5, 0, FFHL_PACK_GRENADE + 1u), pack(-5, 0, FFHL_PACK_GRENADE + 0u) };
+        ffhl_bot_t b = bot(75, 75, 1e9f); b.grenade_type = 0; b.grenades = 1;
+        ffhl_init(&s); CHECK(ffhl_foot(&s, &b, p, 2, player, leash, 1, dt) == 1, "1 frag: the frag drop (the plasma one is skipped)");
+        b.grenades = FFHL_GREN_WANT; ffhl_init(&s); CHECK(ffhl_foot(&s, &b, p, 2, player, leash, 1, dt) == -1, "stocked: none");
+        b.grenades = 0; b.grenade_type = 0xffu; ffhl_init(&s); CHECK(ffhl_foot(&s, &b, p, 2, player, leash, 1, dt) == -1, "no grenade type: none");
+        b.grenade_type = 0; b.grenades = 0; b.enemy_d = 3.0f; ffhl_init(&s); CHECK(ffhl_foot(&s, &b, p, 2, player, leash, 1, dt) == -1, "enemy at point blank: keeps fighting");
+        b.enemy_d = 1e9f; b.health = 20.0f; b.shield = 0.0f;   /* fit 13 %: it would leave for a health pack */
+        ffhl_init(&s); CHECK(ffhl_seat(&s, &b, p, 2, player, 0.0f, 1, dt) == 0, "a hurt bot in a seat still does not leave it for a grenade drop");
+    }
     printf(fails ? "firefight_heal_test: %d FAILED\n" : "firefight_heal_test: ok\n", fails);
     return fails != 0;
 }

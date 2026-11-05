@@ -63,12 +63,14 @@ static inline void ffa_bot_packs(const gameplay_t *g, ffhl_pack_t packs[GP_MAX_P
         const gameplay_pickup_t *p = &g->pickups[k];
         packs[k].pos[0] = p->pos[0]; packs[k].pos[1] = p->pos[1]; packs[k].pos[2] = p->pos[2];
         packs[k].live = p->occupied;
-        packs[k].kind = (uint8_t)(p->kind == GP_PICKUP_HEALTH ? FFHL_PACK_HEALTH : p->kind == GP_PICKUP_SHIELD ? FFHL_PACK_SHIELD : 0);
+        packs[k].kind = (uint8_t)(p->kind == GP_PICKUP_HEALTH ? FFHL_PACK_HEALTH : p->kind == GP_PICKUP_SHIELD ? FFHL_PACK_SHIELD :
+                                  p->kind >= GP_PICKUP_GRENADE && p->kind < GP_PICKUP_GRENADE + GP_GRENADE_TYPES ? FFHL_PACK_GRENADE + (p->kind - GP_PICKUP_GRENADE) : 0);
     }
 }
 static inline void ffa_heal_bot(const gameplay_actor_t *act, float enemy_d, ffhl_bot_t *hb) {
     hb->pos[0] = act->pos[0]; hb->pos[1] = act->pos[1]; hb->pos[2] = act->pos[2];
     hb->health = act->health; hb->max_body = act->max_body; hb->shield = act->shield; hb->max_shield = act->max_shield; hb->enemy_d = enemy_d;
+    hb->grenades = act->grenades; hb->grenade_type = act->grenade_type < GP_GRENADE_TYPES ? act->grenade_type : 0xffu;   /* GP_NO_WEAPON: no grenades to restock */
 }
 static inline void ffa_bot_pickup(gameplay_t *g, ffa_t *a, unsigned slot, gameplay_actor_t *act, const ffa_bot_view_t *v, ffa_bot_plan_t *plan, float dt) {
     if (slot < 1 || slot > FFA_BOTS) return;

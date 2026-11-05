@@ -4074,8 +4074,27 @@ static void player_damage_scaled(void) {
     CHECK(game.player.shield <= 0.0f && game.player.health < 100.0f && !game.player.dead);
 }
 
+/* F-OUTPOST-BOT-LOOT: a bot (an actor) restocks the grenades of its own type from a drop, up to GP_GRENADE_MAX, and refuses the other type and a full belt (gameplay.c gameplay_actor_take_pickup). */
+static void bot_grenade_loot(void) {
+    gameplay_init(&game, 1, 77);
+    float at[3] = { 0, 0, 0 };
+    int s = gameplay_spawn(&game, 91, 1, 400, GP_MARINE, GP_HUMAN, at, 0.0f);
+    gameplay_actor_t *a = &game.actors[s];
+    a->grenades = 1; a->grenade_type = 0;
+    int k = gameplay_spawn_pickup(&game, 0x5001u, 0, GP_PICKUP_GRENADE + 0, 2, at);
+    CHECK(k >= 0 && gameplay_actor_take_pickup(&game, s, k) == 2 && a->grenades == 3 && !game.pickups[k].occupied, "frag drop: 2 taken, 3 frags, the drop is gone");
+    k = gameplay_spawn_pickup(&game, 0x5002u, 0, GP_PICKUP_GRENADE + 1, 2, at);
+    CHECK(k >= 0 && gameplay_actor_take_pickup(&game, s, k) == 0 && a->grenades == 3 && game.pickups[k].occupied, "a plasma drop is not for a frag bot");
+    k = gameplay_spawn_pickup(&game, 0x5003u, 0, GP_PICKUP_GRENADE + 0, 3, at);
+    CHECK(k >= 0 && gameplay_actor_take_pickup(&game, s, k) == 1 && a->grenades == GP_GRENADE_MAX && game.pickups[k].occupied && game.pickups[k].amount == 2, "room for one: the cap, 2 stay on the floor");
+    CHECK(gameplay_actor_take_pickup(&game, s, k) == 0 && a->grenades == GP_GRENADE_MAX, "a full belt takes nothing");
+    a->grenade_type = GP_NO_WEAPON; a->grenades = 0;
+    CHECK(gameplay_actor_take_pickup(&game, s, k) == 0 && a->grenades == 0, "a bot with no grenade type takes none");
+}
+
 int main(int argc, char **argv) {
     player_damage_scaled();
+    bot_grenade_loot();
     vitals(); shooting_and_persistence(); multiplayer_teams(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
