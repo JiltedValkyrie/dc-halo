@@ -77,9 +77,10 @@ STEP_SOURCES = {
                 *(f"tools/assets/opaque_runtime/{m}.json" for m in ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40", "bloodgulch", "hangemhigh"))),   # opaque_runtime: the RGB565 stragglers table (F-RGB565-STRAGGLERS); convert_bsp.base_map: both steps read the map through it; holo_merge: the holo flipbook entries; lily_quads: the lily quads' quad (models) and baked bitmap (bitmaps)
     "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
     "matfx": ("tools/assets/export_matfx.py",),
+    "vehicle-audio": ("tools/assets/vehicle_audio.py", "tools/assets/ambient_bank.py"),   # sfx/vehsfx.bin + the vehl loop blocks (F-CINE-BANSHEE-AUDIO: a d40 vehsfx baked before the Banshee rule must not ship)
 }
 STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
-                ("sfx/matfx.bin", "matfx"))
+                ("sfx/matfx.bin", "matfx"), ("sfx/vehsfx.bin", "vehicle-audio"))
 STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte
 RECORD = "bake_record.json"
 # gallery.pak's inputs (tools/assets/build_gallery.py and what it imports or reads); build_gallery.py records their hashes in GALLERY_RECORD
@@ -323,6 +324,8 @@ def rebake_steps(map_name: str, steps) -> list:
         if "models" in steps or "bitmaps" in steps:
             want += ["models", "impostors", "custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"]
         want += [s for s in ("matfx",) if s in steps]
+        if "vehicle-audio" in steps:
+            want += ["vehicle-audio", "sfx"]   # the sfx planner reads the new play blocks (build_map.py runs sfx right after vehicle-audio)
         return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
     want = []
     if "bitmaps" in steps:
@@ -330,6 +333,8 @@ def rebake_steps(map_name: str, steps) -> list:
     if "models" in steps or "bitmaps" in steps:
         want += ["models"] + (["preferred-models"] if map_name in CORTANA_MODELS else []) + (["impostors", "cutscene-cards"] if has_cutscene_cards(map_name) else [])
     want += [s for s in ("vehicle-collision", "matfx") if s in steps]
+    if "vehicle-audio" in steps:
+        want += ["vehicle-audio", "sfx"]
     if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
         want.append("ff-terminal")
     return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]

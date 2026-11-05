@@ -109,12 +109,13 @@ def pick_version(versions, max_seconds=MAX_SECONDS):
     return max(ok, key=lambda v: v["seconds"]) if ok else min(vs, key=lambda v: v["seconds"])
 
 
-def loop_rate(seconds):
+def loop_rate(seconds, max_rate=None):
     """Playback rate that fits the version into the AICA loop counter: 11025 Hz, lower for a long version, never below MIN_RATE
-    (a longer one is cut to LOOP_MAX samples by make_loop)."""
+    (a longer one is cut to LOOP_MAX samples by make_loop). max_rate: a lower ceiling for one loop (an AICA budget cut), never below MIN_RATE."""
     if seconds <= 0:
         raise ValueError("empty version")
-    return int(max(MIN_RATE, min(MAX_RATE, LOOP_MAX / seconds)))
+    rate = int(max(MIN_RATE, min(MAX_RATE, LOOP_MAX / seconds)))
+    return min(rate, max(int(max_rate), MIN_RATE)) if max_rate else rate
 
 
 def make_loop(pcm, rate):
@@ -519,7 +520,7 @@ def adpcm(pcm, rate, wav2adpcm, tmp, key):
     return data
 
 
-def bake_loop(sound, ffmpeg, wav2adpcm, tmp, hm_data):
+def bake_loop(sound, ffmpeg, wav2adpcm, tmp, hm_data, max_rate=None):
     """One loop snd! (tools/audio/halomap.py record) -> dict(data, rate, samples, seconds, version) or None when it has no data."""
     import halomap
     versions = []
@@ -536,7 +537,7 @@ def bake_loop(sound, ffmpeg, wav2adpcm, tmp, hm_data):
     v = pick_version(versions)
     if not v:
         return None
-    rate = loop_rate(v["seconds"])
+    rate = loop_rate(v["seconds"], max_rate)
     key = f"l{sound['index']}"
     pcm = decode_chain(v["raw"], sound["compression"], sound["rate"], sound["channels"], ffmpeg, rate, tmp, key)
     loop, length = make_loop(pcm, rate)

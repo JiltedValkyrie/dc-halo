@@ -125,6 +125,7 @@ class Fixture:
         put(d / "anims.pak", simple_pak(b"DCAP", []), NEW)
         put(d / "map.bin", b"MAP", NEW)
         put(d / "sfx/matfx.bin", b"MATFX", NEW)
+        put(d / "sfx/vehsfx.bin", b"DCVF", NEW)
         if m == "b30":
             put(d / "vehcoll.pak", b"VC", NEW)
             put(d / "vehfeat.pak", b"VF", NEW)
@@ -288,6 +289,20 @@ class VerifyBuildInputsTests(unittest.TestCase):
         ff = vbi.rebake_steps("b40", ["bitmaps"])
         self.assertEqual(ff[-1], "ff-terminal")                                    # ff-terminal appends to the finished bitmaps / models
         self.assertLess(ff.index("bitmaps"), ff.index("preferred-models"))
+
+    def test_vehicle_audio_is_a_recorded_step_and_a_stale_vehsfx_is_refused(self):
+        """F-CINE-BANSHEE-AUDIO: the d40 Banshee rule changes vehsfx.bin and the vehl loop blocks; a vehsfx baked by an older vehicle_audio.py / ambient_bank.py is stale."""
+        self.assertEqual(vbi.STEP_SOURCES["vehicle-audio"], ("tools/assets/vehicle_audio.py", "tools/assets/ambient_bank.py"))
+        self.assertIn(("sfx/vehsfx.bin", "vehicle-audio"), vbi.STEP_OUTPUTS)
+        for name in ("a10", "d40"):
+            self.assertEqual(vbi.rebake_steps(name, ["vehicle-audio"]), ["vehicle-audio", "sfx"])   # the planner follows the new play blocks
+            self.assertIn("--only vehicle-audio,sfx", vbi.rebake_cmd(name, ["vehicle-audio"]))
+        bad, warn = self.fx.check(release=True)
+        self.assertEqual(bad, [])
+        put(self.fx.root / "tools/assets/ambient_bank.py", "# loop rate cap\n", NEW)
+        bad = self.assertRefused("c40: sfx/vehsfx.bin was baked with another tools/assets/ambient_bank.py")
+        self.assertTrue(any("c40:" in line and "--only vehicle-audio,sfx" in line for line in bad), bad)
+        self.assertEqual(vbi.stale_bake_steps(self.fx.built, "c40", self.fx.root), ["vehicle-audio"])
 
     def test_build_game_repairs_and_preflights_before_the_compile(self):
         ps1 = (ROOT / "tools/build-game.ps1").read_text()
