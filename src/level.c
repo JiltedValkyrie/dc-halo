@@ -40206,8 +40206,7 @@ static void mp_level_net_row(void) {
     if (guest) {
         const mp_prediction_position_t *own = &r->online.prediction.own[gameplay.tick & (MP_PREDICTION_TICKS - 1u)];
         const net_snap_player_t *s0 = &r->online.snapshot.wire[0], *s1 = &r->online.snapshot.wire[1];
-        printf("NET B pos tick=%lu cam=%.2f,%.2f,%.2f mover=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f vel=%.3f,%.3f claim=%.2f,%.2f,%.2f claimtick=%lu life=%lu hostbody=%.2f,%.2f,%.2f snap0=%.2f,%.2f,%.2f snap1=%.2f,%.2f,%.2f
-",
+        printf("NET B pos tick=%lu cam=%.2f,%.2f,%.2f mover=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f vel=%.3f,%.3f claim=%.2f,%.2f,%.2f claimtick=%lu life=%lu hostbody=%.2f,%.2f,%.2f snap0=%.2f,%.2f,%.2f snap1=%.2f,%.2f,%.2f\n",
             (unsigned long)gameplay.tick, (double)cam[0], (double)cam[1], (double)cam[2], (double)mover[0], (double)mover[1], (double)mover[2],
             (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2], (double)gameplay.player_vel[0], (double)gameplay.player_vel[1],
             (double)own->pos[0], (double)own->pos[1], (double)own->pos[2], (unsigned long)own->tick, (unsigned long)own->life,
@@ -40215,8 +40214,7 @@ static void mp_level_net_row(void) {
             (double)s0->pos[0], (double)s0->pos[1], (double)s0->pos[2], (double)s1->pos[0], (double)s1->pos[1], (double)s1->pos[2]);
     } else {
         const mp_prediction_host_t *h = &r->online.host_prediction;
-        printf("NET A pos tick=%lu cam=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f guestbody=%.2f,%.2f,%.2f motion=%.3f,%.3f speed=%.2f life=%lu anchor=%.2f,%.2f,%.2f taken=%.2f,%.2f,%.2f echo=%lu
-",
+        printf("NET A pos tick=%lu cam=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f guestbody=%.2f,%.2f,%.2f motion=%.3f,%.3f speed=%.2f life=%lu anchor=%.2f,%.2f,%.2f taken=%.2f,%.2f,%.2f echo=%lu\n",
             (unsigned long)r->match.game.tick, (double)cam[0], (double)cam[1], (double)cam[2],
             (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2],
             (double)body[0], (double)body[1], (double)body[2], (double)r->online.motion.velocity[0], (double)r->online.motion.velocity[1],
