@@ -532,6 +532,7 @@ typedef struct {
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
     uint32_t mp_directory_revision;  /* invalidate cached menu when signed rows change */
     uint32_t mp_setup_revision;      /* asynchronous VMU readiness card */
+    uint8_t mp_join_listed;   /* JOIN reached from a match-list row: no address, no port */
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
     uint8_t mp_start_wait;            /* START (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
     uint8_t mp_join_digits[MENU_MP_JOIN_DIGITS];   /* JOIN: the address and port as typed, session only */

@@ -14,6 +14,7 @@
 #include "net/directory_browser.h"
 #include "net/directory_dce.h"
 #include "net/directory_setup.h"
+#include "net/directory_relay.h"
 void directory_mock_selected(const directory_dce_entry_t *);
 void directory_mock_setup(unsigned state,unsigned delay);
 
@@ -420,6 +421,16 @@ int main(void) {
     CHECK(menu_directory_join(&m,0)==-1); /* consumed/stale row does not redial */
     directory_dce_entry_t refused=listing;refused.ip=0;directory_mock_selected(&refused);
     CHECK(menu_directory_join(&m,0)!=0&&menu_directory_view()->state==DB_ERROR&&menu_directory_view()->error==DB_ERR_JOIN); /* a refused open is shown, not silent */
+
+    /* Relay join: refused falls back to the same lobby at the listed address; pending reads JOINING, no lobby yet. */
+    extern int directory_mock_relay;
+    menu_net_leave();frames(200);directory_mock_relay=2;directory_mock_selected(&listing);
+    CHECK(menu_directory_join(&m,0)==0&&!data_active);
+    frames(1);CHECK(data_active||m.mp_net.status==NET_PLAY_JOINING);
+    /* Leaving during the token wait starts nothing. */
+    menu_net_leave();frames(200);directory_mock_relay=1;directory_mock_selected(&listing);
+    CHECK(menu_directory_join(&m,0)==0);menu_net_leave();frames(5);CHECK(!data_active&&directory_relay_drained());
+    directory_mock_relay=0;
 
     mock_cur=0; ticket_checks(&PEER);
     printf("mp_net_menu: %d failures\n", failures);

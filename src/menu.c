@@ -1547,12 +1547,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (m->mp_row == 1) {
             if (menu_directory_cancel) menu_directory_cancel();
-            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0;
+            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; m->mp_join_listed = 0;
             return MENU_ACCEPT;
         }
         if (v && v->state == DB_READY && v->rows[m->mp_row - 2].joinable &&
             menu_directory_join && !menu_directory_join(m, (unsigned)m->mp_row - 2)) {
-            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_GO; m->mp_join_edit = 0;
+            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_GO; m->mp_join_edit = 0; m->mp_join_listed = 1;
             return MENU_ACCEPT;
         }
         return MENU_SILENT;
@@ -1634,6 +1634,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if ((pressed & INPUT_ACCEPT) && menu_net_start && menu_net_start()) return MENU_ACCEPT;
         return MENU_SILENT;
     }
+    if (m->page == PAGE_MP_JOIN && m->mp_join_listed) return MENU_SILENT;   /* the row already asked; BACK to the list to try again */
     if (m->page == PAGE_MP_JOIN) {   /* ADDRESS, PORT, JOIN: UP / DOWN, wrapping; A on a field edits it, A on JOIN asks the host */
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_join_row = (uint8_t)((m->mp_join_row + ((movement & INPUT_DOWN) ? 1 : MP_JOIN_ROWS - 1)) % MP_JOIN_ROWS); return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;

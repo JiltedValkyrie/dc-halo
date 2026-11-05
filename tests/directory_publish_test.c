@@ -13,7 +13,7 @@
 #include <string.h>
 static kthread_t thread;
 static directory_publish_info_t info={.build=123,.map_crc=456,.port=5150,.map=9,.mode=1,.score=25,.players=1,.name="TEST"};
-static unsigned clock_ms,running,in_worker,puts_sent,deletes,acks,proofs,joins,fail_mode;
+static unsigned grant_mode,hellos,clock_ms,running,in_worker,puts_sent,deletes,acks,proofs,joins,fail_mode;
 static uint8_t challenge[121];
 static char session_id[17];
 kthread_t *thd_create_ex(const kthread_attr_t *a,void *(*run)(void *),void *arg) {
@@ -24,6 +24,7 @@ int thd_join(kthread_t *t,void **ret) {(void)ret;assert(t==&thread&&t->done&&run
 uint64_t timer_ms_gettime64(void) {return clock_ms;}
 int net_link_state(void) {return NET_L_UP;}
 int net_link_send(uint32_t ip,uint16_t port,const void *bytes,unsigned n) {
+    if(n==24){assert(!in_worker&&ip==0xc0000207&&port==5400&&!memcmp(bytes,"DCERLY1",8)&&((const uint8_t *)bytes)[8]==9);hellos++;return 24;}
     assert(!in_worker&&ip==0x0a000002&&port==41000&&n==121&&((const uint8_t *)bytes)[8]==3);acks++;return (int)n;
 }
 int thd_set_prio(kthread_t *t,int prio) {(void)t;(void)prio;return 0;}
@@ -58,7 +59,7 @@ int directory_authorization(const uint8_t s[64],const uint8_t p[32],const uint8_
 }
 void directory_crypto_native(directory_crypto_t *c) {memset(c,0,sizeof *c);}
 int directory_dce_ticket_read(directory_dce_ticket_t *t,const uint8_t *b,size_t n,const directory_headers_t *h,const directory_trust_t *trust,const directory_crypto_t *c,const char *stamp) {
-    (void)b;(void)n;(void)h;(void)c;(void)stamp;memset(t,0,sizeof *t);strcpy(t->id,session_id);memset(t->ticket,7,16);t->master_time=trust->now;t->expires=trust->now+30;return 1;
+    (void)b;(void)n;(void)h;(void)c;(void)stamp;memset(t,0,sizeof *t);strcpy(t->id,session_id);memset(t->ticket,7,16);if(grant_mode){t->relay_ip=0xc0000207;t->relay_port=5400;memset(t->relay_token,9,16);}t->master_time=trust->now;t->expires=trust->now+30;return 1;
 }
 int directory_https(directory_request_t *r,const directory_endpoint_t *e,const directory_fetch_ops_t *o,const directory_http_request_t *http,directory_http_reply_t *reply) {
     (void)r;(void)e;assert(in_worker);memset(reply,0,sizeof *reply);reply->utc=1793800000+clock_ms/1000;
@@ -85,5 +86,9 @@ int main(void) {
         directory_publish_poll(NULL);assert(directory_publish_drained());
         assert(puts_sent==2&&deletes==1);
     }
-    assert(joins==4);puts("directory publisher early-proof/retry/port/heartbeat/delete/failure/drain checks PASS");return 0;
+    assert(!hellos);fail_mode=0;grant_mode=1;clock_ms=0;
+    {const unsigned p0=puts_sent;directory_publish_poll(&info);finish();assert(puts_sent==p0+2);
+     /* 31 s, two grants: first send at once, then about each 10 s; none after stop. */
+     assert(hellos>=3&&hellos<=5);directory_publish_poll(NULL);assert(directory_publish_drained());}
+    assert(joins==5);puts("directory publisher early-proof/retry/port/heartbeat/delete/failure/drain checks PASS");return 0;
 }
