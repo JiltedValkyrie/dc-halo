@@ -238,7 +238,7 @@ static inline int mp_hud_format(char *out, int cap, const char *format, const mp
  * so each side mixes Covenant and UNSC names. A side with more bots than its rows (7 bots, the human on red: 4 blue bots) takes the first row nobody has. */
 static const char *const mp_hud_bot_names[MP_MAX_PLAYERS - 1] = { "Zealot", "Ultra", "Ranger", "Bravo", "Echo", "Kilo", "Tango" };
 static inline const char *mp_hud_name(const mp_game_t *g, int player) {
-    if (player == 0) return MP_HUD_HUMAN_NAME;
+    if (player == 0) return g->name[0] ? g->name[0] : MP_HUD_HUMAN_NAME;
     if (player < 0 || player >= g->count || player >= MP_MAX_PLAYERS) return "";
     if (g->name[player]) return g->name[player];
     if (!g->v.teams) return mp_hud_bot_names[player - 1];
@@ -252,6 +252,12 @@ static inline const char *mp_hud_name(const mp_game_t *g, int player) {
         row = r;
     }
     return mp_hud_bot_names[row];
+}
+
+/* A network slot's name: a human's own from the ticket, a bot the row of its wire slot, so a bot reads the same on every console. A wire name left empty: never a blank label. */
+static inline const char *mp_hud_wire_name(unsigned wire, unsigned humans, const char *human) {
+    if (wire < humans) return human && human[0] ? human : MP_HUD_HUMAN_NAME;
+    return mp_hud_bot_names[wire - 1u < MP_MAX_PLAYERS - 1u ? wire - 1u : 0u];
 }
 
 /* ---- the sounds (game/game_engine_multiplayer_sounds.c) ---- */
