@@ -498,11 +498,11 @@ Controls: [CONTROLS.md](CONTROLS.md#discography-controls).
 
 ## VMU screens (SETTINGS > CONSOLE > VMU SCREENS)
 
-Two VMUs: VMU 1 is the first VMU found (port A first), VMU 2 the next. Each shows one screen while you play; LEFT / RIGHT or A picks it, RESTORE DEFAULTS puts back LOADOUT and CORTANA. Saved with the settings.
+Two VMUs: VMU 1 is the first VMU found (port A first), VMU 2 the next. Each shows one screen while you play; LEFT / RIGHT or A picks it, RESTORE DEFAULTS puts back LEADERBOARD and CORTANA. Saved with the settings.
 
 | Screen | What it shows |
 |---|---|
-| LOADOUT (VMU 1 default) | Your guns, ammo and grenades: the gun in hand on a dark bar, the other gun under it, then your frag and plasma grenades (FG-3, PG-4; the type you throw on a dark cell). Ammo is all you carry for that gun (magazine and spare), with leading zeros (AR 459, SPNKR 08); a plasma gun shows its charge (PR 87%). In a vehicle seat without your gun, or while a cutscene camera runs, the gun lines are empty. Changes show within a quarter of a second. |
+| LOADOUT | Your guns, ammo and grenades: the gun in hand on a dark bar, the other gun under it, then your frag and plasma grenades (FG-3, PG-4; the type you throw on a dark cell). Ammo is all you carry for that gun (magazine and spare), with leading zeros (AR 459, SPNKR 08); a plasma gun shows its charge (PR 87%). In a vehicle seat without your gun, or while a cutscene camera runs, the gun lines are empty. Changes show within a quarter of a second. |
 | CORTANA (VMU 2 default) | Cortana keeps you company. |
 | FPS COUNTER | Frames a second, big digits. |
 
@@ -538,6 +538,6 @@ There are no dev builds. SETTINGS > DEBUG (tabs INFO, RENDER, COMPARE, TOOLS; DE
 SETTINGS > CONSOLE > VMU SCREENS offers LEADERBOARD. It rotates through
 players in match ranking order every three seconds, showing rank, callsign,
 kills, deaths and K/D. YOU marks your player. Zero deaths show a dash for
-the ratio; long names end with a dash. No active supported match shows
-NO MATCH. LOADOUT and CORTANA remain the defaults. Native OpenCE score
+the ratio; long names end with a dash. Outside a match it shows LOADOUT.
+LEADERBOARD and CORTANA are the defaults. Native OpenCE score
 display is pending its statistics integration.
