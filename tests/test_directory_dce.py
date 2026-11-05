@@ -15,7 +15,7 @@ class Entry(C.Structure):
 class Response(C.Structure):
     _fields_=[('entries',Entry*16),('master_time',C.c_uint32),('count',C.c_uint),('truncated',U8)]
 class Ticket(C.Structure):
-    _fields_=[('id',C.c_char*17),('ticket',U8*16),('master_time',C.c_uint32),('expires',C.c_uint32)]
+    _fields_=[('id',C.c_char*17),('ticket',U8*16),('master_time',C.c_uint32),('expires',C.c_uint32),('relay_ip',C.c_uint32),('relay_port',C.c_uint16),('relay_token',U8*16)]
 class DceDirectory(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -51,6 +51,15 @@ class DceDirectory(unittest.TestCase):
         ok,out=self.read(sign=False);self.assertEqual((ok,out.count),(1,1));e=out.entries[0]
         self.assertEqual((e.id.decode(),e.ip,e.port,e.build,e.map_crc),(self.v['server_id'],0x7f000001,5150,0x12345678,0x9abcdef0))
         ok,t=self.read(kind='challenge_response',sign=False);self.assertEqual(ok,1);self.assertEqual(bytes(t.ticket),bytes(range(16)))
+    def test_relay_grant_optional_and_strict(self):
+        base=json.loads(self.v['challenge_response']['body']);token='ab'*16
+        ok,t=self.read(obj=dict(base,relay={'host':'192.0.2.7','port':5400,'token':token}),kind='challenge_response')
+        self.assertEqual((ok,t.relay_ip,t.relay_port,bytes(t.relay_token)),(1,0xc0000207,5400,bytes([0xab])*16))
+        ok,t=self.read(kind='challenge_response',sign=False);self.assertEqual((ok,t.relay_ip),(1,0))
+        for bad in [{'host':'example.org','port':5400,'token':token},{'host':'192.0.2.7','port':80,'token':token},
+                    {'host':'192.0.2.7','port':5400,'token':'AB'*16},{'host':'192.0.2.7','port':5400},
+                    {'host':'192.0.2.7','port':5400,'token':token,'x':1},{'host':'0.0.0.0','port':5400,'token':token}]:
+            self.assertEqual(self.read(obj=dict(base,relay=bad),kind='challenge_response')[0],0,bad)
     def test_bad_signature_timestamp_namespace_and_expiry(self):
         original=json.loads(self.v['list_response']['body'])
         self.assertEqual(self.read(raw=self.v['list_response']['body'].replace('DCE fixture','BAD fixture').encode(),sign=False)[0],0)
