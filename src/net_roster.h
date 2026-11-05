@@ -1,0 +1,46 @@
+/* ROSTER: who is in the match, host to each guest (NET_PROTO 5). Repeated current state: change at once, 1 Hz in the lobby, 4 Hz from LOAD until the guest has loaded.
+ * PREGAME names the roster version a LOAD belongs to, so a guest never loads on an old list. Slots: host 0, guests in join order, bots after humans.
+ * OpenCE keeps this in the game's machine / player lists (network_game_manager.h:33-78); a compact DCE adaptation over the one UDP session. Pure, no heap.
+ * Host tested by tests/net_players_test.c. */
+#ifndef DCE_NET_ROSTER_H
+#define DCE_NET_ROSTER_H
+#include "net_proto.h"
+
+#define NET_ROSTER_HEAD_BYTES 14u
+#define NET_ROSTER_ENTRY_BYTES 14u
+#define NET_ROSTER_BYTES (NET_ROSTER_HEAD_BYTES + NET_MAX_HUMANS * NET_ROSTER_ENTRY_BYTES)
+#define NET_ROSTER_REPEAT_MS 1000u
+#define NET_ROSTER_LOAD_MS 250u
+_Static_assert(NET_ROSTER_BYTES <= NET_MAX_PAYLOAD, "roster fits one packet");
+
+typedef struct { uint8_t link, colour; char name[NET_NAME_LEN + 1]; } net_roster_player_t;
+typedef struct {
+    uint8_t valid, version, you, humans, bots, capacity, flags;
+    net_roster_player_t p[NET_MAX_HUMANS];
+} net_roster_t;
+
+static inline unsigned net_roster_put(uint8_t *out, const net_roster_t *r, uint8_t you, uint32_t nonce, uint32_t seed) {
+    net_put32(out, nonce); net_put32(out + 4, seed);
+    out[8] = r->version; out[9] = you; out[10] = r->humans; out[11] = r->bots; out[12] = r->capacity; out[13] = r->flags;
+    for (unsigned i = 0; i < r->humans; i++) {
+        uint8_t *e = out + NET_ROSTER_HEAD_BYTES + i * NET_ROSTER_ENTRY_BYTES;
+        e[0] = r->p[i].link; e[1] = r->p[i].colour; net_put_name(e + 2, r->p[i].name);
+    }
+    return NET_ROSTER_HEAD_BYTES + r->humans * (unsigned)NET_ROSTER_ENTRY_BYTES;
+}
+/* Whole message validates before the first write; a stale session or a bad count leaves the old list. */
+static inline int net_roster_take(net_roster_t *r, uint32_t nonce, uint32_t seed, const uint8_t *b, unsigned n) {
+    if (n < NET_ROSTER_HEAD_BYTES || net_get32(b) != nonce || net_get32(b + 4) != seed) return 0;
+    const unsigned humans = b[10], you = b[9], bots = b[11];
+    if (!humans || humans > NET_MAX_HUMANS || humans + bots > NET_MAX_PLAYERS || !you || you >= humans ||
+        n != NET_ROSTER_HEAD_BYTES + humans * NET_ROSTER_ENTRY_BYTES) return 0;
+    net_roster_t t; memset(&t, 0, sizeof t);
+    t.valid = 1; t.version = b[8]; t.you = (uint8_t)you; t.humans = (uint8_t)humans; t.bots = (uint8_t)bots; t.capacity = b[12]; t.flags = b[13];
+    for (unsigned i = 0; i < humans; i++) {
+        const uint8_t *e = b + NET_ROSTER_HEAD_BYTES + i * NET_ROSTER_ENTRY_BYTES;
+        t.p[i].link = e[0]; t.p[i].colour = e[1]; net_get_name(t.p[i].name, e + 2);
+    }
+    *r = t;
+    return 1;
+}
+#endif

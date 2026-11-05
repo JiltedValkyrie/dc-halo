@@ -100,7 +100,7 @@ static void directory_host_poll(void) {
         directory_publish_info_t info={0};
         info.build=np.build;info.map_crc=match->map_crc;info.port=net_link_port();
         info.map=match->map;info.mode=match->gametype;info.score=match->score;
-        info.players=net_play_joined(&np)?2:1;
+        info.players=(uint8_t)(1u+net_play_guests(&np));info.capacity=(uint8_t)net_play_capacity(&np);info.flags=(uint8_t)net_play_limit_flags(&np);
         memcpy(info.name,np.s.me.name,NET_NAME_LEN);
         directory_publish_poll(&info);
     } else directory_publish_poll(NULL);
@@ -195,8 +195,7 @@ int menu_net_load_ready(void) {
 #endif
     return lobby.checked && !lobby.preparing && !lobby.data_error &&
         np.opened && np.link == NET_L_UP && net_link_state() == NET_L_UP && net_play_joined(&np) &&
-        net_pregame_bind(&lobby.pending.game, &np.s) &&
-        lobby.pending.game.phase >= NET_PRE_LOAD && !lobby.pending.game.load_taken;
+        mp_lobby_phase(&lobby) >= NET_PRE_LOAD && !mp_lobby_load_taken(&lobby);
 }
 #if DCE_OPENCE_WORLD_PROBE
 opence_lobby_t *mp_net_native_probe_take(void) {
@@ -216,8 +215,8 @@ static int mp_net_ticket_current(const mp_net_ticket_t *t) {
 #endif
     if (!t || t->role != np.role || t->proto != np.s.proto || !np.started || !np.opened) return 0;
     const net_match_t *m = net_play_match(&np);
-    const uint32_t nonce = np.role == NET_ROLE_HOST ? np.s.peer_nonce : np.s.nonce;
-    return t->nonce == nonce && t->match.slot == m->slot && t->match.map == m->map &&
+    if (np.role == NET_ROLE_GUEST && t->nonce[t->me] != np.s.nonce) return 0;
+    return t->match.slot == m->slot && t->match.map == m->map &&
            t->match.gametype == m->gametype && t->match.score == m->score &&
            t->match.seed == m->seed && t->match.map_crc == m->map_crc;
 }
@@ -228,42 +227,65 @@ int mp_net_take_load(mp_net_ticket_t *t) {
 #endif
     if (!t || !lobby.checked || lobby.preparing || lobby.data_error ||
         !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP || !net_play_joined(&np) ||
-        !net_pregame_bind(&lobby.pending.game, &np.s) ||
-        !net_pregame_take_load(&lobby.pending.game)) return 0;
+        !lobby.roster.valid || !mp_lobby_take_load(&lobby)) return 0;
+    const net_roster_t *r = &lobby.roster;
     memset(t, 0, sizeof *t);
     t->match = *net_play_match(&np); t->role = (uint8_t)np.role;
-    t->local_link = np.s.link; t->peer_link = np.s.peer_link; t->proto = np.s.proto;
-    t->nonce = lobby.pending.game.nonce;
-    const int local = np.role == NET_ROLE_HOST ? 0 : 1;
-    t->player[local] = np.s.me; t->player[local ^ 1] = np.s.peer;
+    t->local_link = np.s.link; t->peer_link = np.role == NET_ROLE_GUEST ? r->p[0].link : np.s.peer_link; t->proto = np.s.proto;
+    t->me = np.role == NET_ROLE_HOST ? 0u : r->you; t->humans = r->humans; t->bots = r->bots; t->flags = r->flags;
+    for (unsigned i = 0; i < r->humans; i++) {
+        t->player[i].colour = r->p[i].colour; memcpy(t->player[i].name, r->p[i].name, sizeof t->player[i].name);
+        t->link[i] = r->p[i].link;
+        if (np.role == NET_ROLE_HOST && i) {
+            const unsigned peer = lobby.slot_peer[i];
+            t->peer[i] = (uint8_t)peer; t->nonce[i] = np.peer[peer].peer_nonce;
+        }
+    }
+    if (np.role == NET_ROLE_GUEST) t->nonce[t->me] = np.s.nonce;
     return 1;
 }
 
 int mp_net_match_state(const mp_net_ticket_t *t) {
     if (!mp_net_ticket_current(t) || !lobby.checked || lobby.preparing || lobby.data_error ||
-        np.link != NET_L_UP || net_link_state() != NET_L_UP || !net_play_joined(&np) ||
-        !net_pregame_bind(&lobby.pending.game, &np.s) ||
-        !lobby.pending.game.load_taken || lobby.pending.game.phase < NET_PRE_LOAD) return -1;
-    return lobby.pending.game.phase == NET_PRE_RUN;
+        np.link != NET_L_UP || net_link_state() != NET_L_UP || !mp_lobby_load_taken(&lobby) || mp_lobby_phase(&lobby) < NET_PRE_LOAD) return -1;
+    if (!net_play_joined(&np) && (np.role != NET_ROLE_HOST || !t->bots)) return -1;   /* a host with bots plays on alone */
+    if (np.role == NET_ROLE_GUEST && !net_pregame_bind(&lobby.game[0], &np.s)) return -1;
+    return mp_lobby_phase(&lobby) == NET_PRE_RUN;
 }
 
 int mp_net_loaded(const mp_net_ticket_t *t) {
     if (mp_net_match_state(t) < 0) return 0;
-    if (lobby.pending.game.phase >= NET_PRE_LOADED) return 1;
-    return net_pregame_loaded(&lobby.pending.game, np.role);
+    if (mp_lobby_phase(&lobby) >= NET_PRE_LOADED) return 1;
+    return mp_lobby_loaded(&lobby);
 }
 
-unsigned mp_net_send(const mp_net_ticket_t *t, int kind, const void *data, unsigned len) {
+int mp_net_slot_live(const mp_net_ticket_t *t, unsigned slot) {
+    if (!mp_net_ticket_current(t) || slot >= t->humans) return 0;
+    if (np.role != NET_ROLE_HOST || !slot) return 1;
+    const net_session_t *o = &np.peer[t->peer[slot]];
+    return o->state == NET_S_JOINED && o->peer_nonce == t->nonce[slot];
+}
+
+int mp_net_from(const mp_net_ticket_t *t) {
+    if (np.role != NET_ROLE_HOST) return 0;
+    for (unsigned s = 1; s < t->humans; s++) if (t->peer[s] == np.rx_from && mp_net_slot_live(t, s)) return (int)s;
+    return -1;
+}
+
+unsigned mp_net_send(const mp_net_ticket_t *t, unsigned slot, int kind, const void *data, unsigned len) {
     if (!data || !len || len > NET_MAX_PAYLOAD || mp_net_match_state(t) != 1) return 0;
-    const int state_kind = t->role == NET_ROLE_HOST ? NET_K_SNAP : NET_K_INPUT;
-    const int damage_kind = t->role == NET_ROLE_HOST ? NET_K_DAMAGE : NET_K_DAMAGE_ACK;
-    if (kind != state_kind && (t->proto != NET_PROTO || (kind != damage_kind && !(kind == NET_K_ITEMS && t->role == NET_ROLE_HOST)))) return 0;
-    return net_play_send(&np, kind, data, len);
+    const int host = t->role == NET_ROLE_HOST;
+    const int state_kind = host ? NET_K_SNAP : NET_K_INPUT;
+    const int damage_kind = host ? NET_K_DAMAGE : NET_K_DAMAGE_ACK;
+    if (kind != state_kind && (t->proto != NET_PROTO || (kind != damage_kind && !(host && (kind == NET_K_ITEMS || kind == NET_K_RULES))))) return 0;
+    if (!host) return net_play_send(&np, kind, data, len);
+    return mp_net_slot_live(t, slot) && slot ? net_play_send_to(&np, t->peer[slot], kind, data, len) : 0;
 }
 
-int mp_net_playing(const mp_net_ticket_t *t) {
+int mp_net_playing(const mp_net_ticket_t *t, unsigned slot) {
     if (mp_net_match_state(t) != 1) return 0;
-    net_pregame_playing(&lobby.pending.game);
+    if (t->role == NET_ROLE_HOST && (!slot || !mp_net_slot_live(t, slot))) return 0;
+    net_pregame_playing(&lobby.game[t->role == NET_ROLE_HOST ? t->peer[slot] : 0u]);
     return 1;
 }
 
@@ -309,7 +331,7 @@ static void native_tick(menu_t *m) {
             const int profile = -(int)native->profile_result;
             v->reason = profile == OPENCE_CONTENT_BAD_ROSTER || profile == OPENCE_CONTENT_BAD_STATE ? MENU_NATIVE_WAIT_PLAYER :
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
-            v->players = s->settings.player_count;
+            v->players = s->settings.player_count > NET_MAX_HUMANS ? NET_MAX_HUMANS : s->settings.player_count;
             for (unsigned i = 0; i < v->players; i++) {
                 net_play_slot_t *sl = &v->slots[i];
                 const uint8_t *p = s->settings.players[i];
@@ -455,6 +477,19 @@ void menu_net_tick(menu_t *m) {
     if (np.started) v->reason = (uint8_t)net_play_reason(&np);
     v->match = np.role == NET_ROLE_GUEST && net_play_joined(&np) ? *net_play_match(&np) : (net_match_t){ 0 };
     v->players = (uint8_t)net_play_slots(&np, v->slots);
+    v->capacity = (uint8_t)net_play_capacity(&np);
+    if (np.role == NET_ROLE_GUEST && lobby.roster.valid && net_play_joined(&np) && v->players) {   /* the host's list, its own ping kept on the host's plate */
+        const net_roster_t *r = &lobby.roster;
+        const net_play_slot_t host_plate = v->slots[0];
+        memset(v->slots, 0, sizeof v->slots);
+        for (unsigned i = 0; i < r->humans; i++) {
+            net_play_slot_t *sl = &v->slots[i];
+            sl->present = 1; sl->is_host = i == 0; sl->is_you = i == r->you; sl->link = r->p[i].link; sl->colour = r->p[i].colour; sl->ping_ms = NET_PING_NONE;
+            memcpy(sl->name, r->p[i].name, sizeof sl->name);
+        }
+        v->slots[0].quality = host_plate.quality; v->slots[0].ping_ms = host_plate.ping_ms;
+        v->players = r->humans;
+    }
 }
 
 int menu_net_host(menu_t *m) {
@@ -474,6 +509,7 @@ static int host_open(menu_t *m) {
     const int score = mp_type_score_value(m->mp_type, m->mp_score);
     const net_match_t match = { 1, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)(score > 255 ? 255 : score), net_link_ms() | 1u, 0u };   /* score: the SCORE row's number; mp_lobby_rules_valid refuses what the network match cannot carry; map crc filled from verified map bytes before listening */
     menu_net_fresh(m);
+    lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
     return mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
 }
 

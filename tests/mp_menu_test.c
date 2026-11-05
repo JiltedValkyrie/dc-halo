@@ -72,7 +72,7 @@ int main(void) {
         CHECK(tap(&l, INPUT_BACK) == MENU_BACK && l.page == PAGE_MP_KIND && l.mp_kind_row == MP_KIND_JOIN);
     }
     tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_HOST && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP);
-    CHECK(menu_mp_bots_locked(&m));   /* open matches: never bots */
+    CHECK(!menu_mp_bots_locked(&m));   /* open matches take bots since NET_PROTO 5; START alone still waits for a guest */
     m.mp_row = MP_ROW_START;
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP && m.launch_level == 0 && !m.load_error[0]);   /* never the match with bots */
     m.mp_row = MP_ROW_TYPE;

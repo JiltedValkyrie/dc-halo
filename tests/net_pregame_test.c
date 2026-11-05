@@ -21,22 +21,23 @@ static void transfer(net_pregame_t *from, net_session_t *fs, net_pregame_t *to, 
 }
 int main(void) {
     reset();
-    CHECK(!net_pregame_start(&h, NET_ROLE_HOST));
-    CHECK(!net_pregame_start(&g, NET_ROLE_GUEST));
     CHECK(!net_pregame_take_load(&h));
     net_pregame_advance(&h, NET_ROLE_HOST, 1);
     transfer(&h,&host,&g,&guest,0);
     transfer(&g,&guest,&h,&host,0);
-    CHECK(h.peer_phase == NET_PRE_CHECK && !net_pregame_start(&h,NET_ROLE_HOST));
+    CHECK(h.peer_phase == NET_PRE_CHECK);
     net_pregame_advance(&g,NET_ROLE_GUEST,1);
     transfer(&g,&guest,&h,&host,1); /* state change sends immediately */
-    CHECK(net_pregame_can_start(&h,NET_ROLE_HOST));
-    CHECK(!net_pregame_start(&g,NET_ROLE_GUEST));
-    CHECK(net_pregame_start(&h,NET_ROLE_HOST));
-    CHECK(!net_pregame_start(&h,NET_ROLE_HOST));
+    CHECK(h.peer_phase == NET_PRE_READY); /* START is the lobby's call over every guest (mp_lobby.h) */
+    h.roster = 3; h.roster_valid = 1; net_pregame_phase(&h,NET_PRE_LOAD);
     CHECK(net_pregame_tick(&h,&host,2,b)==NET_PREGAME_BYTES); /* first LOAD lost */
     CHECK(!net_pregame_tick(&h,&host,251,b));
     transfer(&h,&host,&g,&guest,252);
+    net_pregame_advance(&g,NET_ROLE_GUEST,1);
+    CHECK(g.phase == NET_PRE_READY && g.peer_roster == 3); /* no list yet: a guest never loads without the host's */
+    g.roster = 2; g.roster_valid = 1; net_pregame_advance(&g,NET_ROLE_GUEST,1);
+    CHECK(g.phase == NET_PRE_READY); /* an old list is no list */
+    g.roster = 3; net_pregame_advance(&g,NET_ROLE_GUEST,1);
     CHECK(g.phase == NET_PRE_LOAD);
     CHECK(!net_pregame_loaded(&g,NET_ROLE_GUEST)); /* loader must consume LOAD */
     CHECK(net_pregame_take_load(&g) && !net_pregame_take_load(&g));
@@ -46,7 +47,8 @@ int main(void) {
     CHECK(h.phase==NET_PRE_LOADED && g.phase==NET_PRE_LOAD); /* slow guest */
     CHECK(net_pregame_loaded(&g,NET_ROLE_GUEST));
     transfer(&g,&guest,&h,&host,254);
-    CHECK(h.phase==NET_PRE_RUN && g.phase==NET_PRE_LOADED);
+    CHECK(h.peer_phase==NET_PRE_LOADED && g.phase==NET_PRE_LOADED);
+    net_pregame_phase(&h,NET_PRE_RUN); /* the lobby's call: every guest loaded */
     CHECK(net_pregame_tick(&h,&host,255,b)==NET_PREGAME_BYTES); /* first RUN lost */
     CHECK(!net_pregame_tick(&h,&host,504,b));
     transfer(&h,&host,&g,&guest,505);
@@ -88,12 +90,6 @@ int main(void) {
     host.state=NET_S_JOINED; host.proto=NET_PROTO_V2;
     CHECK(!net_pregame_bind(&h,&host)); CHECK(!net_pregame_recv(&h,&host,b,sizeof b));
     host.proto=NET_PROTO_LEGACY; CHECK(!net_pregame_bind(&h,&host));
-    reset(); h.phase=NET_PRE_LOADED; h.peer_phase=NET_PRE_LOAD;
-    CHECK(!net_pregame_timed_out(&h,NET_ROLE_HOST,UINT32_MAX-100));
-    CHECK(!net_pregame_timed_out(&h,NET_ROLE_HOST,59898));
-    CHECK(net_pregame_timed_out(&h,NET_ROLE_HOST,59899));
-    CHECK(!net_pregame_timed_out(&h,NET_ROLE_GUEST,100000));
-    h.phase=NET_PRE_RUN; CHECK(!net_pregame_timed_out(&h,NET_ROLE_HOST,100000));
     /* Explicit legacy modes retain their handshake sizes and reject the new
      * application kind without moving their receive window. No auto fallback. */
     for (unsigned version=NET_PROTO_LEGACY; version<=NET_PROTO_V2; version++) {

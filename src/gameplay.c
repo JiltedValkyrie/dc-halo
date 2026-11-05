@@ -1196,6 +1196,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN)) {
         const float reaction[3] = {d->scale > 0.0f ? d->scale : 1.0f,
             source == NULL, killed_instantly || a->health <= body_loss};
+        g->mp_hurt_id = a->id;
         emit(g, world, GP_EVENT_HUMAN_HURT, rumble_source, source ? source : a->pos, reaction);
     }
     if (def && def->camo_damage > 0.0f && body >= 0 && body < GP_MAX_ACTORS) g->actor_camo_damage[body] += def->camo_damage;   /* units.c :7050: a cloaked body loses that much camo (the level applies it) */
@@ -4627,10 +4628,12 @@ static int pickup_point_valid(const float pos[3]) {
     }
     return 1;
 }
-static int pickup_outside(const float item[3], const float pos[3], const float peer[3], float radius2) {
-    return distance2(item, pos) > radius2 && (!peer || distance2(item, peer) > radius2);
+static int pickup_outside(const float item[3], const float pos[3], const float (*peer)[3], unsigned peers, float radius2) {
+    if (distance2(item, pos) <= radius2) return 0;
+    for (unsigned k = 0; k < peers; k++) if (distance2(item, peer[k]) <= radius2) return 0;
+    return 1;
 }
-static void pickup_residency(gameplay_t *g, const float pos[3], const float peer[3], float range) {
+static void pickup_residency(gameplay_t *g, const float pos[3], const float (*peer)[3], unsigned peers, float range) {
 #else
 void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range) {
 #endif
@@ -4642,7 +4645,7 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
         if (!g->pickups[i].occupied) continue;
         const int pack = g->pickups[i].kind == GP_PICKUP_HEALTH || g->pickups[i].kind == GP_PICKUP_SHIELD;
 #if DCE_MULTIPLAYER
-        if (pickup_outside(g->pickups[i].pos, pos, peer, pack ? pack2 : radius2) ||
+        if (pickup_outside(g->pickups[i].pos, pos, peer, peers, pack ? pack2 : radius2) ||
 #else
         if (distance2(g->pickups[i].pos, pos) > (pack ? pack2 : radius2) ||
 #endif
@@ -4655,7 +4658,7 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
     for (unsigned i = 0; i < g->pickup_save_count && drops < GP_MAX_DROP_RESIDENT; i++) {
         const gameplay_pickup_save_t *p = &g->pickup_save[i];
 #if DCE_MULTIPLAYER
-        if (p->model_tag || !p->remaining || pickup_outside(p->pos, pos, peer, p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD ? pack2 : radius2)) continue;
+        if (p->model_tag || !p->remaining || pickup_outside(p->pos, pos, peer, peers, p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD ? pack2 : radius2)) continue;
 #else
         if (p->model_tag || !p->remaining || distance2(p->pos, pos) > (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD ? pack2 : radius2)) continue;
 #endif
@@ -4668,10 +4671,14 @@ void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float r
 
 #if DCE_MULTIPLAYER
 void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range) {
-    pickup_residency(g, pos, NULL, range);
+    pickup_residency(g, pos, NULL, 0, range);
 }
 void gameplay_update_pickup_residency_pair(gameplay_t *g, const float pos[3], const float peer[3], float range) {
-    pickup_residency(g, pos, pickup_point_valid(peer) ? peer : NULL, range);
+    pickup_residency(g, pos, pickup_point_valid(peer) ? (const float (*)[3])peer : NULL, pickup_point_valid(peer) ? 1u : 0u, range);
+}
+/* Every host-simulated human keeps what lies near it resident. The caller passes checked points only. */
+void gameplay_update_pickup_residency_peers(gameplay_t *g, const float pos[3], const float (*peer)[3], unsigned peers, float range) {
+    pickup_residency(g, pos, peer, peers, range);
 }
 #endif
 

@@ -240,6 +240,7 @@ static const char *const mp_hud_bot_names[MP_MAX_PLAYERS - 1] = { "Zealot", "Ult
 static inline const char *mp_hud_name(const mp_game_t *g, int player) {
     if (player == 0) return MP_HUD_HUMAN_NAME;
     if (player < 0 || player >= g->count || player >= MP_MAX_PLAYERS) return "";
+    if (g->name[player]) return g->name[player];
     if (!g->v.teams) return mp_hud_bot_names[player - 1];
     unsigned used = 0;
     int row = 0;

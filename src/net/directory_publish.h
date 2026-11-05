@@ -4,7 +4,7 @@
 typedef struct {
     uint32_t build,map_crc;
     uint16_t port;
-    uint8_t map,mode,score,players;
+    uint8_t map,mode,score,players,capacity,flags;
     char name[33];
 } directory_publish_info_t;
 /* Game-thread only; worker owns HTTPS/signing. Stop and drain before closing

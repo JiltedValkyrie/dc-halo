@@ -34,7 +34,8 @@ typedef struct {
     uint32_t ip;                            /* this console's address, once up: a LOCAL (LAN) host only, 0 for a listed or typed-direct host */
     uint32_t pub_ip;                        /* F-MP-PUBADDR: the PUBLIC address (a << 24 | ...), HEAD-TO-HEAD (IP) host only, 0 = none; never a private range (pubaddr_shown) */
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
-    net_play_slot_t slots[NET_MAX_PLAYERS];
+    net_play_slot_t slots[NET_MAX_HUMANS];
+    uint8_t capacity;                 /* humans this lobby takes (net_limits.h) */
 } menu_net_view_t;
 #define MENU_MP_JOIN_ADDR 12     /* JOIN: 4 octets x 3 digits ("192.168.001.020") */
 #define MENU_MP_JOIN_PORT 5      /* the port: 5 fixed digits ("05150") */
@@ -745,14 +746,13 @@ static inline int menu_mp_crossplay_on(const menu_t *m) {
     (void)m; return 0;
 #endif
 }
-/* PC CROSSPLAY of the kind picked (HEAD-TO-HEAD (IP) has none). ON: no bots and only the maps both sides have (menu_mp_map_shared); FIND MATCH never has bots (open
- * matches). The lock is the setting, fail-safe: a guest is only ever a DCE console (net_proto.h net_host_join_request takes a HELLO with NET_MAGIC, NET_PROTO and this
+/* PC CROSSPLAY of the kind picked (HEAD-TO-HEAD (IP) has none). ON: no bots and only the maps both sides have (menu_mp_map_shared). The lock is the setting, fail-safe: a guest is only ever a DCE console (net_proto.h net_host_join_request takes a HELLO with NET_MAGIC, NET_PROTO and this
  * build, any other is refused), so no wire field has to say "PC" for the count to be 0. main.c passes 0 bots while it holds; the saved count is untouched. */
 static inline int menu_mp_crossplay(const menu_t *m) { return m->mp_crossplay & (m->mp_kind == MP_KIND_FIND ? MENU_XPLAY_FIND : m->mp_kind == MP_KIND_LAN ? MENU_XPLAY_LAN : 0u); }
 /* LOCAL (LAN) CROSSPLAY: NONE, PC (no bots, the 13 Halo CE maps; Parity 11-05: OpenCE ui_widget_game_data_input_functions.c:2425-2495 maps 0-12). Upstream's XBOX value went with its probe (F-MP-XBOX-PROBE, left out): a saved bit 6 reads NONE and is kept. */
 enum { MENU_LAN_NONE, MENU_LAN_PC, MENU_LAN_XPLAYS };
 static inline int menu_mp_lan_xplay(const menu_t *m) { return m->mp_crossplay & MENU_XPLAY_LAN ? MENU_LAN_PC : MENU_LAN_NONE; }
-static inline int menu_mp_bots_locked(const menu_t *m) { return m->mp_kind == MP_KIND_FIND || menu_mp_crossplay(m); }
+static inline int menu_mp_bots_locked(const menu_t *m) { return menu_mp_crossplay(m); }
 int menu_mp_map_shared(int map);   /* the map index (MAP_MP_FIRST + map) is one a PC has too: a Halo CE map, not a Halo 2 arena on a CE folder (map.c mp_maps folder != id) */
 /* The link for those pages: src/net/menu_net.c (MP ELF only, over net_play.h). Weak: NULL in a host test that links menu.c alone, where HOST / JOIN do
  * nothing. Game thread only; none of them waits (the bring-up and the close run on the link's work thread). */

@@ -15,31 +15,39 @@ typedef void (*mp_net_data_fn)(void *user, int kind, const uint8_t *data, unsign
 int mp_net_poll(mp_net_data_fn on_data, void *user);
 
 /* Caller-owned load ticket: an old loader must never enter a replacement
- * session, even when it uses the same map. Names/colours are wire slot order
- * (host 0, guest 1). No pointers into the mutable menu/session controller. */
+ * session, even when it uses the same map. Everything is wire slot order
+ * (host 0, guests 1.., bots after the humans). No pointers into the mutable
+ * menu/session controller. */
 typedef struct {
     net_match_t match;
-    uint32_t nonce;
-    net_player_t player[NET_MAX_PLAYERS];
-    uint8_t role, local_link, peer_link, proto; /* negotiated mode/types, in existing padding */
+    uint32_t nonce[NET_MAX_HUMANS];        /* session nonce per slot: a guest's own at `me`, a host's per guest */
+    net_player_t player[NET_MAX_HUMANS];
+    uint8_t link[NET_MAX_HUMANS];          /* NET_LINK_* of each console */
+    uint8_t peer[NET_MAX_HUMANS];          /* host: slot -> net_play peer */
+    uint8_t role, local_link, peer_link, proto; /* negotiated mode/types; peer_link: guest, the host's */
+    uint8_t me, humans, bots, flags;       /* this console's slot; roster counts; net_limits.h flags */
 } mp_net_ticket_t;
-_Static_assert(sizeof(mp_net_ticket_t) == 48, "load ticket stack budget");
+_Static_assert(sizeof(mp_net_ticket_t) <= 12 + NET_MAX_HUMANS * 24 + 8 + 4, "load ticket stack budget");
 
 int mp_net_directory_drained(void); /* no directory publisher thread/TLS heap left */
 int mp_net_clock_offset(int32_t *peer_minus_local_ms); /* 0 before an RTT sample; serial telemetry only */
 int mp_net_can_start(void);
 int mp_net_start(void); /* host only, both verified READY; does not load */
 int mp_net_take_load(mp_net_ticket_t *ticket); /* exactly once per LOAD */
-/* -1 lost/replaced/invalid, 0 still loading, 1 both loaded (RUN).
+/* -1 lost/replaced/invalid (a host: also no guest left and no bots), 0 still loading, 1 all loaded (RUN).
  * RUN alone does not give the guest an authoritative simulation clock. */
 int mp_net_match_state(const mp_net_ticket_t *ticket);
 int mp_net_loaded(const mp_net_ticket_t *ticket); /* successful asset load only */
-/* Current RUN only: guest sends INPUT/DAMAGE_ACK, host sends SNAP/DAMAGE
- * (damage kinds v3 only); 0 on refusal, else
- * packet bytes sent. Payloads are bounded by NET_MAX_PAYLOAD (200 B). */
-unsigned mp_net_send(const mp_net_ticket_t *ticket, int kind, const void *data, unsigned len);
-/* Stop RUN retries only after the caller accepts valid gameplay input/state. */
-int mp_net_playing(const mp_net_ticket_t *ticket);
+/* Current RUN only: guest sends INPUT/DAMAGE_ACK to the host, host sends
+ * SNAP/DAMAGE/ITEMS/RULES to one guest by slot; 0 on refusal, else
+ * packet bytes sent. Payloads are bounded by NET_MAX_PAYLOAD. slot ignored by a guest. */
+unsigned mp_net_send(const mp_net_ticket_t *ticket, unsigned slot, int kind, const void *data, unsigned len);
+/* Inside on_data: the wire slot that sent this datagram; -1 not in this match. */
+int mp_net_from(const mp_net_ticket_t *ticket);
+/* Host: this console of the ticket is still connected. A guest gone stays gone: its nonce must match. */
+int mp_net_slot_live(const mp_net_ticket_t *ticket, unsigned slot);
+/* Stop RUN retries only after the caller accepts valid gameplay input/state from that slot. */
+int mp_net_playing(const mp_net_ticket_t *ticket, unsigned slot);
 /* A stale loader cannot end a replacement session. Link stays up for the menu. */
 void mp_net_finish(const mp_net_ticket_t *ticket, int reason);
 

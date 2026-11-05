@@ -1418,12 +1418,13 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     if (v->players) {   /* the link is up: the plates */
         const mw_sink_t *s = p->s;
         char head[24];
-        snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)NET_MAX_PLAYERS);
+        snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)(v->capacity ? v->capacity : NET_MAX_HUMANS));
         const int hy = md_panel ? md_rows_end + 18 : 104, top = md_panel ? hy + 14 : NET_PLATE_TOP;   /* UI-11: the plates under the rows, inside the panel */
         s->text(s->user, MW_FONT_ITEM, CARD_X, hy, head, MW_HEAD, md_panel ? panel_pct(MW_FONT_ITEM, 10) : 100);
         s->rect(s->user, CARD_X, hy + 8, CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
-        for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
-        s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, v->can_start ? "Both players are ready. Select START." : net_joined(v) ? "Waiting for both players to be ready." : m->mp_kind == MP_KIND_FIND ? "Waiting for another console to join." : MP_ALONE(m), MW_MUTE, 100);
+        const unsigned plates = v->players > 2u ? v->players : 2u;   /* two plates as ever; a third and fourth under them (look decision, F-NET-PLAYERS) */
+        for (unsigned i = 0; i < plates; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
+        s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 18, v->can_start ? (v->players > 2u ? "All players are ready. Select START." : "Both players are ready. Select START.") : net_joined(v) ? (v->players > 2u ? "Waiting for all players to be ready." : "Waiting for both players to be ready.") : m->mp_kind == MP_KIND_FIND ? "Waiting for another console to join." : MP_ALONE(m), MW_MUTE, 100);
     } else {
         card_t c = { 0 };
         c.name = m->mp_kind == MP_KIND_FIND ? "START" : "ADDRESS"; c.value = m->mp_kind == MP_KIND_H2H ? addr : NULL;
@@ -1537,9 +1538,9 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     }
     if (m->mp_native && row == MP_JOIN_GO && v->players) {
         const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;   /* UI-11: under the rows, inside the panel, as the lobby */
-        for (unsigned i = 0; i < v->players && i < NET_MAX_PLAYERS; i++)
+        for (unsigned i = 0; i < v->players && i < NET_MAX_HUMANS; i++)
             net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
-        mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18,
+        mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 18,
                     c.note, MW_MUTE, CARD_W, 100, 80, 0);
     } else
 #endif
@@ -1680,7 +1681,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
     snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
     snprintf(skill_value, sizeof(skill_value), locked ? "%s" : "< %s >", skills[skill]);
-    const char *const lock_note = m->mp_kind == MP_KIND_FIND ? "No bots in open matches." : "No bots during crossplay.";
+    const char *const lock_note = "No bots during crossplay.";
     mp_title(p, m->mp_kind == MP_KIND_H2H ? "HEAD-TO-HEAD (IP)" : m->mp_kind == MP_KIND_FIND ? "FIND MATCH" : "LOCAL (LAN)", "SET UP MATCH", "CONNECTION LOST");
     int k = 0;
     list_row(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);

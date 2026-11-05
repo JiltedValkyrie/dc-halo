@@ -87,43 +87,48 @@ int main(void) {
     frames(70); CHECK(lobbies[1].checked && !data_jobs[1]);
     CHECK(mp_lobby_can_start(&lobbies[0]) && !mp_lobby_can_start(&lobbies[1]));
     CHECK(mp_lobby_start(&lobbies[0])); frame(); nwire=0; /* lose first LOAD */
-    CHECK(lobbies[1].pending.game.phase==NET_PRE_READY);
-    frames(20); CHECK(lobbies[1].pending.game.phase==NET_PRE_LOAD);
-    CHECK(net_pregame_take_load(&lobbies[0].pending.game));
-    CHECK(net_pregame_take_load(&lobbies[1].pending.game));
-    CHECK(!net_pregame_take_load(&lobbies[1].pending.game));
-    CHECK(net_pregame_loaded(&lobbies[0].pending.game,NET_ROLE_HOST));
+    CHECK(lobbies[1].game[0].phase==NET_PRE_READY);
+    frames(20); CHECK(lobbies[1].game[0].phase==NET_PRE_LOAD);
+    CHECK(mp_lobby_take_load(&lobbies[0]));
+    CHECK(net_pregame_take_load(&lobbies[1].game[0]));
+    CHECK(!net_pregame_take_load(&lobbies[1].game[0]));
+    CHECK(mp_lobby_loaded(&lobbies[0]));
     frames(600); /* 19.8 seconds of loading while both links keep polling */
-    CHECK(lobbies[0].pending.game.phase==NET_PRE_LOADED);
-    CHECK(lobbies[1].pending.game.phase==NET_PRE_LOAD);
+    CHECK(lobbies[0].game[0].phase==NET_PRE_LOADED);
+    CHECK(lobbies[1].game[0].phase==NET_PRE_LOAD);
     CHECK(net_play_joined(&lobbies[0].play) && net_play_joined(&lobbies[1].play));
     send_game(0); send_game(1); frames(10);
     CHECK(!game_rx[0] && !game_rx[1]); /* still blocked during actual loader wait */
-    CHECK(net_pregame_loaded(&lobbies[1].pending.game,NET_ROLE_GUEST)); frames(40);
-    CHECK(lobbies[0].pending.game.phase==NET_PRE_RUN && lobbies[1].pending.game.phase==NET_PRE_RUN);
+    CHECK(net_pregame_loaded(&lobbies[1].game[0],NET_ROLE_GUEST)); frames(40);
+    CHECK(lobbies[0].game[0].phase==NET_PRE_RUN && lobbies[1].game[0].phase==NET_PRE_RUN);
     send_game(0); send_game(1); frames(10);
     CHECK(game_rx[0]==1 && game_rx[1]==1); /* same session delivers gameplay after RUN */
-    /* Guest crash/rejoin within the drop timer cannot reuse old ready/load state. */
-    const uint32_t old_nonce=lobbies[0].pending.game.nonce;
+    /* No join mid-match: a guest back with a new nonce after START is dropped and refused. */
     lobbies[1].play.opened=lobbies[1].play.started=0; CHECK(open_peer(1)==0); frames(60);
-    CHECK(lobbies[0].pending.game.nonce!=old_nonce);
-    CHECK(lobbies[0].pending.game.phase==NET_PRE_READY && !lobbies[0].pending.game.load_taken);
+    CHECK(lobbies[1].play.s.state==NET_S_REFUSED && lobbies[1].play.s.reason==NET_R_CLOSED);
+    CHECK(lobbies[0].play.peer[0].state!=NET_S_JOINED && lobbies[0].game[0].phase==NET_PRE_OFF);
+    CHECK(game_rx[0]==1); /* stale match receiver stays shut */
+
+    /* In the lobby the same crash and rejoin is a fresh guest: no old ready state. */
+    reset(); data_delay[1]=2; connect(); frames(20); CHECK(mp_lobby_can_start(&lobbies[0]));
+    const uint32_t old_nonce=lobbies[0].game[0].nonce;
+    data_delay[1]=550; mock_cur=1; lobbies[1].checked=0; lobbies[1].play.opened=lobbies[1].play.started=0; CHECK(open_peer(1)==0); frames(60);
+    CHECK(lobbies[0].game[0].nonce!=old_nonce && lobbies[0].game[0].phase==NET_PRE_READY && !lobbies[0].game[0].load_taken);
     CHECK(!mp_lobby_can_start(&lobbies[0])); /* replacement guest still checks map */
-    send_game(1); frames(10); CHECK(game_rx[0]==1); /* stale match receiver stays shut */
     frames(550); CHECK(mp_lobby_can_start(&lobbies[0]));
 
     reset(); connect(); CHECK(mp_lobby_start(&lobbies[0])); frames(20);
-    CHECK(net_pregame_take_load(&lobbies[0].pending.game));
-    CHECK(net_pregame_loaded(&lobbies[0].pending.game,NET_ROLE_HOST));
+    CHECK(mp_lobby_take_load(&lobbies[0]));
+    CHECK(mp_lobby_loaded(&lobbies[0]));
     frames(1840); /* guest remains live but never finishes loading: abort at 60 s */
     CHECK(!lobbies[0].play.opened && lobbies[0].play.s.reason==NET_R_CLOSED);
     CHECK(lobbies[1].play.s.state==NET_S_CLOSED && lobbies[1].play.s.reason==NET_R_CLOSED);
-    CHECK(lobbies[0].pending.game.phase==NET_PRE_OFF && lobbies[1].pending.game.phase==NET_PRE_OFF);
+    CHECK(lobbies[0].game[0].phase==NET_PRE_OFF && lobbies[1].game[0].phase==NET_PRE_OFF);
     CHECK(mock_opens[0]==1 && mock_opens[1]==1); /* keep link; no automatic redial */
 
     reset(); map_crcs[1] ^= 1; connect();
     CHECK(lobbies[1].data_error == NET_R_MAP && !lobbies[1].checked && !lobbies[1].play.opened);
-    CHECK(lobbies[0].play.s.state == NET_S_CLOSED && lobbies[0].play.s.reason == NET_R_MAP);
+    CHECK(lobbies[0].play.s.state == NET_S_WAITING && lobbies[0].play.peer[0].reason == NET_R_MAP); /* that guest only: the lobby stays open */
     frames(100); CHECK(mock_opens[1] == 1); /* never redial on a failure */
 
     reset(); builds[1] ^= 1; connect();

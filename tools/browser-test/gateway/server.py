@@ -25,7 +25,7 @@ PREFIX = '/api/guest-network'
 MAX_FRAME = 1514
 MAX_HTTP = 8192
 MAX_LEASE_SECONDS = 600
-MAX_LEASES = int(os.environ.get('HALO_GATEWAY_MAX_LEASES','2'))
+MAX_LEASES = int(os.environ.get('HALO_GATEWAY_MAX_LEASES','4'))
 if not 2<=MAX_LEASES<=250:
     raise ValueError('HALO_GATEWAY_MAX_LEASES must be 2..250')
 HEARTBEAT_SECONDS = 25

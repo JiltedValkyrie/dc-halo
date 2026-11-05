@@ -69,7 +69,7 @@ static int relay_grant(span s,uint32_t *ip,uint16_t *port,uint8_t token[16]) {
 static int entry(directory_dce_entry_t *out,span s,uint32_t now) {
     static const char *const names[]={"id","key_id","protocol","family","network_version",
         "build","map","map_crc","mode","score","players","capacity","name","sequence",
-        "time","instance","game_port","endpoint","updated","expires","reachable"};
+        "time","instance","game_port","endpoint","updated","expires","reachable","flags"};
     iter it;span f;char key[32];uint32_t seen=0,game_port=0;int more;
     memset(out,0,sizeof *out);
     if(!begin(&it,s,'{'))return 0;
@@ -95,8 +95,9 @@ static int entry(directory_dce_entry_t *out,span s,uint32_t now) {
         case 7:out->map_crc=n;break;
         case 8:if(n>1)return 0;out->mode=(uint8_t)n;break;
         case 9:if(n!=10&&n!=15&&n!=25&&n!=50)return 0;out->score=(uint8_t)n;break;
-        case 10:if(n<1||n>2)return 0;out->players=(uint8_t)n;break;
-        case 11:if(n!=2)return 0;out->capacity=2;break;
+        case 10:if(n<1||n>NET_MAX_PLAYERS)return 0;out->players=(uint8_t)n;break;
+        case 11:if(n<2||n>NET_MAX_PLAYERS)return 0;out->capacity=(uint8_t)n;break;
+        case 21:if(n>3)return 0;out->flags=(uint8_t)n;break;
         case 13:if(!n)return 0;out->sequence=n;break;
         case 14:out->time=n;break;
         case 16:game_port=n;break;
@@ -105,7 +106,7 @@ static int entry(directory_dce_entry_t *out,span s,uint32_t now) {
         default:return 0;
         }
     }
-    if(more<0||seen!=((1u<<21)-1)||game_port!=out->port||out->updated>UINT32_MAX-90||
+    if(more<0||seen!=((1u<<22)-1)||out->players>out->capacity||game_port!=out->port||out->updated>UINT32_MAX-90||
        out->expires!=out->updated+90||out->expires<=now||out->updated>now||
        (out->time>out->updated?out->time-out->updated:out->updated-out->time)>300)return 0;
     return 1;
