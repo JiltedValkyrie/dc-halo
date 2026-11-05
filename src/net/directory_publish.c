@@ -60,6 +60,8 @@ static publisher_t *publisher;
 /* Hard lifetime cap, worker only. Counts cumulative/saturating, not packet data.
  * send means local net_link_send accepted 121 bytes, never remote ACK receipt. */
 static void diagnostic(publisher_t *p) {
+    static unsigned stack_rows;
+    if(stack_rows<60){stack_rows++;directory_stack_row();}
     if(p->diagnostic_lines>=8)return;
     p->diagnostic_lines++;
     printf("DIRPUB phase=%u error=%d http=%u ticket=%u challenge_rx=%u ack_sent=%u ack_send_fail=%u\n",
@@ -178,6 +180,7 @@ done:
     mbedtls_platform_zeroize(random,sizeof random);mbedtls_platform_zeroize(p->secret,sizeof p->secret);
     __sync_synchronize();p->done=1;return NULL;
 }
+static void *publish_worker_painted(void *context) {directory_stack_paint();return publish_worker(context);}
 void directory_publish_stop(void) {if(publisher)publisher->stop=1;}
 int directory_publish_drained(void) {return !publisher;}
 void directory_publish_poll(const directory_publish_info_t *info) {
@@ -212,7 +215,7 @@ void directory_publish_poll(const directory_publish_info_t *info) {
     }
     publisher->info.name[count]=0;if(!count)strcpy(publisher->info.name,"SPARTAN");
     const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT+1,.label="directory-publish"};
-    publisher->thread=thd_create_ex(&attr,publish_worker,publisher);
+    publisher->thread=thd_create_ex(&attr,publish_worker_painted,publisher);
     if(!publisher->thread){free(publisher);publisher=NULL;}
 }
 int directory_publish_intercept(const void *data,unsigned size,uint32_t ip,uint16_t port) {
