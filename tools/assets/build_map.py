@@ -1404,8 +1404,8 @@ def main(argv=None):
     parser.add_argument("--all", action="store_true", help="every map but a10")
     parser.add_argument("--maps", help="comma-separated maps (not a10) built side by side like --all; chunk-vis still one map at a time")
     parser.add_argument("--mp-all", action="store_true", help="every MULTIPLAYER map (mp_maps.MP_MAPS; F15.content: the multiplayer build profile), at once like --all")
-    parser.add_argument("--effort", type=int, choices=(0, 1, 3), default=0,
-                        help="map batches: 1 sequential, 3 at a time, 0 all concurrent (default)")
+    parser.add_argument("--effort", type=int, choices=(0, 1, 3), default=3,
+                        help="map batches: 1 sequential (never), 3 at a time (default, her order 2026-11-04), 0 all concurrent (never)")
     parser.add_argument("--only", help="comma-separated steps (a10: also groups, profile-bake)")
     parser.add_argument("--skip-audio", action="store_true", help="keep already converted audio (a10: leave the audio step out)")
     parser.add_argument("--refresh-stale", action="store_true", help="rebake the packs of any built map made by older generator files than this tree's (build-game.ps1 does it first)")
