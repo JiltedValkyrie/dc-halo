@@ -39324,6 +39324,9 @@ static void mp_fx_guest(mp_run_t *r, unsigned wire, uint8_t ev, const float eye[
     if (throws) { const wpn_grenade_def_t *g = weapon_grenade(0); if (g && g->throw_sound != WPN_NONE) world_sound(eye, g->throw_sound, 200); }
 }
 
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+uint32_t mp_input_rej[7];
+#endif
 static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned len) {
     mp_run_t *r = user;
     if (!r || mp_mode != 2 || mp_net_match_state(&r->online.ticket) != 1) return;
@@ -41797,6 +41800,12 @@ static void mp_level_net_row(void) {
             (double)r->match.game.p[1].speed, (unsigned long)r->online.authority.player[1].life,
             (double)h->anchor.position.x, (double)h->anchor.position.y, (double)h->anchor.position.z,
             (double)h->anchor.taken_position.x, (double)h->anchor.taken_position.y, (double)h->anchor.taken_position.z, (unsigned long)h->echo_time);
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG   /* own row: dpos on the host is always -1 (pending is cleared each tick); read these instead */
+        printf("NET A taken thr=%.2f,%.2f yaw=%.2f last=%lu rej len=%lu nonce=%lu seed=%lu life=%lu pred=%lu old=%lu other=%lu\n",
+            (double)r->online.input.current.throttle_i, (double)r->online.input.current.throttle_j, (double)r->online.input.current.yaw, (unsigned long)r->online.input.last_tick,
+            (unsigned long)mp_input_rej[0], (unsigned long)mp_input_rej[1], (unsigned long)mp_input_rej[2], (unsigned long)mp_input_rej[3],
+            (unsigned long)mp_input_rej[4], (unsigned long)mp_input_rej[5], (unsigned long)mp_input_rej[6]);
+#endif
     }
 }
 #endif
