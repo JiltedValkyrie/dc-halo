@@ -35,10 +35,12 @@ void directory_pool_input(directory_pool_t *p,uint32_t buttons,uint8_t left,uint
     }
     p->x=x;p->y=y;p->left=left;p->right=right;p->buttons=buttons;
 }
+static unsigned part(unsigned have,unsigned need){return have>=need?100u:have*100u/need;}
 unsigned directory_pool_percent(const directory_pool_t *p) {
-    const unsigned events=p->events>=DCON_EVENTS_NEEDED?100u:p->events*100u/DCON_EVENTS_NEEDED;
-    const int moved=p->max_x-p->min_x>=DCON_SPREAD_NEEDED&&p->max_y-p->min_y>=DCON_SPREAD_NEEDED;
-    return events==100u&&!moved?99u:events;
+    /* Samples half, each axis a quarter: any real progress moves it. Only full parts total 100, and it never falls. */
+    const unsigned events=part(p->events,DCON_EVENTS_NEEDED);
+    const unsigned x=part((unsigned)(p->max_x-p->min_x),DCON_SPREAD_NEEDED),y=part((unsigned)(p->max_y-p->min_y),DCON_SPREAD_NEEDED);
+    return (2u*events+x+y)/4u;
 }
 int directory_pool_finish(directory_pool_t *p,uint8_t root[32]) {
     uint8_t digest[32];const int ready=directory_pool_percent(p)==100u;int result=DCON_ENTROPY;

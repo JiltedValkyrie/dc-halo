@@ -79,6 +79,7 @@ class DirectoryConsole(unittest.TestCase):
                      'Saving to VMU. Do not remove it.', 'Could not finish online setup. Try again.'):
             self.assertIn('"'+line+'"', text)
         self.assertNotIn('DCON_TEXT_WORKING', text)
+        self.assertIn('DCON_TEXT_GATHER " %u%%"', draw)
 
 
 if __name__ == '__main__':
