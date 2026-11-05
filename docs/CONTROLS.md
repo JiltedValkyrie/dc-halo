@@ -58,7 +58,7 @@ DUAL STICK looks with the pad's second analog stick. A standard Dreamcast pad ha
 | Reload / action (use) | X | D-pad left | X | R |
 | Crouch (tap) / swap weapon (hold) | A (bottom of the diamond) | D-pad down (bottom) | D-pad down (crouch toggle) / Y (swap) | Left Ctrl or C / Wheel or 1 |
 | Melee (tap) | B | D-pad right | B | F or mouse side button |
-| Fire | RT | RT | RT | Left mouse button or U |
+| Fire | RT | RT | RT | Left mouse button |
 | Zoom | LT | LT | LT | Z or middle mouse button |
 | Throw grenade | melee button + LT | melee button + LT | D-pad left | Right mouse button or G |
 | Grenade type | melee button + RT | melee button + RT | D-pad right | X |
