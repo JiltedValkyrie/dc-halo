@@ -169,9 +169,11 @@ int ai_state_copy(ai_state_t *dst, const ai_state_t *src) {
 void ai_state_release(ai_state_t *s) { free(s->unit); s->unit = NULL; s->service = NULL; s->rows = 0; }
 
 static int danger_log_count;
+static uint8_t grenade_ack[GP_MAX_ACTORS];
+static uint32_t gren_ran_mask;   /* the slots whose danger_tick ran this ai_update: the others lose their notice state at the next one (ai_update) */   /* F-AI-GRENADE-DANGER: per actor slot, the notice state of the grenade zone holding it (grenade_zone); ai_reset clears it */
 static uint32_t danger_logged;   /* the slots that already printed their AIDANGER row (danger_tick); ai_reset clears both: once per actor per level, 24 rows at most */
 int ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d) {
-    danger_log_count = 0; danger_logged = 0;
+    danger_log_count = 0; danger_logged = 0; memset(grenade_ack, 0, sizeof(grenade_ack)); gren_ran_mask = 0;
     const uint32_t rows = (c->spawn_count + 31u) & ~31u;   /* the campaign's rows, the runtime rows included (campaign_dynamic_enable runs first) */
     ai_unit_t *unit = s->unit;
     if (!unit || s->rows != rows) {
@@ -563,36 +565,99 @@ void ai_set_vehicle_danger(ai_vehicle_danger_fn fn) { vehicle_danger_fn = fn; }
 #define DANGER_ESCAPE_MARGIN 3.5f /* actions.c:4531 */
 #define DANGER_CLEAR_MARGIN 1.0f  /* past the escape radius, so the walk ends outside it */
 #define DANGER_LOG_CAP 24
-/* 1 when the actor is walking out of a vehicle's way this tick (a->goal set, ordered); the 2D distance of the body to the line decides, the vehicle is on the ground. */
-static int danger_tick(const ai_world_t *w, gameplay_actor_t *a, int slot) {
-    float zone[7];
-    if (!w || !vehicle_danger_fn || !vehicle_danger_fn(w->user, a->pos, zone)) return 0;
-    const float *o = zone, *v = zone + 3, radius = zone[6];
-    const float dx = v[0] * DANGER_PREDICT, dy = v[1] * DANGER_PREDICT, len2 = dx * dx + dy * dy;
-    float rx = a->pos[0] - o[0], ry = a->pos[1] - o[1];
-    float t = len2 > 1.0e-8f ? (rx * dx + ry * dy) / len2 : 0.0f;   /* point_to_line_distance_squared3d: along the line, 0..1 */
+/* F-AI-GRENADE-DANGER: the grenade zone (gameplay_grenade_zone) goes through the same walk. OpenCE notices it per actor (actor_perception.c:6194-6260): an owner who is not an enemy
+ * (hostility 1) or the actor itself (2) notices at once; an enemy's grenade after the 30-tick acknowledgement timer (:5421, counted while perceived: within ai_perception_radius 8 wu,
+ * :5069-5100, with a clear line) by one roll against notice_projectile_chance (:6226-6230), a failed roll is not repeated for that zone. State: one byte a slot (32 B bss), 0 = no zone;
+ * the zone is not tracked per projectile (a second grenade while the first holds the actor keeps the state). Not modelled: grenade_dive_chance / the dive, the urgency. */
+#define GREN_COUNT 31u
+#define GREN_ROLLED 64u
+#define GREN_NOTICED 128u
+#define GREN_ACK_TICKS 30u
+#define GREN_PERCEIVE 8.0f
+static uint8_t gren_live[GP_GREN_LIVE];   /* the live grenades of this ai_update (gameplay_live_grenades), scanned once for all actors */
+static int gren_n;
+/* The body's place against a zone's line (OpenCE point_to_line_distance_squared3d): ex ey ez the vector from the nearest point of the segment origin -> origin + velocity x 45 to the body,
+ * hlen its horizontal length, dist its length (3D for a flying zone, 2D for a vehicle: it is on the ground), dx dy the line's horizontal delta. */
+typedef struct { float ex, ey, ez, hlen, dist, dx, dy; } zone_line_t;
+static void zone_line(const gameplay_actor_t *a, const float zone[8], int flying, zone_line_t *l) {
+    const float *o = zone, *v = zone + 3;
+    const float dx = v[0] * DANGER_PREDICT, dy = v[1] * DANGER_PREDICT, dz = flying ? v[2] * DANGER_PREDICT : 0.0f, len2 = dx * dx + dy * dy + dz * dz;
+    const float rx = a->pos[0] - o[0], ry = a->pos[1] - o[1], rz = flying ? a->pos[2] - o[2] : 0.0f;
+    float t = len2 > 1.0e-8f ? (rx * dx + ry * dy + rz * dz) / len2 : 0.0f;   /* along the line, 0..1 */
     t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
-    const float px = o[0] + dx * t, py = o[1] + dy * t;
-    float ex = a->pos[0] - px, ey = a->pos[1] - py;
-    const float dist = shz_sqrtf(ex * ex + ey * ey), escape = radius + DANGER_ESCAPE_MARGIN;
+    l->ex = a->pos[0] - (o[0] + dx * t); l->ey = a->pos[1] - (o[1] + dy * t); l->ez = rz - dz * t;
+    l->hlen = shz_sqrtf(l->ex * l->ex + l->ey * l->ey);
+    l->dist = shz_sqrtf(l->hlen * l->hlen + l->ez * l->ez);
+    l->dx = dx; l->dy = dy;
+}
+/* The grenade zone of this actor (OpenCE keeps one zone per actor, the nearest: actor_perception.c:5391-5394; the port asks each live grenade): `zone` is the nearest one whose line holds the actor
+ * (within radius + 3.5, the reaction's test), else the nearest by origin. The notice state counts on that zone; 1 when it is noticed AND holds the actor. */
+static int grenade_zone(const ai_world_t *w, gameplay_t *g, const gameplay_actor_t *a, int slot, float zone[8]) {
+    float near_zone[8], hold_zone[8], near_d2 = 1.0e30f, hold_d = 1.0e30f;
+    int have_near = 0, have_hold = 0;
+    for (int k = 0; k < gren_n; k++) {
+        float z[8];
+        if (!gameplay_grenade_zone(g, a, slot, gren_live[k], z)) continue;
+        const float dx = z[0] - a->pos[0], dy = z[1] - a->pos[1], dz = z[2] - a->pos[2], d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < near_d2) { near_d2 = d2; memcpy(near_zone, z, sizeof(z)); have_near = 1; }
+        zone_line_t l;
+        zone_line(a, z, 1, &l);
+        if (l.dist < z[6] + DANGER_ESCAPE_MARGIN && l.dist < hold_d) { hold_d = l.dist; memcpy(hold_zone, z, sizeof(z)); have_hold = 1; }
+    }
+    if (!have_near) { grenade_ack[slot] = 0; return 0; }
+    memcpy(zone, have_hold ? hold_zone : near_zone, 8 * sizeof(float));
+    uint8_t s = grenade_ack[slot];
+    if (!(s & GREN_NOTICED)) {
+        if (zone[7] > 0.5f) s |= GREN_NOTICED;   /* hostility != 0: noticed at once (:6192-6199) */
+        else if (!(s & GREN_ROLLED)) {
+            const float dx = zone[0] - a->pos[0], dy = zone[1] - a->pos[1], dz = zone[2] - a->pos[2];
+            if (dx * dx + dy * dy + dz * dz < GREN_PERCEIVE * GREN_PERCEIVE) {
+                const float eye[3] = { a->pos[0], a->pos[1], a->pos[2] + 0.6f };
+                if (!w->trace || w->trace(w->user, eye, zone) >= 0.999f) {
+                    if ((s & GREN_COUNT) + 1u < GREN_ACK_TICKS) s++;
+                    else { s |= GREN_ROLLED; if (gameplay_random_unit(g) < gameplay_notice_projectile(a)) s |= GREN_NOTICED; }
+                }
+            }
+        }
+    }
+    grenade_ack[slot] = s;
+    return have_hold && (s & GREN_NOTICED) != 0;
+}
+/* 1 when the actor is walking out of a vehicle's or a grenade's way this tick (a->goal set); the distance of the body to the line decides. A fighting actor keeps its facing and fire (no
+ * GP_AI_OBEY: gameplay.c walks to the goal and still aims, move_actor goal_valid branch). */
+static int danger_escape(const ai_world_t *w, gameplay_actor_t *a, int slot, const float zone[8], int flying) {
+    const float *v = zone + 3, radius = zone[6];
+    zone_line_t l;
+    zone_line(a, zone, flying, &l);
+    float ex = l.ex, ey = l.ey;
+    const float ez = l.ez, hlen = l.hlen, dist = l.dist, escape = radius + DANGER_ESCAPE_MARGIN;
     if (dist >= escape) return 0;
-    if (dist < 0.05f) {   /* on the line: the side of the vehicle's left (actor_action_find_escape_from_danger tries both) */
-        ex = -dy; ey = dx;
-        const float l = shz_sqrtf(ex * ex + ey * ey);
-        if (l < 1.0e-6f) { ex = 1.0f; ey = 0.0f; } else { ex /= l; ey /= l; }
-    } else { ex /= dist; ey /= dist; }
-    const float walk = radius + DANGER_ESCAPE_MARGIN + DANGER_CLEAR_MARGIN - dist;
+    if (hlen < 0.05f) {   /* on the line: the side of the vehicle's left (actor_action_find_escape_from_danger tries both) */
+        ex = -l.dy; ey = l.dx;
+        const float n = shz_sqrtf(ex * ex + ey * ey);
+        if (n < 1.0e-6f) { ex = 1.0f; ey = 0.0f; } else { ex /= n; ey /= n; }
+    } else { ex /= hlen; ey /= hlen; }
+    const float reach = escape + DANGER_CLEAR_MARGIN, walk = shz_sqrtf(reach * reach - ez * ez) - hlen;   /* the horizontal step that ends outside the escape radius */
     for (int side = 0; side < 2; side++, ex = -ex, ey = -ey) {   /* the side away from the line first, then the other (:4577 escape_direction NONE: no safe side, stay) */
         float to[3] = { a->pos[0] + ex * walk, a->pos[1] + ey * walk, a->pos[2] };
         if (w->body_trace && body_reach(w, a, a->pos, to) < 0.999f) continue;
         memcpy(a->goal, to, sizeof(a->goal));
         a->goal_valid = 1;
-        a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered */
+        if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered; a fighting actor keeps aiming */
         gameplay_actor_wake(a);
-        if (danger_log_count < DANGER_LOG_CAP && !(danger_logged & (1u << slot))) { danger_logged |= 1u << slot; danger_log_count++; printf("AIDANGER: slot %d id %u dist %.1f radius %.1f speed %.2f walk %.1f side %d\n", slot, (unsigned)a->id, dist, radius, shz_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) * 30.0f, walk, side); }
+        if (danger_log_count < DANGER_LOG_CAP && !(danger_logged & (1u << slot))) { danger_logged |= 1u << slot; danger_log_count++; printf("AIDANGER: slot %d id %u dist %.1f radius %.1f speed %.2f walk %.1f side %d %s\n", slot, (unsigned)a->id, dist, radius, shz_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) * 30.0f, walk, side, flying ? "grenade" : "vehicle"); }
         return 1;
     }
     return 0;
+}
+/* A vehicle's zone first (it holds the actor from bounding radius + 10 wu, the escape radius is radius + 3.5: a vehicle in range that does not hold the actor leaves the grenade
+ * zone to be asked), then a grenade's. */
+static int danger_tick(const ai_world_t *w, gameplay_t *g, gameplay_actor_t *a, int slot) {
+    float zone[8];
+    if (!w) return 0;
+    gren_ran_mask |= 1u << slot;
+    if (vehicle_danger_fn && vehicle_danger_fn(w->user, a->pos, zone) && danger_escape(w, a, slot, zone, 0)) return 1;
+    return grenade_zone(w, g, a, slot, zone) && danger_escape(w, a, slot, zone, 1);
 }
 /* The same walk at a body that moves (the unit's target): chase and charge. */
 static int steer_follow(const ai_world_t *w, gameplay_actor_t *a, int slot, const float target[3]) { return steer_to(w, a, slot, target, 1); }
@@ -1788,11 +1853,15 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
     /* actors.c:4249-4251 actors_update: the timeslice bookkeeping of the tick (phase 8) */
     s->service_last = s->service_now; s->service_now = 0;
     int given = 0;
+    gren_n = gameplay_live_grenades(g, gren_live);
+    for (int k = 0; k < GP_MAX_ACTORS; k++) if (!(gren_ran_mask & (1u << k))) grenade_ack[k] = 0;   /* a unit that did not ask last tick (boarding, dormant, the monitor, seated) starts its acknowledgement over */
+    gren_ran_mask = 0;
     for (int k = 0; k < GP_MAX_ACTORS; k++) {
         gameplay_actor_t *a = &g->actors[k];
-        if (!a->occupied || a->id >= c->spawn_count || a->id >= s->rows) continue;
+        if (!a->occupied) { grenade_ack[k] = 0; continue; }   /* a slot's grenade notice state dies with its actor */
+        if (a->id >= c->spawn_count || a->id >= s->rows) continue;
         ai_unit_t *u = &s->unit[a->id];
-        if (a->state == GP_DEAD) { a->goal_valid = 0; continue; }
+        if (a->state == GP_DEAD) { a->goal_valid = 0; grenade_ack[k] = 0; continue; }
         a->ai_flags &= GP_AI_SEATED;   /* the seat belongs to the vehicle table (level.c), not to the squad logic */
         mirror_flags(u, a);
         if (!a->dormant_desire && u->encounter < CAMPAIGN_MAX_ENCOUNTERS) s->encounter[u->encounter].pvs_until = s->tick + ENCOUNTER_REMAIN_ACTIVE_TIME;   /* in the players' PVS: the encounter is active (encounters.c:4120-4123) */
@@ -1804,7 +1873,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             if (!g->player.dead) { gameplay_actor_wake(a); a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, g->player_pos, sizeof(a->last_target)); }
         }
         if (u->flags & AI_U_BRAINDEAD) { a->goal_valid = 0; continue; }
-        if (!(u->flags & AI_U_BOARD) && !a->dormant && a->kind != GP_MONITOR && !(a->target != -2 && a->vis) && danger_tick(w, a, k)) continue;   /* a moving vehicle's danger zone: walk out of its way (the boarding unit walks to that vehicle); a fighting actor (target seen and in range) does not, OpenCE actions.c:4776 passive / pursuit class only */
+        if (!(u->flags & AI_U_BOARD) && !a->dormant && a->kind != GP_MONITOR && danger_tick(w, g, a, k)) continue;   /* a moving vehicle's or a live grenade's danger zone: walk out of its way (the boarding unit walks to that vehicle); a fighting actor too (the dive path has no class test, OpenCE actions.c:4684-4764; only the walk-off fallback :4767-4783 does, the port's walk is the stand-in for the dive) */
         if (u->flags & AI_U_BOARD) {
             /* action_vehicle (ai/action_vehicle.c action_vehicle_perform :775): the unit walks to its seat and does nothing else, a command list, a firing position and a chase
              * are other actions (actions.c actor_action_change replaces the action). The destination is the level's (vehicle.c vehicle_board_step); a unit with no walk any more
