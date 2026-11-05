@@ -1,4 +1,5 @@
 """Fixed DNS and TLS SNI gate fixtures; no remote directory contacted."""
+import time
 import socket
 import struct
 import subprocess
@@ -92,6 +93,29 @@ class DirectoryTests(unittest.TestCase):
                 conn.close()
             finally:g.close()
         finally:listener.close()
+
+    def test_admitted_flow_survives_a_long_crypto_pause(self):
+        # Join stall: ClientKeyExchange after 30+ s of SH-4 crypto was refused for good.
+        listener=self.listener();g=Guest(directory=(HOST,ADDRESS),seconds=120)
+        try:
+            conn,ack=self.connect(g,listener);hello=client_hello();conn.settimeout(2)
+            g.send(tcp(g.addr,ADDRESS,52001,443,101,ack,0x18,hello))
+            data=b''
+            while len(data)<len(hello):data+=conn.recv(4096)
+            time.sleep(31)
+            key_exchange=bytes.fromhex('160303004610')+bytes(120)
+            g.send(tcp(g.addr,ADDRESS,52001,443,101+len(hello),ack,0x18,key_exchange))
+            data=b''
+            while len(data)<len(key_exchange):data+=conn.recv(4096)
+            self.assertEqual(data,key_exchange)
+            # A quiet admitted flow gives up its slot when the table is full; new joins are never locked out.
+            time.sleep(31)
+            for port in range(53000,53008):
+                g.send(tcp(g.addr,ADDRESS,port,443,100,0,2))
+                accepted,_=listener.accept();accepted.close()
+            conn.close()
+        finally:log=g.close();listener.close()
+        self.assertIn('refused=0',log)
 
 
 if __name__=='__main__':unittest.main()

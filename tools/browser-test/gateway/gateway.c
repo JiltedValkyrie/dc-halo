@@ -19,6 +19,7 @@
 #define FLOW_IDLE_MS 20000 /* Outlasts the game's 15 s drop timer. */
 #define POLL_MAX 64
 #define TLS_FLOWS 8
+#define TLS_OPEN_QUIET_MS 180000
 #define TLS_HELLO_MAX 8192
 #define TLS_FRAMES 8
 static const uint8_t guest_mac[6] = {0x0c,0x0a,0x0f,0x0e,0,0};
@@ -270,12 +271,16 @@ static int directory_tls(Gateway *g,const uint8_t *f,size_t n) {
     size_t payload=be16(f+16)-20-header; uint32_t seq=be32(f+38);
     TlsFlow *flow=NULL;int64_t now=now_ms();
     for(unsigned i=0;i<TLS_FLOWS;i++) {
-        if(g->tls[i].state && now-g->tls[i].seen>30000)g->tls[i].state=0;
+        /* An admitted flow stays while the guest does its SH-4 crypto, which can be quiet for longer than 30 s.
+           Forgetting it refused every later frame while TCP kept retransmitting. */
+        if(g->tls[i].state && now-g->tls[i].seen>(g->tls[i].state==2?TLS_OPEN_QUIET_MS:30000))g->tls[i].state=0;
         if(g->tls[i].state && g->tls[i].port==sport)flow=&g->tls[i];
     }
     if(flags&2) {
         if(payload || flags&(1|4|16))return 0;
         if(!flow)for(unsigned i=0;i<TLS_FLOWS;i++)if(!g->tls[i].state){flow=&g->tls[i];break;}
+        /* Table full: only an admitted flow quiet for 30 s may give up its slot, oldest first. */
+        if(!flow)for(unsigned i=0;i<TLS_FLOWS;i++)if(now-g->tls[i].seen>30000 && (!flow || g->tls[i].seen<flow->seen))flow=&g->tls[i];
         if(!flow)return 0;
         if(flow->port!=sport || flow->initial!=seq || !flow->state) {
             memset(flow,0,sizeof *flow);flow->port=(uint16_t)sport;flow->initial=seq;flow->next=seq+1;flow->state=1;
