@@ -68,7 +68,7 @@ BAKE_EFFORTS = ("Max (Sequential)", "Hunks (3 at a time, sequentially)")
 
 def bake_effort(cfg):
     value = cfg.get("BAKE_EFFORT", "")
-    return value if value in BAKE_EFFORTS else BAKE_EFFORTS[1]
+    return value if value in BAKE_EFFORTS else BAKE_EFFORTS[0]
 
 # What to do about each failed doctor line: the same words in the terminal and in the window.
 FIX = {
