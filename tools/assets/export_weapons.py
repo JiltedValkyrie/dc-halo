@@ -262,8 +262,8 @@ MELEE_MATERIALS = "<33I"
 # u8 crouch type (actor_definitions.h _defensive_crouch_*), u8 flags (DEFENSE_FLAG_*), u8 leader kind + 1 (J2c: the actr `leader type` as a
 # src/gameplay.h GP_* kind, 0 none; a v7 file from before J2c has 0 there), pad 1, then 18 f32 in DEFENSE_FIELDS order (times in seconds,
 # angles in radians). Only the actr kinds the runtime models get a row (DEFENSE_TYPES: the Jackal's `hide behind shield`, docs/ENEMY_BEHAVIOUR.md J2a).
-DEFENSE = "<3Bx18f"
-MAX_DEFENSES = 4                # src/weapon.c MAX_DEFENSES
+DEFENSE = "<4B18f"   # crouch type, flags, leader kind, attacking evasion threshold in hundredths (F-GRUNT-GRENADE; was a pad byte), 18 floats
+MAX_DEFENSES = 8                # src/weapon.c MAX_DEFENSES (WPN_MAX_DEFENSES): c40 / d20 carry 8 (3 Jackal / Grunt / Elite pairs and the specops)
 # v14 perception row (src/weapon.h wpn_percep_t, 52 B), parallel to the variants: the actv's actr `perception` fields (OpenCE ai/actor_definitions.h, read by
 # ai/actor_perception.c actor_get_vision_distances :1348, actor_visibility_at_point :2398, actor_audibility_at_point :2582) and the actv's `modified vision range`
 # (a value above 0 replaces the maximum vision distance, actor_perception.c:2411-2415). u32 actr flags, then 12 f32 in PERCEP_FIELDS order (distances in wu, angles in radians,
@@ -299,7 +299,9 @@ TINT_INPUTS = {"recent shield damage": 1, "shield vitality": 2, "recent body dam
 TINT_MAPS = ("linear", "early", "very early", "late", "very late", "cosine")   # periodic_functions.c:175-183 transition functions (src/actor_tint.h)
 TINT_BOUNDS = ("clip", "clip and normalize", "scale to fit")                  # WPN_TINT_BOUNDS_*
 TINT_PATTERN = ("constant alpha 0", "1 clamp x", "constant color 0", "clamp x", "constant alpha 0", "clamp x", "constant color 1", "clamp x")
-DEFENSE_TYPES = ("hide behind shield",)
+DEFENSE_TYPES = ("hide behind shield", "danger", "low shields")   # danger / low shields only for the PANIC_ACTRS (F-GRUNT-PANIC): the panic block, no defensive crouch
+PANIC_ACTRS = ("grunt", "elite")     # actr names (path leaf) whose panic block is kept besides the Jackal's; marines, crew, flood and the stealth elites (crouch type never) stay out
+PANIC_ROWS_OFF_MAPS = ("a10",)       # a10 FROZEN (F78 / F82): its weapons.bin keeps the Jackal rows only, byte for byte as before F-GRUNT-PANIC
 DEFENSE_FLAG_BITS = ((5, 1), (28, 2), (29, 4), (23, 8))   # actr flag bit -> row flag: crouch try not to move, cannot move crouching,
                                                           # fixed crouch facing, crouch when hiding from unopposable enemy
 LEADER_KINDS = {"elite": actor_kinds.GP_ELITE, "jackal": actor_kinds.GP_JACKAL, "grunt": actor_kinds.GP_GRUNT, "hunter": actor_kinds.GP_HUNTER, "marine": actor_kinds.GP_MARINE,
@@ -1395,8 +1397,9 @@ def ai_fire_record(variant, firing, unit_path, body):
 class Defenses:
     """The v7 defense block: one row per actr tag of a modelled defensive crouch type (DEFENSE_TYPES), in first-use order."""
 
-    def __init__(self):
+    def __init__(self, panic_rows=True):
         self.records, self.infos, self.by_tag = [], [], {}
+        self.panic_rows = panic_rows   # False: only the Jackal's hide behind shield row (a10)
 
     def add(self, actr):
         """Row index of the actr's defense block, 0xFF when the runtime does not model its kind (or no actr)."""
@@ -1405,7 +1408,9 @@ class Defenses:
         if actr.tag.index in self.by_tag:
             return self.by_tag[actr.tag.index]
         n = actr.tag.node
-        if n["defensive crouch type"] not in DEFENSE_TYPES:
+        kind = n["defensive crouch type"]
+        panic_only = kind != DEFENSE_TYPES[0]
+        if kind not in DEFENSE_TYPES or (panic_only and not (self.panic_rows and any(w in actr.tag.path.rsplit("\\", 1)[-1] for w in PANIC_ACTRS))):
             self.by_tag[actr.tag.index] = 0xFF
             return 0xFF
         if len(self.records) >= MAX_DEFENSES:
@@ -1414,8 +1419,9 @@ class Defenses:
         values = [float(n[f]) if isinstance(f, str) else float(pair(n[f[0]])[f[1]]) for f in DEFENSE_FIELDS]
         self.by_tag[actr.tag.index] = len(self.records)
         leader = LEADER_KINDS.get(n["leader type"], -1) + 1   # J2c: actor_stimulus.c:698-771 the leader whose death panics this actor
-        self.records.append(struct.pack(DEFENSE, enum(n, "defensive crouch type"), flags, leader, *values))
-        self.infos.append(dict(actr=actr.tag.path, crouch_type=n["defensive crouch type"], flags=flags, leader_kind=leader - 1,
+        evasion = max(0, min(255, int(round(float(n["attacking evasion threshold"]) * 100.0))))   # actions.c:4321 handle_evasion: perceived_danger over it
+        self.records.append(struct.pack(DEFENSE, enum(n, "defensive crouch type"), flags, leader, evasion, *values))
+        self.infos.append(dict(actr=actr.tag.path, crouch_type=n["defensive crouch type"], flags=flags, leader_kind=leader - 1, evasion_attacking=evasion / 100.0,
                                **{(f if isinstance(f, str) else f"{f[0]} {('lo', 'hi')[f[1]]}"): v for f, v in zip(DEFENSE_FIELDS, values)}))
         return self.by_tag[actr.tag.index]
 
@@ -1802,7 +1808,7 @@ def build(m):
     grenade_equipment = [struct.unpack_from("<I", g, 0)[0] for g in grenades]
     tinfo = []
     bodies = Bodies()
-    defenses = Defenses()
+    defenses = Defenses(m.by_id[m.scenario_id].path.rsplit("\\", 1)[-1] not in PANIC_ROWS_OFF_MAPS)
     tints, appear, palette, picks, percep = Tints(), [], Palette(), [], []
     variants, vinfo, aifire = variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses, tints, appear, palette, picks, percep)
     # the player: matg `player information` unit (the cyborg), a victim like any other (damage.c object_damage_* read its collision model)

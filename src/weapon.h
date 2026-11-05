@@ -294,7 +294,9 @@ typedef struct {
  * The actr `defensive` block (OpenCE ai/actor_definitions.h:165-205) and its crouch flags (:28-59), for the actr kinds the runtime models
  * (tools/assets/export_weapons.py DEFENSE_TYPES: the Jackal's `hide behind shield`). Times in seconds, angles in radians. */
 #define WPN_NO_DEFENSE 0xFFu
-#define WPN_MAX_DEFENSES 4
+#define WPN_MAX_DEFENSES 8   /* c40 / d20: Jackal, Grunt and Elite pairs and the specops (F-GRUNT-PANIC); 76 B each, resident */
+#define WPN_CROUCH_DANGER 1u                       /* the Grunt (F-GRUNT-PANIC): a panic row only, no defensive crouch (the port has no danger emotion) */
+#define WPN_CROUCH_LOW_SHIELDS 2u                  /* the Elite: a panic row only */
 #define WPN_CROUCH_HIDE_BEHIND_SHIELD 3u           /* _defensive_crouch_hide_behind_shield (actor_perception.c:3616-3621) */
 #define WPN_DEFENSE_TRY_NOT_TO_MOVE 1u             /* actr flag 5 crouch try not to move (action_fight.c:142-193) */
 #define WPN_DEFENSE_CANNOT_MOVE_CROUCHING 2u       /* actr flag 28 (actor_moving.c:3431-3437) */
@@ -303,7 +305,7 @@ typedef struct {
 typedef struct {
     uint8_t crouch_type, flags;
     uint8_t leader_kind;   /* J2c: the actr `leader type` as a gameplay.h GP_* kind + 1, 0 none (actor_stimulus.c:698-771); 0 in a v7 file from before J2c */
-    uint8_t pad;
+    uint8_t evasion_attacking_pc;   /* F-GRUNT-GRENADE: the actr `attacking evasion threshold` in hundredths (grunt 110-130, elite 130-155), 0 in a bin from before it (src/gameplay.c danger_step) */
     float threshold_attacking, threshold_defending;   /* `attacking / defending crouch threshold` */
     float min_crouch_time, min_stand_time;            /* the defensive crouch hold (actor_perception.c:3648-3679) */
     float stationary_facing_angle, change_facing_stand_time;
