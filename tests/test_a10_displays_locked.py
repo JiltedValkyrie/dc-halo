@@ -6,7 +6,7 @@ each screen material uses (F82: frame = base x (lightmap + glow), so a lighting 
 SI_* constants, the loader row, the offset colour, the 2ab header).
 LIMITS: a source pin cannot cover what those functions call (chunk batching, texture upload / mips, fog, PVR list sort, the bump path); the proof for a change there is a byte compare of the displays'
 output (tests/test_a10_bridge_isolation.py compares the display's texanim VALUES on the host, it does not render). Spans pinned by hash: draw_self_illum, si_fill, ta_layers_multiplied_drop, dynlight_self_illum,
-dynlight_si_colour, the dyn_bind span from `free(material_si);` to `if (!dyn_set.object_count) return;` (any edit of the self-illumination loading inside it fails, lamps included, by design) and the detail-layer
+dynlight_si_colour, the dyn_bind span from `static void dyn_bind(void) {` to `if (!dyn_set.object_count) return;` (any edit of the self-illumination loading inside it fails, lamps included, by design) and the detail-layer
 header block from its pvr_poly_cxt_txr to pvr_poly_compile(&t->detail_mul2, &c). Not pinned (other objects): `monitor glow` 3295, `monitor glass` 3296 / 3297, every lamp.
 Never re-pin to make it pass: prove the displays identical (same sha256), or the change is not allowed. The baked pieces are skipped when assets_build/a10 is absent; the source pins always run.
 Pinned values: tests/a10_displays_locked_data.py (generated from the booted-approved bake; print them with `python tests/test_a10_displays_locked.py --print`)."""
@@ -184,7 +184,7 @@ def source_facts():
     return dict(
         draw_self_illum=sha(code_only(span(LEVEL, "static void draw_self_illum(", "\n}\n")).encode()),
         si_fill=sha(code_only(span(LEVEL, "static void si_fill(", "\n}\n")).encode()),
-        si_loader=sha(code_only(span(LEVEL, "free(material_si); free(material_si_tex);", "if (!dyn_set.object_count) return;")).encode()),
+        si_loader=sha(code_only(span(LEVEL, "static void dyn_bind(void) {", "if (!dyn_set.object_count) return;")).encode()),
         si_header=sha(code_only(header_block()).encode()),
         dynlight_self_illum=sha(code_only(span(DYNLIGHT_C, "const dynlight_si_t *dynlight_self_illum(", "\n}\n")).encode()),
         dynlight_si_colour=sha(code_only(span(DYNLIGHT_C, "void dynlight_si_colour(", "\n}\n")).encode()),

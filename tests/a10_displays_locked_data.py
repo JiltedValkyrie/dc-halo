@@ -85,5 +85,5 @@ LOCK = {'f78': {'bitmaps': {1706: [(0, 89430, 512, 'd05ab18b0c7056ca')], 1708: [
             'multiplied_paths': 'b9ac264a9d26c469',
             'si_fill': 'eaceb5e785d37fbc',
             'si_header': '337d1035c36bc335',
-            'si_loader': '591d0e86360d1ae2',
+            'si_loader': 'a13e4fc3edb1831d',
             'ta_layers_multiplied_drop': 'dd6dd359bb9392d9'}}
