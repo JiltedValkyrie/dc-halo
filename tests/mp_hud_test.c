@@ -141,6 +141,9 @@ static void names(void) {   /* Scholar's pick (docs/archive/multiplayer/MP_BOT_N
       char line[96]; int sound;
       mp_hud_test_online(&g, 0, 2, human, 4);
       CHECK(mp_hud_kill_text(line, sizeof line, &g, MP_MSG_KILLED_BY_PLAYER, 0, 1, &sound) > 0 && strstr(line, "HOST") && strstr(line, "GUEST") && !strstr(line, "Zealot") && !strstr(line, "Spartan"), "the feed names both humans");
+      { static const char *const longest[2] = { "ABCDEFGHIJK", "ABCDEFGHI-2" };   /* the longest roster names (net_roster.h): the feed's buffer holds both whole */
+        mp_hud_test_online(&g, 0, 2, longest, 4);
+        CHECK(mp_hud_kill_text(line, sizeof line, &g, MP_MSG_KILLED_BY_PLAYER, 0, 1, &sound) > 0 && strstr(line, longest[0]) && strstr(line, longest[1]), "the longest names fit the feed"); }
       SAME(mp_hud_wire_name(0, 1, ""), MP_HUD_HUMAN_NAME, "an empty wire name is never a blank label");
       SAME(mp_hud_wire_name(1, 1, NULL), "Zealot", "a lone host's first bot keeps its name");
       game(&g, 0, 2);

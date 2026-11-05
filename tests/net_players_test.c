@@ -180,6 +180,25 @@ int main(void) {
         CHECK(t.p[0].colour == NET_COLOUR_TEAM_GAME && t.p[1].colour == (NET_COLOUR_TEAM_GAME | NET_COLOUR_BLUE) && t.p[2].colour == NET_COLOUR_TEAM_GAME);   /* team game: teams only */
         names[0].colour = names[1].colour = names[2].colour = names[3].colour = 0;
     }
+    {   /* names: the same name on the host's roster, on every console; own name kept */
+        reset();
+        strcpy(names[1].name, "HOST");
+        host(NET_LINK_BBA, 0); join(1, NET_LINK_BBA);
+        CHECK(!strcmp(l[0].roster.p[0].name, "HOST") && !strcmp(l[0].roster.p[1].name, "HOST-2") && !strcmp(l[1].roster.p[1].name, "HOST-2") && !strcmp(l[1].roster.p[0].name, "HOST"));
+        CHECK(!strcmp(l[1].play.me.name, "HOST") && !strcmp(names[1].name, "HOST"));
+        strcpy(names[1].name, "ANN");
+        net_roster_t t; memset(&t, 0, sizeof t); t.humans = 4;
+        const uint8_t order[4] = { 0, 1, 2, 3 };
+        strcpy(t.p[0].name, "SPC"); strcpy(t.p[1].name, "SPC"); strcpy(t.p[2].name, "SPC-2"); strcpy(t.p[3].name, "SPC");
+        net_roster_resolve_names(&t, order);
+        CHECK(!strcmp(t.p[0].name, "SPC") && !strcmp(t.p[1].name, "SPC-3") && !strcmp(t.p[2].name, "SPC-2") && !strcmp(t.p[3].name, "SPC-4"));
+        t.humans = 2; strcpy(t.p[0].name, "ABCDEFGHIJK"); strcpy(t.p[1].name, "ABCDEFGHIJK");
+        net_roster_resolve_names(&t, order);
+        CHECK(!strcmp(t.p[1].name, "ABCDEFGHI-2") && strlen(t.p[1].name) <= NET_NAME_MAX);   /* the longest wire name still fits */
+        uint8_t b[NET_ROSTER_BYTES]; t.version = 1; t.you = 1;
+        const unsigned w = net_roster_put(b, &t, 1, 1, 2); net_roster_t back; memset(&back, 0, sizeof back);
+        CHECK(net_roster_take(&back, 1, 2, b, w) && !strcmp(back.p[1].name, "ABCDEFGHI-2"));
+    }
     printf("net_players: %d failures\n", failures);
     return failures != 0;
 }
