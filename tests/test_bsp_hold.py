@@ -89,7 +89,10 @@ class Hold(unittest.TestCase):
         self.assertIn("campaign_bsp_hold_early(map_current());", fresh)                 # before map_data_load / weapon_defs_load / campaign_load
         scene = LEVEL[LEVEL.index("voice_read=voice_write=0;voice_started=0;dialogue_stop();"):]
         self.assertLess(scene.index("campaign_bsp_hold_early(map_current());"), scene.index("cinematic_load(NULL)"))
-        self.assertIn("if(!forced_status) campaign_bsp_hold_named(name);", LEVEL)
+        self.assertIn("if(!forced_status) {", LEVEL)
+        hold = LEVEL[LEVEL.index("F-C40-LOAD: the shrunk tag-name table"):]
+        hold = hold[:hold.index("level_view(name,controls,video,1)")]
+        self.assertLess(hold.index("if(asset_tag_names_dropped()) asset_tagindex_close();"), hold.index("campaign_bsp_hold_named(name);"))   # F-C40-LOAD: the shrunk name table goes back BEFORE the hold, not under it
         self.assertIn("unload_assets();campaign_bsp_hold_named(bsp_name);", LEVEL)
         self.assertRegex(LEVEL, r"campaign_bsp_level_end\(\);[^\n]*a scene that never reached its BSP load")   # an arena stays, a plain hold goes back
 

@@ -99,6 +99,15 @@ static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_
 static uint8_t opening_quiet;   /* level.c: F-START-POINT-OPENING (ef84bbe): the quiet opening's flag, declared before campaign_events */
 static void heap_leak_row(const char *where) { (void)where; }   /* level.c HEAPLEAK diagnostic */
 static void heap_census_row(const char *where) { (void)where; }   /* level.c HEAPCENSUS diagnostic (F128) */
+static void heap_walk_row(void) {}   /* level.c HEAPWALK diagnostic (F-C40-LOAD: also at a swap exit) */
+int asset_tag_names_dropped(void) { return 0; }   /* level.c F-C40-LOAD: the tag index is not the host harness's */
+void asset_tagindex_close(void) {}
+static void diag_diffctl_row(const char *when) { (void)when; }   /* level.c F-SPAWN-DIAG rows */
+static void diag_difficulty_row(void) {}
+typedef struct { int16_t slot; uint16_t id; int32_t tick; float at[3]; uint8_t shown; } unload_watch_t;   /* level.c AIPOST: the units that left a vehicle (watch rows) */
+static unload_watch_t unload_watch[4];
+static uint8_t unload_watch_rows;
+static uint32_t seat_pose_stale_logged;   /* level.c RIDERPOSE */
 static void campaign_bsp_hold_early(unsigned map) { (void)map; }   /* level.c: the early BSP hold (tests/test_bsp_hold.py); the host heap has no holes to hold */
 static void campaign_bsp_hold_named(const char *bsp_name) { (void)bsp_name; }
 static void *campaign_bsp_placeholder;   /* level.c: F the BSP heap-fragmentation placeholder (campaign_bsp_placeholder_reserve/_free are copied below) */

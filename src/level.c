@@ -2407,8 +2407,8 @@ static void heap_census_row(const char *where) {
         }
         p = next;
     }
-    printf("HEAPCENSUS %s: %lu chunks >= %u B (%lu KB, %lu not listed), %lu smaller (%lu KB)\n", where, big_n, HEAP_CENSUS_MIN, big_b / 1024,
-           big_n > HEAP_CENSUS_LINES ? big_n - HEAP_CENSUS_LINES : 0, small_n, small_b / 1024);
+    printf("HEAPCENSUS %s: %lu chunks >= %u B (%lu KB, %lu not listed), %lu smaller (%lu KB), arena %08lx..%08lx\n", where, big_n, HEAP_CENSUS_MIN, big_b / 1024,
+           big_n > HEAP_CENSUS_LINES ? big_n - HEAP_CENSUS_LINES : 0, small_n, small_b / 1024, (unsigned long)base, (unsigned long)top);
 }
 /* The menu and credits buffers that live only while their screen is up (src/menu_buffers.h; docs/archive/campaign/RAM_DEGRADE_LADDER.md F1-F4). F1 (scene.c) has none left: its frame goes to
  * the texture row by row. Called at the START of every load path (level_view, level_campaign, level_firefight, level_outpost_range, level_gallery, level_credits, level_outpost_intro,
@@ -35714,12 +35714,16 @@ begin_map:
         if(!name) { char text[96];snprintf(text,sizeof(text),"Level BSP %d unknown",loading_bsp);campaign_fail(text);goto done; }
         int status;
         revert:
-        if(!forced_status) campaign_bsp_hold_named(name);   /* this BSP's hole, held before level_view's own small loads (dialogue index, tuners, ...) */
+        if(!forced_status) {
+            /* F-C40-LOAD: the shrunk tag-name table (asset_tag_names_drop, ~33 KB) is a fresh small block the drop mallocs AFTER the map loaded, so it lands at the top of the arena and stands
+             * through every swap; the next BSP's hold (c40_b: 2,308,192 B in one piece) then starts under it. Given back here, before the hold; load_assets reopens it (tag_index_needs_open) only
+             * after the BSP block, and nothing between reads a name (level_view's own loads read files; the HUD, aim and rumble tags open it themselves after the load). */
+            if(asset_tag_names_dropped()) asset_tagindex_close();
+            campaign_bsp_hold_named(name);   /* this BSP's hole, held before level_view's own small loads (dialogue index, tuners, ...) */
+        }
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
-#if SHADERS_TEST
-        if(status==2||status==3||status==5) { heap_leak_row("swap exit"); heap_census_row("swap exit"); }   /* which swap shrinks the hole, and who pins it (c40_b, b2 boot); once per exit, the census on SERIAL LOG FULL only */
-#endif
+        if(status==2||status==3||status==5||status==6) { heap_leak_row("swap exit"); heap_walk_row(); heap_census_row("swap exit"); }   /* which swap or quit shrinks the hole, and who pins it (c40_b, b2 boot); once per exit, HEAPWALK / HEAPCENSUS on SERIAL LOG FULL only (serial_tier.h) */
         campaign_bsp_level_end();   /* load_assets freed it; a level_view that returned before its load (an early failure) must not keep the hole through the next scene (an arena stays: BSP ARENA) */
         forced_status=0;
         if(status==6) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;result=0;break; }
