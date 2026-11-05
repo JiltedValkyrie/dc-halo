@@ -36,7 +36,7 @@ int mp_net_match_state(const mp_net_ticket_t *ticket);
 int mp_net_loaded(const mp_net_ticket_t *ticket); /* successful asset load only */
 /* Current RUN only: guest sends INPUT/DAMAGE_ACK, host sends SNAP/DAMAGE
  * (damage kinds v3 only); 0 on refusal, else
- * packet bytes sent. Payloads are bounded by NET_MAX_PAYLOAD (200 B). */
+ * packet bytes sent. Payloads are bounded by NET_MAX_PAYLOAD (313 B). */
 unsigned mp_net_send(const mp_net_ticket_t *ticket, int kind, const void *data, unsigned len);
 /* Stop RUN retries only after the caller accepts valid gameplay input/state. */
 int mp_net_playing(const mp_net_ticket_t *ticket);

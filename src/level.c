@@ -1115,6 +1115,13 @@ static void mp_art_sync(void);   /* sync_actor_models: the flag, ball and track 
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
 #define MP_DRAW_OPTION VIDEO_DRAW_XTREME   /* F15.d (her b3 item 2): a match draws at 90 %, BUMP MAP off (video_apply_options); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
+static void mp_level_seat_rule(int vi, int self_rider, vehicle_entrant_t *rule);   /* who may enter: the other human (units.c:2993) */
+#define MP_NV_SMALL __attribute__((noinline, cold))   /* cold glue: resident offset budget */
+static int mp_nv_splat_by, mp_nv_runover;   /* the driver a run-over's damage belongs to, while vehicle_runover_frame runs */
+static int mp_level_remote_gun(int ai, float aim[3], unsigned *held);   /* the guest human at a gun (F-NET-VEH-COMBAT) */
+static int mp_nv_wire_exit;   /* a guest's exit starts only on the host's word */
+static void mp_level_vehicle_ctl(void);   /* the guest's INPUT drives its vehicle (F-NET-VEH-DRIVE) */
+static void mp_level_vehicles_guest(float dt, float focus[3]);   /* a guest's vehicles: the host's, eased (F-NET-VEH-GUEST) */
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
 #include "mp_colours.h"   /* F15.c: each match player's change colour (team red / blue, else the profile row) */
@@ -8976,7 +8983,7 @@ static uint32_t vehicle_armed_types(void) {
 /* One frame of the vehicles: reconcile, then the 30 Hz solver (vehicles_advance accumulates, 4 ticks at most). The focus is the player. */
 static void vehicles_frame(float dt, float focus[3]) {
 #if DCE_MULTIPLAYER
-    if (mp_level_guest()) return;
+    if (mp_level_guest()) { mp_level_vehicles_guest(dt, focus); return; }
 #endif
     vehicle_traces_frame = 0;
     if (!vehicle_ready || !coll_loaded()) { memset(actor_vehicle, 0, sizeof(actor_vehicle)); return; }
@@ -8987,6 +8994,9 @@ static void vehicles_frame(float dt, float focus[3]) {
     /* VEHICLES P4: an actor in the driver seat of a Ghost or a Wraith drives it (actor_move_update -> unit_control -> unit_update copies the throttle and
      * facing, units.c :5546-5568); a Warthog's AI driver is a passenger in OpenCE and writes nothing (vehicle_ai.h) */
     const int ai_traces = vehicle_ai_frame(&vehicles, &vehicle_defs, vehicle_ai_view, &world, vehicle_ctl);   /* the AI off: vf_target says -1, no input */
+#if DCE_MULTIPLAYER
+    mp_level_vehicle_ctl();
+#endif
     vehicles_advance(&vehicles, &vehicle_defs, &world, vehicle_ctl, focus, dt, &vehicle_accum, &traces);
     vehicle_traces_frame = (uint32_t)(traces + ai_traces);
     memset(vehicle_ctl, 0, sizeof(vehicle_ctl));   /* the seated input of the next frame fills it again */
@@ -30342,6 +30352,9 @@ static void vehicle_body_centre(float centre[3]) {
  * entrant is a player and not an enemy of the actor's team (the player's team is GP_PLAYER, game team 1, players.c:1258). enemy_aboard: units.c:2984 unit_can_enter_seat, a child unit of a team
  * hostile to the player. Only the resident actors are known: a reserved squad seat whose unit is not resident (vehicle_ride_bind) is neither (it is far from the player). */
 static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) {
+#if DCE_MULTIPLAYER
+    if (mp_mode == 2) { mp_level_seat_rule(vi, 1, rule); return; }
+#endif
     memset(rule, 0, sizeof(*rule));
     const vehicle_t *v = &vehicles.v[vi];
     for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
@@ -30628,7 +30641,7 @@ static void vehicle_player_enter(int vi, int seat) {
  * ai_try_vehicle_eviction(.., TRUE) (the stimulus; the rider gets out on its next decision, vehicle_riders_tick). No swap: the seat is free for the NEXT press. Any seat, the driver's too. */
 static void vehicle_player_action(void) {
 #if DCE_MULTIPLAYER
-    if (mp_mode == 2) return;   /* DEPARTURE F-NET-VEHICLES: nobody enters online until vehicles replicate */
+    if (mp_level_guest()) return;   /* the press travels in INPUT; the host answers in the next SNAP (mp_level_remote_seat) */
 #endif
     const int vi = vehicle_offer.object, seat = vehicle_offer.seat;
     if (vi < 0 || vi >= VEHICLE_MAX || !vehicles.v[vi].created) return;
@@ -31741,6 +31754,11 @@ static void vehicle_guns_frame(float dt) {
                 held = vehicle_gun_player_held; want = vehicle_gun_player_aim; owner = -1;
             } else if (ai >= 0) {
                 owner = ai;
+#if DCE_MULTIPLAYER
+                const int remote_gun = mp_level_remote_gun(ai, desired, &held);   /* units.c:5590: a human gunner's own aim and triggers */
+                if (remote_gun) want = desired;
+                else
+#endif
                 if (vehicle_gun_has_aim[vi]) {
                     /* 9c AIM_barrel: the gunner's aim is its burst aim vector (actor_combat.c:1891-1900 weapon_aim -> projectiles.c:2061 projectile_aim: the Wraith mortar's
                      * ballistic low arc, a straight line for the rest) from the muzzle to the burst target; the vehicle's aim follows it (units.c:5590), so the mortar lifts */
@@ -31760,6 +31778,9 @@ static void vehicle_guns_frame(float dt) {
                 }
                 if (vehicle_gun_pulls[vi]) vehicle_gun_pulls[vi]--;
                 error = vehicle_gun_error[vi];
+#if DCE_MULTIPLAYER
+                if (remote_gun) error = -1.0f;
+#endif
             } else {   /* the AI pilot of a fighter: fixed guns along the hull, fired when the target is in range and aligned */
                 owner = pilot;
                 held = vehicle_pilot_fire(vi, v, pilot, wpn_vehicle_ai_fire(m->weapon), wants, aim_dot >= VEHICLE_GUN_ALIGNED, strafe);
@@ -31824,6 +31845,9 @@ static void vehicle_runover_frame(void) {
         /* No hull parts (a stale vehcoll.pak, a type not baked solid): the spheres stand in for the hull and reach past it, so they hurt only a vehicle that moves
          * (physics.c:1145 vehicle_speed > 1/15); OpenCE's relative-speed clause (:1146-1149) needs the real hull contact. Dreamcast adaptation, see above. */
         const int moving = v->vel[0] * v->vel[0] + v->vel[1] * v->vel[1] + v->vel[2] * v->vel[2] > VEHICLE_RUNOVER_SLOW * VEHICLE_RUNOVER_SLOW;
+#if DCE_MULTIPLAYER
+        mp_nv_runover = mp_mode == 2; mp_nv_splat_by = mp_nv_splat_attacker(v->driver, GP_TARGET_NONE);
+#endif
         for (int slot = 0; slot < GP_MAX_ACTORS; slot++) {
             gameplay_actor_t *a = &gameplay.actors[slot];
             if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED)) continue;
@@ -31852,6 +31876,9 @@ static void vehicle_runover_frame(void) {
             if (r.damage && !grace) gameplay_damage_player(&gameplay, damage, &combat_world);
         }
     }
+#if DCE_MULTIPLAYER
+    mp_nv_runover = 0;
+#endif
 }
 
 /* After the vehicles ran: every seated actor is held at its seat marker (the vehicle's pose, units.c object_attach_to_marker); one whose vehicle went away, or who
@@ -31931,6 +31958,9 @@ static void vehicle_riders_frame(void) {
 /* the press of the action button on a seated player (biped_update -> unit_try_and_exit_seat), or the script's unit_exit_vehicle (player0): the exit clip starts */
 static void vehicle_player_request_exit(void) {
     if (player_vehicle < 0) return;
+#if DCE_MULTIPLAYER
+    if (mp_level_guest() && !mp_nv_wire_exit) return;   /* the press travels in INPUT; the host answers (F-NET-VEH-SEATS) */
+#endif
     const vehicle_t *v = &vehicles.v[player_vehicle];
     int clip = player_seat < VEHICLE_SEATS_DRAWN && vehicle_seat_draw[v->type][player_seat].ok ? vehicle_seat_draw[v->type][player_seat].exit : -1;
     if (vehicle_exit_request(&vehicles, player_vehicle, vehicle_clip_ticks(clip)) && clip >= 0 && vehicle_seat_draw[v->type][player_seat].exit_snd != 0xFFFFFFFFu)
@@ -38917,6 +38947,13 @@ typedef struct {
     uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
     uint32_t item_mask[2], item_ms, item_tick; uint8_t item_valid, item_dirty; /* ITEMS: shown spots, send time / newest tick */
     uint8_t damage_velocity_valid, damage_hit_valid; uint16_t damage_dropped; /* dropped: host reactions refused by a full queue */
+    mp_nv_host_t nv_host;                 /* vehicles on the wire (mp_net_vehicles.h), same work union */
+    mp_nv_packet_t nv_rx; uint8_t nv_fresh; /* guest: newest trailer, not yet applied */
+    mp_nv_track_t nv_track[MP_NV_TRACKS]; /* guest: per vehicle slot, the host's newest pose */
+    mp_nv_own_t nv_own;                   /* guest: its own vehicle's history */
+    net_action_t nv_action;               /* host: the guest's latest action while seated */
+    int32_t nv_empty_hit[NET_MAX_PLAYERS]; /* host: last run over by an empty vehicle, match tick + 1 */
+    uint8_t nv_seated, nv_rebase;         /* host: the guest's actor had a seat last tick; guest: take the next placed pose whole */
 } mp_online_t;
 _Static_assert(sizeof(mp_online_t) <= sizeof(mp_nav_work_t), "online state reuses bot navigation storage");
 _Static_assert(_Alignof(mp_online_t) <= _Alignof(mp_nav_work_t), "online state does not grow match alignment");
@@ -39188,8 +39225,8 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
     }
     if (r->online.ticket.role == NET_ROLE_GUEST && kind == NET_K_SNAP) {
         const unsigned proto = r->online.ticket.proto;
-        const int accepted = proto == NET_PROTO ? mp_authority_take(&r->online.snapshot, &r->online.authority,
-            r->online.ticket.nonce, r->online.ticket.match.seed, data, len) :
+        const int accepted = proto == NET_PROTO ? mp_nv_snap_take(&r->online.snapshot, &r->online.authority,
+            r->online.ticket.nonce, r->online.ticket.match.seed, data, len, &r->online.nv_rx, &r->online.nv_fresh) :
             (proto == NET_PROTO_LEGACY || proto == NET_PROTO_V2) && mp_snapshot_take(&r->online.snapshot, data, len);
         if (accepted) (void)mp_net_playing(&r->online.ticket);
     }
@@ -39605,6 +39642,10 @@ static float mp_level_rand(void *user) {   /* the start picker's random (xorshif
 static void mp_level_on_damage(void *user, int victim, int attacker, float amount) {
     mp_run_t *r = (mp_run_t *)user;
     const int v = mp_match_player(&r->match, victim);
+    if (mp_nv_runover) {
+        if (mp_nv_splat_by != GP_TARGET_NONE) attacker = mp_nv_splat_by;   /* physics.c:1153-1170 */
+        else if (v >= 0 && (unsigned)v < NET_MAX_PLAYERS) r->online.nv_empty_hit[v] = (int32_t)r->match.game.tick + 1;
+    }
     if (v != MP_NONE && v < MP_MAX_PLAYERS && amount > 0.0f) r->blow[v] = (int16_t)attacker;
     mp_match_on_damage(&r->match, victim, attacker, amount);
 }
@@ -39939,6 +39980,8 @@ static void mp_level_died(mp_run_t *r, int p) {
         r->online.dead_killer[p] = credited >= 0 && (unsigned)credited < NET_MAX_PLAYERS ? (uint8_t)credited : NET_SNAP_NO_PLAYER;
         r->online.dead_flags[p] = credited >= 0 && (unsigned)credited < NET_MAX_PLAYERS && !mp_enemies(&r->match.game, p, credited)
             ? NET_SNAP_FRIENDLY_FIRE : 0;
+        if (r->online.nv_empty_hit[p] && r->match.game.tick + 1 - r->online.nv_empty_hit[p] <= 2 && (credited < 0 || credited == p))
+            r->online.dead_flags[p] |= NET_SNAP_KILLED_BY_VEHICLE;   /* NDc:3383 */
     }
     r->blow[p] = GP_TARGET_NONE;
     if (p == 0) mp_deathvox_play(0, mp_dv_voc(gameplay.player.hit_ownerless, 0, 0, mp_dv_severe(&mp_dv, 0)), cam, 1);   /* F15.y: the human's (a bot's: voice_event) */
@@ -40057,6 +40100,7 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
             s->shield = a->max_shield > 0.0f ? shz_divf(a->shield, a->max_shield) : 0.0f;
             s->weapon = mp_weapon_selected_slot(r->online.arms.slot_kind, &r->online.arms.weapon);
             s->buttons = r->online.remote_buttons;
+            if (a->ai_flags & GP_AI_SEATED) s->flags &= (uint8_t)~NET_SNAP_PLACED;   /* NDc:1715 riding: its position is the seat's */
             if (mp_prediction_host_echo(&r->online.host_prediction, (uint32_t)r->match.game.tick,
                     r->online.authority.player[p].life, &s->predicted_time)) s->flags |= NET_SNAP_PREDICTED;
             if (!a->shield_stun && a->shield > 0.0f && a->shield < a->max_shield) s->flags |= NET_SNAP_SHIELD_CHARGING;
@@ -40179,7 +40223,9 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
             memset(gameplay.player.knock, 0, sizeof gameplay.player.knock);
             gameplay.player.stun_ticks = 0; gameplay.player.body_stun = 0.0f;
         }
-        const int new_life = local_new || !r->online.guest_valid;
+        const int rebase = r->online.nv_rebase && (local->flags & NET_SNAP_PLACED);   /* just out of a seat: the host's spot */
+        if (rebase) r->online.nv_rebase = 0;
+        const int new_life = local_new || !r->online.guest_valid || rebase;
         const int lift = player_grounded && player_lift.ticks == ELEVATOR_STICKY_TICKS ? player_lift.device : -1;
         if (new_life) memcpy(gameplay.player_pos, local->pos, sizeof local->pos);
         const int corrected = new_life ? 1 : mp_prediction_correct(&r->online.prediction,
@@ -40253,6 +40299,10 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
     net_action_t action;
     mp_input_sample(&r->online.outgoing, co, pose, a, zooms, no_grenades, yaw, pitch, crouch_latched,
         blocked || !r->online.guest_valid || gameplay.player.dead || r->match.game.over, &action);
+    if (player_vehicle >= 0 && !blocked) {   /* the driver's brake and crouch are held controls (controls_vehicle_map) */
+        if (co->held & (1u << ACT_JUMP)) action.flags |= NET_INPUT_JUMP;
+        if (co->held & (1u << ACT_CROUCH)) action.flags |= NET_INPUT_CROUCH; else action.flags &= (uint16_t)~NET_INPUT_CROUCH;
+    }
     net_input_t input;
     const uint32_t host_time = r->online.snapshot.clock.valid ? (uint32_t)r->online.authority.rules_tick : NET_INPUT_NO_TIME;
     if (!mp_input_advance(&r->online.outgoing, gameplay.tick, host_time, &action,
@@ -40269,6 +40319,48 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
     const unsigned len = mp_input_put(data, r->online.ticket.proto, &input,
         r->online.ticket.nonce, r->online.ticket.match.seed, r->online.outgoing.life, &prediction);
     if (len) (void)mp_net_send(&r->online.ticket, NET_K_INPUT, data, len);
+}
+
+/* One vehicle as the wire carries it. Wire player 0 is the host's human, 1 the guest's actor. */
+MP_NV_SMALL static void mp_level_vehicle_entry(int vi, mp_nv_entry_t *e) {
+    const vehicle_t *v = &vehicles.v[vi];
+    const dcvh_type_t *t = &vehicle_defs.types[v->type];
+    const int slot = mp_level_bot_slot(1);
+    memset(e, 0, sizeof *e);
+    e->placement = (uint8_t)v->placement;
+    e->flags = (uint8_t)((v->at_rest ? 0u : MP_NV_MOVING) | ((v->flags & VEH_F_DEAD) ? MP_NV_DEAD : 0u));
+    e->seat[0] = (uint8_t)(vehicle_player_seat(v) + 1);
+    e->seat[1] = slot >= 0 ? (uint8_t)(vehicle_actor_seat(v, slot) + 1) : 0u;
+    if (e->seat[0] && v->seat_phase >= VEHICLE_PHASE_EXITING) e->flags |= MP_NV_EXIT_P0;
+    if (e->seat[1] && actor_seat_anim[slot].id == gameplay.actors[slot].id && actor_seat_anim[slot].phase == RIDER_PHASE_EXITING) e->flags |= MP_NV_EXIT_P1;
+    e->body = (uint8_t)net_snap_round(shz_clampf((v->flags & VEH_F_DAMAGED) ? v->body : 1.0f, 0.0f, 1.0f) * 255.0f);
+    e->wheel = t->wheel_circumference > 0.0f ? (uint8_t)net_snap_round(shz_clampf(shz_divf(v->wheel, t->wheel_circumference), 0.0f, 1.0f) * 255.0f) : 0u;
+    e->turn = (int8_t)net_snap_round(shz_clampf(v->turn, -1.0f, 1.0f) * 127.0f);
+    e->speed = (int8_t)net_snap_round(shz_clampf(v->speed, -1.0f, 1.0f) * 127.0f);
+    memcpy(e->susp, v->susp, sizeof e->susp);
+    memcpy(e->com, v->com, 12); memcpy(e->forward, v->forward, 12); memcpy(e->up, v->up, 12); memcpy(e->vel, v->vel, 12);
+}
+
+/* The trailer after the match state: moving or changed vehicles, a resting keyframe when due. A SNAP with
+ * nothing to carry omits it except once a second, so the live set still repairs. Returns its bytes. */
+MP_NV_SMALL static unsigned mp_level_vehicles_put(mp_run_t *r, uint8_t *out, uint32_t tick) {
+    if (!vehicle_ready) return 0;
+    mp_nv_entry_t c[8];
+    unsigned n = 0;
+    uint64_t live = 0;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        if (!v->created || v->placement >= MP_NV_PLACEMENTS) continue;
+        live |= UINT64_C(1) << v->placement;
+        if (n < sizeof c / sizeof c[0]) mp_level_vehicle_entry(vi, &c[n++]);
+    }
+    uint8_t pick[MP_NV_MAX_ENTRIES];
+    const int bba = r->online.ticket.local_link == NET_LINK_BBA && r->online.ticket.peer_link == NET_LINK_BBA;
+    const unsigned got = mp_nv_pick(&r->online.nv_host, c, n, bba ? MP_NV_KEY_TICKS : MP_NV_KEY_TICKS_MODEM, tick, pick);
+    if (!got && tick % 30u) return 0;
+    mp_nv_entry_t e[MP_NV_MAX_ENTRIES];
+    for (unsigned i = 0; i < got; i++) e[i] = c[pick[i]];
+    return mp_nv_put(out, live, (uint16_t)r->online.input.last_tick, e, got);
 }
 
 /* Once per rendered frame after all due simulation steps: send only the newest
@@ -40290,6 +40382,7 @@ static void mp_level_snapshot_send(const controls_out_t *co) {
     if (proto == NET_PROTO) {
         mp_level_snapshot_authority(r);
         len = mp_authority_put(data, tick, state, &r->online.authority, r->online.ticket.nonce, r->online.ticket.match.seed);
+        if (len) len += mp_level_vehicles_put(r, data + len, tick);
     } else len = net_snap_put(data, tick, state, NET_MAX_PLAYERS);
     if (!len) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: invalid host state"); mp_leave = 1; return; }
     (void)mp_net_send(&r->online.ticket, NET_K_SNAP, data, len);
@@ -40829,10 +40922,98 @@ static void mp_level_remote_weapon(mp_run_t *r, const net_action_t *action) {
      * presentation still need wiring; entering RUN is not demo acceptance. */
 }
 
+/* What vehicle_riders_tick does for a match's two humans (no ai.bin: ai_frame never runs it; its 1 KB of AI decisions have no reader here):
+ * bipeds.c:4252-4256 biped_update throws both out of an upside-down vehicle; the guest's exit clip ends in unit_exit_seat_end. */
+MP_NV_SMALL static void mp_level_seats_tick(void) {
+    if (player_vehicle >= 0 && vehicle_ejects_riders(&vehicles.v[player_vehicle]) && vehicles.v[player_vehicle].seat_phase != VEHICLE_PHASE_EXIT_DONE) {
+        vehicles.v[player_vehicle].seat_phase = VEHICLE_PHASE_EXIT_DONE; vehicles.v[player_vehicle].seat_ticks = 0;
+    }
+    const int slot = mp_level_bot_slot(1);
+    if (slot < 0 || !(gameplay.actors[slot].ai_flags & GP_AI_SEATED) || !actor_vehicle[slot]) return;
+    const int phase = rider_phase_tick(slot, &gameplay.actors[slot]);
+    if (phase == 2 || vehicle_ejects_riders(&vehicles.v[actor_vehicle[slot] - 1])) vehicle_actor_leave(slot);
+}
+
+/* The other human, the only other unit in a match: OpenCE units.c:2993 unit_can_enter_seat refuses every seat while an enemy unit rides; a human is
+ * never offered as evictable (ai_try_vehicle_eviction is for actors). self_rider: the entrant's own rider code (1 the local player, 2 the guest's actor on the host). */
+MP_NV_SMALL static void mp_level_seat_rule(int vi, int self_rider, vehicle_entrant_t *rule) {
+    memset(rule, 0, sizeof(*rule));
+    const vehicle_t *v = &vehicles.v[vi];
+    const mp_run_t *r = mp_run;
+    if (!r || !mp_enemies(&r->match.game, 0, 1)) return;
+    for (int s = 0; s < VEHICLE_MAX_SEATS; s++) if (v->rider[s] && v->rider[s] != self_rider) rule->enemy_aboard = 1;
+}
+
+/* players.c:1932-1959 player_handle_action for the guest's human, host authority: the press of action in its INPUT is judged here against the host's
+ * state by the same tests as the host's own press (player_examine_nearby_vehicle), so a refusal is simply no change in the next SNAP. Seated: the action
+ * exits (biped_update -> unit_try_and_exit_seat, refused while busy). Returns 1 while the body belongs to a seat. */
+MP_NV_SMALL static int mp_level_remote_seat(mp_run_t *r, const net_action_t *action) {
+    const int slot = mp_level_bot_slot(1);
+    if (slot < 0 || !vehicle_ready) { r->online.nv_seated = 0; return 0; }
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    const uint16_t pressed = (uint16_t)(action->flags & ~r->online.remote_buttons);
+    if (a->ai_flags & GP_AI_SEATED) {
+        r->online.nv_seated = 1; r->online.nv_action = *action;
+        r->online.remote_buttons = action->flags;
+        r->pitch[0] = shz_clampf(action->pitch, -1.4922565f, 1.4922565f);
+        memset(gameplay.knock_actor[slot], 0, sizeof gameplay.knock_actor[slot]);
+        memset(a->vel, 0, sizeof a->vel); a->moving = 0;
+        r->online.host_prediction.pending.valid = r->online.host_prediction.echo_valid = 0;
+        if (pressed & NET_INPUT_ACTION) (void)vehicle_actor_try_exit(slot);
+        return 1;
+    }
+    if (r->online.nv_seated) {   /* units.c:3275-3281 unit_exit_seat_end: from rest beside the vehicle (ADAPT: no exit velocity for the actor's mover) */
+        r->online.nv_seated = 0;
+        mp_motion_reset(&r->online.motion); amove_reset((unsigned)slot);
+        r->online.host_prediction.pending.valid = r->online.host_prediction.echo_valid = 0;
+    }
+    if (!(pressed & NET_INPUT_ACTION)) return 0;
+    const float centre[3] = { a->pos[0], a->pos[1], a->pos[2] + COLL_RADIUS + 0.5f * COLL_HEAD };
+    const float speed2 = a->vel[0]*a->vel[0] + a->vel[1]*a->vel[1] + a->vel[2]*a->vel[2];
+    vehicle_action_t offer;
+    vehicle_action_reset(&offer);
+    for (int i = 0; i < VEHICLE_MAX; i++) {
+        const vehicle_t *v = &vehicles.v[i];
+        if (!v->created || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || v->parent) continue;
+        vehicle_entrant_t rule;
+        mp_level_seat_rule(i, 2, &rule);
+        vehicle_examine_player_for(&vehicle_defs, v, i, vehicle_seat_marker[v->type], centre, speed2, &rule, &offer);
+    }
+    if (offer.result == VEH_ACT_FLIP_VEHICLE) { (void)vehicle_flip(&vehicles, &vehicle_defs, offer.object, centre); return 0; }
+    if (offer.result != VEH_ACT_ENTER_VEHICLE || !vehicle_enter_actor(&vehicles, &vehicle_defs, offer.object, offer.seat, slot)) return 0;
+    a->ai_flags |= GP_AI_SEATED;
+    r->online.arms.zoom = NET_INPUT_NONE;   /* unit_enter_seat: unit_unzoom */
+    r->online.nv_seated = 1; r->online.nv_action = *action;
+    r->online.remote_buttons = action->flags;
+    return 1;
+}
+
+/* units.c:5578-5592 for the guest at a gun: the same two triggers as the host's seat (vehicle_seated_input), its INPUT's aim. */
+MP_NV_SMALL static int mp_level_remote_gun(int ai, float aim[3], unsigned *held) {
+    const mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || !(gameplay.actors[ai].ai_flags & GP_AI_REMOTE_HUMAN)) return 0;
+    const net_action_t *a = &r->online.nv_action;
+    const shz_sincos_t y = shz_sincosf(a->yaw), p = shz_sincosf(a->pitch);
+    aim[0] = p.cos * y.cos; aim[1] = p.cos * y.sin; aim[2] = p.sin;
+    *held = ((a->flags & NET_INPUT_FIRE) ? 1u : 0u) | ((a->flags & NET_INPUT_GRENADE) ? 2u : 0u);
+    return 1;
+}
+
+MP_NV_SMALL static void mp_level_vehicle_ctl(void) {
+    const mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST) return;
+    const int slot = mp_level_bot_slot(1);
+    if (slot < 0 || !actor_vehicle[slot]) return;
+    const int vi = actor_vehicle[slot] - 1;
+    const vehicle_t *v = &vehicles.v[vi];
+    if (v->driver == slot + 1) mp_nv_control(&r->online.nv_action, vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT, &vehicle_ctl[vi]);
+}
+
 static void mp_level_remote_tick(mp_run_t *r) {
     if (mp_leave) return;
     net_action_t action;
     net_input_host_action(&r->online.input, r->match.game.tick, &action);   /* consumes pending once, shared by both systems */
+    if (mp_level_remote_seat(r, &action)) return;
     mp_level_remote_move(r, &action);
     if (!mp_leave) mp_level_remote_weapon(r, &action);
 }
@@ -41075,6 +41256,94 @@ static int mp_level_mode_state(const mp_run_t *r, char *out, int cap) {
     }
 }
 
+_Static_assert(MP_NV_TRACKS == VEHICLE_MAX, "one track a vehicle slot");
+
+/* The newest trailer: the live set (variant placement rules already filtered both ends' tables), then each entry's pose and draw data.
+ * OpenCE: the host's word creates and deletes (network_objects.c:16); guest vehicles never decide anything. */
+MP_NV_SMALL static void mp_level_vehicles_apply(mp_run_t *r) {
+    const mp_nv_packet_t *p = &r->online.nv_rx;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        if (v->created && (v->placement >= MP_NV_PLACEMENTS || !(p->live >> v->placement & 1u))) {
+            if (player_vehicle == vi) r->online.nv_rebase = 1;
+            vehicle_destroy(&vehicles, vi); r->online.nv_track[vi].have = 0;
+        }
+    }
+    for (unsigned pi = 0; pi < MP_NV_PLACEMENTS && pi < vehicle_defs.placement_count; pi++) {
+        if (!(p->live >> pi & 1u) || !MP_VEH_OK(pi) || vehicle_defs.placements[pi].type >= VEHICLE_TYPES_MAX ||
+                vehicle_model[vehicle_defs.placements[pi].type] < 0 || vehicle_find_placement(&vehicles, (int)pi) >= 0) continue;
+        (void)vehicle_create(&vehicles, &vehicle_defs, &(vehicle_world_t){ vehicle_trace, NULL }, (int)pi, NULL, NULL, 0);
+    }
+    for (unsigned i = 0; i < p->count; i++) {
+        const mp_nv_entry_t *e = &p->entry[i];
+        const int vi = vehicle_find_placement(&vehicles, e->placement);
+        if (vi < 0) continue;
+        vehicle_t *v = &vehicles.v[vi];
+        const dcvh_type_t *t = &vehicle_defs.types[v->type];
+        mp_nv_track_set(&r->online.nv_track[vi], e);
+        const int own = player_vehicle == vi && v->driver == 0;
+        if (own) (void)mp_nv_own_correct(&r->online.nv_own, e, p->echo, gameplay.tick, v->com, v->forward, v->up, v->vel);
+        else v->at_rest = !(e->flags & MP_NV_MOVING);
+        v->body = (float)e->body / 255.0f; v->flags |= VEH_F_DAMAGED;
+        if (e->flags & MP_NV_DEAD) v->flags |= VEH_F_DEAD; else v->flags &= ~VEH_F_DEAD;
+        if (!own) {   /* its own draw data comes from its own solver */
+            v->turn = (float)e->turn / 127.0f; v->speed = (float)e->speed / 127.0f;
+            v->wheel = (float)e->wheel / 255.0f * t->wheel_circumference;
+            memcpy(v->susp, e->susp, sizeof e->susp);
+        }
+        const unsigned seats = t->seat_count;
+        const int want = e->seat[1] && e->seat[1] <= seats ? e->seat[1] - 1 : -1;
+        const int here = player_vehicle == vi ? player_seat : -1;
+        const int step = mp_nv_seat_step(here, want, player_vehicle >= 0 && player_vehicle != vi, gameplay.player.dead);
+        if (step == MP_NV_SEAT_ENTER) vehicle_player_enter(vi, want);
+        else if (step == MP_NV_SEAT_LEAVE) { v->seat_phase = VEHICLE_PHASE_EXIT_DONE; v->seat_ticks = 0; r->online.nv_rebase = 1; }
+        else if (here >= 0 && (e->flags & MP_NV_EXIT_P1) && v->seat_phase == VEHICLE_PHASE_SEATED) {
+            mp_nv_wire_exit = 1; vehicle_player_request_exit(); mp_nv_wire_exit = 0;
+        }
+        const int slot = mp_level_bot_slot(1);
+        if (slot < 0) continue;
+        const int other = e->seat[0] && e->seat[0] <= seats ? e->seat[0] - 1 : -1, sits = vehicle_actor_seat(v, slot);
+        if (sits >= 0 && sits != other) vehicle_actor_leave(slot);
+        else if (other >= 0 && sits < 0 && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, other, slot)) gameplay.actors[slot].ai_flags |= GP_AI_SEATED;
+        else if (sits >= 0 && (e->flags & MP_NV_EXIT_P0) && !rider_busy(slot, &gameplay.actors[slot])) (void)vehicle_actor_begin_exit(slot);
+    }
+}
+
+MP_NV_SMALL static void mp_level_vehicles_guest(float dt, float focus[3]) {
+    mp_run_t *r = mp_run;
+    vehicle_traces_frame = 0;
+    if (!r || !vehicle_ready || !coll_loaded()) return;
+    vehicle_defs.armed_mask = vehicle_armed_types();
+    if (r->online.nv_fresh) { r->online.nv_fresh = 0; mp_level_vehicles_apply(r); }
+    const int own = player_vehicle >= 0 && vehicles.v[player_vehicle].driver == 0 ? player_vehicle : -1;
+    unsigned ticks = 0;
+    if (own >= 0) {   /* only its own vehicle runs the solver: the others stay the host's */
+        uint64_t others = 0;
+        for (int vi = 0; vi < VEHICLE_MAX; vi++) if (vi != own && vehicles.v[vi].created) { others |= UINT64_C(1) << vi; vehicles.v[vi].created = 0; }
+        const uint32_t before = vehicles.tick;
+        int traces = 0;
+        vehicles_advance(&vehicles, &vehicle_defs, &(vehicle_world_t){ vehicle_trace, NULL }, vehicle_ctl, focus, dt, &vehicle_accum, &traces);
+        vehicle_traces_frame = (uint32_t)traces;
+        ticks = vehicles.tick - before;
+        for (int vi = 0; vi < VEHICLE_MAX; vi++) if (others >> vi & 1u) vehicles.v[vi].created = 1;
+        mp_nv_own_tick(&r->online.nv_own, vehicles.v[own].com, ticks);
+        mp_nv_own_note(&r->online.nv_own, gameplay.tick, vehicles.v[own].com);
+    } else {
+        for (vehicle_accum += dt; vehicle_accum >= VEHICLE_STEP && ticks < VEHICLE_MAX_STEPS; ticks++) vehicle_accum -= VEHICLE_STEP;
+        if (vehicle_accum > VEHICLE_STEP) vehicle_accum = 0.0f;
+    }
+    memset(vehicle_ctl, 0, sizeof(vehicle_ctl));
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        vehicle_t *v = &vehicles.v[vi];
+        if (v->created && vi != own) (void)mp_nv_smooth(&r->online.nv_track[vi], v->com, v->forward, v->up, v->vel, ticks);
+    }
+    if (player_vehicle >= 0 && own < 0) { vehicle_t *v = &vehicles.v[player_vehicle]; mp_nv_seat_tick(&v->seat_phase, &v->seat_ticks, ticks); }
+    const int slot = mp_level_bot_slot(1);
+    if (slot >= 0) for (unsigned k = 0; k < ticks; k++) (void)rider_phase_tick(slot, &gameplay.actors[slot]);   /* the exit ends on the host's word */
+    vehicle_player_frame(focus);
+    vehicle_riders_frame();
+}
+
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
 static void mp_level_step(mp_run_t *r) {
     if (mp_mode == 2 && r->online.ticket.role != NET_ROLE_HOST) return;   /* guest authority is received, never simulated here */
@@ -41113,7 +41382,7 @@ static void mp_level_step(mp_run_t *r) {
         else mp_level_bot_spawn(r, who[k], &m->start[at[k]]);
     }
     if (spawns) mp_level_bodies(r);
-    if (mp_mode == 2) { mp_level_remote_tick(r); if (!mp_leave) mp_tick(&m->game); return; }
+    if (mp_mode == 2) { mp_level_seats_tick(); mp_level_remote_tick(r); if (!mp_leave) mp_tick(&m->game); return; }
     const wpn_trigger_def_t *t = weapon_trigger(r->gun_kind, 0);
     const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
     const float range = mp_bot_gun_class(&r->gun) == MP_GUN_REFUSED ? 0.0f : pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;   /* its projectile's reach (60 wu: fire_player_shot's tracer default) */
@@ -41197,12 +41466,31 @@ static void mp_level_items_sync(mp_run_t *r) {
 #if SERIAL_VERBOSE
 static uint32_t mp_row_ms, mp_row_frame_ms, mp_row_frame_max, mp_row_due_max;
 /* 1 Hz, wire order (p0 host, p1 guest) so both logs compare directly. Never per frame. */
+/* Test images: one vehicle row at each change of seat, life or flip (ev), one a second while it moves or holds a player (sec). Same fields on both sides. */
+static void mp_level_veh_rows(const mp_run_t *r, int second) {
+    static uint8_t last[VEHICLE_MAX][4];
+    const int guest = r->online.ticket.role == NET_ROLE_GUEST, slot = mp_level_bot_slot(1);
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        vehicle_t *v = &vehicles.v[vi];
+        const uint8_t now[4] = { (uint8_t)(v->created ? 1 : 0), (uint8_t)(v->created && player_vehicle == vi ? player_seat + 1 : 0),
+            (uint8_t)(v->created && slot >= 0 ? vehicle_actor_seat(v, slot) + 1 : 0),
+            (uint8_t)(v->created ? ((v->flags & VEH_F_DEAD) ? 1u : 0u) | (v->up[2] < 0.0f ? 2u : 0u) : 0u) };
+        const int changed = memcmp(now, last[vi], 4) != 0;
+        memcpy(last[vi], now, 4);
+        if (!changed && !(second && v->created && (now[1] || now[2] || !v->at_rest))) continue;
+        printf("NET %c veh %s tick=%lu vi=%d pl=%d live=%u me=%u other=%u dead=%u flip=%u rest=%u body=%.2f pos=%.2f,%.2f,%.2f vel=%.2f,%.2f,%.2f up=%.2f wire=%u\n",
+            guest ? 'B' : 'A', changed ? "ev" : "sec", (unsigned long)r->match.game.tick, vi, v->created ? (int)v->placement : -1, (unsigned)now[0], (unsigned)now[1], (unsigned)now[2],
+            (unsigned)(now[3] & 1u), (unsigned)(now[3] >> 1), (unsigned)(v->created && v->at_rest), (double)v->body,
+            (double)v->com[0], (double)v->com[1], (double)v->com[2], (double)v->vel[0], (double)v->vel[1], (double)v->vel[2], (double)v->up[2], guest ? (unsigned)r->online.nv_rx.count : 0u);
+    }
+}
 static void mp_level_net_row(void) {
     mp_run_t *r = mp_run;
     if (mp_mode != 2 || !r || !r->ready) return;
     const uint32_t now = (uint32_t)timer_ms_gettime64(), frame = now - mp_row_frame_ms;
     mp_row_frame_ms = now;
     if (frame > mp_row_frame_max) mp_row_frame_max = frame;
+    mp_level_veh_rows(r, now - mp_row_ms >= 1000u);
     if (now - mp_row_ms < 1000u) return;
     mp_row_ms = now;
     float v[2][5]; memset(v, 0, sizeof v);
@@ -41255,6 +41543,27 @@ static void mp_level_net_row(void) {
 #endif
 
 static void mp_level_tick(void) {
+#ifdef MP_VEH_PROOF   /* proof image only: stand beside the first vehicle and name what stands */
+    {
+        static unsigned frames;
+        const int due = ++frames == 90u, row = frames % 30u == 0u;
+        for (int vi = 0, first = 1; (due || row) && vi < VEHICLE_MAX; vi++) {
+            const vehicle_t *pv = &vehicles.v[vi];
+            if (!pv->created) continue;
+            printf("VEHPROOF frame=%u vi=%d pl=%d type=%u model=%d pos=%.1f,%.1f,%.1f hull=%u\n", frames, vi, (int)pv->placement, (unsigned)pv->type, (int)vehicle_model[pv->type], (double)pv->com[0], (double)pv->com[1], (double)pv->com[2], (unsigned)vehicle_coll.part_count);
+            if (frames >= 360u && first && player_vehicle < 0 && !(frames % 30u)) {   /* walk round it: 8 spots, enter on the first real offer */
+                float c[3]; vehicle_body_centre(c); int st = -1; float dist = 0.0f;
+                st = vehicle_find_seat_for(&vehicle_defs, pv, vehicle_seat_marker[pv->type], c, NULL, &(int){0}, &dist);
+                printf("VEHPROOF scan frame=%u offer=%d seatstate=%d dist=%.2f at=%.1f,%.1f,%.1f\n", frames, (int)vehicle_offer.result, st, (double)dist, (double)c[0], (double)c[1], (double)c[2]);
+                if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE) { const int ov = vehicle_offer.object, os = vehicle_offer.seat; printf("VEHPROOF enter vi=%d seat=%d\n", ov, os); vehicle_player_enter(ov, os); }
+                else { float e[3], sp[3]; if (vehicle_seat_points(&vehicle_defs, pv, 0, &vehicle_seat_marker[pv->type][0], e, sp)) { for (int k = 0; k < 3; k++) cam[k] += e[k] - c[k]; player_fall = 0; player_grounded = 0; printf("VEHPROOF to entry %.1f,%.1f,%.1f\n", (double)e[0], (double)e[1], (double)e[2]); } else printf("VEHPROOF seat 0 has no marker\n"); }
+                first = 0;
+            }
+            if (frames >= 360u && first && player_vehicle >= 0 && !(frames % 90u)) { printf("VEHPROOF seated vi=%d seat=%d phase=%d\n", player_vehicle, player_seat, (int)pv->seat_phase); first = 0; }
+            if (due && first) { cam[0] = pv->com[0] + 5.0f; cam[1] = pv->com[1] + 5.0f; cam[2] = pv->com[2] + 1.0f; yaw = -2.3561945f; pitch = 0.0f; player_fall = 0; player_grounded = 0; first = 0; }
+        }
+    }
+#endif
     mp_run_t *r = mp_run;
     if (!r || !mp_live || mp_mode==3) return;
     gameplay.player.camo_regrowth = weapon.kind < WPN_TYPES ? r->camo_rate[weapon.kind] : 0.0f;   /* F15.k: units.c:5631-5645 reads the weapon in hand each tick */
@@ -41292,7 +41601,7 @@ static void mp_level_tick(void) {
     char state[96];   /* S6 HUD: the state line (hud.c:595 game_engine_get_state_message), once a frame */
     if (!mp_level_mode_state(r, state, sizeof(state))) mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);   /* the type's line first */
     hud_game_mp_state(state);
-    if (mp_mode == 2) { vehicle_offer.object = -1; mp_level_items_sync(r); }   /* no enter prompt online (F-NET-VEHICLES) */
+    if (mp_mode == 2) mp_level_items_sync(r);
 #if SERIAL_VERBOSE
     mp_level_net_row();
 #endif
@@ -41569,6 +41878,10 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         r->model_tag = named_tag("edom", PLAYER_BODY_NAME);
         for (uint32_t row = 0; row < rows; row++) campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, NULL, 0.0f, 0);   /* place 0: the model is made resident */
         ai_free(&ai_data);   /* no ai.bin: nothing of the campaign's AI runs */
+        if (!native_probe) {   /* the map's vehicles: before the BSP load, whose vehicle_models_load filters them to the variant set (as the campaign, before its begin state) */
+            vehicle_defs_load(map_file("vehicles.bin"), NULL, NULL);
+            vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));
+        }
         mp_live = &r->match;
         if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
         gameplay.friendly_damage = r->match.game.v.friendly_fire;   /* the variant's friendly fire (Lead ruling 2026-11-03: ON, OpenCE game/game_engine.c:4151-4153, :7654-7691; free for all: everyone is an enemy anyway) */
@@ -41602,6 +41915,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         mp_net_native_probe_finish(native_probe);
     }
 #endif
+    vehicle_defs_free();   /* the match's vehicles go with it; a campaign start loads its map's own */
     gameplay_mp_set(NULL);   /* before the match struct goes (mp_level.h) */
     hud_game_mp_state(NULL);
     mp_live = NULL;
