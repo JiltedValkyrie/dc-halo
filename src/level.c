@@ -8219,7 +8219,8 @@ static int vehicle_horn_want;                                                   
 static float vehicle_horn_at[3];                                                    /* where the horn sounds: the Warthog's bounding centre */
 static void vehicle_guns_frame(float dt);                                           /* the vehicle weapons, after the vehicles ran (below, with combat_world) */
 static int fx_on_vehicle_hull(const float pos[3]);                                  /* 1: an impact or blast at a vehicle hull (no scorch: OpenCE decals only land on the BSP) */
-static void vehicle_runover_frame(void);                                         /* CE fidelity G / V2: the run-over (below) */
+static void vehicle_runover_frame(void);   /* CE fidelity G / V2: the run-over (below) */
+static void seat_pose_invalidate(void);   /* the seats' cached frames are stale once the vehicles stepped (below, with vehicle_seat_world) */
 static vehicle_action_t vehicle_offer;                                              /* this frame's ENTER_VEHICLE proposal (players.c action_result) */
 static float vehicle_player_last[3];
 static int vehicle_player_last_valid;
@@ -8868,6 +8869,7 @@ static void vehicles_frame(float dt, float focus[3]) {
      * facing, units.c :5546-5568); a Warthog's AI driver is a passenger in OpenCE and writes nothing (vehicle_ai.h) */
     const int ai_traces = vehicle_ai_frame(&vehicles, &vehicle_defs, vehicle_ai_view, &world, vehicle_ctl);   /* the AI off: vf_target says -1, no input */
     vehicles_advance(&vehicles, &vehicle_defs, &world, vehicle_ctl, focus, dt, &vehicle_accum, &traces);
+    seat_pose_invalidate();   /* the vehicles moved: a seat frame posed before this step is a frame old (RIDERPOSE) */
     vehicle_traces_frame = (uint32_t)(traces + ai_traces);
     memset(vehicle_ctl, 0, sizeof(vehicle_ctl));   /* the seated input of the next frame fills it again */
     vehicle_player_frame(focus);                   /* focus is the player's feet: they follow the seat, or leave it */
@@ -13772,7 +13774,14 @@ static const vehicle_rider_row_t *actor_seat_row(const gameplay_actor_t *a, int 
  * (768 B a slot, not a whole skin per vehicle: main RAM is short on a30). */
 #define SEAT_POSE_SLOTS 2
 static uint32_t seat_pose_frame = 1;
-static struct { uint32_t frame; int vi; anim_mat_t seat[VEHICLE_MAX_SEATS]; } seat_pose[SEAT_POSE_SLOTS];
+static struct { uint32_t frame; int vi; uint32_t tick; anim_mat_t seat[VEHICLE_MAX_SEATS]; } seat_pose[SEAT_POSE_SLOTS];
+/* Her b30 boot 2026-11-05: the Pelican's riders "jerk back and forth violently, not attached". The cache above is keyed by the RENDER frame (render_world bumps seat_pose_frame), but
+ * sync_actor_models (a rider's draw pose, this function) runs in the UPDATE, after vehicles_frame stepped the vehicles and before the next render_world: a slot posed during the
+ * previous render still carried the new frame's number, so the rider was drawn at the Pelican's pose one frame ago while the hull is placed from its pose now: a lag as long as
+ * that frame's vehicle motion, which changes with the frame time (a Pelican flies 20-40 wu/s: 1 to 2 wu of jitter). vehicles_frame now calls seat_pose_invalidate after the step. RIDERPOSE
+ * (diag, 40 rows a boot at most) prints any hit on a pose older than the vehicles' tick: none is expected. */
+static uint32_t seat_pose_stale_logged;
+static void seat_pose_invalidate(void) { seat_pose_frame++; }
 static int vehicle_seat_world(int vi, int seat, anim_mat_t *world) {
     const vehicle_t *v = &vehicles.v[vi];
     if (!v->created || v->type >= VEHICLE_TYPES_MAX || seat < 0 || seat >= VEHICLE_MAX_SEATS || !vehicle_seat_marker[v->type][seat].ok) return 0;
@@ -13780,6 +13789,10 @@ static int vehicle_seat_world(int vi, int seat, anim_mat_t *world) {
     if (vm && vehicle_posable(vm) && vehicle_seat_node[v->type][seat] < vm->nodes) {
         int k = 0;
         while (k < SEAT_POSE_SLOTS && !(seat_pose[k].frame == seat_pose_frame && seat_pose[k].vi == vi)) k++;
+        if (k < SEAT_POSE_SLOTS && seat_pose[k].tick != vehicles.tick && seat_pose_stale_logged < 40u) {
+            seat_pose_stale_logged++;
+            printf("RIDERPOSE: stale seat pose vi %d seat %d posed at tick %lu, vehicles at %lu, frame %lu\n", vi, seat, (unsigned long)seat_pose[k].tick, (unsigned long)vehicles.tick, (unsigned long)seat_pose_frame);
+        }
         if (k == SEAT_POSE_SLOTS) {   /* not posed this frame: a stale slot, else round robin */
             static unsigned next;
             k = 0;
@@ -13798,7 +13811,7 @@ static int vehicle_seat_world(int vi, int seat, anim_mat_t *world) {
                 anim_mat_mul(&skin[vehicle_seat_node[v->type][s]], &rest, &local);
                 anim_mat_mul(&place, &local, &seat_pose[k].seat[s]);
             }
-            seat_pose[k].frame = seat_pose_frame; seat_pose[k].vi = vi;
+            seat_pose[k].frame = seat_pose_frame; seat_pose[k].vi = vi; seat_pose[k].tick = vehicles.tick;
         }
         *world = seat_pose[k].seat[seat];
         return 1;
@@ -29386,6 +29399,40 @@ static void firefight_separate(void) {
     }
 }
 
+/* AIPOST (diag, her b30 boot 2026-11-05: marines that leave a Pelican stand and do nothing): for each unit a CAMP_VEH_UNLOAD put on the ground, one row 1 s and one 5 s after (AI ticks), what the
+ * AI thinks it is doing: the unit's encounter / squad / flags / firing position / command list, the actor's state, dormancy, goal and target, and how far it walked. 8 watches, 40 rows a level at most. */
+#define UNLOAD_WATCH 8
+#define UNLOAD_WATCH_ROWS 40
+typedef struct { int16_t slot; uint16_t id; int32_t tick; float at[3]; uint8_t shown; } unload_watch_t;
+static unload_watch_t unload_watch[UNLOAD_WATCH];
+static uint8_t unload_watch_rows;
+static void unload_watch_add(int slot) {
+    const gameplay_actor_t *a=&gameplay.actors[slot];
+    for(int i=0;i<UNLOAD_WATCH;i++) {
+        if(unload_watch[i].slot>0 && unload_watch[i].shown<2) continue;
+        unload_watch[i].slot=(int16_t)(slot+1);unload_watch[i].id=(uint16_t)a->id;unload_watch[i].tick=ai_state.tick;unload_watch[i].shown=0;
+        memcpy(unload_watch[i].at,a->pos,sizeof(unload_watch[i].at));
+        return;
+    }
+}
+static void unload_watch_frame(void) {
+    for(int i=0;i<UNLOAD_WATCH;i++) {
+        unload_watch_t *w=&unload_watch[i];
+        if(w->slot<=0 || w->shown>=2) continue;
+        const int32_t due=w->shown ? 150 : 30;
+        if(ai_state.tick-w->tick<due) continue;
+        w->shown++;
+        const gameplay_actor_t *a=&gameplay.actors[w->slot-1];
+        if(unload_watch_rows>=UNLOAD_WATCH_ROWS || !a->occupied || a->id!=w->id || w->id>=ai_state.rows) { w->shown=2; continue; }
+        unload_watch_rows++;
+        const ai_unit_t *u=&ai_state.unit[w->id];
+        const float dx=a->pos[0]-w->at[0],dy=a->pos[1]-w->at[1];
+        printf("AIPOST: id %u slot %d +%ld enc %u sq %u plat %u uflags %02x state %u fpos %d list %d clflags %02x | actor st %d dormant %d/%d aiflags %04x goal %d tgt %d fac %d kind %d moved %.1f%s\n",
+               (unsigned)w->id,w->slot-1,(long)(ai_state.tick-w->tick),(unsigned)u->encounter,(unsigned)u->squad,(unsigned)u->platoon,(unsigned)u->flags,(unsigned)u->state,(int)u->position,(int)u->cl.list,(unsigned)u->cl.flags,
+               (int)a->state,(int)a->dormant,(int)a->dormant_desire,(unsigned)a->ai_flags,(int)a->goal_valid,(int)a->target,(int)a->faction,(int)a->kind,shz_sqrtf(dx*dx+dy*dy),a->state==GP_DEAD ? " DEAD" : "");
+    }
+}
+
 /* One or more 30 Hz AI ticks before the combat update. */
 static void ai_frame(float dt) {
     if(!ai_data.storage) { campaign.cl_status=NULL;campaign.ai_status=NULL;return; }
@@ -29400,6 +29447,7 @@ static void ai_frame(float dt) {
         ai_acc-=GP_STEP;if(ai_acc<0.0f) ai_acc=0.0f;
         prof_ai_ticks++;vehicle_boarding_tick();ai_update(&ai_state,&ai_data,&campaign,&gameplay,&world);
     }
+    unload_watch_frame();
 }
 
 static float scripted_actor_health(const campaign_spawn_t *s,float value);   /* below, with the other CAMP_ACTOR code */
@@ -31888,6 +31936,7 @@ static void vehicle_script_event(const campaign_event_t *e) {
             if (slot < 0 || !gameplay.actors[slot].occupied) continue;   /* a unit that is not resident simply stands at its start */
             vehicle_actor_place_at_seat(vi, out[k].seat, &gameplay.actors[slot], 1);
             gameplay.actors[slot].ai_flags &= (uint16_t)~GP_AI_SEATED;
+            unload_watch_add(slot);   /* AIPOST */
             placed++;
         }
         printf("VEH OUT n%u left%d placed%d\n", name, n, placed);   /* R5 */
@@ -35299,6 +35348,8 @@ static int campaign_begin_state(unsigned difficulty) {
      * default pool (gameplay_reserve runs before gameplay_init, above). The checkpoint's copies are made now at the same size, so save_checkpoint / restore_checkpoint never allocate. */
     if(spawn_tables_reserve((campaign.spawn_count+31u)&~31u)<0) return -1;
     if(ai_reset(&ai_state,&campaign,&ai_data)<0) return -1;
+    memset(unload_watch,0,sizeof(unload_watch));unload_watch_rows=0;   /* AIPOST */
+    seat_pose_stale_logged=0;   /* RIDERPOSE */
     if(gameplay_copy(&checkpoint.combat,&gameplay)<0 || ai_state_copy(&checkpoint.ai,&ai_state)<0) return -1;
     if(map_info(map_current())->alpha) {   /* an Alpha map: no script, armed from the start, START POINT picks the BSP */
         const campaign_point_t *p=campaign_start_point(&campaign,(unsigned)start_section);

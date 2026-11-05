@@ -142,6 +142,8 @@ static unsigned vehicle_gun_player_held;   /* CE fidelity G / V1: the seated pla
 static float vehicle_gun_player_aim[3];
 static void vehicle_guns_frame(float dt) { (void)dt; }   /* the vehicle weapons: tests/vehweapon_test.c (test_weapons.py VehicleWeaponTests) */
 static void vehicle_runover_frame(void) {}   /* the run-over: tests/vehicle_test.c test_runover */
+static void seat_pose_invalidate(void) {}   /* RIDERPOSE: the cached seat frames after the vehicles step; no seat pose in this harness */
+static void unload_watch_add(int slot) { (void)slot; }   /* AIPOST: the unit that left a vehicle is watched; none here */
 static void vehicle_pilot_reset_all(void) {}   /* the pilots' fire state: tests/test_banshee_pilot_fire.py */
 static void vehicle_movie_keep_drop(void) {}   /* the table kept across a baked scene: tests/test_level_regressions.py pins its order */
 static void vehicle_switch_clear(void) {}      /* the kept seat of a gameplay BSP switch (level.c vehicle_switch_*): tests/test_level_regressions.py pins it */
