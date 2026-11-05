@@ -1701,6 +1701,12 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
     if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))
         pvr_txr_load(tmp, mem, (e->size + 31) & ~31u);
     free(tmp);
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+    if (mp_mode && mem && !loading_textures) {   /* test image: what spends VRAM after the load; a gap in free between rows is a spend that is not a texture */
+        const char *name = asset_tag_name(e->tag);
+        printf("UPLOAD ms=%lu size=%lu free=%lu tag=%lu %s\n", (unsigned long)timer_ms_gettime64(), (unsigned long)((e->size + 31) & ~31u), (unsigned long)pvr_mem_available(), (unsigned long)e->tag, name ? name : "?");
+    }
+#endif
     return mem;
 }
 
@@ -2081,6 +2087,9 @@ static uint32_t lazy_reserve_decide(void) {
             if (textures[i].mem || textures[i].tried || !entries[i].size) continue;
             const char *n = asset_tag_name(entries[i].tag);
             if (n && (!strncmp(n, "effects\\", 8) || !strncmp(n, "weapons\\", 8))) sum += (entries[i].size + 31u) & ~31u;
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+            if (mp_mode && n && (!strncmp(n, "effects\\", 8) || !strncmp(n, "weapons\\", 8))) printf("LEDGER size=%lu tag=%lu side=%u fmt=%u flags=%u %s\n", (unsigned long)((entries[i].size + 31u) & ~31u), (unsigned long)entries[i].tag, (unsigned)entries[i].side, (unsigned)entries[i].fmt, (unsigned)entries[i].flags, n);
+#endif
         }
     lazy_reserve = sum < FIT_SLACK ? FIT_SLACK : sum > LAZY_RESERVE_MAX ? LAZY_RESERVE_MAX : sum;
     printf("VRAM LEDGER: lazy reserve %lu KB (effects + weapons not resident %lu KB), %lu KB free before cards, %lu KB cards so far\n", (unsigned long)(lazy_reserve / 1024),
@@ -2122,6 +2131,10 @@ static void load_kind_report(void) {
     }
 }
 
+#if DCE_MULTIPLAYER
+/* A match's sky at half side (user 2026-11-05, "half sized sky seems fine"; F-MP-SKY-HALF): the baked chain's own second level, top level left on the disc. A sky picture without a mip chain stays as baked. */
+#define TEXCAP_SCOPE_MATCH_SKY 3
+#endif
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
@@ -2138,8 +2151,15 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         t->tried = 1;
         pak_texture *e = &entries[entry];
         uint32_t baked = e->size;
+#if DCE_MULTIPLAYER
+        const unsigned side_limit = gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope);
+#else
         const unsigned side_limit = gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope);   /* the gallery: every map at its baked size */
+#endif
         texcap_prepare_limit(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, side_limit);
+#if DCE_MULTIPLAYER
+        if (scope == TEXCAP_SCOPE_MATCH_SKY) texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side / 2u);   /* half of what it would draw */
+#endif
         if (e->size != baked)
             tex_cap_stats.capped++;
         else if (e->side > side_limit)
@@ -2335,6 +2355,9 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
 static int load_models(const char *name);
 static void load_sky_mesh(int sky, const char *name);
 static void gsky_free(void);
+#if DCE_MULTIPLAYER
+static void gsky_load(int sky);
+#endif
 static void campaign_body_placeholder_free(void);   /* the Chief's body hole, freed right before player_body_load (defined with level_campaign) */
 static int campaign_body_placeholder_held(void);
 static void campaign_bsp_hold_early(unsigned map);   /* docs/archive/bug/BSP_SWITCH_FRAGMENTATION.md: hold the BSP's hole BEFORE the package, the dialogue index, cinematics.bin and the other small loads can carve it */
@@ -3276,6 +3299,16 @@ static int load_assets(const char *name) {
     ram_step_row(RAM_STEP_CARDS);
     loading_release_text_sheet();   /* F121: before the fit pass, which then counts the real free VRAM */
     fit_short = !cinema_mode && !fit_room(lazy_reserve);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+    if (mp_mode) {   /* test image: everything resident at the end of the load, to compare world textures between images */
+        uint32_t n = 0, bytes = 0, hash = 0;
+        for (uint32_t i = 0; i < entry_count; i++) if (textures[i].mem) { n++; bytes += (entries[i].size + 31u) & ~31u; hash = hash * 31u + entries[i].tag * 7u + entries[i].size; }
+        printf("LOADED textures %lu bytes %lu hash %08lx (before the match sky)\n", (unsigned long)n, (unsigned long)bytes, (unsigned long)hash);
+    }
+#endif
+#if DCE_MULTIPLAYER
+    if (mp_mode && map_current() != MAP_A10 && map_data()->sky_count) gsky_load(0);   /* after the fit pass, so it cannot shrink a world map; the first frame would upload these anyway */
+#endif
     if (!cinema_mode) keep512_row();
     if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
                              (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
@@ -22603,7 +22636,14 @@ static void gsky_load(int sky) {
             /* bits 16..23 of a sky shader's base tag: the bitmaps.pak data index of its cloud composite (convert_bsp.py sky_composite,
              * tools/assets/sky_clouds.py: the cover mask times the tiled picture, baked); 0 is the tag's own map */
             int entry = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
+#if DCE_MULTIPLAYER
+            gpu_texture *t = mp_mode ? texture_for_scope(entry, TEXCAP_SCOPE_MATCH_SKY) : texture_for(entry);
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+            if (mp_mode && entry >= 0) printf("MATCH SKY tag=%lu size=%lu side=%u mips=%u dropped=%u height=%u flags=%u %s\n", (unsigned long)entries[entry].tag, (unsigned long)entries[entry].size, (unsigned)entries[entry].side, (unsigned)entries[entry].mips, (unsigned)entries[entry].pad[0], (unsigned)entries[entry].height, (unsigned)entries[entry].flags, t ? "ok" : "FAILED");
+#endif
+#else
             gpu_texture *t = texture_for(entry);
+#endif
             if (!t) { sky_skipped++; continue; }
             gsky_part_t *gp = &gsky.part[gsky.np];
             gp->entry = entry;
@@ -23311,7 +23351,14 @@ static int mp_pause_frame(void) {
     mp_pause_close();
     return action == 4 ? 1 : 2;
 }
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+static void mp_ceil_draw(void);
+static uint32_t mp_ceil_snaps;   /* new SNAPs applied by a guest this second */
+#endif
 static void mp_pause_draw(void) {
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+    mp_ceil_draw();
+#endif
     if (!mp_pause_open || !hud_text_ready()) return;
     rect(0, 0, 640, 480, 0xb0000810);   /* FIREFIGHT's settings dim: the match shows through */
     if (mp_carnage_open) { mp_carnage_frame_draw(1); return; }
@@ -40380,6 +40427,9 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     if (r->online.guest_valid && r->online.guest_tick == snap->clock.tick) {
         mp_level_guest_damage(r); return; /* reliable data can arrive without a new snapshot */
     }
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+    mp_ceil_snaps++;
+#endif
     const unsigned me = mp_level_me(r), n = r->match.game.count;
     const net_snap_player_t *local = mp_snapshot_local(snap, me, 0);
     if (player_vehicle >= 0) {   /* at a vehicle gun the host fires for this guest too: its shots come back here. On foot the guest's frame runs no weapon_update: mp_level_guest_own_shot shows its own from the host's numbers. */
@@ -40553,7 +40603,11 @@ MP_NV_SMALL static unsigned mp_level_vehicles_put(mp_run_t *r, mp_remote_t *o, u
     uint8_t pick[MP_NV_MAX_ENTRIES];
     const int bba = t->local_link == NET_LINK_BBA && t->link[g] == NET_LINK_BBA;
     /* the clock this guest's SNAPs fall on: a slow cadence that starts on an odd tick would never meet a keyframe tick */
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+    const unsigned period = 1u;   /* net_ceiling.h's sends meet tick multiples of 60 themselves */
+#else
     const unsigned period = net_rate_period(NET_ROLE_HOST, t->local_link, t->link[g]);
+#endif
     const uint32_t beat = period ? tick - tick % period : tick;
     const unsigned got = mp_nv_pick(&o->nv_host, c, n, bba ? MP_NV_KEY_TICKS : MP_NV_KEY_TICKS_MODEM, beat, pick);
     if (!got && beat % 30u) return 0;
@@ -40565,6 +40619,42 @@ MP_NV_SMALL static unsigned mp_level_vehicles_put(mp_run_t *r, mp_remote_t *o, u
 /* Once per rendered frame after all due simulation steps: send only the newest
  * pair, never a catch-up burst. A failed send consumes its interval too; the next
  * interval carries fresh state. Ticket/role checks prevent stale match sends. */
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+#include "net_ceiling.h"
+static net_ceiling_t mp_ceiling[NET_MAX_HUMANS];
+static uint32_t mp_ceil_hz10, mp_ceil_second_ms, mp_ceil_stalls;
+static unsigned mp_ceil_was = 0xffu;
+static char mp_ceil_row[96];
+static inline int mp_ceil_on(const mp_net_ticket_t *t, unsigned g) {
+    return NET_CEILING_TEST == 2 || t->local_link != NET_LINK_BBA || t->link[g] != NET_LINK_BBA;
+}
+/* Once a frame, both roles: the row a console can read, and on a host's serial the marker and numbers to line up with the Pi's queue. */
+static void mp_ceil_update(const mp_run_t *r) {
+    const mp_net_ticket_t *t = &r->online.ticket;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    uint32_t srtt = 0, rx = 0, lost = 0, age = 0;
+    mp_net_ceiling_stats(&srtt, &rx, &lost, &age);
+    static uint8_t in_stall;
+    if (age > 2000u) { if (!in_stall) mp_ceil_stalls++; in_stall = 1; } else in_stall = 0;
+    const int host = t->role == NET_ROLE_HOST;
+    const unsigned step = net_ceiling_step((uint32_t)r->match.game.tick + r->end_ticks);
+    if (host && step != mp_ceil_was) {
+        mp_ceil_was = step;
+        printf("CEIL STEP %u HZ %u.%u ms=%lu ping=%lu rx=%lu lost=%lu gaps=%lu\n", step, (unsigned)net_ceiling_hz2[step] / 2u, (net_ceiling_hz2[step] & 1u) * 5u, (unsigned long)now, (unsigned long)srtt, (unsigned long)rx, (unsigned long)lost, (unsigned long)mp_ceil_stalls);
+    }
+    if (now - mp_ceil_second_ms < 1000u) return;
+    const uint32_t span = now - mp_ceil_second_ms;
+    mp_ceil_hz10 = span < 5000u ? mp_ceil_snaps * 10000u / span : 0; mp_ceil_snaps = 0; mp_ceil_second_ms = now;
+    extern const char *net_link_modem_stall_row(void);
+    if (host) {
+        snprintf(mp_ceil_row, sizeof mp_ceil_row, "CEIL STEP %u %u.%uHZ P%lu L%lu/%lu G%lu", step, (unsigned)net_ceiling_hz2[step] / 2u, (net_ceiling_hz2[step] & 1u) * 5u, (unsigned long)srtt, (unsigned long)lost, (unsigned long)rx, (unsigned long)mp_ceil_stalls);
+        printf("%s ms=%lu\n", mp_ceil_row, (unsigned long)now);
+    } else {
+        snprintf(mp_ceil_row, sizeof mp_ceil_row, "CEIL SNAP %lu.%lu P%lu L%lu/%lu G%lu %s", (unsigned long)(mp_ceil_hz10 / 10u), (unsigned long)(mp_ceil_hz10 % 10u), (unsigned long)srtt, (unsigned long)lost, (unsigned long)rx, (unsigned long)mp_ceil_stalls, net_link_modem_stall_row());
+        printf("%s ms=%lu\n", mp_ceil_row, (unsigned long)now);
+    }
+}
+#endif
 static void mp_level_snapshot_send(const controls_out_t *co) {
     mp_run_t *r = mp_run;
     const mp_net_ticket_t *t = r ? &r->online.ticket : NULL;
@@ -40577,8 +40667,13 @@ static void mp_level_snapshot_send(const controls_out_t *co) {
     int built = 0;
     for (unsigned g = 1; g < t->humans; g++) {
         mp_remote_t *o = &r->online.remote[g - 1];
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+        if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g) ||
+                !(mp_ceil_on(t, g) ? net_ceiling_due(&mp_ceiling[g], tick) : net_rate_due(&o->snapshot_rate, NET_ROLE_HOST, t->local_link, t->link[g], tick))) continue;
+#else
         if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g) ||
                 !net_rate_due(&o->snapshot_rate, NET_ROLE_HOST, t->local_link, t->link[g], tick)) continue;
+#endif
         if (!built) { mp_level_snapshot_players(r, co, state); mp_level_snapshot_authority(r); for (unsigned k = 0; k < n; k++) state[k].events = r->online.fx_ev[k]; built = 1; }
         unsigned len = mp_authority_put(data, tick, state, n, &r->online.authority, g, mp_level_tag(r, g));
         if (!len) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: invalid host state"); mp_leave = 1; return; }
@@ -40599,6 +40694,14 @@ static void mp_level_snapshot_send(const controls_out_t *co) {
     }
 }
 
+
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+static void mp_ceil_draw(void) {
+    if (mp_mode != 2 || !mp_run || !mp_run->ready || !hud_text_ready()) return;
+    mp_ceil_update(mp_run);
+    if (mp_ceil_row[0]) hud_text(30, 15, mp_ceil_row, .6f, 70, 0xffffff60);
+}
+#endif
 
 /* ---- F15.tele: the teleporters (OpenCE game/game_engine.c:4391-4598 game_engine_update_teleporter, every player every tick, :4833) ----
  * A player whose feet come within 0.5 wu of a 'teleport from' flag (find_netgame_flags :5469, the first in flag order) goes to the first 'teleport to' flag of the

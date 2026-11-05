@@ -289,6 +289,15 @@ int mp_net_slot_live(const mp_net_ticket_t *t, unsigned slot) {
     return o->state == NET_S_JOINED && o->peer_nonce == t->nonce[slot];
 }
 
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+/* Test image: a guest's session, or a host's sum over its guests (worst ping). age: ms since a packet came in. */
+void mp_net_ceiling_stats(uint32_t *srtt, uint32_t *rx, uint32_t *lost, uint32_t *age) {
+    const net_session_t *s = &np.s;
+    *srtt = s->srtt; *rx = s->rx_pkts; *lost = s->lost;
+    *age = s->state == NET_S_JOINED || np.role == NET_ROLE_HOST ? net_link_ms() - s->t_rx : 0;
+}
+#endif
+
 int mp_net_from(const mp_net_ticket_t *t) {
     if (np.role != NET_ROLE_HOST) return 0;
     for (unsigned s = 1; s < t->humans; s++) if (t->peer[s] == np.rx_from && mp_net_slot_live(t, s)) return (int)s;
