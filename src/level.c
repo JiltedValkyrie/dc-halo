@@ -38801,6 +38801,7 @@ static void *mp_hb_thread(void *unused) {
  * No WD rows during a freeze means interrupts off or BL set. */
 extern char _etext;
 extern void irq_dump_regs(int code, irq_t evt);
+extern int inside_int;
 extern void *net_wq;   /* net_core.c; layouts below are KOS workqueue.c and kos/workqueue.h */
 typedef struct mp_wq_job { uint64_t time_ms; void (*cb)(void *, struct mp_wq_job *); struct mp_wq_job *next; } mp_wq_job_t;
 typedef struct { mp_wq_job_t *first, **last, *curr; kthread_t *thd; mutex_t lock; condvar_t cond; bool quit; } mp_wq_t;
@@ -38811,7 +38812,7 @@ static volatile uint32_t mp_irq_count[64], mp_irq_seen[64], mp_irq_masked;
 static void mp_irq_census(irq_t evt, irq_context_t *c, void *d) {
     static unsigned rows;
     (void)d;
-    const int inside = irq_inside_int(), code = (inside >> 16) & 0xf;
+    const int code = (inside_int >> 16) & 0xf;   /* irq.c; irq_inside_int() is only a bool here */
     mp_irq_count[(evt >> 5) & 63u]++;
     if (code == 3 && ((c->sr & 0xf0u) == 0xf0u || (c->sr & 0x10000000u))) {
         mp_irq_masked++;
