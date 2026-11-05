@@ -464,7 +464,7 @@ int menu_net_host(menu_t *m) {
 /* This match places vehicles: a map with drawn vehicles (tools/assets/convert_vehicle_collision.py MP_VEHICLE_HULLS) and GAME OPTIONS VEHICLE SET not NONE.
  * Goes in ROSTER flags; the dial-up limits follow (user 11-05: 4 players no vehicles, or 2 with). */
 static int menu_net_match_vehicles(const menu_t *m) {
-    const map_mp_t *map = map_mp((unsigned)m->mp_map);
+    const map_mp_t *map = map_mp((unsigned)(MAP_MP_FIRST + m->mp_map));
     if (!map || (strcmp(map->info.id, "bloodgulch") && strcmp(map->info.id, "sidewinder"))) return 0;
     return menu_mp_opt_store[MP_SET_VEHICLE_SET] != 1u + MP_VEH_SET_NONE;
 }
