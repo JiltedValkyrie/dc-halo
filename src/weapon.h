@@ -341,17 +341,19 @@ typedef struct {
 } wpn_tint_t;
 const wpn_appear_t *wpn_appear_at(unsigned variant_index);   /* parallel to the variants; NULL when absent */
 
-/* ---- weapons.bin v14: perception (docs/archive/feature/PERCEPTION.md, FEATURE_GAPS F21); v15 + grenade_dive ----
- * One row per variant (parallel to the variants), 56 B (v14: 52 B, no grenade_dive): the actv's actr perception block and the actv's modified vision range, as OpenCE reads them (ai/actor_perception.c
+/* ---- weapons.bin v14: perception (docs/archive/feature/PERCEPTION.md, FEATURE_GAPS F21); v15 + grenade_dive, dive_distance ----
+ * One row per variant (parallel to the variants), 60 B (v14: 52 B, no grenade_dive / dive_distance): the actv's actr perception block and the actv's modified vision range, as OpenCE reads them (ai/actor_perception.c
  * actor_get_vision_distances :1348, actor_visibility_at_point :2398, actor_audibility_at_point :2582; a modified_vision_range above 0 replaces the maximum, :2411-2415).
  * Distances in wu, angles in radians (the wounded marine's central angle is a degree value read as radians in the tag: kept as the tag has it), times in seconds. A variant without an
  * actr has an all zero row (max_vision 0). A v13 file has no rows (wpn_percep_at answers NULL: the flat sensing stays). grenade_dive = the actr's `dive from grenade chance`
- * (ai/actor_definitions.h moving.grenade_dive_chance, read at actor_perception.c:6252-6256: a grenade zone of an enemy owner allows a dive when random < it); a v14 row reads 0. */
+ * (ai/actor_definitions.h moving.grenade_dive_chance, read at actor_perception.c:6252-6256: a grenade zone of an enemy owner allows a dive when random < it); dive_distance = the actv's unit's `distance of dive anim`
+ * (units/unit_definitions.h dive_distance, the evade distance of actions.c:4016 actor_action_find_escape_from_danger: how far the escape probe and the dive reach); a v14 row reads 0 for both. */
 typedef struct {
     uint32_t actr_flags;   /* the actr's flags (bit 0: ignore lighting, the lighting factors are stage 2) */
     float max_vision, central_angle, max_angle, peripheral_angle, peripheral_distance, hearing_distance;
     float notice_projectile, notice_vehicle, time_combat, time_guard, time_non_combat, modified_vision;
     float grenade_dive;    /* v15 */
+    float dive_distance;   /* v15, wu; 0: the unit has none (no escape probe, no dive) */
 } wpn_percep_t;
 unsigned wpn_percep_rows(void);   /* the loaded file's perception row count (0 for a v13 file or none loaded) */
 unsigned wpn_defs_version(void);   /* the loaded weapons.bin version, 0 when none */

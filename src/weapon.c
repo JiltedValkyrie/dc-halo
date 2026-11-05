@@ -58,7 +58,7 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define WEAPONS_BIN_V13 13       /* still read: no perception rows (wpn_percep_at answers NULL) */
 #define WEAPONS_BIN_V14 14       /* still read: the perception rows without the grenade dive chance (52 B, WPN_PERCEP_V14)  */
 #define WPN_PERCEP_V14 52
-#define WEAPONS_BIN_VERSION 15   /* 15: the perception row + grenade_dive (56 B); 14: the perception rows (parallel to the variants); 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
+#define WEAPONS_BIN_VERSION 15   /* 15: the perception row + grenade_dive + dive_distance (60 B); 14: the perception rows (parallel to the variants); 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
                                 * charge / super detonation sounds, the damage passthrough penalty; 7: the actors' defense block; 8: the actors' change colours and
                                 * shader tints; 9: the change colour palettes; 10: the weapons' zoom in / out sounds; 11: the spatter blocks (blood on characters).
                                 * 10 is still read (no spatter); an older file is refused. */
@@ -102,8 +102,8 @@ typedef struct {
 _Static_assert(sizeof(header_t) == 164, "weapons.bin header");
 _Static_assert(offsetof(header_t, spatter_link_off) == 144, "weapons.bin v10 header is the first 144 bytes");
 _Static_assert(offsetof(header_t, percep_off) == 156, "weapons.bin v11 to v13 header is the first 156 bytes");
-_Static_assert(sizeof(wpn_percep_t) == 56, "weapons.bin v15 perception row");
-_Static_assert(offsetof(wpn_percep_t, grenade_dive) == WPN_PERCEP_V14, "a v14 row is the v15 row without its last float");
+_Static_assert(sizeof(wpn_percep_t) == 60, "weapons.bin v15 perception row");
+_Static_assert(offsetof(wpn_percep_t, grenade_dive) == WPN_PERCEP_V14, "a v14 row is the v15 row without its last two floats");
 
 /* The loaded table (copied: the file buffer is not kept). */
 static struct {
@@ -223,7 +223,7 @@ static int percep_float_ok(float v) { uint32_t b; memcpy(&b, &v, 4); return (b &
 static int percep_row_valid(const wpn_percep_t *p) {
     return percep_float_ok(p->max_vision) && percep_float_ok(p->central_angle) && percep_float_ok(p->max_angle) && percep_float_ok(p->peripheral_angle) && percep_float_ok(p->peripheral_distance) &&
            percep_float_ok(p->hearing_distance) && percep_float_ok(p->notice_projectile) && percep_float_ok(p->notice_vehicle) && percep_float_ok(p->time_combat) && percep_float_ok(p->time_guard) &&
-           percep_float_ok(p->time_non_combat) && percep_float_ok(p->modified_vision) && percep_float_ok(p->grenade_dive);
+           percep_float_ok(p->time_non_combat) && percep_float_ok(p->modified_vision) && percep_float_ok(p->grenade_dive) && percep_float_ok(p->dive_distance);
 }
 /* One AI fire record of a file of `stride` bytes: a v12 record (192) lacks the eight grenade floats, which sit before the four byte tail (defense .. berserk_range_hi): the head and the tail are copied, the grenade floats stay 0. */
 static void ai_fire_read(wpn_ai_fire_t *out, const uint8_t *src, uint32_t stride) {
@@ -459,7 +459,7 @@ int weapon_defs_load(const void *data, uint32_t size) {
     table.percep_count = percep ? h.variant_count : 0;
     table.version = h.version;
     if (percep) {
-        for (unsigned i = 0; i < h.variant_count; i++) {   /* a v14 row has no grenade_dive: it reads 0 (no dive for a grenade of an enemy; a hostile zone always allows it) */
+        for (unsigned i = 0; i < h.variant_count; i++) {   /* a v14 row has no grenade_dive / dive_distance: they read 0 (no dive: the escape probe has no distance) */
             memset(&table.percep[i], 0, sizeof(table.percep[i]));
             memcpy(&table.percep[i], p + h.percep_off + (size_t)percep_stride * i, percep_stride);
         }

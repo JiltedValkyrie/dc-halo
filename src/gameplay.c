@@ -3997,15 +3997,22 @@ int gameplay_live_grenades(const gameplay_t *g, uint8_t live[GP_GREN_LIVE]) {
     }
     return n;
 }
-int gameplay_grenade_zone(const gameplay_t *g, const gameplay_actor_t *a, int slot, int proj, float out[8]) {
+int gameplay_grenade_zone(const gameplay_t *g, const gameplay_actor_t *a, int slot, int proj, float out[9]) {
     const gameplay_projectile_t *p = &g->projectiles[proj];
     const float reach = GP_GRENADE_DANGER_RADIUS + 10.0f, dx = a->pos[0] - p->pos[0], dy = a->pos[1] - p->pos[1], dz = a->pos[2] - p->pos[2];
     if (dx * dx + dy * dy + dz * dz >= reach * reach) return 0;
     for (int k = 0; k < 3; k++) { out[k] = p->pos[k]; out[3 + k] = p->vel[k]; }
     out[6] = GP_GRENADE_DANGER_RADIUS;
     out[7] = p->owner == slot ? 2.0f : (p->faction == GP_NEUTRAL || gameplay_factions_hostile(g, a->faction, p->faction)) ? 0.0f : 1.0f;   /* an owner who is no enemy: 1 (the player's grenade carries GP_PLAYER_FACTION, :3348: a marine's friend); an enemy faction or none: 0 (:5421-5442) */
+    out[8] = p->timer > 0.0f && p->timer_delta > 0.0f ? (float)(int)((1.0f - p->timer) / p->timer_delta) : -1.0f;   /* actor_perception.c:5053-5063 time_until_explosion (NONE while the detonation timer has not started) */
     return 1;
 }
+/* The actor's v15 perception row for the dive (not gated by the perception flag: the dive is not a sensing option; no row, or a v14 file, reads 0). */
+static const wpn_percep_t *dive_row(const gameplay_actor_t *a) {
+    return perception_rows_override ? (a->variant < perception_rows_override_count ? &perception_rows_override[a->variant] : NULL) : wpn_percep_at(a->variant);
+}
+float gameplay_grenade_dive_chance(const gameplay_actor_t *a) { const wpn_percep_t *row = dive_row(a); return row ? row->grenade_dive : 0.0f; }
+float gameplay_actor_dive_distance(const gameplay_actor_t *a) { const wpn_percep_t *row = dive_row(a); return row ? row->dive_distance : 0.0f; }
 /* definition->perception.notice_projectile_chance (actor_perception.c:6226-6230); no actr row (a v13 file, flat sensing): 1. */
 float gameplay_notice_projectile(const gameplay_actor_t *a) {
     const wpn_percep_t *row = perception_row(a);

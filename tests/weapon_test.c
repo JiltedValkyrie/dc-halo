@@ -297,7 +297,7 @@ static int refused_with(uint8_t *blob, size_t n, size_t off, const void *val, si
     memcpy(blob + off, keep, len);
     return r < 0;
 }
-/* weapons.bin v15 perception rows (56 B, + grenade_dive = the actr's `dive from grenade chance`, actor_perception.c:6252-6256) and the v14 file the reader still takes (52 B rows, grenade_dive reads 0). */
+/* weapons.bin v15 perception rows (60 B, + grenade_dive = the actr's `dive from grenade chance`, actor_perception.c:6252-6256, and dive_distance = the unit's `distance of dive anim`) and the v14 file the reader still takes (52 B rows, grenade_dive reads 0). */
 static void perception_rows(const char *path) {
     static uint8_t blob[131072], old[131072];
     FILE *f = path ? fopen(path, "rb") : NULL;
@@ -308,24 +308,24 @@ static void perception_rows(const char *path) {
     uint16_t nv;
     memcpy(&poff, blob + 156, 4);
     memcpy(&nv, blob + 12, 2);
-    CHECK(nv > 0 && nv <= 64 && poff + 56u * nv == n, "a v15 file ends after its %u 56 B perception rows", (unsigned)nv);
-    if (!(nv > 0 && nv <= 64 && poff + 56u * nv == n)) return;   /* the arrays below hold 64 rows; the copy below reads exactly nv of them */
+    CHECK(nv > 0 && nv <= 64 && poff + 60u * nv == n, "a v15 file ends after its %u 60 B perception rows", (unsigned)nv);
+    if (!(nv > 0 && nv <= 64 && poff + 60u * nv == n)) return;   /* the arrays below hold 64 rows; the copy below reads exactly nv of them */
     CHECK(weapon_defs_load(blob, (uint32_t)n) == 0 && wpn_percep_rows() == nv && wpn_defs_version() == 15, "the v15 file loads with a row a variant");
     float vision[64];
-    unsigned with_dive = 0, seeing = 0;
+    unsigned with_dive = 0, with_distance = 0, seeing = 0;
     for (unsigned i = 0; i < nv; i++) {
         const wpn_percep_t *r = wpn_percep_at(i);
         vision[i] = r ? r->max_vision : -1.0f;
-        if (r) { seeing++; with_dive += r->grenade_dive > 0.0f; CHECK(r->grenade_dive <= 1.0f, "variant %u: grenade_dive %.2f is a chance", i, r->grenade_dive); }
+        if (r) { seeing++; with_dive += r->grenade_dive > 0.0f; with_distance += r->dive_distance > 0.0f; CHECK(r->grenade_dive <= 1.0f, "variant %u: grenade_dive %.2f is a chance", i, r->grenade_dive); CHECK(r->dive_distance >= 0.0f && r->dive_distance <= 10.0f, "variant %u: dive_distance %.2f wu", i, r->dive_distance); }
     }
-    CHECK(seeing > 0 && with_dive > 0, "some actor dives from a grenade (%u of %u rows)", with_dive, seeing);
+    CHECK(seeing > 0 && with_dive > 0 && with_distance > 0, "some actor dives from a grenade (%u) and has a dive distance (%u) of %u rows", with_dive, with_distance, seeing);
     memcpy(old, blob, poff);
-    for (unsigned i = 0; i < nv; i++) memcpy(old + poff + 52u * i, blob + poff + 56u * i, 52);
+    for (unsigned i = 0; i < nv; i++) memcpy(old + poff + 52u * i, blob + poff + 60u * i, 52);
     old[4] = 14;
     CHECK(weapon_defs_load(old, poff + 52u * nv) == 0 && wpn_percep_rows() == nv && wpn_defs_version() == 14, "the same file as v14 (52 B rows) loads");
     for (unsigned i = 0; i < nv; i++) {
         const wpn_percep_t *r = wpn_percep_at(i);
-        CHECK((r != NULL) == (vision[i] >= 0.0f) && (!r || (r->grenade_dive == 0.0f && r->max_vision == vision[i])), "variant %u: the v14 row reads the same, grenade_dive 0", i);
+        CHECK((r != NULL) == (vision[i] >= 0.0f) && (!r || (r->grenade_dive == 0.0f && r->dive_distance == 0.0f && r->max_vision == vision[i])), "variant %u: the v14 row reads the same, grenade_dive and dive_distance 0", i);
     }
     CHECK(weapon_defs_load(old, poff + 52u * nv - 4u) < 0, "a v14 file cut short is refused");
     CHECK(weapon_defs_load(blob, (uint32_t)n) == 0 && wpn_percep_rows() == nv, "the v15 file loads again");

@@ -140,11 +140,11 @@ class Bin:
             self.spatter = [struct.unpack_from(ex.SPATTER, d, sro + 12 * i) for i in range(snum)]
             self.end = sro + 12 * snum
         self.percep = []
-        if version >= 14:   # v14: one 52 B perception row per variant after the spatter rows (src/weapon.h wpn_percep_t), v15 56 B (+ grenade_dive; a v14 row reads 0 there); the file ends after them
+        if version >= 14:   # v14: one 52 B perception row per variant after the spatter rows (src/weapon.h wpn_percep_t), v15 60 B (+ grenade_dive, dive_distance; a v14 row reads 0 there); the file ends after them
             percep_off = h[51]
             assert percep_off == self.end
-            stride = 56 if version >= 15 else 52
-            self.percep = [struct.unpack_from(ex.PERCEP if version >= 15 else ex.PERCEP_V14, d, percep_off + stride * i) + (() if version >= 15 else (0.0,)) for i in range(nv)]
+            stride = 60 if version >= 15 else 52
+            self.percep = [struct.unpack_from(ex.PERCEP if version >= 15 else ex.PERCEP_V14, d, percep_off + stride * i) + (() if version >= 15 else (0.0, 0.0)) for i in range(nv)]
             self.end = percep_off + stride * nv
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
@@ -406,7 +406,7 @@ class WeaponsBinV4Tests(unittest.TestCase):
 
     def test_header_and_sizes(self):
         b = self.bin
-        self.assertEqual((struct.calcsize(ex.HEADER_V10), struct.calcsize(ex.HEADER_V13), struct.calcsize(ex.HEADER), struct.calcsize(ex.PERCEP)), (144, 156, 164, 56))   # v11: + spatter_link_off, spatter_off, spatter_count, pad; v14: + percep_off, pad x 2; v15: the row is 56 B (v14 52)
+        self.assertEqual((struct.calcsize(ex.HEADER_V10), struct.calcsize(ex.HEADER_V13), struct.calcsize(ex.HEADER), struct.calcsize(ex.PERCEP)), (144, 156, 164, 60))   # v11: + spatter_link_off, spatter_off, spatter_count, pad; v14: + percep_off, pad x 2; v15: the row is 56 B (v14 52)
         self.assertEqual(struct.calcsize(ex.SPATTER), 12)   # v11: the 12 B packed row (was 32 B)
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 224, 164, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
@@ -690,7 +690,7 @@ class FreshWeaponsBinTests(unittest.TestCase):
         for r in b.percep:
             self.assertTrue(all(math.isfinite(v) and v >= 0.0 for v in r[1:]), r)   # the reader refuses anything else
             if r[1] == 0.0:
-                self.assertEqual(r, (0,) + (0.0,) * 13)   # no actr: an all zero row, the port keeps its flat sensing
+                self.assertEqual(r, (0,) + (0.0,) * 14)   # no actr: an all zero row, the port keeps its flat sensing
 
     def test_v11_layout(self):
         b = self.bin
