@@ -5,7 +5,7 @@
 #   make mp-elf                                  out/halo-dce-mp.elf: every object built again in build/mp/ with -DDCE_MULTIPLAYER=1, same flags and -Os list
 #   make mp-disc MP_DISC_ASSETS=<DEST>/disc3     the PARITYTEST image of disc 3 (tools/stage_discs.py makes DEST/disc3): the MP ELF is its 1ST_READ.BIN
 #   make mp-disc MP_DISC_ASSETS=assets_build/disc_mp MP_PADDING=0   the MULTIPLAYER-only single image (stage_discs.py --mp-stage), unpadded
-#   make mp-clean                                removes the MP objects, their .d files, the MP serial stamp and the MP ELF (never a CDI)
+#   make mp-clean                                removes the MP objects, their .d files, the MP serial and cine shake stamps and the MP ELF (never a CDI)
 # Run make from an MSYS2 shell (C:/msys64/usr/bin/bash.exe, tools/build-game.ps1) or from Windows Python / PowerShell, never from Git Bash: Git Bash and MSYS2 are
 # two msys runtimes, and MSYS2's make started from Git Bash loses its arguments and environment.
 #
@@ -63,6 +63,16 @@ build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: EXTRA_
 # F15.exec PARITYTEST switch (src/exec_hop.c): a PARITYTEST MP image takes the way back's prompt path on a single image too
 build/mp/exec_hop.o: $(MP_SERIAL_STAMP)
 build/mp/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(MP_SERIAL_VERBOSE)
+# CINE_SHAKE_OFF for the MP ELF's level.o (Makefile has the note): the same rule on the MP ELF's own SERIAL_VERBOSE, its own stamp
+CINE_SHAKE_OFF ?= 0
+MP_CINE_SHAKE_OFF_NOW = $(if $(filter 1,$(MP_SERIAL_VERBOSE)),$(if $(filter 1,$(CINE_SHAKE_OFF)),1,0),0)
+MP_CINE_SHAKE_STAMP = build/mp/cine_shake_stamp.txt
+$(MP_CINE_SHAKE_STAMP): FORCE
+	@mkdir -p build/mp
+	@echo "$(MP_CINE_SHAKE_OFF_NOW)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/mp/level.o: $(MP_CINE_SHAKE_STAMP)
+build/mp/level.o: EXTRA_CFLAGS += -DCINE_SHAKE_OFF=$(MP_CINE_SHAKE_OFF_NOW)
 build/mp/level.o build/mp/sh4dow_dc.o: $(COLUMNS_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
 build/mp/main.o: $(GALLERY_STAMP)
@@ -122,7 +132,7 @@ mp-disc: $(MP_TARGET)
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output
 # in build/). Not part of `clean`: the campaign target stays as it was. Never touches a CDI (images are never deleted by the build).
 mp-clean:
-	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS) $(MP_ONLY_OBJS:.o=.d) $(MP_SERIAL_STAMP) $(MP_VERSION_STAMP) "$(MP_TARGET)"
+	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS) $(MP_ONLY_OBJS:.o=.d) $(MP_SERIAL_STAMP) $(MP_CINE_SHAKE_STAMP) $(MP_VERSION_STAMP) "$(MP_TARGET)"
 
 -include $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS:.o=.d)
 

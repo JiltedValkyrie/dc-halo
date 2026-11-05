@@ -119,6 +119,17 @@ build/level.o build/sfx.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(
 # F15.exec PARITYTEST switch (MP_PORT_PLAN.md sec 12, Parity condition 3): a PARITYTEST image (SERIAL_VERBOSE 1, same stamp) takes the release disc's prompt path on a single image too; release images compile it out
 build/exec_hop.o: $(SERIAL_STAMP)
 build/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(SERIAL_VERBOSE)
+# CINE_SHAKE_OFF (src/level.c, tracker F-CINE-CHIEF-STAR): 1 draws no camera shake in a baked scene and prints one `CINE SHAKE OFF` row at every BSP load of the scene, to tell a shake desync from a model fault.
+# Honoured only when SERIAL_VERBOSE is 1 (a PARITYTEST name, or `make SERIAL_VERBOSE=1`): every image with SERIAL_VERBOSE 0 gets 0 whatever is passed, so a release level.o is byte-identical. `make disc CINE_SHAKE_OFF=1`. Its own stamp rebuilds level.o when the value changes.
+CINE_SHAKE_OFF ?= 0
+CINE_SHAKE_OFF_NOW = $(if $(filter 1,$(SERIAL_VERBOSE)),$(if $(filter 1,$(CINE_SHAKE_OFF)),1,0),0)
+CINE_SHAKE_STAMP = build/cine_shake_stamp.txt
+$(CINE_SHAKE_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(CINE_SHAKE_OFF_NOW)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o: $(CINE_SHAKE_STAMP)
+build/level.o: EXTRA_CFLAGS += -DCINE_SHAKE_OFF=$(CINE_SHAKE_OFF_NOW)
 
 # SH4DOW_COLUMNS (above): level.o and sh4dow_dc.o rebuild together whenever it changes
 COLUMNS_STAMP = build/sh4dow_columns_stamp.txt
