@@ -55,11 +55,10 @@ void directory_console_kos_set_clock(uint32_t utc) {
     dc_boot_time=(time_t)utc-(time_t)(timer_ms_gettime64()/1000);
 }
 #ifdef DCON_TEST_PULL_VMU
-static int pulled; /* test image only: the card goes away at the second write */
+static int pulled; /* test image only: the second write fails once, as if the card left and came back */
 #endif
 static int file_read(void *context,const char *name,uint8_t *body,size_t size) {
 #ifdef DCON_TEST_PULL_VMU
-    if(pulled>=2)return -1;
 #endif
     void *data=NULL;int length=0,result=-1;vmu_pkg_t package;
     if((void *)maple_enum_type(0,MAPLE_FUNC_MEMCARD)!=context)return -1;
@@ -77,7 +76,7 @@ static int file_write(void *context,const char *name,const uint8_t *body,size_t 
     vmu_pkg_t package;uint8_t *data=NULL;int length=0,result=0;
     const int key=!strcmp(name,"HALONETK");
 #ifdef DCON_TEST_PULL_VMU
-    if(++pulled>=2)return 0;
+    if(++pulled==2)return 0;
 #endif
     memset(&package,0,sizeof package);
     strcpy(package.desc_short,key?"Halo host key":"Halo network RNG");
