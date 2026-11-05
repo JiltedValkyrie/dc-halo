@@ -377,7 +377,7 @@ int main(void) {
     assert(m.rumble_strength == RUMBLE_STRENGTH_DEFAULT && m.controls.look_sens == 5 && m.video.particles == VIDEO_PARTICLE_DEFAULT);
     assert(m.theme == 0 && m.theme_asked);   /* FEET FIRST; the asked bit stays */
     assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0);
-    assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT && m.vmu_screen[1] == VMU_SCREEN_CORTANA);   /* it covers the VMU screens */
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && m.vmu_screen[1] == VMU_SCREEN_CORTANA);   /* it covers the VMU screens */
     tap(&m, INPUT_BACK);
     const int base_row = menu_main_row_of(MAIN_SETTINGS);
     assert(m.page == PAGE_MAIN && m.main_row == base_row);
