@@ -1,7 +1,7 @@
 """Bake CPU cap, so a rebake leaves the desktop usable. TOTAL threads across ALL parallel bake processes <= logical - reserve, reserve 2 unless the key says otherwise.
-config/config.local key BAKE_RESERVE_THREADS (or the environment, which wins): logical threads a bake leaves free; unset = 2 (her rule, 2026-11-03: full speed, normal priority). At least 1 worker always.
+config/config.local key BAKE_RESERVE_THREADS (or the environment, which wins): logical threads a bake leaves free; unset = 2 (her rule, 2026-11-03: full speed; 2026-11-04: High priority). At least 1 worker always.
 apply(width) at a tool's entry point: width = bake processes running at once; each gets budget // width threads (NUMBA / OMP / OPENBLAS, never raised above that by a caller's value),
-BAKE_WIDTH is exported so child tools (convert_audio --jobs, ambient_bank, ffmpeg pools) take the same share. The priority stays normal. All inherited by child processes."""
+BAKE_WIDTH is exported so child tools (convert_audio --jobs, ambient_bank, ffmpeg pools) take the same share. Each tool sets HIGH priority itself (Windows passes only thread counts down, not High). All inherited by child processes."""
 import os
 import sys
 from pathlib import Path
@@ -57,9 +57,22 @@ def plan(jobs, logical=None, reserve=None):
     return width, total // width
 
 
+def raise_priority():
+    """HIGH priority class for this process (Windows only; her order 2026-11-04: Windows does not pass High to a child, so every bake tool sets it itself at its entry)."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x80)   # HIGH_PRIORITY_CLASS
+    except Exception:
+        pass
+
+
 def apply(env=None, width=None):
-    """Entry point of a bake tool: thread counts for the libraries (a caller's value may lower, never raise, the share) at the normal priority (her rule 2026-11-03: full speed). Returns the share."""
+    """Entry point of a bake tool: thread counts for the libraries (a caller's value may lower, never raise, the share), HIGH priority (her order 2026-11-04). Returns the share."""
     env = os.environ if env is None else env
+    if env is os.environ:
+        raise_priority()
     width = max(width or 1, current_width(env))
     env[WIDTH_VAR] = str(width)
     n = worker_threads(width=width)

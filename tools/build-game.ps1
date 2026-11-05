@@ -19,7 +19,7 @@ param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun
 # The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
 if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
 $root = Split-Path -Parent $PSScriptRoot
-# Her rule (2026-11-03, supersedes 2026-11-02): a build leaves 2 logical threads free and runs at NORMAL priority, full speed. Never a low priority, never 8 threads.
+# Her rule (2026-11-03, supersedes 2026-11-02): a build leaves 2 logical threads free, full speed. Her order 2026-11-04: HIGH priority (bake tools set it in bake_limits.apply; Windows does not pass High to children). Never a low priority, never 8 threads.
 # The thread budget (tools/assets/bake_limits.py: logical - BAKE_RESERVE_THREADS, default 2) caps the bake workers and make -j below.
 $cfg = Join-Path $root "config\config.local"
 $cfgValues = @{}
