@@ -2415,6 +2415,7 @@ int gameplay_seat_clip_aim(const gameplay_seat_fire_t *s, const float from[3], f
 static void attack(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     gameplay_seat_fire_t seat;
     int seated = 0;
+    if (a->ai_flags & GP_AI_REMOTE_HUMAN) { ai_fire_reset(&a->fire); a->vis = 0; return; }   /* a guest's human fires by its INPUT alone (paired run 11-05: seated, it was firing as a bot) */
     if (a->ai_flags & GP_AI_SEATED) {   /* the gunner fires its vehicle's weapon (CE fidelity G / V1, gunner_attack); 9c P2: a passenger its own, when its seat allows it */
         if (gunner_attack(g, a, slot, world)) return;
         if (!gunner_ops || !gunner_ops->passenger || !gunner_ops->passenger(world->user, slot, &seat)) { ai_fire_reset(&a->fire); a->vis = 0; return; }
