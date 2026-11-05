@@ -25,7 +25,7 @@ static gameplay_t gameplay;
 static weapon_t weapon;
 static gthrow_t player_throw;
 #define mp_level_gun_heat(i, d) ((void)0)
-static int mp_mode, mp_leave, link_run, actor_slot[NET_MAX_PLAYERS], player_vehicle, vehicle_horn_want, zoom_level, from_slot, gone_slot;
+static int mp_mode, mp_leave, link_run, actor_slot[NET_MAX_PLAYERS], player_vehicle, zoom_level, from_slot, gone_slot;
 static float yaw, pitch;
 static char campaign_error[128];
 static unsigned sent, accepted, sent_len, incoming_len, sent_rules;
