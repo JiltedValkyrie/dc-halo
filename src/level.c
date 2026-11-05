@@ -13517,10 +13517,44 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
 }
 
 /* A biped's idle: its graph's base animation at the placement's time, down the graph's tree, onto the model's nodes. */
+/* F-CINE-ANIM-BLEND (cutscene custom_animation's interpolate flag, units.c:4146 -> objects.c:1452 object_start_interpolation(unit, 6)): the cinematic actor of a placement
+ * (placement static_placement_count + i) inside its 6 tick blend gets a row, computed when it is posed (no table). kind 0: prev is a clip of the cinema set, 1: a clip of the model's
+ * own graph (the default stance idle, mapped onto the cinema nodes by rig->map); w6 = k + 1 of 6 (0: no blend). */
+typedef struct { int16_t prev; uint8_t kind, w6; float prev_t; } cine_blend_t;
+static int cinematic_stance_idle(const cinematic_frame_t *frame,const cinematic_actor_t *a,const model_t *m);
+static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, const cine_blend_t *bl, anim_mat_t skin[]);
+static const cine_blend_t *cine_blend_of(const placement_t *pl) {   /* the blend row of a cinematic actor's placement, NULL when none runs (one scratch row, used at once) */
+    static cine_blend_t row;
+    if (!cinema_mode || !pl->cinema_anim || pl < placements + static_placement_count) return NULL;
+    const cinematic_frame_t *frame = cinematic_frame();
+    const size_t i = (size_t)(pl - placements) - static_placement_count;
+    if (!frame || i >= frame->actor_count || i >= CINEMATIC_MAX_ACTORS) return NULL;
+    const cinematic_actor_t *a = &frame->actors[i];
+    if (!a->blend_on) return NULL;
+    const int k = (int)((frame->elapsed * 30.0f - (float)a->blend_tick) + 0.001f);   /* ticks since the event: the weight (k + 1) / 6 (objects.c:3843, 2623-2640) */
+    if (k < 0 || k >= 5) return NULL;
+    const model_t *m = &models[pl->model];
+    row.w6 = 0;
+    if (a->blend_prev >= 0 && a->blend_prev < (int)m->cinema_set.anim_count) {
+        const int pf = anim_frame_count(&m->cinema_set, a->blend_prev);
+        float pt = (float)a->blend_prev_t;
+        if (pf > 0 && a->blend_prev_loops) pt = shz_fmodf(pt, (float)pf);
+        else if (pf > 0 && pt > (float)(pf - 1)) pt = (float)(pf - 1);
+        row.prev = a->blend_prev; row.kind = 0; row.prev_t = pt; row.w6 = (uint8_t)(k + 1);
+    } else if (a->blend_prev == -2 && m->graph) {   /* the default stance idle, its frame at the event as the idle loop counts it */
+        const int idle = cinematic_stance_idle(frame, a, m);
+        const int pf = idle >= 0 ? anim_frame_count(&m->graph->set, idle) : 0;
+        if (pf > 0) { row.prev = (int16_t)idle; row.kind = 1; row.prev_t = (float)((unsigned)a->blend_prev_t % (unsigned)pf); row.w6 = (uint8_t)(k + 1); }
+    }
+    return row.w6 ? &row : NULL;
+}
 static void pose_placement_e(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, anim_mat_t skin[]);
 /* emotion1: hs unit_set_emotion's index + 1 (0 none): the stand seat's emotions overlay at that frame, BEFORE the mouth aperture (units.c:11390-11450: emotion first, then the mouth) */
 #define pose_placement(m, a, c, mouth, skin) pose_placement_e(m, a, c, mouth, 0, skin)
 static void pose_placement_e(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, anim_mat_t skin[]) {
+    pose_placement_b(m, a, cinema_anim, mouth_aperture, emotion1, NULL, skin);
+}
+static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, const cine_blend_t *bl, anim_mat_t skin[]) {
     anim_orient_t o[ANIM_MAX_NODES];
     anim_mat_t world[ANIM_MAX_NODES], root;
     const anim_set_t *set = cinema_anim ? &m->cinema_set : &m->graph->set;
@@ -15747,7 +15781,7 @@ static void draw_models(int translucent) {
         else if (posed && pl->aim_on && !cinema_mode)
             PROFILE_JOB(FP_ANIMATION, pose_aim_placement(m, pl, skin));
         else if (posed)
-            PROFILE_JOB(FP_ANIMATION, pose_placement_e(m, &pl->anim, pl->cinema_anim, pl->mouth_aperture, pl->emotion1, skin));
+            PROFILE_JOB(FP_ANIMATION, pose_placement_b(m, &pl->anim, pl->cinema_anim, pl->mouth_aperture, pl->emotion1, cine_blend_of(pl), skin));
         if (CORTANA_HAIR && m->cortana && m->hair && posed && !(translucent && mc_mark && mc_mark <= MATCAP_SKIN_SLOTS))
             cortana_hair_apply(m, skin);   /* CORTANA HAIR: her Halo 2 idle's hair loop on this fresh pose */
         if (!translucent && placement_matcap && mode == IMPOSTOR_DRAW_NEAR && fade >= 1.0f && m->has_sheen && m->env && armour_refl >= VIDEO_REFL_MEDIUM) {
@@ -34510,7 +34544,7 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
                 node_world=bind[node];
                 if(parent->anim.anim>=0 && (parent->cinema_anim?m->cinema_rig!=NULL:m->rig && m->graph)) {
                     anim_mat_t skin[ANIM_MAX_NODES];
-                    PROFILE_JOB(FP_ANIMATION, pose_placement_e(m,&parent->anim,parent->cinema_anim,parent->mouth_aperture,parent->emotion1,skin));
+                    PROFILE_JOB(FP_ANIMATION, pose_placement_b(m,&parent->anim,parent->cinema_anim,parent->mouth_aperture,parent->emotion1,cine_blend_of(parent),skin));
                     anim_mat_mul(&skin[node],&bind[node],&node_world);
                 }
             }
@@ -34554,7 +34588,7 @@ static int cinematic_focus(const cinematic_frame_t *frame,float out[3]) {
         node_world=bind0;
         if(p->anim.anim>=0 && (p->cinema_anim?m->cinema_rig!=NULL:m->rig && m->graph)) {
             anim_mat_t skin[ANIM_MAX_NODES];
-            PROFILE_JOB(FP_ANIMATION, pose_placement_e(m,&p->anim,p->cinema_anim,p->mouth_aperture,p->emotion1,skin));
+            PROFILE_JOB(FP_ANIMATION, pose_placement_b(m,&p->anim,p->cinema_anim,p->mouth_aperture,p->emotion1,cine_blend_of(p),skin));
             anim_mat_mul(&skin[0],&bind0,&node_world);
         }
     }
@@ -34725,7 +34759,7 @@ static int cinematic_actor_marker(const cinematic_frame_t *frame,uint32_t object
         node_world=bind[node];
         if(parent->anim.anim>=0 && (parent->cinema_anim?m->cinema_rig!=NULL:m->rig && m->graph)) {
             anim_mat_t skin[ANIM_MAX_NODES];
-            PROFILE_JOB(FP_ANIMATION, pose_placement_e(m,&parent->anim,parent->cinema_anim,parent->mouth_aperture,parent->emotion1,skin));
+            PROFILE_JOB(FP_ANIMATION, pose_placement_b(m,&parent->anim,parent->cinema_anim,parent->mouth_aperture,parent->emotion1,cine_blend_of(parent),skin));
             anim_mat_mul(&skin[node],&bind[node],&node_world);
         }
     }
@@ -35099,7 +35133,7 @@ static int cinematic_head(uint32_t object,float out[3],void *context) {
     node_world=bind;
     if(m->nodes>0 && p->anim.anim>=0 && (p->cinema_anim?m->cinema_rig!=NULL:m->rig && m->graph)) {
         anim_mat_t skin[ANIM_MAX_NODES];
-        PROFILE_JOB(FP_ANIMATION, pose_placement_e(m,&p->anim,p->cinema_anim,p->mouth_aperture,p->emotion1,skin));
+        PROFILE_JOB(FP_ANIMATION, pose_placement_b(m,&p->anim,p->cinema_anim,p->mouth_aperture,p->emotion1,cine_blend_of(p),skin));
         anim_mat_mul(&skin[node],&bind,&node_world);
     }
     anim_mat_mul(&place,&node_world,&world);

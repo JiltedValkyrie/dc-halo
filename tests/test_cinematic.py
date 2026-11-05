@@ -255,6 +255,26 @@ def music_carry_fixture():
     return header + b"".join(struct.pack("<4I", i * 3, 3, 6, 0) for i in range(3)) + events * 3
 
 
+def anim_blend_fixture():
+    """ANIMATION value[3] (custom_animation's interpolate flag, F-CINE-ANIM-BLEND): actor 5 gets clip 7 at tick 2 with the flag (the default stance idle is the from pose), clip 9 at tick 4
+    inside that blend (the older pose stays), clip 11 at tick 20 (the from pose is clip 9, 16 frames in), clip 13 at tick 30 without the flag (no blend), clip 15 with it at tick 33 (from clip 13, 3 frames in), clip 17 at tick 38, exactly 5 ticks later: that blend is over,
+    so the from pose is clip 15, 5 frames in. The stance idle's from frame is the tick it was replaced on (tick 2), not the retrigger's."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 3, 5, 42, (1, 2, 3, 0, 0, 0, 1, 1)),
+        event(2, 12, 5, 7, (30, 0, 0, 1)),
+        event(4, 12, 5, 9, (30, 0, 0, 1)),
+        event(20, 12, 5, 11, (30, 0, 0, 1)),
+        event(30, 12, 5, 13, (30, 0, 0, 0)),
+        event(33, 12, 5, 15, (30, 0, 0, 1)),
+        event(38, 12, 5, 17, (30, 0, 0, 1)),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 24, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 8, 8, 40, 0) for i in range(3)) + events * 3
+
+
 def offset_fixture():
     """Editor OFFSET (op 26): actor 5 moved (1.5, -2, 0.5) and turned 0.7 rad, actor 6 not; actor 5 re-created at tick 2 (CREATE
     resets it to no offset)."""
@@ -375,7 +395,7 @@ class CinematicTests(unittest.TestCase):
         run_nodes = self.call_nodes("cinematic_screen_effect_set_video", [(7, 2), (6, 1.0)])
         compiler.nodes = run_nodes
         compiler.eval(0)
-        self.assertEqual(len(compiler.events), count)   # a10 frozen: nothing emitted
+        self.assertEqual(len(compiler.events), count + 1)   # a10 too (her order 2026-11-05: a10 gets the fixes)
 
     def test_near_clip_fades_and_cinematic_stop_compile(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -816,6 +836,12 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "playereffect"], check=True)
             path.write_bytes(music_carry_fixture())
             subprocess.run([str(exe), str(path), "musiccarry"], check=True)
+            path.write_bytes(anim_blend_fixture())
+            subprocess.run([str(exe), str(path), "animblend"], check=True)
+            damaged = bytearray(anim_blend_fixture())
+            struct.pack_into("<f", damaged, 72 + 2 * 48 + 16 + 12, 2.0)   # ANIMATION value[3] is 0 or 1
+            path.write_bytes(damaged)
+            subprocess.run([str(exe), str(path), "reject"], check=True)
             for event, field, value in ((1, 8, 1), (1, 12, 2), (4, 8, 1), (4, 12, 3), (1, 4, 34), (5, 8, 65536), (5, 12, 3), (7, 8, 65536), (7, 12, 65536)):   # SHAKE aux 0..1, RUMBLE aux 0..2, arg 0, DEVICE arg < 65536 aux 0..1, MARKER_EFFECT arg and object < 65536, ops past 33 refused
                 damaged = bytearray(player_effect_fixture())
                 struct.pack_into("<I", damaged, 72 + event * 48 + field, value)
