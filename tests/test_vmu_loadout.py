@@ -42,7 +42,7 @@ class Wiring(unittest.TestCase):
         menu_h, menu_c = read("menu.h"), read("menu.c")
         self.assertIn("#define VMU_SLOTS 2", menu_h)
         self.assertIn("VMU_SCREEN_CORTANA, VMU_SCREEN_LOADOUT, VMU_SCREEN_LEADERBOARD, VMU_SCREEN_COUNT };", menu_h)   # appended: the saved nibble keeps its meaning
-        self.assertIn("static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA };", menu_c)
+        self.assertIn("static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LEADERBOARD, VMU_SCREEN_CORTANA };", menu_c)
         self.assertIn("static const int vmu_order[] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA, VMU_SCREEN_FPS, VMU_SCREEN_LEADERBOARD, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME };", menu_c)
         self.assertIn("return menu_dev_image ? (int)(sizeof(vmu_order) / sizeof(vmu_order[0])) : VMU_ORDER_PLAYER;", menu_c)   # the debug code shows the test screens
 
@@ -54,8 +54,8 @@ class Wiring(unittest.TestCase):
 
     def test_every_draw_resolves_at_use(self):
         vmu, draw = read("vmu.c"), read("menu_draw.c")
-        self.assertIn("int screen = i < VMU_SLOTS ? vmu_screen_effective(screens, i) : VMU_DARK;", vmu)   # past two VMUs: dark in a level
-        self.assertEqual(vmu.count("vmu_screen_effective(screens, i)"), 5)   # show, loadout (any), loadout tick, animated, animate
+        self.assertIn("int screen = i < VMU_SLOTS ? vmu_shown(screens, i) : VMU_DARK;", vmu)   # past two VMUs: dark in a level
+        self.assertEqual(vmu.count("vmu_screen_effective(screens, i)"), 3)   # show, loadout (any), loadout tick, animated, animate
         self.assertIn("vmu_screen_name(vmu_screen_effective(m->vmu_screen, i))", draw)
         self.assertIn('c.status = "VMU 1 is the first found, port A first.";', draw)   # Gouache 11-03: the card foot, every row
         self.assertIn('"For testers."', read("menu.c"))
