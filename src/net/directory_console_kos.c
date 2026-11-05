@@ -192,10 +192,10 @@ int directory_console_poll(void) {
         if(!c->thread)fail(DSET_SETUP_FAILED);
         return 0;
     }
-    if(!c->done){directory_setup_present(vmu_writing?DSET_SAVING:DSET_CONNECTING,0);return 0;}
+    if(!c->done){if(!c->cancel)directory_setup_present(vmu_writing?DSET_SAVING:DSET_CONNECTING,0);return 0;}
     __sync_synchronize();
     const int result=c->result,cancelled=c->cancel;release();
-    if(cancelled)return 0;
+    if(cancelled){directory_setup_present(DSET_CANCELLED,0);return 0;}
     if(!result)return 1;
     directory_setup_present(result==DCON_FULL?DSET_FULL:result==DCON_KEY_BAD||result==DCON_SEED_BAD||result==DCON_STALE?DSET_CORRUPT:DSET_SETUP_FAILED,0);
     return 0;
