@@ -243,6 +243,7 @@ static void *fetch_worker(void *context) {
         (j->protocol==DB_PROTOCOL_DCE?fetch_dce(j,&ops):directory_fetch(&j->request,&j->endpoint,&ops)):DB_ERR_CONFIG;
     __sync_synchronize();j->done=1;return NULL;
 }
+static void *fetch_worker_painted(void *context) {directory_stack_paint();void *r=fetch_worker(context);directory_stack_row();return r;}
 static void release_job(void) {
     if(!job)return;
     const int close_native=!wanted&&job->protocol==DB_PROTOCOL_NATIVE;
@@ -338,7 +339,7 @@ void directory_runtime_poll(void) {
     if(!job){view.state=DB_ERROR;view.error=DB_ERR_MEMORY;view.revision++;wanted=0;return;}
     job->protocol=(uint8_t)pending_protocol;job->started=net_link_ms();
     const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT,.label="directory"};
-    job->thread=thd_create_ex(&attr,fetch_worker,job);
+    job->thread=thd_create_ex(&attr,fetch_worker_painted,job);
     if(!job->thread){release_job();view.state=DB_ERROR;view.error=DB_ERR_MEMORY;view.revision++;wanted=0;}
 }
 int directory_runtime_drained(void) { return !job; }
