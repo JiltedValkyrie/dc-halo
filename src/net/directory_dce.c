@@ -142,7 +142,7 @@ int directory_dce_read(directory_dce_response_t *out,const uint8_t *body,size_t 
     while((more=next(&it,NULL,&f))>0) {
         directory_dce_entry_t candidate;
         if(++count>DIRECTORY_ROWS_MAX)goto fail;
-        if(!entry(&candidate,f,out->master_time)||candidate.expires<=trust->now)continue;
+        if(!entry(&candidate,f,out->master_time))continue;
         for(unsigned i=0;i<out->count;i++)if(!strcmp(candidate.id,out->entries[i].id))goto fail;
         out->entries[out->count++]=candidate;
     }
@@ -173,7 +173,7 @@ int directory_dce_ticket_read(directory_dce_ticket_t *out,const uint8_t *body,si
         if(bit==128&&(!number(f,&value)||value!=90))goto fail;
         if(bit==256&&!relay_grant(f,&out->relay_ip,&out->relay_port,out->relay_token))goto fail;
     }
-    if(more<0||(seen&255)!=255||utc!=out->master_time||utc>UINT32_MAX-30||out->expires!=utc+30||out->expires<=trust->now)goto fail;
+    if(more<0||(seen&255)!=255||utc!=out->master_time||utc>UINT32_MAX-30||out->expires!=utc+30)goto fail;
     hex16(ticket,out->ticket);
     return 1;
 fail:memset(out,0,sizeof *out);return 0;
@@ -199,7 +199,7 @@ int directory_dce_join_read(directory_dce_join_t *out,const char want[17],const 
         if(bit==64&&!hex_text(f,token,sizeof token))goto fail;
         if(bit==128&&!number(f,&expires))goto fail;
     }
-    if(more<0||seen!=255||utc!=master||strcmp(got,want)||utc>UINT32_MAX-30||expires!=utc+30||expires<=trust->now||!ipv4(address,&out->ip))goto fail;
+    if(more<0||seen!=255||utc!=master||strcmp(got,want)||utc>UINT32_MAX-30||expires!=utc+30||!ipv4(address,&out->ip))goto fail;
     out->port=(uint16_t)port;hex16(token,out->token);
     return 1;
 fail:memset(out,0,sizeof *out);return 0;
