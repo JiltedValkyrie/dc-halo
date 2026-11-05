@@ -46,6 +46,27 @@ static inline void net_roster_resolve_colours(net_roster_t *t, const uint8_t *or
     }
 }
 
+/* Host only: a second human with a name in use reads NAME-2, NAME-3 (a number nobody holds), cut to fit NET_NAME_MAX. The first in the room keeps the name; rebuilt each time from each player's own, so a leave gives it back; nothing here reaches a save. */
+static inline int net_roster_name_held(const net_roster_t *t, const char *name, unsigned except) {
+    for (unsigned i = 0; i < t->humans; i++) if (i != except && !strcmp(t->p[i].name, name)) return 1;
+    return 0;
+}
+static inline void net_roster_resolve_names(net_roster_t *t, const uint8_t *order) {
+    for (unsigned k = 1; k < t->humans; k++) {
+        const unsigned s = order[k];
+        int dup = 0;
+        for (unsigned e = 0; e < k; e++) dup |= t->p[s].name[0] && !strcmp(t->p[order[e]].name, t->p[s].name);
+        if (!dup) continue;
+        char base[NET_NAME_MAX - 1u], try_name[NET_NAME_LEN + 1];
+        unsigned n = 0;
+        for (; n + 1u < sizeof base && t->p[s].name[n]; n++) base[n] = t->p[s].name[n];
+        base[n] = 0;
+        memcpy(try_name, base, n); try_name[n] = '-'; try_name[n + 2u] = 0;
+        for (char d = '2'; d <= '9'; d++) { try_name[n + 1u] = d; if (!net_roster_name_held(t, try_name, s)) break; }
+        memcpy(t->p[s].name, try_name, n + 3u);
+    }
+}
+
 static inline unsigned net_roster_put(uint8_t *out, const net_roster_t *r, uint8_t you, uint32_t nonce, uint32_t seed) {
     net_put32(out, nonce); net_put32(out + 4, seed);
     out[8] = r->version; out[9] = you; out[10] = r->humans; out[11] = r->bots; out[12] = r->capacity; out[13] = r->flags;

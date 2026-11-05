@@ -134,6 +134,7 @@ static inline void mp_lobby_roster_build(mp_lobby_t *l) {
         uint8_t order[NET_MAX_HUMANS];
         mp_lobby_join_order(l, n, order);
         net_roster_resolve_colours(&t, order, p->match.gametype == 1);
+        net_roster_resolve_names(&t, order);
     }
     if (!l->roster.valid || memcmp(&t.you, &l->roster.you, sizeof t - offsetof(net_roster_t, you))) {
         t.version = (uint8_t)(l->roster.version + 1u);
