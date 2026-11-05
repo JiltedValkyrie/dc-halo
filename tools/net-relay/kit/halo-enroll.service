@@ -1,0 +1,21 @@
+[Unit]
+Description=Public device sign-up
+After=network-online.target halo-directory.service
+
+[Service]
+User=halo
+EnvironmentFile=/var/lib/halo/private/gateway.env
+Environment=HALO_PUBLIC_ENROLL_STATE=/var/lib/halo/public-enroll.json
+Environment=HALO_PUBLIC_ENROLL_REVOKED=/var/lib/halo/private/revoked.txt
+Environment=HALO_PUBLIC_ENROLL_DAILY=100
+ExecStart=/usr/bin/python3 /opt/halo/relay/public_enroll.py
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/halo
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target
