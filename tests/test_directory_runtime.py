@@ -119,6 +119,6 @@ class DirectoryRuntime(unittest.TestCase):
             subprocess.run([cc,*flags,str(ROOT/'tests/directory_runtime_test.c'),*map(str,objects),
                 '-Wl,--gc-sections','-o',str(exe)],check=True,capture_output=True,timeout=60)
             result=subprocess.run([str(exe)],check=True,capture_output=True,text=True,timeout=30)
-            self.assertIn('checks=280 PASS',result.stdout)
+            self.assertIn('checks=286 PASS',result.stdout)
 
 if __name__=='__main__':unittest.main()

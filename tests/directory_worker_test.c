@@ -67,7 +67,7 @@ int vmufs_free_blocks(maple_device_t *m){(void)m;return 200;}
 int vmu_pkg_parse(void *p,size_t n,vmu_pkg_t *v){(void)p;(void)n;(void)v;return -1;}
 int vmu_pkg_build(vmu_pkg_t *v,uint8_t **p,int *n){(void)v;(void)p;(void)n;return -1;}
 void mbedtls_platform_zeroize(void *p,size_t n){memset(p,0,n);}
-int directory_seed_consume(void *c,directory_seed_read_fn r,directory_seed_write_fn w,uint32_t t,uint8_t o[64]){(void)c;(void)r;(void)w;(void)t;memset(o,42,64);return 0;}
+int directory_seed_take(directory_seed_session_t *s,void *c,directory_seed_read_fn r,directory_seed_write_fn w,uint32_t t,uint8_t o[64]){(void)s;(void)c;(void)r;(void)w;(void)t;memset(o,42,64);return 0;}
 int directory_seed_validate(const uint8_t r[DIRECTORY_SEED_BYTES],uint32_t t){(void)r;(void)t;return DIRECTORY_SEED_OK;}
 int mbedtls_sha256(const uint8_t *p,size_t n,uint8_t o[32],int s){(void)p;(void)n;(void)o;(void)s;assert(0);return -1;}
 void crypto_ed25519_key_pair(uint8_t a[64],uint8_t b[32],uint8_t c[32]){(void)a;(void)b;(void)c;assert(0);}
