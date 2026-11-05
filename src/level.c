@@ -17011,31 +17011,62 @@ static int bolt_is_handheld_plasma(unsigned def) {
         }
     return 0;
 }
+/* The Hunter's and the spec-ops grunt's fuel rod ball (her order 2026-11-04: drawn 2.5 x larger, with a trail). The Banshee's fuel rod (vehicles\banshee\banshee fuel rod, a bolt of the same
+ * render class) is NOT: it is told apart by who fires it. A projectile def is a ground fuel rod when an actor variant's AI trigger fires it as a charge cycle (ai_fire.h
+ * ai_fire_charge_ticks: one trigger, charging 37 ticks, rate 10; the plasma pistol's first trigger has rate 0 and is not one). Called a few times a frame: at most 40 variants. */
+/* ai_fire.h ai_fire_charge_ticks, the same test (that header's body is compiled into gameplay.c only; tests/test_fuel_fx.py pins the two to one text): the variant's rate 0 (the trigger held down)
+ * on a trigger that has a rate and a charging time. */
+static inline unsigned fuel_charge_ticks(const wpn_ai_fire_t *p, const wpn_trigger_def_t *t) {
+    if (!t || p->rate_of_fire != 0.0f || !(t->rof_initial > 0.0f || t->rof_final > 0.0f)) return 0;
+    return t->charging_ticks > 255u ? 255u : (unsigned)t->charging_ticks;
+}
+static int fuel_rod_ground_scan(unsigned def) {
+    for (unsigned i = 0, n = wpn_variant_count(); i < n; i++) {
+        const wpn_variant_t *va = wpn_variant_at(i);
+        const wpn_ai_fire_t *f = wpn_ai_fire_at(i);
+        const wpn_trigger_def_t *t = va && f ? weapon_trigger_at(va->ai_trigger) : NULL;
+        if (t && t->projectile_def == def && fuel_charge_ticks(f, t)) return 1;
+    }
+    return 0;
+}
+/* The answer per projectile def, scanned once: two 64 bit masks (asked, yes), 16 B; a def past 63 is scanned each time (no map has more than 20). The weapons.bin table is another one after a
+ * map change: its first variant's address and the count are the key. */
+static int fuel_rod_ground_def(unsigned def) {
+    static uint64_t asked, yes;
+    static const void *key;
+    static unsigned key_count;
+    if (def >= 64u) return fuel_rod_ground_scan(def);
+    if (key != (const void *)wpn_variant_at(0) || key_count != wpn_variant_count()) { asked = yes = 0; key = wpn_variant_at(0); key_count = wpn_variant_count(); }
+    if (!(asked >> def & 1u)) { asked |= 1ull << def; if (fuel_rod_ground_scan(def)) yes |= 1ull << def; }
+    return (int)(yes >> def & 1u);
+}
 static float energy_shot_k = 1.0f, energy_shot_spin = -1.0f;   /* colour scale (opacity) and the roll angle in radians; < 0: no roll */
+static float energy_shot_core_min = ENERGY_CORE_MIN_PX, energy_shot_halo_min = ENERGY_HALO_MIN_PX;   /* the screen floors (half width, px); the fuel rod ball sets its own around its call */
+#define SHOT_HALO(px) energy_halo_px_min((px), energy_shot_halo_min)
 static void draw_energy_shot(const float head[3], const float tail[3], float core_wu, uint32_t base_rgb) {
     if (!energy_core_wanted(verts_left) || !fx_sheet_ready(FX_SHEET_FLASH)) { energy_drop_core++; return; }
     screen_pt_t h, t;
     if (!streak_screen(head, tail, &h, &t)) return;
     if (firefight_mode) core_wu = ffb_size(core_wu);
-    const float core_min = shz_fmaxf(streak_min_px, ENERGY_CORE_MIN_PX);
+    const float core_min = shz_fmaxf(streak_min_px, energy_shot_core_min);
     const float wh = energy_clamp_px(energy_px(core_wu, focal * rscale, h.inv), core_min);
     const float wt = energy_clamp_px(energy_px(core_wu, focal * rscale, t.inv), core_min);
     const uint32_t core = 0xff000000u | energy_scale_rgb(energy_core_rgb(base_rgb), energy_shot_k), halo = 0xff000000u | energy_scale_rgb(base_rgb & 0xffffffu, energy_shot_k);
     if (energy_end_on(t.x - h.x, t.y - h.y)) {   /* end-on: round glows at the middle of the axis, never a stick */
         const float cx = (h.x + t.x) * 0.5f, cy = (h.y + t.y) * 0.5f, cr = wh > wt ? wh : wt;
         emit_glow_quad(FX_SHEET_FLASH, 1, cx, cy, h.inv, cr, core);
-        if (energy_halo_wanted(verts_left)) emit_glow_quad(FX_SHEET_FLASH, 1, cx, cy, h.inv, energy_halo_px(cr), halo);
+        if (energy_halo_wanted(verts_left)) emit_glow_quad(FX_SHEET_FLASH, 1, cx, cy, h.inv, SHOT_HALO(cr), halo);
         else energy_drop_halo++;
     } else {
         emit_streak_quad(FX_SHEET_FLASH, 1, &h, &t, wh, wt, core);
-        if (energy_halo_wanted(verts_left)) emit_streak_quad(FX_SHEET_FLASH, 1, &h, &t, energy_halo_px(wh), energy_halo_px(wt), halo);
+        if (energy_halo_wanted(verts_left)) emit_streak_quad(FX_SHEET_FLASH, 1, &h, &t, SHOT_HALO(wh), SHOT_HALO(wt), halo);
         else energy_drop_halo++;
-        if (energy_halo_wanted(verts_left)) emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, h.inv, energy_halo_px(wh), halo);   /* the tip glow at the head */
+        if (energy_halo_wanted(verts_left)) emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, h.inv, SHOT_HALO(wh), halo);   /* the tip glow at the head */
         else energy_drop_tip++;
     }
     if (energy_shot_spin >= 0.0f && energy_halo_wanted(verts_left)) {   /* the roll: two small glows orbit the axis at the middle of the shot, opposite each other */
         const float mx = (h.x + t.x) * 0.5f, my = (h.y + t.y) * 0.5f, ax = t.x - h.x, ay = t.y - h.y, al = shz_sqrtf(ax * ax + ay * ay);
-        const float r = energy_halo_px(wh) * 0.8f, gr = wh > core_min ? wh * 0.9f : core_min * 0.9f;
+        const float r = SHOT_HALO(wh) * 0.8f, gr = wh > core_min ? wh * 0.9f : core_min * 0.9f;
         const shz_sincos_t sc = shz_sincosf(energy_shot_spin);
         float bx, by;   /* seen face on (end-on) the orbit is a circle on the screen, seen from the side it is a line across the axis with a little along it */
         if (al >= ENERGY_END_ON_PX) { const float qx = ax / al, qy = ay / al; bx = -qy * sc.cos * r + qx * sc.sin * r * 0.4f; by = qx * sc.cos * r + qy * sc.sin * r * 0.4f; }
@@ -17051,23 +17082,128 @@ static void draw_energy_shot(const float head[3], const float tail[3], float cor
  * quads in the shot's colour dimmed. Not drawn for a stuck needle (its velocity is zeroed, the trail would fold onto the head). */
 static struct { uint32_t serial, tick; int have; float pt[ENERGY_TRAIL_SAMPLES][3]; } energy_trail[GP_MAX_PROJECTILES];
 
-static void draw_energy_trail(int slot, const gameplay_projectile_t *p, const float head[3], uint32_t base_rgb) {
+/* The quads of one trail polyline (pts head first, age in ticks): the form's width taper, the colour times the form's dim and `k`; fade_age: the colour also fades to nothing at the far end
+ * (the wingtip smoke). The needle's call (k 1, no fade) is what it always was. */
+static void draw_trail_quads(const energy_trail_spec_t *sp, const float (*pts)[3], const float *age, uint32_t base_rgb, float k, int fade_age) {
+    for (int n = 0; n < sp->segs; n++) {
+        if (!energy_halo_wanted(verts_left) || !fx_sheet_ready(FX_SHEET_FLASH)) { energy_drop_trail++; continue; }
+        screen_pt_t a, b;
+        if (!streak_screen(pts[n], pts[n + 1], &a, &b) || energy_end_on(b.x - a.x, b.y - a.y)) continue;   /* a point that has not moved yet: nothing to draw */
+        const float floor_px = shz_fmaxf(streak_min_px, sp->min_px);   /* the needle's form has no floor of its own: the frame's streak floor, as it always was */
+        const float wa = energy_clamp_px(energy_px(energy_trail_spec_width_wu(sp, age[n]) * 0.5f, focal * rscale, a.inv), floor_px);
+        const float wb = energy_clamp_px(energy_px(energy_trail_spec_width_wu(sp, age[n + 1]) * 0.5f, focal * rscale, b.inv), floor_px);
+        const float fade = fade_age ? 1.0f - (age[n] + age[n + 1]) * 0.5f / (float)sp->span : 1.0f;
+        emit_streak_quad(FX_SHEET_FLASH, 1, &a, &b, wa, wb, 0xff000000u | energy_scale_rgb(base_rgb, sp->dim * k * fade));
+    }
+}
+
+/* A shot's history trail in the slot's energy_trail (the needle, the fuel rod ball: both fit its 4 points) */
+static void draw_energy_trail_spec(const energy_trail_spec_t *sp, int slot, const gameplay_projectile_t *p, const float head[3], uint32_t base_rgb) {
     if (!energy_trail[slot].have || energy_trail[slot].serial != p->serial) {   /* a new flight: the trail starts at the head */
         energy_trail[slot].have = 1; energy_trail[slot].serial = p->serial; energy_trail[slot].tick = gameplay.tick;
         for (int k = 0; k < ENERGY_TRAIL_SAMPLES; k++) for (int c = 0; c < 3; c++) energy_trail[slot].pt[k][c] = head[c];
         return;
     }
-    energy_trail_sample(energy_trail[slot].pt, &energy_trail[slot].tick, gameplay.tick, head);   /* a history point every ENERGY_TRAIL_TICKS ticks (energy_glow.h) */
+    energy_trail_sample_spec(sp, energy_trail[slot].pt, &energy_trail[slot].tick, gameplay.tick, head);   /* a history point every sp->step ticks (energy_glow.h) */
     float pts[ENERGY_TRAIL_SEGS + 1][3], age[ENERGY_TRAIL_SEGS + 1];   /* the head, then the history points, newest first; each one's age in ticks */
-    energy_trail_polyline(head, energy_trail[slot].pt, (uint32_t)(gameplay.tick - energy_trail[slot].tick), pts, age);
-    const uint32_t rgb = 0xff000000u | energy_scale_rgb(base_rgb, ENERGY_TRAIL_DIM);
-    for (int k = 0; k < ENERGY_TRAIL_SEGS; k++) {
-        if (!energy_halo_wanted(verts_left) || !fx_sheet_ready(FX_SHEET_FLASH)) { energy_drop_trail++; continue; }
-        screen_pt_t a, b;
-        if (!streak_screen(pts[k], pts[k + 1], &a, &b) || energy_end_on(b.x - a.x, b.y - a.y)) continue;   /* a point that has not moved yet: nothing to draw */
-        const float wa = energy_clamp_px(energy_px(energy_trail_width_wu(age[k]) * 0.5f, focal * rscale, a.inv), streak_min_px);
-        const float wb = energy_clamp_px(energy_px(energy_trail_width_wu(age[k + 1]) * 0.5f, focal * rscale, b.inv), streak_min_px);
-        emit_streak_quad(FX_SHEET_FLASH, 1, &a, &b, wa, wb, rgb);
+    energy_trail_polyline_spec(sp, head, energy_trail[slot].pt, (uint32_t)(gameplay.tick - energy_trail[slot].tick), pts, age);
+    draw_trail_quads(sp, pts, age, base_rgb, 1.0f, 0);
+}
+static void draw_energy_trail(int slot, const gameplay_projectile_t *p, const float head[3], uint32_t base_rgb) { draw_energy_trail_spec(&ENERGY_SPEC_NEEDLE, slot, p, head, base_rgb); }
+
+/* The Banshee's wingtip ribbons (her order 2026-11-04). OpenCE: the vehicle's attachment `vehicles\banshee\banshee wingtip contrail` on the model's `wingtip` markers, scaled by function C
+ * (the tag's `wingtip contrail new` = _vehicle_function_boost, vehicles.c ~:598-775, src/vehsound.c VEHSND_VEH_BOOST; bounds 0.1 .. 0.3, clipped and normalised). The same trail module
+ * as the fuel rod ball with ENERGY_SPEC_WING: 8 quads a wing, a history point every 8 ticks, the smoke widening 0.08 -> 0.175 wu and fading out. Level-local state per vehicle slot, 2 tips. */
+#define WING_SLOTS 3   /* Banshees with a ribbon at once (the most a map places is 2: b40; the 150 wu range holds the rest back; a fourth in range gets none): 3 x 2 x 120 B = 720 B of BSS */
+static struct { uint32_t tick; uint8_t have; float pt[ENERGY_TRAIL_MAX_SEGS + 1][3]; } wing_trail[WING_SLOTS][2];
+static uint8_t wing_owner[WING_SLOTS];   /* the vehicle slot + 1 that owns the ribbon slot, 0 free */
+static int wing_slot(int vi, int take) {
+    int free_slot = -1;
+    for (int k = 0; k < WING_SLOTS; k++) { if (wing_owner[k] == vi + 1) return k; if (!wing_owner[k] && free_slot < 0) free_slot = k; }
+    if (take && free_slot >= 0) { wing_owner[free_slot] = (uint8_t)(vi + 1); wing_trail[free_slot][0].have = wing_trail[free_slot][1].have = 0; }
+    return take ? free_slot : -1;
+}
+static void draw_wing_tip(int slot, int tip, const float head[3], float c) {
+    typeof(wing_trail[0][0]) *w = &wing_trail[slot][tip];
+    if (!w->have) { w->have = 1; w->tick = gameplay.tick; for (int k = 0; k <= ENERGY_TRAIL_MAX_SEGS; k++) for (int n = 0; n < 3; n++) w->pt[k][n] = head[n]; return; }
+    energy_trail_sample_spec(&ENERGY_SPEC_WING, w->pt, &w->tick, gameplay.tick, head);
+    float pts[ENERGY_TRAIL_MAX_SEGS + 1][3], age[ENERGY_TRAIL_MAX_SEGS + 1];
+    energy_trail_polyline_spec(&ENERGY_SPEC_WING, head, w->pt, (uint32_t)(gameplay.tick - w->tick), pts, age);
+    draw_trail_quads(&ENERGY_SPEC_WING, pts, age, 0xffe8e8e8u, c, 1);
+}
+/* The two wingtip markers of a vehicle type in model space (bind[node] * marker translation), found once per loaded model (the model's data address is the key): a Banshee's wings are rigid. */
+static struct { const void *data; uint8_t n; float loc[2][3]; } wing_marker[VEHICLE_TYPES_MAX];
+static void wing_marker_find(int type, const model_t *m) {
+    wing_marker[type].data = m->data;
+    wing_marker[type].n = 0;
+    for (unsigned i = 0; i < m->markers && wing_marker[type].n < 2; i++) {
+        if (strncasecmp((const char *)(m->data + m->off[3] + i * 68), "wingtip", 7)) continue;
+        unsigned node;
+        anim_mat_t marker, bind, local;
+        if (!vehicle_marker(m, (int)i, &node, &marker)) continue;
+        model_node_bind(m, node, &bind);
+        anim_mat_mul(&bind, &marker, &local);
+        memcpy(wing_marker[type].loc[wing_marker[type].n++], local.elem + 9, 3 * sizeof(float));
+    }
+}
+static void wing_release(int vi) {   /* the ribbon slot goes back: the Banshee is off, far, gone or destroyed; the next ribbon starts at the wing */
+    const int old = wing_slot(vi, 0);
+    if (old >= 0) wing_owner[old] = 0;
+}
+static void draw_wing_ribbons(void) {
+    if (!vehicle_ready) return;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        const dcvh_type_t *t = v->created && v->type < VEHICLE_TYPES_MAX && v->type < vehicle_defs.type_count && vehicle_model[v->type] >= 0 ? &vehicle_defs.types[v->type] : NULL;
+        if (!t || t->vehicle_type != DCVH_VEHICLE_ALIEN_FIGHTER || !energy_charge_near(v->com[0] - cam[0], v->com[1] - cam[1], v->com[2] - cam[2])) {   /* not a Banshee, gone, or beyond the glow range: nothing is sampled */
+            wing_release(vi);
+            continue;
+        }
+        vehsnd_in_t in;
+        vehsound_sample(t, v, &in);
+        const float c = shz_saturatef((vehsound_mode_value(VEHSND_VEH_BOOST, &in) - 0.1f) * 5.0f);   /* function C: bounds 0.1 .. 0.3, clip and normalise */
+        if (c <= 0.0f) { wing_release(vi); continue; }
+        vehicle_pose_t vp;
+        vehicle_node_pose(&vehicle_defs, v, &vp);   /* the pose only for a boosting Banshee in range */
+        const int ws = wing_slot(vi, 1);
+        if (ws < 0) continue;
+        const model_t *m = &models[vehicle_model[v->type]];
+        if (wing_marker[v->type].data != m->data) wing_marker_find(v->type, m);
+        for (int tip = 0; tip < wing_marker[v->type].n; tip++) {
+            const float *l = wing_marker[v->type].loc[tip];
+            float w[3];   /* world position: vp.r is row major, model -> world (thruster_cast) */
+            for (int k = 0; k < 3; k++) w[k] = vp.origin[k] + vp.r[3 * k] * l[0] + vp.r[3 * k + 1] * l[1] + vp.r[3 * k + 2] * l[2];
+            draw_wing_tip(ws, tip, w, c);
+        }
+    }
+}
+
+/* The Hunter's charge glow (her order 2026-11-04, energy_glow.h): a halo and a core at the cannon's muzzle while the trigger is held (ai_fire_t.held counts the charge cycle), drawn to
+ * ENERGY_CHARGE_CULL_WU. The muzzle is the one the drawn body captured (held_muzzle.h) while it is fresh, else the ready-hands point (the body is a card or far). 8 vertices a Hunter. */
+static void draw_hunter_charge_glow(void) {
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied || a->health <= 0.0f || a->vlink != GP_VLINK_LINKED || !a->fire.held) continue;
+        const wpn_trigger_def_t *t = weapon_trigger_at(a->ai_trigger);
+        const wpn_ai_fire_t *f = wpn_ai_fire_at(a->variant);
+        const unsigned ct = t && f ? fuel_charge_ticks(f, t) : 0u;
+        if (!ct || !energy_charge_near(a->pos[0] - cam[0], a->pos[1] - cam[1], a->pos[2] - cam[2])) continue;
+        if (verts_left < ENERGY_CHARGE_VERTS + ENERGY_HALO_VERTS || !fx_sheet_ready(FX_SHEET_FLASH)) { energy_drop_halo++; continue; }
+        float m[3];
+        const uint32_t stamp = gameplay.actor_muzzle_tick[i];
+        if (stamp && gameplay.tick >= stamp && gameplay.tick - stamp <= HELD_MUZZLE_MAX_AGE && gameplay.actor_muzzle_weapon[i] == a->weapon) memcpy(m, gameplay.actor_muzzle[i], sizeof(m));
+        else {
+            const shz_sincos_t sc = shz_sincosf(a->yaw);
+            const float aim[3] = { a->pos[0] + sc.cos * 10.0f, a->pos[1] + sc.sin * 10.0f, a->pos[2] };
+            held_ready_point(a->pos, a->height, aim, a->yaw, m);
+        }
+        screen_pt_t h, e;
+        if (!streak_screen(m, m, &h, &e)) continue;
+        const wpn_projectile_def_t *pd = weapon_projectile(t->projectile_def);
+        const uint32_t base = energy_shot_rgb(0, pd ? pd->light_rgb565 : 0, 1.0f);
+        const float charge = energy_charge_frac(a->fire.held, ct), r = energy_charge_core_px(charge, focal * rscale * h.inv);
+        emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, h.inv, r * ENERGY_CHARGE_HALO_K, 0xff000000u | energy_scale_rgb(base, energy_charge_halo_k(charge)));
+        emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, h.inv, r, 0xff000000u | energy_scale_rgb(energy_core_rgb(base), energy_charge_core_k(charge)));
     }
 }
 
@@ -17670,6 +17806,9 @@ static struct { uint32_t serial; float dir[3]; int have; } needle_last_dir[GP_MA
  * needle: both per-slot histories are cleared there (the serial alone guards a reused slot). */
 static void energy_history_reset(void) {
     memset(energy_trail, 0, sizeof(energy_trail));
+    memset(wing_trail, 0, sizeof(wing_trail));
+    memset(wing_owner, 0, sizeof(wing_owner));
+    memset(wing_marker, 0, sizeof(wing_marker));   /* a new map loads other models: the marker cache is found again */
     memset(needle_last_dir, 0, sizeof(needle_last_dir));
 }
 
@@ -17686,6 +17825,8 @@ static void draw_projectiles(void) {
                        trigger && trigger->charging_ticks ? shz_saturatef(1.0f - weapon.charge_t * 30.0f / trigger->charging_ticks) : 1.0f;
         draw_streak(FX_SHEET_FLASH, 1, p, p, 0.025f + charge * 0.045f, 0xff70ff90u);
     }
+    draw_hunter_charge_glow();   /* the fuel rod charge, out to 150 wu */
+    draw_wing_ribbons();         /* the Banshee wingtips */
     float frac = gameplay.accumulator * 30.0f;   /* between the last tick and the next: GP_STEP seconds */
     if (frac > 1.0f) frac = 1.0f;
     for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
@@ -17718,10 +17859,14 @@ static void draw_projectiles(void) {
         } else if (d->render_class == WPN_RENDER_BOLT) {   /* plasma bolts: the exported light colour, the charged bolt larger; the shared energy shot (src/energy_glow.h) */
             size = d->guided_rad_per_tick > 0.0f ? 0.07f : (d->vf < d->v0 ? 0.035f : 0.028f) * PLASMA_BOLT_SIZE_K;   /* a charged pistol bolt (guided) keeps the CE size */
             const uint32_t before = verts_left;
+            const int fuel = fuel_rod_ground_def(p->def);   /* her order 2026-11-04: the ground fuel rod ball 2.5 x, floors 2.5 x, with a trail (not the Banshee's) */
+            if (fuel) { size *= ENERGY_FUEL_BALL_K; energy_shot_core_min = ENERGY_FUEL_CORE_MIN_PX; energy_shot_halo_min = ENERGY_FUEL_HALO_MIN_PX; }
             energy_shot_k = PLASMA_BOLT_OPACITY;
             energy_shot_spin = shz_fmodf(((float)gameplay.tick + frac + (float)i * 0.37f) * (1.0f / 30.0f) * (6.2831853f / PLASMA_BOLT_SPIN_S), 6.2831853f);   /* wrapped: -mfsca's ftrc overflows past ~3.8 h */
             draw_energy_shot(head, tail, size, energy_shot_rgb(0, bolt_is_handheld_plasma(p->def) ? PLASMA_BOLT_RGB565 : d->light_rgb565, 1.0f));
             energy_shot_k = 1.0f; energy_shot_spin = -1.0f;
+            energy_shot_core_min = ENERGY_CORE_MIN_PX; energy_shot_halo_min = ENERGY_HALO_MIN_PX;
+            if (fuel) draw_energy_trail_spec(&ENERGY_SPEC_FUEL, i, p, head, energy_shot_rgb(0, d->light_rgb565, 1.0f));
             energy_verts_used += before - verts_left;
         } else if (d->render_class == WPN_RENDER_GRENADE) {
             if (draw_grenade_card(p, i, head)) continue;

@@ -69,23 +69,26 @@ class Wiring(unittest.TestCase):
         self.assertIn("if (!energy_core_wanted(verts_left) || !fx_sheet_ready(FX_SHEET_FLASH)) { energy_drop_core++; return; }", body)
         self.assertIn("emit_streak_quad(FX_SHEET_FLASH, 1, &h, &t, wh, wt, core);", body)   # the core, first
         self.assertEqual(body.count("if (energy_halo_wanted(verts_left))"), 3)              # the end-on halo, the streak's halo and the tip
-        self.assertIn("emit_streak_quad(FX_SHEET_FLASH, 1, &h, &t, energy_halo_px(wh), energy_halo_px(wt), halo);", body)
-        self.assertIn("emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, h.inv, energy_halo_px(wh), halo);", body)   # the tip at the head
+        self.assertIn("emit_streak_quad(FX_SHEET_FLASH, 1, &h, &t, SHOT_HALO(wh), SHOT_HALO(wt), halo);", body)
+        self.assertIn("emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, h.inv, SHOT_HALO(wh), halo);", body)   # the tip at the head
         self.assertIn("if (firefight_mode) core_wu = ffb_size(core_wu);", body)
         self.assertIn("energy_clamp_px(energy_px(core_wu, focal * rscale, h.inv), core_min)", body)
 
     def test_the_contrail_is_per_slot_and_gated(self):
         self.assertIn("static struct { uint32_t serial, tick; int have; float pt[ENERGY_TRAIL_SAMPLES][3]; } energy_trail[GP_MAX_PROJECTILES];", self.level)
-        start = self.level.index("static void draw_energy_trail(int slot, const gameplay_projectile_t *p, const float head[3], uint32_t base_rgb) {")
+        start = self.level.index("static void draw_energy_trail_spec(const energy_trail_spec_t *sp, int slot, const gameplay_projectile_t *p, const float head[3], uint32_t base_rgb) {")
         body = self.level[start:self.level.index("\n}\n", start)]
         self.assertIn("if (!energy_trail[slot].have || energy_trail[slot].serial != p->serial) {", body)
-        self.assertIn("energy_trail_sample(energy_trail[slot].pt, &energy_trail[slot].tick, gameplay.tick, head);", body)   # the sampling is the header helper
-        self.assertIn("energy_trail_polyline(head, energy_trail[slot].pt, (uint32_t)(gameplay.tick - energy_trail[slot].tick), pts, age);", body)
+        self.assertIn("energy_trail_sample_spec(sp, energy_trail[slot].pt, &energy_trail[slot].tick, gameplay.tick, head);", body)   # the sampling is the header helper
+        self.assertIn("energy_trail_polyline_spec(sp, head, energy_trail[slot].pt, (uint32_t)(gameplay.tick - energy_trail[slot].tick), pts, age);", body)
         self.assertNotIn("energy_trail[slot].pt[0][c] = head[c]", body)   # the old inline shift (its duplicated head) is gone
+        self.assertIn("static void draw_energy_trail(int slot, const gameplay_projectile_t *p, const float head[3], uint32_t base_rgb) { draw_energy_trail_spec(&ENERGY_SPEC_NEEDLE, slot, p, head, base_rgb); }", self.level)
+        start = self.level.index("static void draw_trail_quads(")
+        body = self.level[start:self.level.index("\n}\n", start)]
         self.assertIn("if (!energy_halo_wanted(verts_left) || !fx_sheet_ready(FX_SHEET_FLASH)) { energy_drop_trail++; continue; }", body)
-        self.assertIn("energy_trail_width_wu(age[k]) * 0.5f", body)   # CE halves the width (render_contrails.c:264); the taper follows each vertex's age
-        self.assertIn("energy_trail_width_wu(age[k + 1]) * 0.5f", body)
-        self.assertIn("emit_streak_quad(FX_SHEET_FLASH, 1, &a, &b, wa, wb, rgb);", body)
+        self.assertIn("energy_trail_spec_width_wu(sp, age[n]) * 0.5f", body)   # CE halves the width (render_contrails.c:264); the taper follows each vertex's age
+        self.assertIn("energy_trail_spec_width_wu(sp, age[n + 1]) * 0.5f", body)
+        self.assertIn("emit_streak_quad(FX_SHEET_FLASH, 1, &a, &b, wa, wb,", body)
 
     def test_the_histories_clear_with_the_pool(self):
         start = self.level.index("static void energy_history_reset(void) {")
