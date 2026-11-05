@@ -48,6 +48,9 @@ class HostTests(unittest.TestCase):
         for k, want in (("G99", 2.2), ("T99", 10.0), ("L99", 0.45), ("G50", 1.1), ("T50", 8.4), ("L50", 0.25), ("G30", 1.0), ("T30", 2.5), ("L30", 0.18), ("VIEWER_SCALE", 0.50)):
             self.assertEqual(float(re.search(rf"#define JIG_{k} ([0-9.]+)f", h).group(1)), want, k)
         self.assertIn("#define JIG_AGE_ANCHORS 4", h)
+        # her 2026-11-05 ramp: slider 30 shows the curve's 25, slider 99 its 50 (the behaviour is tests/secondary_motion_test.c; the constants and the one place that uses them here)
+        self.assertEqual((int(re.search(r"#define JIG_AGE_DEFAULT_EQUIV (\d+)", h).group(1)), int(re.search(r"#define JIG_AGE_TOP_EQUIV (\d+)", h).group(1))), (25, 50))
+        self.assertIn("#define JIG_L_TOP JIG_L50", h)
         self.assertIn("{ 1.0f, 30.0f, 50.0f, 99.0f }", h)
         self.assertIn("jig_age_params(age) maps AGE 1..99", h)
         for name in names:   # no constant of the look is repeated outside the header

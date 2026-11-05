@@ -8,8 +8,8 @@
 #include "body_motion.h"
 
 #define PX_PER_UNIT 1400.0f
-#define MIN_PX 2.5f   /* was 4.0 until 2026-11-02: the slider top is now the curve's AGE 60 (JIG_AGE_TOP_EQUIV), the viewer chest peak 3.0 px at 99 */
-#define HAIR_MIN_PX 1.0f
+#define MIN_PX 2.5f   /* was 4.0 until 2026-11-02: the slider top was the curve's AGE 60, since 2026-11-05 its AGE 50 (JIG_AGE_TOP_EQUIV), the viewer chest peak about 2.6 px at 99 and about 1.2 px at the default 30 */
+#define HAIR_MIN_PX 0.9f   /* was 1.0 until 2026-11-05: the slider top is calmer (the curve's AGE 50), the viewer hair peak at 99 is 0.99 px in a turn */
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
