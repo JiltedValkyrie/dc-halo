@@ -1,5 +1,6 @@
 /* Chibi Cortana on a controller VMU LCD (menu.h VMU_SCREEN_CORTANA): a standing idle (she sways her hips) and, after a random gap of
- * 2 to 6 seconds, one action: mostly a blink, now and then a wink, a smile, two knocks on the glass, a wave or a swirl (a turn on the spot, a short settle after it). The frames are vmu_cortana_frames.h (tools/assets/make_vmu_cortana.py).
+ * 2 to 6 seconds, one action: mostly a blink, now and then a smile, two knocks on the glass, a wave, a swirl (a turn on the spot, a sway after it) or a walk up
+ * to the glass (a step, her face fills the screen, a wink, back). The frames are vmu_cortana_frames.h (tools/assets/make_vmu_cortana.py), hand-pixelled.
  * Pure logic, no KOS: tests/vmu_cortana_test.c runs it on the host. A port-only extra, not from OpenCE (the VMU screens are not either). */
 #ifndef VMU_CORTANA_H
 #define VMU_CORTANA_H
@@ -10,10 +11,10 @@
 #define CORTANA_GAP_MIN_MS 2000u
 #define CORTANA_GAP_SPAN_MS 4000u   /* the gap is 2000 .. 5999 ms */
 #define CORTANA_RING_MS 800u        /* the hip sway: one frame of the idle pair per this many ms */
-#define CORTANA_WEIGHT_BLINK 11u    /* of 16 picks a blink; the wink, smile, knock, wave and swirl get one each */
+#define CORTANA_WEIGHT_BLINK 11u    /* of 16 picks a blink; the smile, knock, wave, swirl and walk-up get one each */
 #define CORTANA_WEIGHT_TOTAL 16u
 
-enum { CORTANA_ACT_BLINK, CORTANA_ACT_WINK, CORTANA_ACT_SMILE, CORTANA_ACT_KNOCK, CORTANA_ACT_WAVE, CORTANA_ACT_SWIRL, CORTANA_ACT_COUNT };
+enum { CORTANA_ACT_BLINK, CORTANA_ACT_SMILE, CORTANA_ACT_KNOCK, CORTANA_ACT_WAVE, CORTANA_ACT_SWIRL, CORTANA_ACT_CLOSE, CORTANA_ACT_COUNT };
 
 typedef struct { uint8_t frame; uint16_t ms; } cortana_step_t;   /* a frame and how long it stays */
 
@@ -30,12 +31,13 @@ typedef struct { uint8_t count; cortana_step_t step[CORTANA_SEQ_MAX]; } cortana_
 
 static const cortana_seq_t cortana_seq[CORTANA_ACT_COUNT] = {
     [CORTANA_ACT_BLINK] = { 3, { { CORTANA_BLINK, 120 }, { CORTANA_IDLE_A, 160 }, { CORTANA_BLINK, 120 } } },
-    [CORTANA_ACT_WINK]  = { 3, { { CORTANA_WINK, 500 }, { CORTANA_IDLE_A, 300 }, { CORTANA_SMILE, 500 } } },
     [CORTANA_ACT_SMILE] = { 2, { { CORTANA_SMILE, 900 }, { CORTANA_IDLE_A, 300 } } },
     [CORTANA_ACT_KNOCK] = { 9, { { CORTANA_KNOCK1, 300 }, { CORTANA_KNOCK2, 140 }, { CORTANA_KNOCK1, 140 }, { CORTANA_KNOCK2, 140 }, { CORTANA_KNOCK1, 350 },
                                  { CORTANA_KNOCK2, 140 }, { CORTANA_KNOCK1, 140 }, { CORTANA_KNOCK2, 140 }, { CORTANA_SMILE, 500 } } },
-    [CORTANA_ACT_SWIRL] = { 10, { { CORTANA_IDLE_A, 160 }, { CORTANA_SWIRL_A, 160 }, { CORTANA_SWIRL_B, 160 }, { CORTANA_SWIRL_C, 160 }, { CORTANA_SWIRL_D, 160 },
-                                  { CORTANA_IDLE_A, 160 }, { CORTANA_SETTLE_UP, 160 }, { CORTANA_SETTLE_DOWN, 160 }, { CORTANA_SETTLE_UP, 160 }, { CORTANA_SETTLE_DOWN, 160 } } },   /* front, three-quarter, side, back view, three-quarter, front; then the settle, damped */
+    [CORTANA_ACT_SWIRL] = { 9, { { CORTANA_IDLE_A, 160 }, { CORTANA_SWIRL_A, 160 }, { CORTANA_SWIRL_B, 160 }, { CORTANA_SWIRL_C, 160 }, { CORTANA_SWIRL_D, 160 },
+                                 { CORTANA_IDLE_A, 160 }, { CORTANA_IDLE_B, 160 }, { CORTANA_IDLE_A, 160 }, { CORTANA_SMILE, 400 } } },   /* front, three-quarter, side, back, three-quarter, front; a sway, then she grins */
+    [CORTANA_ACT_CLOSE] = { 7, { { CORTANA_STEP, 240 }, { CORTANA_BUST, 260 }, { CORTANA_CLOSE, 1200 }, { CORTANA_CLOSE_WINK, 400 }, { CORTANA_CLOSE, 500 },
+                                 { CORTANA_BUST, 260 }, { CORTANA_STEP, 240 } } },   /* a step toward the glass, her face fills it, a wink, and back */
     [CORTANA_ACT_WAVE]  = { 8, { { CORTANA_WAVE_A, 220 }, { CORTANA_WAVE_B, 220 }, { CORTANA_WAVE_A, 220 }, { CORTANA_WAVE_B, 220 }, { CORTANA_WAVE_A, 220 },
                                  { CORTANA_WAVE_B, 220 }, { CORTANA_WAVE_A, 220 }, { CORTANA_SMILE, 500 } } },
 };
