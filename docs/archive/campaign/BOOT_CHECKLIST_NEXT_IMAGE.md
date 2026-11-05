@@ -111,6 +111,7 @@ Bake before boot (else the check is void): anims a50 / b30 / b40 / c10 / d20 (F-
 | Check | What you do | If right | Row |
 |---|---|---|---|
 | d40e heap (never booted) | Load `d40e`, log HEAP after load AND largest block | Loads; the log gives the free heap and largest block | F-HEAP-GATE |
+| d40 insertion (Scholar, retail script rows) | Play the Maw opening: part 1 fly-in (0:00 to 0:47), part 2 (0:47.8 to 1:14) | Fly-in camera blends smoothly through flyin_1..13 (no steps at keys, not too low, no ground clip); Banshee enters at 0:40; crash at 1:00.8 with explosion and impact sound; dialogue d40_insert_020..070 plays; foley loop starts at 0:47.8; Banshee only, no Ghost | F-CHIEF-WALK, F-CINE-OBSERVER-ALL |
 | ★3 Maw route | Play the Maw: press the lit switches, wreck the generators, run the timer | Shutdown advances to the endgame, win; oven heat hurts in the oven; Elites fire slower | F-CAMPAIGN-BEAT, F-PARITY-SWEEP |
 | ★9 x70 finale | Both x70 variants, cockpit shots int_1..int_4 | The Chief climbs in and is seen in every cockpit shot | F-X70-SEAT |
 | x70 space shot | Space shot in x70 (needs d40 rebake) | Stars and nebula, no grey veil | F-X5-SKY |
