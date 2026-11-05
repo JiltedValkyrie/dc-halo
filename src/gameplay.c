@@ -356,10 +356,27 @@ void gameplay_release(gameplay_t *g) { free(g->persistent); g->persistent = NULL
 #define PERCEPTION_NO_TARGET (-3)
 static int16_t percep_target[GP_MAX_ACTORS];
 static float percep_aware[GP_MAX_ACTORS];
-static void perception_reset(void) { for (int i = 0; i < GP_MAX_ACTORS; i++) { percep_target[i] = PERCEPTION_NO_TARGET; percep_aware[i] = 0.0f; } }
+/* Stage 3 hearing (src/perception.h perception_hears_shot): the last shot of the player (index 0) and of each actor slot (index slot + 1) as (tick << 3 | firing noise), 0 = none; the newest tick + 1.
+ * Runtime only, 136 B. A heard shot counts for PERCEPTION_NOISE_TICKS (OpenCE's 30 tick unit effect, ai.c:262), which covers the 8 tick visit of sense().
+ * Compiled in only with PERCEPTION_ON (a test image): a release image carries none of this, no BSS, no text, no call. */
+#if PERCEPTION_ON
+static uint32_t shot_noise[GP_MAX_ACTORS + 1];
+static uint32_t shot_noise_last;
+void gameplay_note_shot(gameplay_t *g, int owner, unsigned volume) {
+    if (owner < -1 || owner >= GP_MAX_ACTORS || volume == PERCEPTION_NOISE_SILENT || volume > PERCEPTION_NOISE_QUIET) return;
+    shot_noise[owner + 1] = (g->tick << 3) | volume;
+    shot_noise_last = g->tick + 1u;
+}
+static void shot_noise_reset(void) { memset(shot_noise, 0, sizeof(shot_noise)); shot_noise_last = 0; }
+static void shot_noise_forget(int slot) { shot_noise[slot + 1] = 0; }
+#else
+#define shot_noise_reset() ((void)0)
+#define shot_noise_forget(slot) ((void)0)
+#endif
+static void perception_reset(void) { for (int i = 0; i < GP_MAX_ACTORS; i++) { percep_target[i] = PERCEPTION_NO_TARGET; percep_aware[i] = 0.0f; } shot_noise_reset(); }
 /* A slot changes owner (spawn, suspend, despawn): its own clock goes, and so does every other actor's clock that was running on it as the target. */
 static void perception_forget(int slot) {
-    percep_target[slot] = PERCEPTION_NO_TARGET; percep_aware[slot] = 0.0f;
+    percep_target[slot] = PERCEPTION_NO_TARGET; percep_aware[slot] = 0.0f; shot_noise_forget(slot);
     for (int i = 0; i < GP_MAX_ACTORS; i++) if (percep_target[i] == slot) { percep_target[i] = PERCEPTION_NO_TARGET; percep_aware[i] = 0.0f; }
 }
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
@@ -1479,14 +1496,53 @@ static int perception_knowledge(const gameplay_t *g, const gameplay_actor_t *a) 
     if (a->encounter < GP_ENCOUNTER_SEEN && g->enemy_seen[a->encounter]) return PERCEPTION_GUARD;
     return PERCEPTION_NONCOMBAT;
 }
-typedef struct { const wpn_percep_t *row; int knowledge, slot; const float *eye; int16_t partial_id; float partial_d2; int16_t accepted_id; float partial_delta; } perception_scan_t;
+typedef struct { const wpn_percep_t *row; int knowledge, slot; const float *eye; int16_t partial_id; float partial_d2; int16_t accepted_id; float partial_delta;
+#if PERCEPTION_ON
+    const gameplay_t *g; const gameplay_world_t *world;
+#endif
+} perception_scan_t;
+#if PERCEPTION_ON
+/* The point a sight ray aims at on candidate `id` (-1 the player, else an actor slot): the chest, the same point target_position (above) aims at (0.8 eye height / 0.6 height; test_perception_hearing pins the two). */
+static void candidate_chest(const gameplay_t *g, int id, float pos[3]) {
+    if (id == -1) {
+        memcpy(pos, g->player_pos, 3 * sizeof(float));
+        pos[2] += player_eye_height(g) * 0.8f;
+        return;
+    }
+    memcpy(pos, g->actors[id].pos, 3 * sizeof(float));
+    pos[2] += g->actors[id].height * 0.6f;
+}
+/* Stage 3: the candidate (id -1 the player, else an actor slot) fired within PERCEPTION_NOISE_TICKS and the actor hears it: UNMISTAKABLE (actor_handle_unit_effect, actors.c:3466-3507), else NONE.
+ * The listener's mode is combat once it perceives a target (knowledge searching / definite), else alert; behind = the shot lies behind its facing. */
+static int perception_heard(const perception_scan_t *s, const gameplay_actor_t *a, int id, const float at[3]) {
+    if (a->ai_flags & GP_AI_DEAF) return PERCEPTION_NONE;   /* ai_set_deaf: actors.c:3466 `if (!deaf && !prop->ignore)` */
+    const uint32_t n = shot_noise[id + 1];
+    if (!n || ((s->g->tick - (n >> 3)) & 0x1fffffffu) > PERCEPTION_NOISE_TICKS) return PERCEPTION_NONE;
+    const float dx = at[0] - s->eye[0], dy = at[1] - s->eye[1], dz = at[2] - s->eye[2];
+    const shz_sincos_t sc = shz_sincosf(a->yaw);
+    return perception_hears_shot(s->row, dx * dx + dy * dy + dz * dz, dx * sc.cos + dy * sc.sin < 0.0f,
+                                 s->knowledge >= PERCEPTION_SEARCHING ? PERCEPTION_MODE_COMBAT : PERCEPTION_MODE_ALERT, (int)(n & 7u));
+}
+#endif
 /* One candidate (id -1 the player, else an actor slot) at `at`, d2 its squared distance: 1 when the actor acknowledges it now. The sighting (full, partial, unmistakable; the target it already
  * fights is seen as a sphere) and the actor's knowledge pick a speed from global_acknowledgement_speeds: instant acknowledges at once, never does not run, the others add awareness each
  * visit until it reaches 1 (perception_accrue); the nearest such candidate is noted. */
 static int perception_accepts(perception_scan_t *s, const gameplay_actor_t *a, int id, const float at[3], float d2) {
     const int acknowledged = a->target == id && a->last_seen > 0.0f;   /* the target it perceives now stays acknowledged (prop_acknowledged) */
+#if PERCEPTION_ON
+    int sighting = perception_sight_ack(s->row, s->knowledge, a->yaw, s->eye, at, acknowledged);
+    const int heard = perception_heard(s, a, id, at);   /* perception = max(visibility, audibility): actor_perception.c:4276 */
+    if (heard > sighting) sighting = heard;
+    const int speed = perception_ack_speed(s->knowledge, sighting);
+#else
     const int speed = perception_ack_speed(s->knowledge, perception_sight_ack(s->row, s->knowledge, a->yaw, s->eye, at, acknowledged));
+#endif
     if (speed == PERCEPTION_SPEED_NEVER) return 0;
+#if PERCEPTION_ON
+    float chest[3];   /* the sight ray first (sense() runs the same one on the pick): a candidate behind a wall, seen or heard, never takes the place of the target in view. Test image only: a release image keeps the old order (tracker F21) */
+    candidate_chest(s->g, id, chest);
+    if (!sight_clear(s->world, s->slot, id, s->eye, chest)) return 0;
+#endif
     const float delta = perception_awareness_delta(s->row, speed);
     if (delta >= 1.0f) return 1;
     if (percep_target[s->slot] == id && percep_aware[s->slot] >= 1.0f) { s->accepted_id = (int16_t)id; return 1; }
@@ -1510,8 +1566,18 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     const int knowledge = pp ? perception_knowledge(g, a) : 0;
     const float reach = pp ? perception_max_distance(pp, knowledge) : 18.0f;
     const float eye[3] = { a->pos[0], a->pos[1], pp ? a->pos[2] + actor_height_now(a) * 0.7f : 0.0f };   /* only the perception path reads it */
+#if PERCEPTION_ON
+    perception_scan_t scan = { pp, knowledge, (int)(a - g->actors), eye, PERCEPTION_NO_TARGET, 0.0f, PERCEPTION_NO_TARGET, 0.0f, g, world };
+#else
     perception_scan_t scan = { pp, knowledge, (int)(a - g->actors), eye, PERCEPTION_NO_TARGET, 0.0f, PERCEPTION_NO_TARGET, 0.0f };
+#endif
     float best = reach * reach;
+#if PERCEPTION_ON
+    if (pp && shot_noise_last && g->tick + 1u - shot_noise_last <= PERCEPTION_NOISE_TICKS) {   /* a shot is fresh: a shooter past the sight reach may be heard (40 wu cluster gate) */
+        const float hear = pp->hearing_distance < PERCEPTION_HEAR_CLUSTER ? pp->hearing_distance : PERCEPTION_HEAR_CLUSTER;
+        if (hear > reach) best = hear * hear;
+    }
+#endif
     int target = -2;
     if (a->target >= 0 && a->target < GP_MAX_ACTORS && (g->actors[a->target].ai_flags & GP_AI_IGNORED)) { a->target = -2; a->last_seen = 0.0f; }   /* disregarded since it was seen */
     if (a->target == -1 && g->player_ignored) { a->target = -2; a->last_seen = 0.0f; }   /* the player disregarded since he was seen */
@@ -2251,6 +2317,7 @@ static void actor_shoot(gameplay_t *g, gameplay_actor_t *a, int slot, const floa
     a->flash = 0.12f; a->state = GP_ATTACK;
     if (slot >= 0 && slot < GP_MAX_ACTORS && aifire_shots[slot] < 0xFFFFu) aifire_shots[slot]++;
     emit(g, world, GP_EVENT_ACTOR_SHOT, a->id, from, aim);
+    gameplay_note_shot(g, slot, t ? t->firing_noise : PERCEPTION_NOISE_LOUD);   /* F21-S3: the trigger's firing noise (weapons.c:2813); the flat fallback ray is loud (HYPOTHESIS) */
     float toward[3] = { aim[0] - from[0], aim[1] - from[1], aim[2] - from[2] };
     float l2 = length2(toward);
     if (l2 < 1.0e-8f) return;

@@ -124,6 +124,28 @@ int main(void) {
     CHECK(perception_sight(&p, PERCEPTION_DEFINITE, inf, eye, ahead) == PERCEPTION_NONE && perception_sight(&p, PERCEPTION_DEFINITE, -inf, eye, ahead) == PERCEPTION_NONE, "infinite yaw");
     CHECK(perception_sight(&p, PERCEPTION_DEFINITE, 1e30f, eye, ahead) == PERCEPTION_NONE && perception_sight(&p, PERCEPTION_DEFINITE, NAN, eye, ahead) == PERCEPTION_NONE, "huge or NaN yaw");
     CHECK(perception_sight(&p, PERCEPTION_DEFINITE, 12.566370614f, eye, ahead) == PERCEPTION_FULL && perception_sight(&p, PERCEPTION_DEFINITE, -6.2831853f, eye, ahead) == PERCEPTION_FULL, "yaws of whole turns");
+    /* stage 3 hearing: the range of a shot (actor_audibility_at_point, actor_perception.c:2602-2705) and the 40 wu cluster gate */
+    wpn_percep_t ears = grunt();
+    ears.hearing_distance = 30.0f;
+    CHECK(NEAR(perception_hearing_range(&ears, 0, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_LOUD), 30.0f), "loud, ahead, combat: the hearing distance");
+    CHECK(NEAR(perception_hearing_range(&ears, 1, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_LOUD), 24.0f), "behind x 0.8");
+    CHECK(NEAR(perception_hearing_range(&ears, 0, PERCEPTION_MODE_ALERT, PERCEPTION_NOISE_LOUD), 21.0f), "alert x 0.7");
+    CHECK(NEAR(perception_hearing_range(&ears, 0, PERCEPTION_MODE_ASLEEP, PERCEPTION_NOISE_LOUD), 12.0f), "asleep x 0.4");
+    CHECK(NEAR(perception_hearing_range(&ears, 0, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_QUIET), 6.0f), "quiet x 0.2");
+    CHECK(NEAR(perception_hearing_range(&ears, 0, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_MEDIUM), 13.5f), "medium x 0.45");
+    CHECK(NEAR(perception_hearing_range(&ears, 0, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_SHOUT), 21.0f), "shout x 0.7");
+    CHECK(NEAR(perception_hearing_range(&ears, 1, PERCEPTION_MODE_ALERT, PERCEPTION_NOISE_MEDIUM), 7.56f), "the factors multiply: 30 x 0.8 x 0.7 x 0.45");
+    CHECK(perception_hearing_range(&ears, 0, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_SILENT) == 0.0f && perception_hearing_range(&ears, 0, PERCEPTION_MODE_COMBAT, 5) == 0.0f, "silent and an unknown volume are never heard");
+    wpn_percep_t deaf = ears;
+    deaf.hearing_distance = 0.0f;
+    CHECK(perception_hearing_range(&deaf, 0, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_LOUD) == 0.0f, "a row without hearing hears nothing");
+    CHECK(perception_hears_shot(&ears, 29.0f * 29.0f, 0, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_LOUD) == PERCEPTION_UNMISTAKABLE, "29 wu inside 30");
+    CHECK(perception_hears_shot(&ears, 31.0f * 31.0f, 0, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_LOUD) == PERCEPTION_NONE, "31 wu outside 30");
+    CHECK(perception_hears_shot(&ears, 22.0f * 22.0f, 0, PERCEPTION_MODE_ALERT, PERCEPTION_NOISE_LOUD) == PERCEPTION_NONE, "22 wu outside an alert actor's 21");
+    wpn_percep_t keen = ears;
+    keen.hearing_distance = 100.0f;
+    CHECK(perception_hears_shot(&keen, 39.0f * 39.0f, 0, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_LOUD) == PERCEPTION_UNMISTAKABLE, "39 wu inside the 40 wu gate");
+    CHECK(perception_hears_shot(&keen, 41.0f * 41.0f, 0, PERCEPTION_MODE_COMBAT, PERCEPTION_NOISE_LOUD) == PERCEPTION_NONE, "41 wu past the 40 wu gate whatever the hearing");
     printf("perception: %s\n", failures ? "FAILED" : "ok");
     return failures != 0;
 }

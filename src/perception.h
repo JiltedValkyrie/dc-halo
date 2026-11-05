@@ -9,7 +9,8 @@
  *  - the variant's `modified vision range` (actv), when above 0, replaces the maximum vision distance (:2411-2415).
  *  - a target above +30 degrees or below -45 degrees of the look direction is not seen (:2530-2570).
  * Stage 2 (F21-S2A/B/C): the acknowledgement table and awareness (:1105, :6480-6540), the sphere for an acknowledged target (:4213-4250), unmistakable inside 6 wu (:2581-2585).
- * Not here: the lighting and fog factors, camouflage, the swarm exception (:2547), hearing and ineffability (stage 3). Angles in radians, distances in wu. */
+ * Stage 3 (F21-S3): hearing a shot, perception_hears_shot below (:2602-2705, :3466-3500, :4256).
+ * Not here: the lighting and fog factors, camouflage, the swarm exception (:2547), ineffability (bump, flashlight), the biped's constant sound (a walking unit's noise). Angles in radians, distances in wu. */
 #ifndef PERCEPTION_H
 #define PERCEPTION_H
 
@@ -123,5 +124,37 @@ static inline int perception_sight_ack(const wpn_percep_t *p, int knowledge, flo
 static inline int perception_sight(const wpn_percep_t *p, int knowledge, float yaw, const float eye[3], const float to[3]) { return perception_sight_ack(p, knowledge, yaw, eye, to, 0); }
 /* 1 when the target is seen at all (full or partial). */
 static inline int perception_sees(const wpn_percep_t *p, int knowledge, float yaw, const float eye[3], const float to[3]) { return perception_sight(p, knowledge, yaw, eye, to) != PERCEPTION_NONE; }
+
+/* Stage 3, hearing a shot (OpenCE: weapons.c:2813 ai_handle_unit_effect(owner, shooting, the trigger's firing_noise) -> ai.c:1433 -> actors.c:4041 actors_handle_unit_effect ->
+ * :3466 actor_handle_unit_effect: a listener that hears it makes the shooter's prop UNMISTAKABLE (:3501-3507 prop->perception; actor_perception.c:4256 audibility for a shooting prop), which the
+ * acknowledgement table above turns into awareness like a sighting. The shooter must be heard twice, actor_audibility_at_point (actor_perception.c:2602-2705) at the unit's origin and at the
+ * prop's body (actors.c:4094-4121): hearing_distance of the actr, x 0.8 when the source is behind the facing, x 0.7 for an alert listener (state.mode 2) / x 0.4 asleep (mode 1, the macro
+ * actor_perception_audibility_combat_status is INFERRED from the bytes, :394: HYPOTHESIS), x 0.2 quiet / 0.45 medium / 0.7 shout (loud x 1); silent never (ai.c:1444 volume > 0).
+ * The effect lasts 30 ticks (ai.c:262 AI_UNIT_EFFECT_TIMEOUT, prop decay :3485). The same rule drives the MP bots (mp_bot.h mp_bot_hear_distance).
+ * ADAPTATIONS (F21-D-HEAR): the straight distance stands for the BSP cluster sound table (OpenCE takes the larger of the two, so a shot behind a wall can be heard a little farther here, and only
+ * the 40 wu cluster gate :4080-4087 is kept as a straight 40 wu); no deafening locations (x 0.25, scenario data not exported); no line of sight factor (x 0.7, the caller keeps the sight ray); mode:
+ * the port has no actor state, a listener that perceives its target (knowledge searching or definite) is in combat (x 1), else alert (x 0.7), asleep is a dormant actor that never senses. */
+enum { PERCEPTION_NOISE_SILENT = 0, PERCEPTION_NOISE_MEDIUM = 1, PERCEPTION_NOISE_LOUD = 2, PERCEPTION_NOISE_SHOUT = 3, PERCEPTION_NOISE_QUIET = 4 };   /* ai sound volumes (weapon firing_noise) */
+enum { PERCEPTION_MODE_ASLEEP = 1, PERCEPTION_MODE_ALERT = 2, PERCEPTION_MODE_COMBAT = 3 };   /* actor_perception.c:282-283 */
+#define PERCEPTION_NOISE_TICKS 30        /* how long a shot stays an unmistakable prop effect */
+#define PERCEPTION_HEAR_CLUSTER 40.0f    /* wu: actors.c:4080-4087, only clusters within 40 wu sound distance of the source hear it */
+
+/* The farthest a shot of `volume` is heard by the row's actor. */
+static inline float perception_hearing_range(const wpn_percep_t *p, int behind, int mode, int volume) {
+    if (volume <= PERCEPTION_NOISE_SILENT || volume > PERCEPTION_NOISE_QUIET || !(p->hearing_distance > 0.0f)) return 0.0f;
+    float d = p->hearing_distance;
+    if (behind) d *= 0.8f;
+    if (mode == PERCEPTION_MODE_ALERT) d *= 0.7f;
+    else if (mode == PERCEPTION_MODE_ASLEEP) d *= 0.4f;
+    if (volume == PERCEPTION_NOISE_QUIET) d *= 0.2f;
+    else if (volume == PERCEPTION_NOISE_MEDIUM) d *= 0.45f;
+    else if (volume == PERCEPTION_NOISE_SHOUT) d *= 0.7f;
+    return d;
+}
+/* UNMISTAKABLE when a shot at squared distance d2 is heard (inside the range and the 40 wu gate), else NONE. */
+static inline int perception_hears_shot(const wpn_percep_t *p, float d2, int behind, int mode, int volume) {
+    const float range = perception_hearing_range(p, behind, mode, volume);
+    return d2 < range * range && d2 < PERCEPTION_HEAR_CLUSTER * PERCEPTION_HEAR_CLUSTER ? PERCEPTION_UNMISTAKABLE : PERCEPTION_NONE;
+}
 
 #endif
