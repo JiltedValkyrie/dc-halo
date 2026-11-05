@@ -35,7 +35,6 @@ typedef struct {
     uint8_t gather,hosting,gathered,random_ready;
 } console_t;
 static console_t *c;
-static uint8_t enroll_tried;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
 /* Test images only: one row per step, never a secret. Heap low point sampled on the game thread each frame. */
 static uint32_t heap_low=UINT32_MAX;
@@ -49,7 +48,6 @@ static void dcon_log(const char *step) {
 #endif
 static volatile uint8_t vmu_writing; /* worker sets it around the real write; the game thread shows the save line only then */
 int directory_console_active(void){return c!=NULL;}
-int directory_console_enroll_due(void){return !enroll_tried;}
 void directory_console_kos_set_clock(uint32_t utc) {
     /* RAM only. The RTC, BIOS clock and other software keep their time. */
     dc_boot_time=(time_t)utc-(time_t)(timer_ms_gettime64()/1000);
@@ -153,6 +151,28 @@ static int post(void *context,const char *route,const char *body,size_t size,cha
     if(j->request.length>capacity)return DB_ERR_VERIFY;
     memcpy(out,j->request.response,j->request.length);*length=j->request.length;return 0;
 }
+/* The listing worker's enrollment, on its own request and thread: only after a PUT was refused as not approved. */
+static directory_request_t *listing_request;
+static const directory_endpoint_t *listing_endpoint;
+static const directory_fetch_ops_t *listing_ops;
+static int listing_post(void *context,const char *route,const char *body,size_t size,char *out,size_t capacity,size_t *length) {
+    (void)context;char path[64];
+    snprintf(path,sizeof path,"/v1/public-enrollment/%s",route);
+    dcon_log(route);
+    const directory_http_request_t http={"POST",path,NULL,(const uint8_t *)body,size,200,0,1};
+    directory_http_reply_t reply;
+    const int error=directory_https(listing_request,listing_endpoint,listing_ops,&http,&reply);
+    if(error)return error;
+    if(listing_request->length>capacity)return DB_ERR_VERIFY;
+    memcpy(out,listing_request->response,listing_request->length);*length=listing_request->length;return 0;
+}
+int directory_console_enroll_listing(directory_request_t *request,const directory_endpoint_t *endpoint,const directory_fetch_ops_t *ops) {
+    directory_console_ops_t o;
+    directory_console_kos_vmu_ops(&o,(void *)directory_platform_device());
+    o.post=listing_post;o.master_key=endpoint->master_key;
+    listing_request=request;listing_endpoint=endpoint;listing_ops=ops;
+    return directory_console_enroll(&o);
+}
 static void *worker(void *context) {
     directory_stack_paint();
     console_t *j=context;directory_console_ops_t o;
@@ -165,10 +185,7 @@ static void *worker(void *context) {
         const struct {uint64_t ns;time_t rtc;uintptr_t stack;uint32_t ip;} extra={timer_ns_gettime64(),rtc_unix_secs(),(uintptr_t)&o,net_link_ip()};
         j->result=directory_console_sync(&o,(const uint8_t *)&extra,sizeof extra);
     }
-    if(!j->result&&(j->gather||j->hosting)&&!j->cancel) {
-        enroll_tried=1;
-        (void)directory_console_enroll(&o); /* failure keeps VMU; PUT reports it, next power-on retries */
-    }
+    if(!j->result&&j->gather&&!j->cancel)(void)directory_console_enroll(&o); /* failure keeps VMU; a refused PUT enrolls again */
     mbedtls_platform_zeroize(j->root,sizeof j->root);
     dcon_log(j->result?"worker-fail":"worker-ok");
     directory_stack_row();

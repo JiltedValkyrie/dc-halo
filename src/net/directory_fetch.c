@@ -248,7 +248,7 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
         FETCH_PHASE(DF_READ);
         if(!active(ops,started))goto done;
         r=mbedtls_ssl_read(&f->ssl,f->input,sizeof f->input);
-        if(r>0) { FETCH_PHASE(DF_HTTP); if(!directory_http_feed(&f->http,f->input,(size_t)r)){error=DB_ERR_VERIFY;goto done;} }
+        if(r>0) { FETCH_PHASE(DF_HTTP); if(!directory_http_feed(&f->http,f->input,(size_t)r)){error=f->http.status==403&&http->expected_status==202?DB_ERR_APPROVAL:DB_ERR_VERIFY;goto done;} }
         else if(!wait_io(fd,r,ops,started))goto done;
     }
     directory_headers_t headers;directory_http_headers(&f->http,&headers);

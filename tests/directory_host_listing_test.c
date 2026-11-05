@@ -23,7 +23,10 @@ static uint32_t peak,probe_at[3],probes_left,polls,last_sequence;
 static uint8_t in_worker,ticket[16],ticket_live,running;
 #ifndef BASELINE
 static directory_publish_status_t seen;
-static unsigned saw_expired,saw_expired_listed,saw_expired_zero,saw_retry_zero,saw_listed;
+static unsigned saw_approval,saw_verify,saw_expired,saw_expired_listed,saw_expired_zero,saw_retry_zero,saw_listed;
+#endif
+#ifdef DIRECTORY_CONSOLE_SETUP
+static unsigned approved=1,enroll_approves,enrolls,refused;
 #endif
 static int game_runs(void) {return !(clock_ms>=frozen_from&&clock_ms<frozen_to);}
 static void tick(void) {
@@ -41,6 +44,8 @@ static void tick(void) {
 #ifndef BASELINE
         directory_publish_status(&seen);
         if(seen.state==DPUB_LISTED)saw_listed=1;
+        if(seen.error==DB_ERR_APPROVAL)saw_approval=1;
+        if(seen.error==DB_ERR_VERIFY)saw_verify=1;
         if(seen.state==DPUB_RETRYING&&!seen.listed_s)saw_retry_zero=1;
         if(seen.state==DPUB_EXPIRED) {
             saw_expired=1;if(seen.listed_s)saw_expired_listed=1;else saw_expired_zero=1;
@@ -99,6 +104,9 @@ int directory_https(directory_request_t *r,const directory_endpoint_t *e,const d
     (void)r;(void)e;assert(in_worker);memset(rep,0,sizeof *rep);
     uint8_t s[64];uint32_t u;const int err=o->seed(o->context,s,&u);if(err)return err;
     if(!strcmp(h->method,"DELETE")){deletes++;expires=0;return 0;}
+#ifdef DIRECTORY_CONSOLE_SETUP
+    if(!approved){refused++;return DB_ERR_APPROVAL;}
+#endif
     if(heap_low())heap_low_attempts++;
     if(attempts&&clock_ms-last_attempt<min_spacing)min_spacing=clock_ms-last_attempt;
     last_attempt=clock_ms;const uint32_t n=attempts++,bit=n<31?n:31;
@@ -109,6 +117,12 @@ int directory_https(directory_request_t *r,const directory_endpoint_t *e,const d
     advance(tls_after);
     return fail_after_mask>>bit&1?DB_ERR_VERIFY:0;
 }
+#ifdef DIRECTORY_CONSOLE_SETUP
+int directory_console_enroll_listing(directory_request_t *,const directory_endpoint_t *,const directory_fetch_ops_t *);
+int directory_console_enroll_listing(directory_request_t *r,const directory_endpoint_t *e,const directory_fetch_ops_t *o) {
+    (void)r;(void)e;(void)o;assert(in_worker);enrolls++;approved=enroll_approves;return 0;
+}
+#endif
 int directory_proof_reply(const uint8_t in[121],const uint8_t t[16],const uint8_t k[32],const uint8_t s[64],uint8_t out[121]) {
     (void)k;(void)s;assert(in_worker);
     if(memcmp(in+9,t,16))return 0;
@@ -138,6 +152,18 @@ static void run(const char *name,uint32_t until) {
 #endif
 int main(void) {
     setvbuf(stdout,NULL,_IOLBF,0);
+#ifdef DIRECTORY_CONSOLE_SETUP
+    /* Approved: no enrollment. */
+    reset();approved=1;enrolls=refused=0;run("approved",120000);
+    assert(!enrolls&&!refused&&first_listed);
+    /* Not approved: one enrollment, the next PUT lists it. */
+    reset();approved=0;enroll_approves=1;enrolls=refused=0;run("enroll",120000);
+    assert(enrolls==1&&refused==1&&first_listed&&saw_listed);
+    /* Enrollment does not help: one only, spaced retries, no row. */
+    reset();approved=0;enroll_approves=0;enrolls=refused=0;run("no-approve",120000);
+    assert(enrolls==1&&refused>=3&&!first_listed&&!saw_listed&&saw_verify&&!saw_approval);
+    approved=1;
+#endif
     /* Healthy for most of a signed window: no gap, 30 s cadence. */
     reset();run("healthy",14*60000);
     assert(!gap_ms&&puts_sent>=27&&puts_sent<=29&&min_spacing>=29000);
