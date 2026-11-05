@@ -415,6 +415,10 @@ static void mp_lan_xplay_step(menu_t *m, int r) {
 menu_sound_t menu_mp_fail(menu_t *m, int why) {
     if ((unsigned)why >= MP_FAIL_COUNT) return MENU_SILENT;
     menu_show_load_error(m, mp_fails[why].text);
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG   /* TEST IMAGE ONLY text: the dial's numbers (no serial port on a console) */
+    extern const char *net_link_modem_diag(void);
+    if (why == MP_FAIL_LOGIN) snprintf(m->load_error, sizeof m->load_error, "Dial-up failed. %s", net_link_modem_diag());
+#endif
     m->load_error_back = mp_fails[why].kind;
     return MENU_MOVE;
 }
