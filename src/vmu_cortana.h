@@ -1,5 +1,5 @@
 /* Chibi Cortana on a controller VMU LCD (menu.h VMU_SCREEN_CORTANA): a standing idle (she sways her hips) and, after a random gap of
- * 2 to 6 seconds, one action: mostly a blink, now and then a smile, two knocks on the glass, a wave, a swirl (a turn on the spot, a sway after it) or a walk up
+ * 2 to 6 seconds, one action: mostly a blink, now and then a smile, two knocks on the glass, a wave, a swirl (a turn on the spot, a bounce after it) or a walk up
  * to the glass (a step, her face fills the screen, a wink, back). The frames are vmu_cortana_frames.h (tools/assets/make_vmu_cortana.py), hand-pixelled.
  * Pure logic, no KOS: tests/vmu_cortana_test.c runs it on the host. A port-only extra, not from OpenCE (the VMU screens are not either). */
 #ifndef VMU_CORTANA_H
@@ -35,7 +35,7 @@ static const cortana_seq_t cortana_seq[CORTANA_ACT_COUNT] = {
     [CORTANA_ACT_KNOCK] = { 9, { { CORTANA_KNOCK1, 300 }, { CORTANA_KNOCK2, 140 }, { CORTANA_KNOCK1, 140 }, { CORTANA_KNOCK2, 140 }, { CORTANA_KNOCK1, 350 },
                                  { CORTANA_KNOCK2, 140 }, { CORTANA_KNOCK1, 140 }, { CORTANA_KNOCK2, 140 }, { CORTANA_SMILE, 500 } } },
     [CORTANA_ACT_SWIRL] = { 9, { { CORTANA_IDLE_A, 160 }, { CORTANA_SWIRL_A, 160 }, { CORTANA_SWIRL_B, 160 }, { CORTANA_SWIRL_C, 160 }, { CORTANA_SWIRL_D, 160 },
-                                 { CORTANA_IDLE_A, 160 }, { CORTANA_IDLE_B, 160 }, { CORTANA_IDLE_A, 160 }, { CORTANA_SMILE, 400 } } },   /* front, three-quarter, side, back, three-quarter, front; a sway, then she grins */
+                                 { CORTANA_BOUNCE_UP, 160 }, { CORTANA_BOUNCE_DOWN, 160 }, { CORTANA_BOUNCE_UP, 160 }, { CORTANA_SMILE, 400 } } },   /* front, three-quarter, side, back, three-quarter; she lands and bounces, then grins */
     [CORTANA_ACT_CLOSE] = { 7, { { CORTANA_STEP, 240 }, { CORTANA_BUST, 260 }, { CORTANA_CLOSE, 1200 }, { CORTANA_CLOSE_WINK, 400 }, { CORTANA_CLOSE, 500 },
                                  { CORTANA_BUST, 260 }, { CORTANA_STEP, 240 } } },   /* a step toward the glass, her face fills it, a wink, and back */
     [CORTANA_ACT_WAVE]  = { 8, { { CORTANA_WAVE_A, 220 }, { CORTANA_WAVE_B, 220 }, { CORTANA_WAVE_A, 220 }, { CORTANA_WAVE_B, 220 }, { CORTANA_WAVE_A, 220 },

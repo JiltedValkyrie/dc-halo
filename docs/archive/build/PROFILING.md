@@ -52,8 +52,8 @@ while loading and at INSERT DISC. Screens:
 - CORTANA (VMU 2 default): chibi Cortana on the LCD, hand-pixelled in the solid
   Soulcalibur VMU look (her 11-05 ask). She stands and sways her hips (every 0.8 s),
   and every 2 to 6 seconds does something: a blink about 2 times in 3, otherwise a
-  smile, two double knocks on the glass, a wave, a spin on the spot with a sway after
-  it, or a walk up to the glass (a step, her face fills the screen, a wink, back).
+  smile, two double knocks on the glass, a wave, a spin on the spot with a bounce after
+  it (18 frames, 3,456 B), or a walk up to the glass (a step, her face fills the screen, a wink, back).
   Drawn about ten times a second, written to the LCD only when her picture changes.
 
 - FPS COUNTER: `HALO: DCE`, `-FPS-`, then the frame rate in large digits.
