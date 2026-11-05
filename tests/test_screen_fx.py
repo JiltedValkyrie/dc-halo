@@ -27,6 +27,19 @@ class ScreenFx(unittest.TestCase):
         self.assertIn("black ? 1.0f", src)                                 # black tint = green (:343-350)
         self.assertIn("sfx.control = 0", src)                              # stop keeps the state
 
+    def test_video_gate_and_first_in_list(self):
+        src = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        for needle in ("#define SCREEN_FX_NOISE_I", "#define SCREEN_FX_GATE_MS", "vfx_level < 3", "boost > 2) boost = 2", "vfx_level < 2 && frame->screen_noise",
+                       "screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL)", "600.0f, u0", "700.0f, 0, 0, 0, 0"):
+            self.assertIn(needle, src)
+        self.assertLess(src.index("pvr_list_begin(PVR_LIST_TR_POLY);\n    screen_fx_video_draw"), src.index("hud_game_messages_first();   /* MSGFIRST"))
+        self.assertNotIn("vfx_calm", src)   # no restore inside a segment
+
+    def test_engine_set_video_wipes_the_filter(self):
+        src = (ROOT / "src" / "cinematic.c").read_text(encoding="utf-8")
+        self.assertIn("sfx.video = 1; sfx.over = (int)e->aux", src)
+        self.assertIn("sfx.video = 0;   /* set_filter forces the video off", src)
+
 
 if __name__ == "__main__":
     unittest.main()

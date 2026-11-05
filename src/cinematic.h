@@ -82,6 +82,11 @@ typedef struct {
      * control): light enhancement and desaturation intensity 0..1 (the lo -> hi ramp over the call's seconds of game time) and the desaturation tint
      * (black = green, :343-350). 0 / 0 = no filter. level.c draws the one additive quad (screen_fx_draw). */
     float screen_light, screen_desat, screen_tint[3];
+    /* OP_SCREEN_FX arg 4, hs cinematic_screen_effect_set_video (rasterizer_cinematics.c:409-461): the video look while the script has control. screen_video 0 off,
+     * 1 scanlines + noise, 2 with 2x overbright, 3 with 4x; screen_noise the intensity 0..1 (pinned); screen_video_tick the game tick, the seed of the noise offset
+     * (OpenCE: a new random offset every tick, rasterizer_xbox_screen_effect.c:425-455). set_video wipes the filter and set_filter wipes it (:229-266). */
+    uint32_t screen_video, screen_video_tick;
+    float screen_noise;
     /* hs camera_set_relative (OP_FOCUS): UINT32_MAX = an absolute camera, eye as above. Else the camera point (focus_point, the shot's offset) is relative to
      * that object's bounding sphere centre, its node 0 matrix applied to focus_offset (the tag's bounding offset; OpenCE objects.c:2941), every tick
      * (camera_scripting.c scripted_camera_update): level.c resolves it on the posed actor, eye = focus_from + (centre + focus_point - focus_from) * focus_t,

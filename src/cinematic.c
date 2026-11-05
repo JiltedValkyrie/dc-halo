@@ -20,7 +20,7 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
                          * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
                          * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
        OP_SCREEN_FX = 43, /* hs cinematic_screen_effect_*: arg 0 start (aux 1 = clear the tint), 1 stop, 2 set_filter (value[0..3] light lo hi, desaturation lo hi, value[4] additive 1,
-                         * value[5] seconds), 3 set_filter_desaturation_tint (value[0..2]); cinematic_frame_t.screen_light / screen_desat / screen_tint. Convolution and set_video are not compiled */
+                         * value[5] seconds), 3 set_filter_desaturation_tint (value[0..2]), 4 set_video (aux the overbright 0 none 1 2x 2 4x, value[0] the noise 0..1); cinematic_frame_t.screen_light / screen_desat / screen_tint / screen_video. Convolution is not compiled */
        OP_COUNTDOWN = 42, /* hs numeric_countdown_timer_set (aux 0: value[0] the milliseconds, value[1] 1 = start now), _stop (aux 1), _restart (aux 2); cinematic_frame_t.countdown_ms (shaders.c:735-840) */
        OP_FIRE = 41, /* a command list shoot atom: arg the actor, aux the burst's ticks, value[0..2] the target point, value[3] the muzzle node, value[4..6] the marker in it (CINEMATIC_FIRE) */
        OP_MODEL_TINT = 40, /* hs rasterizer_model_ambient_reflection_tint alpha red green blue: value[0..3], arg = aux = 0; cinematic_frame_t.model_tint (rasterizer_xbox_models.c:543; all 0 = off) */
@@ -84,7 +84,7 @@ static float focus_pending_offset[3], eye_drawn[3];
 static int playing, failed;
 /* player_effects.c:205 screen_fade_definition: colour, start (here the scene tick), ticks (-1 = NONE: no fade), fading out */
 static struct { float rgb[3], start; int ticks, out; } fade;
-static struct { float light[2], desat[2], t0, t1, tint[3]; int control, ever; } sfx;   /* OP_SCREEN_FX: the OpenCE cinematic parameters (rasterizer_cinematics.c:69) minus the convolution and video */
+static struct { float light[2], desat[2], t0, t1, tint[3], noise; int control, ever, video, over; } sfx;   /* OP_SCREEN_FX: the OpenCE cinematic parameters (rasterizer_cinematics.c:69) minus the convolution and video */
 static const char *titles[] = {"THE PILLAR OF AUTUMN", "CAPTAIN KEYES", "ESCAPE FROM THE AUTUMN"};
 
 /* Bit check remains valid under -ffast-math. */
@@ -431,7 +431,7 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_NEAR && (e->arg || e->aux || e->value[0] < 0 || e->value[0] > 1)) return 0;
     if (e->op == OP_FADE && (e->arg > 1 || e->aux > 32767 || e->value[0] < 0 || e->value[0] > 1 ||
                              e->value[1] < 0 || e->value[1] > 1 || e->value[2] < 0 || e->value[2] > 1)) return 0;
-    if (e->op == OP_SCREEN_FX && (e->arg > 3 || (e->arg == 0 && e->aux > 1) ||
+    if (e->op == OP_SCREEN_FX && (e->arg > 4 || (e->arg == 0 && e->aux > 1) || (e->arg == 4 && (e->aux > 2 || !(e->value[0] >= 0 && e->value[0] <= 1))) ||
                                   (e->arg == 2 && (e->value[0] < 0 || e->value[0] > 1 || e->value[1] < 0 || e->value[1] > 1 || e->value[2] < 0 || e->value[2] > 1 ||
                                                    e->value[3] < 0 || e->value[3] > 1 || e->value[4] != 1.0f || e->value[5] < 0 || e->value[5] > 600)) ||
                                   (e->arg == 3 && (e->value[0] < 0 || e->value[0] > 1 || e->value[1] < 0 || e->value[1] > 1 || e->value[2] < 0 || e->value[2] > 1)))) return 0;
@@ -889,11 +889,16 @@ static int apply(const event_t *e) {
     case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
     case OP_SCREEN_FX:   /* rasterizer_cinematics.c: start :193-214, stop :463-472, set_filter :246-283, set_filter_desaturation_tint :402-419 */
         switch (e->arg) {
-        case 0: if (e->aux || !sfx.ever) memset(sfx.tint, 0, sizeof(sfx.tint)); sfx.ever = sfx.control = 1; break;   /* clear zeroes the parameters, not the ramp */
+        case 0: if (e->aux || !sfx.ever) { memset(sfx.tint, 0, sizeof(sfx.tint)); sfx.video = 0; } sfx.ever = sfx.control = 1; break;   /* clear zeroes the parameters (the video too), not the ramp */
         case 1: sfx.control = 0; break;   /* the state is kept, only no longer applied */
         case 2:
             sfx.light[0] = e->value[0]; sfx.light[1] = e->value[1]; sfx.desat[0] = e->value[2]; sfx.desat[1] = e->value[3];
             sfx.t0 = (float)e->tick; sfx.t1 = sfx.t0 + e->value[5] * 30.0f;
+            sfx.video = 0;   /* set_filter forces the video off (:259-266) */
+            break;
+        case 4:   /* set_video memsets every parameter, zeroes the convolution and the filter (:424-436), video_on, overbright, noise */
+            memset(sfx.tint, 0, sizeof(sfx.tint)); sfx.light[0] = sfx.light[1] = sfx.desat[0] = sfx.desat[1] = 0;
+            sfx.video = 1; sfx.over = (int)e->aux; sfx.noise = e->value[0];
             break;
         default: memcpy(sfx.tint, e->value, sizeof(sfx.tint)); break;
         }
@@ -1053,8 +1058,10 @@ static void update_vpaths(float ticks) {
 /* rasterizer_cinematics.c:286-385: while the script has control, fraction = pin((now - t0) / (t1 - t0)) with the game clock (ticks / 30), time 0 = at once; light
  * and desaturation = (1 - f) lo + f hi, 0..1; a black tint reads as green (global_real_rgb_green); both at 0 once the ramp has ended = no filter. */
 static void update_screen_fx(float ticks) {
-    frame.screen_light = frame.screen_desat = 0;
+    frame.screen_light = frame.screen_desat = frame.screen_noise = 0;
+    frame.screen_video = 0;
     if (!sfx.control) return;
+    if (sfx.video) { frame.screen_video = 1 + (uint32_t)sfx.over; frame.screen_noise = sfx.noise > 1.0f ? 1.0f : sfx.noise; frame.screen_video_tick = (uint32_t)ticks; return; }
     float f = sfx.t1 > sfx.t0 ? (ticks - sfx.t0) / (sfx.t1 - sfx.t0) : 1.0f;
     f = f < 0 ? 0 : f > 1 ? 1 : f;
     const float light = (1.0f - f) * sfx.light[0] + f * sfx.light[1], desat = (1.0f - f) * sfx.desat[0] + f * sfx.desat[1];
