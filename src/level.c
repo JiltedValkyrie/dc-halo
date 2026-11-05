@@ -39323,6 +39323,9 @@ static void mp_fx_guest(mp_run_t *r, unsigned wire, uint8_t ev, const float eye[
     const wpn_mount_t *m = vi >= 0 ? vehicle_mount(&vehicles.v[vi]) : NULL;
     const wpn_trigger_def_t *t = m ? weapon_trigger_any(m->weapon, 0) : kind < WPN_TYPES ? weapon_trigger(kind, 0) : NULL;
     if (shots > 2u) shots = 2u;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    if (slot < 0 && shots) printf("GUEST own fx wire=%u vi=%d kind=%u t=%d sound=%lu play=%d\n", wire, vi, kind, t != NULL, t ? (unsigned long)t->effects[0].fire_sound : 0ul, t ? sfx_play(t->effects[0].fire_sound, 1, 128) : -9);
+#endif
     if (t && shots) {
         float far[3], end[3], at[3];
         memcpy(at, slot >= 0 ? mp_fx_muzzle(slot, eye) : eye, 12);
@@ -40370,7 +40373,7 @@ static int mp_level_guest_proxy(mp_run_t *r, int p, const net_snap_player_t *s, 
         r->bot_camo[p - 1] = s->camo;
         {   /* cosmetic: its shots since the last SNAP; at a vehicle gun, the gun's */
             const float eye[3] = { s->pos[0], s->pos[1], s->pos[2] + 0.62f };
-            mp_fx_guest(r, s->player, s->events, eye, s->yaw, s->pitch, s->kind, slot, (a->ai_flags & GP_AI_SEATED) && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1);
+            mp_fx_guest(r, s->player, s->events, eye, s->yaw, s->pitch, s->kind, slot, (a->ai_flags & GP_AI_SEATED) && actor_vehicle[slot] && vehicle_ai_gunner(&vehicles.v[actor_vehicle[slot] - 1]) == slot ? actor_vehicle[slot] - 1 : -1);
         }
     } else if (slot >= 0) {
         gameplay_actor_t *a = &gameplay.actors[slot];
@@ -40400,7 +40403,7 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     const net_snap_player_t *local = mp_snapshot_local(snap, me, 0);
     if (player_vehicle >= 0) {   /* at a vehicle gun the host fires for this guest too: its shots come back here. On foot the guest's frame runs no weapon_update: mp_level_guest_own_shot shows its own from the host's numbers. */
         const float eye[3] = { local->pos[0], local->pos[1], local->pos[2] + 0.62f };
-        mp_fx_guest(r, r->online.ticket.me, local->events, eye, local->yaw, local->pitch, local->kind, -1, player_vehicle);
+        mp_fx_guest(r, r->online.ticket.me, local->events, eye, local->yaw, local->pitch, local->kind, -1, vehicles.v[player_vehicle].gunner == 0 ? player_vehicle : -1);
     } else if (r->online.ticket.me < NET_MAX_PLAYERS) { r->online.fx_ev[r->online.ticket.me] = local->events; r->online.fx_seen |= (uint8_t)(1u << r->online.ticket.me); }
     const mp_authority_player_t *la = mp_authority_local(&r->online.authority, snap, me, 0);
     const int local_new = la->life != r->online.guest_life[0];
@@ -41243,6 +41246,25 @@ MP_NV_SMALL static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_
     }
 }
 
+/* A guest in a seat that guns nothing fires its own weapon from the seat's hand, by its INPUT (seat_fire.h, as the host's own player); mp_fire_human_weapon notes it for the events byte. Only the triggers: the action exits, no melee or throw from a seat. */
+MP_NV_SMALL static void mp_level_remote_passenger_fire(mp_run_t *r, mp_remote_t *o, int p, int slot, const net_action_t *action) {
+    gameplay_seat_fire_t seat;
+    const int vi = actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
+    if (vi < 0 || vehicle_ai_gunner(&vehicles.v[vi]) == slot || !r->match.game.p[p].alive || !vg_passenger(NULL, slot, &seat)) return;
+    const shz_sincos_t y = shz_sincosf(action->yaw), q = shz_sincosf(action->pitch);
+    float aim[3] = { seat.muzzle[0] + q.cos * y.cos * 30.0f, seat.muzzle[1] + q.cos * y.sin * 30.0f, seat.muzzle[2] + q.sin * 30.0f };
+    gameplay_seat_clip_aim(&seat, seat.muzzle, aim);
+    float dir[3] = { aim[0] - seat.muzzle[0], aim[1] - seat.muzzle[1], aim[2] - seat.muzzle[2] };
+    const float l2 = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
+    if (l2 < 1.0e-6f) return;
+    const float k = 1.0f / shz_sqrtf(l2);
+    for (int i = 0; i < 3; i++) dir[i] *= k;
+    net_action_t triggers = *action;
+    triggers.flags &= (uint16_t)(NET_INPUT_FIRE | NET_INPUT_SECONDARY);
+    const int ev = mp_weapon_step(&o->arms, &triggers, 0, seat.muzzle, dir);
+    if ((ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) && mp_fire_human_weapon(&o->arms.weapon, 0, seat.muzzle, dir, slot) > 0) o->fired = (int32_t)gameplay.tick;
+}
+
 /* players.c:1932-1959 player_handle_action for a guest's human, host authority: the press of action in its INPUT is judged here against the host's
  * state by the same tests as the host's own press (player_examine_nearby_vehicle), so a refusal is simply no change in the next SNAP. Seated: the action
  * exits (biped_update -> unit_try_and_exit_seat, refused while busy). Returns 1 while the body belongs to a seat. */
@@ -41259,6 +41281,7 @@ MP_NV_SMALL static int mp_level_remote_seat(mp_run_t *r, mp_remote_t *o, int p, 
         memset(a->vel, 0, sizeof a->vel); a->moving = 0;
         o->prediction.pending.valid = o->prediction.echo_valid = 0;
         if (pressed & NET_INPUT_ACTION) (void)vehicle_actor_try_exit(slot);
+        mp_level_remote_passenger_fire(r, o, p, slot, action);
         return 1;
     }
     if (o->nv_seated) {   /* units.c:3275-3281 unit_exit_seat_end: from rest beside the vehicle (ADAPT: no exit velocity for the actor's mover) */
@@ -41626,6 +41649,36 @@ MP_NV_SMALL static void mp_level_vehicles_apply(mp_run_t *r) {
     }
 }
 
+/* A guest runs no vehicle_guns_frame: nothing fires here (host authority). Turrets only, cosmetic: its own from its own facing, another human's from its yaw and pitch on SNAP, an empty one back to the hull (units.c:5514-5517); vehweapon_aim's limits ease them. An AI gunner's aim is not on the wire (F-NET-VEH-FOLLOWUP). */
+MP_NV_SMALL static void mp_level_guest_turrets(mp_run_t *r, unsigned ticks) {
+    if (!ticks || !wpn_mount_count()) return;
+    const unsigned me = mp_level_me(r);
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        const wpn_mount_t *m = vehicle_mount(v);
+        if (!m) continue;
+        float want[3];
+        const int ai = vehicle_ai_gunner(v);
+        if (v->gunner == 0 && vehicle_player_seat(v) >= 0) memcpy(want, vehicle_gun_player_aim, 12);
+        else if (ai >= 0) {
+            int found = 0;
+            for (unsigned p = 1; p < r->online.ticket.humans && !found; p++) {
+                if (mp_level_bot_slot((int)p) != ai) continue;
+                const net_snap_player_t *s = mp_snapshot_local(&r->online.snapshot, me, p);
+                if (!s) break;
+                const shz_sincos_t y = shz_sincosf(s->yaw), q = shz_sincosf(s->pitch);
+                want[0] = q.cos * y.cos; want[1] = q.cos * y.sin; want[2] = q.sin;
+                found = 1;
+            }
+            if (!found) continue;
+        } else memcpy(want, v->forward, 12);
+        vehweapon_t *w = vehicle_gun_state(vi, m);
+        vehweapon_frame_t f;
+        vehicle_gun_frame(v, &f);
+        for (unsigned k = 0; k < ticks; k++) vehweapon_aim(w, m, &f, want);
+    }
+}
+
 MP_NV_SMALL static void mp_level_vehicles_guest(float dt, float focus[3]) {
     mp_run_t *r = mp_run;
     vehicle_traces_frame = 0;
@@ -41661,6 +41714,7 @@ MP_NV_SMALL static void mp_level_vehicles_guest(float dt, float focus[3]) {
     }
     vehicle_player_frame(focus);
     vehicle_riders_frame();
+    mp_level_guest_turrets(r, ticks);
 }
 
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
