@@ -77,6 +77,14 @@ test("frame enables BBA by the core's actual option name", async () => {
   assert.doesNotMatch(source, /reicast_enable_bba/);
 });
 
+test("frame shows VMU 1's LCD in the lower right on every session", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../public/runtime-frame.mjs", import.meta.url), "utf8");
+  assert.match(source, /reicast_vmu1_screen_display = "enabled"/);
+  assert.match(source, /reicast_vmu1_screen_position = "Lower Right"/);
+  assert.match(source, /reicast_vmu1_screen_size_mult = "2x"/);
+});
+
 function renewRig(replies) {
   let clock = 1000000, timer = null, extended = 0, state = "gateway-authenticated"; const calls = [];
   const expiry = () => clock + 600000;

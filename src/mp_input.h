@@ -72,30 +72,39 @@ static inline unsigned mp_input_put(uint8_t *out, unsigned proto, const net_inpu
     return MP_INPUT_BYTES;
 }
 
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+extern uint32_t mp_input_rej[7];   /* test image, level.c: 0 length, 1 nonce, 2 seed, 3 life, 4 prediction, 5 tick already had, 6 other */
+#define MP_INPUT_REJECT(n) (mp_input_rej[n]++, 0)
+#else
+#define MP_INPUT_REJECT(n) 0
+#endif
 static inline int mp_input_take(net_input_host_t *host, unsigned proto,
         uint32_t nonce, uint32_t seed, uint32_t life, const uint8_t *data,
         unsigned len, int32_t host_tick, mp_input_prediction_t *prediction) {
     mp_input_prediction_t next = {0};
     if (proto == NET_PROTO) {
-        if (len != MP_INPUT_BYTES || !life || net_get32(data + NET_INPUT_BYTES) != nonce ||
-                net_get32(data + NET_INPUT_BYTES + 4) != seed ||
-                net_get32(data + NET_INPUT_BYTES + 8) != life) return 0;
+        if (len != MP_INPUT_BYTES) return MP_INPUT_REJECT(0);
+        if (net_get32(data + NET_INPUT_BYTES) != nonce) return MP_INPUT_REJECT(1);
+        if (net_get32(data + NET_INPUT_BYTES + 4) != seed) return MP_INPUT_REJECT(2);
+        if (!life || net_get32(data + NET_INPUT_BYTES + 8) != life) return MP_INPUT_REJECT(3);
         const uint8_t *p = data + NET_INPUT_BYTES + 12;
-        if (p[18] > 1 || p[19]) return 0;
+        if (p[18] > 1 || p[19]) return MP_INPUT_REJECT(4);
         if (p[18]) {
             next.valid = 1; next.life = life; next.tick = net_get32(data + 4);
             for (unsigned k = 0; k < 3; k++) {
-                if (!net_finite_bits(net_get32(p + 4*k))) return 0;
+                if (!net_finite_bits(net_get32(p + 4*k))) return MP_INPUT_REJECT(4);
                 next.pos[k] = net_get_f32(p + 4*k);
                 next.vel[k] = (float)(int16_t)net_get16(p + 12 + 2*k) * (1.0f / NET_SNAP_VELOCITY_SCALE);
             }
-            if (!mp_input_prediction_valid(&next)) return 0;
+            if (!mp_input_prediction_valid(&next)) return MP_INPUT_REJECT(4);
         } else {
-            for (unsigned k = 0; k < 18; k++) if (p[k]) return 0;
+            for (unsigned k = 0; k < 18; k++) if (p[k]) return MP_INPUT_REJECT(4);
         }
     } else if (proto != NET_PROTO_LEGACY && proto != NET_PROTO_V2) return 0;
     net_input_t in;
-    if (!net_input_get(&in, data, len) || !net_input_host_take(host, &in, 1, host_tick)) return 0;
+    if (!net_input_get(&in, data, len)) return MP_INPUT_REJECT(6);
+    const int had_tick = host->valid && (int32_t)(in.tick - host->last_tick) <= 0;
+    if (!net_input_host_take(host, &in, 1, host_tick)) { (void)had_tick; return MP_INPUT_REJECT(had_tick ? 5 : 6); }
     if (prediction) *prediction = next;
     return 1;
 }
