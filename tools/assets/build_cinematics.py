@@ -2014,6 +2014,10 @@ def main(argv=None):
     elif args.assets.resolve() == (ROOT / "assets_build/a10").resolve():
         from cutscene_profiles import load_selected_build_profile
         profile = load_selected_build_profile(args.assets)
+    elif args.map != "a10" and args.assets.resolve() == (ROOT / "assets_build" / args.map).resolve():
+        from cutscene_profiles import map_pin
+        pin = map_pin(args.map, args.assets)   # the map's own editor pin: only its cutscene ACTOR rows (hidden, LOD, representation, offset) reach the scenes; placements and spawns are baked elsewhere
+        profile = dict(pin, placements=[], spawns=[]) if pin and pin.get("actors") else None
     inventory = json.loads((campaign / "inventory.json").read_text(encoding="utf-8"))
     model_rows = json.loads((args.assets / "models.json").read_text(encoding="utf-8"))
     import cutscene_profiles as cp

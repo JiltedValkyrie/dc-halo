@@ -1815,3 +1815,24 @@ def load_selected_build_profile(assets: Path | None = None, project_dir: Path | 
         return None
     root = Path(assets or ROOT / "assets_build" / "a10")
     return ProfileStore(root, read_only=True, project_dir=pdir).build_profile()
+
+
+# ACTORS ARE NEVER REMOVED BY A PIN (her ruling 2026-11-04 "keep the spawns", 1:1 gameplay): in a non-a10 map's pin every spawn row and every biped / vehicle placement row loses its
+# `disabled` flag before the bake. Scenery, light fixtures, LOD, cutscene-hidden, offsets, cull, halo and Card rows apply as saved. (a10 has its own pin and path.)
+ACTOR_PLACEMENT_KINDS = ("biped", "vehicle")
+
+
+def map_pin(map_name: str, assets: Path | None = None) -> dict | None:
+    """The build pin of a non-a10 map's own editor folder (assets_editable/dce-map-editor/maps/<map>, else its shipped Recommended Settings), read-only, as a profile whose
+    `placements` and `spawns` rows the bake applies (convert_placements, convert_campaign). a10 and a map with no pin: None (a10 has its own pin, load_selected_build_profile).
+    Disabled actor rows stay enabled (ACTOR_PLACEMENT_KINDS, every spawn row)."""
+    pdir = PROJECT / "maps" / map_name
+    if map_name == "a10" or not ((pdir / "project.json").is_file() or recommended_map_of(pdir)):
+        return None
+    pin = load_selected_build_profile(Path(assets) if assets else ROOT / "assets_build" / map_name, pdir)
+    if not pin:
+        return None
+    out = dict(pin)
+    out["placements"] = [dict(r, disabled=False) if r.get("disabled") and r.get("kind") in ACTOR_PLACEMENT_KINDS else r for r in pin.get("placements", [])]
+    out["spawns"] = [dict(r, disabled=False) if r.get("disabled") else r for r in pin.get("spawns", [])]
+    return out

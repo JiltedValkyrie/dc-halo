@@ -374,8 +374,13 @@ def main(argv=None):
         profile = cp.upgrade_profile(json.loads(args.profile.read_text(encoding="utf-8")))
     elif root.resolve() == (ht.ROOT / "assets_build" / "a10").resolve():
         profile = cp.load_selected_build_profile(root)   # read-only: never writes the editor project
-    if profile is None and not args.profile:
-        profile = card_rows_of_map_pin(args.map, root)   # a50 / b30 / c10: the Card rows of the map's own pin
+    if profile is None and not args.profile and args.map != "a10":
+        pin = cp.map_pin(args.map)   # her chosen editor state of the map (2026-11-05: disabled, LOD, cutscene-hidden, offset, cull, halo and Card rows; stale rows ERROR below)
+        profile = dict(pin, actors=[]) if pin else card_rows_of_map_pin(args.map, root)   # no pin: a50 / b30 / c10 keep their Card rows if any
+        if pin:
+            rows = pin.get("placements", [])
+            print(f"  map pin: {len(rows)} placement rows, {sum(1 for r in rows if r.get('disabled'))} disabled, {sum(1 for r in rows if r.get('cutscene_hidden'))} cutscene-hidden, "
+                  f"{sum(1 for r in rows if r.get('lod'))} LOD-pinned, {sum(1 for r in rows if r.get('representation') == 'card')} card")
     m = ht.load_map(args.map)
     scn = m.find("scnr")[0].node
     palettes = palette_models(scn, {t.index for t in m.find("mode")})

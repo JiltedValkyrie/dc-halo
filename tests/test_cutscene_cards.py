@@ -99,7 +99,7 @@ class Build(unittest.TestCase):
 
 
 class MapPins(unittest.TestCase):
-    """a50 / b30 / c10: the Card rows of the map's own editor pin reach the .pl (convert_placements.card_rows_of_map_pin); nothing else of the pin does."""
+    """a50 / b30 / c10: the Card rows of the map's own editor pin reach the .pl (convert_placements.card_rows_of_map_pin); the rest of the pin is applied by convert_placements.main through cutscene_profiles.map_pin (tests/test_map_pin_bake.py); this checks the Card-only fallback."""
 
     def test_only_the_card_rows_and_only_the_three_maps(self):
         import sys
