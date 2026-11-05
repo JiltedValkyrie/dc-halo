@@ -40527,7 +40527,7 @@ static void mp_level_tick(void) {
                 st = vehicle_find_seat_for(&vehicle_defs, pv, vehicle_seat_marker[pv->type], c, NULL, &(int){0}, &dist);
                 printf("VEHPROOF scan frame=%u offer=%d seatstate=%d dist=%.2f at=%.1f,%.1f,%.1f\n", frames, (int)vehicle_offer.result, st, (double)dist, (double)c[0], (double)c[1], (double)c[2]);
                 if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE) { const int ov = vehicle_offer.object, os = vehicle_offer.seat; printf("VEHPROOF enter vi=%d seat=%d\n", ov, os); vehicle_player_enter(ov, os); }
-                else { const float ang = (float)(frames / 30u) * 0.7853982f; cam[0] = pv->com[0] + 2.4f * cosf(ang); cam[1] = pv->com[1] + 2.4f * sinf(ang); cam[2] = pv->com[2] + 0.9f; yaw = ang + 3.1415927f; player_fall = 0; player_grounded = 0; }
+                else { float e[3], sp[3]; if (vehicle_seat_points(&vehicle_defs, pv, 0, &vehicle_seat_marker[pv->type][0], e, sp)) { for (int k = 0; k < 3; k++) cam[k] += e[k] - c[k]; player_fall = 0; player_grounded = 0; printf("VEHPROOF to entry %.1f,%.1f,%.1f\n", (double)e[0], (double)e[1], (double)e[2]); } else printf("VEHPROOF seat 0 has no marker\n"); }
                 first = 0;
             }
             if (frames >= 360u && first && player_vehicle >= 0 && !(frames % 90u)) { printf("VEHPROOF seated vi=%d seat=%d phase=%d\n", player_vehicle, player_seat, (int)pv->seat_phase); first = 0; }
