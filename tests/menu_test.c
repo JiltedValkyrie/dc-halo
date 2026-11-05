@@ -279,6 +279,7 @@ int main(void) {
     assert(VMU_SLOTS == 2 && VMU_ROWS == 3 && VMU_SCREEN_LOADOUT == 6 && VMU_SCREEN_LEADERBOARD == 7 && VMU_SCREEN_COUNT == 8);   /* ids append only (a nibble in HALOCFG) */
     assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.vmu_spare == VMU_SPARE_DEFAULT);
     assert(!strcmp(vmu_screen_name(VMU_SCREEN_LOADOUT), "LOADOUT") && !strcmp(vmu_screen_name(VMU_SCREEN_FPS), "FPS COUNTER"));
+    m.vmu_screen[0] = VMU_SCREEN_LOADOUT;   /* the picker walk below starts on LOADOUT; the default is pinned above */
     m.dirty = 0;
     tap(&m, INPUT_RIGHT);   /* VMU 1: LOADOUT -> CORTANA, the screen VMU 2 shows: any screen on any VMU, no swap */
     assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.dirty && m.vmu_spare == VMU_SPARE_CHOSEN);   /* a pick: never migrated (Parity 11-03) */
@@ -312,7 +313,7 @@ int main(void) {
     menu_sanitize(&m);
     assert(m.vmu_screen[0] == VMU_SCREEN_FRAME);
     tap(&m, INPUT_RIGHT);
-    assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA);
+    assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT);
     { int saved[VMU_SLOTS] = { VMU_SCREEN_LOGO, VMU_SCREEN_LOGO };   /* a saved HALO LOGO: each VMU's own default */
       assert(vmu_screen_effective(saved, 0) == VMU_SCREEN_LEADERBOARD && vmu_screen_effective(saved, 1) == VMU_SCREEN_CORTANA);
       assert(vmu_screen_effective(NULL, 0) == VMU_SCREEN_LEADERBOARD && vmu_screen_effective(NULL, 1) == VMU_SCREEN_CORTANA && vmu_screen_effective(saved, 2) == -1); }
@@ -325,10 +326,10 @@ int main(void) {
     tap(&m, INPUT_UP);
     m.vmu_spare = VMU_SPARE_DEFAULT;
     tap(&m, INPUT_ACCEPT);
-    assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.vmu_spare == VMU_SPARE_CHOSEN);   /* RESTORE DEFAULTS marks it too */
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.vmu_spare == VMU_SPARE_CHOSEN);   /* RESTORE DEFAULTS marks it too */
     m.vmu_screen[0] = m.vmu_screen[1] = 9;   /* a damaged save (or a newer build's id): each VMU's default */
     menu_sanitize(&m);
-    assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT && m.vmu_screen[1] == VMU_SCREEN_CORTANA);
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && m.vmu_screen[1] == VMU_SCREEN_CORTANA);
     { int s[VMU_SLOTS] = { VMU_SCREEN_CORTANA, VMU_SCREEN_FPS };   /* migration: only the four old defaults together */
       uint8_t spare = VMU_SPARE_DEFAULT;
       vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_LOADOUT && s[1] == VMU_SCREEN_CORTANA && spare == VMU_SPARE_CHOSEN);
