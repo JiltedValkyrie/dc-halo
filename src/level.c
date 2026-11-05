@@ -39103,7 +39103,6 @@ void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) {
     const int p=rows[page].player;
     const mp_player_t *player=&r->match.game.p[p];
     const char *name=mp_hud_name(&r->match.game,p);
-    if (mp_mode==2 && !p) name=r->online.ticket.player[mp_level_me(r)].name;
     vmu_leaderboard_render(bitmap,name,rows[page].place+1u,page,(unsigned)n,
         player->kills,player->deaths,p==0);
 }
@@ -42152,9 +42151,10 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         }
         if (online) {   /* network names and rows by wire slot, so a bot is the same on every console; a guest shows the host on its own free row. Wire order is locked: these never move. */
             const unsigned me = mp_level_me(r);
+            r->match.game.name[0] = mp_hud_wire_name(me, r->online.ticket.humans, r->online.ticket.player[me].name);
             for (int p = 1; p < r->match.game.count; p++) {
                 const unsigned wire = (unsigned)mp_snapshot_slot(me, (unsigned)p);
-                r->match.game.name[p] = wire < r->online.ticket.humans ? r->online.ticket.player[wire].name : mp_hud_bot_names[wire ? wire - 1u : 0u];
+                r->match.game.name[p] = mp_hud_wire_name(wire, r->online.ticket.humans, wire < NET_MAX_HUMANS ? r->online.ticket.player[wire].name : NULL);
                 r->bot[p - 1].persona = (uint8_t)(wire ? wire - 1u : me - 1u);
             }
         }
@@ -42201,7 +42201,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         loading_bsp = 0;
         printf("MULTIPLAYER %s: %s%s, %u bots skill %u, score %ld, %u starts, nav %lu B, match %u B, %lu KB RAM free, %lu KB VRAM free\n", mm->info.id,
                mp_type_names[r->type], !r->match.game.v.teams ? "" : (team & 1) ? " (you blue)" : " (you red)",
-               (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
+               online ? (unsigned)r->online.ticket.bots : (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
                (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
         mp_vram_min_reset();
         const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);
