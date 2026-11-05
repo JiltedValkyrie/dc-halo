@@ -38993,6 +38993,7 @@ typedef struct {
     uint32_t guest_tick, guest_life[NET_MAX_PLAYERS]; /* applied tick and local-slot life identities */
     mp_input_t outgoing;                 /* guest controls/history/cadence */
     uint32_t item_mask[2], item_tick;    /* guest: ITEMS shown spots, newest tick */
+    int8_t guest_selected;   /* the hand of the last applied SNAP: mp_guest_own_shot */
     uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
     uint8_t fx_ev[NET_MAX_PLAYERS];        /* host, wire order: NET_SNAP_EV_* counters; guest, wire order: the last shown */
     uint8_t fx_seen;                       /* guest: bit per wire slot: fx_ev holds a value */
@@ -39872,6 +39873,18 @@ static void mp_level_human_spawn(const mp_start_t *s) {
         mp_authority_spawn(&mp_run->online.authority, 0);
 }
 
+/* The guest's own shot on foot, late by the round trip: its sound and first-person flash, as the local frame's own (WPN_EV_FIRE). One a SNAP. Dry fire and melee are not shown. */
+static void mp_level_guest_own_shot(void) {
+    const wpn_trigger_def_t *t = weapon_trigger(weapon.kind, 0);
+    if (!t || player_vehicle >= 0) return;
+    if (t->effects[0].fire_sound != WPN_NONE) sfx_play(t->effects[0].fire_sound, 220, 128);
+    float muzzle[3];
+    player_hand_muzzle(muzzle);
+    fx_muzzle(&fx_pool, muzzle, !t->hitscan);
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    printf("GUEST own shot kind=%u mag=%d heat=%.3f\n", weapon.kind, weapon.mag, (double)weapon.heat);
+#endif
+}
 /* game_engine.c:5378-5417 game_engine_weapon_fired, one shot of the human's weapon (weapons.c:2755-2765): the radar's firing tick (motion_sensor.c:1018) and the camo ding of the weapon in hand. */
 static void mp_level_human_fired(void) {
     mp_human_fired = (int32_t)gameplay.tick;
@@ -40366,7 +40379,7 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     }
     const unsigned me = mp_level_me(r), n = r->match.game.count;
     const net_snap_player_t *local = mp_snapshot_local(snap, me, 0);
-    if (player_vehicle >= 0) {   /* at a vehicle gun the host fires for this guest too: its shots come back here. On foot its own are shown by its own frame. */
+    if (player_vehicle >= 0) {   /* at a vehicle gun the host fires for this guest too: its shots come back here. On foot the guest's frame runs no weapon_update: mp_level_guest_own_shot shows its own from the host's numbers. */
         const float eye[3] = { local->pos[0], local->pos[1], local->pos[2] + 0.62f };
         mp_fx_guest(r, r->online.ticket.me, local->events, eye, local->yaw, local->pitch, local->kind, -1, player_vehicle);
     } else if (r->online.ticket.me < NET_MAX_PLAYERS) { r->online.fx_ev[r->online.ticket.me] = local->events; r->online.fx_seen |= (uint8_t)(1u << r->online.ticket.me); }
@@ -40413,7 +40426,10 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
             memcpy(cam, gameplay.player_pos, sizeof local->pos); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
         }
         if (local_new || !r->online.guest_valid) { yaw = local->yaw; pitch = local->pitch; }
+        const unsigned shot_kind = weapon.kind; const int shot_mag = weapon.mag; const float shot_heat = weapon.heat;
         if (mp_guest_inventory(&weapon, r->online.local_slots, la, local->weapon)) viewmodel_init();
+        if (mp_guest_own_shot(&weapon, shot_kind, shot_mag, shot_heat, r->online.guest_selected, (int8_t)local->weapon, new_life)) mp_level_guest_own_shot();
+        r->online.guest_selected = (int8_t)local->weapon;
         campaign_armed = local->weapon != NET_INPUT_NONE;
         const uint32_t hit_ahead = r->online.damage_hit_tick - snap->clock.tick;
         if (!r->online.damage_hit_valid || !hit_ahead || hit_ahead >= UINT32_C(0x80000000)) zoom_level = la->zoom;
