@@ -332,8 +332,8 @@ int main(void) {
     assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && m.vmu_screen[1] == VMU_SCREEN_CORTANA);
     { int s[VMU_SLOTS] = { VMU_SCREEN_CORTANA, VMU_SCREEN_FPS };   /* migration: only the four old defaults together */
       uint8_t spare = VMU_SPARE_DEFAULT;
-      vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_LOADOUT && s[1] == VMU_SCREEN_CORTANA && spare == VMU_SPARE_CHOSEN);
-      vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_LOADOUT && s[1] == VMU_SCREEN_CORTANA && spare == VMU_SPARE_CHOSEN);   /* idempotent */
+      vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_LEADERBOARD && s[1] == VMU_SCREEN_CORTANA && spare == VMU_SPARE_CHOSEN);
+      vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_LEADERBOARD && s[1] == VMU_SCREEN_CORTANA && spare == VMU_SPARE_CHOSEN);   /* idempotent */
       s[0] = VMU_SCREEN_CORTANA; s[1] = VMU_SCREEN_FPS;
       vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_CORTANA && s[1] == VMU_SCREEN_FPS);   /* once migrated, CORTANA, FPS is a choice */
       spare = VMU_SCREEN_FPS | VMU_SCREEN_GEOMETRY << 4;
