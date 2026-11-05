@@ -21,6 +21,17 @@ def function(source, signature):
 
 
 class GuestState(unittest.TestCase):
+    def test_own_shot_pin(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        apply = function(level, "static void mp_level_guest_apply(")
+        self.assertIn("mp_guest_own_shot(&weapon, shot_kind, shot_mag, shot_heat, r->online.guest_selected, (int8_t)local->weapon, new_life)", apply)
+        self.assertEqual(level.count("mp_level_guest_own_shot()"), 1)   # only the guest's SNAP apply calls it
+        shot = function(level, "static void mp_level_guest_own_shot(")
+        self.assertIn("sfx_play(t->effects[0].fire_sound, 220, 128)", shot)
+        self.assertIn("fx_muzzle(&fx_pool, muzzle, !t->hitscan)", shot)
+        self.assertIn("player_vehicle >= 0", shot)
+        self.assertNotIn("age", (ROOT / "src/mp_guest.h").read_text(encoding="utf-8").split("mp_guest_own_shot")[1].split("}")[0])
+
     def test_production_consumer_and_clock(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         self.assertIsNotNone(cc)
@@ -36,6 +47,7 @@ _Static_assert(sizeof(mp_online_t)==4264,"online context");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;} mp_run_t;
 static mp_run_t *mp_run;
+static void mp_level_guest_own_shot(void) { own_shots++; }
 static int mp_level_bot_slot(int p) {
     int slot=mp_run->match.actor_of[p];
     return slot>=0 && gameplay.actors[slot].occupied && gameplay.actors[slot].state!=GP_DEAD ? slot : -1;
