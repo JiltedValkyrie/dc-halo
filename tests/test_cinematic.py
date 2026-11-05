@@ -120,6 +120,24 @@ def mixed_fixture():
     return header + b"".join(struct.pack("<4I", i * len(events), len(events), 30, 0) for i in range(3)) + b"".join(events) * 3
 
 
+def emitter_fixture(last_flags=32):
+    """CREATE value[7] = kind | 16 non-speaking | 32 no emitter (CINEMATIC_NO_EMITTER). Obj 40: a held weapon (4 | 16 | 32); obj 41: a scenery rifle (0), re-made at tick 2 with the flag; obj 42: a weapon
+    placement without it (4); `last_flags` is the value of a 4th CREATE the runtime must reject when it is not a kind plus the three flag bits."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    def create(tick, obj, model, kind):
+        return event(tick, 3, obj, model, (1, 2, 3, 0, 0, 0, 1, kind))
+    events = [
+        event(0, 2, 0, 1, (0, 0, 0, 0, 0, 0, 1.2, 0)),
+        create(0, 40, 106, 4 | 16 | 32), create(0, 41, 106, 0), create(0, 42, 106, 4),
+        create(2, 41, 106, 32),
+    ]
+    if last_flags != 32:
+        events.append(create(2, 43, 106, last_flags))
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, len(events) * 3, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * len(events), len(events), 30, 0) for i in range(3)) + b"".join(events) * 3
+
+
 def held_fixture():
     """A weapon in a hand (src/cinematic.h cinematic_set_held_card_test; tests/cinematic_test.c holds the test: a weapon model is 500 / 501, a hero is the parent 300).
     Bsp 1: weapon 500 (obj 20) attached to the biped 208 (obj 21) at tick 0 and detached at tick 5; weapon 501 (obj 23) attached to the hero 300 (obj 22); weapon 502 (obj 24)
@@ -770,6 +788,11 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "held"], check=True)
             path.write_bytes(reposition_fixture())
             subprocess.run([str(exe), str(path), "reposition"], check=True)
+            path.write_bytes(emitter_fixture())
+            subprocess.run([str(exe), str(path), "emitter"], check=True)
+            for value in (8 | 4, 64):      # the kind has 3 bits (bit 8 never set) and the flags end at 32: both are rejected, not read as a flag
+                path.write_bytes(emitter_fixture(value))
+                subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(lod_fixture())
             subprocess.run([str(exe), str(path), "lod"], check=True)
             for value in (0, 3):           # OP_LOD aux must be 1 (high) or 2 (low)
