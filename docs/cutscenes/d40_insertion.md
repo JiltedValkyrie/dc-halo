@@ -130,14 +130,14 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | sound | kind | heard on the console |
 | ---: | ---: | --- | --- | --- |
-| 1435 | 0:47.8 | `sound\sinomatixx_foley\d40_insertion_foley` | looping sound / music | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 1585 | 0:52.8 | `sound\dialog\d40\d40_insert_020_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 1660 | 0:55.3 | `sound\dialog\d40\d40_insert_030_chief` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 1682 | 0:56.1 | `sound\dialog\d40\d40_insert_040_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 1717 | 0:57.2 | `sound\dialog\d40\d40_insert_050_chief` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 1742 | 0:58.1 | `sound\dialog\d40\d40_insert_060_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
+| 1435 | 0:47.8 | `sound\sinomatixx_foley\d40_insertion_foley` | looping sound / music | yes |
+| 1585 | 0:52.8 | `sound\dialog\d40\d40_insert_020_cortana` | dialogue stream | yes |
+| 1660 | 0:55.3 | `sound\dialog\d40\d40_insert_030_chief` | dialogue stream | yes |
+| 1682 | 0:56.1 | `sound\dialog\d40\d40_insert_040_cortana` | dialogue stream | yes |
+| 1717 | 0:57.2 | `sound\dialog\d40\d40_insert_050_chief` | dialogue stream | yes |
+| 1742 | 0:58.1 | `sound\dialog\d40\d40_insert_060_cortana` | dialogue stream | yes |
 | 1825 | 1:00.8 | `sound\sfx\impulse\impacts\jeep_hit_solid` | sound effect | yes |
-| 1885 | 1:02.8 | `sound\dialog\d40\d40_insert_070_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
+| 1885 | 1:02.8 | `sound\dialog\d40\d40_insert_070_cortana` | dialogue stream | yes |
 
 ## Actors and their level of detail
 

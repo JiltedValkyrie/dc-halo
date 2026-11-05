@@ -30,6 +30,9 @@ SKIPPED_STATICS static scripts that a call site skips and logs instead of inlini
 bsp_names(pack, scn)         the structure BSP names in index order (also the `bsp/<name>.dcb` files)
 threads(inventory, scripts)  the tracks that start with the map, ((script name, stage gate), ...)
 point_bsp(name)              BSP of a cutscene flag that is a hand-placed entry point, or None
+CINEMATIC_WAKE_INLINE   script-name prefixes whose `(wake X)` the baked scene plays inline from the wake tick (build_cinematics.py), else a10's WAKE_INLINE
+CINEMATIC_MUSIC_CARRY    sound names (last path part) of music loops the baked scene marks to play on into the level when it ends (MUSIC value[0] = 1)
+CINEMATIC_WAKE_VM_SKIP  names of scripts a vm scene's top level `(wake X)` the campaign VM must not run after the scene because the scene plays them inline (the music loops)
 strict_starts                True: a BSP with neither a start location nor a switch volume fails the conversion
 startup_tracks(compiler, k, start_point)   optional: hand-built tracks emitted before the threads (k = convert_campaign module)
 """
