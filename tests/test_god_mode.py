@@ -21,7 +21,7 @@ class GodModePins(unittest.TestCase):
 
     def test_level_gates_godmode_to_the_campaign(self):
         level = read("src/level.c")
-        self.assertIn("static int god_active(void) { return campaign_mode && !firefight_mode && (dbg_bits & MENU_DBG_GOD) != 0; }", level)
+        self.assertIn("static int god_active(void) { return campaign_mode && !firefight_mode && !mp_mode && (dbg_bits & MENU_DBG_GOD) != 0; }", level)
         self.assertIn("const int god_now = god_active();", level)
         self.assertIn("if (firefight_mode) dbg_bits &= ~MENU_DBG_GOD;", level)   # force off when OUTPOST / FIREFIGHT loads
         self.assertIn("if (!god_active() && campaign_armed) gameplay.player.invulnerable = 0;", level)
