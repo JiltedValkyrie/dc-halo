@@ -8,6 +8,7 @@ NAME = "c10"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
+PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2570-2650 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 # 2026-10-29 (lead order: every vehicle): the five covenant gun turrets (turret_1, turret_2 and three unnamed, all placed from the start) are simulated as on a50 (fixed, J2b). 2026-10-30:
 # the Pelican is simulated too (the opening ride, below); x50_pelican_1 is of the same type but only flies inside the baked x50 scene, so no VM script names it (tests/test_c10_opening_ride.py).
 VEHICLES = True

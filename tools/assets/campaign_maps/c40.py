@@ -7,6 +7,7 @@ NAME = "c40"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
+PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2570-2650 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 # 9c P5a: the palette is simulated as in OpenCE: the Ghost and the Wraith (alien scout, G solver, P4 drivers), the Banshee (alien fighter, P-C4 pilots on baked command list flights), the gun
 # turrets (fixed), the Warthog. c40 places no c_dropship (it is in the palette only).
 VEHICLES = True

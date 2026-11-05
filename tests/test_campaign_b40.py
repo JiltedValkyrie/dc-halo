@@ -94,7 +94,7 @@ class RealB40Tests(unittest.TestCase):
         for ins in comp.code:
             if ins[0] == cc.OPS["event"] and ins[1] == cc.EVENT["wake"] and ins[3] == 0 and names[ins[2]] in {n for n, _ in comp.threads}:
                 woken[names[ins[2]]] = woken.get(names[ins[2]], 0) + 1
-        self.assertEqual({"general_save": 46, "ext_a_migration": 1}, woken)
+        self.assertEqual({'ext_a_migration': 1, 'general_save': 46, 'ini_a_bridge_turret_far': 1, 'ini_a_bridge_turret_near': 1, 'ini_control_turrets': 1, 'ini_crevasse_turret_a': 1, 'ini_crevasse_turret_b': 1, 'ini_crevasse_turret_c': 1, 'ini_ext_c_ghosts': 2, 'ini_ext_c_turrets': 1, 'ini_jeep_exit_a': 1, 'ini_jeep_exit_b': 1, 'ini_tank_exit_a': 1, 'ini_tank_exit_b': 1, 'ini_zig_bottom_turrets': 1, 'ini_zig_top_turrets': 1}, woken)   # PARK_THREADS: the 15 threads kill_all_continuous parks at tick 0 are woken too (a wake of a parked thread was a no-op before park_targets)
         gs = next(t for t in comp.tracks if t[3] == "general_save")
         body = comp.code[gs[0]:gs[0] + gs[1]]
         self.assertEqual(1, sum(1 for i in body if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["checkpoint"]))   # woken once = one save

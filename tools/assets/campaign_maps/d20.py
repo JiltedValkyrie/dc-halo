@@ -7,6 +7,7 @@ NAME = "d20"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
+PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2570-2650 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 # dc-halo-vehicles 2026-10-29 (lead order: every vehicle on every map): the palette is simulated as on c40 (9c P5a): the Banshee and its recorded-playback variant (the two ending
 # banshees, the enc3_3 / enc3_9 pairs), the Ghost, the covenant gun turret. The c_dropship (enc5_7_dropship, outro_dropship) needs traced recordings (recorded_paths.py chains) and stays
 # unsimulated: its ops are skipped and logged as before. The ending gates (enc7_2 game_won on vehicle_test_seat_list, banshee_safety_net) now wait on a real banshee
