@@ -1,5 +1,7 @@
 """The a30 energy bridge (torpedo_bridge machine, bridge_always) must not re-trigger anything on the FROZEN a10 command display (tag 1704, F78/F82; AGENTS.md).
-Source pins on src/level.c for the draw paths they share, plus a host run (tests/a10_display_iso_test.c) of the texanim values both draws read. Skipped without the baked paks."""
+Source pins on src/level.c for the draw paths they share, plus a host run (tests/a10_display_iso_test.c) of the texanim values both draws read. Skipped without the baked paks.
+Narrowed 2026-11-04 (her order: only the two displays stay identical): the only a10 data read here is the display model (tag 1704) texanim section; no other a10 row is pinned.
+The whole display lock is tests/test_a10_displays_locked.py."""
 import hashlib
 import re
 import shutil
