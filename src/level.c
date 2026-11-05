@@ -21681,7 +21681,11 @@ static void draw_weapon_effects(void) {
     f.grenades = campaign_mode ? (gameplay.player.grenade_type ? gameplay.player.plasma_grenades : gameplay.player.grenades) : 0;   /* the selected type's count */
     f.grenade_type = campaign_mode ? gameplay.player.grenade_type : 0;
     vehicle_hud_t vh;
+#if DCE_MULTIPLAYER
+    const int gunning = (campaign_mode || mp_mode) && player_vehicle >= 0 && !player_seat_fire && vehicle_gun_hud(player_vehicle, &vh);
+#else
     const int gunning = campaign_mode && player_vehicle >= 0 && !player_seat_fire && vehicle_gun_hud(player_vehicle, &vh);
+#endif
     if (gunning) {   /* hud_weapon.c :1913-2090: a gunner seat shows the vehicle weapon's HUD (reticle, heat or ammo), a driver or passenger seat none */
         f.veh_weapon = vh.record + 1; f.mag = vh.mag; f.mag_capacity = vh.mag_max; f.reserve = 0; f.heat = vh.heat; f.overheated = vh.overheated; f.age = 0.0f;
         f.can_fire = !vh.overheated; f.reloading = 0; f.trigger_held = hud_trigger;
@@ -39312,6 +39316,14 @@ static void mp_wd_vblank(uint32_t code, void *data) {
 #endif
 
 /* ---- F-NET-SHOT-FX: other players' shots, swings, throws and blasts. Host authority untouched: all of this is flash, streak, particles and sound. ---- */
+static uint16_t mp_horn_tick[VEHICLE_MAX];   /* host: gameplay tick + 1 of a driver's last horn; guest: last tick the host's word held */
+#define MP_HORN_HOLD_TICKS 6u                /* outlasts the slowest INPUT and SNAP gap, then the horn stops */
+static int mp_horn_live(int vi) { return mp_horn_tick[vi] && (uint16_t)((uint16_t)(gameplay.tick + 1u) - mp_horn_tick[vi]) <= MP_HORN_HOLD_TICKS; }
+static void mp_horn_sound(int vi) {
+    const vehicle_t *v = &vehicles.v[vi];
+    vehicle_horn_want = 1;
+    vehicle_bounding_centre(&vehicle_defs, v, vehicle_horn_at);
+}
 static void mp_fx_note(int slot, unsigned which) {
     mp_run_t *r = mp_run;
     if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST) return;
@@ -40330,6 +40342,14 @@ static void mp_level_snapshot_authority(mp_run_t *r) {
         mp_authority_inventory(d, o ? &o->arms.weapon : &weapon, o ? o->arms.slot_kind : r->online.local_slots);
         d->grenades = o ? r->gren[i - 1] : gameplay.player.grenades;
         if (!i) { d->plasma = gameplay.player.plasma_grenades; d->grenade_type = gameplay.player.grenade_type; }
+        if (o) {   /* at a gun its hands are empty: charge_ticks carries the gun's heat, no new byte (mp_net_vehicles.h) */
+            const int slot = mp_level_bot_slot((int)i);
+            const int vi = slot >= 0 && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
+            if (vi >= 0 && vehicle_ai_gunner(&vehicles.v[vi]) == slot) {
+                const wpn_mount_t *m = vehicle_mount(&vehicles.v[vi]);
+                if (m) { const vehweapon_t *w = vehicle_gun_state(vi, m); d->charge_ticks = mp_nv_heat_pack(w->heat, w->overheated); }
+            }
+        }
         const int zoom = o ? o->arms.zoom : zoom_level;
         d->zoom = zoom >= -1 && zoom <= 127 ? (int8_t)zoom : NET_INPUT_NONE;
     }
@@ -40552,6 +40572,7 @@ static void mp_level_input_send(const controls_out_t *co, int blocked) {
     mp_input_sample(&r->online.outgoing, co, pose, a, zooms, no_grenades, yaw, pitch, crouch_latched,
         blocked || !r->online.guest_valid || gameplay.player.dead || r->match.game.over, &action);
     if (player_vehicle >= 0 && !blocked) {   /* the driver's brake and crouch are held controls (controls_vehicle_map) */
+        if (vehicle_horn_want) action.flags |= NET_INPUT_HORN;
         if (co->held & (1u << ACT_JUMP)) action.flags |= NET_INPUT_JUMP;
         if (co->held & (1u << ACT_CROUCH)) action.flags |= NET_INPUT_CROUCH; else action.flags &= (uint16_t)~NET_INPUT_CROUCH;
     }
@@ -40591,6 +40612,7 @@ MP_NV_SMALL static void mp_level_vehicle_entry(const mp_run_t *r, int vi, mp_nv_
         e->rider[seat] = (uint8_t)(p + 1);
         if (actor_seat_anim[slot].id == gameplay.actors[slot].id && actor_seat_anim[slot].phase == RIDER_PHASE_EXITING) e->flags |= (uint8_t)MP_NV_EXIT_SEAT(seat);
     }
+    if (mp_horn_live(vi)) e->flags |= (uint8_t)MP_NV_HORN;
     e->body = (uint8_t)net_snap_round(shz_clampf((v->flags & VEH_F_DAMAGED) ? v->body : 1.0f, 0.0f, 1.0f) * 255.0f);
     e->wheel = t->wheel_circumference > 0.0f ? (uint8_t)net_snap_round(shz_clampf(shz_divf(v->wheel, t->wheel_circumference), 0.0f, 1.0f) * 255.0f) : 0u;
     e->turn = (int8_t)net_snap_round(shz_clampf(v->turn, -1.0f, 1.0f) * 127.0f);
@@ -41320,6 +41342,10 @@ MP_NV_SMALL static int mp_level_remote_seat(mp_run_t *r, mp_remote_t *o, int p, 
     if (a->ai_flags & GP_AI_SEATED) {
         o->nv_seated = 1; o->nv_action = *action;
         o->buttons = action->flags;
+        if ((action->flags & NET_INPUT_HORN) && actor_vehicle[slot]) {
+            const int hv = actor_vehicle[slot] - 1;
+            if (vehicle_driver_actor(&vehicles.v[hv]) == slot && vehicle_horn_gate(vehicle_defs.types[vehicles.v[hv].type].vehicle_type, vehicles.v[hv].seat_phase, 1, 0, 0, 0)) mp_horn_tick[hv] = (uint16_t)(gameplay.tick + 1u);
+        }
         r->pitch[p - 1] = shz_clampf(action->pitch, -1.4922565f, 1.4922565f);
         memset(gameplay.knock_actor[slot], 0, sizeof gameplay.knock_actor[slot]);
         memset(a->vel, 0, sizeof a->vel); a->moving = 0;
@@ -41374,6 +41400,8 @@ MP_NV_SMALL static int mp_level_remote_gun(int ai, float aim[3], unsigned *held)
 MP_NV_SMALL static void mp_level_vehicle_ctl(void) {
     mp_run_t *r = mp_run;
     if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST) return;
+    if (vehicle_horn_want && player_vehicle >= 0) mp_horn_tick[player_vehicle] = (uint16_t)(gameplay.tick + 1u);   /* the host's own, for the guests */
+    else for (int vi = 0; vi < VEHICLE_MAX; vi++) if (vi != player_vehicle && mp_horn_live(vi) && vehicles.v[vi].created) { mp_horn_sound(vi); break; }
     for (int p = 1; p < (int)mp_level_humans(r); p++) {
         const int slot = mp_level_bot_slot(p);
         const mp_remote_t *o = mp_level_remote(r, p);
@@ -41661,6 +41689,8 @@ MP_NV_SMALL static void mp_level_vehicles_apply(mp_run_t *r) {
         if (own) (void)mp_nv_own_correct(&r->online.nv_own, e, p->echo, gameplay.tick, v->com, v->forward, v->up, v->vel);
         else v->at_rest = !(e->flags & MP_NV_MOVING);
         v->body = (float)e->body / 255.0f; v->flags |= VEH_F_DAMAGED;
+        if ((e->flags & MP_NV_HORN) && !own) mp_horn_tick[vi] = (uint16_t)(gameplay.tick + 1u);
+        else if (!own) mp_horn_tick[vi] = 0;
         if (e->flags & MP_NV_DEAD) v->flags |= VEH_F_DEAD; else v->flags &= ~VEH_F_DEAD;
         if (!own) {   /* its own draw data comes from its own solver */
             v->turn = (float)e->turn / 127.0f; v->speed = (float)e->speed / 127.0f;
@@ -41703,7 +41733,11 @@ MP_NV_SMALL static void mp_level_guest_turrets(mp_run_t *r, unsigned ticks) {
         if (!m) continue;
         float want[3];
         const int ai = vehicle_ai_gunner(v);
-        if (v->gunner == 0 && vehicle_player_seat(v) >= 0) memcpy(want, vehicle_gun_player_aim, 12);
+        if (v->gunner == 0 && vehicle_player_seat(v) >= 0) {
+            memcpy(want, vehicle_gun_player_aim, 12);
+            const mp_authority_player_t *la = mp_authority_local(&r->online.authority, &r->online.snapshot, me, 0);
+            if (la) { vehweapon_t *own = vehicle_gun_state(vi, m); uint8_t over; own->heat = mp_nv_heat_unpack(la->charge_ticks, &over); own->overheated = over; weapon.charge_t = 0.0f; }
+        }
         else if (ai >= 0) {
             int found = 0;
             for (unsigned p = 1; p < r->online.ticket.humans && !found; p++) {
@@ -41759,6 +41793,7 @@ MP_NV_SMALL static void mp_level_vehicles_guest(float dt, float focus[3]) {
     vehicle_player_frame(focus);
     vehicle_riders_frame();
     mp_level_guest_turrets(r, ticks);
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) if (vehicles.v[vi].created && vi != own && mp_horn_tick[vi]) { mp_horn_sound(vi); break; }
 }
 
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
