@@ -48,7 +48,7 @@ Every review say RAM, VRAM, audio-chip cost in numbers (KB, per map if differ). 
 
 ## F78 and F82 FROZEN (HARD)
 
-F78 (a10 command display layers) and F82 (a10 nav wall screens) DONE. Never touch, retune, remove. Shared code (self-illumination multiply in level.c, texanim.py, device texture rows) change only if test/byte-compare prove a10 output IDENTICAL (tests/test_a10_frozen_golden.py, test_a10_bridge_isolation.py). Fix for other map (a30 energy bridge panel) live own path.
+F78 (a10 command display layers) and F82 (a10 nav wall screens) DONE. Never touch, retune, remove THESE DISPLAYS (user, 2026-11-04: a10 itself is open again: AI fixes, cutscene fixes, editor profile, door bugs all go in a10; only the screens/displays stay as they are). Shared code (self-illumination multiply in level.c, texanim.py, device texture rows) change only if test/byte-compare prove the F78/F82 display output IDENTICAL (display lock test, replaces whole-a10 byte compare; test_a10_frozen_golden.py / test_a10_bridge_isolation.py narrowed to the displays). Fix for other map (a30 energy bridge panel) live own path.
 
 ## OpenCE is bible
 
