@@ -47,7 +47,9 @@ int directory_relay_begin(const char id[17]) {
     if(job)return -1;
     job=calloc(1,sizeof *job);if(!job)return -1;
     memcpy(job->id,id,17);
-    const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT+1,.label="directory-join"};
+    /* Same priority as the menu, like the search worker: menu submit is CPU, so one step lower gets a 10 ms slice
+       about every 138 ms and TLS crypto outlasts the 30 s fetch budget. Lives only during a join. */
+    const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT,.label="directory-join"};
     job->thread=thd_create_ex(&attr,worker,job);
     if(!job->thread){free(job);job=NULL;return -1;}
     return 0;
