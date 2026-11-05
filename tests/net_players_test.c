@@ -172,7 +172,7 @@ int main(void) {
         t.p[0].colour = 2; t.p[1].colour = 2; t.p[2].colour = 2;
         net_roster_resolve_colours(&t, order, 0);
         CHECK(t.p[0].colour == 2 && t.p[2].colour == 3 && t.p[1].colour == 4);   /* slot 2 joined before slot 1 */
-        t.p[0].colour = 17; t.p[1].colour = 17; t.p[2].colour = 63;
+        t.p[0].colour = 17; t.p[1].colour = 17; t.p[2].colour = 31;
         net_roster_resolve_colours(&t, order, 0);
         CHECK(t.p[0].colour == 17 && t.p[2].colour == 0 && t.p[1].colour == 1);   /* wraps; a bad row clamps */
         t.p[0].colour = 5; t.p[1].colour = 5 | NET_COLOUR_BLUE; t.p[2].colour = 5;
