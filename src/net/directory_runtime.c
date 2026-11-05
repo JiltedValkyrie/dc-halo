@@ -17,6 +17,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef __DREAMCAST__
+#include <malloc.h>
+#include <arch/arch.h>
+#include <arch/stack.h>
+#include <kos/mm.h>
+#endif
 #include "mbedtls/platform_util.h"
 #include "mbedtls/sha256.h"
 #include "monocypher-ed25519.h"
@@ -122,6 +128,14 @@ static int seed(void *context,uint8_t out[64],uint32_t *utc) {
     if(!error){j->trusted_utc=*utc;j->trusted_ms=(uint32_t)timer_ms_gettime64();}
     return error;
 }
+uint32_t directory_platform_heap_free(void) {
+#ifdef __DREAMCAST__
+    const struct mallinfo info=mallinfo();   /* same number as NET link and LOADRAM (sys_free_ram) */
+    return directory_heap_allocatable((uint32_t)info.fordblks,(uintptr_t)mm_sbrk(0),_arch_mem_top-THD_KERNEL_STACK_SIZE);
+#else
+    return UINT32_MAX;
+#endif
+}
 int directory_platform_identity(uint8_t secret[64],uint8_t public_key[32]) {
     if(!secret||!public_key)return DB_ERR_IDENTITY;
     memset(secret,0,64);memset(public_key,0,32);
@@ -165,21 +179,29 @@ int directory_runtime_endpoint(directory_endpoint_t *e,unsigned protocol) {
     e->hostname[host]=0;e->certificate_size=ca;good=1;
 done:fclose(f);return good;
 }
+/* Worker-local cadence spans boot and catalog checks. Match admission's
+ * bounded yielding without retaining progress or skipping any cancellation. */
+typedef struct {
+    directory_job_t *job;
+    uint32_t calls;
+} directory_read_progress_t;
 static int keep_reading(void *context) {
-    if(cancelled(context))return 0;
-    thd_pass();return 1;
+    directory_read_progress_t *progress=context;
+    if(cancelled(progress->job))return 0;
+    if(!(++progress->calls&31u))thd_sleep(1);
+    return !cancelled(progress->job);
 }
 /* Catalog CRC validates declared manifest structure, not the asset payloads.
  * Existing selected-map admission still verifies every actual file byte. */
-static int catalog_crc(directory_job_t *j,const char *folder,uint32_t *crc) {
+static int catalog_crc(directory_read_progress_t *progress,const char *folder,uint32_t *crc) {
     char path[256];uint8_t b[NET_MANIFEST_RECORD];net_manifest_t manifest;
     int n=snprintf(path,sizeof path,DIRECTORY_CONFIG_ROOT "/%s/pvp_manifest.bin",folder);
-    if(n<0||(size_t)n>=sizeof path||!keep_reading(j))return 0;
+    if(n<0||(size_t)n>=sizeof path||!keep_reading(progress))return 0;
     FILE *f=disc_fopen(path,"rb");if(!f)return 0;
     int ok=0;
     if(disc_fread(b,1,NET_MANIFEST_HEADER,f)!=NET_MANIFEST_HEADER||!net_manifest_begin(&manifest,b,NET_MANIFEST_HEADER))goto done;
     while(manifest.read<manifest.count) {
-        if(!keep_reading(j)||disc_fread(b,1,sizeof b,f)!=sizeof b||!net_manifest_record(&manifest,b,folder))goto done;
+        if(!keep_reading(progress)||disc_fread(b,1,sizeof b,f)!=sizeof b||!net_manifest_record(&manifest,b,folder))goto done;
     }
     if(disc_fread(b,1,1,f)||ferror(f)||!net_manifest_finish(&manifest))goto done;
     *crc=manifest.crc;ok=1;
@@ -193,15 +215,22 @@ static int fetch_dce(directory_job_t *j,const directory_fetch_ops_t *ops) {
     directory_trust_t trust={0};memcpy(trust.key,j->endpoint.master_key,32);
     trust.now=reply.utc;trust.time_trusted=1;trust.network_version=NET_DIRECTORY_VERSION;
     directory_crypto_t crypto;directory_crypto_native(&crypto);
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    const int read=directory_dce_read(&j->dce,j->request.response,j->request.length,&h,&trust,&crypto,reply.signature_time);
+    directory_read_diagnostic(read,trust.now,reply.signature_time,j->request.length,j->dce.count);
+    if(!read)return DB_ERR_VERIFY;
+#else
     if(!directory_dce_read(&j->dce,j->request.response,j->request.length,&h,&trust,&crypto,reply.signature_time))return DB_ERR_VERIFY;
+#endif
     uint32_t build=0;
-    if(net_manifest_boot(DIRECTORY_CONFIG_ROOT,&build,keep_reading,j)!=NET_DATA_OK)return DB_ERR_CONFIG;
+    directory_read_progress_t progress={j,0};
+    if(net_manifest_boot(DIRECTORY_CONFIG_ROOT,&build,keep_reading,&progress)!=NET_DATA_OK)return DB_ERR_CONFIG;
     uint32_t crc[MAP_MP_COUNT]={0};uint8_t checked[MAP_MP_COUNT]={0},valid[MAP_MP_COUNT]={0};
     for(unsigned i=0;i<j->dce.count;i++) {
         const directory_dce_entry_t *e=&j->dce.entries[i];
         if(e->build!=build||e->map>=MAP_MP_COUNT)continue;
         const map_mp_t *map=map_mp(MAP_MP_FIRST+e->map);if(!map)continue;
-        if(!checked[e->map]){checked[e->map]=1;valid[e->map]=(uint8_t)catalog_crc(j,map->folder,&crc[e->map]);}
+        if(!checked[e->map]){checked[e->map]=1;valid[e->map]=(uint8_t)catalog_crc(&progress,map->folder,&crc[e->map]);}
         j->compatible[i]=valid[e->map]&&crc[e->map]==e->map_crc;
     }
     return cancelled(j)?DB_ERR_NETWORK:DB_ERR_NONE;
@@ -214,6 +243,7 @@ static void *fetch_worker(void *context) {
         (j->protocol==DB_PROTOCOL_DCE?fetch_dce(j,&ops):directory_fetch(&j->request,&j->endpoint,&ops)):DB_ERR_CONFIG;
     __sync_synchronize();j->done=1;return NULL;
 }
+static void *fetch_worker_painted(void *context) {directory_stack_paint();void *r=fetch_worker(context);directory_stack_row();return r;}
 static void release_job(void) {
     if(!job)return;
     const int close_native=!wanted&&job->protocol==DB_PROTOCOL_NATIVE;
@@ -241,7 +271,26 @@ void directory_runtime_cancel(void) {
     else if(view.protocol==DB_PROTOCOL_NATIVE&&net_link_state()!=NET_L_DOWN)net_link_close();
     view.state=DB_CANCELLED;view.count=0;view.revision++;
 }
+/* Signed lifetime is checked at join; this shows it. An expired row stops
+ * reading joinable, and a list with no live row left says so explicitly. */
+static void expire_rows(void) {
+    if(!job||!job->done||job->cancel||view.state!=DB_READY||!job->trusted_utc)return;
+    const uint32_t elapsed=(uint32_t)(net_link_ms()-job->trusted_ms)/1000;
+    if(elapsed>UINT32_MAX-job->trusted_utc)return;
+    const uint32_t now=job->trusted_utc+elapsed;
+    int live=0;
+    for(unsigned i=0;i<view.count;i++) {
+        const int expired=job->protocol==DB_PROTOCOL_DCE?job->dce.entries[i].expires<=now:
+            job->request.result.entries[i].updated<=now&&now-job->request.result.entries[i].updated>=90;
+        if(expired)view.rows[i].joinable=0;else live=1;
+    }
+    if(!live){view.state=DB_STALE;view.revision++;}
+}
+void directory_runtime_fail(unsigned error) {
+    view.state=DB_ERROR;view.error=(uint8_t)error;view.count=0;view.revision++;
+}
 void directory_runtime_poll(void) {
+    expire_rows();
     if(job&&job->done) {
         __sync_synchronize();
         if(job->cancel||!wanted)release_job();
@@ -289,8 +338,8 @@ void directory_runtime_poll(void) {
     job=calloc(1,sizeof *job);
     if(!job){view.state=DB_ERROR;view.error=DB_ERR_MEMORY;view.revision++;wanted=0;return;}
     job->protocol=(uint8_t)pending_protocol;job->started=net_link_ms();
-    const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT+1,.label="directory"};
-    job->thread=thd_create_ex(&attr,fetch_worker,job);
+    const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT,.label="directory"};
+    job->thread=thd_create_ex(&attr,fetch_worker_painted,job);
     if(!job->thread){release_job();view.state=DB_ERROR;view.error=DB_ERR_MEMORY;view.revision++;wanted=0;}
 }
 int directory_runtime_drained(void) { return !job; }

@@ -152,7 +152,7 @@ int main(int argc, char **argv) {
     char name[64];
     static const char help[] = "RESTORE THE POWER\nFind the three power cells and carry them to the lift.\n\nPress X to use a device.\nPress Y to switch weapons.\nHold the left trigger to zoom the rifle.\nThe motion tracker shows moving things near you.\nShields recharge when you are not hit.\nHealth packs heal the Chief.\nGrenades: L throws, B switches.\nMelee with the right trigger up close.\nA checkpoint saves your place.\nFind cover and breathe.";
     #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    const int first = 24, count = 50; /* focused multiplayer previews */
+    const int first = 24, count = 51; /* focused multiplayer previews */
 #else
     const int first = 0, count = 24;
 #endif
@@ -187,14 +187,14 @@ int main(int argc, char **argv) {
             case 33: m.page = PAGE_MP_JOIN; label = "mp_join"; break;
             case 34: m.page = PAGE_MP; m.mp_row = MP_HUB_HEAD_TO_HEAD; label = "mp_head_guard"; break;
             case 35: m.page = PAGE_MP; m.mp_row = MP_HUB_OPTIONS; m.mp_bots = 7; label = "mp_options_custom"; break;
-            case 36: case 37: case 38: case 39: case 40: case 41:
+            case 36: case 37: case 38: case 39: case 40: case 41: case 50:
                 memset(&browser_preview,0,sizeof browser_preview);
                 m.page=PAGE_MP_BROWSER;m.mp_crossplay=0;
-                browser_preview.state=n==36?DB_LOADING:n==37?DB_EMPTY:n==38?DB_ERROR:DB_READY;
+                browser_preview.state=n==50?DB_STALE:n==36?DB_LOADING:n==37?DB_EMPTY:n==38?DB_ERROR:DB_READY;
                 browser_preview.error=DB_ERR_VERIFY;
-                label=n==36?"browser_loading":n==37?"browser_empty":n==38?"browser_error":n==39?"browser_rows":n==40?"browser_full":"browser_scroll";
+                label=n==50?"browser_stale":n==36?"browser_loading":n==37?"browser_empty":n==38?"browser_error":n==39?"browser_rows":n==40?"browser_full":"browser_scroll";
                 if(n>=39) {
-                    browser_preview.count=16;m.mp_row=n==41?17:n==40?3:2;
+                    browser_preview.count=16;m.mp_row=n==50?0:n==41?17:n==40?3:2;
                     for(unsigned i=0;i<16;i++) {
                         directory_browser_row_t *r=&browser_preview.rows[i];
                         snprintf(r->name,sizeof r->name,"Test match %u",i+1);

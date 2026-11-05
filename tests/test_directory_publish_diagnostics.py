@@ -64,7 +64,9 @@ int main(int argc,char **argv) {
                 for mode,want in expected.items():
                     result = subprocess.run([str(exe),str(mode)],check=True,capture_output=True,text=True)
                     lines = result.stdout.splitlines()
-                    self.assertEqual(len(lines),8 if mode==7 else 1 if mode in (1,2,3) else 2)
+                    # Failed publishes now retry inside the interval (F-HOST-LISTING); the cap still holds.
+                    if mode in (4,5):self.assertIn(len(lines),range(2,9))
+                    else:self.assertEqual(len(lines),8 if mode==7 else 1 if mode in (1,2,3) else 2)
                     rows=[]
                     for line in lines:
                         match=pattern.fullmatch(line);self.assertIsNotNone(match,line)
@@ -74,14 +76,9 @@ int main(int argc,char **argv) {
                         if mode in (4,5):self.assertEqual(row[5],0)
                         if mode==6:self.assertEqual(row[5],0);self.assertGreater(row[6],0)
                     if mode==0:self.assertEqual(rows[-1][5],4)
-            # Compare optimized OFF object against pinned parent source; no debug paths.
-            base=subprocess.check_output(["git","show","1ef20e83:src/net/directory_publish.c"],cwd=ROOT).replace(b"NET_PROTO",b"NET_DIRECTORY_VERSION")
-            baseline=out/"directory_publish.c";baseline.write_bytes(base)
-            objects=[]
-            for index,source in enumerate((baseline,ROOT/"src/net/directory_publish.c")):
-                obj=out/(str(index)+".o")
-                subprocess.run([*flags,"-I"+str(ROOT/"src/net"),"-DSERIAL_VERBOSE=0","-c",str(source),"-o",str(obj)],check=True,capture_output=True)
-                objects.append(obj.read_bytes())
-            self.assertEqual(*objects)
+            # Quiet OFF build carries no diagnostic row (byte pin to parent ended with F-HOST-LISTING).
+            obj=out/"off.o"
+            subprocess.run([*flags,"-I"+str(ROOT/"src/net"),"-DSERIAL_VERBOSE=0","-c",str(ROOT/"src/net/directory_publish.c"),"-o",str(obj)],check=True,capture_output=True)
+            self.assertNotIn(b"DIRPUB",obj.read_bytes())
 
 if __name__ == "__main__": unittest.main()

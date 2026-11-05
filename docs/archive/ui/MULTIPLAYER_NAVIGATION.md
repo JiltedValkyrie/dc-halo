@@ -11,7 +11,7 @@ User-requested hub from the supplied reference: FIND MATCH, LOCAL, HEAD-TO-HEAD,
 | HOST setup | Same fields; HOST starts existing lobby. Native host remains guarded even if a stale setup page is injected. |
 | HOST / JOIN lobby | Existing protocol, address edit, status, ticket and cleanup paths. Back ends session and returns to FIND MATCH; another Back returns to hub. |
 
-CUSTOMISE displays the current callsign from existing profile state (new profile default SPC); no editor or profile-save expansion exists in this slice. HEAD-TO-HEAD interpretation remains unresolved; user explicitly excluded split-screen. Neither row fabricates functionality. FIND MATCH still uses direct address/native admission, not a completed server directory. Bots/team/skill settings remain shared with local setup; current network protocol retains its existing two-human/no-bot limits.
+CUSTOMISE displays the current callsign from existing profile state (new profile default SPC); no editor or profile-save expansion exists in this slice. HEAD-TO-HEAD interpretation remains unresolved; user explicitly excluded split-screen. Neither row fabricates functionality. FIND MATCH JOIN now opens the signed browser (DIRECTORY_RUNTIME.md) with REFRESH and DIRECT CONNECT; guarded hub rows offer BACK only. Bots/team/skill settings remain shared with local setup; current network protocol retains its existing two-human/no-bot limits.
 
 ## Source boundary
 
@@ -33,4 +33,4 @@ Campaign allocated object bytes compare identical for both translation units. Na
 
 Scoped checks: 27 Python tests covering menu navigation, mock DC sessions, native lifecycle, rendering components and version handling; 2 no-local-path tests. Real-font overlap sweep: 19,388 page states, zero problems. Native lifecycle includes strict/fast/ASAN paths; latest added cases cover stale native host setup and cancellation of LOCAL during native worker cleanup. Host renderer produced 12 states per theme through actual menu_draw/menu_sink_frame and built fonts; Designer reviewed hierarchy and requested the scoped PC limitation wording, now applied. Parity source/lifecycle review PASS. No image built, emulator opened, console booted, performance measured or network-play acceptance claimed here.
 
-Remaining target work: server browser integration, actual MP profile editor, resolved HEAD-TO-HEAD design, final runtime/menu acceptance. This checkpoint implements navigation only and is not the full final target.
+Remaining target work: browser proof on a real guest and host, actual MP profile editor, resolved HEAD-TO-HEAD design, final runtime/menu acceptance. This checkpoint implements navigation only and is not the full final target.

@@ -1020,6 +1020,13 @@ static void mp_level_remote_stun(uint32_t id, const float hit[3]);
 static void mp_level_remote_damage(unsigned kind, uint32_t id, const float source[3], const float hit[3]);
 static void mp_level_damage_send(void);
 static void mp_level_guest_apply(float *fall_speed, int *grounded);
+/* Test images: guest's first steps of a match, one row a step, 120 rows a boot, so a freeze names its step. */
+#if SERIAL_VERBOSE
+static void mp_crumb(const char *step);
+#define MP_CRUMB(step) mp_crumb(step)
+#else
+#define MP_CRUMB(step) ((void)0)
+#endif
 static void mp_level_input_send(const controls_out_t *co, int blocked);
 static void mp_level_snapshot_send(const controls_out_t *co);   /* one latest state after the frame's ticks */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
@@ -23688,6 +23695,7 @@ static void render_world(void) {
     int sky_cluster = cluster_at(cam);
     sky_index = sky_cluster >= 0 ? clusters[sky_cluster].sky : space_exterior ? 1 : -1;
     if (map_current() != MAP_A10) {   /* behind the sky model: its outdoor fog colour (the sky tag), black indoors */
+        MP_CRUMB("draw");
         if (sky_index != gsky.sky) gsky_load(sky_index);   /* before the scene: it uploads textures */
         const map_data_t *md = map_data();
         if (sky_index >= 0 && (unsigned)sky_index < md->sky_count)
@@ -33172,7 +33180,9 @@ resident_fallback:
 #if DCE_MULTIPLAYER
         if (mp_mode) {   /* validated remote input before controls/simulation; not per catch-up tick */
             mp_level_poll();
+            MP_CRUMB("apply");
             if (!mp_leave) mp_level_guest_apply(&fall_speed, &grounded);
+            MP_CRUMB("applied");
             if (mp_leave) { paused = campaign_error[0] ? -1 : 6; break; }
         }
 #if DCE_OPENCE_WORLD_PROBE
@@ -33851,6 +33861,8 @@ after_input:
             UPD_MARK("ai_frame");
             gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
 #if DCE_MULTIPLAYER
+            MP_CRUMB("update");
+            if (mp_level_guest()) gameplay_guest_own_body(&gameplay, dt, feet);
             if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);
             else
 #endif
@@ -33951,10 +33963,14 @@ after_input:
                 if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
             }
             if(mp_mode) {   /* MULTIPLAYER: the match's ticks (deaths, respawns, the bots); its end leaves */
+                MP_CRUMB("tick");
                 PROFILE_JOB(FP_SCRIPT, mp_level_tick());
+                MP_CRUMB("ticked");
                 if(mp_leave) { paused=campaign_error[0] ? -1 : 6;break; }
 #if DCE_MULTIPLAYER
+                MP_CRUMB("send");
                 mp_level_input_send(&co, controller_missing || mp_pause_open || mp_pause_was_open || player_input_off);
+                MP_CRUMB("sent");
                 mp_level_snapshot_send(&co);
                 mp_level_damage_send();
 #endif
@@ -38753,6 +38769,168 @@ static int mp_level_guest(void) {
     return mp_mode == 2 && mp_run && mp_run->online.ticket.role == NET_ROLE_GUEST;
 }
 
+#if SERIAL_VERBOSE
+#include <arch/irq.h>
+#include <kos/dbgio.h>
+#include <kos/dbglog.h>
+#include <kos/mutex.h>
+#include <kos/thread.h>
+#include <arch/arch.h>
+#include <dc/g2bus.h>
+#include <dc/vblank.h>
+#include <dc/net/broadband_adapter.h>
+#define MP_NIC(reg) (0xa1000000u + 0x1700 + (reg))   /* broadband_adapter.c NIC() */
+/* Test images: DMA channel 0 is reserved and KOS never starts it, yet a guest panicked on its end interrupt (0640).
+ * Name the registers, the interrupted thread and the last step, then carry on so the next fault shows too. */
+#define MP_DMAC ((volatile uint32_t *)0xffa00000)
+static const char *volatile mp_crumb_last = "none";
+static volatile uint32_t mp_crumb_seq;
+static void mp_dmte0_diag(irq_t code, irq_context_t *c, void *d) {
+    static unsigned rows;
+    (void)code; (void)d;
+    if (rows++ < 4) {
+        const kthread_t *t = thd_get_current();
+        dbgio_printf("DMTE0 row=%u step=%s thread=%s sar=%08lx dar=%08lx tcr=%08lx chcr=%08lx dmaor=%08lx iprc=%04x\n", rows, mp_crumb_last, t ? t->label : "?",
+               (unsigned long)MP_DMAC[0], (unsigned long)MP_DMAC[1], (unsigned long)MP_DMAC[2], (unsigned long)MP_DMAC[3], (unsigned long)MP_DMAC[0x10],
+               (unsigned)*(volatile uint16_t *)0xffd0000c);
+        dbgio_printf("DMTE0 pc=%08lx pr=%08lx sr=%08lx\n", (unsigned long)c->pc, (unsigned long)c->pr, (unsigned long)c->sr);
+        for (unsigned i = 0; i < 16; i += 4)
+            dbgio_printf("DMTE0 r%u: %08lx %08lx %08lx %08lx\n", i, (unsigned long)c->r[i], (unsigned long)c->r[i + 1], (unsigned long)c->r[i + 2], (unsigned long)c->r[i + 3]);
+        const uint32_t regs[3] = { c->r[8], c->r[11], c->r[15] };   /* the panic's r8 = the work queue's mutex, r11 its condvar, r15 the stack */
+        for (unsigned i = 0; i < 3; i++) {
+            const uint32_t at = regs[i] & ~3u;
+            if (at < 0x8c010000u || at >= 0x8cfffe00u) continue;
+            for (unsigned w = 0; w < 32; w += 4) {
+                const uint32_t *m = (const uint32_t *)at + w;
+                dbgio_printf("DMTE0 mem %08lx: %08lx %08lx %08lx %08lx\n", (unsigned long)(at + w * 4), (unsigned long)m[0], (unsigned long)m[1], (unsigned long)m[2], (unsigned long)m[3]);
+            }
+        }
+    }
+    MP_DMAC[3] = 1;   /* Flycast clears its pending bit only on a write with DE set, TE clear (dmac.cpp WriteCHCR) */
+    MP_DMAC[3] = 0;
+}
+static void mp_crumb(const char *step) {
+    static unsigned rows, dmac_rows;
+    static uint32_t chcr0;
+    mp_crumb_last = step; mp_crumb_seq++;
+    const uint32_t chcr = MP_DMAC[3];
+    if (chcr != chcr0 && dmac_rows < 16) {   /* any channel 0 change, interrupt or not, between two named steps */
+        dmac_rows++; printf("DMAC0 chcr %08lx -> %08lx at %s\n", (unsigned long)chcr0, (unsigned long)chcr, step);
+    }
+    chcr0 = chcr;
+    if (rows >= 120 || !mp_level_guest() || !mp_run->online.snapshot.clock.valid) return;
+    rows++; printf("GUEST %s\n", step);
+}
+/* Test images: one row a second from its own thread, above the game thread, so a hang names its step. */
+static volatile uint32_t mp_hb_ms;
+typedef struct { irq_t evt; uint32_t sr, pc, pr, n, ms; const char *step; } mp_masked_t;
+static mp_masked_t mp_masked[16];
+static volatile uint32_t mp_masked_used;
+static void *mp_hb_thread(void *unused) {
+    uint32_t seq = 0, stalled = 0;
+    (void)unused;
+    for (;;) {
+        thd_sleep(1000);
+        const uint32_t now = mp_crumb_seq;
+        stalled = now == seq ? stalled + 1u : 0u; seq = now;
+        mp_hb_ms = (uint32_t)timer_ms_gettime64();
+        printf("HB ms=%lu step=%s seq=%lu stalled=%lus chcr0=%08lx\n", (unsigned long)mp_hb_ms, mp_crumb_last, (unsigned long)now, (unsigned long)stalled, (unsigned long)MP_DMAC[3]);
+        static unsigned masked_said;
+        while (masked_said < mp_masked_used) {
+            const mp_masked_t *m = &mp_masked[masked_said++];
+            printf("IRQ MASKED evt=%04x sr=%08lx pc=%08lx pr=%08lx step=%s n=%lu at_ms=%lu\n", (unsigned)m->evt, (unsigned long)m->sr, (unsigned long)m->pc, (unsigned long)m->pr, m->step, (unsigned long)m->n, (unsigned long)m->ms);
+        }
+    }
+    return NULL;
+}
+/* Test images: hang watchdog on the vblank interrupt, so it still reports when no thread runs. Steps still for 2 s:
+ * every thread's saved registers, the code addresses on its stack, what it waits on and the BBA's registers; then every 10 s.
+ * No WD rows during a freeze means interrupts off or BL set. */
+extern char _etext;
+extern void irq_dump_regs(int code, irq_t evt);
+extern int inside_int;
+extern void *net_wq;   /* net_core.c; layouts below are KOS workqueue.c and kos/workqueue.h */
+typedef struct mp_wq_job { uint64_t time_ms; void (*cb)(void *, struct mp_wq_job *); struct mp_wq_job *next; } mp_wq_job_t;
+typedef struct { mp_wq_job_t *first, **last, *curr; kthread_t *thd; mutex_t lock; condvar_t cond; bool quit; } mp_wq_t;
+#define MP_HOLLY(off) (*(volatile uint32_t *)(0xa05f6900u + (off)))
+static volatile uint32_t mp_irq_count[64], mp_irq_seen[64], mp_irq_masked;
+/* Test images: counts every entry and flags an interrupt taken while the saved SR had IMASK 15 or BL set, which the
+ * SH-4 never does. Runs before KOS's own handler; an event with no handler still panics as KOS would. */
+static void mp_irq_census(irq_t evt, irq_context_t *c, void *d) {
+    static unsigned rows;
+    (void)d;
+    const int code = (inside_int >> 16) & 0xf;   /* irq.c; irq_inside_int() is only a bool here */
+    mp_irq_count[(evt >> 5) & 63u]++;
+    if (code == 3 && ((c->sr & 0xf0u) == 0xf0u || (c->sr & 0x10000000u))) {
+        mp_irq_masked++;
+        if (mp_masked_used < 16u) {   /* stashed only: this print must not be able to cause a halt. The heartbeat prints them. */
+            mp_masked_t *m = &mp_masked[mp_masked_used];
+            m->evt = evt; m->sr = c->sr; m->pc = c->pc; m->pr = c->pr; m->step = mp_crumb_last; m->n = mp_irq_masked; m->ms = (uint32_t)timer_ms_gettime64();
+            mp_masked_used++;
+        }
+    }
+    if ((evt & 0xfu) || evt >= 0x900u || !irq_get_handler(evt).hdl) {
+        if (rows < 16u) { rows++; dbgio_printf("IRQ NOHANDLER evt=%04x code=%d chcr0=%08lx\n", (unsigned)evt, code, (unsigned long)MP_DMAC[3]); }
+        const irq_cb_t u = irq_get_handler(EXC_UNHANDLED_EXC);
+        if (u.hdl) u.hdl(evt, c, u.data); else irq_dump_regs(code, evt);
+        arch_panic("unhandled IRQ/Exception");
+    }
+}
+static void mp_wd_holly(void) {
+    dbgio_printf("WD holly ist=%08lx,%08lx,%08lx iml6=%08lx,%08lx,%08lx iml4=%08lx,%08lx,%08lx iml2=%08lx,%08lx,%08lx masked=%lu\n",
+           (unsigned long)MP_HOLLY(0x00), (unsigned long)MP_HOLLY(0x04), (unsigned long)MP_HOLLY(0x08), (unsigned long)MP_HOLLY(0x10), (unsigned long)MP_HOLLY(0x14), (unsigned long)MP_HOLLY(0x18),
+           (unsigned long)MP_HOLLY(0x20), (unsigned long)MP_HOLLY(0x24), (unsigned long)MP_HOLLY(0x28), (unsigned long)MP_HOLLY(0x30), (unsigned long)MP_HOLLY(0x34), (unsigned long)MP_HOLLY(0x38), (unsigned long)mp_irq_masked);
+    for (unsigned i = 0; i < 64u; i++) {
+        const uint32_t n = mp_irq_count[i], was = mp_irq_seen[i];
+        mp_irq_seen[i] = n;
+        if (n != was) dbgio_printf("WD irq %04x +%lu total=%lu\n", i << 5, (unsigned long)(n - was), (unsigned long)n);
+    }
+    const mp_wq_t *const q = net_wq;
+    if (!q) return;
+    const kthread_t *const h = q->lock.holder;
+    dbgio_printf("WD wq curr=%08lx lock type=%d count=%d holder=%s quit=%d\n", (unsigned long)(uintptr_t)q->curr, (int)q->lock.type, (int)q->lock.count, h ? h->label : "-", (int)q->quit);
+    const mp_wq_job_t *j = q->first;
+    for (unsigned i = 0; j && i < 4u; i++, j = j->next)
+        dbgio_printf("WD wq job=%08lx due_ms=%lu cb=%08lx\n", (unsigned long)(uintptr_t)j, (unsigned long)j->time_ms, (unsigned long)(uintptr_t)j->cb);
+}
+static int mp_wd_thread(kthread_t *t, void *user) {
+    (void)user;
+    const irq_context_t *c = &t->context;
+    const char *const wait = t->wait_msg ? t->wait_msg : "-";
+    const kthread_t *holder = t->wait_obj && !strncmp(wait, "mutex", 5) ? ((const mutex_t *)t->wait_obj)->holder : NULL;
+    dbgio_printf("WD thread %s state=%d prio=%d wait=%s obj=%08lx holder=%s pc=%08lx pr=%08lx sr=%08lx sp=%08lx\n", t->label, (int)t->state, (int)t->prio, wait,
+           (unsigned long)(uintptr_t)t->wait_obj, holder ? holder->label : "-", (unsigned long)c->pc, (unsigned long)c->pr, (unsigned long)c->sr, (unsigned long)c->r[15]);
+    const kthread_t *const q_next = t->thdq.tqe_next;
+    const int q_linked = t->thdq.tqe_prev && *t->thdq.tqe_prev == t;
+    dbgio_printf("WD  runq queued=%d linked=%d self=%08lx next=%s flags=%02x cpu_ms=%lu sched_ms=%lu\n", (t->flags & THD_QUEUED) != 0, q_linked, (unsigned long)(uintptr_t)t,
+           q_next ? q_next->label : "-", (unsigned)t->flags, (unsigned long)(t->cpu_time.total / 1000u), (unsigned long)t->cpu_time.scheduled);
+    const uint32_t lo = t->stack ? (uint32_t)t->stack : 0x8c000000u, hi = t->stack ? (uint32_t)t->stack + (uint32_t)t->stack_size : 0x8d000000u, text = (uint32_t)&_etext;
+    uint32_t at = c->r[15] & ~3u, found[4]; unsigned n = 0, rows = 0;
+    for (unsigned i = 0; i < 512 && at >= lo && at + 4u <= hi && rows < 3; i++, at += 4u) {
+        const uint32_t v = *(const uint32_t *)at;
+        if (v < 0x8c010000u || v >= text) continue;
+        found[n++] = v;
+        if (n == 4) { dbgio_printf("WD  code %08lx %08lx %08lx %08lx\n", (unsigned long)found[0], (unsigned long)found[1], (unsigned long)found[2], (unsigned long)found[3]); n = 0; rows++; }
+    }
+    return 0;
+}
+static void mp_wd_vblank(uint32_t code, void *data) {
+    static uint32_t seq, moved, next;
+    (void)code; (void)data;
+    const uint32_t now = (uint32_t)timer_ms_gettime64(), s = mp_crumb_seq;
+    if (mp_mode != 2 || !mp_run || !mp_run->ready || s != seq) { seq = s; moved = now; next = 0; return; }
+    if (now - moved < 2000u || (next && (int32_t)(now - next) < 0)) return;
+    next = now + 10000u;
+    const kthread_t *cur = thd_get_current();
+    dbgio_printf("WD stalled=%lums step=%s seq=%lu hb_age=%lums current=%s\n", (unsigned long)(now - moved), mp_crumb_last, (unsigned long)s, (unsigned long)(now - mp_hb_ms), cur ? cur->label : "?");
+    dbgio_printf("WD bba cmd=%02x intr=%04x mask=%04x tx=%08lx,%08lx,%08lx,%08lx head=%04x tail=%04x chcr0=%08lx\n", (unsigned)g2_read_8(MP_NIC(RT_CHIPCMD)), (unsigned)g2_read_16(MP_NIC(RT_INTRSTATUS)), (unsigned)g2_read_16(MP_NIC(RT_INTRMASK)),
+           (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 4)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 8)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 12)),
+           (unsigned)g2_read_16(MP_NIC(RT_RXBUFHEAD)), (unsigned)g2_read_16(MP_NIC(RT_RXBUFTAIL)), (unsigned long)MP_DMAC[3]);
+    mp_wd_holly();
+    thd_each(mp_wd_thread, NULL);
+}
+#endif
+
 static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned len) {
     mp_run_t *r = user;
     if (!r || mp_mode != 2 || mp_net_match_state(&r->online.ticket) != 1) return;
@@ -38802,7 +38980,9 @@ static void mp_level_poll(void) {
     }
 #endif
     if (mp_mode != 2 || !mp_run) { (void)mp_net_poll(NULL, NULL); return; }
+    MP_CRUMB("poll");
     (void)mp_net_poll(mp_level_receive, mp_run);
+    MP_CRUMB("polled");
     if (mp_net_match_state(&mp_run->online.ticket) < 0) {
         if (!mp_run->match.game.over) /* postgame: host BYE precedes its final end count; a decided match ends normally */ snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost");
         mp_leave = 1;
@@ -40289,6 +40469,28 @@ static void mp_level_net_row(void) {
         (int)pl[guest].score, (int)pl[!guest].score, (unsigned)r->match.game.over, (unsigned)r->end_ticks,
         has_offset ? (long)offset : 0L, (unsigned long)mp_row_frame_max, (unsigned long)mp_row_due_max, (double)dpos, (unsigned)r->online.damage_dropped);
     mp_row_frame_max = mp_row_due_max = 0;
+    /* Test images: every position one side holds of the guest. The camera drives the guest's view, the body is what the host simulates, the claim is what the guest sends. */
+    const float mover[3] = {cam[0], cam[1], cam[2] - coll_eye_offset(player_head) - COLL_RADIUS};
+    const float *body = slot >= 0 ? gameplay.actors[slot].pos : v[!guest];
+    if (guest) {
+        const mp_prediction_position_t *own = &r->online.prediction.own[gameplay.tick & (MP_PREDICTION_TICKS - 1u)];
+        const net_snap_player_t *s0 = &r->online.snapshot.wire[0], *s1 = &r->online.snapshot.wire[1];
+        printf("NET B pos tick=%lu cam=%.2f,%.2f,%.2f mover=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f vel=%.3f,%.3f claim=%.2f,%.2f,%.2f claimtick=%lu life=%lu hostbody=%.2f,%.2f,%.2f snap0=%.2f,%.2f,%.2f snap1=%.2f,%.2f,%.2f\n",
+            (unsigned long)gameplay.tick, (double)cam[0], (double)cam[1], (double)cam[2], (double)mover[0], (double)mover[1], (double)mover[2],
+            (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2], (double)gameplay.player_vel[0], (double)gameplay.player_vel[1],
+            (double)own->pos[0], (double)own->pos[1], (double)own->pos[2], (unsigned long)own->tick, (unsigned long)own->life,
+            (double)body[0], (double)body[1], (double)body[2],
+            (double)s0->pos[0], (double)s0->pos[1], (double)s0->pos[2], (double)s1->pos[0], (double)s1->pos[1], (double)s1->pos[2]);
+    } else {
+        const mp_prediction_host_t *h = &r->online.host_prediction;
+        printf("NET A pos tick=%lu cam=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f guestbody=%.2f,%.2f,%.2f motion=%.3f,%.3f speed=%.2f life=%lu anchor=%.2f,%.2f,%.2f taken=%.2f,%.2f,%.2f echo=%lu\n",
+            (unsigned long)r->match.game.tick, (double)cam[0], (double)cam[1], (double)cam[2],
+            (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2],
+            (double)body[0], (double)body[1], (double)body[2], (double)r->online.motion.velocity[0], (double)r->online.motion.velocity[1],
+            (double)r->match.game.p[1].speed, (unsigned long)r->online.authority.player[1].life,
+            (double)h->anchor.position.x, (double)h->anchor.position.y, (double)h->anchor.position.z,
+            (double)h->anchor.taken_position.x, (double)h->anchor.taken_position.y, (double)h->anchor.taken_position.z, (unsigned long)h->echo_time);
+    }
 }
 #endif
 
@@ -40647,6 +40849,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
 }
 
 int level_multiplayer_online(const controls_t *controls, const video_t *video, int human_female) {
+    level_set_alt_chief(0);   /* F-DATA-SCOPE: a campaign launch leaves this set; a network match never reads gallery.pak, outside its admission manifest */
 #if DCE_OPENCE_WORLD_PROBE
     opence_lobby_t *native=mp_net_native_probe_take();
     if (native) {
@@ -40661,6 +40864,16 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     if (!mp_net_take_load(&ticket)) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no current network match to load"); return -1;
     }
+#if SERIAL_VERBOSE
+    irq_set_handler(EXC_DMAC_DMTE0, mp_dmte0_diag, NULL);
+    static int hb_started;
+    if (!hb_started) {
+        const kthread_attr_t hb = { .create_detached = true, .stack_size = 16 * 1024, .prio = PRIO_DEFAULT - 1, .label = "mp-heartbeat" };
+        hb_started = thd_create_ex(&hb, mp_hb_thread, NULL) != NULL;
+        vblank_handler_add(mp_wd_vblank, NULL);
+        irq_set_global_handler(mp_irq_census, NULL);
+    }
+#endif
     /* Publisher stopped at LOAD (mp_lobby_publish_open): let its TLS job and heap
      * go before the map allocates. Keep-alives continue. Bound: one HTTPS deadline. */
     for (const uint64_t settle = timer_ms_gettime64(); !mp_net_directory_drained() && timer_ms_gettime64() - settle < 12000; thd_sleep(16))

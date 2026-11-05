@@ -14,4 +14,14 @@ void directory_publish_stop(void);
 int directory_publish_drained(void);
 /* Called by game socket receive. One bounded mailbox, no crypto on frame. */
 int directory_publish_intercept(const void *,unsigned,uint32_t,uint16_t);
+/* Truthful host listing state for UI (menu lane renders; game-thread, no I/O).
+ * listed_s: seconds the row should still live after the last ACK this host
+ * SENT; local estimate, the master never confirms an ACK. Zero = assume absent.
+ * EXPIRED: VMU seed window closed, renewal is an offline step; match stays
+ * joinable by address, and any row ages out within listed_s.
+ * RETRYING: last attempt failed, next try pending; row may still live.
+ * FAILED: no config or identity, no retry. error is the DB_ERR_* cause. */
+enum { DPUB_OFF, DPUB_STARTING, DPUB_LISTED, DPUB_RETRYING, DPUB_EXPIRED, DPUB_FAILED };
+typedef struct { uint8_t state,error,failures,listed_s; } directory_publish_status_t;
+void directory_publish_status(directory_publish_status_t *);
 #endif

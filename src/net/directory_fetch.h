@@ -30,6 +30,22 @@ typedef struct {
 #endif
     char signature_time[16], signature[192], key[128];
 } directory_http_reply_t;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+/* Worker diagnostics only; numeric fields, eight rows across all callers. */
+enum {
+    DF_REQUEST=1, DF_SEED, DF_CERT, DF_ENTROPY, DF_DRBG, DF_CONFIG,
+    DF_SETUP, DF_HOSTNAME, DF_DNS, DF_SOCKET, DF_FLAGS, DF_CONNECT,
+    DF_CONNECT_WAIT, DF_CONNECT_CHECK, DF_HANDSHAKE, DF_CERT_VERIFY,
+    DF_FORMAT, DF_WRITE_HEADER, DF_WRITE_BODY, DF_READ, DF_HTTP,
+    DF_AUTH, DF_SCHEMA
+};
+void directory_fetch_diagnostic(unsigned phase,int error,int result,uint32_t verify,
+                                unsigned status,uint32_t elapsed,uint32_t dns_ms,
+                                uint32_t handshake_ms,int is_active,int system_error,
+                                uint32_t setup_ms,uint32_t auth_ms);
+void directory_read_diagnostic(int read,uint32_t now,const char *signature_time,
+                               size_t bytes,unsigned rows);
+#endif
 /* Exact raw response is authenticated with pinned master before success;
  * request stays PENDING with body bytes intact for namespace/schema parsing. */
 int directory_https(directory_request_t *,const directory_endpoint_t *,const directory_fetch_ops_t *,

@@ -12,6 +12,8 @@ typedef int mutex_t;
 #define MAPLE_FUNC_MEMCARD 1
 kthread_t *thd_create_ex(const kthread_attr_t *,void *(*)(void *),void *);
 int thd_join(kthread_t *,void **);
+int thd_set_prio(kthread_t *,int);
+kthread_t *thd_get_current(void);
 void thd_pass(void);
 void thd_sleep(unsigned);
 uint64_t timer_ms_gettime64(void);

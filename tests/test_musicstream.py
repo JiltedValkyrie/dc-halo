@@ -35,6 +35,10 @@ class RingTests(unittest.TestCase):
         out = build_run(["musicstream.c"], "tests/musicstream_test.c", [])
         self.assertEqual((out.returncode, out.stdout.strip()), (0, "ok"), out.stdout)
 
+    def test_loop_boundary_io_stays_multi_sector(self):
+        out = build_run([], "tests/music_loop_boundary_test.c", [])
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, "ok"), out.stdout + out.stderr)
+
     def test_kill_switch_reads_straight_from_the_file(self):
         out = build_run(["musicstream.c"], "tests/musicstream_test.c", ["-DMUSIC_READAHEAD=0"])
         self.assertEqual((out.returncode, out.stdout.strip()), (0, "ok"), out.stdout)

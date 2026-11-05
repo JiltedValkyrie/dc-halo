@@ -43,6 +43,7 @@ static int admitted, last_reason, role;
 static mp_net_ticket_t offered;
 static const mp_net_ticket_t *active;
 static int asset_checks;
+static void level_set_alt_chief(int on) { (void)on; }
 static int mp_level_online_assets(void) { asset_checks++; return scenario!=6; }
 static void controls_dc_poll(controls_input_t *in, float dt) {
     assert(dt>0.0f && dt<0.1f); memset(in,0,sizeof *in); reads++;
