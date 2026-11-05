@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE/'../browser-test/gateway')]
 HTTP, UDP, CONTROL = 18217, 15399, 18230
 # The directory only allows RFC1918 test exceptions, so this host's private address stands in for the public one.
 probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -145,6 +146,58 @@ class E2E(unittest.TestCase):
         data, source = guest.recv(3)
         self.assertEqual(data, frame+b'H')
         self.assertEqual(source, allocation)
+
+
+    def test_browser_host_and_guest_through_real_helpers(self):
+        """The live failure: a host forward made the relay answer loopback, and the game saw the gateway, not the relay."""
+        from directory_catalog import control_snapshot
+        from test_gateway import Guest, udp
+
+        def udp_rows(frame):
+            return frame[23] == 17 and len(frame) >= 42
+        os.environ['HALO_GATEWAY_RELAY'] = f'{ADDR}:5400'
+        self.addCleanup(os.environ.pop, 'HALO_GATEWAY_RELAY')
+        host = Guest('host', 1, port=25151)
+        guest = Guest('guest', 2, port=1, directory=('directory.fixture.invalid', '192.0.2.1'), control=True)
+        for g in (host, guest):
+            self.addCleanup(lambda g=g: (g.p.kill(), g.p.wait()))
+            g.arp()
+        instance = secrets.token_hex(8)
+        server_id = hashlib.sha256((kid(self.host)+instance).encode()).hexdigest()[:16]
+        advert = {'protocol': 1, 'family': 'dce-net', 'network_version': 3, 'build': 1, 'map': 1, 'map_crc': 2, 'mode': 0, 'score': 25, 'players': 1,
+                  'capacity': 2, 'name': 'T', 'sequence': 1, 'time': int(time.time()), 'instance': instance, 'game_port': 5150, 'relay': 1}
+        status, reply = self.call(self.host, 'PUT', f'/v1/dce/servers/{server_id}', json.dumps(advert, separators=(',', ':')).encode())
+        self.assertEqual(status, 202, reply)
+        token = bytes.fromhex(reply['relay']['token'])
+        host.send(udp(host.addr, ADDR, 5150, 5400, b'DCERLY1\0'+token))
+        frame = host.recv(lambda f: udp_rows(f) and f[34:36] == (5400).to_bytes(2, 'big'), timeout=8)
+        self.assertEqual(socket.inet_ntoa(frame[26:30]), ADDR, 'game must see the relay as the sender')
+        self.assertEqual(int.from_bytes(frame[36:38], 'big'), 5150)
+        challenge = frame[42:42+121]
+        self.assertEqual(challenge[:8], b'DCEDIR1\0')
+        host.send(udp(host.addr, ADDR, 5150, 5400, self.ack(challenge)))
+        row = None
+        for _ in range(30):
+            listing = self.http('GET', '/v1/dce/servers?limit=16')[1]
+            if listing['servers']:
+                row = listing['servers'][0]
+                break
+            time.sleep(.2)
+        self.assertIsNotNone(row, 'not listed after the ack went back through the helper')
+        allocation = row['endpoint']['port']
+        os.write(guest.control, control_snapshot(1, [(ADDR, allocation, int(time.time())+30)]))
+        time.sleep(.05)
+        status, join = self.call(self.guest, 'PUT', f'/v1/dce/servers/{server_id}/join')
+        self.assertEqual(status, 200, join)
+        guest.send(udp(guest.addr, ADDR, 5151, allocation, b'DCERLY2\0'+bytes.fromhex(join['token'])))
+        time.sleep(.1)
+        hello = b'DN'+bytes(14)
+        guest.send(udp(guest.addr, ADDR, 5151, allocation, hello))
+        frame = host.recv(lambda f: udp_rows(f) and f[42:44] == b'DN', timeout=3)
+        self.assertEqual(int.from_bytes(frame[34:36], 'big'), 5400)
+        host.send(udp(host.addr, ADDR, 5150, 5400, hello+b'H'))
+        frame = guest.recv(lambda f: udp_rows(f) and f[42:44] == b'DN', timeout=3)
+        self.assertEqual((socket.inet_ntoa(frame[26:30]), int.from_bytes(frame[34:36], 'big')), (ADDR, allocation))
 
 
 if __name__ == '__main__':
