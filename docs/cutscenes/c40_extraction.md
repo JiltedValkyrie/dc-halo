@@ -94,16 +94,16 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | sound | kind | heard on the console |
 | ---: | ---: | --- | --- | --- |
-| 14 | 0:00.5 | `sound\sinomatixx_music\c40_extraction_music` | looping sound / music | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 135 | 0:04.5 | `sound\dialog\c40\c40_extract_010_chief` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 195 | 0:06.5 | `sound\dialog\c40\c40_extract_020_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 235 | 0:07.8 | `sound\dialog\c40\c40_extract_030_chief` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 274 | 0:09.1 | `sound\dialog\c40\c40_extract_040_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 419 | 0:14.0 | `sound\dialog\c40\c40_extract_050_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 667 | 0:22.2 | `sound\dialog\c40\c40_extract_060_chief` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 743 | 0:24.8 | `sound\dialog\c40\c40_extract_070_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 856 | 0:28.5 | `sound\dialog\c40\c40_extract_080_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 926 | 0:30.9 | `sound\dialog\c40\c40_extract_090_chief` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
+| 14 | 0:00.5 | `sound\sinomatixx_music\c40_extraction_music` | looping sound / music | yes |
+| 135 | 0:04.5 | `sound\dialog\c40\c40_extract_010_chief` | dialogue stream | yes |
+| 195 | 0:06.5 | `sound\dialog\c40\c40_extract_020_cortana` | dialogue stream | yes |
+| 235 | 0:07.8 | `sound\dialog\c40\c40_extract_030_chief` | dialogue stream | yes |
+| 274 | 0:09.1 | `sound\dialog\c40\c40_extract_040_cortana` | dialogue stream | yes |
+| 419 | 0:14.0 | `sound\dialog\c40\c40_extract_050_cortana` | dialogue stream | yes |
+| 667 | 0:22.2 | `sound\dialog\c40\c40_extract_060_chief` | dialogue stream | yes |
+| 743 | 0:24.8 | `sound\dialog\c40\c40_extract_070_cortana` | dialogue stream | yes |
+| 856 | 0:28.5 | `sound\dialog\c40\c40_extract_080_cortana` | dialogue stream | yes |
+| 926 | 0:30.9 | `sound\dialog\c40\c40_extract_090_chief` | dialogue stream | yes |
 
 ## Actors and their level of detail
 

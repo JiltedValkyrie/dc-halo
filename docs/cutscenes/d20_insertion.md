@@ -9,10 +9,7 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 | status | statements |
 | --- | ---: |
 | CONFIRMED | 94 |
-| DEPARTURE | 17 |
-| MISSING | 1 |
-
-Missing, by function: `object_pvs_set_object` x1
+| DEPARTURE | 18 |
 
 ## Statements
 
@@ -77,7 +74,7 @@ Missing, by function: `object_pvs_set_object` x1
 | 1105 | 0:36.8 | cutscene_insertion | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
 | 1120 | 0:37.3 | cutscene_insertion | `(object_destroy pvs_rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 | 1120 | 0:37.3 | cutscene_insertion | `(object_create pvs_rifle)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
-| 1120 | 0:37.3 | cutscene_insertion | `(object_pvs_set_object pvs_rifle)` | hs/hs.c:6724 object_pvs_set_object_evaluate | - | MISSING | not compiled by build_cinematics.py |
+| 1120 | 0:37.3 | cutscene_insertion | `(object_pvs_set_object pvs_rifle)` | hs/hs.c:6724 object_pvs_set_object_evaluate | - | DEPARTURE | object activation only (objects.c:512 -> :582 objects_get_activating_cluster_index -> players.c:1807 combined PVS: which objects update, not what is drawn); a baked scene updates every actor |
 | 1120 | 0:37.3 | cutscene_insertion | `(switch_bsp 0)` | hs/hs.c:9779 scenario_switch_structure_bsp_evaluate | BSP | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 | 1120 | 0:37.3 | cutscene_insertion | `(object_create_anew chief_spot)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 | 1120 | 0:37.3 | cutscene_insertion | `(object_create_anew chief)` | hs/hs.c:6000 hs_object_create_anew_evaluate | CREATE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
@@ -135,12 +132,12 @@ Missing, by function: `object_pvs_set_object` x1
 
 | tick | time | sound | kind | heard on the console |
 | ---: | ---: | --- | --- | --- |
-| 5 | 0:00.2 | `sound\sinomatixx_music\d20_insertion_music` | looping sound / music | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 5 | 0:00.2 | `sound\sinomatixx_foley\d20_insertion_foley` | looping sound / music | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 30 | 0:01.0 | `sound\dialog\d20\d20_insert_010_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 405 | 0:13.5 | `sound\dialog\d20\d20_insert_020_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 780 | 0:26.0 | `sound\dialog\d20\d20_insert_030_cortana` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 1130 | 0:37.7 | `sound\sinomatixx_foley\d20_insertion_foley2` | looping sound / music | NO: the map has no dialogue / music stream yet (sound session 4d) |
+| 5 | 0:00.2 | `sound\sinomatixx_music\d20_insertion_music` | looping sound / music | yes |
+| 5 | 0:00.2 | `sound\sinomatixx_foley\d20_insertion_foley` | looping sound / music | yes |
+| 30 | 0:01.0 | `sound\dialog\d20\d20_insert_010_cortana` | dialogue stream | yes |
+| 405 | 0:13.5 | `sound\dialog\d20\d20_insert_020_cortana` | dialogue stream | yes |
+| 780 | 0:26.0 | `sound\dialog\d20\d20_insert_030_cortana` | dialogue stream | yes |
+| 1130 | 0:37.7 | `sound\sinomatixx_foley\d20_insertion_foley2` | looping sound / music | yes |
 
 ## Actors and their level of detail
 
