@@ -16,3 +16,4 @@ Build, versioning, profiling, map editor, probe images, perf notes. One row per 
 | BLD-10 | FIELD OPS hardware probe (test image fieldops-test-1) | Probe for the VMU minigame; built, not booted, not a release | OPEN | 2026-10-30 | [FIELDOPS_PROBE.md](../archive/build/FIELDOPS_PROBE.md) |
 | BLD-11 | Phase 0: can OpenCE compile for SH4? | Result of the syntax-only compile of the OpenCE sources | DONE | 2026-10-16 | [PHASE0.md](../archive/build/PHASE0.md) |
 | BLD-12 | SH4ZAM review 2026-10-28 | Two reviewers and a fixer over the math, OUTPOST headers and image overwrite safety | DONE | 2026-10-28 | [SH4ZAM_REVIEW.md](../archive/build/SH4ZAM_REVIEW.md) |
+| BLD-13 | build_map phases | Several maps bake by step type: lights, sound, campaign chain, sound, cards, chunk-vis one map at a time; dependencies and risks | CODED 2026-11-05 (proof = first real multi-map bake) | 2026-11-05 | [BUILD_PHASES.md](../archive/build/BUILD_PHASES.md) |
