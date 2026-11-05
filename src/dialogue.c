@@ -769,12 +769,15 @@ void dialogue_music_stop_tag(uint32_t tag) {
         if (music_tag[k] == tag) music_stop_slot(k);
 }
 
-void dialogue_music_kill(void) {
+void dialogue_music_kill_keep(uint32_t keep) {
     for (unsigned k = 0; k < STREAMS; ++k) {
+        if (keep != NO_TAG && music_tag[k] == keep && initialized && channels[k].kind == CH_LOOP && channels[k].active && !channels[k].mstopping) continue;
         clear_loop(k);
         if (initialized && channels[k].kind == CH_LOOP) stop_channel(&channels[k]);
     }
 }
+
+void dialogue_music_kill(void) { dialogue_music_kill_keep(NO_TAG); }
 
 void dialogue_set_volumes(int voice, int music) {
     voice_master = clamp_volume(voice); music_master = clamp_volume(music);

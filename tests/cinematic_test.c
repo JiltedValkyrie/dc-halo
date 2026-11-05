@@ -356,6 +356,19 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "musiccarry")) {
+        /* tests/test_cinematic.py music_carry_fixture: OP_MUSIC value[0] = 1 reaches level.c as CINEMATIC_MUSIC pos[0] = 1 (the loop plays on into the level), 0 when unmarked */
+        cinematic_event_t ev;
+        assert(cinematic_start(0) == 0);
+        assert(cinematic_update(2.0f / 30.0f) == 1);                         /* tick 2 */
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_MUSIC && ev.tag == 1234 && ev.pos[0] == 1.0f);
+        assert(!cinematic_pop_event(&ev));
+        assert(cinematic_update(1.0f / 30.0f) == 1);                         /* tick 3 */
+        assert(cinematic_pop_event(&ev) && ev.type == CINEMATIC_MUSIC && ev.tag == 5678 && ev.pos[0] == 0.0f);
+        assert(!cinematic_pop_event(&ev));
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "lod")) {
         /* tests/test_cinematic.py lod_fixture: OP_LOD sets the actor's editor LOD; CREATE resets it to auto */
         assert(cinematic_start(0) == 0);

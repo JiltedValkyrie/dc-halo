@@ -836,6 +836,7 @@ static int apply(const event_t *e) {
             e->op == OP_SOUND ? CINEMATIC_SOUND : e->op == OP_MUSIC ? CINEMATIC_MUSIC :
             e->op == OP_SFX ? CINEMATIC_SFX : CINEMATIC_MUSIC_STOP, e->arg,
             e->op == OP_SOUND && e->value[0] >= 0.0f ? (uint32_t)e->value[0] : UINT32_MAX, (int)e->aux, { 0, 0, 0 }, 0, 0, { 0, 0, 0, 0 }};
+        if (e->op == OP_MUSIC) pending[(pending_write - 1) % 64].pos[0] = e->value[0];   /* 1: the loop goes on into the level when the scene ends (build_cinematics.py music_carry, F-CINE-MUSIC-WAKE) */
         if (e->op == OP_SOUND) {   /* the speaker's snd! minimum and maximum distance (build_cinematics.py: values 1 and 2; 0 where the data has none) */
             pending[(pending_write - 1) % 64].pos[0] = e->value[1];
             pending[(pending_write - 1) % 64].pos[1] = e->value[2];

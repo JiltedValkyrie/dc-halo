@@ -494,6 +494,24 @@ int main(void) {
         assert(!(d->groups[0].flags & (DEVICE_GROUP_ONCE | DEVICE_GROUP_CHANGED)));      /* change as often as it likes */
         devices_group_once_more(d, 7, 1);                                                /* no such group: nothing */
     }
+    {   /* a10 containment_1_door_1 (her blast door report 2026-11-05; probe on the real a10 rows): a type 1 machine, change-once position group, open from the start.
+         * Nothing but the script moves it: a biped at the door never closes or reopens it, the script's close is taken once, a second change is refused (devices.c:803 device_group_change). */
+        campaign_group_t g[1] = {{"door_1", 1.0f, 1}};
+        campaign_door_t r[1] = {row(32, 1, CAMPAIGN_NONE, 0)};
+        r[0].position = 1.0f;
+        devices_t *d = make(r, 1, g, 1);
+        device_biped_t near = at(0.5f, 0, 0), far = at(500, 500, 0);
+        ticks(d, 120, &far, 1);
+        assert(d->dev[32].position == 1.0f && devices_group_get(d, 0) == 1.0f);          /* open and stays open with nobody there */
+        ticks(d, 120, &near, 1);
+        assert(d->dev[32].position == 1.0f);                                             /* a biped at it does not close a type 1 machine */
+        assert(devices_set_desired_position(d, 32, 0.0f) == 1);                          /* the script's device_set_position: taken */
+        ticks(d, 120, &far, 1);
+        assert(d->dev[32].position == 0.0f && devices_group_get(d, 0) == 0.0f);         /* closed */
+        ticks(d, 120, &near, 1);
+        assert(d->dev[32].position == 0.0f);                                             /* a biped at it does not reopen it */
+        assert(devices_set_desired_position(d, 32, 1.0f) == 0 && d->dev[32].position == 0.0f);   /* change-once: spent */
+    }
     puts("devices test passed");
     return 0;
 }

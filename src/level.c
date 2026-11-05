@@ -14947,8 +14947,8 @@ static void balanced_note(const model_t *m, const placement_t *pl, float dist2) 
  * at any DEBUG INFO level, so a boot that never opens VERBOSE still names the actor. */
 static uint32_t aifire_alert_tick;
 static uint8_t aifire_seen[32];   /* the spawn row's variants seen, and the rows printed: a variant index means another actor on the next map (aifire_map_reset) */
-static unsigned aifire_rows;
-static void aifire_map_reset(void) { memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; aifire_alert_tick = 0; }
+static unsigned aifire_rows, doorset_rows;   /* doorset_rows: the DOORSET rows of this level (CAMP_DOOR) */
+static void aifire_map_reset(void) { memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; doorset_rows = 0; aifire_alert_tick = 0; }
 static void aifire_watch_frame(void) {
     gameplay_aifire_tick((uint32_t)gameplay.tick);
     uint16_t shots; int slot = gameplay_aifire_worst(&shots);
@@ -32699,7 +32699,15 @@ static int campaign_events(float dt) {
             else if(e.aux==CAMP_DOOR_ONE_SIDED) devices_set_machine_flag(&devices,e.arg,1,e.value!=0.0f);
             else if(e.aux==CAMP_DOOR_NEVER_LOCKED) devices_set_machine_flag(&devices,e.arg,2,e.value!=0.0f);
             else if(e.aux==CAMP_DOOR_ONCE_MORE) devices_group_once_more(&devices,e.arg,e.value!=0.0f);
-            else devices_set_desired_position(&devices,e.arg,e.value);
+            else {
+                const int accepted=devices_set_desired_position(&devices,e.arg,e.value);
+                if(doorset_rows<24 && e.arg<DEVICE_NAMES && devices.dev[e.arg].valid) {   /* DOORSET (her a10 blast door report 2026-11-05): a script's device_set_position, once per event, 24 a level, VERBOSE tier */
+                    const device_t *dv=&devices.dev[e.arg];
+                    doorset_rows++;
+                    printf("DOORSET: tick %u device %u to %.2f %s position %.2f group %d value %.2f flags %u\n",(unsigned)gameplay.tick,(unsigned)e.arg,(double)e.value,accepted ? "accepted" : "refused",(double)dv->position,
+                           (int)dv->position_group,dv->position_group>=0 ? (double)devices_group_get(&devices,(unsigned)dv->position_group) : -1.0,dv->position_group>=0 ? (unsigned)devices.groups[dv->position_group].flags : 0u);
+                }
+            }
         } else if(e.type==CAMP_EQUIPMENT) {
             const int was_armed=campaign_armed;
             campaign_armed=1;
@@ -34659,6 +34667,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
 typedef struct { uint32_t tag, object; int node; float pos[3], quat[4]; } cine_marker_fx_t;
 static cine_marker_fx_t cine_marker_fx[8];
 static unsigned cine_marker_fx_count;
+static uint32_t cine_music_carry = UINT32_MAX;   /* the tag of a scene music loop marked to go on into the level (CINEMATIC_MUSIC pos[0] == 1): the teardown keeps it */
 
 /* A marker of a posed cinematic actor in world space (objects.c object_get_marker_by_name): the placement times the animated node's world matrix times the marker's
  * own (pos, quat in node `node`; node -1: in the object's own frame). 0 when the actor is gone or the node is out of range. */
@@ -35222,8 +35231,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                     loading_show("Starting cutscene music",label);
                 }
                 PROFILE_JOB(FP_AUDIO, dialogue_music_start(event.tag,event.volume));
+                if(event.pos[0]==1.0f) cine_music_carry=event.tag;
             }
-            else if(event.type==CINEMATIC_MUSIC_STOP) dialogue_music_stop_tag(event.tag);   /* sound_looping_stop of that sound: the music under the foley plays on */
+            else if(event.type==CINEMATIC_MUSIC_STOP) { dialogue_music_stop_tag(event.tag); if(event.tag==cine_music_carry) cine_music_carry=UINT32_MAX; }   /* sound_looping_stop of that sound: the music under the foley plays on */
             else if(event.type==CINEMATIC_SFX && event.volume>0) PROFILE_JOB(FP_AUDIO, sfx_play(event.tag,(int)((float)event.volume*dialogue_duck_gain()),128));
             else if(event.type==CINEMATIC_EFFECT) att_effect_start(event.tag,event.pos,event.yaw,event.pitch);   /* hs effect_new at a cutscene flag */
             else if(event.type==CINEMATIC_EFFECT_MARKER) {   /* hs effect_new_on_object_marker: started below, once the actors are posed */
@@ -35350,7 +35360,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     menu_pvr_start();
     if(cine_class_saved) sndclass_restore(cine_class_before,15);   /* the scene's class gains end with it, back to what the campaign script had set (a skipped scene never reaches its own restore) */
     cine_class_saved=0;
-    cinematic_stop();dialogue_stop();dialogue_music_kill();
+    cinematic_stop();dialogue_stop();dialogue_music_kill_keep(cine_music_carry);cine_music_carry=UINT32_MAX;   /* a marked loop plays on into the level */
     cinema_devices=0;
     rumble_clear();memset(shake_translation,0,sizeof(shake_translation));memset(shake_rotation,0,sizeof(shake_rotation));   /* a skipped scene ends mid shake: the scripted effect is the scene's own */
     world_near_z=near_z=NEAR_Z_WORLD;   /* cinematics.c:257 cinematic_stop: rasterizer_set_near_clip_distance(0) */
