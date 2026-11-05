@@ -40325,6 +40325,14 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
 /* Rules/identity/inventory accompany poses. A generation advances only when
  * its actual human/actor spawn succeeds, never because we sent another frame.
  * This repeats current state, not transient shot/kill/pickup presentation. */
+/* A guest at a gun: its hands are empty there, so charge_ticks carries the gun's heat, no new byte (mp_net_vehicles.h). */
+MP_NV_SMALL static void mp_level_gun_heat(unsigned i, mp_authority_player_t *d) {
+    const int slot = mp_level_bot_slot((int)i);
+    const int vi = slot >= 0 && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
+    if (vi < 0 || vehicle_ai_gunner(&vehicles.v[vi]) != slot) return;
+    const wpn_mount_t *m = vehicle_mount(&vehicles.v[vi]);
+    if (m) { const vehweapon_t *w = vehicle_gun_state(vi, m); d->charge_ticks = mp_nv_heat_pack(w->heat, w->overheated); }
+}
 static void mp_level_snapshot_authority(mp_run_t *r) {
     mp_authority_t *a = &r->online.authority;
     const mp_game_t *g = &r->match.game;
@@ -40342,14 +40350,7 @@ static void mp_level_snapshot_authority(mp_run_t *r) {
         mp_authority_inventory(d, o ? &o->arms.weapon : &weapon, o ? o->arms.slot_kind : r->online.local_slots);
         d->grenades = o ? r->gren[i - 1] : gameplay.player.grenades;
         if (!i) { d->plasma = gameplay.player.plasma_grenades; d->grenade_type = gameplay.player.grenade_type; }
-        if (o) {   /* at a gun its hands are empty: charge_ticks carries the gun's heat, no new byte (mp_net_vehicles.h) */
-            const int slot = mp_level_bot_slot((int)i);
-            const int vi = slot >= 0 && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
-            if (vi >= 0 && vehicle_ai_gunner(&vehicles.v[vi]) == slot) {
-                const wpn_mount_t *m = vehicle_mount(&vehicles.v[vi]);
-                if (m) { const vehweapon_t *w = vehicle_gun_state(vi, m); d->charge_ticks = mp_nv_heat_pack(w->heat, w->overheated); }
-            }
-        }
+        if (o) mp_level_gun_heat(i, d);
         const int zoom = o ? o->arms.zoom : zoom_level;
         d->zoom = zoom >= -1 && zoom <= 127 ? (int8_t)zoom : NET_INPUT_NONE;
     }
