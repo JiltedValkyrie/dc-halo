@@ -49,6 +49,11 @@ static unsigned pending_protocol;
 static int wanted;
 static mutex_t seed_lock=MUTEX_INITIALIZER;
 static directory_seed_session_t seed_session;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+#include "directory_console_kos.h"
+mutex_t *directory_platform_lock(void){return &seed_lock;}
+directory_seed_session_t *directory_platform_session(void){return &seed_session;}
+#endif
 
 uintptr_t directory_platform_device(void) {
     return (uintptr_t)maple_enum_type(0,MAPLE_FUNC_MEMCARD);
@@ -68,6 +73,13 @@ void directory_platform_check(int hosting,directory_setup_result_t *out) {
         if(result==-2){out->needed++;continue;}
         if(result<0){out->state=DSET_IO;break;}
         if(length<128||vmu_pkg_parse(data,(size_t)length,&package)||package.data_len!=(i?104:(int)DIRECTORY_SEED_BYTES))out->state=DSET_CORRUPT;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+        else if(!i&&!directory_seed_intact(package.data))out->state=DSET_NEEDS_TRANSFER; /* fresh gather replaces it, old bytes never reused */
+        else if(!i&&net_get32(package.data+44)==2) {
+            const int armed=seed_session.armed&&seed_session.device==(void *)device;
+            if(!armed||(hosting&&directory_console_enroll_due()))out->state=DSET_SYNC;
+        }
+#endif
         else if(!i) {
             if(now<0||(uint64_t)now>UINT32_MAX)out->state=DSET_CLOCK;
             else {

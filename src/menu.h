@@ -780,6 +780,9 @@ int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
 struct directory_setup_view;
 const struct directory_setup_view *menu_online_view(void) MENU_NET_OPTIONAL;
 void menu_online_cancel(void) MENU_NET_OPTIONAL;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+int menu_online_capture(void) MENU_NET_OPTIONAL;   /* console setup running: only BACK reaches the menu */
+#endif
 int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the link, wait for a player, this page's setup and callsign */
 int menu_net_join(menu_t *m) MENU_NET_OPTIONAL;     /* JOIN: the address and port typed (m->mp_join_digits) */
 int menu_net_start(void) MENU_NET_OPTIONAL;        /* host READY -> LOAD; authoritative checks repeated on press */

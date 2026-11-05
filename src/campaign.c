@@ -1117,15 +1117,22 @@ static const campaign_point_t *start_point_named(const campaign_t *c, const char
     return NULL;
 }
 
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+/* F-MP-CONSOLE-ID offset: 22,972 B of MP ELF BSS moves to heap, only for this campaign load check. Never runs in a match. */
+#define OPENING_PROBE probe_heap
+static uint32_t opening_bsp_on(campaign_t *c, int *headless, campaign_snapshot_t *probe_heap) {
+#else
+#define OPENING_PROBE (&probe)
 uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
     static campaign_snapshot_t probe;   /* big: static, not on the SH-4 stack */
+#endif
     int plain = 1;
     if (headless) *headless = 0;
     if (!c->storage) return CAMPAIGN_NONE;
     const campaign_point_t *start = campaign_start_point(c, 0);
     float player[3] = { 0.0f, 0.0f, 0.0f };
     if (start) memcpy(player, start->pos, sizeof(player));
-    campaign_save(c, &probe);
+    campaign_save(c, OPENING_PROBE);
     const uint32_t first = c->state.bsp, difficulty = c->state.difficulty;
     uint32_t target = CAMPAIGN_NONE, result = CAMPAIGN_NONE, pre_spawn[8], pre_spawns = 0;
     int done = 0, in_place = 0;
@@ -1165,10 +1172,20 @@ uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
         }
         if (!raised && target == CAMPAIGN_NONE && !c->opening_in_place) done = 1;   /* a quiet tick before the switch: a wait on something the level answers; the real run would stand in the start BSP meanwhile */
     }
-    if (campaign_restore(c, &probe) < 0) { campaign_start(c, difficulty); return CAMPAIGN_NONE; }   /* never leave the probe's state behind */
+    if (campaign_restore(c, OPENING_PROBE) < 0) { campaign_start(c, difficulty); return CAMPAIGN_NONE; }   /* never leave the probe's state behind */
     if (headless) *headless = (result != CAMPAIGN_NONE || in_place) && plain;
     return result;
 }
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
+    campaign_snapshot_t *probe = malloc(sizeof *probe);
+    if (headless) *headless = 0;
+    if (!probe) return CAMPAIGN_NONE;   /* same answer as a campaign with no opening rule */
+    const uint32_t result = opening_bsp_on(c, headless, probe);
+    free(probe);
+    return result;
+}
+#endif
 
 int campaign_quiet_ack(campaign_t *c, const campaign_event_t *e) {
     const int over = e->type == CAMP_MOVIE || (e->type == CAMP_CAMERA && e->aux == CAMP_CAMERA_CINEMATIC && !e->arg);

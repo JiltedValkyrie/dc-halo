@@ -7,6 +7,9 @@ enum {
     DSET_IDLE, DSET_CHECKING, DSET_READY, DSET_NO_CARD, DSET_NEEDS_TRANSFER,
     DSET_CORRUPT, DSET_CLOCK, DSET_IO, DSET_FULL, DSET_CHANGED, DSET_CANCELLED,
     DSET_RENEW
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    ,DSET_SYNC,DSET_GATHER,DSET_CONNECTING,DSET_SAVING,DSET_SETUP_FAILED
+#endif
 };
 typedef struct {
     uint8_t state,port,unit,needed;
@@ -23,6 +26,9 @@ void directory_setup_cancel(void);
 int directory_setup_drained(void);
 int directory_setup_device_changed(void);
 const directory_setup_view_t *directory_setup_view(void);
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+void directory_setup_present(uint8_t state,uint8_t needed);
+#endif
 /* Worker platform seam, same device and lock as actual TLS seed consumption. */
 void directory_platform_check(int hosting,directory_setup_result_t *);
 uintptr_t directory_platform_device(void);
