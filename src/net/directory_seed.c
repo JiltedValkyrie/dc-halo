@@ -50,3 +50,28 @@ done:
     mbedtls_platform_zeroize(check,sizeof check);mbedtls_platform_zeroize(material,sizeof material);
     return result;
 }
+static int session_step(directory_seed_session_t *s,const uint8_t *ikm,size_t n,uint8_t *out,size_t out_n) {
+    static const uint8_t info[]="HaloDCE directory session step v1";
+    return mbedtls_hkdf(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),NULL,0,ikm?ikm:s->key,ikm?n:sizeof s->key,info,sizeof info-1,out,out_n);
+}
+int directory_seed_take(directory_seed_session_t *s,void *context,directory_seed_read_fn read,
+    directory_seed_write_fn write,uint32_t utc,uint8_t entropy[64]) {
+    uint8_t material[96]={0},first[64]={0},record[DIRECTORY_SEED_BYTES]={0};int result=DIRECTORY_SEED_BAD;
+    if(!s||!entropy)return result;
+    memset(entropy,0,64);
+    if(s->armed&&(s->device!=context||utc<s->floor||utc>s->expiry))mbedtls_platform_zeroize(s,sizeof *s);
+    if(!s->armed) {
+        result=directory_seed_consume(context,read,write,utc,first);if(result)goto done;
+        result=DIRECTORY_SEED_BAD;
+        if(!read(context,record)||session_step(s,first,sizeof first,s->key,sizeof s->key))goto fail;
+        s->device=context;s->floor=utc;s->expiry=u32(record+56);s->armed=1;
+    }
+    if(session_step(s,NULL,0,material,sizeof material))goto fail;
+    memcpy(entropy,material,64);memcpy(s->key,material+64,32);result=DIRECTORY_SEED_OK;
+    goto done;
+fail:mbedtls_platform_zeroize(s,sizeof *s);
+done:
+    mbedtls_platform_zeroize(material,sizeof material);mbedtls_platform_zeroize(first,sizeof first);
+    mbedtls_platform_zeroize(record,sizeof record);
+    return result;
+}
