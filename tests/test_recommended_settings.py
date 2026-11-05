@@ -15,7 +15,7 @@ import reflection_materials as rm  # noqa: E402
 from test_cutscene_profiles import make_assets  # noqa: E402
 
 SHIPPED = ROOT / "tools" / "mapeditor" / "recommended"
-MAPS = ("a10", "a30", "a50", "b30", "b40", "c10")
+MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "d40")
 
 
 class ShippedFilesTests(unittest.TestCase):

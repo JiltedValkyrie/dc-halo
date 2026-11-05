@@ -1,9 +1,9 @@
 {
   "actors": [],
   "baseline": "b32454902e7b2f67a5aba4be5d831f83551241b0bed21418a3e834a583a5229f",
-  "created_utc": "2026-10-28T19:37:31.598855+00:00",
-  "id": "0b60280b-031b-4e00-b2b4-a02e05e5d4b6",
-  "name": "Saved 2026-10-28 15:37",
+  "created_utc": "2026-11-05T03:04:10.627166+00:00",
+  "id": "5f52044b-711b-491f-9407-4e6e406ac0a5",
+  "name": "Saved 2026-11-04 22:04",
   "placements": [
     {
       "block_index": 22,
@@ -39,6 +39,18 @@
         36.13786315917969,
         -28.60385513305664,
         88.28092956542969
+      ]
+    },
+    {
+      "block_index": 30,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #30",
+      "pos": [
+        13.051034927368164,
+        -0.9563602805137634,
+        99.0121078491211
       ]
     },
     {
@@ -1164,5 +1176,144 @@
   ],
   "schema": 3,
   "source_fingerprint": "b32454902e7b2f67a5aba4be5d831f83551241b0bed21418a3e834a583a5229f",
-  "spawns": []
+  "spawns": [
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 239,
+      "squad": "marines_m"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 240,
+      "squad": "marines_m"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 241,
+      "squad": "marines_m"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 244,
+      "squad": "marines_b"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 245,
+      "squad": "marines_b"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 246,
+      "squad": "marines_b"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 247,
+      "squad": "marines_b"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area4",
+      "id": 307,
+      "squad": "jackals_c"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area4",
+      "id": 308,
+      "squad": "jackals_c"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area4",
+      "id": 322,
+      "squad": "jackals_d"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area4",
+      "id": 323,
+      "squad": "jackals_d"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area4",
+      "id": 326,
+      "squad": "elites_reins"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area4",
+      "id": 327,
+      "squad": "elites_reins"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area4",
+      "id": 328,
+      "squad": "grunts_reins"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area4",
+      "id": 329,
+      "squad": "grunts_reins"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area4",
+      "id": 330,
+      "squad": "grunts_reins"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area5",
+      "id": 346,
+      "squad": "grunts_o"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area5",
+      "id": 353,
+      "squad": "grunts_g"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area5",
+      "id": 354,
+      "squad": "grunts_g"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area5",
+      "id": 356,
+      "squad": "jackals_g"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area5",
+      "id": 357,
+      "squad": "elites_q"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area5",
+      "id": 360,
+      "squad": "grunts_q"
+    },
+    {
+      "disabled": true,
+      "encounter": "covenant_area5",
+      "id": 381,
+      "squad": "pre_hunter"
+    }
+  ]
 }

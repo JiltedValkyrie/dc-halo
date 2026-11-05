@@ -1,0 +1,120 @@
+{
+  "actors": [],
+  "baseline": "9f58b67942ae0ed85e53f1fa81fc402418030d1319922276a060745e6a4f67a2",
+  "created_utc": "2026-11-05T03:09:50.543559+00:00",
+  "id": "f28b9ea3-9dda-454e-9d8e-d9fc890ad6e0",
+  "name": "Saved 2026-11-04 22:09 (3)",
+  "placements": [
+    {
+      "block_index": 77,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "bsp_8_53",
+      "pos": [
+        1049.0406494140625,
+        -1.599004864692688,
+        32.944541931152344
+      ]
+    },
+    {
+      "block_index": 79,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "bsp_8_55",
+      "pos": [
+        1047.9522705078125,
+        -0.5070699453353882,
+        32.944541931152344
+      ]
+    },
+    {
+      "block_index": 80,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "bsp_8_56",
+      "pos": [
+        1050.125,
+        -1.5984143018722534,
+        32.944541931152344
+      ]
+    },
+    {
+      "block_index": 88,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "bsp_8_64",
+      "pos": [
+        1050.15380859375,
+        -6.150850772857666,
+        32.944541931152344
+      ]
+    },
+    {
+      "block_index": 90,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "bsp_8_66",
+      "pos": [
+        1049.0777587890625,
+        -7.253701210021973,
+        32.944541931152344
+      ]
+    },
+    {
+      "block_index": 93,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "bsp_8_69",
+      "pos": [
+        1048.4901123046875,
+        -7.231940746307373,
+        33.78246307373047
+      ]
+    },
+    {
+      "block_index": 166,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "bsp_8_73",
+      "pos": [
+        1021.9268798828125,
+        -2.199700355529785,
+        32.944541931152344
+      ]
+    },
+    {
+      "block_index": 167,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "bsp_8_74",
+      "pos": [
+        1022.0939331054688,
+        -3.646744966506958,
+        32.944541931152344
+      ]
+    },
+    {
+      "block_index": 170,
+      "cutscene_hidden": true,
+      "kind": "scenery",
+      "model_tag": 90,
+      "name": "bsp_8_77",
+      "pos": [
+        1030.890625,
+        -4.424692153930664,
+        33.3192253112793
+      ]
+    }
+  ],
+  "schema": 3,
+  "source_fingerprint": "9f58b67942ae0ed85e53f1fa81fc402418030d1319922276a060745e6a4f67a2",
+  "spawns": []
+}
