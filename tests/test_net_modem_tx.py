@@ -1,4 +1,4 @@
-"""Modem send: loops like KOS on a healthy line, ends only on a dead one. Host only, never modem proof."""
+"""Modem send: loops like KOS on a healthy line, ends only on a stopped one, never for good. Host only, never modem proof."""
 import os
 import shutil
 import subprocess
@@ -33,13 +33,19 @@ int main(void) {
     if (!net_modem_tx_piece(&f, &io, a, 1, 1, 5000) || out_n) return 7;
     if (net_modem_tx_piece(&f, &io, a, 2, 1, 5000) || out_n != 2) return 8;   /* CHECK: carrier back, next frame whole: not sticky */
     now = 0; waits = 0; writes = 0; cts = 0;
-    if (!net_modem_tx_piece(&f, &io, a, 1, 0, 5000)) return 9;      /* CHECK: CTS stuck low: bounded, and the driver is never called */
-    if (writes || waits != 500) return 10;
+    if (!net_modem_tx_piece(&f, &io, a, 1, 0, 2000)) return 9;      /* CHECK: CTS stuck low: bounded, and the driver is never called */
+    if (writes || waits != 200 || f.stalls != 1) return 10;
     cts = 1; waits = 0; writes = 0;
-    if (!net_modem_tx_piece(&f, &io, a, 1, 1, 5000)) return 11;
-    if (!net_modem_tx_piece(&f, &io, a, 1, 1, 5000) || waits || writes) return 12;   /* CHECK: sticky: later frames drop at once */
-    memset(&f, 0, sizeof f); out_n = 0;
-    if (net_modem_tx_piece(&f, &io, a, 2, 1, 5000) || out_n != 2) return 13;   /* CHECK: a new dial clears it */
+    if (!net_modem_tx_piece(&f, &io, a, 1, 1, 2000) || writes) return 11;   /* CHECK: the rest of that frame drops */
+    refuse = 100000; writes = 0;
+    if (!net_modem_tx_piece(&f, &io, a, 1, 1, 2000) || waits || writes != 1) return 12;   /* CHECK: stalled: a later frame gets one try, no wait */
+    if (!net_modem_tx_piece(&f, &io, a, 1, 1, 2000) || waits || f.stalls != 1) return 13;   /* CHECK: one stall counts once */
+    refuse = 0; out_n = 0;
+    if (net_modem_tx_piece(&f, &io, a, 2, 1, 2000) || out_n != 2 || f.stalled) return 14;   /* CHECK: the line comes back without a dial: frames whole */
+    now = 0; refuse = 100000; waits = 0;
+    if (!net_modem_tx_piece(&f, &io, a, 1, 1, 2000) || waits != 200 || f.stalls != 2) return 15;   /* CHECK: recovered, so the next stall waits and counts again */
+    memset(&f, 0, sizeof f); refuse = 0; out_n = 0;
+    if (net_modem_tx_piece(&f, &io, a, 2, 1, 2000) || out_n != 2 || f.stalls) return 16;   /* CHECK: a new dial clears it */
     return 0;
 }
 '''
