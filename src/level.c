@@ -7071,7 +7071,7 @@ static void xfar_load_meshes(void) {
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
     mp_female_free();
-    if (!(mp_female_players & 0xFEu)) return;   /* no female BOT this match: no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
+    if (!(mp_female_players & 0xFEu)) return;   /* no female body another player draws this match (a bot or a remote human): no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
     const model_t *body = NULL;
     for (uint32_t i = 0; i < model_count && !body; i++) if (models[i].chief && models[i].data) body = &models[i];
     FILE *f = body ? fopen(map_file("spartan_f.bin"), "rb") : NULL;
@@ -42165,8 +42165,12 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         {
             uint8_t persona[MP_LEVEL_BOTS];
             for (int b = 0; b < MP_LEVEL_BOTS; b++) persona[b] = r->bot[b].persona;
-            mp_female_players = mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human by main.c's profile bit
-                                                                                                          * (F-MP-HUMAN-GENDER; a remote human shows male until the wire carries it, part B) */
+            mp_female_players = mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human by main.c's profile bit (F-MP-HUMAN-GENDER) */
+            if (online) {   /* every human by the roster, on every console (F-NET-SEX) */
+                unsigned wf = 0;
+                for (unsigned w = 0; w < r->online.ticket.humans; w++) if (r->online.ticket.player[w].colour & NET_COLOUR_FEMALE) wf |= 1u << w;
+                mp_female_players = net_roster_female_mask(mp_female_players, wf, mp_level_me(r), r->online.ticket.humans, r->match.game.count);
+            }
         }
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;

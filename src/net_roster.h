@@ -19,10 +19,11 @@ typedef struct {
     net_roster_player_t p[NET_MAX_HUMANS];
 } net_roster_t;
 
-/* The colour byte (HELLO, WELCOME, ROSTER; same byte, new meaning 2026-11-05). Bits 0-5: the player's CUSTOMISE armour row (mp_colours.h); bit 7: the TEAM they asked for is blue.
+/* The colour byte (HELLO, WELCOME, ROSTER; same byte, new meaning 2026-11-05). Bits 0-4: the player's CUSTOMISE armour row (mp_colours.h); bit 5: their SEX is female; bit 7: the TEAM they asked for is blue.
  * Bit 6: the host resolved this for a team game, so plates draw red / blue. Free for all: the host's roster holds the row each console shows. */
 #define NET_COLOUR_ROWS 18u
-#define NET_COLOUR_ROW_MASK 0x3Fu
+#define NET_COLOUR_ROW_MASK 0x1Fu
+#define NET_COLOUR_FEMALE 0x20u
 #define NET_COLOUR_TEAM_GAME 0x40u
 #define NET_COLOUR_BLUE 0x80u
 static inline unsigned net_colour_row(uint8_t c) { const unsigned r = c & NET_COLOUR_ROW_MASK; return r < NET_COLOUR_ROWS ? r : NET_COLOUR_ROWS - 1u; }
@@ -30,20 +31,30 @@ static inline unsigned net_colour_row(uint8_t c) { const unsigned r = c & NET_CO
 /* Host only, one place so every console agrees. order: slots, oldest in the room first. Free for all: the first to hold a colour keeps it, a later one with the same colour
  * takes the next row no human picked. Team game: only the team stays. Rebuilt from each player's own choice, so a leave gives a colour back; nothing here reaches a save. */
 static inline void net_roster_resolve_colours(net_roster_t *t, const uint8_t *order, int teams) {
-    if (teams) { for (unsigned i = 0; i < t->humans; i++) t->p[i].colour = (uint8_t)(NET_COLOUR_TEAM_GAME | (t->p[i].colour & NET_COLOUR_BLUE)); return; }
+    if (teams) { for (unsigned i = 0; i < t->humans; i++) t->p[i].colour = (uint8_t)(NET_COLOUR_TEAM_GAME | (t->p[i].colour & (NET_COLOUR_BLUE | NET_COLOUR_FEMALE))); return; }
     uint32_t taken = 0; uint8_t later = 0;
     for (unsigned k = 0; k < t->humans; k++) {
         const unsigned s = order[k], r = net_colour_row(t->p[s].colour);
-        t->p[s].colour = (uint8_t)r;
+        t->p[s].colour = (uint8_t)(r | (t->p[s].colour & NET_COLOUR_FEMALE));
         if (taken >> r & 1u) later |= (uint8_t)(1u << s); else taken |= 1u << r;
     }
     for (unsigned k = 0; k < t->humans; k++) {
         const unsigned s = order[k];
         if (!(later >> s & 1u)) continue;
-        unsigned r = t->p[s].colour;
+        unsigned r = net_colour_row(t->p[s].colour);
         do r = (r + 1u) % NET_COLOUR_ROWS; while (taken >> r & 1u);
-        taken |= 1u << r; t->p[s].colour = (uint8_t)r;
+        taken |= 1u << r; t->p[s].colour = (uint8_t)(r | (t->p[s].colour & NET_COLOUR_FEMALE));
     }
+}
+
+/* A network match: each human's bit from the roster (wire_female, bit w: wire slot w is female), on this console's player order (slot 0 is me; I swap with the host, mp_snapshot_slot). Bots keep theirs from `mask`. */
+static inline uint8_t net_roster_female_mask(uint8_t mask, unsigned wire_female, unsigned me, unsigned humans, int count) {
+    for (int p = 0; p < count && p < 8; p++) {
+        const unsigned w = p == 0 ? me : (unsigned)p == me ? 0u : (unsigned)p;
+        if (w >= humans) continue;
+        mask = (uint8_t)((mask & ~(1u << p)) | ((wire_female >> w & 1u) << p));
+    }
+    return mask;
 }
 
 /* Host only: a second human with a name in use reads NAME-2, NAME-3 (a number nobody holds), cut to fit NET_NAME_MAX. The first in the room keeps the name; rebuilt each time from each player's own, so a leave gives it back; nothing here reaches a save. */

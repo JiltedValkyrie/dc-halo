@@ -129,7 +129,7 @@ static void directory_host_poll(void) {
 
 static void menu_net_me(const menu_t *m, net_player_t *me) {
     memset(me, 0, sizeof *me);
-    me->colour = (uint8_t)((unsigned)menu_mp_armour(m) | (mp_type_teams(m->mp_type) && m->mp_team ? NET_COLOUR_BLUE : 0u));   /* net_roster.h: the CUSTOMISE row, and the team asked for */
+    me->colour = (uint8_t)((unsigned)menu_mp_armour(m) | (menu_mp_female(m) ? NET_COLOUR_FEMALE : 0u) | (mp_type_teams(m->mp_type) && m->mp_team ? NET_COLOUR_BLUE : 0u));   /* net_roster.h: the CUSTOMISE row and SEX, and the team asked for */
     /* UI-09 CUSTOMISE NAME first, then the OUTPOST tag, then the default. The wire's name field is unchanged (NET_NAME_LEN, no protocol step). */
     size_t custom = 0, tag = 0;
     while (custom < MENU_MP_NAME_LEN && m->mp_name[custom]) custom++;

@@ -180,6 +180,25 @@ int main(void) {
         CHECK(t.p[0].colour == NET_COLOUR_TEAM_GAME && t.p[1].colour == (NET_COLOUR_TEAM_GAME | NET_COLOUR_BLUE) && t.p[2].colour == NET_COLOUR_TEAM_GAME);   /* team game: teams only */
         names[0].colour = names[1].colour = names[2].colour = names[3].colour = 0;
     }
+    {   /* SEX: bit 5 survives the roster, its wire trip, a colour clash and a team game; never reads as a colour */
+        net_roster_t t; memset(&t, 0, sizeof t); t.humans = 2; t.version = 1; t.you = 1;
+        const uint8_t order[2] = { 0, 1 };
+        t.p[0].colour = 5; t.p[1].colour = 5 | NET_COLOUR_FEMALE;
+        net_roster_resolve_colours(&t, order, 0);
+        CHECK(t.p[0].colour == 5 && t.p[1].colour == (6 | NET_COLOUR_FEMALE) && net_colour_row(t.p[1].colour) == 6);
+        uint8_t b[NET_ROSTER_BYTES]; net_roster_t back; memset(&back, 0, sizeof back);
+        const unsigned w = net_roster_put(b, &t, 1, 1, 2);
+        CHECK(net_roster_take(&back, 1, 2, b, w) && (back.p[1].colour & NET_COLOUR_FEMALE) && !(back.p[0].colour & NET_COLOUR_FEMALE));
+        t.p[0].colour = NET_COLOUR_FEMALE | NET_COLOUR_BLUE | 3; t.p[1].colour = 3;
+        net_roster_resolve_colours(&t, order, 1);
+        CHECK(t.p[0].colour == (NET_COLOUR_TEAM_GAME | NET_COLOUR_BLUE | NET_COLOUR_FEMALE) && t.p[1].colour == NET_COLOUR_TEAM_GAME);
+        /* the mask on each console: host (wire 0) female, guest male; bots (bits 2+) keep theirs */
+        CHECK(net_roster_female_mask(0x20, 1u, 0, 2, 7) == 0x21);   /* on the host: me = female */
+        CHECK(net_roster_female_mask(0x21, 1u, 1, 2, 7) == 0x22);   /* on the guest: slot 1 is the host, its own male bit cleared */
+        CHECK(net_roster_female_mask(0x00, 2u, 0, 2, 7) == 0x02);   /* guest female, seen by the host */
+        CHECK(net_roster_female_mask(0x00, 2u, 1, 2, 7) == 0x01);   /* her own console */
+        CHECK(net_roster_female_mask(0x40, 4u, 2, 3, 7) == 0x41);   /* third console: me is wire 2; bot bit 6 kept */
+    }
     {   /* names: the same name on the host's roster, on every console; own name kept */
         reset();
         strcpy(names[1].name, "HOST");
