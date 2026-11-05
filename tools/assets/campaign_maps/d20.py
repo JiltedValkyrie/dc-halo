@@ -48,7 +48,7 @@ CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"skippable": True, "vm"
                     ("fall", "cutscene_fall", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
                     # the ending (2026-10-30, the census of in-level cutscenes neither compiled nor baked): enc7_2 calls cinematic_outro with no skip window, then game_won;
                     # the outro places outro_cov (the Banshees of outro_banshees fly past the camera) and shows outro_1 / outro_2
-                    ("outro", "cinematic_outro", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}))
+                    ("outro", "cinematic_outro", {"bsp": 3, "vm": D20_SCENE_VM, "movie_at": "cinematic_start"}))   # bsp 3 = d20_hangar: no switch_bsp in the script, and the outro's camera and Banshee sit inside the hangar's bounds, not d20_start's (default 0 = black void)
 CINEMATIC_WAKE_INLINE = ("outro_banshees", "captain_music", "fall_music")   # the music scripts: the campaign VM only woke them after the scene, the music plays inside it
 CINEMATIC_WAKE_VM_SKIP = ("captain_music", "fall_music")
 CINEMATIC_MUSIC_CARRY = ("d20_captain_music", "d20_fall_music")   # their loops outlast the scene by 15.5 s / 18 s: OpenCE plays them on into the level (MUSIC value[0] = 1, the runtime carry is Senior's)
