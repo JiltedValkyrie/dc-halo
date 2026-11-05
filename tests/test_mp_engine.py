@@ -731,7 +731,7 @@ class LevelMatchWiring(unittest.TestCase):
     def test_level_view_sites_fold_in_the_campaign(self):   # S5b: every level_view site tests mp_mode (the constant 0 there)
         self.assertIn("if(!firefight_mode && !mp_mode && death_timer_expired(&death_clock,", self.lv)   # a match respawns, never reverts
         self.assertIn("if(mp_mode) {   /* MULTIPLAYER: the match's ticks", self.lv)
-        self.assertIn("PROFILE_JOB(FP_SCRIPT, mp_level_tick());\n                MP_CRUMB(\"ticked\");\n                if(mp_leave) { paused=campaign_error[0] ? -1 : 6;break; }", self.lv)
+        self.assertIn("PROFILE_JOB(FP_SCRIPT, mp_level_tick());\n                if(mp_leave) { paused=campaign_error[0] ? -1 : 6;break; }", self.lv)
         self.assertIn("if(mp_mode) MP_HUMAN_FIRED();", self.lv)
 
     def test_bot_actor_per_ruling(self):   # Lead ruling 2026-11-03 "A1 as data": gameplay.c untouched, the variant row, no campaign AI, the level's mover
