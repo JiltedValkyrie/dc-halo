@@ -16,6 +16,9 @@
 #include <sys/stat.h>
 #include "disc_swap.h"
 #include "disc_prompt.h"
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#include "mp_data.h"
+#endif
 #include "loading.h"
 #include "map.h"
 #include "menu.h"
@@ -123,10 +126,16 @@ unsigned disc_image_halves(void) {
 static int prompt_run(file_ask_t *ask, unsigned map) {
     const disc_swap_io_t io = { ask, present, reset_fs, lid, cancel, show, wait_frame, now_ms };
     vmu_logo_all();   /* F-VMU-LOADOUT: a load follows; written only on an LCD not showing it yet */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (!disc_single_image()) mp_data_stop();   /* iso_reset below breaks every open /cd handle */
+#endif
     unsigned shown = 0;
     b_was_down = 1;   /* until B has been seen up once */
     const disc_swap_result_t r = disc_swap_ensure(&io, map, ask ? 0 : disc_single_image(), &shown);   /* single image: OK at once, a missing file is the load's error */
     if (shown) {
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        mp_data_forget();   /* the check was of the disc that left */
+#endif
         loading_set_banner(NULL);
         if (!ask)   /* the file prompt's row is exec_hop's EXEC HOP (found) or none (B): gate 3 bytes */
             printf("Disc swap: map %u (disc %u) %s after %u prompt(s)\n", map, (unsigned)(map_info(map) ? map_info(map)->disc : 0),

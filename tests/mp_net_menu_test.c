@@ -47,6 +47,7 @@ int mp_data_poll(mp_data_result_t *out) {
     return data_cancelled ? -1 : 1;
 }
 void mp_data_cancel(void) { data_cancelled=1; }
+void mp_data_background(void) {}
 
 static menu_t m;
 static net_play_t peer;
