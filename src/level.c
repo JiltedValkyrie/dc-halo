@@ -40517,11 +40517,14 @@ static void mp_level_tick(void) {
 #ifdef MP_VEH_PROOF   /* proof image only: stand beside the first vehicle and name what stands */
     {
         static unsigned frames;
-        const int due = ++frames == 90u, row = frames % 90u == 0u;
+        const int due = ++frames == 90u, row = frames % 90u == 0u || frames == 360u || frames == 450u;
         for (int vi = 0, first = 1; (due || row) && vi < VEHICLE_MAX; vi++) {
             const vehicle_t *pv = &vehicles.v[vi];
             if (!pv->created) continue;
             printf("VEHPROOF frame=%u vi=%d pl=%d type=%u model=%d pos=%.1f,%.1f,%.1f hull=%u\n", frames, vi, (int)pv->placement, (unsigned)pv->type, (int)vehicle_model[pv->type], (double)pv->com[0], (double)pv->com[1], (double)pv->com[2], (unsigned)vehicle_coll.part_count);
+            if (frames == 450u && first) { printf("VEHPROOF offer=%d object=%d seat=%d near=%d\n", (int)vehicle_offer.result, (int)vehicle_offer.object, (int)vehicle_offer.seat, (int)(vehicle_offer.result == VEH_ACT_ENTER_VEHICLE)); if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE) vehicle_player_enter(vehicle_offer.object, vehicle_offer.seat); first = 0; }
+            if (frames == 360u && first) { cam[0] = pv->com[0] + 1.2f; cam[1] = pv->com[1] + 1.2f; cam[2] = pv->com[2] + 0.9f; player_fall = 0; player_grounded = 0; first = 0; }
+            if (frames > 450u && first) { printf("VEHPROOF seated me=%d seat=%d phase=%d\n", player_vehicle, player_seat, (int)pv->seat_phase); first = 0; }
             if (due && first) { cam[0] = pv->com[0] + 5.0f; cam[1] = pv->com[1] + 5.0f; cam[2] = pv->com[2] + 1.0f; yaw = -2.3561945f; pitch = 0.0f; player_fall = 0; player_grounded = 0; first = 0; }
         }
     }
