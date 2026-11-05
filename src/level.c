@@ -1038,6 +1038,7 @@ static void mp_level_remote_damage(unsigned kind, uint32_t id, const float sourc
 static void mp_level_damage_send(void);
 static void mp_level_guest_apply(float *fall_speed, int *grounded);
 /* Test images: guest's first steps of a match, one row a step, 120 rows a boot, so a freeze names its step. */
+#define MP_LEAVE_STATUS (campaign_error[0] ? -1 : 6)   /* a failed network load unwinds as a failed level */
 #if SERIAL_VERBOSE
 static void mp_crumb(const char *step);
 #define MP_CRUMB(step) mp_crumb(step)
@@ -1080,6 +1081,7 @@ static void mp_hook_attach(void) {   /* campaign_begin_state, right after gamepl
 #else
 #define mp_mode 0
 #define mp_leave 0
+#define MP_LEAVE_STATUS 6
 #define MP_HUMAN_FIRED() ((void)0)
 static inline void mp_level_tick(void) {}
 #define mp_level_vehicles_present() 0
@@ -34106,7 +34108,7 @@ after_input:
                 MP_CRUMB("tick");
 #endif
                 PROFILE_JOB(FP_SCRIPT, mp_level_tick());
-                if(mp_leave) { paused=campaign_error[0] ? -1 : 6;break; }
+                if(mp_leave) { paused=MP_LEAVE_STATUS;break; }
 #if DCE_MULTIPLAYER
                 MP_CRUMB("ticked");
                 MP_CRUMB("send");

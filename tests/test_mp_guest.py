@@ -79,10 +79,9 @@ static void mp_level_human_spawn(const mp_start_t *s) {
         cc = shutil.which(os.environ.get("CC", "gcc"))
         self.assertIsNotNone(cc)
         for file in ("src/level.c", "src/gameplay.c", "src/gameplay.h"):
-            # Upstream 68f24377 added shared menu/place presentation, merged
-            # at 60ecfa5b. Hold level.c to that merged source baseline;
+            # level.c: held to upstream 42c8435a, whose campaign commits the merge takes.
             # gameplay.c/h still match the original pre-guest checkpoint.
-            baseline = "60ecfa5b" if file == "src/level.c" else "4a7fe614"
+            baseline = "42c8435a" if file == "src/level.c" else "4a7fe614"
             old = subprocess.check_output(["git", "show", f"{baseline}:{file}"], cwd=ROOT).decode("utf-8")
             new = (ROOT / file).read_text(encoding="utf-8")
             outputs = []
