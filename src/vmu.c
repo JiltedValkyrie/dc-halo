@@ -41,6 +41,13 @@ static vmu_cortana_t cortana;   /* one Cortana: every VMU showing her shows the 
 static vmu_loadout_t loadout;               /* the newest sample (zero: no player yet, LOADOUT centred) */
 static vmu_loadout_t loadout_shown[VMU_SLOTS];   /* what each LOADOUT LCD last showed */
 
+int vmu_match_active(void) __attribute__((weak));   /* MP ELF: a match runs (level.c); campaign ELF: no such symbol */
+/* VMU 1's default is LEADERBOARD (user 11-05): outside a match, in the campaign and FIREFIGHT too, it shows LOADOUT rather than an empty board. */
+static int vmu_shown(const int *screens, int i) {
+    const int s = vmu_screen_effective(screens, i);
+    return s == VMU_SCREEN_LEADERBOARD && !(vmu_match_active && vmu_match_active()) ? VMU_SCREEN_LOADOUT : s;
+}
+
 static void render(int screen, const vmu_stats_t *st, int frame, uint8_t bmp[LCD_BYTES]) {   /* frame: the Cortana frame, read once by the caller */
     char line[16];
     memset(bmp, 0, LCD_BYTES);
@@ -116,7 +123,7 @@ void vmu_screens_show(const int *screens, const vmu_stats_t *stats) {
     if (!stats) stats = &zero;
     int cortana_now = vmu_cortana_frame(&cortana, (uint32_t)timer_ms_gettime64());   /* one clock read for every LCD */
     for (int i = 0; (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
-        int screen = i < VMU_SLOTS ? vmu_screen_effective(screens, i) : VMU_DARK;
+        int screen = i < VMU_SLOTS ? vmu_shown(screens, i) : VMU_DARK;
         int remembered = i < LCD_MAX;
         if ((screen == VMU_SCREEN_LOGO || screen == VMU_DARK) && remembered && showing[i] == screen) continue;   /* static: already there */
         if (screen == VMU_SCREEN_LOADOUT && remembered && showing[i] == screen && !memcmp(&loadout_shown[i], &loadout, sizeof(loadout))) continue;   /* unchanged */
@@ -133,7 +140,7 @@ void vmu_screens_show(const int *screens, const vmu_stats_t *stats) {
 }
 
 int vmu_screens_loadout(const int *screens) {
-    for (int i = 0; i < VMU_SLOTS; i++) if (vmu_screen_effective(screens, i) == VMU_SCREEN_LOADOUT) return 1;
+    for (int i = 0; i < VMU_SLOTS; i++) if (vmu_shown(screens, i) == VMU_SCREEN_LOADOUT) return 1;
     return 0;
 }
 
@@ -143,7 +150,7 @@ void vmu_loadout_tick(const int *screens, const vmu_loadout_t *l) {
     loadout = *l;
     if (!showing_valid) return;   /* vmu_screens_show has not drawn yet: it draws this sample */
     for (int i = 0; i < VMU_SLOTS && (dev = maple_enum_type(i, MAPLE_FUNC_LCD)) != NULL; ++i) {
-        if (vmu_screen_effective(screens, i) != VMU_SCREEN_LOADOUT || (showing[i] == VMU_SCREEN_LOADOUT && !memcmp(&loadout_shown[i], &loadout, sizeof(loadout)))) continue;
+        if (vmu_shown(screens, i) != VMU_SCREEN_LOADOUT || (showing[i] == VMU_SCREEN_LOADOUT && !memcmp(&loadout_shown[i], &loadout, sizeof(loadout)))) continue;
         memset(bmp, 0, LCD_BYTES);
         vmu_loadout_render(&loadout, bmp);
         int written = vmu_draw_lcd_rotated(dev, bmp) == MAPLE_EOK;   /* not written (maple busy): the next tick tries again */

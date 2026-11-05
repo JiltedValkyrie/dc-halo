@@ -72,7 +72,7 @@ int menu_settings_row_id(const menu_t *m, int row) {
     return SROW_DEFAULTS;
 }
 
-static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LOADOUT, VMU_SCREEN_CORTANA };   /* F-VMU-LOADOUT (her 11-03) */
+static const int vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LEADERBOARD, VMU_SCREEN_CORTANA };   /* F-VMU-LOADOUT (her 11-03); VMU 1 LEADERBOARD (user 11-05): LOADOUT shows outside a match (vmu.c) */
 void vmu_screens_defaults(int screens[VMU_SLOTS]) { memcpy(screens, vmu_defaults, sizeof(vmu_defaults)); }
 
 const char *vmu_screen_name(int screen) {
@@ -111,6 +111,7 @@ void vmu_screen_step(int screens[VMU_SLOTS], int slot, int back) {
 
 void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare) {   /* Lead 11-03: only all four nibbles at the old defaults; any choice the player made is kept */
     if (screens[0] == VMU_SCREEN_CORTANA && screens[1] == VMU_SCREEN_FPS && *spare == VMU_SPARE_DEFAULT) { vmu_screens_defaults(screens); *spare = VMU_SPARE_CHOSEN; }
+    else if (screens[0] == VMU_SCREEN_LOADOUT && screens[1] == VMU_SCREEN_CORTANA && *spare == VMU_SPARE_DEFAULT) { vmu_screens_defaults(screens); *spare = VMU_SPARE_CHOSEN; }   /* the 11-03 pair, never chosen: LEADERBOARD (user 11-05) */
 }
 
 static void controls_defaults(menu_t *m) {

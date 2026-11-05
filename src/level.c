@@ -38995,6 +38995,7 @@ static mp_run_t *mp_run;
 #include "vmu_leaderboard.h"
 /* Synchronous sample: local game rows already contain applied guest authority.
  * Native presentation probe has no score binding and must not display zeros. */
+int vmu_match_active(void) { return mp_run && !mp_leave && (mp_mode == 1 || mp_mode == 2); }
 void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) {
     mp_run_t *r=mp_run;
     if (!r || !r->ready || mp_leave || (mp_mode!=1 && mp_mode!=2) ||
