@@ -38739,6 +38739,7 @@ static int mp_level_guest(void) {
  * Name the registers, the interrupted thread and the last step, then carry on so the next fault shows too. */
 #define MP_DMAC ((volatile uint32_t *)0xffa00000)
 static const char *volatile mp_crumb_last = "none";
+static volatile uint32_t mp_crumb_seq;
 static void mp_dmte0_diag(irq_t code, irq_context_t *c, void *d) {
     static unsigned rows;
     (void)code; (void)d;
@@ -38766,7 +38767,7 @@ static void mp_dmte0_diag(irq_t code, irq_context_t *c, void *d) {
 static void mp_crumb(const char *step) {
     static unsigned rows, dmac_rows;
     static uint32_t chcr0;
-    mp_crumb_last = step;
+    mp_crumb_last = step; mp_crumb_seq++;
     const uint32_t chcr = MP_DMAC[3];
     if (chcr != chcr0 && dmac_rows < 16) {   /* any channel 0 change, interrupt or not, between two named steps */
         dmac_rows++; printf("DMAC0 chcr %08lx -> %08lx at %s\n", (unsigned long)chcr0, (unsigned long)chcr, step);
@@ -38774,6 +38775,48 @@ static void mp_crumb(const char *step) {
     chcr0 = chcr;
     if (rows >= 120 || !mp_level_guest() || !mp_run->online.snapshot.clock.valid) return;
     rows++; printf("GUEST %s\n", step);
+}
+/* Test images: one row a second from its own thread, above the game thread, so a hang names its step.
+ * Once the steps stop moving for 3 s, each thread's saved pc, pr and stack, 12 times at most. */
+typedef struct { char label[16]; int state; const char *wait; uint32_t pc, pr, sp, stack[12]; } mp_hb_thread_t;
+typedef struct { unsigned n; mp_hb_thread_t t[16]; } mp_hb_list_t;
+static mp_hb_list_t mp_hb_list;
+static int mp_hb_copy(kthread_t *t, void *user) {
+    mp_hb_list_t *l = user;
+    if (l->n >= 16) return 0;
+    mp_hb_thread_t *o = &l->t[l->n++];
+    strncpy(o->label, t->label, sizeof o->label - 1); o->label[sizeof o->label - 1] = 0;
+    o->state = (int)t->state; o->wait = t->wait_msg;
+    o->pc = t->context.pc; o->pr = t->context.pr; o->sp = t->context.r[15];
+    const uint32_t base = (uint32_t)t->stack, top = base + (uint32_t)t->stack_size;
+    for (unsigned i = 0; i < 12; i++) {
+        const uint32_t at = (o->sp & ~3u) + i * 4u;
+        o->stack[i] = base && at >= base && at + 4u <= top ? *(const uint32_t *)at : 0u;
+    }
+    return 0;
+}
+static void *mp_hb_thread(void *unused) {
+    uint32_t seq = 0, stalled = 0; unsigned dumps = 0;
+    (void)unused;
+    for (;;) {
+        thd_sleep(1000);
+        const uint32_t now = mp_crumb_seq;
+        stalled = now == seq ? stalled + 1u : 0u; seq = now;
+        printf("HB ms=%lu step=%s seq=%lu stalled=%lus chcr0=%08lx\n", (unsigned long)timer_ms_gettime64(), mp_crumb_last, (unsigned long)now,
+               (unsigned long)stalled, (unsigned long)MP_DMAC[3]);
+        if (stalled < 3u || !now || dumps >= 12u) continue;
+        dumps++;
+        const int was = irq_disable();
+        mp_hb_list.n = 0; thd_each(mp_hb_copy, &mp_hb_list);
+        irq_restore(was);
+        for (unsigned i = 0; i < mp_hb_list.n; i++) {
+            const mp_hb_thread_t *t = &mp_hb_list.t[i];
+            printf("HB thread %s state=%d wait=%s pc=%08lx pr=%08lx sp=%08lx\n", t->label, t->state, t->wait ? t->wait : "-", (unsigned long)t->pc, (unsigned long)t->pr, (unsigned long)t->sp);
+            for (unsigned w = 0; w < 12; w += 4)
+                printf("HB  %08lx %08lx %08lx %08lx\n", (unsigned long)t->stack[w], (unsigned long)t->stack[w + 1], (unsigned long)t->stack[w + 2], (unsigned long)t->stack[w + 3]);
+        }
+    }
+    return NULL;
 }
 #endif
 
@@ -40458,6 +40501,11 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     }
 #if SERIAL_VERBOSE
     irq_set_handler(EXC_DMAC_DMTE0, mp_dmte0_diag, NULL);
+    static int hb_started;
+    if (!hb_started) {
+        const kthread_attr_t hb = { .create_detached = true, .stack_size = 16 * 1024, .prio = PRIO_DEFAULT - 1, .label = "mp-heartbeat" };
+        hb_started = thd_create_ex(&hb, mp_hb_thread, NULL) != NULL;
+    }
 #endif
     /* Publisher stopped at LOAD (mp_lobby_publish_open): let its TLS job and heap
      * go before the map allocates. Keep-alives continue. Bound: one HTTPS deadline. */
