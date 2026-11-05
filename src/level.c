@@ -23017,14 +23017,27 @@ static void sun_occl_update(int rays) {
 
 /* The chain's headers, one lazy upload, once a level. No depth test: OpenCE draws the reflections over the world, only the occlusion fraction gates them (rasterizer_lights.c:923-1192). */
 static pvr_poly_hdr_t sun_flare_hdr[SUN_FLARE_BITMAPS];
+static uint32_t sun_flare_epoch;                   /* entry_epoch the headers were built under */
+static int sun_flare_entry[SUN_FLARE_BITMAPS];     /* the entries behind them, their VRAM address and side then */
+static pvr_ptr_t sun_flare_mem[SUN_FLARE_BITMAPS];
+static uint32_t sun_flare_side[SUN_FLARE_BITMAPS];
 static int sun_flare_ready(void) {
-    if (sun_flare_state) return sun_flare_state == 1;
+    /* A header holds its texture's VRAM address and format. A texture the load freed or shrank since (trim, fit_shrink_one, texcap_drop, the next level) leaves the header on
+     * another texture's memory: seven translucent cards of garbage (d40 x70, her b2 boot, "the sun looks like the inside of a microprocessor"). Rebuild when any of it moved. */
+    if (sun_flare_state) {
+        int same = sun_flare_epoch == entry_epoch;
+        for (int i = 0; same && sun_flare_state == 1 && i < SUN_FLARE_BITMAPS; i++)
+            same = textures[sun_flare_entry[i]].mem == sun_flare_mem[i] && entries[sun_flare_entry[i]].side == sun_flare_side[i];
+        if (same) return sun_flare_state == 1;
+    }
     sun_flare_state = 2;
+    sun_flare_epoch = entry_epoch;
     for (int i = 0; i < SUN_FLARE_BITMAPS; i++) {
         const int entry = find_entry(sun_flare_tag(map_current()), i);
         gpu_texture *t = entry >= 0 ? texture_for(entry) : NULL;
         if (!t) { printf("SUN FLARE off: bitmap %d not uploaded, plain corona\n", i); return 0; }
         const pak_texture *e = &entries[entry];
+        sun_flare_entry[i] = entry; sun_flare_mem[i] = t->mem; sun_flare_side[i] = e->side;
         pvr_poly_cxt_t c;
         pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
         c.gen.culling = PVR_CULLING_NONE;
@@ -23075,6 +23088,20 @@ static void sun_quad(float v[4][XF_STRIDE], uint32_t argb) {
 
 /* One additive disc on the sky light (sun_glow.h). Submitted with the sky, on the translucent list, so opaque
  * world depth hides it and alpha-tested limbs, blended in this list and sorted nearer, cover it. Four vertices, flare maps' gameplay eight with the core. No fog: the sky glow is not a world surface. */
+/* d40 x70's cockpit shots (int_2, int_3, int_4: the scenario's empty d40_space BSP, the Chief seated in a posed actor model). OpenCE draws a lens flare only with
+ * internal__occlusion_pixels > 0 (rasterizer_lights.c:955), a depth-buffer count of the sun disc over everything drawn; our cinema has no collision rays there and the
+ * forced fraction 1 (cine) draws the chain with depth ALWAYS, so a sun behind the cockpit shows through it (Parity's 138.1 / 139.8 s captures). The cockpit hides the sun in
+ * every one of those shots: no flare. Scene seconds = tick / 30 of the script's shot windows; x70_legendary runs 0.5 s later. Data, no RAM. */
+static int cinematic_x70_cockpit(void) {
+    static const float win[2][3][2] = {
+        { { 63.13f, 69.13f }, { 75.13f, 83.13f }, { 101.47f, 1.0e9f } },
+        { { 63.63f, 69.63f }, { 75.63f, 83.63f }, { 101.97f, 1.0e9f } } };
+    const cinematic_frame_t *f = cinematic_frame();
+    if (!f || stats_scene > 1u || f->bsp != 9u) return 0;
+    for (int i = 0; i < 3; i++)
+        if (f->elapsed >= win[stats_scene][i][0] && f->elapsed < win[stats_scene][i][1]) return 1;
+    return 0;
+}
 static void draw_sun(void) {
     float corner[4][5], rgb[3], alpha;
     const int occl = sun_occl_here();
@@ -23085,7 +23112,8 @@ static void draw_sun(void) {
     }
     /* Flare maps' gameplay: the ghosts show wherever the sun is on screen, past the corona's cutoff, so the occlusion runs there too */
     /* A cutscene with no collision loaded: the same projection through its camera, no rays (DEPARTURE: F-SUN-MAPS); the cluster's sky_index still says indoors */
-    const int cine = !occl && sun_flare_tag(map_current()) && (cinema_mode || cinematic_on) && !gallery_on;
+    int cine = !occl && sun_flare_tag(map_current()) && (cinema_mode || cinematic_on) && !gallery_on;
+    if (cine && map_current() == 9u && cinematic_x70_cockpit()) cine = 0;   /* DEPARTURE F-X70-COCKPIT-FLARE: see cinematic_x70_cockpit */
     float sv[3] = { 0, 0, 0 };
     float share = 0.0f;
     const int cut = occl && sun_in_cine && (sun_cam_cut() | sun_was_reset);   /* every cutscene frame, so the last camera is the last frame's; a pan back on screen = a cut */
@@ -35321,6 +35349,17 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         } else {
             float centre[3];
             const int rel=frame->focus_object!=UINT32_MAX,have_centre=rel && cinematic_focus(frame,centre);
+            if(map_current()!=MAP_A10 && !rel && frame->camera_cut_serial>cine_obs_serial && frame->camera_cut_serial!=frame->camera_serial) {
+                /* a cut (`camera_set a 0`) and the drift after it (`camera_set b N`) on one tick reach this frame together: the observer jumps to a first, so the drift eases from
+                 * the shot's own start, not from the last shot's end (x70, c40, b40: every shot glided in from the one before; a10's x10 flyby keeps its 2026-10-21 look) */
+                cam_obs_params_t cut;
+                memset(&cut,0,sizeof(cut));
+                cut.fov=frame->camera_cut[6];
+                cam_obs_axes(frame->camera_cut[3],frame->camera_cut[4],frame->camera_cut[5],cut.forward,cut.up);
+                memcpy(cut.focus,frame->camera_cut,12);
+                cam_observer_reset(&cine_obs);   /* the next command jumps (a cut ends at rest) */
+                cam_observer_command(&cine_obs,&cut,0.0f,0);
+            }
             if((frame->camera_serial!=cine_obs_serial || !cine_obs.valid) && (!rel || have_centre)) {
                 cine_obs_serial=frame->camera_serial;
                 cam_obs_params_t t;

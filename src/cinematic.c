@@ -670,6 +670,8 @@ static int apply(const event_t *e) {
         memcpy(frame.focus_offset, focus_pending_offset, 12);
         focus_pending = 0;
         frame.camera_serial++;
+        if (e->value[7] <= 0.0f && frame.focus_object == UINT32_MAX) { frame.camera_cut_serial = frame.camera_serial; memcpy(frame.camera_cut, e->value, sizeof(frame.camera_cut)); }
+        else if (frame.focus_object != UINT32_MAX) frame.camera_cut_serial = 0;   /* a focus-object camera supersedes a same-tick cut (review fix) */
         frame.fp_object = UINT32_MAX;   /* scripted_camera_set: the camera point mode */
         memcpy(frame.camera_target, e->value, sizeof(frame.camera_target));
         frame.camera_seconds = e->value[7] * (1.0f / 30.0f);
