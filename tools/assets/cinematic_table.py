@@ -307,7 +307,7 @@ def main(argv=None):
     tag_paths = {t: v.path for t, v in bc.map_tags().items()}
     oce = OpenCE()
     a.out.mkdir(parents=True, exist_ok=True)
-    playing_dialogue = a.map in ("a10", "a30", "a50", "b30", "b40")   # src/map.c map_has_dialogue
+    playing_dialogue = True   # src/map.c map_has_dialogue: true on every campaign map (dialogue_index.bin is baked and played on all ten)
     for scene_name, script, options in scenes:
         c.rows, c.thread = [], []
         events, ticks, first_bsp, report = c.compile_scene(scene_name)

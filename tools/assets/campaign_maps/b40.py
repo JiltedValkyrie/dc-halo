@@ -58,7 +58,8 @@ CINEMATIC_SCENES = (("extraction", "cutscene_extraction", {"bsp": 2, "skippable"
                     # sleepers_rev) and the Pelican the scene wakes (pelican_up, played inline in the scene's cast) are the movie; the VM runs the BSP switch, the
                     # players' teleports and the wake of pelican_up around it, then cutscene_insertion_b as written (intro_dialogue, the ride, cinematic_stop).
                     ("insertion", "cutscene_insertion_a", {"bsp": 3, "movie_at": "cinematic_start", "vm": ("switch_bsp", "object_teleport", "wake")}))
-CINEMATIC_WAKE_INLINE = ("pelican_up",)
+CINEMATIC_WAKE_INLINE = ("pelican_up", "extraction_music")   # extraction_music: the campaign VM only woke it after the scene, the music plays inside it
+CINEMATIC_WAKE_VM_SKIP = ("extraction_music",)
 # OpenCE wakes pelican_up at tick 300 of cutscene_insertion_a (camera insertion_1b over 300 ticks, `sleep 300`) and the scene runs 270 more (sleep 150, sleep 60,
 # camera sleepers_rev_1c over 60, sleep (camera_time) 60), so the gameplay Pelican's recording, which the VM starts after the movie, starts 270 ticks in
 # (tests/test_cinematics_flag.py sums the script's sleeps).

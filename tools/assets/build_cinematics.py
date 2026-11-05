@@ -50,6 +50,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import struct
 import sys
 
@@ -239,6 +240,7 @@ MAX_VPATH_TICKS = 2048  # src/cinematic.c CINE_VPATH_TICKS
 # the bridge crew, the hangar's Warthog / Scorpion / Pelican runs and the marines running past (hangar_1, hangar_2: OpenCE hs_wake starts a thread beside the caller)
 # x30 (2026-10-21): the Autumn's pyro and the Covenant fire (autumn_ext wakes heavy_fire_1 / _2 and pass_pyro, minimum_safe_distance safe_pyro, buck_up
 # approach_setup): their effect_new calls are the explosions and the space beams the scene shows
+SPEAKER_SUFFIX_MODELS = {"chief": "characters" + chr(92) + "cyborg" + chr(92) + "cyborg", "monitor": "characters" + chr(92) + "monitor" + chr(92) + "monitor"}   # F-CINE-MOUTH-SPEAKER: the tag suffix -> the speaker's model
 WAKE_INLINE = ("x10_crew_", "x10_hog_", "x10_tankpel", "tank_run_", "heavy_fire_", "pass_pyro", "safe_pyro", "approach_setup")
 EVENT = struct.Struct("<4I8f")
 KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "biped palette", 1),
@@ -427,6 +429,7 @@ class Compiler:
         import campaign_maps
         self.inventory = inventory
         # the map module's CINEMATIC_WAKE_INLINE (script name prefixes), else a10's WAKE_INLINE
+        self.map_name = map_name
         self.wake_inline = tuple(getattr(campaign_maps.load(map_name), "CINEMATIC_WAKE_INLINE", WAKE_INLINE))
         self.baked_places = getattr(campaign_maps.load(map_name), "CINEMATIC_BAKED_PLACES", {})   # F-C10-X50: scene name -> ai_place rows baked as actors
         self.scenes = scenes if scenes is not None else campaign_maps.cinematic_scenes(campaign_maps.load(map_name))
@@ -456,11 +459,13 @@ class Compiler:
         self.durations = {**silent_conversation_durations(audio), **scripted_sound_durations(audio, map_name)}
         self.streamed = set()
         self.dialogue_tags = set()
+        self.dialogue_paths = {}   # tag -> sound path, for the speaker named by the tag's suffix (none_speaker)
         for e in audio["entries"]:
             if e["pak"] in ("dialog", "music", "cutscene"):
                 self.streamed.add(e["tag"])
             if e["sound"].startswith("sound\\dialog\\"):
                 self.dialogue_tags.add(e["tag"])
+                self.dialogue_paths[e["tag"]] = e["sound"]
         self.templates = {}
         self.animation_end, self.animation_name = {}, {}   # per scene (compile_scene resets them); here for callers that create without a scene
         self.seats, self.seat_loop = {}, {}
@@ -487,6 +492,29 @@ class Compiler:
             if tag in models:
                 self.templates[index] = (models[tag], [*placement["position"], *placement["rotation"], 1.0, float(kind_id)],
                                          placement.get("desired permutation", 0))
+
+    def none_speaker(self, tag):
+        """F-CINE-MOUTH-SPEAKER (ADDITION, not OpenCE): a dialogue line whose script source is `none` (sound_impulse_start ... none: scripted_sound_new game_sound.c:525-583 plays it unspatialized,
+        sound_manager.c:3657-3666 moves no mouth) gets the speaker its tag names (`..._030_chief`, `..._310_monitor`) when exactly one object of that character exists in the scene, else -1 (no mouth).
+        Not a10 (frozen, its none lines stay mouthless)."""
+        if self.map_name == "a10":
+            return -1
+        match = re.search(r"_\d+_([a-z]+)$", self.dialogue_paths.get(tag, ""))
+        model = SPEAKER_SUFFIX_MODELS.get(match.group(1)) if match else None
+        if not model:
+            return -1
+        found = [i for i in sorted(self.exists) if i in self.templates and self.model_names.get(self.active_models.get(i, self.templates[i][0])) == model]
+        return found[0] if len(found) == 1 else -1
+
+    def music_path(self, tag):
+        return ht.load_map(MAP).tags[tag].path
+
+    def music_carry(self, tag):
+        """F-CINE-MUSIC-WAKE (Lead 2026-11-05): the music loops the map module's CINEMATIC_MUSIC_CARRY names (the sound's last path part) go on into the level when the scene ends, as OpenCE (the
+        music script is its own thread, game_sound.c:748-794). MUSIC value[0] = 1; the runtime reads it once Senior adds the carry (cinematic.c / level.c teardown). Unmarked music ends with the scene."""
+        import campaign_maps
+        names = getattr(campaign_maps.load(self.map_name), "CINEMATIC_MUSIC_CARRY", ())
+        return bool(names) and self.music_path(tag).rsplit(chr(92), 1)[-1] in names
 
     def permutation_variant(self, model, region, permutation):
         """The variant number of the model's permutation named `permutation` in the region named `region` (model_region_permutation.variant_number), None when the model has none."""
@@ -1641,14 +1669,18 @@ class Compiler:
             tag = val(0)
             opcode = (SOUND if tag in self.streamed else SFX) if name == "sound_impulse_start" else MUSIC
             source = -1
+            mouth_only = False
             if name == "sound_impulse_start" and tag in self.dialogue_tags:
                 source = val(1)
+                mouth_only = source < 0
+                if mouth_only:
+                    source = self.none_speaker(tag)
                 if source >= 0:
                     self.speakers.add(source)
             # OpenCE sound_manager.c routes speech mouth data to the impulse
             # sound's emitting object. Keep it on x10/x20/x30's cue.
             self.emit(opcode, tag, max(0, min(255, round(val(2) * 255))),
-                      ((float(source), *self.sound_distances(tag)) if source >= 0 else (float(source),)) if opcode == SOUND else ())
+                      ((float(source), *((0.0, 0.0) if mouth_only else self.sound_distances(tag))) if source >= 0 else (float(source),)) if opcode == SOUND else ((1.0,) if opcode == MUSIC and self.music_carry(tag) else ()))   # mouth_only: none_speaker's actor moves the mouth, the line stays unspatialized (maximum distance 0: dialogue_play_at), as OpenCE's none
             if name == "sound_impulse_start":
                 if tag not in self.durations:
                     raise ValueError(f"required cinematic audio missing: tag {tag}")

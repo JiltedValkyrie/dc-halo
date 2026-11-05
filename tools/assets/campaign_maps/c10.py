@@ -40,7 +40,8 @@ CINEMATIC_SCENES = (("x50", "x50", {"bsp": 2, "skippable": True, "movie_at": "ci
                                                            "vm": ("wake", "switch_bsp", "object_teleport", "device_set_position")}))
 # the threads x50 wakes beside the camera thread, played inline from their wake tick (build_cinematics.py WAKE_INLINE, d40 precedent): door_open (sleep 234, then device_set_position 1.0:
 # the bashed door opens at 3:15 of the scene) and the_horror (Jenkins' 9 infection forms, FREE_ACTORS). control_infection is NOT listed (62-102 forms, Senior's call, 2026-11-02)
-CINEMATIC_WAKE_INLINE = ("door_open", "the_horror", "control_infection")
+CINEMATIC_WAKE_INLINE = ("door_open", "the_horror", "control_infection", "extraction_music")   # extraction_music: the campaign VM only woke it after the scene, the music plays inside it
+CINEMATIC_WAKE_VM_SKIP = ("extraction_music",)
 # control_infection's ai_place rows as baked scene actors (Halo: DCE DEPARTURE, no AI in a baked scene, F-C10-X50): OpenCE's 3 places of control_room_f (24 each) and back_r 18 + back_l 12 are 62-102 forms, here 24, 8 per place (+0, +91, +181),
 # at their real starting locations, walking their own command lists; back_r and back_l places bake nothing. Same-list forms share one path (54 of 64 CINE_PATH_COUNT used): the route is offset by the form's start.
 CINEMATIC_BAKED_PLACES = {"x50": {"encounter": "infection", "squad": "control_room_f", "template": "infection_1", "waves": ((10, 11, 0, 6, 18, 24, 27, 12), (13, 14, 1, 7, 19, 25, 28, 17), (15, 2, 8, 20, 26, 29, 16, 3))}}

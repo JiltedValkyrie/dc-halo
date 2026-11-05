@@ -1154,6 +1154,7 @@ class Compiler:
         statements before options["movie_at"] run, the scene plays where that statement stands (the camera, the cast, the fades, the sounds and the sleeps are in the scene), the
         ones after run. A teleport counts only when it moves a player (object_teleport (player0) ...): the cast's teleports are the scene's."""
         keep = set(options["vm"])
+        inline = tuple(getattr(self.map, "CINEMATIC_WAKE_VM_SKIP", ()))
         _, statements, _ = self.parse(self.roots[name]["root"])
         played, taken = False, []
         self.inline_stack.append(name)
@@ -1168,6 +1169,8 @@ class Compiler:
                     continue
                 if function == "object_teleport" and self.parse(arguments[0])[0] not in ("player0", "player1"):
                     continue
+                if function == "wake" and self.inv["scripts"][self.nodes[arguments[0]]["data"] & 0xffff]["name"].startswith(inline):
+                    continue   # CINEMATIC_WAKE_VM_SKIP: the scene plays this script inline; woken here too (after the scene) its music loop would start again 26-44 ticks later, in the level
                 self.statement(a)
                 taken.append(function)
         finally:

@@ -73,6 +73,8 @@ B30_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "set", "game_save", "ga
 SKIPPABLE_BODIES = ("cutscene_extraction_exit", "cutscene_map")   # cutscene_map: obj_shafta_goal `(if (cinematic_skip_start) (cutscene_map))`
 # 2026-10-30 (GAMEPLAY_CUTSCENES gap 4): cutscene_map (the Halo control centre holo map after the cave: switch_bsp 1, the Chief on the b30holomap custom animation with his rifle, the four camera points, Cortana's line) is a baked
 # locked scene too (it was compiled in the level with unit_custom_animation_at_frame and objects_attach rejected, the stand-in Chief without the holo pose); the VM runs the BSP switch and the players' teleports.
+CINEMATIC_WAKE_INLINE = ("ledge_music", "extraction_music")   # the campaign VM only woke them after the scene, the music plays inside it
+CINEMATIC_WAKE_VM_SKIP = ("ledge_music", "extraction_music")
 CINEMATIC_SCENES = (("ledge", "cutscene_ledge", {"vm": B30_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("extraction_exit", "cutscene_extraction_exit", {"skippable": True, "vm": B30_SCENE_VM, "movie_at": "cinematic_start", "precreated": {"extraction_pelican": 10}}),
                     ("map", "cutscene_map", {"bsp": 1, "skippable": True, "vm": B30_SCENE_VM + ("ai_conversation", "fade_in"), "movie_at": "cinematic_start"}))   # last: the scene index is the row

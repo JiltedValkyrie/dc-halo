@@ -19,7 +19,7 @@ class Places(unittest.TestCase):
         self.assertEqual(("infection", "control_room_f"), (options["encounter"], options["squad"]))
 
     def test_c10_wakes(self):
-        self.assertEqual(("door_open", "the_horror", "control_infection"), campaign_maps.load("c10").CINEMATIC_WAKE_INLINE)
+        self.assertEqual(("door_open", "the_horror", "control_infection", "extraction_music"), campaign_maps.load("c10").CINEMATIC_WAKE_INLINE)   # extraction_music: F-CINE-MUSIC-WAKE
 
     def test_other_maps_have_none(self):
         for name in ("a10", "a30", "a50", "b30", "b40", "c20", "c40", "d20", "d40"):
