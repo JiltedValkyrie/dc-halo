@@ -26602,6 +26602,9 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
  * the unit was in, advanced to now; NULL: none). m: an animated model with a DCDA row. Returns the corpse slot or -1 (no clip, no room);
  * *out_yaw the turned facing, *out_frames the clip's length, *out_from_table 0 for the seat fallback. */
 static const char *body_fail;   /* why the last body_start returned -1 (the DEATH row) */
+#if SERIAL_VERBOSE
+static int body_dbg_head, body_dbg_landing, body_dbg_clip, body_dbg_frames, body_dbg_hard;   /* what its table lookup said (F138: the DEATH row of a "no clip") */
+#endif
 static int body_start(const model_t *m, uint32_t actor_id, int is_player, const float pos[3], float yaw, const float dir[3],
                       unsigned side, unsigned part, int hard, unsigned flags, int reorient, const gameplay_anim_t *from,
                       float *out_yaw, int *out_frames, int *out_from_table) {
@@ -26611,8 +26614,14 @@ static int body_start(const model_t *m, uint32_t actor_id, int is_player, const 
     int head = (flags & (GP_HITF_NO_PING | GP_HITF_SILENT)) ? -1 : anim_damage_head(d, type, (int)side, (int)part);
     int from_table = head >= 0;
     if (head < 0) head = anim_damage_landing_dead(d);
+#if SERIAL_VERBOSE
+    body_dbg_head = from_table ? head : -1; body_dbg_landing = anim_damage_landing_dead(d); body_dbg_hard = hard;
+#endif
     int clip = head >= 0 ? anim_damage_pick(d, head, gameplay_random01()) : -1;
     int frames = anim_frame_count(set, clip);
+#if SERIAL_VERBOSE
+    body_dbg_clip = clip; body_dbg_frames = frames;
+#endif
     body_fail = "no clip";
     if (clip < 0 || frames <= 0) return -1;
     if (from_table && side != GP_SIDE_FRONT && anim_damage_is_front_clip(d, type, (int)part, clip)) side = GP_SIDE_FRONT;
@@ -26637,6 +26646,50 @@ static int body_start(const model_t *m, uint32_t actor_id, int is_player, const 
     return cs;
 }
 
+#if SERIAL_VERBOSE
+/* F138 (her b18 report: marines she killed went straight to the pose), PARITYTEST image only (SERIAL_VERBOSE; a release image prints the plain DEATH row below, as before): every death that
+ * falls back to the old pose prints one DEATH row with the cause, the first DEATH_LOG rows of a campaign start, then a "cap" row; DEATH n: a one line count (table clip / seat clip / old pose)
+ * every 10th death and as a map begins (campaign_begin_state: level_campaign reaches it at every begin_map, so the 40 rows are a map's). The row names the tag, how many models carry it and whether the first one has a graph and a rig (animated_model takes the first match:
+ * a second model of the tag would never be asked), and after a body_start failure what the lookup said: side, part, the table head (-1 none), the landing clip (-1 none), the clip
+ * picked and its frames. Not a per frame row: one per death, 40 at most. */
+#define DEATH_LOG 40
+static uint8_t death_logged;
+static uint32_t death_count[3];   /* table clip, seat clip (landing_dead), old pose */
+static void death_summary(void) {
+    const unsigned all = death_count[0] + death_count[1] + death_count[2];
+    if (all) printf("DEATH n %u: %u table clip, %u seat clip, %u old pose\n", all, (unsigned)death_count[0], (unsigned)death_count[1], (unsigned)death_count[2]);
+}
+static void death_note(int how) {   /* 0 table clip, 1 seat clip, 2 old pose */
+    death_count[how]++;
+    const unsigned all = death_count[0] + death_count[1] + death_count[2];
+    if (all % 10u == 0) death_summary();
+}
+static void death_old_row(const gameplay_actor_t *a, const model_t *m, const char *why) {
+    death_note(2);
+    if (death_logged >= DEATH_LOG) {
+        if (death_logged == DEATH_LOG) { death_logged++; printf("DEATH: %u rows printed, the DEATH n counts carry the rest\n", (unsigned)DEATH_LOG); }
+        return;
+    }
+    death_logged++;
+    unsigned same = 0, graph = 0, rig = 0;
+    const model_t *used = NULL;   /* the one animated_model reads: the player's body for the Chief's tag, else the first model of the tag */
+    if (models && player_body >= 0 && (uint32_t)player_body < model_count && models[player_body].tag == a->model_tag) used = &models[player_body];
+    for (uint32_t j = 0; models && j < model_count; j++)
+        if (models[j].tag == a->model_tag) { same++; if (!used) used = &models[j]; }
+    if (used) { graph = used->graph != NULL; rig = used->rig != NULL; }
+    if (m && m->graph->has_damage)   /* a body_start failure: what its table lookup said */
+        printf("DEATH actor %lu kind %u tag %lu: old pose (%s) %s side %u part %u flags %02x table head %d landing %d clip %d frames %d [%lu KB RAM free]\n", (unsigned long)a->id, (unsigned)a->kind,
+               (unsigned long)a->model_tag, why, body_dbg_hard ? "hard" : "soft", (unsigned)a->death_side, (unsigned)a->death_part, (unsigned)a->death_flags, body_dbg_head, body_dbg_landing,
+               body_dbg_clip, body_dbg_frames, (unsigned long)(sys_free_ram() / 1024));
+    else
+        printf("DEATH actor %lu kind %u tag %lu: old pose (%s) models %u first graph %u rig %u [%lu KB RAM free]\n", (unsigned long)a->id, (unsigned)a->kind, (unsigned long)a->model_tag, why,
+               same, graph, rig, (unsigned long)(sys_free_ram() / 1024));
+}
+#define DEATH_NOTE(how) death_note(how)
+#else
+#define DEATH_NOTE(how) ((void)0)
+#endif
+
 /* GP_EVENT_ACTOR_DEAD: the kill record is on the actor (death_side, death_part, death_hard, death_flags, death_dir). Returns 1 when a body
  * with a clip started, and sets the actor's dying time to the clip's length (slot reuse, autosave and the danger test follow it) and
  * *drop_delay to the weapon's drop delay (units.c:6817). 0 leaves the old death (the idle pose rolled 90 degrees for the actor's default
@@ -26647,8 +26700,12 @@ static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *drop_delay
     actor_melee[slot].active = actor_melee[slot].pending = 0;   /* and the melee attack state (2846 melee_attack_state = 0); the body blends from the swing's pose */
     const model_t *m = animated_model(a->model_tag);
     if (!m || !m->graph->has_damage) {   /* the old death: say why (her b18 report: marines she killed went straight to the pose) */
+#if SERIAL_VERBOSE
+        death_old_row(a, m, !m ? "no animated model" : "no death table");
+#else
         printf("DEATH actor %lu kind %u: old pose (%s) [%lu KB RAM free]\n", (unsigned long)a->id, (unsigned)a->kind, !m ? "no animated model" : "no death table",
                (unsigned long)(sys_free_ram() / 1024));
+#endif
         return 0;
     }
     anim_damage_thresholds_t th;
@@ -26658,9 +26715,14 @@ static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *drop_delay
     int cs = body_start(m, a->id, 0, a->pos, a->yaw, a->death_dir, a->death_side, a->death_part, a->death_hard, a->death_flags,
                         !(th.flags & ANIM_DAMAGE_DOES_NOT_REORIENT), &a->anim.base, &yaw, &frames, &from_table);
     if (cs < 0) {
+#if SERIAL_VERBOSE
+        death_old_row(a, m, body_fail ? body_fail : "?");
+#else
         printf("DEATH actor %lu kind %u: old pose (%s) [%lu KB RAM free]\n", (unsigned long)a->id, (unsigned)a->kind, body_fail ? body_fail : "?", (unsigned long)(sys_free_ram() / 1024));
+#endif
         return 0;
     }
+    DEATH_NOTE(from_table ? 0 : 1);
     corpse_pool.c[cs].variant1 = a->vlink == GP_VLINK_LINKED ? (uint8_t)(a->variant + 1u) : 0u;   /* its change colours (cc_colour_prepare) */
     a->yaw = yaw;
     gameplay_set_death_duration(&gameplay, slot, (float)frames * (1.0f / ANIM_FPS));
@@ -30010,6 +30072,15 @@ static void firefight_separate(void) {
 typedef struct { int16_t slot; uint16_t id; int32_t tick; float at[3]; uint8_t shown; } unload_watch_t;
 static unload_watch_t unload_watch[UNLOAD_WATCH];
 static uint8_t unload_watch_rows;
+#if SERIAL_VERBOSE
+static uint8_t unload_watch_capped;
+/* PARITYTEST image: a row the cap would drop is said once (F-AI-EXIT-IDLE: a log with fewer AIPOST rows than units that left the Pelican must not read as "the others were fine"). */
+static int unload_watch_row_ok(void) {
+    if(unload_watch_rows<UNLOAD_WATCH_ROWS) { unload_watch_rows++; return 1; }
+    if(!unload_watch_capped) { unload_watch_capped=1; printf("AIPOST: %u rows printed, later units are not shown\n",(unsigned)UNLOAD_WATCH_ROWS); }
+    return 0;
+}
+#endif
 static void unload_watch_add(int slot) {
     const gameplay_actor_t *a=&gameplay.actors[slot];
     for(int i=0;i<UNLOAD_WATCH;i++) {
@@ -30018,6 +30089,9 @@ static void unload_watch_add(int slot) {
         memcpy(unload_watch[i].at,a->pos,sizeof(unload_watch[i].at));
         return;
     }
+#if SERIAL_VERBOSE
+    if(unload_watch_row_ok()) printf("AIPOST: id %u slot %d not watched (all %u watches busy)\n",(unsigned)a->id,slot,(unsigned)UNLOAD_WATCH);
+#endif
 }
 static void unload_watch_frame(void) {
     for(int i=0;i<UNLOAD_WATCH;i++) {
@@ -30027,8 +30101,16 @@ static void unload_watch_frame(void) {
         if(ai_state.tick-w->tick<due) continue;
         w->shown++;
         const gameplay_actor_t *a=&gameplay.actors[w->slot-1];
+#if SERIAL_VERBOSE
+        if(!a->occupied || a->id!=w->id || w->id>=ai_state.rows) {   /* the slot was freed or given to another actor (a kill, a despawn, a respawn) before the row was due */
+            if(unload_watch_row_ok()) printf("AIPOST: id %u slot %d +%ld gone (%s)\n",(unsigned)w->id,w->slot-1,(long)(ai_state.tick-w->tick),!a->occupied ? "slot empty" : a->id!=w->id ? "slot reused" : "no AI row");
+            w->shown=2; continue;
+        }
+        if(!unload_watch_row_ok()) { w->shown=2; continue; }
+#else
         if(unload_watch_rows>=UNLOAD_WATCH_ROWS || !a->occupied || a->id!=w->id || w->id>=ai_state.rows) { w->shown=2; continue; }
         unload_watch_rows++;
+#endif
         const ai_unit_t *u=&ai_state.unit[w->id];
         const float dx=a->pos[0]-w->at[0],dy=a->pos[1]-w->at[1];
         printf("AIPOST: id %u slot %d +%ld enc %u sq %u plat %u uflags %02x state %u fpos %d list %d clflags %02x | actor st %d dormant %d/%d aiflags %04x goal %d tgt %d fac %d kind %d moved %.1f%s\n",
@@ -36102,6 +36184,10 @@ static int campaign_begin_state(unsigned difficulty) {
     if(spawn_tables_reserve((campaign.spawn_count+31u)&~31u)<0) return -1;
     if(ai_reset(&ai_state,&campaign,&ai_data)<0) return -1;
     memset(unload_watch,0,sizeof(unload_watch));unload_watch_rows=0;   /* AIPOST */
+#if SERIAL_VERBOSE
+    unload_watch_capped=0;
+    death_summary();memset(death_count,0,sizeof(death_count));death_logged=0;   /* F138: the count of the map that ends here, then a new one */
+#endif
     seat_pose_stale_logged=0;   /* RIDERPOSE */
     if(gameplay_copy(&checkpoint.combat,&gameplay)<0 || ai_state_copy(&checkpoint.ai,&ai_state)<0) return -1;
     if(map_info(map_current())->alpha) {   /* an Alpha map: no script, armed from the start, START POINT picks the BSP */
