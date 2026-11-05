@@ -1,14 +1,16 @@
 /* One PPP frame through the modem's 1 KB send ring, for net_kos.c's device (F-NET-MODEM). libppp sends a frame in many pieces (flag + address, protocol, each
  * data run, FCS: KOS addons/libppp/ppp.c ppp_send). On a healthy line this loops until every byte is taken, as KOS's own device does: a frame is never cut for a
- * full ring (the peer would discard it on its FCS). Only a dead line ends the wait: no carrier drops the rest of this frame; no byte taken for stall_ms also marks
- * the line dead, and every later send drops at once until the next dial clears this state. Plain C with no KOS, so the host test (tests/test_net_modem_tx.py) runs it. */
+ * full ring (the peer would discard it on its FCS). Only a stopped line ends the wait: no carrier, or no byte taken for stall_ms, drops the rest of this frame. A stall
+ * is never final: while it lasts each later frame gets one try with no wait, and the first byte taken ends it, since a console line stopped sending for 12 s and came
+ * back (11-05). Plain C with no KOS, so the host test (tests/test_net_modem_tx.py) runs it. */
 #ifndef NET_MODEM_TX_H
 #define NET_MODEM_TX_H
 #include <stddef.h>
 #include <stdint.h>
 
 typedef struct {
-    uint8_t in_frame, dead, line_dead;   /* the frame has begun; it was given up: its other pieces drop; no progress for stall_ms: all sends drop */
+    uint8_t in_frame, dead, stalled;   /* the frame has begun; it was given up: its other pieces drop; no byte taken for stall_ms: frames do not wait */
+    uint32_t stalls;                   /* stalls since the dial: a stall counts once however long it lasts */
 } net_modem_frame_t;
 
 typedef struct {
@@ -25,13 +27,14 @@ static inline int net_modem_tx_piece(net_modem_frame_t *f, const net_modem_io_t 
     int rc = 0;
     size_t done = 0;
     if (!f->in_frame) { f->in_frame = 1; f->dead = 0; }
-    if (f->dead || f->line_dead) rc = -1;
+    if (f->dead) rc = -1;
     uint32_t last = rc ? 0 : io->now_ms(io->ctx);
     while (!rc && done < len) {
         const int n = io->ready(io->ctx) ? io->write(io->ctx, data + done, (int)(len - done)) : 0;
-        if (n > 0) { done += (size_t)n; last = io->now_ms(io->ctx); continue; }
+        if (n > 0) { done += (size_t)n; f->stalled = 0; last = io->now_ms(io->ctx); continue; }
         if (!io->connected(io->ctx)) { f->dead = 1; rc = -1; break; }
-        if ((uint32_t)(io->now_ms(io->ctx) - last) >= stall_ms) { f->dead = f->line_dead = 1; rc = -1; break; }
+        if (f->stalled) { f->dead = 1; rc = -1; break; }
+        if ((uint32_t)(io->now_ms(io->ctx) - last) >= stall_ms) { f->stalled = f->dead = 1; f->stalls++; rc = -1; break; }
         io->wait(io->ctx);
     }
     if (end_of_frame) f->in_frame = 0;

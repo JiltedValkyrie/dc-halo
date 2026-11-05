@@ -26,7 +26,7 @@ static uint8_t crouch_latched;
 static float walk_vel[2];
 static elevator_rider_t player_lift={-1,0};
 static int campaign, born_local, born_remote, died_local, died_remote, views, audio_stops, resets, fail_spawn;
-static int run_state=1, rumbles;
+static int run_state=1, rumbles, own_shots;
 static char campaign_error[128];
 static uint64_t wire_ms;
 static unsigned wire_len, wire_sends;
@@ -152,6 +152,19 @@ static void guards_and_retry(void) {
     /* A removed/changed active weapon cannot credit the old unfinished reload. */
     weapon.reload_t=1; weapon.reload_total=10; weapon.mag=0; weapon.reserve=99;
     const mp_authority_player_t *a=&r.online.authority.player[0];
+    {   /* the guest's own shot: only a falling magazine or rising heat of the same weapon in the same hand */
+        weapon_t w; memset(&w,0,sizeof w); w.kind=1; w.mag=10; w.heat=0.5f;
+        CHECK(!mp_guest_own_shot(&w,1,10,0.5f,0,0,0));     /* nothing changed: also a repeated SNAP */
+        w.mag=9;  CHECK(mp_guest_own_shot(&w,1,10,0.5f,0,0,0));    /* a round gone; after dropped SNAPs still one */
+        CHECK(!mp_guest_own_shot(&w,1,10,0.5f,0,0,1));     /* respawn */
+        CHECK(!mp_guest_own_shot(&w,2,10,0.5f,0,0,0));     /* weapon switch, other kind */
+        CHECK(!mp_guest_own_shot(&w,1,10,0.5f,1,0,0));     /* the other hand holds the same kind */
+        w.mag=12; CHECK(!mp_guest_own_shot(&w,1,10,0.5f,0,0,0));   /* reload */
+        w.mag=10; CHECK(!mp_guest_own_shot(&w,1,10,0.5f,0,0,0));   /* pickup to reserve: magazine as it was */
+        w.heat=0.6f; CHECK(mp_guest_own_shot(&w,1,10,0.5f,0,0,0)); /* energy weapon */
+        w.heat=0.4f; CHECK(!mp_guest_own_shot(&w,1,10,0.5f,0,0,0));   /* cooling */
+        w.kind=WPN_TYPES; w.heat=1.0f; CHECK(!mp_guest_own_shot(&w,WPN_TYPES,10,0.5f,0,0,0));   /* empty hands */
+    }
     CHECK(mp_guest_inventory(&weapon,r.online.local_slots,a,0));
     CHECK(weapon.kind==WPN_PISTOL && weapon.mag==7 && weapon.reserve==42 && !weapon.slots[WPN_RIFLE].owned);
     CHECK(mp_guest_inventory(&weapon,r.online.local_slots,a,NET_INPUT_NONE));
