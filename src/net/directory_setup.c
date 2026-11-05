@@ -46,3 +46,8 @@ void directory_setup_poll(void) {
 int directory_setup_drained(void) {return !job.thread&&!job.wanted;}
 int directory_setup_device_changed(void) {return job.result.device!=directory_platform_device();}
 const directory_setup_view_t *directory_setup_view(void) {return &view;}
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+void directory_setup_present(uint8_t state,uint8_t needed) {
+    if(view.state!=state||view.needed!=needed){view.state=state;view.needed=needed;view.revision++;}
+}
+#endif
