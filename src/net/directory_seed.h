@@ -12,6 +12,12 @@ enum { DIRECTORY_SEED_OK, DIRECTORY_SEED_MISSING, DIRECTORY_SEED_BAD,
        DIRECTORY_SEED_WRITE, DIRECTORY_SEED_CLOCK };
 int directory_seed_consume(void *, directory_seed_read_fn, directory_seed_write_fn,
                            uint32_t utc, uint8_t entropy[64]);
+/* One VMU write per power-on per device. First take ratchets the VMU, so the state is on the card before any
+ * output exists; later takes step a forward-secure key held only in RAM. Nothing is written back, reused or restored.
+ * A changed device or an out-of-window clock drops the key and goes back to the VMU rule. */
+typedef struct { uint8_t key[32]; void *device; uint32_t floor,expiry; uint8_t armed; } directory_seed_session_t;
+int directory_seed_take(directory_seed_session_t *,void *,directory_seed_read_fn,directory_seed_write_fn,
+                        uint32_t utc,uint8_t entropy[64]);
 /* Read-only integrity/clock-policy check. Never derives/consumes RNG output. */
 int directory_seed_validate(const uint8_t record[DIRECTORY_SEED_BYTES],uint32_t utc);
 #endif
