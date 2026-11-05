@@ -23685,7 +23685,9 @@ static void render_world(void) {
     int sky_cluster = cluster_at(cam);
     sky_index = sky_cluster >= 0 ? clusters[sky_cluster].sky : space_exterior ? 1 : -1;
     if (map_current() != MAP_A10) {   /* behind the sky model: its outdoor fog colour (the sky tag), black indoors */
+#if DCE_MULTIPLAYER
         MP_CRUMB("draw");
+#endif
         if (sky_index != gsky.sky) gsky_load(sky_index);   /* before the scene: it uploads textures */
         const map_data_t *md = map_data();
         if (sky_index >= 0 && (unsigned)sky_index < md->sky_count)
@@ -33933,9 +33935,13 @@ after_input:
                 if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
             }
             if(mp_mode) {   /* MULTIPLAYER: the match's ticks (deaths, respawns, the bots); its end leaves */
+#if DCE_MULTIPLAYER
                 MP_CRUMB("tick");
+#endif
                 PROFILE_JOB(FP_SCRIPT, mp_level_tick());
+#if DCE_MULTIPLAYER
                 MP_CRUMB("ticked");
+#endif
                 if(mp_leave) { paused=campaign_error[0] ? -1 : 6;break; }
 #if DCE_MULTIPLAYER
                 MP_CRUMB("send");
