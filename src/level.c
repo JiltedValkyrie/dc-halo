@@ -429,7 +429,18 @@ static gameplay_t gameplay;
 static int faction_hostile_to_player(unsigned faction) {
     return gameplay_factions_hostile(&gameplay, faction, GP_PLAYER_FACTION);
 }
+#if DCE_MULTIPLAYER
+/* F-MP-OFFSET (MP ELF only): the machines and the checkpoint are off the BSS, 465 KB. A match and a FIREFIGHT run build from campaign_synth: door_count 0, so no device is valid, no
+ * box exists and no placement gets a device (load_models). They see devices_none, devices_t's head (devices.h), and never reach past it: `if (DEVICES_RESIDENT)` guards
+ * what walks the table by name or writes it. level_campaign takes the real block on the heap (campaign_resident, below the checkpoint); the disc swap to a campaign disc needs it. */
+static uint32_t devices_none[4];
+static devices_t *devices_at = (devices_t *)devices_none;
+#define devices (*devices_at)
+#define DEVICES_RESIDENT (devices_at != (devices_t *)devices_none)
+_Static_assert(offsetof(devices_t, dev) == sizeof(devices_none), "devices_none is devices_t's head");
+#else
 static devices_t devices;
+#endif
 static int cinema_devices;   /* a baked scene on a map other than a10 draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10's movies draw them at the bind pose */
 static device_controls_t device_controls;   /* campaign/controls.bin: the ctrl placements' behaviour (devices.h); empty when the map has none */
 static int control_offer = -1;              /* device_controls index the player's aim offers this frame (players.c touch_device action result), -1 none */
@@ -561,7 +572,11 @@ static script_camera_t scam;
 static float campaign_half_fov = 0.523598776f; /* 60 degrees, default Balanced. */
 static uint32_t campaign_music=CAMPAIGN_NONE;
 static int campaign_music_volume=255, campaign_music_alt;   /* the playing looping sound is on its alternate (sound_looping_set_alternate) */
+#if DCE_MULTIPLAYER
+typedef struct {
+#else
 static struct {
+#endif
     campaign_snapshot_t script;
     gameplay_t combat;
     devices_t doors;
@@ -580,7 +595,30 @@ static struct {
     vehicles_t vehicles;                /* P-B6 (vehicles spec D11): the vehicle table, bit for bit (poses, seats, riders), valid only when vehicles_valid */
     int vehicles_valid, vehicles_bsp;   /* the table was saved by a living campaign in this BSP; 0 = a saved game (Continue): the vehicles come from the object bits */
     int vehicle_seat, vehicle_seat_slot;   /* the player's seat when saved: the vehicles.v[] slot and the seat index, -1 on foot */
+#if DCE_MULTIPLAYER
+} checkpoint_t;
+/* F-MP-OFFSET: a match and a FIREFIGHT run write no checkpoint (no script, so no autosave request) and revert to none (checkpoint_valid 0): no block, and campaign_begin_state makes no
+ * copy of the actor tables. Same RAM as the BSS it replaces for a campaign on the MP ELF; level_multiplayer_run and level_firefight give it back. */
+static struct { devices_t devices_block; checkpoint_t checkpoint_block; } *campaign_resident;
+#define checkpoint (campaign_resident->checkpoint_block)
+static int campaign_resident_take(void) {
+    if (campaign_resident) return 0;
+    campaign_resident = memalign(32, sizeof(*campaign_resident));
+    if (!campaign_resident) return -1;
+    memset(campaign_resident, 0, sizeof(*campaign_resident));
+    devices_at = &campaign_resident->devices_block;
+    return 0;
+}
+static void campaign_resident_give(void) {
+    if (!campaign_resident) return;
+    gameplay_release(&checkpoint.combat); ai_state_release(&checkpoint.ai);
+    free(campaign_resident);
+    campaign_resident = NULL;
+    devices_at = (devices_t *)devices_none;
+}
+#else
 } checkpoint;
+#endif
 
 typedef struct { uint32_t shader; int16_t lightmap; uint16_t flags; uint32_t base; uint16_t kind, two_sided; } bsp_material;
 /* DCBS v6 world_env side row (convert_bsp.py): OpenCE senv bumped-cube inputs. */
@@ -8084,6 +8122,9 @@ static void stuck_list_near(const float pos[3]) {
         printf(" at (%.2f %.2f %.2f)\n", (double)p->pos[0], (double)p->pos[1], (double)p->pos[2]);
         n++;
     }
+#if DCE_MULTIPLAYER
+    if (DEVICES_RESIDENT)
+#endif
     for (unsigned i = 0; i < DEVICE_NAMES; i++) {
         const device_t *d = &devices.dev[i];
         if (!d->valid) continue;
@@ -8129,6 +8170,9 @@ static void stuck_watch_doors(void) {
     static unsigned lines;
     if (show_stats < 2) return;
     const uint32_t oxy = named_tag("edom", OXY_TANK_MODEL_NAME);
+#if DCE_MULTIPLAYER
+    if (DEVICES_RESIDENT)
+#endif
     for (unsigned i = 0; i < DEVICE_NAMES; i++) {
         const device_t *d = &devices.dev[i];
         if (!d->valid || d->type != 0) continue;
@@ -8190,6 +8234,9 @@ static void apply_scripted_objects(void) {
         /* the row's own object (assign_script_names): a row no named object claimed is an unnamed placement, always there */
         int absent=p->script_name>=0 && !campaign_object_alive(&campaign,(uint32_t)p->script_name,!p->script_manual);
         if(p->absent!=absent) { p->absent=(uint8_t)absent;objcoll_set_hidden_by_placement((int)i,p->hidden||p->absent); }
+#if DCE_MULTIPLAYER
+        if (DEVICES_RESIDENT)
+#endif
         if(p->kind==5 && p->device>=0) devices_set_absent(&devices,(unsigned)p->device,absent);   /* an uncreated door is not solid (OpenCE: no object) */
         else if(p->kind==6 && p->script_name>=0) devices_set_absent(&devices,(unsigned)p->script_name,absent);   /* an uncreated control offers no action (game/players.c:1900 walks objects): a50 extraction_control, c10 lift_a_falling_control */
     }
@@ -9632,6 +9679,9 @@ static int load_models(const char *name) {
                 p->device=p->script_name;
         }
     if(campaign_mode && !cinema_mode) {
+#if DCE_MULTIPLAYER
+        if (DEVICES_RESIDENT)
+#endif
         devices_clear_area(&devices);
         device_controls_clear_area(&device_controls);
         /* Each machine row binds its own device, one row per device (the rule of assign_script_names): a named row the device of its name, then every
@@ -24367,6 +24417,9 @@ static void vehicle_sound_frame(float dt) {
     }
     view.cluster = view.bg_palette = view.sound_env = -1;
     view.dialogue = dialogue_busy();
+#if DCE_MULTIPLAYER
+    if (DEVICES_RESIDENT)
+#endif
     if (vehsound_machine_count()) {   /* the machines and controls with a lsnd attachment, bound into this BSP, whose loops reach the listener; the inputs are the device datum (devices.c device_export_function_values) */
         for (unsigned i = 0, n = device_fx_count(); i < n && count < VEHSND_MAX_SOURCES; i++) {
             uint32_t object, tag;
@@ -33970,10 +34023,19 @@ after_input:
                     list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:259 !game_team_is_enemy(_game_team_player, unit owner team) */
                 }
                 lift_contact((const float[3]){feet[0],feet[1],feet[2]-COLL_RADIUS},campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0);
+#if DCE_MULTIPLAYER
+                if (DEVICES_RESIDENT)
+#endif
                 PHYS_JOB(PS_DEVICES, devices_update(&devices,dt,list,listed));
+#if DCE_MULTIPLAYER
+                if (DEVICES_RESIDENT)
+#endif
                 for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) device_sound(machine_sound.pos,machine_sound.tag,200,machine_sound.min_dist,machine_sound.max_dist);   /* devices.c device_effect_new: the impulse sound at the device */
                 devices_refresh_poses(0);
                 lift_carry(cam);   /* a rider of a lift moves with it (the feet were above the platform before it moved: cam follows the same displacement) */
+#if DCE_MULTIPLAYER
+                if (DEVICES_RESIDENT)
+#endif
                 for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.dev[i].valid) {
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
                 }
@@ -35398,7 +35460,15 @@ static int campaign_begin_state(unsigned difficulty) {
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
+#if DCE_MULTIPLAYER   /* F-MP-OFFSET: no table on the head. Macros, not a split: the campaign's long line stays whole (splitting it reordered 14 B in lamp_bake_apply, SH-4) */
+#define devices_init(d) do { if (DEVICES_RESIDENT) (devices_init)(d); } while (0)
+#define devices_load_scenario(...) do { if (DEVICES_RESIDENT) (devices_load_scenario)(__VA_ARGS__); } while (0)
+#endif
     energy_history_reset();gameplay_init(&gameplay,difficulty,7);if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
+#if DCE_MULTIPLAYER
+#undef devices_init
+#undef devices_load_scenario
+#endif
     gameplay.friendly_damage=1;   /* game_engine_friendly_damage (game_engine.c:7676): no game engine, the campaign hurts allies too; FIREFIGHT / OUTPOST do not start here and keep their ally rule */
     gameplay.player.god_mode=0;
     gameplay.player.invulnerable=0;   /* GODMODE comes back per frame from god_active (campaign only) */
@@ -35419,7 +35489,11 @@ static int campaign_begin_state(unsigned difficulty) {
      * default pool (gameplay_reserve runs before gameplay_init, above). The checkpoint's copies are made now at the same size, so save_checkpoint / restore_checkpoint never allocate. */
     if(spawn_tables_reserve((campaign.spawn_count+31u)&~31u)<0) return -1;
     if(ai_reset(&ai_state,&campaign,&ai_data)<0) return -1;
+#if DCE_MULTIPLAYER
+    if(campaign_resident && (gameplay_copy(&checkpoint.combat,&gameplay)<0 || ai_state_copy(&checkpoint.ai,&ai_state)<0)) return -1;   /* F-MP-OFFSET: a match or a FIREFIGHT run has no block */
+#else
     if(gameplay_copy(&checkpoint.combat,&gameplay)<0 || ai_state_copy(&checkpoint.ai,&ai_state)<0) return -1;
+#endif
     if(map_info(map_current())->alpha) {   /* an Alpha map: no script, armed from the start, START POINT picks the BSP */
         const campaign_point_t *p=campaign_start_point(&campaign,(unsigned)start_section);
         if(!p) p=campaign_start_point(&campaign,0);
@@ -35604,6 +35678,9 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     campaign_error[0]=0;
     loading_error=0;
     if(action==4) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
+#if DCE_MULTIPLAYER
+    if(campaign_resident_take()<0) { snprintf(campaign_error,sizeof(campaign_error),"Campaign: no RAM for its state (%u B)",(unsigned)sizeof(*campaign_resident));return -1; }   /* F-MP-OFFSET */
+#endif
     campaign_mode=1;int result=-1;
     save_t *loaded=NULL;
     int stale_save=0;
@@ -38619,7 +38696,11 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         gameplay_set_spartan_actors(firefight_spartan_actor);   /* the bots' resistance is the cyborg's (it answers 0 outside FIREFIGHT) */
         campaign_free(&campaign);
         campaign_valid = checkpoint_valid = 0;
+#if DCE_MULTIPLAYER
+        gameplay_release(&gameplay); campaign_resident_give(); ai_state_release(&ai_state); spawn_tables_reserve(0);
+#else
         gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
+#endif
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: %s has no map.bin", map_info((unsigned)host)->id); break; }
         campaign_point_t start;
         memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
@@ -41426,7 +41507,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         if (online && mp_net_match_state(online) < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost while loading"); break; }
         campaign_free(&campaign);
         campaign_valid = checkpoint_valid = 0;
-        gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
+        gameplay_release(&gameplay); campaign_resident_give(); ai_state_release(&ai_state); spawn_tables_reserve(0);
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no map.bin", mm->info.id); break; }
         if (native_probe) {
             mp_variant_slayer(&r->match.game.v,0); r->match.game.count=2;
