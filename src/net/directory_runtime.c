@@ -82,7 +82,7 @@ void directory_platform_check(int hosting,directory_setup_result_t *out) {
         else if(!i&&!directory_seed_intact(package.data))out->state=DSET_NEEDS_TRANSFER; /* fresh gather replaces it, old bytes never reused */
         else if(!i&&net_get32(package.data+44)==2) {
             const int armed=seed_session.armed&&seed_session.device==(void *)device;
-            if(!armed||(hosting&&directory_console_enroll_due()))out->state=DSET_SYNC;
+            if(!armed)out->state=DSET_SYNC;
         }
 #endif
         else if(!i) {
