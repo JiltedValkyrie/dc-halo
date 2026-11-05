@@ -113,6 +113,7 @@ static void mp_level_human_spawn(const mp_start_t *s) {
             self.assertEqual(spawn.count(write), 1)
             self.assertIn(write, host_only)  # guest spawn must retain its received inventory
         self.assertIn("mp_level_guest_apply(&fall_speed, &grounded)", level)
+        self.assertIn("if (mp_level_guest()) gameplay_guest_own_body(&gameplay, dt, feet);", level)
         self.assertIn("if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);", level)
         self.assertEqual(level.count("mp_level_guest() ? 0 :"), 2)  # weapon and melee updates
         for call in ("gthrow_busy(&player_throw)", "ACT_SWITCH_WEAPON", "campaign_armed && player_vehicle<0) {",

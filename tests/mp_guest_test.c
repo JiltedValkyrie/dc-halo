@@ -173,6 +173,73 @@ static void guest_position_correction(void) {
     CHECK(!r.online.prediction.life && !r.online.prediction.valid);
 }
 
+/* One life of the running guest, both machines' position code, real claim and
+ * reconcile. Straight run at .1 wu/tick stands in for both movers (no geometry).
+ * own_body=0 is the old guest: walking moved only the camera. */
+static void walk_life(mp_run_t *r, mp_prediction_host_t *h, uint32_t *host_tick, uint32_t life, int own_body,
+        const float start[3], float *fall, int *ground, float *guest_x, float *host_x) {
+    static const bipmove_player_info_t pi={.run_forward_speed=3,.run_backward_speed=2,.run_sideways_speed=2};
+    static const bipmove_kind_t kind={.jump_velocity=.08f,.height_standing=.7f,.height_crouching=.5f};
+    net_snap_player_t *s=&r->online.snapshot.wire[1];
+    float body[3]={start[0],start[1],start[2]},vel[3]={0},walked=start[0];
+    for (unsigned t=0;t<90;t++) {
+        /* guest: its mover, then the same order as the frame (own body, clock, note, send) */
+        walked+=.1f;
+        const float feet[3]={walked,start[1],start[2]};
+        if (own_body) gameplay_guest_own_body(&gameplay,GP_STEP,feet);
+        gameplay_update_guest(&gameplay,GP_STEP);
+        CHECK(mp_prediction_note(&r->online.prediction,gameplay.tick,life,gameplay.player_pos,-1));
+        const mp_prediction_position_t *own=&r->online.prediction.own[gameplay.tick&(MP_PREDICTION_TICKS-1u)];
+        h->pending=(mp_input_prediction_t){.tick=own->tick,.life=life,.valid=1};
+        memcpy(h->pending.pos,own->pos,sizeof own->pos); memcpy(h->pending.vel,gameplay.player_vel,sizeof gameplay.player_vel);
+        /* host: the throttle's step, then the claim */
+        body[0]+=.1f; vel[0]=.1f; ++*host_tick;
+        CHECK(mp_prediction_host_step(h,*host_tick,life,&pi,&kind,1,.0035651792f,6,1,0,body,vel)>0);
+        /* the host's next SNAP echoes it to the guest */
+        uint16_t echo=0;
+        s->flags=NET_SNAP_ALIVE|NET_SNAP_PLACED;
+        if (mp_prediction_host_echo(h,*host_tick,life,&echo)) { s->flags|=NET_SNAP_PREDICTED; s->predicted_time=echo; }
+        memcpy(s->pos,body,sizeof body); memcpy(s->vel,vel,sizeof vel);
+        r->online.snapshot.clock.tick++; r->online.authority.rules_tick++;
+        mp_level_guest_apply(fall,ground);
+        if (own_body) { cam[0]=gameplay.player_pos[0]; walked=cam[0]; }
+    }
+    *guest_x=gameplay.player_pos[0]; *host_x=body[0];
+}
+
+static void guest_walks_both_sides(void) {
+    mp_run_t r; setup(&r); float fall=0,guest_x,host_x; int ground=0;
+    mp_prediction_host_t host={0}; uint32_t host_tick=100;
+    mp_level_guest_apply(&fall,&ground);
+    const float spawn[3]={gameplay.player_pos[0],gameplay.player_pos[1],gameplay.player_pos[2]};
+    CHECK(spawn[0]==11);
+    /* The first life, before any death. */
+    walk_life(&r,&host,&host_tick,1,1,spawn,&fall,&ground,&guest_x,&host_x);
+    CHECK(guest_x>spawn[0]+8.0f && host_x>spawn[0]+8.0f && shz_fabsf(guest_x-host_x)<.5f);
+    CHECK(gameplay.player_vel[0]>.05f);
+    /* Dies, the host holds the body back at its start, new life: same walk, same result. */
+    net_snap_player_t *s=&r.online.snapshot.wire[1];
+    s->flags=0; r.online.snapshot.clock.tick++; r.online.authority.rules_tick++;
+    mp_level_guest_apply(&fall,&ground);
+    CHECK(gameplay.player.dead && died_local==1);
+    const float dead_x=gameplay.player_pos[0];
+    gameplay_guest_own_body(&gameplay,GP_STEP,spawn);
+    CHECK(gameplay.player_pos[0]==dead_x); /* the camera of a dead guest moves no body */
+    s->flags=NET_SNAP_ALIVE|NET_SNAP_PLACED; memcpy(s->pos,spawn,sizeof spawn);
+    r.online.authority.player[1].life=2; r.online.snapshot.clock.tick++; r.online.authority.rules_tick++;
+    mp_level_guest_apply(&fall,&ground);
+    CHECK(!gameplay.player.dead && gameplay.player_pos[0]==spawn[0] && r.online.prediction.life==2);
+    mp_prediction_host_reset(&host);
+    walk_life(&r,&host,&host_tick,2,1,spawn,&fall,&ground,&guest_x,&host_x);
+    CHECK(guest_x>spawn[0]+8.0f && host_x>spawn[0]+8.0f && shz_fabsf(guest_x-host_x)<.5f);
+    /* The old guest: its camera ran away while the claim stayed at the spawn,
+     * and the claim held the host's body there, throttle or not. */
+    setup(&r); mp_prediction_host_reset(&host);
+    mp_level_guest_apply(&fall,&ground);
+    walk_life(&r,&host,&host_tick,1,0,spawn,&fall,&ground,&guest_x,&host_x);
+    CHECK(guest_x==spawn[0] && host_x<spawn[0]+.25f);
+}
+
 static void presentation_clock(void) {
     memset(&gameplay,0,sizeof gameplay);
     gameplay.player.health=40; gameplay.player.shield=20; gameplay.player.camo_ticks=80;
@@ -367,7 +434,7 @@ static void snapshot_damage_order(void) {
 }
 
 int main(void) {
-    guest_lifecycle(); guards_and_retry(); guest_position_correction(); presentation_clock(); host_guest_damage(); snapshot_damage_order();
+    guest_lifecycle(); guards_and_retry(); guest_position_correction(); guest_walks_both_sides(); presentation_clock(); host_guest_damage(); snapshot_damage_order();
     puts("PASS guest state: life mapping, no-statistics death, direct inventory, rules and presentation-only clock");
     return 0;
 }

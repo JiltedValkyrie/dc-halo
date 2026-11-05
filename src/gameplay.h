@@ -640,6 +640,8 @@ void gameplay_update(gameplay_t *g, float dt, const float player_feet[3], const 
 /* Client presentation time only: no shield/camo rules, AI, combat, projectile,
  * pickup or physics callbacks. Authoritative positions/vitality stay intact. */
 void gameplay_update_guest(gameplay_t *g, float dt);
+/* The guest's own walk: the feet gameplay_update takes on the host. The INPUT position claim and the reconcile history read this. */
+void gameplay_guest_own_body(gameplay_t *g, float dt, const float feet[3]);
 #endif
 #if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE
 enum { GP_NATIVE_TICK_BEFORE, GP_NATIVE_TICK_AFTER };
