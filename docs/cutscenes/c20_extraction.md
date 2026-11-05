@@ -125,13 +125,13 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | sound | kind | heard on the console |
 | ---: | ---: | --- | --- | --- |
-| 0 | 0:00.0 | `sound\sinomatixx_foley\c20_extraction_foley` | looping sound / music | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 18 | 0:00.6 | `sound\sinomatixx_music\c20_extraction_music` | looping sound / music | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 175 | 0:05.8 | `sound\dialog\c20\c20_310_monitor` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 760 | 0:25.3 | `sound\dialog\c20\c20_320_monitor` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 1300 | 0:43.3 | `sound\sinomatixx_foley\chief_insert_chip` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 1318 | 0:43.9 | `sound\dialog\c20\c20_extract_020_monitor` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 1732 | 0:57.7 | `sound\dialog\c20\c20_extract_030_monitor` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
+| 0 | 0:00.0 | `sound\sinomatixx_foley\c20_extraction_foley` | looping sound / music | yes |
+| 18 | 0:00.6 | `sound\sinomatixx_music\c20_extraction_music` | looping sound / music | yes |
+| 175 | 0:05.8 | `sound\dialog\c20\c20_310_monitor` | dialogue stream | yes |
+| 760 | 0:25.3 | `sound\dialog\c20\c20_320_monitor` | dialogue stream | yes |
+| 1300 | 0:43.3 | `sound\sinomatixx_foley\chief_insert_chip` | dialogue stream | yes |
+| 1318 | 0:43.9 | `sound\dialog\c20\c20_extract_020_monitor` | dialogue stream | yes |
+| 1732 | 0:57.7 | `sound\dialog\c20\c20_extract_030_monitor` | dialogue stream | yes |
 
 ## Actors and their level of detail
 

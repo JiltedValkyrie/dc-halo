@@ -92,9 +92,9 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | tick | time | sound | kind | heard on the console |
 | ---: | ---: | --- | --- | --- |
-| 0 | 0:00.0 | `sound\sinomatixx_foley\c20_insertion_foley` | looping sound / music | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 7 | 0:00.2 | `sound\sinomatixx_music\c20_insertion_music` | looping sound / music | NO: the map has no dialogue / music stream yet (sound session 4d) |
-| 960 | 0:32.0 | `sound\dialog\c20\c20_insert_020_monitor` | dialogue stream | NO: the map has no dialogue / music stream yet (sound session 4d) |
+| 0 | 0:00.0 | `sound\sinomatixx_foley\c20_insertion_foley` | looping sound / music | yes |
+| 7 | 0:00.2 | `sound\sinomatixx_music\c20_insertion_music` | looping sound / music | yes |
+| 960 | 0:32.0 | `sound\dialog\c20\c20_insert_020_monitor` | dialogue stream | yes |
 
 ## Actors and their level of detail
 
