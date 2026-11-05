@@ -112,13 +112,13 @@ HEAD_BACK = [
 # ---- the body, 48 x 17 (rows 15..31): neck, shoulders, arms hanging with a white gap, hourglass, two legs, feet ----
 BODY = [
     "......................##........................",
-    "..................##########....................",
-    ".................###.######.###.................",
+    "................################................",
+    "................###.########.###................",
+    "................###.########.###................",
     ".................##..######..##.................",
-    ".................##..#.##.#..##.................",
+    ".................##...##.#...##.................",
     ".................##...####...##.................",
-    ".................##...####...##.................",
-    "..................#..######..#..................",
+    "................##...######...##................",
     "....................########....................",
     "...................##########...................",
     "...................###....###...................",
@@ -141,7 +141,7 @@ BODY_STEP = BODY[:10] + [
     ".........................####...................",
 ]
 # the back view body: no circuit dot
-BODY_BACK = [r.replace("#.##.#", "######").replace("#.#..#.#", "###..###") for r in BODY]
+BODY_BACK = [r.replace("##.#", "####").replace("#.#..#.#", "###..###") for r in BODY]
 # side view body (narrow): one leg, the arm pasted in front
 BODY_SIDE = [
     ".......................##.......................",
@@ -170,13 +170,13 @@ def knock_arm(fx):   # her right arm (viewer's left) out to the glass, the fist 
     def put(y, x0, x1, ch="#"):
         for x in range(x0, x1 + 1):
             rows[y - 16][x] = ch
-    put(17, 18, 20, ".")   # clear the hanging arm
-    for y in range(18, 23):
-        put(y, 18, 19, ".")
-    put(17, 17, 20)        # the shoulder
-    put(18, 13, 18)
-    put(19, 9, 14)
-    put(20, fx + 4, 10)
+    for y in range(17, 23):   # clear the hanging arm
+        put(y, 16, 18, ".")
+    put(16, 15, 18)        # out of the shoulder, two rows thick, then down to the fist
+    put(17, 13, 20)
+    put(18, 11, 17)
+    put(19, 9, 13)
+    put(20, fx + 4, 11)
     for y in range(19, 23):
         put(y, fx, fx + 3)   # the fist
     return ["".join(r) for r in rows], 0, 16
@@ -187,11 +187,10 @@ def wave_arm(up):   # her left arm (viewer's right) up beside the head, the hand
     def put(y, x0, x1, ch="#"):
         for x in range(x0, x1 + 1):
             rows[y - 10][x] = ch
-    put(17, 27, 29, ".")
-    for y in range(18, 23):
-        put(y, 28, 29, ".")
+    for y in range(17, 23):   # clear the hanging arm
+        put(y, 29, 31, ".")
     put(17, 27, 31)
-    put(16, 30, 33)
+    put(16, 28, 33)   # solid from the shoulder up: no one-pixel join
     put(15, 33, 35)
     put(14, 34 + up, 36 + up)
     hx = 36 + up
@@ -200,6 +199,15 @@ def wave_arm(up):   # her left arm (viewer's right) up beside the head, the hand
     put(10 + up, hx + 1, hx + 1, ".")   # the fingers: a notch
     put(11 + up, hx - 1, hx - 1)
     return ["".join(r) for r in rows], 0, 10
+
+
+def chest(dy=0, back=False):   # the chest, two bumps over the torso; dy = -1 up, +1 down (the bounce after a spin)
+    rows = ["###..###", "########"] if not back else ["########", "########"]
+    return rows, 20, 17 + dy
+
+
+def side_chest(dy=0):   # the side view: the bust stands out in front
+    return ["##", "##"], 25, 17 + dy
 
 
 def side_arm():   # the side view: the arm hangs in front
@@ -286,9 +294,10 @@ CLOSE_WINK = CLOSE[:11] + [
 ] + CLOSE[17:]
 
 
-def frame_front(eyes=None, mouth=None, body=BODY, patches=()):
+def frame_front(eyes=None, mouth=None, body=BODY, patches=(), dy=0):
     c = Pix()
     c.paste(body, 0, 15)
+    c.paste(chest(dy), *chest(dy)[1:]) if False else c.paste(*chest(dy))
     c.paste(HEAD, 14, 0)
     if eyes:
         c.paste(eyes, 19, 7)
@@ -299,9 +308,10 @@ def frame_front(eyes=None, mouth=None, body=BODY, patches=()):
     return c.art()
 
 
-def frame_view(head, body, patches=()):
+def frame_view(head, body, patches=(), dy=0, back=False, side=False):
     c = Pix()
     c.paste(body, 0, 15)
+    c.paste(*(side_chest(dy) if side else chest(dy, back)))
     c.paste(head, 14, 0)
     for rows, x, y in patches:
         c.paste(rows, x, y)
@@ -323,10 +333,12 @@ FRAMES = [
     ("knock2",     lambda: frame_front(patches=[knock_arm(2), (["#", " ", " ", " ", " ", "#"], 0, 18)])),
     ("wave_a",     lambda: frame_front(patches=[wave_arm(0)])),
     ("wave_b",     lambda: frame_front(eyes=EYES_HAPPY, mouth=MOUTH_GRIN, patches=[wave_arm(1)])),
-    ("swirl_a",    lambda: frame_view(HEAD_3Q, BODY)),
-    ("swirl_b",    lambda: frame_view(HEAD_SIDE, BODY_SIDE, [side_arm()])),
-    ("swirl_c",    lambda: frame_view(HEAD_BACK, BODY_BACK)),
-    ("swirl_d",    lambda: frame_view(HEAD_3Q_L, BODY_SWAY)),
+    ("swirl_a",    lambda: frame_view(HEAD_3Q, BODY, dy=-1)),
+    ("swirl_b",    lambda: frame_view(HEAD_SIDE, BODY_SIDE, [side_arm()], dy=-1, side=True)),
+    ("swirl_c",    lambda: frame_view(HEAD_BACK, BODY_BACK, back=True)),
+    ("swirl_d",    lambda: frame_view(HEAD_3Q_L, BODY_SWAY, dy=1)),
+    ("bounce_up",  lambda: frame_front(dy=-1)),
+    ("bounce_down", lambda: frame_front(dy=1)),
     ("step",       lambda: frame_front(body=BODY_STEP)),
     ("bust",       lambda: frame_full(BUST)),
     ("close",      lambda: frame_full(CLOSE)),

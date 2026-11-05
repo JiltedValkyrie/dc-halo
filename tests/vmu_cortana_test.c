@@ -10,7 +10,7 @@ enum { SCREEN_ID = 5 };   /* any id: the note helper only stores it */
 int main(void) {
     CHECK(sizeof(vmu_cortana_frames[0]) == 48 * 32 / 8);          /* one LCD: 192 bytes a frame */
     CHECK(sizeof(vmu_cortana_frames) == (size_t)VMU_CORTANA_FRAME_COUNT * 192);
-    CHECK(VMU_CORTANA_FRAME_COUNT <= 16 && ((uintptr_t)vmu_cortana_frames[0] % 4) == 0);   /* tiny, and aligned for vmu_draw_lcd_rotated */
+    CHECK(VMU_CORTANA_FRAME_COUNT <= 20 && ((uintptr_t)vmu_cortana_frames[0] % 4) == 0);   /* tiny, and aligned for vmu_draw_lcd_rotated */
     for (int f = 0; f < VMU_CORTANA_FRAME_COUNT; f++) {
         int lit = 0;
         for (int i = 0; i < 192; i++) for (int b = 0; b < 8; b++) lit += (vmu_cortana_frames[f][i] >> b) & 1;
