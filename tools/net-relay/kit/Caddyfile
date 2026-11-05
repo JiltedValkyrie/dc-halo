@@ -1,0 +1,32 @@
+{
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+# directory.<domain>: consoles, Flycast and b12 images connect here. Caddy adds the ingress key
+# and the real client address, overwriting anything the caller sent.
+# handle blocks are required: a bare respond would run before reverse_proxy and shadow it.
+directory.DOMAIN {
+	import /etc/caddy/halo-enroll.caddy*
+	handle /v1/dce/* {
+		reverse_proxy 127.0.0.1:18119 {
+			header_up X-Halo-Directory-Key {env.HALO_INGRESS_KEY}
+			header_up X-Halo-Client-IP {remote_host}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+# origin.<domain>: the Cloudflare Worker only. Backends still check its dedicated keys.
+origin.DOMAIN {
+	handle /v1/dce/* {
+		reverse_proxy 127.0.0.1:18119
+	}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:18116
+	}
+	handle {
+		respond 404
+	}
+}
