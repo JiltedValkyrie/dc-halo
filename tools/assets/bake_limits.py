@@ -63,7 +63,11 @@ def raise_priority():
         return
     try:
         import ctypes
-        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x80)   # HIGH_PRIORITY_CLASS
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE   # the pseudo handle is -1: a default int argument would cut it to 32 bits
+        k32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k32.SetPriorityClass(k32.GetCurrentProcess(), 0x80)   # HIGH_PRIORITY_CLASS
     except Exception:
         pass
 
