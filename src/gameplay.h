@@ -717,7 +717,9 @@ int gameplay_actor_threat_facing(const gameplay_t *g, const gameplay_actor_t *ac
 int gameplay_actor_attached_delayed(const gameplay_t *g, int slot);
 #define GP_GREN_LIVE 8   /* the grenades the AI sees at once (F-AI-GRENADE-DANGER) */
 int gameplay_live_grenades(const gameplay_t *g, uint8_t live[GP_GREN_LIVE]);   /* the pool's live, unattached grenades (frag, plasma): their projectile slots, 0..GP_GREN_LIVE */
-int gameplay_grenade_zone(const gameplay_t *g, const gameplay_actor_t *a, int slot, int proj, float out[8]);   /* the zone of projectile slot `proj` for the actor: origin, velocity (wu/tick), radius, hostility 0/1/2; 0 when it is out of reach (radius + 10 wu) */
+int gameplay_grenade_zone(const gameplay_t *g, const gameplay_actor_t *a, int slot, int proj, float out[9]);   /* the zone of projectile slot `proj` for the actor: origin, velocity (wu/tick), radius, hostility 0/1/2, ticks until it detonates (-1: its timer does not run); 0 when it is out of reach (radius + 10 wu) */
+float gameplay_grenade_dive_chance(const gameplay_actor_t *a);   /* the actr's `dive from grenade chance` (weapons.bin v15 perception row; a v14 file, no row: 0) */
+float gameplay_actor_dive_distance(const gameplay_actor_t *a);   /* the unit's `distance of dive anim` in wu (the evade distance, same row; 0: no escape probe, no dive) */
 float gameplay_notice_projectile(const gameplay_actor_t *a);   /* the actor's notice_projectile_chance (1 with no actr row) */
 /* J2c: the simulation's one random stream (gameplay_t.rng), for src/ai.c's panic rolls (OpenCE real_seed_random on the global seed) */
 uint32_t gameplay_random(gameplay_t *g);

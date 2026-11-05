@@ -157,6 +157,10 @@ static float stub_body_trace(void *user, const float a[3], const float b[3]) { (
 static float danger_zone[7];           /* the vehicle danger zone the level answers: origin, velocity (wu/tick), radius */
 static int danger_on;
 static int stub_vehicle_danger(void *user, const float pos[3], float out[7]) { (void)user; (void)pos; if (!danger_on) return 0; memcpy(out, danger_zone, sizeof(danger_zone)); return 1; }
+static unsigned dive_clip_ticks;        /* the length of every dive / evade clip the stub ops answer (0: the actor has none) */
+static unsigned stub_dive_ticks(void *user, int slot, unsigned kind) { (void)user; (void)slot; (void)kind; return dive_clip_ticks; }
+static int stub_dive_motion(void *user, int slot, unsigned kind, unsigned frame, float out[3]) { (void)user; (void)slot; (void)kind; (void)frame; out[0] = out[1] = out[2] = 0.0f; return 1; }
+static const gameplay_dive_ops_t stub_dive_ops = { stub_dive_ticks, stub_dive_motion, NULL };
 static int away(const gameplay_actor_t *m) { return m->goal_valid && fabsf(m->goal[0] - 3.25f) < 1e-3f; }   /* the grenade test's walk-off goal: 2.25 + 3.5 + 1 west of a grenade at x 10 */
 static const gameplay_world_t stub_world = { .trace = stub_trace, .move = stub_move };
 static const float far_feet[3] = { 0.0f, 100.0f, 0.0f };
@@ -1272,6 +1276,105 @@ int main(int argc, char **argv) {
         ai_update(&state, &d, &campaign, &game, &gw);
         CHECK(m->goal_valid && fabsf(m->goal[0] - 9.0f) < 1e-3f && fabsf(m->goal[1] - 6.75f) < 1e-3f);   /* off the line to its left (+y), radius + 4.5 away */
         q->active = 0; p->active = 0; p->pos[0] = 10.0f; p->vel[0] = 0.0f; m->goal_valid = 0; m->ai_flags = 0;
+    }
+
+    /* ---- F-PARITY-EVADE (OpenCE actions.c:4433 handle_danger_avoidance, :3999 find_escape, :3495 try_to_dive, :673 dive table): the actor dives instead of walking off ---- */
+    {
+        setup();
+        ai_reset(&state, &campaign, &d);
+        ai_set_vehicle_danger(NULL);
+        gameplay_set_grenade_defs(7, 8);
+        gameplay_actor_t *m = &game.actors[1];
+        static wpn_percep_t rows[2];
+        memset(rows, 0, sizeof(rows));
+        m->variant = 1;
+        rows[1].dive_distance = 4.0f; rows[1].grenade_dive = 0.0f;
+        gameplay_set_perception_rows(rows, 2);
+        dive_clip_ticks = 12;
+        gameplay_set_dive_ops(&stub_dive_ops);
+        ai_world_t dw = { NULL, NULL, stub_ai_trace, NULL, stub_body_trace, NULL };
+        ai_set_vehicle_danger(stub_vehicle_danger);
+        danger_zone[0] = 10.0f; danger_zone[1] = 0.0f; danger_zone[2] = 0.0f;   /* origin (10, 0), 0.2 wu/tick along +x: the line runs to x = 19, radius 2 */
+        danger_zone[3] = 0.2f; danger_zone[4] = 0.0f; danger_zone[5] = 0.0f; danger_zone[6] = 2.0f;
+        danger_on = 1;
+        /* a vehicle 16 ticks away (urgency < 30): the body is in the zone (1 wu off the line), the left clip scores 2.5 against the evade direction (+y, its left at yaw 0) */
+        m->pos[0] = 15.0f; m->pos[1] = 1.0f; m->pos[2] = 0.0f; m->yaw = 0.0f; m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(gameplay_actor_diving(&game, m) == GP_DIVE_LEFT && !m->goal_valid && fabsf(m->yaw) < 1e-3f);
+        for (int i = 0; i < 3; i++) ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(gameplay_actor_diving(&game, m) == GP_DIVE_LEFT && !m->goal_valid);   /* a diving actor is left alone (no walk-off goal while the clip runs) */
+        game.dive[1].kind = 0;
+        /* the other side of the line: the evade direction is -y, the right clip */
+        m->pos[1] = -1.0f; m->goal_valid = 0;
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(gameplay_actor_diving(&game, m) == GP_DIVE_RIGHT);
+        game.dive[1].kind = 0;
+        /* facing the other way (yaw pi): +y is its right, the right clip, played from the facing (-ey, ex) = (-1, 0): the body keeps yaw pi (try_to_dive's alignment :3395-3420) */
+        m->pos[1] = 1.0f; m->yaw = 3.14159265f; m->goal_valid = 0;
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(gameplay_actor_diving(&game, m) == GP_DIVE_RIGHT && yaw_between(m->yaw, 3.14159265f) < 1e-3f);
+        game.dive[1].kind = 0;
+        /* 42 ticks away (the body sits near the end of the line): not urgent (urgency >= 30), a vehicle dives only when urgent: the walk-off stays */
+        m->pos[0] = 20.5f; m->pos[1] = 0.0f; m->yaw = 0.0f; m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(gameplay_actor_diving(&game, m) < 0 && m->goal_valid);
+        /* no dive distance (a unit with no such row value), or no clip (ticks 0): the walk-off, as before */
+        m->pos[0] = 15.0f; m->pos[1] = 1.0f; m->goal_valid = 0; m->ai_flags = 0;
+        rows[1].dive_distance = 0.0f;
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(gameplay_actor_diving(&game, m) < 0 && m->goal_valid && (m->ai_flags & GP_AI_OBEY));
+        rows[1].dive_distance = 4.0f; dive_clip_ticks = 0; m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(gameplay_actor_diving(&game, m) < 0 && m->goal_valid && (m->ai_flags & GP_AI_OBEY));
+        dive_clip_ticks = 12;
+        m->dcrouch = GP_DCROUCH_DOWN; m->goal_valid = 0; m->ai_flags = 0;   /* a crouched actor does not dive (the stand seat's clips only) */
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(gameplay_actor_diving(&game, m) < 0 && m->goal_valid);
+        m->dcrouch = 0;
+        /* a firing position the body stands in is discarded (:4568-4583) */
+        state.unit[m->id].position = 3; m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(state.unit[m->id].position == -1 && state.unit[m->id].avoid == 3);
+        game.dive[1].kind = 0;
+        danger_on = 0;
+        ai_set_vehicle_danger(NULL);
+        /* a grenade at rest 1 wu from the body (urgency 0 < 7), the player's: noticed at once, the dive allowed (hostility 1) */
+        gameplay_projectile_t *p = &game.projectiles[0];
+        memset(p, 0, sizeof(*p));
+        p->active = 1; p->def = 7; p->action = GP_PA_NONE; p->owner = -1; p->faction = GP_PLAYER;
+        p->pos[0] = 10.0f;
+        m->pos[0] = 9.0f; m->pos[1] = 0.0f; m->pos[2] = 0.0f; m->yaw = 0.0f; m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(gameplay_actor_diving(&game, m) == GP_DIVE_LEFT || gameplay_actor_diving(&game, m) == GP_DIVE_RIGHT);   /* the side is a roll: both are 4.1 wu clear */
+        game.dive[1].kind = 0;
+        /* an enemy's grenade: the dive is allowed by one roll at the notice (30 ticks), against dive from grenade chance: 0 never, 1 always */
+        p->active = 0; m->goal_valid = 0; ai_update(&state, &d, &campaign, &game, &dw); p->active = 1;   /* the first grenade is gone: its notice state resets */
+        p->faction = GP_COVENANT; p->owner = 3;
+        int first = 0;
+        for (int i = 1; i <= 40 && !first; i++) {
+            m->goal_valid = 0; m->ai_flags = 0; game.dive[1].kind = 0;
+            ai_update(&state, &d, &campaign, &game, &dw);
+            if (m->goal_valid && away(m)) first = i;
+            CHECK(gameplay_actor_diving(&game, m) < 0);
+        }
+        CHECK(first == 30);   /* chance 0: noticed at 30, walks off */
+        p->active = 0; m->goal_valid = 0;
+        ai_update(&state, &d, &campaign, &game, &dw);
+        p->active = 1;
+        rows[1].grenade_dive = 1.0f;
+        int dived = 0;
+        for (int i = 1; i <= 40 && !dived; i++) {
+            m->goal_valid = 0; m->ai_flags = 0;
+            ai_update(&state, &d, &campaign, &game, &dw);
+            if (gameplay_actor_diving(&game, m) >= 0) dived = i;
+        }
+        CHECK(dived == 30);   /* chance 1: the same tick it is noticed, it dives */
+        game.dive[1].kind = 0;
+        p->active = 0; m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &dw);
+        gameplay_set_perception_rows(NULL, 0);
+        gameplay_set_dive_ops(NULL);
+        ai_set_vehicle_danger(NULL);
     }
 
     /* ---- WP7b: facing while fighting (ai/actor_moving.c:2854-2929 candidate facings, ai/action_fight.c:100-122, bipeds.c:3428-3526) ---- */
