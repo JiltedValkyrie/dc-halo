@@ -1401,6 +1401,18 @@ static void host_address(const menu_net_view_t *v, char value[16], const char **
     }
 }
 
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG   /* TEST IMAGE ONLY text: connect speed and uplink drops beside the status */
+const char *net_link_modem_row(void);
+static const char *net_diag_st(const char *st) {
+    static char buf[64];
+    const char *row = net_link_modem_row();
+    if (!row[0]) return st;
+    snprintf(buf, sizeof buf, "%s %s", st, row);
+    return buf;
+}
+#else
+#define net_diag_st(st) (st)
+#endif
 static void page_mp_host(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     const char *st = net_link_status(v);
@@ -1409,7 +1421,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     const char *addr_note = NULL;
     host_address(v, addr, &addr_note);
     begin(p, "HOST", 0, 0);
-    int base = net_line(p, p->list_top, "STATUS", st, 0, 0);
+    int base = net_line(p, p->list_top, "STATUS", net_diag_st(st), 0, 0);
     const int h2h = m->mp_kind == MP_KIND_H2H, lan_ip = m->mp_kind == MP_KIND_LAN && v->ip;   /* a listed host (FIND MATCH) draws no address at all */
     if (h2h) base = net_line(p, base, "ADDRESS", addr, 0, v->pub_ip ? 0 : LIST_DIM);
     else if (lan_ip) { char lan[16], row[32]; net_ip_text(v->ip, lan); snprintf(row, sizeof(row), "%s : %05u", lan, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT); base = net_line(p, base, "ADDRESS", row, 0, 0); addr_note = "Others on your network type this address."; }
@@ -1500,7 +1512,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     list_row_ex(p, listed ? 0 : MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
     if (h2h && !listed) list_row(p, MP_JOIN_HOST, "HOST", NULL, row == MP_JOIN_HOST);
     const int st_base = p->list_top + rows * p->pitch;
-    const int two = net_line(p, st_base, "STATUS", st, 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
+    const int two = net_line(p, st_base, "STATUS", net_diag_st(st), 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
     if (setup[0]) mw_text_fit(p->s, MW_FONT_SMALL, LIST_X + LIST_W - 6, st_base + (two ? 2 : 1) * VALUE_LINE, setup, MW_MUTE, LIST_W - 12, 100, 80, 1);
     card_t c = { 0 };
     switch (row) {

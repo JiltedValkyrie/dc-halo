@@ -43,6 +43,12 @@ endif
 endif
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
 MP_LIBS      = -lppp
+# Test images only: NET_MODEM_DIAG=1 numbers on the failure pop-up, connect speed in the lobby status, host input rejects. Off in release.
+NET_MODEM_DIAG ?= 0
+ifeq ($(NET_MODEM_DIAG),1)
+MP_FLAGS += -DNET_MODEM_DIAG=1
+MP_LIBS += -Wl,--wrap=modem_write_data -Wl,--wrap=modem_read_data
+endif
 include mk/directory.mk
 MP_DISC_ASSETS ?= assets_build/discs/disc3
 MP_CDI_OUT   ?= $(DC_OUT)/$(shell "$(PYTHON)" tools/build_number.py name --content multiplayer)
