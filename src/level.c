@@ -23685,7 +23685,9 @@ static void render_world(void) {
     int sky_cluster = cluster_at(cam);
     sky_index = sky_cluster >= 0 ? clusters[sky_cluster].sky : space_exterior ? 1 : -1;
     if (map_current() != MAP_A10) {   /* behind the sky model: its outdoor fog colour (the sky tag), black indoors */
+#if DCE_MULTIPLAYER
         MP_CRUMB("draw");
+#endif
         if (sky_index != gsky.sky) gsky_load(sky_index);   /* before the scene: it uploads textures */
         const map_data_t *md = map_data();
         if (sky_index >= 0 && (unsigned)sky_index < md->sky_count)
