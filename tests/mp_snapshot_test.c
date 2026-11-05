@@ -39,6 +39,7 @@ int mp_net_poll(mp_net_data_fn fn, void *user) {
     return 0;
 }
 static int mp_level_bot_slot(int p) { return p==1 ? actor_slot : -1; }
+#define MP_CRUMB(step) ((void)0)
 #include "mp_snapshot_generated.h"
 
 static void setup(mp_run_t *r) {

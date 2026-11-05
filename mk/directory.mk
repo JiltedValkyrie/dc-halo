@@ -9,7 +9,7 @@ DIRECTORY_CFLAGS = -Os -Wall -Wextra -ffunction-sections -fdata-sections -I$(DIR
 MP_ONLY_OBJS += $(addprefix build/mp/,directory_runtime.o directory_setup.o directory_publish.o directory_relay.o directory_fetch.o directory_http.o directory_seed.o directory_dce.o directory_sign.o directory_crypto.o directory_request.o directory_response.o directory_listing.o directory_native_crypto.o directory_monocypher.o directory_ed25519.o)
 MP_LIBS += build/mp/libdirectory-tls.a
 # Every unit built by the directory_%.o rule; layout of reply/job follows SERIAL_VERBOSE. Same value as menu_net.o (mk/mp.mk). Vendored crypto rules stay out.
-DIRECTORY_SERIAL_OBJS = $(addprefix build/mp/,directory_runtime.o directory_setup.o directory_publish.o directory_fetch.o directory_http.o directory_seed.o directory_dce.o directory_sign.o directory_crypto.o directory_request.o directory_response.o directory_listing.o)
+DIRECTORY_SERIAL_OBJS = $(addprefix build/mp/,directory_runtime.o directory_setup.o directory_publish.o directory_relay.o directory_fetch.o directory_http.o directory_seed.o directory_dce.o directory_sign.o directory_crypto.o directory_request.o directory_response.o directory_listing.o)
 
 $(DIRECTORY_TLS)/provenance.json:
 	@test -n "$(OPENCE_SOURCE)" || { echo "Set OPENCE_SOURCE to pinned native checkout for directory TLS"; exit 1; }
