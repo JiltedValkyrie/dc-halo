@@ -4496,6 +4496,14 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
 /* OpenCE damage.c:159-166 does not run client shield simulation; distributed
  * clients advance presentation independently of received game/rules state.
  * Keep this separate from gameplay_update so no combat callback slips through. */
+void gameplay_guest_own_body(gameplay_t *g, float dt, const float feet[3]) {
+    if (g->player.dead || !valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
+    const float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
+    memcpy(g->player_pos, feet, sizeof(g->player_pos));
+    if (dt > GP_STEP * GP_MAX_STEPS) dt = GP_STEP * GP_MAX_STEPS;
+    if (g->tick) track_player_velocity(g, previous, dt);
+}
+
 void gameplay_update_guest(gameplay_t *g, float dt) {
     if (!finite_float(dt) || dt <= 0.0f) return;
     if (dt > GP_STEP * GP_MAX_STEPS) { g->dropped_ticks++; dt = GP_STEP * GP_MAX_STEPS; }
