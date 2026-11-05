@@ -205,14 +205,16 @@ static ai_data_t cover_data(void) {
     return d;
 }
 /* one Jackal of `variant` at the origin, engaged with the player 10 wu off (seen 1 s ago, not this sense pass), shield and recent body damage given */
-static gameplay_actor_t *cover_setup(const ai_data_t *d, int variant, float shield, float recent) {
+static gameplay_actor_t *cover_setup_kind(const ai_data_t *d, int variant, unsigned kind, float shield, float recent);
+static gameplay_actor_t *cover_setup(const ai_data_t *d, int variant, float shield, float recent) { return cover_setup_kind(d, variant, GP_JACKAL, shield, recent); }
+static gameplay_actor_t *cover_setup_kind(const ai_data_t *d, int variant, unsigned kind, float shield, float recent) {
     memset(&campaign, 0, sizeof(campaign));
     memset(spawns, 0, sizeof(spawns));
     spawns[0].id = 0; campaign.state.spawn_active[0] = 1u;
     campaign.spawns = spawns; campaign.spawn_count = 1;
     gameplay_init(&game, 1, 1);
     const float at[3] = { 0, 0, 0 };
-    int slot = gameplay_spawn(&game, 0, 0, 1, GP_JACKAL, GP_COVENANT, at, 3.14159f);
+    int slot = gameplay_spawn(&game, 0, 0, 1, (uint8_t)kind, GP_COVENANT, at, 3.14159f);
     CHECK(slot == 0 && gameplay_set_actor_variant(&game, slot, variant) == 1 && game.actors[slot].vlink == GP_VLINK_LINKED);
     CHECK(ai_reset(&state, &campaign, d) == 0);
     gameplay_actor_t *a = &game.actors[slot];
@@ -478,6 +480,150 @@ static void jackal_panic(void) {
     ai_update(&state, &d, &campaign, &game, &w);
     CHECK(!(a->dcrouch & GP_DCROUCH_PANIC));   /* an unflagged platoon does not */
     puts("jackal panic: checked");
+}
+
+/* ---- F-GRUNT-PANIC: the Grunt's and the Elite's panic (actor_type_grunt.c:62-103, actor_type_elite.c:70-76; actions.c:1707-1775), against the weapons.bin the export writes with
+ * their danger / low shields rows (tools/assets/export_weapons.py PANIC_ACTRS). A bin from before F-GRUNT-PANIC skips. ---- */
+static int kind_variant(unsigned kind) {
+    for (unsigned i = 0; i < wpn_variant_count(); i++) {
+        const wpn_ai_fire_t *f = wpn_ai_fire_at(i);
+        const wpn_defense_t *df = wpn_defense_of(f);
+        if (f->gp_kind == kind && df && df->crouch_type != WPN_CROUCH_HIDE_BEHIND_SHIELD) return (int)i;
+    }
+    return -1;
+}
+static void stuck_grenade(void) {
+    gameplay_projectile_t *pr = &game.projectiles[0];
+    memset(pr, 0, sizeof(*pr));
+    pr->active = 1; pr->flags = GP_PF_ATTACHED | GP_PF_WILL_SUPER; pr->attached = 0; pr->action = GP_PA_NONE; pr->target = pr->ignore = pr->owner = GP_TARGET_NONE;
+}
+static void grunt_panic(void) {
+    int grunt = kind_variant(GP_GRUNT), elite = kind_variant(GP_ELITE);
+    if (grunt < 0 || elite < 0) { puts("SKIP grunt panic: the b30 weapons.bin has no Grunt / Elite defense rows (re-export it)"); return; }
+    const wpn_defense_t *dg = wpn_defense_of(wpn_ai_fire_at((unsigned)grunt)), *de = wpn_defense_of(wpn_ai_fire_at((unsigned)elite));
+    CHECK(dg->crouch_type == WPN_CROUCH_DANGER && de->crouch_type == WPN_CROUCH_LOW_SHIELDS && dg->leader_kind == GP_ELITE + 1 && fabsf(dg->panic_damage_threshold - 0.2f) < 1e-5f);
+    ai_data_t d = cover_data();
+    ai_world_t w = { NULL, NULL, cover_los, NULL, NULL, NULL };
+    gameplay_actor_t *a = cover_setup_kind(&d, grunt, GP_GRUNT, 1.0f, 0.9f);
+    CHECK(gameplay_actor_defense(a) == NULL && gameplay_actor_panic_defense(a) == dg && a->kind == GP_GRUNT);   /* no shield crouch, a panic row */
+
+    /* damage over the threshold (type 1, not forced): it flees to the hidden spot (no Elite near), then cowers panicked for rand(cowering time) */
+    a->dcrouch |= GP_DCROUCH_DAMAGED;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == 1 && state.panic[0].forced == 0 && state.unit[0].position == 2);
+    int t = panic_cower_walk(&d, &w, a, 300);
+    CHECK(t >= 0 && fabsf(a->pos[1] - 7.0f) < 0.31f && state.panic[0].cower + 1u >= (unsigned)(dg->cower_time[0] * 30.0f) && state.panic[0].cower <= (unsigned)(dg->cower_time[1] * 30.0f));
+    for (int i = 0; i < 40; i++) ai_update(&state, &d, &campaign, &game, &w);
+    CHECK((a->dcrouch & PANIC_COWER) == PANIC_COWER);   /* the cower holds; no shield rule ends it */
+    for (int i = 0; i < 400; i++) ai_update(&state, &d, &campaign, &game, &w);
+    CHECK(!(a->dcrouch & (GP_DCROUCH_COWER | GP_DCROUCH_SEEK)));   /* the count ran out: it fights again */
+
+    /* an Elite within 8 wu (area_friends_by_type): a damage panic (type 1 < 7) only shouts; 20 wu off it flees; a stuck grenade (type 10, forced) flees whatever stands near */
+    for (int pass = 0; pass < 3; pass++) {
+        a = cover_setup_kind(&d, grunt, GP_GRUNT, 1.0f, 0.9f);
+        const float ep[3] = { pass == 1 ? 20.0f : 5.0f, 5.0f, 0 };
+        CHECK(panic_spawn(elite, 1, GP_ELITE, ep) == 1);
+        a->dcrouch |= GP_DCROUCH_DAMAGED;
+        if (pass == 2) stuck_grenade(); else memset(&game.projectiles[0], 0, sizeof(game.projectiles[0]));
+        ai_update(&state, &d, &campaign, &game, &w);
+        if (pass == 0) CHECK(!(a->dcrouch & (GP_DCROUCH_PANIC | GP_DCROUCH_SEEK)));
+        if (pass == 1) CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == 1);
+        if (pass == 2) CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == AI_PANIC_ATTACHED);
+    }
+    /* a fleeing Grunt with an Elite close (under 3 wu) is done fleeing: it cowers where it stands */
+    a = cover_setup_kind(&d, grunt, GP_GRUNT, 1.0f, 0.9f);
+    a->dcrouch |= GP_DCROUCH_DAMAGED;
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE);
+    const float close[3] = { 1.0f, 1.0f, 0 };
+    CHECK(panic_spawn(elite, 1, GP_ELITE, close) == 1);
+    ai_update(&state, &d, &campaign, &game, &w);
+    CHECK((a->dcrouch & PANIC_COWER) == PANIC_COWER);
+
+    /* the Elite: damage never panics it (minimum type 9), a stuck grenade does, and a berserk Elite does not */
+    for (int pass = 0; pass < 3; pass++) {
+        a = cover_setup_kind(&d, elite, GP_ELITE, 1.0f, 0.95f);
+        CHECK(gameplay_actor_defense(a) == NULL && gameplay_actor_panic_defense(a) == de);
+        a->dcrouch |= GP_DCROUCH_DAMAGED;
+        if (pass == 2) a->ping_flags |= GP_UNIT_BERSERK;
+        if (pass) stuck_grenade(); else memset(&game.projectiles[0], 0, sizeof(game.projectiles[0]));
+        ai_update(&state, &d, &campaign, &game, &w);
+        if (pass == 1) CHECK((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == AI_PANIC_ATTACHED && state.panic[0].forced);
+        else CHECK(!(a->dcrouch & (GP_DCROUCH_PANIC | GP_DCROUCH_SEEK)));
+    }
+    /* the leader killed (type 8 >= the Grunt's force type 7): an Elite dying within range sends the Grunt fleeing though another Elite stands near (chance 1.0) */
+    int fled = 0;
+    for (int trial = 0; trial < 100; trial++) {
+        a = cover_setup_kind(&d, grunt, GP_GRUNT, 1.0f, 0.0f);
+        game.rng = 0x1234567u + (uint32_t)trial * 7919u; for (int r = 0; r < 16; r++) (void)gameplay_random(&game);
+        const float n1[3] = { 3, 0, 0 }, n2[3] = { 4, 1, 0 };
+        int e = panic_spawn(elite, 1, GP_ELITE, n1);
+        panic_spawn(elite, 2, GP_ELITE, n2);
+        ai_update(&state, &d, &campaign, &game, &w);
+        panic_kill(e, -1);
+        ai_update(&state, &d, &campaign, &game, &w);
+        if ((a->dcrouch & PANIC_FLEE) == PANIC_FLEE && state.panic[0].type == AI_PANIC_LEADER_KILLED && state.panic[0].forced) fled++;
+    }
+    CHECK(fabsf(dg->leader_panic_chance - 1.0f) < 1e-5f && fled == 100);   /* the Grunt actrs: leader killed panic chance 1 */
+    printf("grunt panic: leader killed %d / 100\n", fled);
+    puts("grunt panic: checked");
+}
+
+/* ---- F-GRUNT-GRENADE: the Grunt (grenade stimulus seek cover) throws when perceived_danger passes the actr's attacking evasion threshold (actions.c:4321-4332,
+ * actor_perception.c:3361-3411), never in a panicked flee. The player aims at it from 4 wu: shooting 1.6, quiet 0.7 (below the 1.1 / 1.3 limits). ---- */
+static int grenade_variant(void) {
+    for (unsigned i = 0; i < wpn_variant_count(); i++) {
+        const wpn_ai_fire_t *f = wpn_ai_fire_at(i);
+        const wpn_defense_t *df = wpn_defense_of(f);
+        if (f->gp_kind == GP_GRUNT && df && df->evasion_attacking_pc && f->grenade_stimulus > 1.5f && f->grenade_velocity > 0.0f && f->grenade_chance > 0.0f) return (int)i;
+    }
+    return -1;
+}
+static int grunt_throws(int variant, int shooting, int aiming, int panicked, unsigned *peak) {
+    ai_data_t d = cover_data();
+    gameplay_actor_t *a = cover_setup_kind(&d, variant, GP_GRUNT, 1.0f, 0.0f);
+    {   /* the level binds the weapon tables after gameplay_init */
+        const wpn_projectile_def_t *pdefs; const wpn_response_t *resp; unsigned nd, nr;
+        weapon_projectile_tables(&pdefs, &nd, &resp, &nr);
+        gameplay_set_projectile_defs(pdefs, nd, resp, nr);
+        gameplay_set_grenade_defs(weapon_grenade(0)->projectile_def, weapon_grenade(1)->projectile_def);
+    }
+    a->grenades = 3; a->grenade_type = weapon_grenade(1)->projectile_def != WPN_NO_PROJECTILE ? 1 : 0;
+    a->pos[0] = 0.0f; a->pos[1] = 0.0f;
+    game.player_pos[0] = -4.0f; game.player_pos[1] = 0.0f; game.player_pos[2] = 0.0f;
+    const float aim[3] = { aiming ? 1.0f : 0.0f, aiming ? 0.0f : 1.0f, 0.0f };
+    gameplay_set_player_aim(&game, aim);
+    if (panicked) a->dcrouch |= GP_DCROUCH_SEEK | GP_DCROUCH_PANIC;
+    const float far_feet[3] = { -4.0f, 0.0f, 0.0f };
+    unsigned top = 0;
+    int before = a->grenades;
+    for (int i = 0; i < 300; i++) {
+        a->last_seen = 2.0f; a->target = -1;
+        if (shooting) game.player_shot_tick = game.tick;
+        gameplay_update(&game, GP_STEP, far_feet, &stub_world);
+        if (game.gren[0].danger > top) top = game.gren[0].danger;
+        if (panicked) a->dcrouch |= GP_DCROUCH_SEEK | GP_DCROUCH_PANIC;
+    }
+    if (peak) *peak = top;
+    return before - (int)a->grenades;
+}
+static void grunt_grenade(void) {
+    int v = grenade_variant();
+    if (v < 0 || weapon_grenade(1) == NULL) { puts("SKIP grunt grenade: the b30 weapons.bin has no Grunt row with the evasion threshold (re-export it)"); return; }
+    const wpn_defense_t *df = wpn_defense_of(wpn_ai_fire_at((unsigned)v));
+    CHECK(df->evasion_attacking_pc >= 100 && df->evasion_attacking_pc <= 160);
+    unsigned peak = 0, quiet = 0, hurt_peak = 0;
+    int shot = 0, calm = 0, panic = 0;
+    for (int trial = 0; trial < 6; trial++) {   /* the chance and the throw range gate it: some of the six runs throw */
+        game.rng = 0x2468ace0u + (uint32_t)trial * 7919u;
+        shot += grunt_throws(v, 1, 1, 0, &peak) > 0;
+    }
+    calm = grunt_throws(v, 0, 1, 0, &quiet);
+    panic = grunt_throws(v, 1, 1, 1, &hurt_peak);
+    printf("grunt grenade: limit %u, shot-at peak %u (%d / 6 threw), aimed-at only peak %u (%d), panicked flee (%d)\n", (unsigned)df->evasion_attacking_pc, peak, shot, quiet, calm, panic);
+    CHECK(peak > df->evasion_attacking_pc && peak <= 170 && shot >= 1);   /* shot at: 1.6 passes the limit */
+    CHECK(quiet <= 70 && calm == 0);                                       /* only aimed at: 0.7 never reaches it */
+    CHECK(panic == 0);                                                     /* a panicked flee never throws */
 }
 
 /* ---- H2: a berserk Hunter's close-range charge (action_charge.c:467-510): it walks at its target until inside the upper berserk firing range (2 wu), and a calm
@@ -1400,6 +1546,8 @@ int main(int argc, char **argv) {
     vehicle_encounter_checks();
     jackal_cover();   /* last: it loads the b30 weapon tables */
     jackal_panic();   /* after jackal_cover: the tables it loaded */
+    grunt_panic();
+    grunt_grenade();
     hunter_charge();
     printf("ai checks: %s\n", failed ? "FAILED" : "passed");
     return failed != 0;

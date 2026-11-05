@@ -1611,6 +1611,12 @@ const wpn_defense_t *gameplay_actor_defense(const gameplay_actor_t *a) {
 }
 static const wpn_defense_t *actor_defense(const gameplay_actor_t *a) { return JACKAL_CROUCH ? gameplay_actor_defense(a) : NULL; }
 
+/* F-GRUNT-PANIC: a defense row of any modelled kind (weapons.bin carries the Grunt's and the Elite's panic block besides the Jackal's; a10 only the Jackal's). */
+const wpn_defense_t *gameplay_actor_panic_defense(const gameplay_actor_t *a) {
+    if (!a || !tables_on() || a->vlink != GP_VLINK_LINKED) return NULL;
+    return wpn_defense_of(wpn_ai_fire_at(a->variant));
+}
+
 /* The crouching height of the unit's collision body (its standing height scaled by the body's crouching / standing collision heights). */
 static float crouched_height(const gameplay_actor_t *a) {
     const wpn_body_t *b = actor_body(a);
@@ -1656,6 +1662,53 @@ static int threat_facing_me(const gameplay_t *g, const gameplay_actor_t *a) {
     return facing > 0.5f || (1.0f - facing * facing) * d2 < 1.5f * 1.5f;
 }
 int gameplay_actor_sees_target(const gameplay_actor_t *a) { return a && a->target != -2 && a->last_seen > GP_SIGHT_FRESH; }
+
+/* F-GRUNT-GRENADE: the danger emotion (actor_perception.c:3361-3411: perceived_danger follows instantaneous_danger by 1 - exp(-0.0462) = 4.52 % a tick; the actr's
+ * attacking evasion threshold is the limit actions.c:4321 handle_evasion tests). Instantaneous (the threat classes of :1625-1725, highest wins): damaging me 2.0, extremely close
+ * (visible, facing <= 2, under 2 wu, not charging) 1.8, shooting at me (facing 0) 1.6, shooting near me (facing <= 1) 1.2, visible aiming at me (facing 0) 0.7. The facing is the
+ * quantized one of :3956-3988 (> 0.9925 or a miss under 0.5 wu: 0; > 0.9063 or under 1.5 wu: 1; > 0.5: 2). Dreamcast: the port perceives one target, "shooting" is the player's
+ * shot within GP_DANGER_SHOT_TICKS (HYPOTHESIS: OpenCE's unit effect lasts that long), an actor target never shoots (no effect stamp), stored in hundredths in a byte. Only a
+ * variant that decides by danger (grenade stimulus 2) runs it. */
+#define GP_DANGER_SHOT_TICKS 15
+static int is_berserk(const gameplay_actor_t *a);
+static int facing_quant(const gameplay_t *g, const gameplay_actor_t *a, float *distance) {
+    if (!gameplay_actor_sees_target(a)) return 5;
+    shz_vec3_t aim, at;
+    if (a->target == -1) {
+        aim = shz_vec3_init(g->player_aim[0], g->player_aim[1], g->player_aim[2]);
+        at = shz_vec3_init(g->player_pos[0], g->player_pos[1], g->player_pos[2]);
+    } else {
+        const gameplay_actor_t *b = &g->actors[a->target];
+        if (!b->occupied || b->state == GP_DEAD) return 5;
+        shz_sincos_t sc = shz_sincosf(b->yaw);
+        aim = shz_vec3_init(sc.cos, sc.sin, 0.0f);
+        at = shz_vec3_init(b->pos[0], b->pos[1], b->pos[2]);
+    }
+    shz_vec3_t to = shz_vec3_sub(at, shz_vec3_init(a->pos[0], a->pos[1], a->pos[2]));
+    const float d2 = shz_vec3_dot(to, to), a2 = shz_vec3_dot(aim, aim);
+    if (!(d2 > 1.0e-8f) || !(a2 > 1.0e-8f)) return 5;
+    *distance = shz_sqrtf(d2);
+    const float facing = -shz_vec3_dot(aim, to) * shz_inv_sqrtf(d2 * a2);
+    if (facing <= 0.0f) return 5;
+    const float miss = facing >= 1.0f ? 0.0f : shz_sqrtf(1.0f - facing * facing) * *distance;
+    return facing > 0.9925f || miss < 0.5f ? 0 : facing > 0.9063f || miss < 1.5f ? 1 : facing > 0.5f ? 2 : 5;
+}
+static void danger_step(gameplay_t *g, const gameplay_actor_t *a, int slot) {
+    unsigned instant = 0;
+    if (a->current_body_damage > 0.0f || a->current_shield_damage > 0.0f) instant = 200;
+    else {
+        float distance = 0.0f;
+        const int q = facing_quant(g, a, &distance);
+        const int shooting = a->target == -1 && g->player_shot_tick && g->tick - g->player_shot_tick <= GP_DANGER_SHOT_TICKS;
+        if (q <= 2 && !is_berserk(a) && distance < 2.0f) instant = 180;
+        else if (q == 0 && shooting) instant = 160;
+        else if (q <= 1 && shooting) instant = 120;
+        else if (q == 0) instant = 70;
+    }
+    float p = (float)g->gren[slot].danger;
+    p += ((float)instant - p) * 0.04516f;
+    g->gren[slot].danger = (uint8_t)(instant == 0 && p < 11.0f ? 0.0f : p + 0.5f);   /* the byte stalls under half a step of its target; the floor is nothing */
+}
 
 /* ---- H2: the Hunter's berserk (docs/archive/feature/ENEMY_BEHAVIOUR.md "H2"). hunter_decide_action (actor_type_hunter.c:53-115) raises berserk_type from damage (level 3,
  * actions.c:1281-1303) and from an attached delayed projectile (level 4, :1672-1705); actor_action_handle_berserk_transition(actor, 3) (actions.c:3158-3176)
@@ -1717,7 +1770,15 @@ float gameplay_random_unit(gameplay_t *g) { return aif_unit(&g->rng); }
  * (the port has no danger emotion). */
 static void defensive_crouch_update(const gameplay_t *g, gameplay_actor_t *a) {
     const wpn_defense_t *d = gameplay_actor_defense(a);
-    if (!d) { a->dcrouch = (a->dcrouch & GP_DCROUCH_HELD) ? (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN) : 0u; a->dcrouch_timer = 0; return; }   /* a bot held crouched by the level stays so */
+    if (!d) {
+        uint8_t keep = (a->dcrouch & GP_DCROUCH_HELD) ? (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN) : 0u;
+        if (gameplay_actor_panic_defense(a)) {   /* F-GRUNT-PANIC: a Grunt / Elite keeps src/ai.c's flee and cower bits and crouches standing still in them (action_guard.c cower: stationary_crouch) */
+            keep |= (uint8_t)(a->dcrouch & GP_DCROUCH_AI);
+            if ((a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)) && !a->moving) keep |= GP_DCROUCH_DOWN;
+        }
+        a->dcrouch = keep; a->dcrouch_timer = 0;
+        return;
+    }   /* a bot held crouched by the level stays so */
     if (!JACKAL_CROUCH) {   /* the J2a kill switch: no defensive crouch; J2b / J2c's flee and cower (src/ai.c, their own switches) still crouch the body */
         a->dcrouch &= (uint8_t)GP_DCROUCH_AI; a->dcrouch_timer = 0;
         if ((a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)) && !a->moving) a->dcrouch |= GP_DCROUCH_DOWN;
@@ -2922,6 +2983,8 @@ static void actor_knock(gameplay_t *g, gameplay_actor_t *a, int slot, const game
 
 /* One actor's grenade state per tick. 1: the actor is throwing (wound up or releasing) and does nothing else this tick. */
 static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
+    const wpn_ai_fire_t *dp = a->vlink == GP_VLINK_LINKED && tables_on() ? wpn_ai_fire_at(a->variant) : NULL;
+    if (dp && dp->grenade_stimulus > 1.5f) danger_step(g, a, slot); else g->gren[slot].danger = 0;   /* F-GRUNT-GRENADE: only the variants that decide by danger */
     if (g->gren[slot].wind) {
         ai_fire_reset(&a->fire); a->vis = 0;
         if (--g->gren[slot].wind) return 1;
@@ -2949,8 +3012,24 @@ static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
     const wpn_ai_fire_t *p = a->vlink == GP_VLINK_LINKED && tables_on() ? wpn_ai_fire_at(a->variant) : NULL;
     if (!p || p->grenade_stimulus < 0.5f || p->grenade_velocity <= 0.0f) return 0;   /* stimulus never */
     const unsigned flee = a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC);
-    if (p->grenade_stimulus > 1.5f && !flee) { g->gren[slot].trying = 0; return 0; }            /* seek cover: only while the actor seeks cover or flees */
     if (p->grenade_stimulus < 1.5f && flee == (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) { g->gren[slot].trying = 0; return 0; }   /* a panicked flee: the visible-target actors do not throw */
+    if (p->grenade_stimulus > 1.5f) {
+        /* seek cover: actor_type_grunt.c:62-113 and actions.c:3258-3300, :4321-4332. Never in a panicked flee (panic_type > 0: handle_grenade_throwing is skipped, the flee returns
+         * before consider_grenade); in a flee without a panic (cover seeking) or when perceived_danger is over the actr's attacking evasion threshold (handle_evasion, a fighting
+         * actor), and once it tries it goes on trying (grenade_trying_to_throw). A throw resets the danger (:4330). Without a defense row (an Engineer) or from a bin before the
+         * threshold byte: 1.3 (HYPOTHESIS, the grunt major's). */
+        if (flee & GP_DCROUCH_PANIC) { g->gren[slot].trying = 0; return 0; }
+        const wpn_defense_t *dd = wpn_defense_of(p);
+        const unsigned limit = dd && dd->evasion_attacking_pc ? dd->evasion_attacking_pc : 130u;
+        if (!flee && !g->gren[slot].trying && g->gren[slot].danger <= limit) return 0;
+        const int thrown = grenade_consider(g, a, slot, p, world);
+        if (thrown) {
+            static unsigned rows;
+            if (rows < 16) { rows++; printf("AIGREN: slot %d variant %u danger %u limit %u flee %u grenades %u\n", slot, (unsigned)a->variant, (unsigned)g->gren[slot].danger, limit, (unsigned)flee, (unsigned)a->grenades); }
+            g->gren[slot].danger = 0;
+        }
+        return thrown;
+    }
     return grenade_consider(g, a, slot, p, world);
 }
 
@@ -3154,6 +3233,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
     float dir[3] = { direction[0] * inv, direction[1] * inv, direction[2] * inv };
     float range = d->max_range > 0.0f ? d->max_range : WPN_NO_RANGE;
     if (owner >= GP_MAX_ACTORS) return -1;
+    if (owner == -1) g->player_shot_tick = g->tick;   /* F-GRUNT-GRENADE: the player is shooting (the danger emotion) */
     unsigned faction = owner < 0 ? GP_PLAYER_FACTION : g->actors[owner].faction;
     float from[3] = { origin[0], origin[1], origin[2] };
     float travelled = 0.0f;
@@ -3244,6 +3324,7 @@ int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3],
     float d2 = length2(direction);
     if (d2 < 1.0e-8f || !finite_float(d2)) return -2;
     if (owner >= GP_MAX_ACTORS) return -2;
+    if (owner == -1) g->player_shot_tick = g->tick;   /* F-GRUNT-GRENADE: the player is shooting (the danger emotion) */
     int slot = free_projectile_slot(g);
     if (slot < 0) return -1;
     gameplay_projectile_t *p = &g->projectiles[slot];

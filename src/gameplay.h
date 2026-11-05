@@ -527,7 +527,8 @@ typedef struct {
      * fighting the player): the player's rays pass through it (hitscan, projectiles, melee fan, aim assist: gameplay_ray_actors, aim.c). Set each frame by level.c. */
     uint8_t actor_veiled[GP_MAX_ACTORS];
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
-    struct { uint8_t trying, wind; uint32_t check; float aim[3]; } gren[GP_MAX_ACTORS];   /* per actor slot (gameplay_actor_t keeps its size): grenade_trying_to_throw (actions.c :3302), the wind-up ticks left of a throw (0 none), the tick + 1 of the last check (:3352), the planned throw velocity in wu a tick */
+    uint32_t player_shot_tick;   /* F-GRUNT-GRENADE: the tick the player last fired (gameplay_fire_projectile / gameplay_hitscan_def with owner -1): a target "shooting" (prop->shooting) for the danger emotion */
+    struct { uint8_t trying, wind, danger; uint32_t check; float aim[3]; } gren[GP_MAX_ACTORS];   /* per actor slot (gameplay_actor_t keeps its size): grenade_trying_to_throw (actions.c :3302), the wind-up ticks left of a throw (0 none), the tick + 1 of the last check (:3352), the planned throw velocity in wu a tick */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     float actor_camo_damage[GP_MAX_ACTORS];   /* MP (F15.camo): the `active camouflage damage` the hits dealt an actor since level.c last took it (units.c :7050), level.c mp_bots_camo_tick */
 #endif
@@ -701,6 +702,9 @@ float gameplay_actor_berserk_range(const gameplay_actor_t *actor);   /* the bers
  * whether it saw its target at its latest sense pass (OpenCE visibility, the J2a GP_SIGHT_FRESH rule; a hit refreshes it: currently damaging me);
  * the eye height over its feet when crouched (the port's eye rule, height x 0.7, at the crouching collision height: OpenCE's crouching head estimate). */
 const wpn_defense_t *gameplay_actor_defense(const gameplay_actor_t *actor);
+/* F-GRUNT-PANIC: the same row for every kind that panics (the Jackal's, the Grunt's `danger` and the Elite's `low shields` row), NULL else. src/ai.c reads it for the panic and
+ * the cower; only gameplay_actor_defense (the Jackal) crouches behind a shield and seeks cover. */
+const wpn_defense_t *gameplay_actor_panic_defense(const gameplay_actor_t *actor);
 int gameplay_actor_sees_target(const gameplay_actor_t *actor);
 float gameplay_actor_crouch_eye(const gameplay_actor_t *actor);
 void gameplay_set_actor_muzzle(gameplay_t *g, int slot, const float pos[3], unsigned weapon);   /* the muzzle of the weapon the drawn actor holds now (held_muzzle.h) */

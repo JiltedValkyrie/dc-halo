@@ -3795,7 +3795,7 @@ static void jackal_crouch(void) {
     ticks(8, &w);
     CHECK(!(a->dcrouch & GP_DCROUCH_WANT), "and stands after it (%u)", a->dcrouch);
 
-    /* only the modelled kind: an Elite (`low shields`, no defense row) never takes the Jackal's crouch */
+    /* only the modelled kind: an Elite (`low shields`; since F-GRUNT-PANIC a panic row, none in a bin from before) never takes the Jackal's crouch */
     int elite = -1;
     for (unsigned i = 0; i < wpn_variant_count() && elite < 0; i++) if (wpn_ai_fire_at(i)->gp_kind == GP_ELITE) elite = (int)i;
     if (elite >= 0) {
@@ -3804,7 +3804,7 @@ static void jackal_crouch(void) {
         game.actors[e].weapon = GP_WEAPON_UNKNOWN;
         aim_at(toward);
         ticks(40, &w);
-        CHECK(wpn_defense_of(wpn_ai_fire_at((unsigned)elite)) == NULL && game.actors[e].dcrouch == 0, "an Elite has no defense row and never crouches (%u)", game.actors[e].dcrouch);
+        CHECK(gameplay_actor_defense(&game.actors[e]) == NULL && game.actors[e].dcrouch == 0, "an Elite has no shield-crouch row and never crouches (%u)", game.actors[e].dcrouch);
     }
     /* OpenCE jackal_decide_action has no berserk or grenade handler, and the Jackal variants carry no grenades: pinned */
     const wpn_variant_t *vm = wpn_variant_at((unsigned)minor), *vM = wpn_variant_at((unsigned)major);

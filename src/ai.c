@@ -830,6 +830,25 @@ static int platoon_flees(const ai_data_t *d, uint32_t enc, unsigned platoon) {  
     return platoon < e->platoon_count && (d->platoons[e->first_platoon + platoon].flags & AI_PLATOON_FLEE_UPON_MANEUVER);
 }
 static void panic_raise(ai_panic_t *pn, unsigned type) { if (type > pn->pending) pn->pending = (uint8_t)type; }
+
+/* F-GRUNT-PANIC: the Grunt and the Elite panic by the same actions (action_flee.c, action_guard.c), their decide_action calls actor_action_handle_panic_transition with their own
+ * numbers (actions.c:1707-1775: minimum type, communicate failure, force type): Jackal (actor_type_jackal.c:71) 1, no, 4; Grunt (actor_type_grunt.c:71) 1, with an Elite in its area
+ * (area_friends_by_type, friends under 8 wu), 7; Elite (actor_type_elite.c:75) 9, no, 11, and never berserk. A Grunt with an Elite in its area only shouts for a panic under the force
+ * type; a fleeing Grunt with an Elite close (close_friends_by_type, under 3 wu) is done fleeing (actor_type_grunt.c:99-103). The Elite raises neither the damage panic nor the platoon /
+ * friend / leader ones (all under 9): only the stuck grenade (10). Dreamcast: the 3 wu is the distance alone (no line of sight test), the shared-target area rule (:1748-1760) and the
+ * surprise / burning / melee-attacker sources are not ported (HYPOTHESIS, leftover difference). */
+#define PANIC_AREA_ELITE_WU 8.0f
+#define PANIC_CLOSE_ELITE_WU 3.0f
+static unsigned panic_minimum(const gameplay_actor_t *a) { return a->kind == GP_ELITE ? 9u : 1u; }
+static unsigned panic_force(const gameplay_actor_t *a) { return a->kind == GP_ELITE ? 11u : a->kind == GP_GRUNT ? 7u : AI_PANIC_NO_COVER; }
+static int elite_friend_within(const gameplay_t *g, const gameplay_actor_t *a, float range) {
+    for (int k = 0; k < GP_MAX_ACTORS; k++) {
+        const gameplay_actor_t *f = &g->actors[k];
+        if (f == a || !f->occupied || f->state == GP_DEAD || f->kind != GP_ELITE || f->faction != a->faction) continue;
+        if (dist3(a->pos, f->pos) < range) return 1;
+    }
+    return 0;
+}
 static int panic_blind(unsigned type) { return type >= 9 && type <= 12; }
 
 /* action_flee_find_flee_position in panic mode (action_flee.c:149-260 -> actor_select_firing_position): the encounter positions of the squad's defending guard
@@ -937,6 +956,7 @@ static int panic_flee(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai
     if (panic_blind(pn->type)) pn->forced = AI_PANIC_FORCED_TICKS;   /* :588-592 a blind panic stays forced */
     int at_spot = 0;
     if (pn->type == AI_PANIC_ATTACHED && !gameplay_actor_attached_delayed(g, slot)) at_spot = 1;   /* :637-654 the projectile is gone: the flee is over */
+    else if (a->kind == GP_GRUNT && !panic_blind(pn->type) && elite_friend_within(g, a, PANIC_CLOSE_ELITE_WU)) at_spot = 1;   /* actor_type_grunt.c:99-103: an Elite close, done fleeing */
     else if (pn->stationary) { pn->stationary--; a->goal_valid = 0; return 1; }   /* stands where it is (crouched: stationary_crouch) */
     int valid = u->position >= 0 && (uint32_t)u->position < e->position_count;
     if (!at_spot && !valid) {   /* :596-606 no spot (or it was lost): find one */
@@ -982,7 +1002,7 @@ static void panic_from_death(ai_state_t *s, gameplay_t *g, int dead) {
     for (int k = 0; k < GP_MAX_ACTORS; k++) {
         gameplay_actor_t *a = &g->actors[k];
         if (k == dead || !a->occupied || a->state == GP_DEAD || a->faction != x->faction) continue;
-        const wpn_defense_t *df = gameplay_actor_defense(a);
+        const wpn_defense_t *df = gameplay_actor_panic_defense(a);
         if (!df) continue;
         ai_panic_t *pn = &s->panic[k];
         const float distance = dist3(a->pos, x->pos);
@@ -1001,7 +1021,8 @@ static void panic_from_death(ai_state_t *s, gameplay_t *g, int dead) {
  * arrival, action_flee.c:614-632). */
 static int cover_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int slot, int slice,
                       uint32_t mask, int engaged) {
-    const wpn_defense_t *df = gameplay_actor_defense(a);
+    const wpn_defense_t *df = gameplay_actor_panic_defense(a);
+    const int shield_type = df && df->crouch_type == WPN_CROUCH_HIDE_BEHIND_SHIELD;   /* the Jackal: cover and the emerge cower; the Grunt and the Elite only panic (F-GRUNT-PANIC) */
     ai_panic_t *pn = &s->panic[slot];
     const int damaged = (a->dcrouch & GP_DCROUCH_DAMAGED) != 0;
     a->dcrouch &= (uint8_t)~GP_DCROUCH_DAMAGED;   /* actors.c:1962-1963: the stimuli last one decision */
@@ -1018,11 +1039,13 @@ static int cover_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai
          * force the flee */
         if (damaged && a->recent_body_damage > df->panic_damage_threshold) panic_raise(pn, AI_PANIC_DAMAGE);
         if (gameplay_actor_attached_delayed(g, slot)) panic_raise(pn, AI_PANIC_ATTACHED);
-        const unsigned type = pn->pending;
+        unsigned type = pn->pending;
         pn->pending = 0;
+        if (type < panic_minimum(a) || (a->kind == GP_ELITE && (a->ping_flags & GP_UNIT_BERSERK))) type = 0;   /* actions.c:1707: below the kind's minimum type is cleared */
+        else if (type < panic_force(a) && a->kind == GP_GRUNT && elite_friend_within(g, a, PANIC_AREA_ELITE_WU)) type = 0;   /* communicate_failure: an Elite near, the Grunt only shouts */
         if (type) {
             if ((a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) == (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) { if (type > pn->type) pn->type = (uint8_t)type; }
-            else if (!(pn->flee_failed && s->tick <= pn->flee_failed - 1 + PANIC_FAILED_TICKS)) try_to_panic(s, d, w, g, u, a, slot, type, type >= AI_PANIC_NO_COVER);
+            else if (!(pn->flee_failed && s->tick <= pn->flee_failed - 1 + PANIC_FAILED_TICKS)) try_to_panic(s, d, w, g, u, a, slot, type, type >= panic_force(a));
         }
     } else {
         pn->pending = 0;
@@ -1045,6 +1068,7 @@ static int cover_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai
             if (engaged) a->ai_flags |= GP_AI_HOLD;
             return 1;
         }
+        if (!shield_type) { a->dcrouch &= (uint8_t)~GP_DCROUCH_COWER; u->reselect = 0; return 0; }   /* the Grunt and the Elite cower only panicked (F-GRUNT-PANIC) */
         /* actor_type_jackal.c:93-112: not panicked, not from a retreat: it cowers while the shield is under the emerge fraction (attack at combat_status >= 4, else
          * pursue), and stops cowering the tick it is back; actions.c:1472-1496 can_stop_guarding: a cowering guard leaves only at combat_status >= 6 (its target
          * visible or damaging it) -> combat_selection, the fight. Either way squad_tick picks a firing position again. */
@@ -1058,7 +1082,7 @@ static int cover_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai
         if (engaged) a->ai_flags |= GP_AI_HOLD;   /* holds the spot, faces what it knows (action_guard.c:829-853, :915-927) */
         return 1;
     }
-    if (!JACKAL_COVER) { a->dcrouch &= (uint8_t)~GP_DCROUCH_SEEK; return 0; }
+    if (!JACKAL_COVER || !shield_type) { a->dcrouch &= (uint8_t)~GP_DCROUCH_SEEK; return 0; }
     if (a->dcrouch & GP_DCROUCH_SEEK) {
         int valid = u->position >= 0 && (uint32_t)u->position < e->position_count;
         /* action_flee.c:658-664: each timeslice, a spot the target can see is given up for another (action_flee_current_position_exposed); none left:
@@ -1335,7 +1359,7 @@ void ai_op(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g
             const ai_squad_t *q = squad_of(d, u);
             gameplay_actor_t *ma = actor_of(g, i);
             /* J2c: actor_stimulus_maneuvering (actor_stimulus.c:1068-1097): a platoon flagged flee upon maneuvering panics its units (type 6, forced) */
-            if (JACKAL_PANIC && ma && ma->state != GP_DEAD && platoon_flees(d, enc, u->platoon) && gameplay_actor_defense(ma))
+            if (JACKAL_PANIC && ma && ma->state != GP_DEAD && platoon_flees(d, enc, u->platoon) && gameplay_actor_panic_defense(ma))
                 panic_raise(&s->panic[ma - g->actors], AI_PANIC_PLATOON);
             if (q && q->maneuver_to >= 0) migrate_unit(s, d, ma, i, 0x80000000u | ((uint32_t)q->maneuver_to << 16) | enc);
         }
