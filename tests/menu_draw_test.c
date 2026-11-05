@@ -31,7 +31,8 @@ static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
     (void)u;
     rect_count++;
     if (x == MD_LIST_X - 14 && w == 3 && argb == MW_TICK) { slab_seen = 1; if (y + h > 440) g_fail = 1; }   /* the selected row's tick (FEET FIRST pass 1, was the slab): in view, above the footer */
-    if (argb == 0xff60c8ffu && w == 16 && h == 16 && !icon_open) { icon_open = 10; icon_x = x; icon_y = y; if (x < MD_CARD_X - 10) icons_list++; else icons_card++; }   /* the icon's border opens its 10 rects */
+    if (w == 304 && h == 18 && y + h <= 440) slab_seen = 1;   /* UI-11: the panel's selected row is a full-width bar (PANEL_PAGE_W x PANEL_BAR_H), no tick */
+    if (argb == 0xff60c8ffu && w == 16 && h == 16 && !icon_open) { icon_open = 10; icon_x = x; icon_y = y; if (x < MD_CARD_X - 10 && y > 140) icons_list++; else icons_card++;   /* UI-11: the panel's header-right icon (y < 140) is the card's */ }   /* the icon's border opens its 10 rects */
     else if (icon_open > 0) { icon_open--; if (x < icon_x || y < icon_y || x + w > icon_x + 16 || y + h > icon_y + 16) icon_bad = 1; }
     if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 640 || y + h > 480) { snprintf(g_text, sizeof(g_text), "rect %d,%d %dx%d", x, y, w, h); g_fail = 1; }
 }
@@ -42,7 +43,7 @@ static void rec_text(void *u, mw_font_t f, int x, int baseline, const char *s, u
     if (strstr(s, "FRIEND") || strstr(s, "CODE")) friend_words++;
     if (want_code[0] && !strcmp(s, want_code)) code_seen++;
     if (!strcmp(s, "CODE NOT RECOGNISED")) recognised++;
-    if (x == MD_LIST_X + 4 + 20 && baseline > 120 && baseline < 440 && shifted_texts < 40) snprintf(shifted_text[shifted_texts++], sizeof(shifted_text[0]), "%.11s", s);   /* a list label moved right by the icon */
+    if ((x == MD_LIST_X + 4 + 20 || x == 16 + 20) && baseline > 120 && baseline < 440 && shifted_texts < 40) snprintf(shifted_text[shifted_texts++], sizeof(shifted_text[0]), "%.11s", s);   /* a list label moved right by the icon */
     if (g_page == PAGE_OUTPOST && x < MD_CARD_X - 10 && baseline > 120 && baseline < 440 && hub_rows < OP_ROWS && !strcmp(s, hub_order[hub_rows])) hub_rows++;
     if (g_fail) return;   /* keep the first offender in g_text */
     const int w = rec_width(NULL, f, s, pct);
@@ -216,7 +217,7 @@ int main(int argc, char **argv) {
                     CHECK(draw(&m, 1) == 0);
                     CHECK(!icon_bad && icons_list == 0 && icons_card == 0);
                     if (!made) CHECK(friend_words == 0);   /* creating: no FRIEND ID, no word of it, even with the hidden row selected */
-                    else if (row == PROFILE_FRIEND) { CHECK(friend_words >= 2); if (ok) CHECK(code_seen >= 1); }   /* its card (a long value leaves the selected row); the code is the profile's own */
+                    else if (row == PROFILE_FRIEND) { CHECK(friend_words >= 1);   /* UI-11: the panel has no card: the label and the code on the row (the note says "code" in lower case) */ if (ok) CHECK(code_seen >= 1); }   /* its card (a long value leaves the selected row); the code is the profile's own */
                     else if (ok && row != PROFILE_FRIEND) CHECK(code_seen <= 1);                                      /* the list row shows it, a card of another row does not */
                 }
     want_code[0] = 0;

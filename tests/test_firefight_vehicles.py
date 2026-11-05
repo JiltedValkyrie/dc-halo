@@ -145,7 +145,7 @@ class LevelGlue(unittest.TestCase):
         first = view.index("ff_vs_ok = vehsound_load(map_file(\"sfx/vehsfx.bin\"), vehicle_sound_marker, NULL);")
         self.assertIn("if (firefight_mode && (vehicle_ready || FF_HUM)) {   /* a sentinel run's host without vehicles still has the sentinels' hum */\n            loading_show(\"Loading vehicle sound\",\"vehsfx.bin\");", view)
         self.assertLess(view.index("sfx_enter_area(name);"), first)
-        for later in ("preload_sound(x->fire_sound);", "PRELOAD_RESPONSE(rs[i].default_sound);", "weapon_melee_hit_sound(t);", "hud_game_sound_tags[i]",
+        for later in ("preload_weapon_sound(x->fire_sound);", "PRELOAD_RESPONSE(rs[i].default_sound);", "weapon_melee_hit_sound(t);", "hud_game_sound_tags[i]",
                       "footstep_preload_surfaces(0xFFFFFFFFu, GAMEPLAY_FOOT_PERMS)", "weapon_audio_load();", "ambient_init(name,"):
             self.assertLess(first, view.index(later), later)
         shots = view.index("shot_bytes = vehsound_preload_shots(), hum_bytes = vehsound_preload_actors();")
@@ -155,7 +155,7 @@ class LevelGlue(unittest.TestCase):
         self.assertLess(view.index("ambient_init(name,"), campaign)
         self.assertEqual(view.count("vehsound_load("), 3)
         vs = (ROOT / "src/vehsound.c").read_text(encoding="utf-8")
-        self.assertIn("if (!MASKED) vs_preload_shots();", vs)               # a masked load: loops only; the campaign's load keeps its one-shots
+        self.assertIn("if (!MASKED && !VS_DEFER) vs_preload_shots();", vs)               # a masked load: loops only; the campaign's load keeps its one-shots
         self.assertIn("vs_loaded_bytes = 0;\n    vehsound_shutdown();", vs)       # a refused load prints 0 B, not the last load's bytes
         frame = body(self.level, "static void vehicle_sound_frame(float dt) {")
         self.assertIn("if (!v->created || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count) continue;", frame)   # FIREFIGHT's Warthog and Ghosts, any driver

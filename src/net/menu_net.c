@@ -13,11 +13,14 @@
 #include "../menu.h"
 #include "../net_play.h"
 #include "../mp_lobby.h"
+#include "../mp_data.h"
 #include "../mp_net.h"
 #include "directory_runtime.h"
 #include "directory_publish.h"
 #include "directory_relay.h"
 #include "directory_setup.h"
+#include "pubaddr.h"
+_Static_assert(MENU_MP_NET_MAPS == MP_DATA_CE_MAPS, "the setup page's network map test (menu.h menu_mp_net_rules)");
 #include <string.h>
 #if DCE_OPENCE
 #include "opence_lobby.h"
@@ -37,6 +40,9 @@ static mp_lobby_t lobby;
 static uint8_t directory_leave_pending;
 static uint8_t online_action; /* 1 refresh,2 host; never manual direct connect */
 static uint32_t online_generation,online_stamp;
+static uint8_t host_listed;   /* FIND MATCH host: the only host the directory (and its relay) carries */
+static pubaddr_t pa;          /* F-MP-PUBADDR: 32 B static, the typed-direct HOST page's public address */
+static uint8_t pa_tried;      /* a lookup ran for this visit of the HOST page */
 #define np lobby.play
 static int host_open(menu_t *m);
 static uint32_t online_identity(const menu_t *m,unsigned action) {
@@ -85,7 +91,7 @@ static void online_poll(menu_t *m) {
 }
 
 static void directory_host_poll(void) {
-    if(!directory_leave_pending&&lobby.checked&&!lobby.preparing&&!lobby.data_error&&
+    if(host_listed&&!directory_leave_pending&&lobby.checked&&!lobby.preparing&&!lobby.data_error&&
        np.opened&&np.started&&np.role==NET_ROLE_HOST&&net_link_state()==NET_L_UP&&mp_lobby_publish_open(&lobby)) {
         const net_match_t *match=net_play_match(&np);
         directory_publish_info_t info={0};
@@ -99,10 +105,13 @@ static void directory_host_poll(void) {
 
 static void menu_net_me(const menu_t *m, net_player_t *me) {
     memset(me, 0, sizeof *me);
-    me->colour = m->mp_type ? (m->mp_team ? MENU_NET_HUE_BLUE : MENU_NET_HUE_RED) : m->op.colour;
-    size_t n = 0;
-    while (n < OPS_TAG_LEN && m->op.tag[n]) n++;
-    memcpy(me->name, n ? m->op.tag : "SPARTAN", n ? n : sizeof "SPARTAN" - 1);   /* no terminator copied: the memset keeps one */
+    me->colour = mp_type_teams(m->mp_type) ? (m->mp_team ? MENU_NET_HUE_BLUE : MENU_NET_HUE_RED) : m->op.colour;
+    /* UI-09 CUSTOMISE NAME first, then the OUTPOST tag, then the default. The wire's name field is unchanged (NET_NAME_LEN, no protocol step). */
+    size_t custom = 0, tag = 0;
+    while (custom < MENU_MP_NAME_LEN && m->mp_name[custom]) custom++;
+    while (tag < OPS_TAG_LEN && m->op.tag[tag]) tag++;
+    const char *const name = custom ? m->mp_name : tag ? m->op.tag : "SPARTAN";
+    memcpy(me->name, name, custom ? custom : tag ? tag : sizeof "SPARTAN" - 1);   /* no terminator copied: the memset keeps one */
 }
 
 /* a new HOST / JOIN: what the last link left on the page goes */
@@ -262,7 +271,7 @@ void mp_net_finish(const mp_net_ticket_t *t, int reason) {
 #if DCE_OPENCE
 int menu_net_crossplay(menu_t *m, int enabled) {
     if (!m || native || lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
-    m->mp_crossplay = enabled != 0;
+    m->mp_native = enabled != 0;
     memset(&m->mp_net, 0, sizeof m->mp_net);
     return 0;
 }
@@ -328,7 +337,30 @@ static void native_tick(menu_t *m) {
 }
 #endif
 
+/* her rule 11-05: the failure the session status just turned into, as a pop-up (menu_mp_fail); once, on the change (the link / session serial row prints too) */
+static int menu_net_why(int st) {
+    switch (st) {
+    case NET_PLAY_LINK_FAILED:
+        switch (net_link_error()) {
+        case NET_E_NO_ADAPTER: return MP_FAIL_NO_LINK;
+        case NET_E_DHCP: return MP_FAIL_DHCP;
+        case NET_E_NO_DIALTONE: return MP_FAIL_DIALTONE;
+        case NET_E_NO_CARRIER: return MP_FAIL_CARRIER;
+        case NET_E_PPP: return MP_FAIL_LOGIN;
+        case NET_E_BIND: return np.role == NET_ROLE_HOST ? MP_FAIL_PORT_BUSY_HOST : MP_FAIL_PORT_BUSY_JOIN;
+        case NET_E_NOMEM: return MP_FAIL_NOMEM;
+        case NET_E_LINK_LOST: return MP_FAIL_LINK_LOST;
+        default: return MP_FAIL_NET_START;   /* NET_E_SOCKET */
+        }
+    case NET_PLAY_NO_ANSWER: return MP_FAIL_NO_ANSWER;
+    case NET_PLAY_REFUSED: { const int r = net_play_reason(&np); return r == NET_R_OLD || r == NET_R_NEW || r == NET_R_BUILD ? MP_FAIL_VERSION : MP_FAIL_REFUSED; }
+    case NET_PLAY_LOST: return MP_FAIL_HOST_LOST;
+    default: return -1;
+    }
+}
+
 void menu_net_tick(menu_t *m) {
+    static uint8_t last;   /* the status last frame: a new failure is one pop-up */
     directory_runtime_poll();
     online_poll(m);
     relay_guest_poll(m);
@@ -344,7 +376,7 @@ void menu_net_tick(menu_t *m) {
         }
     }
 #if DCE_OPENCE
-    if (m->mp_crossplay || native) {
+    if (m->mp_native || native) {
         native_tick(m);
         m->mp_net.busy |= !directory_runtime_drained() || net_link_state()!=NET_L_DOWN;
         return;
@@ -352,6 +384,7 @@ void menu_net_tick(menu_t *m) {
 #endif
     menu_net_view_t *v = &m->mp_net;
     const int st = mp_net_poll(NULL, NULL);
+    if (st != last) { last = (uint8_t)st; menu_mp_fail(m, menu_net_why(st)); }   /* -1: not a failure, nothing shown */
     if (st == NET_PLAY_LINK_FAILED) {
         v->error = (uint8_t)net_link_error();
         menu_net_leave(); /* drains directory HTTPS before closing failed link */
@@ -364,8 +397,19 @@ void menu_net_tick(menu_t *m) {
     v->checking = lobby.preparing; v->data_error = lobby.data_error; v->verified = lobby.checked;
     v->can_start = (uint8_t)mp_net_can_start();
     const int up = net_link_state() == NET_L_UP;
+    /* F-MP-PUBADDR, typed direct connect only: a listed host never looks up or shows an address (the relay is its address), and neither does a LOCAL (LAN) host (its guest types the LAN address). */
+    if (m->page == PAGE_MP_HOST && m->mp_kind == MP_KIND_H2H && !host_listed) {
+        if (!up && pa.state != PA_IDLE) pubaddr_reset(&pa);   /* the link went: what it found is gone */
+        if (up && !pa_tried) { pa_tried = 1; pubaddr_start(&pa, net_link_ms()); }
+        else if (up) pubaddr_tick(&pa, net_link_ms());
+        v->pub_state = !up && v->error ? (uint8_t)PA_NOLINK : pa.state;
+        v->pub_ip = pubaddr_shown(&pa);
+    } else {
+        pa_tried = 0;   /* the next visit asks again; a found mapping stays until B / the link closes */
+        v->pub_state = PA_IDLE; v->pub_ip = 0;
+    }
     v->link = up ? (uint8_t)net_link_type() : (uint8_t)NET_LINK_NONE;
-    v->ip = up ? net_link_ip() : 0;
+    v->ip = up && m->mp_kind == MP_KIND_LAN ? net_link_ip() : 0;   /* only a LOCAL (LAN) host's page draws it: a listed host hides it, a typed-direct host shows the public one */
     v->port = up ? net_link_port() : 0;
     if (np.started) v->reason = (uint8_t)net_play_reason(&np);
     v->match = np.role == NET_ROLE_GUEST && net_play_joined(&np) ? *net_play_match(&np) : (net_match_t){ 0 };
@@ -374,17 +418,20 @@ void menu_net_tick(menu_t *m) {
 
 int menu_net_host(menu_t *m) {
     if(!m||menu_mp_crossplay_on(m)||lobby.preparing||!directory_publish_drained()||net_link_state()==NET_L_CLOSING)return -1;
+    host_listed=m->mp_kind==MP_KIND_FIND;
+    if(!host_listed)return host_open(m);   /* LOCAL (LAN), HEAD-TO-HEAD (IP): no directory, no VMU step, no listing */
     const int setup=online_begin(m,2);return setup?setup:host_open(m);
 }
 static int host_open(menu_t *m) {
     directory_runtime_cancel();
     if(!directory_runtime_drained()||!directory_publish_drained())return -1;
 #if DCE_OPENCE
-    if (native || m->mp_crossplay) return -1; /* this client joins a native host */
+    if (native || m->mp_native) return -1; /* this client joins a native host */
 #endif
     net_player_t me;
     menu_net_me(m, &me);
-    const net_match_t match = { 1, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)menu_mp_score(m->mp_score), net_link_ms() | 1u, 0u };   /* filled from verified map bytes before listening */
+    const int score = mp_type_score_value(m->mp_type, m->mp_score);
+    const net_match_t match = { 1, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)(score > 255 ? 255 : score), net_link_ms() | 1u, 0u };   /* score: the SCORE row's number; mp_lobby_rules_valid refuses what the network match cannot carry; map crc filled from verified map bytes before listening */
     menu_net_fresh(m);
     return mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
 }
@@ -402,7 +449,7 @@ int menu_net_join(menu_t *m) {
     net_player_t me;
     menu_net_me(m, &me);
 #if DCE_OPENCE
-    if (m->mp_crossplay) {
+    if (m->mp_native) {
         if (native) return native->host_ip == ip && native->host_port == port && native->phase < OPENCE_LOBBY_CLOSING ? 0 : -1;
         if (lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
         uint32_t generation = 0;
@@ -421,6 +468,7 @@ int menu_net_join(menu_t *m) {
 }
 
 void menu_net_end(void) {
+    pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
     directory_publish_stop();
 #if DCE_OPENCE
     if (native) { opence_lobby_end(native); return; }
@@ -428,6 +476,7 @@ void menu_net_end(void) {
     mp_lobby_end(&lobby, NET_R_QUIT, 0);
 }
 void menu_net_leave(void) {
+    pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
     menu_online_cancel();directory_setup_poll();
     directory_runtime_cancel();
     relay_guest_stop();
@@ -457,7 +506,8 @@ int menu_directory_join(menu_t *m,unsigned row) {
     directory_runtime_cancel();directory_runtime_poll();
     if(!directory_runtime_drained()||!directory_relay_drained())return -1;
     m->mp_map=entry.map;m->mp_type=entry.mode;
-    m->mp_score=entry.score==10?0:entry.score==15?1:entry.score==25?2:3;
+    m->mp_score=menu_mp_score_default(m->mp_type);
+    for(int i=0;i<menu_mp_score_count(m->mp_type);i++)if(mp_type_score_value(m->mp_type,i)==(int)entry.score)m->mp_score=i;
     net_player_t me;menu_net_me(m,&me);menu_net_fresh(m);
     relay_guest.ip=entry.ip;relay_guest.port=entry.port;relay_guest.armed=0;
     if(directory_relay_begin(entry.id)<0) {

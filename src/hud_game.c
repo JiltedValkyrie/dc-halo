@@ -1391,6 +1391,15 @@ int hud_game_motion_sensor(float *range, float *velocity_sensitivity) {
     return 1;
 }
 
+/* F15.names: hud_get_text_color (interface/hud_messaging.c:1209), whole (hud.c:1111 hud_player_name_color: an ally's name over the head); 0 no globals. */
+uint32_t hud_game_text_argb(void) {
+    uint32_t size;
+    const uint8_t *gb = hudg_tag == HUD_NONE ? NULL : tag_blob(NULL, hudg_tag, &size);
+    if (!gb || size < sizeof(hud_globals_t)) return 0;
+    float c[4] = { 1.0f, ((const hud_globals_t *)gb)->messaging.text_color[1], ((const hud_globals_t *)gb)->messaging.text_color[2], ((const hud_globals_t *)gb)->messaging.text_color[3] };
+    return argb_of(c);
+}
+
 /* S6 HUD: hud_print_message (interface/hud_messaging.c:1224): a line of the item log (find_free_hud_message: a free line, else the oldest), stamped now. Quiet:
  * the draw prints its one "MSG item shown" row. */
 void hud_game_print(const char *text) {

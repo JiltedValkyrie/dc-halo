@@ -13,13 +13,14 @@ static int mock_fail, mock_port_fail;   /* the bring-up fails (no carrier); the 
 static mock_dg_t wire[256];
 static int nwire;
 static const uint32_t IPS[2] = { 0xC0A80114u, 0xC0A80115u };   /* 192.168.1.20 / .21 */
+static uint32_t mock_ip0;   /* non-zero: side 0's address instead of IPS[0] */
 
 int net_link_open(uint16_t local_port, const net_static_t *st) {
     (void)st;
     mock_link_t *l = &links[mock_cur];
     if (l->state == NET_L_STARTING) { l->pending = 0; return 0; }   /* as net_kos.c: asked again during the bring-up, it goes on */
     if (l->state != NET_L_DOWN) return -1;
-    l->state = NET_L_STARTING; l->port = local_port; l->ip = IPS[mock_cur]; l->up_at = mock_now + mock_dial_ms; l->type = NET_LINK_MODEM;
+    l->state = NET_L_STARTING; l->port = local_port; l->ip = mock_ip0 && !mock_cur ? mock_ip0 : IPS[mock_cur]; l->up_at = mock_now + mock_dial_ms; l->type = NET_LINK_MODEM;
     mock_opens[mock_cur]++;   /* a dial each: HOST <-> JOIN must not add one */
     return 0;
 }
@@ -47,6 +48,12 @@ uint32_t net_link_tx_dropped(void) { return 0; }
 int net_link_type(void) { return links[mock_cur].state == NET_L_UP ? links[mock_cur].type : NET_LINK_NONE; }
 uint32_t net_link_ip(void) { return links[mock_cur].state == NET_L_UP ? links[mock_cur].ip : 0; }
 uint16_t net_link_port(void) { return links[mock_cur].port; }
+uint32_t mock_gateway;      /* net_link_gateway: 0 the modem */
+unsigned mock_aux_sends;    /* F-MP-PUBADDR: datagrams the lookup sent */
+uint32_t net_link_gateway(void) { return mock_gateway; }
+int net_aux_send(uint32_t ip, uint16_t port, const void *buf, unsigned len) { (void)ip; (void)port; (void)buf; mock_aux_sends++; return (int)len; }
+int net_aux_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) { (void)buf; (void)cap; (void)ip; (void)port; return 0; }
+void net_aux_close(void) {}
 uint32_t net_link_ms(void) { return mock_now; }
 int net_link_ppp_load(void) { return -1; }
 void net_link_close(void) {

@@ -94,6 +94,10 @@ int main(void) {
     CHECK(mp_dv_voice(&vox, 1) == 0);   /* the female block did not fit (sfx_preload_block): her body uses the male voice */
     table(0, 0);
     CHECK(mp_dv_voice(&vox, 1) == 0);   /* no Halo 2 map at bake: male only */
+    table(1, 1);
+    vox.voices[0].ready = 0;
+    CHECK(mp_dv_voice(&vox, 0) == -1 && mp_dv_voice(&vox, 1) == 1);   /* the male block did not fit: a male body is silent, never the female cry (her order 11-04) */
+    table(0, 0);
     vox.voices[0].ready = 0;
     CHECK(mp_dv_voice(&vox, 0) == -1 && mp_dv_voice(&vox, 1) == -1);
     vox.voices[0].ready = 1; vox.loaded = 0;

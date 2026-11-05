@@ -2,7 +2,7 @@
  * types, no KOS), host tested by tests/mp_bot_items_test.c. DEPARTURE (no bots in OpenCE); the items are OpenCE's netgame spots (mp_items.h,
  * game_engine.c:8832 game_engine_update_item_spawn), the classes the weapons.bin item record's (export_weapons.py: health pack, over shield, grenade,
  * weapon, ammo, camo powerup).
- *   - kind: MP_ITEM_HEALTH a health pack; MP_ITEM_POWER the rocket launcher, the sniper rifle, the over shield, the active camouflage (Lead 2026-11-03;
+ *   - kind: MP_ITEM_HEALTH a health pack; MP_ITEM_POWER the rocket launcher, the sniper rifle, the over shield, the active camouflage (Lead 2026-11-03, the only item a bot takes: F15.camo;
  *     the power weapons Scholar's MP_BOT_PERSONALITIES.md names, timed 90 / 120 / 60 / 180 s on Blood Gulch); MP_ITEM_WEAPON the other weapons, grenades, ammo.
  *   - value (HYPOTHESIS, the brain weighs it against distance and the persona's weapon_pref): power MP_BOT_ITEM_POWER_VALUE, a weapon MP_BOT_ITEM_WEAPON_VALUE,
  *     a health pack 0 for the roam (the retreat looks for health packs by kind, mp_bot_retreat), grenades and ammo 0 (the bots throw none, their rifle's
@@ -41,6 +41,16 @@ static inline void mp_bot_item_row(mp_item_t *out, const wpn_item_t *wi, const f
     }
     if (!want_weapons && out->kind != MP_ITEM_HEALTH) out->value = 0;
     if (!present && period > 0 && tick >= 0) out->respawn_tick = (tick / period + 1) * period;   /* the next tick with game_time % period == 0 */
+}
+
+/* F15.camo: the item record is the active camouflage (equipment powerup type 3, level.c populate_pickups). The only item a bot takes: players.c:3818 player_handle_powerup
+ * starts the 45 s camouflage timer on the body, the spot is used up (players.c:4455-4470 object_delete). The rest stay the brain's mask (Lead ruling B 2026-11-03). */
+static inline int mp_bot_item_is_camo(const wpn_item_t *wi) { return wi && wi->kind == WPN_ITEM_POWERUP && wi->powerup == 3; }
+
+/* F15.camo: a bot standing at `feet` touches the item at `pos`: mp_bot_items_touch's test (MP_BOT_NODE_WU in 2D, within MP_BOT_EYE_WU in height). */
+static inline int mp_bot_item_reach(const float feet[3], const float pos[3]) {
+    const float dx = pos[0] - feet[0], dy = pos[1] - feet[1], dz = pos[2] - feet[2];
+    return shz_fabsf(dz) <= MP_BOT_EYE_WU && dx * dx + dy * dy <= MP_BOT_NODE_WU * MP_BOT_NODE_WU;
 }
 
 /* The persona of the bot named `name`: its row in names[count] (mp_hud_bot_names), MP_PERSONA_NONE when it is none of them. */

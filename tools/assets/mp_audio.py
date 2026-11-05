@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""MULTIPLAYER audio step (F15.a announcer): convert_audio.py with the match announcer's clips in the sfx pak, mono.
+
+OpenCE game/game_engine_multiplayer_sounds.c plays matg multiplayer_information[0].sounds (44 rows). 41 of them are CE's announcer, tags under
+sound\\dialog\\multiplayer1\\ (sound class `scripted effect`, 22050 Hz STEREO on the Xbox maps). convert_audio.category() sends every sound\\dialog\\ tag to the
+dialog pak, which the MP maps do not convert (--categories sfx,aivox: dialog.bin is 0 bytes), so no announcer line was ever baked, and the engine cannot play a
+stereo clip (sfx_areas.py entry_flags: channels > 1 is SFX_ENTRY_UNPLAYABLE). This wrapper, for MP maps only (build_map.py steps()):
+  - category(): sound\\dialog\\multiplayer1\\* -> "sfx" (so sfx_areas.py reaches them from the matg like hill_move and countdown_timer);
+  - pak_channels(): those clips and sound\\sfx\\ui\\teleporter_activate (also stereo) are encoded MONO (ffmpeg L+R downmix, convert_one's out_channels), 11025 Hz
+    (clip_rate: no tier for `scripted effect`, a clip with two source channels keeps the base rate).
+convert_audio.py stays untouched (a gallery / campaign input); every other sound keeps its pak and channels. Same pattern as mp_bitmaps.py / mp_cc.py."""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "audio"))
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+import convert_audio as ca  # noqa: E402
+
+ANNOUNCER_DIR = "sound\\dialog\\multiplayer1\\"
+MONO_EXTRA = ("sound\\sfx\\ui\\teleporter_activate",)   # matg row 27, a stereo game event clip
+
+
+def is_announcer(name):
+    return name.lower().startswith(ANNOUNCER_DIR)
+
+
+def wants_mono(name):
+    n = name.lower()
+    return is_announcer(n) or n in MONO_EXTRA
+
+
+def patch_audio(mod):
+    """Apply to convert_audio (or a stand-in) and return the undo. category() is called with the sound just before pak_channels() for the same permutation (the job loop of main()), so the pair share `last`."""
+    old_category, old_channels = mod.category, mod.pak_channels
+    last = [""]
+
+    def category(name, sound_class=None):
+        last[0] = name
+        return "sfx" if is_announcer(name) else old_category(name, sound_class)
+
+    def pak_channels(pak, source_channels, enc):
+        return 1 if pak == "sfx" and wants_mono(last[0]) else old_channels(pak, source_channels, enc)
+
+    mod.category, mod.pak_channels = category, pak_channels
+
+    def undo():
+        mod.category, mod.pak_channels = old_category, old_channels
+    return undo
+
+
+def main():
+    undo = patch_audio(ca)
+    try:
+        ca.bake_limits.apply()
+        ca.main()
+    finally:
+        undo()
+
+
+if __name__ == "__main__":
+    main()

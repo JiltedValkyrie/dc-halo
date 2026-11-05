@@ -270,8 +270,10 @@ static int preset_of_v13(const video_t *v) {
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
     out[324] = (uint8_t)m->video.campaign_fov;
-    out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->video.shader_mip_bias ? 0 : 8));   /* bit 3: MIP BIAS 1.00 (inverted: 0.75 when clear) */
+    out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->video.shader_mip_bias ? 0 : 8) | (m->mp_crossplay & MENU_XPLAY_SAVED));   /* bit 3: MIP BIAS 1.00 (inverted: 0.75 when clear); bits 4, 5: UI-13 PC CROSSPLAY, bit 6 LAN XBOX (both ELFs keep them) */
     for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
+    memcpy(out + 335, m->mp_name, MENU_MP_NAME_LEN);   /* UI-09 NAME, 8 B, 0 ends it; the campaign ELF writes it too */
+    out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
     out[326] = (uint8_t)(m->video.shader_water < 0 ? 0 : m->video.shader_water > VIDEO_WATER_RIPPLE_STEPS ? VIDEO_WATER_RIPPLE_STEPS : m->video.shader_water);
 #if SHADERS_TEST
     out[328] = (uint8_t)(m->video.shader_grass < 0 || m->video.shader_grass >= VIDEO_GRASS_VALUES ? 0 : m->video.shader_grass);
@@ -339,9 +341,13 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     int version = data[4];
     migrate_v42 = version < 43;
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
+    memset(m->mp_name, 0, sizeof(m->mp_name));
+    if (size > 342) { for (int i = 0; i < MENU_MP_NAME_LEN && data[335 + i]; i++) { const char c = (char)data[335 + i]; if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c == '-' && (i == 1 || i == 2)))) break; m->mp_name[i] = c; } }   /* a bad byte ends the name */
+    m->mp_armour = size > 334 && (data[334] & 63u) <= 18 ? data[334] : 0;   /* UI-09: 0 not set (a shorter save, or a bad byte); bits 6-7 SEX ride along (11-05) */
     m->played = size >= SETTINGS_SIZE_RECORDINGS ? ((uint32_t)data[330] | (uint32_t)data[331] << 8 | (uint32_t)data[332] << 16 | (uint32_t)data[333] << 24) & RECORDING_MASK : 0;
     m->theme = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] & 1 : 0;
     m->theme_asked = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] >> 1 & 1 : 1;
+    m->mp_crossplay = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] & MENU_XPLAY_SAVED : 0;   /* UI-13 (no version step: older saves wrote 0 there): OFF; bit 6 (11-05) likewise: an old LAN ON reads PC */
     m->experience_asked = version >= 43 && size >= SETTINGS_SIZE_V42 ? data[327] >> 2 & 1 : 1;   /* v43; an older save has played: no question */
     m->video.shader_mip_bias = !(version >= 43 && size >= SETTINGS_SIZE_V42 && (data[327] >> 3 & 1));   /* MIP BIAS (release 0.5.5, no version step): bit 3 set = 1.00; an older save: 0.75, every preset's */
     m->video.campaign_fov = VIDEO_FOV_ANY;

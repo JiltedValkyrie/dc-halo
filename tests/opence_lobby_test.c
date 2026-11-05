@@ -135,13 +135,13 @@ static void tick(menu_t *m) { now+=33;menu_update(m,0,now); }
 static void tap(menu_t *m,unsigned input) { tick(m);now+=33;menu_update(m,input,now);tick(m); }
 static void setup(menu_t *m) {
     CHECK(!active && !data_job);link_state=NET_L_DOWN;data_fail=cancelled=reject_host=fail_transport=0;data_ticks=4;
-    menu_init(m);m->page=PAGE_MP_FIND;m->mp_row=MP_FIND_CROSSPLAY;
+    menu_init(m);m->page=PAGE_MP_KIND;m->mp_kind=MP_KIND_FIND;m->mp_kind_row=MP_KIND_XPLAY;
     const uint8_t digits[]={0,1,0,0,0,0,0,0,0,0,0,1,0,5,1,5,0};memcpy(m->mp_join_digits,digits,sizeof digits);
-    CHECK(!m->mp_crossplay);tap(m,INPUT_RIGHT);CHECK(m->mp_crossplay && !m->dirty);
-    m->mp_row=MP_FIND_HOST;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_FIND && !active);
-    m->page=PAGE_MP_HOST_SETUP;m->mp_row=MP_ROW_START;tap(m,INPUT_ACCEPT);
-    CHECK(m->page==PAGE_MP_HOST_SETUP && !active); /* stale setup cannot bypass native-host guard */
-    m->page=PAGE_MP_FIND;m->mp_row=MP_FIND_JOIN;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_BROWSER);
+    CHECK(!m->mp_native);tap(m,INPUT_RIGHT);CHECK(m->mp_native && !m->dirty);
+    m->mp_kind_row=MP_KIND_HOST;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_KIND && !active);
+    m->page=PAGE_MP;m->mp_row=MP_ROW_START;tap(m,INPUT_ACCEPT);
+    CHECK(m->page==PAGE_MP && !active); /* stale setup cannot bypass native-host guard */
+    m->page=PAGE_MP_KIND;m->mp_kind_row=MP_KIND_JOIN;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_BROWSER);
     tap(m,INPUT_DOWN);tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_JOIN);
 }
 static void finish(menu_t *m) {
@@ -163,7 +163,7 @@ int main(int argc,char **argv) {
     CHECK(arena.native.phase==OPENCE_LOBBY_CLOSED && !data_job && !opens);
     opence_lobby_end(&arena.native);
     menu_t m;setup(&m);CHECK(menu_net_join(&m)==0);CHECK(active && data_job && !opens);
-    CHECK(menu_net_crossplay(&m,0)<0 && m.mp_crossplay);CHECK(menu_net_host(&m)<0);
+    CHECK(menu_net_crossplay(&m,0)<0 && m.mp_native);CHECK(menu_net_host(&m)<0);
     while(data_job)tick(&m);
     CHECK(opens==1 && link_state==NET_L_STARTING);
     CHECK(!player_requests && !menu_net_load_ready());
@@ -175,7 +175,7 @@ int main(int argc,char **argv) {
     mp_net_ticket_t ticket;CHECK(!mp_net_take_load(&ticket));
     CHECK(!arena.native.session.precached && !arena.native.session.loaded_revision && !m.launch_level);
     const uint32_t first=generation;finish(&m);CHECK(releases==1);
-    CHECK(menu_net_crossplay(&m,0)==0 && !m.mp_crossplay);
+    CHECK(menu_net_crossplay(&m,0)==0 && !m.mp_native);
 
     setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);CHECK(generation>first);
     tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_FIND && cancelled && data_job);

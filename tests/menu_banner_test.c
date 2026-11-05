@@ -30,7 +30,7 @@ static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) {
     (void)u; (void)argb;
     rects_total++;
     /* DOSSIER v2: the picture 236 x 133 at (363, 76), the card's width (Gouache 2026-11-03: the level's name is the row, the list to x 339) */
-    if ((x == 362 && y == 75 && w == 238 && h == 1) || (x == 362 && y == 209 && w == 238 && h == 1) || (x == 362 && y == 76 && w == 1 && h == 133) || (x == 599 && y == 76 && w == 1 && h == 133)) rules_drawn++;
+    if ((x == 335 && y == 111 && w == 290 && h == 1) || (x == 335 && y == 274 && w == 290 && h == 1) || (x == 335 && y == 112 && w == 1 && h == 162) || (x == 624 && y == 112 && w == 1 && h == 162)) rules_drawn++;   /* UI-11: the picture right of the panel, 336,112 288 x 162 */
 }
 static int card_min, card_max;   /* the baselines of the card's text (x from the card's left edge, above the help strip) */
 static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
@@ -129,17 +129,17 @@ int main(int argc, char **argv) {
     int requested_set, requested_id, rect[4];
     int on = page_draw(&m, 0, &requested_set, &requested_id, rect);
     CHECK(on == 1 && requested_set == MW_IMAGE_SP && requested_id == 2);       /* the selected map's picture (a50) */
-    CHECK(rect[0] == 363 && rect[1] == 76 && rect[2] == 236 && rect[3] == 133);   /* DOSSIER v2: the card's 236 */
+    CHECK(rect[0] == 336 && rect[1] == 112 && rect[2] == 288 && rect[3] == 162);   /* UI-11: right of the panel (304 wide), 288 wide */
     CHECK(rules_drawn == 4);                                                    /* DOSSIER: the 1 px rule round the picture */
     m.theme = 0;
     on = page_draw(&m, 0, &requested_set, &requested_id, rect);
     CHECK(on == 1 && rules_drawn == 0);                                         /* FEET FIRST: the picture, no rule */
-    CHECK(rect[0] == 363 && rect[1] == 76 && rect[2] == 241 && rect[3] == 136);   /* FEET FIRST pass 2: LEVEL SELECT's card too, 241 wide */
-    CHECK(card_min > 228 && card_max <= 440);                                   /* the card's text sits under the picture and above the help strip */
+    CHECK(rect[0] == 336 && rect[1] == 112 && rect[2] == 288 && rect[3] == 162);   /* the same picture in both themes */
+    CHECK(rect[0] >= 304);                                                      /* the picture sits right of the panel: no text under it */
     m.level = 9;
     on = page_draw(&m, 0, &requested_set, &requested_id, rect);
     CHECK(on == 1 && requested_id == 9);                                        /* the selected level follows the list */
-    CHECK(card_min > 228 && card_max <= 440);
+    CHECK(rect[0] >= 304);
     m.campaign_active = 1; m.campaign_row = 3;
     on = page_draw(&m, 0, &requested_set, &requested_id, rect);
     CHECK(on == 0);                                                             /* a game in progress keeps the text, no picture */
@@ -149,10 +149,10 @@ int main(int argc, char **argv) {
     m.page = PAGE_CAMPAIGN; m.level = 9; m.campaign_active = 0; m.theme = 1;
     fake_count = 9;   /* a pack with nine banners: id 9 (d40) is not in it */
     on = page_draw(&m, 0, &requested_set, &requested_id, rect);
-    CHECK(on == 0 && rules_drawn == 0 && card_min < 200);                       /* no hole: no picture, the card at its text position (top 72) */
+    CHECK(on == 0 && rules_drawn == 0);                                         /* no hole: no picture */
     fake_count = 10;
     on = page_draw(&m, 0, &requested_set, &requested_id, rect);
-    CHECK(on == 1 && card_min > 228);
+    CHECK(on == 1 && rect[0] >= 304);
     m.page = PAGE_MAIN;
     on = page_draw(&m, 0, &requested_set, &requested_id, rect);
     CHECK(on == 0 && frees >= 1);                                               /* another page: nothing asked, the pictures freed */

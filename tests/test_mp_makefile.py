@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = "-include mk/mp.mk"
-MP_ONLY = ("build/mp/net_kos.o", "build/mp/menu_net.o", "build/mp/mp_data_kos.o", "build/mp/net_manifest_io.o")
+MP_ONLY = ("build/mp/net_kos.o", "build/mp/menu_net.o", "build/mp/mp_data_kos.o", "build/mp/net_manifest_io.o", "build/mp/pubaddr.o")   # mk/mp.mk MP_ONLY_OBJS
 
 
 def find_make():
@@ -105,7 +105,7 @@ class MpMakefile(unittest.TestCase):
             mobj = obj.replace("build/", "build/mp/", 1)
             got = mp[mobj]
             self.assertIn(" -DDCE_MULTIPLAYER=1 ", got, mobj)
-            want = line.replace(" -o " + obj, " -o " + mobj).replace("-DSERIAL_VERBOSE=0", "-DSERIAL_VERBOSE=1").replace(" -include build/version_stamp.h", " -include build/mp/version_stamp.h")   # the MP ELF's own stamp (same number and hash)
+            want = line.replace(" -o " + obj, " -o " + mobj).replace("-DSERIAL_VERBOSE=0", "-DSERIAL_VERBOSE=1").replace("-DMP_EXEC_FORCE_SWAP=0", "-DMP_EXEC_FORCE_SWAP=1").replace(" -include build/version_stamp.h", " -include build/mp/version_stamp.h")   # the MP ELF's own stamp (same number and hash)
             self.assertEqual(got.replace(" -DDCE_MULTIPLAYER=1", ""), want, mobj)
         self.assertNotIn("DCE_MULTIPLAYER", dry("all"))
 
@@ -157,6 +157,22 @@ class MpMakefile(unittest.TestCase):
         self.assertIn("tools/devmode.py", out)
         self.assertIn("tools/scrub_build_identity.py", out)
         self.assertNotIn("--no-padding", out)   # release disc 3: padded (a real drive reads the outer edge faster)
+
+    def test_exec_images_ride_on_the_image(self):
+        """F15.exec: make disc and mp-disc add the plain exec images tools/mp_exec_image.py --disc picks for the staged folder (mkdcdisc -f); a campaign folder
+        holding MP maps (the single image of both halves) builds the MP ELF first, a campaign-only folder does not."""
+        camp = dry("disc")
+        self.assertIn('tools/mp_exec_image.py --disc', camp)
+        self.assertIn("--allow-overwrite $(cat build/exec_files.txt)", camp)
+        self.assertNotIn("-o out/halo-dce-mp.elf", camp)
+        self.assertIn("--allow-overwrite $(cat build/mp/exec_files.txt)", dry("mp-disc"))
+        (ROOT / "build").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:   # inside the repo: make gets a relative path
+            (Path(tmp) / "bloodgulch").mkdir()
+            (Path(tmp) / "bloodgulch" / "mpgame.bin").write_bytes(b"g")
+            both = dry("disc", None, "DISC_ASSETS=" + Path(tmp).relative_to(ROOT).as_posix())
+        self.assertIn("-o out/halo-dce-mp.elf", both)   # the MP ELF's link, before the image
+        self.assertLess(both.index("-o out/halo-dce-mp.elf"), both.index("tools/mp_exec_image.py --disc"))
 
     def test_mp_only_single_image_is_unpadded_and_named_mp(self):
         """F15.content (MP_PORT_PLAN.md sec 14.7): MP_PADDING=0 (the MULTIPLAYER-only single image) adds mkdcdisc --no-padding; the default name is the

@@ -77,7 +77,7 @@ DIALOGUE_MAPS = {"a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}
 # audio (her order 2026-10-29: "most people use real hardware with GDemu"); a later CD-R (gdrom) profile may cut music and unit vocals here.
 DIALOGUE_CATEGORIES = {}
 # build(): the steps run again when sfx_areas.py asks for an sfx quality re-encode (exit 2): the conversion at the planned class rates and what packs its clips.
-SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
+SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
 
 
 # sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop is copied into sfx_play.bin by sfx_areas.py
@@ -244,15 +244,22 @@ def steps(name):
         mp = mp_maps.mp_step_commands(name, T)
         order.insert(order.index("map-info") + 1, "netgame")
         order.insert(order.index("collision") + 1, "mp-nav")
+        order.insert(order.index("collision") + 1, "dco-touch")   # F-MP-DCO-TOUCH: the .dco owners gain every cluster a chunk's triangles touch (needs the .dcc and the .dcv)
+        table["dco-touch"] = [T + "dco_touch.py", *m]
         order += [k for k in mp if k not in order]   # a hosted Halo 2 map's netgame / nav steps (mp_maps.MP_H2_HOSTED): last, after the host's own
         table.update(mp)
+        table["cross-quads"] = table["cross-quads"] + ["--no-rock-cards", "--no-cards"]   # her 2026-11-04 order: no rock cross-quads in a match; a rock's far form is its models_x.pak hand cut (import/3d/<map>/scenery/<name>/), else it fades at OBJECT DISTANCE. Trees and plants keep their cards. The campaign maps never take this branch.
         table["anims"] = [T + "mp_anims.py"] + table["anims"][1:]   # convert_anims + the match's player unit's rig map (mp_anims.py; convert_anims.py untouched)
         table["models"] = [T + "mp_models.py"] + table["models"][1:]   # convert_models + the female Spartan (mp_spartan_f.py: spartan_f.bin; convert_models.py untouched)
         table["weapons"] = [T + "mp_weapons.py"] + table["weapons"][1:]   # export_weapons + mpcamo.bin, the weapons' camo ding / regrowth (F15.k; export_weapons.py untouched)
         table["bitmaps"] = [T + "mp_bitmaps.py"] + table["bitmaps"][1:]   # F15.c team colours: the armour base map untinted (mp_cc.py; convert_bitmaps.py untouched)
         # F15.y death voices: the player unit's death sounds (sound class 19 -> the aivox pak) and the MP table (mp_deathvox.py; aivox.py untouched)
         table["audio"] = table["audio"][:table["audio"].index("--categories") + 1] + ["sfx,aivox"]
+        table["audio"] = [T + "mp_audio.py"] + table["audio"][1:]   # F15.ann: the match announcer (sound\dialog\multiplayer1) and the teleporter into the sfx pak, mono (mp_audio.py; convert_audio.py untouched)
         table["aivox"] = [T + "mp_deathvox.py", "--map", name]
+        if any(host == name for host in mp_maps.MP_H2_HOSTED.values()):   # F15.n: the hosted Halo 2 maps' ambience (h2_ambience.py): into sfx/ambient.bin after "ambient" rewrote it, before "sfx" (areas, play blocks)
+            order.insert(order.index("sfx"), "h2-ambience")
+            table["h2-ambience"] = [T + "h2_ambience.py", "--map", name]
         table = {k: table[k] for k in order}
     return table
 
@@ -329,6 +336,8 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False):
     unknown = set(only or ()) - table.keys()
     if unknown:
         raise SystemExit(f"unknown steps: {', '.join(sorted(unknown))}")
+    if only and "dco-touch" in table and ("bsp" in only or "collision" in only) and "dco-touch" not in only:
+        only = [*only, "dco-touch"]   # a rewritten .dco has lost the touch pass (and a new .dcc changes the clusters it finds): an MP map's bsp / collision step always chains it (steps() holds it for the MP maps only)
     for step, command in table.items():
         if only and step not in only:
             continue
@@ -531,6 +540,8 @@ def stage_mp_hosted(host, dst):
             stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True)
         except (ValueError, FileNotFoundError) as exc:
             raise SystemExit(f"MULTIPLAYER: {name} did not stage into {dst}: {exc}") from None
+        import h2_ambience
+        h2_ambience.mark_staged(B / host, Path(dst), name)   # F15.n: the staged clusters name background sound palette 0 (the arena's bed in sfx/ambient.bin); a map with no bed stays as converted
         # bsp/<name>.pl: level.c load_models opens it outside FIREFIGHT and fails the load without it (her b3 boot 2026-11-03: "Opening object placements
         # /cd/hangemhigh/bsp/midship.pl"). A Halo 2 map has no CE scenario placements (its scenery is not converted, as FIREFIGHT's Halo 2 arenas, which skip the
         # .pl): an empty DCPL, 8 bytes (convert_placements.py format). The match items are mpgame_<name>.bin rows (level.c mp_item_rows), not .pl rows.

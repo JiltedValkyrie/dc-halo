@@ -347,6 +347,21 @@ def arena_organic(path):
     return path.startswith(ARENA_ORGANIC)
 
 
+# MULTIPLAYER far tier (her 2026-11-04 order "remove the cross-quads from those maps": a far tree / plant is its own low LOD, else the existing xfar cut, "shitty" accepted;
+# Lead ruling same day). mp_models.py sets XFAR_MP_TREES for the MP maps' models step only: the campaign never does, so models.pak / models_x.pak are byte for byte what they were.
+# A model that carries its own super low geometry (a second geometry of 70 triangles or fewer, Halo's lod1) keeps it and gets no row.
+XFAR_MP_TREES = False
+XFAR_MP_OWN_LOD = ("scenery\\trees\\tree_leafy\\tree_leafy", "scenery\\trees\\tree_leafy_medium\\tree_leafy_medium", "scenery\\trees\\tree_leafy_sapling\\tree_leafy_sapling")
+
+
+def xfar_mp_tree(path):
+    """A tree or plant the MULTIPLAYER bake gives the XFAR cut (XFAR_MP_TREES), minus the models with their own super low geometry."""
+    if not XFAR_MP_TREES or path in XFAR_MP_OWN_LOD:
+        return False
+    tail = path.rsplit("\\", 1)[-1]
+    return ("\\trees\\" in path or tail.startswith("tree") or "\\plants\\" in path or "\\shrubs\\" in path)
+
+
 CHARACTER_TIERS_ON = True   # main: False with --no-character-tiers (models.pak as before, empty side paks)
 # Johnson uses this model with placement variant 100 in campaign cinematics.  Each
 # character tier blob carries this slot's geometry as an extra near row, so cutscenes
@@ -1002,7 +1017,7 @@ def convert(m, tag, only_low=False):
         ratio = far_ratio
 
     tier_tris = XFAR_FAR_TRIS if XFAR_BLOB else ARENA_FAR_TRIS
-    arena_cut = (ARENA_BLOB or XFAR_BLOB) and prop and arena_organic(tag.path) and model_total > (XFAR_MESH_MIN_TRIS if XFAR_BLOB else ARENA_FAR_TRIS)   # the models_a.pak / models_x.pak blob: one geometry cut to ARENA_FAR_TRIS / XFAR_FAR_TRIS, near == far
+    arena_cut = (ARENA_BLOB or XFAR_BLOB) and prop and (arena_organic(tag.path) or (XFAR_BLOB and xfar_mp_tree(tag.path))) and model_total > (XFAR_MESH_MIN_TRIS if XFAR_BLOB else ARENA_FAR_TRIS)   # the models_a.pak / models_x.pak blob: one geometry cut to ARENA_FAR_TRIS / XFAR_FAR_TRIS, near == far
 
     def target_for(gi, role):
         total = gtris(gi)
@@ -1542,7 +1557,7 @@ def read_tier_pak(data):
     rows = []
     for i in range(count):
         tag, off, size, crc = struct.unpack_from("<IIII", data, 8 + 16 * i)
-        if off < 8 + 16 * count or off + size > len(data) or size < 96 or data[off:off + 4] != b"DCMD":
+        if off < 8 + 16 * count or off + size > len(data) or (size and (size < 96 or data[off:off + 4] != b"DCMD")):   # size 0: the XFAR self row (MULTIPLAYER, xfar_mp_tree)
             raise ValueError("invalid tier pak entry")
         rows.append((tag, data[off:off + size], crc))
     return rows
@@ -1687,7 +1702,7 @@ def main(argv):
                 stats["arena_far"] = dict(arena_far_report(data, a_data), blob_bytes=len(a_blob), models_pak_bytes=len(blob))
         xfar_ov = i3.model_overrides(m, t, names, name, xfar=True) if "--no-import" not in argv and t.index in PROP_MODELS else {}   # her hand-made low-poly rock
         if ("--no-xfar" not in argv and not tiers and t.index in PROP_MODELS and "error" not in stats and "--lod-only-low" not in argv
-                and ((arena_organic(t.path) and stats.get("prop_lod", {}).get("near_tris", 0) > XFAR_MESH_MIN_TRIS) or xfar_ov)):
+                and (((arena_organic(t.path) or xfar_mp_tree(t.path)) and stats.get("prop_lod", {}).get("near_tris", 0) > XFAR_MESH_MIN_TRIS) or xfar_ov)):
             XFAR_BLOB = True
             saved_override = dict(OVERRIDE)
             saved_far = dict(FAR_OVERRIDE)
@@ -1712,6 +1727,9 @@ def main(argv):
                     (out / "obj").mkdir(exist_ok=True)
                     write_obj(out / "obj" / f"{t.index:04d}_{t.path.replace(chr(92), '_')[-40:]}_xfar.obj", x_data)
                 stats["xfar"] = dict(arena_far_report(data, x_data), blob_bytes=len(x_blob), models_pak_bytes=len(blob), hand_cut=bool(xfar_ov))
+        elif ("--no-xfar" not in argv and not tiers and t.index in PROP_MODELS and "error" not in stats and "--lod-only-low" not in argv and xfar_mp_tree(t.path)):
+            xfar_rows.append((t.index, b"", zlib.crc32(blob)))   # MULTIPLAYER, a tree / plant of XFAR_MESH_MIN_TRIS triangles or fewer: a size 0 row = level.c xfar_self, its own mesh reaches XFAR_WU (no card, no cut)
+            stats["xfar_self"] = True
         if "--no-arena-far" not in argv and t.path in OUTPOST_SLOT_LODS and t.path in CHARACTER_SLOT_LODS and "error" not in stats and "--lod-only-low" not in argv:
             kept_slots = CHARACTER_SLOT_LODS[t.path]
             CHARACTER_SLOT_LODS[t.path] = OUTPOST_SLOT_LODS[t.path]
