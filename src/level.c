@@ -217,6 +217,8 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 static int dbg_capture_on;
 static void dbg_capture(const char *text);
 static int level_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+/* PERCEPTION_ON (default 0 in gameplay.h, which gameplay.c shares): test image only (needs SERIAL_VERBOSE 1; Makefile / mk/mp.mk var PERCEPTION_ON, tracker F21): 1 starts every level with the ENEMY EYES FROM TAGS flag on, as the DEBUG COMPARE row does for one session, and compiles the F21-S3 hearing in; every image with SERIAL_VERBOSE 0 gets 0 */
+#define PERCEPTION_NOW() (((dbg_bits & MENU_DBG_PERCEPTION) != 0) || (SERIAL_VERBOSE && PERCEPTION_ON && !mp_mode))   /* the F21 tag perception flag: the session debug row or the test image */
 static int serial_verbose = SERIAL_VERBOSE;   /* F-SERIAL-TIER: 0 QUIET, 1 FULL (the image's default, DEBUG SERIAL LOG flips it: video_apply_options) */
 static uint8_t serial_row_open, serial_row_quiet;   /* a row built by several printf calls keeps the tier of its first */
 /* LOGSPAM (FULL only): more than LOGSPAM_BYTES of serial a frame for LOGSPAM_FRAMES frames in a row names the last row sent; at most LOGSPAM_ROWS such rows a session. */
@@ -3047,7 +3049,7 @@ static int load_assets(const char *name) {
         }
     }
     if (!body_meshes_data && weapon_defs_loaded()) body_mesh_load_map();   /* bodymesh.bin rides with weapons.bin: per map, its body order */
-    printf("PERCEPTION: %s, rows %u (weapons.bin v%u)\n", (dbg_bits & MENU_DBG_PERCEPTION) ? "on" : "off", wpn_percep_rows(), wpn_defs_version());   /* F21: the serial line of the tag perception flag (COMPARE, session only) */
+    printf("PERCEPTION: %s, rows %u (weapons.bin v%u)\n", PERCEPTION_NOW() ? "on" : "off", wpn_percep_rows(), wpn_defs_version());   /* F21: the serial line of the tag perception flag (COMPARE, session only) */
     load_phase("coll/lights/tables");
     ram_step_row(RAM_STEP_TABLES);
     bind_projectile_tables();
@@ -3274,7 +3276,7 @@ static int load_assets_firefight(const char *name) {
         return -1;
     }
     if (!body_meshes_data && weapon_defs_loaded()) body_mesh_load_map();
-    printf("PERCEPTION: %s, rows %u (weapons.bin v%u)\n", (dbg_bits & MENU_DBG_PERCEPTION) ? "on" : "off", wpn_percep_rows(), wpn_defs_version());   /* F21: the serial line of the tag perception flag (COMPARE, session only) */
+    printf("PERCEPTION: %s, rows %u (weapons.bin v%u)\n", PERCEPTION_NOW() ? "on" : "off", wpn_percep_rows(), wpn_defs_version());   /* F21: the serial line of the tag perception flag (COMPARE, session only) */
     bind_projectile_tables();
     firefight_vehicles_load();   /* FFVEH: vehicles.bin before load_models (it loads the Warthog's model) */
     objcoll_free();
@@ -14335,7 +14337,7 @@ static void actor_veil_frame(float dt) {
     veil_on = campaign_mode && !cinema_mode && !firefight_mode && reach < far_gameplay && !hide_off;   /* the campaign ELF as before (a folded !mp_mode moved GCC's code, SH-4 2026-11-03) */
 #endif
     gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (her rule; plan section 5) */
-    gameplay_set_perception((dbg_bits & MENU_DBG_PERCEPTION) != 0);   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
+    gameplay_set_perception(PERCEPTION_NOW());   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
     bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF));   /* DEBUG COMPARE: SURFACE REJECT OFF (session only, default off = the reject is ON): the exact early out of q_test_surface */
     objcoll_set_mover_hulls((dbg_bits & MENU_DBG_BOULDER_HULLS) != 0);   /* DEBUG COMPARE: BOULDER HULLS (session only, default off): the movers read the baked convex hulls of the four a50 boulder types, shots keep the real rock */
     gameplay_set_freeze_ai((dbg_bits & MENU_DBG_FREEZE) && !cinematic_on && !cinema_mode);   /* DEBUG TOOLS: FREEZE AI (never in a scripted scene: its actors run the script) */
@@ -30572,6 +30574,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
     const wpn_trigger_def_t *t=weapon_trigger(weapon.kind,weapon.last_trigger);
     const float *from=origin_in ? origin_in : cam;
     if(!t) return;
+    gameplay_note_shot(&gameplay,-1,t->firing_noise);   /* F21-S3: an enemy within hearing may notice the shot (weapons.c:2813), compiled in only with PERCEPTION_ON (a macro that does nothing otherwise) */
     if(firefight_mode && weapon.kind<WPN_TYPES) ff.shots[weapon.kind]++;   /* FIREFIGHT: the favourite weapon is the one fired most */
     if(mp_mode) MP_HUMAN_FIRED();
     float dirs[16][3];

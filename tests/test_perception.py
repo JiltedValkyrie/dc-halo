@@ -34,12 +34,13 @@ class Perception(unittest.TestCase):
 
     @unittest.skipUnless(CC, "host gcc missing")
     def test_sense_flag_off_is_the_flat_sensing_and_on_uses_the_rows(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            build, exe = build_and_run("perception_sense_test.c", ["gameplay.c", "weapon.c", "collision.c"], tmp, ["-Dmemalign(a,n)=malloc(n)"])
-            self.assertEqual(build.returncode, 0, build.stderr)
-            run = subprocess.run([str(exe)], capture_output=True, text=True)
-        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertIn("perception_sense: ok", run.stdout)
+        for hearing in (0, 1):   # 0 = every release image (no stage 3 compiled in, a shot changes nothing), 1 = the PERCEPTION_ON test image (hearing)
+            with tempfile.TemporaryDirectory() as tmp:
+                build, exe = build_and_run("perception_sense_test.c", ["gameplay.c", "weapon.c", "collision.c"], tmp, ["-Dmemalign(a,n)=malloc(n)", "-DPERCEPTION_ON=%d" % hearing])
+                self.assertEqual(build.returncode, 0, build.stderr)
+                run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, "PERCEPTION_ON=%d: %s%s" % (hearing, run.stdout, run.stderr))
+            self.assertIn("perception_sense: ok", run.stdout)
 
     def test_the_flag_is_off_by_default_and_the_flat_range_is_unchanged(self):
         self.assertIn("static int perception_on;   /* default off: sense() is the flat 18 wu */", GAMEPLAY)

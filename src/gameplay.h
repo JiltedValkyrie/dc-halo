@@ -57,7 +57,7 @@
 #define GP_AI_IGNORED 16u    /* ai_disregard (ai_script.c:4044): other actors' perception skips this unit (actor_perception.c:3806 prop->ignore) */
 #define GP_AI_FORCE_ACTIVE 64u   /* ai_force_active (ai_script.c:1588 encounter->force_active): never dormant (actors.c:3972-3980) */
 #define GP_AI_BLIND 256u         /* ai_set_blind (ai_script.c:1707 encounter_set_blind, encounter->blind): the actor's encounter cannot see; sense() acquires nothing by sight (actor_perception.c:3795, :4007, :4140, :4173). Mirrored from ai.c each tick */
-#define GP_AI_DEAF 512u          /* ai_set_deaf (ai_script.c:1681 encounter_set_deaf, encounter->deaf): the actor's encounter hears nothing (actors.c:3473, actor_perception.c:4238). The port has no hearing model yet, so nothing reads it */
+#define GP_AI_DEAF 512u          /* ai_set_deaf (ai_script.c:1681 encounter_set_deaf, encounter->deaf): the actor's encounter hears nothing (actors.c:3473, actor_perception.c:4238). Read by the F21-S3 hearing (perception_heard, only in a PERCEPTION_ON image): a deaf actor does not notice a shot */
 #define GP_AI_ADVANCE 1024u      /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE, level.c firefight_hunt_tick): the unit presses on toward its target instead of camping: the Jackal's defensive crouch halt and GP_AI_HOLD yield to the chase. Never set in the campaign */
 #define GP_AI_IMPERVIOUS 2048u   /* unit_impervious (unit_scripting_commands.c:225, _unit_impervious_bit): no ping reaction to a hit (units.c:7096; no knockback in the port either) */
 #define GP_AI_PREFERRED 4096u    /* ai_prefer_target (ai_script.c:4073 _unit_preferred_target_bit): enemies score this unit as a quarter as far (actor_perception.c:2212 preferred_weight) */
@@ -711,6 +711,14 @@ const wpn_defense_t *gameplay_actor_panic_defense(const gameplay_actor_t *actor)
 int gameplay_actor_sees_target(const gameplay_actor_t *actor);
 float gameplay_actor_crouch_eye(const gameplay_actor_t *actor);
 void gameplay_set_actor_muzzle(gameplay_t *g, int slot, const float pos[3], unsigned weapon);   /* the muzzle of the weapon the drawn actor holds now (held_muzzle.h) */
+#ifndef PERCEPTION_ON
+#define PERCEPTION_ON 0   /* F21-S3 hearing is compiled in only when 1 (Makefile / mk/mp.mk var PERCEPTION_ON, a SERIAL_VERBOSE test image; gameplay.o and level.o get the same value): every release image gets 0 and carries none of it */
+#endif
+#if PERCEPTION_ON
+void gameplay_note_shot(gameplay_t *g, int owner, unsigned volume);   /* F21-S3: owner (-1 the player, else an actor slot) fired a trigger of this firing noise (wpn_trigger_def_t.firing_noise, PERCEPTION_NOISE_*); an enemy within hearing may notice it when the perception flag is on */
+#else
+#define gameplay_note_shot(g, owner, volume) ((void)0)
+#endif
 /* J2c (src/ai.c panic): whether the unit's target faces it (J2a's `visible facing me` quantized facing, actor_perception.c:3956-3988), and whether a delayed
  * projectile hangs on the actor in `slot` (actors.c:1792-1804: a stuck grenade, or needles that will super-detonate). */
 int gameplay_actor_threat_facing(const gameplay_t *g, const gameplay_actor_t *actor);

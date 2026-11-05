@@ -73,6 +73,16 @@ $(MP_CINE_SHAKE_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/mp/level.o: $(MP_CINE_SHAKE_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DCINE_SHAKE_OFF=$(MP_CINE_SHAKE_OFF_NOW)
+# PERCEPTION_ON for the MP ELF's level.o (Makefile has the note): the same rule on the MP ELF's own SERIAL_VERBOSE, its own stamp
+PERCEPTION_ON ?= 0
+MP_PERCEPTION_ON_NOW = $(if $(filter 1,$(MP_SERIAL_VERBOSE)),$(if $(filter 1,$(PERCEPTION_ON)),1,0),0)
+MP_PERCEPTION_STAMP = build/mp/perception_stamp.txt
+$(MP_PERCEPTION_STAMP): FORCE
+	@mkdir -p build/mp
+	@echo "$(MP_PERCEPTION_ON_NOW)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/mp/level.o build/mp/gameplay.o: $(MP_PERCEPTION_STAMP)
+build/mp/level.o build/mp/gameplay.o: EXTRA_CFLAGS += -DPERCEPTION_ON=$(MP_PERCEPTION_ON_NOW)
 build/mp/level.o build/mp/sh4dow_dc.o: $(COLUMNS_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DFIREFIGHT_BSP_ARENA=$(FIREFIGHT_BSP_ARENA)
 build/mp/main.o: $(GALLERY_STAMP)
@@ -132,7 +142,7 @@ mp-disc: $(MP_TARGET)
 # The MP build's own outputs only, as the campaign `clean` does (its listed files, never a folder wipe; AGENTS.md: build steps may rewrite their own output
 # in build/). Not part of `clean`: the campaign target stays as it was. Never touches a CDI (images are never deleted by the build).
 mp-clean:
-	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS) $(MP_ONLY_OBJS:.o=.d) $(MP_SERIAL_STAMP) $(MP_CINE_SHAKE_STAMP) $(MP_VERSION_STAMP) "$(MP_TARGET)"
+	rm -f $(MP_OBJS) $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS) $(MP_ONLY_OBJS:.o=.d) $(MP_SERIAL_STAMP) $(MP_CINE_SHAKE_STAMP) $(MP_PERCEPTION_STAMP) $(MP_VERSION_STAMP) "$(MP_TARGET)"
 
 -include $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS:.o=.d)
 
