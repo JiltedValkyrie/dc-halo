@@ -1780,7 +1780,7 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             if (!g->player.dead) { gameplay_actor_wake(a); a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, g->player_pos, sizeof(a->last_target)); }
         }
         if (u->flags & AI_U_BRAINDEAD) { a->goal_valid = 0; continue; }
-        if (!(u->flags & AI_U_BOARD) && !a->dormant && a->kind != GP_MONITOR && danger_tick(w, a, k)) continue;   /* a moving vehicle's danger zone: walk out of its way (the boarding unit walks to that vehicle) */
+        if (!(u->flags & AI_U_BOARD) && !a->dormant && a->kind != GP_MONITOR && !(a->target != -2 && a->vis) && danger_tick(w, a, k)) continue;   /* a moving vehicle's danger zone: walk out of its way (the boarding unit walks to that vehicle); a fighting actor (target seen and in range) does not, OpenCE actions.c:4776 passive / pursuit class only */
         if (u->flags & AI_U_BOARD) {
             /* action_vehicle (ai/action_vehicle.c action_vehicle_perform :775): the unit walks to its seat and does nothing else, a command list, a firing position and a chase
              * are other actions (actions.c actor_action_change replaces the action). The destination is the level's (vehicle.c vehicle_board_step); a unit with no walk any more
