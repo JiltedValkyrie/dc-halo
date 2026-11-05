@@ -121,10 +121,9 @@ build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
 
 # The pages' link (src/net/menu_net.c): as net_kos.o, plus SERIAL_VERBOSE (a PARITYTEST image sends net_play's 1 Hz traffic row)
-# -Os: the vehicle lane's resident offset (F-NET-VEH-OFFSET): pages and lobby polling, no frame-critical maths.
 build/mp/menu_net.o: src/net/menu_net.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
 
 build/mp/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
 	@mkdir -p build/mp
