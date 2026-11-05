@@ -2131,6 +2131,10 @@ static void load_kind_report(void) {
     }
 }
 
+#if DCE_MULTIPLAYER
+/* A match's sky at half side (user 2026-11-05, "half sized sky seems fine"; F-MP-SKY-HALF): the baked chain's own second level, top level left on the disc. A sky picture without a mip chain stays as baked. */
+#define TEXCAP_SCOPE_MATCH_SKY 3
+#endif
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
@@ -2147,8 +2151,15 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         t->tried = 1;
         pak_texture *e = &entries[entry];
         uint32_t baked = e->size;
+#if DCE_MULTIPLAYER
+        const unsigned side_limit = gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope);
+#else
         const unsigned side_limit = gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope);   /* the gallery: every map at its baked size */
+#endif
         texcap_prepare_limit(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, side_limit);
+#if DCE_MULTIPLAYER
+        if (scope == TEXCAP_SCOPE_MATCH_SKY) texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side / 2u);   /* half of what it would draw */
+#endif
         if (e->size != baked)
             tex_cap_stats.capped++;
         else if (e->side > side_limit)
@@ -2344,6 +2355,9 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
 static int load_models(const char *name);
 static void load_sky_mesh(int sky, const char *name);
 static void gsky_free(void);
+#if DCE_MULTIPLAYER
+static void gsky_load(int sky);
+#endif
 static void campaign_body_placeholder_free(void);   /* the Chief's body hole, freed right before player_body_load (defined with level_campaign) */
 static int campaign_body_placeholder_held(void);
 static void campaign_bsp_hold_early(unsigned map);   /* docs/archive/bug/BSP_SWITCH_FRAGMENTATION.md: hold the BSP's hole BEFORE the package, the dialogue index, cinematics.bin and the other small loads can carve it */
@@ -3285,6 +3299,16 @@ static int load_assets(const char *name) {
     ram_step_row(RAM_STEP_CARDS);
     loading_release_text_sheet();   /* F121: before the fit pass, which then counts the real free VRAM */
     fit_short = !cinema_mode && !fit_room(lazy_reserve);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+    if (mp_mode) {   /* test image: everything resident at the end of the load, to compare world textures between images */
+        uint32_t n = 0, bytes = 0, hash = 0;
+        for (uint32_t i = 0; i < entry_count; i++) if (textures[i].mem) { n++; bytes += (entries[i].size + 31u) & ~31u; hash = hash * 31u + entries[i].tag * 7u + entries[i].size; }
+        printf("LOADED textures %lu bytes %lu hash %08lx (before the match sky)\n", (unsigned long)n, (unsigned long)bytes, (unsigned long)hash);
+    }
+#endif
+#if DCE_MULTIPLAYER
+    if (mp_mode && map_current() != MAP_A10 && map_data()->sky_count) gsky_load(0);   /* after the fit pass, so it cannot shrink a world map; the first frame would upload these anyway */
+#endif
     if (!cinema_mode) keep512_row();
     if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
                              (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
@@ -22612,7 +22636,14 @@ static void gsky_load(int sky) {
             /* bits 16..23 of a sky shader's base tag: the bitmaps.pak data index of its cloud composite (convert_bsp.py sky_composite,
              * tools/assets/sky_clouds.py: the cover mask times the tiled picture, baked); 0 is the tag's own map */
             int entry = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
+#if DCE_MULTIPLAYER
+            gpu_texture *t = mp_mode ? texture_for_scope(entry, TEXCAP_SCOPE_MATCH_SKY) : texture_for(entry);
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+            if (mp_mode && entry >= 0) printf("MATCH SKY tag=%lu size=%lu side=%u mips=%u dropped=%u height=%u flags=%u %s\n", (unsigned long)entries[entry].tag, (unsigned long)entries[entry].size, (unsigned)entries[entry].side, (unsigned)entries[entry].mips, (unsigned)entries[entry].pad[0], (unsigned)entries[entry].height, (unsigned)entries[entry].flags, t ? "ok" : "FAILED");
+#endif
+#else
             gpu_texture *t = texture_for(entry);
+#endif
             if (!t) { sky_skipped++; continue; }
             gsky_part_t *gp = &gsky.part[gsky.np];
             gp->entry = entry;
