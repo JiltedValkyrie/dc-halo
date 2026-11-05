@@ -3155,7 +3155,9 @@ static void page_video(page_t *p, const menu_t *m) {
         plain(value, shown[r], sizeof(shown[r]));
         const video_row_id_t row_id = video_tab_rows[tab][r];
         const char *row_value = row_id == VROW_ARMOUR_REFLECTIONS ? shine_short[m->video.reflection_armour & 3] : shown[r];   /* G3f: short in the row, long on the card */
-        const int locked = (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
+        const int dbg_off = menu_dbg_row_locked(row_id);   /* MP ELF: a debug enhancement or cheat is off in a match (information rows stay) */
+        if (dbg_off) { snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }
+        const int locked = dbg_off || (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
                            (m->video.res_index == VIDEO_RES_WIDE && row_id == VROW_ANTI_ALIASING);   /* ... or 2X anti-aliasing at 768x480 */
         video_chips(&m->video, row_id, &row_chips, quality);
         if (row_id == VROW_DEBUG_INFO) chips_from(&row_chips, debug_options, DEBUG_INFO_TIERS, m->debug_info);

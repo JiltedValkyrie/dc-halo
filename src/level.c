@@ -21334,7 +21334,7 @@ static void dbg_log_draw(void) {
 
 /* DEBUG TOOLS: GODMODE (her ruling 2026-10-28: no settings row, session only) is in force in the campaign only. OUTPOST and FIREFIGHT (firefight_mode: the arenas and the
  * contracts) never: the bit is cleared when their level loads (level_view) and this is false while firefight_mode is set. */
-static int god_active(void) { return campaign_mode && !firefight_mode && (dbg_bits & MENU_DBG_GOD) != 0; }
+static int god_active(void) { return campaign_mode && !firefight_mode && !mp_mode && (dbg_bits & MENU_DBG_GOD) != 0; }
 static void upfails_draw(void) {
     if (dbg_bits & (MENU_DBG_GOD | MENU_DBG_FREEZE)) {   /* DEBUG TOOLS: a small tag while they act (session only) */
         char tag[32];
@@ -21750,12 +21750,13 @@ static void video_apply_options(const video_t *video) {
     }
     vehicle_refl_set = video_option(video ? video->reflection_vehicles : -1, VIDEO_REFL_LEVELS, VIDEO_REFL_MEDIUM);
     env_caps_apply();   /* SPHERE MAP CAP: gameplay at most Balanced's spheres */
-    dbg_ship_cards = menu_dev_image && video && video->debug_ship_cards;   /* DEBUG (dev images only): the cards act at the next load */
-    dbg_all_cards = menu_dev_image && video && video->debug_all_cards;
+    dbg_ship_cards = menu_dev_image && video && video->debug_ship_cards && !mp_mode;   /* DEBUG (dev images only): the cards act at the next load; never in a match */
+    dbg_all_cards = menu_dev_image && video && video->debug_all_cards && !mp_mode;
     dbg_upfails = menu_dev_image && video && video->debug_upfails;
     dbg_bits = menu_dev_image && video ? video->debug_bits : 0u;
     if (firefight_mode) dbg_bits &= ~MENU_DBG_GOD;   /* OUTPOST / FIREFIGHT: GODMODE never (the player's own TOOLS setting is kept for the campaign) */
-    dbg_ladder = menu_dev_image && video ? video->debug_ladder : 0;
+    if (mp_mode) dbg_bits &= MENU_DBG_INFO;   /* MULTIPLAYER (her order 2026-11-05): debug information only, no cheat bit (menu.h MENU_DBG_CHEAT); mp_mode is the constant 0 in the campaign ELF */
+    dbg_ladder = menu_dev_image && video && !mp_mode ? video->debug_ladder : 0;
     serial_verbose = SERIAL_VERBOSE ^ (menu_dev_image && video && video->debug_serial);   /* DEBUG SERIAL LOG: this session's flip of the image's default */
     sfx_log_verbose = serial_verbose;
     env_caps_apply();   /* again: COMPARE > SPHERE CAP OFF reads dbg_bits */
@@ -32926,7 +32927,7 @@ static const dcvh_placement_t *debug_vehicle_placement(int k, int *count, int *i
 static int debug_pick_ok(int c) { return c >= (int)counts[1] ? c < menu_debug_clusters : debug_cluster_ok(c); }
 #endif
 static void debug_teleport_frame(void) {
-    menu_debug_clusters = menu_dev_image && !cinema_mode ? (int)counts[1] : 0;
+    menu_debug_clusters = menu_dev_image && !cinema_mode && !mp_mode ? (int)counts[1] : 0;   /* never in a match */
     menu_debug_cluster_valid = debug_cluster_ok;
 #if SHADERS_TEST
     {
@@ -32934,7 +32935,7 @@ static void debug_teleport_frame(void) {
         const int v = menu_debug_teleport - (int)counts[1];
         const dcvh_placement_t *vp = debug_vehicle_placement(v, &vehicle_picks, &vehicle_index);
         if (menu_debug_clusters) { menu_debug_clusters += vehicle_picks; menu_debug_cluster_valid = debug_pick_ok; }
-        if (v >= 0 && vp && menu_dev_image && !cinematic_on && !gameplay.player.dead) {   /* DEBUG TELEPORT: 6 wu off its right side, facing it */
+        if (v >= 0 && vp && menu_dev_image && !mp_mode && !cinematic_on && !gameplay.player.dead) {   /* DEBUG TELEPORT: 6 wu off its right side, facing it */
             menu_debug_teleport = -1;
             if (player_vehicle >= 0) vehicle_player_leave();
             const float side = vp->rot[0] - 1.5707963f;
@@ -32949,7 +32950,7 @@ static void debug_teleport_frame(void) {
     if (menu_debug_pick >= menu_debug_clusters) menu_debug_pick = 0;
     const int c = menu_debug_teleport;
     menu_debug_teleport = -1;
-    if (!menu_dev_image || !debug_cluster_ok(c) || cinematic_on || gameplay.player.dead) return;   /* as CAMP_TELEPORT: not in a scripted scene, not dead */
+    if (!menu_dev_image || mp_mode || !debug_cluster_ok(c) || cinematic_on || gameplay.player.dead) return;   /* as CAMP_TELEPORT: not in a scripted scene, not dead; never in a match */
     const float cx = 0.5f * (cluster_lo[c][0] + cluster_hi[c][0]), cy = 0.5f * (cluster_lo[c][1] + cluster_hi[c][1]);
     float z = floor_below_in(cx, cy, cluster_hi[c][2], c);   /* its own chunks, in the PVS or not */
     if (z < cluster_lo[c][2] - 1.0f) z = cluster_lo[c][2];   /* nothing under the centre: its lowest point */
@@ -33945,7 +33946,7 @@ after_input:
                 }
             }
 #endif
-            if (menu_debug_give && menu_dev_image && !cinematic_on && !cinema_mode && !gameplay.player.dead)   /* DEBUG TOOLS: GIVE OVER SHIELD / CAMO (one shot) */
+            if (menu_debug_give && menu_dev_image && !mp_mode && !cinematic_on && !cinema_mode && !gameplay.player.dead)   /* DEBUG TOOLS: GIVE OVER SHIELD / CAMO (one shot; never in a match, the request is dropped below) */
                 gameplay_debug_give(&gameplay, menu_debug_give & MENU_GIVE_SHIELD, menu_debug_give & MENU_GIVE_CAMO);
             menu_debug_give = 0;
             }
@@ -39621,7 +39622,7 @@ static float mp_body_camo(int slot) {
 }
 static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS]) {
     const mp_game_t *g = &r->match.game;
-    for (int i = 0; i < g->count; i++) {
+    for (int i = 0; i < g->count && i < MP_MAX_PLAYERS; i++) {
         const int s = i ? mp_level_bot_slot(i) : -1;
         out[i].name = mp_hud_name(g, i);
         out[i].team = (int8_t)(g->v.teams ? g->p[i].team : i);
@@ -39630,7 +39631,7 @@ static int mp_markers_players(const mp_run_t *r, mpm_player_t out[MP_MAX_PLAYERS
         if (s >= 0) memcpy(out[i].feet, gameplay.actors[s].pos, sizeof(out[i].feet));
         else memcpy(out[i].feet, cam, sizeof(out[i].feet));   /* the human: only his team is read */
     }
-    return g->count;
+    return g->count < MP_MAX_PLAYERS ? g->count : MP_MAX_PLAYERS;
 }
 /* The line of sight of hud_player_name_in_sight (hud.c:1071-1099) and autoaim's aim_assist_clear_line_of_sight (aim_assist.c:238-262): collision_test_vector from the camera to the
  * point with _collision_test_for_line_of_sight_flags 0xC2AD (physics/collisions.h:75: front facing surfaces, two sided and invisible ones ignored, the structure, objects of the

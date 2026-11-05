@@ -121,6 +121,12 @@ typedef struct {
 } video_t;
 enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
        MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u };   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
+/* MULTIPLAYER (her order 2026-11-05: every debug enhancement and cheat is OFF in a match, a match shows debug INFORMATION only). INFO = the bits that only show or log:
+ * MEMLOG, LOGSCREEN, KEEPNAMES (with DEBUG INFO, SERIAL LOG and UPFAILS, which are not bits). CHEAT = every other bit: they change what is drawn, simulated or given (HIDE_OFF, QUADS_OFF,
+ * ROCKS_OFF, BALANCED_OFF, SPHERE_OFF, GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF, KEEP_ON), and with them the cards, FORCE RAM LADDER, TELEPORT and GIVE.
+ * level.c video_apply_options masks the CHEAT bits when mp_mode is set; menu_dbg_row_locked greys their rows in the MP ELF. */
+#define MENU_DBG_INFO (MENU_DBG_MEMLOG | MENU_DBG_LOGSCREEN | MENU_DBG_KEEPNAMES)
+#define MENU_DBG_CHEAT (MENU_DBG_ALL & ~MENU_DBG_INFO)
 #define MENU_DBG_LADDER_STEPS 4
 /* TOOLS > TELEPORT TO CLUSTER (dev images): level.c gives the BSP's cluster count (menu_debug_clusters, 0 outside a level); the row's LEFT / RIGHT picks
  * menu_debug_pick, A asks for it (menu_debug_teleport, level.c moves the player there on the next gameplay frame and sets it back to -1). Not saved. */
@@ -131,6 +137,7 @@ extern int menu_theatre_pick;   /* TOOLS > PLAY SCENE: theatre_scenes row (launc
 #define MENU_GIVE_SHIELD 1u
 #define MENU_GIVE_CAMO 2u
 extern unsigned menu_debug_give;
+int menu_dbg_row_locked(int row);   /* the MP ELF: 1 for a DEBUG / COMPARE / TOOLS row that is not information (menu.h MENU_DBG_CHEAT, the cards, FORCE RAM LADDER, TELEPORT, GIVE): greyed, inert, reads OFF. The campaign ELF: 0 */
 extern int (*menu_debug_cluster_valid)(int cluster);   /* level.c: 0 for a cluster with no chunk or the world-spanning one (shown EMPTY, NEXT CLUSTER skips it); NULL: every one */
 /* 1 on a dev image (main.c reads /cd/devmode.bin at boot: 'DEVM' = dev; 6f's build writes it, promote_image.py patches it to 'RELS'): the VIDEO menu's DEBUG tab and
  * '-dev' in the version text. 0 (a release image, a missing file, host tests): no DEBUG tab and every debug row reads OFF. */

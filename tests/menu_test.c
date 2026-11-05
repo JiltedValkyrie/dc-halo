@@ -1438,6 +1438,7 @@ int main(void) {
         assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_OFF);   /* A toggles OFF ... */
         assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.age == 0);                   /* ... the left end stops */
         assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.video.age == VIDEO_AGE_DEFAULT); /* ... and back to 30 */
+        assert(!menu_dbg_row_locked(VROW_TOOL_GOD) && !menu_dbg_row_locked(VROW_CMP_TREES) && !menu_dbg_row_locked(VROW_DEBUG_LADDER) && !menu_dbg_row_locked(VROW_TOOL_GIVE_SHIELD));   /* the campaign ELF locks no debug row (F-MP-DEBUG-OFF: the MP ELF does) */
         for (int p = 0; p < VIDEO_PRESETS; p++) { video_t t = m.video; t.age = 77; video_apply_preset(&t, p); assert(t.age == 77); }   /* a preset leaves it alone */
         /* A held direction repeats one precise step after 400 ms, every 140 ms. */
         menu_update(&m, 0, now += 100);

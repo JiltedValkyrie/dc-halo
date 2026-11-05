@@ -209,6 +209,21 @@ uint32_t recording_mark(uint32_t played, unsigned map, unsigned scene) {
 int menu_recording_rows(const menu_t *m) { return RECORDINGS - !(m->played >> RECORDING_LEGENDARY & 1u); }
 int menu_recording_id(const menu_t *m, int row) { return row >= RECORDING_LEGENDARY && !(m->played >> RECORDING_LEGENDARY & 1u) ? row + 1 : row; }
 unsigned menu_debug_give;
+int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debug information only (menu.h MENU_DBG_INFO); the MP ELF has no campaign, so these rows never act in it */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    switch (row) {
+        case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_LADDER:
+        case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION:
+        case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON:
+        case VROW_TOOL_TELEPORT: case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
+        case VROW_TOOL_GIVE_SHIELD: case VROW_TOOL_GIVE_CAMO: case VROW_TOOL_THEATRE: return 1;
+        default: return 0;
+    }
+#else
+    (void)row;
+    return 0;
+#endif
+}
 int (*menu_debug_cluster_valid)(int cluster);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 /* The MULTIPLAYER ELF (F15.d, her b3 item 1, Cortana's list 2026-11-03): no row that changes nothing in a match. Not listed: DRAW DISTANCE (fixed 90 %) and BUMP MAP
@@ -1909,6 +1924,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     int horizontal = (movement & (INPUT_LEFT|INPUT_RIGHT)) != 0;
     if (!accept && !horizontal) return MENU_SILENT;
     if (m->page == PAGE_VIDEO || m->page == PAGE_DEBUG) {
+        if (menu_dbg_row_locked(video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* a match: debug information only */
         switch (video_tab_rows[m->video_tab][*row]) {   /* the row's id (menu.h video_row_id_t), whichever tab it is on */
             case VROW_QUALITY: {   /* preset: LEFT/RIGHT step and stop at the ends, A cycles and wraps; from CUSTOM either way gives Balanced */
                 int current = video_preset_match(&m->video, m->campaign_active), next;
