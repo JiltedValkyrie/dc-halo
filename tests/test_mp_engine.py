@@ -862,7 +862,7 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn("pcount += mp_art_rows(table, mcount, rows + (size_t)pcount * PL_ROW_BYTES);", lv)
         shot = lv[lv.index("static int mp_fire_as_actor("):]
         shot = shot[:shot.index("\n}\n")]
-        self.assertIn("if (n > 0) world_sound(origin, t->effects[0].fire_sound, 200);", shot)   # a bot's gun is heard: the trigger's firing effect sound, once a shot (b6 played none)
+        self.assertIn("if (n > 0) { world_sound(origin, t->effects[0].fire_sound, 200);", shot)   # a bot's gun is heard: the trigger's firing effect sound, once a shot (b6 played none)
         self.assertLess(shot.index("world_sound("), shot.index("for (int i = 0; i < n; i++)"))
         self.assertIn("case MP_MODE_SLAYER: set = teams ? set_slayer_team : set_slayer;", lv)   # Slayer and Team Slayer announce too (kill streaks 14-18, name 21 / 35, game over 1)
         self.assertIn('named_tag("edom", path[k])', lv)   # the MODEL tag keys models.pak: the weap tag of the same path made b6 log 'no flag / ball on this map' and draw nothing
