@@ -343,6 +343,14 @@ int main(int argc, char **argv) {
             if (getenv("WALK_DEBUG") && round % 4 == 0 && round < 120) { unsigned al = 0, pl = 0; for (uint32_t i = 0; i < c.spawn_count; i++) if (c.spawns[i].encounter == (unsigned)atoi(getenv("WALK_DEBUG"))) { pl += campaign_spawn_placed(&c, i); al += campaign_spawn_alive(&c, i); } printf("round %u enc placed %u alive %u\n", round, pl, al); }
             if (route) needed_threads();
             if (!strcmp(map, "d40")) maw_player();
+            int story_bsp = 0;   /* one player is in one BSP: while a story thread (mission_*) waits for a BSP, a loop thread that waits for another one (c10 flicker_bridge: bsp 3) must not pull the walker back and forth */
+            for (uint32_t t = 0; t < c.track_count && !story_bsp; t++) {
+                if (strncmp(c.tracks[t].name, "mission_", 8) || !track_runs(&c, t)) continue;
+                const campaign_instruction_t *in = c.instructions + c.state.pc[t];
+                if (in->op != CAMP_OP_WAIT || evaluate(&c, in->a, in->b)) continue;
+                for (uint32_t i = in->a; i + 2 < in->a + in->b; i++)
+                    if (c.predicates[i].op == CAMP_P_BSP && c.predicates[i + 1].op == CAMP_P_CONST && c.predicates[i + 2].op == CAMP_P_EQ) story_bsp = 1;
+            }
             for (uint32_t t = 0; t < c.track_count; t++) {
                 if (!track_runs(&c, t)) continue;
                 const campaign_instruction_t *in = c.instructions + c.state.pc[t];
@@ -352,8 +360,10 @@ int main(int argc, char **argv) {
                 for (uint32_t i = in->a; i < in->a + in->b; i++) {
                     const campaign_predicate_t *p = c.predicates + i;
                     uint32_t volume = p->op == CAMP_P_VOLUME ? p->arg : CAMPAIGN_NONE;
-                    if (p->op == CAMP_P_BSP && i + 2 < in->a + in->b && c.predicates[i + 1].op == CAMP_P_CONST && c.predicates[i + 2].op == CAMP_P_EQ)   /* bsp == n: walk into the switch volume that leads there */
+                    if (p->op == CAMP_P_BSP && i + 2 < in->a + in->b && c.predicates[i + 1].op == CAMP_P_CONST && c.predicates[i + 2].op == CAMP_P_EQ) {   /* bsp == n: walk into the switch volume that leads there */
+                        if (story_bsp && strncmp(c.tracks[t].name, "mission_", 8)) continue;
                         volume = bsp_hop(c.state.bsp, (uint32_t)c.predicates[i + 1].value);
+                    }
                     if (volume == CAMPAIGN_NONE) { satisfy(p, in, player); continue; }
                     unsigned k = 0;
                     while (k < tours && tour[k] != volume) k++;

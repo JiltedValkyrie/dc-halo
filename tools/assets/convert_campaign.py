@@ -510,6 +510,7 @@ class Compiler:
         self.npc_real = 0   # depth inside `or` / `not` (F98: unit volume tests are real everywhere now; kept for the save / restore bookkeeping)
         self.dormant_names = []   # dormant scripts a `wake` starts: each becomes a dormant track (CAMP_WAKE, spec D2), in the order they were first woken
         self.park_patches = []    # [code index, script]: a (sleep -1 <script>) of a thread, patched to the script's track in build() (PARK_THREADS maps)
+        self._park_targets = None  # park_targets(): the scripts some script parks with (sleep -1 <script>)
         self._polled = None       # F103b: polled_conversations
         self._nonblocking = None  # item 7: nonblocking_conversations
         self._stoppable = None    # item 7: conv_stoppable
@@ -686,6 +687,34 @@ class Compiler:
                     pass
             stack.extend(args)
         return False
+
+    def park_targets(self):
+        """The scripts that some script parks with (sleep -1 <script>) on a PARK_THREADS map (hs_evaluate_sleep, hs_runtime.c:2570-2645): a (wake) of such a thread must reach the VM, because the thread is
+        asleep (the dormant bit) although its own body never calls (sleep -1). Without this a wake of a parked thread was noted as "already a running track" and compiled to nothing: b40's 15 wakes of its
+        parked turret, ghost and jeep threads (kill_all_continuous parks them at tick 0) never resumed them."""
+        if self._park_targets is None:
+            found = set()
+            if getattr(self.map, "PARK_THREADS", False):
+                seen = set()
+                for root in self.roots.values():
+                    stack = [root["root"]]
+                    while stack:
+                        datum = stack.pop()
+                        if datum == NONE or datum in seen or datum not in self.nodes:
+                            continue
+                        seen.add(datum)
+                        name, args, node = self.parse(datum)
+                        if name is None:
+                            continue
+                        if name == "sleep" and len(args) == 2:
+                            try:
+                                if self.constant(args[0]) == -1:
+                                    found.add(self.inv["scripts"][self.nodes[args[1]]["data"] & 0xffff]["name"])
+                            except (ValueError, KeyError, TypeError, IndexError):
+                                pass
+                        stack.extend(args)
+            self._park_targets = found
+        return self._park_targets
 
     def sleep_forever(self):
         """`(sleep -1)`: hs_evaluate_sleep gives the calling thread sleep_until NONE-1, so it sleeps until a `wake` of it (hs_wake) and never otherwise.
@@ -2282,8 +2311,8 @@ class Compiler:
             # track that this CAMP_WAKE starts, or whose sleep (`delay`, `wait`, `sleep -1`) it ends (spec D2).
             script = self.inv["scripts"][self.nodes[args[0]]["data"] & 0xffff]["name"]
             if script in self.thread_names:
-                if self.thread_parks(script):
-                    # A thread that parks itself with (sleep -1) (b40 general_save: the script every save volume wakes) is only ever run again by this wake.
+                if self.thread_parks(script) or script in self.park_targets():
+                    # A thread that parks itself with (sleep -1) (b40 general_save: the script every save volume wakes), or that another script parks (park_targets: PARK_THREADS maps), is only ever run again by this wake.
                     # hs_runtime.c hs_wake (:1468): sleep_until = 0 ends that sleep, never queued; the track is already there, so no dormant track is made.
                     self.wake_patches.append((self.event("wake", NONE), script))
                     self.note(datum, "Woken script is a running track parked by (sleep -1): the wake is a CAMP_WAKE event")

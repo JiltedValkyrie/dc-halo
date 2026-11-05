@@ -245,6 +245,7 @@ class _MapCase:
 
 @needs("c40")
 class RealC40Tests(_MapCase, unittest.TestCase):
+    THREAD_WAKES = {'ban_spawn_2': 3, 'e65_a_spawner': 3, 'e66_a_spawner': 2, 'speech_check': 3}   # PARK_THREADS: a park (aux 1) and a wake (aux 0) each count; the scripts are parked by kill_all_continuous / dialog clears and woken by their mission (F-PARK-THREADS)
     TITLES = [(0, 1, 120), (1, 1, 120), (2, 1, 120), (3, 1, 120)]
     NAME, MAP_INDEX = "c40", 7
     TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 94, 5, 88, 787, 33, 8, 0, 0   # 2026-10-30: the dialogue stream is built (no silent line; 17 before); the ending is a baked scene (extraction_music inline: one dormant track and 9 lines are the movie's); 9c P5a: the 5 gated waits were on vehicle predicates, real now
@@ -310,7 +311,7 @@ class RealC40Tests(_MapCase, unittest.TestCase):
 @needs("d20")
 class RealD20Tests(_MapCase, unittest.TestCase):
     TITLES = [(0, 1, 120), (1, 1, 120), (2, 1, 120)]
-    THREAD_WAKES = {"enc1_1_exploration": 1}
+    THREAD_WAKES = {'banshee_safety_net': 3, 'enc1_1_exploration': 3, 'enc1_5_spawner': 2, 'enc3_2_spawner': 5, 'enc3_4_spawner': 4, 'enc3_5_spawner': 3, 'enc3_8_lift_manager': 2, 'enc3_8_spawner': 3, 'enc4_2_spawner': 3, 'enc4_4_spawner': 3, 'enc4_8_manager': 3, 'enc5_1_manager': 4, 'enc5_7_manager': 3, 'enc6_1_manager': 3, 'enc6_2_manager': 3, 'enc6_5_manager': 3, 'enc7_5_spawner': 1, 'enc7_6_manager': 3}   # PARK_THREADS: a park (aux 1) and a wake (aux 0) each count; the scripts are parked by kill_all_continuous / dialog clears and woken by their mission (F-PARK-THREADS)
     NAME, MAP_INDEX = "d20", 8
     TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 83, 20, 62, 607, 50, 8, 0, 0   # 2026-10-30: the dialogue stream is built, no silent line (24 before)
     SPAWN_ACTOR, NONSWARM, DIV = 19, 10, 1
@@ -358,6 +359,7 @@ class RealD20Tests(_MapCase, unittest.TestCase):
 
 @needs("c10")
 class RealC10Tests(_MapCase, unittest.TestCase):
+    THREAD_WAKES = {'ini_flood_prefer_sentinels': 1, 'ini_swamp_b_flood_emitter': 2, 'swamp_b_save': 2}   # PARK_THREADS: a park (aux 1) and a wake (aux 0) each count; the scripts are parked by kill_all_continuous / dialog clears and woken by their mission (F-PARK-THREADS)
     def test_flicker_bridge_sets_a_random_position(self):
         """F106: (device_set_position bridge_c (real_random_range 0.5 1.0)) is RANDOM_DEVICE_STEPS equally likely door events over the range, never left at 0."""
         comp = self.report["compiler"]
@@ -418,6 +420,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
 
 @needs("c20")
 class RealC20Tests(_MapCase, unittest.TestCase):
+    THREAD_WAKES = {'enc1_9_spawner': 3, 'enc2_0_spawner': 3, 'enc2_11_spawner': 2, 'enc2_4_spawner': 3, 'enc2_9_spawner': 3, 'enc3_4_spawner': 4, 'enc3_6_spawner': 1, 'enc4_0_spawner': 3, 'enc4_3_spawner': 3, 'enc4_6_spawner': 3, 'enc4_8_spawner': 3, 'enc4_spawner': 3, 'enc5_3_spawner': 3, 'enc5_5_spawner': 4, 'enc6_2_spawner': 2, 'enc6_2b_spawner': 3, 'enc6_4_spawner': 4, 'enc6_7_spawner': 3, 'enc6_8_spawner': 1, 'enc7_12_spawner': 4, 'enc7_3_spawner': 2, 'enc7_5_spawner': 2, 'enc7_spawner': 4, 'floor3_door2_counter': 3, 'floor4_door2_counter': 3}   # PARK_THREADS: a park (aux 1) and a wake (aux 0) each count; the scripts are parked by kill_all_continuous / dialog clears and woken by their mission (F-PARK-THREADS)
     TITLES = [(0, 0, 120), (5, 0, 120), (1, 0, 120), (2, 0, 150), (3, 0, 120), (4, 0, 90)]
     DIFFICULTY_PREDS = 5   # diff_control: game_difficulty_get_real is read as the real setting (easy is easy)
     NAME, MAP_INDEX = "c20", 6
@@ -495,6 +498,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
 
 @needs("d40")
 class RealD40Tests(_MapCase, unittest.TestCase):
+    THREAD_WAKES = {'enc1_4_manager': 3, 'enc3_5_manager': 3, 'enc3_6_manager': 3, 'enc4_2_manager': 3, 'enc5_1_explosions': 2, 'enc5_1_manager': 3, 'enc5_1_spawner': 3, 'enc5_1_spawner_sents': 3, 'enc6_1_ambients': 3, 'enc6_5_ambients': 4, 'enc6_6_ambients': 3, 'enc6_8_ambients': 3, 'trench_jeep_test': 3}   # PARK_THREADS: a park (aux 1) and a wake (aux 0) each count; the scripts are parked by kill_all_continuous / dialog clears and woken by their mission (F-PARK-THREADS)
     SUSPENDED = None   # 2026-10-30: the freezes were in cutscene_insertion, x70_bridge and cutscene_lose, baked scenes now (the movie holds the player)
     TITLES = [(1, 1, 210), (2, 1, 120), (3, 1, 120), (0, 1, 120)]
     DIFFICULTY_PREDS = 14

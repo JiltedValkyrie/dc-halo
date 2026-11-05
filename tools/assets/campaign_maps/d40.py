@@ -8,6 +8,7 @@ PLAYABLE = True
 STRICT = False
 NOTE_UNRESOLVED = True  # the one squad with a NONE actor palette entry (enc2_2_cov/squad2: squad type -1, 2 of its 3 starting locations -1): runtime_audit.json says why OpenCE places nothing for those (encounters.c:3234)
 PRUNE_UNUSED_GLOBALS = True
+PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2570-2650 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 # The escape: the scenario places 8 Warthogs (trench_jeep1..4, asspain_1..3 and one unnamed); OpenCE's finale is a drive through the trench. The runtime simulates the Warthog
 # (docs/VEHICLES.md P-B, the same tag as a30 / b30), so it is placed and drivable. The Banshees, banshee_cinematic, pelican_crashing, c_dropship and gun turrets are not
 # simulated here: their script ops are skipped and logged (as b40 / c40 / d20).

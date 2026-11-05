@@ -8,6 +8,7 @@ NAME = "c20"
 PLAYABLE = True
 STRICT = False
 PRUNE_UNUSED_GLOBALS = True
+PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2570-2650 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 VEHICLES = False
 # Halo: DCE DEPARTURE (her decision 2026-10-29): c20's door_mainshaft stays walkable. OpenCE collides every machine's coll tag (the tag-name door rule of convert_campaign.machine_collides
 # would too), but this door opens by turning a 1.4 wu square plug 90 degrees in place: its footprint never opens, and the Dreamcast collider only follows a door's pose by position
