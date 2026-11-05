@@ -33935,11 +33935,13 @@ after_input:
                 if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
             }
             if(mp_mode) {   /* MULTIPLAYER: the match's ticks (deaths, respawns, the bots); its end leaves */
+#if DCE_MULTIPLAYER
                 MP_CRUMB("tick");
+#endif
                 PROFILE_JOB(FP_SCRIPT, mp_level_tick());
-                MP_CRUMB("ticked");
                 if(mp_leave) { paused=campaign_error[0] ? -1 : 6;break; }
 #if DCE_MULTIPLAYER
+                MP_CRUMB("ticked");
                 MP_CRUMB("send");
                 mp_level_input_send(&co, controller_missing || mp_pause_open || mp_pause_was_open || player_input_off);
                 MP_CRUMB("sent");
