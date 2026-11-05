@@ -529,7 +529,7 @@ int main(int argc, char **argv) {
 #ifdef MP_VEH_PROOF   /* proof image only: straight into an offline Blood Gulch match, no input */
     scene_shutdown();
     title_buffers_shutdown();
-    level_multiplayer(&menu.controls,&menu.video,0,0,0,1,MP_SKILL_NORMAL,15,0);
+    { unsigned bg=0; while(map_mp(MAP_MP_FIRST+bg) && strcmp(map_mp(MAP_MP_FIRST+bg)->info.id,"bloodgulch")) bg++; level_multiplayer(&menu.controls,&menu.video,bg,0,0,1,MP_SKILL_NORMAL,15,0); }
     printf("VEHPROOF left: %s\n",level_campaign_error());
     return 0;
 #endif
