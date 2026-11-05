@@ -126,15 +126,30 @@ int main(void) {
         CHECK(fabsf(jig_soft(t) - tanhf(t)) < 0.025f, "soft(%g) %g vs tanh %g", t, jig_soft(t), tanhf(t));
         CHECK(jig_soft(t + 0.01f) >= jig_soft(t) - 1e-6f && fabsf(jig_soft(t)) <= 1.0f, "monotonic and bounded at %g", t);
     }
-    /* jig_age_params: the four anchors 1 / 30 / 50 / 99 exactly, continuous and monotone in gain and limit, the turn gain from 2.5 up to 10, clamped outside, nothing above 99 */
+    /* jig_age_params: the slider ends 1 / 30 / 99 = the curve's 1 / 25 / 50, continuous and monotone in gain and limit, the turn gain from 2.5 up to 10, clamped outside, nothing above 99 */
     {
-        jig_params_t p1 = jig_age_params(1), p30 = jig_age_params(30), p50 = jig_age_params(76), p99 = jig_age_params(99);   /* her 2026-11-02 remap: the curve's AGE 50 sits at slider 76, slider 99 shows the curve's 60 (JIG_AGE_TOP_EQUIV) */
+        jig_params_t p1 = jig_age_params(1), p30 = jig_age_params(30), p99 = jig_age_params(99);   /* her 2026-11-05 remap: slider 30 shows the curve's AGE 25, slider 99 the curve's AGE 50, linear between */
         CHECK(JIG_AGE_DEFAULT == 30 && JIG_AGE_MAX == 99 && NEAR(JIG_VIEWER_SCALE, 0.50f, 1e-6f), "default 30, top 99, viewer 50 %%");
+        CHECK(JIG_AGE_DEFAULT_EQUIV == 25 && JIG_AGE_TOP_EQUIV == 50, "slider 30 = curve 25, slider 99 = curve 50");
         CHECK(NEAR(p1.gain, 0.03f, 1e-5f) && NEAR(p1.turn, 2.5f, 1e-5f) && NEAR(p1.limit, 0.0054f, 1e-6f), "AGE 1 (%g %g %g)", p1.gain, p1.turn, p1.limit);
-        CHECK(NEAR(p30.gain, 1.0f, 1e-5f) && NEAR(p30.turn, 2.5f, 1e-5f) && NEAR(p30.limit, 0.18f, 1e-5f), "AGE 30 is the v2 NORMAL numbers (%g %g %g)", p30.gain, p30.turn, p30.limit);
-        CHECK(NEAR(p50.gain, 1.1f, 1e-4f) && NEAR(p50.turn, 8.4f, 1e-3f) && NEAR(p50.limit, 0.25f, 1e-5f), "curve AGE 50 = slider 76 (%g %g %g)", p50.gain, p50.turn, p50.limit);
-        CHECK(NEAR(p99.gain, 1.2671f, 2e-3f) && NEAR(p99.turn, 8.704f, 2e-2f) && NEAR(p99.limit, JIG_L_TOP, 1e-4f) && NEAR(p99.limit, 0.28186f, 1e-4f), "slider 99 = the curve at 60 (%g %g %g)", p99.gain, p99.turn, p99.limit);
-        CHECK(NEAR(jig_age_params(30).limit, 0.18f, 1e-5f) && jig_age_params(30).gain == 1.0f, "slider 30 is unchanged by the remap");
+        /* slider 30 (the default) = the curve at 25, between the anchors 1 and 30: v0 * (v1 / v0) ^ (24 / 29), worked out here with libm, not with the header's helper */
+        const float t25 = 24.0f / 29.0f;
+        CHECK(NEAR(p30.gain, JIG_G1 * powf(JIG_G30 / JIG_G1, t25), 1e-4f) && NEAR(p30.turn, 2.5f, 1e-5f) && NEAR(p30.limit, JIG_L1 * powf(JIG_L30 / JIG_L1, t25), 1e-5f),
+              "slider 30 = the curve's AGE 25 (%g %g %g)", p30.gain, p30.turn, p30.limit);
+        CHECK(p30.gain < 1.0f && p30.limit < JIG_L30 && NEAR(p30.gain, 0.546f, 5e-3f) && NEAR(p30.limit, 0.0983f, 1e-3f), "slider 30 is calmer than the old default (gain 1.0, limit 0.18): %g %g", p30.gain, p30.limit);
+        /* slider 99 = the curve's AGE 50 anchor exactly: the v1 amount */
+        CHECK(NEAR(p99.gain, JIG_G50, 1e-4f) && NEAR(p99.turn, JIG_T50, 1e-3f) && NEAR(p99.limit, JIG_L50, 1e-5f) && NEAR(p99.limit, JIG_L_TOP, 1e-6f), "slider 99 = the curve's AGE 50 (%g %g %g)", p99.gain, p99.turn, p99.limit);
+        /* between: slider 65 is the curve at 25 + 35 * 25 / 69 = 37.68, between the anchors 30 and 50 */
+        {
+            const jig_params_t p65 = jig_age_params(65);
+            const float t = (25.0f + 35.0f * 25.0f / 69.0f - 30.0f) / 20.0f;
+            CHECK(NEAR(p65.gain, JIG_G30 * powf(JIG_G50 / JIG_G30, t), 1e-3f) && NEAR(p65.limit, JIG_L30 * powf(JIG_L50 / JIG_L30, t), 1e-4f) && NEAR(p65.turn, JIG_T30 * powf(JIG_T50 / JIG_T30, t), 1e-2f),
+                  "slider 65 = the curve at 37.68 (%g %g %g)", p65.gain, p65.turn, p65.limit);
+            const jig_params_t p15 = jig_age_params(15);   /* slider 15 = the curve at 1 + 14 * 24 / 29 = 12.59, between the anchors 1 and 30: t = 11.59 / 29 */
+            const float t15 = (1.0f + 14.0f * 24.0f / 29.0f - 1.0f) / 29.0f;
+            CHECK(NEAR(p15.gain, JIG_G1 * powf(JIG_G30 / JIG_G1, t15), 1e-4f) && NEAR(p15.limit, JIG_L1 * powf(JIG_L30 / JIG_L1, t15), 1e-5f) && NEAR(p15.turn, JIG_T1 * powf(JIG_T30 / JIG_T1, t15), 1e-5f),
+                  "slider 15 = the curve at 12.59 (%g %g %g)", p15.gain, p15.turn, p15.limit);
+        }
         CHECK(jig_age_params(500).gain == p99.gain && jig_age_params(500).limit == p99.limit && jig_age_params(-3).gain == p1.gain && jig_age_params(-3).limit == p1.limit, "clamped outside 1..99");
         jig_params_t last = jig_age_params(1);
         for (int a2 = 2; a2 <= JIG_AGE_MAX; a2++) {
@@ -158,21 +173,21 @@ int main(void) {
               "inside the limit at AGE %d", age);
         if (age == 1) memcpy(at1, cur, sizeof(cur));
         if (age == 30) memcpy(at30, cur, sizeof(cur));
-        if (age == 76) memcpy(at50, cur, sizeof(cur));   /* the curve's AGE 50 (v1) is slider 76 since 2026-11-02 */
+        if (age == 99) memcpy(at50, cur, sizeof(cur));   /* the curve's AGE 50 (v1) is the slider's top since 2026-11-05 */
         if (age == 99) memcpy(at99, cur, sizeof(cur));
         for (unsigned k = 0; k < sizeof(table_ages) / sizeof(table_ages[0]); k++)
             if (table_ages[k] == age) printf("%3d | %5.1f%% (%4.1f px) | %5.1f%% | %5.1f%% (%4.1f px)\n", age, 100.0f * cur[0] / W, cur[0] * PX_PER_U, 100.0f * cur[1] / W, 100.0f * cur[2] / W, cur[2] * PX_PER_U);
     }
-    /* AGE 30 is the v2 NORMAL: a 240 deg/s turn + 50 ms stop about 6 % of chest width, a walk about 9 %, a landing the limit 18 % */
-    CHECK(at30[0] > 0.04f * W && at30[0] < 0.09f * W, "AGE 30 snap stop side %.1f%%", 100.0f * at30[0] / W);
-    CHECK(at30[1] > 0.06f * W && at30[1] < 0.12f * W, "AGE 30 walk %.1f%%", 100.0f * at30[1] / W);
-    CHECK(at30[2] > 0.16f * W && at30[2] <= 0.18f * W + 1e-6f, "AGE 30 landing %.1f%%", 100.0f * at30[2] / W);
+    /* slider 30 is the curve's AGE 25 since 2026-11-05 (it was the v2 NORMAL, AGE 30: snap stop 6 %, walk 9 %, landing 18 %): a 240 deg/s turn + 50 ms stop about 3.5 % of chest width, a walk about 5 %, a landing the limit 9.8 % */
+    CHECK(at30[0] > 0.025f * W && at30[0] < 0.05f * W, "AGE 30 snap stop side %.1f%%", 100.0f * at30[0] / W);
+    CHECK(at30[1] > 0.04f * W && at30[1] < 0.07f * W, "AGE 30 walk %.1f%%", 100.0f * at30[1] / W);
+    CHECK(at30[2] > 0.08f * W && at30[2] <= jig_age_params(30).limit * W + 1e-6f, "AGE 30 landing %.1f%%", 100.0f * at30[2] / W);
     /* AGE 50 is the v1 amount: the original v1 header run on the same scenarios gave the D-Pad snap stop side 19.3 % of the chest width and the landing 25.0 % (walk could not
      * be matched and stay monotone with AGE 30's walk: 41 % more) */
     CHECK(NEAR(100.0f * at50[0] / W, 19.3f, 0.6f), "AGE 50 snap stop side %.1f%% (v1: 19.3%%)", 100.0f * at50[0] / W);
     CHECK(NEAR(100.0f * at50[2] / W, 25.0f, 0.6f), "AGE 50 landing %.1f%% (v1: 25.0%%)", 100.0f * at50[2] / W);
     for (int k = 0; k < 3; k++) CHECK(at1[k] < 0.06f * at30[k], "AGE 1 barely moves (axis %d: %.1f%% of AGE 30)", k, 100.0f * at1[k] / at30[k]);
-    CHECK(at99[0] > at50[0] && at99[2] > at50[2] && at99[2] <= 0.45f * W + 1e-6f, "AGE 99 is the most (landing %.1f%%)", 100.0f * at99[2] / W);
+    CHECK(at99[2] <= JIG_L50 * W + 1e-6f && at99[2] > 0.95f * JIG_L50 * W && at99[2] > at30[2] && at99[0] > at30[0], "AGE 99 is the most: the landing reaches the curve's 50 soft limit and no more (%.1f%% of %.1f%%)", 100.0f * at99[2] / W, 100.0f * JIG_L50);
     /* DREAMCAST MAGIC: gain and soft limit times JIG_VIEWER_SCALE (50 %; it was 10 % and the slider could not be seen there): every peak is that share of what the game shows at the same AGE (the soft limit scales with the push, so the shape is the same) */
     for (int age = 1; age <= JIG_AGE_MAX; age += 7) {
         run_t g = turn_stop(age, 60.0f, 1.0f), gw = walk(age, 2.0f);
