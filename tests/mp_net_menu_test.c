@@ -276,12 +276,12 @@ int main(void) {
     frames(3000);
     CHECK(m.mp_net.ind.state == NET_IND_WAITING && m.mp_net.status == NET_PLAY_WAITING && m.mp_net.ip == IPS[0] && m.mp_net.port == NET_PORT_DEFAULT);
     CHECK(m.mp_net.players == 1 && m.mp_net.slots[0].is_you && m.mp_net.slots[0].is_host && !strcmp(m.mp_net.slots[0].name, "VALK") && !m.mp_net.slots[1].present);
-    CHECK(m.mp_net.slots[0].colour == m.op.colour);
+    CHECK(m.mp_net.slots[0].colour == (uint8_t)menu_mp_armour(&m));
     /* a player joins: two plates, its callsign and ping; the peer has the host's callsign and this page's setup */
     mock_cur = 1; CHECK(net_play_join(&peer, build_hash(), &PEER, IPS[0], NET_PORT_DEFAULT, 0) == 0);   /* its own 3 s dial */
     frames(4500);
     CHECK(m.mp_net.status == NET_PLAY_JOINED && m.mp_net.ind.state == NET_IND_ONLINE && m.mp_net.players == 2);
-    CHECK(!strcmp(m.mp_net.slots[1].name, "ZEALOT") && m.mp_net.slots[1].colour == 40 && m.mp_net.slots[1].ping_ms != NET_PING_NONE);
+    CHECK(!strcmp(m.mp_net.slots[1].name, "ZEALOT") && m.mp_net.slots[1].colour == net_colour_row(40) && m.mp_net.slots[1].ping_ms != NET_PING_NONE);
     CHECK(st_peer == NET_PLAY_JOINED && !strcmp(peer.s.peer.name, "VALK") && net_play_match(&peer)->map == (uint8_t)m.mp_map && net_play_match(&peer)->score == 15);
     CHECK(tap(INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_HOST);   /* START: the network match is step 5 */
     /* Leave menu_update for 20 seconds, as a cooperative asset load does.
@@ -314,7 +314,7 @@ int main(void) {
     frames(200);
     mock_cur = 1; net_play_join(&peer, build_hash(), &PEER, IPS[0], NET_PORT_DEFAULT, 0);
     frames(1000);
-    CHECK(st_peer == NET_PLAY_JOINED && peer.s.peer.colour == 170 && !strcmp(peer.s.peer.name, "SPARTAN") && net_play_match(&peer)->gametype == 1 && net_play_match(&peer)->score == 50);
+    CHECK(st_peer == NET_PLAY_JOINED && peer.s.peer.colour == (uint8_t)((unsigned)menu_mp_armour(&m) | NET_COLOUR_BLUE) && !strcmp(peer.s.peer.name, "SPARTAN") && net_play_match(&peer)->gametype == 1 && net_play_match(&peer)->score == 50);
     mock_cur = 0; menu_net_leave(); frames(200);
 
     /* JOIN: the address is typed; the default (192.168.001.000) is no host, so JOIN does nothing; a digit over 255 reads 255 */
