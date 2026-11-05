@@ -7,6 +7,7 @@
 #define DCE_MP_NET_H
 #include <stdint.h>
 #include "net_proto.h"
+#include "net_roster.h"
 
 typedef void (*mp_net_data_fn)(void *user, int kind, const uint8_t *data, unsigned len);
 /* Bounded receive drain, keep-alives and pregame retries. on_data receives

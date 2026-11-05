@@ -155,6 +155,69 @@ int main(void) {
         b[11] = 6; CHECK(!net_roster_take(&r, 7, 9, b, n)); b[11] = 5;
         CHECK(net_roster_take(&r, 7, 9, b, n) && r.valid && r.you == 2 && r.bots == 5 && !strcmp(r.p[2].name, "ZED"));
     }
+    {   /* colours: free for all, each human's own row on every console; a later joiner with the same row takes the next free one; a leave gives it back; saves untouched */
+        reset();
+        names[0].colour = 5; names[1].colour = 5; names[2].colour = 6; names[3].colour = 9;
+        host(NET_LINK_BBA, 0); join(1, NET_LINK_BBA);
+        CHECK(l[0].roster.p[0].colour == 5 && l[0].roster.p[1].colour == 6 && l[1].roster.p[1].colour == 6 && l[1].roster.p[0].colour == 5);
+        CHECK(l[1].play.me.colour == 5);   /* its own choice: only the match's view moved */
+        join(2, NET_LINK_BBA);             /* picked 6: its own, so the earlier clash moves on to 7 */
+        CHECK(l[0].roster.p[2].colour == 6 && l[0].roster.p[1].colour == 7 && l[2].roster.p[1].colour == 7 && l[1].roster.p[2].colour == 6);
+        leave(2);
+        CHECK(l[0].roster.humans == 2 && l[0].roster.p[1].colour == 6 && l[1].roster.p[1].colour == 6);
+        leave(1); join(1, NET_LINK_BBA); join(3, NET_LINK_BBA);   /* slot by place, order by join */
+        CHECK(l[0].roster.p[0].colour == 5 && on_roster(&l[0].roster, names[3].name)->colour == 9 && on_roster(&l[0].roster, names[1].name)->colour == 6);
+        net_roster_t t; memset(&t, 0, sizeof t); t.humans = 3;
+        const uint8_t order[3] = { 0, 2, 1 };
+        t.p[0].colour = 2; t.p[1].colour = 2; t.p[2].colour = 2;
+        net_roster_resolve_colours(&t, order, 0);
+        CHECK(t.p[0].colour == 2 && t.p[2].colour == 3 && t.p[1].colour == 4);   /* slot 2 joined before slot 1 */
+        t.p[0].colour = 17; t.p[1].colour = 17; t.p[2].colour = 31;
+        net_roster_resolve_colours(&t, order, 0);
+        CHECK(t.p[0].colour == 17 && t.p[2].colour == 0 && t.p[1].colour == 1);   /* wraps; a bad row clamps */
+        t.p[0].colour = 5; t.p[1].colour = 5 | NET_COLOUR_BLUE; t.p[2].colour = 5;
+        net_roster_resolve_colours(&t, order, 1);
+        CHECK(t.p[0].colour == NET_COLOUR_TEAM_GAME && t.p[1].colour == (NET_COLOUR_TEAM_GAME | NET_COLOUR_BLUE) && t.p[2].colour == NET_COLOUR_TEAM_GAME);   /* team game: teams only */
+        names[0].colour = names[1].colour = names[2].colour = names[3].colour = 0;
+    }
+    {   /* SEX: bit 5 survives the roster, its wire trip, a colour clash and a team game; never reads as a colour */
+        net_roster_t t; memset(&t, 0, sizeof t); t.humans = 2; t.version = 1; t.you = 1;
+        const uint8_t order[2] = { 0, 1 };
+        t.p[0].colour = 5; t.p[1].colour = 5 | NET_COLOUR_FEMALE;
+        net_roster_resolve_colours(&t, order, 0);
+        CHECK(t.p[0].colour == 5 && t.p[1].colour == (6 | NET_COLOUR_FEMALE) && net_colour_row(t.p[1].colour) == 6);
+        uint8_t b[NET_ROSTER_BYTES]; net_roster_t back; memset(&back, 0, sizeof back);
+        const unsigned w = net_roster_put(b, &t, 1, 1, 2);
+        CHECK(net_roster_take(&back, 1, 2, b, w) && (back.p[1].colour & NET_COLOUR_FEMALE) && !(back.p[0].colour & NET_COLOUR_FEMALE));
+        t.p[0].colour = NET_COLOUR_FEMALE | NET_COLOUR_BLUE | 3; t.p[1].colour = 3;
+        net_roster_resolve_colours(&t, order, 1);
+        CHECK(t.p[0].colour == (NET_COLOUR_TEAM_GAME | NET_COLOUR_BLUE | NET_COLOUR_FEMALE) && t.p[1].colour == NET_COLOUR_TEAM_GAME);
+        /* the mask on each console: host (wire 0) female, guest male; bots (bits 2+) keep theirs */
+        CHECK(net_roster_female_mask(0x20, 1u, 0, 2, 7) == 0x21);   /* on the host: me = female */
+        CHECK(net_roster_female_mask(0x21, 1u, 1, 2, 7) == 0x22);   /* on the guest: slot 1 is the host, its own male bit cleared */
+        CHECK(net_roster_female_mask(0x00, 2u, 0, 2, 7) == 0x02);   /* guest female, seen by the host */
+        CHECK(net_roster_female_mask(0x00, 2u, 1, 2, 7) == 0x01);   /* her own console */
+        CHECK(net_roster_female_mask(0x40, 4u, 2, 3, 7) == 0x41);   /* third console: me is wire 2; bot bit 6 kept */
+    }
+    {   /* names: the same name on the host's roster, on every console; own name kept */
+        reset();
+        strcpy(names[1].name, "HOST");
+        host(NET_LINK_BBA, 0); join(1, NET_LINK_BBA);
+        CHECK(!strcmp(l[0].roster.p[0].name, "HOST") && !strcmp(l[0].roster.p[1].name, "HOST-2") && !strcmp(l[1].roster.p[1].name, "HOST-2") && !strcmp(l[1].roster.p[0].name, "HOST"));
+        CHECK(!strcmp(l[1].play.me.name, "HOST") && !strcmp(names[1].name, "HOST"));
+        strcpy(names[1].name, "ANN");
+        net_roster_t t; memset(&t, 0, sizeof t); t.humans = 4;
+        const uint8_t order[4] = { 0, 1, 2, 3 };
+        strcpy(t.p[0].name, "SPC"); strcpy(t.p[1].name, "SPC"); strcpy(t.p[2].name, "SPC-2"); strcpy(t.p[3].name, "SPC");
+        net_roster_resolve_names(&t, order);
+        CHECK(!strcmp(t.p[0].name, "SPC") && !strcmp(t.p[1].name, "SPC-3") && !strcmp(t.p[2].name, "SPC-2") && !strcmp(t.p[3].name, "SPC-4"));
+        t.humans = 2; strcpy(t.p[0].name, "ABCDEFGHIJK"); strcpy(t.p[1].name, "ABCDEFGHIJK");
+        net_roster_resolve_names(&t, order);
+        CHECK(!strcmp(t.p[1].name, "ABCDEFGHI-2") && strlen(t.p[1].name) <= NET_NAME_MAX);   /* the longest wire name still fits */
+        uint8_t b[NET_ROSTER_BYTES]; t.version = 1; t.you = 1;
+        const unsigned w = net_roster_put(b, &t, 1, 1, 2); net_roster_t back; memset(&back, 0, sizeof back);
+        CHECK(net_roster_take(&back, 1, 2, b, w) && !strcmp(back.p[1].name, "ABCDEFGHI-2"));
+    }
     printf("net_players: %d failures\n", failures);
     return failures != 0;
 }
