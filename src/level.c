@@ -69,6 +69,7 @@
 #include "ff_bullets.h"
 #include "needle_shape.h"   /* the needler's needle: the CE body, the pink tip glow, the pink floor light (Halo: DCE, departures in the header) */
 #include "jet_glow.h"   /* dc-halo-extrawork: the procedural jet / light glow build (docs/archive/graphics/JET_GLOW.md) */
+#include "cine_wing.h"   /* a baked cutscene Banshee's wingtip ribbons (F-CINE-BANSHEE-RIBBON; DEPARTURE, her ask 2026-11-05) */
 #include "energy_glow.h"   /* the shared energy shot: the needle and the plasma bolts (core, halo, tip, contrail; Halo: DCE departures in the header) */
 #include "ff_beacon.h"
 #include "ff_terminal.h"      /* FIREFIGHT / OUTPOST buy terminal: prices, the menu's rules (Halo: DCE DEPARTURE) */
@@ -17201,8 +17202,22 @@ static void draw_energy_trail(int slot, const gameplay_projectile_t *p, const fl
  * (the tag's `wingtip contrail new` = _vehicle_function_boost, vehicles.c ~:598-775, src/vehsound.c VEHSND_VEH_BOOST; bounds 0.1 .. 0.3, clipped and normalised). The same trail module
  * as the fuel rod ball with ENERGY_SPEC_WING: 8 quads a wing, a history point every 8 ticks, the smoke widening 0.08 -> 0.175 wu and fading out. Level-local state per vehicle slot, 2 tips. */
 #define WING_SLOTS 3   /* Banshees with a ribbon at once (the most a map places is 2: b40; the 150 wu range holds the rest back; a fourth in range gets none): 3 x 2 x 120 B = 720 B of BSS */
-static struct { uint32_t tick; uint8_t have; float pt[ENERGY_TRAIL_MAX_SEGS + 1][3]; } wing_trail[WING_SLOTS][2];
-static uint8_t wing_owner[WING_SLOTS];   /* the vehicle slot + 1 that owns the ribbon slot, 0 free */
+typedef struct { uint32_t tick; uint8_t have; float pt[ENERGY_TRAIL_MAX_SEGS + 1][3]; } wing_trail_t;
+typedef struct { const void *data; uint8_t n; float loc[2][3]; } wing_marks_t;   /* the wingtip markers of a model in model space */
+/* ONE block of BSS for both ribbon users (F-CINE-BANSHEE-RIBBON, the review gate: no resident memory without an offset): gameplay Banshees (gp: draw_wing_ribbons, draw_projectiles returns in a scene) and a
+ * baked scene's Banshees (cine: cinematic_wing_ribbons, draw_cine_wing_ribbons, cinema_mode only) never run together. play_campaign_scene clears the block as it starts and as it ends, so neither
+ * reads the other's bytes; energy_history_reset clears it at a new map. */
+static union {
+    struct { wing_trail_t trail[WING_SLOTS][2]; uint8_t owner[WING_SLOTS]; wing_marks_t marker[VEHICLE_TYPES_MAX]; } gp;   /* owner: the vehicle slot + 1 that owns the ribbon slot, 0 free */
+    struct { cine_wing_t wing[CINE_WING_SLOTS]; wing_marks_t marks[4]; uint32_t now, marks_next; } cine;
+} wing_mem;
+_Static_assert(sizeof(wing_mem.cine) <= sizeof(wing_mem.gp), "the scene's ribbon state fits inside the gameplay's: the union is the whole cost");
+#define wing_trail wing_mem.gp.trail
+#define wing_owner wing_mem.gp.owner
+#define cine_wing wing_mem.cine.wing
+#define cine_wing_now wing_mem.cine.now               /* the scene tick of the last cinematic_wing_ribbons */
+#define cine_wing_marks wing_mem.cine.marks           /* the wingtip markers of the models of a scene's vehicles (data address key) */
+#define cine_wing_marks_next wing_mem.cine.marks_next
 static int wing_slot(int vi, int take) {
     int free_slot = -1;
     for (int k = 0; k < WING_SLOTS; k++) { if (wing_owner[k] == vi + 1) return k; if (!wing_owner[k] && free_slot < 0) free_slot = k; }
@@ -17218,7 +17233,7 @@ static void draw_wing_tip(int slot, int tip, const float head[3], float c) {
     draw_trail_quads(&ENERGY_SPEC_WING, pts, age, 0xffe8e8e8u, c, 1);
 }
 /* The two wingtip markers of a vehicle type in model space (bind[node] * marker translation), found once per loaded model (the model's data address is the key): a Banshee's wings are rigid. */
-static struct { const void *data; uint8_t n; float loc[2][3]; } wing_marker[VEHICLE_TYPES_MAX];
+#define wing_marker wing_mem.gp.marker
 static void wing_marker_find(int type, const model_t *m) {
     wing_marker[type].data = m->data;
     wing_marker[type].n = 0;
@@ -17481,6 +17496,22 @@ static void draw_sentinel_beams(void) {
         draw_streak(FX_SHEET_FLASH, 1, b->from, b->to, half * SBM_CORE_SHARE, sbm_scale_rgb(SBM_CORE_RGB, strength));
     }
     streak_min_px = old_min;
+}
+
+/* A baked scene's Banshees (F-CINE-BANSHEE-RIBBON, her ask 2026-11-05; DEPARTURE: no retail evidence the cutscene Banshee leaves the contrail, OpenCE gives it to every Banshee's tag attachments,
+ * objects.c:3272-3370): the gameplay wingtip ribbon (draw_trail_quads, ENERGY_SPEC_WING) on a vehicle actor of the scene whose model has two `wingtip` markers. The gameplay boost (function C,
+ * vehicles.c:598-775) has no input in a recorded flight, so src/cine_wing.h takes it from the speed of the wingtips over one scene tick. 64 vertices a Banshee, nothing resident; its state shares the gameplay ribbons' block (wing_mem), BSS +1 B (alignment). */
+static void draw_cine_wing_ribbons(void) {
+    if (!cinema_mode) return;
+    for (int k = 0; k < CINE_WING_SLOTS; k++) {
+        const cine_wing_t *w = &cine_wing[k];
+        if (!w->used || w->c <= 0.0f) continue;
+        for (int t = 0; t < 2; t++) {
+            float pts[ENERGY_TRAIL_MAX_SEGS + 1][3], age[ENERGY_TRAIL_MAX_SEGS + 1];
+            energy_trail_polyline_spec(&ENERGY_SPEC_WING, w->head[t], w->pt[t], cine_wing_now - w->last[t], pts, age);
+            draw_trail_quads(&ENERGY_SPEC_WING, pts, age, 0xffe8e8e8u, w->c, 1);
+        }
+    }
 }
 
 /* One flat glow on the floor: a square of `half` wu either side of `pos` lying FFL_FLOOR_LIFT above it, the flash sprite (a soft round glow) additive. Four vertices, projected like draw_streak's
@@ -20035,6 +20066,7 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_MODELS, MOD_TIMED(2, draw_models(1)));            /* blended things go over the world */
         cperf_vmark(CV_MODELS_TR);
         draw_cards();
+        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_cine_wing_ribbons()));   /* a baked scene's Banshee wingtips (cinema_mode only) */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));   /* the sentinels' beams (the campaign's too), BEFORE the particle pool: draw_fx (up to 256 sprites) and the rest spent the vertices a beam needs (FEATURE_GAPS "Sentinel" A) */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_fx()));
         PROFILE_JOB(FP_SHADOW, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
@@ -34965,6 +34997,62 @@ static void cinematic_fire_beams(const cinematic_frame_t *frame) {
     }
 }
 
+/* The two wingtip markers of the models of a scene's vehicles in model space (bind[node] * marker, the gameplay wing_marker_find), found once a model (its data address is the key). */
+static const wing_marks_t *cine_wing_marks_of(const model_t *m) {
+    for (unsigned i = 0; i < 4; i++) if (cine_wing_marks[i].data == m->data) return &cine_wing_marks[i];
+    wing_marks_t *e = &cine_wing_marks[cine_wing_marks_next++ & 3u];
+    e->data = m->data; e->n = 0;
+    for (unsigned i = 0; i < m->markers && e->n < 2; i++) {
+        if (strncasecmp((const char *)(m->data + m->off[3] + i * 68), "wingtip", 7)) continue;
+        unsigned node;
+        anim_mat_t marker, bind, local;
+        if (!vehicle_marker(m, (int)i, &node, &marker)) continue;
+        model_node_bind(m, node, &bind);
+        anim_mat_mul(&bind, &marker, &local);
+        memcpy(e->loc[e->n++], local.elem + 9, 3 * sizeof(float));
+    }
+    return e;
+}
+
+/* The scene's Banshee ribbons for this frame (src/cine_wing.h): a slot an actor owns while it is a vehicle with two wingtip markers; one not seen this frame is released. */
+static void cinematic_wing_ribbons(const cinematic_frame_t *frame) {
+    static float last_elapsed = -1.0f;
+    const uint32_t tick = frame->elapsed > 0.0f ? (uint32_t)(frame->elapsed * 30.0f) : 0u;
+    if (frame->elapsed < last_elapsed) memset(cine_wing, 0, sizeof(cine_wing));   /* a new scene or a restart: no ribbon of the last one */
+    last_elapsed = frame->elapsed;
+    cine_wing_now = tick;
+    for (int k = 0; k < CINE_WING_SLOTS; k++) cine_wing[k].seen = 0;
+    for (unsigned i = 0; i < frame->actor_count && static_placement_count + i < placement_count; i++) {
+        const cinematic_actor_t *a = &frame->actors[i];
+        const placement_t *pl = &placements[static_placement_count + i];
+        if (a->kind != 2 || pl->hidden) continue;   /* DCPL kind 2: a vehicle */
+        const model_t *m = &models[pl->model];
+        const wing_marks_t *wm = cine_wing_marks_of(m);
+        if (wm->n < 2) continue;
+        int slot = -1, fresh = 0;
+        for (int k = 0; k < CINE_WING_SLOTS && slot < 0; k++) if (cine_wing[k].used && cine_wing[k].object == a->object_index) slot = k;
+        for (int k = 0; k < CINE_WING_SLOTS && slot < 0; k++) if (!cine_wing[k].used) { slot = k; fresh = 1; cine_wing[k].used = 1; cine_wing[k].object = a->object_index; }
+        if (slot < 0) continue;   /* every slot taken */
+        anim_mat_t place;
+        placement_matrix(pl, &place);
+        float tips[2][3];
+        for (int t = 0; t < 2; t++) {
+            anim_mat_t local, world;
+            anim_mat_identity(&local);
+            memcpy(local.elem + 9, wm->loc[t], 3 * sizeof(float));
+            anim_mat_mul(&place, &local, &world);
+            memcpy(tips[t], world.elem + 9, 3 * sizeof(float));
+        }
+        cine_wing[slot].seen = 1;
+        cine_wing_step(&cine_wing[slot], fresh, tick, tips);
+    }
+    for (int k = 0; k < CINE_WING_SLOTS; k++) if (!cine_wing[k].seen) cine_wing[k].used = 0;
+}
+
+/* cinematic_models failed this frame (a model not resident, placements full): no actor placement is valid, so no ribbon is kept (draw_cine_wing_ribbons draws a used slot's last head): every
+ * slot is released and the next good frame restarts its history. Called on every frame cinematic_wing_ribbons is not. */
+static void cinematic_wing_release(void) { memset(cine_wing, 0, sizeof(cine_wing)); }
+
 static void cinematic_marker_effects(const cinematic_frame_t *frame) {
     for(unsigned n=0;n<cine_marker_fx_count;n++) {
         const cine_marker_fx_t *fx=&cine_marker_fx[n];
@@ -35371,6 +35459,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     float saved[3],saved_yaw=yaw,saved_pitch=pitch;memcpy(saved,cam,12);
     stats_scene=scene;stats_previous_end=0;stats_valid=0;
     memset(&frame_profile,0,sizeof(frame_profile));memset(cine_foot,0,sizeof(cine_foot));io_prof_reset(&io_prof);   /* a scene start: its load is not frame IO */
+    memset(&wing_mem, 0, sizeof(wing_mem));   /* the ribbon block is the scene's now (the gameplay Banshees' trails are idle in a scene) */
     cinema_mode=1;wide_forced_off=1;   /* cutscenes run at 640x480: the heroes' textures need the whole pool, and no fallback reload mid-scene */
 #if SERIAL_VERBOSE
     cine_mouth_reset();   /* F-LIPSYNC-DIAG */
@@ -35518,8 +35607,8 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 #endif
         numeric_countdown_ms = frame->countdown_ms;
         int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
-        if(model_result>=0) { cinematic_marker_effects(frame); cinematic_fire_beams(frame); }
-        else cine_marker_fx_count=0;
+        if(model_result>=0) { cinematic_marker_effects(frame); cinematic_fire_beams(frame); cinematic_wing_ribbons(frame); }
+        else { cine_marker_fx_count=0; cinematic_wing_release(); }
         if(!CPERF_OFF(CP_FX)) {   /* CINEMA PERF */
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* the effects of the scene (scripted effect_new) and the placed objects' attachments, as gameplay */
         PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
@@ -35625,6 +35714,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     cinema_devices=0;
     rumble_clear();memset(shake_translation,0,sizeof(shake_translation));memset(shake_rotation,0,sizeof(shake_rotation));   /* a skipped scene ends mid shake: the scripted effect is the scene's own */
     world_near_z=near_z=NEAR_Z_WORLD;   /* cinematics.c:257 cinematic_stop: rasterizer_set_near_clip_distance(0) */
+    memset(&wing_mem, 0, sizeof(wing_mem));   /* and gameplay's again: no scene bytes read as a trail */
     cinema_mode=0;camera_roll=0;focal=320.0f/.70020753821f;
     memcpy(cam,saved,12);yaw=saved_yaw;pitch=saved_pitch;
     perf_close();   /* the VERBOSE KOS counters stop with the scene */
