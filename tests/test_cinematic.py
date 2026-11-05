@@ -242,6 +242,19 @@ def player_effect_fixture():
     return header + b"".join(struct.pack("<4I", i * 9, 9, 60, 0) for i in range(3)) + events * 3
 
 
+def music_carry_fixture():
+    """MUSIC (op 8): a loop marked to go on into the level (value[0] = 1, build_cinematics.py music_carry) at tick 2, an unmarked one at tick 3 (F-CINE-MUSIC-WAKE)."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(2, 8, 1234, 255, (1.0,)),
+        event(3, 8, 5678, 255),
+    ])
+    header = struct.pack("<4s5I", b"DCCI", 1, 3, 9, 48, 0)
+    return header + b"".join(struct.pack("<4I", i * 3, 3, 6, 0) for i in range(3)) + events * 3
+
+
 def offset_fixture():
     """Editor OFFSET (op 26): actor 5 moved (1.5, -2, 0.5) and turned 0.7 rad, actor 6 not; actor 5 re-created at tick 2 (CREATE
     resets it to no offset)."""
@@ -801,6 +814,8 @@ class CinematicTests(unittest.TestCase):
             subprocess.run([str(exe), str(path), "velocity"], check=True)
             path.write_bytes(player_effect_fixture())
             subprocess.run([str(exe), str(path), "playereffect"], check=True)
+            path.write_bytes(music_carry_fixture())
+            subprocess.run([str(exe), str(path), "musiccarry"], check=True)
             for event, field, value in ((1, 8, 1), (1, 12, 2), (4, 8, 1), (4, 12, 3), (1, 4, 34), (5, 8, 65536), (5, 12, 3), (7, 8, 65536), (7, 12, 65536)):   # SHAKE aux 0..1, RUMBLE aux 0..2, arg 0, DEVICE arg < 65536 aux 0..1, MARKER_EFFECT arg and object < 65536, ops past 33 refused
                 damaged = bytearray(player_effect_fixture())
                 struct.pack_into("<I", damaged, 72 + event * 48 + field, value)

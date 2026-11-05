@@ -48,7 +48,7 @@ class Openings(unittest.TestCase):
         if not (BUILD / "c40/campaign/c40.dccp").exists():
             self.skipTest("c40 package not built")
         raw = [r for r in trace(self.exe, "c40", 1600, raw=True) if r[1] in (CAMP_MOVIE, CAMP_BSP)]
-        self.assertEqual([(4, CAMP_BSP, 2), (19, CAMP_MOVIE, 0)], [(t, ty, a) for t, ty, a, _ in raw], raw)   # the script: one switch to BSP 2, then the insertion, nothing chained
+        self.assertEqual([(8, CAMP_BSP, 2), (23, CAMP_MOVIE, 0)], [(t, ty, a) for t, ty, a, _ in raw], raw)   # the script: one switch to BSP 2, then the insertion, nothing chained
 
     def test_c40_starts_at_the_openings_bsp(self):
         """F61: with the rule the level starts in BSP 2, the script's own switch is a no-op, and the scene is the first thing raised: the loads of the start BSP 0 and of the switch are one."""
@@ -61,7 +61,7 @@ class Openings(unittest.TestCase):
         self.assertTrue(all(ty != CAMP_BSP or t > 19 for t, ty, _, _ in rows), rows)   # no switch before the scene
 
     def test_c40_headless_pump_reaches_the_scene_with_its_checkpoint(self):
-        """F61 headless opening (level.c campaign_headless_opening): the driver mirrors its event handling and the autosave machine. The scene is the next event (tick 18), the skip window's
+        """F61 headless opening (level.c campaign_headless_opening): the driver mirrors its event handling and the autosave machine. The scene is the next event (tick 22), the skip window's
         checkpoint (CAMP_CHECKPOINT mode 2, written two ticks after its request) exists BEFORE the scene, the window is open, every event was one the pump applies, and the BSP is already 2."""
         if not (BUILD / "c40/campaign/c40.dccp").exists():
             self.skipTest("c40 package not built")
@@ -69,7 +69,7 @@ class Openings(unittest.TestCase):
         self.assertIn("opening c40 bsp 2 headless 1", out)
         line = next(l for l in out.splitlines() if l.startswith("  pump c40"))
         fields = dict(zip(line.split()[2::2], map(int, line.split()[3::2])))
-        self.assertEqual(18, fields["movie_tick"], line)
+        self.assertEqual(22, fields["movie_tick"], line)   # the 2026-11-05 bake (cutscene music wakes, F-CINE-MUSIC-WAKE): 4 ticks later than the 18 before
         self.assertTrue(0 <= fields["checkpoint_write_tick"] < fields["movie_tick"], line)   # the revert target exists before the scene can be skipped
         self.assertEqual(1, fields["skip_window"], line)
         self.assertEqual(0, fields["stray"], line)
@@ -98,11 +98,11 @@ class Openings(unittest.TestCase):
             self.assertLessEqual(len(movies), 1, (name, movies))   # no second scene in the first 100 s of game time: the movie's one-way chain would show here
 
     def test_d20_double_switch_is_recorded(self):
-        """d20 raises BSP 1 and, 6 ticks later, BSP 0 right after its scene: two loads in a row (the script's own switches). Pinned so a change shows."""
+        """d20 raises BSP 1 and, 4 ticks later, BSP 0 right after its scene: two loads in a row (the script's own switches). Pinned so a change shows."""
         if not (BUILD / "d20/campaign/d20.dccp").exists():
             self.skipTest("d20 package not built")
         rows = [(t, a) for t, ty, a, _ in trace(self.exe, "d20", 100) if ty == CAMP_BSP]
-        self.assertEqual([(27, 1), (33, 0)], rows)   # 2 ticks later since the skip window (F-D20-BOOT)
+        self.assertEqual([(43, 1), (47, 0)], rows)   # was (27, 33): the skip window (F-D20-BOOT) and the 2026-11-05 bake (cutscene music wakes) moved the scene end
 
 
 if __name__ == "__main__":

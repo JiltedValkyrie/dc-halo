@@ -45,6 +45,7 @@ void dialogue_music_set_alternate(uint32_t tag, int on);
  * the state it restores music from, so a checkpoint or a zone change does not play it again. */
 uint32_t dialogue_music_take_finished(void);
 void dialogue_music_kill(void); /* immediate, no stop tail; scene/resource transition */
+void dialogue_music_kill_keep(uint32_t keep); /* the same, except the loop started with tag `keep` (UINT32_MAX none) that still plays: a scene's music that goes on into the level (F-CINE-MUSIC-WAKE) */
 void dialogue_set_volumes(int voice, int music); /* master levels 0..255 */
 void dialogue_get_volumes(int *voice, int *music); /* the master levels now (dialogue_init resets them to 255: a caller that re-opens another index sets them back) */
 void dialogue_poll(void); /* once/frame, including pause/loading screens */

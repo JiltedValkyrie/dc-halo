@@ -304,6 +304,7 @@ static float object_health(const campaign_t *c, uint32_t name) {
 
 /* volume_test_objects (hs_library_external.c:205) over the living units of an ai reference: any of them inside the volume, or every
  * one (_all). An empty list is FALSE for any and TRUE for all. `index` >= 0 selects the nth living unit (list_get). */
+static uint32_t av_inside, av_total, av_row_tick;   /* the last actors_in_volume count, for ACTORSVOL */
 static float actors_in_volume(const campaign_t *c, uint32_t datum, uint32_t code) {
     uint32_t i, volume=(code>>1)&255u, all=code&1u, index=(code>>9)-1u, seen=0, inside=0, total=0;
     int whole=(code>>9)==0;
@@ -315,7 +316,20 @@ static float actors_in_volume(const campaign_t *c, uint32_t datum, uint32_t code
         in=campaign_contains(c->volumes+volume, pos);
         ++total; inside+=in!=0;
     }
+    av_inside=inside; av_total=total;
     return all ? (float)(inside==total) : (float)(inside>0);
+}
+/* ACTORSVOL (her a10 blast door report 2026-11-05: containment_1_door_1 closes when an Elite of the script's squad stands in containment_1_slam): each ai_actors volume test
+ * when it first runs and every time its answer flips, 24 rows a level, VERBOSE tier ("ACTORSVOL"). Cleared by campaign_start. */
+static void actors_volume_row(const campaign_t *c, const campaign_predicate_t *p, float result) {
+    static const campaign_predicate_t *last;
+    static unsigned rows, last_true;
+    if (c->game_ticks == 0 || c->game_ticks < av_row_tick) { rows = 0; last = NULL; }   /* a new level: the tick starts over */
+    av_row_tick = c->game_ticks;
+    if (rows >= 24u || (p == last && (result != 0.0f) == (last_true != 0u))) return;   /* a row when the predicate or its answer changes */
+    last = p; last_true = result != 0.0f; rows++;
+    printf("ACTORSVOL: tick %u predicate %u list 0x%x volume %u %s: %u of %u inside\n", (unsigned)c->game_ticks, (unsigned)(p - c->predicates), (unsigned)p->arg, (unsigned)(((uint32_t)p->value >> 1) & 255u),
+           result != 0.0f ? "TRUE" : "false", (unsigned)av_inside, (unsigned)av_total);
 }
 
 /* hs_unit_can_see_object / _flag -> unit_can_see_point (units.c:2927): the direction from the head to the point against the looking
@@ -434,7 +448,7 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_LIVING: a=living_count(c,p->arg); break;
             case CAMP_P_HUD_TIMER: a=(float)campaign_hud_timer_ticks(c); break;
             case CAMP_P_NONSWARM: a=nonswarm_count(c,p->arg); break;
-            case CAMP_P_ACTORS_VOLUME: a=actors_in_volume(c,p->arg,(uint32_t)p->value); break;
+            case CAMP_P_ACTORS_VOLUME: a=actors_in_volume(c,p->arg,(uint32_t)p->value); actors_volume_row(c,p,a); break;
             case CAMP_P_CAN_SEE: a=can_see(c,p->arg,(uint32_t)p->value); break;
             case CAMP_P_QUIET: a=(float)!c->busy; break;
             case CAMP_P_GRENADES: a=c->player_grenades; break;
