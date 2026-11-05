@@ -7,6 +7,7 @@ are checked here, once, when the image is made:
 
  - the ELF holds exactly one version string, and it is the one this repository's src/version.h spells;
  - every staged map with a pvp_manifest.bin: every listed file is there, with the listed size and CRC32, and the record CRC holds;
+ - every staged directory config (DIRDCE.CFG, DIRNATIVE.CFG) carries the version src/ builds with: the console refuses any other before it touches the network;
  - prints the build value and each staged map's value, as the console computes them.
 
 Exit 0 only when all of it holds. This says nothing about the disc a player burns or the drive that reads it."""
@@ -22,9 +23,12 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.assets.mp_maps import MP_MAPS  # noqa: E402
-from tools.net import pvp_manifest as manifest  # noqa: E402
+from tools.net import configure_directory, pvp_manifest as manifest  # noqa: E402
 
 VERSION_STRING = re.compile(rb"Halo: DCE (\d+\.\d+\.\d+)\+(\d+)\.([0-9A-Za-z-]+)\0")
+
+
+DIRECTORY_CONFIGS = (("DIRDCE.CFG", "dce"), ("DIRNATIVE.CFG", "native"))
 
 
 class VersionError(ValueError):
@@ -79,8 +83,26 @@ def check_map(stage: Path, folder: str) -> int:
     return count
 
 
+def check_directory_configs(stage: Path) -> list[str]:
+    """A staged directory config survives a version bump unless it is made again. Returns the names checked."""
+    seen = []
+    for name, family in DIRECTORY_CONFIGS:
+        path = Path(stage) / name
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        if len(data) < 10 or data[:7] != b"DCEDIR0":
+            raise VersionError(f"{name}: not a directory config")
+        have, want = struct.unpack_from("<H", data, 8)[0], configure_directory.network_version(family)
+        if have != want:
+            raise VersionError(f"{name}: version {have}, source says {want}; make it again with tools/net/configure_directory.py --replace")
+        seen.append(name)
+    return seen
+
+
 def check(elf: Path, stage: Path, flags: int = 0, root: Path = ROOT) -> dict:
     stage = Path(stage)
+    check_directory_configs(stage)
     long_version = elf_version(elf)
     core = source_version(root)
     if not long_version.startswith(f"Halo: DCE {core}+"):
@@ -97,10 +119,20 @@ def check(elf: Path, stage: Path, flags: int = 0, root: Path = ROOT) -> dict:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("elf", type=Path)
-    parser.add_argument("stage", type=Path)
+    parser.add_argument("elf", type=Path, nargs="?")
+    parser.add_argument("stage", type=Path, nargs="?")
+    parser.add_argument("--configs-only", type=Path, metavar="STAGE", help="check only the staged directory configs, for a stage script that calls mkdcdisc itself")
     parser.add_argument("--flags", type=int, default=0, help="1 MP_OPENCE, 2 MP_OPENCE_WORLD_PROBE (src/net/mp_data_kos.c)")
     args = parser.parse_args(argv)
+    if args.configs_only:
+        try:
+            print("net_version: directory configs match:", ", ".join(check_directory_configs(args.configs_only)) or "none staged")
+            return 0
+        except (VersionError, OSError) as exc:
+            print(f"net_version: {exc}", file=sys.stderr)
+            return 2
+    if not args.elf or not args.stage:
+        parser.error("elf and stage are required")
     try:
         r = check(args.elf, args.stage, args.flags)
     except (VersionError, manifest.ManifestError, OSError) as exc:
