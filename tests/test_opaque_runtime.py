@@ -1,5 +1,5 @@
 """F-RGB565-STRAGGLERS (tools/assets/opaque_runtime.py, convert_bitmaps.opaque_at_runtime): opaque-list base maps whose alpha the game never reads are stored RGB565.
-Synthetic bsp / models.pak files, no retail data: the tier A / B derivation, the exclusions, a10 never, the committed tables, the same VQ bytes as 4444."""
+Synthetic bsp / models.pak files, no retail data: the tier A / B derivation, the exclusions, a10 only for the metal relief family, the committed tables (tier B = the tag verified subset), the same VQ bytes as 4444."""
 import json
 import struct
 import sys
@@ -50,13 +50,13 @@ def models_pak(shaders):
 
 
 class Derive(unittest.TestCase):
-    def derive(self, mats, shaders=(), **kw):
+    def derive(self, mats, shaders=(), only=None, **kw):
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
             (root / "bsp").mkdir()
             (root / "bsp" / "x.dcb").write_bytes(dcb(mats, **kw))
             (root / "models.pak").write_bytes(models_pak(list(shaders)))
-            return orun.derive(root)
+            return orun.derive(root, only)
 
     def test_an_opaque_only_base_is_tier_a(self):
         self.assertEqual(self.derive([(10, 0), (11, 0)]), ([10, 11], []))
@@ -79,8 +79,72 @@ class Derive(unittest.TestCase):
         for flag in (2, 4, 8, 16, 32, 64, 1 << 19):                           # numeric, RAIN, CC, CC map, METER, SH4DER, HAIR
             self.assertEqual(self.derive([(10, 0)], [(0, 10, flag)]), ([], []), flag)
 
+    def test_a_model_only_base_is_tier_b_not_tier_a(self):
+        self.assertEqual(self.derive([(10, 0)], [(0, 20, 0)]), ([10], [20]))      # 20: no BSP material, kind 0 flags 0 model shader
+        self.assertEqual(self.derive([(10, 0)], [(3, 20, 0)]), ([10], []))        # alpha tested model: out
+        self.assertEqual(self.derive([(10, 0)], [(0, 20, 0)], only={10}), ([10], []))   # a10 family restriction applies to model-only bases too
+
+    def test_only_restricts_the_answer_to_a_family(self):
+        mats = [(10, 0), (11, 0), (12, 0)]
+        self.assertEqual(self.derive(mats, [(0, 11, 0)], only={10, 11}), ([10], [11]))
+        self.assertEqual(self.derive(mats, only=set()), ([], []))
+
     def test_no_base_is_not_listed(self):
         self.assertEqual(self.derive([(NONE, 0)]), ([], []))
+
+
+class FakeTag:
+    def __init__(self, index, cls="bitm", node=None, path="levels/x/bitmaps/t"):
+        self.index, self.cls, self.node, self.path = index, cls, node, path
+
+
+class Dep:
+    def __init__(self, tag):
+        self.tag = tag
+
+
+class FakeMap:
+    """just enough of a halotags map for verify_tier_b: senv / soso shaders naming base maps, and the bitmap tags."""
+    def __init__(self, shaders, bitmaps):
+        self.tags = [FakeTag(i, node={"bitmap data": [{"width": 8, "height": 8}]}) for i in range(bitmaps)]
+        self.shaders = shaders   # (class, base tag, flags)
+
+    def find(self, cls):
+        key = {"senv": "shader environment flags", "soso": "shader model flags"}[cls]
+        return [FakeTag(900 + i, cls, {"base map": Dep(self.tags[b]), key: f}) for i, (c, b, f) in enumerate(self.shaders) if c == cls]
+
+
+class Verify(unittest.TestCase):
+    def run_verify(self, shaders, tags, alpha=255, refs=None, decoded=True):
+        fm = FakeMap(shaders, 8)
+        saved = (orun.referrers, cbm.decode, cbm.choose, cbm.target_size, cbm.apply_texture_override, cbm.USE_IMPORT)
+        orun.referrers = lambda m: refs or {}
+        cbm.decode = lambda m, bd: Image.new("RGBA", (8, 8), (10, 20, 30, alpha)) if decoded else None
+        cbm.choose = lambda *a, **k: ("default", 256)
+        cbm.target_size = lambda *a, **k: (8, 8)
+        cbm.apply_texture_override = lambda tag, img: img
+        cbm.USE_IMPORT = True
+        try:
+            return orun.verify_tier_b(fm, tags)
+        finally:
+            orun.referrers, cbm.decode, cbm.choose, cbm.target_size, cbm.apply_texture_override, cbm.USE_IMPORT = saved
+
+    def test_senv_flag_clear_is_ok_flag_set_is_dropped(self):
+        self.assertEqual(self.run_verify([("senv", 1, 0)], [1])[0], [1])
+        ok, dropped = self.run_verify([("senv", 1, 1)], [1])
+        self.assertEqual((ok, list(dropped)), ([], [1]))
+
+    def test_soso_bit2_ok_bit3_dropped_flag_0_needs_min_alpha(self):
+        self.assertEqual(self.run_verify([("soso", 1, 4)], [1], alpha=0)[0], [1])        # not alpha tested: no decode needed
+        self.assertEqual(list(self.run_verify([("soso", 1, 4 | 8)], [1])[1]), [1])       # alpha blended decal
+        self.assertEqual(self.run_verify([("soso", 1, 0)], [1], alpha=0x80)[0], [1])    # every texel passes the test
+        self.assertEqual(list(self.run_verify([("soso", 1, 0)], [1], alpha=0x7F)[1]), [1])
+
+    def test_undecodable_other_referrer_and_synthetic_are_dropped(self):
+        self.assertEqual(list(self.run_verify([("soso", 1, 0)], [1], decoded=False)[1]), [1])
+        self.assertEqual(list(self.run_verify([("senv", 1, 0)], [1], refs={1: {("part", "bitmap")}})[1]), [1])
+        self.assertEqual(list(self.run_verify([], [99])[1]), [99])
+        self.assertEqual(self.run_verify([("senv", 1, 0)], [1], refs={1: {("senv", "bump map")}})[0], [1])   # a bump map referrer is not an alpha reader
 
 
 class Rule(unittest.TestCase):
@@ -101,10 +165,25 @@ class Rule(unittest.TestCase):
             self.assertFalse(cbm.opaque_at_runtime(7, cat, 0, None, None), cat)
         self.assertFalse(cbm.opaque_at_runtime(7, "default", 1, None, None))
 
-    def test_a10_never(self):
+    def test_a10_only_the_metal_relief_family(self):
         cbm.MAP_ID = "a10"
-        self.assertFalse(cbm.opaque_at_runtime(7, "default", 0, None, None))
-        self.assertEqual(orun.load("a10"), frozenset())
+        self.assertFalse(cbm.opaque_at_runtime(7, "default", 0, None, None))   # a listed tag that is no relief base: a display or a lit panel stays as it is
+        cbm.RELIEF_FROM_BUMP[7] = object()
+        try:
+            self.assertTrue(cbm.opaque_at_runtime(7, "default", 0, None, None))
+        finally:
+            del cbm.RELIEF_FROM_BUMP[7]
+
+    def test_a10_table_holds_only_relief_bases_and_no_display(self):
+        t = json.loads(orun.table_path("a10").read_text(encoding="utf-8"))
+        self.assertEqual(t["map"], "a10")
+        self.assertTrue(t["tags"] or t["tier_b_ok"])
+        self.assertTrue(set(t["tags"]) | set(t["tier_b"]))
+        # the display locks (tests/test_a10_displays_locked.py) name the display bitmap tag indices; none of them may be in the table
+        from a10_displays_locked_data import LOCK
+        display_tags = {tag for group in LOCK.values() for tag in group.get("bitmaps", {})}
+        self.assertTrue(display_tags)
+        self.assertFalse((set(t["tags"]) | set(t["tier_b"])) & display_tags)
 
     def test_bake_hooks_and_named_exceptions_keep_the_old_format(self):
         self.assertFalse(cbm.opaque_at_runtime(7, "default", 0, {"side": 64}, None))
@@ -119,8 +198,21 @@ class Rule(unittest.TestCase):
             finally:
                 del getattr(cbm, table)[7]
 
-    def test_tier_b_is_off_by_default(self):
-        self.assertFalse(cbm.OPAQUE_TIER_B)
+    def test_tier_b_takes_only_the_verified_subset(self):
+        self.assertTrue(cbm.OPAQUE_TIER_B)
+        for m in orun.MAPS:
+            t = json.loads(orun.table_path(m).read_text(encoding="utf-8"))
+            if "tier_b_ok" not in t:
+                continue
+            self.assertLessEqual(set(t["tier_b_ok"]), set(t["tier_b"]), m)
+            self.assertFalse(set(t["tier_b_ok"]) & {int(k) for k in t["tier_b_dropped"]}, m)
+            self.assertEqual(set(t["tier_b_ok"]) | {int(k) for k in t["tier_b_dropped"]}, set(t["tier_b"]), m)
+            self.assertEqual(orun.load(m, True), frozenset(t["tags"]) | frozenset(t["tier_b_ok"]), m)
+
+    def test_tier_b_rule_is_the_opence_rule(self):
+        src = (ROOT / "tools" / "assets" / "opaque_runtime.py").read_text(encoding="utf-8")
+        for needle in ("rasterizer_xbox_models.c", ":1155-1180", ":1824-1834", "alpha_blended_decal", "0x80", "a senv user is alpha tested"):
+            self.assertIn(needle, src)
 
     def test_565_costs_the_bytes_of_4444(self):
         rng = np.random.default_rng(1)
@@ -138,8 +230,7 @@ class Tables(unittest.TestCase):
             self.assertEqual(t["tags"], sorted(set(t["tags"])))
             self.assertFalse(set(t["tags"]) & set(t.get("tier_b", ())), m)
             self.assertEqual(orun.load(m), frozenset(t["tags"]))
-            self.assertEqual(orun.load(m, True), frozenset(t["tags"]) | frozenset(t.get("tier_b", ())))
-        self.assertFalse(orun.table_path("a10").exists())
+            self.assertEqual(orun.load(m, True), frozenset(t["tags"]) | frozenset(t.get("tier_b_ok", ())))
 
     def test_tables_are_bake_inputs(self):
         text = (ROOT / "tools" / "verify_build_inputs.py").read_text(encoding="utf-8")
