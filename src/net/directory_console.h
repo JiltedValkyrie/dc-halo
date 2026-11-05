@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "mbedtls/sha256.h"
 #define DCON_EVENTS_NEEDED 256u /* credited 1/2 bit each: 128 bits */
-#define DCON_SPREAD_NEEDED 64
+#define DCON_SPREAD_NEEDED 64u
 #define DCON_WINDOW_SECONDS (30u*86400u)
 enum { DCON_OK, DCON_NET, DCON_VERIFY, DCON_FULL, DCON_IO, DCON_KEY_BAD, DCON_SEED_BAD, DCON_STALE, DCON_ENROLL, DCON_ENTROPY };
 typedef struct {

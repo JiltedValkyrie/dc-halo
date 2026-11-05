@@ -1581,7 +1581,7 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     case DSET_NO_CARD:c->note="Insert a VMU to continue.";break;
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
     case DSET_NEEDS_TRANSFER:c->note=DCON_TEXT_OFFER;break;
-    case DSET_GATHER:snprintf(slot,16,"%u%%",v->needed);c->note=DCON_TEXT_GATHER;break;
+    case DSET_GATHER:snprintf(note,96,DCON_TEXT_GATHER " %u%%",v->needed);c->note=note;break;
     case DSET_SYNC:case DSET_CONNECTING:c->note=DCON_TEXT_CONNECTING;break;
     case DSET_SAVING:c->note=DCON_TEXT_SAVING;break;
     case DSET_SETUP_FAILED:c->note=DCON_TEXT_FAILED;break;

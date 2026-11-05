@@ -56,4 +56,4 @@ VMU clone or restore repeats RNG: hardware cannot stop it. Owner of the console 
 
 Host: tests/test_directory_console.py (strict, ASan/UBSan, Python oracle for files and proof). KOS: tests/directory_console_kos_probe.c on hidden Flycast, real vmufs, throwaway VMU, simulated server. Panel stills of each state: wording fits; offer line wraps to 2 lines.
 Not run: real TLS GET and POST from the game, real gather, console, DreamPi, BBA.
-Known gap: panel draws only the note and footer, not card name or value, so gather percent is not visible. Needs a look decision.
+Panel draws only note and footer. Approved 11-05: gather percent at end of the note line. Samples count half, each axis a quarter; 100 only when all thresholds are met. Pad moved without one axis stops below 100 until that axis moves.

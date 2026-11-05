@@ -58,12 +58,29 @@ int main(int argc,char **argv) {
     for(unsigned i=0;i<1000;i++)directory_pool_input(&pool,0,0,0,10,10,i);
     assert(directory_pool_percent(&pool)==0);                  /* held pad */
     for(unsigned i=0;i<1000;i++)directory_pool_input(&pool,0,0,0,(uint8_t)i,(uint8_t)i,i);
-    assert(directory_pool_percent(&pool)<5);                   /* steady script slope */
+    assert(directory_pool_percent(&pool)>=50&&directory_pool_percent(&pool)<53); /* steady script slope: axes count, samples do not */
     uint8_t r[32];assert(directory_pool_finish(&pool,r)==DCON_ENTROPY);for(unsigned i=0;i<32;i++)assert(!r[i]);
     directory_pool_init(&pool);
     for(unsigned i=0;i<600;i++)directory_pool_input(&pool,0,(uint8_t)(i*7),0,(uint8_t)(100+(i%3)),100,i); /* trigger only */
-    assert(directory_pool_percent(&pool)==99);                 /* both axes required */
+    assert(directory_pool_percent(&pool)==50);                 /* samples alone: half, never 100 */
     assert(directory_pool_finish(&pool,r)==DCON_ENTROPY);
+    /* Percent: exact parts, 100 only when every threshold is met, never falls. */
+    {
+        directory_pool_t t;
+        memset(&t,0,sizeof t);assert(directory_pool_percent(&t)==0);
+        t.events=128;assert(directory_pool_percent(&t)==25);
+        t.events=255;t.max_x=t.max_y=64;assert(directory_pool_percent(&t)==99);
+        t.events=256;t.max_x=63;assert(directory_pool_percent(&t)==99);
+        t.max_x=64;t.max_y=63;assert(directory_pool_percent(&t)==99);
+        t.max_y=64;assert(directory_pool_percent(&t)==100);
+        t.events=100000;t.max_x=t.max_y=255;assert(directory_pool_percent(&t)==100);
+        memset(&t,0,sizeof t);t.events=256;t.max_x=32;assert(directory_pool_percent(&t)==62); /* lagging axis still counts */
+        directory_pool_init(&t);uint32_t s=9;unsigned last=0,hits=0;
+        for(unsigned i=0;i<2000;i++){s=s*1103515245u+12345u;directory_pool_input(&t,0,0,0,(uint8_t)(s>>16),(uint8_t)(s>>24),i);
+            const unsigned now=directory_pool_percent(&t);assert(now>=last&&now<=100);last=now;
+            if(now==100){hits++;assert(t.events>=DCON_EVENTS_NEEDED&&t.max_x-t.min_x>=64&&t.max_y-t.min_y>=64);}}
+        assert(hits);uint8_t done[32];assert(directory_pool_finish(&t,done)==DCON_OK);
+    }
     uint8_t first[32];
     for(unsigned run=0;run<2;run++) {
         directory_pool_init(&pool);uint32_t s=run?77u:5u;
