@@ -599,7 +599,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.anti_aliasing = VIDEO_AA_COUNT - 1;                                     /* EFFECTS: 2X */
     v.draw_distance = VIDEO_DRAW_COUNT - 1;                                   /* WORLD: 100% */
     v.detail_distance = VIDEO_DETAIL_DISTANCE_COUNT - 1;                      /* WORLD: 24 wu */
-    v.bump_distance = VIDEO_BUMP_DISTANCE_COUNT - 1;                          /* WORLD: 24 wu */
+    v.bump_distance = 0;                                                       /* unused since F-BUMP-REMOVE (the saved byte; the viewer's bump pass is its own) */
     v.object_distance = VIDEO_OBJECT_DISTANCE_FAR;                            /* WORLD: FAR */
     v.far_props = 0;                                                          /* WORLD: OFF (the viewer loads no level props) */
     v.cutscene_detail = VIDEO_DETAIL_LEVELS - 1;

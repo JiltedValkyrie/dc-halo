@@ -294,6 +294,7 @@ static int cam_home_last;   /* F3: the camera's last valid home cluster (level.c
 static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */
 #define DETAIL_LAYER_BUMP 0x80000000u
 static float bump_far, detail_far;
+static int bump_screens;
 static struct { uint32_t func; } *detail_layers;
 static void *bump_basis;
 static void *detail_pool; static int32_t *detail_pool_slot; static uint32_t *detail_pool_stamp, detail_pool_used;

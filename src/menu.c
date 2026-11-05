@@ -143,7 +143,6 @@ const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5
 const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 40, 50, 60, 70, 80, 90, 100 };   /* VEHICLE PARTICLES (src/vehicle_fx_density.h); the presets pick 50 / 70 / 80 / 100 */
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX) */
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
-const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 16, 16, 32 };   /* FAIRY and both FOGGY HILL: every visible character up to 32 (user 2026-10-24) */
 const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
 const uint8_t video_shadow_play_cap[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 3 };   /* CALIBUR 6, YOKOSUKA 3 (level.c shadow_hero_of) */
@@ -226,8 +225,8 @@ int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debu
 }
 int (*menu_debug_cluster_valid)(int cluster);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-/* The MULTIPLAYER ELF (F15.d, her b3 item 1, Cortana's list 2026-11-03): no row that changes nothing in a match. Not listed: DRAW DISTANCE (fixed 90 %) and BUMP MAP
- * (off) (level.c video_apply_options), CUTSCENE DETAIL and PLAY SCENE (no cutscenes), AGE (Cortana's chest: she is not in a match), GRASS and SNOW (a30 / b40 ground
+/* The MULTIPLAYER ELF (F15.d, her b3 item 1, Cortana's list 2026-11-03): no row that changes nothing in a match. Not listed: DRAW DISTANCE (fixed 90 %)
+ * (level.c video_apply_options), CUTSCENE DETAIL and PLAY SCENE (no cutscenes), AGE (Cortana's chest: she is not in a match), GRASS and SNOW (a30 / b40 ground
  * shaders only: level.c ng_resolve), ENEMY HIDE/SLEEP (a match neither hides by range nor sleeps: level.c veil_on, gameplay_set_awake_range). Kept: WATER
  * RIPPLES (match maps have water). The saved values stay as they are. */
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
@@ -253,7 +252,7 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4, 6, 3, 3, 7, 2, 8, 8 };
 #else
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_DEFAULTS },
-    { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_REFLECTION_DISTANCE },
+    { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_FLASHLIGHT, VROW_FLASHLIGHT_SENS, VROW_AGE },
     { VROW_WALL_REFLECTIONS, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS },
 #if SHADERS_TEST
@@ -267,21 +266,22 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE },   /* TOOLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 8, 3, 9, 7, 2, 9, 9 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 5, 8, 3, 9, 7, 2, 9, 9 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 6, 8, 3, 3, 7, 2, 9, 9 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 5, 8, 3, 3, 7, 2, 9, 9 };
 #endif
 #endif
 const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
+const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
  * Chief's base visor only. Balanced and up: 2X anti-aliasing (the PVR's horizontal supersample; the game is CPU bound, the PVR measured 6-14% busy).
  * Balanced (the user's picks 2026-10-21, HALOCFG v28: "the gameplay framerate was perfect"): 640x480, 40% draw, 16 wu objects (24 before v37), medium objects,
- * 64 particles, 16 wu detail maps, 3 wu bump relief, glass-only chrome to 12 wu, chrome on the ridden vehicle, the finest character shine, room light,
+ * 64 particles, 16 wu detail maps, glass-only chrome to 12 wu, chrome on the ridden vehicle, the finest character shine, room light,
  * the FAIRY foot cone shadows (v37; 16 + LIGHT LIMBS, v29-36).
  * Fidelity: a 640x480 middle tier with high objects / effects, full reflections and 16 wu detail/reflection range. Xtreme recommends 320x240,
- * adding 24 wu detail, 24 wu bump relief, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
+ * adding 24 wu detail, 24 wu reflections and the Chief's super high geometry (OBJECT DETAIL XTREME, src/model_tier.h). Particles also sets the scorch pool (OpenCE 2048; Dreamcast cap)
  * and the attachment emitters (steam, fire, smoke: 4 / 8 / 16 nearest, Xtreme every visible one at the tag's rate; HALOCFG v21).
  * ARMOUR DETAIL (the Chief's detail map): Performance off, Balanced and up on (the user's ruling 2026-10-21).
  * OBJECT SHADOWS (user 2026-10-24): Performance FAIRY, Balanced FOGGY HILL (LOW), Fidelity and Xtreme FOGGY HILL (HIGH). Before (HALOCFG v31, user 2026-10-22): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30), Balanced too since 2026-10-23 (FAIRY in v37-38)
@@ -290,7 +290,7 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * OBJECT DETAIL (HALOCFG v39, user 2026-10-28): Balanced DYNAMIC (the medium tier + level.c FRAME FAR); Performance LOW, Fidelity HIGH, Xtreme SUPER HIGH keep their
  * tiers and run without FRAME FAR (DYNAMIC's models are Balanced's, so the dearer presets keep their own detail).
  * HALOCFG v43 (her picks 2026-11-02): Performance lights objects with the flashlight; Balanced takes the new DYNAMIC draw distance (50-90 %) and OBJECT DETAIL DYNAMIC (the aim
- * target held at MEDIUM); Fidelity 75 % draw, 24 wu objects, OBJECT DETAIL MEDIUM, 24 wu detail, 9 wu bump, TINTED CHROME walls and glass, 12 wu reflections, FOV 60,
+ * target held at MEDIUM); Fidelity 75 % draw, 24 wu objects, OBJECT DETAIL MEDIUM, 24 wu detail, TINTED CHROME walls and glass, 12 wu reflections, FOV 60,
  * WATER RIPPLES 100 %; Xtreme WATER RIPPLES 100 %. The v42 rows are settings.c v42_presets. Then WATER RIPPLES (a QUALITY knob since v43) and MIP BIAS (0.75 in all four, her call
  * 2026-11-02, release 0.5.5). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
@@ -310,7 +310,7 @@ int video_preset_match(const video_t *v, int ignore_res) {
         const int wide = v->res_index == VIDEO_RES_WIDE;   /* 768x480 keeps the preset (its resolution and the 2X anti-aliasing it forbids are the only differences) */
         if ((v->campaign_fov == VIDEO_FOV_ANY || v->campaign_fov == video_preset_fov(i)) && (ignore_res || wide || v->res_index == p->res_index) && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
             v->particles == p->particles && v->flash_objects == p->flash_objects && v->detail_distance == p->detail_distance &&
-            v->bump_distance == p->bump_distance && v->object_distance == p->object_distance && v->far_props == p->far_props &&
+            v->object_distance == p->object_distance && v->far_props == p->far_props &&
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
             v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && v->object_shadows == p->object_shadows &&
             v->reflection_distance == p->reflection_distance && (wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail &&
@@ -333,7 +333,7 @@ void video_apply_preset(video_t *v, int preset) {
     v->particles = p->particles;
     v->flash_objects = p->flash_objects;
     v->detail_distance = p->detail_distance;
-    v->bump_distance = p->bump_distance;
+    v->bump_distance = p->bump_distance;   /* the a10 monitors screen's distance (F-BUMP-REMOVE); no row, not in video_preset_match */
     v->object_distance = p->object_distance;
     v->far_props = p->far_props;
     v->reflection_environment = p->reflection_environment;
@@ -1989,9 +1989,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_DETAIL_DISTANCE:
                 if (!step_option(&m->video.detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;
-                break;
-            case VROW_BUMP:
-                if (!step_option(&m->video.bump_distance, VIDEO_BUMP_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_OBJECT_DISTANCE:
                 if (!step_option(&m->video.object_distance, VIDEO_OBJECT_DISTANCE_COUNT, movement, accept)) return MENU_SILENT;

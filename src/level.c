@@ -626,8 +626,14 @@ static float detail_force_wu;   /* FORCE DETAIL, wu; 0 off */
 static int detail_fade_late;   /* DETAIL FADE: the fade starts at 85 %, not 70 % */
 static uint32_t detail_spent_row, detail_avail_row, detail_left_row;   /* DYNPOS: the detail pass's vertices of the last frame */
 #endif
-#define BUMP_FAR 6.0f                /* world units: default PoA native PVR bump distance (menu.h) */
-static float bump_far = BUMP_FAR;
+/* F-BUMP-REMOVE (her order 2026-11-05): the world's native PVR bump pass is gone from the menu and from every material (the metal relief is baked by the bitmaps bake, F-BUMP-BAKE-METAL, same image). ONE use stays, because the a10 F82 NAV wall screens are frozen (AGENTS.md; tests/test_a10_displays_locked.py): their `monitors` senv
+ * (shader 3274, bitmap 3276) keeps its bump at the distance each preset gave it (video_bump_distance[video.bump_distance]: Performance off, Balanced 3 wu,
+ * Fidelity 9, Xtreme 24; QUALITY writes the byte, it is no menu row and no part of a preset match). bump_screens: this BSP holds that screen; bump_far: its distance now,
+ * else 0. The bump layers of every other material resolve to no texture at the load (load_assets), so nothing downstream draws, uploads or keeps them. */
+#define BUMP_SCREEN_SHADER 3274u             /* a10 `monitors` senv (tests/test_a10_displays_locked.py MONITORS_SHADER) */
+static float bump_far;
+static float bump_screen_far = 3.0f;         /* video_bump_distance of the video options (video_apply_options); Balanced until they are read */
+static int bump_screens;
 #define FX_VERTEX_RESERVE 1800       /* TR list vertices the translucent world never takes: cards, projectiles, tracers, particles */
 #define DETAIL_RESERVE 2000          /* TR list vertices the detail pass never takes */
 #define DETAIL_VERTEX_BUDGET 8000    /* most TR list vertices the detail pass spends per frame */
@@ -1026,7 +1032,7 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
 static void mp_cloth_draw(void);   /* the flags' cloth, after the opaque models (below mp_art_sync) */
 static void mp_art_sync(void);   /* sync_actor_models: the flag, ball and track flags of the match's type */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
-#define MP_DRAW_OPTION VIDEO_DRAW_XTREME   /* F15.d (her b3 item 2): a match draws at 90 %, BUMP MAP off (video_apply_options); DEPARTURE: a Dreamcast video option */
+#define MP_DRAW_OPTION VIDEO_DRAW_XTREME   /* F15.d (her b3 item 2): a match draws at 90 %; DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
@@ -2028,8 +2034,8 @@ static void load_kind_report(void) {
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
-    if (entries[entry].fmt == TEX_FMT_BUMP && bump_far <= 0.0f)
-        return NULL;   /* OFF never allocates, including indirect/preload callers */
+    if (entries[entry].fmt == TEX_FMT_BUMP && bump_far <= 0.0f && !gallery_on)
+        return NULL;   /* no screen to bump in this BSP: never allocates, including indirect/preload callers (the viewer's bump maps are its own, gallery_bump_prepare) */
     if (!entries[entry].size)
         return NULL;   /* a stub (convert_bitmaps.py STUB_SHEETS): pixel size only, no texels; level_hud_size still answers, nothing can draw it */
     gpu_texture *t = &textures[entry];
@@ -2865,12 +2871,17 @@ static int load_assets(const char *name) {
     if (detail_layers && counts[0]) {
         material_detail_texture = malloc(counts[0] * sizeof(*material_detail_texture));
         if (!material_detail_texture) return -1;
+        bump_screens = 0;
         for (uint32_t i = 0; i < counts[0]; i++)
             for (int l = 0; l < 2; l++) {
                 const bsp_detail_layer *d = &detail_layers[i * 2 + l];
-                material_detail_texture[i][l] = d->tag == DETAIL_NONE || (d->func & DETAIL_LAYER_FUNC_MASK) > DETAIL_FUNC_MUL ? -1 :
+                const int bump_layer = (d->func & DETAIL_LAYER_BUMP) != 0;
+                const int screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;   /* F-BUMP-REMOVE: the only bump layer left */
+                bump_screens |= screen;
+                material_detail_texture[i][l] = d->tag == DETAIL_NONE || (bump_layer && !screen) || (d->func & DETAIL_LAYER_FUNC_MASK) > DETAIL_FUNC_MUL ? -1 :
                                                 find_entry(d->tag & 0xFFFFu, (int)(d->tag >> 16));   /* bits 16..23: a derived entry of the tag (a water ripple, convert_bsp.py RIPPLE_DATA_INDEX) */
             }
+        bump_far = bump_screens ? bump_screen_far : 0.0f;   /* bump_screen_far is the last video_apply_options' (video_setup runs before the load) */
     }
     if (world_env && counts[0]) {
         material_env_texture = malloc(counts[0] * sizeof(*material_env_texture));
@@ -3425,7 +3436,7 @@ static void unload_bsp(void) {
     bsp = NULL; material_texture = NULL; xf = NULL; xf_out = NULL; xf_argb = NULL; xf_scr = NULL;
     render_buffer_verts = render_buffer_chunks = 0;   /* render_buffers_alloc: none held */
     menu_debug_clusters = 0; menu_debug_teleport = -1;   /* DEBUG TELEPORT: no jump survives the BSP */
-    material_detail_texture = NULL; material_env_texture = NULL; detail_layers = NULL; world_env = NULL;
+    material_detail_texture = NULL; material_env_texture = NULL; detail_layers = NULL; world_env = NULL; bump_screens = 0; bump_far = 0.0f;
     chunk_order = NULL; chunk_order_count = 0;
     pvs = NULL; pvs_count = pvs_words = 0; chunk_owner = NULL;
     max_chunk_vertices = 0;
@@ -22067,7 +22078,7 @@ static void draw_weapon_effects(void) {
 static int video_option(int value, int count, int fallback) { return value >= 0 && value < count ? value : fallback; }
 
 /* The VIDEO options that cost no VRAM: widescreen, HUD margin and the Dreamcast performance options (draw distance, object
- * detail, particles, flashlight on objects, detail distance, bump distance). Level start and every resume; NULL = the defaults. */
+ * detail, particles, flashlight on objects, detail distance). Level start and every resume; NULL = the defaults. */
 /* One OBJECT SHADOWS value's switches (menu.h video_shadow_*), from video_apply_options; DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the viewer calls it too (FOGGY HILL (HIGH), fixed). */
 static void shadow_options_set(int s) {
     shadow_cap = (unsigned)video_shadow_cap[s];
@@ -22226,11 +22237,11 @@ static void video_apply_options(const video_t *video) {
         if (said != detail_force_wu) { said = detail_force_wu; printf("SHADERS: force detail %.0f wu\n", (double)said); }
     }
 #endif
-    bump_far =video_bump_distance[video_option(video ? video->bump_distance : -1, VIDEO_BUMP_DISTANCE_COUNT,
-                                                VIDEO_BUMP_DISTANCE_DEFAULT)];
+    bump_screen_far = video_bump_distance[video_option(video ? video->bump_distance : -1, VIDEO_BUMP_DISTANCE_COUNT, VIDEO_BUMP_DISTANCE_DEFAULT)];   /* F-BUMP-REMOVE: the a10 monitors screen only */
 #if DCE_MULTIPLAYER
-    if (mp_mode) bump_far = 0.0f;   /* F15.d: BUMP MAP off in a match (no bump texture is uploaded: texture_for_scope) */
+    if (mp_mode) bump_screen_far = 0.0f;   /* F15.d: no bump in a match (no a10 there) */
 #endif
+    bump_far = bump_screens ? bump_screen_far : 0.0f;
     object_far = video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,
                                                     VIDEO_OBJECT_DISTANCE_DEFAULT)];   /* 0 = the far clip (object_reach) */
     if (firefight_mode) {   /* FIREFIGHT: nothing in the arena is hidden by distance (FF_OBJECT_REACH): enemies and bots (MODEL_FAR), props and allies (the slider), the far clip under them */
@@ -23483,7 +23494,7 @@ static int ff_overlay_lines(int *shown) {   /* the scrolled list of the open tab
     if (ff_overlay.tab == FFO_TAB_CHAT) { const ffc_t *c = ff_overlay_chat(); return c ? ffc_log_count(c) : 0; }
     return 0;
 }
-/* The settings pages close: their video and sound changes apply as the pause menu's resume applies them, without its stalls (a bump or detail map switched off stops drawing; its textures
+/* The settings pages close: their video and sound changes apply as the pause menu's resume applies them, without its stalls (a detail map switched off stops drawing; its textures
  * stay until the run ends). HALOCFG is not written here: the dirty flag stays for main.c's main menu (level_firefight restores the saved video set first when FRAME RATE 60 holds it). */
 static void firefight_overlay_settings_done(void) {
     pause_menu->launch_level = 0;
@@ -23600,7 +23611,7 @@ static void mp_pause_close(void) {
     mp_carnage_open = 0;
     pause_menu->mp_pause = 0;
     pause_menu->launch_level = 0;
-    video_apply_options(&pause_menu->video);   /* as the pause menu's resume: a bump or detail map switched off stops drawing, its textures stay until the match ends */
+    video_apply_options(&pause_menu->video);   /* as the pause menu's resume: a detail map switched off stops drawing, its textures stay until the match ends */
     shadow_proxy_sync();
     dialogue_set_volumes(255, pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0);
 }
@@ -25129,7 +25140,7 @@ static int resident_pause(void) {
      * options apply on every resume without a stall. */
     video_apply_options(&pause_menu->video);
     shadow_proxy_sync();   /* OBJECT SHADOWS may have moved onto or off WORLD SERIES / CALIBUR: the proxy rows follow, no reload */
-    if (bump_far <= 0.0f && textures) {
+    if (bump_screens && bump_far <= 0.0f && textures) {   /* F-BUMP-REMOVE: only a BSP holding the a10 monitors screen has a bump texture or a bump walk */
         /* Both TA banks can still reference VRAM after pvr_wait_ready. Drain
          * before freeing, reset tried so OFF -> ON can upload again. */
         int resident = 0;
@@ -38622,11 +38633,11 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     level_pvr_start(&vg);   /* the viewer's fixed shadow (FOGGY HILL HIGH) casts no volume, so no OP_MOD list opens (level_pvr_start); the flat shadow passes need none */
     video_setup(&vg);
     shadow_options_set(video_shadow_order[gallery_shadow]);
-    printf("GALLERY profile: %dx%d AA %s, draw %d%%, detail %d wu, bump %d wu, objects FAR, detail XTREME (tier %u), lighting %d, shadows %d (the fixed FOGGY HILL (HIGH)),"
+    printf("GALLERY profile: %dx%d AA %s, draw %d%%, detail %d wu, objects FAR, detail XTREME (tier %u), lighting %d, shadows %d (the fixed FOGGY HILL (HIGH)),"
            " armour detail %d, walls %d, reflect %d wu, vehicles %d, armour %d, particles %d, flashlight objects %d, texcap OFF"
            " (limit %u px), mip bias by distance, super-sample ON; widescreen %d, HUD margin %d (the player's)\n",
            video_res_width[vg.res_index], video_res_width[vg.res_index] * 3 / 4, vg.anti_aliasing == VIDEO_AA_2X ? "2X" : "OFF",
-           video_draw_percent(vg.draw_distance), (int)video_detail_distance[vg.detail_distance], (int)video_bump_distance[vg.bump_distance],
+           video_draw_percent(vg.draw_distance), (int)video_detail_distance[vg.detail_distance],
            hero_tier, vg.object_lighting, vg.object_shadows, vg.armour_detail, vg.reflection_environment,
            (int)video_reflection_distance[vg.reflection_distance], vg.reflection_vehicles, vg.reflection_armour, vg.particles, vg.flash_objects,
            GALLERY_SIDE_LIMIT, vg.widescreen, vg.hud_margin);

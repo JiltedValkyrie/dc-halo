@@ -676,8 +676,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_QUALITY:
             *label = "QUALITY";
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-            *note = m->campaign_active ? "Sets all but resolution and AGE. XTREME asks first. In a match: 90% distance, no bump."   /* F15.d: level.c video_apply_options; Gouache + Scholar 11-03 */
-                                       : "Sets every tab, AGE aside. In a match: 90% distance, no bump.";
+            *note = m->campaign_active ? "Sets all but resolution and AGE. XTREME asks first. In a match: 90% distance."   /* F15.d: level.c video_apply_options; Gouache + Scholar 11-03 */
+                                       : "Sets every tab, AGE aside. In a match: 90% distance.";
 #else
             *note = m->campaign_active ? "Sets every option but resolution and AGE. XTREME asks first."
                                        : "Sets every tab at once, AGE aside. Change one and it reads CUSTOM.";
@@ -725,11 +725,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "DETAIL DISTANCE"; *note = "Fine surface detail on walls this close.";
             if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
             else { snprintf(value, cap, "< %d m >", metres(video_detail_distance[v->detail_distance])); }
-            break;
-        case VROW_BUMP:
-            *label = "BUMP MAP"; *note = "Bump lighting on walls this close.";
-            if (video_bump_distance[v->bump_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
-            else { snprintf(value, cap, "< %d m >", metres(video_bump_distance[v->bump_distance])); }
             break;
         case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
             *label = "OBJECT DISTANCE"; *note = "Props, vehicles and allies fade past this. Enemies show when they fight you.";
@@ -3075,7 +3070,6 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_FRAME_RATE: { static const char *const fps[VIDEO_FPS_COUNT] = { "30 CAP", "UNCAPPED" }; chips_from(c, fps, VIDEO_FPS_COUNT, v->frame_rate); break; }
         case VROW_HUD_MARGIN: chips_from(c, margins, 4, v->hud_margin); break;
         case VROW_DETAIL_DISTANCE: chips_distance(c, video_detail_distance, VIDEO_DETAIL_DISTANCE_COUNT, v->detail_distance, "OFF"); break;
-        case VROW_BUMP: chips_distance(c, video_bump_distance, VIDEO_BUMP_DISTANCE_COUNT, v->bump_distance, "OFF"); break;
         case VROW_OBJECT_DISTANCE: chips_distance(c, video_object_distance, VIDEO_OBJECT_DISTANCE_COUNT, v->object_distance, "FAR"); break;
         case VROW_FAR_PROPS: chips_from(c, off_on, 2, !!v->far_props); break;
         case VROW_OBJECT_DETAIL: {   /* in video_object_order (the strings are by stored value) */

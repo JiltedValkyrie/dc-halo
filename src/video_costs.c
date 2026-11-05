@@ -26,10 +26,6 @@ static const row_cost_t table[] = {
      * (docs/archive/graphics/DETAIL_MAPS.md), a few maps: 1 for any distance above off. */
     { VROW_DETAIL_DISTANCE, 7, "README Detail distance row; docs/archive/graphics/DETAIL_MAPS.md 8 KB per map; area rule is an estimate",
       { { 0, 0, 0 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 2, 2, 1 }, { 4, 4, 1 } } },
-    /* BUMP MAP off, 3, 6, 9, 12, 16, 24 wu: one more pass over each wall in range, plus the small maps in VRAM (README Bump map row: native maps up to 64x64, OFF
-     * releases their VRAM): same rule as DETAIL DISTANCE. */
-    { VROW_BUMP, 7, "README Bump map row; area rule is an estimate",
-      { { 0, 0, 0 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 1, 1, 1 }, { 2, 2, 1 }, { 4, 4, 1 } } },
     /* OBJECT DISTANCE 12, 16, 24, 36, 55 wu, FAR: props, vehicles and allies drawn that far. They are sparse, so the CPU (models: 2.0-3.2 us per vertex, PERF_NOTES) follows
      * the reach linearly: ceil(4 * d / 55), FAR = 4. No GPU figure, no memory. SOURCE: README Object distance row; the linear rule is an estimate. */
     { VROW_OBJECT_DISTANCE, 6, "PERF_NOTES models 2.0-3.2 us per vertex; the linear rule is an estimate",
@@ -113,7 +109,6 @@ int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
         case VROW_ANTI_ALIASING: value = v->anti_aliasing; break;
         case VROW_DRAW_DISTANCE: value = v->draw_distance; break;
         case VROW_DETAIL_DISTANCE: value = v->detail_distance; break;
-        case VROW_BUMP: value = v->bump_distance; break;
         case VROW_OBJECT_DISTANCE: value = v->object_distance; break;
         case VROW_FAR_PROPS: value = v->far_props != 0; break;
         case VROW_OBJECT_DETAIL: value = v->object_detail; break;

@@ -82,6 +82,7 @@ static int level_save_for_quit(void) { save_calls++;return save_calls>1 ? save_r
 static const char *level_save_message(void) { return "No VMU: game not saved."; }
 #define TEX_FMT_BUMP 3
 static float bump_far;
+static int bump_screens=1;   /* F-BUMP-REMOVE: the BSP holds the a10 monitors screen */
 static struct { unsigned fmt; } entries[3];
 static struct { void *mem; int tried; } *textures;
 static unsigned entry_count=3, bump_frees, drains;
@@ -173,6 +174,13 @@ int main(void) {
     assert(bump_frees==2 && drains==2 && !textures[0].tried);
     textures[2].tried=1;begin();tap(CONT_B);assert(resident_pause()==2);
     assert(drains==2 && !textures[2].tried); /* all failed, no resident map: retry still restored */
+    /* F-BUMP-REMOVE: a BSP without the a10 monitors screen (bump_screens 0, bump_far 0): the resume frees no texture and keeps the detail pool and the bump frame (HEAD freed
+     * the pool and bump_basis on every resume with BUMP MAP off) */
+    bump_screens=0; bump_far=0; detail_pool=malloc(4); bump_basis=malloc(4);
+    textures[0].mem=malloc(4);textures[0].tried=1;
+    begin();tap(CONT_B);assert(resident_pause()==2);
+    assert(bump_frees==2 && drains==2 && textures[0].mem && textures[0].tried && detail_pool && bump_basis);
+    free(textures[0].mem);free(detail_pool);detail_pool=NULL;free(bump_basis);bump_basis=NULL;
     free(textures[1].mem);free(textures);
     return 0;
 }

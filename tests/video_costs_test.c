@@ -26,7 +26,7 @@ int main(void) {
             video_cost_t c;
             CHECK(!video_cost_value(row, n, &c) && !video_cost_value(row, -1, &c));
         }
-    CHECK(listed == 17);   /* the rows with a figure; QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL have none */
+    CHECK(listed == 16);   /* the rows with a figure; QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL have none */
     { video_cost_t c; CHECK(!video_cost_value(VROW_AGE, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
 
     /* the distance rows are their area rule */
@@ -36,9 +36,8 @@ int main(void) {
         CHECK(c.cpu == ceil_area(pct, 100.0) && c.gpu == c.cpu && c.vram == 0);
     }
     for (int i = 1; i < VIDEO_DETAIL_DISTANCE_COUNT; i++) {
-        video_cost_t c, b; CHECK(video_cost_value(VROW_DETAIL_DISTANCE, i, &c) && video_cost_value(VROW_BUMP, i, &b));
+        video_cost_t c; CHECK(video_cost_value(VROW_DETAIL_DISTANCE, i, &c));
         CHECK(c.cpu == ceil_area(video_detail_distance[i], 24.0) && c.gpu == c.cpu && c.vram == 1);
-        CHECK(b.cpu == ceil_area(video_bump_distance[i], 24.0) && b.gpu == b.cpu && b.vram == 1);
     }
     for (int i = 0; i < VIDEO_REFLECTION_DISTANCE_COUNT; i++) {
         video_cost_t c; CHECK(video_cost_value(VROW_REFLECTION_DISTANCE, i, &c));
@@ -50,7 +49,7 @@ int main(void) {
         CHECK(c.cpu == (int)ceil(4.0 * d / 55.0 - 1e-9) && c.gpu == -1);
     }
     /* the ordered rows never get cheaper going up the menu's order (the stored order of every row but the shadows and the wall shine, which the menu steps differently) */
-    static const video_row_id_t ordered[] = { VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_BUMP, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,
+    static const video_row_id_t ordered[] = { VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,
                                               VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, VROW_PARTICLES };
     for (unsigned k = 0; k < sizeof(ordered) / sizeof(ordered[0]); k++)
         for (int v = 1; v < video_cost_values(ordered[k]); v++) {

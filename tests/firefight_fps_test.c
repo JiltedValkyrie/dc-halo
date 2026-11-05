@@ -28,7 +28,7 @@ int main(void) {
     video_firefight_profile(&m.video, 1, &v);
     const video_preset_t *p = &video_presets[VIDEO_PRESET_PERFORMANCE];
     CHECK(v.res_index == p->res_index && v.draw_distance == p->draw_distance && v.object_detail == p->object_detail && v.particles == p->particles);
-    CHECK(v.flash_objects == p->flash_objects && v.detail_distance == p->detail_distance && v.bump_distance == p->bump_distance && v.object_distance == p->object_distance);
+    CHECK(v.flash_objects == p->flash_objects && v.detail_distance == p->detail_distance && v.object_distance == p->object_distance);
     CHECK(v.reflection_environment == p->reflection_environment && v.reflection_vehicles == p->reflection_vehicles && v.reflection_armour == p->reflection_armour);
     CHECK(v.object_lighting == p->object_lighting && v.object_shadows == p->object_shadows && v.reflection_distance == p->reflection_distance);
     CHECK(v.anti_aliasing == p->anti_aliasing && v.armour_detail == p->armour_detail);
