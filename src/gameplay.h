@@ -63,6 +63,7 @@
 #define GP_AI_PREFERRED 4096u    /* ai_prefer_target (ai_script.c:4073 _unit_preferred_target_bit): enemies score this unit as a quarter as far (actor_perception.c:2212 preferred_weight) */
 #define GP_AI_NO_MELEE 8192u     /* object_set_melee_attack_inhibited (damage.c:803): the unit never starts a melee charge (action_charge.c:939 _charge_melee_inhibited) */
 #define GP_AI_FORCE_BERSERK 16384u   /* ai_berserk true (ai_script.c:1261 ai_scripting_berserk -> actor_perception.c:2968 actor_berserk): the emotion stays on until the script turns it off, whatever the unit's own berserk rules say */
+#define GP_AI_DANGER 32768u      /* src/ai.c danger_escape set a->goal this tick (a vehicle's or a grenade's zone): the goal outranks the defensive crouch's halt (gameplay.c move_actor). ai_update rebuilds the flags every tick */
 #define GP_AI_KEEP_YAW 128u     /* a go-to-and-face command owns the facing at its destination (src/ai.c cl_perform writes the yaw): move_actor leaves the yaw alone */
 /* gameplay_actor_t.melee_state: OpenCE's charge action with the melee goal (ai/action_charge.c) and the unit's melee attack animation state.
  * CHARGE: the actor runs at its target (gameplay.c move_actor) until the strike condition holds; SWING: the animation plays (the actor neither
@@ -131,11 +132,12 @@ enum { GP_EVENT_PLAYER_HURT = 1, GP_EVENT_PLAYER_DEAD = 2,
        GP_EVENT_VEHICLE_DEATH = 65536,   /* a vehicle's body was depleted (damage.c:1346 object_deplete_body): id = the vehicle table slot, pos = where it blew (its centre), target[0] = the blast's cutoff radius, target[1] = its falloff radius (0 / 0: no blast). The area damage has been dealt by gameplay.c; the effect, the sound and the riders' deaths are the level's. */
        GP_EVENT_ACTOR_BEAM = 131072,   /* sentinel beam: muzzle -> hit or range; src/sentinel_beam.h */
        GP_EVENT_SNIPER_TRAIL = 262144,   /* sniper contrail: pos = muzzle, target = actual hitscan endpoint */
-       GP_EVENT_BODY_IMPACT = 524288 };   /* a round hit a body (actor or player; any projectile, grenades too): the response's effect (projectiles.c:1578-1613, the struck material. The port's material is
+       GP_EVENT_BODY_IMPACT = 524288,   /* a round hit a body (actor or player; any projectile, grenades too): the response's effect (projectiles.c:1578-1613, the struck material. The port's material is
                                            * the shield-aware actor material (shield > 0 before the hit); OpenCE damage.c:1852-1868 uses the shield's when shield damage > body damage. See gameplay.c emit_body_impact.)
                                            * id: bits 0-12 the projectile definition index, bit 13 the potential effect, bits 14-19 the material (wpn_projectile_spatter),
                                            * bits 20-31 the surface normal (octahedral 6+6, gameplay_impact_normal); pos = the hit, target = the unit travel direction. The particles
                                            * and the decal are the level's. */
+       GP_EVENT_ACTOR_DIVE = 1048576 };   /* an actor began a dive or evade clip (gameplay_actor_dive): id = its id, pos = its feet, target = its facing (unit, xy) and target[2] = the GP_DIVE_* kind */
 void gameplay_impact_normal(uint32_t id, float normal[3]);   /* decodes GP_EVENT_BODY_IMPACT's normal */
 /* GP_EVENT_PROJECTILE_WATER id: bits 0-12 the projectile definition index (wpn_projectile_def_t), bit 13 the player fired it, bits 14-15 the
  * effect (0 the response's default effect, 1 its potential effect, 2 its detonation effect), bits 16-23 the effect scale 0..1 as 0..255. */
@@ -526,6 +528,7 @@ typedef struct {
     /* ENEMY HIDE (level.c actor_veil_frame, her decision 2026-10-27; Halo: DCE DEPARTURE): 1 while the renderer hides that actor slot's enemy past OBJECT DISTANCE (not
      * fighting the player): the player's rays pass through it (hitscan, projectiles, melee fan, aim assist: gameplay_ray_actors, aim.c). Set each frame by level.c. */
     uint8_t actor_veiled[GP_MAX_ACTORS];
+    struct { uint8_t kind, age; } dive[GP_MAX_ACTORS];   /* F-PARITY-EVADE (gameplay.c "AI dive"), per actor slot (gameplay_actor_t keeps its size): kind 0 none, else 1 + GP_DIVE_* while the dive / evade clip runs; age = ticks played */
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
     uint32_t player_shot_tick;   /* F-GRUNT-GRENADE: the tick the player last fired (gameplay_fire_projectile / gameplay_hitscan_def with owner -1): a target "shooting" (prop->shooting) for the danger emotion */
     struct { uint8_t trying, wind, danger; uint32_t check; float aim[3]; } gren[GP_MAX_ACTORS];   /* per actor slot (gameplay_actor_t keeps its size): grenade_trying_to_throw (actions.c :3302), the wind-up ticks left of a throw (0 none), the tick + 1 of the last check (:3352), the planned throw velocity in wu a tick */
@@ -721,6 +724,26 @@ uint32_t gameplay_random(gameplay_t *g);
 float gameplay_random_unit(gameplay_t *g);   /* [0, 1) */
 /* The melee attack permutation of the swing (0 the chain head, 1 the next): see GP_EVENT_ACTOR_MELEE. 0 for an actor that is not swinging. */
 unsigned gameplay_actor_melee_perm(const gameplay_actor_t *actor);
+
+/* AI dive and evade (F-PARITY-EVADE; OpenCE ai/actions.c:3495 actor_action_try_to_dive, units/units.c:8517-8553 impulse -> weapon class slot, units.c:8678
+ * unit_test_animation_impulse, biped_update_moving root motion bipeds.c:3643-3774). The kinds are the weapon class' slots in the order tools/assets/convert_anims.py
+ * DIVE_SLOTS bakes them (impulses 8, 9, 10, 11 diving front / back / left / right, 6, 7 evade left / right).
+ * gameplay_actor_dive starts one: the actor is busy (no step under its own control, no shot, no grenade, no melee) for the clip's ticks, each tick the clip's frame
+ * info (dx forward, dy left in wu, dyaw in radians, the corpse_motion convention) turns and moves it through the world's move. GP_EVENT_ACTOR_DIVE: id = the actor, pos = its
+ * feet, target = its facing (unit, xy) and target[2] = the kind; level.c plays the clip on it (the pose is gameplay_actor_dive_age). A hard ping ends it. The ops are the
+ * level's: ticks = the clip's length in 30 Hz ticks for this actor's weapon class (0: it has no such clip, the actor cannot do it), motion = the frame info of frame
+ * `frame` (0: none). NULL ops: nobody dives. */
+enum { GP_DIVE_FRONT, GP_DIVE_BACK, GP_DIVE_LEFT, GP_DIVE_RIGHT, GP_DIVE_EVADE_LEFT, GP_DIVE_EVADE_RIGHT, GP_DIVE_KINDS };
+typedef struct {
+    unsigned (*ticks)(void *user, int actor, unsigned kind);
+    int (*motion)(void *user, int actor, unsigned kind, unsigned frame, float out[3]);
+    void *user;
+} gameplay_dive_ops_t;
+void gameplay_set_dive_ops(const gameplay_dive_ops_t *ops);
+unsigned gameplay_actor_dive_ticks(const gameplay_t *g, const gameplay_actor_t *a, unsigned kind);   /* 0: this actor has no clip for that kind */
+int gameplay_actor_dive(gameplay_t *g, gameplay_actor_t *a, unsigned kind, const gameplay_world_t *world);   /* 1: started */
+int gameplay_actor_diving(const gameplay_t *g, const gameplay_actor_t *a);   /* GP_DIVE_* of the running dive, -1 none */
+unsigned gameplay_actor_dive_age(const gameplay_t *g, const gameplay_actor_t *a);   /* ticks the running dive has played */
 /* One infection form of a carrier burst (ai/actors.c:2877-2935 actors_spawn_from_unit), in the order OpenCE draws: the angle, then the throw factors. offset:
  * from the carrier's origin to where the form is placed (0.3 along the angle and 0.3 up); velocity: the throw to add to the form, wu per tick (biped_accelerate).
  * Draws three numbers from the gameplay stream. */

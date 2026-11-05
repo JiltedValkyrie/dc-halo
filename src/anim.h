@@ -58,6 +58,14 @@ int anim_find_idle(const anim_set_t *set);                           /* best sta
  * stand rifle move-front). action may include a weapon type, e.g. "ar fire-1".
  * Returns -1 when that exact family has no clip; %N permutations are accepted. */
 int anim_find_related(const anim_set_t *set, int idle, const char *action);
+/* F-PARITY-EVADE: the AI dive and evade clips of an actor's weapon class, found from its stand idle with anim_find_related. kind is gameplay.h GP_DIVE_* (tools/assets/convert_anims.py
+ * DIVE_SLOTS order: front, back, left, right, evade left, evade right; units.c:8537-8553); NULL out of range. */
+const char *anim_dive_action(unsigned kind);
+/* A dive clip of `frame_count` frames runs one frame a 30 Hz tick and its last frame carries no motion (units.c:10385 ignore_translation, the corpse rule), so it is frame_count - 1
+ * ticks long; 0 for a clip of under 3 frames (nothing to move by). anim_dive_pose_frame: the frame to show after `age` ticks of it have run (the one whose motion was just applied;
+ * 0 before the first tick, the last shown frame frame_count - 2 when it outlasts the clip). */
+unsigned anim_dive_ticks(int frame_count);
+int anim_dive_pose_frame(unsigned age, int frame_count);
 /* The same clip in another seat: the idle's name with its first word (the seat, "stand") replaced by `seat` ("crouch": stand pistol idle -> crouch
  * pistol idle). -1 when the graph has no such clip; %N permutations are accepted. */
 int anim_find_in_seat(const anim_set_t *set, int idle, const char *seat);

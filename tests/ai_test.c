@@ -1143,7 +1143,7 @@ int main(int argc, char **argv) {
         CHECK(m->goal_valid && m->goal[1] < -5.9f);
         m->target = -1; m->vis = 1; m->goal_valid = 0; m->ai_flags = 0;   /* firing at a target it sees: it walks off too (the dive path has no class test, actions.c:4684-4764), and keeps aiming: no order flag */
         ai_update(&state, &d, &campaign, &game, &dw);
-        CHECK(m->goal_valid && !(m->ai_flags & GP_AI_OBEY) && m->goal[1] < -5.9f);   /* it stood 0.5 wu on the -y side */
+        CHECK(m->goal_valid && !(m->ai_flags & GP_AI_OBEY) && (m->ai_flags & GP_AI_DANGER) && m->goal[1] < -5.9f);   /* it stood 0.5 wu on the -y side; the danger flag lets the walk outrank a crouch halt (gameplay.c move_actor) */
         m->vis = 0;   /* a target it does not see (pursuit): walks off */
         ai_update(&state, &d, &campaign, &game, &dw);
         CHECK(m->goal_valid && (m->ai_flags & GP_AI_OBEY));
@@ -1151,7 +1151,7 @@ int main(int argc, char **argv) {
         danger_on = 0;
         m->pos[1] = 1.0f; m->goal_valid = 0; m->ai_flags = 0;   /* no vehicle moving: the AI is as before */
         ai_update(&state, &d, &campaign, &game, &dw);
-        CHECK(!(m->ai_flags & GP_AI_OBEY));
+        CHECK(!(m->ai_flags & (GP_AI_OBEY | GP_AI_DANGER)));
         danger_on = 1;
         ai_set_boarding(&state, 1, 1); m->goal_valid = 0; m->ai_flags = 0;   /* a unit boarding walks to the vehicle: no escape */
         ai_update(&state, &d, &campaign, &game, &dw);
@@ -1180,7 +1180,7 @@ int main(int argc, char **argv) {
         CHECK(m->goal_valid && (m->ai_flags & GP_AI_OBEY) && fabsf(m->goal[0] - 3.25f) < 1e-3f && fabsf(m->goal[1]) < 1e-3f);   /* radius 2.25 + 3.5 + 1 from it, away */
         m->target = -1; m->vis = 1; m->goal_valid = 0; m->ai_flags = 0;   /* fighting: it still walks off, still aims */
         ai_update(&state, &d, &campaign, &game, &gw);
-        CHECK(m->goal_valid && !(m->ai_flags & GP_AI_OBEY) && fabsf(m->goal[0] - 3.25f) < 1e-3f);
+        CHECK(m->goal_valid && !(m->ai_flags & GP_AI_OBEY) && (m->ai_flags & GP_AI_DANGER) && fabsf(m->goal[0] - 3.25f) < 1e-3f);
         m->target = -2; m->vis = 0;
         m->pos[0] = 3.0f; m->goal_valid = 0; m->ai_flags = 0;   /* 7 wu off: outside the escape radius 5.75 */
         ai_update(&state, &d, &campaign, &game, &gw);

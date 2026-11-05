@@ -643,6 +643,7 @@ static int danger_escape(const ai_world_t *w, gameplay_actor_t *a, int slot, con
         if (w->body_trace && body_reach(w, a, a->pos, to) < 0.999f) continue;
         memcpy(a->goal, to, sizeof(a->goal));
         a->goal_valid = 1;
+        a->ai_flags |= GP_AI_DANGER;   /* the walk outranks a crouching unit's halt (gameplay.c move_actor) */
         if (!(a->target != -2 && a->vis)) a->ai_flags |= GP_AI_OBEY;   /* gameplay.c does not chase a target while a unit is ordered; a fighting actor keeps aiming */
         gameplay_actor_wake(a);
         if (danger_log_count < DANGER_LOG_CAP && !(danger_logged & (1u << slot))) { danger_logged |= 1u << slot; danger_log_count++; printf("AIDANGER: slot %d id %u dist %.1f radius %.1f speed %.2f walk %.1f side %d %s\n", slot, (unsigned)a->id, dist, radius, shz_sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) * 30.0f, walk, side, flying ? "grenade" : "vehicle"); }

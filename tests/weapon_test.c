@@ -214,7 +214,7 @@ static void refuses_bad_v3(const char *path) {
     memcpy(&trigger_off, blob + 20, 4);
     memcpy(&aifire_off, blob + 52, 4);
     const uint8_t version = blob[4];   /* 10 (assets_build until it is rebuilt) or 11 (the spatter blocks) */
-    CHECK((version >= 10 && version <= 14) && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 10, 11 or 12 and loads again");
+    CHECK((version >= 10 && version <= 15) && weapon_defs_load(blob, (uint32_t)n) == 0, "the file is version 10 to 15 and loads again");
     {   /* v11: the rifle's grunt blood is a record; a v10 file has none (the accessor is NULL) */
         const wpn_trigger_def_t *rifle = weapon_trigger(WPN_RIFLE, 0);
         const wpn_projectile_def_t *bullet = rifle ? weapon_projectile(rifle->projectile_def) : NULL;
@@ -239,7 +239,7 @@ static void refuses_bad_v3(const char *path) {
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v6: the old reader would misread them)");
     blob[4] = 2;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 2 is refused");
-    blob[4] = 15;
+    blob[4] = 16;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a future version is refused");
     blob[4] = version;
     const uint32_t defense_at = aifire_off + (version >= 13 ? 220u : 188u);   /* v7: the first AI fire row's defense index (after the v13 grenade floats) */
@@ -296,6 +296,39 @@ static int refused_with(uint8_t *blob, size_t n, size_t off, const void *val, si
     const int r = weapon_defs_load(blob, (uint32_t)n);
     memcpy(blob + off, keep, len);
     return r < 0;
+}
+/* weapons.bin v15 perception rows (56 B, + grenade_dive = the actr's `dive from grenade chance`, actor_perception.c:6252-6256) and the v14 file the reader still takes (52 B rows, grenade_dive reads 0). */
+static void perception_rows(const char *path) {
+    static uint8_t blob[131072], old[131072];
+    FILE *f = path ? fopen(path, "rb") : NULL;
+    size_t n = f ? fread(blob, 1, sizeof(blob), f) : 0;
+    if (f) fclose(f);
+    if (n < 164 || n >= sizeof(blob) || blob[4] != 15) { printf("SKIP perception rows: no v15 weapons.bin given\n"); return; }
+    uint32_t poff;
+    uint16_t nv;
+    memcpy(&poff, blob + 156, 4);
+    memcpy(&nv, blob + 12, 2);
+    CHECK(nv > 0 && nv <= 64 && poff + 56u * nv == n, "a v15 file ends after its %u 56 B perception rows", (unsigned)nv);
+    if (!(nv > 0 && nv <= 64 && poff + 56u * nv == n)) return;   /* the arrays below hold 64 rows; the copy below reads exactly nv of them */
+    CHECK(weapon_defs_load(blob, (uint32_t)n) == 0 && wpn_percep_rows() == nv && wpn_defs_version() == 15, "the v15 file loads with a row a variant");
+    float vision[64];
+    unsigned with_dive = 0, seeing = 0;
+    for (unsigned i = 0; i < nv; i++) {
+        const wpn_percep_t *r = wpn_percep_at(i);
+        vision[i] = r ? r->max_vision : -1.0f;
+        if (r) { seeing++; with_dive += r->grenade_dive > 0.0f; CHECK(r->grenade_dive <= 1.0f, "variant %u: grenade_dive %.2f is a chance", i, r->grenade_dive); }
+    }
+    CHECK(seeing > 0 && with_dive > 0, "some actor dives from a grenade (%u of %u rows)", with_dive, seeing);
+    memcpy(old, blob, poff);
+    for (unsigned i = 0; i < nv; i++) memcpy(old + poff + 52u * i, blob + poff + 56u * i, 52);
+    old[4] = 14;
+    CHECK(weapon_defs_load(old, poff + 52u * nv) == 0 && wpn_percep_rows() == nv && wpn_defs_version() == 14, "the same file as v14 (52 B rows) loads");
+    for (unsigned i = 0; i < nv; i++) {
+        const wpn_percep_t *r = wpn_percep_at(i);
+        CHECK((r != NULL) == (vision[i] >= 0.0f) && (!r || (r->grenade_dive == 0.0f && r->max_vision == vision[i])), "variant %u: the v14 row reads the same, grenade_dive 0", i);
+    }
+    CHECK(weapon_defs_load(old, poff + 52u * nv - 4u) < 0, "a v14 file cut short is refused");
+    CHECK(weapon_defs_load(blob, (uint32_t)n) == 0 && wpn_percep_rows() == nv, "the v15 file loads again");
 }
 static void refuses_bad_spatter(const char *path) {
     static uint8_t blob[131072];
@@ -1106,6 +1139,7 @@ int main(int argc, char **argv) {
         v3_tables();
         refuses_bad_v3(argv[2]);
         refuses_bad_spatter(argc > 4 ? argv[4] : NULL);
+        perception_rows(argc > 4 ? argv[4] : NULL);
         v4_difficulty();
         v4_ai_fire();
         v4_damage();

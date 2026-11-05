@@ -94,7 +94,7 @@ class Bin:
         self.header = h
         (magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo,
          nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3, appear_off, tint_off, ntint, _pad4, pick_off, palette_off, npal, _pad5) = h[:47]
-        assert version in (10, 11, 12, 13, 14)
+        assert version in (10, 11, 12, 13, 14, 15)
         self.vehicle_collision, self.vehicle_collision_damage = vc, (vc0, vc1, vc2)
         self.player_body = player
         d = self.data
@@ -140,11 +140,12 @@ class Bin:
             self.spatter = [struct.unpack_from(ex.SPATTER, d, sro + 12 * i) for i in range(snum)]
             self.end = sro + 12 * snum
         self.percep = []
-        if version >= 14:   # v14: one 52 B perception row per variant after the spatter rows (src/weapon.h wpn_percep_t); the file ends after them
+        if version >= 14:   # v14: one 52 B perception row per variant after the spatter rows (src/weapon.h wpn_percep_t), v15 56 B (+ grenade_dive; a v14 row reads 0 there); the file ends after them
             percep_off = h[51]
             assert percep_off == self.end
-            self.percep = [struct.unpack_from(ex.PERCEP, d, percep_off + 52 * i) for i in range(nv)]
-            self.end = percep_off + 52 * nv
+            stride = 56 if version >= 15 else 52
+            self.percep = [struct.unpack_from(ex.PERCEP if version >= 15 else ex.PERCEP_V14, d, percep_off + stride * i) + (() if version >= 15 else (0.0,)) for i in range(nv)]
+            self.end = percep_off + stride * nv
         self.variant_tags = sorted(self.variants)   # the variant block is sorted by tag; aifire[i] is variant_tags[i]
 
     def trigger(self, weapon, index=0):
@@ -235,7 +236,7 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
-        self.assertIn(version, (10, 11, 12, 13, 14))                                       # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
+        self.assertIn(version, (10, 11, 12, 13, 14, 15))                                       # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
         self.assertEqual((magic, nw, ng), (b"DCWP", 10, 2))                       # v10: zoom sounds; v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
         self.assertEqual(len(self.data), self.bin.end)                           # the blocks follow each other exactly
         self.assertEqual(wo, struct.calcsize(ex.HEADER if version >= 14 else ex.HEADER_V13 if version >= 11 else ex.HEADER_V10))
@@ -405,12 +406,12 @@ class WeaponsBinV4Tests(unittest.TestCase):
 
     def test_header_and_sizes(self):
         b = self.bin
-        self.assertEqual((struct.calcsize(ex.HEADER_V10), struct.calcsize(ex.HEADER_V13), struct.calcsize(ex.HEADER), struct.calcsize(ex.PERCEP)), (144, 156, 164, 52))   # v11: + spatter_link_off, spatter_off, spatter_count, pad; v14: + percep_off, pad x 2
+        self.assertEqual((struct.calcsize(ex.HEADER_V10), struct.calcsize(ex.HEADER_V13), struct.calcsize(ex.HEADER), struct.calcsize(ex.PERCEP)), (144, 156, 164, 56))   # v11: + spatter_link_off, spatter_off, spatter_count, pad; v14: + percep_off, pad x 2; v15: the row is 56 B (v14 52)
         self.assertEqual(struct.calcsize(ex.SPATTER), 12)   # v11: the 12 B packed row (was 32 B)
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 224, 164, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        self.assertEqual(ex.VERSION, 14)
+        self.assertEqual((ex.VERSION, struct.calcsize(ex.PERCEP_V14)), (15, 52))
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -689,12 +690,13 @@ class FreshWeaponsBinTests(unittest.TestCase):
         for r in b.percep:
             self.assertTrue(all(math.isfinite(v) and v >= 0.0 for v in r[1:]), r)   # the reader refuses anything else
             if r[1] == 0.0:
-                self.assertEqual(r, (0,) + (0.0,) * 12)   # no actr: an all zero row, the port keeps its flat sensing
+                self.assertEqual(r, (0,) + (0.0,) * 13)   # no actr: an all zero row, the port keeps its flat sensing
 
     def test_v11_layout(self):
         b = self.bin
-        self.assertEqual((b.version, struct.calcsize(ex.HEADER)), (14, 164))
-        self.assertEqual(b.header[0:2], (b"DCWP", 14))
+        self.assertIn(b.version, (14, 15))   # v15 once assets_build is re-exported
+        self.assertEqual(struct.calcsize(ex.HEADER), 164)
+        self.assertEqual(b.header[0:2], (b"DCWP", b.version))
         self.assertEqual(len(b.data), b.end)
         self.assertEqual((struct.calcsize(ex.SPATTER), struct.calcsize(ex.SPATTER_LINK), ex.SPATTER_COLUMNS), (12, 2, 13))
         self.assertEqual((len(b.spatter_links), b.spatter_count), (len(b.projectiles) * ex.SPATTER_COLUMNS, len(b.spatter)))
@@ -950,7 +952,7 @@ class FreshSpatterEveryMapTests(unittest.TestCase):
             self.skipTest("HALO_XISO not configured")
         for name, count in SPATTER_MAPS.items():
             b = bin_of_bytes(fresh_weapons(name))
-            self.assertEqual(b.version, 14, name)
+            self.assertEqual(b.version, 15, name)
             self.assertEqual(len(b.spatter), count, name)
             self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
             for r in b.spatter:   # no size reached the clamp: no radius, speed, life or reach byte is 255 (the clamp would shorten it)
@@ -1138,7 +1140,7 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertIn(b.header[1], (10, 11, 12, 13, 14), name)
+            self.assertIn(b.header[1], (10, 11, 12, 13, 14, 15), name)
             self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
             for link in b.spatter_links:   # v11: a link names a record or none (v10: no links are read, the lists are empty)
                 self.assertTrue(all(x == ex.NO_SPATTER or x < len(b.spatter) for x in link), name)

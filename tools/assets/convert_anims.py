@@ -171,6 +171,7 @@ DAMAGE_TYPES, DAMAGE_DIRECTIONS, DAMAGE_PARTS = 4, 4, 11   # models/model_animat
 DAMAGE_TABLE = DAMAGE_TYPES * DAMAGE_DIRECTIONS * DAMAGE_PARTS
 SEAT_AIRBORNE_DEAD, SEAT_LANDING_DEAD = 0, 1   # units/units.h _unit_seat_animation_*
 INFO_FLOATS = {0: 0, 1: 2, 2: 3, 3: 4}   # frame_info_type -> floats per frame (dx dy [dyaw] / dx dy dz dyaw)
+DIVE_SLOTS = (4, 5, 6, 7, 30, 31)   # units/units.h _unit_weapon_class_animation_diving_front / back / left / right, evade_left / right (units.c:8537-8553 impulses 8, 9, 10, 11, 6, 7)
 DAMAGE_HEAD = struct.Struct("<4sHHhhHHIIII")   # 32 bytes
 DAMAGE_CLIP = struct.Struct("<fhhBBHI")        # 16 bytes
 DAMAGE_VARIANT = struct.Struct("<IfffHHI")     # 24 bytes
@@ -578,14 +579,31 @@ def damage_variant(tag_index, node):
             "soft_ticks": node["soft ping interrupt ticks"], "hard_ticks": node["hard ping interrupt ticks"], "flags": flags}
 
 
-def bake_damage(table, seat, anims, fields, index, variants):
+def dive_heads(antr, labels):
+    """The `stand` seat's dive and evade clips (DIVE_SLOTS) of the weapon classes whose weapon types name one of `labels` ('' = unarmed is always in), as antr animation indices.
+    OpenCE: actions.c:3495 actor_action_try_to_dive picks among them (global_dive_animation_table :673) and units.c:8678 unit_test_animation_impulse asks the unit's own weapon class;
+    biped_update_moving applies their frame info.  The port (F-PARITY-EVADE step 2) finds them by name from the weapon class' idle (anim_find_related) and moves the unit by the DCDA frame info."""
+    out = []
+    want = set(labels) | {""}
+    for seat in antr["units"]:
+        if (seat["label"] or "").lower() != "stand":
+            continue
+        for cls in seat["weapons"]:
+            if not ({(wt["label"] or "").lower() for wt in cls["weapon types"]} & want):
+                continue
+            slots = [x["animation"] for x in cls["animations"]]
+            out += [slots[k] for k in DIVE_SLOTS if k < len(slots) and slots[k] is not None and slots[k] >= 0]
+    return out
+
+
+def bake_damage(table, seat, anims, fields, index, variants, dive=()):
     """'DCDA' blob.  table: the antr `unit damage` animation indices (-1 none); seat: the `stand` seat's (airborne-dead,
     landing-dead) antr animation indices; anims: anim_lib.load_antr clips; fields: clip_fields; index: usable_index;
-    variants: damage_variant rows.  -> (blob, report)"""
+    variants: damage_variant rows; dive: dive_heads() of an AI actor's graph (their frame info is baked too: root motion of the dive, DCDA clip flag `used`).  -> (blob, report)"""
     n = len(anims)
     baked = lambda i: index.get(i, -1) if i is not None and 0 <= i < n else -1   # noqa: E731
     used, dropped = set(), []
-    for head in [x for x in list(table) + list(seat) if x is not None and 0 <= x < n]:
+    for head in [x for x in list(table) + list(seat) + list(dive) if x is not None and 0 <= x < n]:
         c = head
         while c is not None and 0 <= c < n and c not in used:   # the permutation chain, once each (the port guards a loop the same way)
             used.add(c)
@@ -1681,7 +1699,7 @@ def main(argv):
         variants = [damage_variant(t.index, t.node) for t in bipeds_of.get(at, [])]
         if not variants:
             continue
-        blob, rep = bake_damage(table, stand_seat(node), anims, clip_fields(pak[at][1]), index, variants)
+        blob, rep = bake_damage(table, stand_seat(node), anims, clip_fields(pak[at][1]), index, variants, [h for h in dive_heads(node, actor_labels[at]) if h in index] if at in actor_labels else ())   # only the dive clips the pak keeps: a trimmed graph (a10) bakes no root motion for clips it does not hold (no RAM added)
         if not rep["table_populated"] and rep["airborne_dead"] < 0 and rep["landing_dead"] < 0:
             print(f"  damage {by_index[at].path:47} no death or ping clip at all: no DCDA (the runtime keeps its old behaviour)")
             continue

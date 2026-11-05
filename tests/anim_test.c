@@ -972,6 +972,16 @@ static void fire_real(void) {
     CHECK(ticks + 1 == 9 && frame == 9, "marine soft ping 107 is cleared on tick 9 (the counter hits frame 9), after showing frames 0 .. 8");
 }
 
+/* F-PARITY-EVADE: the dive clip names are units.c:8537-8553's six slots in gameplay.h GP_DIVE_* order, found from the weapon class' idle; the clip is frame_count - 1 ticks, its pose is the frame whose motion just ran. */
+static void synthetic_dive(void) {
+    CHECK(strcmp(anim_dive_action(0), "dive-front") == 0 && strcmp(anim_dive_action(1), "dive-back") == 0 && strcmp(anim_dive_action(2), "dive-left") == 0 &&
+          strcmp(anim_dive_action(3), "dive-right") == 0 && strcmp(anim_dive_action(4), "evade-left") == 0 && strcmp(anim_dive_action(5), "evade-right") == 0 && !anim_dive_action(6),
+          "the dive clip names, in GP_DIVE order");
+    CHECK(anim_dive_ticks(2) == 0 && anim_dive_ticks(3) == 2 && anim_dive_ticks(40) == 39, "a dive is frame_count - 1 ticks; a clip under 3 frames is none");
+    CHECK(anim_dive_pose_frame(0, 40) == 0 && anim_dive_pose_frame(1, 40) == 0 && anim_dive_pose_frame(2, 40) == 1 && anim_dive_pose_frame(39, 40) == 38 && anim_dive_pose_frame(60, 40) == 38 &&
+          anim_dive_pose_frame(5, 1) == 0, "the pose is the frame whose motion just ran, held at frame_count - 2");
+}
+
 int main(int argc, char **argv) {
     size_t mn, an;
     synthetic_device();
@@ -981,6 +991,7 @@ int main(int argc, char **argv) {
     synthetic_hold();
     synthetic_fire();
     synthetic_melee();
+    synthetic_dive();
     models_pak = slurp(argc > 1 ? argv[1] : "assets_build/a10/models.pak", &mn);
     anims_pak = slurp(argc > 2 ? argv[2] : "assets_build/a10/anims.pak", &an);
     if (anims_pak) {

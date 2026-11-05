@@ -943,6 +943,20 @@ int anim_overlay_restarts(int current_action, int new_action) {
     return new_action >= ANIM_OVERLAY_PRIMARY_RECOIL && new_action < ANIM_OVERLAY_ACTIONS && new_action >= current_action;   /* units.c:3523 */
 }
 
+const char *anim_dive_action(unsigned kind) {
+    static const char *const names[] = { "dive-front", "dive-back", "dive-left", "dive-right", "evade-left", "evade-right" };
+    return kind < sizeof(names) / sizeof(names[0]) ? names[kind] : NULL;
+}
+
+unsigned anim_dive_ticks(int frame_count) { return frame_count >= 3 ? (unsigned)(frame_count - 1) : 0u; }
+
+int anim_dive_pose_frame(unsigned age, int frame_count) {
+    const int last = frame_count - 2;
+    if (last < 0) return 0;
+    const int frame = age > 0 ? (int)age - 1 : 0;
+    return frame < last ? frame : last;
+}
+
 int anim_overlay_may_start(int unit_state) {
     switch (unit_state) {   /* units.c:3527-3540 */
     case ANIM_UNIT_HARD_PING: case ANIM_UNIT_DYING_AIRBORNE: case ANIM_UNIT_DYING: case ANIM_UNIT_ENTERING_SEAT:

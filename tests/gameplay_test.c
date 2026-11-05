@@ -2711,6 +2711,102 @@ static float melee_loss(unsigned kind, unsigned faction, const float at[3], floa
     if (actor_out) *actor_out = r.actor == s ? s : r.actor;
     return before - game.actors[s].health;
 }
+/* F-PARITY-EVADE: the dive. OpenCE actions.c:3495 actor_action_try_to_dive starts the unit's animation impulse, the clip's frame info then moves and turns it (bipeds.c:3643-3774:
+ * turn by dyaw first, then dx forward / dy left in the new frame; units.c:10385 the last frame's info is never applied). The clip's length and frame info are the level's (ops). */
+typedef struct { int shots, dives, seen[64], nseen; unsigned kind; uint32_t id; float to[3], at[3]; } dive_fixture_t;
+static unsigned dive_ticks_fn(void *user, int actor, unsigned kind) { (void)user; (void)actor; return kind == GP_DIVE_LEFT ? 12u : kind == GP_DIVE_FRONT ? 40u : 0u; }
+static int dive_motion_fn(void *user, int actor, unsigned kind, unsigned frame, float out[3]) {
+    dive_fixture_t *f = user;
+    (void)actor; (void)kind;
+    if (f->nseen < 64) f->seen[f->nseen++] = (int)frame;
+    if (frame >= 11u) return 0;   /* the last frame has no info */
+    out[0] = 0.10f; out[1] = 0.02f; out[2] = 0.10f;
+    return 1;
+}
+static void dive_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
+    dive_fixture_t *f = user;
+    f->shots += kind == GP_EVENT_ACTOR_SHOT;
+    if (kind == GP_EVENT_ACTOR_DIVE) { f->dives++; f->id = id; f->kind = (unsigned)to[2]; memcpy(f->to, to, sizeof(f->to)); memcpy(f->at, pos, sizeof(f->at)); }
+}
+static float dive_world_trace(void *user, const float from[3], const float to[3], float radius) { (void)user; (void)from; (void)to; (void)radius; return 1.0f; }
+static int dive_world_move(void *user, float pos[3], const float delta[3]) { (void)user; for (int k = 0; k < 3; k++) pos[k] += delta[k]; return 0; }
+static void ai_dive(void) {
+    dive_fixture_t f = {0};
+    gameplay_world_t w = { dive_world_trace, dive_world_move, dive_event, &f, NULL, NULL, NULL, NULL };
+    gameplay_init(&game, 1, 77);
+    int e = gameplay_spawn(&game, 1, 0, 1, GP_ELITE, GP_COVENANT, enemy, 3.14159f);
+    gameplay_actor_t *a = &game.actors[e];
+    gameplay_set_dive_ops(NULL);
+    CHECK(!gameplay_actor_dive(&game, a, GP_DIVE_LEFT, &w) && gameplay_actor_diving(&game, a) == -1, "no ops: nobody dives");
+    ticks(120, &w);
+    CHECK(f.shots > 0, "the elite fights before the dive (%d shots)", f.shots);
+    gameplay_dive_ops_t ops = { dive_ticks_fn, dive_motion_fn, &f };
+    gameplay_set_dive_ops(&ops);
+    CHECK(!gameplay_actor_dive(&game, a, GP_DIVE_BACK, &w) && !gameplay_actor_dive(&game, a, GP_DIVE_KINDS, &w), "a kind the actor has no clip for is refused (ticks 0), as is a kind out of range");
+    a->melee_state = GP_MELEE_SWING;
+    CHECK(!gameplay_actor_dive(&game, a, GP_DIVE_LEFT, &w), "a swing owns the body");
+    a->melee_state = GP_MELEE_CHARGE;
+    CHECK(!gameplay_actor_dive(&game, a, GP_DIVE_LEFT, &w), "and a charge does not dive (actions.c:4770)");
+    a->melee_state = GP_MELEE_NONE;
+    game.gren[e].wind = 3;
+    CHECK(!gameplay_actor_dive(&game, a, GP_DIVE_LEFT, &w), "no dive in the wind-up of a throw");
+    game.gren[e].wind = 0;
+    a->dcrouch = GP_DCROUCH_DOWN;
+    CHECK(!gameplay_actor_dive(&game, a, GP_DIVE_LEFT, &w), "a crouched actor does not dive (the stand seat's clips only)");
+    a->dcrouch = 0;
+    a->goal_valid = 1; a->goal[0] = 30.0f; a->goal[1] = 0.0f; a->goal[2] = 0.0f;
+    const float yaw0 = a->yaw, x0 = a->pos[0], y0 = a->pos[1];
+    const int shots0 = f.shots;
+    int started = gameplay_actor_dive(&game, a, GP_DIVE_LEFT, &w);
+    CHECK(started == 1 && f.dives == 1 && f.id == a->id && f.kind == GP_DIVE_LEFT, "the dive starts and says so (started %d dives %d id %u/%u kind %u)", started, f.dives, (unsigned)f.id, (unsigned)a->id, f.kind);
+    CHECK(fabsf(f.to[0] - cosf(yaw0)) < 1e-3f && fabsf(f.to[1] - sinf(yaw0)) < 1e-3f && f.at[0] == x0, "the event carries the facing and the feet");
+    CHECK(gameplay_actor_diving(&game, a) == GP_DIVE_LEFT && !a->goal_valid && !gameplay_actor_dive(&game, a, GP_DIVE_LEFT, &w), "diving, the goal dropped, no second dive on top");
+    gameplay_t mid;
+    memset(&mid, 0, sizeof(mid));
+    ticks(5, &w);
+    CHECK(gameplay_actor_dive_age(&game, a) == 5 && gameplay_actor_diving(&game, a) == GP_DIVE_LEFT, "five ticks in: the clip's frame 5");
+    CHECK(gameplay_copy(&mid, &game) == 0 && gameplay_actor_diving(&mid, &mid.actors[e]) == GP_DIVE_LEFT && gameplay_actor_dive_age(&mid, &mid.actors[e]) == 5, "a checkpoint copy keeps the dive and its age");
+    gameplay_release(&mid);
+    ticks(7, &w);
+    CHECK(gameplay_actor_diving(&game, a) == -1 && gameplay_actor_dive_age(&game, a) == 0, "the clip's 12th tick ends it");
+    CHECK(f.shots == shots0, "no shot, no throw while it dives (%d -> %d)", shots0, f.shots);
+    int in_order = f.nseen == 12;
+    for (int k = 0; k < f.nseen && k < 12; k++) in_order &= f.seen[k] == k;
+    CHECK(in_order, "the clip's frames 0..11 were read once each, in order (%d reads)", f.nseen);
+    float yaw = yaw0, x = x0, y = y0;
+    for (int k = 0; k < 11; k++) { yaw += 0.10f; x += 0.10f * cosf(yaw) - 0.02f * sinf(yaw); y += 0.10f * sinf(yaw) + 0.02f * cosf(yaw); }
+    CHECK(fabsf(a->yaw - yaw) < 1e-3f && fabsf(a->pos[0] - x) < 1e-3f && fabsf(a->pos[1] - y) < 1e-3f, "the root motion: turn first, then forward / left in the new frame (%f %f %f vs %f %f %f)", a->pos[0], a->pos[1], a->yaw, x, y, yaw);
+    ticks(120, &w);
+    CHECK(f.shots > shots0, "and it fights again afterwards");
+    CHECK(gameplay_actor_dive(&game, a, GP_DIVE_FRONT, &w) == 1, "a clip of 40 ticks starts");
+    a->state = GP_DEAD;
+    CHECK(gameplay_actor_diving(&game, a) == -1, "a dead actor does not dive");
+    gameplay_set_dive_ops(NULL);
+}
+
+/* A dive and a charge are both the body's animation: the hunter of melee_ai, in reach, dives first; no charge starts under the clip (actor_move_animation_busy), it charges after. */
+static void dive_melee(void) {
+    int idx = gameplay_variant_index(B30_HUNTER);
+    const wpn_ai_fire_t *hf = idx >= 0 ? wpn_ai_fire_at((unsigned)idx) : NULL;
+    if (!hf || hf->melee_range != 4.0f) { puts("SKIP dive vs melee: the weapons.bin given is not b30's"); return; }
+    bind_weapon_tables();
+    dive_fixture_t f = {0};
+    gameplay_world_t w = { dive_world_trace, dive_world_move, dive_event, &f, NULL, NULL, NULL, NULL };
+    gameplay_dive_ops_t ops = { dive_ticks_fn, dive_motion_fn, &f };
+    gameplay_set_dive_ops(&ops);
+    gameplay_init(&game, 1, 21);
+    float at[3] = { 3.5f, 0, 0 };
+    int h = spawn_melee(80, GP_HUNTER, B30_HUNTER, at, 3.14159f);
+    game.actors[h].cooldown = 1000;
+    CHECK(h >= 0 && gameplay_actor_dive(&game, &game.actors[h], GP_DIVE_LEFT, &w) == 1, "the hunter in melee reach starts a dive");
+    int started = 0;
+    for (int t = 0; t < 12; t++) { ticks(1, &w); started |= game.actors[h].melee_state != GP_MELEE_NONE; }
+    CHECK(!started && gameplay_actor_diving(&game, &game.actors[h]) == -1, "no charge, no swing under the dive clip (%d)", started);
+    for (int t = 0; t < 200 && !started; t++) { ticks(1, &w); started |= game.actors[h].melee_state != GP_MELEE_NONE; }
+    CHECK(started, "and it charges once the clip is over");
+    gameplay_set_dive_ops(NULL);
+}
+
 static void melee_fan(void) {
     wpn_melee_t m = pistol_melee();
     const float near_hunter[3] = {0.6f, 0, 0}, far_hunter[3] = {1.6f, 0, 0};
@@ -3772,6 +3868,10 @@ static void jackal_crouch(void) {
     float x0 = a->pos[0];
     ticks(5, &w);
     CHECK(a->pos[0] == x0, "crouched behind its shield it does not walk to its firing position (%g -> %g)", x0, a->pos[0]);
+    a->ai_flags |= GP_AI_DANGER;   /* src/ai.c danger_escape: a vehicle's or a grenade's way (actions.c:4433 handle_danger_avoidance runs before the fight action's crouch) */
+    ticks(5, &w);
+    CHECK(a->pos[0] > x0 + 0.05f, "a danger goal outranks the crouch halt: it walks out (%g -> %g)", x0, a->pos[0]);
+    a->ai_flags &= (uint16_t)~GP_AI_DANGER;
     a->goal_valid = 0;
     /* the fixed facing: the target 45 degrees out of the 30 degree cone -> it stands for its change facing stand time (5 s) */
     a->pos[0] = 3.5355f; a->pos[1] = -3.5355f;
@@ -4095,14 +4195,14 @@ static void bot_grenade_loot(void) {
 int main(int argc, char **argv) {
     player_damage_scaled();
     bot_grenade_loot();
-    vitals(); shooting_and_persistence(); multiplayer_teams(); body_vitality(); ai(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
+    vitals(); shooting_and_persistence(); multiplayer_teams(); body_vitality(); ai(); ai_dive(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard(); blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10(); }
     else puts("SKIP projectile tests: no a10 weapons.bin given");
     if (argc > 2 && weapon_defs_load_file(argv[2]) == 0) { projectiles_c40(); seated_gunner(); voice_scream(); headshots_c40(); flood_c40(); flood_permutation(); flood_pops(); flood_contact_strikes(); ping_vs_swing(); needle_parent_death(); }
     else puts("SKIP c40 projectile tests: no c40 weapons.bin given");
-    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); sword_permutation(); hunter_ping_swing(); body_test_cap(); jackal_crouch(); jackal_cower(); hunter_berserk(); }
+    if (argc > 3 && weapon_defs_load_file(argv[3]) == 0) { melee_ai(); dive_melee(); sword_permutation(); hunter_ping_swing(); body_test_cap(); jackal_crouch(); jackal_cower(); hunter_berserk(); }
     else puts("SKIP AI melee tests: no b30 weapons.bin given");
     printf("gameplay state %u bytes; %s\n", (unsigned)sizeof(gameplay_t), failures ? "FAILED" : "ok");
     return failures != 0;

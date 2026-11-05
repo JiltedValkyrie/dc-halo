@@ -52,11 +52,12 @@ class Perception(unittest.TestCase):
 
     def test_the_reader_accepts_v13_without_rows_and_v14_with(self):
         self.assertIn("#define WEAPONS_BIN_V13 13", WEAPON_C)
-        self.assertIn("#define WEAPONS_BIN_VERSION 14", WEAPON_C)
-        self.assertIn("h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_VERSION", WEAPON_C)
+        self.assertIn("#define WEAPONS_BIN_V14 14", WEAPON_C)
+        self.assertIn("#define WEAPONS_BIN_VERSION 15", WEAPON_C)
+        self.assertIn("h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_V14 && h.version != WEAPONS_BIN_VERSION", WEAPON_C)
         self.assertIn('_Static_assert(sizeof(header_t) == 164, "weapons.bin header");', WEAPON_C)
         self.assertIn('_Static_assert(offsetof(header_t, percep_off) == 156, "weapons.bin v11 to v13 header is the first 156 bytes");', WEAPON_C)
-        self.assertIn("const int percep = h.version >= WEAPONS_BIN_VERSION;", WEAPON_C)
+        self.assertIn("const int percep = h.version >= WEAPONS_BIN_V14;", WEAPON_C)
         self.assertIn("const uint32_t ai_stride = h.version >= WEAPONS_BIN_V13 ?", WEAPON_C)   # the AI record is the v13 one in v14 too
         self.assertIn("table.percep_count = percep ? h.variant_count : 0;", WEAPON_C)
         self.assertIn("return table.loaded && i < table.percep_count && table.percep[i].max_vision > 0.0f ? &table.percep[i] : NULL;", WEAPON_C)

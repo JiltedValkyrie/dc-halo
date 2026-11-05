@@ -210,7 +210,7 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 14   # 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 15   # 15: the perception row + the actr's `dive from grenade chance` (52 -> 56 B); 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
               # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring);
               # 7: the actors' defense block (Defenses: the actr defensive block of the kinds the runtime models; header + defense_off, count);
@@ -264,11 +264,12 @@ MELEE_MATERIALS = "<33I"
 # angles in radians). Only the actr kinds the runtime models get a row (DEFENSE_TYPES: the Jackal's `hide behind shield`, docs/ENEMY_BEHAVIOUR.md J2a).
 DEFENSE = "<4B18f"   # crouch type, flags, leader kind, attacking evasion threshold in hundredths (F-GRUNT-GRENADE; was a pad byte), 18 floats
 MAX_DEFENSES = 8                # src/weapon.c MAX_DEFENSES (WPN_MAX_DEFENSES): c40 / d20 carry 8 (3 Jackal / Grunt / Elite pairs and the specops)
-# v14 perception row (src/weapon.h wpn_percep_t, 52 B), parallel to the variants: the actv's actr `perception` fields (OpenCE ai/actor_definitions.h, read by
+# v14 perception row (src/weapon.h wpn_percep_t, 52 B; v15: 56 B, + the grenade dive chance), parallel to the variants: the actv's actr `perception` fields (OpenCE ai/actor_definitions.h, read by
 # ai/actor_perception.c actor_get_vision_distances :1348, actor_visibility_at_point :2398, actor_audibility_at_point :2582) and the actv's `modified vision range`
-# (a value above 0 replaces the maximum vision distance, actor_perception.c:2411-2415). u32 actr flags, then 12 f32 in PERCEP_FIELDS order (distances in wu, angles in radians,
-# times in seconds). A variant without an actr gets an all zero row (max vision distance 0: the port keeps its flat sensing for it).
-PERCEP = "<I12f"
+# (a value above 0 replaces the maximum vision distance, actor_perception.c:2411-2415). u32 actr flags, then 13 f32: the PERCEP_FIELDS (11), the modified vision range, and (v15) the actr's `dive from grenade chance`
+# (ai/actor_definitions.h moving.grenade_dive_chance; actor_perception.c:6252-6256) (distances in wu, angles in radians, times in seconds). A variant without an actr gets an all zero row (max vision distance 0: the port keeps its flat sensing for it).
+PERCEP = "<I13f"
+PERCEP_V14 = "<I12f"   # the v14 row (52 B): the readers of an older file
 PERCEP_FIELDS = ("max vision distance", "central vision angle", "max vision angle", "peripheral vision angle", "peripheral distance", "hearing distance",
                  "notice projectile chance", "notice vehicle chance", "combat perception time", "guard perception time", "non combat perception time")
 APPEAR = "<12B2B2x"             # v8 wpn_appear_t
@@ -1572,12 +1573,12 @@ def held_model_of(weap, hand):
 
 
 def percep_record(actv_node):
-    """The v14 perception row of an actv: its actr's perception block + the actv's modified vision range (zeros without an actr)."""
+    """The v15 perception row of an actv: its actr's perception block + the actv's modified vision range + the actr's dive from grenade chance (zeros without an actr)."""
     actr = actv_node["actor definition"]
     if not actr or not actr.tag:
-        return struct.pack(PERCEP, 0, *([0.0] * 12))
+        return struct.pack(PERCEP, 0, *([0.0] * 13))
     n = actr.tag.node
-    return struct.pack(PERCEP, int(n["flags"]) & 0xFFFFFFFF, *(float(n[f]) for f in PERCEP_FIELDS), float(actv_node["modified vision range"]))
+    return struct.pack(PERCEP, int(n["flags"]) & 0xFFFFFFFF, *(float(n[f]) for f in PERCEP_FIELDS), float(actv_node["modified vision range"]), float(n["dive from grenade chance"]))
 
 
 def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodies, defenses=None, tints=None, appear=None, palette=None, picks=None, percep=None):
@@ -1629,7 +1630,7 @@ def variant_records(m, grenade_equipment, kind_first, triggers, tinfo, reg, bodi
             ai_info["defense"] = defense
         ai_rows.append(ai_row)
         if percep is not None:
-            percep.append(percep_record(a))   # v14
+            percep.append(percep_record(a))   # v14, v15 + the grenade dive chance
         colours = change_colors(a, unit)
         first, count = tints.rows_of(a["unit"]) if tints is not None else (0xFF, 0)
         if appear is not None:   # v8: the change colours and the unit model's tint rows
@@ -1789,7 +1790,7 @@ def mp_bot_rows(mp_body, bodies):
     aifire = struct.pack(AIFIRE, MP_BOT_VARIANT_TAG, mp_body, 0, actor_kinds.GP_MARINE, 0, 0, 0, *floats, 0xFF, 0, 0, 0)   # no defense row, no berserk
     appear = struct.pack(APPEAR, *([255] * (3 * CHANGE_COLORS)), 0xFF, 0)
     pick = struct.pack(CCPICK, *([0xFF, 0] * CHANGE_COLORS))
-    percep = struct.pack(PERCEP, 0, *([0.0] * 12))   # no actr: the level senses for the bot (src/mp_bot.h)
+    percep = struct.pack(PERCEP, 0, *([0.0] * 13))   # no actr: the level senses for the bot (src/mp_bot.h)
     info = dict(tag=MP_BOT_VARIANT_TAG, path="(multiplayer bot)", synthetic=True, weapon=NONE, ai_trigger=NO_DEF, held_model=NO_DEF,
                 aifire=dict(tag=MP_BOT_VARIANT_TAG, body=mp_body, gp_kind=actor_kinds.GP_MARINE, body_vitality=bv, shield_vitality=sv))
     return (variant, aifire, appear, pick, percep), info
