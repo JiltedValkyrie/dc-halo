@@ -4,6 +4,8 @@
 #if defined(_arch_dreamcast) || defined(DISCIO_REAL)
 #include <string.h>
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
+#include <stdbool.h>
+#include <dc/cdrom.h>
 #include <kos/thread.h>
 #endif
 
@@ -101,15 +103,29 @@ out:
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
 /* F-MP-DISC-RETRY: KOS iso_read fails a read with EIO when it finds its own last stream request still marked in progress (cdrom_stream_request, "Previous DMA
- * request"): the short tail of a stream read waits on the transfer count, the flag clears later, in the G1 interrupt. Which reads meet it follows the heap's
- * alignment. A failed read has moved the file position, so go back, let the interrupt run, ask again. A true read error still fails after the tries. MP ELF only. */
+ * request"): a read under 32 B on the stream fd (fs_iso9660.c) asks without blocking and polls the transfer count, the flag clears later, in the G1 interrupt, so the
+ * next request on that stream can come first. Which reads meet it follows the heap's alignment (only a 32 B aligned destination starts a stream).
+ * Two layers. The link wraps cdrom_stream_request (mk/mp.mk): every reader, also the raw freads of the files that stream (sfx.c, audio.c, aivox.c), waits for the interrupt
+ * and asks again, no EIO. disc_fread_retry below is for any other failed read of a routed file: it has moved the file position, so go back, wait, ask again. A true
+ * read error still fails after the tries. MP ELF only: the campaign ELF has the same KOS path and neither layer. */
 #define DISC_RETRIES 8u
+static unsigned disc_retry_rows;
+int __real_cdrom_stream_request(void *buffer, size_t size, bool block);
+int __wrap_cdrom_stream_request(void *buffer, size_t size, bool block);
+int __wrap_cdrom_stream_request(void *buffer, size_t size, bool block) {
+    int rv = __real_cdrom_stream_request(buffer, size, block);
+    for (unsigned i = 0; rv == ERR_SYS && i < DISC_RETRIES; i++) {
+        if (disc_retry_rows < SLOW_ROWS) { disc_retry_rows++; printf("DISC RETRY stream request %lu B, try %u\n", (unsigned long)size, i + 1); }
+        thd_sleep(2);
+        rv = __real_cdrom_stream_request(buffer, size, block);
+    }
+    return rv;
+}
 static size_t disc_fread_retry(void *dst, size_t size, size_t count, FILE *f) {
     const long pos = ftell(f);
     size_t got = disc_fread_impl(dst, size, count, f);
-    static unsigned said;
     for (unsigned i = 0; got != count && ferror(f) && pos >= 0 && i < DISC_RETRIES; i++) {
-        if (said < SLOW_ROWS) { said++; printf("DISC RETRY read at %ld, %lu B, try %u\n", pos, (unsigned long)(size * count), i + 1); }
+        if (disc_retry_rows < SLOW_ROWS) { disc_retry_rows++; printf("DISC RETRY read at %ld, %lu B, try %u\n", pos, (unsigned long)(size * count), i + 1); }
         clearerr(f);
         thd_sleep(2);
         if (fseek(f, pos, SEEK_SET)) break;

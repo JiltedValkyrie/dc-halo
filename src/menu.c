@@ -1756,12 +1756,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         case MP_HUB_CUSTOM: m->page = PAGE_MP_CUSTOM; m->mp_custom_row = MP_CUSTOM_NAME; m->profile_edit = 0; break;   /* UI-09 */
         case MP_HUB_OPTIONS: m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 0; break;   /* UI-12 */
         case MP_HUB_H2H: m->mp_kind = MP_KIND_H2H; m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; m->mp_join_listed = 0; break;
-        default: m->mp_kind = m->mp_hub_row == MP_HUB_FIND ? MP_KIND_FIND : MP_KIND_LAN; m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_XPLAY; break;
+        default: m->mp_kind = m->mp_hub_row == MP_HUB_FIND ? MP_KIND_FIND : MP_KIND_LAN; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m); break;
         }
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_MP_KIND) {   /* FIND MATCH / LOCAL (LAN): CROSSPLAY (LEFT / RIGHT or A), JOIN, HOST; FIND MATCH's JOIN is the signed list, its HOST a listed match */
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_kind_row = (uint8_t)((m->mp_kind_row + ((movement & INPUT_DOWN) ? 1 : MP_KIND_ROWS - 1)) % MP_KIND_ROWS); return MENU_MOVE; }
+        const int kind_first = menu_mp_kind_first(m), kind_rows = MP_KIND_ROWS - kind_first;
+        if (m->mp_kind_row < kind_first) m->mp_kind_row = (uint8_t)kind_first;
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_kind_row = (uint8_t)(kind_first + (m->mp_kind_row - kind_first + ((movement & INPUT_DOWN) ? 1 : kind_rows - 1)) % kind_rows); return MENU_MOVE; }
         if (m->mp_kind_row == MP_KIND_XPLAY) {
             if (!(movement & (INPUT_LEFT|INPUT_RIGHT)) && !(pressed & INPUT_ACCEPT)) return MENU_SILENT;
             if (m->mp_kind == MP_KIND_FIND) {   /* PC CROSSPLAY: native admission only in an MP_OPENCE image, off when a link is up; no PC link otherwise */

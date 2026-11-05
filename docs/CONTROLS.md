@@ -6,7 +6,7 @@ host shows its network address, a HEAD-TO-HEAD (IP) host its public address, a
 listed FIND MATCH host none. JOIN enters ADDRESS and PORT digit by digit: A edits
 or accepts, up/down changes a digit, left/right selects the next digit. FIND MATCH
 JOIN opens the match list: REFRESH, DIRECT CONNECT, the open matches.
-HOST START lights after both players pass the game-data check; A on START loads
+HOST START lights when both players are ready; A on START loads
 the agreed match on both consoles. Alone on LOCAL (LAN) or HEAD-TO-HEAD (IP),
 START is a match against bots. B on either lobby page ends the session and keeps
 the link; during the loading wait, B/Backspace cancels on a fresh press.
@@ -412,10 +412,7 @@ Weapon feedback / far enemies: battery percentage and heat follow held weapon; e
 Field of view (VIDEO > DISPLAY): 40 to 90 degrees in 1 degree steps; Performance, Balanced and Fidelity 60 degrees, Xtreme 70 degrees (HALOCFG v43; Fidelity was 70). Campaign gameplay only, including vehicle view and weapon zoom; cinematics and scripted cameras keep their own lenses. Applies on resume. Saved in optional HALOCFG byte 324 (325 bytes total); old preset saves take their preset lens, old custom saves keep 70 degrees. Hold LEFT / RIGHT on sliders: one step immediately, 400 ms delay, then one step every 140 ms. Short presses move one step.
 
 
-Network admission on `feature/pvp-modern`: HOST/JOIN first shows CHECKING GAME
-DATA. B cancels that check and ends the session while retaining an existing link;
-DISCONNECT closes it. Offline START waits for the link and data worker to finish.
-A connected lobby still cannot start a network match in this checkpoint.
+Network admission: HOST and JOIN start at once. The only check is the version: a different image is refused with DIFFERENT VERSION. B ends the session and keeps an existing link; DISCONNECT closes it.
 
 
 ### Multiplayer VMU leaderboard

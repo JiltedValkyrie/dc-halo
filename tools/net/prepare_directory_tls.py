@@ -16,8 +16,11 @@ def prepare(source,output):
         raise ValueError('output must be outside upstream checkout')
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise FileExistsError('existing artifacts preserved; choose fresh output')
-    data=subprocess.run(['git','-c',f'safe.directory={source.as_posix()}',
-        '-C',str(source),'archive',REVISION,PREFIX],check=True,capture_output=True).stdout
+    # OPENCE_SOURCE may be the checkout or its source/ folder; archive takes its path from the root
+    root=subprocess.run(['git','-c',f'safe.directory={source.as_posix()}','-C',str(source),'rev-parse','--show-toplevel'],
+        check=True,capture_output=True,text=True).stdout.strip()
+    data=subprocess.run(['git','-c',f'safe.directory={root}',
+        '-C',root,'archive',REVISION,PREFIX],check=True,capture_output=True).stdout
     output.mkdir(parents=True,exist_ok=True)
     hashes={}
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:

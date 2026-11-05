@@ -161,18 +161,6 @@ class NetManifestReader(unittest.TestCase):
         (self.root / "1ST_READ.BIN").write_bytes(b"")
         self.run_reader(2, name="--boot")
 
-    @unittest.skipUnless(os.name == "nt", "worker shim uses Windows threads")
-    def test_production_worker_map_table_and_thread_lifecycle(self):
-        exe = self.root / "worker.exe"
-        subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1",
-                        "-DMP_DATA_ROOT=mp_data_test_root()", "-I", str(ROOT / "tests/fixtures/mp_data_kos"),
-                        "-I", str(ROOT / "src"), str(ROOT / "tests/mp_data_worker_test.c"),
-                        str(ROOT / "src/net/mp_data_kos.c"), str(ROOT / "src/net/net_manifest_io.c"),
-                        str(ROOT / "src/map.c"), "-o", str(exe)], check=True)
-        result = subprocess.run([str(exe), str(self.root)], capture_output=True, text=True, timeout=30)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("mp_data_worker: 0 failures", result.stdout)
-
 
 if __name__ == "__main__":
     unittest.main()

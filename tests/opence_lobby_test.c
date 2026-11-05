@@ -52,7 +52,6 @@ int mp_data_poll_native(int *error) {
     memset(data_output->source_sha256,0x5a,32);return 1;
 }
 void mp_data_cancel(void) { cancelled=1; }
-void mp_data_background(void) {}
 void *menu_native_arena_acquire(size_t n,uint32_t *g) {
     if (active || n>sizeof arena) return NULL;
     active=1;++loans;*g=++generation;return &arena.native;

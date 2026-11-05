@@ -7,7 +7,7 @@
  *
  * Who the player is on the wire (HELLO / WELCOME): the callsign is the OUTPOST profile's (m->op.tag, 1-4 characters; "SPARTAN" when there is none, Lead 2026-11-03: CE has no default player name, SPARTAN is the human default of MP_BOT_NAMES.md), the colour
  * the team's in TEAM SLAYER (RED / BLUE, OpenCE game_engine.c:7150 team colour) else the profile's (m->op.colour, a hue, outpost_profile.h opp_colour_argb).
- * The build fingerprint hashes the actual boot executable; selected map files are verified by mp_data before admission (once per disc, under the menu: mp_data_background here).
+ * The build value comes from the version string, no disc read (src/net/mp_data_kos.c, her rule 11-05); a listed or joined match is admitted on it alone.
  * The menu owns the only controller; main.c must not tick a second lobby. Online LOAD dispatch never substitutes an offline launch. */
 #define MENU_NET_IMPLEMENTATION
 #include "../menu.h"
@@ -32,9 +32,6 @@ static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
 #define SERIAL_VERBOSE 0
 #endif
 
-#ifndef MP_DATA_PROBE
-#define MP_DATA_PROBE 0
-#endif
 #define NET_POLL_GAP_ROW_MS 3000u
 #define MENU_NET_HUE_RED 0u      /* opp_colour_argb hues: 0 red, 170 blue (240 degrees) */
 #define MENU_NET_HUE_BLUE 170u
@@ -362,39 +359,6 @@ static void native_tick(menu_t *m) {
 }
 #endif
 
-#if MP_DATA_PROBE
-/* DIAGNOSTIC image only, off by default (no code when off). No pad and no link in a
- * hidden run: asks mp_data what mp_lobby_open/poll ask, same calls, from the first
- * menu frame. Rows: frame gaps per 2 s window, and each request's wait. Cap 40 rows. */
-#include <arch/timer.h>
-#include "../map_mp.h"
-static void data_probe_tick(void) {
-    static uint32_t first, window, frames, worst, last, wait_start;
-    static uint8_t rows, step, asking;
-    const uint32_t now = (uint32_t)timer_ms_gettime64();
-    if (!first) first = window = last = now;
-    const uint32_t gap = now - last; last = now;
-    if (gap > worst) worst = gap;
-    frames++;
-    if (now - window >= 2000u && rows < 40u) {
-        printf("MPDATA frames t_ms=%lu n=%lu avg_ms=%lu max_ms=%lu worker=%d\n", (unsigned long)(now - first), (unsigned long)frames,
-               (unsigned long)((now - window) / frames), (unsigned long)worst, mp_data_background_busy());
-        rows++; window = now; frames = 0; worst = 0;
-    }
-    if (asking) {
-        mp_data_result_t r;
-        const int done = mp_data_poll(&r);
-        if (!done) return;
-        printf("MPDATA probe step=%u result=%d error=%d build=%08lx map_crc=%08lx wait_ms=%lu at_ms=%lu\n", (unsigned)step, done, r.error,
-               (unsigned long)r.build, (unsigned long)r.map_crc, (unsigned long)(now - wait_start), (unsigned long)(now - first));
-        asking = 0; step++; return;
-    }
-    /* 0: host map at 5 s, check still running. 1, 2: host map, then join's boot, 3 s after it ended. */
-    const int go = step == 0 ? now - first >= 5000u : step < 3 && !mp_data_background_busy() && now - first >= 45000u + 3000u * step;
-    if (go && mp_data_begin(step == 2 ? -1 : MAP_MP_DEFAULT) == 0) { asking = 1; wait_start = now; }
-}
-#endif
-
 /* her rule 11-05: the failure the session status just turned into, as a pop-up (menu_mp_fail); once, on the change (the link / session serial row prints too) */
 static int menu_net_why(int st) {
     switch (st) {
@@ -419,11 +383,6 @@ static int menu_net_why(int st) {
 
 void menu_net_tick(menu_t *m) {
     static uint8_t last;   /* the status last frame: a new failure is one pop-up */
-    /* Never over a paused campaign: its heap, and it will load again. */
-    if(!m->campaign_active)mp_data_background();
-#if MP_DATA_PROBE
-    data_probe_tick();
-#endif
     directory_runtime_poll();
     online_poll(m);
     relay_guest_poll(m);
@@ -457,7 +416,7 @@ void menu_net_tick(menu_t *m) {
     v->status = (uint8_t)(relay_guest.pending ? NET_PLAY_JOINING : st);
     v->trying = (uint8_t)net_link_trying();
     v->busy = (uint8_t)(mp_lobby_busy(&lobby) || !directory_runtime_drained() || !directory_publish_drained() || !directory_setup_drained() || !directory_relay_drained() || net_link_state()!=NET_L_DOWN);
-    v->checking = lobby.preparing; v->data_error = lobby.data_error; v->verified = lobby.checked;
+    v->checking = 0; v->data_error = lobby.data_error; v->verified = lobby.checked;
     v->can_start = (uint8_t)mp_net_can_start();
     const int up = net_link_state() == NET_L_UP;
     /* F-MP-PUBADDR, typed direct connect only: a listed host never looks up or shows an address (the relay is its address), and neither does a LOCAL (LAN) host (its guest types the LAN address). */
