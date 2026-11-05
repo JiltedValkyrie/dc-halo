@@ -1429,7 +1429,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         c.name = m->mp_kind == MP_KIND_FIND ? "START" : "ADDRESS"; c.value = m->mp_kind == MP_KIND_H2H ? addr : NULL;
         c.note = v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
                  v->ind.state == NET_IND_CONNECTING ? "Opening the connection." : v->ind.state == NET_IND_LEAVING ? "Closing the connection." :
-                 m->mp_kind == MP_KIND_FIND ? "Your match is listed. Go back and HOST to try again." : addr_note;
+                 m->mp_kind == MP_KIND_FIND ? (v->lost || v->error ? "Go back and HOST to try again." : "Opening your match.") : addr_note;
         if (v->lost) { c.status = "CONNECTION LOST"; c.status_colour = MW_WARN; }
         card_draw(p, &c);
     }
@@ -1734,7 +1734,7 @@ static void page_mp(page_t *p, const menu_t *m) {
 static void page_mp_hub(page_t *p, const menu_t *m) {
     static const char *const names[MP_HUB_ROWS] = { "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
     static const char *const notes[MP_HUB_ROWS] = {
-        "Matches on the internet, with Crossplay if you want it.", "Consoles on the same network.",   /* FIND MATCH: Gouache 11-05 */ "One other console, by its address.",
+        "Matches on the internet.", "Consoles on the same network.",   /* FIND MATCH: Gouache 11-05 */ "One other console, by its address.",
         "Your callsign and armour, as others see them.", "Rules, players, items and indicators for matches you host."
     };
     char callsign[MP_CALLSIGN_CAP];
