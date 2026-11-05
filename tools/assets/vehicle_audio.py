@@ -501,7 +501,45 @@ def area_names(boxes, areas, index, pos, nearest=False):
     return {areas[b] for b in range(len(areas)) if (mask == 0 or mask >> b & 1) and areas[b] in index}
 
 
-def machine_census(m, name, index, boxes):
+# F-D40-TERRAIN-REACH (Lead ruling 2026-11-05): d40_terrain is ONE cluster whose union box is 1400 x 1508 x 447 wu (339 render chunks, median 39 x 38 x 23 wu), so area_names puts every
+# machine and every free sentinel of the map "in terrain" although the nearest terrain geometry is 12 to 24 wu from them. A loop only matters in the areas its reach touches: on these maps
+# a placement that area_names gives to more than one BSP keeps the BSPs whose nearest render chunk AABB is within the loop's max_dist (+ SEAM_REACH) of it. A placement held by one BSP,
+# an area with no chunks (d40_space) and an encounter (no position) are untouched; no BSP within reach keeps the whole set. Every other map is byte identical (aabbs None).
+REACH_TRIM_MAPS = ("d40",)
+
+
+def chunk_aabbs(path):
+    """(lo (N,3), hi (N,3)) float64, one AABB per render chunk of a converted BSP (DCBS; sfx_areas.chunk_boxes parses the same records but unions them per cluster)."""
+    import numpy as np
+    d = path.read_bytes()
+    n, off = struct.unpack_from("<I", d, 16)[0], struct.unpack_from("<I", d, 72)[0]
+    b = np.frombuffer(d, dtype=np.dtype([("h", "<u2", 2), ("i", "<u4", 4), ("lo", "<f4", 3), ("hi", "<f4", 3), ("p", "<u4")]), count=n, offset=off)
+    return b["lo"].astype(np.float64), b["hi"].astype(np.float64)
+
+
+def chunk_distance(aabb, pos):
+    """The distance in wu from `pos` to the nearest chunk AABB of one area (0.0 inside one, and for an area with no chunks)."""
+    import numpy as np
+    lo, hi = aabb
+    if not len(lo):
+        return 0.0
+    p = np.asarray(pos, dtype=np.float64)
+    return float(np.sqrt((np.maximum(np.maximum(lo - p, p - hi), 0.0) ** 2).sum(1)).min())
+
+
+def trim_areas(held, aabbs, reach):
+    """The areas a loop of reach `reach` (wu) is needed in. held = [(pos or None, set of areas)], one per placement of the tag; aabbs = area -> chunk_aabbs (an area without an entry has no
+    chunk data and is always kept)."""
+    out = set()
+    for pos, areas in held:
+        keep = areas
+        if pos is not None and len(areas) > 1:
+            keep = {a for a in areas if a not in aabbs or chunk_distance(aabbs[a], pos) <= reach} or areas
+        out |= keep
+    return out
+
+
+def machine_census(m, name, index, boxes, aabbs=None):
     """The machines and controls the scenario places whose tag has an lsnd attachment (docs/AUDIO.md "Machine and control loops"): dict(types, fns, atts,
     snds, machines), indices local (type 0 is the first machine type; the caller offsets them)."""
     import export_vehicles as ev
@@ -512,6 +550,7 @@ def machine_census(m, name, index, boxes):
     models_pak = (ROOT / "assets_build" / name / "models.pak").read_bytes()
     areas = [e["structure bsp"].path.split("\\")[-1] for e in scn["structure bsps"]]
     used = {}                                     # tag index -> (tag, set of areas with a placement)
+    held = {}                                     # tag index -> [(position, areas)] per placement (REACH_TRIM_MAPS)
     for plural, palette in MACHINE_KINDS:
         pal = scn[palette]
         for pl in scn[plural]:
@@ -519,7 +558,10 @@ def machine_census(m, name, index, boxes):
             if not entry["name"]:
                 continue
             tag = entry["name"].tag
-            used.setdefault(tag.index, (tag, set()))[1].update(area_names(boxes, areas, index, tuple(pl["position"]), nearest=True))
+            pos = tuple(pl["position"])
+            there = area_names(boxes, areas, index, pos, nearest=True)
+            used.setdefault(tag.index, (tag, set()))[1].update(there)
+            held.setdefault(tag.index, []).append((pos, there))
     types, fns_all, atts_all, snds, machines = [], [], [], {}, []
     for tag_index in sorted(used):
         tag, bsps = used[tag_index]
@@ -561,6 +603,8 @@ def machine_census(m, name, index, boxes):
                 att["skipped_tracks"] = sum(1 for t in lsnd["tracks"] if t["loop"]) - 1
                 snds[att["track"]["snd"]] = snd_numbers(track["loop"].tag.node, cls_options)
                 att["priority"] = snds[att["track"]["snd"]]["priority"]; att["sclass"] = snds[att["track"]["snd"]]["sclass"]
+                if aabbs is not None:
+                    att["bsps"] = sorted(trim_areas(held[tag_index], aabbs, snds[att["track"]["snd"]]["max_dist"] + SEAM_REACH))
             atts_all.append(att)
         machines.append(dict(tag=tag_index, type=k))
     return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, machines=machines)
@@ -589,7 +633,7 @@ def check_actor_modes(path, refs, start, names):
         raise ValueError(f"{path}: the sound function reads incoming values the runtime does not compute: {', '.join(bad)}")
 
 
-def actor_census(m, name, index, boxes):
+def actor_census(m, name, index, boxes, aabbs=None):
     """The sentinels the scenario places (an encounter's squad, or a free biped) whose biped tag has an lsnd attachment (docs/AUDIO.md "Sentinel hum"): dict(types, fns, atts, snds,
     machines) like machine_census; the machine row's tag is the biped's MODEL tag (the spawn rows' model_tag), the areas are the BSPs of the placements."""
     import export_vehicles as ev
@@ -601,10 +645,12 @@ def actor_census(m, name, index, boxes):
     areas = [e["structure bsp"].path.split("\\")[-1] for e in scn["structure bsps"]]
     every = {a for a in areas if a in index}
     used = {}                                     # biped tag index -> (tag, set of areas)
+    held = {}                                     # biped tag index -> [(position or None, areas)]: an encounter has no position, a free biped does (REACH_TRIM_MAPS)
 
-    def add(unit, bsps):
+    def add(unit, bsps, pos=None):
         if unit is not None and ACTOR_UNITS in unit.tag.path:
             used.setdefault(unit.tag.index, (unit.tag, set()))[1].update(bsps)
+            held.setdefault(unit.tag.index, []).append((pos, set(bsps)))
 
     palette = scn["actor palette"]
     for enc in scn["encounters"]:
@@ -618,7 +664,7 @@ def actor_census(m, name, index, boxes):
     for pl in scn["bipeds"]:
         t = int(pl["type"])
         if 0 <= t < len(bipeds) and bipeds[t]["name"]:
-            add(bipeds[t]["name"], area_names(boxes, areas, index, tuple(pl["position"])) or every)
+            add(bipeds[t]["name"], area_names(boxes, areas, index, tuple(pl["position"])) or every, tuple(pl["position"]))
     types, fns_all, atts_all, snds, machines = [], [], [], {}, []
     for tag_index in sorted(used):
         tag, bsps = used[tag_index]
@@ -661,9 +707,27 @@ def actor_census(m, name, index, boxes):
                 att["skipped_tracks"] = sum(1 for t in lsnd["tracks"] if t["loop"]) - 1
                 snds[att["track"]["snd"]] = snd_numbers(track["loop"].tag.node, cls_options)
                 att["priority"] = snds[att["track"]["snd"]]["priority"]; att["sclass"] = snds[att["track"]["snd"]]["sclass"]
+                if aabbs is not None:
+                    att["bsps"] = sorted(trim_areas(held[tag_index], aabbs, snds[att["track"]["snd"]]["max_dist"] + SEAM_REACH))
             atts_all.append(att)
         machines.append(dict(tag=model_tag, type=k))
     return dict(types=types, fns=fns_all, atts=atts_all, snds=snds, machines=machines)
+
+
+# F-CINE-BANSHEE-AUDIO (her word 2026-11-05: the cutscene and gameplay Banshee must have their engine and contrail): d40's scenario `references` list
+# reaches vehicles\banshee\banshee_cinematic (the cutscene Banshee), whose lsnd tags point at the same two snd! as the gameplay Banshee, so the walk below judged them "also played as a
+# one-shot" and the loops went silent. A vehi tag's attachments (its lsnd tags) are the vehicle's own sounds (OpenCE objects.c attachments_new), not a one-shot of the scenario:
+# on these maps the walk drops the vehi -> lsnd edge of a Banshee tag and nothing else (its model, weapons, effects keep their reach), every other vehicle keeps the whole walk.
+BANSHEE_REFERENCE_MAPS = ("d40",)
+# Loop rate ceilings (AICA budget) of the VEHICLE census' loops (the machine and sentinel loops are not capped), map -> {lsnd loop sound path, lower case: max Hz}. Empty = every loop at its own rate: the d40 Banshee loops are baked at full quality
+# (engine 18,320 samples = 9,160 B, contrail 53,328 samples = 26,664 B at 11025 Hz) because the terrain reach rule (REACH_TRIM_MAPS) frees d40_terrain's door loops. One edit per loop,
+# e.g. "d40": {"sound\\sfx\\vehicles\\banshee_contrail": 7350} = 35,552 samples = 17,776 B (-8,888 B); the planner (sfx_areas.py) re-plans from the new loop size.
+LOOP_RATE_CAPS = {"d40": {}}
+
+
+def loop_cap(name, snd_path):
+    """The ceiling in Hz for one loop sound of map `name`, or None (the loop keeps its own rate)."""
+    return LOOP_RATE_CAPS.get(name, {}).get(snd_path.lower())
 
 
 def other_users(m, name, scn):
@@ -677,7 +741,13 @@ def other_users(m, name, scn):
     class ObjectReach(sa.Reach):
         def deps_of(self, tag):
             return [] if tag.cls == "vehi" else super().deps_of(tag)
-    return ab.other_users(m, ObjectReach(m) if name in build_map.MP_VEHICLE_MAPS else sa.Reach(m), scn)
+
+    class BansheeReach(sa.Reach):
+        def deps_of(self, tag):
+            deps = super().deps_of(tag)
+            return [d for d in deps if not (d and d.cls == "lsnd")] if tag.cls == "vehi" and "banshee" in tag.path.lower() else deps
+    reach = ObjectReach(m) if name in build_map.MP_VEHICLE_MAPS else BansheeReach(m) if name in BANSHEE_REFERENCE_MAPS else sa.Reach(m)
+    return ab.other_users(m, reach, scn)
 
 
 def oneshots(m, name, by_tag, snds_needed_elsewhere):
@@ -777,17 +847,20 @@ def build(name, plan_only=False, jobs=None):
     m = ht.load_map(name)
     scn = m.find("scnr")[0].node
     boxes = []
+    aabbs = {} if name in REACH_TRIM_MAPS else None
     for e in scn["structure bsps"]:
         short = e["structure bsp"].path.split("\\")[-1]
         path = base / "bsp" / f"{short}.dcb"
         boxes.append(sa.chunk_boxes(path) if path.exists() else None)
+        if aabbs is not None and path.exists():
+            aabbs[short] = chunk_aabbs(path)
     report = dict(map=name, notes=[])
     if has_vehicles:
         c = census(m, name, index, boxes, report)
     else:
         c = dict(types=[], fns=[], atts=[], snds={}, areas=[], shots=[])
-    mc = machine_census(m, name, index, boxes)
-    ac = actor_census(m, name, index, boxes)
+    mc = machine_census(m, name, index, boxes, aabbs)
+    ac = actor_census(m, name, index, boxes, aabbs)
     if not c["atts"] and not mc["atts"] and not ac["atts"]:
         clean(base)
         print(f"{name}: no gameplay vehicle, no machine and no sentinel with a looping sound, no vehicle sound")
@@ -844,6 +917,7 @@ def build(name, plan_only=False, jobs=None):
     sounds = {s["index"]: s for s in hm.sounds() if s["index"] in wanted or s["index"] in shots}
     baked, shot_audio, chosen = {}, {}, {}
     horn_audio = None
+    cap_of = {a["track"]["snd"]: loop_cap(name, a["track"]["snd_path"]) for a in c["atts"] if a["track"] is not None}   # LOOP_RATE_CAPS
     with tempfile.TemporaryDirectory(prefix="halovehsnd_") as t, ThreadPoolExecutor(jobs or bake_limits.worker_threads()) as ex:
         tmp = Path(t)
         tags = sorted(wanted)
@@ -854,10 +928,10 @@ def build(name, plan_only=False, jobs=None):
             chosen[tag] = k
             rec = sounds.get(tag)
             if rec is None or k >= len(rec["ranges"]):
-                jobs_list.append(None)
+                jobs_list.append((None, None))
             else:
-                jobs_list.append(dict(rec, ranges=[rec["ranges"][k]]))
-        for tag, r in zip(tags, ex.map(lambda rec: ab.bake_loop(rec, ffmpeg, str(wav2adpcm), tmp, hm.data) if rec else None, jobs_list)):
+                jobs_list.append((dict(rec, ranges=[rec["ranges"][k]]), cap_of.get(tag)))
+        for tag, r in zip(tags, ex.map(lambda job: ab.bake_loop(job[0], ffmpeg, str(wav2adpcm), tmp, hm.data, max_rate=job[1]) if job[0] else None, jobs_list)):
             if r:
                 baked[tag] = r
         for tag, r in zip(shots, ex.map(lambda tag: bake_oneshot(sounds[tag], ffmpeg, str(wav2adpcm), tmp, hm.data) if tag in sounds else None, shots)):
