@@ -14946,6 +14946,9 @@ static void balanced_note(const model_t *m, const placement_t *pl, float dist2) 
  * that second (twice OpenCE's fastest AI weapon, the elite major plasma rifle's ~4.4/s) also gets one serial line immediately,
  * at any DEBUG INFO level, so a boot that never opens VERBOSE still names the actor. */
 static uint32_t aifire_alert_tick;
+static uint8_t aifire_seen[32];   /* the spawn row's variants seen, and the rows printed: a variant index means another actor on the next map (aifire_map_reset) */
+static unsigned aifire_rows;
+static void aifire_map_reset(void) { memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; aifire_alert_tick = 0; }
 static void aifire_watch_frame(void) {
     gameplay_aifire_tick((uint32_t)gameplay.tick);
     uint16_t shots; int slot = gameplay_aifire_worst(&shots);
@@ -29837,7 +29840,6 @@ static void populate_actors(void) {
                     if(shotgun_rows<16) { shotgun_rows++;printf("AI SHOTGUN slot %d kind %d variant %lu trigger %u trigger rof %.2f actor rate %.2f\n",slot,(int)a->kind,(unsigned long)vtag,(unsigned)a->ai_trigger,t?(double)t->rof_final:-1.0,f?(double)f->rate_of_fire:-1.0); }
                 }
                 {   /* AIFIRE spawn row (her d40 Spec Ops report 2026-11-05): once per variant, 16 a boot, VERBOSE tier ("AIFIRE"). delay = the AI pull in ticks on Normal (actor_combat.c:2382-2402), 0: the trigger held (rate 0) */
-                    static uint8_t aifire_seen[32];static unsigned aifire_rows;
                     const unsigned vi=a->variant;
                     if(aifire_rows<16 && a->vlink==GP_VLINK_LINKED && !(aifire_seen[vi>>3]&(1u<<(vi&7)))) {
                         const wpn_trigger_def_t *t=weapon_trigger_at(a->ai_trigger);const wpn_ai_fire_t *f=wpn_ai_fire_at(vi);
@@ -35627,7 +35629,7 @@ static int campaign_begin_state(unsigned difficulty) {
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
-    energy_history_reset();gameplay_init(&gameplay,difficulty,7);if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
+    energy_history_reset();gameplay_init(&gameplay,difficulty,7);aifire_map_reset();if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
     gameplay.friendly_damage=1;   /* game_engine_friendly_damage (game_engine.c:7676): no game engine, the campaign hurts allies too; FIREFIGHT / OUTPOST do not start here and keep their ally rule */
     diag_difficulty_row();   /* F-SPAWN-DIAG: one DIFF row per level start */
     gameplay.player.god_mode=0;

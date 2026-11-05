@@ -363,6 +363,7 @@ static void perception_forget(int slot) {
 }
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
     perception_reset();
+    gameplay_aifire_reset();
     mp_match = NULL;   /* every level start (campaign_begin_state) ends any match; a match sets its hook after this (gameplay.h gameplay_mp_set) */
     gameplay_persistent_t *pool = g->persistent;
     uint16_t cap = g->persistent_cap;
@@ -2192,6 +2193,10 @@ static void flat_shot(gameplay_t *g, gameplay_actor_t *a, int slot, const float 
 static uint16_t aifire_shots[GP_MAX_ACTORS], aifire_worst_shots;
 static int aifire_worst_slot = -1;
 static uint32_t aifire_row_tick;
+void gameplay_aifire_reset(void) {
+    memset(aifire_shots, 0, sizeof(aifire_shots));
+    aifire_worst_shots = 0; aifire_worst_slot = -1; aifire_row_tick = 0;
+}
 void gameplay_aifire_tick(uint32_t tick) {
     if (tick - aifire_row_tick < 30u) return;
     aifire_worst_shots = 0; aifire_worst_slot = -1;

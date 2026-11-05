@@ -2021,11 +2021,11 @@ static void fire_machine(void) {
     p.rate_of_fire = 5.0f;
     in.rof_initial = in.rof_final = 0.0f; in.rof_accel = in.rof_decel = 0;
     in.min_interval = 0;
-    /* a rate of 0: every tick (the weapon limits it) */
+    /* a rate of 0: the trigger is down every tick and the weapon limits it; a weapon with no limit either takes 2 ticks a shot (F-AI-FIRE-FLOOR, ai_fire.h AIF_FLOOR_TICKS) */
     p.rate_of_fire = 0.0f;
     memset(&f, 0, sizeof(f)); n = 0;
     for (int t = 0; t < 40; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
-    CHECK(n >= 5 && pulls[2] - pulls[1] == 1, "rate 0: every tick");
+    CHECK(n >= 5 && pulls[2] - pulls[1] == 2 && pulls[3] - pulls[2] == 2, "rate 0, no weapon limit: every 2 ticks (the floor)");
     p.rate_of_fire = 5.0f;
     /* a charging trigger (the Hunter's fuel rod, items/weapons.c:2863-3010, 3283, 3425; ai_fire.h header): rate 0 would pull every tick and the trigger rate
      * 10 / s every 3, but the weapon charges 37 ticks and then shoots once per cycle of charge + 1 + interval = 41 ticks while the trigger stays down; the first
