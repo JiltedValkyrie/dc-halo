@@ -4973,6 +4973,9 @@ static void draw_lm_layer(void) {
  * the effect matrix is drawn once a tick, each of roll, pitch, yaw, depth, horizontal, vertical a random in [-1, 1] times its maximum times the
  * ramped intensity that also drives the rumble. The matrix position is (x forward = vertical, y left = horizontal, z up = depth), as the source
  * assigns it. The shake moves only the view, never the aim or the collision axes. */
+#ifndef CINE_SHAKE_OFF
+#define CINE_SHAKE_OFF 0   /* test image only (needs SERIAL_VERBOSE 1; Makefile / mk/mp.mk var CINE_SHAKE_OFF, tracker F-CINE-CHIEF-STAR): 1 does not draw the camera shake of a baked scene (set_camera) and prints one row at every BSP load of the scene (play_campaign_scene), so a scene over several BSPs prints one per BSP; every image with SERIAL_VERBOSE 0 gets 0 */
+#endif
 static float shake_translation[3], shake_rotation[3];   /* horizontal, vertical, depth in world units; yaw, pitch, roll in radians */
 
 static float shake_random(uint32_t *seed) {
@@ -5163,6 +5166,9 @@ static void set_camera(void) {
     shz_vec3_t vu = shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]);
     shz_vec3_t vf = shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]);
     float shake = pause_active ? 0.0f : rumble_scripted_scale();   /* a paused frame is still: the scripted effect is kept for the resume (rumble_pause), not drawn */
+#if SERIAL_VERBOSE && CINE_SHAKE_OFF
+    if (cinema_mode) shake = 0.0f;   /* CINE_SHAKE_OFF test image: the baked scene's player_effect shake is not drawn (the rumble ramp and the pack run as before) */
+#endif
     shake_eye = 0.0f;
     if(shake > 0.0f) {
         uint32_t seed = (uint32_t)(timer_ms_gettime64() * 30 / 1000) * 0x9E3779B1u;   /* one shake a tick, as on the Xbox */
@@ -15388,6 +15394,40 @@ static void cine_watch_row(const model_t *m, uint32_t k, int which, const char *
     printf("CINE WATCH placement %lu tag %lu %s: %s | shaders %u, textures mapped %u resident %u (%lu B), kind %d, data %s, hidden-by-card %d\n", (unsigned long)k, (unsigned long)m->tag, which ? "pass" : "arrival", state,
            (unsigned)m->shaders, mapped, resident, bytes, (int)placements[k].kind, m->data ? "loaded" : "MISSING", (int)placements[k].card_far);
 }
+#if SERIAL_VERBOSE
+/* CINE CHIEF (PARITYTEST / SERIAL_VERBOSE images only, compiled out of every other image; tracker F-CINE-CHIEF-STAR): one row per CHANGE of the baked scene Chief's movie_star, near tier,
+ * draw mode, representation, lod, clip blend (start and end, never each of its 5 ticks), parent (objects_attach / detach) or attached children (a helmet in his hand), never a row a frame
+ * (serial 115200 baud). A cinematic OP_CREATE on a live object reuses its slot and zeroes the movie star (cinematic.c OP_CREATE; OpenCE render_objects.c:454 reads the bit per object), so a
+ * c40 / d40 object_create_anew chief shows here as star 1 -> 0 and the tier / mode that follows. tick = scene clock * 30; kid = the model tag of the last actor parented to him. */
+#define CINE_ROW_MAX CINEMATIC_MAX_ACTORS   /* every cutscene actor slot: a Chief in a higher slot would print nothing, a false clean */
+static int32_t cine_row_tick;
+static uint32_t cine_row_obj[CINE_ROW_MAX];   /* cinematic_models: the scene object index of each cutscene placement (slot = placement - static_placement_count) */
+static struct { uint32_t obj; int32_t tick; int star, tier, mode, rep, lod, blend, detach; uint32_t parent, kids, kid; uint8_t used; } cine_row_last[CINE_ROW_MAX];   /* one entry per cutscene slot: no search, so no two Chiefs share an entry and trade it every frame */
+static void cine_chief_row(const model_t *m, const placement_t *pl, unsigned tier, int mode, float dist2) {
+    if (!m->chief || !cinema_mode) return;
+    const int slot = (int)(pl - placements) - (int)static_placement_count;
+    if (slot < 0 || slot >= CINE_ROW_MAX) return;
+    const cinematic_frame_t *frame = cinematic_frame();
+    if (!frame || (uint32_t)slot >= frame->actor_count) return;
+    const uint32_t obj = cine_row_obj[slot];
+    const cinematic_actor_t *a = &frame->actors[slot];
+    const cine_blend_t *bl = cine_blend_of(pl);
+    const unsigned w6 = bl ? bl->w6 : 0;
+    uint32_t kids = 0, kid = 0;
+    for (uint32_t j = 0; j < frame->actor_count; j++)
+        if (frame->actors[j].parent_object == obj) { kids++; kid = frame->actors[j].model_tag; }
+    typeof(cine_row_last[0]) *last = &cine_row_last[slot];
+    const int same = last->used && last->obj == obj && cine_row_tick >= last->tick && last->star == pl->movie_star && last->tier == (int)tier &&
+                     last->mode == mode && last->rep == pl->representation && last->lod == pl->lod && last->blend == (w6 != 0) && last->detach == a->detach_pending &&
+                     last->parent == a->parent_object && last->kids == kids && last->kid == kid;
+    last->tick = cine_row_tick;
+    if (same) return;
+    *last = (typeof(*last)){ obj, cine_row_tick, pl->movie_star, (int)tier, mode, pl->representation, pl->lod, w6 != 0, a->detach_pending, a->parent_object, kids, kid, 1 };
+    printf("CINE CHIEF tick %ld obj %lu slot %d star %d tier %u mode %s rep %u lod %u blend %u parent %ld detach %u kids %lu kid %lu held %u dist %.1f\n", (long)cine_row_tick, (unsigned long)obj,
+           slot, pl->movie_star, tier, mode == IMPOSTOR_DRAW_NEAR ? "near" : mode == IMPOSTOR_DRAW_FAR ? "far" : mode == IMPOSTOR_DRAW_CARD ? "card" : "none", pl->representation, pl->lod, w6,
+           a->parent_object == UINT32_MAX ? -1L : (long)a->parent_object, a->detach_pending, (unsigned long)kids, (unsigned long)kid, pl->cine_held, (double)sqrtf(dist2));
+}
+#endif
 static void draw_models(int translucent) {
     uint32_t n = 0;
     if (!translucent) {
@@ -15745,6 +15785,9 @@ static void draw_models(int translucent) {
             (!pl->seated || (shadow_hero_seated && m->chief)) && !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))   /* a rider: the vehicle's shadow only (user 2026-10-21), the Chief on a value that keeps his volume beside it (her rule 6c) */
             shadow_enqueue(placement_order[k].i, m->chief && shadow_mesh_mode && (cinema_mode || cinematic_on) && !pl->seated ? 0.0f : dist2, cinema_mode && pl->movie_star ? 1e30f : 2.0f * choice.radius_px);   /* the cutscene Chief is first in the queue: at any range he keeps his volume (her rule 6a) */
         if (mode == IMPOSTOR_DRAW_CARD) {
+#if SERIAL_VERBOSE
+            if (!translucent) cine_chief_row(m, pl, 99, mode, dist2);
+#endif
             card_queue[card_count++] = placement_order[k].i;
             placement_card[placement_order[k].i] = 1;
             if (!translucent && pl->actor >= 0 && !cinema_mode) capture_held_card(m, pl);   /* the card has no gun in its hand: the weapon's card goes there */
@@ -15753,6 +15796,9 @@ static void draw_models(int translucent) {
             continue;
         }
         if (mode == IMPOSTOR_DRAW_NONE) {
+#if SERIAL_VERBOSE
+            if (!translucent) cine_chief_row(m, pl, 99, mode, dist2);
+#endif
             if (show_stats == 2 && !translucent && firefight_mode && far_scenery(pl) && objcoll_find_model(m->tag) >= 0) ffp_none++;
             if (!translucent && choice.force_card && !choice.has_card) frame_card_missing++;
             continue;
@@ -15897,6 +15943,9 @@ static void draw_models(int translucent) {
         const unsigned rider_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);
         const unsigned drawn_tier = m->alt_campaign && rider_tier > CHIEF2_TIER_MAX ? CHIEF2_TIER_MAX : rider_tier;   /* the campaign's Halo 2 Chief: MEDIUM at most */
         draw_tier = drawn_tier;
+#if SERIAL_VERBOSE
+        if (!translucent) cine_chief_row(m, pl, drawn_tier, mode, dist2);
+#endif
         /* a WORLD SERIES hero's own opaque parts do NOT receive its volumes (the user's boot: hard triangular holes across Keyes' face and chest: the coarse far mesh's
          * columns shading the near mesh it was cut from); they receive nothing, the soft limb shade is the self shadow. The HEDGEHOG limb prisms keep receiving (7b). */
         /* WORLD SERIES casts onto the body too (user 2026-10-23: "this will be self-cast shadow", as World Series Baseball 2K2 does; WS_SELF_CAST 0
@@ -34735,6 +34784,10 @@ static int cinematic_models(const cinematic_frame_t *frame) {
             return -1;
         }
         placement_t *p=&placements[placement_count++];memset(p,0,sizeof(*p));
+#if SERIAL_VERBOSE
+        cine_row_tick=(int32_t)(frame->elapsed*30.0f+0.5f);
+        if(i<CINE_ROW_MAX) cine_row_obj[i]=a->object_index;
+#endif
         if(models[model].shadow_lifepod) cine_lifepod_scene=1;
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
         p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
@@ -35320,6 +35373,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             }
             loading_show("Preparing cutscene actors", bsp_name);
             memset(cine_watch_seen, 0, sizeof(cine_watch_seen));   /* CINE WATCH: once a BSP load of the scene; cinematic_models runs every frame, and serial blocks */
+#if SERIAL_VERBOSE && CINE_SHAKE_OFF
+            printf("CINE SHAKE OFF: scene %u, the player_effect camera shake is not drawn (CINE_SHAKE_OFF test image)\n", scene);
+#endif
             cine_preload_ran=0;
             if(preload_scene_models(scene,frame->bsp)<0) {
                 char text[96];snprintf(text,sizeof(text),"Cutscene %u (%s) actor load failed",scene,bsp_name);campaign_fail(text);
