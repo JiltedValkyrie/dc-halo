@@ -1980,6 +1980,38 @@ static void fire_machine(void) {
     memset(&f, 0, sizeof(f)); n = 0;
     for (int t = 0; t < 80; t++) if (ai_fire_step(&f, &in, &rng, lof_cb, &lof, aim)) pulls[n++] = t;
     CHECK(n >= 3 && pulls[2] - pulls[1] == 8, "elite major plasma rifle: a shot every 8 ticks (%d)", n >= 3 ? pulls[2] - pulls[1] : -1);
+    /* her d40 report 2026-11-05 (Elite Spec Ops with the plasma rifle "shoot every tick"): the d40 variant's numbers (actv rate 10, burst 0.75-1.1 s, pause 0.5-0.7 s,
+     * moving pattern {0, 0.75, 0.75, 2}, new target {0.75, 1.5, 0.75, 2}) on the plasma rifle trigger (7 -> 10 / s, +5 / -34 per 255 a tick), 300 ticks on every difficulty
+     * row (rate x 0.8 / 1 / 1.2 / 1.5), still and moving: at most 60 shots (the old max() model gave 10 a second inside a burst, about 180 here; the new model 26-45, the Easy moving row the most: its pause is x0.75), no gap under 4 ticks, a burst pause of 15+ */
+    {
+        wpn_ai_fire_t sp; memset(&sp, 0, sizeof(sp));
+        sp.rate_of_fire = 10.0f; sp.projectile_error = 0.01309f; sp.first_burst_delay_hi = 0.25f;
+        sp.target_track_fraction = 1.0f; sp.target_lead_fraction = 0.9f; sp.burst_origin_radius = 0.2f; sp.burst_origin_angle = 0.0873f;
+        sp.burst_return_lo = 0.2f; sp.burst_return_hi = 0.3f; sp.burst_return_angle = 0.1396f;
+        sp.burst_duration_lo = 0.75f; sp.burst_duration_hi = 1.1f; sp.burst_separation_lo = 0.5f; sp.burst_separation_hi = 0.7f;
+        sp.new_target = (wpn_ai_pattern_t){0.75f, 1.5f, 0.75f, 2.0f}; sp.moving = (wpn_ai_pattern_t){0.0f, 0.75f, 0.75f, 2.0f};
+        const float rate_row[4] = {0.8f, 1.0f, 1.2f, 1.5f};
+        int worst_shots = 0, worst_gap = 999, longest_pause = 0;
+        for (int moving = 0; moving < 2; moving++) for (int d = 0; d < 4; d++) {
+            ai_fire_in_t si; memset(&si, 0, sizeof(si));
+            si.p = &sp; si.fire = 1; si.moving = moving; si.target_ticks = 1000;
+            si.rows = (ai_fire_rows_t){rate_row[d], 1, 1, 1, 1};
+            si.rof_initial = 7.0f; si.rof_final = 10.0f; si.rof_accel = 5; si.rof_decel = 34;
+            si.head[2] = 0.3f; si.target[0] = 6.0f; si.target[2] = 0.3f;
+            ai_fire_t sf; memset(&sf, 0, sizeof(sf));
+            uint32_t srng = 12345u + (uint32_t)(moving * 4 + d);
+            int shots = 0, last = -1;
+            for (int t = 0; t < 300; t++) {
+                if (!ai_fire_step(&sf, &si, &srng, lof_cb, &lof, aim)) continue;
+                if (last >= 0) { if (t - last < worst_gap) worst_gap = t - last; if (t - last > longest_pause) longest_pause = t - last; }
+                last = t; shots++;
+            }
+            if (shots > worst_shots) worst_shots = shots;
+        }
+        CHECK(worst_shots <= 60, "Spec Ops plasma rifle: at most 60 shots in 300 ticks on every difficulty, still or moving (%d)", worst_shots);
+        CHECK(worst_gap >= 4, "Spec Ops plasma rifle: never a shot under 4 ticks after the last (%d)", worst_gap);
+        CHECK(longest_pause >= 15, "Spec Ops plasma rifle: a burst pause of 15+ ticks (%d)", longest_pause);
+    }
     /* rate 0 (the trigger held every bursting tick): the needler ramps 3 -> 10 / s (+0.067 a tick): 10 ticks, then faster to 3 */
     p.rate_of_fire = 0.0f;
     in.rof_initial = 3.0f; in.rof_final = 10.0f; in.rof_accel = 17; in.rof_decel = 57;

@@ -29691,6 +29691,16 @@ static void populate_actors(void) {
                     const wpn_ai_fire_t *f=wpn_ai_fire_at(a->variant);
                     if(shotgun_rows<16) { shotgun_rows++;printf("AI SHOTGUN slot %d kind %d variant %lu trigger %u trigger rof %.2f actor rate %.2f\n",slot,(int)a->kind,(unsigned long)vtag,(unsigned)a->ai_trigger,t?(double)t->rof_final:-1.0,f?(double)f->rate_of_fire:-1.0); }
                 }
+                {   /* AIFIRE spawn row (her d40 Spec Ops report 2026-11-05): once per variant, 16 a boot, VERBOSE tier ("AIFIRE"). delay = the AI pull in ticks on Normal (actor_combat.c:2382-2402), 0: the trigger held (rate 0) */
+                    static uint8_t aifire_seen[32];static unsigned aifire_rows;
+                    const unsigned vi=a->variant;
+                    if(aifire_rows<16 && a->vlink==GP_VLINK_LINKED && !(aifire_seen[vi>>3]&(1u<<(vi&7)))) {
+                        const wpn_trigger_def_t *t=weapon_trigger_at(a->ai_trigger);const wpn_ai_fire_t *f=wpn_ai_fire_at(vi);
+                        const float rate=f?f->rate_of_fire:0.0f;const unsigned delay=rate>0.0f ? (unsigned)lrintf(30.0f/rate) : 0u;
+                        aifire_seen[vi>>3]|=(uint8_t)(1u<<(vi&7));aifire_rows++;
+                        printf("AIFIRE spawn: variant %u trigger %u rof %.2f..%.2f actor rate %.2f delay %u ticks\n",vi,(unsigned)a->ai_trigger,t?(double)t->rof_initial:-1.0,t?(double)t->rof_final:-1.0,(double)rate,delay<2u&&delay?2u:delay);
+                    }
+                }
                 unsigned span=v->grenade_max>=v->grenade_min ? v->grenade_max-v->grenade_min+1u : 1u;
                 a->grenades=a->grenade_type==GP_NO_WEAPON ? 0 : (uint8_t)(v->grenade_min+(s->id*2654435761u>>16)%span);
             }
