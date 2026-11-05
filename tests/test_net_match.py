@@ -16,7 +16,6 @@ C = r'''
 int mp_data_begin(int m) { (void)m; return 0; }
 int mp_data_poll(mp_data_result_t *o) { o->build = 1; o->map_crc = 7; o->error = 0; return 1; }
 void mp_data_cancel(void) {}
-void mp_data_background(void) {}
 int main(void) {
     static mp_lobby_t l; static net_session_t s;
     s.state = NET_S_JOINED; s.proto = NET_PROTO; s.role = NET_ROLE_HOST; s.peer_nonce = 5; s.match.seed = 9;

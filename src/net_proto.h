@@ -71,7 +71,7 @@ enum { NET_R_NONE = 0, NET_R_OLD, NET_R_NEW, NET_R_BUILD, NET_R_FULL, NET_R_CLOS
 enum { NET_RX_DROP = 0, NET_RX_CONTROL, NET_RX_DATA };   /* what net_session_recv did with a packet */
 
 /* The match the host sends in WELCOME (network_client_manager.c:1836-1880 accepted {random seed, machine index}, plus the lobby record's map and variant,
- * network_game_manager.h:33-78). The guest checks map_crc against its own disc's map data and leaves with BYE NET_R_MAP on a mismatch. */
+ * network_game_manager.h:33-78). The guest checks map_crc against its own build's value for that map (src/net_version.h, no disc read) and leaves with BYE NET_R_MAP on a mismatch. */
 typedef struct { uint8_t slot, map, gametype, score; uint32_t seed, map_crc; } net_match_t;
 
 /* One player as the plates show it: colour = the team colour in team games (OpenCE game_engine.c:7150), else the profile colour; the caller picks it. */
@@ -81,7 +81,7 @@ typedef struct {
     uint8_t role, state, reason, link;              /* reason: why REFUSED / CLOSED; link: NET_LINK_* of this machine (src/net.h), sent in HELLO for the row */
     uint8_t proto;                              /* explicit wire mode, fixed before the first packet */
     uint8_t self_closed;                            /* this machine sent BYE: a host that quit takes no new guest */
-    uint32_t build;                                 /* caller's executable fingerprint: equal or refuse */
+    uint32_t build;                                 /* caller's version value (src/net_version.h): equal or refuse */
     uint32_t peer_ip; uint16_t peer_port;           /* host: learned from the first good HELLO; guest: what the player typed */
     uint16_t seq_out, seq_in, in_bits; uint8_t in_any, peer_link;   /* seq_out: last seq sent; seq_in + in_bits: the receive window (newest seen, 16 before it); in_any: window started */
     uint32_t t_start, t_rx, t_hello, t_ping;        /* ms: session start (join timer), last accepted packet (drop timer), last HELLO sent, last PING sent */

@@ -86,7 +86,7 @@ class MpEngineHost(unittest.TestCase):
         self.run_c([], "mp_settings_test.c", "mp_settings")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_settings_test.c", "mp_settings")
 
-    def test_presets_are_opence(self):   # the 26 rows are generated from OpenCE's builders (game/game_engine.c:5984-6858)
+    def test_presets_are_opence(self):   # the 26 rows are generated from OpenCE's builders (game/game_engine.c build_game_variant_*)
         src = opence_file("game/game_engine.c")
         if src is None:
             self.skipTest(UNAVAILABLE)

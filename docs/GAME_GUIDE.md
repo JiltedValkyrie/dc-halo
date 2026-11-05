@@ -412,7 +412,7 @@ MAIN MENU > MULTIPLAYER starts the multiplayer half: from disc 1 or 2 it asks fo
 
 | Row | What it does |
 |---|---|
-| FIND MATCH | internet matches: PC CROSSPLAY (faint: "PC connections are not available in this build."), JOIN (the match list: REFRESH, DIRECT CONNECT, the open matches; a listed match shows no address), HOST (SET UP MATCH, no bots; lists your match, needs the online setup on a VMU) |
+| FIND MATCH | internet matches: JOIN (the match list: REFRESH, DIRECT CONNECT, the open matches; a listed match shows no address), HOST (SET UP MATCH, no bots; lists your match, needs the online setup on a VMU) |
 | LOCAL (LAN) | consoles on the same network: CROSSPLAY (NONE: Dreamcast consoles only, bots and every map; PC: no bots, only maps PC players have; saved, its own), JOIN (JOIN BY ADDRESS: type the other console's address), HOST (SET UP MATCH; the HOST page shows this console's address on your network) |
 | HEAD-TO-HEAD (IP) | one other console by its address: ADDRESS, PORT, JOIN, HOST (SET UP MATCH; the HOST page asks your router, then a public address service, for your public address) |
 | CUSTOMISE | opens your page: NAME (up to 8 characters, its own: your OUTPOST callsign is not changed; SPARTAN when empty), COLOUR (WHITE, BLACK, RED, BLUE, GRAY, YELLOW, GREEN, PINK, PURPLE, CYAN, COBALT, ORANGE, TEAL, SAGE, BROWN, TAN, MAROON, SALMON; team games use the team colour; default a random one of the first three), SEX (MALE, FEMALE: your voice and build; its own, change it any time; it starts as your OUTPOST profile's, which it never changes), DONE. The name and colour are saved |

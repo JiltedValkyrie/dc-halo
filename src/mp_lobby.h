@@ -1,8 +1,8 @@
 /* MP admission coordinator, owned only by src/net/menu_net.c. No UI or sockets.
  * OpenCE source/networking/network_client_manager.c: accepted_into_game enters
  * PREGAME; map presence/settings checks precede loading (:1315-1344, :1888).
- * DCE adaptation: mp_data verifies executable/map bytes off the frame thread,
- * once per disc per power-on; a checked result answers on the next poll.
+ * DCE adaptation: no map bytes checked at connect (her rule 11-05), only the version
+ * value; mp_data answers on the next poll with no disc read.
  * One net_play_t plus bounded request state; no heap, VRAM or AICA allocation.
  * The data worker owns its temporary stack. Ready/load barriers are separate
  * from gameplay: no caller may treat WELCOME or READY as a playable match. */

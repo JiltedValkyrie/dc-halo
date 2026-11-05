@@ -34,25 +34,6 @@ class WorkerScheduling(unittest.TestCase):
                         *flags, *map(str, sources), "-pthread", "-o", str(exe)], check=True, timeout=60)
         return exe
 
-    def test_dc_sleep_bound_cancel_and_crc_all_build_modes(self):
-        with tempfile.TemporaryDirectory(prefix="mp-worker-scheduling-") as td:
-            root = Path(td)
-            make_stage(root, {"weapons.bin": bytes(range(256)) * 641})
-            boot = bytes(range(251)) * 793
-            (root / "1ST_READ.BIN").write_bytes(boot)
-            output = manifest.build(root, MAP)
-            expected_build = zlib.crc32(b"DCV1" + struct.pack("<I", len(boot)), zlib.crc32(boot))
-            expected_map = manifest.HEADER.unpack_from(output.read_bytes())[3]
-            for native in (0, 1):
-                for verbose in (0, 1):
-                    with self.subTest(native=native, verbose=verbose):
-                        exe = self.compile(root, "mp_data_worker_test.c", native, verbose, ("-DDISCIO_REAL=1",))
-                        result = subprocess.run([str(exe), str(root), f"{expected_build:08x}", f"{expected_map:08x}"],
-                                                capture_output=True, text=True, timeout=30)
-                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                        self.assertIn("mp_data_worker: 0 failures;", result.stdout)
-                        print(result.stdout.splitlines()[-1])
-
     def test_native_worker_lifecycle_remains_unchanged(self):
         with tempfile.TemporaryDirectory(prefix="mp-native-scheduling-") as td:
             root = Path(td); folder = files(root); provision(folder); manifest.build(root, NATIVE_MAP)
@@ -61,7 +42,7 @@ class WorkerScheduling(unittest.TestCase):
                     exe = self.compile(root, "opence_content_worker_test.c", 1, verbose)
                     result = subprocess.run([str(exe), str(root)], capture_output=True, text=True, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    self.assertIn("opence_content_worker: 0 failures; joins=7", result.stdout)
+                    self.assertIn("opence_content_worker: 0 failures; joins=6", result.stdout)
                     print(result.stdout.splitlines()[-1])
 
 
