@@ -27,6 +27,16 @@ class ShippedFilesTests(unittest.TestCase):
         self.assertIsNone(cp.recommended_file("c20"))   # empty Source Default only: nothing shipped
         self.assertIsNone(cp.recommended_file(None))
 
+    def test_no_actor_or_spawn_row_is_disabled_in_any_shipped_profile(self):
+        """Her ruling 2026-11-04 ("keep the spawns"): File > Recommended Settings gives every enemy / ally spawn and biped back. A shipped profile also needs an id her project does not
+        hold yet (ensure_recommended never overwrites a version it already has), so its id is not the id of any version of her live folder (the ids were derived: uuid5)."""
+        for p in sorted((SHIPPED / "profiles").glob("*.json")):
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            self.assertFalse([r for r in raw.get("spawns", []) if r.get("disabled")], p.name)
+            self.assertFalse([r for r in raw["placements"] if r.get("kind") in ("biped", "vehicle") and r.get("disabled")], p.name)
+            self.assertEqual(raw["name"], "Recommended Settings", p.name)
+            self.assertEqual(raw["id"][14], "5", f"{p.name}: id is a uuid5 derived from her version id")
+
     def test_no_local_path_or_user_name_in_shipped_json(self):
         bad = re.compile(r"[A-Za-z]:[\\/]|/Users/|/home/|" + "ji" + "lte", re.I)
         for p in SHIPPED.rglob("*.json"):

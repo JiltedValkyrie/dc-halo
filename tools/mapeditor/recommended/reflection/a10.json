@@ -166,6 +166,9 @@
   }
  },
  "models": {
+  "levels\\a10\\devices\\cryotube\\cryotube": {
+   "levels\\a10\\shaders\\cryo glass": false
+  },
   "vehicles\\fighterbomber\\fighterbomber": {
    "vehicles\\fighterbomber\\shaders\\fb_glass": false,
    "vehicles\\fighterbomber\\shaders\\fb_monitor": false

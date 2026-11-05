@@ -553,9 +553,9 @@
     }
   ],
   "baseline": "6539e46cae7696042158c97414e28fd13c9020754e9ea8fa98e6fd34d851f57c",
-  "created_utc": "2026-11-02T18:35:48.445314+00:00",
-  "id": "88124f74-e463-476e-a972-52c74ce347ad",
-  "name": "Saved 2026-11-02 13:35",
+  "created_utc": "2026-11-05T03:23:45.541026+00:00",
+  "id": "8003acf5-3cb0-5164-8adc-1028f7d43346",
+  "name": "Recommended Settings",
   "placements": [
     {
       "block_index": 15,
@@ -689,6 +689,11 @@
       "kind": "scenery",
       "model_tag": 149,
       "name": "h oxy tank #63",
+      "offset": [
+        0.0,
+        0.0,
+        -0.2
+      ],
       "pos": [
         -62.51018142700195,
         1.7406387329101562,
@@ -701,6 +706,11 @@
       "kind": "scenery",
       "model_tag": 149,
       "name": "h oxy tank #64",
+      "offset": [
+        0.0,
+        0.0,
+        -0.3
+      ],
       "pos": [
         -61.92343521118164,
         2.110743999481201,
@@ -749,6 +759,11 @@
       "kind": "scenery",
       "model_tag": 149,
       "name": "h oxy tank #68",
+      "offset": [
+        0.0,
+        0.0,
+        -0.4
+      ],
       "pos": [
         -62.418270111083984,
         2.1312148571014404,
@@ -1573,18 +1588,6 @@
       ]
     },
     {
-      "block_index": 2,
-      "cutscene_hidden": true,
-      "kind": "machine",
-      "model_tag": 1675,
-      "name": "cryotube #2",
-      "pos": [
-        -54.86940002441406,
-        -4.668222904205322,
-        -0.01422320306301117
-      ]
-    },
-    {
       "block_index": 3,
       "cutscene_hidden": true,
       "kind": "machine",
@@ -1630,18 +1633,6 @@
         -62.17026901245117,
         -4.668222904205322,
         -0.014223216101527214
-      ]
-    },
-    {
-      "block_index": 7,
-      "cutscene_hidden": true,
-      "kind": "machine",
-      "model_tag": 1675,
-      "name": "cryotube #7",
-      "pos": [
-        -53.16986083984375,
-        -4.668222904205322,
-        -0.014223208650946617
       ]
     },
     {
@@ -2057,67 +2048,56 @@
   "source_fingerprint": "6539e46cae7696042158c97414e28fd13c9020754e9ea8fa98e6fd34d851f57c",
   "spawns": [
     {
-      "disabled": true,
       "encounter": "crossfire",
       "id": 19,
       "squad": "last_crewman"
     },
     {
-      "disabled": true,
       "encounter": "crossfire",
       "id": 20,
       "squad": "last_crewman"
     },
     {
-      "disabled": true,
       "encounter": "bridge",
       "id": 34,
       "squad": "pod_crewman_1"
     },
     {
-      "disabled": true,
       "encounter": "bridge",
       "id": 36,
       "squad": "pod_crewman_3"
     },
     {
-      "disabled": true,
       "encounter": "bridge",
       "id": 37,
       "squad": "pod_crewman_4"
     },
     {
-      "disabled": true,
       "encounter": "bridge",
       "id": 38,
       "squad": "pod_crewman_5"
     },
     {
-      "disabled": true,
       "encounter": "bridge",
       "id": 39,
       "squad": "pod_crewman_6"
     },
     {
-      "disabled": true,
       "encounter": "bridge",
       "id": 40,
       "squad": "pod_crewman_7"
     },
     {
-      "disabled": true,
       "encounter": "bridge",
       "id": 41,
       "squad": "pod_crewman_8"
     },
     {
-      "disabled": true,
       "encounter": "bridge",
       "id": 44,
       "squad": "wander_crewman_1"
     },
     {
-      "disabled": true,
       "encounter": "bridge",
       "id": 45,
       "squad": "wander_crewman_2"
