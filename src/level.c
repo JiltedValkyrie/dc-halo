@@ -39041,6 +39041,7 @@ typedef struct {
     mp_bot_t bot[MP_LEVEL_BOTS];           /* bot b is match player b + 1 */
     mp_bot_self_t self[MP_LEVEL_BOTS];
     mp_bot_out_t out[MP_LEVEL_BOTS];
+    uint8_t hop[MP_LEVEL_BOTS];            /* F-MP-BOT-QUIRKS: lift ticks still to apply to bot b's hop (0 = on its feet) */
     mp_bot_trigger_t trig[MP_LEVEL_BOTS];
     float pitch[MP_LEVEL_BOTS];
     uint8_t gren[MP_LEVEL_BOTS];           /* each bot's frags: the human's spawn count (mp_spawn_grenade_max) at each spawn */
@@ -39724,6 +39725,7 @@ static void mp_level_died(mp_run_t *r, int p) {
     if (p == 0) mp_deathvox_play(0, mp_dv_voc(gameplay.player.hit_ownerless, 0, 0, mp_dv_severe(&mp_dv, 0)), cam, 1);   /* F15.y: the human's (a bot's: voice_event) */
     mp_level_kill_feed(r, &msgs, p, credited);
     mp_level_mode_died(r, p, credited);
+    if (credited > 0 && credited <= MP_LEVEL_BOTS && credited != p) mp_bot_killed(&r->bot[credited - 1], r->body[credited].pos, r->body[p].pos, (int32_t)r->match.game.tick);   /* F-MP-BOT-QUIRKS: a teabagger's cue */
     if (show_stats) printf("MP kill: player %d by %d (messages %u / %u), score %ld\n", p, credited, (unsigned)msgs.to_dead, (unsigned)msgs.to_killer,
                            credited >= 0 ? (long)mp_score(&r->match.game, credited, 1) : 0L);
 }
@@ -40071,11 +40073,32 @@ static float mp_level_turn(float from, float to, float step) {   /* from towards
     return from + shz_clampf(d, -step, step);
 }
 
+/* F-MP-BOT-QUIRKS, the jumper's hop: no launch call exists for an actor, so the body is lifted a few times and the mover lands it (a body raised off its floor is
+ * airborne after its next step and falls under the mover's gravity: tests/actor_mover_test.c "0.6 wu above its floor"). Lift schedule 0.24 / 0.14 / 0.08 / 0.04 wu (0.5 in all,
+ * about the player's jump: 2.1 wu/s up against the biped's gravity). The room is checked first, so a hop never lifts a body into a lintel or lands it off a ledge: a point trace
+ * over the head, and a floor under the next two steps (a trace through the feet height 1 and 2 wu ahead must hit). With the old mover (flat arenas) there is no hop. */
+#define MP_HOP_LIFT_TICKS 4
+static int mp_level_hop_room(const gameplay_actor_t *a, const mp_bot_out_t *o) {
+    if (!amove_on()) return 0;
+    const float top[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height }, hi[3] = { a->pos[0], a->pos[1], a->pos[2] + a->height + 0.6f };
+    if (!ff_bot_los(NULL, top, hi)) return 0;   /* a lintel, a ceiling */
+    float dx = o->move ? o->move_to[0] - a->pos[0] : 0.0f, dy = o->move ? o->move_to[1] - a->pos[1] : 0.0f;
+    const float len = shz_sqrtf(dx * dx + dy * dy);
+    if (len < 0.05f) return 1;   /* in place: it lands where it left */
+    dx /= len; dy /= len;
+    for (int k = 1; k <= 2; k++) {
+        const float x = a->pos[0] + dx * (float)k, y = a->pos[1] + dy * (float)k;
+        const float from[3] = { x, y, a->pos[2] + 0.5f }, to[3] = { x, y, a->pos[2] - 0.25f };
+        if (ff_bot_los(NULL, from, to)) return 0;   /* nothing under it: a ledge */
+    }
+    return 1;
+}
+
 /* One tick of bot p's body: turn, walk, fire (mp_bot_out_t of this tick). */
 static float mp_level_mode_speed(const mp_run_t *r, int p);   /* the game type's walking speed (below, with the type's other helpers) */
 static void mp_level_bot_act(mp_run_t *r, int p) {
     const int s = mp_level_bot_slot(p), b = p - 1;
-    if (s < 0) { r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE; return; }   /* a death in the wind-up cancels the throw (units.c:2847-2848) */
+    if (s < 0) { r->hop[b] = 0; r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE; return; }   /* a death in the wind-up cancels the throw (units.c:2847-2848) */
     gameplay_actor_t *a = &gameplay.actors[s];
     const mp_bot_out_t *o = &r->out[b];
     a->target = -2; a->last_seen = 0.0f;   /* no campaign target, ever (firefight_range_spawn) */
@@ -40091,9 +40114,11 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     float delta[3] = { 0.0f, 0.0f, 0.0f };
     if (o->move) {
         const float dx = o->move_to[0] - a->pos[0], dy = o->move_to[1] - a->pos[1], len = shz_sqrtf(dx * dx + dy * dy);
-        const float step = r->speed * r->match.game.p[p].speed * mp_level_mode_speed(r, p) * GP_STEP;
+        const float step = r->speed * r->match.game.p[p].speed * mp_level_mode_speed(r, p) * (float)mp_bot_speed_pct(&r->bot[b]) * 0.01f * GP_STEP;   /* a walker strolls with no target */
         if (len > 0.05f) { const float k = (len < step ? len : step) / len; delta[0] = dx * k; delta[1] = dy * k; }
     }
+    if (o->crouch) a->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);   /* a teabag: the defensive crouch pose and capsule (firefight_allies_drive.h does the same for a reviver) */
+    else a->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
     if (delta[0] != 0.0f || delta[1] != 0.0f) {
         const float was[3] = { a->pos[0], a->pos[1], a->pos[2] };
         actor_move_slot(NULL, s, a->pos, delta);
@@ -40102,6 +40127,12 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
         a->state = GP_MOVE;
         a->moving = 1;   /* control.moving for one tick (GP_MOVING_TICKS, gameplay.c: 1 with GP_MOVE_GROUPS 1) */
     } else a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
+    if (o->hop && !r->hop[b] && !o->crouch && !amove_falling((unsigned)s) && mp_level_hop_room(a, o)) r->hop[b] = MP_HOP_LIFT_TICKS;   /* the jumper's hop (above) */
+    if (r->hop[b]) {
+        static const float lift[MP_HOP_LIFT_TICKS] = { 0.24f, 0.14f, 0.08f, 0.04f };
+        a->pos[2] += lift[MP_HOP_LIFT_TICKS - r->hop[b]];
+        r->hop[b]--;
+        if (amove_on()) amove_moved((unsigned)s, a->pos);
     }
     /* the frag (F15 bot grenades): the brain asks (o->grenade: its band, cooldown, the 30 degree facing and no body damage), the cyborg's throw clock releases it at the key frame
      * aimed at where the target is known then (units.c:11877); the weapon is busy meanwhile, no shot (units.c:6007-6010). DEPARTURE: no throw clip is drawn (as the actors') */
@@ -40201,6 +40232,17 @@ static int mp_level_carrying(void) {
     switch (r->match.game.v.mode) {
     case MP_MODE_CTF: return r->mode_st.ctf.carrying[0] != MP_NONE;
     case MP_MODE_ODDBALL: return r->mode_st.oddball.type == MP_BALL_NORMAL && mp_oddball_held(&r->mode_st.oddball, 0) > 0;
+    default: return 0;
+    }
+}
+
+/* F-MP-BOT-QUIRKS: player p holds the flag, the ball or the hill (a teabag never starts or goes on; mp_bot_self_t.carry). */
+static int mp_level_bot_carries(const mp_run_t *r, int p) {
+    const mp_game_t *g = &r->match.game;
+    switch (g->v.mode) {
+    case MP_MODE_CTF: return r->mode_st.ctf.carrying[p] != MP_NONE;
+    case MP_MODE_ODDBALL: return r->mode_st.oddball.type == MP_BALL_NORMAL && mp_oddball_held(&r->mode_st.oddball, p) > 0;
+    case MP_MODE_KING: return (r->mode_st.king.on_hill >> p & 1u) != 0;
     default: return 0;
     }
 }
@@ -40423,6 +40465,7 @@ static void mp_level_step(mp_run_t *r) {
         sf->fight = sf->range * 0.4f;   /* HYPOTHESIS: the rifle likes 40 % of its reach */
         sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : r->gren[b];
         sf->hurt = a->current_body_damage > 0.0f;   /* actions.c:3311 try_to_throw: unit current_body_damage > 0 refuses */
+        sf->carry = (uint8_t)mp_level_bot_carries(r, b + 1);
     }
     mp_bot_world_t w;
     memset(&w, 0, sizeof(w));
