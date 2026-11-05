@@ -81,8 +81,36 @@ int main(void) {
           "an idle actor: full 11.2, partial 16");
     wpn_percep_t t = p;
     t.time_combat = 0.6f; t.time_guard = 1.4f; t.time_non_combat = 2.0f;
-    CHECK(NEAR(perception_time(&t, PERCEPTION_DEFINITE), 0.6f) && NEAR(perception_time(&t, PERCEPTION_SEARCHING), 0.6f) && NEAR(perception_time(&t, PERCEPTION_GUARD), 1.4f) &&
-          NEAR(perception_time(&t, PERCEPTION_NONCOMBAT), 2.0f), "perception times by knowledge");
+    /* stage 2a: global_acknowledgement_speeds[knowledge][perception] (actor_perception.c:1105) and the awareness a tick (1 / (time x 30), :6515-6540) */
+    CHECK(perception_ack_speed(PERCEPTION_NONCOMBAT, PERCEPTION_PARTIAL) == PERCEPTION_SPEED_NEVER && perception_ack_speed(PERCEPTION_NONCOMBAT, PERCEPTION_FULL) == PERCEPTION_SPEED_NONCOMBAT &&
+          perception_ack_speed(PERCEPTION_NONCOMBAT, PERCEPTION_UNMISTAKABLE) == PERCEPTION_SPEED_COMBAT, "table row noncombat");
+    CHECK(perception_ack_speed(PERCEPTION_GUARD, PERCEPTION_PARTIAL) == PERCEPTION_SPEED_NONCOMBAT && perception_ack_speed(PERCEPTION_GUARD, PERCEPTION_FULL) == PERCEPTION_SPEED_GUARD &&
+          perception_ack_speed(PERCEPTION_GUARD, PERCEPTION_UNMISTAKABLE) == PERCEPTION_SPEED_COMBAT, "table row guard");
+    CHECK(perception_ack_speed(PERCEPTION_SEARCHING, PERCEPTION_PARTIAL) == PERCEPTION_SPEED_GUARD && perception_ack_speed(PERCEPTION_SEARCHING, PERCEPTION_FULL) == PERCEPTION_SPEED_COMBAT &&
+          perception_ack_speed(PERCEPTION_SEARCHING, PERCEPTION_UNMISTAKABLE) == PERCEPTION_SPEED_INSTANT, "table row searching");
+    CHECK(perception_ack_speed(PERCEPTION_DEFINITE, PERCEPTION_PARTIAL) == PERCEPTION_SPEED_COMBAT && perception_ack_speed(PERCEPTION_DEFINITE, PERCEPTION_FULL) == PERCEPTION_SPEED_INSTANT &&
+          perception_ack_speed(PERCEPTION_DEFINITE, PERCEPTION_UNMISTAKABLE) == PERCEPTION_SPEED_INSTANT, "table row definite");
+    for (int k = 0; k < 4; k++) CHECK(perception_ack_speed(k, PERCEPTION_NONE) == PERCEPTION_SPEED_NEVER, "nothing seen never runs (%d)", k);
+    CHECK(NEAR(perception_awareness_delta(&t, PERCEPTION_SPEED_COMBAT), 1.0f / 18.0f) && NEAR(perception_awareness_delta(&t, PERCEPTION_SPEED_GUARD), 1.0f / 42.0f) &&
+          NEAR(perception_awareness_delta(&t, PERCEPTION_SPEED_NONCOMBAT), 1.0f / 60.0f), "awareness a tick by speed");
+    CHECK(perception_awareness_delta(&t, PERCEPTION_SPEED_INSTANT) == 1.0f && perception_awareness_delta(&t, PERCEPTION_SPEED_NEVER) == 0.0f, "instant is 1, never is 0");
+    wpn_percep_t m0 = t;
+    m0.time_non_combat = 0.0f;
+    CHECK(perception_awareness_delta(&m0, PERCEPTION_SPEED_NONCOMBAT) == 1.0f, "a time of 0 acknowledges at once");
+    /* stage 2c: unmistakable inside 6 wu and the full distance; stage 2b: the target it already fights is a sphere */
+    const float five[3] = { 5, 0, 0 }, seven[3] = { 7, 0, 0 }, side_close[3] = { 0, 3, 0 }, beyond[3] = { 41, 0, 0 }, behind_idle[3] = { -12, 0, 0 };
+    CHECK(perception_sight(&p, PERCEPTION_DEFINITE, 0.0f, eye, five) == PERCEPTION_UNMISTAKABLE && perception_sight(&p, PERCEPTION_DEFINITE, 0.0f, eye, seven) == PERCEPTION_FULL, "unmistakable inside 6 wu");
+    CHECK(perception_sight(&p, PERCEPTION_DEFINITE, 0.0f, eye, side_near) == PERCEPTION_PARTIAL, "5 wu at 90 degrees: past the peripheral full distance 3.5, no unmistakable");
+    CHECK(perception_sight(&p, PERCEPTION_DEFINITE, 0.0f, eye, side_close) == PERCEPTION_UNMISTAKABLE, "3 wu at 90 degrees is inside the full distance and 6 wu");
+    CHECK(perception_sight_ack(&p, PERCEPTION_DEFINITE, 0.0f, eye, behind, 0) == PERCEPTION_NONE && perception_sight_ack(&p, PERCEPTION_DEFINITE, 0.0f, eye, behind, 1) == PERCEPTION_FULL,
+          "an acknowledged target behind it is still seen (360 degrees)");
+    CHECK(perception_sight_ack(&p, PERCEPTION_DEFINITE, 0.0f, eye, high, 0) == PERCEPTION_NONE && perception_sight_ack(&p, PERCEPTION_DEFINITE, 0.0f, eye, high, 1) == PERCEPTION_FULL, "no pitch gate for it");
+    CHECK(perception_sight_ack(&p, PERCEPTION_DEFINITE, 0.0f, eye, mid, 0) == PERCEPTION_PARTIAL && perception_sight_ack(&p, PERCEPTION_DEFINITE, 0.0f, eye, mid, 1) == PERCEPTION_FULL,
+          "partial + acknowledged = full");
+    CHECK(perception_sight_ack(&p, PERCEPTION_DEFINITE, 0.0f, eye, beyond, 1) == PERCEPTION_NONE && perception_sight_ack(&p, PERCEPTION_NONCOMBAT, 0.0f, eye, far_ahead, 1) == PERCEPTION_NONE,
+          "the sphere ends at the knowledge scaled maximum");
+    CHECK(perception_sight_ack(&p, PERCEPTION_NONCOMBAT, 0.0f, eye, behind_idle, 1) == PERCEPTION_FULL && perception_sight_ack(&p, PERCEPTION_NONCOMBAT, 0.0f, eye, behind_idle, 0) == PERCEPTION_NONE,
+          "idle actor, 12 wu behind: seen only as the target it fights");
     /* the wounded marine: its tag holds a degree value in the central angle (read as radians, kept as the tag has it): central 50 > max 1.222; no NaN, no hang, still sees straight ahead */
     wpn_percep_t wounded = grunt();
     wounded.central_angle = 50.0f;

@@ -350,16 +350,17 @@ int gameplay_same(const gameplay_t *a, const gameplay_t *b) {
 
 void gameplay_release(gameplay_t *g) { free(g->persistent); g->persistent = NULL; g->persistent_cap = 0; g->persistent_count = 0; }
 
-/* Stage 1 acquisition delay (src/perception.h): per actor slot, the target a PARTIAL sighting has been running on and for how long. Runtime only, never saved: a load or revert starts the
- * count again (a departure of at most the actor's perception time, a couple of seconds). */
+/* Stage 2a awareness (src/perception.h, actor_perception.c:6480-6600): per actor slot, the target a sighting that is not yet acknowledged has been running on and its awareness (0 .. 1, 1
+ * acknowledges). Runtime only, never saved: a load or revert starts the count again (a departure of at most the actor's awareness time, a couple of seconds). One target a slot, the
+ * nearest (OpenCE keeps awareness on every prop). */
 #define PERCEPTION_NO_TARGET (-3)
 static int16_t percep_target[GP_MAX_ACTORS];
-static float percep_time[GP_MAX_ACTORS];
-static void perception_reset(void) { for (int i = 0; i < GP_MAX_ACTORS; i++) { percep_target[i] = PERCEPTION_NO_TARGET; percep_time[i] = 0.0f; } }
+static float percep_aware[GP_MAX_ACTORS];
+static void perception_reset(void) { for (int i = 0; i < GP_MAX_ACTORS; i++) { percep_target[i] = PERCEPTION_NO_TARGET; percep_aware[i] = 0.0f; } }
 /* A slot changes owner (spawn, suspend, despawn): its own clock goes, and so does every other actor's clock that was running on it as the target. */
 static void perception_forget(int slot) {
-    percep_target[slot] = PERCEPTION_NO_TARGET; percep_time[slot] = 0.0f;
-    for (int i = 0; i < GP_MAX_ACTORS; i++) if (percep_target[i] == slot) { percep_target[i] = PERCEPTION_NO_TARGET; percep_time[i] = 0.0f; }
+    percep_target[slot] = PERCEPTION_NO_TARGET; percep_aware[slot] = 0.0f;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) if (percep_target[i] == slot) { percep_target[i] = PERCEPTION_NO_TARGET; percep_aware[i] = 0.0f; }
 }
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
     perception_reset();
@@ -1476,27 +1477,30 @@ static int perception_knowledge(const gameplay_t *g, const gameplay_actor_t *a) 
     if (a->encounter < GP_ENCOUNTER_SEEN && g->enemy_seen[a->encounter]) return PERCEPTION_GUARD;
     return PERCEPTION_NONCOMBAT;
 }
-typedef struct { const wpn_percep_t *row; int knowledge, slot; const float *eye; int16_t partial_id; float partial_d2; int16_t accepted_id; } perception_scan_t;
-/* One candidate (id -1 the player, else an actor slot) at `at`, d2 its squared distance: 1 when the actor acknowledges it now. A full sighting does at once; a partial one only after the actor
- * has kept it in the partial band for its perception time (percep_time); the nearest partial candidate is noted for perception_accrue. */
+typedef struct { const wpn_percep_t *row; int knowledge, slot; const float *eye; int16_t partial_id; float partial_d2; int16_t accepted_id; float partial_delta; } perception_scan_t;
+/* One candidate (id -1 the player, else an actor slot) at `at`, d2 its squared distance: 1 when the actor acknowledges it now. The sighting (full, partial, unmistakable; the target it already
+ * fights is seen as a sphere) and the actor's knowledge pick a speed from global_acknowledgement_speeds: instant acknowledges at once, never does not run, the others add awareness each
+ * visit until it reaches 1 (perception_accrue); the nearest such candidate is noted. */
 static int perception_accepts(perception_scan_t *s, const gameplay_actor_t *a, int id, const float at[3], float d2) {
-    const int sight = perception_sight(s->row, s->knowledge, a->yaw, s->eye, at);
-    if (sight == PERCEPTION_FULL) return 1;
-    if (sight != PERCEPTION_PARTIAL) return 0;
-    if (perception_time(s->row, s->knowledge) <= 0.0f) return 1;
-    if (percep_target[s->slot] == id && percep_time[s->slot] >= perception_time(s->row, s->knowledge)) { s->accepted_id = (int16_t)id; return 1; }
-    if (s->partial_id == PERCEPTION_NO_TARGET || d2 < s->partial_d2) { s->partial_id = (int16_t)id; s->partial_d2 = d2; }
+    const int acknowledged = a->target == id && a->last_seen > 0.0f;   /* the target it perceives now stays acknowledged (prop_acknowledged) */
+    const int speed = perception_ack_speed(s->knowledge, perception_sight_ack(s->row, s->knowledge, a->yaw, s->eye, at, acknowledged));
+    if (speed == PERCEPTION_SPEED_NEVER) return 0;
+    const float delta = perception_awareness_delta(s->row, speed);
+    if (delta >= 1.0f) return 1;
+    if (percep_target[s->slot] == id && percep_aware[s->slot] >= 1.0f) { s->accepted_id = (int16_t)id; return 1; }
+    if (s->partial_id == PERCEPTION_NO_TARGET || d2 < s->partial_d2) { s->partial_id = (int16_t)id; s->partial_d2 = d2; s->partial_delta = delta; }
     return 0;
 }
-/* After the scan: the visit stands for GP_MAX_ACTORS / GP_SENSE_BUDGET ticks (sense() runs for each actor that often; exact, see the _Static_assert), so the partial sighting's clock moves by that. */
+/* After the scan: the visit stands for GP_MAX_ACTORS / GP_SENSE_BUDGET ticks (sense() runs for each actor that often; exact, see the _Static_assert), so the awareness moves by that many ticks. */
 static void perception_accrue(const perception_scan_t *s) {
     if (s->partial_id == PERCEPTION_NO_TARGET) {
         if (s->accepted_id != PERCEPTION_NO_TARGET && s->accepted_id == percep_target[s->slot]) return;   /* an accepted target keeps its clock */
-        percep_target[s->slot] = PERCEPTION_NO_TARGET; percep_time[s->slot] = 0.0f;
+        percep_target[s->slot] = PERCEPTION_NO_TARGET; percep_aware[s->slot] = 0.0f;
         return;
     }
-    if (percep_target[s->slot] != s->partial_id) { percep_target[s->slot] = s->partial_id; percep_time[s->slot] = 0.0f; }
-    percep_time[s->slot] += GP_STEP * (float)(GP_MAX_ACTORS / GP_SENSE_BUDGET);
+    if (percep_target[s->slot] != s->partial_id) { percep_target[s->slot] = s->partial_id; percep_aware[s->slot] = 0.0f; }
+    percep_aware[s->slot] += s->partial_delta * (float)(GP_MAX_ACTORS / GP_SENSE_BUDGET);
+    if (percep_aware[s->slot] > 1.0f) percep_aware[s->slot] = 1.0f;   /* 0 .. 1 (acknowledged at 1) */
 }
 static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     if ((a->weapon == GP_NO_WEAPON && !melee_kind(a->kind)) || a->faction == GP_NEUTRAL || (a->ai_flags & GP_AI_BRAINDEAD)) return;   /* an unarmed actor never fights (a Flood form does, by melee) */
@@ -1504,7 +1508,7 @@ static void sense(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *wo
     const int knowledge = pp ? perception_knowledge(g, a) : 0;
     const float reach = pp ? perception_max_distance(pp, knowledge) : 18.0f;
     const float eye[3] = { a->pos[0], a->pos[1], pp ? a->pos[2] + actor_height_now(a) * 0.7f : 0.0f };   /* only the perception path reads it */
-    perception_scan_t scan = { pp, knowledge, (int)(a - g->actors), eye, PERCEPTION_NO_TARGET, 0.0f, PERCEPTION_NO_TARGET };
+    perception_scan_t scan = { pp, knowledge, (int)(a - g->actors), eye, PERCEPTION_NO_TARGET, 0.0f, PERCEPTION_NO_TARGET, 0.0f };
     float best = reach * reach;
     int target = -2;
     if (a->target >= 0 && a->target < GP_MAX_ACTORS && (g->actors[a->target].ai_flags & GP_AI_IGNORED)) { a->target = -2; a->last_seen = 0.0f; }   /* disregarded since it was seen */
