@@ -313,7 +313,7 @@ class RealD20Tests(_MapCase, unittest.TestCase):
     TITLES = [(0, 1, 120), (1, 1, 120), (2, 1, 120)]
     THREAD_WAKES = {'banshee_safety_net': 3, 'enc1_1_exploration': 3, 'enc1_5_spawner': 2, 'enc3_2_spawner': 5, 'enc3_4_spawner': 4, 'enc3_5_spawner': 3, 'enc3_8_lift_manager': 2, 'enc3_8_spawner': 3, 'enc4_2_spawner': 3, 'enc4_4_spawner': 3, 'enc4_8_manager': 3, 'enc5_1_manager': 4, 'enc5_7_manager': 3, 'enc6_1_manager': 3, 'enc6_2_manager': 3, 'enc6_5_manager': 3, 'enc7_5_spawner': 1, 'enc7_6_manager': 3}   # PARK_THREADS: a park (aux 1) and a wake (aux 0) each count; the scripts are parked by kill_all_continuous / dialog clears and woken by their mission (F-PARK-THREADS)
     NAME, MAP_INDEX = "d20", 8
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 83, 20, 62, 607, 50, 8, 0, 0   # 2026-10-30: the dialogue stream is built, no silent line (24 before)
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 81, 20, 60, 607, 50, 8, 0, 0   # 2026-10-30: the dialogue stream is built, no silent line (24 before); TRACKS 83 / DORMANT 62 before the d20 music wakes ran inline in the scene (F-CINE-MUSIC-WAKE)
     SPAWN_ACTOR, NONSWARM, DIV = 19, 10, 1
     WINS = ("enc7_2",)
     BSPS = ("d20_start", "d20_exterior", "d20_muster", "d20_hangar", "d20_control")
@@ -372,7 +372,7 @@ class RealC10Tests(_MapCase, unittest.TestCase):
     TITLES = [(8, 0, 120), (9, 0, 120), (10, 0, 120)]
     DIFFICULTY_PREDS = 7
     NAME, MAP_INDEX = "c10", 5
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 99, 15, 83, 1250, 25, 45, 0, 0   # x50 and the extraction are baked scenes: their dormant helpers and lines are the scenes'
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 98, 15, 82, 1250, 25, 45, 0, 0   # TRACKS 99 / DORMANT 83 before the c10 extraction music wake ran inline in the scene (F-CINE-MUSIC-WAKE); x50 and the extraction are baked scenes: their dormant helpers and lines are the scenes'
     SPAWN_ACTOR, NONSWARM, DIV = 0, 0, 0
     WINS = ("mission_swamp_b",)
     BSPS = ('c10_exteriora', 'c10_interiora', 'c10_interiorb', 'c10_interiorc', 'c10_interiord', 'c10_exteriorb')
@@ -504,7 +504,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     DIFFICULTY_PREDS = 14
     NAME, MAP_INDEX = "d40", 9
     UNRESOLVED = [("enc2_2_cov", "squad2")]   # actor type -1 (OpenCE encounter_place_actor :3235 places nothing)
-    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 129, 16, 113, 991, 57, 8, 0, 0   # 2026-10-30: the dialogue stream is built (34 silent before); 136 / 120 / 56 before the three baked scenes
+    TRACKS, AUTO, DORMANT, SPAWNS, GLOBALS, PRUNED, GATED, SILENT = 127, 16, 111, 991, 57, 8, 0, 0   # TRACKS 129 / DORMANT 113 before the d40 music wakes ran inline in the scene (F-CINE-MUSIC-WAKE); 2026-10-30: the dialogue stream is built (34 silent before); 136 / 120 / 56 before the three baked scenes
     SPAWN_ACTOR, NONSWARM, DIV = 12, 0, 0
     WINS = ("endgame_cinematics",)
     BSPS = ('d40a', 'd40b', 'd40c', 'd40d', 'd40e', 'd40f', 'd40g', 'd40h', 'd40_terrain', 'd40_space')

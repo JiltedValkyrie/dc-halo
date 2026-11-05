@@ -89,7 +89,7 @@ class RealB30Tests(unittest.TestCase):
     def test_eleven_automatic_entry_points_and_two_bsps(self):
         comp = self.report["compiler"]
         self.assertEqual(11, sum(1 for t in comp.tracks if t[3] in {n for n, _ in comp.threads}))   # 2 startup + 9 continuous
-        self.assertEqual(80, len(comp.tracks))      # 11 automatic + 56 woken dormant scripts + 13 conversations (F103b jeep_load the first)
+        self.assertEqual(78, len(comp.tracks))      # 80 before the b30 music wakes ran inline in the scene (F-CINE-MUSIC-WAKE, 2026-11-05); 11 automatic + 13 conversations (F103b jeep_load the first) + the woken dormant scripts
         self.assertEqual(0, self.report["audit"]["tracks_past_the_table"])
         self.assertEqual(["levels\\b30\\b30a", "levels\\b30\\b30b"], [s["structure bsp"]["path"] for s in self.inv["structure bsps"]])
         types = [s["script type"] for s in self.inv["scripts"] if s["name"] in {n for n, _ in comp.threads}]
@@ -158,10 +158,10 @@ class RealB30Tests(unittest.TestCase):
         self.assertEqual(cc.OPS["end"], code[-1][0])
 
     def test_built_package_is_the_compile(self):
-        """The built b30.dccp is a full compile (not the Alpha package): 230 spawns, 80 tracks, 56 dormant + 13 conversation tracks."""
+        """The built b30.dccp is a full compile (not the Alpha package): 230 spawns, 78 tracks (80 before the music wakes ran inline in the scene, F-CINE-MUSIC-WAKE), 13 conversation tracks."""
         p = cc.read_package(SOURCE / "b30.dccp")
-        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 230, 80))   # 80 after the one-track-per-conversation rebake
-        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 69)   # 56 woken scripts + 13 conversation tracks (F103b: dormant until the ai_conversation call wakes it)
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 230, 78))   # 78: 80 after the one-track-per-conversation rebake, minus the two music wakes the scenes run inline (F-CINE-MUSIC-WAKE)
+        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 67)   # 54 woken scripts (56 before the two music wakes ran inline in the scenes, F-CINE-MUSIC-WAKE) + 13 conversation tracks (F103b: dormant until the ai_conversation call wakes it)
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertEqual([n for n in names if n.startswith(b"__start_")], [b"__start_0", b"__start_1"])
 

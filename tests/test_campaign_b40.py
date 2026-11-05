@@ -98,7 +98,7 @@ class RealB40Tests(unittest.TestCase):
         gs = next(t for t in comp.tracks if t[3] == "general_save")
         body = comp.code[gs[0]:gs[0] + gs[1]]
         self.assertEqual(1, sum(1 for i in body if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["checkpoint"]))   # woken once = one save
-        self.assertEqual(174, len(comp.tracks))   # no new track: the thread's own track is woken
+        self.assertEqual(173, len(comp.tracks))   # no new track: the thread's own track is woken (174 before the b40 extraction music wake ran inline in the scene, F-CINE-MUSIC-WAKE)
         self.assertEqual(12, sum(1 for p in comp.pred if p[0] == cc.PRED["difficulty"]))   # P2: 11 game_difficulty_get (clamped to normal, hs.c:9433) + 1 game_difficulty_get_real
         self.assertEqual(11, sum(1 for p in comp.pred if p[0] == cc.PRED["max"]))
 
@@ -111,19 +111,19 @@ class RealB40Tests(unittest.TestCase):
         self.assertEqual(28, len(parks))
         self.assertIn("general_save", parks)
         self.assertIn("ext_a_migration", parks)
-        self.assertEqual(174, len(comp.tracks))
+        self.assertEqual(173, len(comp.tracks))
 
     def test_a_dry_run_writes_nothing(self):
         self.assertEqual(self.before, {p.name: p.stat().st_mtime_ns for p in SOURCE.iterdir()})
 
     def test_tracks_have_headroom(self):
-        """174 tracks (18 automatic + 152 woken dormant scripts + 4 of the conversations), none inlined, against CAMPAIGN_MAX_TRACKS 192: 18 tracks of headroom."""
+        """173 tracks (174 before the b40 extraction music wake ran inline in the scene, F-CINE-MUSIC-WAKE; 18 automatic + woken dormant scripts + 4 of the conversations), none inlined, against CAMPAIGN_MAX_TRACKS 192: 19 tracks of headroom."""
         comp = self.report["compiler"]
         self.assertEqual(18, sum(1 for t in comp.tracks if t[3] in {n for n, _ in comp.threads}))   # 1 startup + 17 continuous
-        self.assertEqual(174, len(comp.tracks))
-        self.assertEqual(cc.MAX_TRACKS - 18, len(comp.tracks))
+        self.assertEqual(173, len(comp.tracks))
+        self.assertEqual(cc.MAX_TRACKS - 19, len(comp.tracks))
         self.assertEqual(0, self.report["audit"]["tracks_past_the_table"])
-        self.assertEqual(156, len(comp.dormant_names))
+        self.assertEqual(155, len(comp.dormant_names))
         for name in FORMER_INLINE:
             self.assertIn(name, [t[3] for t in comp.tracks], name)   # its own track again, woken by CAMP_WAKE
         self.assertIn("#define CAMPAIGN_MAX_TRACKS 192", (ROOT / "src/campaign.h").read_text(encoding="utf-8"))
@@ -255,8 +255,8 @@ class RealB40Tests(unittest.TestCase):
 
     def test_built_package_is_the_compile(self):
         p = cc.read_package(SOURCE / "b40.dccp")
-        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 630, 174))
-        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 156)
+        self.assertEqual((p["version"], p["flags"], len(p["spawns"]), len(p["tracks"])), (cc.VERSION, 0, 630, 173))
+        self.assertEqual(sum(1 for t in p["tracks"] if t[2] & cc.TRACK_DORMANT), 155)
         names = [r[0].split(b"\0")[0] for r in p["points"]]
         self.assertEqual([n for n in names if n.startswith(b"__start_")], [f"__start_{i}".encode() for i in range(13)])
 

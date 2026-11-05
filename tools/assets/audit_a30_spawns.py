@@ -126,8 +126,11 @@ def run(root, map_name="a30"):
     for r in placements:
         if r["kind"] not in CAMPAIGN_KINDS:
             continue
-        c = counts.setdefault(r["kind"], {"total": 0, "automatic_in_pl": 0, "script_created_in_pl": 0, "no_model": 0, "in_two_bsps": 0})
+        c = counts.setdefault(r["kind"], {"total": 0, "automatic_in_pl": 0, "script_created_in_pl": 0, "no_model": 0, "in_two_bsps": 0, "pin_disabled": 0})
         c["total"] += 1
+        if r.get("pl_disabled") and r["name"] is None:
+            c["pin_disabled"] += 1   # the map's own editor pin took this placement out of the .pl on purpose (F-MAP-PIN-BAKE); a script-named one falls through and fails
+            continue
         if r["model_tag"] is None:
             c["no_model"] += 1
             add("placements", r["id"], False, f"{r['id']} has no model (palette index {r['palette_index']})")
@@ -143,8 +146,9 @@ def run(root, map_name="a30"):
             add("placements", r["id"], bool(hit) and hit[0][6] & 1 and r["name"] is not None,
                 f"script-created {r['id']} ({r['name']}) must have an objects.bin row flagged not automatic")
     for kind, c in sorted(counts.items()):
-        add("placements", f"count:{kind}", c["automatic_in_pl"] + c["script_created_in_pl"] + c["no_model"] == c["total"] and not c["in_two_bsps"],
-            f"{kind}: {c['total']} placed = {c['automatic_in_pl']} automatic + {c['script_created_in_pl']} script-created (absent until object_create) + {c['no_model']} without a model")
+        add("placements", f"count:{kind}", c["automatic_in_pl"] + c["script_created_in_pl"] + c["no_model"] + c["pin_disabled"] == c["total"] and not c["in_two_bsps"],
+            f"{kind}: {c['total']} placed = {c['automatic_in_pl']} automatic + {c['script_created_in_pl']} script-created (absent until object_create) + {c['no_model']} without a model"
+            + (f" + {c['pin_disabled']} disabled by the map's pin" if c["pin_disabled"] else ""))
 
     # ---- pickups
     items = {i["model"]: i for i in weapons["items"]}
