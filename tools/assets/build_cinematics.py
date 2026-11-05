@@ -76,7 +76,7 @@ VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the 
 COUNTDOWN = 42   # hs numeric_countdown_timer_set (aux 0, value[0] ms, value[1] auto start) / _stop (aux 1) / _restart (aux 2): src/cinematic.c OP_COUNTDOWN -> cinematic_frame_t.countdown_ms
 FIRE = 41   # an actor's weapon fired at a point (command list shoot atom): arg the actor, aux the ticks, value[0..2] the target point, value[3] the muzzle node, value[4..6] the `primary trigger` marker in it (src/cinematic.c OP_FIRE -> CINEMATIC_FIRE)
 MODEL_TINT = 40   # hs rasterizer_model_ambient_reflection_tint alpha red green blue: value[0..3] (src/cinematic.c OP_MODEL_TINT -> cinematic_frame_t.model_tint); cinematic_stop zeroes it (cinematics.c:250)
-SCREEN_FX = 43   # hs cinematic_screen_effect_start (arg 0, aux the clear flag) / _stop (arg 1) / _set_filter (arg 2: value light lo hi, desaturation lo hi, additive, seconds) / _set_filter_desaturation_tint (arg 3: value[0..2]): src/cinematic.c OP_SCREEN_FX; convolution and set_video are not compiled (DEPARTURE)
+SCREEN_FX = 43   # hs cinematic_screen_effect_start (arg 0, aux the clear flag) / _stop (arg 1) / _set_filter (arg 2: value light lo hi, desaturation lo hi, additive, seconds) / _set_filter_desaturation_tint (arg 3: value[0..2]) / _set_video (arg 4: aux the overbright 0..2, value[0] the noise 0..1): src/cinematic.c OP_SCREEN_FX; convolution is not compiled (DEPARTURE)
 NEAR = 23   # hs cinematic_set_near_clip_distance: value[0] the distance (0 = the default); cinematic_stop resets it (OpenCE cinematics.c:257)
 FADE = 24   # hs fade_in (arg 0) / fade_out (arg 1): aux ticks, value[0..2] the colour (OpenCE player_effects.c:432-460)
 HIDE = 25   # editor override 'Hide in cutscene': aux 1, the actor is never drawn (src/cinematic.c actor->hidden)
@@ -1693,6 +1693,9 @@ class Compiler:
                 self.emit(SCREEN_FX, 1)
             else:
                 self.emit(SCREEN_FX, 3, 0, tuple(min(1.0, max(0.0, float(val(i)))) for i in range(3)))
+        elif name == "cinematic_screen_effect_set_video" and MAP != "a10":
+            # rasterizer_cinematics.c:409-461 (hs.c:11445: short overbright 0 none / 1 2x / 2 4x, real noise; the code order, not the help text's): noise pinned 0..1 (the c10 x50 scripts pass 2.0)
+            self.emit(SCREEN_FX, 4, max(0, min(2, int(val(0)))), (min(1.0, max(0.0, float(val(1)))),))
         elif name == "cinematic_screen_effect_set_filter" and MAP != "a10":
             # rasterizer_cinematics.c:246: light lo / hi, desaturation lo / hi, additive, seconds. Every scripted call is additive; a non-additive one is not compiled
             if val(4):

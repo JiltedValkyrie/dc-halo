@@ -19878,6 +19878,148 @@ static void screen_fx_draw(const cinematic_frame_t *frame) {
     if (argb & 0xffffff) rect_hdr(&screen_fx_header, 0, 0, 640, 480, argb);
 }
 
+/* F-X1-VIDEO: cinematic_screen_effect_set_video (c10 x50, the whole recorded-footage look 1:00-5:07), the OpenCE video pass as PVR multiplies. OpenCE reads the frame:
+ * out = clip(boost * frame * scanline mask * lerp(1, noise, I)) (rasterizer_xbox_screen_effect.c:587-796; boost 1, 2 or 4). Every factor before the boost is <= 1, so the
+ * layers below (one clamp per layer) give the same result as the one final clamp.
+ *   layer 1 mask: the globals' scanline map (period 4 rows, vignette to clear at the screen edge) = an 8x8 ARGB4444 strip (alpha per row, black) under a 5x5 vertex-alpha
+ *           grid, SRCALPHA / INVSRCALPHA. ADAPT: mono (the map's mint cast is dropped).
+ *   layer 2 noise: the globals' cyan noise map = a 64x64 RGB565 tile made at the first use with the map's statistics, one texel per pixel, a random whole-texel offset every
+ *           30 Hz tick (seeded by the tick: a replay is identical), DESTCOLOR / DESTCOLOR = 2 x noise x frame (the first 2x of the boost), or DESTCOLOR / ZERO without boost.
+ *           The tile is built already lerped toward white by SCREEN_FX_NOISE_I (the script's noise value, 1.0 in x50, only switches the layer on).
+ *   layer 3 boost: a white quad, DESTCOLOR / DESTCOLOR = 2x (a second one without the noise layer at 4x; PVR factor limit 2 per layer).
+ * ADAPT: the noise mix is a HYPOTHESIS (lerp by intensity, combiner words undecoded). The layers are submitted first in the translucent list (the late polygons are the ones a
+ * full bin drops under AA 2X) at the screen's own z, depth write off, fog off.
+ * GATE: the 0.5 s frame time (frame_profile). Over SCREEN_FX_GATE_MS for 15 frames the look steps down: 4x -> 2x, then no noise, then no scanlines. No step back inside a segment
+ * (a restore test would never fire at a steady 30 fps and would hunt at 60); a look that starts again (vfx_on) begins at full. Layers per level at 4x: 3, 2, 2, 1.
+ * ms ESTIMATES (about 3 ms per 640x480 layer, 6 ms under AA 2X), not measured.
+ * Z: mask 500, noise 600, boost 700, all under the HUD (1000): the translucent list is auto-sorted, equal z has no order, and the mask must come before the 2x layers. */
+#define SCREEN_FX_NOISE_I   1.0f
+#define SCREEN_FX_GATE_MS   40.0
+static pvr_ptr_t vfx_noise_tex, vfx_strip_tex;
+static pvr_poly_hdr_t vfx_mask_hdr, vfx_noise_hdr[2], vfx_boost_hdr;   /* noise: [0] DESTCOLOR / ZERO, [1] DESTCOLOR / DESTCOLOR */
+static uint8_t vfx_state;   /* 0 untried, 1 ready, 2 no VRAM */
+static uint8_t vfx_level, vfx_on, vfx_hot;
+static uint16_t vfx_idle;
+static void vfx_tex_forget(void) { vfx_noise_tex = vfx_strip_tex = NULL; vfx_state = 0; vfx_level = vfx_on = vfx_hot = 0; vfx_idle = 0; }
+
+static void vfx_release(void) {
+    if (vfx_state == 1) { pvr_mem_free(vfx_noise_tex); pvr_mem_free(vfx_strip_tex); }
+    vfx_tex_forget();
+}
+
+static int vfx_ready(void) {
+    if (vfx_state == 0) {
+        uint16_t *noise = memalign(32, 64 * 64 * sizeof(uint16_t)), *strip = memalign(32, 8 * 8 * sizeof(uint16_t));   /* temporary: the tiles live in VRAM, no resident copy */
+        static const uint8_t row_alpha[4] = { 3, 3, 11, 15 };   /* 1 - luma of the map's centre rows (0.81, 0.81, 0.28, 0.01) */
+        vfx_state = 2;
+        if (!noise || !strip) { free(noise); free(strip); return 0; }
+        uint32_t s = 0x2545f491u;
+        for (int i = 0; i < 64 * 64; i++) {   /* the map: R mean 112 sd 53, G 211 sd 41, B 215 sd 33; a sum of two bytes keeps a triangular spread, white in space */
+            static const int mean[3] = { 112, 211, 215 }, gain[3] = { 130, 100, 81 };
+            int v[3];
+            for (int c = 0; c < 3; c++) {
+                s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+                v[c] = mean[c] + (((int)(s & 255u) + (int)((s >> 8) & 255u) - 255) * gain[c] >> 8);
+                v[c] = v[c] < 0 ? 0 : v[c] > 255 ? 255 : v[c];
+                v[c] = 255 - (int)((float)(255 - v[c]) * SCREEN_FX_NOISE_I + 0.5f);
+            }
+            noise[i] = (uint16_t)((v[0] >> 3) << 11 | (v[1] >> 2) << 5 | v[2] >> 3);
+        }
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) strip[y * 8 + x] = (uint16_t)(row_alpha[y & 3] << 12);
+        vfx_noise_tex = pvr_mem_malloc(sizeof(noise));
+        vfx_strip_tex = pvr_mem_malloc(sizeof(strip));
+        if (vfx_noise_tex && vfx_strip_tex) {
+            pvr_txr_load(noise, vfx_noise_tex, sizeof(noise));
+            pvr_txr_load(strip, vfx_strip_tex, sizeof(strip));
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED, 8, 8, vfx_strip_tex, PVR_FILTER_NONE);
+            c.gen.culling = PVR_CULLING_NONE; c.gen.fog_type = PVR_FOG_DISABLE;
+            c.depth.write = PVR_DEPTHWRITE_DISABLE; c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+            c.txr.env = PVR_TXRENV_MODULATEALPHA; c.txr.uv_clamp = PVR_UVCLAMP_NONE;
+            pvr_poly_compile(&vfx_mask_hdr, &c);
+            for (int two = 0; two < 2; two++) {
+                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, 64, 64, vfx_noise_tex, PVR_FILTER_NONE);
+                c.gen.culling = PVR_CULLING_NONE; c.gen.fog_type = PVR_FOG_DISABLE;
+                c.depth.write = PVR_DEPTHWRITE_DISABLE; c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+                c.txr.env = PVR_TXRENV_MODULATE; c.txr.uv_clamp = PVR_UVCLAMP_NONE;
+                c.blend.src = PVR_BLEND_DESTCOLOR; c.blend.dst = two ? PVR_BLEND_DESTCOLOR : PVR_BLEND_ZERO;
+                pvr_poly_compile(&vfx_noise_hdr[two], &c);
+            }
+            pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+            c.gen.culling = PVR_CULLING_NONE; c.gen.fog_type = PVR_FOG_DISABLE;
+            c.depth.write = PVR_DEPTHWRITE_DISABLE; c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+            c.blend.src = PVR_BLEND_DESTCOLOR; c.blend.dst = PVR_BLEND_DESTCOLOR;
+            pvr_poly_compile(&vfx_boost_hdr, &c);
+            vfx_state = 1;
+        } else {
+            if (vfx_noise_tex) pvr_mem_free(vfx_noise_tex);
+            if (vfx_strip_tex) pvr_mem_free(vfx_strip_tex);
+            vfx_noise_tex = vfx_strip_tex = NULL;
+        }
+        free(noise);
+        free(strip);
+    }
+    return vfx_state == 1;
+}
+
+/* One full-screen quad of the screen's own z with the given texture coordinates (texels). */
+static void vfx_quad(const pvr_poly_hdr_t *hdr, float z, float u0, float v0, float u1, float v1) {
+    const float w = 640.0f * hud_scale_x + 2.0f * hud_off, h = 480.0f * hud_scale;
+    pvr_vertex_t v = { 0 };
+    v.argb = 0xffffffffu; v.z = z;
+    pvr_prim((void *)hdr, sizeof(*hdr));
+    v.flags = PVR_CMD_VERTEX; v.x = 0; v.y = 0; v.u = u0; v.v = v0; pvr_prim(&v, sizeof(v));
+    v.x = w; v.u = u1; pvr_prim(&v, sizeof(v));
+    v.x = 0; v.y = h; v.u = u0; v.v = v1; pvr_prim(&v, sizeof(v));
+    v.flags = PVR_CMD_VERTEX_EOL; v.x = w; v.u = u1; pvr_prim(&v, sizeof(v));
+}
+
+/* After pvr_list_begin(PVR_LIST_TR_POLY): the video look of the cutscene frame, first in the list. */
+static void screen_fx_video_draw(const cinematic_frame_t *frame) {
+    if (!frame || !frame->screen_video) {
+        vfx_on = 0;
+        if (vfx_state == 1 && ++vfx_idle >= 60) vfx_release();   /* the scene's 8 KB goes back to the pool a couple of seconds after the look ends */
+        return;
+    }
+    vfx_idle = 0;
+    if (!vfx_ready()) return;
+    if (!vfx_on) { vfx_on = 1; vfx_level = vfx_hot = 0; }   /* a look that starts again begins at full */
+    if (frame_profile.valid) {   /* the gate: steps counted in frames of the 0.5 s average, down only */
+        if (frame_profile.frame_ms <= SCREEN_FX_GATE_MS) vfx_hot = 0;
+        else if (++vfx_hot >= 15 && vfx_level < 3) { vfx_level++; vfx_hot = 0; }
+    }
+    unsigned boost = frame->screen_video == 3 ? 4 : frame->screen_video == 2 ? 2 : 1;
+    if (vfx_level >= 1 && boost > 2) boost = 2;
+    const int noise = vfx_level < 2 && frame->screen_noise > 0, scan = vfx_level < 3;
+    const float w = 640.0f * hud_scale_x + 2.0f * hud_off, h = 480.0f * hud_scale;
+    if (scan) {   /* the 5x5 vertex alpha of the vignette: 1 across the middle, about 0.17 at the screen edge, 0.03 in the corners (measured on the map) */
+        static const float a[5][5] = { { .03f, .17f, .17f, .17f, .03f }, { .15f, .93f, .93f, .93f, .15f }, { .17f, .99f, 1.0f, 1.0f, .17f },
+                                       { .16f, .93f, .94f, .93f, .16f }, { .03f, .16f, .16f, .16f, .03f } };
+        pvr_prim((void *)&vfx_mask_hdr, sizeof(vfx_mask_hdr));
+        for (int gy = 0; gy < 4; gy++) {
+            for (int gx = 0; gx < 4; gx++) {
+                pvr_vertex_t v = { 0 };
+                const int cx[4] = { gx, gx + 1, gx, gx + 1 }, cy[4] = { gy, gy, gy + 1, gy + 1 };
+                v.z = 500.0f;
+                for (int k = 0; k < 4; k++) {
+                    v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+                    v.x = w * cx[k] * 0.25f; v.y = h * cy[k] * 0.25f; v.u = v.x * 0.125f; v.v = v.y * 0.125f;
+                    v.argb = (uint32_t)(a[cy[k]][cx[k]] * 255.0f + 0.5f) << 24;
+                    pvr_prim(&v, sizeof(v));
+                }
+            }
+        }
+    }
+    if (noise) {   /* the offset: a whole texel in 0..63 from the tick (a replay is identical) */
+        uint32_t s = frame->screen_video_tick * 2654435761u + 0x9e3779b9u;
+        s ^= s >> 15; s *= 0x85ebca6bu; s ^= s >> 13;
+        const float u0 = (float)(s & 63u) * (1.0f / 64.0f), v0 = (float)((s >> 8) & 63u) * (1.0f / 64.0f);
+        vfx_quad(&vfx_noise_hdr[boost >= 2], 600.0f, u0, v0, u0 + w / fsaa_x * (1.0f / 64.0f), v0 + h * (1.0f / 64.0f));   /* w / fsaa_x: one texel per output pixel under AA 2X */
+        boost = boost >= 2 ? boost >> 1 : 1;   /* the layer carried one 2x */
+    }
+    for (; boost >= 2; boost >>= 1) vfx_quad(&vfx_boost_hdr, 700.0f, 0, 0, 0, 0);
+}
+
 void level_menu_rect(float x,float y,float w,float h,uint32_t color) {
     rect(x,y,w,h,color);
 }
@@ -21892,6 +22034,7 @@ static void level_pvr_start(const video_t *video) {
     sun_tex_forget();
     matcap_tex_forget();
     shield_tex_forget();
+    vfx_tex_forget();
 #if SHADERS_TEST
     ng_pictures_forget();
 #endif
@@ -21921,6 +22064,7 @@ static void menu_pvr_start(void) {
     sun_tex_forget();
     matcap_tex_forget();
     shield_tex_forget();
+    vfx_tex_forget();
     fog_sent_valid = 0;
 }
 
@@ -23919,6 +24063,7 @@ static void render_world(void) {
 #endif
     PROFILE_JOB(FP_SHADOW, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
     pvr_list_begin(PVR_LIST_TR_POLY);
+    screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL);   /* F-X1-VIDEO: the footage look first in the list (a full bin drops the late polygons); NULL outside a cutscene counts the idle frames that give the VRAM back */
     if(!pause_active && walk_mode && !cinema_mode) hud_game_messages_first();   /* MSGFIRST (hud_game.h): the HUD messages go in before the world's translucent polygons, the last to be lost on a full TA buffer */
 #if DCE_MULTIPLAYER
     if(!pause_active) mp_carnage_first();   /* F15.e: the match's report and scoreboard likewise (a late list lost their rows) */

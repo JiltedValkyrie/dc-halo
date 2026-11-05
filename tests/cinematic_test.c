@@ -298,6 +298,32 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "videofx")) {
+        /* tests/test_cinematic.py video_fx_fixture: OP_SCREEN_FX arg 4 (set_video, rasterizer_cinematics.c:409-461) through validate_event; it wipes the filter, set_filter wipes it,
+         * start with clear zeroes it, stop ends it; overbright 0 / 1 / 2 reads as screen_video 1 / 2 / 3 */
+        const cinematic_frame_t *f;
+        assert(cinematic_start(0) == 0);
+        f = cinematic_frame();
+        assert(f->screen_video == 0 && f->screen_light == 1.0f && f->screen_desat == 1.0f);   /* tick 0: the filter ramp */
+        assert(cinematic_update(20.01f / 30.0f) == 1);                           /* tick 20: set_video 2 (4x), noise 1: the filter is wiped */
+        assert(f->screen_video == 3 && f->screen_noise == 1.0f && f->screen_light == 0 && f->screen_desat == 0 && f->screen_video_tick == 20);
+        assert(cinematic_update(20.0f / 30.0f) == 1);                            /* tick 40: set_filter wipes the video */
+        assert(f->screen_video == 0 && fabsf(f->screen_light - 1.0f) < 0.01f);   /* the ramp restarts at 1 */
+        assert(cinematic_update(20.0f / 30.0f) == 1);                            /* tick 60: set_video 1 (2x), noise 0.5 */
+        assert(f->screen_video == 2 && fabsf(f->screen_noise - 0.5f) < 1e-6f && f->screen_light == 0 && f->screen_video_tick == 60);
+        assert(cinematic_update(2.0f / 30.0f) == 1);                             /* tick 62: the tick follows the clock */
+        assert(f->screen_video == 2 && f->screen_video_tick == 62);
+        assert(cinematic_update(18.0f / 30.0f) == 1);                            /* tick 80: start with clear zeroes the video */
+        assert(f->screen_video == 0);
+        assert(cinematic_update(10.0f / 30.0f) == 1);                            /* tick 90: set_video 0 (no boost), noise 0: scanlines only */
+        assert(f->screen_video == 1 && f->screen_noise == 0);
+        assert(cinematic_update(10.0f / 30.0f) == 1);                            /* tick 100: stop */
+        assert(f->screen_video == 0);
+        cinematic_stop();
+        assert(cinematic_start(0) == 0 && cinematic_frame()->screen_video == 0);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "playereffect")) {
         /* tests/test_cinematic.py player_effect_fixture: OP_SHAKE / OP_RUMBLE (player_effects.c scripted_player_effect_*) reach level.c as CINEMATIC_PLAYER_EFFECT, in tick order */
         cinematic_event_t ev;

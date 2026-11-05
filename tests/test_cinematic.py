@@ -306,6 +306,25 @@ def screen_fx_fixture():
     return struct.pack("<4s5I", b"DCCI", 1, 1, 7, 48, 0) + struct.pack("<4I", 0, 7, 120, 0) + events
 
 
+def video_fx_fixture():
+    """OP_SCREEN_FX arg 4 (set_video): set_filter 1 -> 0 at tick 0; set_video 2 (4x) noise 1 at 20; set_filter at 40 (wipes the video); set_video 1 noise 0.5 at 60;
+    start with clear at 80; set_video 0 noise 0 at 90; stop at 100."""
+    def event(tick, op, arg=0, aux=0, values=()):
+        return struct.pack("<4I8f", tick, op, arg, aux, *values, *([0] * (8 - len(values))))
+    events = b"".join([
+        event(0, 2, values=(0, 0, 0, 0, 0, 0, 1.2, 0)),
+        event(0, 43, 0, 1),
+        event(0, 43, 2, 0, (1, 0, 1, 0, 1, 2.0)),
+        event(20, 43, 4, 2, (1.0,)),
+        event(40, 43, 2, 0, (1, 0, 1, 0, 1, 2.0)),
+        event(60, 43, 4, 1, (0.5,)),
+        event(80, 43, 0, 1),
+        event(90, 43, 4, 0, (0.0,)),
+        event(100, 43, 1),
+    ])
+    return struct.pack("<4s5I", b"DCCI", 1, 1, 9, 48, 0) + struct.pack("<4I", 0, 9, 160, 0) + events
+
+
 class CinematicTests(unittest.TestCase):
     @staticmethod
     def call_nodes(name, args):
@@ -316,6 +335,34 @@ class CinematicTests(unittest.TestCase):
             raw = struct.unpack("<I", struct.pack("<f", data))[0] if kind == 6 else data & 0xFFFF
             nodes[2 + i] = {"flags": 1, "data": raw, "type_id": kind, "next": 3 + i if i + 1 < len(args) else NONE}
         return nodes
+
+    def test_set_video_compiles_to_screen_fx(self):
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        import build_cinematics
+        from build_cinematics import Compiler, SCREEN_FX
+        saved_map = build_cinematics.MAP
+        build_cinematics.MAP = "c10"
+        self.addCleanup(setattr, build_cinematics, "MAP", saved_map)
+        compiler = Compiler.__new__(Compiler)
+        compiler.inventory = {"scripts": []}
+        compiler.events, compiler.tick = [], 1813
+        compiler.approximations = __import__("collections").Counter()
+        def run(name, args):
+            compiler.nodes = self.call_nodes(name, args)
+            compiler.eval(0)
+            return compiler.events[-1]
+        e = run("cinematic_screen_effect_set_video", [(7, 2), (6, 2.0)])   # c10 x50 1:00.4: short overbright 2, real noise 2.0 (pinned to 1)
+        self.assertEqual(e[:5], (1813, SCREEN_FX, 4, 2, 1.0))
+        e = run("cinematic_screen_effect_set_video", [(7, 1), (6, 0.5)])
+        self.assertEqual(e[:5], (1813, SCREEN_FX, 4, 1, 0.5))
+        e = run("cinematic_screen_effect_set_video", [(7, 9), (6, -1.0)])   # clamped into what validate_event accepts
+        self.assertEqual(e[:5], (1813, SCREEN_FX, 4, 2, 0.0))
+        build_cinematics.MAP = "a10"
+        count = len(compiler.events)
+        run_nodes = self.call_nodes("cinematic_screen_effect_set_video", [(7, 2), (6, 1.0)])
+        compiler.nodes = run_nodes
+        compiler.eval(0)
+        self.assertEqual(len(compiler.events), count)   # a10 frozen: nothing emitted
 
     def test_near_clip_fades_and_cinematic_stop_compile(self):
         sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -736,9 +783,17 @@ class CinematicTests(unittest.TestCase):
                 subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(screen_fx_fixture())
             subprocess.run([str(exe), str(path), "screenfx"], check=True)
-            # SCREEN_FX: arg 0..3, a start's aux 0..1, set_filter intensities 0..1, additive 1, seconds 0..600, tint 0..1; a stale op past it is refused
-            for event, field, value in ((1, 8, 4), (1, 12, 2), (2, 16, 1.5), (2, 32, 0.0), (2, 36, 601.0), (3, 16, -0.5), (5, 20, 2.0)):
+            # SCREEN_FX: arg 0..4 (4 = set_video, its own reject loop below), a start's aux 0..1, set_filter intensities 0..1, additive 1, seconds 0..600, tint 0..1; a stale op past it is refused
+            for event, field, value in ((1, 8, 5), (1, 12, 2), (2, 16, 1.5), (2, 32, 0.0), (2, 36, 601.0), (3, 16, -0.5), (5, 20, 2.0)):
                 damaged = bytearray(screen_fx_fixture())
+                struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 40 + event * 48 + field, value)
+                path.write_bytes(damaged)
+                subprocess.run([str(exe), str(path), "reject"], check=True)
+            path.write_bytes(video_fx_fixture())
+            subprocess.run([str(exe), str(path), "videofx"], check=True)
+            # SCREEN_FX arg 4 (set_video): the overbright aux 0..2, the noise 0..1; arg 5 is refused
+            for event, field, value in ((3, 12, 3), (3, 16, 1.5), (3, 16, -0.1), (5, 12, 7), (1, 8, 5)):
+                damaged = bytearray(video_fx_fixture())
                 struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 40 + event * 48 + field, value)
                 path.write_bytes(damaged)
                 subprocess.run([str(exe), str(path), "reject"], check=True)
