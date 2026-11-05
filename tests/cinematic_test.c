@@ -356,6 +356,25 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "animblend")) {
+        /* tests/test_cinematic.py anim_blend_fixture: ANIMATION value[3] = 1 records the replaced clip's frozen pose (OpenCE units.c:4146 object_start_interpolation(unit, 6)) */
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(5) && !actor_of(5)->blend_on);
+        assert(cinematic_update(2.0f / 30.0f) == 1);                          /* tick 2: clip 7 with the flag, from the default stance idle */
+        assert(actor_of(5)->blend_on && actor_of(5)->blend_prev == -2 && actor_of(5)->blend_prev_t == 2 && actor_of(5)->blend_tick == 2 && actor_of(5)->animation_index == 7);
+        assert(cinematic_update(2.0f / 30.0f) == 1);                          /* tick 4: inside the running blend, the older pose stays, the blend restarts */
+        assert(actor_of(5)->blend_prev == -2 && actor_of(5)->blend_prev_t == 2 && actor_of(5)->blend_tick == 4 && actor_of(5)->animation_index == 9);   /* the idle frame stays the first replacement's */
+        assert(cinematic_update(16.0f / 30.0f) == 1);                         /* tick 20: clip 9 was 16 frames in */
+        assert(actor_of(5)->blend_prev == 9 && actor_of(5)->blend_prev_t == 16 && actor_of(5)->blend_tick == 20 && !actor_of(5)->blend_prev_loops);
+        assert(cinematic_update(10.0f / 30.0f) == 1);                         /* tick 30: no flag, no blend */
+        assert(!actor_of(5)->blend_on && actor_of(5)->animation_index == 13);
+        assert(cinematic_update(3.0f / 30.0f) == 1);                          /* tick 33: flag again, from clip 13 three frames in */
+        assert(actor_of(5)->blend_on && actor_of(5)->blend_prev == 13 && actor_of(5)->blend_prev_t == 3 && actor_of(5)->blend_tick == 33);
+        assert(cinematic_update(5.0f / 30.0f) == 1);                          /* tick 38: exactly 5 ticks on, that blend is over: the from pose is clip 15, 5 frames in */
+        assert(actor_of(5)->blend_prev == 15 && actor_of(5)->blend_prev_t == 5 && actor_of(5)->blend_tick == 38 && actor_of(5)->animation_index == 17);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "musiccarry")) {
         /* tests/test_cinematic.py music_carry_fixture: OP_MUSIC value[0] = 1 reaches level.c as CINEMATIC_MUSIC pos[0] = 1 (the loop plays on into the level), 0 when unmarked */
         cinematic_event_t ev;

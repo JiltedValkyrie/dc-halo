@@ -411,7 +411,8 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_SCALE && (e->value[0] < 0 || e->value[0] > 10000)) return 0;
     if (e->op == OP_ANIMATION && (e->arg >= 65536 ||
         (e->aux != UINT32_MAX && (e->aux >= 4096 || e->value[0] < 1 || e->value[0] > 65535 || !(e->value[1] >= 0) || e->value[1] >= e->value[0] ||
-                              (e->value[2] != 0.0f && e->value[2] != 1.0f))))) return 0;
+                              (e->value[2] != 0.0f && e->value[2] != 1.0f) ||
+                              (e->value[3] != 0.0f && e->value[3] != 1.0f))))) return 0;
     if (e->op == OP_RECORDING && (e->arg >= 65536 || e->aux > 8192 ||
                                   e->value[0] < 0 || e->value[0] > 1024)) return 0;
     if (e->op == OP_DESTROY && e->aux > 8192) return 0;
@@ -693,7 +694,7 @@ static int apply(const event_t *e) {
         actor->scale = e->value[6]; actor->kind = (uint32_t)e->value[7] & 15u;
         actor->non_speaking = ((uint32_t)e->value[7] & 16u) != 0;
         actor->parent_object = UINT32_MAX;
-        actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0; actor->animation_loops = 0;
+        actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0; actor->animation_loops = 0; actor->blend_on = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
         actor->representation = 0; actor->lod = 0; actor->hidden = 0; actor->shadow_hero = 0; actor->detach_pending = 0;
         actor->offset[0] = actor->offset[1] = actor->offset[2] = actor->offset[3] = 0;
@@ -822,6 +823,17 @@ static int apply(const event_t *e) {
     case OP_ANIMATION:
         actor = find_actor(e->arg);
         if (actor) {
+            /* value[3] = 1: object_start_interpolation(unit, 6) before the new clip (units.c:4146): the replaced clip's pose at this tick is the blend's from pose */
+            if (e->aux != UINT32_MAX && e->value[3] == 1.0f && e->tick <= 65535u) {   /* (a scene past 65535 ticks, 36 minutes, has none) */
+                if (!(actor->blend_on && e->tick - actor->blend_tick < 5u)) {   /* not inside a running blend (ticks 0 .. 4 after its event, level.c cine_blend_of k < 5): that one keeps its older pose */
+                    const float frames_in = ((float)e->tick / 30.0f - actor->animation_start) * 30.0f;
+                    actor->blend_prev = actor->animation_index >= 0 ? (int16_t)actor->animation_index : -2;
+                    actor->blend_prev_loops = actor->animation_loops;
+                    /* a clip: its frame number; the default stance idle (-2): the tick it was replaced on, the frame level.c counts its loop from (frozen here, not read from the retrigger's blend_tick) */
+                    actor->blend_prev_t = actor->blend_prev == -2 ? (uint16_t)e->tick : frames_in > 0.0f ? (uint16_t)(frames_in < 65535.0f ? frames_in + 0.5f : 65535.0f) : 0;
+                }
+                actor->blend_on = 1; actor->blend_tick = (uint16_t)e->tick;
+            } else actor->blend_on = 0;
             actor->animation_index = e->aux == UINT32_MAX ? -1 : (int32_t)e->aux;
             /* value[0]: frames, 1..65535; value[1]: the start frame (scenery_animation_start_at_frame, OpenCE scenery.c:215), 0 .. frames - 1 (validate_event) */
             actor->animation_start = ((float)e->tick - e->value[1]) / 30.0f;

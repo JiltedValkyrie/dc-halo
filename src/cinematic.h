@@ -46,6 +46,13 @@ typedef struct {
     /* ANIMATION value[2] = 1: the clip loops (a unit's idle in its magic seat, units.c:10269 with :8038 unit_animation_state_loops: the idle state loops). animation_end is then
      * never reached and level.c wraps the frame; 0: a user animation, played once and held. */
     uint8_t animation_loops;
+    /* ANIMATION value[3] = 1 (custom_animation's interpolate flag, units.c:4146 -> objects.c:1452 object_start_interpolation(unit, 6)): the pose of the clip it replaced, frozen at
+     * blend_tick, is blended into the new clip over 6 ticks (weight (k + 1) / 6, objects.c:3843). blend_prev is that clip (-1 none, -2 the default stance idle),
+     * blend_prev_t its frame number (whole: both tick clocks are, raw: level.c clamps / wraps it with blend_prev_loops; for -2 the tick the idle was replaced on), blend_tick the event's scene tick. A retrigger inside a running
+     * blend keeps the older pose (labelled approximation, as the gameplay actors' blend). blend_on 0: no blend. */
+    int16_t blend_prev;
+    uint16_t blend_prev_t, blend_tick;
+    uint8_t blend_prev_loops, blend_on;
     /* OP_VELOCITY (an effect part's object, x30's blast bolts: effects.c object_new with a translational velocity): position = velocity_origin + velocity
      * (wu/s) x the scene time since velocity_start (ticks). velocity_start < 0: not moving. CREATE resets it. */
     float velocity[3], velocity_origin[3], velocity_start;

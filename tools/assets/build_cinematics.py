@@ -1485,7 +1485,9 @@ class Compiler:
                 start = int(val(4)) if name == "unit_custom_animation_at_frame" else 0
                 if not 0 <= start < frames:
                     start = 0
-                self.emit(ANIMATION, index, clip, (float(frames), float(start)) if start else (float(frames),))
+                # val(3) = interpolate (units.c:4146: object_start_interpolation(unit, 6) before the clip; F-CINE-ANIM-BLEND): ANIMATION value[3] = 1, the engine blends the replaced pose in over 6 ticks
+                interpolate = 1.0 if len(args) > 3 and val(3) else 0.0
+                self.emit(ANIMATION, index, clip, (float(frames), float(start), 0.0, interpolate) if interpolate else (float(frames), float(start)) if start else (float(frames),))
                 self.animation_end[index] = self.tick + frames - start - 1
                 nudge = lookout_nudge(self.scene_names[self.scene_index], animation, model)   # DEPARTURE, see LOOKOUT_NUDGE_KEY
                 if nudge:
