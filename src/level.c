@@ -38734,7 +38734,12 @@ static int mp_level_guest(void) {
 #if SERIAL_VERBOSE
 #include <arch/irq.h>
 #include <kos/dbglog.h>
+#include <kos/mutex.h>
 #include <kos/thread.h>
+#include <dc/g2bus.h>
+#include <dc/vblank.h>
+#include <dc/net/broadband_adapter.h>
+#define MP_NIC(reg) (0xa1000000u + 0x1700 + (reg))   /* broadband_adapter.c NIC() */
 /* Test images: DMA channel 0 is reserved and KOS never starts it, yet a guest panicked on its end interrupt (0640).
  * Name the registers, the interrupted thread and the last step, then carry on so the next fault shows too. */
 #define MP_DMAC ((volatile uint32_t *)0xffa00000)
@@ -38776,47 +38781,54 @@ static void mp_crumb(const char *step) {
     if (rows >= 120 || !mp_level_guest() || !mp_run->online.snapshot.clock.valid) return;
     rows++; printf("GUEST %s\n", step);
 }
-/* Test images: one row a second from its own thread, above the game thread, so a hang names its step.
- * Once the steps stop moving for 3 s, each thread's saved pc, pr and stack, 12 times at most. */
-typedef struct { char label[16]; int state; const char *wait; uint32_t pc, pr, sp, stack[12]; } mp_hb_thread_t;
-typedef struct { unsigned n; mp_hb_thread_t t[16]; } mp_hb_list_t;
-static mp_hb_list_t mp_hb_list;
-static int mp_hb_copy(kthread_t *t, void *user) {
-    mp_hb_list_t *l = user;
-    if (l->n >= 16) return 0;
-    mp_hb_thread_t *o = &l->t[l->n++];
-    strncpy(o->label, t->label, sizeof o->label - 1); o->label[sizeof o->label - 1] = 0;
-    o->state = (int)t->state; o->wait = t->wait_msg;
-    o->pc = t->context.pc; o->pr = t->context.pr; o->sp = t->context.r[15];
-    const uint32_t base = (uint32_t)t->stack, top = base + (uint32_t)t->stack_size;
-    for (unsigned i = 0; i < 12; i++) {
-        const uint32_t at = (o->sp & ~3u) + i * 4u;
-        o->stack[i] = base && at >= base && at + 4u <= top ? *(const uint32_t *)at : 0u;
-    }
-    return 0;
-}
+/* Test images: one row a second from its own thread, above the game thread, so a hang names its step. */
+static volatile uint32_t mp_hb_ms;
 static void *mp_hb_thread(void *unused) {
-    uint32_t seq = 0, stalled = 0; unsigned dumps = 0;
+    uint32_t seq = 0, stalled = 0;
     (void)unused;
     for (;;) {
         thd_sleep(1000);
         const uint32_t now = mp_crumb_seq;
         stalled = now == seq ? stalled + 1u : 0u; seq = now;
-        printf("HB ms=%lu step=%s seq=%lu stalled=%lus chcr0=%08lx\n", (unsigned long)timer_ms_gettime64(), mp_crumb_last, (unsigned long)now,
-               (unsigned long)stalled, (unsigned long)MP_DMAC[3]);
-        if (stalled < 3u || !now || dumps >= 12u) continue;
-        dumps++;
-        const int was = irq_disable();
-        mp_hb_list.n = 0; thd_each(mp_hb_copy, &mp_hb_list);
-        irq_restore(was);
-        for (unsigned i = 0; i < mp_hb_list.n; i++) {
-            const mp_hb_thread_t *t = &mp_hb_list.t[i];
-            printf("HB thread %s state=%d wait=%s pc=%08lx pr=%08lx sp=%08lx\n", t->label, t->state, t->wait ? t->wait : "-", (unsigned long)t->pc, (unsigned long)t->pr, (unsigned long)t->sp);
-            for (unsigned w = 0; w < 12; w += 4)
-                printf("HB  %08lx %08lx %08lx %08lx\n", (unsigned long)t->stack[w], (unsigned long)t->stack[w + 1], (unsigned long)t->stack[w + 2], (unsigned long)t->stack[w + 3]);
-        }
+        mp_hb_ms = (uint32_t)timer_ms_gettime64();
+        printf("HB ms=%lu step=%s seq=%lu stalled=%lus chcr0=%08lx\n", (unsigned long)mp_hb_ms, mp_crumb_last, (unsigned long)now, (unsigned long)stalled, (unsigned long)MP_DMAC[3]);
     }
     return NULL;
+}
+/* Test images: hang watchdog on the vblank interrupt, so it still reports when no thread runs. Steps still for 2 s:
+ * every thread's saved registers, the code addresses on its stack, what it waits on and the BBA's registers; then every 10 s.
+ * No WD rows during a freeze means interrupts off or BL set. */
+extern char _etext;
+static int mp_wd_thread(kthread_t *t, void *user) {
+    (void)user;
+    const irq_context_t *c = &t->context;
+    const char *const wait = t->wait_msg ? t->wait_msg : "-";
+    const kthread_t *holder = t->wait_obj && !strncmp(wait, "mutex", 5) ? ((const mutex_t *)t->wait_obj)->holder : NULL;
+    dbglog(DBG_DEAD, "WD thread %s state=%d prio=%d wait=%s obj=%08lx holder=%s pc=%08lx pr=%08lx sr=%08lx sp=%08lx\n", t->label, (int)t->state, (int)t->prio, wait,
+           (unsigned long)(uintptr_t)t->wait_obj, holder ? holder->label : "-", (unsigned long)c->pc, (unsigned long)c->pr, (unsigned long)c->sr, (unsigned long)c->r[15]);
+    const uint32_t lo = t->stack ? (uint32_t)t->stack : 0x8c000000u, hi = t->stack ? (uint32_t)t->stack + (uint32_t)t->stack_size : 0x8d000000u, text = (uint32_t)&_etext;
+    uint32_t at = c->r[15] & ~3u, found[4]; unsigned n = 0, rows = 0;
+    for (unsigned i = 0; i < 512 && at >= lo && at + 4u <= hi && rows < 3; i++, at += 4u) {
+        const uint32_t v = *(const uint32_t *)at;
+        if (v < 0x8c010000u || v >= text) continue;
+        found[n++] = v;
+        if (n == 4) { dbglog(DBG_DEAD, "WD  code %08lx %08lx %08lx %08lx\n", (unsigned long)found[0], (unsigned long)found[1], (unsigned long)found[2], (unsigned long)found[3]); n = 0; rows++; }
+    }
+    return 0;
+}
+static void mp_wd_vblank(uint32_t code, void *data) {
+    static uint32_t seq, moved, next;
+    (void)code; (void)data;
+    const uint32_t now = (uint32_t)timer_ms_gettime64(), s = mp_crumb_seq;
+    if (mp_mode != 2 || !mp_run || !mp_run->ready || s != seq) { seq = s; moved = now; next = 0; return; }
+    if (now - moved < 2000u || (next && (int32_t)(now - next) < 0)) return;
+    next = now + 10000u;
+    const kthread_t *cur = thd_get_current();
+    dbglog(DBG_DEAD, "WD stalled=%lums step=%s seq=%lu hb_age=%lums current=%s\n", (unsigned long)(now - moved), mp_crumb_last, (unsigned long)s, (unsigned long)(now - mp_hb_ms), cur ? cur->label : "?");
+    dbglog(DBG_DEAD, "WD bba cmd=%02x intr=%04x mask=%04x tx=%08lx,%08lx,%08lx,%08lx head=%04x tail=%04x chcr0=%08lx\n", (unsigned)g2_read_8(MP_NIC(RT_CHIPCMD)), (unsigned)g2_read_16(MP_NIC(RT_INTRSTATUS)), (unsigned)g2_read_16(MP_NIC(RT_INTRMASK)),
+           (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 4)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 8)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 12)),
+           (unsigned)g2_read_16(MP_NIC(RT_RXBUFHEAD)), (unsigned)g2_read_16(MP_NIC(RT_RXBUFTAIL)), (unsigned long)MP_DMAC[3]);
+    thd_each(mp_wd_thread, NULL);
 }
 #endif
 
@@ -40505,6 +40517,7 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     if (!hb_started) {
         const kthread_attr_t hb = { .create_detached = true, .stack_size = 16 * 1024, .prio = PRIO_DEFAULT - 1, .label = "mp-heartbeat" };
         hb_started = thd_create_ex(&hb, mp_hb_thread, NULL) != NULL;
+        vblank_handler_add(mp_wd_vblank, NULL);
     }
 #endif
     /* Publisher stopped at LOAD (mp_lobby_publish_open): let its TLS job and heap
