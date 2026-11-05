@@ -106,7 +106,7 @@ class GlueTests(unittest.TestCase):
         header = (ROOT / "src/actor_mover.h").read_text(encoding="utf-8")
         self.assertIn("amove_player_step_aim", header)
         self.assertIn("mi.aiming[2] = az;", mover)
-        self.assertIn("player_walk_bip(feet, move, heading, fwd_axis", LEVEL)
+        self.assertIn("player_walk_bip(feet, move, heading, aim_fwd", LEVEL)
 
 
 class WorldTests(unittest.TestCase):

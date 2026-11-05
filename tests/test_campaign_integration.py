@@ -162,7 +162,7 @@ typedef struct { float d; uint16_t i; } chunk_key_t;
 static chunk_key_t *populate_candidates;
 static uint8_t *populate_riding;
 static uint32_t populate_rows;
-static float fwd_axis[3];
+static float aim_fwd[3];   /* level.c: the unshaken camera forward (F-VIEW-SHAKE) */
 #define OBJECTIVE_BANNER_TICKS 120
 static int objective_banner_index = -1, objective_banner_until;
 static int scenario_help_pending = -1;

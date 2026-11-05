@@ -161,7 +161,7 @@ static float vehicle_player_last[3];
 static int vehicle_player_last_valid;
 static int vehicle_enter_instant;   /* P-C2: vehicle_load_magic enters without the enter clip */
 static struct { struct { anim_set_t set; } *graph; } models[1];
-static float cam[3], yaw, pitch, fwd_axis[3], player_head = COLL_HEAD, player_fall, aim_yaw_held, aim_pitch_held, throttle_forward, throttle_left;
+static float cam[3], yaw, pitch, fwd_axis[3], aim_fwd[3], player_head = COLL_HEAD, player_fall, aim_yaw_held, aim_pitch_held, throttle_forward, throttle_left;
 static float reload_hold;
 static int player_grounded, player_input_off, cinematic_on, zoom_level = -1, aim_has, swap_slot = -1, viewmodel_inits;
 static uint8_t swap_latched;
@@ -174,6 +174,7 @@ static void viewmodel_init(void) { viewmodel_inits++; }
 static void set_camera(void) {
     shz_sincos_t y = shz_sincosf(yaw), p = shz_sincosf(pitch);
     fwd_axis[0] = p.cos * y.cos; fwd_axis[1] = p.cos * y.sin; fwd_axis[2] = p.sin;
+    aim_fwd[0] = fwd_axis[0]; aim_fwd[1] = fwd_axis[1]; aim_fwd[2] = fwd_axis[2];   /* level.c keeps the unshaken camera in aim_fwd (F-VIEW-SHAKE); the stub has no shake */
 }
 typedef struct { int unused; } aim_control_t;
 static int aim_tags_load(void) { return -1; }   /* no aim tags: the plain rates of vehicle_seated_input */
