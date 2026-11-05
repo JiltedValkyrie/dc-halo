@@ -50,29 +50,30 @@ int main(void) {
     CHECK(target_after(near_ahead, facing_player, 0, NULL) == -1, "off, no rows");
     /* flag ON, no row for the variant: the flat sensing as well */
     CHECK(target_after(near_ahead, facing_away, 1, NULL) == -1, "on without a row: flat sensing");
-    /* flag ON with the grunt row: an idle actor looks 16 wu (0.4 x 40) inside its cone */
-    CHECK(target_after(near_ahead, facing_player, 1, &row) == -1, "on: 10 wu ahead of an idle actor is seen");
+    /* flag ON with the grunt row: an idle actor looks 16 wu (0.4 x 40) inside its cone. A full sighting of an idle actor runs on its non combat time (2 s: global_acknowledgement_speeds
+     * [noncombat][full] = noncombat, actor_perception.c:1105); each visit stands for GP_MAX_ACTORS / GP_SENSE_BUDGET ticks, so 2 s need 64 ticks of unbroken sight. */
+    CHECK(target_after_ticks(near_ahead, facing_player, 1, &row, 40) == -2, "on: 10 wu ahead of an idle actor is not acknowledged after 1.3 s");
+    CHECK(target_after_ticks(near_ahead, facing_player, 1, &row, 120) == -1, "on: it is after the non combat time");
     CHECK(target_after(near_ahead, facing_away, 1, &row) == -2, "on: the player behind it is not seen");
-    CHECK(target_after(far_ahead, facing_player, 1, &row) == -2, "on: 30 wu is beyond an idle actor's 16 wu");
-    CHECK(target_after(close, facing_away, 1, &row) == -2, "on: even 3 wu behind its back (past the peripheral angle) is not seen");
-    /* a wider reach: a sentry that looks 100 wu: idle 0.4 x 100 = 40, full 28: 20 wu ahead is a full sighting */
-    wpn_percep_t far_eyes = row;
-    far_eyes.max_vision = 100.0f;
-    const float twenty[3] = { 20, 0, 0 };
-    CHECK(target_after(twenty, facing_player, 1, &far_eyes) == -1, "on: a 100 wu look sees 20 wu ahead at once");
-    /* a PARTIAL sighting (idle: full 11.2, partial 16): 14 wu ahead is not acknowledged at once, only after the non combat time (2 s of unbroken sight; each visit stands for
-     * GP_MAX_ACTORS / GP_SENSE_BUDGET ticks) */
+    CHECK(target_after_ticks(far_ahead, facing_player, 1, &row, 120) == -2, "on: 30 wu is beyond an idle actor's 16 wu");
+    CHECK(target_after_ticks(close, facing_away, 1, &row, 120) == -2, "on: even 3 wu behind its back (past the peripheral angle) is not seen");
+    /* unmistakable (inside 6 wu): [noncombat][unmistakable] = the combat time (0.6 s, 24 ticks of visits) where a full sighting needs 2 s */
+    const float four[3] = { 4, 0, 0 };
+    CHECK(target_after_ticks(four, facing_player, 1, &row, 40) == -1, "on: 4 wu ahead (unmistakable) is acknowledged after 1.3 s");
+    /* a PARTIAL sighting of an idle actor (full 11.2, partial 16): [noncombat][partial] = never, however long */
     const float partial[3] = { 14, 0, 0 };
-    CHECK(target_after_ticks(partial, facing_player, 1, &row, 40) == -2, "on: a partial sighting is not acknowledged after 1.3 s");
-    CHECK(target_after_ticks(partial, facing_player, 1, &row, 120) == -1, "on: it is after the perception time");
+    CHECK(target_after_ticks(partial, facing_player, 1, &row, 300) == -2, "on: a partial sighting of an idle actor never acknowledges");
     wpn_percep_t marine = row;
     marine.time_non_combat = 0.0f;
-    CHECK(target_after_ticks(partial, facing_player, 1, &marine, 40) == -1, "on: a perception time of 0 acknowledges at once");
-    /* parity's case: 35 wu straight ahead (inside partial 40, outside full 28 for the 100 wu look) is not seen at once, and is after the non combat time */
-    const float thirty_five[3] = { 35, 0, 0 };
-    CHECK(target_after_ticks(thirty_five, facing_player, 1, &far_eyes, 40) == -2, "on: 35 wu ahead is not seen at once");
-    CHECK(target_after_ticks(thirty_five, facing_player, 1, &far_eyes, 120) == -1, "on: 35 wu ahead is seen after its perception time");
-    /* a slot reused by a new actor starts its partial-sight clock again (1.3 s on the first actor, then 1.3 s on the second must not add up to the 2 s) */
+    CHECK(target_after_ticks(near_ahead, facing_player, 1, &marine, 40) == -1, "on: a non combat time of 0 acknowledges a full sighting at once");
+    CHECK(target_after_ticks(partial, facing_player, 1, &marine, 300) == -2, "on: ... but never a partial one");
+    /* a wider reach: a sentry that looks 100 wu: idle 0.4 x 100 = 40, full 28: 20 wu ahead is a full sighting, 35 wu a partial one */
+    wpn_percep_t far_eyes = row;
+    far_eyes.max_vision = 100.0f;
+    const float twenty[3] = { 20, 0, 0 }, thirty_five[3] = { 35, 0, 0 };
+    CHECK(target_after_ticks(twenty, facing_player, 1, &far_eyes, 120) == -1, "on: a 100 wu look sees 20 wu ahead after its time");
+    CHECK(target_after_ticks(thirty_five, facing_player, 1, &far_eyes, 300) == -2, "on: 35 wu ahead is only partial for an idle actor: never");
+    /* a slot reused by a new actor starts its awareness again (1.3 s on the first actor, then 1.3 s on the second must not add up to the 2 s) */
     {
         gameplay_init(&game, 1, 1);
         gameplay_set_perception(1);
@@ -80,16 +81,30 @@ int main(void) {
         const float player[3] = { 0, 0, 0 };
         fixture_t f = {0};
         gameplay_world_t w = world(&f);
-        int first = gameplay_spawn(&game, 1, 0, 400, GP_ELITE, GP_COVENANT, partial, facing_player);
+        int first = gameplay_spawn(&game, 1, 0, 400, GP_ELITE, GP_COVENANT, near_ahead, facing_player);
         for (int i = 0; i < 40; i++) gameplay_update(&game, GP_STEP, player, &w);
         CHECK(game.actors[first].target == -2, "reuse: the first actor has not acknowledged yet");
         gameplay_suspend_actor(&game, first);
-        int second = gameplay_spawn(&game, 2, 0, 400, GP_ELITE, GP_COVENANT, partial, facing_player);
+        int second = gameplay_spawn(&game, 2, 0, 400, GP_ELITE, GP_COVENANT, near_ahead, facing_player);
         CHECK(second == first, "reuse: the new actor takes the freed slot");
         for (int i = 0; i < 40; i++) gameplay_update(&game, GP_STEP, player, &w);
-        CHECK(game.actors[second].target == -2, "reuse: the new actor does not inherit the old clock");
+        CHECK(game.actors[second].target == -2, "reuse: the new actor does not inherit the old awareness");
         for (int i = 0; i < 80; i++) gameplay_update(&game, GP_STEP, player, &w);
-        CHECK(game.actors[second].target == -1, "reuse: it acknowledges after its own perception time");
+        CHECK(game.actors[second].target == -1, "reuse: it acknowledges after its own awareness time");
+    }
+    /* stage 2b: the target it fights is a sphere. Acknowledged ahead, then turned away (the player 10 wu behind its back): it keeps the player; a fresh actor facing away does not get him */
+    {
+        gameplay_init(&game, 1, 1);
+        gameplay_set_perception(1);
+        gameplay_set_perception_rows(&row, 1);
+        const float player[3] = { 0, 0, 0 };
+        fixture_t f = {0};
+        gameplay_world_t w = world(&f);
+        int a = gameplay_spawn(&game, 1, 0, 400, GP_ELITE, GP_COVENANT, near_ahead, facing_player);
+        for (int i = 0; i < 120; i++) gameplay_update(&game, GP_STEP, player, &w);
+        CHECK(game.actors[a].target == -1, "sphere: acknowledged ahead");
+        for (int i = 0; i < 60; i++) { game.actors[a].yaw = facing_away; gameplay_update(&game, GP_STEP, player, &w); }
+        CHECK(game.actors[a].target == -1 && game.actors[a].last_seen > 0.0f, "sphere: it keeps the player it fights with its back turned");
     }
     printf("perception_sense: %s\n", failures ? "FAILED" : "ok");
     return failures != 0;
