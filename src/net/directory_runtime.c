@@ -46,6 +46,7 @@ static directory_browser_view_t view;
 static unsigned pending_protocol;
 static int wanted;
 static mutex_t seed_lock=MUTEX_INITIALIZER;
+static directory_seed_session_t seed_session;
 
 uintptr_t directory_platform_device(void) {
     return (uintptr_t)maple_enum_type(0,MAPLE_FUNC_MEMCARD);
@@ -117,7 +118,7 @@ int directory_platform_seed(uint8_t out[64],uint32_t *utc) {
     maple_device_t *device=maple_enum_type(0,MAPLE_FUNC_MEMCARD);
     if(!device)return DB_ERR_ENTROPY;
     if(mutex_lock_timed(&seed_lock,3000))return DB_ERR_ENTROPY;
-    int error=directory_seed_consume(device,seed_read,seed_write,(uint32_t)now,out);
+    int error=directory_seed_take(&seed_session,device,seed_read,seed_write,(uint32_t)now,out);
     mutex_unlock(&seed_lock);
     if(error)return error==DIRECTORY_SEED_CLOCK?DB_ERR_CLOCK:DB_ERR_ENTROPY;
     *utc=(uint32_t)now;return DB_ERR_NONE;

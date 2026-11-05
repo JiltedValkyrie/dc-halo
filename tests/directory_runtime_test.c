@@ -66,6 +66,20 @@ static void seed_tests(void) {
     assert(directory_seed_consume(&m,read_seed,write_seed,110,a)==0);
     assert(directory_seed_consume(&m,read_seed,write_seed,111,b)==0);
     assert(memcmp(a,b,64)&&memcmp(a,zero,64)&&m.writes==2);checks+=3;
+    {   /* Session: one VMU write, every output differs, new device and bad clock leave the session. */
+        directory_seed_session_t s={0};uint8_t c[64],d[64];memory_t other=m;const unsigned w=m.writes;
+        assert(directory_seed_take(&s,&m,read_seed,write_seed,112,c)==0);
+        assert(directory_seed_take(&s,&m,read_seed,write_seed,113,d)==0);
+        assert(memcmp(c,d,64)&&m.writes==w+1);
+        uint8_t after[96];memcpy(after,m.record,96);
+        directory_seed_session_t rerun={0};memory_t copy=m;uint8_t e[64];
+        assert(directory_seed_take(&rerun,&copy,read_seed,write_seed,114,e)==0);
+        assert(memcmp(e,c,64)&&memcmp(e,d,64)&&memcmp(after,copy.record,96));
+        assert(directory_seed_take(&s,&other,read_seed,write_seed,115,e)==0);assert(s.device==(void *)&other);
+        directory_seed_session_t late={0};assert(directory_seed_take(&late,&m,read_seed,write_seed,114,e)==0);
+        memset(e,99,64);assert(directory_seed_take(&late,&m,read_seed,write_seed,1,e)!=0&&!memcmp(e,zero,64)&&!late.armed);
+        checks+=6;
+    }
     for(int mode=0;mode<7;mode++) {
         initialize(&m);uint32_t now=110;
         if(mode==0)m.missing=1;
