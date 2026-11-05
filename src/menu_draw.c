@@ -1405,7 +1405,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     const char *st = net_link_status(v);
     if (!st) st = net_joined(v) ? (v->status == NET_PLAY_PEER_QUIET ? "WAITING FOR THE OTHER PLAYER" : "PLAYER JOINED") : "WAITING FOR A PLAYER";
-    char addr[16];   /* F-MP-PUBADDR: the PUBLIC address only (pub_ip is 0 for every private / shared range); this console's own address is never drawn */
+    char addr[16];   /* F-MP-PUBADDR: HEAD-TO-HEAD (IP) shows the PUBLIC address only (pub_ip is 0 for every private / shared range); LOCAL (LAN) its own, below; a listed host none */
     const char *addr_note = NULL;
     host_address(v, addr, &addr_note);
     begin(p, "HOST", 0, 0);
@@ -1536,9 +1536,10 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         else if (!v->busy && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
     }
     if (m->mp_native && row == MP_JOIN_GO && v->players) {
+        const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;   /* UI-11: under the rows, inside the panel, as the lobby */
         for (unsigned i = 0; i < v->players && i < NET_MAX_PLAYERS; i++)
-            net_plate(p, CARD_X, NET_PLATE_TOP + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
-        mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, NET_PLATE_TOP + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18,
+            net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
+        mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18,
                     c.note, MW_MUTE, CARD_W, 100, 80, 0);
     } else
 #endif
@@ -1550,10 +1551,9 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 static void page_mp_leave(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     const int leave = m->mp_leave_row == MP_LEAVE_DISCONNECT;
-    begin(p, "LEAVE MULTIPLAYER", 0, 0);
+    mp_title(p, "MULTIPLAYER", "LEAVE", "CONNECTION LOST");
     list_row(p, MP_LEAVE_STAY, "STAY CONNECTED", NULL, !leave);
     list_row(p, MP_LEAVE_DISCONNECT, "DISCONNECT", NULL, leave);
-    net_indicator(p, v, "CONNECTION LOST");
     card_t c = { 0 };
     c.name = leave ? "DISCONNECT" : "STAY CONNECTED";
     c.note = !leave ? "Back to the multiplayer screen." : net_joined(v) ? "Ends the game for the other player too." : "Closes the connection.";

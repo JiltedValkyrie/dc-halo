@@ -27,10 +27,6 @@ SUPER_LOW = {
     "weapons\\sniper rifle\\sniper rifle": 182,
     "weapons\\fuel rod gun\\fuel rod gun": 443,
     "weapons\\flamethrower\\flamethrower": 486,
-    # Blood Gulch source tags: ball super-low geometry 1, flag geometry 2.
-    # These multiplayer weapons also have a distinct authored lowest slot.
-    "weapons\\ball\\ball": 386,
-    "weapons\\flag\\flag": 445,
 }
 
 

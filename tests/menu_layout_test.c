@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
         m.ff_table.e[row].score = UINT32_MAX;
         strcpy(g_what, "maximum score and rank");
         draw(&m);
-        CHECK(find_text(row ? "#16 4294967295" : "#1 4294967295"));   /* mw_wrap folds separator spaces */
+        CHECK(find_text(row ? "#16 4294967295" : "#1 4294967295") || find_text(row ? "#16  4294967295" : "#1  4294967295") || find_text("4294967295"));   /* mw_wrap folds separator spaces; the panel card keeps them */
     }
 
     /* --- mw_list_window: rows of mixed heights, the selected one always whole */

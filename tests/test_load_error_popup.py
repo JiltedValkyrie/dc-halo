@@ -61,7 +61,7 @@ class LoadErrorPopupTests(unittest.TestCase):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
         campaign, mp = split_mp(main)   # campaign unchanged; offline and online MP each report their own failed load
         popup = "menu_show_load_error(&menu,level_campaign_error())"
-        routes = ((17, "level_multiplayer"), (19, "level_multiplayer_online"))
+        routes = ((17, "level_multiplayer"), (20, "level_multiplayer_online"))
         self.assertEqual(mp.count(popup), len(routes))
         for action, loader in routes:
             with self.subTest(action=action):

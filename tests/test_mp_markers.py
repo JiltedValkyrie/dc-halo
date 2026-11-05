@@ -34,7 +34,7 @@ class Pins(unittest.TestCase):
     def test_wiring(self):
         level = read("src/level.c")
         mp = level[level.index("#if DCE_MULTIPLAYER\n#include \"mp_level.h\""):]
-        self.assertIn('#include "mp_markers.h"', mp[:mp.index("#else")])   # the MP ELF only: the campaign's level.o is the same
+        self.assertIn('#include "mp_markers.h"', mp[:mp.index("static mpm_target_t mp_target;")])   # the MP ELF only: the campaign's level.o is the same
         draw = re.search(r"static void mp_markers_draw\(void\) \{\n(.*?)\n\}\n", level, re.S).group(1)
         self.assertIn("var->teams && var->friendly_navpoints", draw)   # game_engine_display_team_indicators (game_engine.c:5245-5252)
         self.assertIn("!var->motion_sensor || !text ? MPM_NAMES_NONE : var->teams && var->radar_players == 1 ? MPM_NAMES_FRIENDS : MPM_NAMES_ALL", draw)   # game_engine_draw_object_in_motion_sensor (:5299-5318): off, friends only, all
@@ -73,7 +73,7 @@ class Pins(unittest.TestCase):
         seen = re.search(r"static int mp_names_seen\(void \*user, int p\) \{.*?\n\}\n", level, re.S).group(0)
         self.assertIn("gameplay.tick - mp_sight[p].at >= MP_SIGHT_TICKS", seen)
         self.assertIn("gameplay.tick - (uint32_t)(p % MP_SIGHT_TICKS)", seen)          # the first ask staggered by the player
-        self.assertIn("mp_sight_reset();", level[level.index("mp_mode = 1; mp_leave = 0;"):][:300])
+        self.assertIn("mp_sight_reset();", level[level.index("mp_leave = 0; mp_pause_open = 0;"):][:300])
         camo = re.search(r"static float mp_player_camo\(const mp_run_t \*r, int i\) \{[^\n]*\n(.*?)\n\}\n", level, re.S).group(1)
         self.assertIn("return gameplay.player.camo;", camo)
         self.assertIn("g->v.always_invisible", camo)
