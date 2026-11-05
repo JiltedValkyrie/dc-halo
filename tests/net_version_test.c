@@ -43,10 +43,10 @@ int main(void) {
     uint8_t hello[NET_HELLO_BYTES] = { host.proto }, reply[256];
     unsigned reply_len = 0;
     net_put32(hello + 2, other);
-    assert(net_host_join_request(&host, 1, sizeof hello, hello, sizeof hello, 1, 1, 0, reply, &reply_len) == NET_RX_CONTROL);
+    assert(net_host_join_request(&host, 1, sizeof hello, hello, sizeof hello, 1, 1, 0, 0, reply, &reply_len) == NET_RX_CONTROL);
     assert(host.state == NET_S_WAITING && reply_len && reply[reply_len - NET_REASON_BYTES] == NET_R_BUILD);
     net_put32(hello + 2, ours);
-    net_host_join_request(&host, 1, sizeof hello, hello, sizeof hello, 1, 1, 0, reply, &reply_len);
+    net_host_join_request(&host, 1, sizeof hello, hello, sizeof hello, 1, 1, 0, 0, reply, &reply_len);
     assert(host.state == NET_S_JOINED);
     puts("net_version PASS");
     return 0;
