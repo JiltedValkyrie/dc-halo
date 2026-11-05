@@ -157,6 +157,7 @@ static float stub_body_trace(void *user, const float a[3], const float b[3]) { (
 static float danger_zone[7];           /* the vehicle danger zone the level answers: origin, velocity (wu/tick), radius */
 static int danger_on;
 static int stub_vehicle_danger(void *user, const float pos[3], float out[7]) { (void)user; (void)pos; if (!danger_on) return 0; memcpy(out, danger_zone, sizeof(danger_zone)); return 1; }
+static int away(const gameplay_actor_t *m) { return m->goal_valid && fabsf(m->goal[0] - 3.25f) < 1e-3f; }   /* the grenade test's walk-off goal: 2.25 + 3.5 + 1 west of a grenade at x 10 */
 static const gameplay_world_t stub_world = { .trace = stub_trace, .move = stub_move };
 static const float far_feet[3] = { 0.0f, 100.0f, 0.0f };
 
@@ -1140,9 +1141,9 @@ int main(int argc, char **argv) {
         m->pos[1] = -0.5f; m->goal_valid = 0; m->ai_flags = 0;   /* the other side */
         ai_update(&state, &d, &campaign, &game, &dw);
         CHECK(m->goal_valid && m->goal[1] < -5.9f);
-        m->target = -1; m->vis = 1; m->goal_valid = 0; m->ai_flags = 0;   /* firing at a target it sees (the active class): no walk-off, it is run over (actions.c:4776) */
+        m->target = -1; m->vis = 1; m->goal_valid = 0; m->ai_flags = 0;   /* firing at a target it sees: it walks off too (the dive path has no class test, actions.c:4684-4764), and keeps aiming: no order flag */
         ai_update(&state, &d, &campaign, &game, &dw);
-        CHECK(!(m->ai_flags & GP_AI_OBEY));
+        CHECK(m->goal_valid && !(m->ai_flags & GP_AI_OBEY) && m->goal[1] < -5.9f);   /* it stood 0.5 wu on the -y side */
         m->vis = 0;   /* a target it does not see (pursuit): walks off */
         ai_update(&state, &d, &campaign, &game, &dw);
         CHECK(m->goal_valid && (m->ai_flags & GP_AI_OBEY));
@@ -1160,6 +1161,117 @@ int main(int argc, char **argv) {
         ai_set_vehicle_danger(NULL);   /* a level with no danger answer: nothing */
         ai_update(&state, &d, &campaign, &game, &dw);
         CHECK(!(m->ai_flags & GP_AI_OBEY));
+    }
+
+    /* ---- F-AI-GRENADE-DANGER (OpenCE actor_perception.c:5365-5445 zone, :6194-6260 notice, actions.c:4432 avoidance): a live grenade's zone sends the actor off, fighting or not ---- */
+    {
+        setup();
+        ai_reset(&state, &campaign, &d);
+        ai_set_vehicle_danger(NULL);
+        gameplay_set_grenade_defs(7, 8);
+        gameplay_actor_t *m = &game.actors[1];
+        ai_world_t gw = { NULL, NULL, stub_ai_trace, NULL, stub_body_trace, NULL };
+        gameplay_projectile_t *p = &game.projectiles[0];
+        memset(p, 0, sizeof(*p));
+        p->active = 1; p->def = 7; p->action = GP_PA_NONE; p->owner = -1; p->faction = GP_PLAYER;   /* the player's frag grenade at rest at (10, 0, 0) */
+        p->pos[0] = 10.0f;
+        m->pos[0] = 9.0f; m->pos[1] = 0.0f; m->pos[2] = 0.0f; m->goal_valid = 0; m->ai_flags = 0;   /* a marine 1 wu from it (the stub body trace refuses +x): the player's side, noticed at once (hostility 1) */
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(m->goal_valid && (m->ai_flags & GP_AI_OBEY) && fabsf(m->goal[0] - 3.25f) < 1e-3f && fabsf(m->goal[1]) < 1e-3f);   /* radius 2.25 + 3.5 + 1 from it, away */
+        m->target = -1; m->vis = 1; m->goal_valid = 0; m->ai_flags = 0;   /* fighting: it still walks off, still aims */
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(m->goal_valid && !(m->ai_flags & GP_AI_OBEY) && fabsf(m->goal[0] - 3.25f) < 1e-3f);
+        m->target = -2; m->vis = 0;
+        m->pos[0] = 3.0f; m->goal_valid = 0; m->ai_flags = 0;   /* 7 wu off: outside the escape radius 5.75 */
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(!away(m));
+        m->pos[0] = 9.0f; m->pos[2] = 6.0f; m->goal_valid = 0;   /* 6 wu above it: outside the zone in 3D */
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(!away(m));
+        m->pos[2] = 5.0f; m->goal_valid = 0;   /* 5 wu above and 1 beside: inside, a shorter horizontal step (sqrt(6.75^2 - 5^2) - 1) */
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(m->goal_valid && fabsf(m->goal[0] - (9.0f - (sqrtf(6.75f * 6.75f - 25.0f) - 1.0f))) < 1e-3f);
+        m->pos[2] = 0.0f; m->pos[0] = 9.0f;
+        p->def = 3; m->goal_valid = 0; m->ai_flags = 0;   /* not a grenade def: no zone */
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(!away(m));
+        p->def = 7; p->flags = GP_PF_ATTACHED; m->goal_valid = 0;   /* stuck on a body (a parent): not this zone (actor_perception.c:5372) */
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(!away(m));
+        p->flags = 0; p->action = GP_PA_DETONATE; m->goal_valid = 0;   /* going off this tick: gone */
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(!away(m));
+        /* an enemy's grenade: acknowledged for 30 perceived ticks first (:5421 timer 30, :6205-6215), then one roll against notice_projectile_chance (1 with no actr row) */
+        p->action = GP_PA_NONE; p->faction = GP_COVENANT; p->owner = 3;
+        int first = 0;
+        for (int i = 1; i <= 40 && !first; i++) {
+            m->goal_valid = 0; m->ai_flags = 0;
+            ai_update(&state, &d, &campaign, &game, &gw);
+            if (m->goal_valid && fabsf(m->goal[0] - 3.25f) < 1e-3f) first = i;
+        }
+        CHECK(first == 30);
+        p->active = 0; m->goal_valid = 0;   /* the grenade is gone: the state resets, a new one is acknowledged again */
+        ai_update(&state, &d, &campaign, &game, &gw);
+        p->active = 1; m->goal_valid = 0;
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(!away(m));
+        p->owner = 1;   /* the actor's own grenade (hostility 2): noticed at once */
+        m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(away(m));
+        /* a moving vehicle in range (bounding radius + 10 wu) that does not hold the actor (escape radius 5.5) must not hide a grenade on top of it */
+        p->owner = -1; p->faction = GP_PLAYER; m->goal_valid = 0; m->ai_flags = 0;
+        danger_zone[0] = 30.0f; danger_zone[1] = 0.0f; danger_zone[2] = 0.0f;
+        danger_zone[3] = 0.2f; danger_zone[4] = 0.0f; danger_zone[5] = 0.0f; danger_zone[6] = 2.0f;
+        ai_set_vehicle_danger(stub_vehicle_danger);
+        danger_on = 1;
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(away(m));
+        p->active = 0; m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(!away(m));   /* the vehicle alone, 21 wu off: nothing */
+        danger_on = 0;
+        ai_set_vehicle_danger(NULL);
+        /* a slot reused by another actor does not inherit the notice state of the dead one */
+        p->active = 1; p->faction = GP_COVENANT; p->owner = 3; m->goal_valid = 0; m->ai_flags = 0;
+        for (int i = 0; i < 10; i++) ai_update(&state, &d, &campaign, &game, &gw);   /* 10 of the 30 ticks counted */
+        m->state = GP_DEAD;
+        ai_update(&state, &d, &campaign, &game, &gw);
+        m->state = GP_IDLE; m->goal_valid = 0; m->ai_flags = 0;
+        int again = 0;
+        for (int i = 1; i <= 40 && !again; i++) {
+            m->goal_valid = 0; m->ai_flags = 0;
+            ai_update(&state, &d, &campaign, &game, &gw);
+            if (away(m)) again = i;
+        }
+        CHECK(again == 30);
+        /* a unit that skips its danger tick (dormant) starts its acknowledgement over: 10 ticks counted, 5 asleep, then 30 more are needed */
+        p->active = 1; p->faction = GP_COVENANT; p->owner = 3; m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &gw);   /* a fresh zone for the walk-off of the last run: reset below */
+        p->active = 0; ai_update(&state, &d, &campaign, &game, &gw);
+        p->active = 1;
+        for (int i = 0; i < 10; i++) ai_update(&state, &d, &campaign, &game, &gw);
+        m->dormant = 1;
+        for (int i = 0; i < 5; i++) ai_update(&state, &d, &campaign, &game, &gw);
+        m->dormant = 0; m->goal_valid = 0; m->ai_flags = 0;
+        int woke = 0;
+        for (int i = 1; i <= 40 && !woke; i++) {
+            m->goal_valid = 0; m->ai_flags = 0;
+            ai_update(&state, &d, &campaign, &game, &gw);
+            if (away(m)) woke = i;
+        }
+        CHECK(woke == 30);   /* the first update back sees last tick's mask (the dormant unit did not ask), clears, and counts 30 perceived ticks again (20 if it kept its 10) */
+        p->active = 0; m->goal_valid = 0; m->ai_flags = 0;
+        /* two grenades: the nearer one (6 wu) flies past, the farther one (8 wu) comes along a line that reaches the actor; the farther one is the zone (the nearest that holds it) */
+        gameplay_projectile_t *q = &game.projectiles[1];
+        memset(q, 0, sizeof(*q));
+        q->active = 1; q->def = 7; q->action = GP_PA_NONE; q->owner = -1; q->faction = GP_PLAYER;
+        q->pos[0] = 9.0f; q->pos[1] = 6.0f; q->vel[0] = 0.1f;   /* misses: its line ends 6 wu beside the actor (escape radius 5.75) */
+        p->active = 1; p->owner = -1; p->faction = GP_PLAYER; p->pos[0] = 1.0f; p->pos[1] = 0.0f; p->vel[0] = 0.4f;   /* 8 wu west of the actor, 18 wu of line east, through it */
+        m->pos[0] = 9.0f; m->pos[1] = 0.0f; m->pos[2] = 0.0f; m->goal_valid = 0; m->ai_flags = 0;
+        ai_update(&state, &d, &campaign, &game, &gw);
+        CHECK(m->goal_valid && fabsf(m->goal[0] - 9.0f) < 1e-3f && fabsf(m->goal[1] - 6.75f) < 1e-3f);   /* off the line to its left (+y), radius + 4.5 away */
+        q->active = 0; p->active = 0; p->pos[0] = 10.0f; p->vel[0] = 0.0f; m->goal_valid = 0; m->ai_flags = 0;
     }
 
     /* ---- WP7b: facing while fighting (ai/actor_moving.c:2854-2929 candidate facings, ai/action_fight.c:100-122, bipeds.c:3428-3526) ---- */

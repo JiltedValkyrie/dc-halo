@@ -712,6 +712,10 @@ void gameplay_set_actor_muzzle(gameplay_t *g, int slot, const float pos[3], unsi
  * projectile hangs on the actor in `slot` (actors.c:1792-1804: a stuck grenade, or needles that will super-detonate). */
 int gameplay_actor_threat_facing(const gameplay_t *g, const gameplay_actor_t *actor);
 int gameplay_actor_attached_delayed(const gameplay_t *g, int slot);
+#define GP_GREN_LIVE 8   /* the grenades the AI sees at once (F-AI-GRENADE-DANGER) */
+int gameplay_live_grenades(const gameplay_t *g, uint8_t live[GP_GREN_LIVE]);   /* the pool's live, unattached grenades (frag, plasma): their projectile slots, 0..GP_GREN_LIVE */
+int gameplay_grenade_zone(const gameplay_t *g, const gameplay_actor_t *a, int slot, int proj, float out[8]);   /* the zone of projectile slot `proj` for the actor: origin, velocity (wu/tick), radius, hostility 0/1/2; 0 when it is out of reach (radius + 10 wu) */
+float gameplay_notice_projectile(const gameplay_actor_t *a);   /* the actor's notice_projectile_chance (1 with no actr row) */
 /* J2c: the simulation's one random stream (gameplay_t.rng), for src/ai.c's panic rolls (OpenCE real_seed_random on the global seed) */
 uint32_t gameplay_random(gameplay_t *g);
 float gameplay_random_unit(gameplay_t *g);   /* [0, 1) */

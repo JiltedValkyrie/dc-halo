@@ -3919,6 +3919,37 @@ int gameplay_actor_attached_delayed(const gameplay_t *g, int slot) {
     return 0;
 }
 
+/* F-AI-GRENADE-DANGER: the grenade danger zone an actor perceives (OpenCE actor_perception.c:5365-5445 actor_perception_assess_projectile_danger: a projectile with
+ * danger_radius > 0 and no parent, within danger_radius + 10 wu of the body; the nearest one; hostility 0 enemy owner, 1 owner not an enemy, 2 the actor's own, :5421-5442).
+ * ADAPTATION: danger_radius is not in weapons.bin, so the two grenade defs carry the tag value (frag and plasma grenade 2.25 wu); an attached grenade (its parent is set) is the
+ * "stuck on me" case and is left to gameplay_actor_attached_delayed. gameplay_live_grenades lists the pool's live ones once a tick (at most GP_GREN_LIVE, the rest are not
+ * seen); gameplay_grenade_zone is the zone of one of them for one actor: out = origin x y z, velocity x y z (wu/tick), radius, hostility; 0 when it is more than radius + 10 wu away.
+ * Which of them holds the actor (its line within radius + 3.5) is src/ai.c's question. */
+#define GP_GRENADE_DANGER_RADIUS 2.25f
+int gameplay_live_grenades(const gameplay_t *g, uint8_t live[GP_GREN_LIVE]) {
+    int n = 0;
+    if (!g) return 0;
+    for (int i = 0; i < GP_MAX_PROJECTILES && n < GP_GREN_LIVE; i++) {
+        const gameplay_projectile_t *p = &g->projectiles[i];
+        if (p->active && p->action == GP_PA_NONE && !(p->flags & GP_PF_ATTACHED) && (p->def == grenade_defs[0] || p->def == grenade_defs[1])) live[n++] = (uint8_t)i;
+    }
+    return n;
+}
+int gameplay_grenade_zone(const gameplay_t *g, const gameplay_actor_t *a, int slot, int proj, float out[8]) {
+    const gameplay_projectile_t *p = &g->projectiles[proj];
+    const float reach = GP_GRENADE_DANGER_RADIUS + 10.0f, dx = a->pos[0] - p->pos[0], dy = a->pos[1] - p->pos[1], dz = a->pos[2] - p->pos[2];
+    if (dx * dx + dy * dy + dz * dz >= reach * reach) return 0;
+    for (int k = 0; k < 3; k++) { out[k] = p->pos[k]; out[3 + k] = p->vel[k]; }
+    out[6] = GP_GRENADE_DANGER_RADIUS;
+    out[7] = p->owner == slot ? 2.0f : (p->faction == GP_NEUTRAL || gameplay_factions_hostile(g, a->faction, p->faction)) ? 0.0f : 1.0f;   /* an owner who is no enemy: 1 (the player's grenade carries GP_PLAYER_FACTION, :3348: a marine's friend); an enemy faction or none: 0 (:5421-5442) */
+    return 1;
+}
+/* definition->perception.notice_projectile_chance (actor_perception.c:6226-6230); no actr row (a v13 file, flat sensing): 1. */
+float gameplay_notice_projectile(const gameplay_actor_t *a) {
+    const wpn_percep_t *row = perception_row(a);
+    return row ? row->notice_projectile : 1.0f;
+}
+
 /* Dreamcast departure (the user, 2026-10-22: "If grenade falls through just give it back to the player ... fix later high priority";
  * docs/ROADMAP.md). The player once saw a thrown grenade fall under an a10 floor and never go off; the host probes (60000 throws on the a10
  * collision, enemies and a busy trace budget included) could not reproduce it, so the cause is still open. OpenCE has no such rule. A player's
