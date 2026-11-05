@@ -44,6 +44,7 @@
 #include "map_mp.h"
 #include "level_mp.h"
 #include "mp_bot.h"
+#include "mp_data.h"
 _Static_assert(MENU_MP_BOTS_MAX == MP_MAX_PLAYERS - 1 && MENU_MP_SKILLS == MP_SKILL_COUNT, "the MULTIPLAYER page's BOTS and BOT SKILL rows (menu.h)");
 #endif
 #include "menu_icons.h"   /* the difficulty badge's icons, /cd/difficulty.argb */
@@ -592,6 +593,9 @@ int main(int argc, char **argv) {
                 if(level_save_for_quit()) action=4;
                 else { menu_save_failed(&menu,level_save_message());menu.previous=~0u;menu.direction=0;continue; }
             }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            mp_data_hold(1);   /* the menu's data check never runs under a load or a match's pause menu; goes on below */
+#endif
             const int keep_audio = action==6 || action==11 || action==12 || (action==7 && menu.debug_info && (menu.video.debug_bits & MENU_DBG_GOD));   /* the viewer, and the OUTPOST opening preview (below), play on the title music's stream */
             story_release(&menu);   /* the briefing's file is not kept through a run */
             scene_shutdown();
@@ -761,6 +765,9 @@ int main(int argc, char **argv) {
             }
             if(!keep_audio) { audio_init(); om_last = -1; }   /* ... and it was never stopped (OUTPOST: the page asks for its song again) */
             else if(!audio_music_ready()) { audio_shutdown(); audio_init(); om_last = -1; }   /* unless the stream died in the viewer (a read error): start it again */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            mp_data_hold(0);
+#endif
         }
     }
 }

@@ -1,7 +1,9 @@
-/* MP admission worker. One job at a time; game-thread calls only. No gameplay
+/* MP admission worker. One request at a time; game-thread calls only. No gameplay
  * or frame-thread disc reads. Result contains CRC fingerprints, not assets.
  * -1 map: boot executable only before JOIN. 0..12: boot + selected CE map.
- * No target acceptance until SH-4 compile and physical I/O/lifecycle checks. */
+ * Once per disc per power-on: success stays in RAM, begin/poll answer from it on the
+ * next poll, no disc read. Never on VMU. Failure not kept, next begin reads again.
+ * Console timing not measured. */
 #ifndef DCE_MP_DATA_H
 #define DCE_MP_DATA_H
 #include <stdint.h>
@@ -9,7 +11,12 @@
 typedef struct { uint32_t build, map_crc; int error; } mp_data_result_t;
 int mp_data_begin(int map);             /* 0 started, -1 busy/unavailable */
 int mp_data_poll(mp_data_result_t *r);  /* 0 busy, 1 success, -1 failed/cancelled; reaps completed worker */
-void mp_data_cancel(void);              /* asynchronous; poll until terminal before another begin */
+void mp_data_cancel(void);              /* ends the request (native: asynchronous, poll until terminal); check goes on */
+void mp_data_background(void);          /* every menu frame: run or finish the once-per-disc check, watch the lid */
+void mp_data_stop(void);                /* joins the worker now, at most one read; result kept; next menu frame goes on */
+void mp_data_hold(int on);              /* 1 before a level: stop, and menu frames inside the level start nothing. 0 after */
+void mp_data_forget(void);              /* disc changed: stop and drop the result */
+int mp_data_background_busy(void);      /* 1 while the worker lives */
 #ifndef DCE_OPENCE
 #define DCE_OPENCE 0
 #endif
