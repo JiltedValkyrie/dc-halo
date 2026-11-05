@@ -23,13 +23,13 @@ The rule is one pure function set: the host judges at every HELLO and at START, 
 
 Modem numbers, CALCULATED, one frame = payload + 46 (session head 10, UDP/IP 28, PPP about 8), never measured on a line:
 
-| Players | SNAP frame | Host to one guest, 10 Hz SNAP + DAMAGE 515, ITEMS 66, RULES 118-178, PING+PONG 100 | of 3,360 (33.6k) | of 2,640 (26.4k) |
+| Players | SNAP frame | Host to one guest, 7.5 Hz SNAP + DAMAGE 515, ITEMS 66, RULES 178, PING+PONG 100, BLAST at its cap 114 | Margin of 3,360 (33.6k) | Of 2,640 (26.4k) |
 |---|---|---|---|---|
-| 2 | 155 | 2,349-2,409 | fits | fits |
-| 4 | 203 | 2,829-2,889 | **fits, about 470 spare** | over in a fight, 2,314 without: a reaction waits, nothing is lost |
-| 5 | 227 | 3,081-3,141 | fits by bytes, over the rule | over |
-| 6 | 251 | 3,321-3,381 | at the line | over |
-| 8 | 299 | 3,801-3,861 | over | over |
+| 2, both Warthogs moving (238 B frame with trailer) | 157 | 2,758 | 602 | 118 over only with blasts at the cap |
+| 2, no vehicles | 157 | 2,150 | 1,210 | fits |
+| 4, no vehicles | 207 | 2,525 | 835 | fits |
+
+All CALCULATED. Above the rule, for reference: 5 players 232 B frame, 2,713; 8 players 307 B, 3,275, margin 85, not allowed by the rule.
 
 Bots count: a bot costs a SNAP what a console costs. Guest to host is INPUT 106 x 15 + ACK 155 + PING+PONG 100 = 1,845 B/s at any size. A modem host with two guests sends 3,113 only with SNAP at 5 Hz and receives 3,690: not offered.
 
@@ -65,7 +65,7 @@ Slots: host wire 0, guests 1..H-1 by place, bots H..n-1. A guest's local 0 is it
 | Own pose | 37 | the full entry below: prediction needs the precision |
 | Each other player | 24 | player, flags, life low byte, unit flags, position s24 x 3 at 1/256 wu, velocity s8 x 3 at 1/128 wu a tick, yaw u16, pitch u8, body u8 x 255, shield u8 x 85, weapon kind u8 (0xFF none), buttons u8, camo u8 (dead: killer) |
 
-Exact length 85 + 24 x (n - 1): 109 B at 2, 157 B at 4, 253 B at 8. Scores moved to RULES; a guest's own inventory stays in SNAP because it must commit with its own life. Every player appears exactly once; a malformed packet changes nothing.
+Exact length 86 + 25 x (n - 1): 111 B at 2, 161 B at 4, 261 B at 8. Scores moved to RULES; a guest's own inventory stays in SNAP because it must commit with its own life. Every player appears exactly once; a malformed packet changes nothing.
 
 Unit flags bit 3 `NET_SNAP_UNIT_GONE`: that console left, for good.
 
