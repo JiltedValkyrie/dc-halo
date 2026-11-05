@@ -3570,7 +3570,8 @@ def main(argv=None):
               f"{counts[2]} start points, {counts[4]} devices")
         return
     if module.NAME != "a10":
-        profile = None   # the editor profile (disabled spawns by id, re-modelled spawns) is a10's: its ids mean nothing on another map
+        pin = cp.map_pin(module.NAME, root)   # the map's OWN editor pin (her chosen state): only its spawn rows (disabled, LOD, model) reach the package; an id the package lacks raises
+        profile = {"id": pin.get("id"), "name": pin.get("name"), "spawns": pin.get("spawns", [])} if pin and pin.get("spawns") else None
     elif args.profile:
         profile = cp.upgrade_profile(json.loads(args.profile.read_text(encoding="utf-8")))
     else:
