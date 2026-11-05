@@ -32,10 +32,11 @@
 #define FFHL_SEAT_DETOUR_WU 10.0f  /* the pack from the vehicle (about 30 m) */
 #define FFHL_SEAT_MAX_S 12.0f
 #define FFHL_SEAT_COOL_S 10.0f
+#define FFHL_GREN_WANT 2           /* F-OUTPOST-BOT-LOOT: a bot with fewer grenades than this (of its own type) goes for a grenade drop of that type (the cap is GP_GRENADE_MAX, 4) */
 
-enum { FFHL_PACK_HEALTH = 1, FFHL_PACK_SHIELD = 2 };
+enum { FFHL_PACK_HEALTH = 1, FFHL_PACK_SHIELD = 2, FFHL_PACK_GRENADE = 3 };   /* FFHL_PACK_GRENADE + the grenade type (0 fragmentation, 1 plasma): F-OUTPOST-BOT-LOOT */
 typedef struct { float pos[3]; uint8_t kind, live; } ffhl_pack_t;                       /* kind FFHL_PACK_*, 0: not a pack a bot takes */
-typedef struct { float pos[3]; float health, max_body, shield, max_shield, enemy_d; } ffhl_bot_t;   /* absolute vitality; enemy_d: the nearest live enemy, 1e9 none */
+typedef struct { float pos[3]; float health, max_body, shield, max_shield, enemy_d; uint8_t grenades, grenade_type; } ffhl_bot_t;   /* absolute vitality; enemy_d: the nearest live enemy, 1e9 none; grenades of grenade_type (255: none) */
 typedef struct { int8_t pack; uint8_t from_seat; float t, cool, seat_cool; } ffhl_t;    /* one bot: the committed pack (-1 none), whether it got out of a seat for it, the walk's age, the cooldowns */
 
 static inline void ffhl_init(ffhl_t *s) { s->pack = -1; s->from_seat = 0; s->t = s->cool = s->seat_cool = 0.0f; }
@@ -43,6 +44,7 @@ static inline float ffhl_d2(const float a[3], const float b[3]) { const float x 
 static inline int ffhl_wants(const ffhl_bot_t *b, unsigned kind) {
     if (kind == FFHL_PACK_HEALTH) return b->max_body > 0.0f && b->health < b->max_body * FFHL_HEALTH;
     if (kind == FFHL_PACK_SHIELD) return b->max_shield > 0.0f && b->shield < b->max_shield * FFHL_SHIELD;
+    if (kind == FFHL_PACK_GRENADE || kind == FFHL_PACK_GRENADE + 1u) return b->grenade_type == kind - FFHL_PACK_GRENADE && b->grenades < FFHL_GREN_WANT;   /* its own type, running low */
     return 0;
 }
 static inline float ffhl_fit(const ffhl_bot_t *b) {
@@ -101,7 +103,7 @@ static inline int ffhl_seat(ffhl_t *s, const ffhl_bot_t *b, const ffhl_pack_t *p
     int best = -1;
     float best_d2 = FFHL_SEAT_DETOUR_WU * FFHL_SEAT_DETOUR_WU;
     for (unsigned k = 0; k < n && k < 127u; k++) {
-        if (!packs[k].live || !ffhl_wants(b, packs[k].kind)) continue;
+        if (!packs[k].live || packs[k].kind > FFHL_PACK_SHIELD || !ffhl_wants(b, packs[k].kind)) continue;   /* a grenade drop is never worth leaving a seat for */
         const float d2 = ffhl_d2(packs[k].pos, veh);
         if (d2 <= best_d2) { best = (int)k; best_d2 = d2; }
     }
