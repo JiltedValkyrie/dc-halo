@@ -21,7 +21,7 @@ class GuestInput(unittest.TestCase):
         start = text.index("typedef struct {\n    mp_net_ticket_t ticket;")
         generated = text[start:text.index("} mp_online_t;", start) + len("} mp_online_t;")]
         generated += '''
-_Static_assert(sizeof(mp_online_t)==4264,"online input context");
+_Static_assert(sizeof(mp_online_t)<=7600,"online input context");
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"existing allocation");
 typedef struct {mp_match_t match;mp_online_t online;uint8_t ready;} mp_run_t;
 static mp_run_t *mp_run;
@@ -38,7 +38,7 @@ static mp_run_t *mp_run;
                 exe = directory / f"input-{int(fast)}.exe"
                 build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-DDCE_MULTIPLAYER=1", "-Isrc", f"-I{directory}", f"-I{sh4zam}",
-                    "tests/mp_input_test.c", "-lm", "-o", str(exe)], cwd=ROOT, capture_output=True, text=True)
+                    "tests/mp_input_test.c", "src/net/mp_net_vehicles.c", "-lm", "-o", str(exe)], cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
                 run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

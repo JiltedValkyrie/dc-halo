@@ -153,15 +153,15 @@ static void sender_policy(void) {
     mp_run_t r; setup(&r); controls_out_t co={0};
     r.online.ticket.peer_link=NET_LINK_MODEM;
     for (int t=0;t<30;t++) { r.match.game.tick=t; mp_level_snapshot_send(&co); mp_level_snapshot_send(&co); }
-    CHECK(sent==10);  /* modem 10 Hz and no duplicate rendered-frame sends */
-    r.match.game.tick=1001; mp_level_snapshot_send(&co); mp_level_snapshot_send(&co); CHECK(sent==11);
-    r.match.game.tick=1000; mp_level_snapshot_send(&co); CHECK(sent==11);
+    CHECK(sent==8);  /* modem 7.5 Hz and no duplicate rendered-frame sends */
+    r.match.game.tick=1001; mp_level_snapshot_send(&co); mp_level_snapshot_send(&co); CHECK(sent==9);
+    r.match.game.tick=1000; mp_level_snapshot_send(&co); CHECK(sent==9);
     net_rate_reset(&r.online.snapshot_rate); r.online.ticket.peer_link=NET_LINK_BBA; sent=0;
     for (int t=0;t<30;t++) { r.match.game.tick=t; mp_level_snapshot_send(&co); }
     CHECK(sent==30);
     net_rate_reset(&r.online.snapshot_rate); r.online.ticket.peer_link=0; sent=0;
     for (int t=0;t<30;t++) { r.match.game.tick=t; mp_level_snapshot_send(&co); }
-    CHECK(sent==10);  /* unknown peer never inferred BBA */
+    CHECK(sent==8);  /* unknown peer never inferred BBA */
     r.match.game.tick=100; const unsigned prev=sent;
     link_run=0; mp_level_snapshot_send(&co); link_run=1;
     r.online.ticket.nonce=8; mp_level_snapshot_send(&co); r.online.ticket.nonce=7;

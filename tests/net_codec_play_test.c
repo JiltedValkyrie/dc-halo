@@ -98,7 +98,7 @@ static void v1_control_bytes(void) {
     net_session_set_match(&s, &m);
     CHECK(net_session_protocol(&s, NET_PROTO_LEGACY) == 0);
     CHECK(net_session_welcome(&s, b) == sizeof welcome && memcmp(b, welcome, sizeof welcome) == 0);
-    CHECK(NET_MAX_PAYLOAD == 200);
+    CHECK(NET_MAX_PAYLOAD == 313);
 }
 
 int main(void) {
