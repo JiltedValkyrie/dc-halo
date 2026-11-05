@@ -33832,6 +33832,7 @@ after_input:
             gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
 #if DCE_MULTIPLAYER
             MP_CRUMB("update");
+            if (mp_level_guest()) gameplay_guest_own_body(&gameplay, dt, feet);
             if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);
             else
 #endif
