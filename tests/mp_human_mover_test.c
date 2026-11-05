@@ -96,6 +96,7 @@ static void ownership(void) {
 #endif
 
 #if DCE_MULTIPLAYER
+#include "mp_fx_stub.inc"
 #include "mp_remote_level_generated.h"
 #endif
 

@@ -32,6 +32,7 @@ unsigned mp_net_send(const mp_net_ticket_t *t,unsigned slot,int kind,const void 
     CHECK(mp_net_match_state(t)==1); sends++; packet_len=len; memcpy(packet,data,len);
     return send_fail ? 0 : len;
 }
+#include "mp_fx_stub.inc"
 #include "mp_input_generated.h"
 
 static void setup(mp_run_t *r) {

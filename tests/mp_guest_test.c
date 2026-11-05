@@ -60,6 +60,8 @@ static int actor_death_start(int slot, gameplay_actor_t *a, unsigned *delay) {
     *delay=0; died_remote++; return 1;
 }
 #define amove_player_tags damage_player_tags
+#include "mp_fx_stub.inc"
+static int player_vehicle = -1;
 #include "mp_guest_generated.h"
 #undef amove_player_tags
 

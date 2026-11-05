@@ -1064,6 +1064,8 @@ static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
 static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a firing unit shows on the bots' radar (motion_sensor.c:1018) */
 static float mp_move_scale = 1.0f;   /* the human's walk speed scale of the game type (Oddball's ball, Race's catch-up), set each match tick (mp_level_mode_units) */
+static void mp_fx_blast(const float pos[3], float radius);   /* an explosion, to the guests */
+static void mp_fx_note(int slot, unsigned which);   /* the shot, swing and throw counters on SNAP (F-NET-SHOT-FX); slot -1 the local human */
 static void mp_level_human_fired(void);   /* fire_player_shot: the radar tick and the camo ding (F15.k, below mp_level_bot_spawn) */
 #define MP_HUMAN_FIRED() mp_level_human_fired()
 static int mp_level_carrying(void);   /* the human holds the flag or the ball: it is his weapon and fires nothing (CTF, Oddball; below mp_level_step's helpers) */
@@ -28582,6 +28584,9 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         /* F-DECAL-SURFACE: the scorch sits ON the surface the decal's 1 wu ray meets (OpenCE decals.c:2273-2330 decal_new), none in the open; the flash and smoke stay at the centre */
         const int on_surface=fx_scorch_surface(pos,into,SCORCH_BLAST_REACH_WU,at,sn);
         fx_explosion_at(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,on_surface ? at : NULL,sn);
+#if DCE_MULTIPLAYER
+        if (mp_mode == 2) mp_fx_blast(pos,target[0]>0 ? target[0] : 2.5f);
+#endif
     }
     if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2689 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
@@ -30158,16 +30163,31 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
 /* A remote human's already-fired weapon: retain its real error ramp, selected
  * trigger, zoom and random stream. The actor slot owns damage/projectiles.
  * No local camera, weapon singleton or fabricated bot trigger state. */
+/* A shot by someone other than the local human, as fire_player_shot and vehicle_gun_shots show theirs: flash at the muzzle, a streak to end. Cosmetic.
+ * DEPARTURE look: the projectile weapons have no bolt on a guest (projectiles run on the host only); a brief cool streak stands in. */
+static void mp_fx_shot(const float muzzle[3], const float end[3], const wpn_trigger_def_t *t) {
+    fx_muzzle(&fx_pool, muzzle, !t->hitscan);
+    const wpn_projectile_def_t *pd = t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
+    if (!t->hitscan) add_tracer(muzzle, end, 0.12f, 0.02f, 0xff80c0ffu);
+    else if (pd && pd->contrail_tag != WPN_NONE) add_tracer(muzzle, end, 0.07f, 0.012f, 0xffffe0a0u);
+}
+/* the drawn muzzle of an actor when this tick's draw left one (held_muzzle.h), else the eye */
+static const float *mp_fx_muzzle(int slot, const float eye[3]) {
+    return gameplay.tick - gameplay.actor_muzzle_tick[slot] <= 2u ? gameplay.actor_muzzle[slot] : eye;
+}
 static int mp_fire_human_weapon(weapon_t *w, int zoomed, const float origin[3], const float dir[3], int slot) {
     const wpn_trigger_def_t *t = weapon_trigger(w->kind, w->last_trigger);
     if (!t || t->projectile_def == WPN_NO_PROJECTILE || slot < 0 || slot >= GP_MAX_ACTORS) return 0;
     float dirs[16][3];
     const int n = weapon_shot_directions(w, dir, zoomed, dirs, 16);
+    if (n > 0) mp_fx_note(slot, NET_SNAP_EV_SHOT);
     for (int i = 0; i < n; i++) {
         if (t->hitscan) {
             gameplay_shot_t shot;
             gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot, &combat_world, &shot);
             if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]));
+            float end[3]; for (int k = 0; k < 3; k++) end[k] = shot.hit_world || shot.bodies ? shot.point[k] : origin[k] + dirs[i][k] * 60.0f;
+            if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin), end, t);
         } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);
     }
     return n;
@@ -30190,12 +30210,14 @@ static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[
     w.kind = kind; w.last_trigger = (uint8_t)trigger; w.error = automatic ? 1.0f : 0.0f; w.seed = seed ? seed : 1u;
     float dirs[16][3];
     const int n = weapon_shot_directions(&w, dir, 0, dirs, 16);
-    if (n > 0) world_sound(origin, t->effects[0].fire_sound, 200);
+    if (n > 0) { world_sound(origin, t->effects[0].fire_sound, 200); mp_fx_note(slot, NET_SNAP_EV_SHOT); }
     for (int i = 0; i < n; i++) {
         if (t->hitscan) {
             gameplay_shot_t shot;
             gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot, &combat_world, &shot);
             if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]));
+            float end[3]; for (int k = 0; k < 3; k++) end[k] = shot.hit_world || shot.bodies ? shot.point[k] : origin[k] + dirs[i][k] * 60.0f;
+            if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin), end, t);
         } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:540-541) */
     }
     return n;
@@ -31615,6 +31637,9 @@ static void vehicle_gun_register(void) { gameplay_set_gunner_ops(&vehicle_gunner
  * fx muzzle flash beside its sound; a hitscan round leaves the impact particles and decal and, when its projectile has a contrail (the Warthog bullet, W7), a
  * tracer streak from the muzzle marker to the hit. The port has no shell casings for any weapon. */
 static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int target) {
+#if DCE_MULTIPLAYER
+    if (n > 0 && mp_mode == 2) mp_fx_note(owner >= 0 ? owner : -1, NET_SNAP_EV_SHOT);
+#endif
     for (int i = 0; i < n; i++) {
         if (s[i].fire_sound != WPN_NONE) {
             world_sound(s[i].origin, s[i].fire_sound, 200);   /* the trigger's firing effect sound, at the muzzle */
@@ -33617,6 +33642,9 @@ resident_fallback:
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
                 if(((co.pressed>>ACT_MELEE)&1) && !MP_CARRYING() && weapon_melee_begin(&weapon,zoom_level>=0)) {
 #if DCE_MULTIPLAYER
+                    mp_fx_note(-1, NET_SNAP_EV_MELEE);
+#endif
+#if DCE_MULTIPLAYER
                     if (mp_mode == 2 && gthrow_busy(&player_throw)) {
                         const float power = gthrow_interrupt(&player_throw, gameplay.tick);
                         if (power >= 0.0f) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,fwd_axis,power); }
@@ -33627,6 +33655,9 @@ resident_fallback:
                 }
                 if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
                     /* units.c:4482-4596 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
+#if DCE_MULTIPLAYER
+                    mp_fx_note(-1, NET_SNAP_EV_THROW);
+#endif
                     unsigned thrown_type=gameplay.player.grenade_type&1u;
                     if(!(thrown_type ? gameplay.player.plasma_grenades : gameplay.player.grenades)) thrown_type^=1u;   /* the selected type is out: the other one is thrown (gameplay_throw_grenade) */
                     zoom_level=-1;
@@ -38946,6 +38977,7 @@ typedef struct {
     float damage_impulse[3];             /* per-hit callback scratch, wu/s */
     uint32_t item_mask[2], item_ms;      /* ITEMS as last sent to this guest */
     uint32_t rules_sig, rules_ms;        /* RULES as last sent to this guest */
+    uint32_t blast_ms;                   /* the last BLAST sent to a modem guest */
     uint8_t item_valid, rules_valid, nv_seated;   /* nv_seated: its actor had a seat last tick */
     net_action_t nv_action;              /* its latest action while seated */
     mp_nv_host_t nv_host;                /* vehicles on its wire (mp_net_vehicles.h) */
@@ -38962,6 +38994,8 @@ typedef struct {
     mp_input_t outgoing;                 /* guest controls/history/cadence */
     uint32_t item_mask[2], item_tick;    /* guest: ITEMS shown spots, newest tick */
     uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
+    uint8_t fx_ev[NET_MAX_PLAYERS];        /* host, wire order: NET_SNAP_EV_* counters; guest, wire order: the last shown */
+    uint8_t fx_seen;                       /* guest: bit per wire slot: fx_ev holds a value */
     int32_t nv_empty_hit[NET_MAX_PLAYERS]; /* host, by match player: last run over by an empty vehicle, match tick + 1 */
     union {
         mp_remote_t remote[NET_MAX_GUESTS];
@@ -39230,6 +39264,66 @@ static void mp_wd_vblank(uint32_t code, void *data) {
 }
 #endif
 
+/* ---- F-NET-SHOT-FX: other players' shots, swings, throws and blasts. Host authority untouched: all of this is flash, streak, particles and sound. ---- */
+static void mp_fx_note(int slot, unsigned which) {
+    mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST) return;
+    int p = 0;
+    if (slot >= 0) { p = slot < GP_MAX_ACTORS ? r->match.player_of_actor[slot] : -1; if (p < 1 || p >= NET_MAX_PLAYERS) return; }
+    r->online.fx_ev[p] = net_snap_ev_add(r->online.fx_ev[p], which);
+}
+static void mp_fx_show_blast(const float pos[3], float radius) {
+    fx_explosion_ex(&fx_pool, pos, radius > 0.0f ? radius : 2.5f, 0);
+    const wpn_grenade_def_t *g = weapon_grenade(0);
+    if (g && g->explosion_sound != WPN_NONE) world_sound(pos, g->explosion_sound, 220);
+}
+static void mp_fx_blast(const float pos[3], float radius) {
+    mp_run_t *r = mp_run;
+    if (!r || r->online.ticket.role != NET_ROLE_HOST) return;
+    const mp_net_ticket_t *t = &r->online.ticket;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    uint8_t b[MP_BLAST_BYTES];
+    for (unsigned g = 1; g < t->humans; g++) {
+        mp_remote_t *o = &r->online.remote[g - 1];
+        if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g)) continue;
+        if ((t->local_link != NET_LINK_BBA || t->link[g] != NET_LINK_BBA) && now - o->blast_ms < MP_BLAST_MODEM_MS) continue;   /* dropped before it can overflow */
+        o->blast_ms = now;
+        (void)mp_net_send(t, g, NET_K_BLAST, b, mp_blast_put(b, mp_level_tag(r, g), pos, radius));
+    }
+}
+/* Guest: what changed on one player's counters since the last SNAP. At most 2 shots a SNAP are shown per player (each a sound and a world trace), the rest dropped.
+ * APPROXIMATED: one streak for a shotgun's pellets; no melee hit sound (the host alone knows the surface); no grenade in flight, its blast comes by BLAST. */
+static void mp_fx_guest(mp_run_t *r, unsigned wire, uint8_t ev, const float eye[3], float yaw_, float pitch_, unsigned kind, int slot, int vi) {
+    mp_online_t *on = &r->online;
+    if (!(on->fx_seen >> wire & 1u)) { on->fx_seen |= (uint8_t)(1u << wire); on->fx_ev[wire] = ev; return; }
+    const uint8_t was = on->fx_ev[wire];
+    if (ev == was) return;
+    on->fx_ev[wire] = ev;
+    unsigned shots = (ev - was) & 15u;
+    const unsigned swings = ((ev >> 4) - (was >> 4)) & 3u, throws = ((ev >> 6) - (was >> 6)) & 3u;
+    const shz_sincos_t y = shz_sincosf(yaw_), q = shz_sincosf(pitch_);
+    const float dir[3] = { q.cos * y.cos, q.cos * y.sin, q.sin };
+    const wpn_mount_t *m = vi >= 0 ? vehicle_mount(&vehicles.v[vi]) : NULL;
+    const wpn_trigger_def_t *t = m ? weapon_trigger_any(m->weapon, 0) : kind < WPN_TYPES ? weapon_trigger(kind, 0) : NULL;
+    if (shots > 2u) shots = 2u;
+    if (t && shots) {
+        float far[3], end[3], at[3];
+        memcpy(at, slot >= 0 ? mp_fx_muzzle(slot, eye) : eye, 12);
+        if (m) for (int k = 0; k < 3; k++) at[k] = eye[k] + dir[k];
+        const wpn_projectile_def_t *pd = t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
+        const float range = pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;
+        for (int k = 0; k < 3; k++) far[k] = eye[k] + dir[k] * range;
+        coll_trace_t ct;
+        const int hit = coll_trace(eye, far, 0.0f, &ct);
+        const float f = hit ? ct.fraction : 1.0f;
+        for (int k = 0; k < 3; k++) end[k] = eye[k] + (far[k] - eye[k]) * f;
+        for (unsigned i = 0; i < shots; i++) { world_sound(at, t->effects[0].fire_sound, 200); mp_fx_shot(at, end, t); }
+        if (hit) { const float up[3] = { 0.0f, 0.0f, 1.0f }; fx_impact_ex(&fx_pool, end, up, 0); }
+    }
+    if (swings && kind < WPN_TYPES) { const wpn_melee_t *melee = weapon_melee(kind); if (melee->anim_sound != WPN_NONE) world_sound(eye, melee->anim_sound, 200); }
+    if (throws) { const wpn_grenade_def_t *g = weapon_grenade(0); if (g && g->throw_sound != WPN_NONE) world_sound(eye, g->throw_sound, 200); }
+}
+
 static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned len) {
     mp_run_t *r = user;
     if (!r || mp_mode != 2 || mp_net_match_state(&r->online.ticket) != 1) return;
@@ -39252,6 +39346,10 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
         int accepted = 0;
         if (kind == NET_K_SNAP) accepted = mp_nv_snap_take(&r->online.snapshot, &r->online.authority, me, n, tag, data, len, &r->online.nv_rx, &r->online.nv_fresh);
         if (kind == NET_K_RULES) accepted = mp_rules_take(&r->online.authority, n, tag, data, len);
+        if (kind == NET_K_BLAST) {   /* never through mp_net_playing: it proves nothing about the stream */
+            float pos[3], radius;
+            if (mp_blast_take(data, len, tag, pos, &radius)) mp_fx_show_blast(pos, radius);
+        }
         if (kind == NET_K_ITEMS && mp_item_sync_take(r->online.item_mask, &r->online.item_tick, nonce, t->match.seed, data, len))
             r->online.item_dirty = 1;
         if (kind == NET_K_DAMAGE) accepted = mp_damage_receive(&r->online.damage_rx, nonce, t->match.seed, data, len);
@@ -39774,6 +39872,7 @@ static void mp_level_human_spawn(const mp_start_t *s) {
 /* game_engine.c:5378-5417 game_engine_weapon_fired, one shot of the human's weapon (weapons.c:2755-2765): the radar's firing tick (motion_sensor.c:1018) and the camo ding of the weapon in hand. */
 static void mp_level_human_fired(void) {
     mp_human_fired = (int32_t)gameplay.tick;
+    mp_fx_note(-1, NET_SNAP_EV_SHOT);
     const unsigned k = weapon.kind;
     const wpn_def_t *d = k < WPN_TYPES ? weapon_def(k) : NULL;
     mp_camo_fired(&gameplay.player.camo, &gameplay.player.camo_cause, mp_camo_decrease(mp_run && k < WPN_TYPES ? mp_run->camo_ding[k] : 0.0f, d ? d->flags : 0u));
@@ -40237,6 +40336,10 @@ static int mp_level_guest_proxy(mp_run_t *r, int p, const net_snap_player_t *s, 
         mp_guest_actor(a, s); r->pitch[p - 1] = s->pitch;
         a->weapon = s->kind == NET_SNAP_NO_KIND ? GP_NO_WEAPON : s->kind;
         r->bot_camo[p - 1] = s->camo;
+        {   /* cosmetic: its shots since the last SNAP; at a vehicle gun, the gun's */
+            const float eye[3] = { s->pos[0], s->pos[1], s->pos[2] + 0.62f };
+            mp_fx_guest(r, s->player, s->events, eye, s->yaw, s->pitch, s->kind, slot, (a->ai_flags & GP_AI_SEATED) && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1);
+        }
     } else if (slot >= 0) {
         gameplay_actor_t *a = &gameplay.actors[slot];
         a->state = GP_DEAD; a->health = a->shield = 0.0f; a->death_age = 0.0f;
@@ -40260,6 +40363,10 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     }
     const unsigned me = mp_level_me(r), n = r->match.game.count;
     const net_snap_player_t *local = mp_snapshot_local(snap, me, 0);
+    if (player_vehicle >= 0) {   /* at a vehicle gun the host fires for this guest too: its shots come back here. On foot its own are shown by its own frame. */
+        const float eye[3] = { local->pos[0], local->pos[1], local->pos[2] + 0.62f };
+        mp_fx_guest(r, r->online.ticket.me, local->events, eye, local->yaw, local->pitch, local->kind, -1, player_vehicle);
+    } else if (r->online.ticket.me < NET_MAX_PLAYERS) { r->online.fx_ev[r->online.ticket.me] = local->events; r->online.fx_seen |= (uint8_t)(1u << r->online.ticket.me); }
     const mp_authority_player_t *la = mp_authority_local(&r->online.authority, snap, me, 0);
     const int local_new = la->life != r->online.guest_life[0];
     for (unsigned p = 1; p < n; p++) {
@@ -40450,7 +40557,7 @@ static void mp_level_snapshot_send(const controls_out_t *co) {
         mp_remote_t *o = &r->online.remote[g - 1];
         if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g) ||
                 !net_rate_due(&o->snapshot_rate, NET_ROLE_HOST, t->local_link, t->link[g], tick)) continue;
-        if (!built) { mp_level_snapshot_players(r, co, state); mp_level_snapshot_authority(r); built = 1; }
+        if (!built) { mp_level_snapshot_players(r, co, state); mp_level_snapshot_authority(r); for (unsigned k = 0; k < n; k++) state[k].events = r->online.fx_ev[k]; built = 1; }
         unsigned len = mp_authority_put(data, tick, state, n, &r->online.authority, g, mp_level_tag(r, g));
         if (!len) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: invalid host state"); mp_leave = 1; return; }
         len += mp_level_vehicles_put(r, o, g, data + len, tick);
@@ -40746,7 +40853,7 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     if (throwing && gthrow_step(gt, now) == GTHROW_EV_RELEASE) {
         const float *k = r->bot[b].known;
         const float to[3] = { k[0], k[1], k[2] + 0.2f };   /* the body + 0.2, as actor_combat.c:805 find_grenade_target (gameplay.c grenade_consider) */
-        if (gameplay_mp_bot_throw(&gameplay, s, eye, to) && r->gren[b]) r->gren[b]--;
+        if (gameplay_mp_bot_throw(&gameplay, s, eye, to) && r->gren[b]) { r->gren[b]--; mp_fx_note(s, NET_SNAP_EV_THROW); }
     }
     const int shots = mp_bot_trigger(&r->trig[b], &r->gun, o->fire && !throwing, r->match.game.tick);
     if (shots > 0) {
@@ -40969,11 +41076,13 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
         o->arms.zoom = NET_INPUT_NONE;
         const wpn_grenade_def_t *grenade = weapon_grenade(inventory->grenade_type);
         if (grenade && grenade->throw_sound != WPN_NONE) world_sound(a->pos, grenade->throw_sound, 200);
+        mp_fx_note(slot, NET_SNAP_EV_THROW);
     }
     if (mp_leave) return;
     if (gthrow_step_online(throwing, gameplay.tick, action->flags & NET_INPUT_GRENADE) == GTHROW_EV_RELEASE)
         (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, 1.0f, &r->gren[p - 1], &inventory->plasma, &inventory->grenade_type);
     const int ev = mp_weapon_step(&o->arms, action, gthrow_busy(&r->gthrow[p - 1]), eye, dir);
+    if (ev & MP_WEAPON_MELEE_BEGIN) mp_fx_note(slot, NET_SNAP_EV_MELEE);
     if ((ev & MP_WEAPON_MELEE_BEGIN) && gthrow_busy(throwing)) {
         const float power = gthrow_interrupt(throwing, gameplay.tick);
         if (power >= 0.0f)

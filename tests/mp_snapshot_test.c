@@ -51,6 +51,7 @@ static int mp_level_bot_slot(int p) { return p>=1 && p<(int)NET_MAX_PLAYERS ? ac
 #define MP_CRUMB(step) ((void)0)
 static uint32_t test_ms;
 #define timer_ms_gettime64() ((uint64_t)test_ms)
+#include "mp_fx_stub.inc"
 #include "mp_snapshot_generated.h"
 
 static void setup(mp_run_t *r) {
@@ -106,8 +107,8 @@ static void per_guest_stream(void) {
     setup(&host);
     controls_out_t co={.held=(1u<<ACT_FIRE),.pressed=(1u<<ACT_JUMP)|(1u<<ACT_MELEE)};
     mp_level_snapshot_send(&co);
-    CHECK(sent==2 && sent_len==157 && sent_rules==2);   /* one SNAP per guest; 4 players 157 B */
-    CHECK(MP_AUTH_SNAP_BYTES(2)==109 && MP_AUTH_SNAP_BYTES(4)==157 && MP_AUTH_SNAP_BYTES(8)==253);
+    CHECK(sent==2 && sent_len==161 && sent_rules==2);   /* one SNAP per guest; 4 players 161 B */
+    CHECK(MP_AUTH_SNAP_BYTES(2)==111 && MP_AUTH_SNAP_BYTES(4)==161 && MP_AUTH_SNAP_BYTES(8)==261);
     guest_of(&g1,&host,1); guest_of(&g2,&host,2);
     CHECK(mp_snapshot_local(&g1.online.snapshot,1,0)==NULL);
     take(&g1,NET_K_SNAP,packet[1],sent_len);
@@ -212,7 +213,7 @@ static void corrupt(void) {
     const uint32_t tag=mp_authority_tag(NONCE(1),0x12345678u);
     mp_snapshot_reset(&s); memset(&a,0,sizeof a);
     const unsigned n=mp_authority_put(data,10,state,4,&host.online.authority,1,tag);
-    CHECK(n==157 && mp_authority_take(&s,&a,1,4,tag,data,n) && s.clock.tick==10);
+    CHECK(n==161 && mp_authority_take(&s,&a,1,4,tag,data,n) && s.clock.tick==10);
     const mp_snapshot_t good_s=s; const mp_authority_t good_a=a;
     CHECK(!mp_authority_take(&s,&a,1,4,tag,NULL,n) && !mp_authority_take(&s,&a,1,4,tag,data,0) && !mp_authority_take(&s,&a,1,4,tag,data,n-1));
     CHECK(!mp_authority_take(&s,&a,1,4,tag,data,n));   /* same tick */
@@ -323,7 +324,7 @@ static void loadout_and_death_fields(void) {
 static void deliver(mp_run_t *host,mp_run_t *guest,int tick) {
     const unsigned before=sent;
     controls_out_t co={0}; mp_run=host; host->match.game.tick=tick; test_ms+=1000; mp_level_snapshot_send(&co);
-    CHECK(sent==before+2 && sent_len==157 && !mp_leave);
+    CHECK(sent==before+2 && sent_len==161 && !mp_leave);
     take(guest,NET_K_SNAP,packet[1],sent_len);
     /* RULES carries its own tag: this is the copy to the last guest, retagged for this one */
     net_put32(rules,mp_authority_tag(NONCE(1),guest->online.ticket.match.seed));
