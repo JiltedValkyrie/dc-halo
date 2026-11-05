@@ -51,6 +51,9 @@ directory)
   need master.key approved.json dce-nonces.db dce-nonces.db.dce-identity
   chown -R halo:halo /var/lib/halo
   chmod 600 "$private"/*
+  sed "s/DOMAIN/$domain/g" "$here"/Caddyfile > /etc/caddy/Caddyfile
+  caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile
+  systemctl reload caddy
   units halo-directory
   units halo-ingress
   systemctl enable halo-directory halo-ingress
@@ -72,6 +75,22 @@ relay)
   systemctl enable halo-relay
   systemctl restart halo-relay halo-directory
   ;;
-*) echo 'stage: base|directory|gateway|relay' >&2; exit 2 ;;
+enrollment)
+  need gateway.env enrollment.token
+  units halo-enroll
+  cat > /etc/caddy/halo-enroll.caddy <<'CADDY'
+handle /v1/public-enrollment/* {
+	reverse_proxy 127.0.0.1:18120 {
+		header_up X-Halo-Client-IP {remote_host}
+	}
+}
+CADDY
+  sed "s/DOMAIN/$domain/g" "$here"/Caddyfile > /etc/caddy/Caddyfile
+  caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile
+  systemctl enable halo-enroll
+  systemctl restart halo-enroll
+  systemctl reload caddy
+  ;;
+*) echo 'stage: base|directory|gateway|relay|enrollment' >&2; exit 2 ;;
 esac
 systemctl --no-pager --lines=0 status caddy 'halo-*' 2>/dev/null | grep -E '^. |Active:' || true
