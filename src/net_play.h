@@ -61,7 +61,7 @@ static const uint16_t NET_Q_RTT_MS[2][2] = { { 80u, 200u }, { 250u, 450u } };   
 #endif
 typedef struct { uint8_t state, quality; uint16_t ping_ms; } net_ind_t;   /* NET_IND_*, NET_Q_*, srtt or NET_PING_NONE */
 
-/* One player plate: slot 0 the host, then the guests in join order. */
+/* One player plate: slot 0 the host, then the guests by place (a newcomer takes a freed one). */
 typedef struct {
     uint8_t present, is_host, is_you, link, colour, quality;   /* link NET_LINK_*; quality NET_Q_* of the path to that player (none on your own) */
     uint16_t ping_ms;                                        /* srtt, NET_PING_NONE on your own plate */

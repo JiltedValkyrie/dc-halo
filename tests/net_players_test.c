@@ -1,0 +1,160 @@
+/* The lobby with N consoles over mock links: real mp_lobby, net_play, net_proto, net_roster. Joins and leaves mid-lobby, START, load barrier, dial-up rules, late and dropped guests.
+ * The same paths over real UDP and the real relay: tests/test_net_players.py. */
+#include <stdio.h>
+#include <stddef.h>
+#include "mp_lobby.h"
+#include "net_mock.h"
+static int failures;
+#define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %d: %s\n", __LINE__, #c); } } while (0)
+#define N NET_MOCK_CONSOLES
+static mp_lobby_t l[N];
+static int data_jobs[N], data_maps[N], data_ticks[N];
+int mp_data_begin(int map) { data_jobs[mock_cur] = 1; data_maps[mock_cur] = map; data_ticks[mock_cur] = 1; return 0; }
+int mp_data_poll(mp_data_result_t *o) {
+    if (!data_jobs[mock_cur]) return -1;
+    if (data_ticks[mock_cur]-- > 0) return 0;
+    data_jobs[mock_cur] = 0; o->build = 0xAABBCCDDu; o->map_crc = data_maps[mock_cur] < 0 ? 0u : 0x12345678u; o->error = 0;
+    return 1;
+}
+void mp_data_cancel(void) { data_jobs[mock_cur] = 0; }
+static net_player_t names[N] = {{0,"HOST"},{10,"ANN"},{20,"BEA"},{30,"CAL"},{40,"DEE"}};
+static uint8_t on[N];
+static void frame(void) {
+    for (mock_cur = 0; mock_cur < N; mock_cur++) if (on[mock_cur]) mp_lobby_tick(&l[mock_cur]);
+    mock_now += 33;
+}
+static void frames(unsigned n) { while (n--) frame(); }
+static void reset(void) {
+    memset(links, 0, sizeof links); memset(l, 0, sizeof l); memset(mock_opens, 0, sizeof mock_opens); memset(on, 0, sizeof on); memset(data_jobs, 0, sizeof data_jobs);
+    nwire = 0; mock_now = 1000; mock_dial_ms = 0;
+    for (int i = 0; i < N; i++) mock_type[i] = NET_LINK_BBA;
+}
+static void host(int link, unsigned bots) {
+    net_match_t m = {1,0,0,15,1,0};
+    mock_type[0] = link; mock_cur = 0; on[0] = 1;
+    CHECK(mp_lobby_open(&l[0], NET_ROLE_HOST, &m, &names[0], 0, 0, 0) == 0);
+    l[0].bots_wanted = (uint8_t)bots;
+    frames(10);
+}
+static void join(int i, int link) {
+    mock_type[i] = link; mock_cur = i; on[i] = 1;
+    CHECK(mp_lobby_open(&l[i], NET_ROLE_GUEST, NULL, &names[i], IPS[0], NET_PORT_DEFAULT, 0) == 0);
+    frames(60);
+}
+static void leave(int i) { mock_cur = i; mp_lobby_end(&l[i], NET_R_QUIT, 0); on[i] = 0; frames(40); }
+static const net_roster_player_t *on_roster(const net_roster_t *r, const char *name) {
+    for (unsigned s = 0; s < r->humans; s++) if (!strcmp(r->p[s].name, name)) return &r->p[s];
+    return NULL;
+}
+int main(void) {
+    /* Three guests join: slots in join order, the same list everywhere, capacity 4. */
+    reset(); host(NET_LINK_BBA, 7);
+    join(1, NET_LINK_BBA); CHECK(l[0].roster.humans == 2 && l[0].roster.bots == 6 && l[1].roster.you == 1);
+    join(2, NET_LINK_BBA); join(3, NET_LINK_BBA);
+    CHECK(net_play_guests(&l[0].play) == 3 && l[0].roster.humans == 4 && l[0].roster.bots == 4 && l[0].roster.capacity == 4 && !l[0].roster.flags);
+    for (unsigned i = 1; i <= 3; i++) {
+        CHECK(l[i].roster.valid && l[i].roster.you == i && l[i].roster.humans == 4 && l[i].roster.bots == 4);
+        CHECK(!strcmp(l[i].roster.p[0].name, "HOST") && !strcmp(l[i].roster.p[i].name, names[i].name) && l[i].roster.version == l[0].roster.version);
+        CHECK(l[i].play.s.match.slot == i && l[i].checked);
+    }
+    /* Each guest is its own peer, routed by its own address. */
+    CHECK(l[0].play.peer[0].peer_ip != l[0].play.peer[1].peer_ip && l[0].play.peer[1].peer_ip != l[0].play.peer[2].peer_ip);
+    /* A fifth console: REJECT FULL, nobody else moves. */
+    join(4, NET_LINK_BBA);
+    CHECK(net_play_status(&l[4].play, net_link_ms()) == NET_PLAY_REFUSED && l[4].play.s.reason == NET_R_FULL);
+    CHECK(net_play_guests(&l[0].play) == 3);
+    leave(4);
+
+    /* The middle guest leaves the lobby: the others close up, a new one takes the freed place. */
+    leave(2);
+    CHECK(net_play_guests(&l[0].play) == 2 && l[0].roster.humans == 3 && l[0].roster.bots == 5);
+    CHECK(l[1].roster.you == 1 && l[3].roster.you == 2 && l[3].roster.humans == 3 && !on_roster(&l[1].roster, "BEA"));
+    join(4, NET_LINK_BBA);
+    CHECK(l[4].roster.you == 2 && l[1].roster.humans == 4 && l[3].roster.you == 3 && on_roster(&l[1].roster, "DEE"));
+
+    /* START locks: load waits for every console, then all RUN; a joiner is refused CLOSED. */
+    frames(10);
+    mock_cur = 0; CHECK(mp_lobby_can_start(&l[0]) && mp_lobby_start(&l[0]));
+    join(2, NET_LINK_BBA);
+    CHECK(net_play_status(&l[2].play, net_link_ms()) == NET_PLAY_REFUSED && l[2].play.s.reason == NET_R_CLOSED);
+    leave(2);
+    frames(20);
+    for (unsigned i = 1; i <= 4; i++) { if (i == 2) continue; mock_cur = (int)i; CHECK(mp_lobby_take_load(&l[i])); }
+    mock_cur = 0; CHECK(mp_lobby_take_load(&l[0]) && mp_lobby_loaded(&l[0]));
+    mock_cur = 1; CHECK(mp_lobby_loaded(&l[1])); mock_cur = 3; CHECK(mp_lobby_loaded(&l[3]));
+    frames(20); CHECK(l[0].host_phase == NET_PRE_LOADED);   /* DEE still loading */
+    mock_cur = 4; CHECK(mp_lobby_loaded(&l[4])); frames(20);
+    CHECK(l[0].host_phase == NET_PRE_RUN && l[1].game[0].phase == NET_PRE_RUN && l[3].game[0].phase == NET_PRE_RUN && l[4].game[0].phase == NET_PRE_RUN);
+    /* A taken load keeps its slots however the room changes. */
+    const uint8_t version = l[0].roster.version;
+    /* A guest leaves in the match: the host and the others stay, the roster does not renumber. */
+    leave(3);
+    CHECK(net_play_guests(&l[0].play) == 2 && l[0].roster.version == version && l[0].roster.humans == 4);
+    CHECK(net_play_joined(&l[1].play) && net_play_joined(&l[4].play) && l[4].roster.you == 2);
+    /* The same address back with a new session after the lock: refused, never a slot. */
+    join(3, NET_LINK_BBA);
+    CHECK(net_play_status(&l[3].play, net_link_ms()) == NET_PLAY_REFUSED && net_play_guests(&l[0].play) == 2);
+    leave(3);
+    /* The host leaves: every guest hears it. */
+    leave(0);
+    CHECK(l[1].play.s.state != NET_S_JOINED && l[4].play.s.state != NET_S_JOINED);
+
+    /* A guest silent past the drop timer goes, alone. */
+    reset(); host(NET_LINK_BBA, 0); join(1, NET_LINK_BBA); join(2, NET_LINK_BBA);
+    on[2] = 0; frames((NET_DROP_MS + 2000u) / 33u);
+    CHECK(net_play_guests(&l[0].play) == 1 && l[0].roster.humans == 2 && net_play_joined(&l[1].play));
+
+    /* A guest later than the load wait is dropped; the rest RUN. */
+    reset(); host(NET_LINK_BBA, 1); join(1, NET_LINK_BBA); join(2, NET_LINK_BBA); frames(10);
+    mock_cur = 0; CHECK(mp_lobby_start(&l[0])); frames(20);
+    mock_cur = 0; CHECK(mp_lobby_take_load(&l[0]) && mp_lobby_loaded(&l[0]));
+    mock_cur = 1; CHECK(mp_lobby_take_load(&l[1]) && mp_lobby_loaded(&l[1]));
+    mock_cur = 2; CHECK(mp_lobby_take_load(&l[2]));
+    frames((NET_PREGAME_LOAD_WAIT_MS + 2000u) / 33u);
+    CHECK(l[0].host_phase == NET_PRE_RUN && net_play_guests(&l[0].play) == 1 && l[1].game[0].phase == NET_PRE_RUN);
+    CHECK(l[2].play.s.state != NET_S_JOINED);
+
+    /* Dial-up: a modem guest in a broadband lobby applies the mode: 4 players, bots trimmed, listed as such. */
+    reset(); host(NET_LINK_BBA, 7); CHECK(l[0].roster.bots == 7 && !l[0].roster.flags);
+    join(1, NET_LINK_MODEM);
+    CHECK(l[0].roster.flags == NET_LIMIT_DIALUP && l[0].roster.humans == 2 && l[0].roster.bots == 2 && l[0].roster.capacity == 4);
+    CHECK(l[1].roster.flags == NET_LIMIT_DIALUP && l[1].roster.bots == 2);
+    join(2, NET_LINK_BBA); CHECK(l[0].roster.humans == 3 && l[0].roster.bots == 1);
+    join(3, NET_LINK_BBA); CHECK(l[0].roster.humans == 4 && l[0].roster.bots == 0);
+    join(4, NET_LINK_BBA); CHECK(net_play_status(&l[4].play, net_link_ms()) == NET_PLAY_REFUSED && l[4].play.s.reason == NET_R_FULL);
+    leave(4);
+    /* The modem leaves: broadband again, bots back. */
+    leave(1); CHECK(!l[0].roster.flags && l[0].roster.humans == 3 && l[0].roster.bots == 5);
+
+    /* Vehicles on, 3 broadband consoles here: a modem console cannot join, the match stays as it is. */
+    reset(); host(NET_LINK_BBA, 0); l[0].play.vehicles = 1;
+    join(1, NET_LINK_BBA); join(2, NET_LINK_BBA);
+    join(3, NET_LINK_MODEM);
+    CHECK(net_play_status(&l[3].play, net_link_ms()) == NET_PLAY_REFUSED && l[3].play.s.reason == NET_R_FULL && net_play_guests(&l[0].play) == 2 && !(l[0].roster.flags & NET_LIMIT_DIALUP));
+    leave(3);
+    /* Vehicles on with one modem: 2 players, no bots. */
+    reset(); host(NET_LINK_BBA, 3); l[0].play.vehicles = 1;
+    join(1, NET_LINK_MODEM);
+    CHECK(l[0].roster.flags == (NET_LIMIT_DIALUP | NET_LIMIT_VEHICLES) && l[0].roster.humans == 2 && l[0].roster.bots == 0 && l[0].roster.capacity == 2);
+    join(2, NET_LINK_BBA); CHECK(net_play_status(&l[2].play, net_link_ms()) == NET_PLAY_REFUSED && net_play_guests(&l[0].play) == 1);
+
+    /* A modem host: one guest, bots up to the rule. */
+    reset(); host(NET_LINK_MODEM, 7);
+    CHECK(l[0].roster.flags == NET_LIMIT_DIALUP && l[0].roster.capacity == 2 && l[0].roster.bots == 3);
+    join(1, NET_LINK_BBA); CHECK(l[0].roster.humans == 2 && l[0].roster.bots == 2);
+    join(2, NET_LINK_BBA); CHECK(net_play_status(&l[2].play, net_link_ms()) == NET_PLAY_REFUSED && l[2].play.s.reason == NET_R_FULL);
+
+    /* Roster wire: bad messages leave the old list. */
+    {
+        net_roster_t r = {0}, t = {0}; uint8_t b[NET_ROSTER_BYTES];
+        t.version = 3; t.humans = 3; t.bots = 5; t.capacity = 4; strcpy(t.p[2].name, "ZED");
+        unsigned n = net_roster_put(b, &t, 2, 7, 9);
+        CHECK(n == NET_ROSTER_HEAD_BYTES + 3u * NET_ROSTER_ENTRY_BYTES);
+        CHECK(!net_roster_take(&r, 8, 9, b, n) && !net_roster_take(&r, 7, 8, b, n) && !net_roster_take(&r, 7, 9, b, n - 1) && !r.valid);
+        b[9] = 3; CHECK(!net_roster_take(&r, 7, 9, b, n)); b[9] = 0; CHECK(!net_roster_take(&r, 7, 9, b, n)); b[9] = 2;
+        b[11] = 6; CHECK(!net_roster_take(&r, 7, 9, b, n)); b[11] = 5;
+        CHECK(net_roster_take(&r, 7, 9, b, n) && r.valid && r.you == 2 && r.bots == 5 && !strcmp(r.p[2].name, "ZED"));
+    }
+    printf("net_players: %d failures\n", failures);
+    return failures != 0;
+}

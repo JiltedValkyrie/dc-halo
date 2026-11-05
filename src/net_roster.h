@@ -1,5 +1,5 @@
 /* ROSTER: who is in the match, host to each guest (NET_PROTO 5). Repeated current state: change at once, 1 Hz in the lobby, 4 Hz from LOAD until the guest has loaded.
- * PREGAME names the roster version a LOAD belongs to, so a guest never loads on an old list. Slots: host 0, guests in join order, bots after humans.
+ * PREGAME names the roster version a LOAD belongs to, so a guest never loads on an old list. Slots: host 0, guests by place (a newcomer takes a freed one; START fixes them), bots after humans.
  * OpenCE keeps this in the game's machine / player lists (network_game_manager.h:33-78); a compact DCE adaptation over the one UDP session. Pure, no heap.
  * Host tested by tests/net_players_test.c. */
 #ifndef DCE_NET_ROSTER_H
