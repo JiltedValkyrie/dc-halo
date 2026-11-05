@@ -259,6 +259,74 @@ static void test_sample(void) {
     assert(in.seat_power[0] == 0.0f);                         /* the pilot is gone: no power */
 }
 
+/* F-CINE-BANSHEE-AUDIO: the scene ship has a placement and no vehicle_t. vehsound_sample_path is the path branch of vehsound_sample on the same numbers, vehsound_track_ship the velocity
+ * from two scene frames (src/level.c cine_ship_update). */
+static void test_path_sample(void) {
+    dcvh_type_t fighter = type_of(5, 0.22f, 0.03f, 0.003f), plane = type_of(3, 0.5f, 0.1f, 3.1415927f);
+    const float forward[3] = { 0.6f, 0.8f, 0.0f }, vel[3] = { 0.12f, 0.05f, -0.01f };
+    vehicle_t v;
+    vehsnd_in_t a, b;
+    memset(&v, 0, sizeof(v));
+    memcpy(v.forward, forward, sizeof(forward)); memcpy(v.vel, vel, sizeof(vel));
+    v.driver = 0;                                             /* vehsound_sample: a crew member at the controls = seat power 1 */
+    vehsound_sample(&fighter, &v, &a);
+    vehsound_sample_path(&fighter, forward, vel, 1, &b);
+    assert(memcmp(&a, &b, sizeof(a)) == 0);                   /* the same inputs, field for field */
+    vehsound_sample(&plane, &v, &a);
+    vehsound_sample_path(&plane, forward, vel, 1, &b);
+    assert(memcmp(&a, &b, sizeof(a)) == 0);
+    v.driver = -1;
+    vehsound_sample(&fighter, &v, &a);
+    vehsound_sample_path(&fighter, forward, vel, 0, &b);      /* not powered: both loops of a Banshee turn off with function 0 */
+    assert(memcmp(&a, &b, sizeof(a)) == 0 && b.seat_power[0] == 0.0f && b.kinematic && b.airborne_ticks == 255);
+    assert(near_f(b.vel_forward, 0.6f * 0.12f + 0.8f * 0.05f, 1e-6f) && b.speed == b.vel_forward && b.max_fwd == 0.22f && b.vehicle_type == 5);
+    /* the Banshee's engine reads function 3 = incoming d = the engine hack: |forward speed| / maximum at 255 airborne ticks; half the maximum speed = 0.5 */
+    const float fast[3] = { 0.11f, 0.0f, 0.0f }, east[3] = { 1.0f, 0.0f, 0.0f };
+    vehsound_sample_path(&fighter, east, fast, 1, &b);
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_ENGINE_HACK, &b), 0.5f, 1e-5f));
+    const float back[3] = { -0.11f, 0.0f, 0.0f };
+    vehsound_sample_path(&fighter, east, back, 1, &b);
+    assert(near_f(vehsound_mode_value(VEHSND_VEH_ENGINE_HACK, &b), 0.5f, 1e-5f));   /* the absolute value: a backward drift sounds the same */
+
+    vehsnd_track_t tr;
+    memset(&tr, 0, sizeof(tr));
+    const float p0[3] = { 10.0f, 0.0f, 5.0f }, p1[3] = { 10.1f, 0.0f, 5.0f }, p2[3] = { 10.5f, 0.0f, 5.0f };
+    vehsound_track_ship(&tr, p0, 100.0f, 0.22f);
+    assert(tr.live && tr.vel[0] == 0.0f && tr.vel[1] == 0.0f && tr.vel[2] == 0.0f && tr.tick == 100.0f);   /* the first frame knows no motion */
+    vehsound_track_ship(&tr, p1, 101.0f, 0.22f);
+    assert(near_f(tr.vel[0], 0.1f, 1e-5f) && tr.pos[0] == p1[0]);                                         /* wu per tick */
+    vehsound_track_ship(&tr, p2, 101.1f, 0.22f);
+    assert(near_f(tr.vel[0], 0.1f, 1e-5f) && tr.pos[0] == p1[0] && tr.tick == 101.0f);                   /* closer than a quarter tick: sample and velocity stay */
+    vehsound_track_ship(&tr, p2, 103.0f, 0.22f);
+    assert(near_f(tr.vel[0], 0.2f, 1e-5f) && tr.pos[0] == p2[0] && tr.tick == 103.0f);                   /* two ticks, 0.4 wu */
+    const float far[3] = { 60.0f, 0.0f, 5.0f };
+    vehsound_track_ship(&tr, far, 104.0f, 0.22f);
+    assert(tr.vel[0] == 0.0f && tr.pos[0] == 60.0f && tr.live);                                           /* a cut: 49.5 wu in one tick is no flight (limit 4 x the maximum speed) */
+    const float near2[3] = { 60.8f, 0.0f, 5.0f };
+    vehsound_track_ship(&tr, near2, 105.0f, 0.22f);
+    assert(near_f(tr.vel[0], 0.8f, 1e-5f));                                                               /* exactly at the limit 4 x 0.22 = 0.88: still flight */
+    const float over[3] = { 61.8f, 0.0f, 5.0f };
+    vehsound_track_ship(&tr, over, 106.0f, 0.22f);
+    assert(tr.vel[0] == 0.0f);                                                                            /* 1.0 wu in a tick > 0.88: a cut */
+    vehsound_track_ship(&tr, p0, 50.0f, 0.22f);
+    assert(tr.vel[0] == 0.0f && tr.tick == 50.0f && tr.pos[0] == p0[0]);                                  /* the scene restarted (the clock went back) */
+    memset(&tr, 0, sizeof(tr));
+    vehsound_track_ship(&tr, p0, 0.0f, 0.0f);
+    vehsound_track_ship(&tr, p1, 1.0f, 0.0f);
+    assert(near_f(tr.vel[0], 0.1f, 1e-5f));                                                               /* a type without a maximum speed: the limit is 4 wu per tick */
+    memset(&tr, 0, sizeof(tr));
+    vehsound_track_ship(&tr, p0, 0.0f, -0.22f);
+    vehsound_track_ship(&tr, near2, 1.0f, -0.22f);                                                        /* 55.3 wu in a tick: a cut for -0.22 as for 0.22 */
+    assert(tr.vel[0] == 0.0f);
+    const float step08[3] = { 10.8f, 0.0f, 5.0f };
+    vehsound_track_ship(&tr, p0, 2.0f, -0.22f);
+    vehsound_track_ship(&tr, step08, 3.0f, -0.22f);
+    assert(near_f(tr.vel[0], 0.8f, 1e-5f));                                                               /* 0.8 wu in a tick is under 4 x |-0.22| = 0.88: flight */
+    const float step10[3] = { 11.8f, 0.0f, 5.0f };
+    vehsound_track_ship(&tr, step10, 4.0f, -0.22f);
+    assert(tr.vel[0] == 0.0f);                                                                            /* 1.0 wu is over 0.88: a cut (the sign must not fall back to the 4 wu limit of a type without a speed) */
+}
+
 /* ---- the runtime ---- */
 static ambient_view_t view = {{0, 0, 0}, {1, 0, 0}, 0, 0, 0, 0};
 static int ticks;
@@ -337,6 +405,22 @@ static void test_runtime(const char *d) {
     assert(vehsound_voice_count() == 1);
     ch = chan_of(CLIP_A);
     /* the vehicle is destroyed: its sound state and voice go with it */
+    run(NULL, 0, 1);
+    assert(vehsound_voice_count() == 0);
+    for (int i = 0; i < 6; i++) vehsound_update(1.0f / 30.0f, &view, NULL, 0);
+    assert(!chan_live(ch));
+    /* F-CINE-BANSHEE-AUDIO: a scene ship is a source like any other (vehsound_sample_path): the scene does not power it = silent; powered = it sounds; the first update that no longer
+     * hands it over frees the voice at once (src/level.c cine_ship_sounding runs that one vehicle_sound_frame with count 0 after the last ship is gone) */
+    const dcvh_type_t scene_type = type_of(1, 0.255f, 0.1f, 0.0f);
+    const float east_axis[3] = { 1.0f, 0.0f, 0.0f }, cruise[3] = { 0.1275f, 0.0f, 0.0f };
+    vehsnd_source_t scene_ship = mk(0x10000000u | 7u, 0, 2.0f, 0.0f, 0.0f);
+    vehsound_sample_path(&scene_type, east_axis, cruise, 0, &scene_ship.in);
+    run(&scene_ship, 1, 20);
+    assert(vehsound_voice_count() == 0);
+    vehsound_sample_path(&scene_type, east_axis, cruise, 1, &scene_ship.in);
+    run(&scene_ship, 1, 3);
+    assert(vehsound_voice_count() == 1 && chan_of(CLIP_A) >= 0);
+    ch = chan_of(CLIP_A);
     run(NULL, 0, 1);
     assert(vehsound_voice_count() == 0);
     for (int i = 0; i < 6; i++) vehsound_update(1.0f / 30.0f, &view, NULL, 0);
@@ -885,6 +969,7 @@ int main(int argc, char **argv) {
     test_modes();
     test_limit_pitch();
     test_sample();
+    test_path_sample();
     test_runtime(argv[1]);
     test_horn(argv[1]);
     test_horn_gate();
