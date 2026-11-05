@@ -72,11 +72,32 @@ def raise_priority():
         pass
 
 
+def leave_cores_free():
+    """Pin this process (and so every child, affinity is inherited) to the first budget() logical processors: the last BAKE_RESERVE_THREADS stay idle for the desktop.
+    Her order 2026-11-04: a thread count alone did not keep two cores free once the bake ran at High priority (30 busy threads moved over all 32)."""
+    if os.name != "nt":
+        return
+    logical = os.cpu_count() or 0
+    keep = budget(logical)
+    if logical <= keep or logical > 64:
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.SetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
+        k32.SetProcessAffinityMask(k32.GetCurrentProcess(), (1 << keep) - 1)
+    except Exception:
+        pass
+
+
 def apply(env=None, width=None):
     """Entry point of a bake tool: thread counts for the libraries (a caller's value may lower, never raise, the share), HIGH priority (her order 2026-11-04). Returns the share."""
     env = os.environ if env is None else env
     if env is os.environ:
         raise_priority()
+        leave_cores_free()
     width = max(width or 1, current_width(env))
     env[WIDTH_VAR] = str(width)
     n = worker_threads(width=width)

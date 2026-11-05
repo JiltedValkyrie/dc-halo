@@ -39,6 +39,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -264,9 +265,24 @@ def steps(name):
     return table
 
 
-def run(command):
+def run(command, env=None):
     argv = [sys.executable, *[c if c.startswith("-") or not c.endswith(".py") else str(ROOT / c) for c in command]]
-    subprocess.run(argv, check=True, cwd=ROOT)
+    subprocess.run(argv, check=True, cwd=ROOT, env=env)
+
+
+# Her order 2026-11-04: maps bake side by side, only the chunk-vis step runs one map at a time (it is the long, multi-threaded step) and takes the whole thread budget.
+CHUNK_VIS_STEPS = ("chunk-vis",)
+CHUNK_VIS_LOCK = threading.Lock()
+
+
+def run_exclusive(command):
+    """One chunk-vis step at a time over all maps being built, with the whole bake thread budget (not the 1/width share the maps side by side get)."""
+    import bake_limits
+    env = dict(os.environ, BAKE_WIDTH="1")
+    for name in bake_limits.THREAD_VARS:
+        env[name] = str(bake_limits.budget())
+    with CHUNK_VIS_LOCK:
+        run(command, env)
 
 
 def record_bake(name, step, since):
@@ -354,7 +370,7 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False):
         t = time.time()
         print(f"== {name} {step}", flush=True)
         try:
-            run(command)
+            run_exclusive(command) if step in CHUNK_VIS_STEPS else run(command)
         except subprocess.CalledProcessError as e:
             # sfx_areas.py exit 2 = "re-encode": the sound quality plan (sfx/sfx_quality.json) names class rates the audio was not converted at
             # (a map's first full audio build, c10 2026-10-30). One second pass: the audio steps up to this one again, convert_audio.py reads the plan.
@@ -1307,6 +1323,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--map", choices=list(MAPS) + list(mp_maps.MP_MAPS))
     parser.add_argument("--all", action="store_true", help="every map but a10")
+    parser.add_argument("--maps", help="comma-separated maps (not a10) built side by side like --all; chunk-vis still one map at a time")
     parser.add_argument("--mp-all", action="store_true", help="every MULTIPLAYER map (mp_maps.MP_MAPS; F15.content: the multiplayer build profile), at once like --all")
     parser.add_argument("--effort", type=int, choices=(0, 1, 3), default=0,
                         help="map batches: 1 sequential, 3 at a time, 0 all concurrent (default)")
@@ -1330,7 +1347,11 @@ def main(argv=None):
     if args.map == FULL_CAMPAIGN and not args.all:
         build_a10_map(args.only.split(",") if args.only else None, args.stage_only, args.bake_missing_cards, args.skip_audio, args.skip_video, args.force_audio)
     only = set(args.only.split(",")) if args.only else None
-    names = list(BUILDABLE if args.all else [args.map] if args.map and args.map != FULL_CAMPAIGN else [])
+    listed = [m for m in (args.maps or "").split(",") if m]
+    unknown_maps = [m for m in listed if m not in BUILDABLE and m not in mp_maps.MP_MAPS]
+    if unknown_maps:
+        parser.error(f"--maps: unknown or unbuildable map(s) {', '.join(unknown_maps)}")
+    names = list(BUILDABLE if args.all else listed if listed else [args.map] if args.map and args.map != FULL_CAMPAIGN else [])
     if args.mp_all:   # F15.content: the MULTIPLAYER half; with --all both halves in one batch run
         names += [m for m in mp_maps.MP_MAPS if m not in names]
     build_batches(names, only, args.skip_audio, args.effort, args.bake_impostors)
