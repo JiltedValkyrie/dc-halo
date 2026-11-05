@@ -254,6 +254,7 @@ KINDS = {"scenery": ("scenery", "scenery palette", 0), "biped": ("bipeds", "bipe
 
 _motion_cache = {}
 BASE_SEATS = ("asleep", "alert", "stand", "crouch", "flee", "flaming")   # OpenCE units.c:7770 base_seat_labels; any other label makes magic_seat_index NONE (:7779 seat_label_to_base_seat_index)
+NO_EMITTER = 32   # CREATE value[7] bit (src/cinematic.h CINEMATIC_NO_EMITTER): the actor's OWN object tag has no pctl / effe attachment
 HELD_BASE = 0x8000   # src/cinematic.h CINEMATIC_HELD_BASE: object index of the weapon a biped holds = this + the biped's (cinematic.c destroys it with the holder)
 _held_cache = {}
 _cache_map = []   # the MAP the per-tag caches above were filled for (sync_map_caches)
@@ -276,6 +277,12 @@ def map_tags():
     if not hasattr(biped_motion, "tags"):
         biped_motion.tags = {t.index: t for t in ht.load_map(MAP).tags}
     return biped_motion.tags
+
+
+def own_emitters(tag):
+    """True when an object tag has a pctl / effe attachment (OpenCE objects.c:3272-3370 attachments_new makes every attachment from the object's OWN tag; export_attachments.py
+    emits the owner_kind 4 templates by MODEL tag, so objects of other tags on that model (a weapon, a shotgun on the scenery rifle's model) must not run them)."""
+    return any(a["type"] is not None and a["type"].cls in ("pctl", "effe") for a in tag.node["attachments"])
 
 
 def held_weapon(tag):
@@ -305,7 +312,7 @@ def held_weapon(tag):
                         found = cls
             model = weapon.tag.node["model"]
             if found is not None and (found["hand marker"] or "") and model:
-                result = (model.tag, found["name"].lower(), found["hand marker"], label)   # label: weapon_get_label (weapons.c:765), for seat_class_idle
+                result = (model.tag, found["name"].lower(), found["hand marker"], label, weapon.tag)   # label: weapon_get_label (weapons.c:765), for seat_class_idle
                 break
     except (KeyError, ValueError, AttributeError):
         result = None
@@ -582,6 +589,9 @@ class Compiler:
             hidden = override.get("cutscene_hidden") is True
             if model not in self.model_tags:
                 raise ValueError(f"cutscene profile model tag {model} missing for object {index}")
+            own = getattr(self, "object_tags", {}).get(index)
+            if own is not None and own in map_tags() and not own_emitters(map_tags()[own]):
+                values = [*values[:7], float(int(values[7]) | NO_EMITTER)]   # its own tag has no emitter: att_cinematic runs no template of the shared model
             self.emit(CREATE, index, model, values)
             if hidden:   # first, so src/cinematic.c cinematic_model_uses never counts the actor's model as drawn
                 self.emit(HIDE, index, 1)
@@ -1798,7 +1808,7 @@ class Compiler:
                 self.approximations["held_weapon_marker_missing"] += 1
                 continue
             holders.add(arg)
-            out.append((tick, CREATE, HELD_BASE + arg, int(held[0].index), *event[4:10], 1.0, float(4 | 16)))
+            out.append((tick, CREATE, HELD_BASE + arg, int(held[0].index), *event[4:10], 1.0, float(4 | 16 | (0 if own_emitters(held[4]) else NO_EMITTER))))
             out.append((tick, ATTACH, HELD_BASE + arg, arg, *(float(v) for v in attachment)))
             self.approximations["held_weapon"] += 1
         return out

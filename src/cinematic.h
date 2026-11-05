@@ -7,6 +7,7 @@
 /* The weapon a biped holds is an actor of object index CINEMATIC_HELD_BASE + the holder's (build_cinematics.py attach_held_weapons):
  * made and attached to the hand marker right after him, destroyed with him (units.c:2457 unit_add_initial_weapons, :7639 unit_ready_desired_weapon). */
 #define CINEMATIC_HELD_BASE 0x8000u
+#define CINEMATIC_NO_EMITTER 32u /* CREATE value[7] bit: the actor's OWN object tag has no pctl / effe attachment (tools/assets/build_cinematics.py NO_EMITTER) */
 typedef struct {
     uint32_t object_index, model_tag;
     float position[3], yaw, pitch, roll, scale;
@@ -19,6 +20,7 @@ typedef struct {
     uint32_t recording_token; /* source recording lifecycle; controls need full unit simulation */
     uint8_t movie_star; /* object_beautify: OpenCE keeps this actor at highest mesh LOD */
     uint8_t non_speaking; /* no source dialogue attached to this object in the scene */
+    uint8_t no_emitter;   /* CINEMATIC_NO_EMITTER: level.c att_cinematic runs no template of its model (it sits in the padding before representation: the struct keeps its size) */
     uint8_t representation; /* 0 source, 1 mesh, 2 explicit Dreamcast card */
     uint8_t lod;            /* dce-map-editor character LOD (OP_LOD): 0 auto, 1 high, 2 low; level.c placement_t.lod */
     uint8_t shadow_hero;    /* dce-map-editor 'Hero shadow' (OP_HERO): 0 the rules, 1 force the hero volume, 2 force none; level.c placement_t.shadow_hero */

@@ -433,6 +433,20 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "emitter")) {
+        /* tests/test_cinematic.py emitter_fixture: CREATE value[7] = kind | 16 non-speaking | 32 no emitter. The flag sets no_emitter and leaves kind and non_speaking alone; a CREATE without it
+         * (a scenery rifle, a biped) keeps the templates of its model; a re-CREATE of the same object index takes the new flag */
+        assert(cinematic_start(0) == 0);
+        const cinematic_actor_t *held = actor_of(40), *scenery = actor_of(41), *plain = actor_of(42);
+        assert(held && scenery && plain);
+        assert(held->no_emitter == 1 && held->kind == 4 && held->non_speaking == 1);
+        assert(scenery->no_emitter == 0 && scenery->kind == 0 && scenery->non_speaking == 0);
+        assert(plain->no_emitter == 0 && plain->kind == 4 && plain->non_speaking == 0);
+        assert(cinematic_update(2.0f / 30.0f) == 1);
+        assert(actor_of(41)->no_emitter == 1 && actor_of(40)->no_emitter == 1);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "hide")) {
         /* tests/test_cinematic.py hide_fixture: OP_HIDE hides the actor; a hidden actor's model is neither a card nor a mesh use */
         cinematic_model_use_t uses[8];

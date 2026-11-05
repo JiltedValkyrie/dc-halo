@@ -18255,7 +18255,9 @@ static void att_cinematic(float dt, float rate, uint32_t ticks) {
     for (uint32_t i = static_placement_count; i < placement_count && fr && i - static_placement_count < fr->actor_count; i++) {
         const placement_t *pl = &placements[i];
         if (pl->hidden) continue;
-        const uint32_t object = fr->actors[i - static_placement_count].object_index, tag = models[pl->model].tag;
+        const cinematic_actor_t *actor = &fr->actors[i - static_placement_count];
+        if (actor->no_emitter) continue;   /* its OWN object tag has no pctl / effe attachment (objects.c:3272-3370 attachments_new runs the object's own tag): a weapon in a hand, a rifle weapon, a scenery shotgun share the scenery rifle's MODEL, not its looping `fire bullet` (F-CINE-HELD-FIRE) */
+        const uint32_t object = actor->object_index, tag = models[pl->model].tag;
         for (uint32_t d = 0; d < att_insts; d++) {
             const fx_inst_def_t *def = &att_set.insts[d];
             if (def->owner_kind != 4 || def->owner_model != tag) continue;

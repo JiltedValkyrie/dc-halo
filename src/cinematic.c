@@ -406,7 +406,7 @@ static int validate_event(const event_t *e) {
         (e->value[3] < -100 || e->value[3] > 100 || e->value[4] < -100 || e->value[4] > 100 ||
          e->value[5] < -100 || e->value[5] > 100)) return 0;
     if (e->op == OP_CREATE && (e->arg >= 65536 || e->aux >= 65536 || e->value[6] < 0 ||
-                              e->value[6] > 10000 || e->value[7] < 0 || e->value[7] > 23 ||
+                              e->value[6] > 10000 || e->value[7] < 0 || e->value[7] > 55 ||
                               (int)e->value[7] != e->value[7] || ((int)e->value[7] & 8))) return 0;
     if (e->op == OP_SCALE && (e->value[0] < 0 || e->value[0] > 10000)) return 0;
     if (e->op == OP_ANIMATION && (e->arg >= 65536 ||
@@ -693,6 +693,7 @@ static int apply(const event_t *e) {
         actor->yaw = e->value[3]; actor->pitch = e->value[4]; actor->roll = e->value[5];
         actor->scale = e->value[6]; actor->kind = (uint32_t)e->value[7] & 15u;
         actor->non_speaking = ((uint32_t)e->value[7] & 16u) != 0;
+        actor->no_emitter = ((uint32_t)e->value[7] & CINEMATIC_NO_EMITTER) != 0;
         actor->parent_object = UINT32_MAX;
         actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0; actor->animation_loops = 0; actor->blend_on = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
