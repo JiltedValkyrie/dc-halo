@@ -40437,12 +40437,31 @@ static void mp_level_items_sync(mp_run_t *r) {
 #if SERIAL_VERBOSE
 static uint32_t mp_row_ms, mp_row_frame_ms, mp_row_frame_max, mp_row_due_max;
 /* 1 Hz, wire order (p0 host, p1 guest) so both logs compare directly. Never per frame. */
+/* Test images: one vehicle row at each change of seat, life or flip (ev), one a second while it moves or holds a player (sec). Same fields on both sides. */
+static void mp_level_veh_rows(const mp_run_t *r, int second) {
+    static uint8_t last[VEHICLE_MAX][4];
+    const int guest = r->online.ticket.role == NET_ROLE_GUEST, slot = mp_level_bot_slot(1);
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        vehicle_t *v = &vehicles.v[vi];
+        const uint8_t now[4] = { (uint8_t)(v->created ? 1 : 0), (uint8_t)(v->created && player_vehicle == vi ? player_seat + 1 : 0),
+            (uint8_t)(v->created && slot >= 0 ? vehicle_actor_seat(v, slot) + 1 : 0),
+            (uint8_t)(v->created ? ((v->flags & VEH_F_DEAD) ? 1u : 0u) | (v->up[2] < 0.0f ? 2u : 0u) : 0u) };
+        const int changed = memcmp(now, last[vi], 4) != 0;
+        memcpy(last[vi], now, 4);
+        if (!changed && !(second && v->created && (now[1] || now[2] || !v->at_rest))) continue;
+        printf("NET %c veh %s tick=%lu vi=%d pl=%d live=%u me=%u other=%u dead=%u flip=%u rest=%u body=%.2f pos=%.2f,%.2f,%.2f vel=%.2f,%.2f,%.2f up=%.2f wire=%u\n",
+            guest ? 'B' : 'A', changed ? "ev" : "sec", (unsigned long)r->match.game.tick, vi, v->created ? (int)v->placement : -1, (unsigned)now[0], (unsigned)now[1], (unsigned)now[2],
+            (unsigned)(now[3] & 1u), (unsigned)(now[3] >> 1), (unsigned)(v->created && v->at_rest), (double)v->body,
+            (double)v->com[0], (double)v->com[1], (double)v->com[2], (double)v->vel[0], (double)v->vel[1], (double)v->vel[2], (double)v->up[2], guest ? (unsigned)r->online.nv_rx.count : 0u);
+    }
+}
 static void mp_level_net_row(void) {
     mp_run_t *r = mp_run;
     if (mp_mode != 2 || !r || !r->ready) return;
     const uint32_t now = (uint32_t)timer_ms_gettime64(), frame = now - mp_row_frame_ms;
     mp_row_frame_ms = now;
     if (frame > mp_row_frame_max) mp_row_frame_max = frame;
+    mp_level_veh_rows(r, now - mp_row_ms >= 1000u);
     if (now - mp_row_ms < 1000u) return;
     mp_row_ms = now;
     float v[2][5]; memset(v, 0, sizeof v);
