@@ -1221,7 +1221,8 @@ CINE_BODY_CLIPS = {
     "d20": ("alert rifle move-front",),                                                           # captain chief_walk_1
 }
 READER_NAMES = {"a30": {}, "b30": {"characters\\cyborg\\cyborg": ("alert unarmed idle%1", "alert unarmed move-front")},
-                "b40": {"characters\\cyborg\\cyborg": ("alert unarmed idle%1", "alert unarmed move-front", "crouch pistol idle", "crouch pistol move-front")}}   # b40: the Chief's recorded paths (cinematic_paths.bin)
+                "b40": {"characters\\cyborg\\cyborg": ("alert unarmed idle%1", "alert unarmed move-front", "crouch pistol idle", "crouch pistol move-front"),   # b40: the Chief's recorded paths (cinematic_paths.bin)
+                        "characters\\grunt\\grunt": ("crouch pistol idle", "crouch pistol move-front")}}   # and the crouching grunt of cinematic path 2 (v0.60 rebake)
 LOOPED_ACTIONS = ("idle", "move-front", "move-back", "move-left", "move-right")
 
 
