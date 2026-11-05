@@ -94,14 +94,15 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(.02)
         return public
 
-    async def test_two_nats_full_exchange_unchanged_packets(self):
+    async def test_two_nats_full_exchange_changes_only_the_channel(self):
         public = await self.joined()
         hello = game(1, 1, 0, 33)
         self.guest.send(hello, public)
         data, source = await self.get(self.host)
-        self.assertEqual((data, source), (hello, self.hello))
+        self.assertEqual(source, self.hello)
+        self.assertEqual(data, hello[:3]+b'\x01'+hello[4:])  # the host tells guests apart by this
         welcome = game(2, 77, 1, 30)
-        self.host.send(welcome, source)
+        self.host.send(welcome, source)  # channel 0: the only guest
         data, source = await self.get(self.guest)
         self.assertEqual((data, source), (welcome, public))
         self.assertEqual(self.host.blocked+self.guest.blocked, 0)
@@ -135,9 +136,9 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
             stranger.send(packet, target)
         await self.silent(stranger)
         self.assertEqual(self.host.received.qsize(), before)
-        self.assertEqual(self.relay.allocations[ID].guest, None)
+        self.assertEqual(self.relay.allocations[ID].joined, {})
 
-    async def test_join_token_single_use_expiring_and_one_guest(self):
+    async def test_join_token_single_use_and_expiring(self):
         _, public = await self.allocated()
         self.relay.join(ID, JOIN_TOKEN)
         self.guest.send(R.GUEST_MAGIC+bytes.fromhex(JOIN_TOKEN), public)
@@ -146,15 +147,128 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         second.send(R.GUEST_MAGIC+bytes.fromhex(JOIN_TOKEN), public)
         await asyncio.sleep(.02)
         allocation = self.relay.allocations[ID]
-        self.assertEqual(allocation.guest, self.addr(self.guest))
+        self.assertEqual(list(allocation.joined), [self.addr(self.guest)])
         self.relay.join(ID, 'cc'*16)
-        second.send(R.GUEST_MAGIC+bytes.fromhex('cc'*16), public)
-        await asyncio.sleep(.02)
-        self.assertEqual(allocation.guest, self.addr(self.guest))
         self.clock.now += R.JOIN_SECONDS+1
-        allocation.host_seen = allocation.guest_seen = self.clock.now
+        allocation.host_seen = allocation.joined[self.addr(self.guest)].seen = self.clock.now
         self.relay.sweep()
         self.assertNotIn(bytes.fromhex('cc'*16), self.relay.joins)
+        second.send(R.GUEST_MAGIC+bytes.fromhex('cc'*16), public)
+        await asyncio.sleep(.02)
+        self.assertEqual(list(allocation.joined), [self.addr(self.guest)])
+
+    async def guests(self, count):
+        """Admitted guests, each from its own game socket, each with its own token."""
+        _, public = await self.allocated()
+        out = []
+        for k in range(count):
+            player = await self.player()
+            token = '%02x' % (k+1)*16
+            self.relay.join(ID, token)
+            player.send(R.GUEST_MAGIC+bytes.fromhex(token), public)
+            out.append(player)
+        await asyncio.sleep(.03)
+        return public, out
+
+    async def test_seven_guests_each_reach_the_host_on_their_own_channel(self):
+        public, guests = await self.guests(R.MAX_GUESTS)
+        allocation = self.relay.allocations[ID]
+        self.assertEqual(len(allocation.joined), R.MAX_GUESTS)
+        channels = []
+        for k, player in enumerate(guests):
+            player.send(game(1, k+1, 0, 33), public)
+            data, source = await self.get(self.host)
+            self.assertEqual(source, self.hello)
+            channels.append(data[3])
+            self.assertEqual(data[:3]+b'\0'+data[4:], game(1, k+1, 0, 33))
+        self.assertEqual(len(set(channels)), R.MAX_GUESTS)
+        self.assertNotIn(0, channels)
+        # The host picks a guest by channel; only that guest gets it, and the byte is cleared.
+        for k, player in reversed(list(enumerate(guests))):
+            packet = game(2, 100+k, k+1, 30)
+            self.host.send(packet[:3]+bytes([channels[k]])+packet[4:], self.hello)
+            self.assertEqual(await self.get(player), (packet, public))
+        for player in guests:
+            self.assertTrue(player.received.empty())
+            self.assertEqual(player.blocked, 0)
+
+    async def test_eighth_guest_refused(self):
+        public, guests = await self.guests(R.MAX_GUESTS+1)
+        allocation = self.relay.allocations[ID]
+        self.assertEqual(len(allocation.joined), R.MAX_GUESTS)
+        self.assertNotIn(self.addr(guests[-1]), allocation.joined)
+        before = allocation.guest_frames
+        guests[-1].send(game(), public)
+        await asyncio.sleep(.02)
+        self.assertEqual(allocation.guest_frames, before)
+
+    async def test_channel_zero_is_refused_with_two_guests(self):
+        public, guests = await self.guests(2)
+        for player in guests:
+            player.send(game(1, 1, 0, 33), public)
+            await self.get(self.host)
+        before = self.relay.allocations[ID].refused
+        self.host.send(game(2, 1, 1, 30), self.hello)  # whose? never guess
+        await self.silent(guests[0])
+        self.assertTrue(guests[1].received.empty())
+        self.assertEqual(self.relay.allocations[ID].refused, before+1)
+
+    async def test_unknown_channel_refused(self):
+        public, guests = await self.guests(1)
+        guests[0].send(game(1, 1, 0, 33), public)
+        await self.get(self.host)
+        packet = game(2, 1, 1, 30)
+        self.host.send(packet[:3]+b'\x09'+packet[4:], self.hello)
+        await self.silent(guests[0])
+
+    async def test_a_guest_leaving_keeps_the_others_and_never_reuses_a_channel_soon(self):
+        public, guests = await self.guests(3)
+        allocation = self.relay.allocations[ID]
+        gone = allocation.joined[self.addr(guests[0])]
+        self.clock.now += R.GUEST_SILENCE
+        allocation.host_seen = self.clock.now
+        for player in guests[1:]:
+            allocation.joined[self.addr(player)].seen = self.clock.now
+        self.relay.sweep()
+        self.assertEqual(len(allocation.joined), 2)
+        self.assertNotIn(gone.channel, allocation.channels)
+        # A late packet for the guest who left reaches nobody.
+        packet = game(2, 1, 1, 30)
+        self.host.send(packet[:3]+bytes([gone.channel])+packet[4:], self.hello)
+        await self.silent(guests[1])
+        self.assertTrue(guests[2].received.empty())
+        # The next guest gets a fresh channel.
+        late = await self.player()
+        self.relay.join(ID, 'dd'*16)
+        late.send(R.GUEST_MAGIC+bytes.fromhex('dd'*16), public)
+        await asyncio.sleep(.02)
+        self.assertNotEqual(allocation.joined[self.addr(late)].channel, gone.channel)
+
+    async def test_channels_rotate_past_255_without_zero(self):
+        _, _ = await self.allocated()
+        allocation = self.relay.allocations[ID]
+        seen = set()
+        for k in range(600):
+            guest = allocation.admit(('127.0.0.1', 30000+k), self.clock.now)
+            seen.add(guest.channel)
+            allocation.remove(guest)
+        self.assertEqual(seen, set(range(1, 256)))
+
+    async def test_each_guest_has_its_own_rate_and_proof(self):
+        public, guests = await self.guests(2)
+        allocation = self.relay.allocations[ID]
+        first, second = (allocation.joined[self.addr(p)] for p in guests)
+        self.assertIsNot(first.to_host, second.to_host)
+        guests[0].send(game(1, 1, 0, 33), public)
+        await self.get(self.host)
+        packet = game(2, 9, 1, 30)
+        self.host.send(packet[:3]+bytes([first.channel])+packet[4:], self.hello)
+        await self.get(guests[0])
+        guests[0].send(game(7, 2, 9, 40), public)
+        await self.get(self.host)
+        self.assertTrue(first.proved)
+        self.assertFalse(second.proved)
+        self.assertEqual(second.host_bytes_session, 0)
 
     async def test_no_join_without_live_host(self):
         await self.relay.allocate(KEY, ID, HOST_TOKEN)
@@ -215,7 +329,7 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         self.clock.now += R.GUEST_SILENCE
         allocation.host_seen = self.clock.now
         self.relay.sweep()
-        self.assertIsNone(allocation.guest)
+        self.assertEqual(allocation.joined, {})
         self.clock.now += R.HOST_SILENCE
         self.relay.sweep()
         self.assertNotIn(ID, self.relay.allocations)

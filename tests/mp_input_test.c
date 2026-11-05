@@ -24,10 +24,11 @@ static unsigned sends,packet_len;
 static uint8_t packet[NET_MAX_PAYLOAD];
 static wpn_def_t defs[WPN_TYPES];
 const wpn_def_t *weapon_def(unsigned kind) { CHECK(kind<WPN_TYPES); return &defs[kind]; }
-int mp_net_match_state(const mp_net_ticket_t *t) { return t->nonce==7 ? run_state : -1; }
-int mp_net_playing(const mp_net_ticket_t *t) { CHECK(mp_net_match_state(t)==1); accepts++; return 1; }
-unsigned mp_net_send(const mp_net_ticket_t *t,int kind,const void *data,unsigned len) {
-    CHECK(t->role==NET_ROLE_GUEST && kind==NET_K_INPUT && len==MP_INPUT_BYTES);
+int mp_net_match_state(const mp_net_ticket_t *t) { return t->nonce[1]==7 ? run_state : -1; }
+int mp_net_playing(const mp_net_ticket_t *t,unsigned slot) { (void)slot; CHECK(mp_net_match_state(t)==1); accepts++; return 1; }
+int mp_net_from(const mp_net_ticket_t *t) { (void)t; return 1; }
+unsigned mp_net_send(const mp_net_ticket_t *t,unsigned slot,int kind,const void *data,unsigned len) {
+    (void)slot; CHECK(t->role==NET_ROLE_GUEST && kind==NET_K_INPUT && len==MP_INPUT_BYTES);
     CHECK(mp_net_match_state(t)==1); sends++; packet_len=len; memcpy(packet,data,len);
     return send_fail ? 0 : len;
 }
@@ -38,8 +39,9 @@ static void setup(mp_run_t *r) {
     mp_run=r;mp_mode=2;mp_leave=0;run_state=1;send_fail=0;sends=accepts=0;packet_len=0;
     yaw=.8f;pitch=-.2f;crouch_latched=0;
     r->ready=1;r->match.game.count=2;r->online.guest_valid=1;r->online.guest_life[0]=1;
-    r->online.ticket=(mp_net_ticket_t){.nonce=7,.role=NET_ROLE_GUEST,.proto=NET_PROTO,
-        .local_link=NET_LINK_MODEM,.peer_link=NET_LINK_BBA};
+    memset(&r->online.ticket,0,sizeof r->online.ticket);
+    r->online.ticket.nonce[1]=7;r->online.ticket.role=NET_ROLE_GUEST;r->online.ticket.proto=NET_PROTO;r->online.ticket.me=1;r->online.ticket.humans=2;
+    r->online.ticket.local_link=NET_LINK_MODEM;r->online.ticket.peer_link=NET_LINK_BBA;
     r->online.ticket.match.seed=99;
     r->online.snapshot.clock.valid=1;r->online.snapshot.clock.tick=100;
     r->online.snapshot.wire[1]=(net_snap_player_t){.player=1,.flags=NET_SNAP_ALIVE,.weapon=0};
@@ -48,7 +50,7 @@ static void setup(mp_run_t *r) {
     a->weapon[0].kind=WPN_RIFLE;a->weapon[1].kind=WPN_PISTOL;
     r->online.authority.rules_tick=100;
     defs[WPN_PISTOL].zoom_levels=2;
-    mp_input_reset(&r->online.outgoing);net_input_host_reset(&r->online.input);
+    mp_input_reset(&r->online.outgoing);
 }
 static net_input_t decode(void) {
     net_input_t in;CHECK(net_input_get(&in,packet,packet_len));return in;
@@ -65,25 +67,24 @@ static void sender_and_host(void) {
     CHECK(in.flags[0]&NET_INPUT_JUMP);CHECK(in.throttle_i>0 && in.throttle_j>0);
     CHECK(net_get32(packet+28)==7 && net_get32(packet+32)==99 && net_get32(packet+36)==1);
     host=guest;host.online.ticket.role=NET_ROLE_HOST;host.match.game.tick=101;
+    memset(host.online.remote,0,sizeof host.online.remote);net_input_host_reset(&host.online.remote[0].input);
     mp_level_receive(&host,NET_K_INPUT,packet,packet_len);CHECK(accepts==1);
-    CHECK(host.online.host_prediction.pending.valid && host.online.host_prediction.pending.tick==1 &&
-        host.online.host_prediction.pending.pos[0]==5);
-    net_action_t a;net_input_host_action(&host.online.input,101,&a);
+    CHECK(host.online.remote[0].prediction.pending.valid && host.online.remote[0].prediction.pending.tick==1 &&
+        host.online.remote[0].prediction.pending.pos[0]==5);
+    net_action_t a;net_input_host_action(&host.online.remote[0].input,101,&a);
     CHECK(a.flags&NET_INPUT_JUMP);CHECK(a.throttle_j>.49f && a.weapon==0);
     mp_level_receive(&host,NET_K_INPUT,packet,packet_len);CHECK(accepts==1);
-    const net_input_host_t before=host.online.input;
+    const net_input_host_t before=host.online.remote[0].input;
     for(unsigned offset=28;offset<=36;offset+=4) {
         packet[offset]^=1;mp_level_receive(&host,NET_K_INPUT,packet,packet_len);
-        CHECK(!memcmp(&before,&host.online.input,sizeof before) && accepts==1);packet[offset]^=1;
+        CHECK(!memcmp(&before,&host.online.remote[0].input,sizeof before) && accepts==1);packet[offset]^=1;
     }
     mp_level_receive(&host,NET_K_INPUT,packet,NET_INPUT_BYTES);CHECK(accepts==1);
     mp_level_receive(&host,NET_K_INPUT,packet,packet_len-1);CHECK(accepts==1);
     host.online.authority.player[1].life=2;mp_level_receive(&host,NET_K_INPUT,packet,packet_len);CHECK(accepts==1);
-    /* Legacy still reads the original bytes, explicitly negotiated. */
-    host.online.ticket.proto=NET_PROTO_LEGACY;net_input_host_reset(&host.online.input);
-    mp_level_receive(&host,NET_K_INPUT,packet,NET_INPUT_BYTES);CHECK(accepts==2);
-    host.online.ticket.proto=NET_PROTO_V2;net_input_host_reset(&host.online.input);
-    mp_level_receive(&host,NET_K_INPUT,packet,NET_INPUT_BYTES);CHECK(accepts==3);
+    /* A match is NET_PROTO 5 only: older sessions never reach this receiver. */
+    host.online.ticket.proto=NET_PROTO_LEGACY;net_input_host_reset(&host.online.remote[0].input);
+    mp_level_receive(&host,NET_K_INPUT,packet,NET_INPUT_BYTES);CHECK(accepts==1);
     /* Modem: no packet at tick 2; a dropped tick-3 packet's melee survives. */
     gameplay.tick=2;mp_level_input_send(&c,0);CHECK(sends==1);
     c.pressed=1u<<ACT_MELEE;gameplay.tick=3;send_fail=1;mp_level_input_send(&c,0);CHECK(sends==2);
@@ -117,8 +118,8 @@ static void selections_and_neutral(void) {
     gameplay.player.dead=1;gameplay.tick++;mp_level_input_send(&c,0);in=decode();CHECK(!in.flags[0] && !packet[58]);
     gameplay.player.dead=0;r.match.game.over=1;gameplay.tick++;mp_level_input_send(&c,0);in=decode();CHECK(!in.flags[0] && !packet[58]);
     const unsigned old=sends;run_state=0;gameplay.tick++;mp_level_input_send(&c,0);CHECK(sends==old);
-    run_state=1;r.online.ticket.nonce=8;mp_level_input_send(&c,0);CHECK(sends==old);
-    r.online.ticket.nonce=7;r.online.ticket.role=NET_ROLE_HOST;mp_level_input_send(&c,0);CHECK(sends==old);
+    run_state=1;r.online.ticket.nonce[1]=8;mp_level_input_send(&c,0);CHECK(sends==old);
+    r.online.ticket.nonce[1]=7;r.online.ticket.role=NET_ROLE_HOST;mp_level_input_send(&c,0);CHECK(sends==old);
 }
 static void cadence_wrap_and_hold(void) {
     mp_run_t r;setup(&r);controls_out_t c={0};c.held=1u<<ACT_RELOAD;

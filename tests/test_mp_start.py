@@ -112,7 +112,7 @@ int main(void) {
     assert(strstr(campaign_error,"no current network match"));
     for (role=NET_ROLE_HOST; role<=NET_ROLE_GUEST; role++) {
         reset(0); admitted=1;
-        offered=(mp_net_ticket_t){.match={1,7,1,25,177,1234},.nonce=19,.role=role};
+        offered=(mp_net_ticket_t){.match={1,7,1,25,177,1234},.nonce={19,19},.humans=2,.me=role==NET_ROLE_HOST?0:1,.role=role};
         offered.player[role==NET_ROLE_HOST ? 0 : 1].colour=170;
         assert(level_multiplayer_online(NULL,NULL,1,0)==-1);
         assert(ran==1 && ended==1 && last_reason==NET_R_CLOSED && !admitted);

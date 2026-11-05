@@ -11,7 +11,7 @@ from tests.test_directory_response import Crypto, Headers, Text, Trust, U8, P8
 
 ROOT=Path(__file__).resolve().parents[1]
 class Entry(C.Structure):
-    _fields_=[(x,C.c_char*n) for x,n in [('id',17),('key_id',17),('instance',17),('name',33)]]+[(x,C.c_uint32) for x in ('build','map_crc','ip','updated','expires','sequence','time')]+[('port',C.c_uint16)]+[(x,U8) for x in ('map','mode','score','players','capacity')]
+    _fields_=[(x,C.c_char*n) for x,n in [('id',17),('key_id',17),('instance',17),('name',33)]]+[(x,C.c_uint32) for x in ('build','map_crc','ip','updated','expires','sequence','time')]+[('port',C.c_uint16)]+[(x,U8) for x in ('map','mode','score','players','capacity','flags')]
 class Response(C.Structure):
     _fields_=[('entries',Entry*16),('master_time',C.c_uint32),('count',C.c_uint),('truncated',U8)]
 class Ticket(C.Structure):
@@ -42,7 +42,7 @@ class DceDirectory(unittest.TestCase):
         fixture=self.v[kind];body=raw or (json.dumps(obj,separators=(',',':')).encode() if obj is not None else fixture['body'].encode())
         sig=(b'ed25519='+base64.b64encode(self.key.sign(body))) if sign else fixture['headers']['Signature'].encode()
         key=self.v['master_key_id'].encode();headers=Headers(Text(sig,len(sig)),Text(key,len(key)))
-        trust=Trust(self.buf(self.pub),now or self.v['time'],3,1)
+        trust=Trust(self.buf(self.pub),now or self.v["time"],4,1)
         out=Response() if kind=='list_response' else Ticket()
         fn=self.lib.directory_dce_read if kind=='list_response' else self.lib.directory_dce_ticket_read
         ok=fn(C.byref(out),self.buf(body),len(body),C.byref(headers),C.byref(trust),C.byref(self.crypto),(stamp or fixture['headers']['Signature-Time']).encode())
@@ -72,7 +72,7 @@ class DceDirectory(unittest.TestCase):
         self.assertEqual(self.read(kind='challenge_response',now=self.v['time']+30)[0],0)
     def test_entry_bounds_and_duplicate_rows(self):
         original=json.loads(self.v['list_response']['body'])
-        for field,value in [('capacity',3),('players',0),('map',256),('score',11),('network_version',41),('name','bad\nname'),('expires',self.v['time']+91),('reachable',False),('endpoint',{'ip':'999.1.1.1','port':5150}),('endpoint',{'ip':'127.0.0.1','port':5151})]:
+        for field,value in [('capacity',1),('capacity',9),('flags',4),('players',0),('map',256),('score',11),('network_version',41),('name','bad\nname'),('expires',self.v['time']+91),('reachable',False),('endpoint',{'ip':'999.1.1.1','port':5150}),('endpoint',{'ip':'127.0.0.1','port':5151})]:
             with self.subTest(field=field,value=value):
                 obj=json.loads(json.dumps(original));obj['servers'][0][field]=value
                 ok,out=self.read(obj);self.assertEqual((ok,out.count),(1,0))

@@ -18,13 +18,15 @@ class GuestInput(unittest.TestCase):
         sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
         self.assertTrue((sh4zam / "sh4zam/shz_sh4zam.h").is_file())
         text = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        start = text.index("typedef struct {\n    mp_net_ticket_t ticket;")
+        start = text.index("/* Host: one per guest, slot p is remote[p - 1].")
         generated = text[start:text.index("} mp_online_t;", start) + len("} mp_online_t;")]
         generated += '''
-_Static_assert(sizeof(mp_online_t)==4264,"online input context");
-_Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"existing allocation");
 typedef struct {mp_match_t match;mp_online_t online;uint8_t ready;} mp_run_t;
 static mp_run_t *mp_run;
+'''
+        begin = text.index("/* The guest's row on this host;")
+        generated += text[begin:text.index('#include "vmu_leaderboard.h"', begin)]
+        generated += '''
 '''
         for signature in ("static int mp_level_guest(", "static void mp_level_input_send(", "static void mp_level_receive("):
             generated += function(text, signature)
@@ -52,7 +54,7 @@ static mp_run_t *mp_run;
         self.assertIn("controller_missing || mp_pause_open || mp_pause_was_open || player_input_off", frame)
         self.assertIn("controller_missing && mp_mode != 2", text)
         self.assertIn("!controller_missing || mp_mode == 2", text)
-        self.assertIn("net_input_host_reset(&r->online.input)", function(text, "static int mp_level_bot_spawn("))
+        self.assertIn("net_input_host_reset(&o->input)", function(text, "static int mp_level_bot_spawn("))
         self.assertIn("mp_input_reset(&r->online.outgoing)", text)
         self.assertNotIn("network player simulation is not connected", text)
 

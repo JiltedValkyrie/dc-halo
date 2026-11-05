@@ -28,9 +28,10 @@ class HumanMover(unittest.TestCase):
             fx.room_scene().write(directory, "room")
             fx.ramp_scene(20).write(directory, "ramp")
             level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-            begin = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
+            begin = level.index("/* Host: one per guest, slot p is remote[p - 1].")
             online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
-            functions = []
+            begin = level.index("/* The guest's row on this host;")
+            functions = [level[begin:level.index('#include "vmu_leaderboard.h"', begin)]]
             for name in ("mp_level_guest", "player_fall_damage", "mp_level_remote_stun", "mp_level_receive", "mp_level_poll", "mp_level_prediction_riding", "mp_level_remote_move", "mp_level_snapshot_players"):
                 kind = "int" if name in ("mp_level_guest", "mp_level_prediction_riding") else "void"
                 begin = level.index(f"static {kind} {name}(")
