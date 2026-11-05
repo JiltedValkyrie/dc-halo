@@ -20,15 +20,15 @@ void mp_data_background(void) {}
 int main(void) {
     static mp_lobby_t l; static net_session_t s;
     s.state = NET_S_JOINED; s.proto = NET_PROTO; s.role = NET_ROLE_HOST; s.peer_nonce = 5; s.match.seed = 9;
-    l.play.s = s;
+    l.play.s = s; l.play.role = NET_ROLE_HOST; l.play.started = 1;
     if (!mp_lobby_publish_open(&l)) return 1;                 /* CHECK: lobby */
-    l.pending.game.phase = NET_PRE_READY;
+    l.host_phase = NET_PRE_READY;
     if (!mp_lobby_publish_open(&l)) return 2;
-    l.pending.game.phase = NET_PRE_LOAD;
+    l.host_phase = NET_PRE_LOAD;
     if (mp_lobby_publish_open(&l)) return 3;                  /* LOAD ends listing */
-    l.pending.game.phase = NET_PRE_RUN;
+    l.host_phase = NET_PRE_RUN;
     if (mp_lobby_publish_open(&l)) return 4;
-    l.play.s.state = NET_S_CLOSED;
+    mp_lobby_games_reset(&l);                                 /* what the poll does when the session is gone */
     if (!mp_lobby_publish_open(&l)) return 5;                 /* session gone: next host may list */
     /* PING gives offset = peer ms + srtt/2 - now */
     net_session_t a; memset(&a, 0, sizeof a); a.state = NET_S_JOINED; a.role = NET_ROLE_HOST; a.srtt = 40; a.proto = NET_PROTO;
@@ -106,7 +106,7 @@ int main(void) {
     if (mp_item_sync_due(1, 1, 0, 249) || !mp_item_sync_due(1, 1, 0, 250)) return 5;
     /* routing: only a v4 guest takes ITEMS */
     if (!net_kind_for(NET_ROLE_GUEST, NET_S_JOINED, NET_K_ITEMS) || net_kind_for(NET_ROLE_HOST, NET_S_JOINED, NET_K_ITEMS)) return 6;
-    if (NET_PROTO != 4u || NET_DIRECTORY_VERSION != 3u) return 7;
+    if (NET_PROTO != 5u || NET_DIRECTORY_VERSION != 4u) return 7;
     return 0;
 }
 '''

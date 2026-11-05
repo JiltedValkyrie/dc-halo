@@ -70,6 +70,7 @@ class StunScale(unittest.TestCase):
             "if (mp_match && (a->ai_flags & GP_AI_REMOTE_HUMAN)) {\n"
             "        const float reaction[3] = {d->scale > 0.0f ? d->scale : 1.0f,\n"
             "            source == NULL, killed_instantly || a->health <= body_loss};\n"
+            "        g->mp_hurt_id = a->id;\n"
             "        emit(g, world, GP_EVENT_HUMAN_HURT, rumble_source, source ? source : a->pos, reaction);\n"
             "    }",
         )

@@ -45,7 +45,7 @@ static void reset(void) {
     memset(&run,0,sizeof run); mp_run=&run; mp_live=&run.match; mp_mode=2;
     memset(placements,0,sizeof placements); static_placement_count=0;
     cam[0]=cam[1]=0; cam[2]=coll_eye_offset(player_head)+COLL_RADIUS;
-    run.online.ticket.role=NET_ROLE_HOST;
+    run.online.ticket.role=NET_ROLE_HOST; run.online.ticket.humans=2;
     run.match.game.p[1].in_game=run.match.game.p[1].alive=1;
     run.match.actor_of[1]=5;
     gameplay.actors[5]=(gameplay_actor_t){.occupied=1,.id=0,.state=GP_IDLE};
@@ -94,21 +94,21 @@ static void pool(void) {
 }
 static void authority_and_population(void) {
     reset();
-    float out[3]; CHECK(mp_level_pickup_peer(out) && !memcmp(out,peer,12));
-    gameplay.player.dead=1; CHECK(mp_level_pickup_peer(out)); /* host death cannot hide guest's items */
+    float out[NET_MAX_GUESTS][3]; CHECK(mp_level_pickup_peers(out) && !memcmp(out,peer,12));
+    gameplay.player.dead=1; CHECK(mp_level_pickup_peers(out)); /* host death cannot hide guest's items */
     gameplay.player.dead=0;
-    run.online.ticket.role=NET_ROLE_GUEST; CHECK(!mp_level_pickup_peer(out));
+    run.online.ticket.role=NET_ROLE_GUEST; CHECK(!mp_level_pickup_peers(out));
     run.online.ticket.role=NET_ROLE_HOST;
-    mp_mode=1; CHECK(!mp_level_pickup_peer(out)); mp_mode=2;
-    run.match.game.p[1].alive=0; CHECK(!mp_level_pickup_peer(out)); run.match.game.p[1].alive=1;
-    run.match.game.p[1].in_game=0; CHECK(!mp_level_pickup_peer(out)); run.match.game.p[1].in_game=1;
-    gameplay.actors[5].id=9; CHECK(!mp_level_pickup_peer(out)); gameplay.actors[5].id=0;
-    gameplay.actors[5].state=GP_DEAD; CHECK(!mp_level_pickup_peer(out)); gameplay.actors[5].state=GP_IDLE;
-    gameplay.actors[5].occupied=0; CHECK(!mp_level_pickup_peer(out)); gameplay.actors[5].occupied=1;
-    mp_live=NULL; CHECK(!mp_level_pickup_peer(out)); mp_live=&run.match;
-    mp_run=NULL; CHECK(!mp_level_pickup_peer(out)); mp_run=&run;
+    mp_mode=1; CHECK(!mp_level_pickup_peers(out)); mp_mode=2;
+    run.match.game.p[1].alive=0; CHECK(!mp_level_pickup_peers(out)); run.match.game.p[1].alive=1;
+    run.match.game.p[1].in_game=0; CHECK(!mp_level_pickup_peers(out)); run.match.game.p[1].in_game=1;
+    gameplay.actors[5].id=9; CHECK(!mp_level_pickup_peers(out)); gameplay.actors[5].id=0;
+    gameplay.actors[5].state=GP_DEAD; CHECK(!mp_level_pickup_peers(out)); gameplay.actors[5].state=GP_IDLE;
+    gameplay.actors[5].occupied=0; CHECK(!mp_level_pickup_peers(out)); gameplay.actors[5].occupied=1;
+    mp_live=NULL; CHECK(!mp_level_pickup_peers(out)); mp_live=&run.match;
+    mp_run=NULL; CHECK(!mp_level_pickup_peers(out)); mp_run=&run;
     uint32_t inf=0x7f800000; memcpy(gameplay.actors[5].pos,&inf,4);
-    CHECK(!mp_level_pickup_peer(out)); memcpy(gameplay.actors[5].pos,peer,12);
+    CHECK(!mp_level_pickup_peers(out)); memcpy(gameplay.actors[5].pos,peer,12);
     static_placement_count=5;
     for(unsigned i=0;i<5;i++) {placements[i].kind=3;placements[i].pos[0]=50+(float)i;}
     placements[1].absent=1; placements[2].hidden=1;

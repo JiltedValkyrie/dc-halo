@@ -110,8 +110,8 @@ class E2E(unittest.TestCase):
         host, guest = Nat(), Nat()
         instance = secrets.token_hex(8)
         server_id = hashlib.sha256((kid(self.host)+instance).encode()).hexdigest()[:16]
-        advert = {'protocol': 1, 'family': 'dce-net', 'network_version': 3, 'build': 1, 'map': 1, 'map_crc': 2, 'mode': 0, 'score': 25, 'players': 1,
-                  'capacity': 2, 'name': 'T', 'sequence': 1, 'time': int(time.time()), 'instance': instance, 'game_port': 5150, 'relay': 1}
+        advert = {'protocol': 1, 'family': 'dce-net', 'network_version': 4, 'build': 1, 'map': 1, 'map_crc': 2, 'mode': 0, 'score': 25, 'players': 1,
+                  'capacity': 2, 'flags': 0, 'name': 'T', 'sequence': 1, 'time': int(time.time()), 'instance': instance, 'game_port': 5150, 'relay': 1}
         status, reply = self.call(self.host, 'PUT', f'/v1/dce/servers/{server_id}', json.dumps(advert, separators=(',', ':')).encode())
         self.assertEqual(status, 202, reply)
         grant = reply['relay']
@@ -164,8 +164,8 @@ class E2E(unittest.TestCase):
             g.arp()
         instance = secrets.token_hex(8)
         server_id = hashlib.sha256((kid(self.host)+instance).encode()).hexdigest()[:16]
-        advert = {'protocol': 1, 'family': 'dce-net', 'network_version': 3, 'build': 1, 'map': 1, 'map_crc': 2, 'mode': 0, 'score': 25, 'players': 1,
-                  'capacity': 2, 'name': 'T', 'sequence': 1, 'time': int(time.time()), 'instance': instance, 'game_port': 5150, 'relay': 1}
+        advert = {'protocol': 1, 'family': 'dce-net', 'network_version': 4, 'build': 1, 'map': 1, 'map_crc': 2, 'mode': 0, 'score': 25, 'players': 1,
+                  'capacity': 2, 'flags': 0, 'name': 'T', 'sequence': 1, 'time': int(time.time()), 'instance': instance, 'game_port': 5150, 'relay': 1}
         status, reply = self.call(self.host, 'PUT', f'/v1/dce/servers/{server_id}', json.dumps(advert, separators=(',', ':')).encode())
         self.assertEqual(status, 202, reply)
         token = bytes.fromhex(reply['relay']['token'])

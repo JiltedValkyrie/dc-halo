@@ -156,8 +156,8 @@ int main(int argc, char **argv) {
             { .data_error = NET_R_GAMETYPE },
             { .status = NET_PLAY_WAITING, .ind = { .state = NET_IND_WAITING }, .players = 1, .busy = 1 },
             { .status = NET_PLAY_JOINING, .ind = { .state = NET_IND_JOINING }, .busy = 1 },
-            { .status = NET_PLAY_JOINED, .ind = { .state = NET_IND_ONLINE }, .players = NET_MAX_PLAYERS, .busy = 1, .can_start = 1 },
-            { .status = NET_PLAY_PEER_QUIET, .ind = { .state = NET_IND_ONLINE }, .players = NET_MAX_PLAYERS, .busy = 1 },
+            { .status = NET_PLAY_JOINED, .ind = { .state = NET_IND_ONLINE }, .players = NET_MAX_HUMANS, .busy = 1, .can_start = 1 },
+            { .status = NET_PLAY_PEER_QUIET, .ind = { .state = NET_IND_ONLINE }, .players = NET_MAX_HUMANS, .busy = 1 },
             { .status = NET_PLAY_REFUSED, .ind = { .state = NET_IND_WAITING }, .reason = NET_R_MAP },
             { .status = NET_PLAY_NO_ANSWER, .ind = { .state = NET_IND_WAITING } },
             { .status = NET_PLAY_LOST, .ind = { .state = NET_IND_LOST }, .lost = 1 },
@@ -173,7 +173,7 @@ int main(int argc, char **argv) {
                 m.mp_net.link = NET_LINK_MODEM; m.mp_net.ind.ping_ms = 999;
                 m.mp_net.match.gametype = 1; m.mp_net.match.score = 50;
                 memset(m.mp_join_digits, 2, sizeof m.mp_join_digits);
-                for (unsigned slot = 0; slot < NET_MAX_PLAYERS; slot++) {
+                for (unsigned slot = 0; slot < NET_MAX_HUMANS; slot++) {
                     net_play_slot_t *sl = &m.mp_net.slots[slot];
                     sl->present = slot < m.mp_net.players; sl->is_host = slot == 0; sl->is_you = slot == 0;
                     sl->ping_ms = slot == 0 ? NET_PING_NONE : 999;
@@ -183,7 +183,7 @@ int main(int argc, char **argv) {
                 snprintf(what, sizeof what, "HOST wide %d theme %d state %u", wide, theme, state);
                 check_page(&m, wide);
                 m.page = PAGE_MP_JOIN;
-                for (unsigned slot = 0; slot < NET_MAX_PLAYERS; slot++) m.mp_net.slots[slot].is_you = slot == 1;
+                for (unsigned slot = 0; slot < NET_MAX_HUMANS; slot++) m.mp_net.slots[slot].is_you = slot == 1;
                 for (int row = 0; row < MP_JOIN_ROWS; row++)
                     for (int edit = -1; edit < MENU_MP_JOIN_DIGITS; edit++) {
                         if (edit >= 0 && row != (edit < MENU_MP_JOIN_ADDR ? MP_JOIN_ADDRESS : MP_JOIN_PORT)) continue;
@@ -193,7 +193,7 @@ int main(int argc, char **argv) {
                     }
 #if DCE_OPENCE
                 m.mp_join_edit = 0; m.mp_native = 1;
-                for (unsigned slot = 0; slot < NET_MAX_PLAYERS; slot++) m.mp_net.slots[slot].is_host = 0;
+                for (unsigned slot = 0; slot < NET_MAX_HUMANS; slot++) m.mp_net.slots[slot].is_host = 0;
                 for (int reason = MENU_NATIVE_WAIT_PLAYER; reason <= MENU_NATIVE_CONNECTION; reason++)
                     for (int row = 0; row < MP_JOIN_ROWS; row++) {
                         m.mp_net.reason = (uint8_t)reason; m.mp_join_row = (uint8_t)row;

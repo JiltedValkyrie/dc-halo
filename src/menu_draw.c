@@ -1538,7 +1538,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     }
     if (m->mp_native && row == MP_JOIN_GO && v->players) {
         const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;   /* UI-11: under the rows, inside the panel, as the lobby */
-        for (unsigned i = 0; i < v->players && i < NET_MAX_HUMANS; i++)
+        for (unsigned i = 0; i < v->players && i < 2u; i++)   /* a PC host's native match: two plates */
             net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
         mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 18,
                     c.note, MW_MUTE, CARD_W, 100, 80, 0);

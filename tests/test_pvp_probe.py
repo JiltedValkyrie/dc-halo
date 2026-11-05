@@ -42,7 +42,7 @@ class PvpUdpProbe(unittest.TestCase):
         line = ready.get(timeout=5)
         message = json.loads(line)
         self.assertEqual(message["event"], "ready")
-        self.assertEqual(message["packet_cap"], 210)
+        self.assertEqual(message["packet_cap"], 410)
         return process, message["port"]
 
     @staticmethod

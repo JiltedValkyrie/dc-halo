@@ -8,7 +8,7 @@ Online matches go through one permanent relay. No host needs a public address or
 2. **Proof.** The directory lists `relay IP:allocation port`. Its challenge goes through the relay to the host's game socket, and the ack must return from the allocation port. A listing still proves the real socket answered.
 3. **Guest.** Signed `PUT /v1/dce/servers/<id>/join` returns a 30-second single-use token. The guest sends `DCERLY2\0` + token from its game socket to the allocation port, then plays normally.
 
-One host and one guest per allocation, matching the game's two-player limit.
+One host and up to 7 guests per allocation (the game takes 3 today, `NET_MAX_HUMANS`). Every guest reaches the host from one relay tuple, so the relay stamps the guest's channel (1 to 255, not reused soon) into the game header's flags byte on the way in, and reads and clears it on the way out. Channel 0 from the host reaches the only guest, or nobody. Limits and the reflection guard are per guest.
 
 ## Limits
 
