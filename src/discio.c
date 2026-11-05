@@ -15,10 +15,33 @@ io_prof_t io_prof;   /* the one IO account (io_prof.h): bss, about 0.9 KB */
 static uint8_t bounce[DISC_BOUNCE] __attribute__((aligned(32)));
 #endif
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
+/* F15.a (her b5 log: Hitch 'ai 306 io 306 files 306' at the first frames after the human's death, 324 / 366 ms): which file a read in play waits on. The last
+ * eight opens by FILE pointer; a read or open of 25 ms or more once a frame has run names its file. At most six rows a boot (serial 1 KB = 94 ms), 8 x 36 B bss, MP ELF only. */
+#define SLOW_MS_US 25000u
+#define SLOW_ROWS 6u
+static struct { const FILE *f; char name[28]; } recent[8];
+static unsigned recent_at, slow_said;
+static void slow_note(const char *what, const FILE *f, const char *path, uint32_t us, size_t bytes) {
+    if (slow_said >= SLOW_ROWS || !io_prof.win.frames) return;
+    slow_said++;
+    if (!path) for (unsigned i = 0; i < 8; i++) if (recent[i].f == f) { path = recent[i].name; break; }
+    printf("IO SLOW %s %s %lu ms %lu B\n", what, path ? path : "(opened at the load)", (unsigned long)(us / 1000u), (unsigned long)bytes);
+}
+#endif
+
 FILE *disc_fopen(const char *path, const char *mode) {
     const uint64_t io_t = IO_T0();
     FILE *f = fopen(path, mode);
     io_open_done(io_ctx_cur(), io_t);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
+    if (f) {
+        const size_t n = strlen(path), skip = n > 27 ? n - 27 : 0;
+        recent[recent_at].f = f; memcpy(recent[recent_at].name, path + skip, n - skip + 1); recent_at = (recent_at + 1) & 7u;
+        const uint32_t us = (uint32_t)(IO_NOW() - io_t);
+        if (us >= SLOW_MS_US) slow_note("open", f, path, us, 0);
+    }
+#endif
     if (!f)
         return NULL;
     disc_stats.opens++;
@@ -77,6 +100,9 @@ size_t disc_fread(void *dst, size_t size, size_t count, FILE *f) {
     const uint64_t io_t = IO_T0();
     const size_t got = disc_fread_impl(dst, size, count, f);
     io_read_done(io_ctx_cur(), io_t, (uint32_t)(got * size));
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
+    { const uint32_t us = (uint32_t)(IO_NOW() - io_t); if (us >= SLOW_MS_US) slow_note("read", f, NULL, us, got * size); }
+#endif
     return got;
 }
 #endif

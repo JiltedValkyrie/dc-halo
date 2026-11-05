@@ -118,6 +118,10 @@ Design background:
 - [NETPLAY_SPIKE.md](NETPLAY_SPIKE.md): the BBA and UDP spike.
 - [NETPLAY.md](NETPLAY.md): what KOS gives you.
 
+### FIND MATCH (signed directory)
+
+FIND MATCH JOIN is the signed list and HOST a listed match (`src/net/directory_*`, `src/net/menu_net.c`). Upstream's `find_hooks` and `xbox_probe` were left out when feature/multiplayer merged (feature/mp030-merge): their source stays in history at 42c8435a.
+
 ## 5. What works, and what does not
 
 | Area | State |

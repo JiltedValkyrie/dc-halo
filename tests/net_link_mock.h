@@ -34,6 +34,12 @@ uint32_t net_link_tx_dropped(void) { return 0; }
 int net_link_type(void) { return links[mock_cur].state == NET_L_UP ? links[mock_cur].type : NET_LINK_NONE; }
 uint32_t net_link_ip(void) { return links[mock_cur].state == NET_L_UP ? links[mock_cur].ip : 0; }
 uint16_t net_link_port(void) { return links[mock_cur].port; }
+uint32_t mock_gateway;      /* net_link_gateway: 0 the modem */
+unsigned mock_aux_sends;    /* F-MP-PUBADDR: datagrams the lookup sent */
+uint32_t net_link_gateway(void) { return mock_gateway; }
+int net_aux_send(uint32_t ip, uint16_t port, const void *buf, unsigned len) { (void)ip; (void)port; (void)buf; mock_aux_sends++; return (int)len; }
+int net_aux_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) { (void)buf; (void)cap; (void)ip; (void)port; return 0; }
+void net_aux_close(void) {}
 uint32_t net_link_ms(void) { return mock_now; }
 int net_link_ppp_load(void) { return -1; }
 void net_link_close(void) {

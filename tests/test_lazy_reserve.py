@@ -94,7 +94,7 @@ class LazyReserveTest(unittest.TestCase):
     def test_campaign_vehicle_sound_first(self):
         level = read("src/level.c")
         self.assertIn("camp_vs_early", level)
-        self.assertRegex(level, r"campaign_mode && !firefight_mode && vehicle_ready\) \{")
+        self.assertRegex(level, r"campaign_mode && !firefight_mode && \(vehicle_ready \|\| mp_level_vehicles_present\(\)\)\) \{")   # F15.a: a match knows its vehicles from vehicles.bin (the stub is 0 in the campaign ELF)
         self.assertIn("!camp_vs_early && (vehicle_ready || campaign_mode)", level)
 
     def test_animation_failures_are_named(self):

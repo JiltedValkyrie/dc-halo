@@ -97,6 +97,11 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
  * gameplay and never gives way: a FIREFIGHT run's weapon, projectile and response sounds fill the AICA budget on c40 / d40 and left the loops no room), then
  * vehsound_preload_shots after them for the masked types' suspension / crash one-shots, best effort. */
 void vehsound_set_types(uint32_t mask);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+void vehsound_defer_shots(int on);      /* MULTIPLAYER: vehsound_load leaves the one-shots (like a mask does) for vehsound_preload_shots, called after the other sounds (F15.aica) */
+#else
+#define vehsound_defer_shots(on) ((void)0)
+#endif
 uint32_t vehsound_preload_shots(void);  /* with a mask: the masked types' impulse one-shots; the bytes it made resident (0 without a mask or a loaded table) */
 uint32_t vehsound_loaded_bytes(void);   /* the sfx bytes the last vehsound_load (+ vehsound_preload_shots) made resident (its serial line); 0 after a refused load */
 /* The machine and control tags that have a sound (version 3): how many, the type row of a tag (the tag index campaign/devfx.bin rows carry; -1 none), and whether a

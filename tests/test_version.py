@@ -149,6 +149,8 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r"footer\(p, [^;]*, 1\);", draw)), 1)          # only the title page puts it in the footer
         self.assertIn("version_text(info, VERSION_BOTH,", draw)                        # F-MP-VERSION: the title carries both, dim
         self.assertIn("menu_mp_page(m->page) || m->mp_pause", draw)   # MULTIPLAYER's pages and any page over a match pause: MP; MAIN stays campaign
+        self.assertIn("if (version_w && version_which(p->m) == VERSION_MP && !p->m->mp_pause) {   /* UI-13: every MULTIPLAYER page, on the footer line at the right (never in the header) */", draw)
+        self.assertIn("mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, PANEL_FOOT_BASE, version, MW_MUTE, 100);", draw)
 
     def test_mp_version_is_its_percent(self):
         """F-MP-VERSION: the MULTIPLAYER version by the same rule (10*M + P percent, one digit each; "MP 0.15"), set by hand by dc-halo-lead, a label: no counter of its own."""

@@ -1,0 +1,18 @@
+# Build index
+
+Build, versioning, profiling, map editor, probe images, perf notes. One row per item. Detail files agent-only, in docs/archive/build/ (link in last column).
+
+| ID | Name | Short description | Status | Date | Detail |
+|---|---|---|---|---|---|
+| BLD-01 | BUILD.md | How to bake, build, stage and make an image; strict build requirements, self-checks, disc profiles | LIVING | 2026-11-04 | [BUILD.md](../BUILD.md) |
+| BLD-02 | BUILDS.md | One row per image made (build number, commit, sha256, notes) | LIVING | 2026-11-04 | [BUILDS.md](../BUILDS.md) |
+| BLD-03 | VERSIONING.md | Version = percent, MP version, image names, CDI file names | LIVING | 2026-11-04 | [VERSIONING.md](../VERSIONING.md) |
+| BLD-04 | PERF_NOTES.md | Boot results and perf notes log | LIVING | 2026-11-04 | [PERF_NOTES.md](../PERF_NOTES.md) |
+| BLD-05 | Release notes | Player release notes per build, newest first (Gouache drafts, Lead approves) | LIVING | 2026-11-04 | [RELEASE_NOTES.md](../archive/build/RELEASE_NOTES.md) |
+| BLD-06 | dce-map-editor | Model or card per object, cutscene actors and placements, baking cards | LIVING | 2026-10-30 | [DCE_MAP_EDITOR.md](../archive/build/DCE_MAP_EDITOR.md) |
+| BLD-07 | Cutscene editor (now dce-map-editor) | What still applies: versions and the build pin | LIVING | 2026-10-30 | [CUTSCENE_EDITOR.md](../archive/build/CUTSCENE_EDITOR.md) |
+| BLD-08 | On-screen profiling | PAUSED menu DEBUG INFO views, per model list, KOS panel | LIVING | 2026-10-30 | [PROFILING.md](../archive/build/PROFILING.md) |
+| BLD-09 | Spec: serial breakdown of update frames over 200 ms | Hitch log proposal, serial only | OPEN PROPOSAL | 2026-10-31 | [F90_update_hitch_log_spec.md](../archive/build/F90_update_hitch_log_spec.md) |
+| BLD-10 | FIELD OPS hardware probe (test image fieldops-test-1) | Probe for the VMU minigame; built, not booted, not a release | OPEN | 2026-10-30 | [FIELDOPS_PROBE.md](../archive/build/FIELDOPS_PROBE.md) |
+| BLD-11 | Phase 0: can OpenCE compile for SH4? | Result of the syntax-only compile of the OpenCE sources | DONE | 2026-10-16 | [PHASE0.md](../archive/build/PHASE0.md) |
+| BLD-12 | SH4ZAM review 2026-10-28 | Two reviewers and a fixer over the math, OUTPOST headers and image overwrite safety | DONE | 2026-10-28 | [SH4ZAM_REVIEW.md](../archive/build/SH4ZAM_REVIEW.md) |

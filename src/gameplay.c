@@ -1198,6 +1198,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
             source == NULL, killed_instantly || a->health <= body_loss};
         emit(g, world, GP_EVENT_HUMAN_HURT, rumble_source, source ? source : a->pos, reaction);
     }
+    if (def && def->camo_damage > 0.0f && body >= 0 && body < GP_MAX_ACTORS) g->actor_camo_damage[body] += def->camo_damage;   /* units.c :7050: a cloaked body loses that much camo (the level applies it) */
 #endif
     a->hurt = 0.2f;
     a->dcrouch |= GP_DCROUCH_DAMAGED;   /* J2c: stimuli.was_damaged (actor_stimulus.c:653), for src/ai.c's panic */

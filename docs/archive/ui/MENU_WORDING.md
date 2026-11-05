@@ -296,7 +296,7 @@ SH4DOW-DC (c) 2026 Jilted Valkyrie moves from the OBJECT SHADOWS note to CREDITS
 |---|---|
 | G1 XTREME | Final, 96: "Everything up to 11. Best at 320x240. Not responsible if your Dreamcast catches fire at 640x480." (same line in sections 1 and G1). |
 | G1 BALANCED "when a fight gets busy" | Parity / Lead ruled "on slow frames" (what DYNAMIC reacts to): "The middle road. Detail steps down on slow frames, so the frame rate holds." |
-| G1 header question CUT, footer "SETTINGS changes it later." | Gouache's voice call, fine by me. |
+| G1 header question CUT, footer "SETTINGS changes it later." (SWEPT 11-05: now "SETTINGS changes it.") | Gouache's voice call, fine by me. |
 | G3 CUTSCENE DETAIL "The heroes in cutscenes." | OK; "heroes" is how CE's own credits speak of them, no name needed. |
 | G3 OBJECT DISTANCE "Enemies show when they fight you." | OK; CE has no such rule (port departure, already in GAME_GUIDE), wording honest. |
 | G3 OBJECT LIGHTING "...and swords light characters too." | "energy swords" in CE; "swords" alone fine in a note (only sword in the game). |
@@ -453,3 +453,48 @@ Menu rows (SETTINGS > VMU SCREENS values and their notes; what, not where):
 Not selectable: HALO LOGO (title and loading screens only), TRIS / VERTS and the other debug screens (shown only with the debug flag, then listed after FPS). Scholar OK on tone 11-03. CODED by Senior 11-03, Gouache GOOD on the vmu_loadout_render bits (render sheet kept in Senior scratch). Layout of the LOADOUT screen itself: docs/archive/ui/VMU_LOADOUT.md.
 
 ## G6b. MP version line (her shape 11-03, CANCELS the placement job): the existing version line swaps in place, campaign version normally, MP version ("MP 0.1.5") while in the MULTIPLAYER menu and in a match; same spot, same ink, no new line. Her 11-03 formats in order: "c0.5.5, m0.1.5 b999" (Senior render), then "v0.5.5 b2 (MP 0.1.5)" (hers), then "too long and soupy": CONFIRMED via Lead 11-03 (Senior title render shows "v0.55 b999  MP 0.15": title footer carries both, dim) = swap one at a time, same spot: campaign pages "v0.55 b2", MULTIPLAYER pages and match pause "MP 0.15 b2"; title footer may carry both dim "v0.55 b2  MP 0.15". Version spelling changes to two digits after the point (v0.55 = 55 %, v1.00 = done), Lead + Parity batch at a version bump: VERSIONING.md, version.h, build_number.py, image names, BUILDS rows. Senior render GOOD on length and place (4 sites, both themes); ink = the breadcrumb slate on every site, not white (Gouache 11-03); title footer stays dim. DOSSIER: no version on inner pages by design (Parity: the version draws only in the FF inner header, MAIN and the title footer), so the MP version swaps in on the DOSSIER MAIN page and title only, keyed on MULTIPLAYER being the selected row (Gouache call (a), 11-03).
+
+## G9 Program hop pop-ups + MP modes (Gouache 2026-11-04; F15.exec live, her overnight order KOTH / CTF / ODDBALL / RACE). Scholar co-sign pending, Parity facts, Lead approves.
+
+Player word is DISC, never image. One sentence each, mode name in caps, footer B BACK, no title or icon.
+
+| where | text | chars |
+|---|---|---|
+| campaign, MULTIPLAYER row, half missing | MULTIPLAYER is not on this disc. | 32 |
+| campaign, MULTIPLAYER row, heap gate | Not enough memory to start MULTIPLAYER. Reset and try again. | 60 (second sentence only if a fresh heap always clears the gate: Parity) |
+| campaign, MULTIPLAYER row, read fail | MULTIPLAYER could not be read. Check the disc and try again. | 59 |
+| MP side, CAMPAIGN row | the same three with CAMPAIGN | |
+| existing gallery / row note | "%s is not on this image" -> "%s is not on this disc" (level.c, F15.content) | |
+| INSERT DISC 3 for the hop | title MULTIPLAYER, stage INSERT DISC 3, hint B: BACK TO MENU, wrong-disc line as today; way back title CAMPAIGN, INSERT DISC 1 | no new text |
+| landing on the other program's title | no note, no banner; the title footer (MP 0.15 / v0.55) is the sign. Ask Senior: hop flag opens the MULTIPLAYER list straight away if 0 cost | |
+
+MP modes (mock before wiring, both themes): GAME TYPE values SLAYER, TEAM SLAYER, CTF, KING OF THE HILL, ODDBALL, RACE (CE names; Scholar confirms spelling and a short form if KING OF THE HILL fails the 249 px column: label squeezes to 85 % first, value never wraps or truncates, never KOTH). SCORE value = number + unit, caps: 15 KILLS, 3 FLAGS, 2:00 (time, KING OF THE HILL and ODDBALL), 3 LAPS (Scholar confirms CE units). TEAM row lights for CTF as for TEAM SLAYER. Mode notes: Scholar drafts from CE text, Gouache cuts to 60.
+
+### G9 final (Scholar co-sign 2026-11-04, CE ui.map strings; Parity facts; Lead approves)
+
+Hop pop-ups: as the table above, co-signed; "Reset and try again." kept (a reset is the real fix on a memory refusal).
+
+GAME TYPE row values: SLAYER, TEAM SLAYER, CTF, KING, ODDBALL, RACE (KING = CE's builder name and Xbox variant "King"; CTF = CE's default variant list; never KOTH). Chips and card title spell CAPTURE THE FLAG and KING OF THE HILL in full. Team forms if they ever ship: TEAM KING, TEAM RACE, TEAM ODDBALL (Xbox says Team Ball; ours reads better beside ODDBALL).
+
+| row / value | card note | chars |
+|---|---|---|
+| CTF | Take their flag home. Keep yours in. | 36 |
+| KING | Hold the hill. Time on it wins. | 31 |
+| ODDBALL | Hold the ball. Time with it wins. | 33 |
+| RACE | Hit every flag in order. Laps win. | 34 |
+| SCORE (any mode) | Reach it and the match ends. | 28 |
+| TEAM | Pick your side. | 15 |
+| NETWORK | Play here, or open the match to other consoles. | 47 |
+| JOIN | Join a friend's match. | 22 |
+| START (OFFLINE) | Start the match. | 16 |
+| START (HOST ONLINE) | Open the match to other consoles and wait. | 42 |
+
+SCORE units (CE / Xbox steps): SLAYER kills 5 10 15 25 50 -> "15 KILLS"; CTF flags 1 3 5 10 15 -> "3 FLAGS" (CE HUD says flags); KING and ODDBALL minutes 1 2 5 10 15 -> "2:00"; RACE laps 1 3 5 10 -> "3 LAPS". SLAYER and TEAM SLAYER notes unchanged.
+
+### G9 addendum (Parity OpenCE spinner lists 2026-11-04; Gouache call)
+
+SCORE steps as shown: SLAYER 5 10 15 25 50 75 100 150 200 250 500 (Parity OpenCE, 11 values; default 15, team 50), CTF 1 3 5 10 15 (3), KING / ODDBALL minutes 1 2 5 10 15 (2, shown 1:00 .. 15:00), RACE 1 3 5 10 15 25 (3). MOVING HILL on/off (CE King off, Crazy King on): NOT a row (eleven rows end at 438 on a 440 card bottom); it is a GAME TYPE value in CE's own variant name: SLAYER, TEAM SLAYER, CTF, KING, CRAZY KING, ODDBALL, RACE. Note CRAZY KING: "The hill moves. Time on it wins." (32). Chip row grows to 7: Cortana checks the wrap (three lines allowed on the card, never a smaller chip). Juggernaut / Stalker / Rally only if they ship, same rule: a variant is a value, never a row.
+
+## G10 shipped MULTIPLAYER by-type strings (2026-11-05, src at 2a8f924b)
+
+The MULTIPLAYER page is now type-first (MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type" holds every row, value and note as shipped). G9 rows superseded: JOIN "Join a friend's match." (JOIN now lives on each type page), NETWORK OFFLINE / HOST ONLINE (row gone; the type page decides), START (HOST ONLINE) "Open the match to other consoles and wait." (START notes now "Start the match." and the type pages' HOST notes). G9 game-type notes, SCORE units and TEAM note unchanged.

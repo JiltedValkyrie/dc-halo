@@ -4,6 +4,14 @@ Lead final calls when Parity, Senior, Scholar, Junior no agree. One entry per ca
 
 Format: date | question | sides (who say what) | CALL | why | tracker row.
 
+## 2026-11-04 | Overnight autonomy (user, 2026-11-04 night): Lead takes executive action, nothing gated on her
+
+- Her words: "Nothing is gated on me. You can take executive action for tonight for me." Orders that night: ODST-style compact menus, all Xbox MP settings in the DC menu (no network code), finish MP maps and bugs, finish cutscene wiring vs OpenCE, remove cross-quad rocks from MP, EXTRAS row (DISCOGRAPHY, THEATRE, ONI DATABASE), CUSTOMISE = NAME / COLOUR / SEX, KOTH + CTF + Oddball + Race, Parity may boot Flycast.
+- Calls (Lead): (1) Title lockup / menu look: her ODST shot beats Gouache's ruler ruling; panel + Saira Semi Condensed Medium 17/14/11 both themes (Parity: pak 23,422 B, pause VRAM 32,768 B = DOSSIER_VRAM_MAX, HUD-face fallback below 480 KB free). (2) Mode order King, CTF, Oddball, settings fields, Race last; Race v1 on foot, bots walk flags via mp_nav (DEPARTURE: retail bots do not race). (3) Announcer: active mode MUST set resident per match, at 11 kHz. (4) Active mode art (flag 66 / ball 44 / hill 11 KB) and pause Saira are inputs of the fit-levels reserve on MP maps (F15.fit). (5) SAVE GAME TYPE: 8 slots, 8-char tag, inside HALOCFG, no new VMU block. (6) Rocks: MP no rock cross-quads, her campaign far cuts + one new 52-tri cut. (7) Battle Creek grass spots: blended senv, keep alpha, RGB unpremultiplied (not opaque_runtime Tier A). (8) Reflection metal: tint faithful to OpenCE, no bake fix.
+- Limits kept: no commit to main, no push of main, no deletes beyond the Recycle Bin with her standing yes (PARITYTEST copies), no new image from a dirty tree, versioning only from her in this chat, F78 / F82 / a10 frozen, no subagents tonight (her order).
+- Tracker: F15.tele, F15.exec, UI-09, F15.mode rows, F-MP-NO-ROCK-CARDS, F15.fit.
+- Later calls (same night, Lead): (6) ALL seven game types ship in the one image (her order); art draw for flag / ball / Race flags coded by Junior, Parity PASS, mask MP_TYPE_ART_READY 0x7F, fallback 0x1B (Slayer, Team Slayer, King, Crazy King); King hill ring + nav icons NOT in (tracker OPEN / PARTLY). (7) GAME OPTIONS rows with no engine read ship faint, one value; SAVE GAME TYPE omitted (HALOCFG 41 B free); options are session-only. (8) Changing GAME TYPE clears the options (OpenCE loads a type's own settings). (9) Image b6 built from the clean detached tree at 6e004eeb, name carries -PARITYTEST (build rule until her MP approval); two 4-day-old hung unittest processes (PIDs 17156, 34776) left running, not ours to stop; a30 chunk-vis ran 18,721 s (input byte-identical to the 11-03 staged copy: recompute only, no change).
+
 ## 2026-11-01 | Shader test rows (grass, snow): resident RAM waiver for the TEST image only
 
 - Data (Cortana): grass + snow runtime +7,156 B resident with the rows OFF (level text +6,229, bss +551, menu_draw +292, menu +52, settings +32); no named offset; ON: RAM 2.4 KB, VRAM grass 2.5 KB + snow 2-4 KB; SHARP grass +131 KB bin (262 KB AA 2X), next level load, refused on a50/b30/c20. Audio 0. OpenCE: no such pass (DEPARTURE, F-NEAR-GROUND).
@@ -268,3 +276,20 @@ the final PR. This supersedes the earlier pending BBA9324B and menu1982B holds.
 It does not establish hardware fit or gameplay acceptance, authorize private
 asset publication, permit a main merge, or release desktop control. Split-screen
 is explicitly out of scope. Parity/Scholar behavioral review remains required.
+## 2026-11-05 Gate 3 cap 1,200 -> 1,400 B (UI-11 E)
+- Question: campaign text growth of the MAIN panel shrink + bottom-right logo (menu_draw.o +220 B, main.o +16 B) over the 1,200 B cap (used 1,162 B).
+- Sides: Senior took the cheap offset (shared logo_words, -78 B), no more trimmable; Parity: no cheaper way, MEMORY is Lead's call, wants census proof.
+- Call: cap 1,400 B (used 1,398 B). Her morning look call (Gouache). b7 ELF text <= 2,107,876 B; census must show end-load heap >= 2 MB on every map.
+- Why: 236 B is about 0.015 % of the gate, look is requested by her.
+
+## 2026-11-05 AICA headroom basis: 96 KB plan margin dropped (F15.aica)
+- Question: Sidewinder CTF headroom is 136 KB against the runtime budget 1,851 KB, but 40 KB against the old plan line 1,755.75 KB (96 KB margin).
+- Sides: Parity (condition 1): the old line makes Sidewinder 40 KB, under the 64 KB rule; Junior: the runtime check measures demand, the margin only covered plan error.
+- Call: margin dropped, runtime-measured demand against 1,851 KB, must-have sounds leave >= 64 KB. Vehicle one-shots (112 KB) load last and take what is free (Sidewinder about 24 KB after load); those that do not fit are silent. All savings PREDICTED: Parity's b7 serial (vehicle one-shots row, AICA x of 1851) confirms.
+- Why: the margin hid a plan-vs-runtime gap, the runtime check is the real gate; nothing audible is lost (cap 2 keeps every shot).
+
+## 2026-11-05 Gate 3 cap 1,400 -> 2,200 B, ELF text cap 2,107,876 -> 2,108,640 B (cutscene sun, her first-impression order)
+- Question: the x10 / x30 cutscene sun showed through solid hull (her words: "a first-impression is everything"); option A (rays in cutscenes, own fade state, camera-cut + re-entry fill) adds campaign text over the cap (used 1,398 of 1,400 B).
+- Sides: Parity: PASS on the read (OpenCE rasterizer_lights.c:655-705 per-frame visibility, smoothing unchanged), HOLD until trim or cap move; Senior: trimmed one extra profiler call (-332 B), the rest is the feature; Junior: forced rebuilds, campaign text +672 B (608 option A + 64 re-entry / hitch wrap) with the UI-13 menus' +12 B inside, bss +32 B, MP +3,680 B (item rest MP-only +1,697 B on top).
+- Call: cap 2,200 B growth, ELF text <= 2,108,640 B (linked 2,108,544 B at 59571387 + sun a-c; 96 B left for the MP menu steps' settings mask). Not a trim. Final linked number from Junior goes in the image row.
+- Why: 672 B is 0.03 % of the campaign text, 0 VRAM, 0 AICA, +32 B bss, heap census must still show end-load >= 2 MB; boot gate for Hitch <= 40 ms at the x10 / x30 cuts stays Parity's.

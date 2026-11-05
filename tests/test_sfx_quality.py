@@ -283,15 +283,15 @@ class Gate(unittest.TestCase):
             matg = NS(node={"multiplayer information": [{"sounds": [{"sound": ref(1000 + r) if r in rows else None} for r in range(43)]}] if rows else []})
             return NS(by_id={7: scn}, scenario_id=7, find=lambda cls: [matg] if cls == "matg" else [])
 
-        self.assertEqual(self.sa.mp_hud_sound_tags(fake(1, range(43))), {29: 1029, 31: 1031})
+        self.assertEqual(self.sa.mp_hud_sound_tags(fake(1, range(43))), {r: 1000 + r for r in self.sa.MP_PINNED_SOUNDS})   # F15.ann: every row of every type's announcer set too
         self.assertEqual(self.sa.mp_hud_sound_tags(fake(0, range(43))), {}, "a solo scenario pins nothing: its plan stays byte for byte")
         self.assertEqual(self.sa.mp_hud_sound_tags(fake(1, ())), {}, "no multiplayer information")
         self.assertEqual(self.sa.mp_hud_sound_tags(fake(1, (29,))), {29: 1029}, "a NONE row is skipped")
-        self.assertEqual(self.sa.MP_PINNED_SOUNDS, (29, 31))
+        self.assertTrue({29, 31, 27} <= set(self.sa.MP_PINNED_SOUNDS))
         src = (ROOT / "tools/assets/sfx_areas.py").read_text(encoding="utf-8")
         self.assertIn("mp_pins = mp_hud_sound_tags(m)", src)
         self.assertIn("resident_tags.add(tag)", src)
-        self.assertIn("is in no sfx group: the match would play no respawn countdown", src)
+        self.assertIn("is in no sfx group: the match would play it silent", src)
 
 
 class Data(unittest.TestCase):

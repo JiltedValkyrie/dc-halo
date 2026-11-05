@@ -37,7 +37,11 @@ static uint16_t reference_blend(uint16_t d, uint32_t argb) {
 }
 
 static int glow_calls, glow_rects;
-static int slab_top(const uint16_t *frame) { for (int y = 0; y < 480; y++) if (frame[y * 640 + MD_LIST_X - 13] == menu_argb4444(MW_TICK)) return y; return -1; }   /* FEET FIRST pass 1: the 3 px tick */
+static int slab_top(const uint16_t *frame) {   /* UI-11: the selected row is a full-width bar in the panel: the first row of column 6 (inside the bar's left end) that differs from the panel's black under the top hairline (MAIN's at 300, 11-05) */
+    const uint16_t bg = frame[304 * 640 + 6];
+    for (int y = 305; y < 464; y++) if (frame[y * 640 + 6] != bg) return y;
+    return -1;
+}
 static void g_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; (void)x; (void)y; (void)w; (void)h; (void)argb; glow_rects++; }
 static void g_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) { (void)u; (void)f; (void)x; (void)b; (void)s; (void)argb; (void)pct; }
 static int g_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; (void)f; (void)pct; return (int)strlen(s) * 8; }

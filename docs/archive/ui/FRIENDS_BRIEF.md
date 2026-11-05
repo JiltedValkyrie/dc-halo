@@ -6,7 +6,8 @@ A list of up to 16 saved friends, each a name and an address (+ port). Pick one 
 
 ## Where
 
-- MULTIPLAYER list: one new row `FRIENDS` under JOIN (the action group reads START, HOST, JOIN, FRIENDS; CUSTOMISE stays first). Row value: the count, "3 SAVED" (empty: "NONE"). Card note: "Saved addresses. Pick one to join."
+- SUPERSEDED 2026-11-04 (MULTIPLAYER page order, CUSTOMISE_BRIEF.md): no FRIENDS row on the MULTIPLAYER list. JOIN is row 02 (under CUSTOMISE, above the setup); its value is the saved friend's name if one, else ADDRESS. The FRIENDS list below lives on the JOIN page, above the typed address; ADD FRIEND stays its last row. The screens, card, wording and file facts below are unchanged.
+- Was: one new row `FRIENDS` under JOIN, value "3 SAVED" / "NONE", note "Saved addresses. Pick one to join." (kept for the card note on the JOIN page's list section).
 - JOIN page stays as it is for a typed address. One addition: once an address is typed or a join succeeds, the footer gains `X SAVE` which opens the FRIEND card with that address filled and the cursor on NAME. That is the natural moment to save; no second entry path.
 
 ## Screen 1: FRIENDS (list)
@@ -18,7 +19,7 @@ A list of up to 16 saved friends, each a name and an address (+ port). Pick one 
 
 Footer: `A JOIN  X EDIT  B BACK` (on ADD FRIEND: `A ADD  B BACK`). Order = order added, newest at the bottom; no sorting, no moving. Up to 8 rows in view, scroll window like VIDEO DISPLAY (marks at the rule); the "never more than 8 rows" rule bends here because a list of names is a list, not a menu.
 
-Empty state: one dim line in the list, "No friends saved yet.", ADD FRIEND selected, card note "Save a name and an address." Nothing else on the screen; no illustration.
+Empty state: one dim line in the list, "No friends saved.", ADD FRIEND selected, card note "Save a name and an address." Nothing else on the screen; no illustration.
 
 Full state (16): ADD FRIEND row dim, its note "Full. Remove one to add another." A on it does nothing but a low tick.
 
@@ -47,7 +48,7 @@ Header: FRIEND. Breadcrumb (DOSSIER): FILE 02 / MULTIPLAYER / FRIENDS / FRIEND. 
 - MULTIPLAYER row: FRIENDS, value "3 SAVED" / "NONE", note "Saved addresses. Pick one to join."
 - List note on a friend: "A joins. X edits."
 - ADD FRIEND note: "Save a name and an address." Full: "Full. Remove one to add another."
-- Empty line: "No friends saved yet."
+- Empty line: "No friends saved."
 - FRIEND card notes as the table; REMOVE ask "REMOVE SPARTAN? A removes, B keeps."
 - JOIN page X SAVE footer word: SAVE. Its card after save: status "Saved as SPARTAN."
 - No VMU: "Not saved: no VMU in port 1."

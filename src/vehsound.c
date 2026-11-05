@@ -117,6 +117,13 @@ static uint32_t vs_type_mask;                   /* FFVEH4: vehsound_set_types; 0
 static uint32_t vs_loaded_bytes;                /* what the last vehsound_load made resident; 0 after a refused load */
 void vehsound_set_types(uint32_t mask) { vs_type_mask = mask; }
 void vehsound_set_actors(int on) { vs_actor_loops = on != 0; }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static int vs_defer_shots;                      /* MULTIPLAYER (F15.aica): vehsound_defer_shots, the one-shots come last (vehsound_preload_shots) like a FIREFIGHT run's */
+void vehsound_defer_shots(int on) { vs_defer_shots = on != 0; }
+#define VS_DEFER vs_defer_shots
+#else
+#define VS_DEFER 0
+#endif
 #define MASKED (vs_type_mask || vs_actor_loops)   /* FIREFIGHT: the loops are chosen by type, not by the area ("ff" is in no BSP) */
 uint32_t vehsound_loaded_bytes(void) { return vs_loaded_bytes; }
 static float vs_marker_pos[VEHSND_MAX_TYPES][VEHSND_MAX_ATT][3];
@@ -455,7 +462,7 @@ static uint32_t vs_preload_shots(void) {
 }
 
 uint32_t vehsound_preload_shots(void) {
-    if (!vs_ready || !MASKED) return 0;   /* the area rule (mask 0) preloaded them in vehsound_load */
+    if (!vs_ready || !(MASKED || VS_DEFER)) return 0;   /* the area rule (mask 0) preloaded them in vehsound_load */
     const uint32_t bytes = vs_preload_shots();
     vs_loaded_bytes += bytes;
     return bytes;
@@ -584,7 +591,7 @@ int vehsound_load(const char *path, vehsound_marker_fn marker_local, void *user)
         }
     }
     if (!resident && !(vs_actor_loops && vs_actor_n)) goto fail;   /* no vehicle of this BSP has a clip: nothing to play (the sentinels' come later, vehsound_preload_actors) */
-    if (!MASKED) vs_preload_shots();                    /* 9c FFVSND: with a mask the loops come first and the one-shots last (vehsound_preload_shots) */
+    if (!MASKED && !VS_DEFER) vs_preload_shots();                    /* 9c FFVSND: with a mask the loops come first and the one-shots last (vehsound_preload_shots) */
     if (marker_local)
         for (uint32_t i = 0; i < vs_type_rows; i++)
             for (unsigned a = 0; a < vs_types[i].att_count; a++) {

@@ -1,18 +1,16 @@
 # Title controls
 
-The menu navigation candidate uses MULTIPLAYER > FIND MATCH > HOST or JOIN.
-Console acceptance remains pending. HOST first opens shared match settings;
-A on HOST opens the network lobby.
-HOST displays its address; JOIN enters ADDRESS and PORT digit by digit. A edits
-or accepts, up/down changes a digit, and left/right selects the next digit.
-HOST START becomes available after both players pass the game-data check. A on
-START loads the agreed match on both consoles. B on either lobby page cancels
-the session and keeps the link; during the loading wait, B/Backspace cancels on
-a fresh press. MULTIPLAYER > LOCAL > START starts an offline match.
-GAME OPTIONS edits the same six match settings. B returns one level and keeps
-those choices. HEAD-TO-HEAD and CUSTOMISE remain unavailable in this candidate.
-This source branch has launch wiring and native checks; the playable paired
-demo, DreamPi and hardware qualification remain pending.
+MULTIPLAYER opens FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE and GAME OPTIONS.
+HOST first opens SET UP MATCH; A on START opens the network lobby. A LOCAL (LAN)
+host shows its network address, a HEAD-TO-HEAD (IP) host its public address, a
+listed FIND MATCH host none. JOIN enters ADDRESS and PORT digit by digit: A edits
+or accepts, up/down changes a digit, left/right selects the next digit. FIND MATCH
+JOIN opens the match list: REFRESH, DIRECT CONNECT, the open matches.
+HOST START lights after both players pass the game-data check; A on START loads
+the agreed match on both consoles. Alone on LOCAL (LAN) or HEAD-TO-HEAD (IP),
+START is a match against bots. B on either lobby page ends the session and keeps
+the link; during the loading wait, B/Backspace cancels on a fresh press.
+A paired demo, DreamPi and hardware qualification remain pending.
 
 Private native test images built with `MP_OPENCE=1` add CROSSPLAY on FIND MATCH.
 It starts OFF; A or left/right toggles it while disconnected. ON connects to
@@ -22,7 +20,7 @@ connection; leaving MULTIPLAYER waits for cleanup before returning to MAIN.
 The ordinary DC mode remains available in the same image.
 
 - START or A: open menu; select highlighted item.
-- D-pad or stick up/down: select Campaign, Outpost Firefight, Recordings (once you have seen a scene), ONI DATABASE, DISCOGRAPHY, Settings, Credits; MULTIPLAYER is shown greyed out and the cursor skips it when booted from disc 1 or 2 (no way in); booted from disc 3 it opens the MULTIPLAYER hub: FIND MATCH opens CROSSPLAY, JOIN and HOST; LOCAL opens offline setup; GAME OPTIONS edits shared settings. In setup, up/down pick a row (TEAM only in TEAM SLAYER), left/right change it, A on START begins offline play, A on HOST opens the host lobby (JOIN: A on ADDRESS or PORT edits it, up/down the digit, left/right the next digit, A or B done; A on JOIN joins), B on HOST / JOIN keeps the connection and goes back, B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER (up/down, A: STAY CONNECTED or DISCONNECT), B goes back ([GAME_GUIDE.md](GAME_GUIDE.md#multiplayer-disc-3-against-bots)) (over a running campaign the main menu lists only Resume and Settings: the three modes and the credits are not listed; over an OUTPOST or FIREFIGHT run SETTINGS does not list VIDEO) (OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).
+- D-pad or stick up/down: select Campaign, Multiplayer, Outpost Firefight, EXTRAS (A opens ONI DATABASE, DISCOGRAPHY and THEATRE: up/down pick, A opens, B goes back; THEATRE is faint until you have seen a cutscene), Settings, Credits; MULTIPLAYER from disc 1 or 2 asks INSERT DISC 3 (B back) and starts the multiplayer half, on a single image of both it starts at once; on the multiplayer half CAMPAIGN or OUTPOST FIREFIGHT goes back (INSERT DISC 1 on discs); there MULTIPLAYER opens the MULTIPLAYER page: up/down pick FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE or GAME OPTIONS, A opens it; on FIND MATCH left/right or A sets PC CROSSPLAY, on LOCAL (LAN) CROSSPLAY (NONE, PC, XBOX: right or A the next, left the one before; with XBOX HOST is faint), A on JOIN opens JOIN BY ADDRESS (LOCAL (LAN) with XBOX: A searches for Xbox consoles, A again after the search searches again), A on HOST opens SET UP MATCH; HEAD-TO-HEAD (IP) and JOIN BY ADDRESS: A on ADDRESS or PORT edits it, up/down the digit, left/right the next digit, A or B done; A on JOIN joins, A on HOST opens SET UP MATCH; on SET UP MATCH up/down pick a row (TEAM only in TEAM SLAYER), left/right change it, A on START opens HOST, where A on START with nobody joined begins against bots; CUSTOMISE: up/down rows; A on NAME edits it, up/down the letter, left/right the next, A or B done; left/right the COLOUR shade and SEX; A on DONE or B goes back; a faint row takes the cursor and does nothing; B on HOST / JOIN keeps the connection and goes back, B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER (up/down, A: STAY CONNECTED or DISCONNECT); a failure box (CANNOT JOIN, NO NETWORK, CANNOT HOST, CONNECTION LOST): A or B closes it; B goes back one page ([GAME_GUIDE.md](GAME_GUIDE.md#multiplayer-disc-3-against-bots)) (over a running campaign the main menu lists only Resume and Settings: the three modes and the credits are not listed; over an OUTPOST or FIREFIGHT run SETTINGS does not list VIDEO) (OUTPOST FIREFIGHT, ONI DATABASE and DISCOGRAPHY are Halo: DCE extras, not in OpenCE).
 - Hold direction: repeat after 400 ms, then every 140 ms.
 - Settings is a hub: CONTROLS, VIDEO, AUDIO, CONSOLE, RESTORE ALL DEFAULTS (asks first, KEEP MY SETTINGS is the default; DEBUG too after the title code; without it no DEBUG INFO row: a saved panel reads OFF). AUDIO: MUSIC VOLUME (OFF, 10 to 100 %), MENU SOUNDS. Left/right adjust a value, A opens a page or toggles.
 - DEBUG INFO VERBOSE (the perf overlay, [docs/archive/build/PROFILING.md](archive/build/PROFILING.md) "VERBOSE perf overlay"): in a level or a cutscene, HOLD LT + RT (both triggers past 25 %), then press X for the next view (Frame, BSP, Pie, Memory, Report) or Y to freeze / resume the numbers. BSP shows what the slowest and the last slow frame spent ([docs/archive/build/PROFILING.md](archive/build/PROFILING.md) "VERBOSE: the BSP view"). While LT + RT are held the game gets no input (fire and zoom included), so the chord changes nothing in play; let go and the game is yours again. Nothing is bound to it, it only reads the pad while DEBUG INFO is VERBOSE or KOS.
@@ -31,7 +29,7 @@ The ordinary DC mode remains available in the same image.
 - Console VMU SCREENS: what VMU 1 and VMU 2 show in a level (LOADOUT, CORTANA, FPS COUNTER; with the title debug code also TRIS / VERTS, POSITION, FRAME TIME), LEFT / RIGHT or A cycles, each VMU on its own (the same screen may show on both), VMU 1 = the first LCD found, port A first, defaults LOADOUT / CORTANA; a third or fourth VMU stays dark in a level; every VMU shows the Halo logo at the title, while loading and at INSERT DISC. A saved test screen shows as that VMU's default until the debug code is on again. An untouched save from before (CORTANA / FPS / HALO LOGO / TRIS / VERTS) takes the new defaults ([docs/archive/build/PROFILING.md](archive/build/PROFILING.md)).
 - A/START: toggle the selected setting or restore defaults.
 - B: back. Credits/guide: A/START returns.
-- The build version shows small at the top right of the menu pages and the pause menu, e.g. `v0.55 b12` (campaign 55 %, image 12); MULTIPLAYER pages and every page over a match pause show `MP 0.15 b12`, the title screen both. The serial log adds the commit. Quote it when reporting a bug. Rules: [VERSIONING.md](VERSIONING.md).
+- The build version shows small at the top right of the menu pages and the pause menu, e.g. `v0.55 b12` (campaign 55 %, image 12); MULTIPLAYER pages show `MP 0.15 b12` at the bottom right instead, every page over a match pause at the top right, the title screen both. The serial log adds the commit. Quote it when reporting a bug. Rules: [VERSIONING.md](VERSIONING.md).
 - Campaign with a save on the VMU and no game running (her 2026-10-29 ruling, after watching new players get confused by the old flat list): offers RESUME <level name> (the saved level, or the next one after a win) or LEVEL SELECT first. RESUME loads the save at once; LEVEL SELECT opens today's list below. With no save at all, LEVEL SELECT opens directly (no extra click).
 - Campaign LEVEL SELECT: START (the chosen level), LEVEL (left/right, all ten maps) and DIFFICULTY (left/right, Easy through Legendary). The chosen level's picture shows above its card (the pause menu has none). B returns to CONTINUE / LEVEL SELECT when a save exists, else to the main menu.
 - The pause menu rows are RESUME GAME, RESTART CHECKPOINT, RESTART LEVEL (the level again from its start, no checkpoint), SETTINGS, MAIN MENU and QUIT TO TITLE. DIFFICULTY shows what each setting means and warns when it would replace the saved progress of that level. The active-campaign page adds RESUME, RESTART CHECKPOINT, NEW CAMPAIGN and ABANDON TO TITLE; it does not go through CONTINUE / LEVEL SELECT.
@@ -153,7 +151,7 @@ follows OpenCE's multiplayer pause, whose widgets pause nothing and zero only th
 (`src/firefight_overlay.h`, level.c `firefight_overlay_*`). While it is open the Chief gets no input (he stands still and can be hurt or downed); the world, the enemies, the bots, the
 waves, the music and the clocks go on. LT / RT: the tabs CONTROLS, CHAT LOG, WAVE, CARNAGE; UP / DOWN scroll the chat log; LEFT / RIGHT and A: RESUME, SETTINGS (the pause menu's
 settings pages over the running game; nothing is written to the VMU during the run, main.c saves a changed setting on the main menu), QUIT RUN (the run is recorded, then the
-OUTPOST FIREFIGHT page); B or START closes it. There is no RESTART CHECKPOINT in FIREFIGHT. START does NOT pause a MULTIPLAYER match either (disc 3; OpenCE's multiplayer pause, the same lines): the pause menu opens over the running match (level.c `mp_pause_*`) with CARNAGE REPORT (first row: A opens it, A or B goes back; `src/mp_carnage.h`), RESUME GAME, SETTINGS, QUIT MATCH (no checkpoint, level restart or main menu); the Chief gets no input while it is open; B or START resumes. Not over the CARNAGE REPORT (it has the pad). The barrier at 18 wu stops you and glows blue near it. No new button in the game.
+OUTPOST FIREFIGHT page); B or START closes it. There is no RESTART CHECKPOINT in FIREFIGHT. START does NOT pause a MULTIPLAYER match either (disc 3; OpenCE's multiplayer pause, the same lines): a tap of START (on its release, as FIREFIGHT's) opens the pause menu over the running match (level.c `mp_pause_*`) with CARNAGE REPORT (first row: A opens it, A or B goes back; `src/mp_carnage.h`), RESUME GAME, SETTINGS, QUIT MATCH (no checkpoint, level restart or main menu); the Chief gets no input while it is open; B or START resumes. Not over the CARNAGE REPORT (it has the pad). HOLD START (0.35 s; keyboard: hold Tab) shows the SCOREBOARD while held (place, name, score; OpenCE holds BACK, game_engine.c:4008-4019: the DC pad has no free button, so START splits into tap and hold as FIREFIGHT's does). At the match's end the scoreboard shows the result for 7 s, then the CARNAGE REPORT; after 5 s **A** = pick the next game (SET UP MATCH), **B** = quit to the main menu; no timeout. The barrier at 18 wu stops you and glows blue near it. No new button in the game.
 The start page (MAIN MENU > OUTPOST FIREFIGHT): UP / DOWN between FIGHT, ARENA, DIFFICULTY, FRAME RATE, PLAYERS, START and HIGH SCORES, LEFT / RIGHT on FIGHT pick FLOOD or COVENANT among the sides the disc can host or the other disc has (START on one the other disc has asks for it, B goes back; disc 2: both on Two Betrayals, c40; disc 1: FLOOD on the Maw's FIREFIGHT-only copy of its data, `ffmaw`, COVENANT on the Silent Cartographer), on ARENA the flat PURGATORY or TERMINUS or the host's real-level arenas (Silent Cartographer: BEACHHEAD, HIGH GROUND; Two Betrayals: ICEFALL, WHITEOUT; and on both the Halo 2 war games LOCKOUT, ZANZIBAR, MIDSHIP and IVORY TOWER; only the side's host's are listed),
 on DIFFICULTY EASY, NORMAL, HEROIC or LEGENDARY (default NORMAL, the standard waves; kept in HALOFIRE byte 5 bits 4-6; README "OUTPOST FIREFIGHT" has what each does), on PLAYERS 1 to 4 (default 2: you and a teammate; kept in HALOFIRE byte 5 bits 1-3), on FRAME RATE 60 or 30 (60, the default: that run on the PERFORMANCE preset and UNCAPPED, for that run only, holding a steady 30 while a crowded wave cannot keep 60 and back to 60 after 2 seconds of room; 30: your saved video settings; kept in HALOFIRE byte 5, not HALOCFG), A on START begins,
 B goes back; the last row, HIGH SCORES, opens the best sixteen runs, each with its players as 1H 1B and its difficulty's first letter (E N H L) (UP / DOWN walk them, B goes back). Without OUTPOST only, a final CODEX row opens the bots' profiles: UP / DOWN pick REEF, KILN or QUILL, LEFT / RIGHT scroll the card a line (LT / RT, or Q / E, a page), B goes back to the page.
@@ -167,7 +165,7 @@ On the VICTORY screen (wave 10 cleared): A goes on into ENDLESS, B finishes. GAM
 
 # DISCOGRAPHY controls
 
-MAIN MENU > DISCOGRAPHY (README "DISCOGRAPHY"; a Halo: DCE extra, DEPARTURE, not in OpenCE). Menu level only: the same keys as every menu.
+MAIN MENU > EXTRAS > DISCOGRAPHY (README "DISCOGRAPHY"; a Halo: DCE extra, DEPARTURE, not in OpenCE). Menu level only: the same keys as every menu.
 - The list (PLAY ALL, then the albums) and an album's tracks: D-pad or stick UP / DOWN pick a row, A opens it or plays it, B goes back (B on the list leaves and stops the music).
 - The player: LEFT / RIGHT pick one of BACK, PLAY / PAUSE, NEXT, LOOP 1, LOOP ALL; A presses it; B goes back to the list or the album with the music still playing.
   BACK restarts the track after 3 seconds, else goes to the previous track. LOOP 1 and LOOP ALL are off at the start and switch each other off.
@@ -175,7 +173,7 @@ MAIN MENU > DISCOGRAPHY (README "DISCOGRAPHY"; a Halo: DCE extra, DEPARTURE, not
 
 # ONI DATABASE controls
 
-The extras model viewer (MAIN MENU > ONI DATABASE, README "ONI DATABASE"). The model list is a menu; the viewer
+The extras model viewer (MAIN MENU > EXTRAS > ONI DATABASE, README "ONI DATABASE"). The model list is a menu; the viewer
 uses your CONTROL SCHEME and REMAP bindings, so the buttons are whatever drives those actions in a level (the on-screen
 text lists your own bindings):
 

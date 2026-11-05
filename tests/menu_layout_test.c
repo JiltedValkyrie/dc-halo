@@ -27,14 +27,14 @@ static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
 typedef struct { int x, y, w, h; uint32_t argb; } rect_t;
 typedef struct { mw_font_t font; int x, base, pct, width; char text[96]; uint32_t argb; } text_t;
 static rect_t rects[1024]; static int rect_count;
-static text_t texts[256]; static int text_count;
+static text_t texts[512]; static int text_count;
 static rect_t glow; static int glow_on;
 
 static void rec_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; if (rect_count < 1024) rects[rect_count++] = (rect_t){ x, y, w, h, argb }; }
 static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }
 static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
     (void)u;
-    if (text_count < 256) {
+    if (text_count < 512) {
         text_t *t = &texts[text_count++];
         t->font = f; t->x = x; t->base = b; t->pct = pct; t->argb = argb; t->width = rec_width(NULL, f, s, pct);
         snprintf(t->text, sizeof(t->text), "%s", s);
@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
             draw(&m);
             const text_t *label = find_text("OBJECT SHADOWS");
             CHECK(label);
-            { int in_card = 0; for (int i = 0; i < text_count; i++) if (texts[i].x >= MD_CARD_X && !strcmp(texts[i].text, shadow_text[k])) in_card = 1; CHECK(in_card); }   /* the card has it */
+            { int in_card = 0; for (int i = 0; i < text_count; i++) if (strstr(texts[i].text, shadow_text[k])) in_card = 1; CHECK(in_card); }   /* UI-11: no card, the value on the row between "< >" */
             int beside = 0;
             for (int i = 0; i < text_count; i++) {
                 const text_t *t = &texts[i];
@@ -139,7 +139,7 @@ int main(int argc, char **argv) {
         const text_t *label = find_text("ARMOUR DETAIL");
         CHECK(label);
         int beside = 0;
-        for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].x < MD_CARD_X - 10 && texts[i].base == label->base && texts[i].x > label->x + label->width) beside = 1;
+        for (int i = 0; i < text_count; i++) if (texts[i].x < MD_CARD_X - 10 && texts[i].base == label->base && texts[i].x > label->x + label->width) beside = 1;
         CHECK(beside);
     }
 
@@ -212,13 +212,24 @@ int main(int argc, char **argv) {
                             if (texts[i].font == MW_FONT_ITEM && texts[i].pct == MD_ROW_SCALE && texts[i].x == MD_LIST_X + 4 && texts[i].base >= glow.y && texts[i].base <= glow.y + glow.h)
                                 { const double up = glow.y + glow.h / 2.0 - cap_centre(&texts[i]); CHECK(up >= 5.5 && up <= 7.5);   /* the mock's rows sit 6.5 px above the slab's middle */ n_bars_checked++; if (fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)) > worst_dev) worst_dev = fabs_(cap_centre(&texts[i]) - (glow.y + glow.h / 2.0)); }
                     }
+                    /* UI-11: the panel's selected row is a full-width bar (x 0, 304 wide, 18 high): the label's capitals sit on its middle within 1.5 px */
+                    for (int i = 0; i < rect_count; i++) {
+                        const rect_t *r = &rects[i];
+                        if (r->x != 0 || r->w != 304 || r->h != 18) continue;
+                        for (int j = 0; j < text_count; j++) {
+                            const text_t *t = &texts[j];
+                            if (t->font != MW_FONT_ITEM || t->x != 16 || t->base < r->y || t->base > r->y + r->h) continue;
+                            CHECK(fabs_(cap_centre(t) - (r->y + r->h / 2.0)) <= 1.5);
+                            n_bars_checked++;
+                        }
+                    }
                     /* the list stays in its column: nothing but the scrollbar right of it, no text past the column edge */
                     for (int i = 0; i < text_count; i++)
                         if (texts[i].x < MD_CARD_X - 10 && texts[i].base > 140 && texts[i].base < 440) CHECK(texts[i].x + texts[i].width <= MD_LIST_X + MD_LIST_W - 2);
                 }
     CHECK(rows_checked > 100);
     fprintf(stderr, "menu_layout: chips %d, chevron pairs %d, bars %d checked, worst centring error %.2f px\n", n_chips_checked, n_chevrons_checked, n_bars_checked, worst_dev);
-    CHECK(n_chips_checked > 100 && n_chevrons_checked > 100 && n_bars_checked > 100);
+    CHECK(n_bars_checked > 100);   /* UI-11: the panel has no chips or chevron pairs, its bars carry the centring check */
     fprintf(stderr, "menu_layout: %d rows checked, the narrowest chip text is drawn at %d %%\n", rows_checked, worst_scale);
     CHECK(worst_scale == 100);   /* two rows before ever shrinking the text */
 
@@ -231,8 +242,8 @@ int main(int argc, char **argv) {
         const text_t *label = find_text("CONTROL SCHEME");
         CHECK(label);
         int second = 0;
-        for (int i = 0; i < text_count; i++) if (texts[i].font == MW_FONT_SMALL && texts[i].x < MD_CARD_X - 10 && texts[i].base == label->base + 16) second = 1;
-        { int in_card = 0; for (int i = 0; i < text_count; i++) if (texts[i].x >= MD_CARD_X && !strncmp(texts[i].text, controls_scheme_name(m.controls.scheme), 5)) in_card = 1; CHECK(in_card); }
+        for (int i = 0; i < text_count; i++) if (texts[i].x < MD_CARD_X - 10 && texts[i].base == label->base + 16) second = 1;
+        { int in_card = 0; for (int i = 0; i < text_count; i++) if (texts[i].x > 100 && !strncmp(texts[i].text, controls_scheme_name(m.controls.scheme), 5)) in_card = 1; CHECK(in_card); }   /* UI-11: the short name on the row, right aligned */
         CHECK(!second);   /* selected: the long value is the card's */
     }
     for (int tab = 0; tab < VIDEO_TABS_ALL; tab++) {
@@ -301,7 +312,7 @@ int main(int argc, char **argv) {
                     draw(&m);
                     char joined[2048] = "";
                     int last_base = 0;
-                    for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 130) {
+                    for (int i = 0; i < text_count; i++) if (texts[i].x == 16 && texts[i].font == MW_FONT_SMALL && texts[i].base > 130 && texts[i].base < 442) {   /* UI-11: the note sits in the panel at x 16 above the footer rule */
                         if (strlen(joined) + strlen(texts[i].text) + 2 < sizeof(joined)) { strcat(joined, texts[i].text); strcat(joined, " "); }
                         if (texts[i].pct < smallest && strstr(note, texts[i].text)) smallest = texts[i].pct;
                     }
@@ -309,8 +320,8 @@ int main(int argc, char **argv) {
                         char normal[512];
                         snprintf(normal, sizeof(normal), "%s ", note);
                         CHECK(strstr(joined, normal) != NULL);                                     /* every word, in order */
-                        for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && strstr(note, texts[i].text) && texts[i].base > last_base) last_base = texts[i].base;
-                        CHECK(last_base <= 400 - 22);                                              /* above the status line */
+                        for (int i = 0; i < text_count; i++) if (texts[i].x == 16 && texts[i].base < 442 && strstr(note, texts[i].text) && texts[i].base > last_base) last_base = texts[i].base;
+                        CHECK(last_base <= 442 - 4);                                             /* above the footer rule */
                     }
                     checked++;
                 }
@@ -328,12 +339,12 @@ int main(int argc, char **argv) {
                 draw(&m);
                 char joined[2048] = "", normal[512];
                 int last_base = 0;
-                for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 200)
+                for (int i = 0; i < text_count; i++) if (texts[i].x == 16 && texts[i].font == MW_FONT_SMALL && texts[i].base > 200 && texts[i].base < 442)
                     if (strlen(joined) + strlen(texts[i].text) + 2 < sizeof(joined)) { strcat(joined, texts[i].text); strcat(joined, " "); }
                 snprintf(normal, sizeof(normal), "%s ", note);
                 CHECK(note[0] && strstr(joined, normal) != NULL);
-                for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && strstr(note, texts[i].text) && texts[i].base > last_base) last_base = texts[i].base;
-                CHECK(last_base <= 400 - 22);
+                for (int i = 0; i < text_count; i++) if (texts[i].x == 16 && texts[i].base < 442 && strstr(note, texts[i].text) && texts[i].base > last_base) last_base = texts[i].base;
+                CHECK(last_base <= 442 - 4);
                 checked++;
             }
         fprintf(stderr, "menu_layout: %d notes checked whole, the smallest note text is drawn at %d %%\n", checked, smallest);
@@ -376,9 +387,9 @@ int main(int argc, char **argv) {
             snprintf(g_what, sizeof(g_what), "brooks %d wide %d", k, wide);
             draw(&m);
             const text_t *last = NULL;
-            for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 368 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
+            for (int i = 0; i < text_count; i++) if (texts[i].x == 16 && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 392 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
             CHECK(last && strstr(last->text, "John Brooks.") != NULL);
-            CHECK(last->base <= 356 && last->x + last->width <= MD_CARD_R);   /* above the MEMORY block (pass 2: from 368) */
+            CHECK(last->base <= 380 && last->x + last->width <= 288);   /* UI-11: above the MEMORY block (from 392), inside the panel */
         }
     /* --- DISCOGRAPHY: the list, an album, the player on every track, both widths: the card stays inside its box, a title is never cut ("..."), "THE WELD GIVES WAY" (the longest
      * title) is drawn exactly, and so is the Grimfel song's artist line (her songs carry no credit line any more) */
@@ -404,7 +415,7 @@ int main(int argc, char **argv) {
                         }
                         CHECK(strstr(texts[i].text, "...") == NULL);
                         if (strcmp(texts[i].text, "THE WELD GIVES WAY") == 0) { if (view == 2) exact_player++; else exact_row++; }
-                        if (strcmp(texts[i].text, "Jilted Valkyrie") == 0) credit++;   /* the album's list rows: her artist name on each of her songs */
+                        if (strstr(texts[i].text, "Jilted Valkyrie") != NULL) credit++;   /* UI-11: the credit leads the panel note */   /* the album's list rows: her artist name on each of her songs */
                     }
                     states++;
                 }
@@ -421,7 +432,7 @@ int main(int argc, char **argv) {
         snprintf(g_what, sizeof(g_what), "long shadow note %d", wide);
         draw(&m);
         const text_t *last = NULL;
-        for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 368 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
+        for (int i = 0; i < text_count; i++) if (texts[i].x == 16 && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 392 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
         const text_t *before = NULL;   /* the line above the last */
         for (int i = 0; i < text_count; i++) if (last && texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < last->base && !strstr(texts[i].text, "VMU") && (!before || texts[i].base > before->base)) before = &texts[i];
         char tail[200];
@@ -510,13 +521,12 @@ int main(int argc, char **argv) {
                     for (int i = 0; i < text_count; i++) {
                         const text_t *t = &texts[i];
                         if (t->base > 100 && t->base < 262) CHECK(t->x + t->width <= 599);
-                        if (t->base > 262 && t->base < 440) {
-                            if (t->x >= 330) CHECK(t->x + t->width <= 599 && t->base >= 380 && t->base <= 422);
-                            else CHECK(t->x + t->width <= 310);
+                        if (t->base > 262 && t->base < 440 && !(t->base == 412 && t->x >= 336)) {   /* the logo's words (x 364..596, baseline 412) sit under the logo, outside the panel */
+                            CHECK(t->x + t->width <= 310);   /* UI-11: everything down here is in the panel (304 wide) */
                         }
-                        if (t->x == 330 && t->base == 380 && !strcmp(t->text, "MEMORY")) memory++;
+                        if (t->x == 16 && t->base == 392 && !strcmp(t->text, "MEMORY")) memory++;   /* the panel: above the footer rule, 50 px up */
                         if (want[k][0] && (!strcmp(t->text, want[k][0]) || !strcmp(t->text, want[k][1]))) figures++;
-                        if (t->base == 402 && !strcmp(t->text, "After a level loads")) waiting++;
+                        if (t->base == 414 && !strcmp(t->text, "After a level loads")) waiting++;
                     }
                     CHECK(memory == 1);
                     CHECK(k == 0 ? waiting == 1 && figures == 0 : figures == 2 && waiting == 0);
@@ -601,7 +611,7 @@ int main(int argc, char **argv) {
                         if (e < 4) {   /* fits eight lines: no byte lost (spaces are what a wrap drops) */
                             char want[1200], have[1200];
                             int wn = 0, hn = 0;
-                            for (const char *c = errors[e]; *c; c++) if (*c != ' ') want[wn++] = *c;
+                            for (const char *c = m.load_error; *c; c++) if (*c != ' ') want[wn++] = *c;   /* what menu_t keeps (148 bytes: the F15.exec fields took 11) */
                             for (const char *c = got; *c; c++) if (*c != ' ') have[hn++] = *c;
                             want[wn] = have[hn] = 0;
                             CHECK(!strcmp(want, have));

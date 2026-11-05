@@ -11,10 +11,10 @@ Font blob (little endian):
   glyph[glyph_count] 10 bytes     u16 x, u16 y (atlas), u8 w, u8 h, i8 origin_x, i8 origin_y, u8 advance, u8 pad
   u8 atlas[atlas_w * atlas_h]     8-bit coverage (255 = ink); packed: u8 atlas[(atlas_w + 1) / 2 * atlas_h], indices of ATLAS_LEVELS (src/font.c font_levels)
 The system font (id 3) has no reader in the port: an empty row, so FONT_COUNT stands (heap diet, -32 KB on every map).
-Also writes assets_build/menu/dossier_fonts.pak (F-DOSSIER-SAIRA, the DOSSIER theme): the same layout with two rows, Saira Semi Condensed Bold and Medium (OFL 1.1, third_party/saira-semi-condensed),
+Also writes assets_build/menu/dossier_fonts.pak (F-DOSSIER-SAIRA, the DOSSIER theme): the same layout with three rows, all Saira Semi Condensed Medium at 17 / 14 / 11 px (OFL 1.1, third_party/saira-semi-condensed),
 packed 2: linear coverage, nibble * 17. Tracking is baked into the advance; no kerning. ASCII 32..126.
 Only while src/menu_widgets.h MW_DOSSIER_SAIRA is 1 (F-DOSSIER-SAIRA-DISC, Lead 11-03): at 0 the Saira loaders compile out, so the pak is not written and
-tools/assets/build_map.py never stages one (24,492 B off the disc); the credits' typeface lines go with it (src/credits_text.c).
+tools/assets/build_map.py never stages one (23,422 B off the disc); the credits' typeface lines go with it (src/credits_text.c).
 Pen model: draw the glyph at (pen_x - origin_x, baseline_y - origin_y), then pen_x += advance.
 """
 import argparse
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets_build" / "menu" / "fonts.pak"
 DOSSIER_OUT = OUT.with_name("dossier_fonts.pak")
 SAIRA = ROOT / "third_party" / "saira-semi-condensed"
-DOSSIER_FONTS = (("SairaSemiCondensed-Bold", 27, 2), ("SairaSemiCondensed-Medium", 16, 1))   # font.h FONT_DOSSIER_TITLE, _TEXT; px em, px tracking (Cortana's spec, her pick)
+DOSSIER_FONTS = (("SairaSemiCondensed-Medium", 17, 1), ("SairaSemiCondensed-Medium", 14, 1), ("SairaSemiCondensed-Medium", 11, 1))   # font.h FONT_DOSSIER_TITLE, _TEXT, _SMALL; px em, px tracking (Gouache, Medium only: the Bold row is gone)
 ATLAS_W = 256
 MENU_WIDGETS_H = ROOT / "src" / "menu_widgets.h"
 # font id (runtime enum order) -> tag path

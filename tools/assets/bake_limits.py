@@ -1,7 +1,7 @@
-"""Bake CPU cap, so a rebake leaves the desktop usable. TOTAL threads across ALL parallel bake processes <= logical - reserve, reserve at least 6 unless the key says otherwise.
-config/config.local key BAKE_RESERVE_THREADS (or the environment, which wins): logical threads a bake leaves free; unset = 6 (her rule, 2026-11-02). At least 1 worker always.
+"""Bake CPU cap, so a rebake leaves the desktop usable. TOTAL threads across ALL parallel bake processes <= logical - reserve, reserve 2 unless the key says otherwise.
+config/config.local key BAKE_RESERVE_THREADS (or the environment, which wins): logical threads a bake leaves free; unset = 2 (her rule, 2026-11-03: full speed, normal priority). At least 1 worker always.
 apply(width) at a tool's entry point: width = bake processes running at once; each gets budget // width threads (NUMBA / OMP / OPENBLAS, never raised above that by a caller's value),
-BAKE_WIDTH is exported so child tools (convert_audio --jobs, ambient_bank, ffmpeg pools) take the same share, and BelowNormal priority. All inherited by child processes."""
+BAKE_WIDTH is exported so child tools (convert_audio --jobs, ambient_bank, ffmpeg pools) take the same share. The priority stays normal. All inherited by child processes."""
 import os
 import sys
 from pathlib import Path
@@ -9,8 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 KEY = "BAKE_RESERVE_THREADS"
 WIDTH_VAR = "BAKE_WIDTH"
-DEFAULT_RESERVE = 6
-BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+DEFAULT_RESERVE = 2
 THREAD_VARS = ("NUMBA_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS")
 
 
@@ -59,7 +58,7 @@ def plan(jobs, logical=None, reserve=None):
 
 
 def apply(env=None, width=None):
-    """Entry point of a bake tool: thread counts for the libraries (a caller's value may lower, never raise, the share) and BelowNormal priority. Returns the share."""
+    """Entry point of a bake tool: thread counts for the libraries (a caller's value may lower, never raise, the share) at the normal priority (her rule 2026-11-03: full speed). Returns the share."""
     env = os.environ if env is None else env
     width = max(width or 1, current_width(env))
     env[WIDTH_VAR] = str(width)
@@ -73,12 +72,6 @@ def apply(env=None, width=None):
     if "numba" in sys.modules:   # imported before the entry point ran: the variable came too late
         numba = sys.modules["numba"]
         numba.set_num_threads(min(n, numba.config.NUMBA_NUM_THREADS))
-    if os.name == "nt":
-        import ctypes
-        kernel = ctypes.windll.kernel32
-        kernel.GetCurrentProcess.restype = ctypes.c_void_p
-        kernel.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint32)
-        kernel.SetPriorityClass(kernel.GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS)
     return n
 
 

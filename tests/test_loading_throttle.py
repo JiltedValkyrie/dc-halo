@@ -84,7 +84,8 @@ class Throttle(unittest.TestCase):
         self.assertIn("void loading_show_now(const char *stage,const char *asset)", loading)
         self.assertIn("void loading_show_now(const char *stage, const char *asset);", read("src/loading.h"))
         # a message nothing follows is drawn at once
-        self.assertIn("loading_title(mi ? mi->title : NULL);", read("src/disc_prompt.c"))   # G7: the level is the title
+        self.assertIn("prompt_draw(mi ? mi->title : NULL,", read("src/disc_prompt.c"))   # G7: the level is the title
+        self.assertIn("loading_title(title);", read("src/disc_prompt.c"))
         self.assertIn("loading_show_now(stage, \"\");", read("src/disc_prompt.c"))
         level = read("src/level.c")
         self.assertIn('loading_show_now("768x480 not used"', level)

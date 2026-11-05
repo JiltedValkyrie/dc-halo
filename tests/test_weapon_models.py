@@ -14,6 +14,8 @@ import convert_models as cm  # noqa: E402
 
 # Halo's super low slot of every third person weapon model with a geometry of its own there (triangles, from the tags)
 SUPER_LOW = {
+    "weapons\\flag\\flag": 131,   # the 13 match maps' CTF flag and Oddball ball: Cortana's hand cuts replace the tag's near and lowest geometries (import/3d/<map>/weapons/, F-MP-FLAG-BALL-CUTS)
+    "weapons\\ball\\ball": 99,
     "weapons\\assault rifle\\assault rifle": 36,
     "weapons\\pistol\\pistol": 40,
     "weapons\\plasma grenade\\plasma grenade": 42,

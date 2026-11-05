@@ -14,7 +14,7 @@ int menu_font_ascent(mw_font_t font) { return font_ascent(font_of[font]); }
 font_id_t menu_page_font(mw_font_t font, int *pct) {
     if (!mw_dossier_text()) return font_of[font];
     *pct = mw_dossier_pct(font, *pct);
-    return font == MW_FONT_HEADER ? FONT_DOSSIER_TITLE : FONT_DOSSIER_TEXT;
+    return font == MW_FONT_HEADER ? FONT_DOSSIER_TITLE : font == MW_FONT_ITEM ? FONT_DOSSIER_TEXT : FONT_DOSSIER_SMALL;
 }
 
 /* n 16 bit pixels set to v: the head up to an 8 byte boundary and the tail a pixel at a time, the body through SH4ZAM's 8 byte fill (shz_memset8: dst 8 aligned, a multiple

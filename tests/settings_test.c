@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <stddef.h>
 #include "settings.h"
 
 /* HALOCFG v39 moved OBJECT DETAIL up one value (DYNAMIC is 0). The older-version cases below pack today's values and relabel the version byte; an older build
@@ -158,6 +159,15 @@ int main(void) {
 #endif
         back_blob[326] = 99;
         assert(settings_unpack(&r, back_blob, SETTINGS_SIZE) == 0 && r.video.shader_water == 0);
+    }
+    {   /* UI-09 CUSTOMISE: NAME (bytes 335..342) and COLOUR (334) round trip; a shorter save or a bad byte reads empty / unset */
+        menu_t a, r; uint8_t nb[SETTINGS_SIZE];
+        menu_init(&a); memcpy(a.mp_name, "WA-1ZED9", 8); a.mp_name[8] = 0; a.mp_armour = 11;
+        settings_pack(&a, nb);
+        assert(nb[334] == 11 && !memcmp(nb + 335, "WA-1ZED9", 8));
+        menu_init(&r); assert(settings_unpack(&r, nb, SETTINGS_SIZE) == 0 && !strcmp(r.mp_name, "WA-1ZED9") && r.mp_armour == 11);
+        nb[337] = '?'; menu_init(&r); assert(settings_unpack(&r, nb, SETTINGS_SIZE) == 0 && !strcmp(r.mp_name, "WA"));   /* a bad byte ends the name */
+        menu_init(&r); assert(settings_unpack(&r, nb, 335) == 0 && r.mp_name[0] == 0 && r.mp_armour == 11);   /* a save from before the name */
     }
     assert(settings_unpack(&b, blob, SETTINGS_SIZE_V38 - 1) == -1);   /* 321 bytes is a whole v38 save now (the unlocks byte is optional); 320 is short */
     /* a version 1 save (16 bytes, the dual stick flag) still loads, with the new settings at their defaults */
@@ -786,7 +796,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_DEFAULT_V42 == 30 && SETTINGS_SIZE == 334 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_DEFAULT_V42 == 30 && SETTINGS_SIZE == 343 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -1269,7 +1279,7 @@ int main(void) {
     {   /* FLASHLIGHT SENSITIVITY (user 2026-10-29): HALOCFG byte 325, optional; default 125 % (index 3), a save without the byte takes it, a stored value is kept, out of range is the default */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
         menu_init(&a);
-        assert(SETTINGS_SIZE == 334 && a.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
+        assert(SETTINGS_SIZE == 343 && a.video.flash_sens == VIDEO_FLASH_SENS_DEFAULT);
         settings_pack(&a, blob);
         assert(blob[325] == VIDEO_FLASH_SENS_DEFAULT && blob[4] == 43);
         for (int i = 0; i < VIDEO_FLASH_SENS_COUNT; i++) {
@@ -1341,6 +1351,20 @@ int main(void) {
         blob[4] = 42;
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.shader_mip_bias == 1);   /* an older save: 0.75 */
         assert(settings_unpack(&b, blob, SETTINGS_SIZE_V40) == 0 && b.video.shader_mip_bias == 1);   /* a short one too */
+        /* UI-13 PC CROSSPLAY: byte 327 bits 4 (FIND MATCH) and 5 (LOCAL (LAN) PC), bit 6 LOCAL (LAN) XBOX (11-05); this campaign build keeps them through a save (the MP ELF sets them), no version step */
+        menu_init(&a);
+        assert(a.mp_crossplay == 0 && MENU_XPLAY_FIND == 0x10u && MENU_XPLAY_LAN == 0x20u && MENU_XPLAY_LAN_XBOX == 0x40u);
+        for (unsigned x = 0; x < 8; x++) {
+            a.mp_crossplay = (uint8_t)(x << 4); a.theme = (int)(x & 1); settings_pack(&a, blob);
+            assert((blob[327] & 0x70u) == x << 4 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.mp_crossplay == a.mp_crossplay && b.theme == a.theme);
+        }
+        a.mp_crossplay = 0xff; settings_pack(&a, blob);
+        assert((blob[327] & 0x80u) == 0 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.mp_crossplay == MENU_XPLAY_SAVED);   /* bit 7 stays free */
+        blob[327] = (uint8_t)((blob[327] & 0x0fu) | MENU_XPLAY_LAN);   /* a save from before bit 6: LAN ON reads PC */
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.mp_crossplay == MENU_XPLAY_LAN);
+        blob[4] = 41;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.mp_crossplay == 0);   /* a v41 test save has GRASS there: OFF */
+        assert(offsetof(menu_t, mp_name) - offsetof(menu_t, load_error) == 150);   /* load_error 147 + extras_row + mp_crossplay + load_error_back: menu_t keeps its size */
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;
