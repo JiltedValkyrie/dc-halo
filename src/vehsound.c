@@ -270,6 +270,41 @@ void vehsound_sample(const dcvh_type_t *t, const vehicle_t *v, vehsnd_in_t *o) {
                         (t->vehicle_type != 5 && (v->path_state == VEH_PATH_PLAY || (v->flags & VEH_F_HOVER)))) ? 1.0f : 0.0f;
 }
 
+void vehsound_sample_path(const dcvh_type_t *t, const float forward[3], const float vel[3], int powered, vehsnd_in_t *o) {
+    memset(o, 0, sizeof(*o));
+    o->max_fwd = t->max_fwd < 0.0f ? -t->max_fwd : t->max_fwd;
+    o->max_rev = t->max_rev < 0.0f ? -t->max_rev : t->max_rev;
+    o->vehicle_type = t->vehicle_type;
+    o->turn_rate_raw = t->turn_rate * (180.0f / 3.14159265f);   /* as vehsound_sample */
+    const shz_vec3_t f = shz_vec3_init(forward[0], forward[1], forward[2]), v = shz_vec3_init(vel[0], vel[1], vel[2]);
+    o->vel_forward = shz_vec3_dot(v, f);
+    o->vel_mag = shz_sqrtf(shz_vec3_magnitude_sqr(v));
+    o->kinematic = 1;                                   /* the path branch of vehsound_sample: speed = the forward part of the velocity, never on the ground */
+    o->speed = o->vel_forward;
+    o->airborne_ticks = 255;
+    o->seat_power[0] = powered ? 1.0f : 0.0f;
+}
+
+void vehsound_track_ship(vehsnd_track_t *t, const float pos[3], float tick, float max_fwd) {
+    if (!t->live || tick < t->tick) {                   /* first frame, or the scene restarted: no motion known */
+        memset(t->vel, 0, sizeof(t->vel));
+    } else {
+        const float dt = tick - t->tick;
+        if (dt < VEHSND_SHIP_MIN_TICKS) return;         /* too close to the last sample: keep it (position and tick stay) */
+        const shz_vec3_t d = shz_vec3_init(pos[0] - t->pos[0], pos[1] - t->pos[1], pos[2] - t->pos[2]);
+        const float top = max_fwd < 0.0f ? -max_fwd : max_fwd;   /* the sign is ignored, as vehsound_sample_path does */
+        const float reach = VEHSND_SHIP_JUMP * (top > 0.0f ? top : 1.0f) * dt;
+        if (shz_vec3_magnitude_sqr(d) > reach * reach) memset(t->vel, 0, sizeof(t->vel));
+        else {
+            const float k = shz_invf(dt);
+            t->vel[0] = d.x * k; t->vel[1] = d.y * k; t->vel[2] = d.z * k;
+        }
+    }
+    memcpy(t->pos, pos, sizeof(t->pos));
+    t->tick = tick;
+    t->live = 1;
+}
+
 /* update_human_plane_physics :1517-1524 and update_alien_fighter_physics_new :1017-1033 for a ship that has no solver. Flag 1 (the hover hold) skips
  * the whole physics block in OpenCE, so hover and thrust keep their last values. */
 static void vs_derive_flight(vstate_t *st, const vehsnd_in_t *in) {

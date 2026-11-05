@@ -17232,9 +17232,11 @@ typedef struct { const void *data; uint8_t n; float loc[2][3]; } wing_marks_t;  
 /* ONE block of BSS for both ribbon users (F-CINE-BANSHEE-RIBBON, the review gate: no resident memory without an offset): gameplay Banshees (gp: draw_wing_ribbons, draw_projectiles returns in a scene) and a
  * baked scene's Banshees (cine: cinematic_wing_ribbons, draw_cine_wing_ribbons, cinema_mode only) never run together. play_campaign_scene clears the block as it starts and as it ends, so neither
  * reads the other's bytes; energy_history_reset clears it at a new map. */
+#define CINE_SHIP_MAX 3   /* Banshees of a scene that sound at once (the voices are 2: the loudest pairs win); 3 x 40 B = 120 B fill exactly the 120 B the scene half leaves under the gameplay half (ZERO margin: the static assert below holds at equality; a fourth slot or one more field needs the union grown) */
+typedef struct { vehsnd_track_t track; uint32_t object; uint16_t type, index; } cine_ship_t;   /* a scene Banshee's sound state: its tracked motion, the scene object, the vehicle palette row of its sounds, its actor index in the frame */
 static union {
     struct { wing_trail_t trail[WING_SLOTS][2]; uint8_t owner[WING_SLOTS]; wing_marks_t marker[VEHICLE_TYPES_MAX]; } gp;   /* owner: the vehicle slot + 1 that owns the ribbon slot, 0 free */
-    struct { cine_wing_t wing[CINE_WING_SLOTS]; wing_marks_t marks[4]; uint32_t now, marks_next; } cine;
+    struct { cine_wing_t wing[CINE_WING_SLOTS]; wing_marks_t marks[4]; uint32_t now, marks_next; cine_ship_t ship[CINE_SHIP_MAX]; } cine;
 } wing_mem;
 _Static_assert(sizeof(wing_mem.cine) <= sizeof(wing_mem.gp), "the scene's ribbon state fits inside the gameplay's: the union is the whole cost");
 #define wing_trail wing_mem.gp.trail
@@ -17243,6 +17245,7 @@ _Static_assert(sizeof(wing_mem.cine) <= sizeof(wing_mem.gp), "the scene's ribbon
 #define cine_wing_now wing_mem.cine.now               /* the scene tick of the last cinematic_wing_ribbons */
 #define cine_wing_marks wing_mem.cine.marks           /* the wingtip markers of the models of a scene's vehicles (data address key) */
 #define cine_wing_marks_next wing_mem.cine.marks_next
+#define cine_ship wing_mem.cine.ship   /* the scene's Banshees' sound state (cine_ship_update, vehicle_sound_frame) */
 static int wing_slot(int vi, int take) {
     int free_slot = -1;
     for (int k = 0; k < WING_SLOTS; k++) { if (wing_owner[k] == vi + 1) return k; if (!wing_owner[k] && free_slot < 0) free_slot = k; }
@@ -24794,10 +24797,54 @@ static int vehicle_sound_marker(void *user, unsigned type, int marker_index, flo
     return 1;
 }
 
+/* F-CINE-BANSHEE-AUDIO: the Banshees of a baked scene (d40 insertion / extraction; the scene's actor is a placement, not a vehicle_t) play the engine and contrail loops the map's
+ * vehicle palette gives that model (OpenCE objects.c attachments_new: the lsnd attachments belong to the object). The type is the first Banshee (DCVH_VEHICLE_ALIEN_FIGHTER) palette
+ * row whose model is the actor's; a scene on a map without one is silent as before. DEPARTURE: the recorded path replaces the physics, the inputs come from the placement's motion
+ * (vehsound_track_ship / vehsound_sample_path, src/vehsound.h): seat power 1, speed = the forward part of the position change per tick, thrust from the turning; the marker of
+ * the loops is the model origin (the Banshee's attachments name none). Banshees only: the other ships keep their silence in a scene. */
+static int cine_ship_type(uint32_t model_tag) {
+    for (unsigned t = 0; t < vehicle_defs.type_count && t < VEHICLE_TYPES_MAX; t++)
+        if (vehicle_defs.types[t].vehicle_type == DCVH_VEHICLE_ALIEN_FIGHTER && vehicle_defs.types[t].model_tag == model_tag) return (int)t;
+    return -1;
+}
+static int cine_scene_has_ship(unsigned scene, unsigned bsp) {   /* the scene shows a Banshee on this BSP: its vehicle sound table is read */
+    uint32_t tags[32];
+    const size_t n = cinematic_model_tags(scene, bsp, tags, 32);
+    for (size_t i = 0; i < n && i < 32; i++) if (cine_ship_type(tags[i]) >= 0) return 1;
+    return 0;
+}
+/* After cinematic_models of a good frame: the posed Banshees of this frame (a hidden one makes no sound, as it draws no ribbon); one not seen is dropped. */
+static void cine_ship_update(const cinematic_frame_t *frame) {
+    const float tick = frame->elapsed * 30.0f;
+    uint8_t seen[CINE_SHIP_MAX] = {0};
+    for (unsigned i = 0; i < frame->actor_count && static_placement_count + i < placement_count; i++) {
+        const cinematic_actor_t *a = &frame->actors[i];
+        const placement_t *pl = &placements[static_placement_count + i];
+        if (a->kind != 2 || pl->hidden) continue;   /* DCPL kind 2: a vehicle */
+        const int type = cine_ship_type(a->model_tag);
+        if (type < 0) continue;
+        int k = -1;
+        for (int j = 0; j < CINE_SHIP_MAX && k < 0; j++) if (cine_ship[j].track.live && cine_ship[j].object == a->object_index) k = j;
+        for (int j = 0; j < CINE_SHIP_MAX && k < 0; j++) if (!cine_ship[j].track.live) { k = j; cine_ship[j].object = a->object_index; }
+        if (k < 0) continue;   /* every slot taken */
+        cine_ship_t *c = &cine_ship[k];
+        c->type = (uint16_t)type;
+        c->index = (uint16_t)i;
+        vehsound_track_ship(&c->track, pl->pos, tick, vehicle_defs.types[type].max_fwd);
+        seen[k] = 1;
+    }
+    for (int k = 0; k < CINE_SHIP_MAX; k++) if (!seen[k]) cine_ship[k].track.live = 0;
+}
+static int cine_ship_live(void) {
+    for (int k = 0; k < CINE_SHIP_MAX; k++) if (cine_ship[k].track.live) return 1;
+    return 0;
+}
+static uint8_t cine_ship_sounding;   /* the last vehicle_sound_frame handed a scene ship to vehsound_update: the frame after the last ship is gone still runs it (count 0), which stops the voices */
+
 /* Once per frame: every created vehicle at its pose, with what its sound functions read, and the listener. The listener is the scripted camera while
  * a cutscene holds it (OpenCE hears from the observer), else the player's view. */
 static void vehicle_sound_frame(float dt) {
-    if (!vehicle_ready && !vehsound_machine_count() && !vehsound_actor_count()) { vehicle_horn_want = 0; vehicle_sound_events_clear(); return; }
+    if (!vehicle_ready && !vehsound_machine_count() && !vehsound_actor_count() && !(cinema_mode && cine_ship_live()) && !cine_ship_sounding) { vehicle_horn_want = 0; vehicle_sound_events_clear(); return; }
     vehsound_horn(vehicle_horn_want, vehicle_horn_at);   /* Halo: DCE DEPARTURE horn: this frame's hold (vehicle_seated_input, the driver's ZOOM); cleared for the next frame */
     vehicle_horn_want = 0;
     static vehsnd_source_t src[VEHSND_MAX_SOURCES];   /* the vehicles, then the machines in earshot (docs/archive/audio/AUDIO.md "Machine and control loops") */
@@ -24814,6 +24861,21 @@ static void vehicle_sound_frame(float dt) {
         memcpy(s->r, vp.r, sizeof(s->r));
         vehsound_sample(&vehicle_defs.types[v->type], v, &s->in);
     }
+    cine_ship_sounding = 0;
+    if (cinema_mode)   /* a baked scene's Banshees (cine_ship_update): serial 0x10000000 | the scene object, free of the vehicle (small), machine (0x80..), actor (0x40..) and horn (0x20000001) serials */
+        for (int k = 0; k < CINE_SHIP_MAX && count < VEHSND_MAX_SOURCES; k++) {
+            const cine_ship_t *c = &cine_ship[k];
+            if (!c->track.live || static_placement_count + c->index >= placement_count) continue;
+            const placement_t *pl = &placements[static_placement_count + c->index];   /* this frame's pose: cinematic_models ran before the sound */
+            vehsnd_source_t *s = &src[count++];
+            const float forward[3] = { pl->r[0], pl->r[3], pl->r[6] };   /* the first column of the row major model -> world matrix: the model's forward */
+            s->serial = 0x10000000u | c->object;
+            s->type = c->type;
+            memcpy(s->origin, c->track.pos, sizeof(s->origin));
+            memcpy(s->r, pl->r, sizeof(s->r));
+            vehsound_sample_path(&vehicle_defs.types[c->type], forward, c->track.vel, 1, &s->in);
+            cine_ship_sounding = 1;
+        }
     ambient_view_t view;
     memset(&view, 0, sizeof(view));
     if (scam.on && scam.have) {
@@ -35389,7 +35451,7 @@ static int cinematic_has_ambience(void) {
     return f!=NULL;
 }
 
-static void cinematic_ambience_enter(unsigned scene,const char *bsp_name) {
+static void cinematic_ambience_enter(unsigned scene,unsigned bsp,const char *bsp_name) {
     uint32_t tags[32];
     size_t count=cinematic_scene_sfx_tags(scene,tags,32);
     ambient_shutdown();
@@ -35397,7 +35459,7 @@ static void cinematic_ambience_enter(unsigned scene,const char *bsp_name) {
     for(size_t i=0;i<count;i++) sfx_preload(tags[i]);
     if(footstep_loaded()) footstep_preload_or_some("cutscene area");
     ambient_init(bsp_name,map_file("sfx/ambient.bin"),cluster_at);
-    if(cinema_devices) {   /* a scene that runs the campaign's machines plays their lsnd loops too (a30's torpedo bridge and beam emitters; docs/archive/audio/AUDIO.md "Machine and control loops") */
+    if(cinema_devices || cine_scene_has_ship(scene,bsp)) {   /* a scene that runs the campaign's machines plays their lsnd loops too (a30's torpedo bridge and beam emitters; docs/archive/audio/AUDIO.md "Machine and control loops"), and one with a Banshee its engine and contrail (cine_ship_update) */
         vehsound_shutdown();
         vehsound_load(map_file("sfx/vehsfx.bin"),vehicle_sound_marker,NULL);
     }
@@ -35563,7 +35625,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 }
                 sfx_checked=1;
             }
-            if(sfx_loaded) cinematic_ambience_enter(scene,bsp_name);   /* every BSP the scene shows brings its own ambience */
+            if(sfx_loaded) cinematic_ambience_enter(scene,frame->bsp,bsp_name);   /* every BSP the scene shows brings its own ambience */
             if(current==CAMPAIGN_NONE) diag_cut_late_total=0;
             current=frame->bsp;
         }
@@ -35634,8 +35696,8 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 #endif
         numeric_countdown_ms = frame->countdown_ms;
         int model_result;PROFILE_JOB(FP_ACTORS, model_result=cinematic_models(frame));
-        if(model_result>=0) { cinematic_marker_effects(frame); cinematic_fire_beams(frame); cinematic_wing_ribbons(frame); }
-        else { cine_marker_fx_count=0; cinematic_wing_release(); }
+        if(model_result>=0) { cinematic_marker_effects(frame); cinematic_fire_beams(frame); cinematic_wing_ribbons(frame); cine_ship_update(frame); }
+        else { cine_marker_fx_count=0; cinematic_wing_release(); memset(cine_ship,0,sizeof(cine_ship)); }
         if(!CPERF_OFF(CP_FX)) {   /* CINEMA PERF */
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* the effects of the scene (scripted effect_new) and the placed objects' attachments, as gameplay */
         PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
@@ -35722,7 +35784,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         }
         if(sfx_loaded && !CPERF_OFF(CP_SOUND)) {
             PROFILE_JOB(FP_AUDIO, ambient_frame(dt));   /* game_sound_update: the camera's cluster, from the camera of the shot */
-            if(cinema_devices) PROFILE_JOB(FP_AUDIO, vehicle_sound_frame(dt));   /* the machines' loops: devices_update above moved them on the scene clock */
+            if(cinema_devices || cine_ship_live() || cine_ship_sounding) PROFILE_JOB(FP_AUDIO, vehicle_sound_frame(dt));   /* the machines' loops: devices_update above moved them on the scene clock; the scene's Banshees */
         }
         PROFILE_JOB(FP_AUDIO, dialogue_poll());render();
         PROFILE_JOB(FP_AUDIO, dialogue_poll());   /* and again after the frame is drawn: a long frame no longer leaves a ring unchecked for its whole length */
@@ -35738,7 +35800,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     cine_mouth_end();   /* F-LIPSYNC-DIAG */
 #endif
     cinematic_stop();dialogue_stop();dialogue_music_kill_keep(cine_music_carry);cine_music_carry=UINT32_MAX;   /* a marked loop plays on into the level */
-    cinema_devices=0;
+    cinema_devices=0;cine_ship_sounding=0;
     rumble_clear();memset(shake_translation,0,sizeof(shake_translation));memset(shake_rotation,0,sizeof(shake_rotation));   /* a skipped scene ends mid shake: the scripted effect is the scene's own */
     world_near_z=near_z=NEAR_Z_WORLD;   /* cinematics.c:257 cinematic_stop: rasterizer_set_near_clip_distance(0) */
     memset(&wing_mem, 0, sizeof(wing_mem));   /* and gameplay's again: no scene bytes read as a trail */

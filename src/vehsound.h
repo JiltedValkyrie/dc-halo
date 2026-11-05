@@ -147,6 +147,19 @@ void vehsound_update(float dt, const ambient_view_t *view, const vehsnd_source_t
  * it counts as airborne, and its seat power is 1 while it is under script control (a path plays or it holds) or has a pilot, else 0. */
 void vehsound_sample(const dcvh_type_t *type, const vehicle_t *v, vehsnd_in_t *out);
 
+/* A baked scene's ship (the cutscene Banshee, F-CINE-BANSHEE-AUDIO): no vehicle_t, no solver, the placement only. DEPARTURE: the recorded path replaces the physics, so the
+ * inputs come from the motion of the placement. The function table of a Banshee (read from the baked type rows, tag banshee / banshee_cinematic): a = driver seat power,
+ * b = speed, c = boost, d = engine hack; function 0 = a (inactive at 0), the contrail (function 2) = c clipped to 0.1..0.3 and off with function 0, the engine (function 3, always
+ * active) = d and off with function 0. So a cutscene Banshee needs seat power 1 (powered) or both loops are silent, its engine follows the forward speed over the type's
+ * maximum, its contrail follows the speed x the thrust that vs_derive_flight takes from the turning of the placement. */
+typedef struct { float pos[3], vel[3], tick; uint8_t live; } vehsnd_track_t;   /* vel: wu per tick, from the position change between two scene frames */
+#define VEHSND_SHIP_JUMP 4.0f      /* a move longer than this many maximum speeds per tick is a cut of the scene (a new shot, a respawned object), not flight: velocity 0 */
+#define VEHSND_SHIP_MIN_TICKS 0.25f   /* scene frames closer than this keep the last velocity (a 60 Hz frame is 0.5 tick; the position noise of a tiny step would be divided by it) */
+/* One scene frame of one ship: pos = the placement's position, tick = the scene clock x 30, max_fwd = the type's maximum speed (wu/tick, sign ignored). */
+void vehsound_track_ship(vehsnd_track_t *t, const float pos[3], float tick, float max_fwd);
+/* vehsound_sample for a ship that has only a placement: forward = the world forward axis of its placement, vel = the tracked velocity, powered = the seat power (1: the scene flies it). */
+void vehsound_sample_path(const dcvh_type_t *type, const float forward[3], const float vel[3], int powered, vehsnd_in_t *out);
+
 /* ---- the pieces, exposed for the host test ---- */
 typedef struct { float outgoing[VEHSND_MAX_FN]; uint8_t active; } vehsnd_fnstate_t;   /* object.outgoing_function_values / functions_active_flags */
 float vehsound_mode_value(int vehicle_mode, const vehsnd_in_t *in);                    /* vehicle_export_function_values for one mode */
