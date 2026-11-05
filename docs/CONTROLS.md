@@ -420,6 +420,6 @@ Network admission: HOST and JOIN start at once. The only check is the version: a
 SETTINGS > CONSOLE > VMU SCREENS offers LEADERBOARD. It rotates through
 players in match ranking order every three seconds, showing rank, callsign,
 kills, deaths and K/D. YOU marks your player. Zero deaths show a dash for
-the ratio; long names end with a dash. No active supported match shows
-NO MATCH. LOADOUT and CORTANA remain the defaults. Native OpenCE score
+the ratio; long names end with a dash. Outside a match it shows LOADOUT.
+LEADERBOARD and CORTANA are the defaults. Native OpenCE score
 display is pending its statistics integration.

@@ -1425,6 +1425,12 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         const unsigned plates = v->players > 2u ? v->players : 2u;   /* two plates as ever; a third and fourth under them (look decision, F-NET-PLAYERS) */
         for (unsigned i = 0; i < plates; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
         s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 18, v->can_start ? (v->players > 2u ? "All players are ready. Select START." : "Both players are ready. Select START.") : net_joined(v) ? (v->players > 2u ? "Waiting for all players to be ready." : "Waiting for both players to be ready.") : m->mp_kind == MP_KIND_FIND ? "Waiting for another console to join." : MP_ALONE(m), MW_MUTE, 100);
+#if DCE_MULTIPLAYER
+        if (v->link == NET_LINK_MODEM && v->vehicles) {   /* two lines, as JOIN's note wraps it: one would leave the panel */
+            s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 36, "Dial-up compatibility mode: vehicles", MW_MUTE, 100);
+            s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 52, "update less often", MW_MUTE, 100);
+        }
+#endif
     } else {
         card_t c = { 0 };
         c.name = m->mp_kind == MP_KIND_FIND ? "START" : "ADDRESS"; c.value = m->mp_kind == MP_KIND_H2H ? addr : NULL;
@@ -1526,6 +1532,9 @@ static void page_mp_join(page_t *p, const menu_t *m) {
                  "Join that console's match.";
         break;
     }
+#if DCE_MULTIPLAYER
+    if (row == MP_JOIN_GO && net_joined(v) && v->link == NET_LINK_MODEM && v->vehicles) c.note = "Dial-up compatibility mode: vehicles update less often";   /* F-NET-VEH-MODEM, user-approved wording */
+#endif
 #if DCE_OPENCE
     if (m->mp_native && row == MP_JOIN_GO) {
         if (net_joined(v)) c.note = v->reason == MENU_NATIVE_UNSUPPORTED ? "This match is not supported." :

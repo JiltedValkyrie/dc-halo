@@ -1,0 +1,59 @@
+"""Vehicles in a network match: pure logic only. A host pass is not gameplay proof."""
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class NetVehicles(unittest.TestCase):
+    def test_c(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        with tempfile.TemporaryDirectory(prefix="mp-nv-") as temp:
+            exe = Path(temp) / "t"
+            subprocess.run([cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                            "-Wno-missing-field-initializers", "-Isrc", f"-I{sh4zam}",
+                            "tests/mp_net_vehicles_test.c", "src/net/mp_net_vehicles.c", "-lm", "-o", str(exe)], cwd=ROOT, check=True)
+            subprocess.run([str(exe)], check=True, timeout=30)
+
+
+class Glue(unittest.TestCase):
+    """Source pins on the level glue. Not gameplay proof."""
+    level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+
+    def body(self, sig):
+        start = self.level.index(sig)
+        return self.level[start:self.level.index("\n}\n", start)]
+
+    def test_host_owns_seats(self):
+        seat = self.body("static int mp_level_remote_seat(")
+        for text in ("vehicle_examine_player_for", "vehicle_enter_actor", "vehicle_actor_try_exit", "pressed & NET_INPUT_ACTION"):
+            self.assertIn(text, seat)
+        self.assertIn("if (mp_level_remote_seat(r, o, p, &action)) return;", self.body("static void mp_level_remote_tick("))
+        self.assertIn("mp_level_guest() && !mp_nv_wire_exit", self.body("static void vehicle_player_request_exit(void) {"))
+
+    def test_guest_drives_through_input(self):
+        ctl = self.body("static void mp_level_vehicle_ctl(void) {")
+        self.assertIn("v->driver == slot + 1", ctl)
+        self.assertIn("mp_level_vehicle_ctl();", self.body("static void vehicles_frame("))
+        guest = self.body("MP_NV_SMALL static void mp_level_vehicles_guest(")
+        self.assertIn("vi != own && vehicles.v[vi].created", guest)
+        self.assertIn("vehicle_traces_frame = (uint32_t)traces", guest)
+
+    def test_splat_and_gun_credit(self):
+        damage = self.body("static void mp_level_on_damage(")
+        self.assertIn("attacker = mp_nv_splat_by", damage)
+        self.assertIn("mp_nv_splat_attacker(v->driver", self.body("static void vehicle_runover_frame(void) {"))
+        self.assertIn("remote_gun = mp_level_remote_gun(ai, desired, &held)", self.body("static void vehicle_guns_frame(float dt) {"))
+        self.assertIn("NET_SNAP_KILLED_BY_VEHICLE", self.body("static void mp_level_died("))
+
+    def test_guest_never_simulates_unowned(self):
+        self.assertIn("mp_level_vehicles_guest(dt, focus); return;", self.body("static void vehicles_frame("))
+
+
+if __name__ == "__main__":
+    unittest.main()

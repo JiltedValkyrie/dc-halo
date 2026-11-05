@@ -532,6 +532,13 @@ int main(int argc, char **argv) {
     if (title_buffers_init()<0) { printf("Title image buffers unavailable\n"); return 1; }
     if (scene_init()<0) { title_buffers_shutdown(); return 1; }
     audio_init();
+#ifdef MP_VEH_PROOF   /* proof image only: straight into an offline Blood Gulch match, no input */
+    scene_shutdown();
+    title_buffers_shutdown();
+    { unsigned bg=0; while(map_mp(MAP_MP_FIRST+bg) && strcmp(map_mp(MAP_MP_FIRST+bg)->info.id,"bloodgulch")) bg++; level_multiplayer(&menu.controls,&menu.video,bg,0,0,1,MP_SKILL_NORMAL,15,0,-1); }
+    printf("VEHPROOF left: %s\n",level_campaign_error());
+    return 0;
+#endif
 #ifdef HALO_AUTOSTART_LEVEL   /* test builds: make EXTRA_CFLAGS=-DHALO_AUTOSTART_LEVEL=\"a10a\" boots straight into the viewer */
     scene_shutdown();
     title_buffers_shutdown();

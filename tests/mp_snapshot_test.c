@@ -269,7 +269,7 @@ static void corrupt(void) {
 
 static void sender_policy(void) {
     static mp_run_t r; setup(&r); controls_out_t co={0};
-    r.online.ticket.link[1]=NET_LINK_MODEM;   /* per guest: the modem guest at 10 Hz, the BBA guest at 30 */
+    r.online.ticket.link[1]=NET_LINK_MODEM;   /* per guest: the modem guest at 7.5 Hz, the BBA guest at 30 */
     unsigned to[3]={0,0,0};
     for (int t=0;t<30;t++) {
         r.match.game.tick=t; const unsigned a=sent;
@@ -278,10 +278,10 @@ static void sender_policy(void) {
         if (net_get32(packet[1])==(uint32_t)t && t) to[1]++;
         if (net_get32(packet[2])==(uint32_t)t && t) to[2]++;
     }
-    CHECK(sent==40 && to[1]==9 && to[2]==29);   /* no duplicate rendered-frame sends */
+    CHECK(sent==38 && to[1]==7 && to[2]==29);   /* no duplicate rendered-frame sends */
     net_rate_reset(&r.online.remote[0].snapshot_rate); net_rate_reset(&r.online.remote[1].snapshot_rate); r.online.ticket.link[1]=0; sent=0;
     for (int t=0;t<30;t++) { r.match.game.tick=t; mp_level_snapshot_send(&co); }
-    CHECK(sent==40);  /* unknown peer never inferred BBA */
+    CHECK(sent==38);  /* unknown peer never inferred BBA */
     r.match.game.tick=100; const unsigned prev=sent;
     link_run=0; mp_level_snapshot_send(&co); link_run=1;
     mp_mode=1; mp_level_snapshot_send(&co); mp_mode=2;

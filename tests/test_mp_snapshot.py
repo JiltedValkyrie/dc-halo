@@ -33,7 +33,8 @@ class MatchSnapshot(unittest.TestCase):
         online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
         begin = level.index("/* The guest's row on this host;")
         helpers = level[begin:level.index('#include "vmu_leaderboard.h"', begin)]
-        functions = "\n".join(function(level, name) for name in (
+        functions = "static unsigned mp_level_vehicles_put(mp_run_t *r, const mp_remote_t *o, unsigned g, uint8_t *out, uint32_t tick) { (void)r; (void)o; (void)g; (void)out; (void)tick; return 0; }\n"
+        functions += "\n".join(function(level, name) for name in (
             "mp_level_receive", "mp_level_poll", "mp_level_snapshot_players", "mp_level_snapshot_authority", "mp_level_snapshot_send"))
         generated = online + """
 _Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"a network match costs less than the bots' A* work");
@@ -51,7 +52,7 @@ static mp_run_t *mp_run;
                     flags += ["-Wno-nan-infinity-disabled"]
                 build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-DDCE_MULTIPLAYER=1", "-Isrc", f"-I{directory}", f"-I{sh4zam}",
-                    "tests/mp_snapshot_test.c", "-lm", "-o", str(exe)],
+                    "tests/mp_snapshot_test.c", "src/net/mp_net_vehicles.c", "-lm", "-o", str(exe)],
                     cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
                 run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)

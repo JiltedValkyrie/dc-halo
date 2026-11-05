@@ -77,10 +77,10 @@ class MatchSource(unittest.TestCase):
         self.assertGreater(at, menu.index("#if SERIAL_VERBOSE", menu.index("int mp_net_poll(")))
         self.assertLess(at, menu.index("const int status=mp_lobby_poll"))
 
-    def test_no_vehicle_entry_online(self):
+    def test_vehicle_entry_online(self):
         start = self.level.index("static void vehicle_player_action(void) {")
-        self.assertIn("if (mp_mode == 2) return;", self.level[start:start + 200])
-        self.assertIn("if (mp_mode == 2) { vehicle_offer.object = -1;", self.level)
+        self.assertIn("if (mp_level_guest()) return;", self.level[start:start + 200])
+        self.assertNotIn("vehicle_offer.object = -1;", self.level)
 
     def test_load_drains_publisher(self):
         self.assertIn("!mp_net_directory_drained()", self.level)
@@ -105,7 +105,7 @@ int main(void) {
     if (mp_item_sync_due(1, 1, 0, 249) || !mp_item_sync_due(1, 1, 0, 250)) return 5;
     /* routing: only a v4 guest takes ITEMS */
     if (!net_kind_for(NET_ROLE_GUEST, NET_S_JOINED, NET_K_ITEMS) || net_kind_for(NET_ROLE_HOST, NET_S_JOINED, NET_K_ITEMS)) return 6;
-    if (NET_PROTO != 5u || NET_DIRECTORY_VERSION != 4u) return 7;
+    if (NET_PROTO != 6u || NET_DIRECTORY_VERSION != 4u) return 7;
     return 0;
 }
 '''

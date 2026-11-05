@@ -35,7 +35,7 @@ typedef struct {
     uint32_t pub_ip;                        /* F-MP-PUBADDR: the PUBLIC address (a << 24 | ...), HEAD-TO-HEAD (IP) host only, 0 = none; never a private range (pubaddr_shown) */
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
     net_play_slot_t slots[NET_MAX_HUMANS];
-    uint8_t capacity;                 /* humans this lobby takes (net_limits.h) */
+    uint8_t capacity, vehicles;       /* humans this lobby takes (net_limits.h); this match has vehicles */
 } menu_net_view_t;
 #define MENU_MP_JOIN_ADDR 12     /* JOIN: 4 octets x 3 digits ("192.168.001.020") */
 #define MENU_MP_JOIN_PORT 5      /* the port: 5 fixed digits ("05150") */

@@ -70,7 +70,7 @@ static void mp_level_human_spawn(const mp_start_t *s) {
                 exe = directory / f"guest-{int(fast)}.exe"
                 build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                     "-DDCE_MULTIPLAYER=1", "-Dmemalign(a,n)=malloc(n)", "-Isrc", f"-I{directory}", f"-I{sh4zam}",
-                    "tests/mp_guest_test.c", "src/gameplay.c", "src/collision.c", "-lm", "-o", str(exe)],
+                    "tests/mp_guest_test.c", "src/net/mp_net_vehicles.c", "src/gameplay.c", "src/collision.c", "-lm", "-o", str(exe)],
                     cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
                 run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
@@ -103,7 +103,7 @@ static void mp_level_human_spawn(const mp_start_t *s) {
         for name in ("player_fall_damage", "weapon_drops_update", "update_weapon_swap",
                      "control_player_touch", "vehicles_frame", "ai_frame", "pickups_physics_frame", "actor_settle", "carrier_burst_flush", "autosave_frame"):
             body = function(level, f"static void {name}(")
-            self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_level_guest()) return;\n#endif", body, name)
+            self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_level_guest())", body, name)
         self.assertIn("if (mp_level_guest()) return 0;", function(level, "static int campaign_events("))
         apply = function(level, "static void mp_level_guest_apply(")
         self.assertNotIn("mp_match_died", apply[apply.index("{"):])

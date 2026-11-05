@@ -25,14 +25,14 @@
 
 /* ---- wire constants ---------------------------------------------------------------------------------------------------------------------------------------- */
 #define NET_MAGIC 0x4E44u            /* "DN" first two bytes: anything else on the port is dropped */
-#define NET_PROTO 5u                 /* v3 added PREGAME; v4 ITEMS; v5 N players: per-guest SNAP, ROSTER, RULES, relay channel in the flags byte. HELLO/WELCOME retain v2 layouts. No automatic downgrade. */
+#define NET_PROTO 6u                 /* v3 added PREGAME; v4 ITEMS; v5 N players (per-guest SNAP, ROSTER, RULES, relay channel in the flags byte) and, on another branch, the vehicle trailer: never compatible, so neither stays; v6 both together. HELLO/WELCOME retain v2 layouts. No automatic downgrade. */
 #define NET_DIRECTORY_VERSION 4u     /* directory catalog family, separate from the wire: build ID still gates join. v4: capacity 2..8, flags field */
 #define NET_PROTO_V2 2u              /* explicit upstream-v2 compatibility, without PREGAME */
 #define NET_PROTO_LEGACY 1u          /* explicit compatibility mode only; no automatic downgrade */
 #define NET_WELCOME_LEGACY_BYTES 12u
 #define NET_HELLO_MIN 6u             /* proto u8, link u8, build u32: what every HELLO version starts with, so an old one still gets REJECT old / new */
 #define NET_HDR_BYTES 10u            /* magic u16, kind u8, flags u8, seq u16, ack u16, ack bits u16 */
-#define NET_MAX_PAYLOAD 400u         /* fixed ceiling: 8-player SNAP 253 B, vehicles piggyback room; with headers under the 576 B IPv4 minimum MTU */
+#define NET_MAX_PAYLOAD 400u         /* fixed ceiling: 8-player SNAP 253 B + vehicle trailer 116 B (mp_net_vehicles.h); with headers under the 576 B IPv4 minimum MTU */
 #define NET_MAX_PACKET (NET_HDR_BYTES + NET_MAX_PAYLOAD)
 #define NET_PORT_DEFAULT 5150u       /* the host listens here: OpenCE NETWORK_GAME_SERVER_PORT 0x141E (networking/network_game_protocol.h:15); editable on the JOIN / HOST page */
 #define NET_PORT_CLIENT 5151u        /* the guest binds here: OpenCE NETWORK_GAME_CLIENT_PORT 0x141F (:16); distinct ports also keep two Flycasts on one PC apart */
