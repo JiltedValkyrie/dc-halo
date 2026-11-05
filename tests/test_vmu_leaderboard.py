@@ -22,12 +22,13 @@ class Leaderboard(unittest.TestCase):
 #include "mp_carnage.h"
 #include "net_proto.h"
 #include "vmu_leaderboard.h"
-typedef struct { int role; struct { char name[16]; } player[2]; } ticket_t;
+typedef struct { int role; unsigned me; struct { char name[16]; } player[2]; } ticket_t;
 typedef struct { struct { mp_game_t game; } match;
     struct { ticket_t ticket; int guest_valid; } online; int ready; } mp_run_t;
 static mp_run_t *mp_run;
 static int mp_mode,mp_leave,connected=1;
 static int mp_net_match_state(const ticket_t *t) { (void)t;return connected; }
+static unsigned mp_level_me(const mp_run_t *r) { return r->online.ticket.me; }
 '''
         fixture += hook + r'''
 int main(void) {
@@ -37,10 +38,10 @@ int main(void) {
     r.match.game.p[1].score=20;r.match.game.p[1].kills=25;r.match.game.p[1].deaths=5;
     strcpy(r.online.ticket.player[0].name,"HOST");
     strcpy(r.online.ticket.player[1].name,"GUEST");
-    r.online.ticket.role=NET_ROLE_HOST;
+    r.online.ticket.role=NET_ROLE_HOST;r.match.game.name[1]="GUEST";
     vmu_match_leaderboard(got,0);
     vmu_leaderboard_render(want,"GUEST",1,0,2,25,5,0);assert(!memcmp(got,want,192));
-    r.online.ticket.role=NET_ROLE_GUEST;r.online.guest_valid=1;
+    r.online.ticket.role=NET_ROLE_GUEST;r.online.ticket.me=1;r.online.guest_valid=1;r.match.game.name[1]="HOST";
     vmu_match_leaderboard(got,0);
     vmu_leaderboard_render(want,"HOST",1,0,2,25,5,0);assert(!memcmp(got,want,192));
     vmu_match_leaderboard(got,3000);

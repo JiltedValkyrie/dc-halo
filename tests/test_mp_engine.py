@@ -222,7 +222,7 @@ class MpCamo(MpEngineHost):
         take = take[:take.index("\n}\n")]
         self.assertIn("p->hidden = 1;", take)   # the spot is used up whole, as the human's
         self.assertIn("gameplay.pickups[k].occupied = 0;", take)
-        self.assertIn("    mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */\n    if (mp_mode != 2) mp_bots_camo_tick(r);", mp)
+        self.assertIn("    mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */\n    mp_bots_camo_tick(r);", mp)
         self.assertIn("b->camo = mp_player_camo(r, p) > 0.5f;", mp)   # the other bots' eyes (actor_perception.c:4066)
         self.assertIn("return invisible ? 1.0f : r->bot_camo[i - 1];", mp)   # the names (hud.c:1155) read the same value
         self.assertIn("mp_camo_fired(&r->bot_camo[b], &r->bot_camo_cause[b], mp_camo_decrease(", mp)   # a bot's shot dings it
@@ -484,7 +484,7 @@ class MpHearing(unittest.TestCase):
         remote = bodies[bodies.index("const int s = mp_level_bot_slot(p);"):]
         self.assertIn("b->noise = mp_level_noise(weapon.kind);", local)   # the local human's held weapon
         self.assertIn("continue;", local)
-        self.assertIn("b->noise = mp_level_noise(mp_mode == 2 ? r->online.arms.weapon.kind : r->gun_kind);", remote)   # remote human's held weapon online; shared bot gun offline
+        self.assertIn("b->noise = mp_level_noise(o ? o->arms.weapon.kind : r->gun_kind);", remote)   # remote human's held weapon online; shared bot gun offline
         noise = lv[lv.index("static uint8_t mp_level_noise(unsigned kind) {"):]
         noise = noise[:noise.index("\n}\n")]
         self.assertIn("kind < WPN_TYPES ? weapon_trigger(kind, 0) : NULL;", noise)
@@ -585,8 +585,8 @@ class MpTeleporters(unittest.TestCase):
         step = lv[lv.index("static void mp_level_step(mp_run_t *r) {"):]
         step = step[:step.index("\n}\n")]
         self.assertLess(step.index("mp_level_teleport(r);"), step.index("mp_match_respawns("))
-        self.assertLess(step.index("mp_bots_think("), step.index("mp_level_tele_steer(r, n - 1);"))
-        self.assertLess(step.index("mp_level_tele_steer(r, n - 1);"), step.index("mp_level_bot_act(r, p);"))
+        self.assertLess(step.index("mp_bots_think("), step.index("mp_level_tele_steer(r, base, bots);"))
+        self.assertLess(step.index("mp_level_tele_steer(r, base, bots);"), step.index("mp_level_bot_act(r, p);"))
         self.assertIn("#define MP_TELE_FLASH_TICKS 30", lv)
         self.assertIn("alpha << 24 | 0x59ff59u", lv)   # 0.35, 1.0, 0.35
         hud = (ROOT / "src/mp_hud.h").read_text(encoding="utf-8")

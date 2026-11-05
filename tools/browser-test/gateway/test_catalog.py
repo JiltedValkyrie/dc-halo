@@ -25,10 +25,10 @@ def signed_catalog(address='8.8.4.4',port=5150,now=None):
     now=int(time.time()) if now is None else now
     keyid,instance='11'*8,'22'*8
     row=dict(id=hashlib.sha256((keyid+instance).encode()).hexdigest()[:16],key_id=keyid,instance=instance,
-             protocol=1,family='dce-net',network_version=3,build=1,map=0,map_crc=2,mode=0,score=15,
+             protocol=1,family='dce-net',network_version=4,build=1,map=0,map_crc=2,mode=0,score=15,
              players=1,capacity=2,name='Fixture',sequence=1,time=now,game_port=port,
              endpoint=dict(ip=address,port=port),updated=now,expires=now+90,reachable=True)
-    data=dict(protocol=1,family='dce-net',network_version=3,master=dict(key_id=KEY_ID,time=now),
+    data=dict(protocol=1,family='dce-net',network_version=4,master=dict(key_id=KEY_ID,time=now),
               ttl=90,truncated=False,servers=[row])
     return sign(data,now)
 

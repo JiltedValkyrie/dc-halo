@@ -29,12 +29,11 @@ class GuestState(unittest.TestCase):
         sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
         self.assertTrue((sh4zam / "sh4zam/shz_sh4zam.h").is_file())
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        start = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
+        start = level.index("/* Host: one per guest, slot p is remote[p - 1].")
         generated = level[start:level.index("} mp_online_t;", start) + len("} mp_online_t;")]
         generated += r'''
-_Static_assert(sizeof(mp_online_t)==4264,"online context");
-_Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
-typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;} mp_run_t;
+_Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"a network match costs less than the bots' A* work");
+typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;float bot_camo[7];gthrow_t gthrow[7];struct {uint8_t alive;} body[8];} mp_run_t;
 static mp_run_t *mp_run;
 static int mp_level_bot_slot(int p) {
     int slot=mp_run->match.actor_of[p];
@@ -42,9 +41,9 @@ static int mp_level_bot_slot(int p) {
 }
 static int mp_level_bot_spawn(mp_run_t *r,int p,const mp_start_t *s) {
     if(fail_spawn) return -1;
-    CHECK(p==1); born_remote++;
-    gameplay.actors[5]=(gameplay_actor_t){.id=0,.occupied=1,.state=GP_IDLE,.max_body=75,.max_shield=90};
-    memcpy(gameplay.actors[5].pos,s->pos,12); mp_match_bind(&r->match,p,5); return 0;
+    born_remote++;
+    gameplay.actors[4+p]=(gameplay_actor_t){.id=(uint32_t)p-1u,.occupied=1,.state=GP_IDLE,.max_body=75,.max_shield=90};
+    memcpy(gameplay.actors[4+p].pos,s->pos,12); mp_match_bind(&r->match,p,4+p); return 0;
 }
 static void mp_level_human_spawn(const mp_start_t *s) {
     born_local++; gameplay.player.dead=0;
@@ -52,7 +51,11 @@ static void mp_level_human_spawn(const mp_start_t *s) {
     mp_match_human_spawned(&mp_run->match);
 }
 '''
+        begin = level.index("/* The guest's row on this host;")
+        generated += level[begin:level.index('#include "vmu_leaderboard.h"', begin)]
         generated += function(level, "static int mp_level_guest(")
+        generated += function(level, "static void mp_level_gone(")
+        generated += function(level, "static int mp_level_guest_proxy(")
         generated += function(level, "static void mp_level_guest_damage(")
         generated += function(level, "static void mp_level_guest_apply(")
         for name in ("mp_level_remote_stun", "mp_level_remote_damage", "mp_level_receive", "mp_level_damage_send"):
@@ -106,9 +109,10 @@ static void mp_level_human_spawn(const mp_start_t *s) {
         self.assertNotIn("mp_match_died", apply[apply.index("{"):])
         self.assertNotIn("mp_player_killed", apply)
         spawn = function(level, "static int mp_level_bot_spawn(")
-        host_only = spawn[spawn.index("if (r->online.ticket.role == NET_ROLE_HOST) {"):]
+        host_only = spawn[spawn.index("mp_remote_t *o = mp_level_remote(r, p);"):]
+        self.assertIn("if (o) {", host_only)  # mp_level_remote is NULL on a guest
         for field in ("grenades", "plasma", "grenade_type"):
-            write = f"r->online.authority.player[1].{field} ="
+            write = f"r->online.authority.player[p].{field} ="
             self.assertEqual(spawn.count(write), 1)
             self.assertIn(write, host_only)  # guest spawn must retain its received inventory
         self.assertIn("mp_level_guest_apply(&fall_speed, &grounded)", level)

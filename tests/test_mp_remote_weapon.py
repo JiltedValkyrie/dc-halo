@@ -35,16 +35,17 @@ class RemoteWeapon(unittest.TestCase):
         for text, name in ((before, "damage_before_t"), (gameplay, "damage_after_t")):
             start = text.index("typedef struct {\n    float amount;")
             layouts.append(text[start:text.index("} dmg_t;", start) + len("} dmg_t;")].replace("} dmg_t;", f"}} {name};"))
-        begin = level.index("typedef struct {\n    mp_net_ticket_t ticket;")
+        begin = level.index("/* Host: one per guest, slot p is remote[p - 1].")
         online = level[begin:level.index("} mp_online_t;", begin) + len("} mp_online_t;")]
+        begin = level.index("/* The guest's row on this host;")
+        helpers = level[begin:level.index('#include "vmu_leaderboard.h"', begin)]
         generated = "\n".join(layouts) + "\n" + online + """
 _Static_assert(sizeof(damage_before_t)==sizeof(damage_after_t),"reuse damage scratch padding");
-_Static_assert(sizeof(mp_online_t)==4264,"online state budget");
-_Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"reuse existing storage");
+_Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"a network match costs less than the bots' A* work");
 typedef struct {mp_match_t match;mp_online_t online;float pitch[7];gthrow_t gthrow[7];uint8_t gren[7];uint32_t model_tag;} mp_run_t;
 static mp_run_t *mp_run;
-static void mp_level_remote_move(mp_run_t *r,const net_action_t *a) {(void)r;motion_calls++;motion_flags=a->flags;}
-""" + "\n".join(function(level, name) for name in (
+static void mp_level_remote_move(mp_run_t *r,mp_remote_t *o,int p,const net_action_t *a) {(void)r;(void)o;(void)p;motion_calls++;motion_flags=a->flags;}
+""" + helpers + "\n".join(function(level, name) for name in (
             "mp_level_throw_begin", "mp_level_online_assets", "player_throw_begin", "player_throw_step",
             "mp_fire_human_weapon", "mp_level_remote_pickup", "mp_level_remote_weapon", "mp_level_remote_tick"))
         with tempfile.TemporaryDirectory(prefix="mp-remote-weapon-") as temp:

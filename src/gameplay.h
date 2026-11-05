@@ -515,7 +515,9 @@ typedef struct {
     gameplay_player_t player;
     gameplay_actor_t actors[GP_MAX_ACTORS];
     gameplay_pickup_t pickups[GP_MAX_PICKUPS];
+#if DCE_MULTIPLAYER
     uint32_t mp_hurt_id;   /* GP_EVENT_HUMAN_HURT: whose body (its id carries the rumble source) */
+#endif
     gameplay_projectile_t projectiles[GP_MAX_PROJECTILES];
     /* The actor records are a heap pool of persistent_cap entries (one per spawn row at most: a record is looked up by its id first), sized by gameplay_reserve to the
      * campaign's rows (DREAMCAST ADAPTATION, RAM: docs/archive/campaign/CAMPAIGN_RUNTIME.md "Spawn tables sized at load"). The struct holds a pointer: never copy it with `=`;
