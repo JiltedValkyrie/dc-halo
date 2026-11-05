@@ -38736,6 +38736,7 @@ static int mp_level_guest(void) {
 #include <kos/dbglog.h>
 #include <kos/mutex.h>
 #include <kos/thread.h>
+#include <arch/arch.h>
 #include <dc/g2bus.h>
 #include <dc/vblank.h>
 #include <dc/net/broadband_adapter.h>
@@ -38799,6 +38800,47 @@ static void *mp_hb_thread(void *unused) {
  * every thread's saved registers, the code addresses on its stack, what it waits on and the BBA's registers; then every 10 s.
  * No WD rows during a freeze means interrupts off or BL set. */
 extern char _etext;
+extern void irq_dump_regs(int code, irq_t evt);
+extern void *net_wq;   /* net_core.c; layouts below are KOS workqueue.c and kos/workqueue.h */
+typedef struct mp_wq_job { uint64_t time_ms; void (*cb)(void *, struct mp_wq_job *); struct mp_wq_job *next; } mp_wq_job_t;
+typedef struct { mp_wq_job_t *first, **last, *curr; kthread_t *thd; mutex_t lock; condvar_t cond; bool quit; } mp_wq_t;
+#define MP_HOLLY(off) (*(volatile uint32_t *)(0xa05f6900u + (off)))
+static volatile uint32_t mp_irq_count[64], mp_irq_seen[64], mp_irq_masked;
+/* Test images: counts every entry and flags an interrupt taken while the saved SR had IMASK 15 or BL set, which the
+ * SH-4 never does. Runs before KOS's own handler; an event with no handler still panics as KOS would. */
+static void mp_irq_census(irq_t evt, irq_context_t *c, void *d) {
+    static unsigned rows;
+    (void)d;
+    const int inside = irq_inside_int(), code = (inside >> 16) & 0xf;
+    mp_irq_count[(evt >> 5) & 63u]++;
+    if (code == 3 && ((c->sr & 0xf0u) == 0xf0u || (c->sr & 0x10000000u))) {
+        mp_irq_masked++;
+        if (rows < 16u) { rows++; dbglog(DBG_DEAD, "IRQ MASKED evt=%04x sr=%08lx pc=%08lx pr=%08lx step=%s n=%lu\n", (unsigned)evt, (unsigned long)c->sr, (unsigned long)c->pc, (unsigned long)c->pr, mp_crumb_last, (unsigned long)mp_irq_masked); }
+    }
+    if ((evt & 0xfu) || evt >= 0x900u || !irq_get_handler(evt).hdl) {
+        if (rows < 16u) { rows++; dbglog(DBG_DEAD, "IRQ NOHANDLER evt=%04x code=%d chcr0=%08lx\n", (unsigned)evt, code, (unsigned long)MP_DMAC[3]); }
+        const irq_cb_t u = irq_get_handler(EXC_UNHANDLED_EXC);
+        if (u.hdl) u.hdl(evt, c, u.data); else irq_dump_regs(code, evt);
+        arch_panic("unhandled IRQ/Exception");
+    }
+}
+static void mp_wd_holly(void) {
+    dbglog(DBG_DEAD, "WD holly ist=%08lx,%08lx,%08lx iml6=%08lx,%08lx,%08lx iml4=%08lx,%08lx,%08lx iml2=%08lx,%08lx,%08lx masked=%lu\n",
+           (unsigned long)MP_HOLLY(0x00), (unsigned long)MP_HOLLY(0x04), (unsigned long)MP_HOLLY(0x08), (unsigned long)MP_HOLLY(0x10), (unsigned long)MP_HOLLY(0x14), (unsigned long)MP_HOLLY(0x18),
+           (unsigned long)MP_HOLLY(0x20), (unsigned long)MP_HOLLY(0x24), (unsigned long)MP_HOLLY(0x28), (unsigned long)MP_HOLLY(0x30), (unsigned long)MP_HOLLY(0x34), (unsigned long)MP_HOLLY(0x38), (unsigned long)mp_irq_masked);
+    for (unsigned i = 0; i < 64u; i++) {
+        const uint32_t n = mp_irq_count[i], was = mp_irq_seen[i];
+        mp_irq_seen[i] = n;
+        if (n != was) dbglog(DBG_DEAD, "WD irq %04x +%lu total=%lu\n", i << 5, (unsigned long)(n - was), (unsigned long)n);
+    }
+    const mp_wq_t *const q = net_wq;
+    if (!q) return;
+    const kthread_t *const h = q->lock.holder;
+    dbglog(DBG_DEAD, "WD wq curr=%08lx lock type=%d count=%d holder=%s quit=%d\n", (unsigned long)(uintptr_t)q->curr, (int)q->lock.type, (int)q->lock.count, h ? h->label : "-", (int)q->quit);
+    const mp_wq_job_t *j = q->first;
+    for (unsigned i = 0; j && i < 4u; i++, j = j->next)
+        dbglog(DBG_DEAD, "WD wq job=%08lx due_ms=%lu cb=%08lx\n", (unsigned long)(uintptr_t)j, (unsigned long)j->time_ms, (unsigned long)(uintptr_t)j->cb);
+}
 static int mp_wd_thread(kthread_t *t, void *user) {
     (void)user;
     const irq_context_t *c = &t->context;
@@ -38806,6 +38848,10 @@ static int mp_wd_thread(kthread_t *t, void *user) {
     const kthread_t *holder = t->wait_obj && !strncmp(wait, "mutex", 5) ? ((const mutex_t *)t->wait_obj)->holder : NULL;
     dbglog(DBG_DEAD, "WD thread %s state=%d prio=%d wait=%s obj=%08lx holder=%s pc=%08lx pr=%08lx sr=%08lx sp=%08lx\n", t->label, (int)t->state, (int)t->prio, wait,
            (unsigned long)(uintptr_t)t->wait_obj, holder ? holder->label : "-", (unsigned long)c->pc, (unsigned long)c->pr, (unsigned long)c->sr, (unsigned long)c->r[15]);
+    const kthread_t *const q_next = t->thdq.tqe_next;
+    const int q_linked = t->thdq.tqe_prev && *t->thdq.tqe_prev == t;
+    dbglog(DBG_DEAD, "WD  runq queued=%d linked=%d self=%08lx next=%s flags=%02x cpu_ms=%lu sched_ms=%lu\n", (t->flags & THD_QUEUED) != 0, q_linked, (unsigned long)(uintptr_t)t,
+           q_next ? q_next->label : "-", (unsigned)t->flags, (unsigned long)(t->cpu_time.total / 1000u), (unsigned long)t->cpu_time.scheduled);
     const uint32_t lo = t->stack ? (uint32_t)t->stack : 0x8c000000u, hi = t->stack ? (uint32_t)t->stack + (uint32_t)t->stack_size : 0x8d000000u, text = (uint32_t)&_etext;
     uint32_t at = c->r[15] & ~3u, found[4]; unsigned n = 0, rows = 0;
     for (unsigned i = 0; i < 512 && at >= lo && at + 4u <= hi && rows < 3; i++, at += 4u) {
@@ -38828,6 +38874,7 @@ static void mp_wd_vblank(uint32_t code, void *data) {
     dbglog(DBG_DEAD, "WD bba cmd=%02x intr=%04x mask=%04x tx=%08lx,%08lx,%08lx,%08lx head=%04x tail=%04x chcr0=%08lx\n", (unsigned)g2_read_8(MP_NIC(RT_CHIPCMD)), (unsigned)g2_read_16(MP_NIC(RT_INTRSTATUS)), (unsigned)g2_read_16(MP_NIC(RT_INTRMASK)),
            (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 4)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 8)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 12)),
            (unsigned)g2_read_16(MP_NIC(RT_RXBUFHEAD)), (unsigned)g2_read_16(MP_NIC(RT_RXBUFTAIL)), (unsigned long)MP_DMAC[3]);
+    mp_wd_holly();
     thd_each(mp_wd_thread, NULL);
 }
 #endif
@@ -40518,6 +40565,7 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
         const kthread_attr_t hb = { .create_detached = true, .stack_size = 16 * 1024, .prio = PRIO_DEFAULT - 1, .label = "mp-heartbeat" };
         hb_started = thd_create_ex(&hb, mp_hb_thread, NULL) != NULL;
         vblank_handler_add(mp_wd_vblank, NULL);
+        irq_set_global_handler(mp_irq_census, NULL);
     }
 #endif
     /* Publisher stopped at LOAD (mp_lobby_publish_open): let its TLS job and heap
