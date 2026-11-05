@@ -9,7 +9,7 @@ import unittest
 
 from tests.test_pvp_manifest import MAP, make_stage
 from tools.assets.mp_maps import MP_MAPS
-from tools.net import net_version, pvp_manifest as manifest
+from tools.net import configure_directory, net_version, pvp_manifest as manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -41,6 +41,21 @@ class BuildTimeCheck(unittest.TestCase):
         target.write_bytes(body)
         with self.assertRaisesRegex(net_version.VersionError, "differs from its manifest"):
             net_version.check(self.elf, self.root)
+
+    def stage_config(self, version):
+        (self.root / "DIRDCE.CFG").write_bytes(b"DCEDIR02" + version.to_bytes(2, "little") + bytes(40))
+
+    def test_a_config_from_an_older_version_stops_the_image(self):
+        current = configure_directory.network_version("dce")
+        self.stage_config(current - 1)
+        with self.assertRaisesRegex(net_version.VersionError, "DIRDCE.CFG: version"):
+            net_version.check(self.elf, self.root)
+        self.assertEqual(net_version.main(["--configs-only", str(self.root)]), 2)
+
+    def test_a_config_at_the_source_version_passes(self):
+        self.stage_config(configure_directory.network_version("dce"))
+        net_version.check(self.elf, self.root)
+        self.assertEqual(net_version.main(["--configs-only", str(self.root)]), 0)
 
     def test_a_missing_file_stops_the_image(self):
         (self.root / MAP / "weapons.bin").unlink()

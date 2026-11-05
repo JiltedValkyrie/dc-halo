@@ -77,7 +77,8 @@ static void worker_prio(publisher_t *,int);
 static int stopped(void *context) {worker_prio(context,1);publisher_t *p=context;return p->stop&&!p->deleting;}
 static uint32_t ms(void *context) {(void)context;return (uint32_t)timer_ms_gettime64();}
 static void worker_prio(publisher_t *p,int boost) {
-    const int want=boost&&!p->stop&&(uint32_t)(ms(p)-p->lobby_ms)<PUBLISH_LOBBY_LEASE_MS?PRIO_DEFAULT:PRIO_DEFAULT+1;
+    /* The closing DELETE keeps game-thread priority: below the menu it starves, and the row stays listed until the server ages it out. */
+    const int want=p->deleting||(boost&&!p->stop&&(uint32_t)(ms(p)-p->lobby_ms)<PUBLISH_LOBBY_LEASE_MS)?PRIO_DEFAULT:PRIO_DEFAULT+1;
     if(want!=p->worker_prio){p->worker_prio=want;thd_set_prio(thd_get_current(),want);}
 }
 static int entropy(void *context,uint8_t out[64],uint32_t *utc) {(void)context;return directory_platform_seed(out,utc);}
