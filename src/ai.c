@@ -635,8 +635,8 @@ static int grenade_zone(const ai_world_t *w, gameplay_t *g, const gameplay_actor
  * should_dive (:4707-4731): a projectile when a clear side exists and urgency < 7, or urgent (urgency 0 and < 20 ticks to go); a vehicle only when urgent (urgency < 30). try_to_dive
  * (:3495) scores the six clips against the evade direction (global_dive_animation_table :673, best > -0.5, the first of a tie), turns the body along the clip and starts it.
  * DEPARTURES: the probe is the walk of the body to the evade point (body_reach), not the pill test, no height-delta rule, no ledge dive (dive_off_ledges: 0 / 8 wu, the bit is not exported);
- * the body takes the alignment facing at once (OpenCE's impulse aligns it, the turn rate is unread: HYPOTHESIS); a back dive faces away from the evade direction so the clip moves along it
- * (OpenCE :3425-3430 passes the evade vector itself); an actor with no such clip (a10's trimmed graphs, b30's sword class, a crouched actor: gameplay_actor_dive_ticks 0) keeps the walk-off. */
+ * the body takes the alignment facing at once (OpenCE snaps it too: units.c:8782-8790, :9309-9340, no turn rate); a back dive faces away from the evade direction so the clip moves along it
+ * (OpenCE passes the evade vector for front AND back, actions.c:3633-3644: an ADAPTATION, not motion-equal if the back clip moves backward; the tag is unread); the roll is one per notice byte, OpenCE rolls once per danger zone and a nearer different grenade rebuilds the zone (actor_perception.c:5389-5408) and rolls again; no path_re_enters_danger; an actor with no such clip (a10's trimmed graphs, b30's sword class, a crouched actor: gameplay_actor_dive_ticks 0) keeps the walk-off. */
 static float zone_urgency(const gameplay_actor_t *a, const float zone[8], int flying) {   /* ticks until the line reaches the body's sphere: 0 inside, 1e30 never */
     const float px = zone[0] - a->pos[0], py = zone[1] - a->pos[1], pz = flying ? zone[2] - a->pos[2] : 0.0f;
     const float vx = zone[3] * DANGER_PREDICT, vy = zone[4] * DANGER_PREDICT, vz = flying ? zone[5] * DANGER_PREDICT : 0.0f;
