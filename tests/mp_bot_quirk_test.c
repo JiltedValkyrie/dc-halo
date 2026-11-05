@@ -151,6 +151,17 @@ int main(void) {
         }
     }
 
+    {   /* first sight with eyes: the first shot waits the persona's react time, not the plain skill's */
+        for (int who = 0; who < 2; who++) {
+            reset(2); body[1].pos[0] = 10.0f;
+            mp_bot_t b; mp_bot_init(&b, 0, MP_SKILL_NORMAL, 5); b.persona = (uint8_t)(who ? 0 : CLOWN);
+            mp_bot_out_t o;
+            world.tick = 100; think(&b, &o); world.tick = 200; think(&b, &o);
+            CHECK(b.target == 1, "the bot has the target by now");
+            CHECK(b.react_tick == 100 + mp_bot_react(&b), who ? "a plain bot's first shot waits the skill react ticks" : "the clown's first shot waits 2.5 x the react ticks");
+        }
+    }
+
     /* ---- zerg and coward at low health ---- */
     {
         int retreat_z = 0;
