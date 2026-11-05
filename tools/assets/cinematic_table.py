@@ -43,6 +43,10 @@ PREDICATES = {"camera_time", "sound_impulse_time", "unit_get_custom_animation_ti
 NOT_EMITTED = {
     "cinematic_start": ("CONFIRMED", "the baked scene is the port's cinematic mode: letterbox, player input and HUD off (level.c play_campaign_scene)"),
     "cinematic_stop": ("CONFIRMED", "the scene's end; its near clip reset is the NEAR 0 row"),
+    # b40 extraction (2026-11-05, F86): OpenCE main/main.c:922 main_won_map only sets won_map (and clears saving_map); the scene's last statement and game_win_script's own
+    # (game_won) after `(if (cinematic_skip_start) (cutscene_extraction))` are the same moment, so the one campaign event "win" (convert_campaign.py: game_won -> event win,
+    # campaign_maps/b40.py SKIPPABLE_BODIES) is the OpenCE result (tests/test_campaign_b40.py test_game_won_is_reachable). c20's scene row is run by the VM instead (its option vm).
+    "game_won": ("CONFIRMED", "the level's win: OpenCE main/main.c:922 main_won_map sets won_map; the campaign script game_win_script runs the one `win` event right after the scene (convert_campaign.py game_won, campaign_maps/b40.py), the same moment as this last statement"),
     "camera_control": ("CONFIRMED", "the scene's camera is the scripted camera throughout"),
     "print": ("CONFIRMED", "a console print: nothing on screen in OpenCE either"),
     "object_pvs_activate": ("DEPARTURE", "the port draws every scene actor whatever the PVS (cinematic_models bypasses cluster reach)"),
@@ -51,6 +55,12 @@ NOT_EMITTED = {
     "object_pvs_set_object": ("DEPARTURE", "object activation only (objects.c:512 -> :582 objects_get_activating_cluster_index -> players.c:1807 combined PVS: which objects update, not what is drawn); a baked scene updates every actor"),
     "unit_suspended": ("DEPARTURE", "no unit physics in a baked scene: the units are posed by their clips and paths"),
     "ai_attach_free": ("DEPARTURE", "no AI in a baked scene: the biped exists from its object_create; its command lists are baked walks"),
+    # d20 cinematic_outro / outro_banshees (2026-11-05): `(if (> (list_count (players)) 1) both Banshees, else (if (vehicle_test_seat_list ending_banshee1 "b-driver" (players)) Banshee 1, destroy 2; else Banshee 2, destroy 1))`.
+    # The port is a single player game (co-op is out of scope), so the one-player branch is the OpenCE result: the compiler takes it (build_cinematics.py: list_count is not folded, 0 or 1 is not > 1;
+    # vehicle_test_seat_list answers by the vehicle vehicle_load_magic seated (player0) in) and the scene plays ending_banshee1 and destroys ending_banshee2.
+    "list_count": ("CONFIRMED", "(players) is the one player of the port's single player game, so the `> 1` branch (co-op: both Banshees) is not taken; the compiler takes the one-player branch (hs/hs.c:6152 object_list_count_evaluate)"),
+    "vehicle_test_seat_list": ("CONFIRMED", "true for the Banshee the single player was loaded into (units/units.c:1686 unit_scripting_vehicle_test_seat_list: a unit of the list sits in that seat): the compiler answers by the vehicle vehicle_load_magic seated (player0) in, so Banshee 1 plays and Banshee 2 is destroyed"),
+    "unit": ("CONFIRMED", "hs `unit` hands the object's unit on: a scene object is one thing, the compiler takes the object itself"),
     "cinematic_screen_effect_start": ("MISSING", "screen filters: owned by session b1"),
     "cinematic_screen_effect_stop": ("MISSING", "screen filters: owned by session b1"),
     "cinematic_screen_effect_set_filter": ("MISSING", "screen filters: owned by session b1"),
@@ -201,6 +211,8 @@ def status(row, vm=()):
         return "CONFIRMED", "run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm)", ""
     if name == "object_teleport" and re.match(r"\(object_teleport \(player[01]\)", row["text"]):
         return "DEPARTURE", "the player out of view (OpenCE keeps the unit, hidden by the cinematic); the baked scene has no player unit", ""
+    if name == "vehicle_load_magic" and not ops and row["text"].endswith(" (player1))"):
+        return "DEPARTURE", "co-op only: there is no player 1 in the port's single player game (co-op is out of scope), so (player1) is an empty unit list and units/units.c:5329 vehicle_scripting_load_magic seats nobody; player 0 sits in ending_banshee1", ""
     if name in ("sleep", "sleep_until"):
         return "CONFIRMED", f"waits {row['end'] - row['tick']} ticks (hs_runtime.c {name}: the scene clock)", ""
     if name == "wake":
@@ -212,6 +224,13 @@ def status(row, vm=()):
             return APPROXIMATED[key][0], APPROXIMATED[key][1], ""
     if name == "ai_command_list_by_unit" and not ops and re.search(r"_fire\)$", row["text"]):
         return "MISSING", "a shoot atom at a point for 2 to 3 s (ai/actions.c command list atom shoot; the sentinel fires its weapon at the point): the port plays no actor weapon fire in a baked scene; needs the sentinel's weapon projectile from its muzzle marker toward the list's point", ""
+    seat = re.match(r"\(unit_enter_vehicle \(player([01])\) ", row["text"]) if name == "unit_enter_vehicle" and not ops else None
+    if seat:
+        # b40 insertion (2026-11-05): pelican_up seats the players in the Pelican. The campaign VM runs the wake of pelican_up after the movie (scene option vm), where convert_campaign.py
+        # compiles player 0's seat to the vehicle event `enter` (units/units.c:4799 unit_scripting_enter_vehicle) and notes that player 1 does not exist.
+        if seat.group(1) == "1":
+            return "DEPARTURE", "co-op only: there is no player 1 in the port's single player game (co-op is out of scope), so no unit takes the seat (convert_campaign.py notes it)", ""
+        return "DEPARTURE", "the baked scene has no player unit, so the Chief is not drawn in the Pelican for the scene's remaining ticks; the campaign VM runs this wake after the movie and seats player 0 there (convert_campaign.py unit_enter_vehicle -> vehicle event enter, units/units.c:4799 unit_scripting_enter_vehicle), the gameplay ride starts seated", ""
     if ops:
         return "CONFIRMED", "", ""
     if name == "object_create" and "object_without_renderable_model" not in delta:

@@ -11,11 +11,8 @@ Weapon departure outside the table: the 3 initial weapons of the scene's units (
 | status | statements |
 | --- | ---: |
 | CONFIRMED | 41 |
-| DEPARTURE | 4 |
+| DEPARTURE | 6 |
 | HYPOTHESIS | 2 |
-| MISSING | 2 |
-
-Missing, by function: `unit_enter_vehicle` x2
 
 ## Statements
 
@@ -55,8 +52,8 @@ Missing, by function: `unit_enter_vehicle` x2
 | 300 | 0:10.0 | pelican_up | `(object_create insertion_pelican)` | hs/hs.c:5970 hs_object_create_evaluate | CREATE | CONFIRMED |  |
 | 300 | 0:10.0 | pelican_up | `(object_teleport insertion_pelican insertion_pelican_1)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
 | 300 | 0:10.0 | pelican_up | `(recording_play insertion_pelican insertion_pelican_in [recording 19])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
-| 300 | 0:10.0 | pelican_up | `(unit_enter_vehicle (player0) insertion_pelican "p-riderlf")` | hs/hs.c:7075 unit_scripting_enter_vehicle_evaluate | - | MISSING | not compiled by build_cinematics.py |
-| 300 | 0:10.0 | pelican_up | `(unit_enter_vehicle (player1) insertion_pelican "p-riderrf")` | hs/hs.c:7075 unit_scripting_enter_vehicle_evaluate | - | MISSING | not compiled by build_cinematics.py |
+| 300 | 0:10.0 | pelican_up | `(unit_enter_vehicle (player0) insertion_pelican "p-riderlf")` | hs/hs.c:7075 unit_scripting_enter_vehicle_evaluate | - | DEPARTURE | the baked scene has no player unit, so the Chief is not drawn in the Pelican for the scene's remaining ticks; the campaign VM runs this wake after the movie and seats player 0 there (convert_campaign.py unit_enter_vehicle -> vehicle event enter, units/units.c:4799 unit_scripting_enter_vehicle), the gameplay ride starts seated |
+| 300 | 0:10.0 | pelican_up | `(unit_enter_vehicle (player1) insertion_pelican "p-riderrf")` | hs/hs.c:7075 unit_scripting_enter_vehicle_evaluate | - | DEPARTURE | co-op only: there is no player 1 in the port's single player game (co-op is out of scope), so no unit takes the seat (convert_campaign.py notes it) |
 | 300 | 0:10.0 | cutscene_insertion_a | `(recording_kill awake_1)` | hs/hs.c:6498 recorded_animation_kill_evaluate | RECORDING | CONFIRMED |  |
 | 300 | 0:10.0 | cutscene_insertion_a | `(object_teleport awake_1 grunt_panic_base)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED | run by the campaign VM before / after the scene, in the script's order (convert_campaign scene_with_vm, the row's option vm) |
 | 300 | 0:10.0 | cutscene_insertion_a | `(custom_animation awake_1 b40 "b40_runaway" false)` | hs/hs.c:6964 unit_start_user_animation_evaluate -> unit_start_user_animation units/units.c:4093 | ANIMATION | CONFIRMED |  |

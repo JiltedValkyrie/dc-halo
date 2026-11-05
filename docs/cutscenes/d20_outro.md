@@ -8,11 +8,9 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | status | statements |
 | --- | ---: |
-| CONFIRMED | 19 |
+| CONFIRMED | 22 |
+| DEPARTURE | 1 |
 | HYPOTHESIS | 1 |
-| MISSING | 4 |
-
-Missing, by function: `list_count` x1, `unit` x1, `vehicle_load_magic` x1, `vehicle_test_seat_list` x1
 
 ## Statements
 
@@ -27,12 +25,12 @@ Missing, by function: `list_count` x1, `unit` x1, `vehicle_load_magic` x1, `vehi
 | 30 | 0:01.0 | cinematic_outro | `(sleep 15)` | hs/hs.c:5767 | - | CONFIRMED | waits 15 ticks (hs_runtime.c sleep: the scene clock) |
 | 45 | 0:01.5 | cinematic_outro | `(fade_in 1.0 1.0 1.0 30)` | hs/hs.c:10113 player_effect_screen_fade_in_evaluate | FADE | CONFIRMED |  |
 | 45 | 0:01.5 | cinematic_outro | `(vehicle_load_magic ending_banshee1 "b-driver" (player0))` | hs/hs.c:7218 vehicle_scripting_load_magic_evaluate -> vehicle_scripting_load_magic units/units.c:5329 | CREATE | CONFIRMED |  |
-| 45 | 0:01.5 | cinematic_outro | `(vehicle_load_magic ending_banshee2 "b-driver" (player1))` | hs/hs.c:7218 vehicle_scripting_load_magic_evaluate -> vehicle_scripting_load_magic units/units.c:5329 | - | MISSING | not compiled by build_cinematics.py |
-| 45 | 0:01.5 | outro_banshees | `(list_count (players))` | hs/hs.c:6152 object_list_count_evaluate | - | MISSING | not compiled by build_cinematics.py |
-| 45 | 0:01.5 | outro_banshees | `(vehicle_test_seat_list ending_banshee1 "b-driver" (players))` | hs/hs.c:7091 unit_scripting_vehicle_test_seat_list_evaluate -> unit_scripting_vehicle_test_seat_list units/units.c:1686 | - | MISSING | not compiled by build_cinematics.py |
+| 45 | 0:01.5 | cinematic_outro | `(vehicle_load_magic ending_banshee2 "b-driver" (player1))` | hs/hs.c:7218 vehicle_scripting_load_magic_evaluate -> vehicle_scripting_load_magic units/units.c:5329 | - | DEPARTURE | co-op only: there is no player 1 in the port's single player game (co-op is out of scope), so (player1) is an empty unit list and units/units.c:5329 vehicle_scripting_load_magic seats nobody; player 0 sits in ending_banshee1 |
+| 45 | 0:01.5 | outro_banshees | `(list_count (players))` | hs/hs.c:6152 object_list_count_evaluate | - | CONFIRMED | (players) is the one player of the port's single player game, so the `> 1` branch (co-op: both Banshees) is not taken; the compiler takes the one-player branch (hs/hs.c:6152 object_list_count_evaluate) |
+| 45 | 0:01.5 | outro_banshees | `(vehicle_test_seat_list ending_banshee1 "b-driver" (players))` | hs/hs.c:7091 unit_scripting_vehicle_test_seat_list_evaluate -> unit_scripting_vehicle_test_seat_list units/units.c:1686 | - | CONFIRMED | true for the Banshee the single player was loaded into (units/units.c:1686 unit_scripting_vehicle_test_seat_list: a unit of the list sits in that seat): the compiler answers by the vehicle vehicle_load_magic seated (player0) in, so Banshee 1 plays and Banshee 2 is destroyed |
 | 45 | 0:01.5 | outro_banshee1 | `(object_teleport ending_banshee1 outro_banshee1)` | hs/hs.c:6072 hs_object_teleport_evaluate | MOVE | CONFIRMED |  |
 | 45 | 0:01.5 | outro_banshee1 | `(recording_play (unit outro_banshee1 [recording 5])` | hs/hs.c:6450 recorded_animation_play_evaluate -> recorded_animation_play cutscene/recorded_animations.c:634 | RECORDING, VPATH | HYPOTHESIS | the recorded controls run through the vehicle physics offline |
-| 45 | 0:01.5 | outro_banshee1 | `(unit ending_banshee1)` | hs/hs.c:5393 | - | MISSING | not compiled by build_cinematics.py |
+| 45 | 0:01.5 | outro_banshee1 | `(unit ending_banshee1)` | hs/hs.c:5393 | - | CONFIRMED | hs `unit` hands the object's unit on: a scene object is one thing, the compiler takes the object itself |
 | 45 | 0:01.5 | outro_banshees | `(object_destroy ending_banshee2)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
 | 45 | 0:01.5 | cinematic_outro | `(sleep 100)` | hs/hs.c:5767 | - | CONFIRMED | waits 100 ticks (hs_runtime.c sleep: the scene clock) |
 | 145 | 0:04.8 | cinematic_outro | `(sound_class_set_gain "ambient_machinery" 0.0 3)` | hs/hs.c:10690 sound_class_set_gain_evaluate | SOUND_CLASS | CONFIRMED |  |
