@@ -12,15 +12,15 @@ def read(name):
 
 
 class Emotion(unittest.TestCase):
-    def test_compiler_gates_a10(self):
+    def test_compiler_runs_on_a10(self):   # a10 too (her order 2026-11-05)
         bc = read("tools/assets/build_cinematics.py")
         self.assertIn("EMOTION = 39", bc)
-        self.assertIn('name == "unit_set_emotion" and MAP != "a10"', bc)
+        self.assertIn('elif name == "unit_set_emotion":', bc)
 
     def test_mouth_blob_spare_word(self):
         ca = read("tools/assets/convert_anims.py")
         self.assertIn("def emotion_source_clip(antr):", ca)
-        self.assertIn("emotion=bool(melee)", ca)   # a10 (no melee) keeps the spare word 0
+        self.assertIn("emotion=bool(melee or A10_TRIM)", ca)   # a10 (trimmed bake) writes the spare word too; only --no-a10-trim keeps 0
         anim = read("src/anim.c")
         self.assertIn("int anim_emotion_find(", anim)
         self.assertIn("if (!word) return -1;", anim)
