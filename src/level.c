@@ -422,10 +422,10 @@ static const pvr_init_params_t level_pvr_fsaa = {
 };
 static uint32_t verts_left;
 #if DCE_MULTIPLAYER
-/* F-MP-VRAM-TA (MP ELF, a match only): the vertex bank 64 KB smaller, 128 KB more texture RAM (KOS lays out both banks twice in the 64-bit view). Both lists' whole budget still fits with room for
- * 3,400 polygon headers; a frame never gets near it: Blood Gulch peaks about 7,000 vertices (Flycast) against 60,000. The budget is unchanged, so what draws is unchanged. */
-#define MP_VERTEX_BUF (2u * 1024u * 1024u - 64u * 1024u)
-_Static_assert(MP_VERTEX_BUF >= 2u * LIST_VERTEX_BUDGET * 32u + 96u * 1024u, "both list budgets and their headers fit");
+/* F-MP-VRAM-TA (MP ELF, a match only): the vertex bank 128 KB smaller, 256 KB more texture RAM (KOS lays out both banks twice in the 64-bit view); the Warthog's pictures take about 94 KB of it. Both lists' whole budget still fits with room for
+ * 1,400 polygon headers; a frame never gets near it: Blood Gulch peaks about 8,400 vertices (Flycast) against 60,000. The budget is unchanged, so what draws is unchanged. */
+#define MP_VERTEX_BUF (2u * 1024u * 1024u - 128u * 1024u)
+_Static_assert(MP_VERTEX_BUF >= 2u * LIST_VERTEX_BUDGET * 32u + 44u * 1024u, "both list budgets and their headers fit");
 static uint32_t level_vtx_bytes = 2u * 1024u * 1024u;
 #define LEVEL_VTX_BYTES level_vtx_bytes
 #else

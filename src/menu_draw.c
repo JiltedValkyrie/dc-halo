@@ -1425,7 +1425,10 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         for (unsigned i = 0; i < NET_MAX_PLAYERS; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], opp_colour_argb(v->slots[i].colour));
         s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 18, v->can_start ? "Both players are ready. Select START." : net_joined(v) ? "Waiting for both players to be ready." : m->mp_kind == MP_KIND_FIND ? "Waiting for another console to join." : MP_ALONE(m), MW_MUTE, 100);
 #if DCE_MULTIPLAYER
-        if (v->link == NET_LINK_MODEM) s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 36, "Dial-up compatibility mode: vehicles update less often", MW_MUTE, 100);
+        if (v->link == NET_LINK_MODEM) {   /* two lines, as JOIN's note wraps it: one would leave the panel */
+            s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 36, "Dial-up compatibility mode: vehicles", MW_MUTE, 100);
+            s->text(s->user, MW_FONT_SMALL, CARD_X, top + NET_MAX_PLAYERS * NET_PLATE_PITCH + 52, "update less often", MW_MUTE, 100);
+        }
 #endif
     } else {
         card_t c = { 0 };
