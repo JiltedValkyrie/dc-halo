@@ -31,11 +31,12 @@ class WakeLists(unittest.TestCase):
 
 
 class MusicCarry(unittest.TestCase):
-    def test_only_d20_captain_and_fall_carry(self):
+    def test_only_d20_and_a10_carry(self):
         carry = {}
         for name in ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"):
             carry[name] = tuple(getattr(importlib.import_module("campaign_maps." + name), "CINEMATIC_MUSIC_CARRY", ()))
         self.assertEqual(("d20_captain_music", "d20_fall_music"), carry.pop("d20"))
+        self.assertEqual(("x10_music04", "x20_music_4"), carry.pop("a10"))   # Scholar 2026-11-05: the only x10 / x20 / x30 cues that outlast their scene
         self.assertEqual({}, {k: v for k, v in carry.items() if v})
 
     def test_music_carry_by_sound_name(self):
@@ -78,8 +79,8 @@ class NoneSpeaker(unittest.TestCase):
     def test_monitor_line(self):
         self.assertEqual(compiler("c20", self.PATHS, {7: 11}, self.MODELS, {7}).none_speaker(3), 7)
 
-    def test_a10_is_frozen(self):
-        self.assertEqual(compiler("a10", self.PATHS, {5: 10}, self.MODELS, {5}).none_speaker(1), -1)
+    def test_a10_gets_the_speaker_too(self):   # her order 2026-11-05: a10 gets the fixes
+        self.assertEqual(compiler("a10", self.PATHS, {5: 10}, self.MODELS, {5}).none_speaker(1), 5)
 
     def test_unknown_tag(self):
         self.assertEqual(compiler("d40", self.PATHS, {5: 10}, self.MODELS, {5}).none_speaker(99), -1)

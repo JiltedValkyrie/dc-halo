@@ -301,7 +301,7 @@ TINT_BOUNDS = ("clip", "clip and normalize", "scale to fit")                  # 
 TINT_PATTERN = ("constant alpha 0", "1 clamp x", "constant color 0", "clamp x", "constant alpha 0", "clamp x", "constant color 1", "clamp x")
 DEFENSE_TYPES = ("hide behind shield", "danger", "low shields")   # danger / low shields only for the PANIC_ACTRS (F-GRUNT-PANIC): the panic block, no defensive crouch
 PANIC_ACTRS = ("grunt", "elite")     # actr names (path leaf) whose panic block is kept besides the Jackal's; marines, crew, flood and the stealth elites (crouch type never) stay out
-PANIC_ROWS_OFF_MAPS = ("a10",)       # a10 FROZEN (F78 / F82): its weapons.bin keeps the Jackal rows only, byte for byte as before F-GRUNT-PANIC
+PANIC_ROWS_OFF_MAPS = ()           # maps whose weapons.bin keeps the Jackal rows only (none: a10 got the panic rows too, her order 2026-11-05)
 DEFENSE_FLAG_BITS = ((5, 1), (28, 2), (29, 4), (23, 8))   # actr flag bit -> row flag: crouch try not to move, cannot move crouching,
                                                           # fixed crouch facing, crouch when hiding from unopposable enemy
 LEADER_KINDS = {"elite": actor_kinds.GP_ELITE, "jackal": actor_kinds.GP_JACKAL, "grunt": actor_kinds.GP_GRUNT, "hunter": actor_kinds.GP_HUNTER, "marine": actor_kinds.GP_MARINE,
@@ -1399,7 +1399,7 @@ class Defenses:
 
     def __init__(self, panic_rows=True):
         self.records, self.infos, self.by_tag = [], [], {}
-        self.panic_rows = panic_rows   # False: only the Jackal's hide behind shield row (a10)
+        self.panic_rows = panic_rows   # False: only the Jackal's hide behind shield row (PANIC_ROWS_OFF_MAPS)
 
     def add(self, actr):
         """Row index of the actr's defense block, 0xFF when the runtime does not model its kind (or no actr)."""

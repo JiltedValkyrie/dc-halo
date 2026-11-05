@@ -496,9 +496,7 @@ class Compiler:
     def none_speaker(self, tag):
         """F-CINE-MOUTH-SPEAKER (ADDITION, not OpenCE): a dialogue line whose script source is `none` (sound_impulse_start ... none: scripted_sound_new game_sound.c:525-583 plays it unspatialized,
         sound_manager.c:3657-3666 moves no mouth) gets the speaker its tag names (`..._030_chief`, `..._310_monitor`) when exactly one object of that character exists in the scene, else -1 (no mouth).
-        Not a10 (frozen, its none lines stay mouthless)."""
-        if self.map_name == "a10":
-            return -1
+        a10 too (her order 2026-11-05)."""
         match = re.search(r"_\d+_([a-z]+)$", self.dialogue_paths.get(tag, ""))
         model = SPEAKER_SUFFIX_MODELS.get(match.group(1)) if match else None
         if not model:
@@ -1423,7 +1421,7 @@ class Compiler:
                 self.emit(SCALE, index, values=[scale])
                 if index in self.active:
                     self.active[index][6] = scale
-        elif name == "sound_class_set_gain" and MAP != "a10":   # a10's scenes stay as the frozen b10 bake (x10 is frozen; the rows stay counted, not played)
+        elif name == "sound_class_set_gain":   # a10 too (her order 2026-11-05: a10 gets the fixes; F-SCENE-SOUND-CLASS)
             # sound/sound_classes.c sound_class_set_gain: every class whose name contains the string gets the desired gain over `ticks` (sndclass.c); the scenes mute the game's own sounds
             # (footsteps, weapon fire, ambient loops ...) and restore them. A string the table does not know is counted, not guessed.
             klass = str(val(0))
@@ -1445,7 +1443,7 @@ class Compiler:
                 else:
                     self.emit(VARIANT, index, number & 0xFFFF)
                     self.approximations["permutation_is_object_variant"] += 1
-        elif name == "unit_set_emotion" and MAP != "a10":   # (a10 frozen)
+        elif name == "unit_set_emotion":   # a10 too (F155: Keyes / Cortana faces, her order 2026-11-05)
             # units.c:4051 unit_set_emotion: unit.animation.emotion_index; units.c:11390-11420 overlays frame `emotion` of the stand seat's emotions clip (Cortana, the captain)
             index, emotion = val(0), int(val(1))
             if index in self.templates and 0 <= emotion < 4096:
@@ -1717,7 +1715,7 @@ class Compiler:
             # player_effect_screen_fade_in / _out (player_effects.c:432-460): colour, short ticks, from now
             rgb = [min(1.0, max(0.0, float(val(i)))) for i in range(3)]
             self.emit(FADE, int(name == "fade_out"), max(0, min(32767, round(val(3)))), rgb)
-        elif name in ("cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter_desaturation_tint") and MAP != "a10":   # a10 frozen
+        elif name in ("cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter_desaturation_tint"):   # a10 too (her order 2026-11-05)
             # rasterizer_cinematics.c:193 start (clear), :463 stop, :402 tint (a direct store); nothing else needed from the script
             if name.endswith("start"):
                 self.emit(SCREEN_FX, 0, 1 if val(0) else 0)
@@ -1725,10 +1723,10 @@ class Compiler:
                 self.emit(SCREEN_FX, 1)
             else:
                 self.emit(SCREEN_FX, 3, 0, tuple(min(1.0, max(0.0, float(val(i)))) for i in range(3)))
-        elif name == "cinematic_screen_effect_set_video" and MAP != "a10":
+        elif name == "cinematic_screen_effect_set_video":
             # rasterizer_cinematics.c:409-461 (hs.c:11445: short overbright 0 none / 1 2x / 2 4x, real noise; the code order, not the help text's): noise pinned 0..1 (the c10 x50 scripts pass 2.0)
             self.emit(SCREEN_FX, 4, max(0, min(2, int(val(0)))), (min(1.0, max(0.0, float(val(1)))),))
-        elif name == "cinematic_screen_effect_set_filter" and MAP != "a10":
+        elif name == "cinematic_screen_effect_set_filter":
             # rasterizer_cinematics.c:246: light lo / hi, desaturation lo / hi, additive, seconds. Every scripted call is additive; a non-additive one is not compiled
             if val(4):
                 self.emit(SCREEN_FX, 2, 0, (*(min(1.0, max(0.0, float(val(i)))) for i in range(4)), 1.0, max(0.0, min(600.0, float(val(5))))))

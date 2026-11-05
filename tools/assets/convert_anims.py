@@ -379,7 +379,7 @@ def emotion_source_clip(antr):
 
 def bake_mouth(antr, index, emotion=False):
     """OpenCE units.h _unit_seat_animation_mouth_aperture, stand seat -> 'DCMA' | int16 DCN2 clip (-1 none) | u16 the emotion overlay's DCN2 clip + 1 (0 none; written only with
-    `emotion`, i.e. for every map but a10, whose anims.pak stays as it was: the spare word is 0 there)."""
+    `emotion`, i.e. for every map: a10 too since 2026-11-05, her order, the default trimmed bake; only a `--no-a10-trim` a10 keeps the word 0)."""
     old = mouth_source_clip(antr)
     emo = emotion_source_clip(antr) if emotion else -1
     return b"DCMA" + struct.pack("<hH", index.get(old, -1) if old >= 0 else -1, index.get(emo, -1) + 1 if emo >= 0 and index.get(emo, -1) >= 0 else 0)
@@ -966,7 +966,7 @@ def bake_map(antr_tag, graph_names, model_nodes, identity=False):
 BODY_TRIM_MAPS = MELEE_MAPS | {"a10"}   # the maps whose player body graph is baked lean (a10 since 2026-11-01, F116: -423 KB; --no-a10-trim = the old whole graph, the golden of tests/test_a10_pak_unchanged.py)
 A10_KEEP_CLIPS = frozenset({"pilot_fidget01", "pilot_fidget02", "pilot_fidget03"})   # F116
 CRYO_MAP = True   # main: the map has a cryotube machine (only a10: level.c campaign_cryo_model), so the Chief keeps the CT-driver seat clips; every other map drops them (-41 KB each, F117)
-A10_TRIM = False   # --a10-trim (main): bake a10's actor and body graphs lean too, as the other maps (the P0 RAM piece; the default pak stays byte-identical until it is accepted); keeps the emotion clip
+A10_TRIM = False   # --a10-trim (main): bake a10's actor and body graphs lean too, as the other maps (the P0 RAM piece; keeps the emotion clip, and bake_mouth writes its DCMA spare word for it)
 ACTOR_TRIM_MAPS = MELEE_MAPS | {"a10"}   # the maps whose AI actors' graphs are baked lean (actor_keep); a10 since 2026-11-01 (F116; scholar signed the allowlist)
 CRYO_SEAT = "ct-driver"   # the cryo tube (level.c: the seated and exiting Chief of a campaign_cryo_model machine); no vehicle palette names it
 IDLE_NAMES = ("stand pistol idle", "stand rifle idle", "alert pistol idle", "alert rifle idle", "stand unarmed idle", "alert unarmed idle", "first-person idle")   # src/anim.c anim_find_idle
@@ -1053,7 +1053,7 @@ def body_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, loc
     mouth = mouth_source_clip(antr)
     if mouth >= 0:
         keep.add(mouth)
-    emotion = emotion_source_clip(antr) if melee or A10_TRIM else -1   # every map but a10: the scenes' unit_set_emotion overlay (Cortana, the captain)
+    emotion = emotion_source_clip(antr) if melee or A10_TRIM else -1   # every map (a10 trimmed too): the scenes' unit_set_emotion overlay (Cortana, the captain)
     if emotion >= 0:
         keep.add(emotion)
     fire_blob, fire_rep = bake_fire(antr, anims, fields, index) if locomotion else (None, {"with_clips": 0})
@@ -1145,7 +1145,7 @@ def actor_keep(antr, anims, fields, clip_key_rows, index, melee, seat_labels, la
     mouth = mouth_source_clip(antr)
     if mouth >= 0:
         keep.add(mouth)
-    emotion = emotion_source_clip(antr) if melee or A10_TRIM else -1   # every map but a10: the scenes' unit_set_emotion overlay (Cortana, the captain)
+    emotion = emotion_source_clip(antr) if melee or A10_TRIM else -1   # every map (a10 trimmed too): the scenes' unit_set_emotion overlay (Cortana, the captain)
     if emotion >= 0:
         keep.add(emotion)
     fire_blob, fire_rep = bake_fire(antr, anims, fields, index)
@@ -1608,7 +1608,7 @@ def main(argv):
             if mt in pairs and by_index[at].node["units"]:   # a biped graph: its stand seat weapon classes
                 stance, stance_rows = bake_stances(by_index[at].node, index_of(at), airborne=melee)
                 add(STANCE_KEY | at, stance)
-                add(MOUTH_KEY | at, bake_mouth(by_index[at].node, index_of(at), emotion=bool(melee)))
+                add(MOUTH_KEY | at, bake_mouth(by_index[at].node, index_of(at), emotion=bool(melee or A10_TRIM)))
                 if name in FIREFIGHT_BODY_MAPS:
                     aim_blob, aim_rows = bake_aim(by_index[at].node, index_of(at))
                     add(AIM_KEY | at, aim_blob)
@@ -1666,7 +1666,7 @@ def main(argv):
             if node["units"]:
                 stance, stance_rows = bake_stances(node, index_of(at), airborne=melee)
                 add(STANCE_KEY | at, stance)
-                add(MOUTH_KEY | at, bake_mouth(node, index_of(at), emotion=bool(melee)))
+                add(MOUTH_KEY | at, bake_mouth(node, index_of(at), emotion=bool(melee or A10_TRIM)))
                 if name in FIREFIGHT_BODY_MAPS:
                     aim_blob, aim_rows = bake_aim(node, index_of(at))
                     add(AIM_KEY | at, aim_blob)
