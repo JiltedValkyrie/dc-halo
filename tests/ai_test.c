@@ -994,6 +994,13 @@ int main(int argc, char **argv) {
         m->pos[1] = -0.5f; m->goal_valid = 0; m->ai_flags = 0;   /* the other side */
         ai_update(&state, &d, &campaign, &game, &dw);
         CHECK(m->goal_valid && m->goal[1] < -5.9f);
+        m->target = -1; m->vis = 1; m->goal_valid = 0; m->ai_flags = 0;   /* firing at a target it sees (the active class): no walk-off, it is run over (actions.c:4776) */
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(!(m->ai_flags & GP_AI_OBEY));
+        m->vis = 0;   /* a target it does not see (pursuit): walks off */
+        ai_update(&state, &d, &campaign, &game, &dw);
+        CHECK(m->goal_valid && (m->ai_flags & GP_AI_OBEY));
+        m->target = -2; m->goal_valid = 0; m->ai_flags = 0;
         danger_on = 0;
         m->pos[1] = 1.0f; m->goal_valid = 0; m->ai_flags = 0;   /* no vehicle moving: the AI is as before */
         ai_update(&state, &d, &campaign, &game, &dw);
