@@ -55,6 +55,13 @@ static inline int mp_guest_inventory(weapon_t *w, uint8_t slots[NET_INPUT_WEAPON
     return changed;
 }
 
+/* The guest's frame runs no weapon_update, so its own shot shows only in the host's numbers. A shot alone lowers the magazine (weapon.c:1093) or raises the heat (:1094)
+ * of the same weapon in the same hand; a reload, pickup or respawn raises the magazine, and a swap or new life is ruled out here. Compare before and after mp_guest_inventory. */
+static inline int mp_guest_own_shot(const weapon_t *w, unsigned was_kind, int was_mag, float was_heat, int was_selected, int selected, int new_life) {
+    if (new_life || selected != was_selected || w->kind != was_kind || w->kind >= WPN_TYPES) return 0;
+    return w->mag < was_mag || w->heat > was_heat;
+}
+
 static inline void mp_guest_player(gameplay_player_t *p, const net_snap_player_t *s,
         const mp_authority_player_t *a) {
     p->dead = !(s->flags & NET_SNAP_ALIVE);
