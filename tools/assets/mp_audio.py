@@ -30,6 +30,12 @@ def wants_mono(name):
     return is_announcer(n) or n in MONO_EXTRA
 
 
+def true_samples(counted, compression):
+    """sfx_quality.source_samples counts an Xbox IMA block (compression 1) as 64 samples; ffmpeg decodes 65. hill_move (66240 counted, 67275 decoded) was fitted to 21809 Hz,
+    came out at 66540 samples, over the AICA counter, and sfx_areas.py refused it. MP bake only: sfx_quality.py is a campaign bake input."""
+    return counted * 65 // 64 if compression == 1 else counted
+
+
 def patch_audio(mod):
     """Apply to convert_audio (or a stand-in) and return the undo. category() is called with the sound just before pak_channels() for the same permutation (the job loop of main()), so the pair share `last`."""
     old_category, old_channels = mod.category, mod.pak_channels
@@ -43,9 +49,15 @@ def patch_audio(mod):
         return 1 if pak == "sfx" and wants_mono(last[0]) else old_channels(pak, source_channels, enc)
 
     mod.category, mod.pak_channels = category, pak_channels
+    sfxq = getattr(mod, "sfxq", None)
+    old_samples = sfxq.source_samples if sfxq else None
+    if sfxq:
+        sfxq.source_samples = lambda raw, compression, channels: true_samples(old_samples(raw, compression, channels), compression)
 
     def undo():
         mod.category, mod.pak_channels = old_category, old_channels
+        if sfxq:
+            sfxq.source_samples = old_samples
     return undo
 
 
