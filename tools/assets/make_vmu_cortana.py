@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Chibi Cortana for the controller VMU LCD (SETTINGS / VMU SCREENS, VMU_SCREEN_CORTANA): 48x32, 1 bit.
 
-The art is hand-pixelled below (# = dark, . = light, rows in groups of 8 columns so a row is easy to count); nothing is converted from a picture.
-One BASE (hair, face, tiny body), then small hand-drawn patches for the eyes, mouth, chest ring, blush and arms; every frame is the base plus a
-choice of patches. Writes src/vmu_cortana_frames.h (1bpp, top-left first, MSB first, 1 = dark: the layout of vmu_icon.h) and, with --preview DIR,
-a PNG sheet and an ASCII sheet of every frame for review.   Usage: make_vmu_cortana.py [--check] [--preview DIR]
+Hand-pixelled sprites below (# = dark, . = light, space = see-through), in the look of the Dreamcast-era VMU chibis (Soulcalibur): solid masses,
+white detail cut into the black, no outlines. One HEAD and one BODY per view, small patches for the eyes, mouth, arms and legs; every frame is pasted
+together from those. Writes src/vmu_cortana_frames.h (1bpp, top-left first, MSB first, 1 = dark: the layout of vmu_icon.h) and, with --preview DIR,
+PNG sheets and an ASCII sheet of every frame for review.   Usage: make_vmu_cortana.py [--check] [--preview DIR]
 """
 import argparse
 import sys
@@ -15,240 +15,335 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "src" / "vmu_cortana_frames.h"
 
 
-import math
-
-CX = 23.5   # the centre line, between columns 23 and 24
-
-
 class Pix:
     def __init__(self):
         self.p = [[0] * W for _ in range(H)]
 
-    def set(self, x, y, v=1):
-        x, y = int(round(x)), int(round(y))
-        if 0 <= x < W and 0 <= y < H:
-            self.p[y][x] = v
-
-    def line(self, x0, y0, x1, y1, th=1, dotted=False):
-        x0, y0, x1, y1 = [int(round(a)) for a in (x0, y0, x1, y1)]
-        dx, dy = abs(x1 - x0), -abs(y1 - y0)
-        sx, sy = (1 if x0 < x1 else -1), (1 if y0 < y1 else -1)
-        err, n = dx + dy, 0
-        while True:
-            if not dotted or n % 2 == 0:
-                for ox in range(th):
-                    self.set(x0 + ox, y0)
-            if x0 == x1 and y0 == y1:
-                break
-            e2 = 2 * err
-            if e2 >= dy:
-                err += dy
-                x0 += sx
-            if e2 <= dx:
-                err += dx
-                y0 += sy
-            n += 1
-
-    def poly(self, pts, **k):
-        for a, b in zip(pts, pts[1:]):
-            self.line(*a, *b, **k)
-
-    def block(self, x0, y0, w, h):
-        for y in range(y0, y0 + h):
-            for x in range(x0, x0 + w):
-                self.set(x, y)
+    def paste(self, rows, x0, y0):
+        for dy, r in enumerate(rows):
+            for dx, ch in enumerate(r):
+                x, y = x0 + dx, y0 + dy
+                if ch == " " or not (0 <= x < W and 0 <= y < H):
+                    continue
+                self.p[y][x] = 1 if ch == "#" else 0
 
     def art(self):
         return ["".join("#" if v else "." for v in r) for r in self.p]
 
 
-def interp(pts, t):
-    if t <= pts[0][0]:
-        return pts[0][1]
-    for (a, va), (b, vb) in zip(pts, pts[1:]):
-        if t <= b:
-            return va + (vb - va) * (t - a) / (b - a)
-    return pts[-1][1]
+# ---- the head, front view, 20 x 15: the Halo 2 bob, fringe swept to her right (viewer's right), curtains past the chin, white face, big eyes ----
+HEAD = [
+    "......########......",
+    "....############....",
+    "...##############...",
+    "..################..",
+    "..#####.....######..",
+    "..###........#####..",
+    "..###.........####..",
+    "..##..##...##..###..",
+    "..##..##...##..###..",
+    "..##...#...#...###..",
+    "..##...........###..",
+    "..##....#..#...###..",
+    "..##.....##....###..",
+    "...##.#......#.##...",
+    "....#..######....#..",
+]
+EYES_BLINK = ["..........", ".##...##..", ".........."]          # rows 7..9, cols 5..14 of the head
+EYES_HAPPY = [".##...##..", "#..#.#..#.", ".........."]
+MOUTH_GRIN = [".#....#...", "..####...."]                        # rows 11..12, cols 5..14
 
+# three-quarter view (she turns to her left, viewer's right): the face narrows, the far eye thins, the hair swings out on the far side
+HEAD_3Q = [
+    "......########......",
+    "....############....",
+    "...##############...",
+    "..################..",
+    "..########....####..",
+    "..######.......###..",
+    "..######........##..",
+    "..#####..##..##.##..",
+    "..#####..##..##.##..",
+    "..#####...#..#..##..",
+    "..######........##..",
+    "..######...#.#..##..",
+    "..######....#...##..",
+    "...#####........#...",
+    "....###...####...#..",
+]
+HEAD_3Q_L = [r[::-1] for r in HEAD_3Q]   # mirrored: turning back the other way
+# side view: profile to the right, the hair mass behind her, one eye, the nose a notch
+HEAD_SIDE = [
+    "......########......",
+    "....###########.....",
+    "...#############....",
+    "..##############....",
+    "..############..#...",
+    "..###########.......",
+    "..###########.......",
+    "..##########.##.....",
+    "..##########.##.....",
+    "..##########..#.....",
+    "..#########.....#...",
+    "..#########.........",
+    "..#########...#.....",
+    "...#######...##.....",
+    ".....####..###......",
+]
+# back view: all hair, two white strands and the parting
+HEAD_BACK = [
+    "......########......",
+    "....############....",
+    "...#####.########...",
+    "..######.#########..",
+    "..######.#########..",
+    "..######.#########..",
+    "..######.#####.###..",
+    "..######.#####.###..",
+    "..######.#####.###..",
+    "..######.#####.###..",
+    "..######.#####.###..",
+    "..################..",
+    "..################..",
+    "...##############...",
+    "....###......###....",
+]
 
-# The design (her pick, variant B): a full-body Cortana, head 12 rows, the Halo 2 A-line bob (one hair silhouette, a straight fringe doubled on the left, side
-# curtains long past the chin and ending in sharp tips), big anime eyes with a highlight and a lash flick, a tiny smirk, a hourglass line-art body with soft arms,
-# and the chest ring. Hand-set proportions, drawn as 1-px outline. The first run of the sheet showed too much line work on the torso: the chest arcs and the hip
-# lines are gone, the circuit dots stay on the arms and legs only.
-HEAD_HH, TOP = 15, 0
-CURTAIN = 1.3   # the side curtains end at this many head heights from the crown
-OUTER = [(0, 0.35), (0.05, 0.72), (0.12, 0.92), (0.22, 1.0), (0.9, 1.0), (1.0, 1.05), (1.25, 1.0), (1.5, 0.93)]   # hair half-width (of hw) by depth (of hh)
-
-
-def head(c, eyes, smile, hscale=1.0, fshift=0, face="front", swing=(0, 0)):
-    hh = HEAD_HH
-    top = TOP
-    hw = hh * 0.82 * hscale
-    yf = 0.46 * hh
-    fw = 0.70 * hw
-    tip = CURTAIN * hh
-
-    def hair(x, y):
-        u = y / hh
-        if u < 0 or y >= tip:
-            return False
-        xo = interp(OUTER, u if u <= 1.0 else 1.0 + (u - 1.0) * 0.5 / (CURTAIN - 1.0)) * hw
-        xo += swing[0 if x < 0 else 1] * min(1.0, max(0.0, (y - 0.8 * hh) / (tip - 0.8 * hh)))   # the hair swings out below the chin
-        ax = abs(x)
-        if ax > xo:
-            return False
-        if face == "back" and y < hh:
-            return True                                    # back view: hair all over the head
-        if y < yf:
-            return True
-        if y < hh:
-            return ax >= fw
-        return ax >= xo - 0.34 * hw * (tip - y) / (tip - hh)
-    mask = {(xx, yy): hair(xx - CX, yy + 0.5) for yy in range(0, H - top) for xx in range(W)}
-    for (xx, yy), m in mask.items():
-        if not m:
-            continue
-        edge = not (mask.get((xx - 1, yy), False) and mask.get((xx + 1, yy), False) and mask.get((xx, yy - 1), False) and mask.get((xx, yy + 1), False))
-        strand = (xx % 4 == 0) and yy >= 0.5 * hh and abs(xx - CX) >= fw + 1
-        dither = (yy < 0.2 * hh) and ((xx + yy) % 2 == 0)
-        backfill = face == "back" and yy < hh and ((xx + yy) % 2 == 0)
-        if edge or strand or dither or backfill:
-            c.set(xx, top + yy)
-    for xx in range(W):                                    # the straight fringe, doubled on the left (swept)
-        x = xx - CX
-        if abs(x) <= fw and face != "back":
-            c.set(xx, top + round(yf))
-    if face == "back":
-        return
-    fcx = CX + fshift                                      # the face centre: it turns with her
-    ew = max(2, round(0.42 * fw))
-    ex = fw * 0.12 + 1.0 * hscale                                   # the eyes sit clear of the side hair
-    ey = top + round(yf) + max(1, round(0.07 * hh))
-    eh = max(4, min(round(ew * 1.25), int(hh - yf - 5)))
-    for side in (-1, 1):
-        x0 = int(round(fcx - (fw - ex))) if side < 0 else int(round(fcx + (fw - ex) - ew + 1))
-        w = ew
-        if face == "side":                                  # side view: the near eye only
-            if side < 0:
-                continue
-            x0, w = int(round(fcx + 0.5)), 2
-        if eyes == "open" or (eyes == "wink" and side < 0):
-            for dy in range(eh):
-                for dx in range(w):
-                    c.set(x0 + dx, ey + dy)
-            ix = x0 + w - 2 if side < 0 else x0 + 1                      # the highlight, at the inner top corner
-            c.set(ix, ey + 1, 0)
-            c.set(x0 - 1 if side < 0 else x0 + w, ey)                    # the lash flick
-        elif eyes in ("shut", "wink"):
-            c.line(x0, ey + eh - 2, x0 + w - 1, ey + eh - 2)
-            c.set(x0 - 1 if side < 0 else x0 + w, ey + eh - 3)
-        elif eyes == "happy":
-            for dx in range(w):
-                c.set(x0 + dx, ey + eh - 2 - (1 if 0 < dx < w - 1 else 0))
-    cy = top + hh - 1                                                    # the chin: a flat bottom, the jaw rising on both sides, a gap under the V
-    lo = int(round(fcx - 3 * hscale + 0.5))
-    hi = lo + max(3, int(round(6 * hscale)))
-    if face != "side":
-        for x in range(lo, hi):
-            c.set(x, cy)
-        for k in range(1, 4):
-            c.set(lo - k, cy - k)
-            c.set(hi - 1 + k, cy - k)
-    my = ey + eh - 1                                                     # the V smile, 4 wide, 2 tall, between the eyes
-    b = int(round(fcx - 1.5))
-    for x, y in (((int(fcx) + 1, 0), (int(fcx) + 2, 1)) if face == "side" else ((b, 0), (b + 1, 1), (b + 2, 1), (b + 3, 0))):
-        c.set(x, my + y)
-
-
-def body(c, sway, arm_l, arm_r, ring, hscale=1.0, back=False, settle=0):
-    u = HEAD_HH / 13.0
-    uy = 0.60   # the body is squashed in height (chibi): the whole figure, feet included, fits the 32 rows
-    y0 = TOP + HEAD_HH
-
-    def P(xu, yu, s=1):
-        return (CX + s * xu * u * hscale + (sway if yu >= 10.5 else 0), y0 + yu * uy)
-    for s in (-1, 1):
-        c.line(*P(-1.4, -0.4, s), *P(-1.4, 1.2, s))                                       # neck
-        c.line(*P(-1.4, 1.2, s), *P(-5.8, 1.8, s))                                        # shoulders
-        if back:                                                                           # back view: waist, then the hips are drawn below as two rounded halves
-            c.poly([P(-5.0, 3.6, s), P(-4.2, 6.6, s), P(-3.0, 8.0, s)])
-        else:
-            c.poly([P(-5.0, 3.6, s), P(-4.2, 6.6, s), P(-3.4, 8.8, s), P(-4.6, 10.5, s), P(-6.2, 12.2, s), P(-5.8, 14.5, s),
-                    P(-4.6, 17.0, s), P(-3.6, 21.0, s), P(-3.4, 25.0, s), P(-4.8, 26.2, s)])   # the hourglass: chest, waist, hip, thigh, leg, foot
-            c.poly([P(-1.4, 13.6, s), P(-1.7, 18.5, s), P(-2.0, 21.5, s), P(-2.0, 25.0, s), P(-2.2, 26.2, s)])   # the inner leg: the thigh gap, open at the top
-            c.poly([(x, y + settle) for x, y in [P(-5.0, 3.4, s), P(-5.0, 4.6, s), P(-4.3, 5.8, s), P(-3.2, 6.6, s), P(-2.0, 6.6, s), P(-1.2, 5.8, s)]])   # the upper outline (the settle shifts it 1 px)
-        if not back:
-            c.line(*P(-3.0, 19.5, s), *P(-2.9, 24.0, s), dotted=True)                          # the glowing circuit dots, on the lower legs only
-    if back:                                                                               # back view: a rounded shape with a notch at the top centre, a point below
-        mask = ["..##....##..", ".####..####.", "############", "############", ".##########.", "..########..", "...######...", "....####...."]
-        def on(x, y):
-            return 0 <= y < len(mask) and 0 <= x < 12 and mask[y][x] == "#"
-        for y in range(len(mask)):
-            for x in range(12):
-                if on(x, y) and not (on(x - 1, y) and on(x + 1, y) and on(x, y - 1) and on(x, y + 1)):
-                    c.set(18 + x, 20 + y)
-        for s2 in (-1, 1):                                                                  # the legs, from the point of that shape down to the feet
-            c.poly([(CX + s2 * 2.5, 26), (CX + s2 * 3.5, 28), (CX + s2 * 3.5, 30)])
-            c.poly([(CX + s2 * 1.5, 27), (CX + s2 * 1.5, 30)])
-            c.line(CX + s2 * 3.5 - (3 if s2 > 0 else -1) + (3 if s2 > 0 else 0), 31, CX + s2 * 1.5 + (0 if s2 > 0 else 0), 31) if False else None
-            for x in (3, 2, 1):
-                c.set(CX + s2 * (x + 0.5), 31)
-    sh_l, sh_r = P(-5.8, 1.8, 1), P(-5.8, 1.8, -1)
-    # arms: soft, 2 px wide, drawn from the shoulder with an elbow
-    if arm_l == "idle":
-        c.poly([sh_l, P(-7.6, 4.5), P(-8.4, 8.0), P(-9.0, 11.0)], th=2)
-        c.line(*P(-8.1, 5.5), *P(-8.5, 10.0), dotted=True) if False else None
-    else:                                                                                  # knock: the elbow out under the hair, the fist at the glass edge
-        fx = 5 if arm_l == "knock1" else 3
-        c.poly([sh_l, P(-7.6, 4.5), (15, 21.5), (fx + 4, 21.5)], th=2)
-        c.block(fx, 20, 4, 4)
-        if arm_l == "knock2":
-            for x, y in ((0, 19), (1, 24), (2, 18)):
-                c.set(x, y)
-    if arm_r == "idle":
-        c.poly([sh_r, P(-7.6, 4.5, -1), P(-8.4, 8.0, -1), P(-9.0, 11.0, -1)], th=2)
-    else:                                                                                  # wave: the elbow out under the hair, the hand up beside it
-        off = 0 if arm_r == "wave_a" else 1
-        c.poly([sh_r, P(-7.6, 4.5, -1), (36, 21.5), (38 + off, 18)], th=2)
-        c.block(38 + off, 13, 3, 5)
-        c.set(38 + off, 12)
-        c.set(40 + off, 12)
-
-
-# name -> (eyes, smile, sway, left arm, right arm, ring)
-FRAMES = [
-    ("idle_a",   "open",  False, 0, "idle",   "idle",   "a"),
-    ("idle_b",   "open",  False, 1, "idle",   "idle",   "b"),
-    ("blink",    "shut",  False, 0, "idle",   "idle",   "a"),
-    ("wink",     "wink",  True,  1, "idle",   "idle",   "a"),
-    ("smile",    "happy", True,  0, "idle",   "idle",   "a"),
-    ("knock1",   "open",  True,  0, "knock1", "idle",   "a"),
-    ("knock2",   "open",  True,  0, "knock2", "idle",   "a"),
-    ("wave_a",   "open",  True,  1, "idle",   "wave_a", "b"),
-    ("wave_b",   "open",  True,  0, "idle",   "wave_b", "a"),
-    # the swirl: she turns on the spot (front, three-quarter, side, back view, three-quarter, front), the hair swinging out, then settles
-    ("swirl_a",  "open",  False, 0, "idle",   "idle",   "a", {"hscale": 0.8, "fshift": 2, "swing": (2, 0)}),
-    ("swirl_b",  "open",  False, 0, "idle",   "idle",   "a", {"hscale": 0.45, "fshift": 2, "face": "side", "swing": (3, 0)}),
-    ("swirl_c",  "open",  False, 0, "idle",   "idle",   "a", {"face": "back"}),
-    ("swirl_d",  "open",  False, 0, "idle",   "idle",   "a", {"hscale": 0.8, "fshift": -2, "swing": (0, 2)}),
-    ("settle_up",   "open", False, 0, "idle", "idle",   "a", {"settle": -1}),
-    ("settle_down", "open", False, 0, "idle", "idle",   "a", {"settle": 1}),
+# ---- the body, 48 x 17 (rows 15..31): neck, shoulders, arms hanging with a white gap, hourglass, two legs, feet ----
+BODY = [
+    "......................##........................",
+    "..................##########....................",
+    ".................###.######.###.................",
+    ".................##..######..##.................",
+    ".................##..#.##.#..##.................",
+    ".................##...####...##.................",
+    ".................##...####...##.................",
+    "..................#..######..#..................",
+    "....................########....................",
+    "...................##########...................",
+    "...................###....###...................",
+    "....................#.#..#.#....................",
+    "....................###..###....................",
+    "....................###..###....................",
+    "....................###..###....................",
+    "...................####..####...................",
+    "...................####..####...................",
+]
+BODY_SWAY = BODY[:8] + ["." + r[:-1] for r in BODY[8:]]   # the hips and legs 1 px to her left: the idle sway
+# the step: her left foot lifted toward the glass (the foot grows as it comes near), the other leg planted
+BODY_STEP = BODY[:10] + [
+    "...................###....###...................",
+    "...................#.#...#.#....................",
+    "...................###....###...................",
+    "..................####....###...................",
+    "..................####....###...................",
+    "..........................###...................",
+    ".........................####...................",
+]
+# the back view body: no circuit dot
+BODY_BACK = [r.replace("#.##.#", "######").replace("#.#..#.#", "###..###") for r in BODY]
+# side view body (narrow): one leg, the arm pasted in front
+BODY_SIDE = [
+    ".......................##.......................",
+    ".....................######.....................",
+    ".....................######.....................",
+    "....................##.###......................",
+    "....................##.###......................",
+    "....................##..##......................",
+    "....................##.###......................",
+    ".....................#####......................",
+    "......................####......................",
+    "......................####......................",
+    ".......................##.......................",
+    ".......................##.......................",
+    ".......................##.......................",
+    ".......................##.......................",
+    ".......................##.......................",
+    "......................###.......................",
+    ".....................#####......................",
 ]
 
 
-def build(spec):
-    _, eyes, smile, sway, arm_l, arm_r, ring = spec[:7]
-    o = spec[7] if len(spec) > 7 else {}
+# ---- arm patches: pasted over the body; space = see-through, '.' clears the hanging arm ----
+def knock_arm(fx):   # her right arm (viewer's left) out to the glass, the fist at column fx, rows 19..22
+    rows = [[" "] * W for _ in range(9)]   # rows 16..24
+    def put(y, x0, x1, ch="#"):
+        for x in range(x0, x1 + 1):
+            rows[y - 16][x] = ch
+    put(17, 18, 20, ".")   # clear the hanging arm
+    for y in range(18, 23):
+        put(y, 18, 19, ".")
+    put(17, 17, 20)        # the shoulder
+    put(18, 13, 18)
+    put(19, 9, 14)
+    put(20, fx + 4, 10)
+    for y in range(19, 23):
+        put(y, fx, fx + 3)   # the fist
+    return ["".join(r) for r in rows], 0, 16
+
+
+def wave_arm(up):   # her left arm (viewer's right) up beside the head, the hand open; up = 1 tilts it
+    rows = [[" "] * W for _ in range(13)]   # rows 10..22
+    def put(y, x0, x1, ch="#"):
+        for x in range(x0, x1 + 1):
+            rows[y - 10][x] = ch
+    put(17, 27, 29, ".")
+    for y in range(18, 23):
+        put(y, 28, 29, ".")
+    put(17, 27, 31)
+    put(16, 30, 33)
+    put(15, 33, 35)
+    put(14, 34 + up, 36 + up)
+    hx = 36 + up
+    for y in range(10 + up, 14 + up):
+        put(y, hx, hx + 2)
+    put(10 + up, hx + 1, hx + 1, ".")   # the fingers: a notch
+    put(11 + up, hx - 1, hx - 1)
+    return ["".join(r) for r in rows], 0, 10
+
+
+def side_arm():   # the side view: the arm hangs in front
+    return ["##", "##", "##", "##", "##", "##", "#."], 22, 17
+
+
+# ---- the walk-up: a bust (head 22 wide), then the face at the glass (eyes 6 wide), then a wink ----
+BUST = [
+    "..................############..................",
+    "................################................",
+    "...............##################...............",
+    "..............####################..............",
+    ".............#######.......########.............",
+    ".............####.............#####.............",
+    ".............###...............####.............",
+    ".............###...............####.............",
+    ".............###..###.....###..####.............",
+    ".............###..#.#.....#.#..####.............",
+    ".............###..###.....###..####.............",
+    ".............###...##.....##...####.............",
+    ".............###...............####.............",
+    ".............###...............####.............",
+    ".............###......#..#.....####.............",
+    ".............###.......##......####.............",
+    "..............##...............###..............",
+    "...............#.#...........#..#...............",
+    "...............#..#.........#...................",
+    "....................#######.....................",
+    "......................####......................",
+    "......................####......................",
+    "................################................",
+    "..............####.##########.####..............",
+    ".............####..##########..####.............",
+    ".............####..###.##.###..####.............",
+    ".............####..####..####..####.............",
+    ".............####..####..####..####.............",
+    ".............####..##########..####.............",
+    ".............####..##########..####.............",
+    ".............####..##########..####.............",
+    ".............####..##########..####.............",
+]
+
+CLOSE = [
+    "################################################",
+    "################################################",
+    "################################################",
+    "################################################",
+    "################################################",
+    "####################.........###################",
+    "################..............##################",
+    "##############..................################",
+    "############......................##############",
+    "###########........................#############",
+    "##########..........................############",
+    "#########....######........######....###########",
+    "#########....######........######....###########",
+    "#########....#.####........####.#....###########",
+    "#########....######........######....###########",
+    "#########....######........######....###########",
+    "#########.....####..........####.....###########",
+    "#########............................###########",
+    "#########............................###########",
+    "##########..........................############",
+    "##########..........................############",
+    "###########.............#...........############",
+    "###########..........#######.......#############",
+    "############..........#####.......##############",
+    "#############....................###############",
+    "##############..................################",
+    "################..............##################",
+    "##################..........####################",
+    "#####################......#####################",
+    "################################################",
+    "################################################",
+    "################################################",
+]
+CLOSE_WINK = CLOSE[:11] + [
+    "#########....######..................###########",
+    "#########....######..................###########",
+    "#########....#.####..................###########",
+    "#########....######.........#####....###########",
+    "#########....######........##...##...###########",
+    "#########.....####...................###########",
+] + CLOSE[17:]
+
+
+def frame_front(eyes=None, mouth=None, body=BODY, patches=()):
     c = Pix()
-    body(c, sway, arm_l, arm_r, ring, o.get("hscale", 1.0), o.get("face") == "back", o.get("settle", 0))
-    head(c, eyes, smile, o.get("hscale", 1.0), o.get("fshift", 0), o.get("face", "front"), o.get("swing", (0, 0)))
+    c.paste(body, 0, 15)
+    c.paste(HEAD, 14, 0)
+    if eyes:
+        c.paste(eyes, 19, 7)
+    if mouth:
+        c.paste(mouth, 19, 11)
+    for rows, x, y in patches:
+        c.paste(rows, x, y)
     return c.art()
 
 
+def frame_view(head, body, patches=()):
+    c = Pix()
+    c.paste(body, 0, 15)
+    c.paste(head, 14, 0)
+    for rows, x, y in patches:
+        c.paste(rows, x, y)
+    return c.art()
+
+
+def frame_full(rows):
+    c = Pix()
+    c.paste(rows, 0, 0)
+    return c.art()
+
+
+FRAMES = [
+    ("idle_a",     lambda: frame_front()),
+    ("idle_b",     lambda: frame_front(body=BODY_SWAY)),
+    ("blink",      lambda: frame_front(eyes=EYES_BLINK)),
+    ("smile",      lambda: frame_front(eyes=EYES_HAPPY, mouth=MOUTH_GRIN)),
+    ("knock1",     lambda: frame_front(patches=[knock_arm(5)])),
+    ("knock2",     lambda: frame_front(patches=[knock_arm(2), (["#", " ", " ", " ", " ", "#"], 0, 18)])),
+    ("wave_a",     lambda: frame_front(patches=[wave_arm(0)])),
+    ("wave_b",     lambda: frame_front(eyes=EYES_HAPPY, mouth=MOUTH_GRIN, patches=[wave_arm(1)])),
+    ("swirl_a",    lambda: frame_view(HEAD_3Q, BODY)),
+    ("swirl_b",    lambda: frame_view(HEAD_SIDE, BODY_SIDE, [side_arm()])),
+    ("swirl_c",    lambda: frame_view(HEAD_BACK, BODY_BACK)),
+    ("swirl_d",    lambda: frame_view(HEAD_3Q_L, BODY_SWAY)),
+    ("step",       lambda: frame_front(body=BODY_STEP)),
+    ("bust",       lambda: frame_full(BUST)),
+    ("close",      lambda: frame_full(CLOSE)),
+    ("close_wink", lambda: frame_full(CLOSE_WINK)),
+]
+
+
 def validate():
-    for spec in FRAMES:
-        art = build(spec)
-        assert len(art) == H and all(len(r) == W for r in art), spec[0]
+    for name, rows in (("HEAD", HEAD), ("HEAD_3Q", HEAD_3Q), ("HEAD_SIDE", HEAD_SIDE), ("HEAD_BACK", HEAD_BACK)):
+        assert len(rows) == 15 and all(len(r) == 20 for r in rows), name
+    for name, rows in (("BODY", BODY), ("BODY_SWAY", BODY_SWAY), ("BODY_STEP", BODY_STEP), ("BODY_BACK", BODY_BACK), ("BODY_SIDE", BODY_SIDE)):
+        assert len(rows) == 17 and all(len(r) == W for r in rows), name
+    for name, rows in (("BUST", BUST), ("CLOSE", CLOSE), ("CLOSE_WINK", CLOSE_WINK)):
+        assert len(rows) == H and all(len(r) == W for r in rows), (name, [len(r) for r in rows])
+    for n, f in FRAMES:
+        art = f()
+        assert len(art) == H and all(len(r) == W for r in art), n
 
 
 def pack(art):
@@ -281,48 +376,22 @@ def preview(frames, d):
     (d / "vmu_cortana_frames.txt").write_text(
         "\n\n".join("%d %s\n" % (i, n) + "\n".join(r.replace(".", " ").replace("#", "█") for r in art) for i, (n, art) in enumerate(frames)) + "\n", encoding="utf-8")
     from PIL import Image, ImageDraw
-    s, cols, pad = 8, 5, 24
+    s, cols, pad = 8, 4, 24
     rws = (len(frames) + cols - 1) // cols
     cw, ch = W * s + 16, H * s + pad + 16
-    sheet = Image.new("RGB", (cols * cw + 16, rws * ch + 16), (60, 60, 70))
-    dr = ImageDraw.Draw(sheet)
-    for i, (n, art) in enumerate(frames):
-        ox, oy = 16 + (i % cols) * cw, 16 + (i // cols) * ch
-        lcd = Image.new("RGB", (W * s, H * s), (176, 190, 168))   # the LCD's greenish grey, dark pixels near black
-        px = ImageDraw.Draw(lcd)
-        for y, r in enumerate(art):
-            for x, c in enumerate(r):
-                if c == "#":
-                    px.rectangle([x * s, y * s, x * s + s - 1, y * s + s - 1], fill=(24, 30, 28))
-        sheet.paste(lcd, (ox, oy + pad))
-        dr.text((ox, oy + 4), "%d %s" % (i, n), fill=(240, 240, 240))
-    sheet.save(d / "vmu_cortana_frames.png")
-    inv = sheet.copy()   # the same pixels as an inverted LCD (light on dark)
-    dp = ImageDraw.Draw(inv)
-    for i, (n, art) in enumerate(frames):
-        ox, oy = 16 + (i % cols) * cw, 16 + (i // cols) * ch + pad
-        dp.rectangle([ox, oy, ox + W * s - 1, oy + H * s - 1], fill=(20, 28, 26))
-        for y, r in enumerate(art):
-            for x, c2 in enumerate(r):
-                if c2 == "#":
-                    dp.rectangle([ox + x * s, oy + y * s, ox + x * s + s - 1, oy + y * s + s - 1], fill=(150, 235, 200))
-    inv.save(d / "vmu_cortana_frames_inverted.png")
-    by_name = dict(frames)   # the swirl strip: front, three-quarter, side, back view, three-quarter, front, then the settle
-    order = ["idle_a", "swirl_a", "swirl_b", "swirl_c", "swirl_d", "idle_a", "settle_up", "settle_down"]
     for tag, bg, fg in (("lcd", (176, 190, 168), (24, 30, 28)), ("inverted", (20, 28, 26), (150, 235, 200))):
-        sw = Image.new("RGB", (4 * cw + 16, 2 * ch + 16), (60, 60, 70))
-        dq = ImageDraw.Draw(sw)
-        for i, n in enumerate(order):
-            ox, oy = 16 + (i % 4) * cw, 16 + (i // 4) * ch
-            dq.text((ox, oy + 4), "%d %s" % (i, n), fill=(240, 240, 240))
-            dq.rectangle([ox, oy + pad, ox + W * s - 1, oy + pad + H * s - 1], fill=bg)
-            for y, r in enumerate(by_name[n]):
+        sheet = Image.new("RGB", (cols * cw + 16, rws * ch + 16), (60, 60, 70))
+        dr = ImageDraw.Draw(sheet)
+        for i, (n, art) in enumerate(frames):
+            ox, oy = 16 + (i % cols) * cw, 16 + (i // cols) * ch + pad
+            dr.text((ox, oy - pad + 4), "%d %s" % (i, n), fill=(240, 240, 240))
+            dr.rectangle([ox, oy, ox + W * s - 1, oy + H * s - 1], fill=bg)
+            for y, r in enumerate(art):
                 for x, c2 in enumerate(r):
                     if c2 == "#":
-                        dq.rectangle([ox + x * s, oy + pad + y * s, ox + x * s + s - 1, oy + pad + y * s + s - 1], fill=fg)
-        sw.save(d / ("vmu_cortana_swirl_%s.png" % tag))
-    # the real size, as one strip, next to the 1:1 look
-    strip = Image.new("RGB", (len(frames) * (W + 2) + 2, H + 4), (176, 190, 168))
+                        dr.rectangle([ox + x * s, oy + y * s, ox + x * s + s - 1, oy + y * s + s - 1], fill=fg)
+        sheet.save(d / ("vmu_cortana_frames_%s.png" % tag))
+    strip = Image.new("RGB", (len(frames) * (W + 2) + 2, H + 4), (176, 190, 168))   # the real size, one strip
     for i, (n, art) in enumerate(frames):
         for y, r in enumerate(art):
             for x, c in enumerate(r):
@@ -337,7 +406,7 @@ def main():
     ap.add_argument("--preview", metavar="DIR")
     a = ap.parse_args()
     validate()
-    frames = [(s[0], build(s)) for s in FRAMES]
+    frames = [(n, f()) for n, f in FRAMES]
     text = header(frames)
     if a.preview:
         preview(frames, a.preview)
