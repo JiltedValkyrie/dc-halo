@@ -8,12 +8,9 @@ Timing departures outside the table: the campaign thread waits 12 ticks (movie_s
 
 | status | statements |
 | --- | ---: |
-| CONFIRMED | 213 |
+| CONFIRMED | 214 |
 | DEPARTURE | 6 |
 | HYPOTHESIS | 2 |
-| MISSING | 1 |
-
-Missing, by function: `game_won` x1
 
 ## Statements
 
@@ -240,7 +237,7 @@ Missing, by function: `game_won` x1
 | 3643 | 2:01.4 | cutscene_extraction | `(object_destroy cortana)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
 | 3643 | 2:01.4 | cutscene_extraction | `(object_destroy rifle)` | hs/hs.c:5985 hs_object_destroy_evaluate | DESTROY | CONFIRMED |  |
 | 3643 | 2:01.4 | cutscene_extraction | `(rasterizer_model_ambient_reflection_tint 0.0 0.0 0.0 0.0)` | hs/hs.c:11343 rasterizer_model_ambient_reflection_tint_evaluate | MODEL_TINT | CONFIRMED |  |
-| 3643 | 2:01.4 | cutscene_extraction | `(game_won)` | hs/hs.c:10265 main_won_map_evaluate | - | MISSING | not compiled by build_cinematics.py |
+| 3643 | 2:01.4 | cutscene_extraction | `(game_won)` | hs/hs.c:10265 main_won_map_evaluate | - | CONFIRMED | the level's win: OpenCE main/main.c:922 main_won_map sets won_map; the campaign script game_win_script runs the one `win` event right after the scene (convert_campaign.py game_won, campaign_maps/b40.py), the same moment as this last statement |
 
 ## Sounds
 
