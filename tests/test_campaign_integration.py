@@ -137,6 +137,8 @@ static void ai_no_melee_event(uint32_t ref, uint32_t extra) { (void)ref; (void)e
 static elevator_rider_t player_lift = { -1, 0 };   /* level.c: the lift the player rides (tests/test_elevator.py covers it) */   /* level.c: object_set_melee_attack_inhibited of one unit */
 static void blips_load(const char *path) { (void)path; }   /* level.c: the scripted motion sensor blips (another lane) */
 static uint32_t spawn_variant_tag(const campaign_spawn_t *s) { (void)s; return 0xFFFFFFFFu; }   /* level.c: the squad's variant tag (another lane) */
+static unsigned doorset_rows;   /* level.c: the DOORSET diag cap of a level (620d6a5b) */
+static void aifire_map_reset(void) { doorset_rows = 0; }   /* level.c: clears the AIFIRE statics after gameplay_init (e426189b; tests/ai_fire_floor_test.c runs the real one) */
 static void energy_history_reset(void) {}   /* level.c: the needle contrail / last-flight-dir per-slot history (tests/energy_glow_test.c runs the real one) */
 static void forget_actor(uint32_t id) { gameplay_forget_actor(&gameplay, id); }   /* level.c also forgets frame-far culling state (tests/frame_far_test.c runs the real combined one); the
                                                                                      gameplay half is the one this harness's CAMP_ERASE/CAMP_SPAWN handoff needs: it frees the actor slot so a

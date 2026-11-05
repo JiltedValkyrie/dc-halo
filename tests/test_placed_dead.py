@@ -588,7 +588,7 @@ class A30ScriptCreatedScenery(unittest.TestCase):
             if p["kind"] in ("scenery", "equipment", "weapon", "machine", "control"):
                 count.setdefault(p["kind"], [0, 0])
                 count[p["kind"]][0] += 1
-                count[p["kind"]][1] += 1 if p["bsps"] else 0
+                count[p["kind"]][1] += 1 if p["bsps"] or p.get("pl_disabled") else 0   # a placement the map's own pin disabled left the .pl on purpose (F-MAP-PIN-BAKE)
         self.assertEqual({"scenery": [702, 701], "equipment": [61, 61], "weapon": [19, 19], "machine": [4, 4], "control": [1, 1]},
                          {k: v for k, v in count.items()})   # one scenery row lies outside both BSPs (tools/assets/audit_a30_spawns.py names it)
 
@@ -648,11 +648,15 @@ class A30SpawnAudit(unittest.TestCase):
 
     def test_placement_counts(self):
         text = {r[1]: r[3] for r in self.rows if r[0] == "placements" and r[1].startswith("count:")}
-        self.assertIn("702 placed = 699 automatic + 2 script-created", text["count:scenery"])
-        self.assertIn("61 placed = 61 automatic", text["count:equipment"])
-        self.assertIn("19 placed = 19 automatic", text["count:weapon"])
-        self.assertIn("4 placed = 4 automatic", text["count:machine"])
-        self.assertIn("1 placed = 1 automatic", text["count:control"])
+        off = {}   # the placements the map's own pin disabled (F-MAP-PIN-BAKE) are no longer automatic rows of the .pl
+        for p in json.loads((A30 / "placements.json").read_text()):
+            if p.get("pl_disabled"):
+                off[p["kind"]] = off.get(p["kind"], 0) + 1
+        self.assertIn(f"702 placed = {699 - off.get('scenery', 0)} automatic + 2 script-created", text["count:scenery"])
+        self.assertIn(f"61 placed = {61 - off.get('equipment', 0)} automatic", text["count:equipment"])
+        self.assertIn(f"19 placed = {19 - off.get('weapon', 0)} automatic", text["count:weapon"])
+        self.assertIn(f"4 placed = {4 - off.get('machine', 0)} automatic", text["count:machine"])
+        self.assertIn(f"1 placed = {1 - off.get('control', 0)} automatic", text["count:control"])
 
     def test_pickup_slots_hold_the_crash_site_cluster_and_the_resident_drops(self):
         cluster = [r for r in self.rows if r[1] == "resident"][0]

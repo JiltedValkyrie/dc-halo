@@ -74,7 +74,7 @@ class Bake:
         ca.CRYO_MAP = any(t.path.lower().endswith("devices" + BS + "cryotube" + BS + "cryotube") for t in m.tags)   # as convert_anims.main: F117, only a map with a cryotube machine keeps the CT-driver clips
         keep = ca.body_keep(node, anims, fields, keys, index, melee, labels, extra_names=ca.CINE_BODY_CLIPS.get(name, ()))   # as convert_anims.main: the Chief's cutscene walk clips
         before = ca.body_keep(node, anims, fields, keys, index, melee, labels)   # the lean graph before CINE_BODY_CLIPS (2026-11-05): a pak baked then is still a lean bake
-        safe = ca.body_keep(node, anims, fields, keys, index, melee, labels, locomotion=True)
+        safe = ca.body_keep(node, anims, fields, keys, index, melee, labels, locomotion=True, extra_names=ca.CINE_BODY_CLIPS.get(name, ()))   # as convert_anims.main: the cutscene clips (b40: a recorded crouch walk) are in the safe set too
         if name in ca.DIET_MAPS:   # the heap diet: the campaign pak's lean graph (tests/test_heap_diet.py resolves its readers)
             keep &= ca.reader_keep(node, anims, fields, keys, index, labels, set(), ca.READER_NAMES[name].get(BODY, ()), True)
             before &= ca.reader_keep(node, anims, fields, keys, index, labels, set(), ca.READER_NAMES[name].get(BODY, ()), True)

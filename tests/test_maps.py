@@ -152,8 +152,11 @@ class AlphaPackageTests(unittest.TestCase):
         self.assertTrue(campaign_maps.load("a30").PLAYABLE)
         for extra in ("objects.bin", "ai.bin", "cameras.bin", "runtime_audit.json"):
             self.assertTrue((B / "a30/campaign" / extra).exists(), extra)
+        import cutscene_profiles as cp
+        pin = cp.map_pin("a30", B / "a30")   # as convert_campaign.main: the map's own editor pin reaches the package through its spawn rows (F-MAP-PIN-BAKE)
+        profile = {"id": pin.get("id"), "name": pin.get("name"), "spawns": pin.get("spawns", [])} if pin and pin.get("spawns") else None
         report = {}
-        cc.package(B / "a30", None, campaign_maps.load("a30"), dry_run=True, report=report)
+        cc.package(B / "a30", profile, campaign_maps.load("a30"), dry_run=True, report=report)
         self.assertEqual((B / "a30/campaign/a30.dccp").read_bytes(), report["files"]["a30.dccp"], "a30.dccp is stale: rebuild it")
 
     def test_a10_package_keeps_its_gates(self):
