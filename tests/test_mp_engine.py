@@ -841,7 +841,7 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertLess(lv.index("mp_level_mode_begin(r);\n"), lv.index("const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);"))
         step = lv[lv.index("static void mp_level_step(mp_run_t *r) {"):]
         step = step[:step.index("\n}\n")]
-        self.assertLess(step.index("mp_level_mode_tick(r, "), step.index("mp_tick(&m->game);"))      # the type's rules, then the clock
+        self.assertLess(step.index("mp_level_mode_tick(r, "), step.rindex("mp_tick(&m->game);"))      # the type's rules, then the clock (the first mp_tick is the network branch, which returns before the modes)
         self.assertLess(step.index("mp_bots_think("), step.index("mp_level_mode_goal(r, "))         # the objective overrides the roam, not a fight (o->fire)
         self.assertLess(step.index("mp_level_mode_goal(r, "), step.index("mp_level_tele_steer("))
         died = lv[lv.index("static void mp_level_died(mp_run_t *r, int p) {"):]
