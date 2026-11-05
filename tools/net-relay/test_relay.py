@@ -298,7 +298,7 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         await self.get(self.guest)
         self.guest.send(game(7, 2, 100, 40), public)
         await self.get(self.host)
-        self.assertTrue(self.relay.allocations[ID].proved)
+        self.assertTrue(self.relay.allocations[ID].joined[self.addr(self.guest)].proved)
 
     async def test_oversize_and_non_game_refused(self):
         public = await self.joined()
