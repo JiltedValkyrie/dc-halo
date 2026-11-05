@@ -44,7 +44,7 @@ Later sync: ratchet old secret + fresh uncredited jitter. No gather.
 
 ## What server needs
 
-- Stage `later-stages.sh enrollment` live on directory host for hosting. JOIN needs none.
+- Stage `later-stages.sh enrollment` live on directory host. A relayed JOIN needs an approved key too (relay.go relayJoin): a 403 on PUT .../join enrolls once and tries one more PUT, as HOST does (real console 11-05: setup looked done, the server had no key, the join got "No answer from the host").
 - No new route. Caddy snippet already maps `/v1/public-enrollment/*`.
 - Limits unchanged: 10/min and 3 new keys/day per address, 100/day total. Shared DreamPi NAT counts as one address.
 
