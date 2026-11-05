@@ -65,7 +65,6 @@ class DirectoryRuntime(unittest.TestCase):
             paths=('test/bsp/test.dcc','test/map.bin','test/mpgame.bin','test/tagindex.bin','test/weapons.bin')
             catalog_crc=zlib.crc32(b''.join(struct.pack('<128sII',p.encode(),1,0) for p in paths))
             for name,flags in [('strict',[]),('sanitize',['-fsanitize=address,undefined','-fno-omit-frame-pointer']),('serial',['-DSERIAL_VERBOSE=1']),('serial-sanitize',['-DSERIAL_VERBOSE=1','-fsanitize=address,undefined','-fno-omit-frame-pointer'])]:
-                (out/'1ST_READ.BIN').write_bytes(boot)
                 (out/'DIRNATIVE.CFG').write_bytes(encode('https://example.org','00'*32,b'\x30\x00'))
                 (out/'DIRDCE.CFG').write_bytes(encode('https://example.org','00'*32,b'\x30\x00','dce',45150))
                 exe=out/name
@@ -74,7 +73,7 @@ class DirectoryRuntime(unittest.TestCase):
                     '-DTEST_BUILD_CRC='+str(build_crc)+'u','-DTEST_CATALOG_CRC='+str(catalog_crc)+'u',
                     '-I'+str(ROOT/'tests/fixtures/directory_kos'),
                     '-I'+str(ROOT/'src'),str(ROOT/'tests/directory_worker_test.c'),
-                    str(ROOT/'src/net/directory_runtime.c'),str(ROOT/'src/net/net_manifest_io.c'),
+                    str(ROOT/'src/net/directory_runtime.c'),
                     '-o',str(exe)],check=True,capture_output=True,timeout=60)
                 result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=30)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)

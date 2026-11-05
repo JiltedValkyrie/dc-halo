@@ -737,6 +737,14 @@ static inline int menu_mp_armour(const menu_t *m) { return m->mp_armour & MENU_M
 static inline int menu_mp_opt_page(menu_page_t p) { return p == PAGE_MP_OPT || p == PAGE_MP_OPTP; }
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
 static inline int menu_mp_page(menu_page_t p) { return p == PAGE_MP || p == PAGE_MP_HUB || p == PAGE_MP_KIND || p == PAGE_MP_BROWSER || p == PAGE_MP_CUSTOM || menu_mp_opt_page(p) || menu_mp_net_page(p); }
+/* FIND MATCH's first row: PC CROSSPLAY exists only in an MP_OPENCE image (her call 11-05: hidden, no faint row); LOCAL (LAN) always has its CROSSPLAY */
+static inline int menu_mp_kind_first(const menu_t *m) {
+#if DCE_OPENCE
+    (void)m; return MP_KIND_XPLAY;
+#else
+    return m->mp_kind == MP_KIND_FIND ? MP_KIND_JOIN : MP_KIND_XPLAY;
+#endif
+}
 /* PC native admission (MP_OPENCE images only): session-only, never the saved CROSSPLAY rows. */
 static inline int menu_mp_crossplay_on(const menu_t *m) {
 #if DCE_OPENCE

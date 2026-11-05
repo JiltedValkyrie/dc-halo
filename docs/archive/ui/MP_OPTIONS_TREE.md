@@ -88,7 +88,7 @@ MULTIPLAYER hub (MP ELF only; cursor FIND MATCH first visit, remembered; wrap; B
 FIND MATCH (crumb MULTIPLAYER / FIND MATCH)
 | row | value | note |
 |---|---|---|
-| PC CROSSPLAY | OFF / ON (saved bit) | No bots. Only maps PC players have. |
+| PC CROSSPLAY | only in an MP_OPENCE image, hidden otherwise (her call 11-05) | |
 | JOIN | | Pick an open match from the list. |
 | HOST | | Set up a match and open it to the internet. |
 No online match service in this build: JOIN / HOST raise the pop-up "This build has no online match service." (CANNOT JOIN / CANNOT HOST).

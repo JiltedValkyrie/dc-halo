@@ -45,11 +45,14 @@ int main(void) {
     tap(&m, INPUT_UP); CHECK(m.mp_hub_row == MP_HUB_OPTIONS);   /* wraps */
     tap(&m, INPUT_DOWN);
 
-    /* FIND MATCH: PC CROSSPLAY is native admission only (no MP_OPENCE here: nothing moves); JOIN opens the signed list; HOST opens SET UP MATCH, whose START needs menu_net_host (not linked: nothing) */
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && m.mp_kind_row == MP_KIND_XPLAY);
+    /* FIND MATCH: PC CROSSPLAY is native admission only (no MP_OPENCE here: no row, the cursor starts on JOIN and never lands on it); JOIN opens the signed list; HOST opens SET UP MATCH, whose START needs menu_net_host (not linked: nothing) */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && m.mp_kind_row == MP_KIND_JOIN);
     m.dirty = 0; m.mp_crossplay = 0;
     CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.mp_crossplay == 0 && !m.dirty);
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.mp_crossplay == 0);
+    tap(&m, INPUT_UP); CHECK(m.mp_kind_row == MP_KIND_HOST);   /* two rows, wrapping: never XPLAY */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_JOIN);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_HOST);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_JOIN);
     {   /* LOCAL (LAN)'s CROSSPLAY: NONE / PC on its page; a saved XBOX bit (upstream's) reads NONE and stays */
         menu_t l = m;
         l.mp_kind = MP_KIND_LAN; l.mp_kind_row = MP_KIND_XPLAY; l.mp_crossplay = MENU_XPLAY_FIND | MENU_XPLAY_LAN_XBOX;
@@ -60,7 +63,7 @@ int main(void) {
         l.mp_kind_row = MP_KIND_HOST;
         CHECK(tap(&l, INPUT_ACCEPT) == MENU_ACCEPT && l.page == PAGE_MP);   /* PC: HOST opens SET UP MATCH */
     }
-    tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_JOIN);
+    CHECK(m.mp_kind_row == MP_KIND_JOIN);
     {   /* the list: REFRESH, DIRECT CONNECT (typed: no HOST row); B back to JOIN */
         menu_t l = m;
         CHECK(tap(&l, INPUT_ACCEPT) == MENU_ACCEPT && l.page == PAGE_MP_BROWSER && l.mp_row == 0);

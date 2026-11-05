@@ -1,22 +1,15 @@
-/* MP admission worker. One request at a time; game-thread calls only. No gameplay
- * or frame-thread disc reads. Result contains CRC fingerprints, not assets.
- * -1 map: boot executable only before JOIN. 0..12: boot + selected CE map.
- * Once per disc per power-on: success stays in RAM, begin/poll answer from it on the
- * next poll, no disc read. Never on VMU. Failure not kept, next begin reads again.
- * Console timing not measured. */
+/* MP connect values, her rule 11-05: the only connect check is the version. No disc read, no worker, no wait: begin/poll answer on the next poll from the build
+ * (src/net/mp_data_kos.c, src/net_version.h). -1 map: build only, before JOIN. 0..12: build + that map's value. Game-thread calls only. */
 #ifndef DCE_MP_DATA_H
 #define DCE_MP_DATA_H
 #include <stdint.h>
 #define MP_DATA_CE_MAPS 13
 typedef struct { uint32_t build, map_crc; int error; } mp_data_result_t;
 int mp_data_begin(int map);             /* 0 started, -1 busy/unavailable */
-int mp_data_poll(mp_data_result_t *r);  /* 0 busy, 1 success, -1 failed/cancelled; reaps completed worker */
-void mp_data_cancel(void);              /* ends the request (native: asynchronous, poll until terminal); check goes on */
-void mp_data_background(void);          /* every menu frame: run or finish the once-per-disc check, watch the lid */
-void mp_data_stop(void);                /* joins the worker now, at most one read; result kept; next menu frame goes on */
-void mp_data_hold(int on);              /* 1 before a level: stop, and menu frames inside the level start nothing. 0 after */
-void mp_data_forget(void);              /* disc changed: stop and drop the result */
-int mp_data_background_busy(void);      /* 1 while the worker lives */
+int mp_data_poll(mp_data_result_t *r);  /* 1 success, -1 no request */
+void mp_data_cancel(void);              /* ends the request (native: asynchronous, poll until terminal) */
+uint32_t mp_data_build(void);           /* this image's version value, equal or refuse (net_proto.h HELLO) */
+uint32_t mp_data_map_crc(int map);      /* the wire and listing map_crc: from the version value and the map, not the disc */
 #ifndef DCE_OPENCE
 #define DCE_OPENCE 0
 #endif
