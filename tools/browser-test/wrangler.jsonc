@@ -5,6 +5,7 @@
   "compatibility_flags": ["enable_request_signal"],
   "workers_dev": true,
   "vars": { "PUBLIC_ACCESS": "1" },
+  "routes": [{ "pattern": "halodce.retronetplay.com", "custom_domain": true }],
   "preview_urls": false,
   "r2_buckets": [
     { "binding": "TEST_FILES", "bucket_name": "halo-dce-private-test" }
