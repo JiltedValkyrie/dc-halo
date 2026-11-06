@@ -142,7 +142,7 @@ int mp_data_begin_native(int map, opence_verified_content_t *output) {
     strcpy(data_job.map,m->folder);
     data_job.done=2; data_job.native.output=output;
     const kthread_attr_t attr={.create_detached=false,.stack_size=16*1024,
-        .prio=PRIO_DEFAULT+1,.label="mp-native-data"};
+        .prio=PRIO_DEFAULT,.label="mp-native-data"};
     data_job.thread=thd_create_ex(&attr,native_read,NULL);
 #if SERIAL_VERBOSE
     printf("MPDATA queued kind=native map=%s created=%d\n",data_job.map,data_job.thread!=NULL);
