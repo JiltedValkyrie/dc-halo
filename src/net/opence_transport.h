@@ -8,9 +8,9 @@
 #define DCE_OPENCE_TRANSPORT_H
 #include "opence_session.h"
 
-#define OPENCE_TRANSPORT_TX_BYTES 350u
+#define OPENCE_TRANSPORT_TX_BYTES 760u /* the client build message: 756 B */
 #define OPENCE_TRANSPORT_UDP_BYTES 1201u /* native 1200 B cap + truncation sentinel */
-#define OPENCE_TRANSPORT_STORAGE_MAX 640u
+#define OPENCE_TRANSPORT_STORAGE_MAX 1050u
 #define OPENCE_TRANSPORT_IO_BUDGET 16u
 #define OPENCE_TRANSPORT_BYTE_BUDGET 2048u /* receive bytes per poll */
 #define OPENCE_TRANSPORT_EVENT_BUDGET 4u
@@ -55,7 +55,7 @@ typedef struct {
     uint32_t connection_generation; /* caller-owned monotonic admission identity */
     uint16_t server_port, local_port, tx_size, tx_used;
     int tcp_fd, udp_fd;
-    uint8_t phase, error, searches, tx_session, polling, session_error;
+    uint8_t phase, error, searches, tx_session, polling, session_error, slow_line;
 } opence_transport_t;
 
 typedef void (*opence_transport_callback_t)(void *context, unsigned medium,

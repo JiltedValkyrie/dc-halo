@@ -21,7 +21,7 @@ typedef struct {
     char id[17], name[33], map[33], mode[25];
     uint8_t players, capacity, joinable, protocol;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
-    uint16_t version; uint8_t reason; /* public list: enum crossplay_reason */
+    uint16_t version; uint8_t reason, official; /* public list: enum crossplay_reason */
 #endif
 } directory_browser_row_t;
 typedef struct directory_browser_view {
@@ -29,7 +29,7 @@ typedef struct directory_browser_view {
     uint32_t revision;
     uint8_t state, error, count, protocol;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
-    uint16_t total; uint8_t page, pages, partial; /* public list; pages 0 on a DCE list */
+    uint16_t total; uint8_t page, pages, partial, feed_down; /* public list; pages 0 on a DCE list */
 #endif
 } directory_browser_view_t;
 #endif

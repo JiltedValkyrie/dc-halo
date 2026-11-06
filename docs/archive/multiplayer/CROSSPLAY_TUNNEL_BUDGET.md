@@ -148,6 +148,43 @@ One STUN server resolved in the last run, cloudflare did not; the cause is not k
 
 **Not run:** any match, a real console, two different routers.
 
+## Modem light crossplay (2026-11-06)
+
+**Verdict: no-go for a 2-player on-foot match at 33.6k on an unmodified host (CALCULATED). The lobby fits (MEASURED ON FLYCAST).** No match has run on this line and no modem call was made.
+
+**A client cannot ask for less.** OpenCE has no rate, class or budget field. The host chooses each client's send period itself (`port/linux/game/network_distributed.c`, around line 3188). The only thing the host obeys is the tunnel stream's receive window, and that covers reliable data only.
+
+| Lobby, per-run private host, Flycast BBA | Result |
+|---|---|
+| No line limit: join burst | 66 KB in 2 s, then about 250 B/s each way, with repeats of 16 to 32 KB |
+| 3,360 B/s, 100 ms each way, 8 KB queue, default window | 93 KB offered in one second, 90 KB dropped, session lost in about 2 s |
+| Same line, window of 3 segments, join timeouts x4 | Player joined, 0 drops, queue at most 3.5 KB, about 3 KB/s for about 20 s, then 250 B/s |
+
+The line is a test patch in Flycast's BBA, counted at PPP size.
+
+| Match down, CALCULATED | B/tick | B/s at 30 Hz |
+|---|---|---|
+| Game payload, other player near (`OPENCE_REPLICATION_MODEL.md`) | 92 | 2,760 |
+| Game payload, other player far, every 4th tick | about 65 | about 1,950 |
+| Tunnel 64 + PPP 8 per datagram | 72 | 2,160 |
+| **Total** | | **4,110 to 4,920** |
+| Over 3,360 B/s | | **750 to 1,560 (22% to 46%)** |
+
+Up, CALCULATED: input about 28 B + 72 = 100 B x 30 = 3,000 B/s, which leaves little room. Input every 3rd tick is about 1,000 B/s; the input carries 4 ticks of buttons and the host stands a player still after 10 silent ticks.
+
+| Our side | Saving | Basis |
+|---|---|---|
+| Stream window on a modem | Lobby goes from failing to joining | Measured, landed |
+| Join timeouts x4 on a modem | Needed for the same join | Measured, landed |
+| No voice | Voice never starts | Read, not traced on our client |
+| Input every 3rd tick | About 2,000 B/s up | Calculated, not built |
+| Tunnel overhead | None: the host's format is fixed, and DreamPi sets `noccp` | Read |
+| Down in a match | None available from the client | Read |
+
+**Smallest honest alternative:** our own server sending modem clients every 3rd tick: (92 + 72) x 10 = 1,640 B/s, a 51% margin (CALCULATED). OpenCE has no setting for this, so it is a small host code change. A faster call may also fit; the speed has to be measured on a real line.
+
+The limits are in `src/net/crossplay_modem_limits.h`, placeholders until a match is measured on this line.
+
 ## How the modem case fails
 
 - **Reaching the host should work at this house**, on the checks above; unproven on a call.

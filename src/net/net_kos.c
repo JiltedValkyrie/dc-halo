@@ -186,6 +186,7 @@ static void net_diag_snapshot(void) {
     printf("NET modem: %s\n", net_diag_row);
 }
 const char *net_link_modem_diag(void) { return net_diag_row; }
+int net_link_on_modem(void) { return net.modem_on; }
 const char *net_link_modem_row(void);
 #endif
 
