@@ -6,6 +6,7 @@
  *   net_match_sim join <host-ip> <host-port> <name> <seconds> <quit-after-s or 0> [token]
  *
  * SIM_DROP="after,silent" on a guest: at after s into RUN it goes silent for silent s with no BYE. Under the 15 s drop timer that is a stall and it plays on; past it, its session is lost and it joins again with the same lobby.
+ * SIM_STALL_OK=1 on a host: a guest's silence is the test, so its share of INPUT is not judged.
  * SIM_NO_LATE=1 on a host: a new console may not join a running match. Final rows "FINAL" hold each console's roster and kills, for the test to compare.
  * <gone>: guests the host expects to leave during the match. NET_PC_PORT_OFFSET keeps consoles on one machine apart (net_udp_pc.c). Exit 0 when the console's checks passed. */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
@@ -192,7 +193,7 @@ static int run_host(unsigned humans, unsigned bots, unsigned seconds, unsigned g
         const host_slot_t *o = &h.s[s];
         const unsigned tx = lobby.play.peer[o->peer].tx_bytes - o->tx0;
         printf("host: slot %u %s, %u INPUT taken of %d ticks, %u refused, x %.1f, %.0f B/s to it (packets, no UDP/IP)\n", s, o->live ? "here" : "left", o->inputs, (int)h.tick, o->refused, (double)o->x, o->live ? (double)tx / (double)secs : 0.0);
-        if (o->refused || (o->live && o->inputs * 100u < ((unsigned)h.tick - o->since) * 60u)) pass = 0;
+        if (o->refused || (o->live && !getenv("SIM_STALL_OK") && o->inputs * 100u < ((unsigned)h.tick - o->since) * 60u)) pass = 0;
     }
     printf("FINAL host humans %u bots %u kills", humans, (unsigned)lobby.roster.bots);
     for (unsigned p = 0; p < humans; p++) printf(" %u", (unsigned)kills[p]);
@@ -290,6 +291,8 @@ static int run_guest(uint32_t host_ip, uint16_t host_port, const char *name, uns
                 rejoin_token = silent * 1000u >= NET_DROP_MS;
                 printf("guest %s: silent %u s, %u SNAP so far\n", name, silent, g.snaps);
                 sleep_ms(silent * 1000u); next = net_link_ms();
+                { static uint8_t gone_rx[NET_MAX_PACKET + 1]; uint32_t ip; uint16_t port; while (net_link_recv(gone_rx, sizeof gone_rx, &ip, &port) > 0) {} }   /* a line that was down carried nothing: a PC socket would have queued it */
+                memset(g.first_tick, 0, sizeof g.first_tick);
                 continue;
             }
             net_action_t a = { .weapon = -1, .grenade = -1, .zoom = -1 };
