@@ -46,6 +46,8 @@ class WeaponFarTests(unittest.TestCase):
                 continue   # built before this rule
             for r in rows:
                 name = r.get("name", "")
+                if r.get("skull"):
+                    continue   # the found-skull pickup's ball (skull_model.py): one 123-triangle shape, not the match ball's hand cuts
                 if name in SUPER_LOW:
                     seen += 1
                     self.assertEqual(r.get("weapon_lod"), {"far_tris": SUPER_LOW[name]}, f"{models.parent.name} {name}")

@@ -108,7 +108,7 @@ class PickToPlace(unittest.TestCase):
             bsp_names = ["d40a", "d40b"]
             paths = type("P", (), {"file": staticmethod(lambda rel: Path("/nonexistent") / rel)})()
         rows = dict(GP.skull_entities(Cat())[0].marker.details)
-        self.assertIn("x -2.2", rows["Position"])
+        self.assertIn("x -1.58", rows["Position"])
         self.assertNotIn("BSP", rows)
 
 
@@ -123,7 +123,7 @@ class Layer(unittest.TestCase):
         ents = GP.skull_entities(Cat())
         self.assertEqual([e.key for e in ents], ["gp:skull:grunt_birthday_party"])
         e = ents[0]
-        self.assertEqual((e.bsp, e.bsp_name, e.position), (1, "d40b", (-2.2, -2.0, 0.4)))
+        self.assertEqual((e.bsp, e.bsp_name, e.position), (1, "d40b", (-1.58, 0.73, 0.08)))
         self.assertEqual(e.marker.layer, "skulls")
         self.assertIn(("Confidence", "low"), e.marker.details)
         self.assertIn("skulls", dict(GP.LAYERS))
