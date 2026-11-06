@@ -19,6 +19,22 @@ MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
 MP_OBJS      = $(patsubst build/%,build/mp/%,$(OBJS))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
+# Experimental, direct native client. Requires both compile-time and menu opt-in.
+MP_CHUPATHINGY ?= 0
+ifneq ($(filter-out 0 1,$(MP_CHUPATHINGY)),)
+$(error MP_CHUPATHINGY must be 0 or 1)
+endif
+ifeq ($(MP_CHUPATHINGY),1)
+MP_OPENCE ?= 1
+MP_OPENCE_WORLD_PROBE ?= 1
+ifneq ($(MP_OPENCE),1)
+$(error MP_CHUPATHINGY requires MP_OPENCE=1)
+endif
+ifneq ($(MP_OPENCE_WORLD_PROBE),1)
+$(error MP_CHUPATHINGY requires MP_OPENCE_WORLD_PROBE=1)
+endif
+MP_FLAGS += -DDCE_CHUPATHINGY_POC=1
+endif
 MP_OPENCE ?= 0
 MP_OPENCE_WORLD_PROBE ?= 0
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
@@ -39,6 +55,12 @@ ifeq ($(MP_OPENCE),1)
 MP_ONLY_OBJS += build/mp/opence_session.o build/mp/opence_transport.o build/mp/opence_content.o build/mp/opence_content_kos.o build/mp/opence_lobby.o
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
 MP_ONLY_OBJS += build/mp/opence_world.o build/mp/opence_distributed.o build/mp/opence_player_state.o build/mp/opence_clock.o
+# Actual native client tick/input/prediction and host-authority application.
+# Keep the same explicit native runtime guard; linking grants no capability.
+ifeq ($(MP_CHUPATHINGY),1)
+MP_ONLY_OBJS += build/mp/opence_tick.o build/mp/opence_control.o build/mp/opence_prediction.o
+MP_ONLY_OBJS += build/mp/opence_authority.o build/mp/opence_weapons.o build/mp/opence_reports.o
+endif
 endif
 endif
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
@@ -113,7 +135,7 @@ $(MP_COLD_OBJS): Makefile mk/mp.mk
 MP_OPENCE_STAMP = build/mp/opence_stamp.txt
 $(MP_OPENCE_STAMP): FORCE
 	@mkdir -p build/mp
-	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE)" > $@.tmp
+	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 $(MP_OBJS) $(MP_ONLY_OBJS): $(MP_OPENCE_STAMP)
 
@@ -203,3 +225,8 @@ mp-clean:
 -include $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS:.o=.d)
 
 .PHONY: mp-elf mp-disc mp-clean
+
+# Private POC ELF only: no map download, public server or automatic image build.
+.PHONY: chupathingy-poc-elf
+chupathingy-poc-elf:
+	$(MAKE) mp-elf MP_CHUPATHINGY=1 MP_OPENCE=1 MP_OPENCE_WORLD_PROBE=1

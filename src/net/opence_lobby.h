@@ -13,6 +13,10 @@
 #if DCE_OPENCE_WORLD_PROBE
 #include "opence_world.h"
 #include "opence_clock.h"
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#include "opence_tick.h"
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 /* Observation only. This probe never advances a native client simulation.
  * A future tick owner MUST invalidate control/prediction/hit histories and tick
  * debt before applying correction_target. No completed tick is implied. */
@@ -42,11 +46,19 @@ typedef struct {
 #if DCE_OPENCE_WORLD_PROBE
     opence_load_ticket_t probe_ticket;
     opence_world_t *world; /* borrowed match-union storage; detach before free */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    opence_tick_t *runtime_tick; /* actual native scheduler, borrowed with world */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     int32_t probe_tick; /* actual loaded game clock, not a fabricated frame */
     opence_probe_clock_t probe_clock;
     uint32_t probe_request_ms; /* transport retry clock, never a simulation tick */
     uint16_t probe_retry_ms;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    uint8_t probe_valid, probe_taken, probe_ready, finished;
+#else /* POC-ONLY BASELINE */
     uint8_t probe_valid, probe_taken, probe_ready, probe_reserved;
+#endif /* POC-ONLY END */
 #endif
 } opence_lobby_t;
 _Static_assert(sizeof(opence_lobby_t) <= MENU_NATIVE_ARENA_BYTES,
@@ -59,6 +71,10 @@ void opence_lobby_end(opence_lobby_t *l);
 #if DCE_OPENCE_WORLD_PROBE
 int opence_lobby_probe_current(const opence_lobby_t *);
 int opence_lobby_probe_loaded(opence_lobby_t *, opence_world_t *, int32_t loaded_tick);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+int opence_lobby_bind_tick(opence_lobby_t *, opence_tick_t *);
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 void opence_lobby_probe_detach(opence_lobby_t *);
 /* NULL outside the exact active loaded ticket/connection. host.game_time is
  * host-local full packet20 time, NOT world distributed-header time. time_valid

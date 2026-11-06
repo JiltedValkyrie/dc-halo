@@ -51,3 +51,5 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | MP-DIRECTORY-CLIENT | Signed DCE browser and advertising | TLS discovery, host endpoint proof and normal selected-match admission; source qualified, provisioning and runtime open | CODED | 2026-11-04 | [Runtime and costs](../archive/multiplayer/DIRECTORY_RUNTIME.md) |
 
 | MP-DIR-DIAG | Publication diagnostics | Numeric phase/status/proof counters, cap8; source tests/review PASS, target/runtime pending | CODED | 2026-11-04 | [Detail](../archive/multiplayer/DIRECTORY_PUBLISH_DIAGNOSTICS.md) |
+
+| F-PVP-CHUPATHINGY | Optional native Chupathingy POC | Gated native runtime recovery and direct join; live gameplay and target qualification pending | PARTLY | 2026-11-06 | [POC](../archive/multiplayer/CHUPATHINGY_SPIKE.md) |

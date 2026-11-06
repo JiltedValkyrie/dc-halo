@@ -21,7 +21,7 @@ int main(void) {
     opence_control_t s,before;
     opence_player_state_t p;alive(&p);
     controls_out_t co={0};
-    opence_control_sample_t v={.generation=4,.yaw=1.0f,.pitch=-0.2f,.weapon=1,.grenade=0,.zoom=-1};
+    opence_control_sample_t v={.generation=4,.observed_host_tick=900,.yaw=1.0f,.pitch=-0.2f,.weapon=1,.grenade=0,.zoom=-1};
     uint8_t frame[64];opence_control_reset(&s);
     CHECK(opence_control_complete(&s,100)==0);
     CHECK(!opence_control_take(&s,frame,sizeof frame));
@@ -60,23 +60,26 @@ int main(void) {
     CHECK(opence_control_complete(&s,102)==1);
     CHECK(opence_control_take(&s,frame,sizeof frame)==60 && u16(frame+52)==2048u && real32(frame+40)==0.4f);
     CHECK(opence_control_complete(&s,103)==1); /* real catch-up tick, not invented by adapter */
-    CHECK(opence_control_take(&s,frame,sizeof frame)==60 && u16(frame+52)==0 && u16(frame+54)==2048u);
-    /* Pause cancels an unsent snapshot, pending presses and prior action history. */
+    CHECK(opence_control_take(&s,frame,sizeof frame)==60 && u16(frame+52)==2048u && u16(frame+54)==2048u);
+    /* Blocked controls cancel pending presses, but completed history stays real. */
     co.pressed=(1u<<ACT_MELEE)|(1u<<ACT_JUMP);CHECK(opence_control_sample(&s,&p,&co,&v)==1);
     v.blocked=1;CHECK(opence_control_sample(&s,&p,&co,&v)==1);
     CHECK(!opence_control_take(&s,frame,sizeof frame));
     CHECK(opence_control_complete(&s,104)==1 && opence_control_take(&s,frame,sizeof frame)==60);
-    CHECK(u32(frame+20)==0 && u32(frame+52)==0 && u32(frame+56)==0 && real32(frame+40)==0);
+    CHECK(u32(frame+20)==0 && u16(frame+52)==0 && u16(frame+54)==2048u && real32(frame+40)==0);
     memset(&co,0,sizeof co);v.blocked=0;
     CHECK(opence_control_sample(&s,&p,&co,&v)==1 && opence_control_complete(&s,105)==1);
-    CHECK(opence_control_take(&s,frame,sizeof frame)==60 && u32(frame+52)==0);
-    /* Same slot, new full ID or local life generation cannot inherit history. */
+    CHECK(opence_control_take(&s,frame,sizeof frame)==60 && u16(frame+52)==0 && u16(frame+54)==0);
+    /* Native local PLAYER input survives absent/dead unit and replacement. */
     p.player[1].native_id+=0x10000;p.player[1].unit.unit_id=p.player[1].native_id;
-    CHECK(opence_control_sample(&s,&p,&co,&v)==1 && !s.clock);
-    CHECK(opence_control_complete(&s,500)==1);
+    CHECK(opence_control_sample(&s,&p,&co,&v)==1 && s.clock);
+    CHECK(opence_control_complete(&s,106)==1);
     p.player[1].local_generation++;
-    CHECK(opence_control_sample(&s,&p,&co,&v)==1 && !s.clock);
-    CHECK(opence_control_complete(&s,600)==1);
+    CHECK(opence_control_sample(&s,&p,&co,&v)==1 && s.clock);
+    CHECK(opence_control_complete(&s,107)==1);
+    memset(&p.player[1],0,sizeof p.player[1]);
+    CHECK(opence_control_sample(&s,&p,&co,&v)==1 && s.clock);
+    CHECK(opence_control_complete(&s,108)==1);
     v.generation++;
     CHECK(opence_control_sample(&s,&p,&co,&v)==1 && !s.clock);
     CHECK(opence_control_complete(&s,700)==1);
@@ -84,9 +87,11 @@ int main(void) {
     CHECK(opence_control_sample(&s,&p,&co,&v)==1 && !s.clock);
     CHECK(opence_control_complete(&s,800)==1);
     p.player[1].valid &= (uint8_t)~OPENCE_PLAYER_VITALITY;
-    CHECK(opence_control_sample(&s,&p,&co,&v)==0 && !s.valid && !opence_control_take(&s,frame,sizeof frame));
-    alive(&p);p.player[1].unit.parts=OPENCE_UNIT_RIDING;
-    CHECK(opence_control_sample(&s,&p,&co,&v)==0);
+    CHECK(opence_control_sample(&s,&p,&co,&v)==1 && s.valid);
+    CHECK(opence_control_complete(&s,801)==1);
+    p.player[1].unit.parts=OPENCE_UNIT_RIDING;
+    CHECK(opence_control_sample(&s,&p,&co,&v)==1); /* runtime rejects unsupported vehicle, clock/input separate */
+    opence_control_reset(&s);
     alive(&p);v.pickup_swap=1;co.held=1u<<ACT_RELOAD;
     CHECK(opence_control_sample(&s,&p,&co,&v)==1 && opence_control_complete(&s,20)==1);
     CHECK(opence_control_take(&s,frame,sizeof frame)==60 && u32(frame+20)==(64u|16384u));
@@ -95,6 +100,32 @@ int main(void) {
     co.held=1u<<ACT_JUMP;co.pressed=0;
     CHECK(opence_control_sample(&s,&p,&co,&v)==1 && opence_control_complete(&s,22)==1);
     CHECK(opence_control_take(&s,frame,sizeof frame)==60 && u32(frame+20)==2);
+    /* Raw history repeats across catch-up; only native one-shot simulation flags latch. */
+    opence_player_input_t action;
+    memset(&co,0,sizeof co);co.held=1u<<ACT_RELOAD;co.pressed=1u<<ACT_MELEE;
+    CHECK(opence_control_sample(&s,&p,&co,&v)==1);
+    before=s;CHECK(opence_control_action(&s,&action)==1 && (action.controls&128u) && !memcmp(&before,&s,sizeof s));
+    CHECK(opence_control_complete(&s,23)==1);
+    CHECK(opence_control_action(&s,&action)==1 && !(action.controls&(64u|128u)));
+    CHECK(opence_control_complete(&s,24)==1 && s.completed.buttons[0]==(64u|128u|16384u));
+    CHECK(s.completed.buttons[1]==s.completed.buttons[0]);
+    /* Clock correction is not a simulated tick: preserve history/latch, need new sample. */
+    const uint16_t history=s.completed.buttons[0], latch=s.latched;
+    CHECK(opence_control_rebase(&s,1000)==1 && s.completed.buttons[0]==history && s.latched==latch);
+    CHECK(!opence_control_action(&s,&action) && !opence_control_complete(&s,1000));
+    CHECK(!opence_control_take(&s,frame,sizeof frame));
+    memset(&co,0,sizeof co);
+    CHECK(opence_control_sample(&s,&p,&co,&v)==1);
+    before=s;CHECK(opence_control_complete(&s,999)==-1 && !memcmp(&before,&s,sizeof s));
+    CHECK(opence_control_complete(&s,1000)==1 && s.completed.buttons[1]==history);
+    CHECK(opence_control_rebase(&s,1000)==-1);
+    /* Held clock clears prior frame accumulation without adding fake history. */
+    co.held=1u<<ACT_FIRE;co.value[ACT_FIRE]=.7f;
+    CHECK(opence_control_sample(&s,&p,&co,&v)==1);
+    memset(&co,0,sizeof co);v.clock_held=1;
+    CHECK(opence_control_sample(&s,&p,&co,&v)==1);
+    CHECK(opence_control_action(&s,&action)==1 && action.controls==0 && action.trigger==0);
+    v.clock_held=0;
     /* Last representable post-tick header. Rejected overflow preserves the
      * prior pending frame and button history; no fabricated wrapping tick. */
     opence_control_reset(&s);

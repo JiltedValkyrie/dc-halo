@@ -411,7 +411,11 @@ static void native_tick(menu_t *m) {
                 }
             }
             /* Show setup only after the exact native profile was recognized. */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            if (profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK) {
+#else /* POC-ONLY BASELINE */
             if (profile == OPENCE_CONTENT_MISSING_CAPABILITY) {
+#endif /* POC-ONLY END */
                 v->match.map = MAP_MP_DEFAULT; v->match.gametype = 0; v->match.score = 15;
             }
         }
@@ -616,6 +620,10 @@ void menu_net_leave(void) {
 }
 
 void menu_directory_refresh(menu_t *m) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (menu_mp_crossplay_on(m)) return; /* Direct POC never queries the DCE directory. */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if(!m||lobby.preparing||np.opened)return;
 #if DCE_OPENCE
     if(native)return;
