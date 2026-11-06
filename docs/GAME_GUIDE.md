@@ -478,9 +478,9 @@ in progress the row is not listed, like the other extras. Leaving the page stops
 - **HALO** (artist Marty O'Donnell): the six whole pieces of Halo's music this port carries, in this order: TITLE THEME, PILLAR OF AUTUMN OPENING, UNDER COVER OF NIGHT,
   THE MAW: LONG ENCOUNTER, ENDING, CREDITS. They are the same files the title screen, ONI DATABASE and the credits already play (no extra disc space). Halo's
   other music exists in the game as loop layers its scripts mix, not as songs, so it is not listed.
-- **DC EVOLVED** (one album, her four songs first, then the Grimfel song last). **No God Amongst Men** (Grimfel) comes from your own file: put the full path of the WAV in `config/config.local` (git-ignored) as
-  `DISCOGRAPHY_NO_GOD` (the empty key is in `config/paths.example.cfg`), then run `python tools/import-discography.py`. It writes a 32000 Hz stereo file into
-  `assets_build/menu` (24.9 MB, disc 2). A song whose key is not set is simply not on the disc and not in the list.
+- **DC EVOLVED** (one album, her four songs first, then the Grimfel song last). **No God Amongst Men** (Grimfel) is made from its WAV, tracked in `import/music`: run `python tools/import-discography.py`. It writes a 32000 Hz stereo file into
+  `assets_build/menu` (24.9 MB, disc 2). To use another WAV, put its full path in `config/config.local` (git-ignored) as `DISCOGRAPHY_NO_GOD`
+  (the empty key is in `config/paths.example.cfg`). A song with no WAV is simply not on the disc and not in the list.
   Her four songs (artist Jilted Valkyrie): A ROOM WITH A DOOR (the OUTPOST opening, 3:18), HOLD THE DOOR (the Covenant fights, 2:28), THE WELD GIVES WAY (the Flood
   fights, 2:33) and THE LONG WATCH (the end theme, 3:48). `python tools/assets/outpost_music.py` makes them from her four WAV files (in `import/music`, or the folder
   `OUTPOST_MUSIC_DIR` names) as 22050 Hz stereo files: 17.5, 13.1, 13.5 and 20.1 MB. A ROOM WITH A DOOR and THE LONG WATCH are on both discs; HOLD THE DOOR and

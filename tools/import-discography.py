@@ -3,16 +3,17 @@ r"""Import the DC EVOLVED songs of the DISCOGRAPHY menu (src/discography.h) into
 
   python tools/import-discography.py [--output assets_build/menu] [--rate 32000] [--only no_god]
 
-Each song's source file comes from a config key, never from the repo: config/config.local (git-ignored) or an environment variable of the same name,
-the way HALO_XISO and HALO2_XISO do. The key holds the full path of ONE WAV file (any rate, stereo or mono, PCM16 or float: ffmpeg decodes it):
+Each song's source is ONE WAV file (any rate, stereo or mono, PCM16 or float: ffmpeg decodes it). It is tracked in import/music (her songs, like the OUTPOST
+ones, so a clean clone builds it); an optional config key overrides it with a full path: config/config.local (git-ignored) or an environment variable of the same
+name, the way HALO_XISO and HALO2_XISO do:
 
-  DISCOGRAPHY_NO_GOD         No God Amongst Men (Grimfel)
+  DISCOGRAPHY_NO_GOD         No God Amongst Men (Grimfel), default import/music/No God Amongst Men - Grimfel.wav
 
 Svet Sinteze and AnniH8tion left the game on 2026-10-27 (her ruling: OUTPOST's fights play her own songs, tools/assets/outpost_music.py, which also makes the OUTPOST album).
 
 Output: dce_no_god_amongst_men.dcm, PCM16 stereo at RATE (32000 Hz, the lead's call 2026-10-24: 24.9 MB), the whole file loops (loop byte 0), the payload on a disc
 sector. It goes in the disc root of disc 2 next to music.dat (tools/stage_discs.py ROOT_ONE_DISC, tools/disc_sort.py ROOT_STREAMS); FIREFIGHT's fight copy is made from it by
-tools/assets/outpost_music.py. A key that is not set skips its song (the menu hides a song whose file is not on the disc); a failed decode never replaces
+tools/assets/outpost_music.py. A song whose WAV is missing is skipped (the menu hides a song whose file is not on the disc); a failed decode never replaces
 a file. Only the game titles are printed or stored: no source path, file name or user name reaches the output, the log or the DCM header.
 """
 import argparse
@@ -29,17 +30,22 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import dcmfile  # noqa: E402
 import disc_profile  # noqa: E402  (the disc-space cuts, default none)
 
+MUSIC_DIR = ROOT / "import" / "music"
 RATE = disc_profile.song_rate(32000)   # 32000; the gdrom profile's music_rates cut: 22050 (tools/assets/disc_profile.py)
-# short name -> (config key, output file, game title); src/discography.h lists the same output files (tests/test_discography.py pins that)
+# short name -> (config key, output file, game title, repo WAV in import/music); src/discography.h lists the same output files (tests/test_discography.py pins that)
 SONGS = {
-    "no_god": ("DISCOGRAPHY_NO_GOD", "dce_no_god_amongst_men.dcm", "No God Amongst Men"),
+    "no_god": ("DISCOGRAPHY_NO_GOD", "dce_no_god_amongst_men.dcm", "No God Amongst Men", "No God Amongst Men - Grimfel.wav"),
 }
 
 
-def source_of(key, config):
-    """The configured source path of a key: the environment wins over config.local; None when unset or empty."""
+def source_of(key, config, repo_file=None):
+    """The source path of a song: the environment wins over config.local, else the tracked WAV in import/music; None when neither exists."""
     value = os.environ.get(key) or config.get(key)
-    return value.strip() if value and value.strip() else None
+    if value and value.strip():
+        return value.strip()
+    if repo_file and (MUSIC_DIR / repo_file).is_file():
+        return str(MUSIC_DIR / repo_file)
+    return None
 
 
 def decode(source, rate, ffmpeg, work):
@@ -56,8 +62,8 @@ def decode(source, rate, ffmpeg, work):
 
 def import_song(name, config, output, rate, ffmpeg):
     """Writes the song's DCM2 into `output`; returns (title, bytes, seconds) or None when its key is unset."""
-    key, file_name, title = SONGS[name]
-    source = source_of(key, config)
+    key, file_name, title, repo_file = SONGS[name]
+    source = source_of(key, config, repo_file)
     if source is None:
         return None
     if not Path(source).is_file():
@@ -91,13 +97,13 @@ def main(argv=None):
         except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             parser.exit(1, f"Import failed for {SONGS[name][2]}: {exc}\n")
         if result is None:
-            print(f"{SONGS[name][2]}: {SONGS[name][0]} is not set, skipped")
+            print(f"{SONGS[name][2]}: {SONGS[name][0]} has no WAV (import/music or the key), skipped")
             continue
         title, size, seconds = result
         print(f"{title}: {SONGS[name][1]}, {size} bytes ({size / 1048576:.1f} MiB), {seconds:.2f} s at {args.rate} Hz")
         done += 1
     if not done:
-        parser.exit(1, "No song imported: set the DISCOGRAPHY_* keys in config/config.local (see config/paths.example.cfg)\n")
+        parser.exit(1, "No song imported: put the song WAV in import/music or set the DISCOGRAPHY_* keys in config/config.local (see config/paths.example.cfg)\n")
 
 
 if __name__ == "__main__":

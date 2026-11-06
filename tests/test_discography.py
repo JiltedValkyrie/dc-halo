@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import wave
 from pathlib import Path
 
@@ -47,7 +48,7 @@ class Pins(unittest.TestCase):
     def test_importer_files_are_the_tables_files(self):
         mod = load_importer()
         table = read("src/discography.h")
-        for name, (key, file_name, title) in mod.SONGS.items():
+        for name, (key, file_name, title, _repo) in mod.SONGS.items():
             self.assertIn(f'"/cd/{file_name}"', table, name)
             self.assertIn(f'"{title.split(" (")[0]}"', table, title)   # the table spells the title (a subtitle is its own field)
         self.assertEqual(mod.RATE, 32000)   # the lead's call 2026-10-24
@@ -162,7 +163,8 @@ class Importer(unittest.TestCase):
             out = t / "out"
             old = {k: os.environ.pop(k, None) for k in ("DISCOGRAPHY_NO_GOD",)}
             try:
-                self.assertEqual(mod.import_song("no_god", {}, out, 32000, FFMPEG), None)   # no key: skipped
+                with mock.patch.object(mod, "MUSIC_DIR", t / "empty music folder"):
+                    self.assertEqual(mod.import_song("no_god", {}, out, 32000, FFMPEG), None)   # no key and no WAV in import/music: skipped
                 result = mod.import_song("no_god", {"DISCOGRAPHY_NO_GOD": str(secret)}, out, 32000, FFMPEG)
             finally:
                 for k, v in old.items():
@@ -178,6 +180,19 @@ class Importer(unittest.TestCase):
             for needle in (b"private folder", b"Some Artist", b"Some Song", str(t).encode()):
                 self.assertNotIn(needle, data)
             self.assertEqual(sorted(p.name for p in out.iterdir()), ["dce_no_god_amongst_men.dcm", "profile_record.json"])   # no temp left behind (the disc profile record sits beside the track)
+
+    def test_the_tracked_wav_is_the_default_source(self):
+        mod = load_importer()
+        key, _dcm, _title, repo_file = mod.SONGS["no_god"]
+        self.assertTrue((ROOT / "import" / "music" / repo_file).is_file())   # a clean clone has the song (her order 2026-11-06)
+        with tempfile.TemporaryDirectory() as t:
+            music = Path(t)
+            (music / repo_file).write_bytes(b"x")
+            with mock.patch.object(mod, "MUSIC_DIR", music), mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop(key, None)
+                self.assertEqual(mod.source_of(key, {}, repo_file), str(music / repo_file))
+                self.assertEqual(mod.source_of(key, {key: " other.wav "}, repo_file), "other.wav")   # the key still wins
+                self.assertIsNone(mod.source_of(key, {}, "missing.wav"))
 
     def test_a_missing_file_fails_and_keeps_the_old_one(self):
         mod = load_importer()
