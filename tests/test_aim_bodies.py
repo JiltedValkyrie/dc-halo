@@ -20,7 +20,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("pose_layers_t l = { pl->anim.anim, pl->anim.t, -1, 0, -1, 0, -1, 0.0f, 1.0f, .aim_on = 0 };", fn)
         self.assertIn("aim_layer(m, pl->aim_idle, pl->aim_moving, pl->aim_yaw, pl->aim, &l);", fn)
         self.assertIn("else if (posed && pl->aim_on && !cinema_mode)\n            PROFILE_JOB(FP_ANIMATION, pose_aim_placement(m, pl, skin));", LEVEL)
-        self.assertLess(LEVEL.index("pose_aim_placement(m, pl, skin));"), LEVEL.index("pose_placement_e(m, &pl->anim, pl->cinema_anim, pl->mouth_aperture, pl->emotion1, skin));", LEVEL.index("pose_aim_placement(m, pl, skin));")))   # before the plain pose
+        self.assertLess(LEVEL.index("pose_aim_placement(m, pl, skin));"), LEVEL.index("pose_placement_b(m, &pl->anim, pl->cinema_anim, pl->mouth_aperture, pl->emotion1, cine_blend_of(pl), skin));", LEVEL.index("pose_aim_placement(m, pl, skin));")))   # before the plain pose
 
     def test_the_bots_aim_at_their_target_in_their_weapon_class(self):
         fn = body("static void firefight_bot_bodies(void) {")

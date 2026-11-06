@@ -482,7 +482,10 @@ class WeaponsBinV4Tests(unittest.TestCase):
             else:
                 self.assertEqual((f["body_vitality"], f["shield_vitality"]), (body["max_body"], body["max_shield"]) if body else (0.0, 0.0), tag)
             self.assertEqual(f["firing_tag"], tag)            # no a10 weapon carries `actor firing parameters`
-            self.assertEqual(f["defense"], 0xFF)               # v7: a10 has no Jackal: no defense row
+            self.assertTrue(f["defense"] == 0xFF or f["defense"] < 4, tag)   # v7: the actr's defense row index, 0xFF none
+        # 19b9298a (PANIC_ROWS_OFF_MAPS = (), tests/test_panic_rows_a10.py): a10 has no Jackal but its grunts and elites carry the panic rows: 5 of the 14 variants, 4 distinct rows
+        rows = [self.bin.fire(tag)["defense"] for tag in b.variant_tags]
+        self.assertEqual((len(rows), sum(r != 0xFF for r in rows), sorted({r for r in rows if r != 0xFF})), (14, 5, [0, 1, 2, 3]))
 
     def test_variant_vitality_is_not_zero(self):
         """docs/archive/feature/WEAPON_AUDIT.md claimed `variant vitality overrides are 0 in every a10 entry`; the actv tags hold real numbers."""

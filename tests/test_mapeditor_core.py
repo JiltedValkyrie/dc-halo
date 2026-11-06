@@ -1240,11 +1240,19 @@ class RealPlacements(unittest.TestCase):
             return set()
         return {"pl:" + r["id"] for r in json.loads(pj.read_text(encoding="utf-8")) if r.get("pl_disabled")}
 
+    def offsets(self):
+        """The pinned profile's Offset per placement: convert_placements.py (:333) adds pl_offset to the position it writes into the .pl (the editor lists the tag position)."""
+        pj = ASSETS / "placements.json"
+        if not pj.exists():
+            return {}
+        return {"pl:" + r["id"]: r["pl_offset"] for r in json.loads(pj.read_text(encoding="utf-8")) if any(r.get("pl_offset") or ())}
+
     def test_bsp_filter_matches_the_pl_files(self):
         """Per BSP the editor lists exactly what convert_placements.py wrote into <bsp>.pl (position in a render chunk +-0.5),
         apart from the placements the pinned profile disables."""
         total_rows = 0
         disabled = self.disabled_keys()
+        offsets = self.offsets()
         for i, name in enumerate(self.cat.bsp_names):
             pl_path = ASSETS / "bsp" / f"{name}.pl"
             if not pl_path.exists():
@@ -1253,7 +1261,8 @@ class RealPlacements(unittest.TestCase):
             ents = [e for e in self.cat.placements(name) if e.key not in disabled]
             self.assertTrue(all(e.bsp == i and e.bsp_name == name for e in ents))
             self.assertEqual(len(ents), len(rows), name)
-            mine = sorted((e.model_tag, round(e.position[0], 3), round(e.position[1], 3), round(e.position[2], 3)) for e in ents)
+            shift = lambda e: offsets.get(e.key, (0.0, 0.0, 0.0))   # a10's Recommended Settings move some placements (scenery:63 z -0.2)
+            mine = sorted((e.model_tag, round(e.position[0] + shift(e)[0], 3), round(e.position[1] + shift(e)[1], 3), round(e.position[2] + shift(e)[2], 3)) for e in ents)
             theirs = sorted((int(r["model"]), round(float(r["pos"][0]), 3), round(float(r["pos"][1]), 3),
                              round(float(r["pos"][2]), 3)) for r in rows)
             self.assertEqual(mine, theirs, name)

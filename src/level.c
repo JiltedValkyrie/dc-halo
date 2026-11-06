@@ -13692,6 +13692,19 @@ static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_a
         else
             anim_orient_overlay(&m->graph->set, m->mouth_anim, 0, mouth_aperture, o);
     }
+    if (bl && bl->w6 && cinema_anim && set->node_count <= ANIM_MAX_NODES) {   /* the interpolate flag: the frozen pose of the replaced clip, weight (k + 1) / 6 for the new one (objects.c:2623-2640) */
+        anim_orient_t from[ANIM_MAX_NODES];
+        int ok = 0;
+        if (bl->kind == 0) { anim_orient_base(set, bl->prev, bl->prev_t, from); ok = 1; }
+        else if (m->graph && m->rig && m->nodes <= (unsigned)set->node_count && m->graph->set.node_count <= ANIM_MAX_NODES) {
+            anim_orient_t g[ANIM_MAX_NODES];
+            anim_orient_base(&m->graph->set, bl->prev, bl->prev_t, g);
+            memcpy(from, o, sizeof(from));
+            for (unsigned n = 0; n < m->nodes; n++) if (m->rig->map[n] < m->graph->set.node_count) from[n] = g[m->rig->map[n]];
+            ok = 1;
+        }
+        if (ok) anim_orient_blend(from, o, set->node_count, (float)bl->w6 / 6.0f);
+    }
     anim_world(set, o, &root, world);
     rig_skin(rig, world, skin);
 }

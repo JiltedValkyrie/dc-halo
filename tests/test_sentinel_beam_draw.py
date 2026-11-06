@@ -10,7 +10,7 @@ LEVEL = (Path(__file__).resolve().parents[1] / "src" / "level.c").read_text(enco
 
 class SentinelBeamTests(unittest.TestCase):
     def test_the_beam_is_drawn_before_the_particle_pool(self):
-        part = LEVEL[LEVEL.index("draw_cards();\n        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()))"):]
+        part = LEVEL[LEVEL.index("draw_cards();\n        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_cine_wing_ribbons()));   /* a baked scene\'s Banshee wingtips (cinema_mode only) */\n        PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()))"):]
         self.assertLess(part.index("draw_sentinel_beams()"), part.index("draw_fx()"))
         self.assertEqual(1, len(re.findall(r"FX_TIMED\(\d, draw_sentinel_beams\(\)\)", LEVEL)))
 

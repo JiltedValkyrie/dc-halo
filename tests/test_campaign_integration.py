@@ -93,6 +93,7 @@ static int campaign_music_volume;
 static float cam[3], yaw, pitch, air_time;
 static int player_death_resets;
 static int level_ping_clip(void *user,int actor,unsigned kind,unsigned side,unsigned part) { (void)user;(void)actor;(void)kind;(void)side;(void)part;return 1; }   /* level.c: gameplay_set_ping_clip_query's callback (tests/test_actor_death.py runs the real one) */
+static const gameplay_dive_ops_t level_dive_ops = { NULL, NULL, NULL };   /* level.c: gameplay_set_dive_ops's table (fc9152ea; tests/test_actor_death.py runs the real one) */
 static void amove_reset_all(void) {}   /* level.c: the OpenCE mover keeps per actor state (src/actor_mover.c, tests/test_actor_mover.py) */
 static void carrier_burst_reset(void) {}   /* level.c: the forms a carrier burst queued (tests/test_carrier_burst.py runs the real one) */
 static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_leaks.py runs the real one) */

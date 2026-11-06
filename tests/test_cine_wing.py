@@ -47,8 +47,8 @@ class Glue(unittest.TestCase):
         """cinematic_models returns -1 (a model not resident, placements full): the update is skipped, so the release must run, or draw_cine_wing_ribbons keeps drawing the last heads of a
         Banshee that was destroyed or hidden on that frame."""
         scene = self.body("static int play_campaign_scene(")
-        update = scene.index("cinematic_wing_ribbons(frame); }")
-        self.assertIn("else { cine_marker_fx_count=0; cinematic_wing_release(); }", scene[update:update + 160])
+        update = scene.index("cinematic_wing_ribbons(frame); cine_ship_update(frame); }")   # a82ad071: the scene Banshee's audio update follows
+        self.assertIn("else { cine_marker_fx_count=0; cinematic_wing_release(); memset(cine_ship,0,sizeof(cine_ship)); }", scene[update:update + 220])
         self.assertIn("static void cinematic_wing_release(void) { memset(cine_wing, 0, sizeof(cine_wing)); }", self.level)
         self.assertEqual(1, scene.count("cinematic_wing_ribbons(frame)"))   # the update itself runs only on a good frame
 

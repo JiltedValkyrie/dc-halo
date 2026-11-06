@@ -291,6 +291,7 @@ static int menu_debug_clusters, menu_debug_teleport;   /* menu.h DEBUG TELEPORT:
 static float matcap_cap;   /* the wall matcap budget reach (level.c unload_bsp resets it) */
 static float *mat_zs;   /* per BSP material depth rung (level.c unload_bsp frees it); none in this fixture */
 static int cam_home_last;   /* F3: the camera's last valid home cluster (level.c unload_bsp resets it); not under test here */
+#define CHEST_RESET() ((void)0)   /* level.c F-CORTANA-CHEST-LIGHT: unload_bsp zeroes Cortana's chest light state; none in this fixture */
 static int (*material_detail_texture)[2];   /* DCBS v5 detail layers: none in this fixture */
 #define DETAIL_LAYER_BUMP 0x80000000u
 static float bump_far, detail_far;

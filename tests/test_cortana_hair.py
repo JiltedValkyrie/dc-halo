@@ -127,7 +127,7 @@ class Hooks(unittest.TestCase):
         self.assertIn("if ((flags & MODEL_SHADER_HAIR) && base == 0xFFFFFFFFu) hair_off = (uint32_t)permutation * 32u;", LEVEL)
         self.assertIn("m->hair = load_model_hair(d, size, hair_off, m->nodes);", LEVEL)
         self.assertEqual(LEVEL.count("cortana_hair_apply("), 4)   # the function, the draw, the viewer's clip pose and its bind pose
-        draw = LEVEL[LEVEL.index("PROFILE_JOB(FP_ANIMATION, pose_placement_e(m, &pl->anim"):]
+        draw = LEVEL[LEVEL.index("PROFILE_JOB(FP_ANIMATION, pose_placement_b(m, &pl->anim"):]
         self.assertLess(draw.index("cortana_hair_apply(m, skin);"), draw.index("memcpy(matcap_skin[matcap_skin_used], skin"))
         self.assertIn("!(translucent && mc_mark && mc_mark <= MATCAP_SKIN_SLOTS)", draw[:draw.index("cortana_hair_apply(m, skin);")])
         pose = function("static void gallery_pose(void)")
