@@ -40109,13 +40109,14 @@ static void mp_level_human_spawn(const mp_start_t *s) {
 /* The guest's own shot on foot, late by the round trip: its sound and first-person flash, as the local frame's own (WPN_EV_FIRE). One a SNAP. Dry fire and melee are not shown. */
 static void mp_level_guest_own_shot(void) {
     const wpn_trigger_def_t *t = weapon_trigger(weapon.kind, 0);
-    if (!t || player_vehicle >= 0) return;
+    /* issue 29: a passenger fires this weapon too (mp_level_remote_passenger_fire), and its counter on SNAP is not read for it. At a gun the events show the gun's shots instead. */
+    if (!t || (player_vehicle >= 0 && vehicles.v[player_vehicle].gunner == 0)) return;
     if (t->effects[0].fire_sound != WPN_NONE) sfx_play(t->effects[0].fire_sound, 220, 128);
     float muzzle[3];
     player_hand_muzzle(muzzle);
     fx_muzzle(&fx_pool, muzzle, !t->hitscan);
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
-    printf("GUEST own shot kind=%u mag=%d heat=%.3f\n", weapon.kind, weapon.mag, (double)weapon.heat);
+    printf("GUEST own shot kind=%u mag=%d heat=%.3f veh=%d\n", weapon.kind, weapon.mag, (double)weapon.heat, player_vehicle);
 #endif
 }
 /* game_engine.c:5378-5417 game_engine_weapon_fired, one shot of the human's weapon (weapons.c:2755-2765): the radar's firing tick (motion_sensor.c:1018) and the camo ding of the weapon in hand. */
