@@ -131,3 +131,12 @@ First qualify direct LAN movement/combat so catalog or tunnel failures do not hi
 Report the pushed branch/head and changed paths; tests passed versus skipped; actual compile versus link versus boot results; SDK pin and the disposition of `kos/mm.h`; catalog source/schema/fetch evidence; route-resolution status; genuine joinable profiles and disabled reasons; memory/stack/VRAM/AICA measurements; and remaining blockers. Never summarize this as simply “crossplay works” from a successful lobby handshake.
 
 The final POC bar is: **CROSSPLAY OFF remains ordinary DCE; CROSSPLAY ON displays the public catalog and can join a compatible listed host into a real, measured native match on Flycast and Dreamcast BBA.** Until that evidence exists, F-PVP-CHUPATHINGY remains PARTLY.
+
+## 7. Private test host (added 2026-11-06)
+
+`halo-test-server.py` in the lane's evidence folder runs unmodified OpenCE `--server` on this PC, unlisted, LAN only.
+
+- **Use:** `start`, `status`, `stop`. Start it from PowerShell `Start-Process`, because a shell `timeout` wrapper kills it.
+- **Address:** read at run time; port 5150. It refuses to start if the port is taken.
+- **Serving check:** owned TCP and UDP listeners, the log row `INFO server: ready`, and no `could not host`.
+- **Start-up warning:** one `the game's server stopped: hosting again` comes from OpenCE's start-up state machine and it re-hosts within seconds. The script waits for that to settle. Unmodified OpenCE is the point, so it is not patched.
