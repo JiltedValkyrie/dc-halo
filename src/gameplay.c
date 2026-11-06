@@ -4589,6 +4589,30 @@ int gameplay_nearest_weapon(const gameplay_t *g, const float pos[3], float reach
     return best;
 }
 
+int gameplay_nearest_skull(const gameplay_t *g, const float pos[3], float reach, const gameplay_world_t *world) {
+    if (!valid_pos(pos) || g->player.dead || !finite_float(reach) || reach <= 0.0f) return -1;
+    const float centre[3] = { pos[0], pos[1], pos[2] + COLL_RADIUS + 0.5f * (g->player.crouched ? COLL_CROUCH_HEAD : COLL_HEAD) };   /* the powerups' sphere centre (gameplay_collect_inventory) */
+    int best = -1;
+    float best_d2 = reach * reach;
+    for (int i = 0; i < GP_MAX_PICKUPS; i++) {
+        const gameplay_pickup_t *p = &g->pickups[i];
+        if (!p->occupied || p->kind != GP_PICKUP_SKULL) continue;
+        const float d2 = distance2(centre, p->pos);
+        if (d2 > best_d2) continue;
+        const float from[3] = { pos[0], pos[1], pos[2] + player_eye_height(g) };
+        if (trace(world, from, p->pos, 0.0f) < 0.999f) continue;   /* not through a wall (the weapon swap's sight test) */
+        best = i; best_d2 = d2;
+    }
+    return best;
+}
+
+int gameplay_take_skull(gameplay_t *g, int slot) {
+    if (slot < 0 || slot >= GP_MAX_PICKUPS || !g->pickups[slot].occupied || g->pickups[slot].kind != GP_PICKUP_SKULL) return -1;
+    const int skull = (int)g->pickups[slot].amount - 1;
+    gameplay_remove_pickup(g, slot);   /* leaves the pool, spends its save row, GP_EVENT_PICKUP */
+    return skull;
+}
+
 void gameplay_update_pickup_residency(gameplay_t *g, const float pos[3], float range) {
     if (!valid_pos(pos) || !finite_float(range) || range <= 0.0f) return;
     float radius2 = range * range;
@@ -4663,8 +4687,8 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
     if (!valid_pos(pos) || !out || !room || g->player.dead) return 0;
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         gameplay_pickup_t *p = &g->pickups[i];
-        if (!p->occupied) continue;
-        if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD || p->kind == GP_PICKUP_CAMO || p->kind == GP_PICKUP_SKULL) {
+        if (!p->occupied || p->kind == GP_PICKUP_SKULL) continue;   /* #33: a skull is taken by the action button (gameplay_nearest_skull), never by walking into it */
+        if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD || p->kind == GP_PICKUP_CAMO) {
             /* players.c:4494 player_examine_nearby_objects: objects_in_sphere (objects.c:2234) hands over the powerup whose bounding
              * sphere touches the unit's, no sight test, and player_handle_powerup_equipment takes it at once (no button): cyborg 0.45
              * about node 0 (the pelvis), health pack 0.17, over shield 0.10 (a10 tags). The port has no node 0 for the player: the pill
@@ -4717,8 +4741,6 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             g->player.over_charging = 1;
             if (g->player.shield <= 0.0f) g->player.shield = 1.0f;   /* 0.01 of the maximum */
             g->player.shield_stun = 0;
-        } else if (p->kind == GP_PICKUP_SKULL) {
-            /* a found skull (#33): taken whole, the level sets the found bit */
         } else if (p->kind == GP_PICKUP_SUPPLY) {
             /* FIREFIGHT / OUTPOST loot (Halo: DCE DEPARTURE, src/ff_loot.h): taken whole, the level pays the SUPPLY */
         } else if (p->kind >= GP_PICKUP_AMMO) {   /* weapons.c:1084: the magazine object's rounds, up to the room left */

@@ -6141,6 +6141,16 @@ static uint32_t corpse_frame;
 typedef struct { uint8_t state, node; anim_mat_t bm; } confetti_head_t;   /* state 0 not looked up, 1 found (bm = bind[node] * marker), 2 the model has none */
 typedef struct { confetti_t c; confetti_head_t head[CONFETTI_FOUNTAINS]; float feet[CONFETTI_FOUNTAINS][3]; } confetti_world_t;
 static confetti_world_t *confetti_pool;
+/* #33 HELD SKULL (her order via Lead 2026-11-06; Halo: DCE DEPARTURE, OpenCE has no skulls): the action button picks a skull up (a weapon swap's reach and sight test, never by walking into it); it is then HELD
+ * beside the weapon (route A: no weapon slot, no model, the prompt is the HUD), the weapon stays fully usable. While it is held the player's melee does SKULL_MELEE_SCALE x its damage (Halo 2 / 3 give a skull
+ * no melee bonus: Scholar; the stronger blow is her call, a labelled DEPARTURE constant). The action button HELD (SWAP_HOLD_TICKS) drops it at the feet (item_phys drop, a fresh pickup id, the found bit stays and
+ * is never awarded twice); death drops it where the player died. The held flag and the drops are not in the checkpoint: a revert gives the skull back at its place (skull_pickups_populate). */
+static uint8_t skull_held;   /* the skull in hand + 1, 0 none */
+static uint32_t skull_drop_serial;
+#define SKULL_MELEE_SCALE 3.0f   /* DEPARTURE (Lead 2026-11-06, her word "stronger"): the melee damage while a skull is held */
+#define SKULL_TAKE_REACH 1.0f    /* wu from the body centre, in sight */
+#define SKULL_DROP_ID(skull, serial) (0x54000000u | ((uint32_t)(skull) << 20) | ((serial) & 0xfffffu))   /* a dropped skull: high byte 'T', the skull, a counter */
+static int skull_offer;          /* 1: a skull is on offer, a press of the action button takes it (reload stands down) */
 static int skull_option;   /* video_apply_options: the DEBUG SKULLS GRUNT BIRTHDAY PARTY row (dev images, not saved); read through skull_party_on() only */
 /* THE gate every skull shares (her rule 2026-11-06): single-player campaign only. A skull never affects a match, FIREFIGHT or OUTPOST (OUTPOST runs in firefight_mode). Read at each use, not latched,
  * so a run that starts after the option was applied sees 0 and the pool is freed (confetti_frame / confetti_draw). */
@@ -6156,10 +6166,19 @@ static const skull_place_t *skull_place_next(const skull_place_t *after) {
     const char *id = map_info(map_current())->id;
     for (const skull_place_t *p = after ? after + 1 : skull_places; p < skull_places + SKULL_PLACE_COUNT; p++) {
         if (strcmp(p->map, id) || (int)p->bsp != loading_bsp) continue;
-        if (!(PRF_SKULL_SHIPPED >> p->skull & 1u) || (profile.p.skulls_found >> p->skull & 1u)) continue;
+        if (!(PRF_SKULL_SHIPPED >> p->skull & 1u)) continue;   /* a found skull stays lying at its place until it is held or dropped (skull_free) */
         return p;
     }
     return NULL;
+}
+/* A skull lies at its place while it is neither in hand nor dropped somewhere (a dropped skull is a pickup row with the 'T' id and rounds left). */
+static int skull_free(unsigned skull) {
+    if (skull_held == skull + 1u) return 0;
+    for (unsigned k = 0; k < gameplay.pickup_save_count; k++) {
+        const gameplay_pickup_save_t *r = &gameplay.pickup_save[k];
+        if ((r->id >> 24) == 0x54u && ((r->id >> 20) & 15u) == skull && r->remaining) return 0;
+    }
+    return 1;
 }
 /* The mask gameplay.c reads (MYTHIC, BOOM) and BANDANNA's once a frame refill: set at every option apply (before the first actor spawns) and at the top of each gameplay update. */
 static void skull_frame(void) {
@@ -17832,7 +17851,7 @@ static void skull_markers_draw(void) {
     const float breath = 0.5f + 0.5f * shz_sinf((float)(gameplay.tick % 60u) * (6.2831853f / 60.0f));   /* 0..1, a 2 s period */
     for (const skull_place_t *p = skull_place_next(NULL); p && verts_left > 20; p = skull_place_next(p)) {
         const float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
-        if (dx * dx + dy * dy + dz * dz > SKULL_SEE_REACH * SKULL_SEE_REACH) continue;
+        if (dx * dx + dy * dy + dz * dz > SKULL_SEE_REACH * SKULL_SEE_REACH || !skull_free(p->skull)) continue;
         screen_pt_t a, b;
         if (!streak_screen(p->pos, p->pos, &a, &b)) continue;
         const unsigned halo = (unsigned)(60.0f + 70.0f * breath), core = (unsigned)(190.0f + 65.0f * breath);   /* additive: the colour scale is the opacity */
@@ -23879,7 +23898,7 @@ static void profile_overlay_draw(void) {
  * Legendary). profile_may_earn: nothing is earned while a skull is ON (retail MCC, Lead 2026-11-06); prf_open adds the DEBUG cheat lock. The mission end screen draws no SAVING frame: written now. */
 static void profile_map_won(unsigned map, int difficulty) {
     if (map >= PRF_A_MISSIONS) return;
-    const int allowed = profile_may_earn();
+    const int allowed = profile_may_earn() && !skull_held;   /* a skull in hand (x3 melee) is an advantage like a skull ON: nothing is earned; its find still counted */
     prf_unlock(&profile, allowed, PRF_A_MISSION0 + map);
     if (map + 1u == PRF_A_MISSIONS && difficulty >= 0) prf_finish(&profile, allowed, (unsigned)difficulty);
     profile_flush();
@@ -29948,6 +29967,11 @@ static void ff_tp_action_start(int action) {
 static void player_melee_blow(void) {
     set_camera();
     const wpn_melee_t *m=weapon_melee(weapon.kind);
+    wpn_melee_t held_blow;
+    if(skull_held && skull_world_ok()) {   /* #33: a held skull makes the blow stronger (DEPARTURE, SKULL_MELEE_SCALE) */
+        held_blow=*m;held_blow.damage_min*=SKULL_MELEE_SCALE;held_blow.damage_lo*=SKULL_MELEE_SCALE;held_blow.damage_hi*=SKULL_MELEE_SCALE;
+        m=&held_blow;
+    }
     float scale=throttle_forward*(gameplay.player.crouched ? .55f : 1.0f);
     scale=scale<0.0f ? 0.0f : scale>1.0f ? 1.0f : scale;
     if(air_time>15.0f/30.0f) scale=1.5f;
@@ -31160,15 +31184,19 @@ static void skull_pickups_populate(const float feet[3]) {
     if (!skull_world_ok() || profile.debug_cheating || cinematic_on) return;
     for (const skull_place_t *p = skull_place_next(NULL); p; p = skull_place_next(p)) {
         const float dx = p->pos[0] - feet[0], dy = p->pos[1] - feet[1], dz = p->pos[2] - feet[2];
-        if (dx * dx + dy * dy + dz * dz > SKULL_SPAWN_REACH * SKULL_SPAWN_REACH) continue;
+        if (dx * dx + dy * dy + dz * dz > SKULL_SPAWN_REACH * SKULL_SPAWN_REACH || !skull_free(p->skull)) continue;
+        for (unsigned k = 0; k < gameplay.pickup_save_count; k++)   /* taken before a checkpoint that was then reverted: nothing holds it now, the place is its home again */
+            if (gameplay.pickup_save[k].id == SKULL_PICKUP_ID(p->skull) && !gameplay.pickup_save[k].remaining) gameplay.pickup_save[k].remaining = (uint16_t)(p->skull + 1u);
         gameplay_spawn_pickup(&gameplay, SKULL_PICKUP_ID(p->skull), 0, GP_PICKUP_SKULL, p->skull + 1u, p->pos);
     }
 }
-/* The player walked into a skull: it is FOUND (the bit is global, in the profile file; the toast, its achievement row and Headhunter follow in prf_find; ONE write), the toast brings its own fanfare (profile_overlay_draw). */
+/* The player took a skull with the action button: it is FOUND (the bit is global, in the profile file; the toast, its achievement row and Headhunter follow in prf_find; ONE write; taken again later it is refused, no second
+ * award), the toast brings its own fanfare (profile_overlay_draw). Then it is HELD (skull_held). */
 static void skull_taken(unsigned skull) {
     if (skull >= PRF_SKULLS) return;
     const int found = prf_find(&profile, 1, skull);
-    printf("SKULL %u found: %s\n", skull, found ? "new" : "refused");
+    printf("SKULL %u taken: %s\n", skull, found ? "found, new" : "already found");
+    skull_held = (uint8_t)(skull + 1u);
 }
 static void populate_pickups(void) {
     float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
@@ -31377,8 +31405,8 @@ static uint32_t drop_serial;
 static int reload_command(int held,float dt) {
     int tap=0;
     if(held) reload_hold+=dt;
-    else { tap=reload_hold>0 && reload_hold<SWAP_HOLD_TICKS*GP_STEP; reload_hold=0;swap_latched=0; }
-    return swap_slot>=0 ? tap : held;
+    else { tap=reload_hold>0 && reload_hold<SWAP_HOLD_TICKS*GP_STEP && !swap_latched; reload_hold=0;swap_latched=0; }   /* a press that already did something (took or dropped a skull, a menu's key) is no tap */
+    return swap_slot>=0 || skull_offer || skull_held ? tap : held;   /* #33: with a skull on offer or in hand the reload is the short press's release, like a swap on offer: the press that takes it, and the hold that puts it down, never reload */
 }
 
 /* Takes a collected or swapped-for weapon pickup into the inventory. */
@@ -31406,7 +31434,7 @@ static void pickups_physics_frame(void) {
     if (!coll_loaded()) return;
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         gameplay_pickup_t *p = &gameplay.pickups[i];
-        if (!p->occupied || p->model_tag || p->kind == GP_PICKUP_SKULL) continue;   /* a found skull floats where it was placed */
+        if (!p->occupied || p->model_tag || (p->kind == GP_PICKUP_SKULL && (p->id >> 24) == 0x53u)) continue;   /* a skull at its place floats; a dropped one ('T' id) falls like any drop */
         if (pickup_phys_id[i] != p->id) {   /* a new drop in this slot: launched with the velocity its drop gave it, else from rest */
             pickup_phys_id[i] = p->id;
             item_phys_start(&pickup_phys[i], pickup_launch.id == p->id ? pickup_launch.vel : NULL);
@@ -31446,20 +31474,21 @@ static void update_weapon_remind(void) {
     }
 }
 
-static void update_weapon_swap(const float feet[3]) {
+/* 1: a swap offer or an outranking action owns the action button this frame (reload_hold is handled); 0: no weapon on offer (reload_hold is left to the caller) */
+static int update_weapon_swap_weapons(const float feet[3]) {
     hud_game_swap_prompt(-1);
     swap_slot=-1;
-    if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0 || (firefight_mode && ff_term.offer)) { reload_hold=0;return; }   /* (the BUY TERMINAL's offer too) player_set_action_result: enter_vehicle (8), touch_device (10) and flip_vehicle (11, G / V2) outrank swap_for_weapon (6) */
-    if(!campaign_armed || gameplay.player.dead || weapon_count(&weapon)<1) { reload_hold=0;return; }   /* one weapon is enough for the battery swap (weapon_can_swap) */
+    if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0 || (firefight_mode && ff_term.offer)) { reload_hold=0;return 1; }   /* (the BUY TERMINAL's offer too) player_set_action_result: enter_vehicle (8), touch_device (10) and flip_vehicle (11, G / V2) outrank swap_for_weapon (6) */
+    if(!campaign_armed || gameplay.player.dead || weapon_count(&weapon)<1) return 0;   /* one weapon is enough for the battery swap (weapon_can_swap) */
     gameplay_collected_t c;
     int slot=gameplay_nearest_weapon(&gameplay,feet,SWAP_REACH,&c,&combat_world);
-    if(slot<0) { reload_hold=0;return; }
+    if(slot<0) return 0;
     unsigned kind=c.kind-GP_PICKUP_WEAPON;
-    if(kind>=WPN_TYPES || !weapon_can_swap(&weapon,kind,(float)c.age_q/255.0f)) { reload_hold=0;return; }
-    if(hud_trigger && (weapon_def(kind)->flags & WPN_FLAG_MUST_BE_READIED)) { reload_hold=0;return; }   /* players.c :4309: the early return leaves the swap branch out too */
+    if(kind>=WPN_TYPES || !weapon_can_swap(&weapon,kind,(float)c.age_q/255.0f)) return 0;
+    if(hud_trigger && (weapon_def(kind)->flags & WPN_FLAG_MUST_BE_READIED)) return 0;   /* players.c :4309: the early return leaves the swap branch out too */
     swap_slot=slot;
     hud_game_swap_prompt(weapon_def(kind)->pickup_message);
-    if(reload_hold<SWAP_HOLD_TICKS*GP_STEP || swap_latched) return;
+    if(reload_hold<SWAP_HOLD_TICKS*GP_STEP || swap_latched) return 1;
     swap_latched=1;
     gameplay_remove_pickup(&gameplay,slot);   /* first: the dropped weapon needs a pickup slot */
     unsigned dk;int dl,dr;float da;
@@ -31467,6 +31496,52 @@ static void update_weapon_swap(const float feet[3]) {
     if(r==1) drop_weapon(dk,dl,dr,da,feet);
     take_weapon_pickup(&c);
     hud_game_item(weapon_def(kind)->pickup_message,0,(int)(timer_ms_gettime64()*30/1000));
+    return 1;
+}
+
+/* Drops the held skull at the feet: a fresh 'T' pickup that falls (pickups_physics_frame) with the swap's drop speed. */
+static void skull_drop(const float feet[3]) {
+    if(!skull_held) return;
+    const unsigned skull=skull_held-1u;
+    float pos[3]={feet[0]+aim_fwd[0]*0.3f,feet[1]+aim_fwd[1]*0.3f,feet[2]};
+    pos[2]+=COLL_RADIUS;coll_ground(pos,.4f);pos[2]-=COLL_RADIUS;
+    pos[2]+=PICKUP_DROP_HEIGHT;
+    const uint32_t id=SKULL_DROP_ID(skull,skull_drop_serial++);
+    pickup_launch.id=id;
+    for(int k=0;k<3;k++) pickup_launch.vel[k]=aim_fwd[k]*PICKUP_DROP_SPEED;
+    if(gameplay_spawn_pickup(&gameplay,id,0,GP_PICKUP_SKULL,skull+1u,pos)>=0) skull_held=0;   /* a full pool keeps it in hand */
+    printf("SKULL %u dropped\n",skull);
+}
+
+/* The skull side of the action button, after the weapon swap (a weapon on offer outranks it). Not held: a skull in reach is offered with a prompt and a press takes it. Held: the button held drops it
+ * (a tap still reloads). Returns 1 when reload_hold must be kept (a skull is held or on offer). Single-player campaign only (skull_world_ok), never in a vehicle or a cutscene. */
+static int skull_take_offer(const float feet[3]) {
+    if(!skull_world_ok() || !campaign_armed || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;
+    if(skull_held) {
+        if(reload_hold>0 && !swap_latched) {
+            hud_game_skull_prompt(profile_skull_name(skull_held-1u),1);
+            if(reload_hold>=SWAP_HOLD_TICKS*GP_STEP) { swap_latched=1; skull_drop(feet); hud_game_skull_prompt(NULL,0); }
+        }
+        return 1;
+    }
+    const int slot=gameplay_nearest_skull(&gameplay,feet,SKULL_TAKE_REACH,&combat_world);
+    if(slot<0) return 0;
+    skull_offer=1;
+    hud_game_skull_prompt(profile_skull_name(gameplay.pickups[slot].amount-1u),0);
+    if(reload_hold>0 && !swap_latched) {
+        swap_latched=1;
+        const int skull=gameplay_take_skull(&gameplay,slot);
+        if(skull>=0) { skull_taken((unsigned)skull); hud_game_skull_prompt(NULL,0); }
+    }
+    return 1;
+}
+
+static void update_weapon_swap(const float feet[3]) {
+    skull_offer=0;
+    hud_game_skull_prompt(NULL,0);
+    if(skull_held && gameplay.player.dead) skull_drop(feet);   /* death: where he fell */
+    if(update_weapon_swap_weapons(feet)) return;
+    if(!skull_take_offer(feet)) reload_hold=0;
 }
 
 /* ---- driver mode (vehicles spec P-B4, docs/archive/feature/VEHICLES.md "Driver mode") ----
@@ -34317,6 +34392,7 @@ full_start:
     if (wide_note) { wide_note=0;loading_show_now("768x480 not used","Does not fit this map: 640x480");thd_sleep(2500); }   /* long enough to read */
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
+    skull_held=0;skull_offer=0;   /* #33: a (re)loaded scene holds nothing: the skull lies at its place */
     controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=0.0f;walk_speed_ticks=0.0f;
     zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
@@ -35320,14 +35396,13 @@ after_input:
                     if(k==GP_PICKUP_HEALTH || k==GP_PICKUP_SHIELD || k==GP_PICKUP_CAMO) { const uint32_t ps=pickup_snd[k==GP_PICKUP_HEALTH ? 0 : k==GP_PICKUP_SHIELD ? 1 : 2]; if(ps!=WPN_NONE) sfx_play(ps,220,128); }   /* equipment.c:64 */
                     if(k==GP_PICKUP_CAMO) hud_game_item(amount,0,ticks);   /* the powerup's own hud_message_index */
                     else if(k==GP_PICKUP_SHIELD) hud_game_item(38,0,ticks);
-                    else if(k==GP_PICKUP_SKULL) skull_taken((unsigned)amount-1u);   /* #33: the toast is its message */
                     else if(k==GP_PICKUP_SUPPLY) firefight_take_supply((unsigned)amount);   /* FIREFIGHT / OUTPOST loot (src/ff_loot.h): its callout and sound, no tag item message */
                     else if(k>=GP_PICKUP_AMMO) hud_game_item(weapon_def(k-GP_PICKUP_AMMO)->pickup_message+1,amount,ticks);
                     else if(k>=GP_PICKUP_WEAPON) hud_game_item(weapon_def(k-GP_PICKUP_WEAPON)->pickup_message,0,ticks);
                     else if(k>=GP_PICKUP_GRENADE) hud_game_item((k==GP_PICKUP_GRENADE?2:40)+(amount>1),amount,ticks);
                     else hud_game_item(k==GP_PICKUP_HEALTH?36:38,0,ticks);
                 }
-                if(pickup.kind==GP_PICKUP_SUPPLY || pickup.kind==GP_PICKUP_CAMO || pickup.kind==GP_PICKUP_SKULL) { }
+                if(pickup.kind==GP_PICKUP_SUPPLY || pickup.kind==GP_PICKUP_CAMO) { }
                 else if(pickup.kind>=GP_PICKUP_AMMO) weapon_add_ammo(&weapon,pickup.kind-GP_PICKUP_AMMO,pickup.amount);
                 else if(pickup.kind>=GP_PICKUP_WEAPON) take_weapon_pickup(&pickup);
             }

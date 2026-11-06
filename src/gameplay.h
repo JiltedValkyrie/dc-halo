@@ -806,6 +806,11 @@ int gameplay_spawn_weapon_pickup(gameplay_t *g, uint32_t id, uint32_t model_tag,
 /* The nearest resident weapon pickup within `reach` that the player can see (the swap candidate, players.c:4261 action search).
  * Returns its slot or -1; out is filled like a collection. Nothing is removed. */
 int gameplay_nearest_weapon(const gameplay_t *g, const float pos[3], float reach, gameplay_collected_t *out, const gameplay_world_t *world);
+/* #33 (Halo: DCE DEPARTURE, OpenCE has no skulls): the found-skull pickup is taken with the action button, like a weapon swap (players.c:4261 player_examine_nearby_item), never by walking into it
+ * (gameplay_collect_inventory skips it). Nearest resident skull pickup within `reach` of the player's body centre and in sight, or -1. gameplay_take_skull takes it out of the pool (the save row is
+ * spent) and returns the skull number (amount - 1), or -1 when the slot is not a skull. */
+int gameplay_nearest_skull(const gameplay_t *g, const float pos[3], float reach, const gameplay_world_t *world);
+int gameplay_take_skull(gameplay_t *g, int slot);
 /* Remove a resident pickup after the player took it (swap). */
 void gameplay_remove_pickup(gameplay_t *g, int slot);
 /* FIREFIGHT (Halo: DCE DEPARTURE, a bot takes a health or shield pack): the actor takes as much of pickup `pickup` (kind HEALTH or SHIELD) as it is missing, the pack keeping the rest as the player's does

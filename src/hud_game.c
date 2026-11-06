@@ -64,6 +64,8 @@ static int last_weapon = -2;
 static hud_sound_t sounds;   /* play_hud_sounds: started flags, each loop's next re-trigger tick and channel */
 static char help_name[40];
 static int swap_remind;   /* swap_item names the weapon of remind_to_switch_weapons, not of swap_weapon */
+static char skull_name[24];   /* #33: the skull on offer / in hand (hud_game_skull_prompt), empty none */
+static int skull_drop_prompt;   /* 1: the prompt is the drop one */
 static int swap_item = -1;   /* items string of the weapon the player may swap for (hud_game_swap_prompt), -1 none */
 /* Halo: DCE DEPARTURE: OpenCE prints "<unknown>" (string index NONE) or the tag's "<need a string entry" placeholder where a prompt has no real word; the player gets the generic verb instead. */
 #define PROMPT_FALLBACK "activate"
@@ -580,7 +582,7 @@ void hud_game_reset(void) {
     hud_sound_reset(&sounds);
     sensor_prev_tick = -1;
     help_name[0] = 0;
-    swap_item = -1; swap_remind = 0;
+    swap_item = -1; swap_remind = 0; skull_name[0] = 0;
     veh_prompt = 0; veh_arg0 = veh_arg1 = -1;
     memset(log_lines, 0, sizeof(log_lines));
     hud_game_screen_reset();
@@ -617,6 +619,18 @@ static const char *button_label(int icon) {
     return NULL;
 }
 static void put_text(dc_run_t *r, const char *text) { r->icon = -1; snprintf(r->text, sizeof(r->text), "%s", text); }
+
+static int expand_icon(int data, const char *message, dc_run_t *out);
+/* #33: "Press [action] to pick up the X skull." / "Hold [action] to put down the X skull." (Gouache's words): the action button is the swap message's own (icon 18, OpenCE's X button, also reload). */
+static int skull_prompt_runs(dc_run_t *runs) {
+    char text[RUN_TEXT];
+    snprintf(text, sizeof(text), "%s", skull_drop_prompt ? "Hold " : "Press ");
+    put_text(&runs[0], text);
+    int count = 1 + expand_icon(18, "swap_weapon", &runs[1]);
+    snprintf(text, sizeof(text), " to %s the %s skull", skull_drop_prompt ? "put down" : "pick up", skull_name);
+    put_text(&runs[count], text);
+    return count + 1;
+}
 
 static const controls_map_t *controls_map;   /* what the player's buttons do now: set every frame from the current scheme */
 static int keyboard_mouse;
@@ -797,7 +811,7 @@ static void draw_messages(int now) {
      * alternate icon text); hud_set_state_message_text(..., TRUE) reads the custom name from the scenario's custom_object_names (hud_messaging.c :1629). */
     const char *message = veh_prompt == 1 ? "enter_vehicle" : veh_prompt == 2 ? "exit_vehicle" : veh_prompt == 3 ? "custom_device" : veh_prompt == 4 ? "touch_device" :
                           veh_prompt == 5 ? "flip_vehicle" :   /* CE fidelity G / V2: hud.c :580 _hud_message_flip_vehicle, argument 0 = the vehicle's icon text */
-                          swap_item >= 0 ? (swap_remind ? "remind_to_switch_weapons" : "swap_weapon") : help_name;
+                          skull_name[0] ? "swap_weapon" : swap_item >= 0 ? (swap_remind ? "remind_to_switch_weapons" : "swap_weapon") : help_name;   /* a skull on offer: the swap message's button icon, the skull's own words */
     if (message[0]) {   /* help text: the level's hmt, drawn in the messaging colour (hud_messaging_update :1443) */
         const uint8_t *hmt = tag_blob(NULL, hmt_level_tag, &size);
         hud_run_t raw[12];
@@ -809,7 +823,8 @@ static void draw_messages(int now) {
         if (n) {
             dc_run_t runs[24];
             int count = 0;
-            for (int i = 0; i < n && count < 20; i++) {
+            if (skull_name[0]) count = skull_prompt_runs(runs);
+            else for (int i = 0; i < n && count < 20; i++) {
                 if (raw[i].icon < 0) { to_ascii(raw[i].text, raw[i].length, runs[count].text, sizeof(runs[count].text)); runs[count++].icon = -1; }
                 else if (raw[i].icon == 32 && veh_prompt == 3) {   /* argument 0 of custom_device: the control's custom name */
                     const uint8_t *names = tag_blob(NULL, custom_names_tag, &size);
@@ -849,7 +864,7 @@ static void draw_messages(int now) {
                 snprintf(runs[0].text, sizeof(runs[0].text), "Flashlight turns on automatically in dark areas");
             }
             /* hud_messaging.c:1443: flashing help takes get_flash_color of the messaging colour from the flash start */
-            uint32_t color = help_flash_on && swap_item < 0 && !veh_prompt ? hud_color_alpha(hud_flash_color(&g->messaging.color, help_flash_start, now))
+            uint32_t color = help_flash_on && swap_item < 0 && !skull_name[0] && !veh_prompt ? hud_color_alpha(hud_flash_color(&g->messaging.color, help_flash_start, now))
                                                             : hud_color_alpha(g->messaging.color.color);
             y = draw_runs(runs, count, (float)ox, y, color, g);
             help_shown = 1;
@@ -906,6 +921,12 @@ static void draw_messages(int now) {
 }
 
 void hud_game_swap_prompt(int string_index) { swap_item = string_index; swap_remind = 0; }
+void hud_game_skull_prompt(const char *name, int drop) {
+    skull_drop_prompt = drop;
+    if (!name) { skull_name[0] = 0; return; }
+    snprintf(skull_name, sizeof(skull_name), "%s", name);
+    for (char *c = skull_name; *c; c++) if ((unsigned char)*c == 0xF1u) *c = 'n';   /* Pinata: the HUD font has no n with a tilde */
+}
 void hud_game_remind_prompt(int string_index) { swap_item = string_index; swap_remind = string_index >= 0; }
 void hud_game_vehicle_prompt(int kind, int arg0, int arg1) { veh_prompt = kind; veh_arg0 = arg0; veh_arg1 = arg1; }
 
