@@ -22,8 +22,8 @@ What's next after Build 13, with no dates. FEATURE_GAPS.md stays the detailed tr
 
 **Also due in Build 14**
 
-- Rebake Blood Gulch with its pending fixes and the softer vehicle textures
-- Check the bright white sky patch seen in some vehicle stills
+- Blood Gulch rebaked with its fixes; softer vehicle textures need no bake. Flycast only
+- Build 15: bright sky patch fixed on the clear afternoon match maps (F-MP-SKY-DOME). Flycast only
 - Modem ceiling test, then choose 10 or 7.5 updates a second
 - Find the cause of modem packet loss: under 1% on an earlier run, 3% in this session. So far: only console to relay, never relay to host; most lost packets still reach the DreamPi as good frames. Leading suspect DreamPi WiFi send, not game code. Proof owed: pi_hops.sh in one console session
 - Run all of it on a real console
@@ -39,7 +39,7 @@ What's next after Build 13, with no dates. FEATURE_GAPS.md stays the detailed tr
 - King, Crazy King, Race, CTF and Oddball on Midship, Lockout and Ivory Tower. Build 14 offers Slayer and Team Slayer there. Hill markers likely exist in Halo 2's own map data: tools/assets/export_netgame_h2.py drops types 0-4 and 10-14. Unverified. Race has no known source (type 6 is a hypothesis).
 - Crossplay: integrate fork branch feature/chupathingy-crossplay-spike 5b62228c (docs/archive/multiplayer/HANDOVER_CHUPATHINGY_20261106.md, CHUPATHINGY_TARGET_DESIGN.md). Browsing the public catalog and joining a compatible listed game are required, not optional. F-PVP-CHUPATHINGY stays PARTLY.
 - Rare load hang (F-MP-DMA-STUCK): known issue in Build 14.
-- Sky dome fix (F-MP-SKY-DOME), once its look is settled.
+- Build 15: bright sky patch fixed on the clear afternoon match maps (F-MP-SKY-DOME). Flycast only
 - Modem packet loss work.
 
 ## Proof still to collect

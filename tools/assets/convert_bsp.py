@@ -161,6 +161,30 @@ def sky_composite(shader):
     return last["map"].tag, first["map"].tag, int(scale), SKY_COMPOSITE_BASE + int(scale)
 
 
+def sky_dome_opaque(shader):
+    """A sky dome drawn opaque: OpenCE takes its alpha from map 0, not from the picture map the port draws. shader_transparent_chicago_preprocessor.c: stage 0 alpha = map 0 (0x18200000),
+    alpha function `current` keeps r0 (combiner table entry 0, 0x1c200000), so `sky clear blue` (Blood Gulch and every clear afternoon map) has the star map's alpha, 255. Its blue map carries
+    the cloud cover in alpha, and drawn blended that let the fog colour clear (rasterizer_xbox.c, render_sky.c) through as a bright patch. True only when the picture's alpha is not solid,
+    so skies that already look right keep their kind."""
+    stage = sky_stage(shader)
+    if not stage or shader.cls != "schi" or sky_composite(shader):
+        return False
+    n = shader.tag.node
+    maps = n["maps"]
+    if n["framebuffer blend function"] != "alpha blend" or n["shader transparent chicago flags"] & 1 or any(str(mp["alpha function"]) != "current" for mp in maps):
+        return False
+    first, last = maps[0]["map"], maps[-1]["map"]
+    if not first or not hasattr(first.tag, "m") or not hasattr(last.tag, "m"):
+        return False
+    return _alpha_min(first.tag) == 255 and _alpha_min(last.tag) < 255
+
+
+def _alpha_min(tag):
+    bds = tag.node["bitmap data"]
+    img = cbm.decode(tag.m, bds[0]) if bds else None
+    return 255 if img is None else int(np.asarray(img.convert("RGBA"))[..., 3].min())
+
+
 def sky_composite_period(shader):
     """Seconds one repeat of a cloud picture's u slide takes (OpenCE `slide`: the picture moves 1 / period of its tile per second), 1..255 whole
     seconds, else 0 (none, v slide, a rotation, or not whole seconds). b30's `clouds puffy light`: 30. The DCMD shader's base tag carries it in
