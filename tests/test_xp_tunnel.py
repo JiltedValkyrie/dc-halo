@@ -43,8 +43,19 @@ class TunnelJoiner(unittest.TestCase):
 
     def test_route_only_behind_the_feature(self):
         make = (ROOT / "mk/mp.mk").read_text(encoding="utf8")
-        block = make[make.index("ifeq ($(MP_CHUPATHINGY),1)"):]
-        self.assertIn("build/mp/xp_tunnel.o build/mp/xp_route_kos.o", block[:block.index("endif")])
+        depth, inside = 0, False
+        for line in make.splitlines():
+            if line.startswith("ifeq ($(MP_CHUPATHINGY),1)") and not inside:
+                inside, depth = True, 1
+            elif inside and line.startswith(("ifeq", "ifneq", "ifdef", "ifndef")):
+                depth += 1
+            elif inside and line.startswith("endif"):
+                depth -= 1
+                inside = depth > 0
+            if "build/mp/xp_tunnel.o build/mp/xp_route_kos.o" in line and "+=" in line:
+                self.assertTrue(inside)
+                return
+        self.fail("tunnel objects not listed")
 
     def test_never_the_relay_and_no_row_addresses(self):
         source = (ROOT / "src/net/xp_route_kos.c").read_text(encoding="utf8")
