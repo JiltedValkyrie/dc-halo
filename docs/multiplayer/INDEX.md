@@ -52,4 +52,4 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 
 | MP-DIR-DIAG | Publication diagnostics | Numeric phase/status/proof counters, cap8; source tests/review PASS, target/runtime pending | CODED | 2026-11-04 | [Detail](../archive/multiplayer/DIRECTORY_PUBLISH_DIAGNOSTICS.md) |
 
-| F-PVP-CHUPATHINGY | Optional native Chupathingy POC | Gated native runtime recovery and direct join; live gameplay and target qualification pending | PARTLY | 2026-11-06 | [POC](../archive/multiplayer/CHUPATHINGY_SPIKE.md) |
+| F-PVP-CHUPATHINGY | Optional native crossplay and public catalog | Native runtime integrated; public browse/invite join required; SDK, link and live-game gates open | PARTLY | 2026-11-06 | [POC](../archive/multiplayer/CHUPATHINGY_SPIKE.md), [target](../archive/multiplayer/CHUPATHINGY_TARGET_DESIGN.md), [handover](../archive/multiplayer/HANDOVER_CHUPATHINGY_20261106.md) |

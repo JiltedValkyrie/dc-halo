@@ -148,6 +148,8 @@ Edition, MCC and retail Xbox system-link are not implied targets.
 
 ## Server list: now and next
 
+**Scope update, 2026-11-06:** The owner requires the public catalog integrated, including a working native route from an eligible public row. This direct-LAN runbook remains an early gameplay test, not completion of the public-catalog POC. Follow the [target design](CHUPATHINGY_TARGET_DESIGN.md) and [handover](HANDOVER_CHUPATHINGY_20261106.md).
+
 Now: CROSSPLAY OFF uses the existing signed DCE directory/relay. CROSSPLAY ON
 uses explicit direct-IP join for controlled testing. There is NO automatically
 populated Chupathingy in-game browser in this checkpoint.
