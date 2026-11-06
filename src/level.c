@@ -42597,7 +42597,7 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     /* No offline START, second controller or local menu settings can
      * substitute a different map/variant/score after admission. A host's bots run at its skill; a guest only draws them. */
     const int team = (ticket.player[ticket.me].colour & NET_COLOUR_BLUE) != 0;
-    const int32_t score_to_win = ticket.match.gametype == NET_GAME_ODDBALL ? (int32_t)ticket.match.score * MP_MINUTE_TICKS : (int32_t)ticket.match.score;   /* the SCORE row's minutes, in the engine's ticks */
+    const int32_t score_to_win = net_game_score_to_win(ticket.match.gametype, ticket.match.score);   /* the SCORE row's minutes, in the engine's ticks */
     const int result = level_multiplayer_run(controls, video, ticket.match.map, ticket.match.gametype, team,
                                             (unsigned)ticket.humans + ticket.bots - 1u, MP_SKILL_NORMAL, score_to_win, human_female, human_armour, &ticket, NULL);
     mp_net_finish(&ticket, result < 0 ? NET_R_CLOSED : NET_R_QUIT);

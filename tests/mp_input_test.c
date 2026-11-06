@@ -33,6 +33,7 @@ unsigned mp_net_send(const mp_net_ticket_t *t,unsigned slot,int kind,const void 
     return send_fail ? 0 : len;
 }
 #include "mp_fx_stub.inc"
+#include "mp_modes_stubs.h"
 #include "mp_input_generated.h"
 
 static void setup(mp_run_t *r) {
