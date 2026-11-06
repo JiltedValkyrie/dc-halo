@@ -290,7 +290,9 @@ int opence_lobby_poll(opence_lobby_t *l) {
         if (xp_route_state() != XP_CONNECTED) return l->phase;
         l->phase = OPENCE_LOBBY_LINK; /* host reached: admission as on a direct address */
     }
-    if (l->phase == OPENCE_LOBBY_LINK && link == NET_L_UP) {
+    if (l->phase == OPENCE_LOBBY_LINK && link == NET_L_UP && !l->link_up_ms) l->link_up_ms = net_link_ms() | 1u;
+    /* Sockets opened right at link-up got no replies (Flycast BBA); give the link 1.5 s. */
+    if (l->phase == OPENCE_LOBBY_LINK && link == NET_L_UP && net_link_ms() - l->link_up_ms >= 1500u) {
         uint8_t nonce[8];
         const uint32_t now = net_link_ms();
         for (unsigned i = 0; i < 4; i++) {
