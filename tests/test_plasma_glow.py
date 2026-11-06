@@ -21,12 +21,17 @@ class PlasmaGlow(unittest.TestCase):
         self.assertIn("if (draw_grenade_card(p, i, head) && !(d->flags & 4u)) continue;", b)
         self.assertNotIn("if (draw_grenade_card(p, i, head)) continue;", b)
 
-    def test_the_glow_is_one_streak_from_the_light_colour(self):
+    def test_the_glow_is_the_shared_energy_shot_core_and_bloom(self):
         b = self.block()
         self.assertIn("if (d->flags & 4u) {", b)
-        self.assertEqual(len(re.findall(r"draw_streak\(FX_SHEET_FLASH, 1, head, head, 0\.05f, argb\)", b)), 1)
+        self.assertEqual(len(re.findall(r"draw_energy_shot\(head, head, 0\.045f, energy_shot_rgb\(0, ", b)), 1)
         self.assertIn("light_rgb565", b)
-        self.assertIn("shz_sinf", b)   # the pulse
+        self.assertIn("0.925f + 0.075f * shz_sinf", b)   # the pulse 0.85 .. 1.0
+        self.assertIn("energy_shot_k = pulse;", b)
+        self.assertIn("energy_shot_k = 1.0f;", b)   # reset: the next shot is not dimmed
+        self.assertIn("energy_verts_used += before - verts_left;", b)
+        self.assertNotIn("draw_streak(FX_SHEET_FLASH", b)   # the old small streak is gone
+        self.assertNotIn("energy_shot_core_min", b)   # no override: the shared floors (core white stays at 60 %)
 
     def test_the_frag_grenade_is_unchanged(self):
         b = self.block()
