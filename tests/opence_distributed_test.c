@@ -448,6 +448,14 @@ static void oracle(const char *path)
             v.kind = 2;
             CHECK(opence_dist_unit(&v, &offset, &u) == 1 && offset == v.size);
             CHECK(u.player == 127 && u.flags == p[1] && u.parts == p[2]);
+            if(u.flags==(OPENCE_UNIT_ALIVE|OPENCE_UNIT_PLACED) && !(u.parts&OPENCE_UNIT_RIDING)) {
+                uint8_t encoded[64];
+                CHECK(opence_dist_encode_prediction(encoded,sizeof encoded,&u)==v.size && !memcmp(encoded,p,v.size));
+                for(size_t shortcap=0;shortcap<v.size;shortcap++) {
+                    memset(encoded,0x39,sizeof encoded);
+                    CHECK(!opence_dist_encode_prediction(encoded,shortcap,&u) && encoded[0]==0x39);
+                }
+            }
             if (u.flags & 1) {
                 CHECK((uint32_t)u.unit_id == 0x81231fff && u.body == 65535 && u.shield == 16384);
                 CHECK(u.vehicle_id == ((u.parts & 1) ? 0x12340009 : -1));
@@ -471,6 +479,10 @@ static void oracle(const char *path)
             uint8_t encoded[108]; opence_hit_report_t b = hit();
             CHECK(length == 108 && opence_dist_encode_hit(encoded, sizeof(encoded), &b) == 108);
             CHECK(!memcmp(encoded, p, 108));
+        } else if (type == 'F') {
+            uint8_t encoded[8];opence_fire_origin_t origin={127,{-1024,512,256}};
+            CHECK(length==8 && opence_dist_encode_fire_origin(encoded,sizeof encoded,&origin)==8);
+            CHECK(!memcmp(encoded,p,8));
         } else if (type == 'V') {
             opence_inventory_t inv;
             v.kind = 4;
@@ -556,7 +568,7 @@ static void oracle(const char *path)
         ++count;
     }
     CHECK(!ferror(f)); fclose(f);
-    CHECK(count == 136); /* Original102 +18 host-state +9 policies +5 pickups +2 notices. */
+    CHECK(count == 137); /* Original102 +18 host-state +9 policies +5 pickups +2 notices +1 fire origin. */
     {
         opence_dist_iter_t it; opence_dist_view_t v; unsigned received = 0;
         header(mixed, mixed_size, 16, 0, 8);
@@ -603,10 +615,31 @@ static void fuzz(void)
         CHECK(count <= 149);
     }
 }
+static void test_fire_origins(void)
+{
+    opence_fire_origin_t origin={0,{0,0,0}};
+    uint8_t bytes[16],before[16];memset(bytes,0x36,sizeof bytes);memcpy(before,bytes,sizeof bytes);
+    for(size_t cap=0;cap<8;cap++)CHECK(!opence_dist_encode_fire_origin(bytes,cap,&origin) && !memcmp(bytes,before,sizeof bytes));
+    origin.player=128;CHECK(!opence_dist_encode_fire_origin(bytes,sizeof bytes,&origin));origin.player=127;
+    origin.offset[0]=1638;CHECK(opence_dist_encode_fire_origin(bytes,sizeof bytes,&origin)==8 && bytes[1]==0);
+    origin.offset[0]=1639;CHECK(!opence_dist_encode_fire_origin(bytes,sizeof bytes,&origin));
+    origin.offset[0]=-1639;CHECK(!opence_dist_encode_fire_origin(bytes,sizeof bytes,&origin));
+    origin.offset[0]=1024;origin.offset[1]=1024;origin.offset[2]=1024;
+    CHECK(!opence_dist_encode_fire_origin(bytes,sizeof bytes,&origin));
+    origin.offset[2]=0;CHECK(opence_dist_encode_fire_origin(bytes+8,8,&origin)==8);
+    CHECK(opence_dist_frame(bytes,sizeof bytes,OPENCE_DIST_FIRE_ORIGINS,1,123,bytes+8,8,
+          OPENCE_DIST_UDP,OPENCE_DIST_FROM_CLIENT)==16);
+    opence_dist_iter_t it;opence_dist_view_t view;
+    CHECK(opence_dist_init(&it,bytes,16,OPENCE_DIST_UDP,OPENCE_DIST_FROM_CLIENT)==1 &&
+          opence_dist_next(&it,&view)==1 && view.kind==12 && view.tick==123 && view.size==8);
+    CHECK(opence_dist_init(&it,bytes,16,OPENCE_DIST_TCP,OPENCE_DIST_FROM_CLIENT)==OPENCE_DIST_ROUTE);
+    CHECK(opence_dist_init(&it,bytes,16,OPENCE_DIST_UDP,OPENCE_DIST_FROM_HOST)==OPENCE_DIST_ROUTE);
+    bytes[3]=2;CHECK(opence_dist_init(&it,bytes,16,OPENCE_DIST_UDP,OPENCE_DIST_FROM_CLIENT)==OPENCE_DIST_INVALID);
+}
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--vectors")) { vectors(); return 0; }
-    test_frames(); test_batch(); test_numbers(); test_every_float(); test_units(); test_host_bounds(); test_policies(); fuzz();
+    test_frames(); test_batch(); test_numbers(); test_every_float(); test_units(); test_host_bounds(); test_policies(); test_fire_origins(); fuzz();
     if (argc == 3 && !strcmp(argv[1], "--oracle")) oracle(argv[2]);
     printf("sizes iterator=%zu view=%zu object=%zu unit=%zu input=%zu hit=%zu\n",
            sizeof(opence_dist_iter_t), sizeof(opence_dist_view_t), sizeof(opence_object_change_t),
