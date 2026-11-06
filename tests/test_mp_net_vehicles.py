@@ -51,6 +51,16 @@ class Glue(unittest.TestCase):
         self.assertIn("remote_gun = mp_level_remote_gun(ai, desired, &held)", self.body("static void vehicle_guns_frame(float dt) {"))
         self.assertIn("NET_SNAP_KILLED_BY_VEHICLE", self.body("static void mp_level_died("))
 
+    def test_every_vehicle_online(self):
+        """F-NET-VEH-ALL: both ends take the set from the ticket; a guest keeps its AI guard through populate_actors."""
+        self.assertIn("net_limit_vehicle_set(tf)", self.body("static void mp_vehicles_filter(void) {"))
+        ai = (ROOT / "src/ai.c").read_text(encoding="utf-8")
+        start = ai.index("void ai_apply_actor(")
+        self.assertIn("a->ai_flags |= mp_keep;", ai[start:ai.index("
+}
+", start)])
+        self.assertIn('"ghost_mp", "scorpion_mp"', (ROOT / "tools/assets/convert_vehicle_collision.py").read_text(encoding="utf-8"))
+
     def test_guest_never_simulates_unowned(self):
         self.assertIn("mp_level_vehicles_guest(dt, focus); return;", self.body("static void vehicles_frame("))
 

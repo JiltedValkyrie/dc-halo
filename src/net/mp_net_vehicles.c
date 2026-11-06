@@ -45,7 +45,7 @@ unsigned mp_nv_put(uint8_t *out, uint64_t live, uint16_t echo, const mp_nv_entry
             b[11 + 3*k] = (uint8_t)q; b[12 + 3*k] = (uint8_t)(q >> 8); b[13 + 3*k] = (uint8_t)(q >> 16);
             net_put16(b + 20 + 2*k, (uint16_t)net_snap_part_pack(net_f32_or_zero(&e->vel[k]), NET_SNAP_VELOCITY_SCALE));
         }
-        net_put32(b + 26, mp_nv_axis_pack(e->forward)); net_put32(b + 30, mp_nv_axis_pack(e->up));
+        net_put32(b + 26, mp_nv_axis_pack(e->forward)); net_put32(b + 30, mp_nv_axis_pack(e->up)); b[34] = e->rider[4];
     }
     return MP_NV_HEAD_BYTES + n * MP_NV_ENTRY_BYTES;
 }
@@ -60,7 +60,7 @@ int mp_nv_take(mp_nv_packet_t *out, const uint8_t *data, unsigned len) {
     for (unsigned i = 0; i < p.count; i++) {
         const uint8_t *b = data + MP_NV_HEAD_BYTES + i * MP_NV_ENTRY_BYTES;
         mp_nv_entry_t *e = &p.entry[i];
-        e->placement = b[0]; e->flags = b[1]; e->rider[0] = b[2] & 15u; e->rider[1] = b[2] >> 4; e->rider[2] = b[3] & 15u; e->rider[3] = b[3] >> 4; b += 1; e->body = b[3];
+        e->placement = b[0]; e->flags = b[1]; e->rider[0] = b[2] & 15u; e->rider[1] = b[2] >> 4; e->rider[2] = b[3] & 15u; e->rider[3] = b[3] >> 4; e->rider[4] = b[35]; b += 1; e->body = b[3];
         if (e->placement >= MP_NV_PLACEMENTS || (e->flags & ~MP_NV_FLAGS) || !(p.live >> e->placement & 1u) || (seen >> e->placement & 1u)) return 0;
         for (unsigned s = 0, used = 0; s < MP_NV_SEATS; s++) {
             if (!e->rider[s]) continue;
@@ -82,7 +82,7 @@ int mp_nv_take(mp_nv_packet_t *out, const uint8_t *data, unsigned len) {
     return 1;
 }
 
-static int mp_nv_occupied(const mp_nv_entry_t *e) { return (e->rider[0] | e->rider[1] | e->rider[2] | e->rider[3]) != 0; }
+static int mp_nv_occupied(const mp_nv_entry_t *e) { return (e->rider[0] | e->rider[1] | e->rider[2] | e->rider[3] | e->rider[4]) != 0; }
 /* 0 for an empty vehicle at rest: quiet until a keyframe. */
 static uint8_t mp_nv_sig(const mp_nv_entry_t *e) {
     uint32_t h = e->flags;

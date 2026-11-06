@@ -31,6 +31,8 @@ static inline int mp_type_valid(int type) { return type >= 0 && type < MP_TYPE_C
 static inline void mp_type_variant(mp_variant_t *v, int type) {
     if (!mp_type_valid(type)) type = MP_TYPE_SLAYER;
     mp_variant_preset(v, mp_type_preset_id[type]);
+    /* DEPARTURE (user 2026-11-05, F-NET-VEH-ALL): a retail Warthog-only type stands every placed vehicle (OpenCE game_engine.c:6058 / :6094 is the Warthog set). GAME OPTIONS VEHICLE SET still picks. */
+    if (v->vehicle_set == 2u) v->vehicle_set = v->vehicle_set_team[0] = v->vehicle_set_team[1] = 0u;
 }
 /* the type plays in teams (the TEAM row is live) */
 static inline int mp_type_teams(int type) { mp_variant_t v; mp_type_variant(&v, type); return v.teams; }
