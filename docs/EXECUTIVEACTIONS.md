@@ -299,3 +299,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Senior p15: PERCEPTION_ON default 1, campaign only, MP always 0, +736 B gameplay.o text, +136 B BSS, level.o -172 B (net +700 B resident), VRAM 0, AICA 0, no malloc. Not booted; three DEPARTURE rows kept (walled shooter, dormant actor, idle listener x0.7 HYPOTHESIS).
 - Call: ship ON, WAIVE the +700 B offset (her order). Boot check: a10 / a30 / c10 first fight, no all-map instant alert, no AI row spam. Haiku/Parity OpenCE review skipped for time (her usage), tests 27 green.
 - Why: her explicit order; 700 B is 0.03 % of the 2 MB floor.
+
+## 2026-11-06 Stale-save rewrite at the first checkpoint (issue #9)
+- Question: the b3 tester's "SAVE FROM ANOTHER BUILD" notice returned on every Continue because the VMU keeps the old build's save until a quit writes a new one (level.c; OpenCE game_state.c:375 persistent save only on quit). Options: (1) one quiet save at the first checkpoint of a stale Continue, (2) VMU write at every checkpoint.
+- Sides: Senior: take (1), (2) only if heap numbers allow (save copies ~240 KB transient, a30 / b30 heap tight). Parity: PASS (1) as a DEPARTURE with conditions: once per stale save, only at the checkpoint, skip with no VMU or a full card, overwrite is the intent, report buffer KB.
+- Call: (1). Flag clears before the write (one try), skipped and kept when free RAM < 512 KB, cleared on a won map. Boot check: next serial log prints KB free before and after the write.
+- Why: removes the loop and the lost progress at a cost of one 1-2 s VMU stall per stale Continue, 0 resident bytes. (2) waits for heap numbers.

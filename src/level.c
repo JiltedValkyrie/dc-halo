@@ -485,7 +485,8 @@ static int objective_banner_index = -1, objective_banner_until;
 static int scenario_help_pending = -1;
 static autosave_t autosave;   /* the pending checkpoint request (autosave.h) */
 static float autosave_acc;
-static ai_data_t ai_data;     /* campaign/ai.bin: command lists, squads, firing positions (src/ai.h); empty when the file is absent */
+static int stale_save_rewrite;   /* #9: a Continue found a save of another build (stale_save); the first checkpoint of the fresh start writes one quiet save over it, once (autosave_frame) */
+static ai_data_t ai_data;    /* campaign/ai.bin: command lists, squads, firing positions (src/ai.h); empty when the file is absent */
 static ai_state_t ai_state;
 static int ff_tp_active(void);   /* forward: draw_models (zoomed held weapon) uses it before its definition */
 static void vehicle_combat_register(void);   /* CE fidelity F: the vehicles in the combat world and the AI pilots (defined by vehicle_pilot_die) */
@@ -25363,6 +25364,21 @@ static void resident_help_screen(int index) {
  * the ground and alive (game.c:533 game_safe_to_save; no vehicles in a10). "Checkpoint..." when the request is met, the state is written
  * and "Checkpoint... done" shown on the next tick (main.c:3443). */
 static void save_checkpoint(void);
+static int save_write_ex(int won,int quiet);   /* below, with the VMU save */
+/* #9 (her b3 list: the "starting from the beginning" notice came back on every Continue because the VMU kept the old build's save until a quit wrote a new one; DEPARTURE, OpenCE
+ * game_state.c:375 writes the persistent save only on quit): the first checkpoint after a stale Continue replaces that save once. Quiet (no loading screen), at the checkpoint only: a scripted
+ * game_save at the moment autosave_frame finds safe (script not busy, player grounded, no vehicle moving near, alive), so a fight can still be going on; the VMU write stalls 1-2 s
+ * (SAVEGAME.md), once per stale Continue. One try whatever the result (no VMU, card full, write error: the next Continue says it
+ * again, the game never loops on it). Skipped, and kept for the next checkpoint, when the arena has less than STALE_SAVE_MIN_FREE free (save_build's copies are ~240 KB, freed at once). */
+#define STALE_SAVE_MIN_FREE (512u*1024u)
+static void stale_save_rewrite_now(void) {
+    if(!stale_save_rewrite || !checkpoint_valid) return;
+    const size_t free_now=sys_free_ram();
+    if(free_now<STALE_SAVE_MIN_FREE) { printf("Save: stale save kept, %lu KB free is short for the copies\n",(unsigned long)(free_now/1024));return; }
+    stale_save_rewrite=0;
+    const int ok=save_write_ex(0,1);
+    printf("Save: stale save of another build %s at the first checkpoint (%lu KB free before, %lu KB after)\n",ok ? "replaced" : "not replaced",(unsigned long)(free_now/1024),(unsigned long)(sys_free_ram()/1024));
+}
 static void autosave_frame(float dt) {
     for(autosave_acc+=dt;autosave_acc>=GP_STEP;autosave_acc-=GP_STEP) {
         int ticks=(int)(timer_ms_gettime64()*30/1000);
@@ -25373,6 +25389,7 @@ static void autosave_frame(float dt) {
             if(campaign.pending_valid) { autosave.completed=1;continue; }   /* an event is waiting: write on the next tick */
             save_checkpoint();
             hud_game_autosave(0,ticks);
+            stale_save_rewrite_now();
         }
     }
     campaign.saving=autosave.saving || autosave.completed;   /* main.c:3443 / :3620: saving_map is cleared when the save is decided, but no game tick runs before the write at the top of the next frame; the port's write is the next tick's, after its scripts, so game_saving stays true until it is done (a script that waits for the save, cinematic_skip_start, then waits at the saved point) */
@@ -29287,6 +29304,21 @@ static void player_fall_damage(float impact) {
     if (damage <= 0.0f) return;
     printf("FALL: landed at %.1f wu/s after %.1f s, damage %.0f\n", (double)impact, (double)air_time, (double)damage);
     gameplay_damage_player(&gameplay, damage, &combat_world);
+}
+/* #14 (her b3 list: c10, a fall through a hole in the collision never ends). OpenCE units/bipeds.c:4191-4220 biped_check_discard (called from biped_update, :4417), campaign only
+ * (game_engine_running false): a biped that is outside the map (object_outside_of_map_bit or no cluster, objects.c:1860-1880) AND below z -2000 wu is object_delete'd, the player's included
+ * (no exclusion). objects.c players_handle_deleted_object (game/players.c:4473-4491) -> player_died (:807-834) sets all_dead, players_update (:5135) main_lost_map -> main.c:2169
+ * main_lost_map_private: 92 game ticks later game_state_revert, the last checkpoint (players_respawn_coop, players.c:2401, is the co-op respawn beside a teammate: it needs one and
+ * main_respawn runs only while not all_dead, so it is not this path). Between (outside the map, z above -2000) OpenCE does nothing. Port: the player is killed with the maximum
+ * damage (gameplay_damage_player, as c20's fall_killer does), so the same death clock (death_clock, 92 ticks) reverts to the checkpoint. DEPARTURE: the body and the dead camera play
+ * for those ticks (OpenCE deletes the unit, no corpse); a GODMODE or unarmed (campaign_armed 0) player is invulnerable here as everywhere and keeps falling. The eye (cam) stands for the
+ * feet: 0.7 wu against 2000. */
+#define PLAYER_DISCARD_Z (-2000.0f)
+static void player_outside_map_kill(void) {
+    if(!campaign_mode || firefight_mode || mp_mode || cinema_mode || cinematic_on || !walk_mode || player_vehicle>=0 || gameplay.player.dead || cam[2]>=PLAYER_DISCARD_Z) return;
+    if(cluster_at(cam)>=0) return;
+    printf("OUTSIDE MAP: the player fell to (%.1f, %.1f, %.1f), outside every cluster below z %.0f: killed (bipeds.c:4191 biped_check_discard)\n",(double)cam[0],(double)cam[1],(double)cam[2],(double)PLAYER_DISCARD_Z);
+    gameplay_damage_player(&gameplay,10000,&combat_world);
 }
 static void actor_fall_kills(void) {
     for(int i=0;i<GP_MAX_ACTORS;i++) {   /* bipeds.c:837-850 biped_falling_damage: a biped that falls faster than the tag's maximum falling velocity takes the maximum distance damage (a kill), so an
@@ -34766,6 +34798,7 @@ after_input:
             aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (her c40 "infinite fire" report) */
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
             PHYS_JOB(PS_SETTLE, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */ UPD_MARK("gameplay+flush+settle");
+            player_outside_map_kill();   /* #14: outside every cluster below z -2000 wu, the player is gone (OpenCE biped_check_discard) */
             actor_veil_frame(dt);   /* ENEMY HIDE AND SLEEP: who is drawn and targetable, who sleeps */
             conv_gate_frame();      /* F26: the conversations' runs to the player and their holds, once per update */
             static uint32_t frag_smoke_tick[GP_MAX_PROJECTILES];
@@ -36477,6 +36510,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     campaign_mode=1;int result=-1;
     save_t *loaded=NULL;
     int stale_save=0;
+    stale_save_rewrite=0;
     int forced_status=0;   /* a status the level did not return: 5 after a skipped scene inside a skip window */   /* a CONTINUE whose save belongs to another build of the package: the level starts anew and the loading screen says so */
     if(action==5) {   /* CONTINUE: the VMU file decides the map and the difficulty */
         size_t size=0;
@@ -36555,7 +36589,7 @@ begin_map:
             /* written by another build of this map's package (its package_id: the header's hash of the .dccp, which every rebuild changes, e.g. the per-difficulty
              * squads of encounters.c:2205): nothing of it is applied, the level starts from its beginning at the saved difficulty, and the loading screen says so */
             printf("Save: package %08lx is not this build's %08lx: the level starts anew\n",(unsigned long)loaded->package_id,(unsigned long)campaign.package_id);
-            stale_save=1;
+            stale_save=1;stale_save_rewrite=1;
             free(loaded);loaded=NULL;
             if(campaign_begin_state(difficulty)<0) { campaign_fail("Campaign start state failed (actor tables)");goto done; }   /* F61: the opening rule and its pump again, from a clean start (the first state had a save's flag cleared) */
         }
@@ -36690,7 +36724,7 @@ begin_map:
          * (campaign_credits) and the title is back, as main_roll_credits ends on the main menu. */
         const map_info_t *next_map=status==4 ? map_info(map_current()+1u) : NULL;
         if(status==4 && next_map && !next_map->alpha) {
-            save_write(1);   /* the won save: Continue after a power-off begins the next map (the CAMPAIGN page shows its result) */
+            save_write(1);stale_save_rewrite=0;   /* the won save: Continue after a power-off begins the next map (the CAMPAIGN page shows its result); it replaced the stale save, so the next map's first checkpoint writes nothing (#9) */
             difficulty=campaign.state.difficulty;
             free(loaded);loaded=NULL;
             dialogue_stop();dialogue_music_kill();
