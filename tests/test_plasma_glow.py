@@ -24,7 +24,7 @@ class PlasmaGlow(unittest.TestCase):
     def test_the_glow_is_the_shared_energy_shot_core_and_bloom(self):
         b = self.block()
         self.assertIn("if (d->flags & 4u) {", b)
-        self.assertEqual(len(re.findall(r"draw_energy_shot\(head, head, 0\.045f, energy_shot_rgb\(0, ", b)), 1)
+        self.assertEqual(len(re.findall(r"draw_energy_shot\(head, head, 0\.045f, skull_on\(SKULL_PINATA\) \? pinata_rgb\(gameplay\.tick, \(uint32_t\)i\) : energy_shot_rgb\(0, ", b)), 1)
         self.assertIn("light_rgb565", b)
         self.assertIn("0.925f + 0.075f * shz_sinf", b)   # the pulse 0.85 .. 1.0
         self.assertIn("energy_shot_k = pulse;", b)

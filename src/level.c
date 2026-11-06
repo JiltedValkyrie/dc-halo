@@ -6153,6 +6153,7 @@ static confetti_world_t *confetti_pool;
  * is never awarded twice); death drops it where the player died. The held flag and the drops are not in the checkpoint: a revert gives the skull back at its place (skull_pickups_populate). */
 static uint8_t skull_held;   /* the skull in hand + 1, 0 none */
 static uint32_t skull_drop_serial;
+static uint8_t skull_drop_seen;   /* PERF #9: 1 once a skull was dropped this session (skull_drop spawned a 'T' pickup); no 'T' row with rounds left can exist before that, so skull_free skips its scan of pickup_save */
 /* The ball's own melee (weapons ball melee, OpenCE tags read by Parity 2026-11-06): jpt `weapons ball melee` 80 damage (lower = upper), first person melee animation 28 frames, blow at key frame 6 (the
  * swing is then cut by a quarter like any weapon's, weapon_melee_begin_with), no animation or damage sound. Used while a skull is held (single player) and while the Oddball ball is carried (MULTIPLAYER). */
 static const wpn_melee_t ball_melee = { .damage_sound = WPN_NONE, .anim_sound = WPN_NONE, .damage_min = 80.0f, .damage_lo = 80.0f, .damage_hi = 80.0f,
@@ -6184,6 +6185,7 @@ static const skull_place_t *skull_place_next(const skull_place_t *after) {
 /* A skull lies at its place while it is neither in hand nor dropped somewhere (a dropped skull is a pickup row with the 'T' id and rounds left). */
 static int skull_free(unsigned skull) {
     if (skull_held == skull + 1u) return 0;
+    if (!skull_drop_seen) return 1;   /* the only writer of a 'T' id is skull_drop (SKULL_DROP_ID); never dropped: no row to find (the scan below is 21.5 KB of pickup_save at its worst) */
     for (unsigned k = 0; k < gameplay.pickup_save_count; k++) {
         const gameplay_pickup_save_t *r = &gameplay.pickup_save[k];
         if ((r->id >> 24) == 0x54u && ((r->id >> 20) & 15u) == skull && r->remaining) return 0;
@@ -22381,7 +22383,7 @@ static int nav_actor_position(uint32_t flag, float pos[3]) {
 /* The weapon the HUD shows (OpenCE's "empty" weapon HUD while unarmed: the cryo tube tutorial, a vehicle seat that cannot use it; 9c_hog_passenger_fire: a seat
  * that can use the weapon shows it). One rule for the HUD frame and the VMU LOADOUT screen. */
 /* F-VMU-LOADOUT: the gun in hand by the HUD's own rule (draw_weapon_effects f.weapon_kind, same text, tests/test_vmu_loadout.py), so the VMU and the HUD agree; gameplay code untouched */
-static int held_weapon_kind(void) { return campaign_mode && (!campaign_armed || player_vehicle >= 0) && !player_seat_fire ? -1 : (int)weapon.kind; }
+static int held_weapon_kind(void) { return campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind; }
 
 /* F-VMU-LOADOUT (her 11-03; docs/archive/ui/VMU_LOADOUT.md): the guns and grenades the VMU LOADOUT screen draws, read-only from the same state the HUD frame reads.
  * ADDITION, Dreamcast-side: OpenCE has no VMU screens; its HUD shows rounds loaded and rounds remaining apart (interface/hud_weapon.c:227-228), this shows their
@@ -22431,7 +22433,7 @@ static void draw_weapon_effects(void) {
     f.hide = hud_hide; f.blink = hud_blink; f.controls = hud_controls;
     f.keyboard_mouse = pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
-    f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind;   /* the skull in hand: no ammo (the ball's hud interface is null) */   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
+    f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; a skull in hand: no ammo (the ball's hud interface is null); 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
     f.mag = weapon.mag;
     f.mag_capacity = weapon_mag_capacity(&weapon);
     f.reserve = weapon.reserve;
@@ -31147,7 +31149,22 @@ static void firefight_bot_bodies(void) {
     }
 }
 
+/* PERF #5 (Networking's report, 2026-11-06): the first models[] entry of a tag, remembered for the rest of one call. A frame looks the same few tags up for every actor and corpse (a squad
+ * shares one or two), and each miss walked models[] (model_count 40-100, hundreds of bytes a row: a cache line a row). The table is per call and on the stack, never persistent: duplicate
+ * tags exist (the player body copy, the first person hands) and model_slot_next fills holes without bumping model_epoch. Returns the same index the plain scan does, model_count when the
+ * tag is not loaded (that answer is remembered too). 16 entries; a 17th distinct tag is scanned each time. */
+typedef struct { uint32_t tag[16]; uint16_t index[16]; unsigned count; } model_memo_t;
+static unsigned model_index_memo(model_memo_t *memo, uint32_t tag) {
+    for (unsigned k = 0; k < memo->count; k++) if (memo->tag[k] == tag) return memo->index[k];
+    unsigned j = 0;
+    while (j < model_count && models[j].tag != tag) j++;
+    if (memo->count < 16) { memo->tag[memo->count] = tag; memo->index[memo->count++] = (uint16_t)j; }
+    return j;
+}
+
 static void sync_actor_models(void) {
+    model_memo_t memo;
+    memo.count = 0;
     stuck_watch_actors();   /* VERBOSE: a marine with a goal that did not move for a second */
     if(!models || !placements || !placement_order) { loading_error=1;return; }
     placement_count=static_placement_count;
@@ -31163,8 +31180,7 @@ static void sync_actor_models(void) {
         /* a dead actor whose clip is over, or whose body the pool draws, has no placement of its own */
         if(firefight_mode && a->occupied && ff_is_bot_id(a->id)) continue;   /* a Chief bot is drawn by firefight_bot_bodies */
         if(!a->occupied || (a->state==GP_DEAD && (a->pop_done || gameplay_actor_death_done(a) || corpse_find_by_actor(&corpse_pool,a->id)>=0))) continue;
-        unsigned model=model_count;
-        for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
+        const unsigned model=model_index_memo(&memo,a->model_tag);
         if(model==model_count) {
             if(!loading_error) { const char *missing=asset_tag_name(a->model_tag);printf("Actor model unavailable: %s (tag %lu, actor %d)\n",missing?missing:"?",(unsigned long)a->model_tag,i); }
             loading_error=1;continue;
@@ -31201,7 +31217,7 @@ static void sync_actor_models(void) {
         if(corpse_fade_alpha(c)<=0.0f) { corpse_remove(&corpse_pool,s);corpse_vis[s].valid=0;continue; }   /* faded out: gone */
         unsigned model=model_count;
         if(c->is_player && player_body>=0 && (uint32_t)player_body<model_count) model=(unsigned)player_drawn_body();   /* the Chief's body, not a placed Chief over the cinematic graph; OUTPOST: the tier's body (same rig and graph), as alive */
-        else for(unsigned j=0;j<model_count;j++) if(models[j].tag==c->model_tag) { model=j;break; }
+        else model=model_index_memo(&memo,c->model_tag);
         if(model==model_count || !models[model].graph || !models[model].rig) continue;   /* its model is not loaded in this BSP: not drawn, kept until evicted */
         if(placement_count>=placement_capacity) break;
         placement_t *p=&placements[placement_count++];
@@ -31234,11 +31250,12 @@ static void sync_actor_models(void) {
  * seat, so every step is the run event; an actor whose model has no foot tag (captain, monitor ...) is silent. */
 static void actor_footsteps(void) {
     if(!footstep_loaded() || !models) return;
+    model_memo_t memo;
+    memo.count=0;
     for(int i=0;i<GP_MAX_ACTORS;i++) {
         const gameplay_actor_t *a=&gameplay.actors[i];
         int foot=a->occupied && a->state!=GP_DEAD && a->moving>0 ? footstep_foot_for_model(a->model_tag) : -1;   /* WP7: walking = throttled (a->moving), whatever the combat state says */
-        unsigned model=model_count;
-        for(unsigned j=0;j<model_count && foot>=0;j++) if(models[j].tag==a->model_tag) { model=j;break; }
+        const unsigned model=foot>=0 ? model_index_memo(&memo,a->model_tag) : model_count;
         if(model==model_count || !models[model].graph) { footstep_actor_stop(i);continue; }
         const model_t *mm=&models[model];
         int move=actor_move_clip(a,mm);   /* WP7b: the clip of the direction the unit moves in (back / strafe too), so the steps do not go silent */
@@ -31620,7 +31637,7 @@ static void skull_drop(const float feet[3]) {
     const uint32_t id=SKULL_DROP_ID(skull,skull_drop_serial++);
     pickup_launch.id=id;
     for(int k=0;k<3;k++) pickup_launch.vel[k]=aim_fwd[k]*PICKUP_DROP_SPEED;
-    if(gameplay_spawn_pickup(&gameplay,id,0,GP_PICKUP_SKULL,skull+1u,pos)>=0) { skull_held=0;viewmodel_init(); }   /* a full pool keeps it in hand; the gun view comes back with its ready animation */
+    if(gameplay_spawn_pickup(&gameplay,id,0,GP_PICKUP_SKULL,skull+1u,pos)>=0) { skull_held=0;skull_drop_seen=1;viewmodel_init(); }   /* a full pool keeps it in hand; the gun view comes back with its ready animation */
     printf("SKULL %u dropped\n",skull);
 }
 

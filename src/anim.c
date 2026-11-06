@@ -316,7 +316,22 @@ void anim_mat_from(const float q[4], const float t[3], anim_mat_t *m) {
 
 /* ---- orientations ---- */
 
-typedef struct { const uint8_t *flags, *defaults, *frames; int stride; } adata_t;
+/* PERF #2 (Networking's report, 2026-11-06): the clip data is read with typed loads when it is 4 aligned (an 8 or 12 byte memcpy from a uint8_t * is a real call on the SH-4: GCC's block move
+ * refuses an alignment under 4). Every offset inside a clip is a multiple of 4 (flags padded to 4, defaults 20 B a node, a frame 8 B / 12 B a channel), so one test of the clip's start decides for
+ * all of it; an unaligned blob keeps the memcpy. The values read are the same bytes: the outputs are bit-identical (tests/anim_typed_loads_test.c over every real graph). */
+typedef int16_t __attribute__((may_alias)) anim_i16_t;
+typedef float __attribute__((may_alias)) anim_f32_t;
+typedef struct { const uint8_t *flags, *defaults, *frames; int stride; int aligned; } adata_t;
+
+static inline void load_q16(const uint8_t *p, int aligned, int16_t q[4]) {
+    if (aligned) { const anim_i16_t *s = (const anim_i16_t *)p; q[0] = s[0]; q[1] = s[1]; q[2] = s[2]; q[3] = s[3]; }
+    else memcpy(q, p, 8);
+}
+
+static inline void load_f3(const uint8_t *p, int aligned, float v[3]) {
+    if (aligned) { const anim_f32_t *s = (const anim_f32_t *)p; v[0] = s[0]; v[1] = s[1]; v[2] = s[2]; }
+    else memcpy(v, p, 12);
+}
 
 static adata_t adata(const anim_set_t *set, const entry_t *e) {
     adata_t d;
@@ -324,18 +339,22 @@ static adata_t adata(const anim_set_t *set, const entry_t *e) {
     d.flags = set->blob + e->offset;
     d.defaults = d.flags + ((nn + 3) & ~3);
     d.frames = d.defaults + nn * 20;
+    d.aligned = !((uintptr_t)d.flags & 3);
     d.stride = 0;
     for (int n = 0; n < nn; n++)
         d.stride += ((d.flags[n] & 1) ? 8 : 0) + ((d.flags[n] & 2) ? 12 : 0);
     return d;
 }
 
-static void read_default(const uint8_t *d, anim_orient_t *o) {
+static void read_default_rot(const uint8_t *d, int aligned, anim_orient_t *o) {
     int16_t q[4];
-    memcpy(q, d, 8);
+    load_q16(d, aligned, q);
     for (int k = 0; k < 4; k++)
         o->rot[k] = q[k] * (1.0f / 32767.0f);
-    memcpy(o->pos, d + 8, 12);
+}
+
+static void read_default_pos(const uint8_t *d, int aligned, anim_orient_t *o) {
+    load_f3(d + 8, aligned, o->pos);
 }
 
 void anim_orient_base(const anim_set_t *set, int anim, float t, anim_orient_t out[]) {
@@ -356,11 +375,12 @@ void anim_orient_base(const anim_set_t *set, int anim, float t, anim_orient_t ou
     int blend = f1 != f0 && fr > 0.001f;
     for (int n = 0; n < nn; n++) {
         anim_orient_t *o = &out[n];
-        read_default(d.defaults + n * 20, o);
+        if (!(d.flags[n] & 1)) read_default_rot(d.defaults + n * 20, d.aligned, o);   /* an animated channel is written whole below: its default is never read */
+        if (!(d.flags[n] & 2)) read_default_pos(d.defaults + n * 20, d.aligned, o);
         if (d.flags[n] & 1) {
             int16_t q[4], r[4];
-            memcpy(q, p0, 8);
-            memcpy(r, p1, 8);
+            load_q16(p0, d.aligned, q);
+            load_q16(p1, d.aligned, r);
             float rr[4];
             for (int k = 0; k < 4; k++) {
                 o->rot[k] = q[k] * (1.0f / 32767.0f);
@@ -377,8 +397,8 @@ void anim_orient_base(const anim_set_t *set, int anim, float t, anim_orient_t ou
         }
         if (d.flags[n] & 2) {
             float a[3], b[3];
-            memcpy(a, p0, 12);
-            memcpy(b, p1, 12);
+            load_f3(p0, d.aligned, a);
+            load_f3(p1, d.aligned, b);
             if (blend) {
                 shz_vec3_t position = shz_vec3_lerp(shz_vec3_init(a[0], a[1], a[2]),
                                                     shz_vec3_init(b[0], b[1], b[2]), fr);
@@ -406,13 +426,13 @@ static void overlay_nodes(const anim_set_t *set, const adata_t *d, const uint8_t
         anim_orient_t *o = &io[n];
         if (d->flags[n] & 1) {
             int16_t q16[4];
-            memcpy(q16, p0, 8);
+            load_q16(p0, d->aligned, q16);
             p0 += 8;
             shz_quat_t overlay = shz_quat_init(q16[3] * (1.0f / 32767.0f), q16[0] * (1.0f / 32767.0f),
                                                q16[1] * (1.0f / 32767.0f), q16[2] * (1.0f / 32767.0f));
             if (p1) {
                 int16_t r16[4];
-                memcpy(r16, p1, 8);
+                load_q16(p1, d->aligned, r16);
                 p1 += 8;
                 overlay = shz_quat_nlerp(overlay, shz_quat_init(r16[3] * (1.0f / 32767.0f), r16[0] * (1.0f / 32767.0f),
                                                                 r16[1] * (1.0f / 32767.0f), r16[2] * (1.0f / 32767.0f)), f);
@@ -424,12 +444,12 @@ static void overlay_nodes(const anim_set_t *set, const adata_t *d, const uint8_t
         }
         if (d->flags[n] & 2) {
             float tr[3];
-            memcpy(tr, p0, 12);
+            load_f3(p0, d->aligned, tr);
             p0 += 12;
             shz_vec3_t t = shz_vec3_init(tr[0], tr[1], tr[2]);
             if (p1) {
                 float nx[3];
-                memcpy(nx, p1, 12);
+                load_f3(p1, d->aligned, nx);
                 p1 += 12;
                 t = shz_vec3_lerp(t, shz_vec3_init(nx[0], nx[1], nx[2]), f);
             }
@@ -481,9 +501,9 @@ void anim_orient_overlay_continuous(const anim_set_t *set, int anim, float frame
     overlay_nodes(set, &d, d.frames + (size_t)i * d.stride, d.frames + (size_t)next * d.stride, f, scale, io);
 }
 
-static shz_quat_t q16_of(const uint8_t *p) {
+static shz_quat_t q16_of(const uint8_t *p, int aligned) {
     int16_t q[4];
-    memcpy(q, p, 8);
+    load_q16(p, aligned, q);
     return shz_quat_init(q[3] * (1.0f / 32767.0f), q[0] * (1.0f / 32767.0f), q[1] * (1.0f / 32767.0f), q[2] * (1.0f / 32767.0f));
 }
 
@@ -504,8 +524,8 @@ void anim_orient_overlay_grid(const anim_set_t *set, int anim, const int16_t fra
     for (int n = 0; n < set->node_count; n++) {
         anim_orient_t *o = &io[n];
         if (d.flags[n] & 1) {
-            shz_quat_t r0 = shz_quat_nlerp(q16_of(p[0]), q16_of(p[1]), yaw_fraction);
-            shz_quat_t r1 = shz_quat_nlerp(q16_of(p[2]), q16_of(p[3]), yaw_fraction);
+            shz_quat_t r0 = shz_quat_nlerp(q16_of(p[0], d.aligned), q16_of(p[1], d.aligned), yaw_fraction);
+            shz_quat_t r1 = shz_quat_nlerp(q16_of(p[2], d.aligned), q16_of(p[3], d.aligned), yaw_fraction);
             shz_quat_t r = shz_quat_nlerp(r0, r1, pitch_fraction);
             float q[4] = { r.x, r.y, r.z, r.w };
             quat_mul(q, o->rot, o->rot);
@@ -513,7 +533,7 @@ void anim_orient_overlay_grid(const anim_set_t *set, int anim, const int16_t fra
         }
         if (d.flags[n] & 2) {
             float t[4][3];
-            for (int k = 0; k < 4; k++) { memcpy(t[k], p[k], 12); p[k] += 12; }
+            for (int k = 0; k < 4; k++) { load_f3(p[k], d.aligned, t[k]); p[k] += 12; }
             shz_vec3_t a = shz_vec3_add(shz_vec3_scale(shz_vec3_init(t[0][0], t[0][1], t[0][2]), iy), shz_vec3_scale(shz_vec3_init(t[1][0], t[1][1], t[1][2]), yaw_fraction));
             shz_vec3_t b = shz_vec3_add(shz_vec3_scale(shz_vec3_init(t[2][0], t[2][1], t[2][2]), iy), shz_vec3_scale(shz_vec3_init(t[3][0], t[3][1], t[3][2]), yaw_fraction));
             shz_vec3_t s = shz_vec3_add(shz_vec3_add(shz_vec3_init(o->pos[0], o->pos[1], o->pos[2]), shz_vec3_scale(a, ip)), shz_vec3_scale(b, pitch_fraction));

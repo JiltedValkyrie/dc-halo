@@ -77,14 +77,24 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
         float du=(CELL_W-1)/(float)ATLAS_W,dv=(CELL_H-1)/(float)ATLAS_H;
         /* PVR sorts translucent geometry by reciprocal depth. Overlay rects use
          * z=1000, so labels must sort nearer or opaque letterbox bars hide them. */
-        pvr_vertex_t v={0};v.argb=color;v.z=2000;
         float draw_x=320+(x-CELL_PAD*k-320)*aspect;
         float w=CELL_W*k*aspect,h=CELL_H*k;
         float sx=draw_x*hud_scale_x+hud_off,sy=y*hud_scale;w*=hud_scale_x;h*=hud_scale;
-        v.flags=PVR_CMD_VERTEX;v.x=sx;v.y=sy;v.u=u;v.v=vv;pvr_prim(&v,sizeof(v));
-        v.x=sx+w;v.u=u+du;pvr_prim(&v,sizeof(v));
-        v.x=sx;v.y=sy+h;v.u=u;v.v=vv+dv;pvr_prim(&v,sizeof(v));
-        v.flags=PVR_CMD_VERTEX_EOL;v.x=sx+w;v.u=u+du;pvr_prim(&v,sizeof(v));
+        /* PERF #7 (Networking's report 2026-11-06): the four vertices straight into the store queues (pvr_dr_target / pvr_dr_commit, as hud_game.c quad_verts), not a pvr_prim of a zeroed
+         * struct each. All eight words of every vertex are written, oargb 0 as the zeroed struct had it; the values are the ones the struct held at each call (tests/test_hud_text_dr.py compares the streams). */
+        const float sx2=sx+w,sy2=sy+h,u2=u+du,v2=vv+dv;
+        pvr_vertex_t *d=pvr_dr_target();
+        d->flags=PVR_CMD_VERTEX;d->x=sx;d->y=sy;d->z=2000;d->u=u;d->v=vv;d->argb=color;d->oargb=0;
+        pvr_dr_commit(d);
+        d=pvr_dr_target();
+        d->flags=PVR_CMD_VERTEX;d->x=sx2;d->y=sy;d->z=2000;d->u=u2;d->v=vv;d->argb=color;d->oargb=0;
+        pvr_dr_commit(d);
+        d=pvr_dr_target();
+        d->flags=PVR_CMD_VERTEX;d->x=sx;d->y=sy2;d->z=2000;d->u=u;d->v=v2;d->argb=color;d->oargb=0;
+        pvr_dr_commit(d);
+        d=pvr_dr_target();
+        d->flags=PVR_CMD_VERTEX_EOL;d->x=sx2;d->y=sy2;d->z=2000;d->u=u2;d->v=v2;d->argb=color;d->oargb=0;
+        pvr_dr_commit(d);
         x+=font->advance[cell]*k;column++;text_chars++;
     }
 }

@@ -23,7 +23,7 @@ class PropsLive(unittest.TestCase):
         self.assertIn("_Static_assert(FF_BODY_R == COLL_RADIUS", level)
         self.assertIn("const unsigned drawn = ff_drawn_shape(m, row->roll, cx, cy, d->oct);", level)   # the budget counts the DRAWN tier, the body is its octagon
         self.assertIn("pos[2] = p->fz - d->z0;", level)                                                   # draw and collision on the prop's own floor
-        self.assertIn("2 * VEHICLE_MAX + (firefight_mode ? FF_PROPS_ALL : 0) + (mp_mode ? MP_ART_PLACE : 0);", level)                   # a placement slot for every prop
+        self.assertIn("2 * VEHICLE_MAX + (firefight_mode ? FF_PROPS_ALL : 0) + (mp_mode ? MP_ART_PLACE : 0) + (skull_art_tag != UINT32_MAX ? SKULL_ART_PLACE : 0);", level)                   # a placement slot for every prop
         unstick = level[level.index("static void firefight_unstick(void) {"):]
         unstick = unstick[:unstick.index("\n}\n")]
         self.assertIn("if (amove_on()) {", unstick)                    # the OpenCE mover pushes a pill out itself
