@@ -1640,12 +1640,54 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
 #endif
     return v->state==DSET_CHECKING?1:2;
 }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+/* Public list wording. 0: the shared DCE wording fits this state. */
+static int public_browser_card(card_t *c, const directory_browser_view_t *v, int selected, char *note, size_t size) {
+    static const char *const reasons[] = {   /* enum crossplay_reason */
+        "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
+        "Dedicated servers cannot be joined yet.", "Allows more players than we can join.", "Mode not supported yet.",
+        "Map not on this disc.", "This game is full.", "Joining public games is not ready yet.", NULL };
+    if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
+    if (v->state == DB_ERROR) {
+        c->note = v->error == DB_ERR_CA ? "Security certificate is missing from this disc." :
+                  v->error == DB_ERR_ENTROPY ? "Needs VMU online setup: try FIND MATCH with CROSSPLAY OFF." :
+                  v->error == DB_ERR_CLOCK ? "Set the console clock before connecting." :
+                  v->error == DB_ERR_VERIFY ? "Could not verify the game list's certificate." :
+                  v->error == DB_ERR_PROTOCOL ? "The game list could not be read. Try REFRESH." :
+                  v->error == DB_ERR_MEMORY ? "Not enough memory to load games." :
+                  v->error == DB_ERR_JOIN ? "Could not join this game. Try REFRESH." :
+                  "Could not reach the game list. Try REFRESH.";
+        return 1;
+    }
+    if (selected >= 2 && selected - 2 < (int)v->count && v->state != DB_LOADING) {
+        const directory_browser_row_t *r = &v->rows[selected - 2];
+        const char *why = v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
+                          r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
+        c->value = r->map;
+        snprintf(note, size, "%s  v%u%s%s", r->mode, r->version, why ? "  " : "", why ? why : "");
+        c->note = note;
+        return 1;
+    }
+    if (selected == 0 && v->pages > 1 && v->state != DB_LOADING) {
+        snprintf(note, size, "%u games%s. Left and right change page.", v->total, v->partial ? " shown of more" : "");
+        c->note = note;
+        return 1;
+    }
+    return 0;
+}
+#endif
 static void page_mp_browser(page_t *p, const menu_t *m) {
     const directory_browser_view_t *v = menu_directory_view ? menu_directory_view() : NULL;
     const unsigned count = v && v->count <= DIRECTORY_BROWSER_ROWS ? v->count : 0;
     list_item_t rows[DIRECTORY_BROWSER_ROWS + 2] = {{0}};
     char slots[DIRECTORY_BROWSER_ROWS][8];
     rows[0].label = "REFRESH"; rows[1].label = "DIRECT CONNECT";
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    char page_text[24];
+    static char public_note[96];
+    const int public_list = menu_mp_crossplay_on(m) && v;
+    if (public_list && v->pages > 1) { snprintf(page_text, sizeof page_text, "PAGE %u/%u", v->page + 1u, v->pages); rows[0].value = page_text; }
+#endif
     for (unsigned i = 0; i < count; ++i) {
         snprintf(slots[i], sizeof slots[i], "%u/%u", v->rows[i].players, v->rows[i].capacity);
         rows[i+2].label = v->rows[i].name;
@@ -1659,6 +1701,9 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     c.value = menu_mp_crossplay_on(m) ? "PC MATCHES" : "DREAMCAST MATCHES";
     /* Direct connect is the fallback and always works from here: its own note wins. */
     if (selected == 1) c.note = "Enter the host address and port.";
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    else if (public_list && public_browser_card(&c, v, selected, public_note, sizeof public_note)) { }
+#endif
     else if (!v || v->state == DB_IDLE) c.note = "Select REFRESH to find matches.";
     else if (v->state == DB_LOADING) c.note = "Finding matches...";
     else if (v->state == DB_EMPTY) c.note = "No compatible matches found.";

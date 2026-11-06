@@ -22,6 +22,11 @@
 #include "directory_publish.h"
 #include "directory_relay.h"
 #include "directory_setup.h"
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#include "crossplay_provider.h"
+#include "crossplay_route.h"
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 #include "pubaddr.h"
 _Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS, "the setup page's network map test (menu.h menu_mp_net_rules)");
 #include <string.h>
@@ -458,6 +463,12 @@ static int menu_net_why(int st) {
 
 void menu_net_tick(menu_t *m) {
     static uint8_t last;   /* the status last frame: a new failure is one pop-up */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    xplist_menu = m;
+    crossplay_provider_poll();
+    if (m->page == PAGE_MP_BROWSER && menu_mp_crossplay_on(m)) m->mp_row = crossplay_provider_track(m->mp_row);
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     directory_runtime_poll();
     online_poll(m);
     relay_guest_poll(m);
@@ -610,6 +621,10 @@ void menu_net_leave(void) {
     pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
     menu_online_cancel();directory_setup_poll();
     directory_runtime_cancel();
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    crossplay_provider_cancel();
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     relay_guest_stop();
     directory_publish_stop();directory_publish_poll(NULL);
     if(!directory_runtime_drained()||!directory_publish_drained()||!directory_setup_drained()||!directory_relay_drained()){directory_leave_pending=1;return;}
@@ -620,22 +635,44 @@ void menu_net_leave(void) {
 }
 
 void menu_directory_refresh(menu_t *m) {
-#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-    if (menu_mp_crossplay_on(m)) return; /* Direct POC never queries the DCE directory. */
-#else /* POC-ONLY BASELINE */
-#endif /* POC-ONLY END */
     if(!m||lobby.preparing||np.opened)return;
 #if DCE_OPENCE
     if(native)return;
 #endif
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    /* The public list only; no DCE enrollment, directory or VMU identity. */
+    if (menu_mp_crossplay_on(m)) { crossplay_provider_refresh(); return; }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if(!online_begin(m,1))directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
 }
 void menu_directory_cancel(void) {
     menu_online_cancel();
     directory_runtime_cancel();
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    crossplay_provider_cancel();
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static const menu_t *xplist_menu;
+const struct directory_browser_view *menu_directory_view(void) { return xplist_menu && menu_mp_crossplay_on(xplist_menu) ? crossplay_provider_view() : directory_runtime_view(); }
+int menu_directory_page(menu_t *m,int delta) { return m&&menu_mp_crossplay_on(m)?crossplay_provider_page(delta):0; }
+#else /* POC-ONLY BASELINE */
 const struct directory_browser_view *menu_directory_view(void) { return directory_runtime_view(); }
+#endif /* POC-ONLY END */
 int menu_directory_join(menu_t *m,unsigned row) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    /* An invite is not a DCE entry and not an address: the route gets the row, or nothing happens. */
+    if (m && menu_mp_crossplay_on(m)) {
+        crossplay_row_t picked;
+        if (!crossplay_provider_select(row,&picked)) return -1;
+        crossplay_provider_cancel();crossplay_provider_poll();
+        if (!crossplay_provider_drained()) return -1;
+        return crossplay_route_join(m,&picked);
+    }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     directory_dce_entry_t entry;
     if(!m||!directory_runtime_select_dce(row,&entry))return -1;
     directory_runtime_cancel();directory_runtime_poll();
