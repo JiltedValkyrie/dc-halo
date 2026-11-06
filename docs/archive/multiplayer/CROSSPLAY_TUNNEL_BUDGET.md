@@ -109,6 +109,30 @@ They make up 61 of the 72 open rows. The tunnel is the same and often easier, si
 | Flycast BBA NAT and port behaviour | Not checked | Step 3 |
 | Real modem call | Not run | Open |
 
+## Built (steps 2 and 3, 2026-11-06)
+
+The joiner is `src/net/xp_tunnel.c` under the transport's io shape, written new rather than ported. `src/net/xp_route_kos.c` owns its worker on the console.
+
+| Item | Measured | Basis |
+|---|---|---|
+| New text, linked | 23.6 KB: tunnel 12.8, route 3.5, KCP 7.3 | SH-4 objects |
+| Static | 2.5 KB | SH-4 objects |
+| Whole ELF text, compared with `on-69e3217f` | +37.7 KB, includes the browser lane | SH-4 link |
+| Tunnel state | 14.6 KB on the heap while routed, plus signalling and KCP | `sizeof` on the 64-bit host, not SH-4 |
+| Signalling, freed once the host is reached | about 4 KB heap, 2 sockets at 2 KB and 1 KB buffers | READ |
+
+Heap at match load on this image is still not measured.
+
+**Against a real host:** a private, unlisted OpenCE build-337 v41 host on this PC, joined by its real invite over public brokers. The joiner ran on Linux with real sockets, not on SH-4.
+
+- Host answered in 188 ms and the tunnel connected at 219 ms.
+- Real native admission over the tunnel: JOINING, ADMITTED, LOBBY in 360 ms, version 41, 29,172 B of stream. The host logged the player connecting and leaving.
+- The probe then closed at 15 s with a session state error, probably because it sends no player or load replies. That cause is not confirmed.
+
+Both machines sat behind one router, so this does not prove punching across two NATs.
+
+**Not run:** the SH-4 joiner on Flycast with BBA, and any match.
+
 ## How the modem case fails
 
 - **Reaching the host should work at this house**, on the checks above; unproven on a call.
