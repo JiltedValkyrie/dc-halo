@@ -1322,7 +1322,7 @@ def refresh_stale():
         want = vbi.rebake_steps(name, steps)
         print(f"== {name}: stale {', '.join(steps)} (baked by other generator files): rebaking {', '.join(want)}", flush=True)
         if name == FULL_CAMPAIGN:
-            build_a10_map(want)
+            build_a10_map(want, force_audio="audio" in want)   # a10 skips an already converted audio folder otherwise: a stale fanfare would never be redone
         else:
             build(name, set(want))
         refreshed.append(name)

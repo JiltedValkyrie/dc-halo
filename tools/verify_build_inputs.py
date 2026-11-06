@@ -313,6 +313,20 @@ def has_cutscene_cards(map_name: str) -> bool:
     return (ROOT / "assets_build" / map_name / "cutscene_cards.pak").is_file()
 
 
+def audio_chain(map_name: str) -> list:
+    """["audio", then every step of AUDIO_REBAKE the map has, in the map's own order]: convert_audio.py rewrites the whole audio folder (music, dialogue, vocals), so
+    the stitch / dialogue / vocal / ambient / sfx steps must run after it. Falls back to audio + sfx when build_map.py cannot be imported."""
+    try:
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import build_map
+        table = build_map.A10_STEPS if map_name == "a10" else build_map.steps(map_name)
+        later = AUDIO_REBAKE.split(",")
+        chain = ["audio"] + [step for step in table if step in later and step != "sfx"]
+        return chain + (["sfx"] if "sfx" in table else [])   # the sound plan reads every block the steps before it wrote: sfx last
+    except ImportError:   # a bare checkout without the build tools' imports; any other error is a real bug and surfaces
+        return ["audio", "sfx"]
+
+
 def rebake_steps(map_name: str, steps) -> list:
     """The steps that rebuild `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy), in run order.
     The order is load bearing: bitmaps -> (a10) custom-models -> preferred-models -> (FF maps) ff-terminal. The later steps APPEND to bitmaps.pak / models.pak, so a bare
@@ -320,7 +334,11 @@ def rebake_steps(map_name: str, steps) -> list:
     steps = list(steps)
     # The fanfare (fanfare_audio.py) is a tagindex row past the retail count: custom_models.apply slices the tagindex back to it, so a rebake of tags / custom-models / models / bitmaps
     # drops the row and the next imported actor takes its tag. Those rebakes run audio + sfx after them (bake order tags -> custom-models -> audio -> sfx); audio alone runs sfx after it.
-    fanfare = "audio" in steps or any(x in steps for x in ("tags", "custom-models", "models", "bitmaps"))
+    fanfare = "audio" in steps or any(x in steps for x in ("tags", "custom-models")) or (map_name == "a10" and any(x in steps for x in ("models", "bitmaps")))   # only a10 runs custom_models.apply (the slice) after models / bitmaps
+    # convert_audio rewrites every pak of the audio dir: the steps that read it follow, sfx last. A vehicle-audio rebake alone: vehicle-audio, then sfx (the sfx planner reads the new play blocks).
+    chain = audio_chain(map_name) if fanfare else ["vehicle-audio", "sfx"] if "vehicle-audio" in steps else []
+    if fanfare and "vehicle-audio" in steps and "vehicle-audio" not in chain:
+        chain.insert(-1, "vehicle-audio")   # the fallback chain (no build_map import)
     if map_name == "a10":
         want = []
         if "bitmaps" in steps:
@@ -328,9 +346,7 @@ def rebake_steps(map_name: str, steps) -> list:
         if "models" in steps or "bitmaps" in steps:
             want += ["models", "impostors", "custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"]
         want += [s for s in ("matfx",) if s in steps]
-        if "vehicle-audio" in steps:
-            want += ["vehicle-audio", "sfx"]   # the sfx planner reads the new play blocks (build_map.py runs sfx right after vehicle-audio)
-        want += ["audio", "sfx"] if fanfare else []
+        want += chain
         return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
     want = []
     if "bitmaps" in steps:
@@ -338,9 +354,7 @@ def rebake_steps(map_name: str, steps) -> list:
     if "models" in steps or "bitmaps" in steps:
         want += ["models"] + (["preferred-models"] if map_name in CORTANA_MODELS else []) + (["impostors", "cutscene-cards"] if has_cutscene_cards(map_name) else [])
     want += [s for s in ("vehicle-collision", "matfx") if s in steps]
-    if "vehicle-audio" in steps:
-        want += ["vehicle-audio", "sfx"]
-    want += ["audio", "sfx"] if fanfare else []
+    want += chain
     if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
         want.append("ff-terminal")
     return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
@@ -664,7 +678,7 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
 
 OUTPOST_SONGS = ("dce_outpost_opening.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_outpost_endtheme.dcm")   # tools/assets/outpost_music.py SONGS
 OUTPOST_SONG_FULL_RATE = 44100   # outpost_music.py FULL_DCM_RATE
-AUDIO_REBAKE = "stitch-music,dialogue,aivox,footsteps,ambient,weapon-audio,vehicle-audio,outpost-voices,sfx"   # build_map.SFX_REENCODE_STEPS after "audio"
+AUDIO_REBAKE = "stitch-music,dialogue,aivox,footsteps,ambient,h2-ambience,weapon-audio,vehicle-audio,outpost-voices,sfx"   # build_map.SFX_REENCODE_STEPS after "audio"
 
 
 def profile_problems(disc: Path, built: Path, root: Path) -> list:
@@ -684,8 +698,8 @@ def profile_problems(disc: Path, built: Path, root: Path) -> list:
             except (OSError, ValueError):
                 continue
             if got != want:
-                bad.append(f"{name}: audio was baked with the disc profile '{got}', this build uses '{want}'. Fix: python tools/assets/build_map.py --map {name} --only audio,{AUDIO_REBAKE} "
-                           f"(or set DISC_CUTS / PLAY_MODE back), then {stage_cmd()}")
+                bad.append(f"{name}: audio was baked with the disc profile '{got}', this build uses '{want}'. Fix: {rebake_cmd(name, ['audio'])} "
+                           f"(or set DISC_CUTS / PLAY_MODE back)")
             break
     folders = [built / "menu"] + [built / n / "audio" for n in MAPS] + [built / "audio"]
     for folder in folders:
