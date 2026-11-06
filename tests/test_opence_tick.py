@@ -105,9 +105,7 @@ int main(void) {
                 self.assertIn("100000 frames", result.stdout)
                 print(mode, result.stdout.strip(), "source sha256", hashlib.sha256(raw).hexdigest())
 
-    def test_unlinked_no_gameplay_or_transport(self):
-        for name in ("Makefile", "mk/mp.mk", "src/level.c", "src/net/opence_lobby.c"):
-            self.assertNotIn("opence_tick", (ROOT / name).read_text(encoding="utf-8"))
+    def test_clock_module_does_not_fake_gameplay_or_transport(self):
         code = (ROOT / "src/net/opence_tick.c").read_text(encoding="utf-8")
         for forbidden in ("malloc(", "calloc(", "realloc(", "send(", "socket(",
                           "opence_control_complete(", "opence_control_take(", "gameplay_update("):

@@ -98,7 +98,7 @@ static int change(opence_world_t *w, const opence_object_change_t *c, uint32_t t
     w->objects++;
     return 1;
 }
-static int take_view(opence_world_t *w, const opence_dist_view_t *v) {
+static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched) {
     uint32_t tick=(uint32_t)v->tick;
     if (v->kind==OPENCE_DIST_OBJECTS) {
         if (w->object_clock && newer(w->object_tick,tick)) return 0;
@@ -151,6 +151,10 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v) {
         if (humans!=3) return fail(w,OPENCE_WORLD_CONSTRUCT);
         w->synchronized=1; return 1;
     }
+    if (w->ops.record) {
+        int result=w->ops.record(w->user,v,batched);
+        return result<0?fail(w,OPENCE_WORLD_UNSUPPORTED):result;
+    }
     /* This adapter is a private read-only world probe, not a game client.
      * Shape-checked non-world facts remain explicitly unapplied. The caller
      * keeps the gameplay capability mask zero and exposes incomplete status. */
@@ -163,20 +167,43 @@ int opence_world_take(opence_world_t *w, const void *frame, size_t bytes,
     opence_dist_iter_t it;
     if (opence_dist_init(&it,frame,bytes,transport,OPENCE_DIST_FROM_HOST)!=1)
         return fail(w,OPENCE_WORLD_INVALID);
+    /* network_distributed.c:3930-3975: sender header window is independent
+     * of the local simulation clock and each batch record's own timestamp. */
+    if (it.tick<0) return fail(w,OPENCE_WORLD_CLOCK);
+    if (w->sender_clock) {
+        int64_t delta=(int64_t)it.tick-w->sender_tick;
+        if (delta < -450 || delta > 450) {
+            if (transport==OPENCE_DIST_UDP) return 0;
+            w->object_clock=0;
+            w->players.unit_clock=0;
+            /* These are receive-order floors in the CURRENT sender epoch,
+             * not gameplay timers. Tick0 is valid, so clear clock bits too. */
+            for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) {
+                w->object[i].state_clock=0;
+                w->object[i].created_tick=w->object[i].changed_tick=w->object[i].state_tick=0;
+            }
+            for (unsigned i=0;i<OPENCE_PLAYER_SLOTS;i++) {
+                opence_player_inbox_t *p=&w->players.player[i];
+                p->valid&=(uint8_t)~(OPENCE_PLAYER_CLOCK|OPENCE_PLAYER_WIRE);
+                p->host_tick=p->pose_tick=p->vitality_tick=p->prediction_tick=0;
+                p->life_tick=p->creation_tick=p->death_tick=0;
+            }
+            if (w->ops.stream_rebase) w->ops.stream_rebase(w->user);
+            w->sender_tick=(uint32_t)it.tick;
+        } else if ((uint32_t)it.tick>w->sender_tick) w->sender_tick=(uint32_t)it.tick;
+    } else { w->sender_tick=(uint32_t)it.tick; w->sender_clock=1; }
     opence_dist_view_t view;
     int result, accepted=0;
     while ((result=opence_dist_next(&it,&view))==1) {
-        /* network_client_manager.c handle_game_update rejects clocks outside
-         * this signed game-time range. A playable client still needs the
-         * separate per-sender window against its real running local clock. */
-        if (view.tick<0 || (uint32_t)view.tick>UINT32_C(0x3fffffff))
+        /* Only packet20 has the 0x3fffffff limit. Distributed tick is signed. */
+        if (view.tick<0)
             return fail(w,OPENCE_WORLD_CLOCK);
         /* Clock wraps are ordered modularly, but half-range jumps are not
          * accepted. Per-kind/object stamps below reject delayed old facts. */
         uint32_t tick=(uint32_t)view.tick;
         if (w->host_clock && tick-w->host_tick==UINT32_C(0x80000000))
             return fail(w,OPENCE_WORLD_CLOCK);
-        int done=take_view(w,&view); if (done<0) return done;
+        int done=take_view(w,&view,it.batch); if (done<0) return done;
         accepted+=done;
         if (!w->host_clock || newer(tick,w->host_tick)) { w->host_tick=tick; w->host_clock=1; }
     }

@@ -412,7 +412,11 @@ static const struct { uint8_t kind; const char *text; } mp_fails[MP_FAIL_COUNT] 
 /* LOCAL (LAN) CROSSPLAY one step: NONE or PC, bit 5 (upstream's XBOX bit stays as saved, read as NONE) */
 static void mp_lan_xplay_step(menu_t *m, int r) {
     (void)r;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (menu_net_crossplay) (void)menu_net_crossplay(m, !m->mp_native);
+#else /* POC-ONLY BASELINE */
     m->mp_crossplay ^= MENU_XPLAY_LAN;
+#endif /* POC-ONLY END */
 }
 menu_sound_t menu_mp_fail(menu_t *m, int why) {
     if ((unsigned)why >= MP_FAIL_COUNT) return MENU_SILENT;
@@ -1791,12 +1795,24 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->mp_kind == MP_KIND_FIND && m->mp_kind_row == MP_KIND_JOIN) {   /* the signed match list; its first row refreshes, its second is DIRECT CONNECT */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            if (menu_mp_crossplay_on(m)) {
+                /* Native POC: the explicit address page, not the DCE directory. */
+                m->page=PAGE_MP_JOIN; m->mp_join_row=MP_JOIN_ADDRESS;
+                m->mp_join_edit=0; m->mp_join_listed=0; return MENU_ACCEPT;
+            }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
             m->page = PAGE_MP_BROWSER; m->mp_row = 0; m->mp_start_wait = 0;
             if (menu_directory_refresh) menu_directory_refresh(m);
             return MENU_ACCEPT;
         }
         if (m->mp_kind_row == MP_KIND_JOIN) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; m->mp_join_listed = 0; }   /* JOIN BY ADDRESS */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        else if (menu_mp_crossplay_on(m)) return MENU_SILENT;   /* PC hosting is not available yet */
+#else /* POC-ONLY BASELINE */
         else if (m->mp_kind == MP_KIND_FIND && menu_mp_crossplay_on(m)) return MENU_SILENT;   /* PC hosting is not available yet */
+#endif /* POC-ONLY END */
         else { m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; }
         return MENU_ACCEPT;
     }

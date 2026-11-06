@@ -24,7 +24,13 @@ enum opence_capability {
     OPENCE_CAP_ALL = 4095u
 };
 /* No native gameplay capability is implemented merely by linking this module. */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+/* The POC links actual movement, inventory, weapons and report owners.
+ * This is implementation selection, NOT a claim of hardware/live acceptance. */
+#define OPENCE_CONTENT_GAME_CAPABILITIES (OPENCE_CAP_ALL & ~(OPENCE_CAP_MAP_WEAPONS | OPENCE_CAP_VEHICLES))
+#else
 #define OPENCE_CONTENT_GAME_CAPABILITIES 0u
+#endif
 enum opence_content_result {
     OPENCE_CONTENT_OK = 0, OPENCE_CONTENT_BAD_STATE = -1,
     OPENCE_CONTENT_BAD_MAP = -2, OPENCE_CONTENT_BAD_RULES = -3,
