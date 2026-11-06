@@ -1868,9 +1868,10 @@ static size_t vram_free_now(void) {
 /* The lowest free VRAM since the match began, so the lazy-load peak can be read (PARITYTEST image / DEBUG SERIAL LOG only: a QUIET release image never samples). One row every 5 s, 40 at most, one at the match's end. */
 static uint32_t mp_vram_min_kb = 0xffffffffu, mp_vram_t0_ms, mp_ta_peak[2];
 static uint8_t mp_vram_rows;
-static void mp_vram_min_reset(void) { mp_vram_min_kb = 0xffffffffu; mp_vram_rows = 0; mp_ta_peak[0] = mp_ta_peak[1] = 0; }
+static void mp_vram_min_reset(void) { mp_vram_min_kb = 0xffffffffu; mp_vram_rows = 0; }
 static void mp_vram_min_sample(void) {
     const uint32_t now = (uint32_t)timer_ms_gettime64(), kb = (uint32_t)(vram_free_now() / 1024);   /* the per-frame copy: no second free-list walk */
+    if (mp_vram_min_kb == 0xffffffffu) mp_ta_peak[0] = mp_ta_peak[1] = 0;
     if (mp_vram_min_kb == 0xffffffffu) mp_vram_t0_ms = now;
     if (kb < mp_vram_min_kb) mp_vram_min_kb = kb;
     if (mp_vram_rows < 40 && now - mp_vram_t0_ms >= 5000u * (mp_vram_rows + 1u)) {
@@ -19958,10 +19959,10 @@ static void draw_list(int translucent) {
     /* the modifier list (draw_shadow_volumes, between the two) shares the TA vertex buffer: the translucent list gives up what it took */
 #if DCE_MULTIPLAYER
     const uint32_t list_budget = translucent && mp_mode ? MP_TR_VERTEX_BUDGET : LIST_VERTEX_BUDGET;
-#else
-    const uint32_t list_budget = LIST_VERTEX_BUDGET;
-#endif
     verts_left = translucent && mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? list_budget - mod_vertex_charge : list_budget;
+#else
+    verts_left = translucent && mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? LIST_VERTEX_BUDGET - mod_vertex_charge : LIST_VERTEX_BUDGET;
+#endif
     update_glow_time();
     ta_model = NULL;   /* texanim.h: the object values of the last list's placements are not this list's */
     glass_left = GLASS_VERTEX_BUDGET;   /* the glass reflections of this list (draw_glass_chunk, draw_glass_part) */
