@@ -1038,6 +1038,7 @@ static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's de
 static uint8_t mp_female_players;   /* bit p: match player p wears the female Spartan (mp_loadout_female_mask, each match) */
 static int mp_player_female(int p) { return mp_mode && p >= 0 && p < MP_MAX_PLAYERS && ((mp_female_players >> p) & 1u); }   /* p 0 the human, 1..7 the bots */
 #include "mp_body.h"      /* a bot's weapon in hand and its move clip (F15.h) */
+#include "mp_separate.h" /* match bots keep apart from each other and from the human (issue #18) */
 #include "mp_camo.h"      /* a shot's camo ding and the regrowth after it (F15.k) */
 static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the netgame items as .pl rows after the map's own */
 #define MP_ART_PARK_Z (-8000.0f)   /* the parked rows of the flag and ball models (mp_art_rows) stand here and never draw */
@@ -8540,8 +8541,15 @@ static void vehicle_marker_from(const anim_mat_t *world, vehicle_marker_t *out) 
 /* Controls (devices.h, OpenCE device_controls.c). A kind 6 placement binds to its type 3 row of the machine table and to its controls.bin row, found by model tag
  * and position the way the machines are; devices_bind gives the device its bounding sphere. object_get_marker_by_name(control, "front") (devices.c
  * device_frontfacing) is the model's "front" marker: bind[node] * marker, its forward axis (first column) in the model frame. */
+#if SERIAL_VERBOSE   /* PARITYTEST images only (#2 diagnostic, control_offer_update): which controls of THIS level printed their one CONTROL OFFER row; reset by controls_load */
+static uint32_t offered_bits;
+static unsigned offered_rows;
+#endif
 static void controls_load(const char *path) {
     memset(&device_controls, 0, sizeof(device_controls));
+#if SERIAL_VERBOSE
+    offered_bits = 0; offered_rows = 0;
+#endif
     control_offer = -1;
     control_latch = 0;
     FILE *f = path ? fopen(path, "rb") : NULL;   /* missing: the map has no control (a10) */
@@ -25996,6 +26004,7 @@ static float player_clip(void *user,const float a[3],const float b[3],float heig
 }
 /* One frame of the walking player. feet = the lower sphere's centre. move = the world xy step (the port's desired velocity times dt). Updates fall_speed (wu/s down) and grounded;
  * *impact is the landing speed (wu/s) when this frame landed, else 0. Returns the mover's "blocked by a wall". Call only while amove_on(). */
+static float player_crouch_delta;   /* the crouch blend's change this frame (+ crouching, - standing), set where the head moves, read and cleared by player_walk_bip */
 static int player_walk_bip(float feet[3],const float move[3],const float heading[2],const float aiming[3],float dt,float head,float *fall_speed,int *grounded,float *impact) {
     uint64_t t0=timer_us_gettime64();
     mp_mark_t mk;mover_mark(&mk);   /* the Mover tab's player move: every piece of the frame and the door panel clip */
@@ -26008,6 +26017,13 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
     if(pieces>4) pieces=4;
     const float piece_dt=dt/(float)pieces;
     const float piece_move[3]={move[0]/(float)pieces,move[1]/(float)pieces,move[2]/(float)pieces};
+    /* Crouching in the air lifts the feet (GitHub #19, OpenCE units/bipeds.c:3955-3963): when the blend moved by more than 0.01 in a tick and the biped is airborne, physics.crouch_velocity =
+     * (standing - crouching collision height) * that change, added to the velocity before the pill move (:2612) and taken off after (:3042); standing up in the air is the same with the sign
+     * the other way. The heights are the biped tag's (amove_player_height); the mover gates it on the air and clips it with the level like any step (a ceiling or a ledge stops it). */
+    const float crouch_change=player_crouch_delta;
+    player_crouch_delta=0.0f;
+    const float tick_change=crouch_change*shz_invf(dt*PM_TICKS);   /* per 30 Hz tick, the unit of OpenCE's 0.01 */
+    const float lift_total=(tick_change>0.01f || tick_change<-0.01f) ? (amove_player_height(0.0f)-amove_player_height(1.0f))*crouch_change : 0.0f;
     int blocked=0;
     float worst=0.0f;
     for(unsigned piece=0;piece<pieces;piece++) {
@@ -26016,6 +26032,7 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
         amove_player_out_t out;
         float origin[3];
         *impact=0.0f;
+        if(lift_total!=0.0f && !*grounded) amove_player_crouch_lift(lift_total/(float)pieces);
         if(amove_player_step_aim(&in,aiming,feet,&out)) { mover_end(&mk,MK_PLAYER);return 0; }
         memcpy(origin,out.start,12);   /* the clip sweeps from where the step started (a placement may have been lifted out of a wall first) */
         *fall_speed=out.fall_speed;*grounded=out.grounded;*impact=out.impact;
@@ -31157,6 +31174,14 @@ static void control_offer_update(void) {
     control_offer = device_control_examine(&devices, &device_controls, centre, DEVICE_BIPED_RADIUS, cam, aim_fwd);
     if (control_offer < 0) return;
     const device_control_t *c = &device_controls.c[control_offer];
+#if SERIAL_VERBOSE   /* PARITYTEST images only: a release image carries none of this */
+    {   /* #2 diagnostic (her c10 "no energy bridge activates"): one serial row the first time each control is offered (per level load), so a boot says whether the prompt reaches the player (capped at 24 a level, once per control) */
+        if (control_offer < 32 && !((offered_bits >> control_offer) & 1u) && offered_rows < 24u) {
+            offered_bits |= 1u << control_offer; offered_rows++;
+            printf("CONTROL OFFER %u: name %u group %d at (%.1f %.1f %.1f)\n", (unsigned)control_offer, (unsigned)c->id, (int)devices.dev[c->id].position_group, (double)devices.dev[c->id].centre[0], (double)devices.dev[c->id].centre[1], (double)devices.dev[c->id].centre[2]);
+        }
+    }
+#endif
     vehicle_action_reset(&vehicle_offer);   /* the higher action result wins the player's one action */
     hud_game_swap_prompt(-1);
     if (c->custom_name >= 0) hud_game_vehicle_prompt(3, c->custom_name, -1);
@@ -34326,6 +34351,7 @@ resident_fallback:
                     float from[3]={cam[0],cam[1],feet_z+player_head},end[3]={cam[0],cam[1],feet_z+desired};
                     if(world_trace(NULL,from,end,COLL_RADIUS)<1) desired=player_head;
                 }
+                player_crouch_delta=(player_head-desired)*shz_invf(COLL_HEAD-COLL_CROUCH_HEAD);   /* the blend's change: + when the head goes down */
                 player_head=desired;cam[2]=feet_z+coll_eye_offset(player_head);
                 gameplay.player.crouched=player_head<COLL_HEAD;
             }
@@ -40830,6 +40856,43 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     }
 }
 
+/* Issue #18 (match bots stand inside each other and inside the human): once a frame after the bots walked, mp_separate_push (src/mp_separate.h) gives each live bot its step out of
+ * every body it overlaps, through the actor's own stateless probe as firefight_separate does (the walls, the props and the doors still stop it). The human is a fixed body there: only a
+ * bot yields. Halo: DCE DEPARTURE (OpenCE bipeds.c:2600-2606 blocks both sides; here the human can still walk into a bot). A bot that is dead, seated or in the air is not moved. */
+static void mp_level_separate(mp_run_t *r, int n) {
+    mp_sep_body_t body[MP_SEP_MAX];
+    int slot[MP_SEP_MAX];
+    float push[MP_SEP_MAX][2];
+    if (n > MP_SEP_MAX) n = MP_SEP_MAX;
+    memset(body, 0, sizeof(body));
+    body[0].live = r->match.game.p[0].alive && !gameplay.player.dead && player_vehicle < 0;
+    body[0].fixed = 1;
+    memcpy(body[0].pos, gameplay.player_pos, 12);
+    body[0].radius = amove_player_radius();
+    slot[0] = -1;
+    for (int p = 1; p < n; p++) {
+        const int s = mp_level_bot_slot(p);
+        slot[p] = s;
+        if (s < 0) continue;
+        const gameplay_actor_t *a = &gameplay.actors[s];
+        body[p].live = r->match.game.p[p].alive && !(a->ai_flags & GP_AI_SEATED);
+        memcpy(body[p].pos, a->pos, 12);
+        body[p].radius = a->radius;
+    }
+    mp_separate_push(body, (unsigned)n, push);
+    for (int p = 1; p < n; p++) {
+        if (slot[p] < 0 || !(push[p][0] != 0.0f || push[p][1] != 0.0f)) continue;
+        gameplay_actor_t *u = &gameplay.actors[slot[p]];
+        const float delta[3] = { push[p][0], push[p][1], 0.0f };
+        if (amove_on()) {
+            if (amove_airborne((unsigned)slot[p])) continue;
+            const amove_body_t who = actor_who(u);
+            bip_probe(&who, u->pos, delta, NULL);
+            amove_moved((unsigned)slot[p], u->pos);
+        } else actor_move(NULL, u->pos, delta);
+    }
+}
+
 /* F15.mode: the game type's rules (OpenCE order: item scan and touches, player updates, engine update; the type's sounds go through the announcer queue like
  * game_engine_play_multiplayer_sound). A match of a type with no hill / flag / ball on its map plays on as Slayer's clock would (the load row says so). */
 #define MP_LEVEL_TOUCH_WU 2.0f   /* ADAPT: the nearby-item sphere a flag / ball is picked up in (players.c:4493-4540 reads the unit's bounding sphere); 2 wu on the floor */
@@ -41170,6 +41233,7 @@ static void mp_level_step(mp_run_t *r) {
     mp_level_tele_steer(r, n - 1);
     if (w.nav) mp_bots_plan_one(r->bot, n - 1, &w, &r->work, 1);
     for (int p = 1; p < n; p++) mp_level_bot_act(r, p);
+    mp_level_separate(r, n);
     mp_level_mode_tick(r, (const float (*)[3])pos, alive);
     mp_tick(&m->game);
 }

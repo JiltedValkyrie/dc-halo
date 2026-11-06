@@ -168,6 +168,10 @@ typedef struct {
  * face's clip would otherwise carry the body UP it (docs/PERF_NOTES.md "K2-C1"). */
 int amove_player_tags(bipmove_player_info_t *out, bipmove_kind_t *kind);   /* the tag numbers of the player's movement (level.c player_motion) */
 int amove_player_step(const amove_player_in_t *in, float feet[3], amove_player_out_t *out);
+/* OpenCE bipeds.c:3955-3963 physics.crouch_velocity: crouching (+) or standing (-) while AIRBORNE moves the feet by (standing pill height - crouching pill height) * the crouch blend's change this
+ * call, through the pill move (:2612 adds it before the move, :3042 takes it off the velocity after, bipmove.c does both). `lift` = that displacement in wu for the NEXT amove_player_step* call
+ * only (read and cleared by it; ignored on the ground; clamped to one full blend). A setter, not an amove_player_in_t field, so the 14 host tests that fill the struct stay as they are. */
+void amove_player_crouch_lift(float lift);
 /* As amove_player_step, with OpenCE's full unit_get_aiming_vector. The old entry remains yaw-only for host movers that have no camera pitch. */
 int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out);
 /* The finished step meets things the mover does not know: the door panels (machines; bipmove.h "Objects"). Placed scenery is NOT among them since stage 6: its collision models are
