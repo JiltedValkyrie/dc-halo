@@ -4,6 +4,7 @@
  * tag, playlist, dedicated label. Stricter than a C atoi reader: a bad required
  * number or invite drops the row. */
 #include "crossplay_catalog.h"
+#include "crossplay_modem_limits.h"
 #include <string.h>
 
 enum { F_INVITE, F_NAME, F_MAP, F_ENGINE, F_PLAYERS, F_MAXIMUM, F_OPEN, F_VERSION, F_AGE,
@@ -28,6 +29,12 @@ static uint8_t row_reason(const crossplay_catalog_t *c) {
     if (r->age > CROSSPLAY_STALE_AGE) return CP_REASON_STALE;
     const crossplay_limits_t *l = c->limits;
     if (r->version != l->network_version) return CP_REASON_VERSION;
+    if (c->modem) {
+        const unsigned verdict = crossplay_modem_judge(r->capacity, r->engine, r->map, 0);
+        if (verdict == CROSSPLAY_MODEM_PLAYERS) return CP_REASON_MODEM_PLAYERS;
+        if (verdict == CROSSPLAY_MODEM_MODE) return CP_REASON_MODEM_MODE;
+        if (verdict == CROSSPLAY_MODEM_VEHICLES) return CP_REASON_MODEM_VEHICLES;
+    }
     if (c->dedicated && !l->allow_dedicated) return CP_REASON_DEDICATED;
     if (r->capacity > l->max_capacity) return CP_REASON_CAPACITY;
     if (r->engine >= 32 || !(l->modes & CROSSPLAY_MODE_BIT(r->engine))) return CP_REASON_MODE;
@@ -181,6 +188,7 @@ int crossplay_catalog_finish(crossplay_catalog_t *c) {
     return valid ? CP_OK : CP_ERR_NO_VALID_ROWS;
 }
 
+void crossplay_catalog_set_modem(crossplay_catalog_t *c, int modem) { c->modem = modem ? 1 : 0; }
 void crossplay_catalog_sort(crossplay_catalog_t *c) {
     for (unsigned i = 1; i < c->count; i++) {
         crossplay_row_t row;

@@ -11,6 +11,7 @@ import ssl
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,6 +63,12 @@ class Provider(unittest.TestCase):
 
 
 class Rules(unittest.TestCase):
+    def test_anchor_pinned_and_fits(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "tools/net"))
+        import prepare_crossplay_ca
+        self.assertLessEqual(len(prepare_crossplay_ca.anchor()), 2048)
+
     def test_signed_path_has_no_public_policy(self):
         fetch = src("src/net/directory_fetch.c")
         self.assertNotIn("crossplay", fetch.lower())
@@ -124,7 +131,8 @@ def make_certs(tmp):
 
 
 class Server:
-    def __init__(self, cert, key, reply):
+    def __init__(self, cert, key, reply, drip=0):
+        self.drip = drip
         self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.ctx.load_cert_chain(cert, key)
         self.reply = reply
@@ -143,7 +151,12 @@ class Server:
                     if not chunk:
                         return
                     self.request += chunk
-                tls.sendall(self.reply)
+                if self.drip:  # modelled slow line: bytes per second in 256 byte writes
+                    for i in range(0, len(self.reply), 256):
+                        tls.sendall(self.reply[i:i + 256])
+                        time.sleep(256 / self.drip)
+                else:
+                    tls.sendall(self.reply)
         except (OSError, ssl.SSLError):
             pass
         finally:
@@ -180,8 +193,8 @@ class RealTls(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def fetch(self, cert="good.pem", ca="ca.der", reply=OK, mode=""):
-        srv = Server(self.dir / cert, self.dir / "srv.key", reply)
+    def fetch(self, cert="good.pem", ca="ca.der", reply=OK, mode="", drip=0):
+        srv = Server(self.dir / cert, self.dir / "srv.key", reply, drip)
         args = [str(self.exe), "localhost", str(srv.port), "/v1/games.txt?fields=24&coop=1", str(self.dir / ca)]
         if mode:
             args.append(mode)
@@ -200,6 +213,15 @@ class RealTls(unittest.TestCase):
         req = self.srv.request.decode()
         self.assertTrue(req.startswith("GET /v1/games.txt?fields=24&coop=1 HTTP/1.1\r\nHost: localhost\r\n"), req)
         self.assertEqual(sorted(l.split(":")[0] for l in req.split("\r\n")[1:] if l), ["Accept-Encoding", "Host", "User-Agent"])
+
+    def test_modelled_modem_read(self):
+        """MODELLED, not a phone line: the 73 row list at 3000 bytes a second."""
+        body = FIXTURE.read_bytes()
+        reply = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body) + body
+        out = self.fetch(reply=reply, drip=3000)
+        print("MODELLED 3000 B/s:", out.strip())
+        self.assertIn(self.err("NONE"), out)
+        self.assertIn("kept=73", out)
 
     def test_chunked(self):
         body = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n" % len(ROW) + ROW + b"\r\n0\r\n\r\n"
