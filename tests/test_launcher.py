@@ -84,6 +84,54 @@ def make_zip(path, members):
             z.writestr(name, data)
 
 
+class UseNewestBuildTests(unittest.TestCase):
+    """Her bug 2026-11-06: BUILD_CONTENT empty means campaign, out/ held only -full-mp images, and Use newest build said 'No built image found'."""
+
+    def touch(self, out, name, age):
+        path = Path(out) / name
+        path.touch()
+        os.utime(path, (time.time() - age, time.time() - age))
+        return path
+
+    def test_only_full_images_and_no_build_content_picks_the_newest_full_image(self):
+        with tempfile.TemporaryDirectory() as out:
+            self.touch(out, "halo-dce-v0.59-b2-full-mp0.15.cdi", 300)
+            newest = self.touch(out, "halo-dce-v0.60-b3-full-mp0.15.cdi", 100)
+            cfg = {"DC_OUT": out}   # BUILD_CONTENT not set
+            self.assertEqual(launcher.build_content(cfg), "campaign")
+            self.assertEqual(launcher.built_image(cfg), newest)   # Play with an empty image field takes it too
+            path, message = launcher.newest_build(cfg)
+            self.assertEqual(path, newest)
+            self.assertEqual(message, "Newest build selected: halo-dce-v0.60-b3-full-mp0.15.cdi")
+
+    def test_a_campaign_image_still_wins_for_campaign(self):
+        with tempfile.TemporaryDirectory() as out:
+            campaign = self.touch(out, "halo-dce-v0.55-b6.cdi", 500)
+            self.touch(out, "halo-dce-v0.60-b3-full-mp0.15.cdi", 10)   # newer, but not the content asked for
+            path, message = launcher.newest_build({"DC_OUT": out})
+            self.assertEqual(path, campaign)
+            self.assertEqual(message, "Newest build selected: halo-dce-v0.55-b6.cdi")
+
+    def test_fallback_order_is_both_then_multiplayer_then_campaign_and_matches_parity_test_names(self):
+        with tempfile.TemporaryDirectory() as out:
+            self.touch(out, "halo-dce-v0.55-b6.cdi", 10)
+            mp = self.touch(out, "halo-dce-v0.58-b4-mp0.15-PARITYTEST.cdi", 20)
+            cfg = {"DC_OUT": out, "BUILD_CONTENT": "both"}
+            with patch.object(launcher, "FULL_IMAGE_READY", True):
+                self.assertEqual(launcher.built_image(cfg), mp)   # no full image: multiplayer (a PARITYTEST name is matched) before campaign
+                full = self.touch(out, "halo-dce-v0.57-b3-full-mp0.15-PARITYTEST.cdi", 900)
+                self.assertEqual(launcher.built_image(cfg), full)   # the chosen content's own image outranks newer ones of another content
+
+    def test_an_explicit_content_never_falls_back_and_nothing_built_says_so(self):
+        with tempfile.TemporaryDirectory() as out:
+            self.touch(out, "halo-dce-v0.60-b3-full-mp0.15.cdi", 10)
+            self.assertFalse(Path(launcher.built_image({"DC_OUT": out}, "campaign")).is_file())   # built_images asks per content: the strict pick
+        with tempfile.TemporaryDirectory() as out:
+            path, message = launcher.newest_build({"DC_OUT": out})
+            self.assertIsNone(path)
+            self.assertIn("No built image found", message)
+
+
 class GdemuSingleImageTests(unittest.TestCase):
     """Her ruling (2026-10-26): the GDemu build never asks for a disc. GDemu = the Emulator image, byte for byte: the same build steps with the same
     arguments (no split, no DISC_ASSETS), one image; the game's single-image rule (src/disc_prompt.c) then turns every prompt off."""
