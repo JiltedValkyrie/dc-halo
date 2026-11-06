@@ -74,6 +74,8 @@ typedef struct {
 } xp_tunnel_t;
 
 /* 1 = lower-case 64 hex: 16 B key hash, 16 B token. Locked or other forms refused. */
+size_t xp_dns_query(uint8_t *out, size_t cap, const char *host, uint16_t id);
+int xp_dns_answer(const uint8_t *reply, size_t size, const uint8_t *query, size_t query_size, uint32_t *ip);
 int xp_invite_parse(const char *text, uint8_t hash[XP_HASH_BYTES], uint8_t token[XP_TOKEN_BYTES]);
 int xp_begin(xp_tunnel_t *, const xp_io_t *, void *ctx, const char *invite, const xp_servers_t *);
 /* One bounded pass; call about every 10 ms. Returns xp_state. */

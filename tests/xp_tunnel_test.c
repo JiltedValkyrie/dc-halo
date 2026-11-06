@@ -293,9 +293,26 @@ static void t_broker_garbage(void) {
     xp_end(&T); assert(live == 0);
     puts("ok broker garbage");
 }
+static void t_dns(void) {
+    uint8_t q[128], r[256]; uint32_t ip = 0; size_t n = xp_dns_query(q, sizeof q, "broker.emqx.io", 0x1234), m;
+    static const uint8_t cname[] = {0xC0,12,0,5,0,1,0,0,0,9,0,2,0xC0,12};
+    static const uint8_t a[] = {0xC0,12,0,1,0,1,0,0,0,9,0,4,34,243,217,54};
+    assert(n == 12 + 16 + 4 && q[12] == 6 && q[19] == 4 && q[24] == 2 && q[27] == 0);
+    assert(!xp_dns_query(q, sizeof q, "bad..name", 1) && !xp_dns_query(q, 20, "broker.emqx.io", 1));
+    n = xp_dns_query(q, sizeof q, "broker.emqx.io", 0x1234);
+    memcpy(r, q, n); r[2] = 0x81; r[3] = 0x80; r[7] = 2;
+    memcpy(r + n, cname, sizeof cname); memcpy(r + n + sizeof cname, a, sizeof a); m = n + sizeof cname + sizeof a;
+    assert(xp_dns_answer(r, m, q, n, &ip) == 1 && !memcmp(&ip, a + 12, 4));
+    r[1] ^= 1; assert(!xp_dns_answer(r, m, q, n, &ip)); r[1] ^= 1;      /* wrong id: an earlier query's reply */
+    r[13] ^= 1; assert(!xp_dns_answer(r, m, q, n, &ip)); r[13] ^= 1;    /* other name */
+    r[2] = 1; assert(!xp_dns_answer(r, m, q, n, &ip)); r[2] = 0x81;     /* not a reply */
+    r[3] = 0x83; assert(!xp_dns_answer(r, m, q, n, &ip)); r[3] = 0x80;  /* no such name */
+    { size_t k; for (k = 0; k < m; k++) xp_dns_answer(r, k, q, n, &ip); } /* truncated: bounds, under sanitizers */
+    r[n + sizeof cname + 11] = 200; assert(!xp_dns_answer(r, m, q, n, &ip));
+}
 int main(void) {
     printf("sizeof tunnel %u\n", (unsigned)sizeof(xp_tunnel_t));
-    t_vectors(); t_invite(); t_connect_and_stream(); t_refusals(); t_timeouts(); t_broker_garbage();
+    t_vectors(); t_dns(); t_invite(); t_connect_and_stream(); t_refusals(); t_timeouts(); t_broker_garbage();
     puts("PASS");
     return 0;
 }

@@ -148,6 +148,53 @@ static uint32_t now(const xp_tunnel_t *t) { return t->io->now_ms(t->ctx); }
 static int over(const xp_tunnel_t *t, uint32_t since, uint32_t ms) { return (uint32_t)(now(t) - since) >= ms; }
 static void fail(xp_tunnel_t *t, unsigned why) { if (t->state != XP_FAILED) { t->state = XP_FAILED; t->failure = (uint8_t)why; } }
 
+/* ---- Minimal DNS A lookup: the reply must carry this query's id and name ---- */
+size_t xp_dns_query(uint8_t *out, size_t cap, const char *host, uint16_t id) {
+    size_t n = 12, at = 12; const char *p = host;
+    if (cap < 12 + 2 + 4 || !*host) return 0;
+    memset(out, 0, 12); out[0] = (uint8_t)(id >> 8); out[1] = (uint8_t)id; out[2] = 1; out[5] = 1;
+    n = 13;
+    for (;; p++) {
+        if (*p == '.' || !*p) {
+            size_t len = n - at - 1;
+            if (!len || len > 63) return 0;
+            out[at] = (uint8_t)len; at = n;
+            if (!*p) break;
+            if (n + 1 + 5 > cap) return 0;
+            n++;
+        } else {
+            if (n + 1 + 5 > cap) return 0;
+            out[n++] = (uint8_t)*p;
+        }
+    }
+    out[n++] = 0; out[n++] = 0; out[n++] = 1; out[n++] = 0; out[n++] = 1;
+    return n;
+}
+static size_t dns_skip(const uint8_t *m, size_t n, size_t at) {
+    while (at < n) {
+        unsigned l = m[at];
+        if ((l & 0xC0) == 0xC0) return at + 2 <= n ? at + 2 : 0;
+        if (l & 0xC0) return 0;
+        at += 1u + l;
+        if (!l) return at <= n ? at : 0;
+    }
+    return 0;
+}
+int xp_dns_answer(const uint8_t *m, size_t n, const uint8_t *query, size_t query_size, uint32_t *ip) {
+    size_t at; unsigned answers, i;
+    if (n < query_size || query_size < 17 || m[0] != query[0] || m[1] != query[1] || !(m[2] & 0x80) || (m[3] & 15)) return 0;
+    if (m[4] != 0 || m[5] != 1 || memcmp(m + 12, query + 12, query_size - 12)) return 0;
+    answers = (unsigned)m[6] << 8 | m[7]; at = query_size;
+    for (i = 0; i < answers; i++) {
+        unsigned type, size;
+        if (!(at = dns_skip(m, n, at)) || at + 10 > n) return 0;
+        type = (unsigned)m[at] << 8 | m[at + 1]; size = (unsigned)m[at + 8] << 8 | m[at + 9]; at += 10;
+        if (size > n - at) return 0;
+        if (type == 1 && size == 4 && m[at - 8] == 0 && m[at - 7] == 1) { memcpy(ip, m + at, 4); return 1; }
+        at += size;
+    }
+    return 0;
+}
 /* ---- MQTT 3.1.1, QoS 0 ---- */
 static void broker_close(xp_tunnel_t *t, broker_t *b) {
     if (b->fd >= 0) t->io->close(t->ctx, b->fd);
