@@ -1072,6 +1072,7 @@ static int mp_level_carrying(void);   /* the human holds the flag or the ball: i
 #define MP_CARRYING() (mp_mode && mp_level_carrying())
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
 static uint8_t mp_score_held;    /* F15.e: START (or Tab) held in a match: the SCOREBOARD over it (OpenCE: BACK held, game_engine.c:4008-4019; mp_start_tap) */
+static uint8_t mp_round_over;    /* F-MP-REMATCH: the network match just left was decided */
 static uint8_t mp_quit;          /* F15.e: the postgame report was left with B (quit: MAIN), not A (pick game: the MULTIPLAYER page); level_mp_quit */
 static int mp_end_frame(void);   /* the postgame report's A / B (below level_multiplayer's run) */
 static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over it (mp_pause_frame); mp_carnage_prev: the pad when it opened (edges only) */
@@ -42418,6 +42419,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);
         mp_vram_min_end();
         mp_fonts_close();   /* F-MP-SAIRA: before the next load's PVR set-up */
+        mp_round_over = online && r->match.game.over;
         if (status == 5 && !online && !native_probe) continue;   /* online rematch needs a fresh host ticket */
         result = status == 6 || status == 1 ? 0 : -1;
         break;
@@ -42485,9 +42487,11 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     /* No offline START, second controller or local menu settings can
      * substitute a different map/variant/score after admission. A host's bots run at its skill; a guest only draws them. */
     const int team = (ticket.player[ticket.me].colour & NET_COLOUR_BLUE) != 0;
+    mp_round_over = 0;
     const int result = level_multiplayer_run(controls, video, ticket.match.map, ticket.match.gametype, team,
                                             (unsigned)ticket.humans + ticket.bots - 1u, MP_SKILL_NORMAL, ticket.match.score, human_female, human_armour, &ticket, NULL);
-    mp_net_finish(&ticket, result < 0 ? NET_R_CLOSED : NET_R_QUIT);
+    /* F-MP-REMATCH: A or the clock on the report keeps the room; B leaves it. */
+    if (result < 0 || !mp_round_over || mp_quit || !mp_net_next_round(&ticket)) mp_net_finish(&ticket, result < 0 ? NET_R_CLOSED : NET_R_QUIT);
     return result;
 }
 #endif

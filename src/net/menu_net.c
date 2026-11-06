@@ -324,6 +324,17 @@ void mp_net_finish(const mp_net_ticket_t *t, int reason) {
     if (mp_net_ticket_current(t)) mp_lobby_end(&lobby, reason, 0);
 }
 
+int mp_net_next_round(const mp_net_ticket_t *t) {
+    if (!mp_net_ticket_current(t) || !lobby.checked || lobby.preparing || lobby.data_error || np.link != NET_L_UP || net_link_state() != NET_L_UP) return 0;
+    if (np.role == NET_ROLE_GUEST && !net_play_joined(&np)) return 0;
+    mp_lobby_round_end(&lobby);
+    return 1;
+}
+int menu_net_room(void) {
+    if (!np.started || !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP) return 0;
+    return np.role == NET_ROLE_HOST ? 1 : net_play_joined(&np) ? 2 : 0;
+}
+
 #if DCE_OPENCE
 int menu_net_crossplay(menu_t *m, int enabled) {
     if (!m || native || lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
