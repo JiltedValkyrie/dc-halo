@@ -45,7 +45,7 @@ class Wiring(unittest.TestCase):
         loop = body[body.index("for (int i = 0; i < GP_MAX_PROJECTILES; i++) {"):body.index("for (int i = 0; i < MAX_TRACERS; i++) {")]
         wrapped = loop.count("draw_proj_streak(")
         self.assertEqual(wrapped, 5, wrapped)   # bullet, tracer shell and mortar (2), rocket, needle in flight (the fallback for a class that is not a needle)
-        self.assertEqual(loop.count("draw_energy_shot("), 2)   # the plasma bolt and the needle
+        self.assertEqual(loop.count("draw_energy_shot("), 3)   # the plasma bolt, the needle and the plasma grenade glow (0bd3ca14, tests/test_plasma_glow.py)
         self.assertIn("ffb_color(gameplay_factions_hostile(&gameplay, GP_PLAYER_FACTION, p->faction))", loop)
 
     def test_every_hitscan_shot_gets_a_tracer_in_firefight(self):

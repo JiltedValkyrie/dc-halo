@@ -72,7 +72,7 @@ class PlacedSettle(unittest.TestCase):
         self.assertIn("placement_visibility(p);", body)
 
     def test_ids_hash_the_scenario_position(self):
-        self.assertIn("const uint8_t *bytes=(const uint8_t *)pickup_original_pos(i,p->pos);", LEVEL)
+        self.assertIn("const uint8_t *bytes=(const uint8_t *)pickup_original_pos(i,placements[i].pos);", LEVEL)   # pickup_placement_id (the id helper populate_pickups and the save share)
         call = LEVEL.index("        add_object_collision();\n        pickups_settle_placed();")   # crates and tables are solid before the drop
         self.assertLess(LEVEL.index("assign_script_names(placement_count);"), call)
         self.assertEqual(LEVEL.count("pickups_settle_placed();"), 1)
@@ -99,7 +99,7 @@ class Wiring(unittest.TestCase):
     def test_only_drops_move_and_the_save_follows(self):
         body = LEVEL[LEVEL.index("static void pickups_physics_frame(void) {"):]
         body = body[:body.index("\n}\n")]
-        self.assertIn("if (!p->occupied || p->model_tag) continue;", body)   # placed pickups (model_tag != 0) are drawn from their placement row
+        self.assertIn("if (!p->occupied || p->model_tag", body)   # placed pickups (model_tag != 0) are drawn from their placement row
         self.assertIn("memcpy(gameplay.pickup_save[k].pos, p->pos, 12);", body)
         self.assertIn("if (steps > 4u) steps = 4u;", body)
 

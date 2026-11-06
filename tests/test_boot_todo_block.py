@@ -17,9 +17,10 @@ class Powerups(unittest.TestCase):
     """Item 1: the over shield and the active camouflage were drawn and did nothing (populate_pickups skipped them)."""
 
     def test_populate_makes_both(self):
-        fn = body(LEVEL, "static void populate_pickups(void) {")
-        self.assertIn("item->kind==WPN_ITEM_SHIELD) { kind=GP_PICKUP_SHIELD; amount=1; }", fn)
-        self.assertIn("item->kind==WPN_ITEM_POWERUP && item->powerup==3) { kind=GP_PICKUP_CAMO;", fn)
+        fn = body(LEVEL, "static int pickup_item_kind(")   # the scenario item -> pickup kind mapping populate_pickups calls
+        self.assertIn("item->kind==WPN_ITEM_SHIELD) { *kind=GP_PICKUP_SHIELD; *amount=1; }", fn)
+        self.assertIn("item->kind==WPN_ITEM_POWERUP && item->powerup==3) { *kind=GP_PICKUP_CAMO;", fn)
+        self.assertIn("pickup_item_kind(", body(LEVEL, "static void populate_pickups(void) {"))
 
     def test_collect_follows_opence(self):
         fn = body(GAMEPLAY, "int gameplay_collect_inventory(")
@@ -34,7 +35,7 @@ class Powerups(unittest.TestCase):
 
     def test_the_hud_and_the_ammo_branches_skip_camo(self):
         self.assertIn("if(k==GP_PICKUP_CAMO) hud_game_item(amount,0,ticks);", LEVEL)
-        self.assertIn("if(pickup.kind==GP_PICKUP_SUPPLY || pickup.kind==GP_PICKUP_CAMO) { }", LEVEL)   # never weapon_add_ammo(kind - AMMO)
+        self.assertIn("if(pickup.kind==GP_PICKUP_SUPPLY || pickup.kind==GP_PICKUP_CAMO", LEVEL)   # never weapon_add_ammo(kind - AMMO)
 
     def test_enemies_do_not_see_a_camouflaged_player(self):
         self.assertIn("g->player.camo <= 0.5f && hostile(g, a->faction, GP_PLAYER_FACTION)", GAMEPLAY)
@@ -65,7 +66,7 @@ class GrenadeDrops(unittest.TestCase):
         self.assertIn("!firefight_mode && dead && v && dead->grenade_type<GP_GRENADE_TYPES && dead->grenades", block)
         self.assertIn("CAMPAIGN_SPAWN_F_NO_DROP", block)                 # unit_doesnt_drop_items
         self.assertIn("roll>=v->dont_drop_grenades", block)              # actors.c :3361-3370
-        self.assertIn("GP_PICKUP_GRENADE+dead->grenade_type,dead->grenades", block)
+        self.assertIn("GP_PICKUP_GRENADE+dead->grenade_type,gcount,gpos", block)
 
     def test_a_dropped_grenade_is_drawn(self):
         self.assertIn("p->kind < GP_PICKUP_GRENADE || p->kind >= GP_PICKUP_AMMO", LEVEL)

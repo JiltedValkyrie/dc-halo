@@ -100,6 +100,9 @@ static int ug_latched;   /* level.c: F1 UNDERGROUND cave latch (tests/test_cull_
 static uint8_t opening_quiet;   /* level.c: F-START-POINT-OPENING (ef84bbe): the quiet opening's flag, declared before campaign_events */
 static void heap_leak_row(const char *where) { (void)where; }   /* level.c HEAPLEAK diagnostic */
 static void heap_census_row(const char *where) { (void)where; }   /* level.c HEAPCENSUS diagnostic (F128) */
+static void heap_class_row(const char *where) { (void)where; }   /* level.c #8 heap by size class (PARITYTEST row) */
+static void pickup_census_row(const char *where) { (void)where; }   /* level.c pickup census (PARITYTEST row) */
+static void profile_map_won(unsigned map, int difficulty) { (void)map; (void)difficulty; }   /* level.c #23: the achievement for a won mission (profile.h) */
 static void heap_walk_row(void) {}   /* level.c HEAPWALK diagnostic (F-C40-LOAD: also at a swap exit) */
 int asset_tag_names_dropped(void) { return 0; }   /* level.c F-C40-LOAD: the tag index is not the host harness's */
 void asset_tagindex_close(void) {}
