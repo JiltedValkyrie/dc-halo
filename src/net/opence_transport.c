@@ -283,7 +283,8 @@ static int socket_ready(void *context, int fd) {
     if (!n) return 0;
     if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) return -1;
     if (!(p.revents & POLLOUT)) return 0;
-    struct sockaddr_in peer; socklen_t length = sizeof peer;
+    /* KOS getpeername truncates and fails unless the buffer is larger than sockaddr_in. */
+    struct sockaddr_storage peer; socklen_t length = sizeof peer;
     if (getpeername(fd, (struct sockaddr *)&peer, &length)) return -1;
     int receive = 4096, send_size = 2048;
     if (setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &receive, sizeof receive) ||
