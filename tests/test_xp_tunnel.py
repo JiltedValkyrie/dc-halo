@@ -1,0 +1,58 @@
+"""Invite tunnel joiner against a synthetic network and host. Live interop is a separate gate."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from opence_path import opence_source  # noqa: E402
+
+CC = shutil.which(os.environ.get("CC", "gcc"))
+
+
+def monocypher_dir():
+    source = opence_source()
+    if not source:
+        return None
+    for root in (Path(source).parent, Path(source)):
+        path = root / "port/third_party/monocypher"
+        if (path / "monocypher.c").exists():
+            return path
+    return None
+
+
+class TunnelJoiner(unittest.TestCase):
+    def test_joiner_host_suite(self):
+        mono = monocypher_dir()
+        if not CC or not mono:
+            self.skipTest("needs gcc and the OpenCE Monocypher")
+        with tempfile.TemporaryDirectory() as temp:
+            exe = Path(temp) / "t"
+            subprocess.run([CC, "-g", "-O1", "-Wno-parentheses", f"-I{mono}", f"-I{ROOT / 'third_party/kcp'}",
+                            f"-I{ROOT / 'src/net'}", str(ROOT / "tests/xp_tunnel_test.c"),
+                            str(ROOT / "src/net/xp_tunnel.c"), str(ROOT / "third_party/kcp/ikcp.c"),
+                            str(mono / "monocypher.c"), "-Wl,--wrap=malloc,--wrap=free,--wrap=calloc",
+                            "-o", str(exe)], check=True, capture_output=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("PASS", out.stdout)
+
+    def test_route_only_behind_the_feature(self):
+        make = (ROOT / "mk/mp.mk").read_text(encoding="utf8")
+        block = make[make.index("ifeq ($(MP_CHUPATHINGY),1)"):]
+        self.assertIn("build/mp/xp_tunnel.o build/mp/xp_route_kos.o", block[:block.index("endif")])
+
+    def test_never_the_relay_and_no_row_addresses(self):
+        source = (ROOT / "src/net/xp_route_kos.c").read_text(encoding="utf8")
+        self.assertNotIn("directory_relay", source)
+        route = (ROOT / "src/net/crossplay_route.c").read_text(encoding="utf8")
+        self.assertIn("row->invite", route)
+        self.assertNotRegex(route, r"\bip\b|\bport\b")
+
+
+if __name__ == "__main__":
+    unittest.main()
