@@ -335,7 +335,7 @@ class LevelWiring(unittest.TestCase):
     def test_the_swing_is_posed_from_gameplay_and_every_reset_clears_it(self):
         animate = self.function("actor_animate")
         self.assertIn("actor_swinging(a)", animate)
-        self.assertIn("a->anim.base.t = actor_melee_time(a, m)", animate)
+        self.assertIn("a->anim.base.t = mg->dive ? actor_dive_time(a, m) : actor_melee_time(a, m)", animate)   # fc9152ea: an AI dive / evade rides the same slot, posed from its own age
         self.assertIn("actor_melee_end(slot, a, locomotion)", animate)
         self.assertIn("memset(actor_melee, 0, sizeof(actor_melee))", self.function("actor_death_reset"))
         self.assertIn("actor_melee[slot]", self.function("actor_set_thresholds"))
@@ -359,7 +359,7 @@ class LevelWiring(unittest.TestCase):
         animate = self.function("actor_animate")
         self.assertIn("mg->pending ? mg->perm : gameplay_actor_melee_perm(a)", animate)   # the event's draw, else the restored actor's
         self.assertIn("actor_melee_start(slot, a, m, perm)", animate)
-        self.assertIn("uint8_t pending, active, perm;", self.source)
+        self.assertIn("uint8_t pending, active, perm, dive;", self.source)
         self.assertNotIn("permutation is NOT drawn", self.source)
 
 

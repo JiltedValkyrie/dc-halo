@@ -91,9 +91,13 @@ class A30Tests(unittest.TestCase):
         for script in ("cutscene_one_rescued_cliff", "cutscene_one_rescued_rubble", "cutscene_one_rescued_river"):
             self.assertEqual(sum(1 for r in self.by[script]["rows"] if r["name"] == "sound_impulse_start"), 8, script)
 
-    def test_the_only_missing_statements_are_the_screen_filters_of_the_opening(self):
+    def test_no_statement_is_missing_the_opening_screen_filters_are_the_convolution_departure(self):
+        # 128f9532: cinematic_screen_effect_start / _set_convolution went MISSING -> DEPARTURE F-X1-CONVOLUTION (Lead ruling 2026-11-04), so nothing is MISSING any more
         missing = {(s["script"], r["name"]) for s in self.data["scripts"] for r in s["rows"] if r["status"] == "MISSING"}
-        self.assertEqual(missing, {("cutscene_intro", "cinematic_screen_effect_start"), ("cutscene_intro", "cinematic_screen_effect_set_convolution")})
+        self.assertEqual(missing, set())
+        departed = {(s["script"], r["name"]) for s in self.data["scripts"] for r in s["rows"]
+                    if r["status"] == "DEPARTURE" and r["name"] in ("cinematic_screen_effect_start", "cinematic_screen_effect_set_convolution")}
+        self.assertEqual(departed, {("cutscene_intro", "cinematic_screen_effect_start"), ("cutscene_intro", "cinematic_screen_effect_set_convolution")})
 
 
 if __name__ == "__main__":

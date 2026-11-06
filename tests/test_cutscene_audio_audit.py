@@ -151,16 +151,20 @@ class A10Tests(unittest.TestCase):
         """Piece D (2026-10-22): the compiler bakes the snd!'s minimum and maximum distance into each SOUND row with a source object (71 rows: the x20 handover line also merged into x20, scripted dialog player 3 to 20 wu); the
         shipped cinematics.bin must hold the same values (rebuild with build_map.py --map a10 --only campaign-runtime,cinematics when this fails)."""
         for name, summary in self.data["summary"].items():
-            self.assertNotIn("unspatialized", summary, name)
+            # 19b9298a (F-CINE-MOUTH-SPEAKER): a `none` speaker line keeps its row with maximum distance 0 so the actor's mouth moves and the line stays unspatialized (build_cinematics.py mouth_only): x20 has one
+            self.assertEqual(summary.get("unspatialized", 0), 1 if name == "x20" else 0, name)
         rows = [r for s in self.data["scenes"] for r in s["rows"] if r["op"] == self.au.bc.SOUND and r["values"] and r["values"][0] >= 0]
-        self.assertEqual(len(rows), 71)   # 0326010: x20 carries the x20_handover Keyes line too (tick 4186 + 65)
-        self.assertTrue(all(r["values"][1:3] == [3.0, 20.0] for r in rows))
+        self.assertEqual(len(rows), 72)   # 0326010: x20 carries the x20_handover Keyes line too (tick 4186 + 65); 19b9298a: + the one mouth-only none-speaker row (was 71)
+        mouth_only = [r for r in rows if r["values"][1:3] == [0.0, 0.0]]
+        self.assertEqual(len(mouth_only), 1)
+        self.assertTrue(all(r["values"][1:3] == [3.0, 20.0] for r in rows if r not in mouth_only))
         data = (A10 / "campaign" / "cinematics.bin").read_bytes()
         scene_count = struct.unpack_from("<I", data, 8)[0]
         at = 24 + 16 * scene_count
         row = struct.Struct("<4I8f")
         shipped = [r for r in (row.unpack_from(data, at + row.size * i) for i in range((len(data) - at) // row.size)) if r[1] == 7 and r[4] >= 0]
-        self.assertTrue(shipped and all(r[5:7] == (3.0, 20.0) for r in shipped), "rebuild the campaign data: the shipped SOUND rows have no distances")
+        self.assertTrue(shipped and all(r[5:7] in ((3.0, 20.0), (0.0, 0.0)) for r in shipped), "rebuild the campaign data: the shipped SOUND rows have no distances")   # (0, 0): the mouth-only none-speaker rows
+        self.assertEqual(sum(r[5:7] == (0.0, 0.0) for r in shipped), 1)
 
     def test_the_scenes_show_the_bsps_whose_ambience_the_port_plays(self):
         """Piece D2 (2026-10-22): level.c cinematic_ambience_enter runs the ambient bank of every BSP a scene shows; the BSPs and what they hold come from the shipped bank."""

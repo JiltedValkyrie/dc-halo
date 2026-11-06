@@ -26,7 +26,7 @@ class AllocGuardTest(unittest.TestCase):
         level = read("src/level.c")
         self.assertIn("alloc_guard_blocked(&detail_guard, sys_free_ram())", level)
         self.assertIn("alloc_guard_fail(&detail_guard, request, sys_free_ram());", level)
-        self.assertRegex(level, r"static void unload_bsp\(void\) \{\n(?:#if SHADERS_TEST\n    ng_lists_free\(\);[^\n]*\n#endif\n)?    alloc_guard_reset\(&detail_guard\);")
+        self.assertRegex(level, r"static void unload_bsp\(void\) \{\n    CHEST_RESET\(\);[^\n]*\n(?:#if SHADERS_TEST\n    ng_lists_free\(\);[^\n]*\n#endif\n)?    alloc_guard_reset\(&detail_guard\);")
         self.assertIn('"DETAIL store failed %u', level)
         self.assertIn('"HEAP after load: free', level)
 

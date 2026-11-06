@@ -40,7 +40,7 @@ class MarkerTests(unittest.TestCase):
             self.skipTest('host gcc unavailable')
         source = (ROOT / 'src/level.c').read_text()
         functions = []
-        for name in ('pose_placement_e', 'cinematic_mount'):   # pose_placement is a macro over pose_placement_e (emotion overlay)
+        for name in ('pose_placement_b', 'cinematic_mount'):   # cinematic_mount poses with pose_placement_b (the cutscene blend, f0412259); pose_placement_e only wraps it
             match = re.search(r'^static [^\n]*\b'+name+r'\([^\n]*\) \{.*?^\}', source, re.M | re.S)
             self.assertIsNotNone(match)
             functions.append(match.group())
@@ -56,7 +56,10 @@ typedef struct { anim_set_t set; } graph_t;
 typedef struct { uint32_t tag; uint8_t *data; uint32_t off[9]; uint16_t nodes; int16_t mouth_anim, emotion_anim;
     anim_set_t cinema_set; rig_t *cinema_rig,*rig; graph_t *graph; } model_t;
 typedef struct { unsigned model; float pos[3],r[9],scale,mouth_aperture; animator_t anim; int cinema_anim; uint16_t emotion1; } placement_t;
+typedef struct { int16_t prev; uint8_t kind, w6; float prev_t; } cine_blend_t;   /* level.c: the blend row pose_placement_b reads */
+static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, const cine_blend_t *bl, anim_mat_t skin[]);
 static model_t models[1]; static placement_t placements[3];
+static const cine_blend_t *cine_blend_of(const placement_t *pl) { (void)pl; return NULL; }   /* no blend row in this scene */
 static unsigned static_placement_count;
 void cinematic_actor_pose(uint32_t object,const float p[3],float y,float t,float r) {
     (void)object;(void)p;(void)y;(void)t;(void)r;
