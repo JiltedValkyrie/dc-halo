@@ -24,7 +24,7 @@ static void test_codec(void) {
     mp_nv_packet_t keep = p; uint8_t bad[MP_NV_BYTES];
     CHECK(!mp_nv_take(&p, b, n - 1));                                   /* short */
     memcpy(bad, b, n); bad[0] = 4; CHECK(!mp_nv_take(&p, bad, n));      /* count */
-    memcpy(bad, b, n); bad[12] = 64; CHECK(!mp_nv_take(&p, bad, n));    /* flags */
+    memcpy(bad, b, n); bad[12] = 128; CHECK(!mp_nv_take(&p, bad, n));    /* flags */
     memcpy(bad, b, n); bad[11] = 2; CHECK(!mp_nv_take(&p, bad, n));     /* not live */
     memcpy(bad, b, n); bad[11 + 35] = 1; CHECK(!mp_nv_take(&p, bad, n));/* duplicate */
     memcpy(bad, b, n); bad[13] = 0x22; CHECK(!mp_nv_take(&p, bad, n));  /* one player in two seats */
