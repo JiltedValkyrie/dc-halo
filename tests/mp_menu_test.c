@@ -162,6 +162,7 @@ int main(void) {
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_LATE && m.mp_late == 1);
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_late == 0); CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_late == 1);
     /* VEHICLES (F-NET-VEH-OFF): the same choice as ITEMS > VEHICLE SET; off and back is the type's own again, GAME OPTIONS DEFAULT */
+    { for (int i = 0; i < MAP_MP_COUNT; i++) if (map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + i)))) { m.mp_map = i; break; } }
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_VEHICLES && mpo_vehicles_on(m.mp_type));
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && !mpo_vehicles_on(m.mp_type) && mpo_custom_any());
     { mp_variant_t v; mpo_variant(&v, m.mp_type); CHECK(v.vehicle_set == MP_VEH_SET_NONE); }
