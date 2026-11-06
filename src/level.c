@@ -661,6 +661,9 @@ typedef struct {
     int tried;
     uint8_t shrink_ok;    /* a landscape or model base map: fit_shrink_one may halve it while a load is short of VRAM */
     uint8_t shrink_last;  /* a vehicle hull map (vehicle_hull_map): fit_shrink_one takes it last and never under VEHICLE_HULL_FLOOR */
+#if DCE_MULTIPLAYER
+    uint8_t read_fails;   /* F-MP-TEX-READ: disc reads this picture lost; while set fail_free is the ms of the next try. In the struct's padding: RAM 0 */
+#endif
     uint32_t fail_free;   /* tried and failed: pvr_mem_available() then; texture_for_scope retries once more VRAM is free */
 } gpu_texture;
 
@@ -1689,8 +1692,23 @@ static void mp_preload_weapon(uint32_t tag) { preload_sound_n(tag, MP_WEAPON_PER
 #endif
 #define preload_weapon_sound(t_) (mp_mode ? mp_preload_weapon(t_) : preload_sound(t_))   /* mp_mode is the constant 0 in the campaign ELF: the call folds to preload_sound */
 
+#if DCE_MULTIPLAYER
+/* F-MP-TEX-READ: why the last upload_texture returned NULL. A failed read or a full heap used to read as "no VRAM", and at a load spent up to 16 world mip levels on a picture VRAM could already hold. */
+enum { UPLOAD_OK, UPLOAD_NO_RAM, UPLOAD_NO_READ, UPLOAD_NO_VRAM };
+static uint8_t upload_result;
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+static uint32_t tex_fail_n[4], tex_lost_n, tex_healed_n, tex_loaded_n, tex_loaded_hash;   /* test image: the row a console with no serial can photograph (mp_tex_row) */
+#define TEX_FAIL_COUNT() (tex_fail_n[upload_result]++)
+#else
+#define TEX_FAIL_COUNT() ((void)0)
+#endif
+#endif
 static pvr_ptr_t upload_texture(const pak_texture *e) {
     void *tmp = memalign(32, (e->size + 31) & ~31u);
+#if DCE_MULTIPLAYER
+    upload_result = tmp ? UPLOAD_OK : UPLOAD_NO_RAM;
+    if (!tmp) TEX_FAIL_COUNT();
+#endif
     if (!tmp)
         return NULL;
     pvr_ptr_t mem = NULL;
@@ -1701,6 +1719,9 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
     if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))
         pvr_txr_load(tmp, mem, (e->size + 31) & ~31u);
     free(tmp);
+#if DCE_MULTIPLAYER
+    if (!mem) { upload_result = read_ok ? UPLOAD_NO_VRAM : UPLOAD_NO_READ; TEX_FAIL_COUNT(); }
+#endif
 #if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
     if (mp_mode && mem && !loading_textures) {   /* test image: what spends VRAM after the load; a gap in free between rows is a spend that is not a texture */
         const char *name = asset_tag_name(e->tag);
@@ -2135,6 +2156,10 @@ static void load_kind_report(void) {
 /* A match's sky at half side (user 2026-11-05, "half sized sky seems fine"; F-MP-SKY-HALF): the baked chain's own second level, top level left on the disc. A sky picture without a mip chain stays as baked. */
 #define TEXCAP_SCOPE_MATCH_SKY 3
 #endif
+#if DCE_MULTIPLAYER
+#define TEX_READ_TRIES 8u
+#define TEX_READ_RETRY_MS 500u
+#endif
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
@@ -2145,6 +2170,12 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
     gpu_texture *t = &textures[entry];
     /* A failed upload is retried once VRAM has been freed (a card release, a bump free, a trim) and the texture fits: one compare per
      * frame while the pool stays full, no disc read loop. Without this a full VRAM left a floor or a gun undrawn for the whole BSP. */
+#if DCE_MULTIPLAYER
+    /* F-MP-TEX-READ: a read that failed is asked again, half a second apart, TEX_READ_TRIES in all, whatever VRAM says: free VRAM never moved for it, so the rule below would leave the picture missing to the next load. */
+    if (t->tried && !t->mem && t->read_fails) {
+        if (t->read_fails < TEX_READ_TRIES && (uint32_t)timer_ms_gettime64() - t->fail_free < UINT32_C(0x80000000)) t->tried = 0;
+    } else
+#endif
     if (t->tried && !t->mem && vram_free_now() > t->fail_free && vram_free_now() >= ((entries[entry].size + 31) & ~31u))
         t->tried = 0;
     if (!t->tried) {
@@ -2168,6 +2199,10 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             tex_cap_stats.saved_bytes += baked - e->size;
         uint64_t t0 = timer_us_gettime64();
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
+#if DCE_MULTIPLAYER
+        for (unsigned i = 0; !t->mem && loading_textures && upload_result == UPLOAD_NO_READ && i < 2u; i++) { thd_sleep(20); t->mem = upload_texture(&entries[entry]); }
+        if (t->mem || upload_result == UPLOAD_NO_VRAM) {   /* a lost read has nothing to find in VRAM: the ladder below would shrink the world for it */
+#endif
         if (!t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && fit_room((entries[entry].size + 31) & ~31u))
             t->mem = upload_texture(&entries[entry]);   /* shrunk the biggest maps to make room (fit_shrink_one) */
         /* P0 (b12 a30a / b30a: the Chief's hands, his body map, the Pelican, dropship and Warthog maps failed with 27-48 KB "free" for 23 KB asked): fit_room answers from the pool's TOTAL
@@ -2175,17 +2210,39 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
          * existing ladder: detail slots and biggest first) and retries, up to 16 levels, so the must-have gameplay textures win the VRAM over the world maps. */
         for (int guard = 0; !t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && guard < 16 && fit_shrink_one(); guard++)
             t->mem = upload_texture(&entries[entry]);
+#if DCE_MULTIPLAYER
+        }
+#endif
         frame_upload_us += (uint32_t)(timer_us_gettime64() - t0);
         if (loading_textures) load_kind_add(LOAD_KIND_TEXTURES, entries[entry].tag, t0, entries[entry].size);   /* F141 */
         prof_uploads++;
+#if DCE_MULTIPLAYER
+        if (t->mem && t->read_fails) {
+            t->read_fails = 0;
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+            tex_healed_n++;
+#endif
+        }
+#endif
         if (t->mem)
             make_headers(t, &entries[entry]);
         else {
             prof_upload_fails++;
             pvr_free_valid = 0;
             t->fail_free = (uint32_t)vram_free_now();
+#if DCE_MULTIPLAYER
+            if (upload_result != UPLOAD_NO_VRAM)
+                upfail_note("texture", upload_result == UPLOAD_NO_READ ? "disc read failed" : "no RAM for the read", entries[entry].tag, entry, (entries[entry].size + 31u) & ~31u);
+            else
+#endif
             upfail_note("texture", loading_textures ? "no VRAM at the load (fit_room shrank what it could)" : "no VRAM (a lazy upload in play)", entries[entry].tag, entry,
                         (entries[entry].size + 31u) & ~31u);
+#if DCE_MULTIPLAYER
+            if (upload_result == UPLOAD_NO_READ) {
+                if (t->read_fails < 255u) t->read_fails++;
+                t->fail_free = (uint32_t)timer_ms_gettime64() + TEX_READ_RETRY_MS;   /* the next try's time, not a VRAM figure, while read_fails is set */
+            } else t->read_fails = 0;
+#endif
             if (upload_fail_logged == 0) vram_report();
             {
                 const char *fname = asset_tag_name(entries[entry].tag);
@@ -3304,6 +3361,7 @@ static int load_assets(const char *name) {
         uint32_t n = 0, bytes = 0, hash = 0;
         for (uint32_t i = 0; i < entry_count; i++) if (textures[i].mem) { n++; bytes += (entries[i].size + 31u) & ~31u; hash = hash * 31u + entries[i].tag * 7u + entries[i].size; }
         printf("LOADED textures %lu bytes %lu hash %08lx (before the match sky)\n", (unsigned long)n, (unsigned long)bytes, (unsigned long)hash);
+        tex_loaded_n = n; tex_loaded_hash = hash;
     }
 #endif
 #if DCE_MULTIPLAYER
@@ -21477,7 +21535,27 @@ static void dbg_log_draw(void) {
 /* DEBUG TOOLS: GODMODE (her ruling 2026-10-28: no settings row, session only) is in force in the campaign only. OUTPOST and FIREFIGHT (firefight_mode: the arenas and the
  * contracts) never: the bit is cleared when their level loads (level_view) and this is false while firefight_mode is set. */
 static int god_active(void) { return campaign_mode && !firefight_mode && (dbg_bits & MENU_DBG_GOD) != 0; }
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+/* F-MP-TEX-READ, test image: a console has no serial. One row always on in a match, for a photo: failed attempts by kind, pictures still missing now, pictures a retry brought back, and what the load left resident (compare a bad load's number and hash with a good one). */
+static void mp_tex_row(void) {
+    if (!mp_mode) return;
+    static uint32_t next;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    if ((int32_t)(now - next) >= 0) {
+        next = now + 1000u; tex_lost_n = 0;
+        for (uint32_t i = 0; i < entry_count; i++) if (textures[i].tried && !textures[i].mem) tex_lost_n++;
+    }
+    char line[96];
+    snprintf(line, sizeof(line), "TEX read %lu vram %lu ram %lu lost %lu healed %lu loaded %lu %08lx", (unsigned long)tex_fail_n[UPLOAD_NO_READ], (unsigned long)tex_fail_n[UPLOAD_NO_VRAM], (unsigned long)tex_fail_n[UPLOAD_NO_RAM],
+             (unsigned long)tex_lost_n, (unsigned long)tex_healed_n, (unsigned long)tex_loaded_n, (unsigned long)tex_loaded_hash);
+    const uint32_t bad = tex_lost_n || tex_fail_n[UPLOAD_NO_READ] || tex_fail_n[UPLOAD_NO_VRAM] || tex_fail_n[UPLOAD_NO_RAM];
+    hud_small_text(19, 343, line, 0xe0000000); hud_small_text(18, 342, line, bad ? 0xffff9070 : 0xff90d0a0);
+}
+#endif
 static void upfails_draw(void) {
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+    mp_tex_row();
+#endif
     if (dbg_bits & (MENU_DBG_GOD | MENU_DBG_FREEZE)) {   /* DEBUG TOOLS: a small tag while they act (session only) */
         char tag[32];
         snprintf(tag, sizeof(tag), "%s%s", god_active() ? "GODMODE " : "", dbg_bits & MENU_DBG_FREEZE ? "AI FROZEN" : "");
@@ -21899,6 +21977,9 @@ static void video_apply_options(const video_t *video) {
     dbg_ship_cards = menu_dev_image && video && video->debug_ship_cards;   /* DEBUG (dev images only): the cards act at the next load */
     dbg_all_cards = menu_dev_image && video && video->debug_all_cards;
     dbg_upfails = menu_dev_image && video && video->debug_upfails;
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+    dbg_upfails = 1;   /* test image: a failure lists itself on screen without a menu visit */
+#endif
     dbg_bits = menu_dev_image && video ? video->debug_bits : 0u;
     if (firefight_mode) dbg_bits &= ~MENU_DBG_GOD;   /* OUTPOST / FIREFIGHT: GODMODE never (the player's own TOOLS setting is kept for the campaign) */
     dbg_ladder = menu_dev_image && video ? video->debug_ladder : 0;
@@ -23981,6 +24062,10 @@ static void render_world(void) {
     fp_skin_ready = 0;
     compute_visibility();
     int sky_cluster = cluster_at(cam);
+#if DCE_MULTIPLAYER
+    /* F-MP-CAM-SKY: a camera in no leaf keeps the last cluster's sky, as compute_visibility keeps its PVS (OpenCE structure_visibility.c structure_visibility_find_camera; visible_sky_index from that cluster). It used to lose the sky for the frame: black background, the sky freed, read from the disc again next frame. */
+    if (mp_mode && sky_cluster < 0) sky_cluster = vis_home_f;
+#endif
     sky_index = sky_cluster >= 0 ? clusters[sky_cluster].sky : space_exterior ? 1 : -1;
     if (map_current() != MAP_A10) {   /* behind the sky model: its outdoor fog colour (the sky tag), black indoors */
 #if DCE_MULTIPLAYER
@@ -40513,6 +40598,8 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
         /* Preserve the frame variables as well as the globals; otherwise the
          * later frame write-back would undo a respawn's reset. */
         if (local_new || !r->online.guest_valid) { *fall_speed = player_fall; *grounded = player_grounded; }
+    } else if (!r->online.guest_valid) {
+        gameplay.player.dead = 1;   /* F-MP-CAM-SKY: the first SNAP, no body yet ("Waiting for space to clear"): not a death. player_died here left a corpse and a dead camera at the map's origin, under the ground */
     } else if (!gameplay.player.dead) {
         gameplay.player.dead = 1;
         memcpy(gameplay.player.hit_source, gameplay.player_pos, sizeof gameplay.player_pos);
