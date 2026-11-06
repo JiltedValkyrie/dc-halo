@@ -640,6 +640,8 @@ int xp_open_tcp(xp_tunnel_t *t, uint32_t ip, uint16_t port) {
     ikcp_setoutput(t->kcp, kcp_output);
     ikcp_nodelay(t->kcp, 1, 10, 2, 1);
     ikcp_wndsize(t->kcp, KCP_WINDOW, KCP_WINDOW);
+    /* ikcp_wndsize raises a receive window to at least 128. A slow line sets it directly: the host's KCP obeys it. */
+    if (t->stream_window) t->kcp->rcv_wnd = t->stream_window;
     ikcp_setmtu(t->kcp, KCP_MTU);
     open[0] = S_OPEN;
     v = big(port); memcpy(open + 1, &v, 2);

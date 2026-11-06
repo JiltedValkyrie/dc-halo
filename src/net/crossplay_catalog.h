@@ -27,6 +27,7 @@ enum crossplay_reason { /* worst first; rows rank by this, higher kept first */
     CP_REASON_MODEM_MODE,
     CP_REASON_MODEM_PLAYERS,
     CP_REASON_FULL,
+    CP_REASON_MODEM,     /* a modem console may not join this row */
     CP_REASON_ROUTE,     /* fits the profile; invite transport is not available */
     CP_REASON_CANDIDATE, /* may try admission; NOT verified compatible */
     CP_REASON_COUNT
@@ -38,7 +39,7 @@ typedef struct {
     char invite[CROSSPLAY_INVITE_LEN + 1]; /* whole lowercase hex; the row's identity */
     char name[33], map[33], gametype[25]; /* printable ASCII after sanitising */
     uint16_t version, age;
-    uint8_t engine, players, capacity, reason;
+    uint8_t engine, players, capacity, reason, official;
 } crossplay_row_t;
 typedef struct {
     crossplay_row_t *rows;   /* caller owned; capacity rows */

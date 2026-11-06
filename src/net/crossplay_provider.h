@@ -31,6 +31,7 @@ uint32_t crossplay_provider_requests(void); /* fetches started since boot */
 enum { CROSSPLAY_LINK_DOWN, CROSSPLAY_LINK_OPENING, CROSSPLAY_LINK_UP, CROSSPLAY_LINK_FAILED };
 int crossplay_platform_modem(void);      /* menu thread: the link that is up is a modem */
 int crossplay_platform_link(void);       /* opens when down; returns state */
+int crossplay_platform_on_modem(void);
 void crossplay_platform_link_close(void);
 uint32_t crossplay_platform_ms(void);
 int crossplay_platform_start(void *(*fn)(void *), void *arg, void **thread);

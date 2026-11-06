@@ -28,9 +28,18 @@ def src(name):
 
 
 class Provider(unittest.TestCase):
+    pin = ['-DCROSSPLAY_OFFICIAL_INVITE=""']
+    def test_official_row(self):
+        if not CC:
+            self.skipTest("requires host C compiler")
+        with tempfile.TemporaryDirectory(prefix="crossplay-official-") as tmp:
+            self.pin = ['-DOFFICIAL_TEST=1', '-DCROSSPLAY_OFFICIAL_INVITE="' + "ab" * 32 + '"']
+            run = subprocess.run([str(self.build(tmp, "official", ["-O1", "-g", "-fsanitize=address,undefined"]))], capture_output=True, text=True, timeout=120)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
     def build(self, tmp, mode, flags):
         exe = Path(tmp) / (mode + ".exe")
-        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1",
+        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1", *self.pin,
                         "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_provider_test.c"),
                         *[str(ROOT / "src/net" / c) for c in CORE], "-lpthread", "-o", str(exe)],
                        capture_output=True, text=True, check=True, timeout=120)
