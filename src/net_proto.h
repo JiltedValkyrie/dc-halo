@@ -75,6 +75,7 @@ enum { NET_RX_DROP = 0, NET_RX_CONTROL, NET_RX_DATA };   /* what net_session_rec
 typedef struct { uint8_t slot, map, gametype, score; uint32_t seed, map_crc; } net_match_t;
 /* What a network match plays: MP_TYPE_* numbers (mp_types.h) and their SCORE rows: kills; captures (mp_set_captures); minutes (mp_set_minutes). King and Race are refused: F-NET-MODES says what they need. */
 enum { NET_GAME_SLAYER = 0, NET_GAME_TEAM_SLAYER = 1, NET_GAME_CTF = 2, NET_GAME_ODDBALL = 5 };
+static inline const char *net_game_name(unsigned type) { return type == NET_GAME_TEAM_SLAYER ? "TEAM SLAYER" : type == NET_GAME_CTF ? "CTF" : type == NET_GAME_ODDBALL ? "ODDBALL" : "SLAYER"; }
 static inline int net_game_teams(unsigned type) { return type == NET_GAME_TEAM_SLAYER || type == NET_GAME_CTF; }
 static inline int net_game_valid(unsigned type, unsigned score) {
     switch (type) {
