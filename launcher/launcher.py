@@ -1225,16 +1225,42 @@ IMAGE_NAMES = {   # docs/VERSIONING.md "CDI file names": one build counter, the 
 IMAGE_SUFFIX = {"campaign": "", "multiplayer": "-mp*", "both": "-full-mp*"}   # the glob shown while there is no image yet
 
 
+FALLBACK_ORDER = ("both", "multiplayer", "campaign")   # no image of the chosen content: the newest of the first of these that has one
+
+
+def newest_of(out, content):
+    """The newest image of `content` in `out` (newest by file time), or None."""
+    images = [p for p in Path(out).glob("halo-dce-v*-b*.cdi") if p.is_file() and IMAGE_NAMES[content].match(p.name)]
+    return max(images, key=lambda p: p.stat().st_mtime) if images else None
+
+
 def built_image(cfg, content=None):
     """The newest numbered image of `content` in the output folder (halo-dce-v<NN>-b<N>[-mp<NN>|-full-mp<NN>].cdi, newest by file time); None = what this
-    build makes first (the multiplayer image for BUILD_CONTENT multiplayer, else the campaign one). With none yet, the pattern itself is returned, so
-    the screens say there is no image yet."""
+    build makes first (the multiplayer image for BUILD_CONTENT multiplayer, else the campaign one). With none of that content and `content` not named
+    (Use newest build, Play with an empty image field), the newest numbered image of any content is taken: both first, then multiplayer, then campaign
+    (BUILD_CONTENT empty means campaign, while out/ may hold only -full-mp images). With no image at all, the pattern itself is returned, so the screens
+    say there is no image yet."""
+    named = content is not None
     content = content or ("multiplayer" if build_content(cfg) == "multiplayer" else "both" if build_content(cfg) == "both" and FULL_IMAGE_READY else "campaign")
     out = Path(cfg.get("DC_OUT") or ROOT / "out")
-    images = [p for p in out.glob("halo-dce-v*-b*.cdi") if p.is_file() and IMAGE_NAMES[content].match(p.name)]
-    if images:
-        return max(images, key=lambda p: p.stat().st_mtime)
+    image = newest_of(out, content)
+    if image:
+        return image
+    if not named:
+        for other in FALLBACK_ORDER:
+            image = newest_of(out, other)
+            if image:
+                return image
     return out / f"halo-dce-v*-b*{IMAGE_SUFFIX[content]}{'' if MP_APPROVED or content == 'campaign' else '-PARITYTEST'}.cdi"
+
+
+def newest_build(cfg):
+    """The Use newest build button: (image path or None, the status line). The chosen content's newest image when there is one, else the newest of any
+    content (built_image); the status names the file."""
+    latest = Path(built_image(cfg))
+    if latest.is_file():
+        return latest, f"Newest build selected: {latest.name}"
+    return None, "No built image found; image unchanged. Use Start here, step \"Build the game\"."
 
 
 def built_images(cfg):
@@ -1880,12 +1906,10 @@ def cmd_gui(_):
             refresh()
 
     def use_build():
-        latest = built_image({**cfg, "DC_OUT": vars_["DC_OUT"].get() or cfg.get("DC_OUT", "")})
-        if Path(latest).is_file():
+        latest, message = newest_build({**cfg, "DC_OUT": vars_["DC_OUT"].get() or cfg.get("DC_OUT", "")})
+        if latest:
             image_var.set(str(latest))
-            status.set("Newest build selected.")
-        else:
-            status.set("No built image found; image unchanged. Use Start here, step \"Build the game\".")
+        status.set(message)
         update_built()
 
     def launch():
