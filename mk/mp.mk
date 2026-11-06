@@ -51,12 +51,14 @@ MP_LIBS += -Wl,--wrap=modem_write_data -Wl,--wrap=modem_read_data
 endif
 # Test images only: MP_UPLOAD_LOG=1 a row per texture upload in a match. NET_CEILING_TEST=1 the host steps SNAP to modem peers, 2 to every peer (needs NET_MODEM_DIAG=1 for the row).
 MP_UPLOAD_LOG ?= 0
+# NET_CEILING_AB=1 with NET_CEILING_TEST: the steps turn about 10 and 7.5 Hz, 120 s each (tools/net/ceiling_report.py reads the result).
 NET_CEILING_TEST ?= 0
+NET_CEILING_AB ?= 0
 ifeq ($(MP_UPLOAD_LOG),1)
 MP_FLAGS += -DMP_UPLOAD_LOG=1
 endif
 ifneq ($(NET_CEILING_TEST),0)
-MP_FLAGS += -DNET_CEILING_TEST=$(NET_CEILING_TEST)
+MP_FLAGS += -DNET_CEILING_TEST=$(NET_CEILING_TEST) -DNET_CEILING_AB=$(NET_CEILING_AB)
 endif
 include mk/directory.mk
 MP_DISC_ASSETS ?= assets_build/discs/disc3
