@@ -573,7 +573,7 @@ static void mp_map_step(menu_t *m, int r) {
 
 /* SET UP MATCH's rows: TEAM only in a team type, PC CROSSPLAY only from LOCAL (LAN); the others always (a faint one takes the cursor) */
 static int mp_row_shown(const menu_t *m, int row) {
-    return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : row == MP_ROW_LATE ? menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) : 1;
+    return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : row == MP_ROW_LATE ? menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) : row == MP_ROW_VEHICLES ? map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + m->mp_map))) : 1;
 }
 #endif
 
@@ -1818,6 +1818,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case MP_ROW_SCORE: { const int n = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + r + n) % n; return MENU_MOVE; }
             case MP_ROW_SKILL: if (locked) return MENU_SILENT; m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
             case MP_ROW_LATE: m->mp_late = !m->mp_late; return MENU_MOVE;
+            case MP_ROW_VEHICLES: mpo_vehicles_flip(m->mp_type); return MENU_MOVE;
             default: return MENU_SILENT;
             }
         }
