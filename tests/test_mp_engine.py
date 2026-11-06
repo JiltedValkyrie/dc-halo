@@ -66,6 +66,12 @@ class MpEngineHost(unittest.TestCase):
     def test_rules_dc_math_flags(self):
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"])
 
+    def test_death_drops(self):   # src/mp_drops.h, issue 30
+        self.run_c([], "mp_drops_test.c", "mp_drops")
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="surrogateescape")
+        self.assertIn("else if(mp_mode) { if(dead) mp_level_death_drops(dead,drop_delay,pos); }", level)
+        self.assertIn("mp_drops_expired(&mp_drops, gameplay.tick)", level)
+
     def test_king_of_the_hill(self):   # src/mp_king.h, docs/archive/multiplayer/MP_MODE_KING.md
         self.run_c([], "mp_king_test.c", "mp_king")
         self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], "mp_king_test.c", "mp_king")
