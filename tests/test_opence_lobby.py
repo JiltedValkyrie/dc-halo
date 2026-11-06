@@ -19,6 +19,18 @@ CC = shutil.which(os.environ.get("CC", "gcc"))
 
 
 class NativeLobby(unittest.TestCase):
+    def test_host_settings_choose_the_checked_map(self):
+        if not CC:
+            self.skipTest("needs host C compiler")
+        with tempfile.TemporaryDirectory() as temp:
+            exe = Path(temp) / "map_lobby"
+            subprocess.run([CC, "-std=c11", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter", "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1",
+                            "-DDCE_CHUPATHINGY_POC=1", "-DDCE_OPENCE_WORLD_PROBE=1", "-I", str(ROOT / "src"), "-I", str(ROOT / "tests/stubs"),
+                            str(ROOT / "tests/opence_lobby_map_test.c"), str(ROOT / "src/net/opence_lobby.c"),
+                            str(ROOT / "src/net/opence_content.c"), "-o", str(exe)], check=True)
+            done = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stdout)
+
     def test_actual_icon_arena_lifetime_and_restore(self):
         if not CC:
             self.skipTest("needs host C compiler")

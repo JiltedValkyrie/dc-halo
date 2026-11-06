@@ -44,7 +44,14 @@ int main(void) {
         CHECK(objects[i].machine.mag==0 && objects[i].machine.reserve==0);
     }
     weapon_machine_t bad; memset(&bad,0x5a,sizeof bad); weapon_machine_t saved=bad;
-    CHECK(!opence_weapons_construct(&bad,WPN_ROCKET,1)); CHECK(!memcmp(&bad,&saved,sizeof bad));
+    CHECK(!opence_weapons_construct(&bad,WPN_ROCKET,1)); CHECK(!memcmp(&bad,&saved,sizeof bad)); /* map has no such record */
+    CHECK(!opence_weapons_construct(&bad,WPN_TYPES,1)); CHECK(!memcmp(&bad,&saved,sizeof bad));
+    /* Every converted kind is a native object, not only AR and pistol. */
+    for (unsigned k=WPN_PLASMA_PISTOL;k<WPN_TYPES;k++) {
+        const uint32_t tag=weapon_def(k)->tag; ((wpn_def_t *)weapon_def(k))->tag=900+k;
+        weapon_machine_t any; CHECK(opence_weapons_construct(&any,k,3) && any.kind==k && !any.mag && !any.reserve);
+        ((wpn_def_t *)weapon_def(k))->tag=tag;
+    }
     opence_weapons_t s; opence_weapons_begin(&s,&live,91,7);
     CHECK(s.current==-1 && s.desired==-1 && live.kind==WPN_TYPES && weapon_count(&live)==0);
     opence_authority_inventory_plan_t p=plan(91);

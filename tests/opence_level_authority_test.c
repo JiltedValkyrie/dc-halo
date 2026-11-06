@@ -36,6 +36,8 @@ static gameplay_native_replay_t last_replay;
 static opence_authority_object_t resolved;
 #define CHECK(c) do {checks++;if(!(c)){failures++;printf("FAIL%d %s\n",__LINE__,#c);}}while(0)
 const wpn_def_t *weapon_def(unsigned k){return k<2?&definitions[k]:NULL;}
+static const opence_stock_map_t stock_row;
+const opence_stock_map_t *opence_content_source_map(const uint8_t d[32]){return d[0]==0x50?&stock_row:NULL;}
 int weapon_kind_for_tag(uint32_t tag){for(unsigned i=0;i<2;i++)if(definitions[i].tag==tag)return (int)i;return -1;}
 const wpn_item_t *weapon_item_at(unsigned i){return i<2?&items[i]:NULL;}
 unsigned weapon_item_count(void){return 2;}

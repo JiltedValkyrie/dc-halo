@@ -105,6 +105,47 @@ int main(int argc, char **argv) {
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_ON_FOOT, p.required & ~OPENCE_CAP_EQUIPMENT_POWERUPS, &p) == OPENCE_CONTENT_MISSING_CAPABILITY);
     CHECK(p.missing == OPENCE_CAP_EQUIPMENT_POWERUPS);
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_ON_FOOT, OPENCE_CAP_ALL, &p) == 0);
+    /* Stock map rows: exact path, vehicles per map, Carousel's flamethrower, custom maps refused. */
+    {
+        opence_session_t m = s; opence_profile_t q; uint8_t keep[128]; memcpy(keep, s.settings.map_rules + 4, 128);
+        const uint32_t game = OPENCE_CAP_ALL & ~OPENCE_CAP_VEHICLES;
+#define SET_MAP(path) do { memset(m.settings.map_rules + 4, 0, 128); strcpy((char *)m.settings.map_rules + 4, path); } while (0)
+        CHECK(opence_content_session_map(&s) && !strcmp(opence_content_session_map(&s)->folder, "bloodgulch"));
+        CHECK(opence_content_stock_map(9) == opence_content_session_map(&s));
+        CHECK(!opence_content_stock_map(OPENCE_STOCK_MAPS));
+        for (unsigned i = 0; i < OPENCE_STOCK_MAPS; ++i) {
+            const opence_stock_map_t *row = opence_content_stock_map(i);
+            SET_MAP(row->scenario); CHECK(opence_content_session_map(&m) == row && row->mp_index == i);
+            CHECK(opence_content_folder_map(row->folder) == row && opence_content_source_map(row->source_sha256) == row);
+        }
+        CHECK(!opence_content_folder_map("midship") && !opence_content_folder_map("a10") && !opence_content_folder_map(NULL));
+        for (unsigned i = 0; i < 4; ++i) {
+            static const char *const bad[4] = {"levels\\test\\deathisland\\deathisland", "custom_maps\\bloodgulch",
+                "levels\\test\\bloodgulch", "levels\\test\\bloodgulch\\bloodgulch2"};
+            SET_MAP(bad[i]); CHECK(!opence_content_session_map(&m));
+            CHECK(opence_content_profile(&m, OPENCE_PROFILE_ON_FOOT, game, &q) == OPENCE_CONTENT_BAD_MAP);
+        }
+        SET_MAP("levels\\test\\bloodgulch\\bloodgulch"); m.settings.map_rules[120] = 1; /* junk after the name */
+        CHECK(!opence_content_session_map(&m)); m.settings.map_rules[120] = 0;
+        /* On foot, weapons on: rules bytes tested against the on-foot record just built. */
+        m.settings.ending[8 + 27] = 0; /* no_map_weapons off */
+        CHECK(opence_content_profile(&m, OPENCE_PROFILE_ON_FOOT, game, &q) == OPENCE_CONTENT_BAD_RULES);
+        CHECK(opence_content_profile(&m, OPENCE_PROFILE_SLAYER, game, &q) == OPENCE_CONTENT_BAD_RULES);
+        CHECK(opence_content_profile(&m, OPENCE_PROFILE_ON_FOOT_WEAPONS, game, &q) == 0);
+        CHECK((q.required & OPENCE_CAP_MAP_WEAPONS) && !(q.required & OPENCE_CAP_VEHICLES) && !q.missing);
+        m.settings.ending[8 + 24] = 0; /* loadout category is also the host's own */
+        CHECK(opence_content_profile(&m, OPENCE_PROFILE_ON_FOOT_WEAPONS, game, &q) == 0);
+        m.settings.ending[8 + 24] = 2; CHECK(opence_content_profile(&m, OPENCE_PROFILE_ON_FOOT_WEAPONS, game, &q) == OPENCE_CONTENT_BAD_RULES);
+        m.settings.ending[8 + 24] = 1; m.settings.map_rules[204] = 2; /* a vehicle set is not on foot */
+        CHECK(opence_content_profile(&m, OPENCE_PROFILE_ON_FOOT_WEAPONS, game, &q) == OPENCE_CONTENT_BAD_RULES); m.settings.map_rules[204] = 1;
+        SET_MAP("levels\\test\\carousel\\carousel");
+        CHECK(opence_content_profile(&m, OPENCE_PROFILE_ON_FOOT_WEAPONS, game, &q) == OPENCE_CONTENT_MISSING_CAPABILITY);
+        CHECK(q.missing == OPENCE_CAP_MAP_WEAPONS);
+        m.settings.ending[8 + 27] = 1; /* the same map with no map weapons has nothing missing */
+        CHECK(opence_content_profile(&m, OPENCE_PROFILE_ON_FOOT, game, &q) == 0);
+#undef SET_MAP
+        CHECK(!memcmp(keep, s.settings.map_rules + 4, 128));
+    }
     opence_load_ticket_t t, before;
     CHECK(opence_content_profile(&s,OPENCE_PROFILE_ON_FOOT,0,&p)==OPENCE_CONTENT_MISSING_CAPABILITY);
     opence_profile_t missing=p;

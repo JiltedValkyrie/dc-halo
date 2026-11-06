@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
     CHECK(reference_calls>=32); /* native fixture exercises voluntary sleep */
     unsigned expected_sleeps=reference_calls/32;
     CHECK(mp_data_begin_native(-1,&native)==-1 && mp_data_begin_native(13,&native)==-1);
-    CHECK(mp_data_begin_native(0,&native)==-1 && mp_data_begin_native(MAP_MP_DEFAULT,NULL)==-1);
+    CHECK(mp_data_begin_native(13,&native)==-1 && mp_data_begin_native(MAP_MP_DEFAULT,NULL)==-1);
     fail_create=1; CHECK(mp_data_begin_native(MAP_MP_DEFAULT,&native)==-1); fail_create=0;
     CHECK(live_threads==0 && joins==0);
     for (unsigned i=0;i<3;++i) {
