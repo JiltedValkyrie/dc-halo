@@ -333,7 +333,7 @@ unsigned mp_net_send(const mp_net_ticket_t *t, unsigned slot, int kind, const vo
     const int host = t->role == NET_ROLE_HOST;
     const int state_kind = host ? NET_K_SNAP : NET_K_INPUT;
     const int damage_kind = host ? NET_K_DAMAGE : NET_K_DAMAGE_ACK;
-    if (kind != state_kind && (t->proto != NET_PROTO || (kind != damage_kind && !(host && (kind == NET_K_ITEMS || kind == NET_K_RULES))))) return 0;
+    if (kind != state_kind && (t->proto != NET_PROTO || (kind != damage_kind && !(host && (kind == NET_K_ITEMS || kind == NET_K_RULES || kind == NET_K_BLAST))))) return 0;
     if (!host) return net_play_send(&np, kind, data, len);
     return mp_net_slot_live(t, slot) && slot ? net_play_send_to(&np, t->peer[slot], kind, data, len) : 0;
 }
