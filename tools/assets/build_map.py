@@ -103,6 +103,12 @@ def disc_sfx_files(sfx_dir):
     return [f for f in files if f.name not in empty]
 
 
+def skull_maps():
+    """The maps that hold a skull place (tools/assets/skull_places.json): they carry the skull model (skull_model.py)."""
+    import export_skulls
+    return sorted({p["map"] for p in export_skulls.load()[1]})
+
+
 def has_vehicles(name):
     """True when the map's campaign module declares VEHICLES (vehicles spec D5): gameplay vehicles as meshes, vehicles.bin, the vehicle graphs.
     Every other map (a10 included) converts its models and anims exactly as before and gets no vehicles.bin."""
@@ -238,6 +244,8 @@ def steps(name):
         table = {k: table[k] for k in order}
     if name in FF_TERMINAL_MAPS:   # last: it appends to the tags, bitmaps and models steps' output (a later --only of one of them needs --only ff-terminal again)
         table["ff-terminal"] = [T + "ff_terminal_model.py", *m]
+    if name in skull_maps() and name != FULL_CAMPAIGN:   # GitHub #33: the found-skull pickup's model (the ball model + a 32 x 32 map) appended to models / bitmaps / tagindex; after every step that rewrites them (skull_model.py)
+        table["skull-model"] = [T + "skull_model.py", "--map", name]
     if name == CREDITS_MAP:   # the credits roll's music (src/credits.h): the last campaign map ends on it
         table["credits-audio"] = [T + "export_credits_audio.py", *m, "--rate", str(disc_profile.song_rate(CREDITS_RATE))]   # 44100; the gdrom profile's music_rates cut: 22050
         table["credits-art"] = [T + "build_credits_art.py", *m]   # the picture carousel behind the roll (src/credits_art.h): <map>/credits_art.pak, staged to the ROOT of every disc
@@ -287,7 +295,7 @@ PHASE = {
     "audio": "P2a", "stitch-music": "P2a", "dialogue": "P2a", "discography-arena": "P2a", "weapon-audio": "P2a", "ambient": "P2a", "footsteps": "P2a", "matfx": "P2a", "vehfx": "P2a", "vehicle-audio": "P2a",
     "campaign": "P2b", "vehicle-paths": "P2b", "campaign-runtime": "P2b", "cinematics": "P2b",
     "aivox": "P2c", "outpost-voices": "P2c", "h2-ambience": "P2c", "sfx": "P2c", "sfx-use": "P2c", "credits-audio": "P2c", "credits-art": "P2c",
-    "impostors": "P3", "cutscene-cards": "P3", "ff-terminal": "P3",
+    "impostors": "P3", "cutscene-cards": "P3", "ff-terminal": "P3", "skull-model": "P3",
     "chunk-vis": "P4",
 }
 AUDIO_PHASES = ("P2a", "P2c")
@@ -736,6 +744,7 @@ A10_STEPS = {
     "impostors": ["tools/assets/bake_impostors.py", "--preview"],   # needs models and anims; editor card previews
     "custom-models": ["tools/assets/custom_models.py"],   # imported actors appended to models/bitmaps/anims/tagindex (no retail map)
     "preferred-models": ["tools/assets/apply_preferred_models.py"],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
+    "skull-model": ["tools/assets/skull_model.py", "--map", "a10"],   # GitHub #33: the found-skull pickup's model + 32 x 32 map appended to models / bitmaps / tagindex; after custom-models and preferred-models
     "video": ["tools/assets/convert_video.py"],
     "audio": ["tools/assets/fanfare_audio.py"],   # F-GRUNT-BIRTHDAY: convert_audio + the skull fanfare (sfx pak entry + tagindex row)
     "stitch-music": ["tools/audio/stitch_music.py"],
@@ -757,7 +766,7 @@ A10_STEPS = {
     "sfx-use": ["tools/assets/sfx_use.py", "--map", "a10"],   # sfx/sfxuse.bin: the response / melee hit sounds a10 cannot request (src/sfx_use.h); after campaign-runtime (runtime_audit.json) and sfx (sizes)
 }
 # Explicit groups for --only. Order matters: placements/cinematics read the frozen pin, scripted clips follow the cinematic graphs.
-A10_GROUPS = {"profile-bake": ["custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"]}
+A10_GROUPS = {"profile-bake": ["custom-models", "preferred-models", "skull-model", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"]}
 A10_PROFILE_STEPS = ("campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards")   # steps that depend on the pinned editor version
 SOUND_RAM = 2 * 1024 * 1024  # AICA
 

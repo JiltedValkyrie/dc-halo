@@ -48,6 +48,9 @@ class ViewportWidget(QOpenGLWidget):
     boxToolChanged = Signal(bool)            # B
     contextMenuRequested = Signal(object, object)   # (global QPoint, key under the cursor or None): a right click without a drag
     hoverChanged = Signal(object)            # key under the cursor or None
+    moveSkullRequested = Signal(object)      # K over the view: the (origin, direction) world ray under the cursor
+
+    last_context_ray = None                  # the world ray of the last right click (see _context_click)
 
     def __init__(self, parent=None, catalog=None):
         super().__init__(parent)
@@ -275,6 +278,15 @@ class ViewportWidget(QOpenGLWidget):
             return key
         finally:
             self.doneCurrent()
+
+    def ray_at(self, x, y):
+        """(origin, unit direction) in world space of the logical widget pixel (x, y), or None."""
+        try:
+            px, py = self._device(x, y)
+            w, h = self._size_px()
+            return self._active_camera().screen_ray(px, py, w, h)
+        except Exception:   # noqa: BLE001
+            return None
 
     def keys_in_rect(self, x0, y0, x1, y1):
         """Keys of entities visible inside a logical-pixel rectangle (the marquee)."""
@@ -611,6 +623,7 @@ class ViewportWidget(QOpenGLWidget):
     def _context_click(self, pos, global_pos):
         """Right click without a drag: select what is under the cursor (unless it is already selected) and ask for a menu."""
         key = self.pick_key_at(pos.x(), pos.y())
+        self.last_context_ray = self.ray_at(pos.x(), pos.y())   # "Move skull here" (the window's menu) uses the point that was clicked
         if key is not None and key not in self.renderer.selection:
             self._user_selection({key})
         self.contextMenuRequested.emit(global_pos, key)
@@ -701,6 +714,10 @@ class ViewportWidget(QOpenGLWidget):
             self.statusMessage.emit(f"Labels: {self.renderer.show['labels']}")
         elif key == Qt.Key_B and plain:
             self.set_box_tool(not self._box_tool)
+        elif key == Qt.Key_K and plain:
+            at = self.mapFromGlobal(QCursor.pos())
+            ray = self.ray_at(at.x(), at.y()) if self.rect().contains(at) else None
+            self.moveSkullRequested.emit(ray)
         elif key == Qt.Key_A and mods & Qt.ControlModifier:
             self.select_all()
         elif key in DIGIT_KEYS:

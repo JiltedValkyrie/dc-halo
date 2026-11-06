@@ -81,11 +81,11 @@ HIDE_NOTE = {("cutscene",): HIDDEN_TEXT["cutscene"] + _HIDE_SAVES,
              ("cutscene", "placement"): "Hidden things are not drawn in cutscenes; the game still draws level objects." + _HIDE_SAVES}
 # Outliner categories, in the order they are listed
 CATEGORIES = ("People", "Enemies & allies", "Vehicles", "Doors & switches", "Props", "Weapons & pickups", "Lights", "Triggers",
-              "Script events", "Start points")
+              "Script events", "Start points", "Skull places")
 KIND_CATEGORY = {"biped": "People", "vehicle": "Vehicles", "machine": "Doors & switches", "control": "Doors & switches",
                  "scenery": "Props", "equipment": "Weapons & pickups", "weapon": "Weapons & pickups", "light_fixture": "Lights"}
 LAYER_CATEGORY = {"encounters": "Enemies & allies", "triggers": "Triggers", "events": "Script events", "doors": "Doors & switches",
-                  "starts": "Start points"}
+                  "starts": "Start points", "skulls": "Skull places"}
 FACTION_TITLE = {"covenant": "Enemies (Covenant)", "human": "Allies (humans)", "neutral": "Others"}
 STATE_TEXT = {cp.READY: "Ready", cp.NEEDS_STATIC_BAKE: "Needs card bake", cp.NEEDS_SCRIPTED_BAKE: "Needs clip bake",
               cp.EXCLUDED: "Cannot be a card", cp.HERO_UNBAKED: "Hero clips not baked"}
@@ -633,6 +633,14 @@ class EditorState:
         self._model_tiers.clear()
         if hasattr(self.catalog, "reload"):
             self.catalog.reload()
+        if self.scene is not None:
+            self._enter_scene(self.scene)
+        self._emit("reload")
+
+    def refresh_gameplay(self):
+        """Re-read the gameplay layers (the skull places changed on disk) without reopening the catalog files."""
+        if hasattr(self.catalog, "_gameplay"):
+            self.catalog._gameplay = None
         if self.scene is not None:
             self._enter_scene(self.scene)
         self._emit("reload")

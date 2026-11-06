@@ -1,0 +1,8 @@
+{
+ "_comment": "Skull model texture (tools/assets/skull_model.py): the name of a bitmap ALREADY resident in the map, next to the skull place (nearest large BSP surfaces within 8 wu, Junior 2026-11-06; Cortana / Gouache pick the look). A map with two places (a30, b30) shares one: it must be used by both BSPs.",
+ "a10": "levels\\a10\\bitmaps\\panel scuff",
+ "a30": "levels\\a30\\bitmaps\\cliff rock",
+ "b30": "levels\\b30\\bitmaps\\metal plate floor",
+ "c40": "levels\\b40\\bitmaps\\b40_cliff_wall",
+ "d40": "levels\\a10\\bitmaps\\burn poa-bridge"
+}

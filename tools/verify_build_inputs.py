@@ -327,6 +327,14 @@ def audio_chain(map_name: str) -> list:
         return ["audio", "sfx"]
 
 
+def skull_model_problem_map(map_name: str, root: Path = ROOT) -> bool:
+    """True when the map holds a skull place (tools/assets/skull_places.json)."""
+    try:
+        return any(p.get("map") == map_name for p in json.loads((root / "tools" / "assets" / "skull_places.json").read_text(encoding="utf-8")).get("places", []))
+    except (OSError, ValueError):
+        return False
+
+
 def rebake_steps(map_name: str, steps) -> list:
     """The steps that rebuild `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy), in run order.
     The order is load bearing: bitmaps -> (a10) custom-models -> preferred-models -> (FF maps) ff-terminal. The later steps APPEND to bitmaps.pak / models.pak, so a bare
@@ -344,7 +352,7 @@ def rebake_steps(map_name: str, steps) -> list:
         if "bitmaps" in steps:
             want += ["bitmaps", "hud-sprites"]
         if "models" in steps or "bitmaps" in steps:
-            want += ["models", "impostors", "custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"]
+            want += ["models", "impostors", "custom-models", "preferred-models", "skull-model", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"]
         want += [s for s in ("matfx",) if s in steps]
         want += chain
         return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
@@ -357,6 +365,8 @@ def rebake_steps(map_name: str, steps) -> list:
     want += chain
     if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
         want.append("ff-terminal")
+    if skull_model_problem_map(map_name) and any(x in steps for x in ("tags", "models", "bitmaps", "custom-models", "skull-model")):
+        want.append("skull-model")   # after the steps that append to / slice models.pak, bitmaps.pak and the tagindex
     return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
 
 
@@ -366,6 +376,35 @@ def rebake_cmd(map_name: str, steps) -> str:
     if map_name == "a10":
         return "python tools/assets/build_map.py --map a10 --only " + want + ("  --force-audio" if "audio" in want.split(",") else "") + "   (it restages)"
     return f"python tools/assets/build_map.py --map {map_name} --only {want}, then {stage_cmd()}"
+
+
+SKULL_MODEL_NAME = "weapons\\ball\\ball"   # tools/assets/skull_model.py MODEL_NAME
+
+
+def skull_model_problem(built: Path, map_name: str, root: Path = ROOT) -> str:
+    """'' when the map needs no skull model or holds it; else why skull_model.py must run (GitHub #33: a map with a skull place carries the ball model in its tagindex,
+    models.pak and a report; custom_models.apply slices the tagindex back, so a rebake of tags / models / bitmaps / custom-models drops it)."""
+    try:
+        places = json.loads((root / "tools" / "assets" / "skull_places.json").read_text(encoding="utf-8")).get("places", [])
+    except (OSError, ValueError):
+        return ""
+    if not any(p.get("map") == map_name for p in places):
+        return ""
+    report = built / map_name / "skull_model.json"
+    tagindex = built / map_name / "tagindex.bin"
+    if not report.is_file() or not tagindex.is_file():
+        return "no skull_model.json / tagindex.bin"
+    try:
+        tag = json.loads(report.read_text(encoding="utf-8"))["model_tag"]
+        raw = tagindex.read_bytes()
+        count = struct.unpack_from("<I", raw, 4)[0]
+        if tag >= count:
+            return f"tagindex.bin has {count} tags, the skull model is {tag}"
+        cls, off, _flags = struct.unpack_from("<4sII", raw, 8 + 12 * tag)
+        name = raw[off:raw.index(b"\0", off)].decode("latin-1")
+    except (OSError, ValueError, KeyError, struct.error):
+        return "skull_model.json or tagindex.bin unreadable"
+    return "" if (cls, name) == (b"edom", SKULL_MODEL_NAME) else f"tagindex.bin row {tag} is {name!r}, not the skull model"
 
 
 FANFARE_NAME = "sound\\sfx\\ui\\grunt_birthday_party"   # tools/assets/fanfare_audio.py NAME
@@ -405,6 +444,8 @@ def stale_bake_steps(built: Path, map_name: str, root: Path = ROOT) -> list:
     stale = []
     if fanfare_problem(built, map_name):
         stale.append("audio")
+    if skull_model_problem(built, map_name, root):
+        stale.append("skull-model")
     for rel, step in STEP_OUTPUTS:
         if step in stale or not (built / map_name / rel).is_file():
             continue
