@@ -546,6 +546,7 @@ typedef struct {
     uint8_t mp_armour;                /* UI-09 CUSTOMISE, HALOCFG byte 334 as stored, kept by both ELFs: bits 0-5 ARMOUR (0 not set yet, else 1 + the OpenCE profile_color_table row 0..17,
                                        * src/mp_colours.h), bits 6-7 SEX (her rule 11-05: MENU_MP_SEX_*, MULTIPLAYER's own; 0 in an older save: not set, the OUTPOST profile's) */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
+    int mp_late;   /* JOIN IN PROGRESS: 1 a new console may join a running match (default, F-NET-REJOIN); a rejoin into a held slot is always on */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*, or the browser's), MP_TYPE_* (SLAYER 0 ... RACE 6), the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_custom_row;            /* CUSTOMISE: the row (MP_CUSTOM_*) */
     uint8_t mp_opt_row, mp_opt_page, mp_opt_sub;   /* GAME OPTIONS (UI-12): the hub's row (MPO_HUB_*), the page opened (MPO_PAGE_*), its row; the choices live in menu_mp_opt_store (menu_mp_opt.h) */
@@ -700,7 +701,7 @@ unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four d
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
 /* UI-13 (docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): PAGE_MP is SET UP MATCH, reached from a FIND MATCH, LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST; its START opens the
  * lobby (PAGE_MP_HOST). PC CROSSPLAY shows from LOCAL (LAN) only (the type page's own bit); START over a map crossplay cannot play does nothing. */
-enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, GAME OPTIONS, START */
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_LATE, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, JOIN IN PROGRESS (network rules only), GAME OPTIONS, START */
 /* the MULTIPLAYER hub (MAIN's row) and the FIND MATCH / LOCAL (LAN) page; HEAD-TO-HEAD (IP) is PAGE_MP_JOIN with a HOST row (MP_JOIN_HOST). OpenCE: LOCAL (LAN) = "LAN"
  * (strings.xml join_game_mode); HEAD-TO-HEAD (IP) ADAPTs its SERVER ADDRESS page; FIND MATCH is the signed directory (PAGE_MP_BROWSER, and a listed host). */
 #define PAGE_MP_HUB ((menu_page_t)(PAGE_DEBUG + 9))

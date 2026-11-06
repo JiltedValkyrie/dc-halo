@@ -542,7 +542,7 @@ static int host_open(menu_t *m) {
     menu_net_fresh(m);
     lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
     lobby.vehicles_wanted = (uint8_t)menu_net_match_vehicles(m);
-    lobby.late_wanted = NET_LATE_JOIN_DEFAULT;
+    lobby.late_wanted = (uint8_t)(m->mp_late != 0);   /* JOIN IN PROGRESS, default ON; a rejoin into a held slot is always on */
     return mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
 }
 
