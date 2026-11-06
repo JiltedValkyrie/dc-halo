@@ -29,8 +29,13 @@ typedef struct {
 _Static_assert(sizeof(opence_probe_clock_t)==32, "native clock icon loan budget");
 #endif
 
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+enum opence_lobby_phase { OPENCE_LOBBY_CHECK, OPENCE_LOBBY_LINK, OPENCE_LOBBY_ROUTE,
+    OPENCE_LOBBY_SESSION, OPENCE_LOBBY_CLOSING, OPENCE_LOBBY_CLOSED };
+#else /* POC-ONLY BASELINE */
 enum opence_lobby_phase { OPENCE_LOBBY_CHECK, OPENCE_LOBBY_LINK,
     OPENCE_LOBBY_SESSION, OPENCE_LOBBY_CLOSING, OPENCE_LOBBY_CLOSED };
+#endif /* POC-ONLY END */
 enum opence_lobby_failure { OPENCE_LOBBY_OK, OPENCE_LOBBY_DATA,
     OPENCE_LOBBY_NETWORK, OPENCE_LOBBY_TRANSPORT, OPENCE_LOBBY_REFUSED };
 typedef struct {
@@ -43,6 +48,10 @@ typedef struct {
     uint16_t host_port;
     uint8_t phase, failure, data_pending, link_error;
     uint8_t transport_error, rejection, profile_result, verified;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    const char *route_invite; /* caller's copy, kept until CLOSED; NULL = direct address */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 #if DCE_OPENCE_WORLD_PROBE
     opence_load_ticket_t probe_ticket;
     opence_world_t *world; /* borrowed match-union storage; detach before free */
@@ -67,6 +76,11 @@ _Static_assert(sizeof(opence_lobby_t) <= MENU_NATIVE_ARENA_BYTES,
 /* Fresh loan only; caller keeps it alive until poll returns CLOSED. */
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
                        uint16_t port, uint32_t generation);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+/* As begin, reached only through the invite route of the selected row. */
+int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char *invite, uint32_t generation);
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 int opence_lobby_poll(opence_lobby_t *l);
 void opence_lobby_end(opence_lobby_t *l);
 #if DCE_OPENCE_WORLD_PROBE

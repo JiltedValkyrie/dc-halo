@@ -5,7 +5,9 @@
 #include <string.h>
 #include <stdlib.h>
 
+#define CROSSPLAY_ROWS 16
 static crossplay_catalog_t c;
+static crossplay_row_t store[CROSSPLAY_ROWS];
 static int failures;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
 #define INV_A "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -15,7 +17,7 @@ static int failures;
 #define OLD8(inv,map,eng,pl,max,open,ver) inv "\tHost\t" map "\t" eng "\t" pl "\t" max "\t" open "\t" ver "\n"
 
 static int parse(const char *s, int route) {
-    crossplay_catalog_init(&c, route);
+    crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, route, crossplay_limits());
     crossplay_catalog_feed(&c, s, strlen(s));
     return crossplay_catalog_finish(&c);
 }
@@ -32,7 +34,7 @@ int main(int argc, char **argv) {
         if (!f) return 2;
         size_t n = fread(buf, 1, sizeof buf, f);
         fclose(f);
-        crossplay_catalog_init(&c, 1);
+        crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, 1, crossplay_limits());
         crossplay_catalog_feed(&c, buf, n);
         printf("finish=%d bytes=%u lines=%u malformed=%u dup=%u overflow=%u kept=%u\n",
                crossplay_catalog_finish(&c), (unsigned)c.body_bytes, c.lines, c.malformed, c.duplicates, c.overflow, c.count);
@@ -114,7 +116,7 @@ int main(int argc, char **argv) {
     {
         static char body[CROSSPLAY_BODY_MAX + 2];
         memset(body, '\n', sizeof body);
-        crossplay_catalog_init(&c, 1);
+        crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, 1, crossplay_limits());
         CHECK(crossplay_catalog_feed(&c, body, sizeof body) == CP_ERR_TOO_LARGE);
         CHECK(crossplay_catalog_finish(&c) == CP_ERR_TOO_LARGE);
     }
@@ -138,7 +140,7 @@ int main(int argc, char **argv) {
     {
         const char *s = OLD8(INV_A, "levels\\test\\bloodgulch\\bloodgulch", "2", "1", "2", "1", "41")
                         INV_B "\tH\tbloodgulch\t2\t0\t2\t1\t41\t3\t0\t0\tr\tNA\tpc\tdedicated\n";
-        crossplay_catalog_init(&c, 1);
+        crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, 1, crossplay_limits());
         for (size_t i = 0; s[i]; i++) crossplay_catalog_feed(&c, s + i, 1);
         CHECK(crossplay_catalog_finish(&c) == CP_OK && c.count == 2);
         CHECK(c.rows[0].reason == CP_REASON_CANDIDATE && c.rows[1].reason == CP_REASON_DEDICATED);

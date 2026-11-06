@@ -7,8 +7,8 @@
 #define DCE_CROSSPLAY_CATALOG_H
 #include <stddef.h>
 #include <stdint.h>
+#include "crossplay_limits.h"
 
-#define CROSSPLAY_ROWS 16
 #define CROSSPLAY_INVITE_LEN 64
 #define CROSSPLAY_BODY_MAX (64u * 1024u)
 #define CROSSPLAY_LINE_MAX 4096u
@@ -38,11 +38,14 @@ typedef struct {
     uint8_t engine, players, capacity, reason;
 } crossplay_row_t;
 typedef struct {
-    crossplay_row_t rows[CROSSPLAY_ROWS];
+    crossplay_row_t *rows;   /* caller owned; capacity rows */
+    const crossplay_limits_t *limits;
+    unsigned capacity;
     uint32_t body_bytes;
     uint16_t lines, malformed, duplicates, oversized, unscanned;
     uint16_t reasons[CP_REASON_COUNT]; /* every valid row, not only the kept ones */
-    uint8_t count, route_available, overflow, unterminated;
+    uint16_t count;
+    uint8_t route_available, overflow, unterminated;
     /* Parser state. */
     crossplay_row_t work;
     uint32_t line_bytes;
@@ -54,12 +57,15 @@ typedef struct {
 
 /* route_available: nonzero only when a real invite route is linked. Without it
  * a row that fits is CP_REASON_ROUTE; a row is never promoted by its label. */
-void crossplay_catalog_init(crossplay_catalog_t *, int route_available);
+void crossplay_catalog_init(crossplay_catalog_t *, crossplay_row_t *rows, unsigned capacity, int route_available, const crossplay_limits_t *);
 /* Any chunking gives the same result. Returns CP_ERR_TOO_LARGE once over budget. */
 int crossplay_catalog_feed(crossplay_catalog_t *, const void *, size_t);
 /* CP_OK or a distinct failure; an empty list (0 bytes) is CP_ERR_EMPTY_BODY so the
  * menu can tell it from a broken reply. Partial views: overflow/unscanned nonzero. */
 int crossplay_catalog_finish(crossplay_catalog_t *);
+/* Joinable first, then each refusal, best first; list order within each. Stable. */
+void crossplay_catalog_sort(crossplay_catalog_t *);
+const char *crossplay_engine_name(unsigned engine);
 /* Finds the row by whole invite; NULL when a refresh removed it. */
 const crossplay_row_t *crossplay_catalog_find(const crossplay_catalog_t *, const char *invite);
 #endif
