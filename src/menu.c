@@ -388,6 +388,7 @@ uint32_t menu_mp_join_ip(const menu_t *m) {
 uint16_t menu_mp_join_port(const menu_t *m) { return (uint16_t)mp_join_field(m, MENU_MP_JOIN_ADDR, MENU_MP_JOIN_PORT); }
 /* the pop-up of each MP_FAIL_*: its title and words (Gouache + Scholar 11-05; the link's own causes named, Gouache asked: net.h NET_E_*, net_play.h NET_PLAY_*) */
 static const struct { uint8_t kind; const char *text; } mp_fails[MP_FAIL_COUNT] = {
+    [MP_FAIL_ROOM_VEHICLES] = { MENU_POP_HOST, "Dial-up allows 2 players with vehicles. Turn vehicles off." },   /* F-MP-ROOM-RULES */
     [MP_FAIL_ADDRESS] = { MENU_POP_JOIN, "The address is not valid. Check all four numbers." },
     [MP_FAIL_PORT] = { MENU_POP_JOIN, "The port must be between 1 and 65535." },
     [MP_FAIL_CLOSING_JOIN] = { MENU_POP_JOIN, "The last connection is still closing. Try again." },   /* net_play_open: the link CLOSING (or FAILED, not yet closed) */
@@ -1835,7 +1836,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         const int net_ok = menu_mp_net_rules(m);
         if (m->mp_round_edit) {   /* F-MP-ROOM-RULES: DONE: the room's next round; guests follow */
             if (!net_ok || !menu_net_round_rules) return MENU_SILENT;
-            (void)menu_net_round_rules(m);
+            if (menu_net_round_rules(m) == -2) return menu_mp_fail(m, MP_FAIL_ROOM_VEHICLES);   /* SET UP MATCH stays open */
             m->mp_round_edit = 0; m->mp_host_row = 0; m->page = PAGE_MP_HOST;
             return MENU_ACCEPT;
         }

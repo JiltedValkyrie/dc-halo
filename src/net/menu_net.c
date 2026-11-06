@@ -360,10 +360,11 @@ int mp_net_round_heard(void) { return lobby.round_next != 0; }
 static int menu_net_match_vehicles(const menu_t *m);
 int menu_net_round_rules(menu_t *m) {
     const int score = mp_type_score_value(m->mp_type, m->mp_score);
+    const int r = mp_lobby_round_rules(&lobby, (unsigned)m->mp_map, (unsigned)m->mp_type, (unsigned)(score > 255 ? 255 : score), (unsigned)menu_net_match_vehicles(m));
+    if (r < 0) return r;   /* the old rules stay, all of them */
     lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
-    lobby.vehicles_wanted = (uint8_t)menu_net_match_vehicles(m);
     lobby.late_wanted = (uint8_t)(m->mp_late != 0);
-    return mp_lobby_round_rules(&lobby, (unsigned)m->mp_map, (unsigned)m->mp_type, (unsigned)(score > 255 ? 255 : score));
+    return 0;
 }
 int menu_net_room(void) {
     if (!np.started || !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP) return 0;
