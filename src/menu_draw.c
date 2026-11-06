@@ -848,7 +848,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "< %s >", debug_name(m->debug_info)); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_TOOL_TELEPORT:
-        case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
+        case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT:
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
@@ -966,6 +966,10 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "GIVE CAMO";
             *note = "Gives active camouflage on the next frame. Session only.";
             snprintf(value, cap, "%s", "< A >"); break;
+        case VROW_SKULL_GRUNT:   /* GitHub #33: Gouache + Scholar wording; the value is the skull's own ON / OFF */
+            *label = "GRUNT BIRTHDAY PARTY";
+            *note = "Grunt headshots burst into confetti and cheers.";
+            snprintf(value, cap, "%s", v->skull_party ? "ON" : "OFF"); break;
         case VROW_DEBUG_UPFAILS:
             *label = "UPFAILS";
             *note = "Lists every texture, picture, model and file that failed to load, on screen and in the log.";
@@ -3120,7 +3124,7 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS", "SKULLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
     begin_tab(p, first ? "DEBUG" : "VIDEO", tab_names[tab], 0);
