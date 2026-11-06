@@ -39576,7 +39576,7 @@ static void mp_carnage_frame_draw(int in_pause) {
     mw_mp_saira = 1;   /* F-MP-SAIRA: the report and the scoreboard on Saira while the match holds the pak */
     if (in_pause) mp_carnage_draw(gallery_mw(), &mp_live->game, title, MP_CARNAGE_PAUSE, theme);
     else if (mp_live->game.over && mp_run && mp_run->end_ticks >= MP_LEVEL_POSTGAME_DELAY_TICKS)
-        mp_carnage_draw(gallery_mw(), &mp_live->game, title, mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS ? MP_CARNAGE_PROMPT : MP_CARNAGE_WAIT, theme);
+        mp_carnage_draw(gallery_mw(), &mp_live->game, title, mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS ? (mp_mode == 2 ? MP_CARNAGE_PROMPT_ROOM : MP_CARNAGE_PROMPT) : MP_CARNAGE_WAIT, theme);
     else if (mp_live->game.over || mp_score_held) mp_scoreboard_draw(gallery_mw(), &mp_live->game, theme);
     mw_mp_saira = 0;
 }
