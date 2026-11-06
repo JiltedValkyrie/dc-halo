@@ -317,3 +317,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: no source fix proven for #2, #8, Maw; rows exist for #2, HEAPLEAK has no per-class row, Maw has none. Senior: rows are small, fixes need data.
 - Call: ship what is coded (#14, #9, #16 for the ramp wall, flood cap) and add the missing diagnostics to the PARITYTEST image: per-class heap census (c20), d40 pickups vs inventory row, c10 control-offer row stays; Junior traces the c10 bridge chain and the ramp colliders from data without a boot. No invented fix for #2 / #8 / Maw without evidence (OpenCE has no ammo refill). The image is the debug PARITYTEST so her boot gives the evidence.
 - Why: a fix without evidence risks a second broken build; the debug image gets the numbers in one boot.
+
+## 2026-11-06 Skull model: resident memory waiver (her order: real skull model, found with action, held, melee x3)
+- Question: the skull model adds resident RAM on a30, b30, c40, d40 with no offset (review gate says send back); a30 / b30 already sit under the 2 MB heap gate (F-HEAP-GATE OPEN).
+- Sides: Parity: no PASS on memory unless decimated, offset, or waived by Lead. Senior: model wired, 11.5 KB RAM. Junior: texture reuses a resident map bitmap, VRAM 0; mesh can be cut.
+- Call: decimate the mesh to about 120 triangles (about 4 KB RAM) and waive the rest on these four maps for the debug image; the PARITYTEST end-of-map heap rows decide. If a30 / b30 stay under 2 MB because of the skull, the skull model leaves those maps (glint fallback) before any release image.
+- Why: her explicit order for the model; the heap gate is already failing there for other reasons, so the debug log must separate the skull's share from the leak.
