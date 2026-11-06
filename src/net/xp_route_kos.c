@@ -9,7 +9,6 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <stdio.h>
@@ -92,15 +91,30 @@ static int k_trecv(void *c, int fd, void *d, size_t n) { int r = (int)recv(fd, d
 static void k_close(void *c, int fd) { (void)c; close(fd); }
 static const xp_io_t k_io = {k_now, k_random, k_lan, k_uopen, k_usend, k_urecv, k_topen, k_tready, k_tsend, k_trecv, k_close};
 
-/* Fixed public services; never from a list row. Blocking lookups: worker only. */
+/* Fixed public services; never from a list row. Worker only. Our own query:
+ * on Flycast getaddrinfo handed each name the previous name's address (seen 2026-11-06),
+ * and it has no id check. A reply counts only with this query's id and name. */
 static int lookup(route_t *r, const char *host, uint16_t port, xp_endpoint_t *out) {
-    struct addrinfo hints, *res = NULL; int ok = 0;
-    if (r->stop) return 0;
-    memset(&hints, 0, sizeof hints); hints.ai_family = AF_INET; hints.ai_socktype = SOCK_DGRAM;
-    if (!getaddrinfo(host, NULL, &hints, &res) && res) {
-        out->ip = ((struct sockaddr_in *)res->ai_addr)->sin_addr.s_addr; out->port = htons(port); ok = 1;
+    uint8_t q[128], a[512]; size_t size; int s, tries, ok = 0; struct sockaddr_in to; uint32_t ip = 0, id = 0;
+    netif_t *nif = net_default_dev;
+    if (r->stop || !nif) return 0;
+    k_random(r, &id, sizeof id);
+    if (!(size = xp_dns_query(q, sizeof q, host, (uint16_t)id))) return 0;
+    if ((s = socket(AF_INET, SOCK_DGRAM, 0)) < 0) return 0;
+    memset(&to, 0, sizeof to); to.sin_family = AF_INET; to.sin_port = htons(53);
+    memcpy(&to.sin_addr.s_addr, nif->dns, 4);
+    if (nonblock(s)) { close(s); return 0; }
+    for (tries = 0; tries < 3 && !ok && !r->stop; tries++) {
+        uint32_t t0 = k_now(NULL);
+        sendto(s, q, size, 0, (struct sockaddr *)&to, sizeof to);
+        while (!ok && !r->stop && k_now(NULL) - t0 < 1000u) {
+            int n = (int)recv(s, a, sizeof a, 0);
+            if (n > 0) ok = xp_dns_answer(a, (size_t)n, q, size, &ip);
+            else thd_sleep(10);
+        }
     }
-    if (res) freeaddrinfo(res);
+    close(s);
+    if (ok) { out->ip = ip; out->port = htons(port); }
     return ok;
 }
 static void report(const route_t *r, const char *what) {
