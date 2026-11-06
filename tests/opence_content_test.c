@@ -95,6 +95,24 @@ int main(int argc, char **argv) {
         CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
         s.settings.ending[i] ^= 1;
     }
+    /* Dedicated and player hosts as they really advertise; other flags and machines refused. */
+    s.settings.map_rules[238] = 128;
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == 0);
+    s.settings.map_rules[238] = 129;
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
+    s.settings.map_rules[238] = 1;
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
+    s.settings.map_rules[238] = 2;
+    s.settings.map_rules[242] = 3;
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
+    s.settings.map_rules[236] = 4;
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == 0);
+    s.settings.map_rules[242] = 4;
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
+    s.settings.map_rules[242] = 2;
+    s.settings.map_rules[236] = 5;
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
+    s.settings.map_rules[236] = 0;
     s.settings.map_rules[204] = 1;
     s.settings.ending[18] = s.settings.ending[19] = 1;
     s.settings.ending[32] = s.settings.ending[35] = 1;

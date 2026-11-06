@@ -86,10 +86,14 @@ static int rules_match(const opence_settings_t *s, unsigned profile) {
         }
         if (s->ending[8 + i] != wanted) return 0;
     }
-    return s->map_rules[236] == 0 && s->map_rules[237] <= 2 &&
-        s->map_rules[238] == 2 && s->map_rules[239] <= 2 &&
+    /* network_game_manager.h: [236] co-op flags, of which only "dedicated" (bit 2) may be set;
+     * a dedicated host is a machine with no player, so one more machine. [238] is what the
+     * host would admit, not who is here: the roster check below holds the match to 2 players. */
+    const unsigned dedicated = s->map_rules[236] == 4;
+    return (s->map_rules[236] == 0 || dedicated) && s->map_rules[237] <= 2 &&
+        s->map_rules[238] >= 2 && s->map_rules[238] <= 128 && s->map_rules[239] <= 2 &&
         le16(s->map_rules + 240) <= 3 &&
-        le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= 2;
+        le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= 2u + dedicated;
 }
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out) {
