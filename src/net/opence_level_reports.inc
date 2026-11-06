@@ -125,7 +125,9 @@ static int mp_native_send(mp_run_t *r) {
         r->native->fire_origin_tick=(int32_t)gameplay.tick;
     }
     n=opence_control_take(&r->native->control,bytes,sizeof bytes);
-    if (n && opence_transport_datagram(transport,bytes,n)<0) return 0;
+    /* A modem sends every 3rd tick: each input carries 4 ticks of buttons, and a host stands a
+     * player still only after 10 silent ticks. 132 B x 30 is over the line (calculated). */
+    if (n && (!transport->slow_line || !(gameplay.tick%3u)) && opence_transport_datagram(transport,bytes,n)<0) return 0;
     opence_reports_receipt_t receipt;
     n=opence_reports_take(&r->native->reports,(int32_t)gameplay.tick,mp_native_report_current,r,bytes,sizeof bytes,&receipt);
     if (n) {

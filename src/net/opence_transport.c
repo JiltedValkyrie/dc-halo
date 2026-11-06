@@ -119,12 +119,13 @@ static int poll_inner(opence_transport_t *t, opence_transport_callback_t callbac
     unsigned calls = 0, bytes = 0, events = 0;
     while (calls < OPENCE_TRANSPORT_IO_BUDGET && bytes < OPENCE_TRANSPORT_BYTE_BUDGET &&
            events < OPENCE_TRANSPORT_EVENT_BUDGET) {
+        const uint32_t slow = t->slow_line ? 4u : 1u; /* a modem carries the same stream at about 3 KB/s */
         uint32_t now = t->io->now_ms(t->io_context);
         if (elapsed(now, poll_start, OPENCE_TRANSPORT_TIME_BUDGET_MS)) break;
-        if (!t->session->settings_valid && elapsed(now, t->started, 10000))
+        if (!t->session->settings_valid && elapsed(now, t->started, 10000u * slow))
             return failed(t, OPENCE_TRANSPORT_TIMEOUT);
         if (t->phase == OPENCE_TRANSPORT_SEARCH) {
-            if (elapsed(now, t->started, 3000)) return failed(t, OPENCE_TRANSPORT_TIMEOUT);
+            if (elapsed(now, t->started, 3000u * slow)) return failed(t, OPENCE_TRANSPORT_TIMEOUT);
             if (t->searches < 3 && due(now, t->next_search)) {
                 uint8_t search[16] = {0};
                 put16(search, 16u << 4 | 12u); search[2] = 1;
@@ -158,9 +159,9 @@ static int poll_inner(opence_transport_t *t, opence_transport_callback_t callbac
         }
         if (t->phase != OPENCE_TRANSPORT_STREAM) break;
         if (elapsed(now, t->last_receive, 30000)) return failed(t, OPENCE_TRANSPORT_TIMEOUT);
-        if (t->session->used && elapsed(now, t->frame_started, 3000)) return failed(t, OPENCE_TRANSPORT_TIMEOUT);
+        if (t->session->used && elapsed(now, t->frame_started, 3000u * slow)) return failed(t, OPENCE_TRANSPORT_TIMEOUT);
         if (t->tx_size) {
-            if (elapsed(now, t->tx_started, 3000)) return failed(t, OPENCE_TRANSPORT_TIMEOUT);
+            if (elapsed(now, t->tx_started, 3000u * slow)) return failed(t, OPENCE_TRANSPORT_TIMEOUT);
             if (!t->tx_session && (t->session->phase != OPENCE_LOADED ||
                 t->tx_revision != t->session->revision)) return failed(t, OPENCE_TRANSPORT_STALE);
             if (t->tx_session && t->session->prepared != OPENCE_REQUEST_JOIN + 1 &&
