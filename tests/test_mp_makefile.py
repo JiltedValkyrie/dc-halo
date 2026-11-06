@@ -75,7 +75,7 @@ class MpMakefile(unittest.TestCase):
             mobj = obj.replace("build/", "build/mp/", 1)
             got = mp[mobj]
             self.assertIn(" -DDCE_MULTIPLAYER=1 ", got, mobj)
-            want = line.replace(" -o " + obj, " -o " + mobj).replace("-DSERIAL_VERBOSE=0", "-DSERIAL_VERBOSE=1").replace("-DMP_EXEC_FORCE_SWAP=0", "-DMP_EXEC_FORCE_SWAP=1").replace(" -include build/version_stamp.h", " -include build/mp/version_stamp.h")   # the MP ELF's own stamp (same number and hash)
+            want = line.replace(" -o " + obj, " -o " + mobj).replace("-DSERIAL_VERBOSE=0", "-DSERIAL_VERBOSE=1").replace("-DMP_EXEC_FORCE_SWAP=0", "-DMP_EXEC_FORCE_SWAP=1").replace("-DPERCEPTION_ON=1", "-DPERCEPTION_ON=0").replace(" -include build/version_stamp.h", " -include build/mp/version_stamp.h")   # the MP ELF's own stamp (same number and hash)   # mk/mp.mk pins MP PERCEPTION_ON 0 by design (enemy hearing: campaign only, 2026-11-05)
             self.assertEqual(got.replace(" -DDCE_MULTIPLAYER=1", ""), want, mobj)
         self.assertNotIn("DCE_MULTIPLAYER", dry("all"))
 
