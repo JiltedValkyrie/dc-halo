@@ -77,6 +77,7 @@ typedef struct {
     net_session_t peer[NET_MAX_GUESTS];                   /* host only; state NET_S_IDLE = free */
     net_play_q_t pq[NET_MAX_GUESTS];
     uint8_t locked, rx_from, vehicles, peer_change;       /* locked: START happened, no new guest; rx_from: peer of the datagram in on_data; vehicles: lobby setting (net_limits.h); peer_change: a guest came or went since the lobby looked */
+    uint8_t mismatch;                                     /* host: a HELLO refused for its version or build (F-MP-DATA-POPUP): 1 to say, 2 said; lobby only */
     uint8_t role, opened, started, verbose, last_state, proto;   /* opened: host / join asked; started: net_session_init done (link up); last_state: NET_S_* of the last row */
     uint8_t link, status, lost_event, lost_row;           /* last net_link_state / NET_PLAY_* seen by poll; CONNECTION LOST once (take_lost); its row printed */
     char tag;                                             /* 'A' host, 'B' guest: the row prefix NET A / NET B */
@@ -368,6 +369,7 @@ static inline void net_play_admit(net_play_t *p, unsigned n, uint32_t ip, uint16
     t.match.slot = (uint8_t)humans;
     t.players = (uint8_t)net_limit_humans(p->s.link, net_play_limit_flags(p) | (b[1] == NET_LINK_MODEM ? NET_LIMIT_DIALUP : 0u));
     unsigned rlen = 0;
+    if (!p->locked && !p->mismatch && (b[0] != p->s.proto || net_get32(b + 2) != p->s.build)) p->mismatch = 1;
     const int r = net_host_join_request(&t, net_get16(p->rx + NET_O_SEQ), n, b, n - NET_HDR_BYTES, ip, port, chan, now, p->tx, &rlen);
     if (r != NET_RX_DROP && room && t.state == NET_S_JOINED) {
         p->peer[free_peer] = t;

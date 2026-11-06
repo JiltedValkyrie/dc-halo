@@ -421,7 +421,7 @@ static int menu_net_why(int st) {
         default: return MP_FAIL_NET_START;   /* NET_E_SOCKET */
         }
     case NET_PLAY_NO_ANSWER: return MP_FAIL_NO_ANSWER;
-    case NET_PLAY_REFUSED: { const int r = net_play_reason(&np); return r == NET_R_OLD || r == NET_R_NEW || r == NET_R_BUILD ? MP_FAIL_VERSION : MP_FAIL_REFUSED; }
+    case NET_PLAY_REFUSED: { const int r = net_play_reason(&np); return r == NET_R_OLD || r == NET_R_NEW || r == NET_R_BUILD ? MP_FAIL_VERSION : r == NET_R_MAP ? MP_FAIL_DATA : MP_FAIL_REFUSED; }
     case NET_PLAY_LOST: return MP_FAIL_HOST_LOST;
     default: return -1;
     }
@@ -453,6 +453,11 @@ void menu_net_tick(menu_t *m) {
     menu_net_view_t *v = &m->mp_net;
     const int st = mp_net_poll(NULL, NULL);
     if (st != last) { last = (uint8_t)st; menu_mp_fail(m, menu_net_why(st)); }   /* -1: not a failure, nothing shown */
+    {   /* F-MP-DATA-POPUP: the same box for a data check that failed here, and once a room for a player this host turned away */
+        static uint8_t last_data;
+        if (lobby.data_error != last_data) { last_data = lobby.data_error; if (last_data == NET_R_MAP) menu_mp_fail(m, MP_FAIL_DATA); }
+        if (np.mismatch == 1 && np.role == NET_ROLE_HOST && m->page == PAGE_MP_HOST) { np.mismatch = 2; menu_mp_fail(m, MP_FAIL_PLAYER_DATA); }
+    }
     if (st == NET_PLAY_LINK_FAILED) {
         v->error = (uint8_t)net_link_error();
         menu_net_leave(); /* drains directory HTTPS before closing failed link */

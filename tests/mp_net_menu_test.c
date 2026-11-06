@@ -445,7 +445,7 @@ int main(void) {
     memcpy(m.mp_join_digits, (const uint8_t[]){ 1, 9, 2, 1, 6, 8, 0, 0, 1, 0, 2, 1, 0, 5, 1, 5, 0 }, MENU_MP_JOIN_DIGITS);   /* IPS[1]: the peer */
     tap(INPUT_ACCEPT);
     frames(1500);
-    CHECK(m.mp_net.status == NET_PLAY_REFUSED && popup(MENU_POP_JOIN, "Different version. Both sides need the same build.") && close_popup(INPUT_BACK));
+    CHECK(m.mp_net.status == NET_PLAY_REFUSED && popup(MENU_POP_JOIN, "Your disc does not match the host. Both need the same build.") && close_popup(INPUT_BACK));
     mock_cur = 0; menu_net_leave(); frames(200);
     mock_cur = 1; net_play_leave(&peer, NET_R_QUIT);
     frames(200);
