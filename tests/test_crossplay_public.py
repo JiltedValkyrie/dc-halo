@@ -100,8 +100,9 @@ class Rules(unittest.TestCase):
     def test_off_never_reaches_provider(self):
         text = src("src/net/menu_net.c")
         # every provider start sits behind the runtime switch inside the build guard
-        self.assertEqual(text.count("crossplay_provider_refresh("), 1)
-        self.assertIn("if (menu_mp_crossplay_on(m)) { crossplay_provider_refresh(); return; }", text)
+        self.assertEqual(text.count("crossplay_provider_refresh("), 2)
+        self.assertIn("if (menu_mp_crossplay_on(m)) {\n        const directory_browser_view_t *xv", text)
+        self.assertIn("if(action==1&&menu_mp_crossplay_on(m)){crossplay_provider_refresh();return;}", text)
         make = src("mk/mp.mk")
         block = make[make.index("ifeq ($(MP_CHUPATHINGY),1)\nMP_ONLY_OBJS"):]
         self.assertIn("crossplay_provider.o", block[:block.index("endif")])
