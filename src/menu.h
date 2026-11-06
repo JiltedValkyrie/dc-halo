@@ -552,6 +552,7 @@ typedef struct {
     uint8_t mp_opt_row, mp_opt_page, mp_opt_sub;   /* GAME OPTIONS (UI-12): the hub's row (MPO_HUB_*), the page opened (MPO_PAGE_*), its row; the choices live in menu_mp_opt_store (menu_mp_opt.h) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
     uint32_t mp_directory_revision;  /* invalidate cached menu when signed rows change */
+    uint32_t mp_crossplay_revision;  /* the same for the public list */
     uint32_t mp_setup_revision;      /* asynchronous VMU readiness card */
     uint8_t mp_join_listed;   /* JOIN reached from a match-list row: no address, no port */
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
@@ -757,10 +758,18 @@ static inline int menu_mp_crossplay_on(const menu_t *m) {
 }
 /* PC CROSSPLAY of the kind picked (HEAD-TO-HEAD (IP) has none). ON: no bots and only the maps both sides have (menu_mp_map_shared). The lock is the setting, fail-safe: a guest is only ever a DCE console (net_proto.h net_host_join_request takes a HELLO with NET_MAGIC, NET_PROTO and this
  * build, any other is refused), so no wire field has to say "PC" for the count to be 0. main.c passes 0 bots while it holds; the saved count is untouched. */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static inline int menu_mp_crossplay(const menu_t *m) { return menu_mp_crossplay_on(m) && (m->mp_kind == MP_KIND_FIND || m->mp_kind == MP_KIND_LAN); }
+#else /* POC-ONLY BASELINE */
 static inline int menu_mp_crossplay(const menu_t *m) { return m->mp_crossplay & (m->mp_kind == MP_KIND_FIND ? MENU_XPLAY_FIND : m->mp_kind == MP_KIND_LAN ? MENU_XPLAY_LAN : 0u); }
+#endif /* POC-ONLY END */
 /* LOCAL (LAN) CROSSPLAY: NONE, PC (no bots, the 13 Halo CE maps; Parity 11-05: OpenCE ui_widget_game_data_input_functions.c:2425-2495 maps 0-12). Upstream's XBOX value went with its probe (F-MP-XBOX-PROBE, left out): a saved bit 6 reads NONE and is kept. */
 enum { MENU_LAN_NONE, MENU_LAN_PC, MENU_LAN_XPLAYS };
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static inline int menu_mp_lan_xplay(const menu_t *m) { return menu_mp_crossplay_on(m) ? MENU_LAN_PC : MENU_LAN_NONE; }
+#else /* POC-ONLY BASELINE */
 static inline int menu_mp_lan_xplay(const menu_t *m) { return m->mp_crossplay & MENU_XPLAY_LAN ? MENU_LAN_PC : MENU_LAN_NONE; }
+#endif /* POC-ONLY END */
 static inline int menu_mp_bots_locked(const menu_t *m) { return menu_mp_crossplay(m); }
 int menu_mp_map_shared(int map);   /* the map index (MAP_MP_FIRST + map) is one a PC has too: a Halo CE map, not a Halo 2 arena on a CE folder (map.c mp_maps folder != id) */
 /* The link for those pages: src/net/menu_net.c (MP ELF only, over net_play.h). Weak: NULL in a host test that links menu.c alone, where HOST / JOIN do
@@ -778,6 +787,11 @@ void menu_directory_refresh(menu_t *m) MENU_NET_OPTIONAL;
 void menu_directory_cancel(void) MENU_NET_OPTIONAL;
 const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL;
 int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+int menu_directory_page(menu_t *m, int delta) MENU_NET_OPTIONAL;
+int menu_directory_modem(const menu_t *m) MENU_NET_OPTIONAL;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 struct directory_setup_view;
 const struct directory_setup_view *menu_online_view(void) MENU_NET_OPTIONAL;
 void menu_online_cancel(void) MENU_NET_OPTIONAL;

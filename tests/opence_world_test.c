@@ -19,7 +19,7 @@ static int change(void *u,const opence_world_object_t *b,const opence_object_cha
 static int destroy(void *u,const opence_world_object_t *b) { (void)b;((fixture_t*)u)->deletes++;return 1; }
 static int state(void *u,const opence_world_object_t *b,const opence_object_state_t *s) { (void)b;(void)s;((fixture_t*)u)->states++;return 1; }
 static int unit(void *u,unsigned slot,const opence_player_inbox_t *p) { (void)slot;(void)p;((fixture_t*)u)->units++;return 1; }
-static opence_world_ops_t ops={create,change,destroy,state,unit};
+static opence_world_ops_t ops={.create=create,.change=change,.destroy=destroy,.state=state,.unit=unit};
 static void begin(opence_world_t *w,fixture_t *f) {
     memset(f,0,sizeof *f);memset(w,0,sizeof *w);
     static const char cls[4][4]={{'b','i','p','d'},{'w','e','a','p'},{'e','q','i','p'},{'v','e','h','i'}};
@@ -75,7 +75,18 @@ int main(void) {
     CHECK(opence_world_take(&w,policy,12,OPENCE_DIST_TCP)==0 && (w.unapplied[2]&(1u<<26)));
     CHECK(!w.synchronized);opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,UINT32_MAX,0)==OPENCE_WORLD_CLOCK && !f.creates);opence_world_close(&w);
-    begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,0x40000000u,0)==OPENCE_WORLD_CLOCK && !f.creates);opence_world_close(&w);
+    begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,0x40000000u,0)==1 && f.creates==1);opence_world_close(&w);
+    begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
+    CHECK(pose(&w,17,0x20001,452)==0 && !f.units && !w.failure);
+    CHECK(object(&w,0x20001,0x10000,17,452,0)==1 && w.sender_tick==452);
+    CHECK(pose(&w,17,0x20001,453)==1 && f.units==1);
+    CHECK(object(&w,0x20001,0x10000,17,0,0)==1 && w.sender_tick==0);
+    CHECK(pose(&w,17,0x20001,0)==1 && f.units==2);
+    CHECK(w.players.player[0].local_generation==1 && w.players.player[0].creation_tick==0);
+    CHECK(pose(&w,17,0x20001,1000)==0 && f.units==2);
+    CHECK(object(&w,0x30001,0x10000,17,1,0)==1);
+    CHECK(pose(&w,17,0x30001,2)==1 && f.units==3);
+    opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);
     CHECK(pose(&w,99,0x20001,2)==OPENCE_WORLD_UNSUPPORTED && !f.units);opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x10000,17,1,0)==1);

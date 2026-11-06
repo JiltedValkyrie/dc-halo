@@ -18,6 +18,12 @@ static unsigned callbacks;
 typedef struct { unsigned phase, kind; uint32_t pre, post; float death_age, flash; unsigned projectile_active; } observation_t;
 static observation_t observations[2 * GP_MAX_STEPS];
 static int native_mode = 1;
+static unsigned native_damage_calls;
+int gameplay_native_client(const gameplay_t *game) { return game==&g && native_mode; }
+int gameplay_native_damage(const gameplay_t *game,const gameplay_native_damage_t *hit,const gameplay_world_t *world) {
+    (void)world;CHECK(game==&g);CHECK(hit->scale>=0.0f);
+    native_damage_calls++;return native_mode?GP_HIT_NATIVE_DROPPED:GP_HIT_NOT_NATIVE;
+}
 void gameplay_native_tick_boundary(const gameplay_t *game, unsigned phase, unsigned kind,
                                     uint32_t pre, uint32_t post) {
     /* A linked adapter owns runtime native-mode filtering. */
@@ -183,6 +189,38 @@ static void projectile_boundary(void) {
 }
 
 int main(void) {
+#if DCE_MULTIPLAYER && defined(DCE_OPENCE) && DCE_OPENCE && defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    setup();
+    gameplay_world_t native_world={0};
+    g.player.shield=10.0f;g.player.camo_ticks=30;
+    g.projectiles[0].active=1;g.projectiles[0].def=UINT8_MAX;
+    memcpy(saved,game_bytes,sizeof saved);
+    float saved_death_age=g.actors[0].death_age;
+    CHECK(!gameplay_update_native_tick(&g,99,&native_world));
+    CHECK(memcmp(&g,&saved,sizeof g)==0);
+    CHECK(gameplay_update_native_tick(&g,100,&native_world));
+    CHECK(g.tick==100 && g.accumulator==0 && callbacks==0);
+    CHECK(!g.projectiles[0].active && g.player.shield==10.0f && g.player.camo_ticks==30);
+    CHECK(g.actors[0].death_age>saved_death_age);
+#if OBSERVED
+    setup();
+    gameplay_mp_t native_match={.damage_scale=1.0f};
+    gameplay_mp_set(&native_match);
+    gameplay_damage_player(&g,50,&native_world);
+    CHECK(native_damage_calls==1 && g.player.health==75.0f && g.player.shield==100.0f);
+    wpn_damage_def_t definition={0};
+    gameplay_native_replay_t replay={.definition=&definition,.target=-1,.owner=GP_TARGET_NONE,.scale=1,
+        .kind=GP_NATIVE_REPLAY_AFTERMATH,.body_damage=10,.shield_damage=10,.aftermath_flags=UINT32_MAX};
+    CHECK(gameplay_native_replay(&g,&replay,&native_world)==1);
+    CHECK(g.player.health==75.0f && g.player.shield==100.0f && !g.player.dead);
+    replay.kind=GP_NATIVE_REPLAY_KILL;replay.total=10;
+    CHECK(gameplay_native_replay(&g,&replay,&native_world)==1);
+    CHECK(g.player.dead && native_damage_calls==1);
+    CHECK(gameplay_native_replay(&g,&replay,&native_world)==0);
+    CHECK(gameplay_native_kill_fallback(&g,-1,&native_world)==0);
+    gameplay_mp_set(NULL);
+#endif
+#endif
     clock_cases(0);
 #if DCE_MULTIPLAYER
     clock_cases(1);

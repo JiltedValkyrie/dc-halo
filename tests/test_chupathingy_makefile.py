@@ -1,0 +1,31 @@
+"""POC build selection, dry-run only: no target compilation or game assets."""
+import unittest
+from tests.test_mp_makefile import MAKE, dry, compiles
+
+@unittest.skipUnless(MAKE, 'GNU make unavailable')
+class POCBuild(unittest.TestCase):
+    def test_off_does_not_link_new_runtime(self):
+        text=dry('mp-elf')
+        self.assertNotIn('-DDCE_CHUPATHINGY_POC=1',text)
+        for name in ('opence_authority','opence_prediction','opence_weapons','opence_reports'):
+            self.assertNotIn('build/mp/'+name+'.o',text)
+
+    def test_on_compiles_and_links_runtime_owners(self):
+        text=dry('mp-elf',None,'MP_CHUPATHINGY=1')
+        objects=compiles(text)
+        for name in ('level','menu','menu_net','gameplay','weapon','opence_tick',
+                     'opence_authority','opence_prediction','opence_weapons','opence_reports'):
+            self.assertIn('-DDCE_CHUPATHINGY_POC=1',objects['build/mp/'+name+'.o'])
+        links=[line for line in text.splitlines() if line.startswith('kos-cc') and ' -c ' not in line]
+        self.assertEqual(len(links),1)
+        for name in ('opence_tick','opence_control','opence_authority','opence_prediction','opence_weapons','opence_reports'):
+            self.assertEqual(links[0].split().count('build/mp/'+name+'.o'),1)
+
+    def test_rejects_contradictory_options(self):
+        for args in (('MP_CHUPATHINGY=1','MP_OPENCE=0'),
+                     ('MP_CHUPATHINGY=1','MP_OPENCE_WORLD_PROBE=0'),
+                     ('MP_CHUPATHINGY=2',)):
+            with self.subTest(args=args), self.assertRaises(AssertionError):
+                dry('mp-elf',None,*args)
+
+if __name__=='__main__': unittest.main()

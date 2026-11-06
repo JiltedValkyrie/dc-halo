@@ -92,6 +92,7 @@ _Static_assert(sizeof(struct slayer_network_state)==1408,"Slayer ABI");
 _Static_assert(sizeof(struct aim_assist_policy_message)==12,"aim policy ABI");
 _Static_assert(sizeof(struct shield_effects_message)==12,"shield policy ABI");
 _Static_assert(sizeof(struct distributed_pickup)==8,"pickup ABI");
+_Static_assert(sizeof(struct distributed_fire_origin)==8,"fire origin ABI");
 static void emit(int kind,void const *data,size_t size) {
     putchar(kind); putchar((int)(size&255)); putchar((int)(size>>8)); fwrite(data,1,size,stdout);
 }
@@ -130,6 +131,11 @@ int main(void) {
     h.target_position=(real_point3d){5,6,7}; h.object_normal.k=-1;
     h.node_index=-1; h.region_index=7; h.material_index=1023; h.has_normal=1;
     h.host_time=0x12345678; emit('H',&h,sizeof(h));
+    {
+        struct distributed_fire_origin f={0};
+        f.player_index=127;f.offset.i=-1024;f.offset.j=512;f.offset.k=256;
+        emit('F',&f,sizeof(f));
+    }
     for(mode=0;mode<4;mode++) for(mask=0;mask<32;mask++) {
         struct distributed_unit_state u={0}; byte encoded[64]; word size;
         if ((mask&2) && !(mode&1)) continue;
@@ -299,6 +305,7 @@ class DistributedCodec(unittest.TestCase):
             ("distributed", "distributed_unit_state"), ("players", "player_action"),
             ("distributed", "distributed_player_input"), ("objects", "distributed_object_change"),
             ("damage", "distributed_damage"), ("damage", "distributed_hit_report"),
+            ("damage", "distributed_fire_origin"),
             ("objects", "distributed_inventory"), ("objects", "distributed_object_state"),
             ("game", "game_statistics"), ("distributed", "distributed_player_statistics"),
             ("distributed", "distributed_relayed_action"), ("damage", "distributed_damage_event"),
@@ -329,7 +336,7 @@ class DistributedCodec(unittest.TestCase):
                 result = subprocess.run([str(exe), "--oracle", str(vector_file)],
                                         capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("native oracle records 136", result.stdout)
+                self.assertIn("native oracle records 137", result.stdout)
                 print(result.stdout.strip())
 
     def test_probe_only_runtime_link_and_no_allocator(self):

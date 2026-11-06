@@ -19,6 +19,22 @@ MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
 MP_OBJS      = $(patsubst build/%,build/mp/%,$(OBJS))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
+# Experimental, direct native client. Requires both compile-time and menu opt-in.
+MP_CHUPATHINGY ?= 0
+ifneq ($(filter-out 0 1,$(MP_CHUPATHINGY)),)
+$(error MP_CHUPATHINGY must be 0 or 1)
+endif
+ifeq ($(MP_CHUPATHINGY),1)
+MP_OPENCE ?= 1
+MP_OPENCE_WORLD_PROBE ?= 1
+ifneq ($(MP_OPENCE),1)
+$(error MP_CHUPATHINGY requires MP_OPENCE=1)
+endif
+ifneq ($(MP_OPENCE_WORLD_PROBE),1)
+$(error MP_CHUPATHINGY requires MP_OPENCE_WORLD_PROBE=1)
+endif
+MP_FLAGS += -DDCE_CHUPATHINGY_POC=1
+endif
 MP_OPENCE ?= 0
 MP_OPENCE_WORLD_PROBE ?= 0
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
@@ -39,6 +55,14 @@ ifeq ($(MP_OPENCE),1)
 MP_ONLY_OBJS += build/mp/opence_session.o build/mp/opence_transport.o build/mp/opence_content.o build/mp/opence_content_kos.o build/mp/opence_lobby.o
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
 MP_ONLY_OBJS += build/mp/opence_world.o build/mp/opence_distributed.o build/mp/opence_player_state.o build/mp/opence_clock.o
+# Actual native client tick/input/prediction and host-authority application.
+# Keep the same explicit native runtime guard; linking grants no capability.
+ifeq ($(MP_CHUPATHINGY),1)
+MP_ONLY_OBJS += build/mp/opence_tick.o build/mp/opence_control.o build/mp/opence_prediction.o
+MP_ONLY_OBJS += build/mp/opence_authority.o build/mp/opence_weapons.o build/mp/opence_reports.o
+MP_ONLY_OBJS += build/mp/xp_tunnel.o build/mp/xp_route_kos.o build/mp/ikcp.o
+MP_ONLY_OBJS += build/mp/crossplay_catalog.o build/mp/crossplay_limits.o build/mp/crossplay_route.o build/mp/crossplay_http.o build/mp/crossplay_fetch.o build/mp/crossplay_provider.o build/mp/crossplay_provider_kos.o
+endif
 endif
 endif
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
@@ -115,7 +139,7 @@ $(MP_COLD_OBJS): Makefile mk/mp.mk
 MP_OPENCE_STAMP = build/mp/opence_stamp.txt
 $(MP_OPENCE_STAMP): FORCE
 	@mkdir -p build/mp
-	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE)" > $@.tmp
+	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 $(MP_OBJS) $(MP_ONLY_OBJS): $(MP_OPENCE_STAMP)
 
@@ -146,6 +170,22 @@ build/mp/net_manifest_io.o: src/net/net_manifest_io.c $(SHADERS_STAMP)
 build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
+
+build/mp/ikcp.o: third_party/kcp/ikcp.c
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -O2 -w -Ithird_party/kcp -c $< -o $@
+build/mp/xp_tunnel.o: src/net/xp_tunnel.c src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -O2 -Wall -Wextra -Ithird_party/kcp -I$(DIRECTORY_NATIVE) -Isrc/net -MMD -MP -c $< -o $@
+build/mp/xp_route_kos.o: src/net/xp_route_kos.c src/net/xp_route.h src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -I$(DIRECTORY_NATIVE) -Isrc/net -Os -MMD -MP -c $< -o $@
+build/mp/crossplay_%.o: src/net/crossplay_%.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -Isrc/net -Os -MMD -MP -c $< -o $@
+build/mp/crossplay_fetch.o: src/net/crossplay_fetch.c $(DIRECTORY_TLS)/provenance.json
+	@mkdir -p build/mp
+	kos-cc $(DIRECTORY_CFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -MMD -MP -c $< -o $@
 
 # F-MP-PUBADDR: the typed-direct HOST page's public address (src/net/pubaddr.c): as net_kos.o
 build/mp/pubaddr.o: src/net/pubaddr.c $(SHADERS_STAMP)
@@ -215,3 +255,8 @@ mp-clean:
 -include $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS:.o=.d)
 
 .PHONY: mp-elf mp-disc mp-clean
+
+# Private POC ELF only: no map download, public server or automatic image build.
+.PHONY: chupathingy-poc-elf
+chupathingy-poc-elf:
+	$(MAKE) mp-elf MP_CHUPATHINGY=1 MP_OPENCE=1 MP_OPENCE_WORLD_PROBE=1

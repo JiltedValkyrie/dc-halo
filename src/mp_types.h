@@ -7,6 +7,7 @@
 #include "mp_engine.h"
 #include "mp_presets.h"
 #include "mp_settings.h"
+#include "mp_h2_types.h"
 
 enum { MP_TYPE_SLAYER = 0, MP_TYPE_TEAM_SLAYER, MP_TYPE_CTF, MP_TYPE_KING, MP_TYPE_CRAZY_KING, MP_TYPE_ODDBALL, MP_TYPE_RACE, MP_TYPE_COUNT };
 
@@ -25,8 +26,8 @@ static inline int mp_type_step(int type, int dir) {
     return MP_TYPE_SLAYER;
 }
 
-/* F-MP-H2-MODES: the Halo 2 maps (mp_maps rows 13-15) have no netgame flags: Slayer and Team Slayer only, until Build 15 */
-static inline int mp_type_on_map(int type, int map) { return map < 13 || type == MP_TYPE_SLAYER || type == MP_TYPE_TEAM_SLAYER; }
+/* F-MP-H2-MODES: a Halo 2 map offers what its netgame rows can run (mp_h2_types.h, generated from the rows) */
+static inline int mp_type_on_map(int type, int map) { return map < MP_H2_FIRST_MAP || map >= MP_H2_FIRST_MAP + 3 || (mp_h2_types[map - MP_H2_FIRST_MAP] >> type & 1u); }
 
 static inline int mp_type_valid(int type) { return type >= 0 && type < MP_TYPE_COUNT; }
 

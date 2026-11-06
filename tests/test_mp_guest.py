@@ -29,7 +29,7 @@ class GuestState(unittest.TestCase):
         shot = function(level, "static void mp_level_guest_own_shot(")
         self.assertIn("sfx_play(t->effects[0].fire_sound, 220, 128)", shot)
         self.assertIn("fx_muzzle(&fx_pool, muzzle, !t->hitscan)", shot)
-        self.assertIn("player_vehicle >= 0", shot)
+        self.assertIn("player_vehicle >= 0 && vehicles.v[player_vehicle].gunner == 0", shot)   # issue 29: a passenger's own weapon shows, a gun's does not twice
         self.assertNotIn("age", (ROOT / "src/mp_guest.h").read_text(encoding="utf-8").split("mp_guest_own_shot")[1].split("}")[0])
 
     def test_production_consumer_and_clock(self):

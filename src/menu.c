@@ -412,7 +412,11 @@ static const struct { uint8_t kind; const char *text; } mp_fails[MP_FAIL_COUNT] 
 /* LOCAL (LAN) CROSSPLAY one step: NONE or PC, bit 5 (upstream's XBOX bit stays as saved, read as NONE) */
 static void mp_lan_xplay_step(menu_t *m, int r) {
     (void)r;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (menu_net_crossplay) (void)menu_net_crossplay(m, !m->mp_native);
+#else /* POC-ONLY BASELINE */
     m->mp_crossplay ^= MENU_XPLAY_LAN;
+#endif /* POC-ONLY END */
 }
 menu_sound_t menu_mp_fail(menu_t *m, int why) {
     if ((unsigned)why >= MP_FAIL_COUNT) return MENU_SILENT;
@@ -1739,6 +1743,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         const directory_browser_view_t *v = menu_directory_view ? menu_directory_view() : NULL;
         const int count = v ? v->count : 0, rows = count + 2;
         m->mp_row = clamp(m->mp_row, 0, rows - 1);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if ((movement & (INPUT_LEFT|INPUT_RIGHT)) && menu_directory_page)
+            return menu_directory_page(m, (movement & INPUT_LEFT) ? -1 : 1) ? MENU_MOVE : MENU_SILENT;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
         if (movement & (INPUT_UP|INPUT_DOWN)) {
             m->mp_row = (m->mp_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows;
             return MENU_MOVE;
@@ -1796,7 +1805,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_ACCEPT;
         }
         if (m->mp_kind_row == MP_KIND_JOIN) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; m->mp_join_listed = 0; }   /* JOIN BY ADDRESS */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        else if (menu_mp_crossplay_on(m)) return MENU_SILENT;   /* PC hosting is not available yet */
+#else /* POC-ONLY BASELINE */
         else if (m->mp_kind == MP_KIND_FIND && menu_mp_crossplay_on(m)) return MENU_SILENT;   /* PC hosting is not available yet */
+#endif /* POC-ONLY END */
         else { m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; }
         return MENU_ACCEPT;
     }

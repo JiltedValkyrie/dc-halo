@@ -13,6 +13,10 @@
 #if DCE_OPENCE_WORLD_PROBE
 #include "opence_world.h"
 #include "opence_clock.h"
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#include "opence_tick.h"
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 /* Observation only. This probe never advances a native client simulation.
  * A future tick owner MUST invalidate control/prediction/hit histories and tick
  * debt before applying correction_target. No completed tick is implied. */
@@ -25,8 +29,13 @@ typedef struct {
 _Static_assert(sizeof(opence_probe_clock_t)==32, "native clock icon loan budget");
 #endif
 
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+enum opence_lobby_phase { OPENCE_LOBBY_CHECK, OPENCE_LOBBY_LINK, OPENCE_LOBBY_ROUTE,
+    OPENCE_LOBBY_SESSION, OPENCE_LOBBY_CLOSING, OPENCE_LOBBY_CLOSED };
+#else /* POC-ONLY BASELINE */
 enum opence_lobby_phase { OPENCE_LOBBY_CHECK, OPENCE_LOBBY_LINK,
     OPENCE_LOBBY_SESSION, OPENCE_LOBBY_CLOSING, OPENCE_LOBBY_CLOSED };
+#endif /* POC-ONLY END */
 enum opence_lobby_failure { OPENCE_LOBBY_OK, OPENCE_LOBBY_DATA,
     OPENCE_LOBBY_NETWORK, OPENCE_LOBBY_TRANSPORT, OPENCE_LOBBY_REFUSED };
 typedef struct {
@@ -39,14 +48,26 @@ typedef struct {
     uint16_t host_port;
     uint8_t phase, failure, data_pending, link_error;
     uint8_t transport_error, rejection, profile_result, verified;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    const char *route_invite; /* caller's copy, kept until CLOSED; NULL = direct address */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 #if DCE_OPENCE_WORLD_PROBE
     opence_load_ticket_t probe_ticket;
     opence_world_t *world; /* borrowed match-union storage; detach before free */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    opence_tick_t *runtime_tick; /* actual native scheduler, borrowed with world */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     int32_t probe_tick; /* actual loaded game clock, not a fabricated frame */
     opence_probe_clock_t probe_clock;
     uint32_t probe_request_ms; /* transport retry clock, never a simulation tick */
     uint16_t probe_retry_ms;
-    uint8_t probe_valid, probe_taken, probe_ready, probe_reserved;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    uint8_t probe_valid, probe_taken, probe_ready, finished; uint8_t modem_told;
+#else /* POC-ONLY BASELINE */
+    uint8_t probe_valid, probe_taken, probe_ready, probe_reserved; uint8_t modem_told;
+#endif /* POC-ONLY END */
 #endif
 } opence_lobby_t;
 _Static_assert(sizeof(opence_lobby_t) <= MENU_NATIVE_ARENA_BYTES,
@@ -54,11 +75,20 @@ _Static_assert(sizeof(opence_lobby_t) <= MENU_NATIVE_ARENA_BYTES,
 /* Fresh loan only; caller keeps it alive until poll returns CLOSED. */
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
                        uint16_t port, uint32_t generation);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+/* As begin, reached only through the invite route of the selected row. */
+int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char *invite, uint32_t generation);
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 int opence_lobby_poll(opence_lobby_t *l);
 void opence_lobby_end(opence_lobby_t *l);
 #if DCE_OPENCE_WORLD_PROBE
 int opence_lobby_probe_current(const opence_lobby_t *);
 int opence_lobby_probe_loaded(opence_lobby_t *, opence_world_t *, int32_t loaded_tick);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+int opence_lobby_bind_tick(opence_lobby_t *, opence_tick_t *);
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 void opence_lobby_probe_detach(opence_lobby_t *);
 /* NULL outside the exact active loaded ticket/connection. host.game_time is
  * host-local full packet20 time, NOT world distributed-header time. time_valid

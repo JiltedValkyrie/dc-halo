@@ -53,7 +53,7 @@ def _terminated_text(raw: bytes, encoding: str, width: int) -> str:
         raise PacketError("invalid advertisement text encoding") from exc
 
 
-def decode_advertisement(packet: bytes, nonce: bytes) -> dict:
+def decode_advertisement(packet: bytes, nonce: bytes, *, network_version: int = NETWORK_VERSION) -> dict:
     """Return public discovery metadata, excluding keys, tokens and raw bytes.
 
     Version checks establish only this pinned discovery format. They do not
@@ -78,8 +78,10 @@ def decode_advertisement(packet: bytes, nonce: bytes) -> dict:
     network, flags, kind = struct.unpack_from("<HBB", raw, 90)
     if discovery != DISCOVERY_VERSION:
         raise CompatibilityError(f"discovery version {discovery}, expected {DISCOVERY_VERSION}")
-    if network != NETWORK_VERSION:
-        raise CompatibilityError(f"network version {network}, expected {NETWORK_VERSION}")
+    if type(network_version) is not int or network_version not in (32, NETWORK_VERSION):
+        raise CompatibilityError("unaudited discovery layout requested")
+    if network != network_version:
+        raise CompatibilityError(f"network version {network}, expected {network_version}")
     if platform != 0 or not flags & 1 or flags & ~7:
         raise CompatibilityError("unsupported platform or native netcode flags")
     engine, machines, players, maximum, score, game_flags = struct.unpack_from("<hhhhhH", raw, 248)
