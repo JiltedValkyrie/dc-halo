@@ -30,7 +30,7 @@ typedef struct {
 typedef struct {                  /* guest */
     mp_mode_state_wire_t state;
     mp_mode_ev_t pending[MP_MODE_EV_RING];
-    uint8_t seen, npending, valid;
+    uint8_t seen, npending, valid, seen_any;   /* seen_any: a late joiner meets the host mid sequence, its first event sets the start */
 } mp_mode_rx_t;
 
 /* the seq byte: 1, 2, .. wrapping; a guest starts at 0 */
@@ -74,6 +74,7 @@ static inline int mp_mode_rules_take(mp_authority_t *a, mp_mode_rx_t *rx, unsign
         for (unsigned k = 0; k < 3; k++, b += 2) rx->state.pos[i][k] = (float)(int16_t)net_get16(b) / MP_MODE_POS_SCALE;
     }
     for (unsigned i = 0; i < events; i++, b += MP_MODE_EV_BYTES) {
+        if (!rx->seen_any) { rx->seen = (uint8_t)(b[0] - 1u); rx->seen_any = 1; }   /* else from sequence 128 on a late joiner would skip every event for a long while */
         const uint8_t age = (uint8_t)(b[0] - rx->seen);
         if (!age || age >= 128u || rx->npending >= MP_MODE_EV_RING) continue;   /* seen, or older than seen; a full queue repeats later */
         rx->seen = b[0];

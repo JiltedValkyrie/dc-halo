@@ -365,7 +365,7 @@ void menu_init(menu_t *m) {
     m->con_present = OPC_ALL;   /* main.c sets the contracts whose map is on the disc in the drive */
     m->unlocks = (int)(MENU_FLAG_SHADOW_PRESETS | MENU_FLAG_DRAW30);   /* a new profile already has the 2026-10-24 shadow presets (settings_unpack) */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    m->mp_map = MAP_MP_DEFAULT; m->mp_bots = 3; m->mp_score = menu_mp_score_default(0); m->mp_skill = 1;   /* MULTIPLAYER: SLAYER, BLOOD GULCH, 3 bots (4 players), 15 kills, NORMAL (MP_SKILL_NORMAL) */
+    m->mp_late = 1; m->mp_map = MAP_MP_DEFAULT; m->mp_bots = 3; m->mp_score = menu_mp_score_default(0); m->mp_skill = 1;   /* MULTIPLAYER: SLAYER, BLOOD GULCH, 3 bots (4 players), 15 kills, NORMAL (MP_SKILL_NORMAL) */
     static const uint8_t join_default[MENU_MP_JOIN_DIGITS] = { 1, 9, 2, 1, 6, 8, 0, 0, 1, 0, 0, 0, 0, 5, 1, 5, 0 };   /* JOIN: 192.168.001.000 : 05150 (NET_PORT_DEFAULT), the home LAN's usual start */
     memcpy(m->mp_join_digits, join_default, sizeof join_default);
 #endif
@@ -571,7 +571,7 @@ static void mp_map_step(menu_t *m, int r) {
 
 /* SET UP MATCH's rows: TEAM only in a team type, PC CROSSPLAY only from LOCAL (LAN); the others always (a faint one takes the cursor) */
 static int mp_row_shown(const menu_t *m, int row) {
-    return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : 1;
+    return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : row == MP_ROW_LATE ? menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) : 1;
 }
 #endif
 
@@ -1815,6 +1815,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case MP_ROW_TEAM: m->mp_team ^= 1; return MENU_MOVE;
             case MP_ROW_SCORE: { const int n = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + r + n) % n; return MENU_MOVE; }
             case MP_ROW_SKILL: if (locked) return MENU_SILENT; m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
+            case MP_ROW_LATE: m->mp_late = !m->mp_late; return MENU_MOVE;
             default: return MENU_SILENT;
             }
         }

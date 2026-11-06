@@ -988,7 +988,7 @@ static void page_main(page_t *p, const menu_t *m) {
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" };
     static const char *const notes[MAIN_IDS] = {
         "Choose any level to play.",
-        "Slayer or Team Slayer with up to 7 bots.",   /* both ELFs (F15.exec: the campaign ELF's row hops to the MP ELF) */
+        "Slayer, Team Slayer, CTF or Oddball with up to 7 bots.",   /* both ELFs (F15.exec: the campaign ELF's row hops to the MP ELF) */
         "Waves of Flood or Covenant in an arena. Alone or with up to 3 bots.",
         "Model viewer: heroes, enemies, vehicles, weapons.",
         "The music player. Albums, or one track at a time.",
@@ -1753,6 +1753,10 @@ static void page_mp(page_t *p, const menu_t *m) {
     list_row_ex(p, k++, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
     list_row(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
     list_row_ex(p, k++, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL, locked ? LIST_DIM : 0);
+    {
+        const int late_live = menu_mp_net_rules(m) && !menu_mp_crossplay_on(m);
+        list_row_ex(p, k++, "JOIN IN PROGRESS", late_live ? (m->mp_late ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_LATE, late_live ? 0 : LIST_DIM);   /* faint when the match is not a network match (the cursor skips it) */
+    }
     list_row(p, k++, "GAME OPTIONS", mpo_custom_any() ? "CUSTOM" : "DEFAULT", m->mp_row == MP_ROW_OPTIONS);
     mp_hairline(p, k);
     const list_item_t start = { "START", NULL, 0, no_start ? LIST_DIM : 0 };
@@ -1782,6 +1786,12 @@ static void page_mp(page_t *p, const menu_t *m) {
         if (locked) { c.name = "BOT SKILL"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
         c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
         break;
+    case MP_ROW_LATE: {
+        static const char *const late_names[2] = { "OFF", "ON" };
+        c.name = "JOIN IN PROGRESS"; c.value = m->mp_late ? "< ON >" : "< OFF >"; c.options = late_names; c.option_count = 2; c.option_current = m->mp_late != 0;
+        c.note = m->mp_late ? "New players can join while the match runs." : "Only the players who start the match can play.";
+        break;
+    }
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
     default: c.name = "START"; c.adjustable = 0; c.note = find_off ? "Online needs Slayer, Team Slayer, CTF or Oddball, a listed score, and a Halo CE map." : map_off ? "Not available during crossplay." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
     }
