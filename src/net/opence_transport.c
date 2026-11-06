@@ -124,8 +124,9 @@ static int poll_inner(opence_transport_t *t, opence_transport_callback_t callbac
         if (!t->session->settings_valid && elapsed(now, t->started, 10000))
             return failed(t, OPENCE_TRANSPORT_TIMEOUT);
         if (t->phase == OPENCE_TRANSPORT_SEARCH) {
-            if (elapsed(now, t->started, 3000)) return failed(t, OPENCE_TRANSPORT_TIMEOUT);
-            if (t->searches < 3 && due(now, t->next_search)) {
+            /* Searches sent in about the first second after link-up got no reply (Flycast BBA): keep asking. */
+            if (elapsed(now, t->started, 8000)) return failed(t, OPENCE_TRANSPORT_TIMEOUT);
+            if (t->searches < 16 && due(now, t->next_search)) {
                 uint8_t search[16] = {0};
                 put16(search, 16u << 4 | 12u); search[2] = 1;
                 put16(search + 3, t->local_port); put16(search + 5, 2);
