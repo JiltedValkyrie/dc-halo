@@ -48,3 +48,13 @@ test('only authenticated runtime frame allows same-origin embedding',async()=>{
  for(const path of ['/runtime-frame.html','/runtime-frame'])assert.match((await worker.fetch(request(path,{headers}),e)).headers.get('Content-Security-Policy'),/script-src 'self' 'wasm-unsafe-eval' blob:;/);
  for(const path of ['/index.html','/signin'])assert.match((await worker.fetch(request(path,{headers}),e)).headers.get('Content-Security-Policy'),/script-src 'self' 'wasm-unsafe-eval';/);
 });
+test('PUBLIC_ACCESS opens the page and files, hands out a session, and stays off by default',async()=>{
+ const e={...env(),PUBLIC_ACCESS:'1',TEST_FILES:{async get(){return null},async head(){return null}}};
+ const nav=await worker.fetch(request('/signin'),e);assert.equal(nav.status,302);assert.equal(nav.headers.get('Location'),'/');
+ const page=await worker.fetch(request('/',{headers:{Accept:'text/html'}}),e);assert.equal(page.status,200);
+ const field=page.headers.get('Set-Cookie');for(const expected of ['HttpOnly','Secure','SameSite=Strict'])assert.ok(field.includes(expected));
+ assert.equal((await worker.fetch(request('/app.mjs'),e)).status,200);assert.equal((await worker.fetch(request('/files/none.cdi'),e)).status,404);
+ assert.equal((await worker.fetch(request('/api/guest-network/x'),e)).status,401);
+ const again=await worker.fetch(request('/',{headers:{Accept:'text/html',Cookie:field.split(';')[0]}}),e);assert.equal(again.headers.get('Set-Cookie'),null);
+ assert.equal((await worker.fetch(request('/files/none.cdi'),{...env(),PUBLIC_ACCESS:'0'})).status,401);
+});
