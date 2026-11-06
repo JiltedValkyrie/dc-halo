@@ -154,7 +154,8 @@ def inspect_elf(path: Path) -> dict:
             end = table.find(b'\0', name)
             if end < 0:
                 raise ValueError('ELF symbol name is unterminated.')
-            names.add(table[name:end].decode('ascii', errors='replace'))
+            # SH-4 C symbols carry the ABI's leading underscore.
+            names.add(table[name:end].decode('ascii', errors='replace').removeprefix('_'))
     missing = sorted(set(SYMBOLS) - names)
     if missing:
         raise ValueError('Native runtime symbols absent: ' + ', '.join(missing))
