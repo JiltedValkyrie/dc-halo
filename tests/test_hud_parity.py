@@ -76,7 +76,7 @@ class WeaponPrompts(unittest.TestCase):
         self.assertIn('swap_remind ? "remind_to_switch_weapons" : "swap_weapon"', HUDGAME)
 
     def test_one_weapon_battery_swap(self):   # players.c :4321-4362
-        self.assertIn("weapon_count(&weapon)<1) { reload_hold=0;return; }", LEVEL)
+        self.assertIn("weapon_count(&weapon)<1) return 0;", LEVEL)
         self.assertIn("weapon_count(&weapon)<2 ? weapon_drop_last(", LEVEL)
         self.assertIn("int weapon_drop_last(weapon_t *w,", WEAPON)
 
@@ -136,7 +136,7 @@ class PauseAndPickups(unittest.TestCase):
     def test_must_be_readied_with_a_held_trigger(self):   # players.c :4309
         self.assertIn("#define WPN_FLAG_MUST_BE_READIED (1u << 3)", (ROOT / "src" / "weapon.h").read_text(encoding="utf-8"))
         self.assertIn("!(hud_trigger && (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED))", LEVEL)
-        self.assertIn("if(hud_trigger && (weapon_def(kind)->flags & WPN_FLAG_MUST_BE_READIED)) { reload_hold=0;return; }", LEVEL)
+        self.assertIn("if(hud_trigger && (weapon_def(kind)->flags & WPN_FLAG_MUST_BE_READIED)) return 0;", LEVEL)
 
 
 if __name__ == "__main__":

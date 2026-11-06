@@ -45,16 +45,59 @@ class SkullPlaces(unittest.TestCase):
         level, gameplay = read("src/level.c"), read("src/gameplay.c")
         self.assertIn("GP_PICKUP_SKULL = GP_PICKUP_CAMO + 1", read("src/gameplay.h"))
         self.assertIn("GP_PICKUP_KINDS = GP_PICKUP_SKULL + 1", read("src/gameplay.h"))
-        self.assertIn("(PRF_SKULL_SHIPPED >> p->skull & 1u) || (profile.p.skulls_found >> p->skull & 1u)", level)   # shipped and not yet found
+        self.assertIn("if (!(PRF_SKULL_SHIPPED >> p->skull & 1u)) continue;", level)   # shipped; a found skull stays at its place until held or dropped
         self.assertIn("if (!skull_world_ok() || profile.debug_cheating || cinematic_on) return;", level)
         self.assertIn("    skull_pickups_populate(feet);", level)
-        self.assertIn("p->kind == GP_PICKUP_SKULL) continue;   /* a found skull floats", level)   # no drop physics
-        self.assertIn("else if(k==GP_PICKUP_SKULL) skull_taken((unsigned)amount-1u);", level)   # before the ammo branch that would read weapon_def(k - AMMO)
-        self.assertLess(level.index("else if(k==GP_PICKUP_SKULL) skull_taken"), level.index("else if(k>=GP_PICKUP_AMMO) hud_game_item(weapon_def(k-GP_PICKUP_AMMO)"))
-        self.assertIn("pickup.kind==GP_PICKUP_CAMO || pickup.kind==GP_PICKUP_SKULL) { }", level)   # not a weapon, not ammo
+        self.assertIn("(p->kind == GP_PICKUP_SKULL && (p->id >> 24) == 0x53u)) continue;", level)   # a skull at its place floats, a dropped one falls
         self.assertIn("const int found = prf_find(&profile, 1, skull);", level)
-        self.assertIn("p->kind == GP_PICKUP_CAMO || p->kind == GP_PICKUP_SKULL) {", gameplay)   # the sphere reach, no sight test (a skull sits on a ceiling)
-        self.assertIn("} else if (p->kind == GP_PICKUP_SKULL) {", gameplay)   # taken whole, before the >= AMMO branch
+        self.assertIn("skull_held = (uint8_t)(skull + 1u);", level)
+
+    def test_skull_is_taken_by_the_action_button_not_by_walking(self):
+        level, gameplay = read("src/level.c"), read("src/gameplay.c")
+        # gameplay_collect_inventory (the walk-over path) skips a skull whole
+        self.assertIn("if (!p->occupied || p->kind == GP_PICKUP_SKULL) continue;", gameplay)
+        collect = gameplay[gameplay.index("int gameplay_collect_inventory("):gameplay.index("int gameplay_nearest_weapon(")]
+        self.assertNotIn("GP_PICKUP_SKULL) {", collect.replace("p->kind == GP_PICKUP_SKULL) continue;", ""))
+        # the level never handles a collected skull in the walk-over chain
+        self.assertNotIn("k==GP_PICKUP_SKULL", level)
+        self.assertNotIn("pickup.kind==GP_PICKUP_SKULL", level)
+        self.assertIn("int gameplay_nearest_skull(", read("src/gameplay.h"))
+        self.assertIn("int gameplay_take_skull(", read("src/gameplay.h"))
+        # the action button path: after the weapon swap, same hold / latch as the swap, not in a cutscene, vehicle or while dead
+        self.assertIn("if(update_weapon_swap_weapons(feet)) return;", level)
+        self.assertIn("if(!skull_take_offer(feet)) reload_hold=0;", level)
+        take = level[level.index("static int skull_take_offer(const float feet[3]) {"):level.index("static void update_weapon_swap(const float feet[3]) {")]
+        self.assertIn("if(!skull_world_ok() || !campaign_armed || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;", take)
+        self.assertIn("if(reload_hold>0 && !swap_latched) {", take)   # a held button across a pause / cutscene (swap_latched is set there) takes nothing
+        self.assertIn("gameplay_nearest_skull(&gameplay,feet,SKULL_TAKE_REACH,&combat_world)", take)
+        self.assertIn("tap=reload_hold>0 && reload_hold<SWAP_HOLD_TICKS*GP_STEP && !swap_latched;", level)   # the release of a press that took / dropped a skull is no tap
+        self.assertIn("return swap_slot>=0 || skull_offer || skull_held ? tap : held;", level)   # tap-on-release whenever a skull is on offer or in hand (Parity BACK 2026-11-06)
+        # menu / pause / cutscene exits latch the button
+        self.assertGreaterEqual(level.count("swap_latched=1"), 3)
+
+    def test_prompt_words_are_gouaches(self):
+        hud = read("src/hud_game.c")
+        self.assertIn('skull_drop_prompt ? "Hold " : "Press "', hud)
+        self.assertIn('" to %s the %s skull", skull_drop_prompt ? "put down" : "pick up", skull_name', hud)   # "put down", not "drop": drop reads like losing it
+        self.assertIn("top right of the picture", read("docs/CONTROLS.md"))   # the toast; SAVING is the bottom right corner
+
+    def test_held_skull_melee_drop_and_revert(self):
+        level = read("src/level.c")
+        self.assertIn("#define SKULL_MELEE_SCALE 3.0f", level)
+        blow = level[level.index("static void player_melee_blow(void) {"):level.index("if(r.device>=0) devices_melee_open")]
+        self.assertIn("if(skull_held && skull_world_ok()) {", blow)
+        for field in ("damage_min", "damage_lo", "damage_hi"):
+            self.assertIn("held_blow.%s*=SKULL_MELEE_SCALE" % field, blow)
+        self.assertIn("m=&held_blow;", blow)
+        self.assertIn("if(skull_held && gameplay.player.dead) skull_drop(feet);", level)   # death drops it
+        self.assertIn("if(reload_hold>=SWAP_HOLD_TICKS*GP_STEP) { swap_latched=1; skull_drop(feet); hud_game_skull_prompt(NULL,0); }", level)   # the held button drops it
+        self.assertIn("skull_held=0;skull_offer=0;", level)   # a (re)loaded scene holds nothing: the skull is back at its place
+        self.assertIn("static int skull_free(unsigned skull) {", level)
+        self.assertIn("#define SKULL_DROP_ID(skull, serial) (0x54000000u", level)
+        # no Oddball perks: no speed change, no fire or grenade block tied to the held skull
+        for needle in ("skull_held*", "skull_held ?", "0.75f"):
+            self.assertNotIn(needle, level[level.index("static uint8_t skull_held;"):level.index("static int skull_option;")])
+        self.assertNotIn("if(skull_held) fire", level)
 
     def test_effects_sit_behind_the_one_gate(self):
         level, gameplay, weapon = read("src/level.c"), read("src/gameplay.c"), read("src/weapon.c")

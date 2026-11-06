@@ -2334,16 +2334,28 @@ static void skull_effects(void) {
         CHECK(NEAR(game.actors[r1].max_body, 2.0f * eb, 1e-4f) && NEAR(game.actors[r1].health, 0.5f * eb, 1e-4f), "MYTHIC on after a save made with it off: the saved health is kept, not topped up");
     }
     gameplay_set_skulls(0);
-    /* the found-skull pickup: kind SKULL, amount = skull + 1, taken whole by walking into it, then gone for good */
+    /* the found-skull pickup: kind SKULL, amount = skull + 1, taken with the action button (never by walking into it), then spent for the run */
     gameplay_init(&game, 1, 7);
     gameplay_collected_t got;
     CHECK(gameplay_spawn_pickup(&game, 0x53000004u, 0, GP_PICKUP_SKULL, 5, player) >= 0, "the skull pickup spawns");
-    CHECK(gameplay_collect(&game, player, 0, &got, NULL) && got.kind == GP_PICKUP_SKULL && got.amount == 5, "walking into it takes it whole");
-    CHECK(!gameplay_collect(&game, player, 0, &got, NULL) && gameplay_spawn_pickup(&game, 0x53000004u, 0, GP_PICKUP_SKULL, 5, player) == GP_SPAWN_DEAD, "taken: it is gone for the run");
+    CHECK(!gameplay_collect(&game, player, 0, &got, NULL), "walking into a skull takes nothing");
+    const int near_slot = gameplay_nearest_skull(&game, player, 1.0f, NULL);
+    CHECK(near_slot >= 0, "the action button finds it inside the reach");
+    CHECK(gameplay_take_skull(&game, near_slot) == 4, "taking it gives the skull number");
+    CHECK(gameplay_nearest_skull(&game, player, 1.0f, NULL) < 0 && gameplay_spawn_pickup(&game, 0x53000004u, 0, GP_PICKUP_SKULL, 5, player) == GP_SPAWN_DEAD, "taken: it is gone for the run");
+    CHECK(gameplay_take_skull(&game, near_slot) < 0, "a slot that is empty gives nothing");
     CHECK(gameplay_spawn_pickup(&game, 0x53000005u, 0, GP_PICKUP_SKULL, 0, player) == GP_SPAWN_INVALID, "a skull pickup with no skull is refused");
     const float far_away[3] = { 5, 0, 0 };
     gameplay_spawn_pickup(&game, 0x53000006u, 0, GP_PICKUP_SKULL, 1, far_away);
-    CHECK(!gameplay_collect(&game, player, 0, &got, NULL), "out of reach it stays");
+    CHECK(gameplay_nearest_skull(&game, player, 1.0f, NULL) < 0, "out of reach it stays");
+    {   /* a wall between the player and the skull: no pickup through it; a dead player takes nothing */
+        fixture_t f = {.blocked = 1}; gameplay_world_t w = world(&f);
+        gameplay_init(&game, 1, 7);
+        gameplay_spawn_pickup(&game, 0x53000001u, 0, GP_PICKUP_SKULL, 2, player);
+        CHECK(gameplay_nearest_skull(&game, player, 1.0f, &w) < 0, "not through a wall");
+        game.player.dead = 1;
+        CHECK(gameplay_nearest_skull(&game, player, 1.0f, NULL) < 0, "a dead player takes nothing");
+    }
 }
 
 static void combat_a10(void) {
