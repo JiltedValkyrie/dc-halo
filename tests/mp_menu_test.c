@@ -158,6 +158,9 @@ int main(void) {
     tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT); CHECK(m.mp_skill == MENU_MP_SKILLS - 1);
     /* A on a value row does nothing; START (this test links menu.c alone: no link, menu_net_host NULL) asks for the match at once */
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.launch_level == 0);
+    /* JOIN IN PROGRESS: default ON (F-NET-REJOIN), LEFT / RIGHT flips it */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_LATE && m.mp_late == 1);
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_late == 0); CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_late == 1);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_START);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE); tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_START);   /* wraps */
