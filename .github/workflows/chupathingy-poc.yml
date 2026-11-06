@@ -1,0 +1,45 @@
+name: Chupathingy POC
+
+on:
+  push:
+    branches: [feature/chupathingy-crossplay-spike]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preserve exact source for reproducible review
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p poc-evidence
+          git rev-parse HEAD > poc-evidence/revision.txt
+          git archive --format=tar HEAD src tests tools docs mk Makefile AGENTS.md LEADAGENT.md LICENSE requirements.txt | gzip > poc-evidence/source.tar.gz
+          git archive --format=tar 30554dafbc34e0cd5de40179639f34bc4ed23caf src tests mk | gzip > poc-evidence/native-checkpoint.tar.gz
+          sha256sum poc-evidence/*.tar.gz > poc-evidence/SHA256SUMS
+      - name: Focused discovery tests
+        run: python -m unittest discover -s tests -p 'test_chupathingy_probe.py' -v
+      - name: Runtime POC tests when present
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f tools/net/run_chupathingy_tests.py; then
+            python tools/net/run_chupathingy_tests.py --report poc-evidence/host-tests.json
+          fi
+      - name: Private review evidence (no game assets)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: chupathingy-poc-${{ github.sha }}
+          path: poc-evidence/
+          retention-days: 1
+          if-no-files-found: error
