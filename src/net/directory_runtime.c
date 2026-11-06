@@ -10,7 +10,6 @@
 #include "../net.h"
 #include "../net_limits.h"
 #include "../map_mp.h"
-#include "../mp_types.h"
 #include "../mp_data.h"
 #include "../net_proto.h"
 #include <kos.h>
@@ -298,7 +297,7 @@ void directory_runtime_poll(void) {
                     memcpy(row->id,e->id,sizeof row->id);clean_text(row->name,sizeof row->name,e->name);
                     const map_mp_t *map=map_mp(MAP_MP_FIRST+e->map);
                     clean_text(row->map,sizeof row->map,map?map->info.title:"UNAVAILABLE");
-                    clean_text(row->mode,sizeof row->mode,e->mode<MP_TYPE_COUNT?mp_type_names[e->mode]:"?");
+                    clean_text(row->mode,sizeof row->mode,net_game_name(e->mode));
                     row->players=e->players;row->capacity=e->capacity;row->protocol=DB_PROTOCOL_DCE;
                     row->joinable=job->compatible[i]&&net_limit_row_open(e->players,e->capacity,e->flags,net_link_type());
                 }
