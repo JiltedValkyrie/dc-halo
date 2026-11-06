@@ -439,7 +439,8 @@ static void native_tick(menu_t *m) {
         if (native->probe_taken) return; /* loader/world borrower still owns this loan */
 #endif
         if (native->failure) {
-            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED : MENU_NATIVE_CONNECTION;
+            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED :
+                native->transport_error == OPENCE_TRANSPORT_IN_GAME ? MENU_NATIVE_GAME_RUNNING : MENU_NATIVE_CONNECTION;
             v->status = native->failure == OPENCE_LOBBY_REFUSED ? NET_PLAY_REFUSED : NET_PLAY_LOST;
             v->lost = native->failure != OPENCE_LOBBY_DATA; v->ind.state = v->lost ? NET_IND_LOST : NET_IND_NONE;
         }
