@@ -24,7 +24,9 @@ static model_t models[4];
 static devices_t devices;
 static gameplay_t gameplay;
 static int device_posable(const model_t *m) { (void)m; return 1; }
-static int amove_on(void) { return 0; }
+static int amove_on_flag, amove_air;
+static int amove_on(void) { return amove_on_flag; }
+static int amove_airborne(unsigned body) { (void)body; return amove_air; }
 static void amove_moved(unsigned body, const float pos[3]) { (void)body; (void)pos; }
 static float travel = 48.0f;   /* the platform's rise */
 static void pose_device(const model_t *m, const device_t *dev, anim_mat_t *skin) {
@@ -40,6 +42,7 @@ static int failed;
 #include "level_elevator_block.h"
 
 /* A platform box 4 x 4 wu, 0.4 thick, its top at z = 0 when the device position is 0 (the lift_a platform), at the origin. */
+static float box_lo_z = -0.4f, box_half = 2.0f;
 static void platform(void) {
     memset(&devices, 0, sizeof(devices));
     memset(&gameplay, 0, sizeof(gameplay));
@@ -52,7 +55,7 @@ static void platform(void) {
     placement_count = 1;
     device_t *dev = &devices.dev[3];
     dev->valid = dev->bound = 1; dev->type = 1; dev->position = 0.0f; dev->elevator = 1;
-    const float pos[3] = { 0, 0, 0 }, rot[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, lo[3] = { -2, -2, -0.4f }, hi[3] = { 2, 2, 0.0f };
+    const float pos[3] = { 0, 0, 0 }, rot[9] = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, lo[3] = { -box_half, -box_half, box_lo_z }, hi[3] = { box_half, box_half, 0.0f };
     devices_add(&devices, 3, pos, rot, lo, hi);
     devices.boxes[0].model = (const coll_model_t *)&devices;   /* a collision node: any non NULL pointer, devices_box_pose only checks it */
     static const float ident[12] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
@@ -87,14 +90,14 @@ static void frame(rider_t *r, float *position, float target, float speed, int ca
     const float dt = 1.0f / 30.0f;
     rider_step(r, dt);
     float feet_bottom[3] = { 0.5f, 0.5f, r->z };
-    if (carry) lift_contact(feet_bottom, 1);
+    if (carry) lift_contact(feet_bottom, r->grounded);
     float step = speed * dt / travel;
     if (*position < target) { *position += step; if (*position > target) *position = target; }
     else if (*position > target) { *position -= step; if (*position < target) *position = target; }
     set_position(*position);
     devices_refresh_poses(0);
     float cam[3] = { 0.5f, 0.5f, r->z + 1.0f };
-    if (carry) { lift_carry(cam); r->z = cam[2] - 1.0f; }
+    if (carry) { lift_carry(cam, feet_bottom); r->z = cam[2] - 1.0f; }
     else memset(lift_delta, 0, sizeof(lift_delta));
     *cam_z = cam[2];
 }
@@ -189,12 +192,13 @@ static void test_an_actor_on_the_platform_is_carried(void) {
     a->pos[0] = 0.5f; a->pos[1] = 0.5f; a->pos[2] = top();
     set_position(0.8f); devices_refresh_poses(0);
     float cam[3] = { 50, 50, 50 };
-    lift_carry(cam);
+    const float far_feet[3] = { 50, 50, 50 };
+    lift_carry(cam, far_feet);
     CHECK(fabsf(a->pos[2] - top()) < 0.001f && fabsf(cam[2] - 50.0f) < 1e-6f);   /* an actor by its feet; the player not (he never touched it) */
     a->pos[0] = 9.0f;                                 /* beside the lift */
     const float z = a->pos[2];
     set_position(0.5f); devices_refresh_poses(0);
-    lift_carry(cam);
+    lift_carry(cam, far_feet);
     CHECK(a->pos[2] == z);
 }
 
@@ -213,16 +217,16 @@ static void real_ride(float v_pos, float a_pos, float travel_wu, int carry, int 
     float lowest_top = top();
     for (int i = 0; i < 40; i++) {                    /* standing on the resting platform */
         rider_step(&r, dt);
-        lift_contact((const float[3]){ 0.5f, 0.5f, r.z }, 1);
+        lift_contact((const float[3]){ 0.5f, 0.5f, r.z }, r.grounded);
         devices_update(&devices, dt, NULL, 0); devices_refresh_poses(0);
-        float cam[3] = { 0, 0, r.z + 1.0f }; if (carry) { lift_carry(cam); r.z = cam[2] - 1.0f; } else memset(lift_delta, 0, sizeof(lift_delta));
+        float cam[3] = { 0, 0, r.z + 1.0f }; if (carry) { lift_carry(cam, (const float[3]){ 0.5f, 0.5f, r.z }); r.z = cam[2] - 1.0f; } else memset(lift_delta, 0, sizeof(lift_delta));
     }
     devices_group_set(&devices, 0, down_first ? 0.0f : 1.0f);   /* the control is pressed */
     for (int i = 0; i < 30 * 60; i++) {
         rider_step(&r, dt);
-        lift_contact((const float[3]){ 0.5f, 0.5f, r.z }, 1);
+        lift_contact((const float[3]){ 0.5f, 0.5f, r.z }, r.grounded);
         devices_update(&devices, dt, NULL, 0); devices_refresh_poses(0);
-        float cam[3] = { 0, 0, r.z + 1.0f }; if (carry) { lift_carry(cam); r.z = cam[2] - 1.0f; } else memset(lift_delta, 0, sizeof(lift_delta));
+        float cam[3] = { 0, 0, r.z + 1.0f }; if (carry) { lift_carry(cam, (const float[3]){ 0.5f, 0.5f, r.z }); r.z = cam[2] - 1.0f; } else memset(lift_delta, 0, sizeof(lift_delta));
         if (top() < lowest_top) lowest_top = top();
     }
     *out = r;
@@ -275,6 +279,80 @@ static void test_the_lift_survives_a_bsp_switch(void) {
     CHECK(devices.dev[3].position == 0.0f && top() < bottom - 39.0f);   /* back across the whole travel (the harness pose raises the platform with the position) */
 }
 
+
+/* THE MAW (her report 2026-11-06): d40's six engine pistons (enc5_1_pistons1-3, pistonn1-3, elevator bit) retract to uncover the reactor cores; their collision box is as tall as the travel, and the old bounds
+ * test carried every unit beside, above or inside it. A unit is carried ONLY while it STANDS on the top (Halo: DCE DEPARTURE, stricter than OpenCE bipeds.c :3003-3030). The box here: 1 x 1 wu, 10 wu tall,
+ * its top at z = travel * position; the piston retracts (position 1 -> 0.9, 4.8 wu down). */
+static void tall_piston(void) {
+    box_lo_z = -10.0f; box_half = 0.5f;
+    platform();
+    box_lo_z = -0.4f; box_half = 2.0f;
+    set_position(1.0f); devices_refresh_poses(1);
+}
+/* 1 when a player at (x, y) with his sole at `sole` is pulled down with the retracting piston; `remember` starts with the 60 tick memory already set (he stood on it a moment ago) */
+static int player_pulled(float x, float y, float sole_dz, int grounded, int remember) {
+    tall_piston();
+    elevator_clear(&player_lift);
+    if (remember) { player_lift.device = 3; player_lift.ticks = ELEVATOR_STICKY_TICKS; }
+    const float feet[3] = { x, y, top() + sole_dz };
+    lift_contact(feet, grounded);
+    set_position(0.9f); devices_refresh_poses(0);
+    CHECK(lift_delta[3][2] < -4.0f);
+    float cam[3] = { x, y, feet[2] + 1.0f };
+    lift_carry(cam, feet);
+    return cam[2] < feet[2] + 1.0f - 4.0f;
+}
+static int actor_pulled(float x, float y, float sole_dz, int airborne) {
+    tall_piston();
+    gameplay_actor_t *a = &gameplay.actors[0];
+    memset(a, 0, sizeof(*a));
+    a->occupied = 1; a->state = GP_IDLE;
+    a->pos[0] = x; a->pos[1] = y; a->pos[2] = top() + sole_dz;
+    amove_on_flag = airborne; amove_air = airborne;
+    const float z = a->pos[2];
+    set_position(0.9f); devices_refresh_poses(0);
+    float cam[3] = { 90, 90, 90 }, far_feet[3] = { 90, 90, 90 };
+    lift_carry(cam, far_feet);
+    amove_on_flag = 0; amove_air = 0;
+    return a->pos[2] < z - 4.0f;
+}
+static void test_only_the_top_carries(void) {
+    /* the player */
+    CHECK(player_pulled(0.0f, 0.0f, 0.0f, 1, 0));            /* standing on it: carried */
+    CHECK(player_pulled(0.0f, 0.0f, 0.03f, 1, 0));           /* a hair above the top (the ground-follow margin) */
+    CHECK(player_pulled(0.6f, 0.0f, 0.0f, 1, 0));            /* a foot on the edge (centre within the radius of the top) */
+    CHECK(!player_pulled(0.0f, 0.0f, 3.0f, 1, 0));           /* ABOVE it, on a floor three wu up over the shaft */
+    CHECK(!player_pulled(0.0f, 0.0f, -6.0f, 1, 0));          /* BELOW its top, inside the tall box's lower part */
+    CHECK(!player_pulled(0.0f, 0.0f, -60.0f, 1, 0));         /* far below the box */
+    CHECK(!player_pulled(0.0f, 0.0f, -0.4f, 1, 0));          /* under the top by more than the band */
+    CHECK(!player_pulled(3.0f, 0.0f, 0.0f, 1, 0));           /* BESIDE it, on the floor next to the shaft, level with its top */
+    CHECK(!player_pulled(0.0f, 3.0f, 0.0f, 1, 0));
+    CHECK(!player_pulled(0.0f, 0.0f, 0.0f, 0, 0));           /* in the air at the top: not a contact (a fresh touch needs him standing) */
+    /* the 60 tick memory (a jump or a fall off the platform keeps the ride) carries him only while he is still over the top and not below it */
+    CHECK(player_pulled(0.0f, 0.0f, 1.0f, 0, 1));            /* jumped: still over it, above its top: carried (bipeds.c :4008) */
+    CHECK(!player_pulled(3.0f, 0.0f, 0.0f, 1, 1));           /* stepped off beside it: the memory does not drag him */
+    CHECK(!player_pulled(0.0f, 0.0f, -3.0f, 1, 1));          /* below its top: never */
+    CHECK(player_pulled(0.0f, 0.0f, 0.0f, 1, 1));            /* on it with the memory: carried */
+    /* the actors */
+    CHECK(actor_pulled(0.0f, 0.0f, 0.0f, 0));                /* standing on it: carried */
+    CHECK(!actor_pulled(0.0f, 0.0f, 3.0f, 0));               /* above */
+    CHECK(!actor_pulled(0.0f, 0.0f, -6.0f, 0));              /* below its top, inside the box */
+    CHECK(!actor_pulled(0.0f, 0.0f, -60.0f, 0));             /* far below */
+    CHECK(!actor_pulled(3.0f, 0.0f, 0.0f, 0));               /* beside */
+    CHECK(!actor_pulled(0.0f, 0.0f, 0.0f, 1));               /* in the air */
+    /* the platform the fix must not change: c10 lift_a's slab (4 x 4, 0.4 thick) still carries its rider at rest and moving, covered by the ride tests above */
+    platform();
+    set_position(1.0f); devices_refresh_poses(1);
+    elevator_clear(&player_lift);
+    const float on[3] = { 1.9f, -1.9f, top() };               /* a foot near the platform's corner */
+    lift_contact(on, 1);
+    CHECK(elevator_carries(&player_lift, 3));
+    const float under[3] = { 0.0f, 0.0f, top() - 0.3f };      /* inside the slab (0.4 thick): not standing on it */
+    elevator_clear(&player_lift);
+    lift_contact(under, 1);
+    CHECK(!elevator_carries(&player_lift, 3));
+}
+
 int main(void) {
     test_descent_without_the_carry_is_the_bug();
     test_descent_with_the_carry_is_smooth();
@@ -285,6 +363,7 @@ int main(void) {
     test_real_lift_speeds();
     test_the_lift_survives_a_bsp_switch();
     test_an_actor_on_the_platform_is_carried();
+    test_only_the_top_carries();
     if (failed) { printf("elevator: FAILED\n"); return 1; }
     printf("elevator: ok\n");
     return 0;

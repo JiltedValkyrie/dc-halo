@@ -676,8 +676,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_QUALITY:
             *label = "QUALITY";
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-            *note = m->campaign_active ? "Sets all but resolution and AGE. XTREME asks first. In a match: 90% distance."   /* F15.d: level.c video_apply_options; Gouache + Scholar 11-03 */
-                                       : "Sets every tab, AGE aside. In a match: 90% distance.";
+            *note = m->campaign_active ? "Sets all but resolution and AGE. XTREME asks first. In a match: 100% distance."   /* F15.d: level.c video_apply_options; Gouache + Scholar 11-03 */
+                                       : "Sets every tab, AGE aside. In a match: 100% distance.";
 #else
             *note = m->campaign_active ? "Sets every option but resolution and AGE. XTREME asks first."
                                        : "Sets every tab at once, AGE aside. Change one and it reads CUSTOM.";

@@ -1049,7 +1049,7 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
 static void mp_cloth_draw(void);   /* the flags' cloth, after the opaque models (below mp_art_sync) */
 static void mp_art_sync(void);   /* sync_actor_models: the flag, ball and track flags of the match's type */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
-#define MP_DRAW_OPTION VIDEO_DRAW_XTREME   /* F15.d (her b3 item 2): a match draws at 90 %; DEPARTURE: a Dreamcast video option */
+#define MP_DRAW_OPTION VIDEO_DRAW_MP   /* F15.d (her b3 item 2), 100 % since F-MP-DRAW-100 (her order 2026-11-06; menu.h VIDEO_DRAW_MP); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
@@ -7840,7 +7840,7 @@ static void devices_refresh_poses(int all) {
     }
     if(all) memset(lift_delta,0,sizeof(lift_delta));   /* a load or a restore moves the platform from its bind pose to its state: nobody rides that */
 }
-/* Before the devices move: is the player's body on a lift (OpenCE: his collision touched the machine this tick)? */
+/* Before the devices move: is the player's body STANDING on a lift's top (OpenCE: his collision touched the machine this tick; ours is stricter, src/elevator.h)? feet_bottom = the sole; a fresh contact needs him grounded. */
 static void lift_contact(const float feet_bottom[3],int touching_allowed) {
     int touched=-1;
     if(touching_allowed && devices.count)
@@ -7850,15 +7850,25 @@ static void lift_contact(const float feet_bottom[3],int touching_allowed) {
         }
     elevator_update(&player_lift,touched);
 }
-/* After the devices moved: carry what stands on a lift by what the platform moved (the player while he remembers it, an actor by its feet). */
-static void lift_carry(float cam_pos[3]) {
+/* After the devices moved: carry what stands on a lift by what the platform moved (the player while he remembers it AND still rides it, an actor by its feet). feet_bottom = the player's sole before the carry. */
+static int lift_rider_over(unsigned id,const float feet_bottom[3],const float d[3]) {
+    for(unsigned b=0;b<devices.count;b++) {
+        const device_box_t *box=&devices.boxes[b];
+        if(box->id!=id) continue;
+        const float old_lo[3]={box->world_lo[0]-d[0],box->world_lo[1]-d[1],box->world_lo[2]-d[2]},old_hi[3]={box->world_hi[0]-d[0],box->world_hi[1]-d[1],box->world_hi[2]-d[2]};
+        if(elevator_still_riding(feet_bottom,COLL_RADIUS,old_lo,old_hi)) return 1;
+    }
+    return 0;
+}
+static void lift_carry(float cam_pos[3],const float feet_bottom[3]) {
     for(unsigned id=0;id<DEVICE_NAMES;id++) {
         const float *d=lift_delta[id];
         if(!lift_dev[id] || (d[0]==0.0f && d[1]==0.0f && d[2]==0.0f)) continue;
-        if(elevator_carries(&player_lift,(int)id)) { cam_pos[0]+=d[0];cam_pos[1]+=d[1];cam_pos[2]+=d[2]; }
+        if(elevator_carries(&player_lift,(int)id) && lift_rider_over(id,feet_bottom,d)) { cam_pos[0]+=d[0];cam_pos[1]+=d[1];cam_pos[2]+=d[2]; }   /* beside it or below its top: the memory does not drag him */
         for(int s=0;s<GP_MAX_ACTORS;s++) {
             gameplay_actor_t *a=&gameplay.actors[s];
             if(!a->occupied || a->state==GP_DEAD || (a->ai_flags&GP_AI_SEATED)) continue;
+            if(amove_on() && amove_airborne((unsigned)s)) continue;   /* standing on it: a body in the air is not carried */
             for(unsigned b=0;b<devices.count;b++) {
                 const device_box_t *box=&devices.boxes[b];
                 if(box->id!=id) continue;
@@ -34931,11 +34941,11 @@ after_input:
                     memcpy(list[listed].centre,a->pos,12);list[listed].radius=DEVICE_BIPED_RADIUS;
                     list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:259 !game_team_is_enemy(_game_team_player, unit owner team) */
                 }
-                lift_contact((const float[3]){feet[0],feet[1],feet[2]-COLL_RADIUS},campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0);
+                lift_contact(feet,campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0 && grounded);   /* the sole (feet[2] is the ground under him); a fresh contact needs him standing */
                 PHYS_JOB(PS_DEVICES, devices_update(&devices,dt,list,listed));
                 for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) device_sound(machine_sound.pos,machine_sound.tag,200,machine_sound.min_dist,machine_sound.max_dist);   /* devices.c device_effect_new: the impulse sound at the device */
                 devices_refresh_poses(0);
-                lift_carry(cam);   /* a rider of a lift moves with it (the feet were above the platform before it moved: cam follows the same displacement) */
+                lift_carry(cam,feet);   /* a rider of a lift moves with it (the feet were on the platform's top before it moved: cam follows the same displacement) */
                 for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.dev[i].valid) {
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
                 }
