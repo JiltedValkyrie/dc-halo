@@ -42429,8 +42429,8 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);
         mp_vram_min_end();
         mp_fonts_close();   /* F-MP-SAIRA: before the next load's PVR set-up */
-        mp_round_over = online && r->match.game.over;
         if (status == 5 && !online && !native_probe) continue;   /* online rematch needs a fresh host ticket */
+        mp_round_over = online && r->match.game.over;
         result = status == 6 || status == 1 ? 0 : -1;
         break;
     }
