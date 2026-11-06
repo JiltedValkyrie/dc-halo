@@ -4189,7 +4189,13 @@ static detail_fade_t world_env_fade;
  * direction (wall MEDIUM). */
 #define ENV_PROBES 16   /* 12 + the glass maps (a10: 4 glass cubes) */
 #define ENV_PROBE_DATA_INDEX 0xB2   /* bitmaps.pak: a VQ sphere map's 32 x 32 RGB565 twiddled probe row, same tag (agreed with 6f 2026-10-27); never uploaded */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* F-B14-OFFSET: a slot's 4 KB comes from the heap on first use: a match reads few maps */
+static struct { int entry; uint32_t tag; uint8_t state; env_probe_t *probe; } env_probes[ENV_PROBES];   /* state 0 free, 1 ready, 2 unreadable */
+#define ENV_PROBE_PTR(i) (env_probes[i].probe)
+#else
 static struct { int entry; uint32_t tag; uint8_t state; env_probe_t probe; } env_probes[ENV_PROBES];   /* state 0 free, 1 ready, 2 unreadable */
+#define ENV_PROBE_PTR(i) (&env_probes[i].probe)
+#endif
 static unsigned env_probe_next;   /* round robin slot when the table is full */
 
 /* The RAM copy of sphere map `entry` (env_probe.h), read from bitmaps.pak on first use (2 KB); NULL when it cannot be (not a twiddled
@@ -4202,7 +4208,7 @@ static const env_probe_t *env_probe_for(int entry) {
     int slot = -1;
     for (int i = 0; i < ENV_PROBES; i++) {
         if (env_probes[i].state && env_probes[i].entry == entry && env_probes[i].tag == e->tag)
-            return env_probes[i].state == 1 ? &env_probes[i].probe : NULL;
+            return env_probes[i].state == 1 ? ENV_PROBE_PTR(i) : NULL;
         if (!env_probes[i].state && slot < 0)
             slot = i;
     }
@@ -4221,9 +4227,13 @@ static const env_probe_t *env_probe_for(int entry) {
     env_probes[slot].state = 2;
     if (off < 0 || !read_at(pak, at, level, sizeof(level)))
         return NULL;
-    env_probe_build(&env_probes[slot].probe, level);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (!env_probes[slot].probe && !(env_probes[slot].probe = malloc(sizeof(env_probe_t))))
+        return NULL;   /* no tint, as an unreadable map */
+#endif
+    env_probe_build(ENV_PROBE_PTR(slot), level);
     env_probes[slot].state = 1;
-    return &env_probes[slot].probe;
+    return ENV_PROBE_PTR(slot);
 }
 
 
