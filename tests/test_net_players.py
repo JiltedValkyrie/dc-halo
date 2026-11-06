@@ -129,15 +129,17 @@ class Match(unittest.TestCase):
         row = re.findall(r"FINAL \S+ humans (\d) bots (\d)(?: slot \d)? kills ([\d ]+)", text)[-1]
         return int(row[0]), int(row[1]), [int(k) for k in row[2].split()]
 
-    def sim_env_console(self, offset, *args, drop=None):
+    def sim_env_console(self, offset, *args, drop=None, stall_ok=False):
         env = dict(os.environ, NET_PC_PORT_OFFSET=str(offset), NET_DEMO_LOSS="0")
+        if stall_ok:
+            env["SIM_STALL_OK"] = "1"
         if drop:
             env["SIM_DROP"] = drop
         return subprocess.Popen([str(self.exe), *map(str, args)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
     def test_modem_like_stall_under_the_drop_timer_keeps_the_seat(self):
         base = random.randrange(20000, 50000)
-        host = self.console(base, "host", 2, 1, 16, 0)
+        host = self.sim_env_console(base, "host", 2, 1, 16, 0, stall_ok=True)
         guest = self.sim_env_console(base + 10, "join", "127.0.0.1", 5150 + base, "G1", 16, 0, drop="3,12")
         codes, out = self.finish([host, guest], 60)
         self.assertEqual(codes, [0, 0], out)
