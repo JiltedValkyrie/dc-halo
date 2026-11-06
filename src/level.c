@@ -9769,6 +9769,10 @@ static int load_models(const char *name) {
         p->ff_terminal = (uint8_t)(firefight_mode && ff_term.on && i == ff_scenery + ff_term.row);   /* the BUY TERMINAL (firefight_ring_rows' last row) */
         p->model = (uint16_t)loaded_as[slot];
         memcpy(p->pos, f, 12);
+#if DCE_MULTIPLAYER
+        if (mp_mode) euler_ce_rotation(f[3], f[4], f[5], 0.0f, p->r);   /* issue 16: a match's placements take OpenCE's order (objects.c:3947, euler_ce.h), drawn and collided; a campaign row keeps rotation() */
+        else
+#endif
         rotation(f[3], f[4], f[5], p->r);
         p->scale = p->ff_terminal ? FFT_SCALE : 1.0f;   /* the BUY TERMINAL at half width and height (tester report b8) */
         p->script_name=-1;   /* assign_script_names, once every row is in */
