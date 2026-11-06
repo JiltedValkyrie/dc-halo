@@ -140,6 +140,7 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
     case OPENCE_DIST_SYNCHRONIZED: from_client = 0; reliable = 1; break;
     case OPENCE_DIST_READY: from_client = 1; reliable = 1; break;
     case OPENCE_DIST_HITS: from_client = 1; reliable = 1; stride = 108; break;
+    case OPENCE_DIST_FIRE_ORIGINS: from_client = 1; reliable = 0; stride = 8; break;
     case OPENCE_DIST_INPUTS: from_client = 1; reliable = 0; stride = 52; break;
     case OPENCE_DIST_ACTIONS: from_client = 0; reliable = 0; break;
     case OPENCE_DIST_PINGS: from_client = 0; reliable = 0; stride = 4; break;
@@ -572,6 +573,49 @@ int opence_dist_notice(const opence_dist_view_t *view, opence_host_notice_t *out
     }
     *out = v;
     return OPENCE_DIST_OK;
+}
+
+size_t opence_dist_encode_prediction(void *dst, size_t cap, const opence_unit_state_t *v)
+{
+    if (!dst || !v || !object_id(v->unit_id) || v->player >= 128 ||
+        (v->flags & (OPENCE_UNIT_ALIVE | OPENCE_UNIT_PLACED)) !=
+            (OPENCE_UNIT_ALIVE | OPENCE_UNIT_PLACED) ||
+        (v->flags & (OPENCE_UNIT_PREDICTED | OPENCE_UNIT_FRIENDLY_FIRE | OPENCE_UNIT_VEHICLE_KILL)) ||
+        (v->parts & (OPENCE_UNIT_RIDING | OPENCE_UNIT_KILLER)) ||
+        v->vehicle_id != -1 || !point(v->position,32768) || (v->unit_flags & 0xfc)) return 0;
+    unsigned parts=0;
+    if (v->up[0] || v->up[1] || v->up[2] != 32767) parts |= OPENCE_UNIT_UP;
+    if (v->damage[0] || v->damage[1] || v->damage[2] || v->damage[3]) parts |= OPENCE_UNIT_DAMAGE;
+    if (v->powerup_ticks[0] || v->powerup_ticks[1]) parts |= OPENCE_UNIT_POWERUPS;
+    if (v->unit_flags || v->camouflage) parts |= OPENCE_UNIT_CAMOUFLAGE;
+    const size_t n=35u + ((parts & OPENCE_UNIT_UP)?6u:0u) +
+        ((parts & OPENCE_UNIT_DAMAGE)?8u:0u) + ((parts & OPENCE_UNIT_POWERUPS)?4u:0u) +
+        ((parts & OPENCE_UNIT_CAMOUFLAGE)?2u:0u);
+    if (cap<n) return 0;
+    uint8_t *p=dst;
+    p[0]=v->player;p[1]=v->flags;p[2]=(uint8_t)parts;p+=3;
+    w32(p,(uint32_t)v->unit_id);p+=4;
+    for(unsigned i=0;i<3;i++,p+=4) wf32(p,v->position[i]);
+    for(unsigned i=0;i<3;i++,p+=2) w16(p,(uint16_t)v->velocity[i]);
+    for(unsigned i=0;i<3;i++,p+=2) w16(p,(uint16_t)v->forward[i]);
+    if(parts & OPENCE_UNIT_UP) for(unsigned i=0;i<3;i++,p+=2) w16(p,(uint16_t)v->up[i]);
+    w16(p,v->body);w16(p+2,v->shield);p+=4;
+    if(parts & OPENCE_UNIT_DAMAGE) for(unsigned i=0;i<4;i++,p+=2) w16(p,v->damage[i]);
+    if(parts & OPENCE_UNIT_POWERUPS) for(unsigned i=0;i<2;i++,p+=2) w16(p,(uint16_t)v->powerup_ticks[i]);
+    if(parts & OPENCE_UNIT_CAMOUFLAGE) {p[0]=v->unit_flags;p[1]=v->camouflage;}
+    return n;
+}
+
+size_t opence_dist_encode_fire_origin(void *dst, size_t cap, const opence_fire_origin_t *v)
+{
+    if (!dst || !v || cap < 8 || v->player >= 128) return 0;
+    /* Exact unpack/reach test from network_damage.c2795-2818; quantization at
+     * the sphere boundary can make an otherwise valid float offset too far. */
+    const float x=v->offset[0]/4096.0f,y=v->offset[1]/4096.0f,z=v->offset[2]/4096.0f;
+    if (x*x+y*y+z*z > .4f*.4f) return 0;
+    uint8_t *p=dst;p[0]=v->player;p[1]=0;
+    for(unsigned i=0;i<3;i++)w16(p+2+2*i,(uint16_t)v->offset[i]);
+    return 8;
 }
 
 size_t opence_dist_encode_input(void *dst, size_t cap, const opence_player_input_t *v)
