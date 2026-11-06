@@ -150,6 +150,10 @@ static int shape(uint8_t kind, uint8_t count, const uint8_t *p, size_t size,
     case OPENCE_DIST_SHIELD_EFFECTS: from_client = 0; reliable = 1; break;
     case OPENCE_DIST_DAMAGE:
         from_client = 0; reliable = transport == OPENCE_DIST_TCP; stride = 108; break;
+    /* network_distributed.h: host presentation with no game state (flinch picks, vote status,
+     * voice, map sharing, chat). Every real host sends some; the client plays none of them. */
+    case 75: case 79: case 81: case 82: case 84: case 85: case 88: case 89:
+        return direction == OPENCE_DIST_FROM_HOST ? OPENCE_DIST_OK : OPENCE_DIST_ROUTE;
     default: return OPENCE_DIST_UNSUPPORTED;
     }
     /* Native send paths: network_objects.c:1190-1235,1276-1332,3567-3584;
