@@ -46,7 +46,6 @@ typedef struct {
     uint8_t udp[OPENCE_TRANSPORT_UDP_BYTES];
     uint32_t generation, host_ip, profile_revision;
     uint16_t host_port;
-    uint32_t link_up_ms;
     uint8_t phase, failure, data_pending, link_error;
     uint8_t transport_error, rejection, profile_result, verified;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
