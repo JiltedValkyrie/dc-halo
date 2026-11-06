@@ -404,7 +404,9 @@ static const struct { uint8_t kind; const char *text; } mp_fails[MP_FAIL_COUNT] 
     [MP_FAIL_LINK_LOST] = { MENU_POP_NET, "The connection dropped." },                         /* NET_E_LINK_LOST */
     [MP_FAIL_NO_ANSWER] = { MENU_POP_JOIN, "No answer from the host." },                       /* NET_PLAY_NO_ANSWER: no WELCOME in 10 s */
     [MP_FAIL_REFUSED] = { MENU_POP_JOIN, "The host refused the join." },                       /* NET_PLAY_REFUSED: full, closed, map, game type */
-    [MP_FAIL_VERSION] = { MENU_POP_JOIN, "Different version. Both sides need the same build." },   /* NET_PLAY_REFUSED: NET_R_OLD / NEW / BUILD */
+    [MP_FAIL_VERSION] = { MENU_POP_JOIN, "Your disc does not match the host. Both need the same build." },   /* NET_PLAY_REFUSED: NET_R_OLD / NEW / BUILD */
+    [MP_FAIL_DATA] = { MENU_POP_JOIN, "This disc's game data does not match the host." },    /* F-MP-DATA-POPUP: lobby data_error, NET_R_MAP */
+    [MP_FAIL_PLAYER_DATA] = { MENU_POP_JOIN, "A player's disc did not match yours. They were not let in." },   /* F-MP-DATA-POPUP: this host refused a HELLO on version or build, once a room */
     [MP_FAIL_HOST_LOST] = { MENU_POP_LOST, "The host stopped answering." },                    /* NET_PLAY_LOST: silent 15 s */
 };
 /* LOCAL (LAN) CROSSPLAY one step: NONE or PC, bit 5 (upstream's XBOX bit stays as saved, read as NONE) */
