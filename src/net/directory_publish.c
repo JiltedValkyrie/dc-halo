@@ -41,7 +41,7 @@ typedef struct {
     mailbox_t incoming,outgoing;
     /* Relay hello: worker fills grant, game thread copies, then sends from the game socket. */
     uint8_t grant[24],hello[24];uint32_t grant_ip,hello_ip,hello_at;uint16_t grant_port,hello_port;volatile unsigned grant_ready;
-    volatile unsigned stop,done,players,capacity,flags;
+    volatile unsigned stop,done,players,capacity,flags,held,exchanging;
     unsigned deleting;
     int error;
     volatile uint8_t state,status_error,failures,acks;
@@ -151,6 +151,9 @@ static void *publish_worker(void *context) {
     while(!p->stop&&sequence<UINT32_MAX) {
         directory_dce_ticket_t ticket;memset(&ticket,0,sizeof ticket);
         const uint32_t started=ms(p);
+        while(p->held&&!p->stop)thd_sleep(20);
+        if(p->stop)break;
+        p->exchanging=1;
         if(directory_platform_heap_free()<PUBLISH_HEAP_FLOOR)p->error=DB_ERR_MEMORY;
         else {
             attempted=1;worker_prio(p,1);p->error=exchange(p,++sequence,0,&ticket);
@@ -165,6 +168,7 @@ static void *publish_worker(void *context) {
             if(p->error==DB_ERR_APPROVAL)p->error=DB_ERR_VERIFY; /* the player sees the refusal as before */
             worker_prio(p,0);
         }
+        p->exchanging=0;
         if(!p->error&&ticket.relay_ip&&!p->grant_ready) {
             memcpy(p->grant,"DCERLY1",8);memcpy(p->grant+8,ticket.relay_token,16);
             p->grant_ip=ticket.relay_ip;p->grant_port=ticket.relay_port;
@@ -211,10 +215,11 @@ static void *publish_worker_painted(void *context) {directory_stack_paint();retu
 int directory_publish_failed(void) {return publisher&&publisher->done&&!publisher->stop;}
 void directory_publish_stop(void) {if(publisher)publisher->stop=1;}
 int directory_publish_drained(void) {return !publisher;}
+int directory_publish_idle(void) {return !publisher||(publisher->held&&!publisher->exchanging);}
 void directory_publish_poll(const directory_publish_info_t *info) {
     if(publisher) {
         publisher_t *p=publisher;
-        if(!info)p->stop=1;else {p->players=info->players;p->capacity=info->capacity;p->flags=info->flags;p->lobby_ms=ms(p);}
+        if(!info)p->stop=1;else {p->players=info->players;p->capacity=info->capacity;p->flags=info->flags;p->held=info->held;if(!info->match)p->lobby_ms=ms(p);}
         if(p->outgoing.ready) {
             __sync_synchronize();
             if(!p->stop&&net_link_state()==NET_L_UP) {
@@ -241,7 +246,7 @@ void directory_publish_poll(const directory_publish_info_t *info) {
     }
     if(!info)return;
     publisher=calloc(1,sizeof *publisher);if(!publisher)return;
-    publisher->info=*info;publisher->players=info->players;publisher->capacity=info->capacity;publisher->flags=info->flags;publisher->state=DPUB_STARTING;publisher->lobby_ms=ms(publisher);publisher->worker_prio=PRIO_DEFAULT+1;
+    publisher->info=*info;publisher->players=info->players;publisher->capacity=info->capacity;publisher->flags=info->flags;publisher->state=DPUB_STARTING;publisher->held=info->held;publisher->lobby_ms=ms(publisher);publisher->worker_prio=PRIO_DEFAULT+1;
     /* Publisher's player-visible name is local, not remote JSON. Escape-free
      * safe ASCII subset; replace quotes/backslashes/control bytes before PUT. */
     size_t count=0;

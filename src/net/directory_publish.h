@@ -5,6 +5,7 @@ typedef struct {
     uint32_t build,map_crc;
     uint16_t port;
     uint8_t map,mode,score,players,capacity,flags;
+    uint8_t held,match;   /* held: no new PUT for now (the row ages out, the thread and the relay hello stay); match: the worker gets no lobby priority */
     char name[33];
 } directory_publish_info_t;
 /* Game-thread only; worker owns HTTPS/signing. Stop and drain before closing
@@ -12,6 +13,8 @@ typedef struct {
 void directory_publish_poll(const directory_publish_info_t *);
 void directory_publish_stop(void);
 int directory_publish_drained(void);
+/* No HTTPS under way: drained, or held between PUTs. */
+int directory_publish_idle(void);
 /* Worker ended early (no directory config, no identity): direct address is all that is left. */
 int directory_publish_failed(void);
 /* Called by game socket receive. One bounded mailbox, no crypto on frame. */

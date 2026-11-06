@@ -218,6 +218,45 @@ int main(void) {
         const unsigned w = net_roster_put(b, &t, 1, 1, 2); net_roster_t back; memset(&back, 0, sizeof back);
         CHECK(net_roster_take(&back, 1, 2, b, w) && !strcmp(back.p[1].name, "ABCDEFGHI-2"));
     }
+    {   /* F-NET-REJOIN: who a HELLO claims */
+        static net_play_t p; memset(&p, 0, sizeof p);
+        p.running = 1;
+        p.slot[1].state = NET_SLOT_HELD; p.slot[1].nonce = 77; p.slot[1].colour = 3; strcpy(p.slot[1].name, "ANN");
+        p.slot[2].state = NET_SLOT_HELD; p.slot[2].nonce = 88; p.slot[2].colour = 3; strcpy(p.slot[2].name, "SPARTAN");
+        uint8_t b[NET_HELLO_REJOIN_BYTES]; memset(b, 0, sizeof b);
+        b[6] = 9; net_put_name(b + 7, "BOB"); net_put32(b + 23, 88);
+        CHECK(net_play_hold_claim(&p, b, sizeof b) == 2);                 /* its own last session, whatever it is called now */
+        net_put32(b + 23, 0);
+        CHECK(net_play_hold_claim(&p, b, sizeof b) == -1);                /* a stranger */
+        b[6] = 3; net_put_name(b + 7, "ANN");
+        CHECK(net_play_hold_claim(&p, b, NET_HELLO_BYTES) == 1);          /* a reset console: same name and colour */
+        b[6] = 4; CHECK(net_play_hold_claim(&p, b, sizeof b) == -1);      /* same name, another colour */
+        b[6] = 3; net_put_name(b + 7, "SPARTAN");
+        CHECK(net_play_hold_claim(&p, b, sizeof b) == -1);                /* the default name proves nothing */
+        p.slot[1].state = NET_SLOT_FREE; net_put_name(b + 7, "ANN");
+        CHECK(net_play_hold_claim(&p, b, sizeof b) == -1);                /* the hold ran out */
+        /* lost: held; said BYE: free; before RUN: free */
+        memset(&p, 0, sizeof p); p.running = 1;
+        p.slot[0].state = NET_SLOT_LIVE; p.slot[0].peer = 1; p.slot[1].state = NET_SLOT_LIVE; p.slot[1].peer = 0;
+        net_play_slot_gone(&p, 1, 0, 500);
+        CHECK(p.slot[0].state == NET_SLOT_HELD && p.slot[0].since == 500 && p.slot[1].state == NET_SLOT_LIVE && net_play_held(&p) == 1);
+        net_play_slot_gone(&p, 0, 1, 500);
+        CHECK(p.slot[1].state == NET_SLOT_FREE);
+        p.running = 0; p.slot[1].state = NET_SLOT_LIVE; p.slot[1].peer = 2;
+        net_play_slot_gone(&p, 2, 0, 500);
+        CHECK(p.slot[1].state == NET_SLOT_FREE);
+        /* a seat: nobody else's name or colour moves */
+        net_roster_t t; memset(&t, 0, sizeof t); t.humans = 3; t.bots = 1;
+        strcpy(t.p[0].name, "ANN"); t.p[0].colour = 2; strcpy(t.p[1].name, "BEA"); t.p[1].colour = 3; strcpy(t.p[2].name, "OLD"); t.p[2].colour = 5;
+        net_roster_seat(&t, 2, 3u, "ANN", 3 | NET_COLOUR_FEMALE, NET_LINK_BBA, 0);   /* slot 2 was free: its old row 5 goes */
+        CHECK(!strcmp(t.p[2].name, "ANN-2") && !strcmp(t.p[0].name, "ANN") && t.p[0].colour == 2 && t.p[1].colour == 3);
+        CHECK((t.p[2].colour & NET_COLOUR_ROW_MASK) == 4 && (t.p[2].colour & NET_COLOUR_FEMALE));
+        /* a late copy of an older list is refused, the newest stands */
+        uint8_t w[NET_ROSTER_BYTES]; net_roster_t got; memset(&got, 0, sizeof got);
+        t.version = 200; unsigned wn = net_roster_put(w, &t, 2, 1, 2); CHECK(net_roster_take(&got, 1, 2, w, wn) && got.version == 200);
+        t.version = 199; wn = net_roster_put(w, &t, 2, 1, 2); CHECK(!net_roster_take(&got, 1, 2, w, wn) && got.version == 200);
+        t.version = 3; wn = net_roster_put(w, &t, 2, 1, 2); CHECK(net_roster_take(&got, 1, 2, w, wn) && got.version == 3);   /* across the wrap */
+    }
     printf("net_players: %d failures\n", failures);
     return failures != 0;
 }

@@ -25,7 +25,7 @@
 
 /* ---- wire constants ---------------------------------------------------------------------------------------------------------------------------------------- */
 #define NET_MAGIC 0x4E44u            /* "DN" first two bytes: anything else on the port is dropped */
-#define NET_PROTO 6u                 /* v3 added PREGAME; v4 ITEMS; v5 N players (per-guest SNAP, ROSTER, RULES, relay channel in the flags byte) and, on another branch, the vehicle trailer: never compatible, so neither stays; v6 both together. HELLO/WELCOME retain v2 layouts. No automatic downgrade. */
+#define NET_PROTO 7u                 /* v3 added PREGAME; v4 ITEMS; v5 N players (per-guest SNAP, ROSTER, RULES, relay channel in the flags byte) and, on another branch, the vehicle trailer: never compatible, so neither stays; v6 both together; v7 rejoin and late join: HELLO + last nonce, ROSTER during RUN. WELCOME retains its v2 layout. No automatic downgrade. */
 #define NET_DIRECTORY_VERSION 4u     /* directory catalog family, separate from the wire: build ID still gates join. v4: capacity 2..8, flags field */
 #define NET_PROTO_V2 2u              /* explicit upstream-v2 compatibility, without PREGAME */
 #define NET_PROTO_LEGACY 1u          /* explicit compatibility mode only; no automatic downgrade */
@@ -48,6 +48,7 @@ enum { NET_O_MAGIC = 0, NET_O_KIND = 2, NET_O_FLAGS = 3, NET_O_SEQ = 4, NET_O_AC
 
 /* control payload sizes (bytes after the header) */
 #define NET_HELLO_BYTES 23u          /* proto u8, link u8, build u32, colour u8, name 12, session nonce u32 */
+#define NET_HELLO_REJOIN_BYTES 27u   /* v7: + the nonce of this console's last match session, 0 none: claims a held slot (F-NET-REJOIN); the host reads a shorter one as none */
 #define NET_WELCOME_BYTES 27u        /* slot, map, gametype, score u8; seed u32; map crc u32; players u8, host link u8, host colour u8, host name 12 */
 #define NET_PING_BYTES 4u            /* PING and PONG: the sender's ms u32 (the PONG echoes it back unchanged) */
 #define NET_REASON_BYTES 1u          /* REJECT and BYE: a NET_R_* reason u8 (a BYE with no payload reads as NET_R_QUIT) */
@@ -57,6 +58,8 @@ enum { NET_O_MAGIC = 0, NET_O_KIND = 2, NET_O_FLAGS = 3, NET_O_SEQ = 4, NET_O_AC
 #define NET_JOIN_MS 10000u           /* join must finish in 10 s (network_server_manager.c:527-532) */
 #define NET_PING_MS 1000u            /* one PING a second once joined: the rtt and the keep-alive (the peer's PONG counts as traffic for the drop timer) */
 #define NET_DROP_MS 15000u           /* silent peer dropped after 15 s (network_client_manager.c:411-414); also the longest rtt sample kept */
+#define NET_HOLD_MS 120000u          /* a console dropped in a running match keeps its slot and numbers this long, counted to its next HELLO: a redial takes up to 60 s (DEPARTURE, OpenCE has no rejoin) */
+#define NET_LATE_LOAD_MS 150000u     /* a rejoin or late join has this long to load, then the slot goes back */
 
 _Static_assert(NET_DROP_MS <= 0xFFFFu, "rtt samples (<= NET_DROP_MS) are stored in a u16");
 
@@ -94,6 +97,7 @@ typedef struct {
     net_player_t me, peer;                          /* me: set by the caller (net_session_set_me); peer: from its HELLO (host) or WELCOME (guest) */
     uint8_t players;                                /* capacity in humans: guest from WELCOME; host: its own (net_limits.h) */
     uint32_t nonce, peer_nonce;                     /* guest: this session's (in every HELLO); host: the joined guest's: a new one = the guest started over */
+    uint32_t last_nonce;                            /* guest: its last match session's, sent in HELLO; host: the joined guest's claim */
 } net_session_t;
 
 /* ---- byte order and sequence helpers ----------------------------------------------------------------------------------------------------------------------- */
@@ -151,10 +155,10 @@ static inline unsigned net_session_wrap(net_session_t *s, int kind, const void *
 }
 
 static inline unsigned net_session_hello(net_session_t *s, uint8_t *out) {
-    uint8_t b[NET_HELLO_BYTES];
+    uint8_t b[NET_HELLO_REJOIN_BYTES];
     b[0] = s->proto; b[1] = s->link; net_put32(b + 2, s->build);
-    b[6] = s->me.colour; net_put_name(b + 7, s->me.name); net_put32(b + 19, s->nonce);
-    return net_session_wrap(s, NET_K_HELLO, b, s->proto == NET_PROTO_LEGACY ? NET_HELLO_MIN : NET_HELLO_BYTES, out);
+    b[6] = s->me.colour; net_put_name(b + 7, s->me.name); net_put32(b + 19, s->nonce); net_put32(b + 23, s->last_nonce);
+    return net_session_wrap(s, NET_K_HELLO, b, s->proto == NET_PROTO_LEGACY ? NET_HELLO_MIN : s->proto == NET_PROTO ? NET_HELLO_REJOIN_BYTES : NET_HELLO_BYTES, out);
 }
 
 /* Host: the match to send in WELCOME (set before a guest joins). */
@@ -242,6 +246,7 @@ static inline int net_host_join_request(net_session_t *s, uint16_t seq, unsigned
     memset(&s->peer, 0, sizeof s->peer); s->peer_nonce = 0;
     if (s->proto != NET_PROTO_LEGACY) {
         s->peer.colour = b[6]; net_get_name(s->peer.name, b + 7); s->peer_nonce = net_get32(b + 19);
+        s->last_nonce = n >= NET_HELLO_REJOIN_BYTES ? net_get32(b + 23) : 0u;
     }
     s->state = NET_S_JOINED; s->t_rx = s->t_ping = now;
     s->seq_in = seq; s->in_bits = 0; s->in_any = 1;   /* the window starts at the HELLO, so the WELCOME acks it */

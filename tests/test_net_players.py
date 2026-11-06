@@ -124,6 +124,77 @@ class Match(unittest.TestCase):
         self.assertEqual(codes[:4], [0, 0, 0, 0], out)
         self.assertEqual(codes[4], 3, out[4])   # refused, not silently a fifth
 
+    @staticmethod
+    def kills(text):
+        row = re.findall(r"FINAL \S+ humans (\d) bots (\d)(?: slot \d)? kills ([\d ]+)", text)[-1]
+        return int(row[0]), int(row[1]), [int(k) for k in row[2].split()]
+
+    def sim_env_console(self, offset, *args, drop=None):
+        env = dict(os.environ, NET_PC_PORT_OFFSET=str(offset), NET_DEMO_LOSS="0")
+        if drop:
+            env["SIM_DROP"] = drop
+        return subprocess.Popen([str(self.exe), *map(str, args)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def test_modem_like_stall_under_the_drop_timer_keeps_the_seat(self):
+        base = random.randrange(20000, 50000)
+        host = self.console(base, "host", 2, 1, 16, 0)
+        guest = self.sim_env_console(base + 10, "join", "127.0.0.1", 5150 + base, "G1", 16, 0, drop="3,12")
+        codes, out = self.finish([host, guest], 60)
+        self.assertEqual(codes, [0, 0], out)
+        self.assertNotIn(" left at tick ", out[0])
+        self.assertNotIn(" back, ", out[0])
+
+    def test_drop_then_rejoin_keeps_slot_and_kills(self):
+        base = random.randrange(20000, 50000)
+        host = self.console(base, "host", 3, 1, 30, 1)
+        stays = self.console(base + 10, "join", "127.0.0.1", 5150 + base, "G1", 30, 0)
+        time.sleep(.3)
+        back = self.sim_env_console(base + 20, "join", "127.0.0.1", 5150 + base, "G2", 30, 0, drop="3,17")
+        codes, out = self.finish([host, stays, back], 75)
+        self.assertEqual(codes, [0, 0, 0], out)
+        self.assertIn(" left at tick ", out[0])
+        kept = re.search(r"slot (\d) back, kills (\d+)", out[0])
+        self.assertIsNotNone(kept, out[0])
+        self.assertGreater(int(kept.group(2)), 0)   # the numbers from before the drop
+        self.assertIn(f"slot {kept.group(1)} of 3 humans", out[2].split("session lost")[1])
+        rows = [self.kills(text) for text in out]
+        self.assertEqual({r[0] for r in rows}, {3})
+        self.assertGreater(rows[0][2][int(kept.group(1))], int(kept.group(2)))
+
+    def test_reset_console_rejoins_by_name_and_colour(self):
+        base = random.randrange(20000, 50000)
+        host = self.console(base, "host", 2, 1, 26, 1)
+        first = self.console(base + 10, "join", "127.0.0.1", 5150 + base, "G1", 26, 0)
+        time.sleep(4)
+        first.kill(); first.communicate()   # no BYE, memory gone
+        time.sleep(16)
+        again = self.console(base + 20, "join", "127.0.0.1", 5150 + base, "G1", 5, 0)
+        codes, out = self.finish([host, again], 45)
+        self.assertEqual(codes, [0, 0], out)
+        self.assertRegex(out[0], r"slot 1 back, kills [1-9]")
+
+    def test_late_join_takes_a_bot_and_all_agree(self):
+        base = random.randrange(20000, 50000)
+        host = self.console(base, "host", 2, 2, 12, 0)
+        early = self.console(base + 10, "join", "127.0.0.1", 5150 + base, "G1", 12, 0)
+        time.sleep(3)
+        late = self.console(base + 20, "join", "127.0.0.1", 5150 + base, "LATE", 8, 0)
+        codes, out = self.finish([host, early, late], 45)
+        self.assertEqual(codes, [0, 0, 0], out)
+        self.assertIn("slot 2 new, kills 0, 3 humans 1 bots", out[0])
+        self.assertEqual([self.kills(text)[:2] for text in out], [(3, 1)] * 3)
+        self.assertIn("new list, slot 1 of 3 humans + 1 bots", out[1])
+
+    def test_late_join_adds_a_player_with_no_bots(self):
+        base = random.randrange(20000, 50000)
+        host = self.console(base, "host", 2, 0, 10, 0)
+        early = self.console(base + 10, "join", "127.0.0.1", 5150 + base, "G1", 10, 0)
+        time.sleep(3)
+        late = self.console(base + 20, "join", "127.0.0.1", 5150 + base, "LATE", 6, 0)
+        codes, out = self.finish([host, early, late], 45)
+        self.assertEqual(codes, [0, 0, 0], out)
+        self.assertIn("slot 2 new, kills 0, 3 humans 0 bots", out[0])
+
     def relay(self, relay_dir):
         key_file = relay_dir / "key"
         key_file.write_text(KEY, encoding="ascii")
@@ -160,6 +231,27 @@ class Match(unittest.TestCase):
         self.assertIn("START with 4 humans, 4 bots, capacity 4", out[0])
         for text in out[1:3]:
             self.assertEqual(bin(int(re.search(r"GONE ([0-9a-f]+)", text).group(1), 16)).count("1"), 1, text)
+
+    def test_rejoin_and_late_join_through_the_relay(self):
+        with tempfile.TemporaryDirectory(prefix="net-relay-") as tmp:
+            hello, control = self.relay(Path(tmp))
+            ident, owner, host_token = "ab" * 8, "cd" * 8, "11" * 16
+            port = self.control(control, "/alloc", {"key": owner, "id": ident, "token": host_token})
+            base = random.randrange(20000, 50000)
+            host = self.console(base, "host", 2, 1, 28, 1, "127.0.0.1", hello, host_token)
+            time.sleep(.5)
+            first = f"{1:02x}" * 16
+            self.assertEqual(self.control(control, "/join", {"id": ident, "token": first}), port)
+            back = self.sim_env_console(base + 10, "join", "127.0.0.1", port, "G1", 28, 0, first, drop="2,17")
+            time.sleep(6)
+            token = f"{2:02x}" * 16
+            self.assertEqual(self.control(control, "/join", {"id": ident, "token": token}), port)
+            late = self.console(base + 20, "join", "127.0.0.1", port, "LATE", 14, 0, token)
+            codes, out = self.finish([host, back, late], 70)
+        self.assertEqual(codes, [0, 0, 0], out)
+        self.assertRegex(out[0], r"slot 1 back, kills [1-9]")
+        self.assertRegex(out[0], r"slot 2 new, kills 0, 3 humans 0 bots")
+        self.assertEqual({self.kills(text)[:2] for text in out}, {(3, 0)})
 
 
 if __name__ == "__main__":
