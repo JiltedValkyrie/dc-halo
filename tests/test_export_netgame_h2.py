@@ -109,6 +109,18 @@ class H2Rows(unittest.TestCase):
         s, *_ = h2.from_h2(FakeH2(starts, [], [], []))
         self.assertEqual([x[2] for x in s], [8, 8])   # no flags: rows as they are
 
+    def test_type_mask(self):
+        self.assertEqual(h2.type_mask([]), 0x03)   # no rows: Slayer, Team Slayer
+        self.assertEqual(h2.type_mask([(0, 0, 0, 0)]), 0x03)   # one flag is no CTF
+        self.assertEqual(h2.type_mask([(0, 0, 0, 0), (0, 0, 0, 1), (0, 0, 8, 0), (0, 0, 2, 0)]), 0x3F)
+        self.assertEqual(h2.type_mask([(0, 0, 8, 1)]), 0x03)   # King starts on hill 0
+
+    def test_header_matches_maps(self):
+        import h2map
+        if not all(h2map.find_map(n + ".map") for n in h2.H2_MAPS):
+            self.skipTest("Halo 2 maps not extracted")
+        self.assertEqual((ROOT / "src" / "mp_h2_types.h").read_text(), h2.types_header(h2.map_masks()))
+
     def test_hill_cut_to_ce_limit(self):
         import math
         ring = [(math.cos(i / 16 * math.tau), math.sin(i / 16 * math.tau), 0.0) for i in range(16)]
