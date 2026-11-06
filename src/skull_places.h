@@ -14,7 +14,7 @@ static const skull_place_t skull_places[SKULL_PLACE_COUNT] = {
     { "b30", 0, 1, { 0, 0 }, { 15.25f, -29.25f, -11.1f } },      /* Bandanna: the end of the side duct off the shaft A control chamber (floor -11.95, ceiling -10.65; Junior's reach check) */
     { "a10", 2, 0, { 0, 0 }, { -62.0f, -2.2f, 0.6f } },          /* Iron: cryo deck, back of the room */
     { "a30", 3, 0, { 0, 0 }, { 57.04f, -51.17f, 57.6f } },       /* Mythic: behind the large boulder toward the waterfall */
-    { "a30", 4, 0, { 0, 0 }, { -90.0f, -64.0f, 60.75f } },       /* Boom: the hill above the underground entrance (z raised 0.75: 60.0 was inside the rock) */
+    { "a30", 4, 0, { 0, 0 }, { -99.4f, -60.1f, 72.7f } },        /* Boom: the hill above the underground entrance, 18 wu from it (floor 72.19; Junior's walk-flood from the a30 start) */
     { "b30", 5, 0, { 0, 0 }, { -34.3f, 44.5f, 6.6f } },          /* Famine: the corner of the three shrubs on the Pelican hill */
     { "c40", 6, 1, { 0, 0 }, { 203.0f, -450.0f, 91.0f } },       /* Pinata: top of the chasm tunnel mouth */
 };
