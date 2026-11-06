@@ -39591,6 +39591,7 @@ static int16_t mp_cloth_pl[MP_ART_RACE_MAX + 2];
 static int8_t mp_cloth_team[MP_ART_RACE_MAX + 2];
 static uint8_t mp_cloth_n;
 static void mp_cloth_add(int pl, int team) { if (pl >= 0 && mp_cloth_n < MP_ART_RACE_MAX + 2) { mp_cloth_pl[mp_cloth_n] = (int16_t)pl; mp_cloth_team[mp_cloth_n++] = (int8_t)team; } }
+static int mp_level_bot_slot(int p);
 /* A guest draws what a carrier holds on the body it draws this frame, not the last SNAP's spot. */
 static const float *mp_art_carried_at(int who, const float *lying) {
     const int slot = who > 0 && mp_mode == 2 && mp_run->online.ticket.role == NET_ROLE_GUEST ? mp_level_bot_slot(who) : -1;
