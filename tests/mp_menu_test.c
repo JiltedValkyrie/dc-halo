@@ -360,6 +360,8 @@ int main(void) {
         CHECK(h.launch_level == 19);   /* CAMPAIGN in the MP ELF hops back with the record */
     }
 
+    CHECK(mp_type_on_map(MP_TYPE_KING, 12) && !mp_type_on_map(MP_TYPE_KING, 13) && !mp_type_on_map(MP_TYPE_CTF, 14) && !mp_type_on_map(MP_TYPE_ODDBALL, 15) && !mp_type_on_map(MP_TYPE_RACE, 15));   /* F-MP-H2-MODES */
+    CHECK(mp_type_on_map(MP_TYPE_SLAYER, 15) && mp_type_on_map(MP_TYPE_TEAM_SLAYER, 13));
     printf("mp_menu: %d failures\n", failures);
     return failures != 0;
 }
