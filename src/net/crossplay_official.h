@@ -6,7 +6,7 @@
 #define DCE_CROSSPLAY_OFFICIAL_H
 #include <string.h>
 #ifndef CROSSPLAY_OFFICIAL_INVITE
-#define CROSSPLAY_OFFICIAL_INVITE ""
+#define CROSSPLAY_OFFICIAL_INVITE "75516e23975c99195a0f0654d5656e120c6ece1f7a294b0cc6be64c42142d748"
 #endif
 #define CROSSPLAY_OFFICIAL_NAME "Halo Dreamcast Edition Official" /* the wire's name is cut to 15 characters */
 #define CROSSPLAY_OFFICIAL_HASH_HEX 32u

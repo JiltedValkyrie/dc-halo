@@ -8,9 +8,9 @@
 #define DCE_OPENCE_TRANSPORT_H
 #include "opence_session.h"
 
-#define OPENCE_TRANSPORT_TX_BYTES 350u
+#define OPENCE_TRANSPORT_TX_BYTES 760u /* the client build message: 756 B */
 #define OPENCE_TRANSPORT_UDP_BYTES 1201u /* native 1200 B cap + truncation sentinel */
-#define OPENCE_TRANSPORT_STORAGE_MAX 640u
+#define OPENCE_TRANSPORT_STORAGE_MAX 1050u
 #define OPENCE_TRANSPORT_IO_BUDGET 16u
 #define OPENCE_TRANSPORT_BYTE_BUDGET 2048u /* receive bytes per poll */
 #define OPENCE_TRANSPORT_EVENT_BUDGET 4u
