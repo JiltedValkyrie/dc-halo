@@ -56,9 +56,7 @@ class Glue(unittest.TestCase):
         self.assertIn("net_limit_vehicle_set(tf)", self.body("static void mp_vehicles_filter(void) {"))
         ai = (ROOT / "src/ai.c").read_text(encoding="utf-8")
         start = ai.index("void ai_apply_actor(")
-        self.assertIn("a->ai_flags |= mp_keep;", ai[start:ai.index("
-}
-", start)])
+        self.assertIn("a->ai_flags |= mp_keep;", ai[start:ai.index("\n}\n", start)])
         self.assertIn('"ghost_mp", "scorpion_mp"', (ROOT / "tools/assets/convert_vehicle_collision.py").read_text(encoding="utf-8"))
 
     def test_guest_never_simulates_unowned(self):
