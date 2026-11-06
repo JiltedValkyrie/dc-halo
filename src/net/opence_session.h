@@ -70,7 +70,29 @@ typedef struct {
     int16_t countdown, rejection_reason;
     uint8_t phase, error, machine, settings_valid, prepared;
     uint8_t settings_requested, player_requested, precached, start_requested;
+#if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
+    uint16_t network_version; /* per-connection; never inferred from a release label */
+#endif
 } opence_session_t;
+
+/* Layout selection is admission support, NOT simulation compatibility. Native
+ * gameplay/content profiles remain v41-only until separately implemented. */
+static inline unsigned opence_session_network(const opence_session_t *s) {
+#if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
+    return s && s->network_version == 32 ? 32u : 41u;
+#else
+    (void)s; return OPENCE_SESSION_NETWORK_VERSION;
+#endif
+}
+static inline unsigned opence_session_settings_size(const opence_session_t *s) {
+    return opence_session_network(s) == 32 ? 13120u : OPENCE_SESSION_SETTINGS_BYTES;
+}
+#if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
+/* v32: 116-byte framed JOIN, 13120-byte settings; v41: 350/13136.
+ * Only these two explicitly audited admission layouts are accepted. */
+int opence_session_init_version(opence_session_t *, const char *, const char *,
+                               const uint8_t token[16], unsigned version);
+#endif
 
 typedef struct {
     unsigned kind, packet_kind;
