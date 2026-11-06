@@ -87,6 +87,10 @@ export default {
       return reply("Tester access not configured", 503);
     }
     if (url.search) return reply("Query parameters not accepted", 400);
+    // No password while PUBLIC_ACCESS is 1: the page hands each browser its own session, which guest networking still needs.
+    const open = env.PUBLIC_ACCESS === "1";
+    if (open && (url.pathname === "/signin" || url.pathname === "/signin.html") && ["GET", "HEAD"].includes(request.method))
+      return reply("", 302, { Location: "/" });
     if (url.pathname === "/signin" && request.method === "POST") {
       if (request.headers.get("Origin") !== url.origin) return reply("Origin refused", 403);
       const body = await loginBody(request);
@@ -108,7 +112,7 @@ export default {
     if (authorization.length <= 1024 && /^Basic [A-Za-z0-9+/]+=*$/i.test(authorization)) {
       try { supplied = atob(authorization.slice(6)); } catch { /* Reject malformed input. */ }
     }
-    if (!await credentialMatches(supplied, `${env.TEST_USERNAME}:${env.TEST_PASSWORD}`) && !await sessionValid(request, env)) {
+    if (!open && !await credentialMatches(supplied, `${env.TEST_USERNAME}:${env.TEST_PASSWORD}`) && !await sessionValid(request, env)) {
       if (url.pathname === "/" && request.method === "GET" && request.headers.get("Accept")?.includes("text/html"))
         return reply("", 302, { Location: "/signin" });
       return reply("Tester login required", 401, { "WWW-Authenticate": 'Basic realm="Halo test team", charset="UTF-8"' });
@@ -155,7 +159,10 @@ export default {
     headers.delete("Authorization");
     headers.delete("Cookie");
     // Static Assets may canonicalize .html to its extensionless URL.
-    return secure(await env.ASSETS.fetch(new Request(request, { headers })),
+    const page = secure(await env.ASSETS.fetch(new Request(request, { headers })),
       url.pathname === "/runtime-frame.html" || url.pathname === "/runtime-frame");
+    if (open && (url.pathname === "/" || url.pathname === "/index.html") && !await sessionValid(request, env))
+      page.headers.append("Set-Cookie", await newSession(env, url.protocol === "https:"));
+    return page;
   }
 };

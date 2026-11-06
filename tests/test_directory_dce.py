@@ -68,8 +68,10 @@ class DceDirectory(unittest.TestCase):
             with self.subTest(field=field):
                 obj=dict(original);obj[field]=value;self.assertEqual(self.read(obj)[0],0)
         self.assertEqual(self.read(now=self.v['time']+301)[0],0)
-        ok,out=self.read(now=self.v['time']+90);self.assertEqual((ok,out.count),(1,0))
-        self.assertEqual(self.read(kind='challenge_response',now=self.v['time']+30)[0],0)
+        # Rows and tickets age from the signed time, so a clock inside master's window keeps them (F-MP-CONSOLE-CLOCK).
+        ok,out=self.read(now=self.v['time']+90);self.assertEqual((ok,out.count),(1,1))
+        self.assertEqual(self.read(kind='challenge_response',now=self.v['time']+30)[0],1)
+        self.assertEqual(self.read(kind='challenge_response',now=self.v['time']+301)[0],0)
     def test_entry_bounds_and_duplicate_rows(self):
         original=json.loads(self.v['list_response']['body'])
         for field,value in [('capacity',1),('capacity',9),('flags',4),('players',0),('map',256),('score',11),('network_version',41),('name','bad\nname'),('expires',self.v['time']+91),('reachable',False),('endpoint',{'ip':'999.1.1.1','port':5150}),('endpoint',{'ip':'127.0.0.1','port':5151})]:

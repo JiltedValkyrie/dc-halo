@@ -10,6 +10,8 @@ Node 22+: `npm test`. No runtime dependencies or install needed.
 
 Optional actual workerd/R2 check: set `MINIFLARE_MODULE` to an installed Miniflare entry-point file URL, then `node tests/runtime-smoke.mjs`. This test uses synthetic bytes and disposes its local workers. `MINIFLARE_DATE` optionally selects an older local binary's supported date; report that limitation rather than claiming production-date acceptance.
 
+Public access: `PUBLIC_ACCESS` in wrangler.jsonc set to `1` removes the password (user 2026-11-06, for now). Remove it and deploy to bring the password back; the secrets stay in place.
+
 Cloudflare packaging: installed Wrangler `deploy --dry-run --config wrangler.jsonc --outdir .wrangler/qualification`. No deployment performed by tests. Wrangler local preview needs ignored `.dev.vars` with `TEST_USERNAME` and `TEST_PASSWORD`; username uses 1–64 letters/digits/underscore/dash, password uses 16–256 printable ASCII characters. Use unique randomly generated deployment password. No default credentials. Browser presents a shared username/password sign-in form backed by a secure HttpOnly session cookie; HTTP Basic remains fallback.
 
 ## Private deployment preparation
