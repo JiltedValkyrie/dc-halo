@@ -137,6 +137,29 @@ class ConversionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"duration"):
             cc.scripted_sound_durations(manifest,"a10")
 
+    def test_custom_fanfare_sound_takes_its_own_length(self):
+        # P2b blocker 2026-11-06: the appended fanfare has no source snd! tag and no key in source_sound_duration_ms
+        name = "sound" + chr(92) + "sfx" + chr(92) + "ui" + chr(92) + "grunt_birthday_party"
+        self.assertIn(name, cc.CUSTOM_SOUNDS)
+        fanfare = {"sound": name, "tag": 3368, "samples": 29106, "rate": 11025}
+        manifest = {"map": "a10", "entries": [{"tag": 2878}, fanfare], "source_sound_duration_ms": {"2878": 4715}}
+        durations = cc.scripted_sound_durations(manifest, "a10")
+        self.assertEqual(durations[2878], 141)
+        self.assertEqual(durations[3368], 79)   # 2.64 s -> 2640 ms -> 79 ticks
+        # a real source sound missing its duration, or with a bad one, still raises
+        manifest["entries"].append({"tag": 2900, "sound": "sound" + chr(92) + "dialog" + chr(92) + "x"})
+        with self.assertRaisesRegex(ValueError, "duration"):
+            cc.scripted_sound_durations(manifest, "a10")
+        manifest["entries"].pop()
+        # a custom sound with a broken entry raises too
+        fanfare["samples"] = 0
+        with self.assertRaisesRegex(ValueError, "custom"):
+            cc.scripted_sound_durations(manifest, "a10")
+
+    def test_custom_sound_names_match_the_fanfare_tool(self):
+        import fanfare_audio
+        self.assertIn(fanfare_audio.NAME, cc.CUSTOM_SOUNDS)
+
     def test_oriented_volume_inverse(self):
         r=math.sqrt(.5)
         volume={"type":"rotational","name":"rotated","rotation vector forward":[r,r,0],
