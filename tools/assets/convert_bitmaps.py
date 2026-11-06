@@ -1850,7 +1850,8 @@ def main(argv):
     global OPAQUE_AT_RUNTIME
     OPAQUE_AT_RUNTIME = orun.load(name, OPAQUE_TIER_B)
     global SKY_DOMES
-    SKY_DOMES = sky_dome_pictures(m) if name != "a10" else frozenset()
+    import mp_maps
+    SKY_DOMES = sky_dome_pictures(m) if name in mp_maps.MP_MAPS else frozenset()   # match maps: the part scale that keeps Threshold in front is in the match path of level.c gsky_load; b30 keeps its old sky
     TINT.update(tint_table(m))
     REFLECT.clear()
     REFLECT.update(reflect_table(m))   # the baked armour reflection (REFLECT_K, her Option 1)
