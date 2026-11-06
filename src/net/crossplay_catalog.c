@@ -9,9 +9,6 @@
 enum { F_INVITE, F_NAME, F_MAP, F_ENGINE, F_PLAYERS, F_MAXIMUM, F_OPEN, F_VERSION, F_AGE,
        F_HOSTING = 14, F_GAMETYPE = 17, F_LABEL = 23, F_REQUIRED = 8 };
 #define CP_NUMBER_MAX 65535u
-#define CP_NATIVE_VERSION 41u /* integrated gameplay transport; no other is claimed */
-#define CP_NATIVE_SLOTS 2u
-#define CP_ENGINE_SLAYER 2u
 
 static void line_reset(crossplay_catalog_t *c) {
     memset(&c->work, 0, sizeof c->work);
@@ -19,8 +16,9 @@ static void line_reset(crossplay_catalog_t *c) {
     c->line_bad = 0; c->utf8_left = 0; c->dedicated = 0; c->open = 0; c->have_open = 0;
 }
 
-void crossplay_catalog_init(crossplay_catalog_t *c, int route_available) {
+void crossplay_catalog_init(crossplay_catalog_t *c, crossplay_row_t *rows, unsigned capacity, int route_available, const crossplay_limits_t *limits) {
     memset(c, 0, sizeof *c);
+    c->rows = rows; c->capacity = capacity; c->limits = limits;
     c->route_available = route_available ? 1 : 0;
 }
 
@@ -28,11 +26,14 @@ static uint8_t row_reason(const crossplay_catalog_t *c) {
     const crossplay_row_t *r = &c->work;
     if (!c->open) return CP_REASON_CLOSED;
     if (r->age > CROSSPLAY_STALE_AGE) return CP_REASON_STALE;
-    if (r->version != CP_NATIVE_VERSION) return CP_REASON_VERSION;
-    if (c->dedicated) return CP_REASON_DEDICATED;
-    if (r->capacity > CP_NATIVE_SLOTS) return CP_REASON_CAPACITY;
-    if (r->engine != CP_ENGINE_SLAYER) return CP_REASON_MODE;
-    if (strcmp(r->map, "bloodgulch")) return CP_REASON_MAP;
+    const crossplay_limits_t *l = c->limits;
+    if (r->version != l->network_version) return CP_REASON_VERSION;
+    if (c->dedicated && !l->allow_dedicated) return CP_REASON_DEDICATED;
+    if (r->capacity > l->max_capacity) return CP_REASON_CAPACITY;
+    if (r->engine >= 32 || !(l->modes & CROSSPLAY_MODE_BIT(r->engine))) return CP_REASON_MODE;
+    unsigned m = 0;
+    while (m < l->map_count && strcmp(r->map, l->maps[m])) m++;
+    if (m == l->map_count) return CP_REASON_MAP;
     if (r->players >= r->capacity) return CP_REASON_FULL;
     return c->route_available ? CP_REASON_CANDIDATE : CP_REASON_ROUTE;
 }
@@ -43,10 +44,10 @@ static void row_store(crossplay_catalog_t *c) {
         if (!strcmp(c->rows[i].invite, w->invite)) { c->duplicates++; return; }
     w->reason = row_reason(c);
     c->reasons[w->reason]++;
-    if (c->count < CROSSPLAY_ROWS) { c->rows[c->count++] = *w; return; }
+    if (c->count < c->capacity) { c->rows[c->count++] = *w; return; }
     /* Bounded view: replace the lowest ranked row only with a better one. */
     unsigned worst = 0;
-    for (unsigned i = 1; i < CROSSPLAY_ROWS; i++)
+    for (unsigned i = 1; i < c->capacity; i++)
         if (c->rows[i].reason < c->rows[worst].reason) worst = i;
     c->overflow = 1;
     if (w->reason > c->rows[worst].reason) c->rows[worst] = *w;
@@ -178,6 +179,21 @@ int crossplay_catalog_finish(crossplay_catalog_t *c) {
     }
     for (unsigned i = 0; i < CP_REASON_COUNT; i++) valid += c->reasons[i];
     return valid ? CP_OK : CP_ERR_NO_VALID_ROWS;
+}
+
+void crossplay_catalog_sort(crossplay_catalog_t *c) {
+    for (unsigned i = 1; i < c->count; i++) {
+        crossplay_row_t row;
+        unsigned j = i;
+        if (c->rows[i - 1].reason >= c->rows[i].reason) continue;
+        row = c->rows[i];
+        while (j && c->rows[j - 1].reason < row.reason) { c->rows[j] = c->rows[j - 1]; j--; }
+        c->rows[j] = row;
+    }
+}
+const char *crossplay_engine_name(unsigned engine) {
+    static const char *const names[] = { "CTF", "SLAYER", "ODDBALL", "KING OF THE HILL", "RACE" };
+    return engine >= 1 && engine <= 5 ? names[engine - 1] : "UNKNOWN";
 }
 
 const crossplay_row_t *crossplay_catalog_find(const crossplay_catalog_t *c, const char *invite) {

@@ -1,0 +1,231 @@
+"""Public game list: provider, HTTP framing, real TLS path against local servers, and
+the source rules that keep CROSSPLAY OFF and the signed DCE path as they were. No
+public host is contacted."""
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import ssl
+import subprocess
+import tempfile
+import threading
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CC = shutil.which(os.environ.get("CC", "gcc"))
+OPENSSL = shutil.which("openssl")
+TLS = ROOT / "build/directory-deps/mbedtls"
+FIXTURE = ROOT / "tests/fixtures/crossplay_games_f24.txt"
+CORE = ["crossplay_catalog.c", "crossplay_limits.c", "crossplay_http.c", "crossplay_provider.c"]
+DB = dict(NONE=0, NETWORK=1, VERIFY=2, CLOCK=5, PROTOCOL=7, CA=12, ENTROPY=4)
+
+
+def src(name):
+    return (ROOT / name).read_text(encoding="utf8")
+
+
+class Provider(unittest.TestCase):
+    def build(self, tmp, mode, flags):
+        exe = Path(tmp) / (mode + ".exe")
+        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1",
+                        "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_provider_test.c"),
+                        *[str(ROOT / "src/net" / c) for c in CORE], "-lpthread", "-o", str(exe)],
+                       capture_output=True, text=True, check=True, timeout=120)
+        return exe
+
+    def test_provider_and_http(self):
+        if not CC:
+            self.skipTest("requires host C compiler")
+        with tempfile.TemporaryDirectory(prefix="crossplay-provider-") as tmp:
+            for mode, flags in (("strict", ["-O2"]), ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined"])):
+                with self.subTest(mode=mode):
+                    run = subprocess.run([str(self.build(tmp, mode, flags))], capture_output=True, text=True, timeout=120)
+                    self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                    self.assertIn("crossplay_provider: 0 failures", run.stdout)
+
+    def test_replay_fixture(self):
+        if not CC:
+            self.skipTest("requires host C compiler")
+        lists = [FIXTURE]
+        if os.environ.get("CROSSPLAY_CAPTURED_LIST"):
+            lists.append(Path(os.environ["CROSSPLAY_CAPTURED_LIST"]))
+        with tempfile.TemporaryDirectory(prefix="crossplay-replay-") as tmp:
+            exe = self.build(tmp, "replay", ["-O1", "-g", "-fsanitize=address,undefined"])
+            for path in lists:
+                out = subprocess.run([str(exe), str(path)], capture_output=True, text=True, timeout=60)
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                self.assertIn("state=2 error=0 total=73 pages=10 partial=0", out.stdout)
+                counts = [int(n) for n in re.findall(r"reason\[\d+\]=(\d+)", out.stdout)]
+                self.assertEqual(sum(counts), 73)
+
+
+class Rules(unittest.TestCase):
+    def test_signed_path_has_no_public_policy(self):
+        fetch = src("src/net/directory_fetch.c")
+        self.assertNotIn("crossplay", fetch.lower())
+        http = src("src/net/directory_http.c")
+        self.assertNotIn("crossplay", http.lower())
+
+    def test_public_path_has_no_fallback(self):
+        text = src("src/net/crossplay_fetch.c")
+        self.assertIn("MBEDTLS_SSL_VERIFY_REQUIRED", text)
+        self.assertIn("mbedtls_ssl_set_hostname", text)
+        for bad in ("VERIFY_NONE", "VERIFY_OPTIONAL", "mbedtls_ssl_conf_verify", "Authorization", "clock_unknown"):
+            self.assertNotIn(bad, text)
+
+    def test_no_private_identity(self):
+        for name in ("src/net/crossplay_fetch.c", "src/net/crossplay_provider.c", "src/net/crossplay_provider_kos.c"):
+            text = src(name)
+            for bad in ("directory_platform_identity", "HALONETK", "enroll", "directory_console"):
+                self.assertNotIn(bad, text, name)
+
+    def test_off_never_reaches_provider(self):
+        text = src("src/net/menu_net.c")
+        # every provider start sits behind the runtime switch inside the build guard
+        self.assertEqual(text.count("crossplay_provider_refresh("), 1)
+        self.assertIn("if (menu_mp_crossplay_on(m)) { crossplay_provider_refresh(); return; }", text)
+        make = src("mk/mp.mk")
+        block = make[make.index("ifeq ($(MP_CHUPATHINGY),1)\nMP_ONLY_OBJS"):]
+        self.assertIn("crossplay_provider.o", block[:block.index("endif")])
+
+    def test_route_is_only_door(self):
+        text = src("src/net/menu_net.c")
+        self.assertIn("crossplay_route_join(m,&picked)", text)
+        catalog = src("src/net/crossplay_catalog.c")
+        self.assertNotIn("bloodgulch", catalog, "limits live in the table")
+
+
+def make_certs(tmp):
+    def run(*a):
+        subprocess.run([OPENSSL, *a], check=True, capture_output=True, cwd=tmp)
+    run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "ca.key")
+    run("req", "-x509", "-new", "-key", "ca.key", "-subj", "/CN=Test Root", "-days", "30", "-out", "ca.pem")
+    run("x509", "-in", "ca.pem", "-outform", "DER", "-out", "ca.der")
+    run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "other.key")
+    run("req", "-x509", "-new", "-key", "other.key", "-subj", "/CN=Other Root", "-days", "30", "-out", "other.pem")
+    run("x509", "-in", "other.pem", "-outform", "DER", "-out", "other.der")
+    run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "srv.key")
+    (Path(tmp) / "ext.cnf").write_text("basicConstraints=CA:FALSE\nsubjectAltName=DNS:localhost\n")
+    (Path(tmp) / "ext2.cnf").write_text("basicConstraints=CA:FALSE\nsubjectAltName=DNS:elsewhere.invalid\n")
+    run("req", "-new", "-key", "srv.key", "-subj", "/CN=localhost", "-out", "srv.csr")
+    run("x509", "-req", "-in", "srv.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-days", "5",
+        "-extfile", "ext.cnf", "-out", "good.pem")
+    run("x509", "-req", "-in", "srv.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-days", "5",
+        "-extfile", "ext2.cnf", "-out", "wronghost.pem")
+    (Path(tmp) / "index.txt").write_text("")
+    (Path(tmp) / "serial").write_text("1000\n")
+    (Path(tmp) / "ca.cnf").write_text(
+        "[ca]\ndefault_ca=d\n[d]\nnew_certs_dir=.\ndatabase=index.txt\nserial=serial\ndefault_md=sha256\n"
+        "policy=p\nx509_extensions=e\n[p]\ncommonName=supplied\n[e]\nbasicConstraints=CA:FALSE\nsubjectAltName=DNS:localhost\n")
+    run("ca", "-config", "ca.cnf", "-batch", "-notext", "-cert", "ca.pem", "-keyfile", "ca.key", "-in", "srv.csr",
+        "-startdate", "20200101000000Z", "-enddate", "20200102000000Z", "-out", "expired.pem")
+
+
+class Server:
+    def __init__(self, cert, key, reply):
+        self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.ctx.load_cert_chain(cert, key)
+        self.reply = reply
+        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.port = self.sock.getsockname()[1]
+        self.request = b""
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        try:
+            conn, _ = self.sock.accept()
+            with self.ctx.wrap_socket(conn, server_side=True) as tls:
+                while b"\r\n\r\n" not in self.request:
+                    chunk = tls.recv(1024)
+                    if not chunk:
+                        return
+                    self.request += chunk
+                tls.sendall(self.reply)
+        except (OSError, ssl.SSLError):
+            pass
+        finally:
+            self.sock.close()
+
+
+ROW = b"a" * 64 + b"\tHost\tbloodgulch\t2\t1\t2\t1\t41\n"
+OK = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(ROW) + ROW
+
+
+@unittest.skipUnless(CC and OPENSSL and (TLS / "library/ssl_tls.c").exists(), "requires host compiler, openssl and prepared mbedtls")
+class RealTls(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="crossplay-tls-")
+        cls.dir = Path(cls.tmp.name)
+        make_certs(cls.tmp.name)
+        mk = src("mk/directory.mk")
+        names = re.search(r"DIRECTORY_TLS_NAMES = (.*)", mk).group(1).split()
+        lib = cls.dir / "tls"
+        lib.mkdir()
+        flags = ["-O1", "-w", "-I", str(TLS / "include"), "-I", str(TLS / "library"), "-I", str(ROOT / "src/net"), "-I", str(ROOT / "src"),
+                 '-DMBEDTLS_CONFIG_FILE="directory_tls_profile.h"', "-DDCE_CHUPATHINGY_POC=1"]
+        def one(n):
+            subprocess.run([CC, *flags, "-c", str(TLS / "library" / (n + ".c")), "-o", str(lib / (n + ".o"))], check=True, timeout=240)
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(one, names))
+        cls.exe = cls.dir / "fetch.exe"
+        subprocess.run([CC, "-std=gnu11", *flags, str(ROOT / "tests/crossplay_fetch_host.c"),
+                        *[str(ROOT / "src/net" / c) for c in ("crossplay_fetch.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
+                        *[str(lib / (n + ".o")) for n in names], "-o", str(cls.exe)], check=True, timeout=240)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def fetch(self, cert="good.pem", ca="ca.der", reply=OK, mode=""):
+        srv = Server(self.dir / cert, self.dir / "srv.key", reply)
+        args = [str(self.exe), "localhost", str(srv.port), "/v1/games.txt?fields=24&coop=1", str(self.dir / ca)]
+        if mode:
+            args.append(mode)
+        out = subprocess.run(args, capture_output=True, text=True, timeout=90)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.srv = srv
+        return out.stdout
+
+    def err(self, name):
+        return "error=%d " % DB[name]
+
+    def test_good(self):
+        out = self.fetch()
+        self.assertIn(self.err("NONE"), out)
+        self.assertIn("kept=1", out)
+        req = self.srv.request.decode()
+        self.assertTrue(req.startswith("GET /v1/games.txt?fields=24&coop=1 HTTP/1.1\r\nHost: localhost\r\n"), req)
+        self.assertEqual(sorted(l.split(":")[0] for l in req.split("\r\n")[1:] if l), ["Accept-Encoding", "Host", "User-Agent"])
+
+    def test_chunked(self):
+        body = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n" % len(ROW) + ROW + b"\r\n0\r\n\r\n"
+        self.assertIn(self.err("NONE"), self.fetch(reply=body))
+
+    def test_wrong_anchor(self):
+        self.assertIn(self.err("VERIFY"), self.fetch(ca="other.der"))
+
+    def test_wrong_host(self):
+        self.assertIn(self.err("VERIFY"), self.fetch(cert="wronghost.pem"))
+
+    def test_expired_is_clock(self):
+        self.assertIn(self.err("CLOCK"), self.fetch(cert="expired.pem"))
+
+    def test_missing_ca(self):
+        self.assertIn(self.err("CA"), self.fetch(ca="absent.der"))
+
+    def test_entropy_and_clock(self):
+        self.assertIn(self.err("ENTROPY"), self.fetch(mode="noseed"))
+        self.assertIn(self.err("CLOCK"), self.fetch(mode="noclock"))
+
+    def test_http_failures(self):
+        self.assertIn(self.err("NETWORK"), self.fetch(reply=b"HTTP/1.1 503 No\r\nContent-Length: 0\r\n\r\n"))
+        self.assertIn(self.err("PROTOCOL"), self.fetch(reply=b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 1\r\n\r\nx"))
+        self.assertIn(self.err("NETWORK"), self.fetch(reply=b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\ncut"))
+
+
+if __name__ == "__main__":
+    unittest.main()
