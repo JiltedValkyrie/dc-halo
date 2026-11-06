@@ -167,6 +167,46 @@ int main(void) {
     mock_cur=0; mp_lobby_end(&lobbies[0],NET_R_QUIT,1); frames(5);
     CHECK(!mp_lobby_busy(&lobbies[0]));
 
+    /* F-MP-REMATCH: a played match, both orders. */
+    for (int guest_first = 0; guest_first < 2; guest_first++) {
+        reset(); connect();
+        const uint32_t nonce = lobbies[1].play.s.nonce, seed = lobbies[0].play.s.match.seed;
+        CHECK(mp_lobby_start(&lobbies[0])); frames(20);
+        CHECK(mp_lobby_take_load(&lobbies[0]) && net_pregame_take_load(&lobbies[1].game[0]));
+        CHECK(mp_lobby_loaded(&lobbies[0]) && net_pregame_loaded(&lobbies[1].game[0],NET_ROLE_GUEST)); frames(40);
+        CHECK(lobbies[0].host_phase==NET_PRE_RUN && lobbies[1].game[0].phase==NET_PRE_RUN);
+        CHECK(!mp_lobby_publish_open(&lobbies[0]));
+        const int opens = mock_opens[0] + mock_opens[1];
+        if (guest_first) {
+            mock_cur=1; mp_lobby_round_end(&lobbies[1]); frames(30);
+            CHECK(lobbies[1].round_wait && lobbies[1].play.s.match.seed==seed);
+            CHECK(mp_lobby_phase(&lobbies[1])==NET_PRE_RUN && mp_lobby_load_taken(&lobbies[1])); /* cannot resume the old barrier */
+            mock_cur=0; mp_lobby_round_end(&lobbies[0]);
+        } else {
+            mock_cur=0; mp_lobby_round_end(&lobbies[0]); frames(100);
+            CHECK(lobbies[1].play.s.match.seed==seed && lobbies[1].round_next==lobbies[0].play.s.match.seed); /* still on the report */
+            CHECK(!mp_lobby_can_start(&lobbies[0]));
+            send_game(1); /* the report is still a live session */
+            mock_cur=1; mp_lobby_round_end(&lobbies[1]);
+        }
+        frames(60);
+        CHECK(lobbies[0].play.s.match.seed!=seed && lobbies[1].play.s.match.seed==lobbies[0].play.s.match.seed);
+        CHECK(lobbies[0].play.peer[0].match.seed==lobbies[0].play.s.match.seed);
+        CHECK(lobbies[1].play.s.nonce==nonce && mock_opens[0]+mock_opens[1]==opens); /* no new HELLO, no redial */
+        CHECK(lobbies[0].checked && lobbies[1].checked && lobbies[1].roster.valid);
+        CHECK(lobbies[0].round_again && !mp_lobby_publish_open(&lobbies[0])); /* off the list with its guest */
+        CHECK(!mp_lobby_load_taken(&lobbies[1]) && mp_lobby_phase(&lobbies[1])==NET_PRE_READY);
+        CHECK(mp_lobby_can_start(&lobbies[0]));
+        CHECK(mp_lobby_start(&lobbies[0])); frames(20);
+        CHECK(!lobbies[0].round_prev && mp_lobby_phase(&lobbies[1])==NET_PRE_LOAD);
+        CHECK(mp_lobby_take_load(&lobbies[0]) && net_pregame_take_load(&lobbies[1].game[0]));
+        /* The guest goes: the host is alone and lists again. */
+        mock_cur=0; mp_lobby_round_end(&lobbies[0]);
+        mock_cur=1; mp_lobby_round_end(&lobbies[1]); frames(30);
+        mock_cur=1; mp_lobby_end(&lobbies[1], NET_R_QUIT, 0); frames(10);
+        CHECK(lobbies[0].round_again && !net_play_guests(&lobbies[0].play) && mp_lobby_publish_open(&lobbies[0]));
+    }
+
     printf("mp_lobby sizes: controller=%u session=%u play=%u\n",(unsigned)sizeof(mp_lobby_t),
            (unsigned)sizeof(net_session_t),(unsigned)sizeof(net_play_t));
     printf("mp_lobby: %d failures\n", failures);
