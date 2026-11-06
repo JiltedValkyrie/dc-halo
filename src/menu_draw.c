@@ -1662,7 +1662,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     if (selected >= 2 && selected - 2 < (int)v->count && v->state != DB_LOADING) {
         const directory_browser_row_t *r = &v->rows[selected - 2];
         const char *why = r->official && v->feed_down ? "OFFICIAL. Game list offline, so not confirmed online." :
-                          r->official && r->reason == CP_REASON_CANDIDATE ? "OFFICIAL SERVER" : v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
+                          r->official && r->joinable ? "OFFICIAL SERVER" : v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
         c->value = r->map;
         snprintf(note, size, "%s  v%u%s%s", r->mode, r->version, why ? "  " : "", why ? why : "");
