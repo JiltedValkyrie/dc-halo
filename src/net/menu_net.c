@@ -121,7 +121,7 @@ static void directory_host_poll(void) {
         directory_publish_info_t info={0};
         info.build=np.build;info.map_crc=match->map_crc;info.port=net_link_port();
         info.map=match->map;info.mode=match->gametype;info.score=match->score;
-        info.players=(uint8_t)(1u+net_play_guests(&np));info.capacity=(uint8_t)net_play_capacity(&np);info.flags=(uint8_t)net_play_limit_flags(&np);
+        info.players=(uint8_t)(1u+net_play_guests(&np));info.capacity=(uint8_t)net_play_capacity(&np);info.flags=(uint8_t)(net_play_limit_flags(&np)&NET_LIMIT_LISTING_MASK);
         memcpy(info.name,np.s.me.name,NET_NAME_LEN);
         directory_publish_poll(&info);
     } else directory_publish_poll(NULL);
@@ -499,7 +499,9 @@ int menu_net_host(menu_t *m) {
 static int menu_net_match_vehicles(const menu_t *m) {
     const map_mp_t *map = map_mp((unsigned)(MAP_MP_FIRST + m->mp_map));
     if (!map || (strcmp(map->info.id, "bloodgulch") && strcmp(map->info.id, "sidewinder"))) return 0;
-    return menu_mp_opt_store[MP_SET_VEHICLE_SET] != 1u + MP_VEH_SET_NONE;
+    mp_variant_t v;
+    mpo_variant(&v, m->mp_type);
+    return v.vehicle_set == MP_VEH_SET_NONE ? 0 : 1 + (int)v.vehicle_set;   /* ROSTER flags carry the set, so guests load and place the same */
 }
 
 static int host_open(menu_t *m) {

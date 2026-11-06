@@ -2134,6 +2134,17 @@ static void load_kind_report(void) {
 #if DCE_MULTIPLAYER
 /* A match's sky at half side (user 2026-11-05, "half sized sky seems fine"; F-MP-SKY-HALF): the baked chain's own second level, top level left on the disc. A sky picture without a mip chain stays as baked. */
 #define TEXCAP_SCOPE_MATCH_SKY 3
+/* A match with every vehicle (F-NET-VEH-ALL): the Ghost's and Scorpion's least seen maps one level down, so VRAM stays over the reserve in a fight. Default on; a test image may build MP_VEHICLE_SOFT_MAPS=0. VISIBLE: softer treads, softer wreck. */
+#ifndef MP_VEHICLE_SOFT_MAPS
+#define MP_VEHICLE_SOFT_MAPS 1
+#endif
+static int mp_vehicle_soft_on;   /* mp_vehicles_filter: this load stands Ghosts and Scorpions together */
+/* 2: the Ghost's wrecked hull, seen only on a destroyed Ghost, at a quarter side; 1: the Scorpion's treads, which scroll, at half; 0 the rest */
+static unsigned mp_vehicle_soft_map(uint32_t tag) {
+    if (!MP_VEHICLE_SOFT_MAPS || !mp_vehicle_soft_on) return 0;
+    const char *name = asset_tag_name(tag);
+    return !name ? 0u : !strcmp(name, "vehicles\\ghost\\bitmaps\\ghost_destroyed") ? 2u : !strcmp(name, "vehicles\\scorpion\\bitmaps\\scorpion_treads") ? 1u : 0u;
+}
 #endif
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
@@ -2159,6 +2170,7 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         texcap_prepare_limit(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, side_limit);
 #if DCE_MULTIPLAYER
         if (scope == TEXCAP_SCOPE_MATCH_SKY) texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side / 2u);   /* half of what it would draw */
+        else texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side >> mp_vehicle_soft_map(e->tag));
 #endif
         if (e->size != baked)
             tex_cap_stats.capped++;
@@ -39768,15 +39780,16 @@ static void mp_items_tick(mp_run_t *r) {
 }
 
 /* F15.v: game_engine_vehicle_placement_allowed (object_types.c:1180-1240, game_engine.c:7617-7648; src/mp_vehicles.h) over this map's vehicles.bin placements, by the
- * type of each palette row's vehi tag name. The set: MP_LEVEL_VEHICLE_SET (Slayer / Team Slayer: the warthog, game_engine.c:6058 / :6094). The Default set (all
- * 8 on Blood Gulch: ghost + scorpion models +355 KB RAM, +120 KB VRAM) is a test only until a boot row passes the gate (Lead 2026-11-03). One row a BSP load. */
+ * type of each palette row's vehi tag name. The set: MP_LEVEL_VEHICLE_SET (Slayer / Team Slayer: the warthog, game_engine.c:6058 / :6094). The Default set: all
+ * 8 on Blood Gulch, costs in F-NET-VEH-ALL. One row a BSP load. */
 #ifndef MP_LEVEL_VEHICLE_SET
 #define MP_LEVEL_VEHICLE_SET (-1)   /* -1: the variant's own (mp_vehicle_set_slayer); a test image may build it with MP_VEH_SET_DEFAULT */
 #endif
 static void mp_vehicles_filter(void) {
-    const int set = MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_vehicle_set_slayer(mp_live ? mp_live->game.v.teams : 0);
-    /* online: the ticket, so both ends place the same; the dial-up limits depend on it (net_limits.h) */
-    const int online_set = mp_mode == 2 && mp_run && !(mp_run->online.ticket.flags & NET_LIMIT_VEHICLES) ? MP_VEH_SET_NONE : set;
+    const int set = MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_live ? (int)mp_live->game.v.vehicle_set : mp_vehicle_set_slayer(0);   /* the GAME OPTIONS' choice on the type's own set */
+    /* online: the ticket's set (ROSTER flags), so both ends load and place the same; the dial-up limits depend on it (net_limits.h) */
+    const unsigned tf = mp_mode == 2 && mp_run ? mp_run->online.ticket.flags : 0u;
+    const int online_set = mp_mode != 2 || !mp_run ? set : !(tf & NET_LIMIT_VEHICLES) ? MP_VEH_SET_NONE : MP_LEVEL_VEHICLE_SET >= 0 ? set : (int)net_limit_vehicle_set(tf);
     unsigned kept = 0, unnamed = 0, per[MP_VEH_TYPES + 1] = { 0 };
     mp_veh_allowed = 0;
     for (unsigned pi = 0; pi < vehicle_defs.placement_count && pi < 64u; pi++) {
@@ -39789,6 +39802,7 @@ static void mp_vehicles_filter(void) {
         kept++;
         per[type >= 0 ? type : MP_VEH_TYPES]++;
     }
+    mp_vehicle_soft_on = per[MP_VEH_GHOST] && per[MP_VEH_SCORPION];
     printf("MP vehicles: set %d, %u of %u placements (warthog %u, ghost %u, scorpion %u, other %u, no name %u)\n", online_set, kept, (unsigned)vehicle_defs.placement_count,
            per[MP_VEH_WARTHOG], per[MP_VEH_GHOST], per[MP_VEH_SCORPION], kept - per[MP_VEH_WARTHOG] - per[MP_VEH_GHOST] - per[MP_VEH_SCORPION], unnamed);
 }
@@ -40615,10 +40629,12 @@ MP_NV_SMALL static void mp_level_vehicle_entry(const mp_run_t *r, int vi, mp_nv_
     }
     if (mp_horn_live(vi)) e->flags |= (uint8_t)MP_NV_HORN;
     e->body = (uint8_t)net_snap_round(shz_clampf((v->flags & VEH_F_DAMAGED) ? v->body : 1.0f, 0.0f, 1.0f) * 255.0f);
-    e->wheel = t->wheel_circumference > 0.0f ? (uint8_t)net_snap_round(shz_clampf(shz_divf(v->wheel, t->wheel_circumference), 0.0f, 1.0f) * 255.0f) : 0u;
-    e->turn = (int8_t)net_snap_round(shz_clampf(v->turn, -1.0f, 1.0f) * 127.0f);
+    const int tank = t->vehicle_type == DCVH_VEHICLE_HUMAN_TANK;
+    const float circ_inv = t->wheel_circumference > 0.0f ? shz_invf(t->wheel_circumference) : 0.0f;
+    e->wheel = (uint8_t)net_snap_round(shz_clampf((tank ? v->tread[0] : v->wheel) * circ_inv, 0.0f, 1.0f) * 255.0f);
+    e->turn = (int8_t)net_snap_round((tank ? shz_clampf(v->tread[1] * circ_inv, 0.0f, 1.0f) : shz_clampf(v->turn, -1.0f, 1.0f)) * 127.0f);
     e->speed = (int8_t)net_snap_round(shz_clampf(v->speed, -1.0f, 1.0f) * 127.0f);
-    memcpy(e->susp, v->susp, sizeof e->susp);
+    mp_nv_susp_put(e, v->susp, tank);
     memcpy(e->com, v->com, 12); memcpy(e->forward, v->forward, 12); memcpy(e->up, v->up, 12); memcpy(e->vel, v->vel, 12);
 }
 
@@ -41694,9 +41710,11 @@ MP_NV_SMALL static void mp_level_vehicles_apply(mp_run_t *r) {
         else if (!own) mp_horn_tick[vi] = 0;
         if (e->flags & MP_NV_DEAD) v->flags |= VEH_F_DEAD; else v->flags &= ~VEH_F_DEAD;
         if (!own) {   /* its own draw data comes from its own solver */
-            v->turn = (float)e->turn / 127.0f; v->speed = (float)e->speed / 127.0f;
-            v->wheel = (float)e->wheel / 255.0f * t->wheel_circumference;
-            memcpy(v->susp, e->susp, sizeof e->susp);
+            const int tank = t->vehicle_type == DCVH_VEHICLE_HUMAN_TANK;
+            v->speed = (float)e->speed / 127.0f;
+            if (tank) { v->tread[0] = (float)e->wheel / 255.0f * t->wheel_circumference; v->tread[1] = (float)e->turn / 127.0f * t->wheel_circumference; }
+            else { v->turn = (float)e->turn / 127.0f; v->wheel = (float)e->wheel / 255.0f * t->wheel_circumference; }
+            mp_nv_susp_take(e, v->susp, tank);
         }
         /* Other humans first: one leaving frees the seat the local player or another may take from this entry. */
         const mp_net_ticket_t *tk = &r->online.ticket;

@@ -14,6 +14,7 @@ int main(void) {
     CHECK(net_limit_humans(M, D) == 2 && net_limit_humans(M, D | V) == 2);
     /* one modem anywhere is the mode */
     CHECK(net_limit_flags(B, 0, 0) == 0 && net_limit_flags(B, 0, 1) == V);
+    for (int set = 0; set < 5; set++) { const unsigned f = net_limit_flags(M, 1, 1 + set); CHECK((f & NET_LIMIT_LISTING_MASK) == (D | V) && net_limit_vehicle_set(f) == (unsigned)set && net_limit_total(f) == 2u); }
     CHECK(net_limit_flags(B, 1, 0) == D && net_limit_flags(M, 0, 0) == D && net_limit_flags(M, 1, 1) == (D | V));
     /* BBA lobby: a modem joiner with room gets in and the mode applies */
     CHECK(net_limit_admit(B, 1, M, 0) && net_limit_admit(B, 2, M, 0) && net_limit_admit(B, 3, M, 0));

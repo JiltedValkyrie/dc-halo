@@ -1549,11 +1549,18 @@ int ai_walk_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const float d
 void ai_apply_actor(const ai_state_t *s, uint32_t spawn, gameplay_actor_t *a) {
     if (spawn >= s->rows) return;
     const ai_unit_t *u = &s->unit[spawn];
+#if DCE_MULTIPLAYER
+    /* a match's populate_actors runs this every 8 ticks on each body: without this a guest's human lost its mark (and its AI guard, gameplay.c attack) 6 ticks after a spawn and fired as a bot */
+    const uint16_t mp_keep = a->ai_flags & GP_AI_REMOTE_HUMAN ? (uint16_t)(a->ai_flags & (GP_AI_REMOTE_HUMAN | GP_AI_BRAINDEAD)) : (uint16_t)0;
+#endif
     a->ai_flags &= GP_AI_SEATED;   /* populate_actors calls this for a RESIDENT unit too (gameplay_spawn returns its slot): the seat belongs to the vehicle table, as in
                                     * the per-tick rule below (units.c unit_enter_seat: a unit stays seated until unit_exit_seat_end). A fresh spawn starts zeroed (gameplay_spawn) */
     mirror_flags(u, a);
     if (unit_force_active(s, u)) a->ai_flags |= GP_AI_FORCE_ACTIVE;
     a->ai_flags |= unit_senses(s, u);
+#if DCE_MULTIPLAYER
+    a->ai_flags |= mp_keep;
+#endif
     a->encounter = u->encounter;
 }
 
