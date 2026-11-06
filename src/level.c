@@ -4194,7 +4194,7 @@ static struct { int entry; uint32_t tag; uint8_t state; env_probe_t *probe; } en
 #define ENV_PROBE_PTR(i) (env_probes[i].probe)
 #else
 static struct { int entry; uint32_t tag; uint8_t state; env_probe_t probe; } env_probes[ENV_PROBES];   /* state 0 free, 1 ready, 2 unreadable */
-#define ENV_PROBE_PTR(i) (&env_probes[i].probe)
+#define ENV_PROBE_PTR(i) &env_probes[i].probe
 #endif
 static unsigned env_probe_next;   /* round robin slot when the table is full */
 
