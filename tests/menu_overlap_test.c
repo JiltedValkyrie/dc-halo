@@ -18,6 +18,7 @@
  * The link never comes up here (DOWN), so the pages draw offline. */
 int net_link_open(uint16_t local_port, const net_static_t *static_ip) { (void)local_port; (void)static_ip; return -1; }
 int net_link_state(void) { return NET_L_DOWN; }
+uint32_t net_link_ms(void) { return 0; }
 uint16_t net_link_port(void) { return 0; }
 int net_link_send(uint32_t ip, uint16_t port, const void *buf, unsigned len) { (void)ip; (void)port; (void)buf; (void)len; return -1; }
 #endif

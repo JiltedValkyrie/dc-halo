@@ -5,6 +5,9 @@
  *   net_match_sim host <humans> <bots> <seconds> <gone> [relay-ip relay-hello-port token]
  *   net_match_sim join <host-ip> <host-port> <name> <seconds> <quit-after-s or 0> [token]
  *
+ * SIM_DROP="after,silent" on a guest: at after s into RUN it goes silent for silent s with no BYE. Under the 15 s drop timer that is a stall and it plays on; past it, its session is lost and it joins again with the same lobby.
+ * SIM_STALL_OK=1 on a host: a guest's silence is the test, so its share of INPUT is not judged.
+ * SIM_NO_LATE=1 on a host: a new console may not join a running match. Final rows "FINAL" hold each console's roster and kills, for the test to compare.
  * <gone>: guests the host expects to leave during the match. NET_PC_PORT_OFFSET keeps consoles on one machine apart (net_udp_pc.c). Exit 0 when the console's checks passed. */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
@@ -17,7 +20,7 @@
 static void sleep_ms(unsigned ms) { Sleep(ms); }
 #else
 #include <time.h>
-static void sleep_ms(unsigned ms) { struct timespec ts = { 0, (long)ms * 1000000L }; nanosleep(&ts, NULL); }
+static void sleep_ms(unsigned ms) { struct timespec ts = { (time_t)(ms / 1000u), (long)(ms % 1000u) * 1000000L }; nanosleep(&ts, NULL); }
 #endif
 #include "mp_lobby.h"
 #include "mp_input.h"
@@ -66,7 +69,7 @@ static void tick_wait(uint32_t *next) {
 
 typedef struct {
     uint8_t peer, live;
-    uint32_t nonce, rules_sig, rules_ms, inputs, refused, tx0;
+    uint32_t nonce, rules_sig, rules_ms, inputs, refused, tx0, since;
     int rules_sent;
     float x;
     net_input_host_t in;
@@ -92,6 +95,7 @@ static int run_host(unsigned humans, unsigned bots, unsigned seconds, unsigned g
     h.humans = humans;
     if (mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, 0) != 0) { printf("host: lobby would not open\n"); return 1; }
     lobby.bots_wanted = (uint8_t)bots;
+    lobby.late_wanted = !getenv("SIM_NO_LATE");
     const uint32_t t0 = net_link_ms();
     uint32_t next = t0, hello_at = t0;
     /* the lobby, then START, then the load barrier */
@@ -110,7 +114,7 @@ static int run_host(unsigned humans, unsigned bots, unsigned seconds, unsigned g
         if (net_link_ms() - t0 > SIM_WAIT_MS) { printf("host: FAIL no match in time, guests %u, phase %d\n", net_play_guests(&lobby.play), mp_lobby_phase(&lobby)); return 1; }
         tick_wait(&next);
     }
-    const unsigned n = (unsigned)lobby.roster.humans + lobby.roster.bots;
+    unsigned n = (unsigned)lobby.roster.humans + lobby.roster.bots;
     if (lobby.roster.humans != humans || n > NET_MAX_PLAYERS) { printf("host: FAIL roster %u\n", (unsigned)lobby.roster.humans); return 1; }
     h.seed = lobby.play.peer[lobby.slot_peer[1]].match.seed;
     h.life = 1;
@@ -128,9 +132,23 @@ static int run_host(unsigned humans, unsigned bots, unsigned seconds, unsigned g
     }
     uint8_t out[NET_MAX_PAYLOAD];
     const uint32_t run0 = net_link_ms();
-    unsigned left = 0, snaps = 0;
+    unsigned left = 0, snaps = 0, seen_version = lobby.roster.version;
+    static uint16_t kills[NET_MAX_PLAYERS];
     while (net_link_ms() - run0 < seconds * 1000u) {
         mp_lobby_poll(&lobby, host_data, &h);
+        if (lobby.roster.version != seen_version) {   /* what the level does on a seat: mp_level_roster_follow */
+            seen_version = lobby.roster.version; humans = lobby.roster.humans; h.humans = humans; n = humans + (unsigned)lobby.roster.bots;
+            for (unsigned s = 1; s < humans; s++) {
+                const net_slot_t *q = &lobby.play.slot[s - 1u];
+                host_slot_t *o = &h.s[s];
+                if (q->state != NET_SLOT_LIVE || o->nonce == q->nonce) continue;
+                if (q->fresh) kills[s] = 0;
+                printf("host: slot %u %s, kills %u, %u humans %u bots\n", s, q->fresh ? "new" : "back", (unsigned)kills[s], humans, (unsigned)lobby.roster.bots);
+                o->peer = q->peer; o->live = 1; o->nonce = q->nonce; o->x = (float)s; o->inputs = 0; o->since = (uint32_t)h.tick;
+                o->rules_sent = 0; o->tx0 = lobby.play.peer[o->peer].tx_bytes;
+                net_input_host_reset(&o->in);
+            }
+        }
         if (token && (int32_t)(net_link_ms() - hello_at) >= 0) { relay_hello(HOST_MAGIC, token, relay_ip, relay_port); hello_at = net_link_ms() + 10000u; }
         h.tick++;
         a.in_game = 0; a.rules_tick = h.tick;
@@ -152,7 +170,8 @@ static int run_host(unsigned humans, unsigned bots, unsigned seconds, unsigned g
             }
             e->pos[1] = (float)p; e->flags = NET_SNAP_ALIVE | NET_SNAP_PLACED; e->body = 1.0f; e->shield = 1.0f;
             a.in_game |= (uint8_t)(1u << p);
-            a.player[p].kills = (uint16_t)((unsigned)h.tick / 30u + p); a.player[p].score = a.player[p].kills;
+            if (!(h.tick % 30)) kills[p]++;
+            a.player[p].kills = kills[p]; a.player[p].score = kills[p];
         }
         for (unsigned s = 1; s < humans; s++) {
             host_slot_t *o = &h.s[s];
@@ -174,8 +193,11 @@ static int run_host(unsigned humans, unsigned bots, unsigned seconds, unsigned g
         const host_slot_t *o = &h.s[s];
         const unsigned tx = lobby.play.peer[o->peer].tx_bytes - o->tx0;
         printf("host: slot %u %s, %u INPUT taken of %d ticks, %u refused, x %.1f, %.0f B/s to it (packets, no UDP/IP)\n", s, o->live ? "here" : "left", o->inputs, (int)h.tick, o->refused, (double)o->x, o->live ? (double)tx / (double)secs : 0.0);
-        if (o->refused || (o->live && o->inputs * 100u < (unsigned)h.tick * 60u)) pass = 0;
+        if (o->refused || (o->live && !getenv("SIM_STALL_OK") && o->inputs * 100u < ((unsigned)h.tick - o->since) * 60u)) pass = 0;
     }
+    printf("FINAL host humans %u bots %u kills", humans, (unsigned)lobby.roster.bots);
+    for (unsigned p = 0; p < humans; p++) printf(" %u", (unsigned)kills[p]);
+    printf("\n");
     printf("host: %u players, %u SNAP, %u left, %s\n", n, snaps, left, pass ? "PASS" : "FAIL");
     mp_lobby_end(&lobby, NET_R_QUIT, 1);
     net_link_state();
@@ -185,7 +207,7 @@ static int run_host(unsigned humans, unsigned bots, unsigned seconds, unsigned g
 /* ---- guest ---- */
 
 typedef struct {
-    unsigned me, n, humans, snaps, rules, bad_bot, bad_own, bad_rules, gone;
+    unsigned me, n, humans, snaps, rules, bad_bot, bad_own, bad_rules, gone, lists;
     uint32_t nonce, seed, tag, host_tick;
     float first_x[NET_MAX_PLAYERS], last_x[NET_MAX_PLAYERS];
     uint32_t first_tick[NET_MAX_PLAYERS], last_tick[NET_MAX_PLAYERS];
@@ -196,6 +218,7 @@ typedef struct {
 static void guest_data(void *user, int kind, const uint8_t *data, unsigned len) {
     guest_t *g = user;
     if (kind == NET_K_RULES) {
+        if (len < 10u || data[9] != g->n) return;   /* a new list on its way */
         if (!mp_rules_take(&g->auth, g->n, g->tag, data, len)) { g->bad_rules++; return; }
         g->rules++;
         for (unsigned p = 0; p < g->n; p++) if (g->auth.player[p].team != p) g->bad_rules++;
@@ -225,23 +248,53 @@ static int run_guest(uint32_t host_ip, uint16_t host_port, const char *name, uns
     const uint32_t t0 = net_link_ms();
     uint32_t next = t0, hello_at = t0, loaded_at = 0, run0 = 0, tick = 0;
     int loaded_done = 0, refused = 0;
+    unsigned drop_after = 0, drop_silent = 0, seen_version = 0, rejoined = 0;
+    if (getenv("SIM_DROP")) sscanf(getenv("SIM_DROP"), "%u,%u", &drop_after, &drop_silent);
+    uint8_t rejoin_token = 0;
     net_input_guest_t gi;
     net_input_guest_reset(&gi);
     uint8_t out[NET_MAX_PAYLOAD];
     for (;;) {
         const int st = mp_lobby_poll(&lobby, guest_data, &g);
         if (st == NET_PLAY_REFUSED) refused = 1;
+        if (st == NET_PLAY_LOST && rejoin_token) {   /* the player picks the same match from the list */
+            printf("guest %s: session lost, joining again\n", name);
+            rejoin_token = 0; rejoined = 1;
+            mp_lobby_end(&lobby, NET_R_QUIT, 0);
+            if (mp_lobby_open(&lobby, NET_ROLE_GUEST, NULL, &me, host_ip, host_port, 0) != 0) { printf("guest %s: lobby would not reopen\n", name); return 1; }
+            memset(&g.snap, 0, sizeof g.snap); memset(&g.auth, 0, sizeof g.auth); memset(g.first_tick, 0, sizeof g.first_tick); g.snaps = 0; g.rules = 0;
+            loaded_at = 0; loaded_done = 0; run0 = 0; seen_version = 0; tick = 0; net_input_guest_reset(&gi);
+            tick_wait(&next); next = net_link_ms();
+            continue;
+        }
         if (st == NET_PLAY_REFUSED || st == NET_PLAY_NO_ANSWER || st == NET_PLAY_LOST || st == NET_PLAY_LINK_FAILED || (run0 && st == NET_PLAY_ENDED)) break;
         if (token && !net_play_joined(&lobby.play) && (int32_t)(net_link_ms() - hello_at) >= 0) { relay_hello(GUEST_MAGIC, token, host_ip, host_port); hello_at = net_link_ms() + 200u; }
         if (!lobby.game[0].load_taken && mp_lobby_take_load(&lobby)) {
             g.me = lobby.roster.you; g.humans = lobby.roster.humans; g.n = g.humans + lobby.roster.bots;
             g.nonce = lobby.play.s.nonce; g.seed = lobby.play.s.match.seed; g.tag = mp_authority_tag(g.nonce, g.seed);
+            lobby.last_nonce = g.nonce; seen_version = lobby.roster.version;
             printf("guest %s: load, slot %u of %u humans + %u bots, capacity %u\n", name, g.me, g.humans, (unsigned)lobby.roster.bots, (unsigned)lobby.roster.capacity);
             loaded_at = net_link_ms() + 200u + g.me * 150u;   /* the load barrier waits for the slowest */
         }
         if (loaded_at && !loaded_done && (int32_t)(net_link_ms() - loaded_at) >= 0) loaded_done = mp_lobby_loaded(&lobby);
         if (lobby.game[0].phase == NET_PRE_RUN) {
             if (!run0) run0 = net_link_ms();
+            if (lobby.roster.version != seen_version) {   /* what the level does: mp_level_roster_follow */
+                g.lists++;   /* a same-size SNAP can pass the list by a few ticks: a body seat changes hands */
+                seen_version = lobby.roster.version; g.me = lobby.roster.you; g.humans = lobby.roster.humans; g.n = g.humans + lobby.roster.bots;
+                memset(g.first_tick, 0, sizeof g.first_tick);
+                printf("guest %s: new list, slot %u of %u humans + %u bots\n", name, g.me, g.humans, (unsigned)lobby.roster.bots);
+            }
+            if (drop_silent && net_link_ms() - run0 >= drop_after * 1000u) {
+                const unsigned silent = drop_silent;
+                drop_silent = 0;
+                rejoin_token = silent * 1000u >= NET_DROP_MS;
+                printf("guest %s: silent %u s, %u SNAP so far\n", name, silent, g.snaps);
+                sleep_ms(silent * 1000u); next = net_link_ms();
+                { static uint8_t gone_rx[NET_MAX_PACKET + 1]; uint32_t ip; uint16_t port; while (net_link_recv(gone_rx, sizeof gone_rx, &ip, &port) > 0) {} }   /* a line that was down carried nothing: a PC socket would have queued it */
+                memset(g.first_tick, 0, sizeof g.first_tick);
+                continue;
+            }
             net_action_t a = { .weapon = -1, .grenade = -1, .zoom = -1 };
             a.throttle_i = SIM_THROTTLE(g.me);
             net_input_t in;
@@ -252,11 +305,11 @@ static int run_guest(uint32_t host_ip, uint16_t host_port, const char *name, uns
             if (g.snaps) net_pregame_playing(&lobby.game[0]);
             if (quit_after && net_link_ms() - run0 >= quit_after * 1000u) { mp_lobby_end(&lobby, NET_R_QUIT, 1); net_link_state(); printf("guest %s: left on purpose, %u SNAP, PASS\n", name, g.snaps); return g.snaps ? 0 : 1; }
             if (net_link_ms() - run0 >= (seconds + 15u) * 1000u) break;
-        } else if (net_link_ms() - t0 > SIM_WAIT_MS) break;
+        } else if (!rejoined && net_link_ms() - t0 > SIM_WAIT_MS) break;
         tick_wait(&next);
     }
     if (refused && !g.n) { printf("guest %s: refused reason %d\n", name, net_play_reason(&lobby.play)); mp_lobby_end(&lobby, NET_R_QUIT, 1); net_link_state(); return 3; }
-    int pass = run0 && g.snaps && g.rules && !g.bad_bot && !g.bad_own && !g.bad_rules;
+    int pass = run0 && g.snaps && g.rules && g.bad_bot <= g.lists * 4u && !g.bad_own && !g.bad_rules;
     /* every other guest walks at its own rate: this proves input reached the right body and the right body reached here */
     for (unsigned p = 1; p < g.humans; p++) {
         if (!g.last_tick[p] || g.last_tick[p] <= g.first_tick[p] || (g.gone >> p & 1u)) continue;
@@ -267,6 +320,9 @@ static int run_guest(uint32_t host_ip, uint16_t host_port, const char *name, uns
     }
     printf("guest %s: slot %u, %u SNAP, %u RULES, bad bots %u own %u rules %u, gone mask %02x, in_game %02x, %s\n", name, g.me, g.snaps, g.rules, g.bad_bot, g.bad_own, g.bad_rules, g.gone, (unsigned)g.auth.in_game, pass ? "PASS" : "FAIL");
     printf("GONE %02x\n", g.gone);
+    printf("FINAL %s humans %u bots %u slot %u kills", name, g.humans, (unsigned)lobby.roster.bots, g.me);
+    for (unsigned p = 0; p < g.humans; p++) printf(" %u", (unsigned)g.auth.player[p].kills);
+    printf("\n");
     mp_lobby_end(&lobby, NET_R_QUIT, 1);
     net_link_state();
     return pass ? 0 : 1;

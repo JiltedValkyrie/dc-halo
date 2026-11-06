@@ -54,6 +54,7 @@ static uint32_t test_ms;
 #define timer_ms_gettime64() ((uint64_t)test_ms)
 #include "mp_fx_stub.inc"
 #include "mp_modes_stubs.h"
+#define mp_level_roster_follow(r) ((void)(r))   /* a seat changing hands: tests/test_net_players.py */
 #include "mp_snapshot_generated.h"
 
 static void setup(mp_run_t *r) {

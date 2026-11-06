@@ -24,9 +24,17 @@ int main(void) {
     l.host_phase = NET_PRE_READY;
     if (!mp_lobby_publish_open(&l)) return 2;
     l.host_phase = NET_PRE_LOAD;
-    if (mp_lobby_publish_open(&l)) return 3;                  /* LOAD ends listing */
+    if (mp_lobby_publish_mode(&l) != 2) return 3;             /* LOAD: no TLS, the row's owner stays for the match */
     l.host_phase = NET_PRE_RUN;
-    if (mp_lobby_publish_open(&l)) return 4;
+    if (mp_lobby_publish_open(&l)) return 4;                  /* a decided match: listing ends */
+    l.play.running = 1; l.play.late = 1; l.play.s.link = NET_LINK_BBA;
+    if (mp_lobby_publish_mode(&l) != 1) return 7;             /* a free slot: listed */
+    for (unsigned i = 0; i < NET_MAX_GUESTS; i++) l.play.peer[i].state = NET_S_JOINED;
+    if (mp_lobby_publish_mode(&l) != 2) return 8;             /* full: no TLS */
+    l.play.peer[0].state = NET_S_IDLE; l.play.late = 0;
+    if (mp_lobby_publish_mode(&l) != 2) return 9;             /* joins off, nobody held */
+    l.play.slot[0].state = NET_SLOT_HELD;
+    if (mp_lobby_publish_mode(&l) != 1) return 10;            /* its owner must find the row */
     mp_lobby_games_reset(&l);                                 /* what the poll does when the session is gone */
     if (!mp_lobby_publish_open(&l)) return 5;                 /* session gone: next host may list */
     /* PING gives offset = peer ms + srtt/2 - now */

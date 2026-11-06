@@ -27,10 +27,11 @@ typedef struct {
     uint8_t peer[NET_MAX_HUMANS];          /* host: slot -> net_play peer */
     uint8_t role, local_link, peer_link, proto; /* negotiated mode/types; peer_link: guest, the host's */
     uint8_t me, humans, bots, flags;       /* this console's slot; roster counts; net_limits.h flags */
+    uint8_t version, pad[3];               /* the roster this ticket reflects */
 } mp_net_ticket_t;
-_Static_assert(sizeof(mp_net_ticket_t) <= 12 + NET_MAX_HUMANS * 24 + 8 + 4, "load ticket stack budget");
+_Static_assert(sizeof(mp_net_ticket_t) <= 12 + NET_MAX_HUMANS * 24 + 8 + 8, "load ticket stack budget");
 
-int mp_net_directory_drained(void); /* no directory publisher thread/TLS heap left */
+int mp_net_directory_drained(void); /* no TLS job running: the publisher is gone, or held for the load */
 int mp_net_clock_offset(int32_t *peer_minus_local_ms); /* 0 before an RTT sample; serial telemetry only */
 int mp_net_can_start(void);
 int mp_net_start(void); /* host only, both verified READY; does not load */
@@ -47,6 +48,11 @@ unsigned mp_net_send(const mp_net_ticket_t *ticket, unsigned slot, int kind, con
 int mp_net_from(const mp_net_ticket_t *ticket);
 /* Host: this console of the ticket is still connected. A guest gone stays gone: its nonce must match. */
 int mp_net_slot_live(const mp_net_ticket_t *ticket, unsigned slot);
+/* A running match: 1 when the roster moved on since this ticket, which now says the new list. Host: seated has a bit for each slot with a console newly sitting,
+ * fresh for each of those that is a new occupant (zero its numbers), not a rejoin. A guest gets 0 in both. */
+int mp_net_roster_sync(mp_net_ticket_t *ticket, unsigned *seated, unsigned *fresh);
+/* Host: the match is decided: no more rejoins, joins or listing. */
+void mp_net_close_joins(const mp_net_ticket_t *ticket);
 /* Stop RUN retries only after the caller accepts valid gameplay input/state from that slot. */
 int mp_net_playing(const mp_net_ticket_t *ticket, unsigned slot);
 #if defined(NET_CEILING_TEST) && NET_CEILING_TEST
