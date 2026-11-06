@@ -9,6 +9,8 @@
 #include "scorch_probe.h"
 #include "weapon.h"
 #include <math.h>
+static unsigned hook_begin, hook_end;   /* F-FRAMETIME-CATCHUP: the tick hook's calls */
+static void count_hook(unsigned step, int end) { (void)step; if (end) hook_end++; else hook_begin++; }
 
 static int failures;
 #define CHECK(c, ...) do { if (!(c)) { failures++; printf("FAIL: " __VA_ARGS__); puts(""); } } while (0)
@@ -286,6 +288,25 @@ static void bounded_work_and_snapshot(void) {
     unsigned tick = game.tick;
     gameplay_update(&game, 30.0f, player, &w);
     CHECK(game.tick - tick == GP_MAX_STEPS && game.dropped_ticks == 1, "loading stall catchup capped");   /* 2 since PERF_PLAN phase 6 item 7 */
+    {   /* F-FRAMETIME-CATCHUP: the halved cap (catchup_cap.h) runs half the ticks of a long frame and drops the rest; the hook sees each tick once; the full cap again afterwards */
+        hook_begin = hook_end = 0;
+        gameplay_tick_hook = count_hook;
+        gameplay_step_cap = (GP_MAX_STEPS + 1u) / 2u;
+        const unsigned tick_half = game.tick, drop_half = game.dropped_ticks;
+        gameplay_update(&game, 30.0f, player, &w);
+        CHECK(game.tick - tick_half == gameplay_step_cap && game.dropped_ticks == drop_half + 1u, "halved catch-up cap: %u ticks", gameplay_step_cap);
+        CHECK(hook_begin == gameplay_step_cap && hook_end == gameplay_step_cap, "tick hook: once before and once after each tick");
+        gameplay_tick_hook = NULL;
+        gameplay_step_cap = 0;   /* a cap under 1 is read as 1: a tick a frame at least */
+        const unsigned tick_zero = game.tick;
+        gameplay_update(&game, 30.0f, player, &w);
+        CHECK(game.tick - tick_zero == 1u, "cap 0 still runs one tick");
+        gameplay_step_cap = 1000u;   /* above GP_MAX_STEPS is read as GP_MAX_STEPS */
+        const unsigned tick_big = game.tick;
+        gameplay_update(&game, 30.0f, player, &w);
+        CHECK(game.tick - tick_big == GP_MAX_STEPS, "cap above the maximum runs the maximum");
+        gameplay_step_cap = GP_MAX_STEPS;
+    }
     static gameplay_t saved, result;   /* gameplay_copy is the checkpoint's one deep copy (the record pool is a pointer) */
     CHECK(gameplay_copy(&saved, &game) == 0 && saved.persistent != game.persistent, "checkpoint copy owns its records");
     ticks(10, &w);

@@ -323,3 +323,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: no PASS on memory unless decimated, offset, or waived by Lead. Senior: model wired, 11.5 KB RAM. Junior: texture reuses a resident map bitmap, VRAM 0; mesh can be cut.
 - Call: decimate the mesh to about 120 triangles (about 4 KB RAM) and waive the rest on these four maps for the debug image; the PARITYTEST end-of-map heap rows decide. If a30 / b30 stay under 2 MB because of the skull, the skull model leaves those maps (glint fallback) before any release image.
 - Why: her explicit order for the model; the heap gate is already failing there for other reasons, so the debug log must separate the skull's share from the leak.
+
+## 2026-11-06 Frame-time catch-up cap (F-FRAMETIME-CATCHUP phase 1): resident waiver
+- Question: under a bog (every frame over 100 ms for 1 s) the sim steps per frame drop 2 -> 1 (SP), 6 -> 3 (MP) so the screen keeps updating (her report: collision bog under 10 fps unplayable). Adds resident code with no offset (review gate says send back).
+- Sides: Senior: state machine in catchup_cap.h, diagnostics compiled only into SERIAL_VERBOSE images; release SP +811 B text +21 B bss, MP level.c +850 B, verbose +4351 B text +451 B bss + 2552 B ring (heap, first hitch only), VRAM 0, AICA 0. Parity: PASS, DEPARTURE vs OpenCE game_time.c:379-440 (hardware: F = R + n*C), threshold tuning note.
+- Call: ship, WAIVE the ~0.8 KB release growth (0.04 % of the 2 MB floor). Enter threshold 100 ms (her case, not the 12-13 fps a50 spot, Parity note 1); leave 3 frames in a row under 50 ms. Boot check: PARITYTEST bog at T&R / Keyes shows CATCHUP, HITCHX1/2, FRAMESUM rows; end-of-map heap row unchanged.
+- Why: removes the wait-for-the-screen bog at a cost under 1 KB; slower game clock under load is the trade (CE itself discards leftover ticks past 7).
