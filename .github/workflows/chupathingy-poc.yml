@@ -25,7 +25,12 @@ jobs:
           git rev-parse HEAD > poc-evidence/revision.txt
           git archive --format=tar HEAD src tests tools docs mk Makefile AGENTS.md LEADAGENT.md LICENSE requirements.txt | gzip > poc-evidence/source.tar.gz
           git archive --format=tar 30554dafbc34e0cd5de40179639f34bc4ed23caf src tests mk | gzip > poc-evidence/native-checkpoint.tar.gz
-          sha256sum poc-evidence/*.tar.gz > poc-evidence/SHA256SUMS
+          git archive --format=tar dc188de0590978573d7d05f16344b165aac621be src tests mk | gzip > poc-evidence/native-base.tar.gz
+          git diff --binary dc188de0590978573d7d05f16344b165aac621be 30554dafbc34e0cd5de40179639f34bc4ed23caf -- src tests mk > poc-evidence/native-checkpoint.patch
+          git init "$RUNNER_TEMP/chupa-reference"
+          git -C "$RUNNER_TEMP/chupa-reference" fetch --depth=1 https://github.com/ChupathingyCE/chupathingyce.git a693af691945cf3941dd8e7a7c2242e783e8fdbd
+          git -C "$RUNNER_TEMP/chupa-reference" archive --format=tar FETCH_HEAD | gzip > poc-evidence/chupa-reference.tar.gz
+          sha256sum poc-evidence/*.tar.gz poc-evidence/*.patch > poc-evidence/SHA256SUMS
       - name: Focused discovery tests
         run: python -m unittest discover -s tests -p 'test_chupathingy_probe.py' -v
       - name: Runtime POC tests when present
