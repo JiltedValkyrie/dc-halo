@@ -34,6 +34,14 @@ What's next after Build 13, with no dates. FEATURE_GAPS.md stays the detailed tr
 - KOS TCP FIN patch upstream, only after a console proves it (user 2026-11-06).
 - Vehicles-off option online, so a modem match can have 4 players in King, Crazy King and Race. Built, works in Flycast, needs a real modem run.
 
+## Build 15
+
+- King, Crazy King, Race, CTF and Oddball on Midship, Lockout and Ivory Tower. Build 14 offers Slayer and Team Slayer there. Hill markers likely exist in Halo 2's own map data: tools/assets/export_netgame_h2.py drops types 0-4 and 10-14. Unverified. Race has no known source (type 6 is a hypothesis).
+- Crossplay: integrate fork branch feature/chupathingy-crossplay-spike 5b62228c (docs/archive/multiplayer/HANDOVER_CHUPATHINGY_20261106.md, CHUPATHINGY_TARGET_DESIGN.md). Browsing the public catalog and joining a compatible listed game are required, not optional. F-PVP-CHUPATHINGY stays PARTLY.
+- Rare load hang (F-MP-DMA-STUCK): known issue in Build 14.
+- Sky dome fix (F-MP-SKY-DOME), once its look is settled.
+- Modem packet loss work.
+
 ## Proof still to collect
 
 - 3 or more humans, with real consoles
@@ -45,5 +53,4 @@ What's next after Build 13, with no dates. FEATURE_GAPS.md stays the detailed tr
 
 ## On hold or not planned
 
-- **On hold:** PC crossplay.
 - **Not planned:** host migration, which is expensive. Vehicle respawn, which the Xbox game doesn't have.

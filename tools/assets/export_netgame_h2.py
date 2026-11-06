@@ -34,7 +34,7 @@ EQUIP_SPAWN, EQUIP_POS, EQUIP_ITMC = 0x0E, 0x40, 0x58
 NONE = 0xFFFFFFFF   # an empty tag reference
 H2_TELEPORT_TYPES = (7, 8)   # no row on the three hosted maps
 H2_FLAG_SPAWN, H2_BALL_SPAWN, H2_HILL_FIRST, H2_HILL_LAST = 0, 4, 11, 18
-CE_FLAG_CTF, CE_FLAG_BALL, CE_FLAG_HILL = 0, 2, 8   # export_netgame.FLAG_TYPES
+CE_FLAG_CTF, CE_FLAG_BALL, CE_FLAG_RACE, CE_FLAG_HILL = 0, 2, 3, 8   # export_netgame.FLAG_TYPES
 CE_HILL_POINTS = 12   # src/mp_king.h MP_KING_MAX_POINTS
 H2_TO_CE = {   # Scholar 2026-11-02 (MP_DISC3_MAP_PICKS.md), Lead ratified; Halo 2 weapon / equipment tag path -> CE tag path in the host map
     "objects\\weapons\\rifle\\battle_rifle\\battle_rifle": "weapons\\pistol\\pistol",
@@ -158,7 +158,45 @@ def from_h2(m):
     return starts, flags, items, collections, paths
 
 
+def type_mask(flags):
+    """Bit per MP_TYPE_* (src/mp_types.h) the rows can run: both CTF flags, hill 0, a ball spawn, a race track; Slayer always."""
+    kinds = {(f[2], f[3]) for f in flags}
+    mask = 3
+    if {(CE_FLAG_CTF, 0), (CE_FLAG_CTF, 1)} <= kinds:
+        mask |= 1 << 2
+    if (CE_FLAG_HILL, 0) in kinds:
+        mask |= 3 << 3
+    if any(k == CE_FLAG_BALL for k, _ in kinds):
+        mask |= 1 << 5
+    if any(k == CE_FLAG_RACE for k, _ in kinds):
+        mask |= 1 << 6
+    return mask
+
+
+H2_MAPS = ("midship", "lockout", "cyclotron")   # mp_maps rows 13, 14, 15
+
+
+def types_header(masks):
+    rows = ", ".join(f"0x{m:02X}u" for m in masks)
+    return ("/* GENERATED: python tools/assets/export_netgame_h2.py --types src/mp_h2_types.h. Bit per MP_TYPE_* each Halo 2 map's netgame rows can run; "
+            f"rows 13-15 = {', '.join(H2_MAPS)}. tests/test_export_netgame_h2.py checks it against the maps. */\n"
+            "#ifndef MP_H2_TYPES_H\n#define MP_H2_TYPES_H\n#define MP_H2_FIRST_MAP 13\n"
+            f"static const unsigned char mp_h2_types[3] = {{ {rows} }};\n#endif\n")
+
+
+def map_masks():
+    import h2map
+    out = []
+    for name in H2_MAPS:
+        with h2map.H2Map(h2map.require_maps(name + ".map")[name + ".map"]) as m:
+            out.append(type_mask(from_h2(m)[1]))
+    return out
+
+
 def main(argv):
+    if len(argv) == 2 and argv[0] == "--types":
+        Path(argv[1]).write_text(types_header(map_masks()), newline="\n")
+        return 0
     if len(argv) != 2:
         print(__doc__)
         return 2
