@@ -131,7 +131,22 @@ Heap at match load on this image is still not measured.
 
 Both machines sat behind one router, so this does not prove punching across two NATs.
 
-**Not run:** the SH-4 joiner on Flycast with BBA, and any match.
+**SH-4 on Flycast with BBA (a1c90f31, test image with auto-join):** tunnel up in 446 ms after signalling started, the host logged a connected player and `SPC joined`, and it counted down. The private host was on the same PC and router.
+
+- Heap with the route up, tunnel connected: 9,537,496 B free. This is at the menu, not at match load.
+- The Dreamcast then shows UNSUPPORTED MATCH and stops before loading: the host's default rules fail `opence_content_profile` (BAD_RULES), and that profile also wants exactly 2 players. **Heap at match load is still not measured.**
+
+Three faults fixed to get here:
+
+- KOS `getpeername` refuses a buffer of exactly `sockaddr_in`, so every broker connection closed at once. Readiness now comes from `poll`.
+- `getaddrinfo` gave each name the previous name's address on Flycast, losing a broker and a STUN server. The route now sends its own query and checks id and name.
+- Flycast ended with 0xC0000409 when the guest closed those sockets. This is an emulator fault, patched on a local branch only.
+
+The close at 15 s was the host's rule, not the tunnel: a machine that adds no player is refused with reason 5, game closed. The session reports that as a state error, since it only accepts a rejection while joining. The Dreamcast adds its player and stayed in.
+
+One STUN server resolved in the last run, cloudflare did not; the cause is not known.
+
+**Not run:** any match, a real console, two different routers.
 
 ## How the modem case fails
 
