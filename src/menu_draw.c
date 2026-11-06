@@ -1512,7 +1512,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING) {
 #endif
         const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
-        snprintf(setup, sizeof(setup), "%s, %s, %u %s", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], mi ? mi->title : "?", (unsigned)v->match.score, v->match.gametype == NET_GAME_CTF ? "captures" : v->match.gametype == NET_GAME_ODDBALL ? "min" : "kills");
+        snprintf(setup, sizeof(setup), "%s, %s, %u %s", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], mi ? mi->title : "?", (unsigned)v->match.score, v->match.gametype == NET_GAME_CTF ? "captures" : v->match.gametype == NET_GAME_RACE ? "laps" : v->match.gametype == NET_GAME_ODDBALL || v->match.gametype == NET_GAME_KING || v->match.gametype == NET_GAME_CRAZY_KING ? "min" : "kills");
 #if DCE_OPENCE
         }
 #endif
@@ -1783,7 +1783,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
         break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
-    default: c.name = "START"; c.adjustable = 0; c.note = find_off ? "Online needs Slayer, Team Slayer, CTF or Oddball, a listed score, and a Halo CE map." : map_off ? "Not available during crossplay." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
+    default: c.name = "START"; c.adjustable = 0; c.note = find_off ? "Online needs a listed score and a Halo CE map." : map_off ? "Not available during crossplay." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
     }
     char online_slot[16], online_note[96];
     const int setup = m->mp_kind == MP_KIND_FIND && m->mp_row == MP_ROW_START ? online_setup_card(&c, online_slot, online_note) : 0;

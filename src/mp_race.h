@@ -48,6 +48,7 @@ typedef struct {
     uint16_t team_laps[MP_MAX_PLAYERS];
     uint8_t nsound, nmsg;                             /* out: ADDed by the touches; the level reads them and calls mp_race_flush */
     uint8_t sound[MP_RACE_MAX_SOUNDS];
+    uint8_t sound_to[MP_RACE_MAX_SOUNDS];             /* out: the players who hear it: OpenCE plays both to the toucher only */
     mp_race_msg_t msg[MP_RACE_MAX_MSGS];
 } mp_race_t;
 
@@ -117,7 +118,7 @@ static inline int mp_race_load_variant(mp_race_t *r, const mp_netgame_t *ng, con
 
 static inline int mp_race_popcount(uint32_t b) { int n = 0; while (b) { n += (int)(b & 1u); b >>= 1; } return n; }
 
-static inline void mp_race_sound(mp_race_t *r, int id) { if (r->nsound < MP_RACE_MAX_SOUNDS) r->sound[r->nsound++] = (uint8_t)id; }
+static inline void mp_race_sound(mp_race_t *r, int id, int player) { if (r->nsound < MP_RACE_MAX_SOUNDS) { r->sound_to[r->nsound] = (uint8_t)(1u << player); r->sound[r->nsound++] = (uint8_t)id; } }
 static inline void mp_race_message(mp_race_t *r, int str, unsigned to, int a, int b) {
     if (to && r->nmsg < MP_RACE_MAX_MSGS) { mp_race_msg_t *m = &r->msg[r->nmsg++]; m->str = (uint8_t)str; m->to = (uint8_t)to; m->a = (int16_t)a; m->b = (int16_t)b; }
 }
@@ -155,7 +156,7 @@ static inline void mp_race_complete_lap(mp_race_t *r, mp_game_t *g, int i) {
     const int lap_time = g->tick - r->lap_start[i];
     r->bits[i] = 0;
     r->last_lap[i] = lap_time;
-    mp_race_sound(r, MP_RACE_SND_COUNTDOWN_END);
+    mp_race_sound(r, MP_RACE_SND_COUNTDOWN_END, i);
     const int n = r->laps[i] + 1, secs = lap_time * 10 / 3 > 32767 ? 32767 : lap_time * 10 / 3;   /* hundredths of a second (the "%.2f" argument), capped at 327.67 */
     mp_race_message(r, rally ? MP_RACE_STR_YOU_FLAG : MP_RACE_STR_YOU_LAP, 1u << i, n, secs);
     mp_race_message(r, rally ? MP_RACE_STR_ALLY_FLAG : MP_RACE_STR_ALLY_LAP, mp_race_mates(g, i), n, secs);
@@ -184,7 +185,7 @@ static inline void mp_race_complete_lap(mp_race_t *r, mp_game_t *g, int i) {
 /* race_touch_flag: player i touches flag slot `slot`; 1 when it counted */
 static inline int mp_race_touch(mp_race_t *r, mp_game_t *g, int i, int slot, float (*rnd)(void *), void *user) {
     if (!mp_race_can_touch(r, g, i, slot)) return 0;
-    mp_race_sound(r, MP_RACE_SND_COUNTDOWN_TIMER);
+    mp_race_sound(r, MP_RACE_SND_COUNTDOWN_TIMER, i);
     if (r->first[i] == 0xFF) r->first[i] = (uint8_t)slot;
     if (r->type == MP_RACE_RALLY) {
         mp_race_complete_lap(r, g, i);
