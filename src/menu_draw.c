@@ -1646,7 +1646,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     static const char *const reasons[] = {   /* enum crossplay_reason */
         "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
         "Dedicated servers cannot be joined yet.", "Allows more players than we can join.", "Mode not supported yet.",
-        "Map not on this disc.", "This game is full.", "Joining public games is not ready yet.", NULL };
+        "Map not on this disc.", "This game is full.", "MODEM RESTRICTED: official server only.", "Joining public games is not ready yet.", NULL };
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
         c->note = v->error == DB_ERR_CA ? "Security certificate is missing from this disc." :
@@ -1661,7 +1661,8 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     }
     if (selected >= 2 && selected - 2 < (int)v->count && v->state != DB_LOADING) {
         const directory_browser_row_t *r = &v->rows[selected - 2];
-        const char *why = v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
+        const char *why = r->official && v->feed_down ? "OFFICIAL. Game list offline, so not confirmed online." :
+                          r->official && r->reason == CP_REASON_CANDIDATE ? "OFFICIAL SERVER" : v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
         c->value = r->map;
         snprintf(note, size, "%s  v%u%s%s", r->mode, r->version, why ? "  " : "", why ? why : "");

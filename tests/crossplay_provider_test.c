@@ -21,6 +21,7 @@ static size_t reply_size;
 static unsigned threads_live;
 int crossplay_route_available(void) { return route_on; }
 int crossplay_route_join(void *m, const crossplay_row_t *r) { (void)m; (void)r; return 0; }
+int crossplay_platform_on_modem(void) { return 0; }
 int crossplay_platform_link(void) { link_opens++; return link_state; }
 void crossplay_platform_link_close(void) { link_closes++; }
 uint32_t crossplay_platform_ms(void) { return now_ms; }
