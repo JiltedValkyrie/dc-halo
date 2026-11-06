@@ -93,7 +93,7 @@ static void fill_page(void) {
 /* The official row goes first, from the list when it is there, from the pin when not.
  * On a modem every other row is refused, whatever its label says. Takes rows, may be NULL. */
 static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
-    const int modem = crossplay_platform_on_modem();
+    const int modem = crossplay_platform_modem();
     unsigned found = *count;
     for (unsigned i = 0; i < *count; i++) {
         rows[i].official = 0;
@@ -106,13 +106,14 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
         first = rows[found];
         memmove(rows + found, rows + found + 1u, (*count - found - 1u) * sizeof *rows);
         (*count)--;
-        /* The public-list profile refuses a dedicated host; the pin knows this one. */
-        if (first.reason != CP_REASON_FULL && first.reason != CP_REASON_CLOSED) first.reason = CP_REASON_CANDIDATE;
+        /* The public-list profile refuses a dedicated host; the pin knows this one. Every other refusal stands. */
+        if (first.reason == CP_REASON_DEDICATED) first.reason = CP_REASON_CANDIDATE;
     } else {
         memset(&first, 0, sizeof first);
-        snprintf(first.map, sizeof first.map, "bloodgulch");
-        snprintf(first.gametype, sizeof first.gametype, "On foot");
-        first.version = 41; first.engine = 2; first.capacity = 2; first.reason = CP_REASON_CANDIDATE;
+        snprintf(first.map, sizeof first.map, "hangemhigh");
+        snprintf(first.gametype, sizeof first.gametype, "Slayer");
+        first.version = 41; first.engine = 2; first.capacity = 2;
+        first.reason = crossplay_route_available() ? CP_REASON_CANDIDATE : CP_REASON_ROUTE;
     }
     snprintf(first.name, sizeof first.name, "%s", CROSSPLAY_OFFICIAL_NAME);
     /* The pinned invite always; a listed copy of the hash has no say in the token. */
