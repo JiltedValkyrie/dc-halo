@@ -137,7 +137,7 @@ int main(void) {
 
     reset(); match.map=MP_DATA_CE_MAPS; CHECK(open_peer(0)==0);
     CHECK(lobbies[0].data_error == NET_R_GAMETYPE && !data_jobs[0] && !mock_opens[0]);
-    reset(); match.gametype=3; CHECK(open_peer(0)==0);
+    reset(); match.gametype=7; CHECK(open_peer(0)==0);
     CHECK(lobbies[0].data_error == NET_R_GAMETYPE && !data_jobs[0]);
     reset(); match.slot=0; CHECK(open_peer(0)==0); CHECK(lobbies[0].data_error == NET_R_GAMETYPE);
 
