@@ -53,6 +53,7 @@ static int mp_level_bot_slot(int p) { return p>=1 && p<(int)NET_MAX_PLAYERS ? ac
 static uint32_t test_ms;
 #define timer_ms_gettime64() ((uint64_t)test_ms)
 #include "mp_fx_stub.inc"
+int mp_net_round_heard(void) { return 0; }
 /* the death cry pick: not this test */
 #define mp_dv_wire(v) 0
 #define mp_dv_voc(a,b,c,d) 0
