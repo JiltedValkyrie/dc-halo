@@ -108,14 +108,19 @@ static inline void mp_lobby_round_take(mp_lobby_t *l, const uint8_t *b, unsigned
 }
 /* F-MP-ROOM-RULES, host: the room takes this map and these rules, checked like a new room's (no disc read). Each guest's next word names the seed it last spoke on, so a guest still on the report follows the latest change. -1: not now.
  * DEPARTURE as F-MP-REMATCH: OpenCE changes them in its postgame shell, game_engine.c:5222-5238, with the machines dropping back to the lobby. */
-static inline int mp_lobby_round_rules(mp_lobby_t *l, unsigned map, unsigned gametype, unsigned score) {
+static inline int mp_lobby_round_rules(mp_lobby_t *l, unsigned map, unsigned gametype, unsigned score, unsigned vehicles) {
     net_play_t *p = &l->play;
     if (p->role != NET_ROLE_HOST || !l->round_again || l->preparing || !l->checked || l->data_error || l->host_phase > NET_PRE_READY) return -1;
     net_match_t r = p->s.match;
     r.map = (uint8_t)map; r.gametype = (uint8_t)gametype; r.score = (uint8_t)score;
     if (!mp_lobby_rules_valid(&r)) return -1;
+    /* The room's consoles must fit the new limits, as a HELLO must (net_limit_admit): a modem anywhere with vehicles is 2 players. Too many: -2, the old rules stay. Bots are trimmed by the roster. */
+    int modem = 0;
+    for (unsigned i = 0; i < NET_MAX_GUESTS; i++) modem |= p->peer[i].state == NET_S_JOINED && p->peer[i].peer_link == NET_LINK_MODEM;
+    if (1u + net_play_guests(p) > net_limit_humans(p->s.link, net_limit_flags(p->s.link, modem, (int)vehicles))) return -2;
     if (mp_data_begin((int)map) < 0) return -1;
     l->opening.request = r;
+    l->vehicles_wanted = (uint8_t)vehicles;
     l->checked = 0; l->preparing = 4;
     return 0;
 }

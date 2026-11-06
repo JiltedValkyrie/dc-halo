@@ -220,9 +220,9 @@ int main(void) {
         for (unsigned change = 0; change < 2; change++) {
             const uint8_t map = (uint8_t)(lobbies[0].play.s.match.map == 1 ? 2 : 1);
             const uint32_t was = lobbies[0].play.s.match.seed;
-            mock_cur=0; CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_TEAM_SLAYER, 10) == 0);
+            mock_cur=0; CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_TEAM_SLAYER, 10, 0) == 0);
             CHECK(!mp_lobby_can_start(&lobbies[0])); /* no START while its data is checked */
-            CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_TEAM_SLAYER, 10) < 0);
+            CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_TEAM_SLAYER, 10, 0) < 0);
             frames(30);
             CHECK(lobbies[0].checked && lobbies[0].round_again && lobbies[0].round_prev && lobbies[0].play.s.match.seed != was);
             CHECK(lobbies[0].play.s.match.map == map && lobbies[0].play.s.match.gametype == NET_GAME_TEAM_SLAYER && lobbies[0].play.peer[0].match.map == map);
@@ -237,7 +237,36 @@ int main(void) {
         CHECK(mp_lobby_can_start(&lobbies[0]) && mp_lobby_start(&lobbies[0])); frames(20);
         CHECK(mp_lobby_phase(&lobbies[1]) == NET_PRE_LOAD);
         /* not during a match */
-        mock_cur=0; CHECK(mp_lobby_round_rules(&lobbies[0], 1, NET_GAME_SLAYER, 15) < 0);
+        mock_cur=0; CHECK(mp_lobby_round_rules(&lobbies[0], 1, NET_GAME_SLAYER, 15, 0) < 0);
+    }
+
+    /* F-MP-ROOM-RULES: bots and score on the same map; vehicles with a modem in the room. */
+    {
+        reset(); connect();
+        CHECK(mp_lobby_start(&lobbies[0])); frames(20);
+        CHECK(mp_lobby_take_load(&lobbies[0]) && net_pregame_take_load(&lobbies[1].game[0]));
+        CHECK(mp_lobby_loaded(&lobbies[0]) && net_pregame_loaded(&lobbies[1].game[0],NET_ROLE_GUEST)); frames(40);
+        mock_cur=0; mp_lobby_round_end(&lobbies[0]);
+        mock_cur=1; mp_lobby_round_end(&lobbies[1]); frames(200);
+        const uint8_t map = lobbies[0].play.s.match.map;
+        lobbies[0].bots_wanted = 3;
+        mock_cur=0; CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_SLAYER, 25, 0) == 0); frames(200);
+        CHECK(lobbies[1].play.s.match.score == 25 && lobbies[1].checked && lobbies[1].roster.valid);
+        CHECK(lobbies[1].roster.bots == lobbies[0].roster.bots && lobbies[0].roster.bots == 2u); /* this mock is on a modem: 4 players in all */
+        CHECK(mp_lobby_can_start(&lobbies[0]));
+        /* a modem guest: 2 consoles fit with vehicles, the bots go, the guest is told the set */
+        lobbies[0].play.peer[0].peer_link = NET_LINK_MODEM;
+        mock_cur=0; CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_SLAYER, 25, 2) == 0); frames(200);
+        CHECK(lobbies[0].roster.bots == 0u && (lobbies[0].roster.flags & NET_LIMIT_VEHICLES) && (lobbies[0].roster.flags & NET_LIMIT_DIALUP));
+        CHECK(lobbies[1].roster.flags == lobbies[0].roster.flags && lobbies[1].roster.bots == 0u);
+        /* 3 consoles do not fit: refused, nothing moved. Without vehicles they do. */
+        const uint32_t seed = lobbies[0].play.s.match.seed;
+        lobbies[0].play.peer[1].state = NET_S_JOINED; lobbies[0].play.s.link = NET_LINK_BBA;
+        mock_cur=0; CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_TEAM_SLAYER, 50, 2) == -2);
+        CHECK(!lobbies[0].preparing && lobbies[0].checked && lobbies[0].vehicles_wanted == 2u && lobbies[0].play.s.match.seed == seed && lobbies[0].play.s.match.score == 25);
+        CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_TEAM_SLAYER, 50, 0) == 0 && lobbies[0].vehicles_wanted == 0u);
+        lobbies[0].play.peer[1].state = NET_S_IDLE; lobbies[0].play.s.link = NET_LINK_MODEM;
+        frames(30);
     }
 
     printf("mp_lobby sizes: controller=%u session=%u play=%u\n",(unsigned)sizeof(mp_lobby_t),
