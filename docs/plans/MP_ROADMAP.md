@@ -30,6 +30,8 @@ What's next after Build 13, with no dates. FEATURE_GAPS.md stays the detailed tr
 
 **Later**
 
+- Rematch room: change map or rules between rounds.
+- KOS TCP FIN patch upstream, only after a console proves it (user 2026-11-06).
 - Vehicles-off option online, so a modem match can have 4 players in King, Crazy King and Race. Not in this merge (user 2026-11-06).
 
 ## Proof still to collect
