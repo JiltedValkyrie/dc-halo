@@ -282,7 +282,40 @@ static void provider_tests(void) {
     free(text);
 }
 
+#ifdef OFFICIAL_TEST
+#include "net/crossplay_official.h"
+static void official_tests(void) {
+    static const char stranger[] = CROSSPLAY_OFFICIAL_INVITE;
+    const directory_browser_view_t *v = crossplay_provider_view();
+    route_on = 1;
+    /* The feed fails: the row stays, joinable, and says the feed is down. */
+    mock_error = DB_ERR_PROTOCOL;
+    crossplay_provider_refresh(); drain();
+    CHECK(v->state == DB_READY); CHECK(v->count == 1); CHECK(v->feed_down);
+    CHECK(v->rows[0].official); CHECK(v->rows[0].joinable);
+    CHECK(!strcmp(v->rows[0].name, CROSSPLAY_OFFICIAL_NAME));
+    crossplay_row_t picked;
+    CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, CROSSPLAY_OFFICIAL_INVITE));
+    crossplay_provider_cancel();
+    while (!crossplay_provider_drained()) crossplay_provider_poll();
+    /* No trust anchor on the disc is the same. */
+    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = 0; ca_present = 0;
+    crossplay_provider_refresh(); drain();
+    CHECK(v->count == 1 && v->rows[0].official && v->feed_down);
+    ca_present = 1;
+    crossplay_provider_cancel();
+    while (!crossplay_provider_drained()) crossplay_provider_poll();
+    (void)stranger;
+    crossplay_provider_cancel();
+}
+#endif
 int main(int argc, char **argv) {
+#ifdef OFFICIAL_TEST
+    (void)argc; (void)argv;
+    official_tests();
+    printf("crossplay_provider: %d failures\n", failures);
+    return failures != 0;
+#endif
     if (argc > 1) { /* replay */
         FILE *f = fopen(argv[1], "rb");
         if (!f) return 2;
