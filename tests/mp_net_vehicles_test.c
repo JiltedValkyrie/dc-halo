@@ -15,7 +15,7 @@ static void test_codec(void) {
     uint8_t b[MP_NV_BYTES]; mp_nv_entry_t in[2] = { ent(1, MP_NV_MOVING), ent(40, 0) }; mp_nv_packet_t p;
     const uint64_t live = UINT64_C(1) << 1 | UINT64_C(1) << 40;
     const unsigned n = mp_nv_put(b, live, 0xABCD, in, 2);
-    CHECK(n == 11 + 70); CHECK(mp_nv_take(&p, b, n));
+    CHECK(n == 11 + 72); CHECK(mp_nv_take(&p, b, n));
     CHECK(p.live == live && p.echo == 0xABCD && p.count == 2 && p.entry[1].placement == 40);
     const mp_nv_entry_t *e = &p.entry[0];
     CHECK(e->flags == MP_NV_MOVING && e->rider[0] == 2 && e->rider[1] == 0 && mp_nv_seat_of(e, 1) == 0 && mp_nv_seat_of(e, 0) == -1 && e->body == 200 && e->turn == -30 && e->speed == 40 && e->wheel == 9 && e->susp[3] == 7);
@@ -24,12 +24,16 @@ static void test_codec(void) {
     mp_nv_packet_t keep = p; uint8_t bad[MP_NV_BYTES];
     CHECK(!mp_nv_take(&p, b, n - 1));                                   /* short */
     memcpy(bad, b, n); bad[0] = 4; CHECK(!mp_nv_take(&p, bad, n));      /* count */
-    memcpy(bad, b, n); bad[12] = 64; CHECK(!mp_nv_take(&p, bad, n));    /* flags */
+    memcpy(bad, b, n); bad[12] = 128; CHECK(!mp_nv_take(&p, bad, n));    /* flags */
     memcpy(bad, b, n); bad[11] = 2; CHECK(!mp_nv_take(&p, bad, n));     /* not live */
-    memcpy(bad, b, n); bad[11 + 35] = 1; CHECK(!mp_nv_take(&p, bad, n));/* duplicate */
+    memcpy(bad, b, n); bad[11 + 36] = 1; CHECK(!mp_nv_take(&p, bad, n));/* duplicate */
     memcpy(bad, b, n); bad[13] = 0x22; CHECK(!mp_nv_take(&p, bad, n));  /* one player in two seats */
     memcpy(bad, b, n); bad[13] = 0x09; CHECK(!mp_nv_take(&p, bad, n));  /* slot above 8 */
     memcpy(bad, b, n); bad[13] = 0x21; bad[14] = 0x83; CHECK(mp_nv_take(&p, bad, n) && p.entry[0].rider[3] == 8 && mp_nv_seat_of(&p.entry[0], 7) == 3); p = keep;  /* four riders, any slot */
+    memcpy(bad, b, n); bad[11 + 35] = 5; CHECK(mp_nv_take(&p, bad, n) && p.entry[0].rider[4] == 5 && mp_nv_seat_of(&p.entry[0], 4) == 4); p = keep;  /* a Scorpion's fifth seat */
+    memcpy(bad, b, n); bad[11 + 35] = 2; CHECK(!mp_nv_take(&p, bad, n));  /* one player in two seats, fifth seat */
+    memcpy(bad, b, n); bad[11 + 35] = 9; CHECK(!mp_nv_take(&p, bad, n));  /* slot above 8, fifth seat */
+    { uint8_t all[8] = { 1, 2, 3, 4, 5, 6, 7, 8 }, got[8]; memset(got, 0, 8); mp_nv_entry_t t; memset(&t, 0, sizeof t); mp_nv_susp_put(&t, all, 1); CHECK(t.susp[1] == 3 && t.susp[3] == 7); mp_nv_susp_take(&t, got, 1); CHECK(got[0] == 1 && got[1] == 1 && got[7] == 7); mp_nv_susp_put(&t, all, 0); CHECK(t.susp[3] == 4); }
     memcpy(bad, b, n); memset(bad + 11 + 27, 0, 4); CHECK(!mp_nv_take(&p, bad, n)); /* dead axis */
     CHECK(!memcmp(&p, &keep, sizeof p));                                /* a refusal writes nothing */
     in[0].com[2] = 9000.0f; CHECK(!mp_nv_put(b, live, 0, in, 1));
@@ -135,10 +139,10 @@ static void test_modem(void) {
     CHECK(net_rate_period(NET_ROLE_GUEST, NET_LINK_MODEM, NET_LINK_BBA) == 2);
     /* CALCULATED budget, host to one modem guest: frame = payload + 46 B (NET_PROTOCOL.md); other traffic 859 B/s in a fight; limits 3,360 B/s at 33.6k, 2,640 at 26.4k */
     const unsigned st2 = MP_AUTH_SNAP_BYTES(2), st4 = MP_AUTH_SNAP_BYTES(4);
-    const unsigned two_moving = (st2 + MP_NV_HEAD_BYTES + 2 * MP_NV_ENTRY_BYTES + 46) * 15 / 2 + 859;   /* the rule's 2 players, both Warthogs moving (the Slayer set has 2) */
+    const unsigned two_moving = (st2 + MP_NV_HEAD_BYTES + 2 * MP_NV_ENTRY_BYTES + 46) * 15 / 2 + 859;   /* the rule's 2 players, two vehicles moving */
     const unsigned three = (st2 + MP_NV_BYTES + 46) * 15 / 2 + 859;                                    /* a full trailer */
     const unsigned four = (st4 + 46) * 15 / 2 + 859;                                                   /* the rule's 4 players, no vehicles */
-    CHECK(two_moving == 2644 && three == 2906 && four == 2411);
+    CHECK(two_moving == 2659 && three == 2929 && four == 2411);
     CHECK(two_moving < 3360 && three < 3360 && four < 2640);   /* 2 players, 2 moving, in a fight: 4 B/s over 26.4k, a reaction waits */
 }
 /* MORE_TESTS */

@@ -11,8 +11,8 @@
 #include "vehicle.h"
 
 #define MP_NV_HEAD_BYTES 11u   /* count u8, echo u16, live u64 */
-#define MP_NV_ENTRY_BYTES 35u
-#define MP_NV_SEATS 4u         /* seats a wire entry names; Warthog 3, Ghost 1 (the Scorpion's outer seats are not on the wire; only Warthogs stand online) */
+#define MP_NV_ENTRY_BYTES 36u
+#define MP_NV_SEATS 5u         /* seats a wire entry names; Warthog 3, Ghost 1, Scorpion 5 */
 #define MP_NV_MAX_ENTRIES 3u
 #define MP_NV_BYTES (MP_NV_HEAD_BYTES + MP_NV_MAX_ENTRIES * MP_NV_ENTRY_BYTES)
 #define MP_NV_PLACEMENTS 64u   /* level.c MP_VEH_OK's mask */
@@ -24,15 +24,15 @@
 #define MP_NV_AXIS_SCALE 511.0f
 _Static_assert(MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) + MP_NV_BYTES <= NET_MAX_PAYLOAD, "an 8-player SNAP carries a full trailer");
 
-enum { MP_NV_MOVING = 1u, MP_NV_DEAD = 2u, MP_NV_FLAGS = 63u };
-#define MP_NV_EXIT_SEAT(s) (4u << (s))   /* the rider of seat s is leaving; bits 2..5 */
+enum { MP_NV_MOVING = 1u, MP_NV_DEAD = 2u, MP_NV_FLAGS = 127u };
+#define MP_NV_EXIT_SEAT(s) (4u << (s))   /* the rider of seat s is leaving; bits 2..6 */
 
 typedef struct {
     uint8_t placement, flags;
     uint8_t rider[MP_NV_SEATS];        /* by seat: wire slot + 1, 0 empty */
-    uint8_t body, wheel;               /* fractions x255: body vitality, wheel / circumference */
-    int8_t turn, speed;                /* radians x127, wu a tick x127 (visual and engine sound) */
-    uint8_t susp[4];
+    uint8_t body, wheel;               /* fractions x255: body vitality, wheel / circumference; a tank: left tread / circumference */
+    int8_t turn, speed;                /* radians x127, wu a tick x127 (visual and engine sound); a tank has no steering clip: turn = right tread / circumference x127 */
+    uint8_t susp[4];                   /* first 4; a tank's 8: every second one, mp_nv_susp_take doubles them (APPROXIMATED, visual) */
     float com[3], forward[3], up[3], vel[3];
 } mp_nv_entry_t;
 
@@ -72,6 +72,14 @@ static inline void mp_nv_track_set(mp_nv_track_t *t, const mp_nv_entry_t *e) {
 }
 /* ticks of presentation for one vehicle. Returns 1 when it jumped. */
 int mp_nv_smooth(mp_nv_track_t *t, float com[3], float forward[3], float up[3], float vel[3], unsigned ticks);
+
+/* Draw data by type. A Ghost has no wheel or suspension; its hover is the host's pose. */
+static inline void mp_nv_susp_put(mp_nv_entry_t *e, const uint8_t *susp, int tank) {
+    for (unsigned s = 0; s < 4u; s++) e->susp[s] = susp[tank ? 2u * s : s];
+}
+static inline void mp_nv_susp_take(const mp_nv_entry_t *e, uint8_t *susp, int tank) {
+    for (unsigned s = 0; s < 4u; s++) { if (tank) susp[2u * s] = susp[2u * s + 1u] = e->susp[s]; else susp[s] = e->susp[s]; }
+}
 
 /* the seat of a wire slot in this entry, -1 none */
 static inline int mp_nv_seat_of(const mp_nv_entry_t *e, unsigned wire) {

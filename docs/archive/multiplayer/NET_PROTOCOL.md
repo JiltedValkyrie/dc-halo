@@ -27,7 +27,8 @@ Modem numbers, CALCULATED, one frame = payload + 46 (session head 10, UDP/IP 28,
 
 | Players | SNAP frame | Host to one guest, 7.5 Hz SNAP + DAMAGE 515, ITEMS 66, RULES 178, PING+PONG 100, BLAST at its cap 114 | Margin of 3,360 (33.6k) | Of 2,640 (26.4k) |
 |---|---|---|---|---|
-| 2, both Warthogs moving (238 B frame with trailer) | 157 | 2,758 | 602 | 118 over only with blasts at the cap |
+| 2, two vehicles moving, any type (240 B frame with trailer) | 157 | 2,773 | 587 | 133 over only with blasts at the cap |
+| 2, a full trailer: three vehicles moving, the third knocked (276 B frame) | 157 | 3,043 | 317 | 403 over with blasts at the cap, 289 over without |
 | 2, no vehicles | 157 | 2,150 | 1,210 | fits |
 | 4, no vehicles | 207 | 2,525 | 835 | fits |
 
@@ -121,11 +122,11 @@ Protocol v6 (2026-11-05) is the N-player wire below plus an optional vehicle tra
 | count | 1 | entries, 0..3 |
 | echo | 2 | low 16 bits of this guest's newest input tick the host had |
 | live | 8 | bit p: vehicles.bin placement p exists; a clear bit destroys it on the guest |
-| entry | 35 x count | placement u8, flags u8 (1 moving, 2 dead, bits 2..5 seat 0..3 rider exiting), riders 2 x u8 (a nibble per seat 0..3: wire slot + 1, 0 empty; Warthog 3 seats), body u8 /255, turn s8 rad x127, wheel u8 /255 of circumference, speed s8 wu/tick x127, suspension u8 x 4, position s24 x 3 (1/1024 wu), velocity s16 x 3 (1/1024 wu/tick), forward and up u32 each (10-bit signed axes /511) |
+| entry | 36 x count | placement u8, flags u8 (1 moving, 2 dead, bits 2..6 seat 0..4 rider exiting), riders 2 x u8 (a nibble per seat 0..3: wire slot + 1, 0 empty; Warthog 3 seats, Ghost 1, Scorpion 5), body u8 /255, turn s8 rad x127 (Scorpion: right tread /circumference x127), wheel u8 /255 of circumference (Scorpion: left tread), speed s8 wu/tick x127, suspension u8 x 4, position s24 x 3 (1/1024 wu), velocity s16 x 3 (1/1024 wu/tick), forward and up u32 each (10-bit signed axes /511), seat 4 rider u8. A Scorpion's 8 suspension values travel as every second one, doubled on the guest (APPROXIMATED, visual) |
 
 The whole trailer validates before the state commits; an invalid one drops the SNAP. A slot twice in one vehicle or a slot above 8 refuses it. Picked per guest: moving and just-changed vehicles travel in every SNAP (a change or stop repeats 4 times); one resting vehicle goes per keyframe. No trailer when nothing is due, except once a second for the live mask. No trailer at all when the ticket says no vehicles.
 
-Vehicles in a match: ROSTER flag 2 (`NET_LIMIT_VEHICLES`), set by the host: the map has drawn vehicles (Blood Gulch, Sidewinder) and GAME OPTIONS VEHICLE SET is not NONE. Off: no placement stands on either side.
+Vehicles in a match: ROSTER flag 2 (`NET_LIMIT_VEHICLES`), set by the host: the map has drawn vehicles (Blood Gulch, Sidewinder) and GAME OPTIONS VEHICLE SET is not NONE. Off: no placement stands on either side. ROSTER flags bits 2-4 carry the set (0 all, 2 Warthog, 3 Ghost, 4 Scorpion), so a guest loads the same models and places the same vehicles. A listing carries bits 0-1 only.
 
 Presentation (F-NET-SHOT-FX, cosmetic): SNAP's per-player byte, 25th of a compact entry and 37th of the own block: 4-bit shots, 2-bit swings, 2-bit throws, each wrapping. The guest shows the change since the last SNAP it took (a lost SNAP loses nothing), at most 2 shots a SNAP per player. BLAST (kind 13, host to guest, 11 B, unreliable, not repeated): tag, position 3 x s16 at 1/8 wu, radius u8 /16; a modem guest gets at most 2 a second, more are dropped.
 
