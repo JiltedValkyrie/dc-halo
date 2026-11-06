@@ -38,11 +38,13 @@ int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char 
     l->generation = generation; l->host_ip = XP_ROUTE_IP; l->host_port = XP_GAME_PORT; l->route_invite = invite;
     if (!opence_transport_init(&l->transport, &l->session, xp_route_io(), NULL, "Halo DCE", player,
             l->udp, sizeof l->udp)) return -1;
-    if (mp_data_begin_native(MAP_MP_DEFAULT, &l->content) < 0) {
+    /* The host names the map in its settings: content is checked then (settings()). */
+    l->map = -1;
+    if (net_link_open(0, NULL) < 0) {
         opence_transport_close(&l->transport);
         return -1;
     }
-    l->data_pending = 1; l->phase = OPENCE_LOBBY_CHECK;
+    l->phase = OPENCE_LOBBY_LINK;
     return 0;
 }
 
