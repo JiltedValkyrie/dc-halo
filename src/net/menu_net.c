@@ -349,6 +349,18 @@ void mp_net_finish(const mp_net_ticket_t *t, int reason) {
     if (mp_net_ticket_current(t)) mp_lobby_end(&lobby, reason, 0);
 }
 
+int mp_net_next_round(const mp_net_ticket_t *t) {
+    if (!mp_net_ticket_current(t) || !lobby.checked || lobby.preparing || lobby.data_error || np.link != NET_L_UP || net_link_state() != NET_L_UP) return 0;
+    if (np.role == NET_ROLE_GUEST && !net_play_joined(&np)) return 0;
+    mp_lobby_round_end(&lobby);
+    return 1;
+}
+int mp_net_round_heard(void) { return lobby.round_next != 0; }
+int menu_net_room(void) {
+    if (!np.started || !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP) return 0;
+    return np.role == NET_ROLE_HOST ? 1 : net_play_joined(&np) ? 2 : 0;
+}
+
 #if DCE_OPENCE
 int menu_net_crossplay(menu_t *m, int enabled) {
     if (!m || native || lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
@@ -434,7 +446,7 @@ static int menu_net_why(int st) {
         default: return MP_FAIL_NET_START;   /* NET_E_SOCKET */
         }
     case NET_PLAY_NO_ANSWER: return MP_FAIL_NO_ANSWER;
-    case NET_PLAY_REFUSED: { const int r = net_play_reason(&np); return r == NET_R_OLD || r == NET_R_NEW || r == NET_R_BUILD ? MP_FAIL_VERSION : MP_FAIL_REFUSED; }
+    case NET_PLAY_REFUSED: { const int r = net_play_reason(&np); return r == NET_R_OLD || r == NET_R_NEW || r == NET_R_BUILD ? MP_FAIL_VERSION : r == NET_R_MAP ? MP_FAIL_DATA : MP_FAIL_REFUSED; }
     case NET_PLAY_LOST: return MP_FAIL_HOST_LOST;
     default: return -1;
     }
@@ -466,6 +478,11 @@ void menu_net_tick(menu_t *m) {
     menu_net_view_t *v = &m->mp_net;
     const int st = mp_net_poll(NULL, NULL);
     if (st != last) { last = (uint8_t)st; menu_mp_fail(m, menu_net_why(st)); }   /* -1: not a failure, nothing shown */
+    {   /* F-MP-DATA-POPUP: the same box for a data check that failed here, and once a room for a player this host turned away */
+        static uint8_t last_data;
+        if (lobby.data_error != last_data) { last_data = lobby.data_error; if (last_data == NET_R_MAP) menu_mp_fail(m, MP_FAIL_DATA); }
+        if (np.mismatch == 1 && np.role == NET_ROLE_HOST && m->page == PAGE_MP_HOST) { np.mismatch = 2; menu_mp_fail(m, MP_FAIL_PLAYER_DATA); }
+    }
     if (st == NET_PLAY_LINK_FAILED) {
         v->error = (uint8_t)net_link_error();
         menu_net_leave(); /* drains directory HTTPS before closing failed link */

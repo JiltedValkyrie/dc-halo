@@ -34,7 +34,7 @@ MP_FLAGS += -DDCE_OPENCE=1
 endif
 # MP-only objects (no campaign counterpart, built from src/net/, not src/*.c): the network link (F-NET-TRANSPORT, API src/net.h) and the MULTIPLAYER
 # HOST / JOIN pages' use of it (F-NET-JOIN-UI, menu.h's weak menu_net_* hooks) and the typed-direct host's public-address lookup (F-MP-PUBADDR)
-MP_ONLY_OBJS = build/mp/mp_net_vehicles.o build/mp/net_kos.o build/mp/menu_net.o build/mp/mp_data_kos.o build/mp/net_manifest_io.o build/mp/pubaddr.o
+MP_ONLY_OBJS = build/mp/kos_net_tcp.o build/mp/mp_net_vehicles.o build/mp/net_kos.o build/mp/menu_net.o build/mp/mp_data_kos.o build/mp/net_manifest_io.o build/mp/pubaddr.o
 ifeq ($(MP_OPENCE),1)
 MP_ONLY_OBJS += build/mp/opence_session.o build/mp/opence_transport.o build/mp/opence_content.o build/mp/opence_content_kos.o build/mp/opence_lobby.o
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
@@ -154,6 +154,17 @@ build/mp/pubaddr.o: src/net/pubaddr.c $(SHADERS_STAMP)
 build/mp/menu_net.o: src/net/menu_net.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+
+# F-MP-CONSOLE-FIN: KOS's net_tcp.c with one patch, built here from the checked out KOS; the file and libkallisti.a stay as they are. net_tcp.o's only exports are net_tcp_init and
+# net_tcp_shutdown, so this object keeps the archive's copy out of the link. A KOS that moved away from the patch stops the build here.
+build/mp/kos_net_tcp.c: tools/kos-patches/net_tcp-early-fin.patch $(KOS_BASE)/kernel/net/net_tcp.c
+	@mkdir -p build/mp
+	cp "$(KOS_BASE)/kernel/net/net_tcp.c" $@.tmp
+	patch -s $@.tmp tools/kos-patches/net_tcp-early-fin.patch
+	mv $@.tmp $@
+
+build/mp/kos_net_tcp.o: build/mp/kos_net_tcp.c
+	kos-cc -O2 -I"$(KOS_BASE)/kernel/net" -c $< -o $@
 
 build/mp/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
 	@mkdir -p build/mp

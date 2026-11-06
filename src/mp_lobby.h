@@ -35,6 +35,8 @@ typedef struct {
     uint8_t roster_left[NET_MAX_GUESTS];                              /* host, RUN: copies of this change still to send */
     uint32_t late_ms[NET_MAX_GUESTS];                                 /* host: when this late console was told LOAD */
     uint32_t last_nonce;                                              /* guest: its last match session, kept across sessions for a rejoin */
+    uint8_t round_again, round_wait;                                  /* F-MP-REMATCH. host: this room came back from a match; guest: back from the report, waiting for the host's new seed */
+    uint32_t round_prev, round_next, round_ms[NET_MAX_GUESTS];        /* host: seed of the match just played, resend clock; guest: next seed heard while still on the report */
 } mp_lobby_t;
 /* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap. */
 static inline int mp_lobby_rules_valid(const net_match_t *m) {
@@ -45,6 +47,43 @@ static inline void mp_lobby_games_reset(mp_lobby_t *l) {
     l->host_phase = NET_PRE_OFF; l->host_load_taken = 0; l->wait_valid = 0;
     l->play.running = l->play.late = 0;
     l->roster.valid = 0;
+    l->round_again = l->round_wait = 0; l->round_prev = l->round_next = 0;
+}
+/* F-MP-REMATCH: same sessions, same rules, a new seed. Nobody signs in or says HELLO again, and the checked data stays good: the map cannot change.
+ * NOT OpenCE: its shell goes through the postgame menu (game_engine.c:5222-5238). DEPARTURE, her ask: the room stays together.
+ * PREGAME version 2, host to guest, 16 B: 0, 2, 0, 0, guest nonce, old seed, new seed. Older code drops version 2 (net_pregame_recv), and a repeat drops once the seed moved.
+ * Repeats at 2 Hz until that guest's PREGAME on the new seed arrives: at most 52 B/s a guest, only while the room comes back (a guest may stay on the report up to 17 s). */
+#define NET_ROUND_VERSION 2u
+#define NET_ROUND_RETRY_MS 500u
+static inline void mp_lobby_round_apply(mp_lobby_t *l, uint32_t seed) {
+    l->play.s.match.seed = seed; l->play.match.seed = seed;
+    mp_lobby_games_reset(l);
+}
+/* Host: new seed at once, so a late guest cannot resume the old barrier. Guest: wait for the host's word, or take the one already heard. */
+static inline void mp_lobby_round_end(mp_lobby_t *l) {
+    net_play_t *p = &l->play;
+    if (p->role != NET_ROLE_HOST) {
+        if (l->round_next) mp_lobby_round_apply(l, l->round_next);
+        else l->round_wait = 1;
+        return;
+    }
+    const uint32_t prev = p->s.match.seed;
+    uint32_t next = net_link_ms() | 1u;
+    if (next == prev) next += 2u;
+    mp_lobby_round_apply(l, next);
+    for (unsigned i = 0; i < NET_MAX_GUESTS; i++) p->peer[i].match.seed = next;
+    p->locked = 0;
+    p->running = 0;   /* no held slot or late join carries into the next round (F-NET-REJOIN) */
+    memset(p->slot, 0, sizeof p->slot);
+    memset(l->roster_left, 0, sizeof l->roster_left); memset(l->late_ms, 0, sizeof l->late_ms);
+    l->round_again = 1; l->round_prev = prev;
+}
+static inline void mp_lobby_round_take(mp_lobby_t *l, const uint8_t *b, unsigned n) {
+    const net_session_t *s = &l->play.s;
+    if (l->play.role != NET_ROLE_GUEST || n != NET_PREGAME_BYTES || b[0] || b[2] || b[3] ||
+        net_get32(b + 4) != s->nonce || net_get32(b + 8) != s->match.seed || !net_get32(b + 12)) return;
+    if (l->round_wait) mp_lobby_round_apply(l, net_get32(b + 12));
+    else l->round_next = net_get32(b + 12);
 }
 static inline void mp_lobby_end(mp_lobby_t *l, int reason, int close_link) {
     if (l->preparing) { mp_data_cancel(); l->preparing = 3; }
@@ -81,8 +120,9 @@ static inline void mp_lobby_data(void *user, int kind, const uint8_t *data, unsi
     mp_lobby_t *l = user;
     const unsigned from = l->play.rx_from;
     if (l->preparing == 1 || l->preparing == 3 || l->data_error) return;
-    if (kind == NET_K_PREGAME) net_pregame_recv(mp_lobby_game_of(l, from), mp_lobby_session_of(l, from), data, len);
-    /* The newest list: in a running match the level follows it (mp_net_roster_sync). net_roster_take refuses an older copy. */
+    if (kind == NET_K_PREGAME && len > 1 && data[1] == NET_ROUND_VERSION) mp_lobby_round_take(l, data, len);
+    else if (kind == NET_K_PREGAME) net_pregame_recv(mp_lobby_game_of(l, from), mp_lobby_session_of(l, from), data, len);
+    /* The newest list: in a running match the level follows it (mp_net_roster_sync). net_roster_take refuses an older copy, so a late repeat cannot change a taken load. */
     else if (kind == NET_K_ROSTER && l->play.role == NET_ROLE_GUEST)
         net_roster_take(&l->roster, l->play.s.nonce, l->play.s.match.seed, data, len);
 }
@@ -272,6 +312,12 @@ static inline void mp_lobby_host_tick(mp_lobby_t *l) {
             }
         }
         uint8_t payload[NET_PREGAME_BYTES];
+        if (l->round_prev && !g->peer_phase && now - l->round_ms[i] >= NET_ROUND_RETRY_MS) {
+            memset(payload, 0, sizeof payload); payload[1] = NET_ROUND_VERSION;
+            net_put32(payload + 4, o->peer_nonce); net_put32(payload + 8, l->round_prev); net_put32(payload + 12, o->match.seed);
+            net_play_send_to(p, i, NET_K_PREGAME, payload, NET_PREGAME_BYTES);
+            l->round_ms[i] = now;
+        }
         const unsigned n = net_pregame_tick(g, o, now, payload);
         if (n) net_play_send_to(p, i, NET_K_PREGAME, payload, n);
     }
@@ -368,6 +414,7 @@ static inline int mp_lobby_start(mp_lobby_t *l) {
         q->state = NET_SLOT_LIVE; q->peer = l->slot_peer[s]; q->nonce = o->peer_nonce; q->colour = o->peer.colour; q->link = o->peer_link;
         memcpy(q->name, o->peer.name, sizeof q->name);
     }
+    l->round_prev = 0;
     l->host_phase = NET_PRE_LOAD;
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++)
         if (l->play.peer[i].state == NET_S_JOINED) { l->game[i].roster = l->roster.version; net_pregame_phase(&l->game[i], NET_PRE_LOAD); l->roster_sent[i] = 0; }
@@ -390,7 +437,8 @@ static inline int mp_lobby_loaded(mp_lobby_t *l) {
  * a full match costs no TLS, a modem host with its one guest puts no TLS on the line. A disc load's heap is left alone. The same row and relay allocation carry the whole match. */
 static inline int mp_lobby_publish_mode(const mp_lobby_t *l) {
     const net_play_t *p = &l->play;
-    if (!p->started || mp_lobby_phase(l) < NET_PRE_LOAD) return 1;
+    /* F-MP-REMATCH: a room back from a match with its guests stays off the list, so no new row or relay allocation under them. Alone again, it lists as a new room. */
+    if (!p->started || mp_lobby_phase(l) < NET_PRE_LOAD) return p->started && l->round_again && net_play_guests(p) ? 0 : 1;
     if (!p->running) return mp_lobby_phase(l) == NET_PRE_RUN ? 0 : 2;
     return net_play_held(p) || (p->late && 1u + net_play_guests(p) < net_play_capacity(p)) ? 1 : 2;
 }

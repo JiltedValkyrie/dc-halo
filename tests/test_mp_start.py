@@ -73,6 +73,8 @@ int mp_net_match_state(const mp_net_ticket_t *ticket) {
 void mp_net_finish(const mp_net_ticket_t *ticket, int reason) {
     assert(ticket); ended++; last_reason=reason;
 }
+static int mp_round_over, mp_quit;
+int mp_net_next_round(const mp_net_ticket_t *ticket) { (void)ticket; return 0; }
 static int level_multiplayer_run(const controls_t *ctl, const video_t *vid,
         unsigned map, int type, int team, unsigned bodies, int skill,
         int32_t score, int female, int armour, const mp_net_ticket_t *ticket, void *native_probe) {
