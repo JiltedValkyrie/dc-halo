@@ -82,7 +82,7 @@ class MenuBuffersTest(unittest.TestCase):
         baseline = online[:probe_start] + online[probe_end:]
         prefix = baseline[:baseline.index("const int result = level_multiplayer_run(")]
         calls = set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", prefix)) - {"if", "sizeof"}
-        self.assertLessEqual(calls, {"mp_net_poll", "mp_net_take_load", "snprintf", "level_set_alt_chief", "mp_net_directory_drained", "timer_ms_gettime64", "thd_sleep", "for", "thd_create_ex", "vblank_handler_add", "irq_set_handler", "irq_set_global_handler"})
+        self.assertLessEqual(calls, {"mp_net_poll", "mp_net_take_load", "snprintf", "level_set_alt_chief", "mp_net_directory_drained", "timer_ms_gettime64", "thd_sleep", "for", "thd_create_ex", "vblank_handler_add", "irq_set_handler", "irq_set_global_handler", "net_game_score_to_win"})
         for name in ENTRY_POINTS:
             self.assertIn(name, level, name)
             target = RELEASE_DELEGATES.get(name, name)

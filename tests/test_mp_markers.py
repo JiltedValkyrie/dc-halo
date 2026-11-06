@@ -92,7 +92,7 @@ class FlagBall(unittest.TestCase):
         self.assertIn("mp_cloth_team[f] == 0 ? 220.0f / 255.0f : 40.0f / 255.0f", body)   # RED 220 40 32, else BLUE 40 92 232 (flags.c:742)
         self.assertIn("0.95f + 0.05f * w.cos", body)   # Gouache: shade 0.9 to 1.0
         self.assertNotIn("flag_red", body)   # no bitmap
-        self.assertIn("mp_cloth_add(mp_art_put(r->art_model[0], c->pos[t]", level)
+        self.assertIn("mp_cloth_add(mp_art_put(r->art_model[0], mp_art_carried_at(who, c->pos[t])", level)
         self.assertIn("    draw_list(0);\n#if DCE_MULTIPLAYER\n    mp_cloth_draw();", level)
         self.assertIn('named_tag("edom", "weapons\\\\ball\\\\fp\\\\fp")', level)   # the first person ball's detail goes too
 
