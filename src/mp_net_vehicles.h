@@ -24,7 +24,13 @@
 #define MP_NV_AXIS_SCALE 511.0f
 _Static_assert(MP_AUTH_SNAP_BYTES(NET_MAX_PLAYERS) + MP_NV_BYTES <= NET_MAX_PAYLOAD, "an 8-player SNAP carries a full trailer");
 
-enum { MP_NV_MOVING = 1u, MP_NV_DEAD = 2u, MP_NV_FLAGS = 127u };
+enum { MP_NV_MOVING = 1u, MP_NV_DEAD = 2u, MP_NV_HORN = 128u, MP_NV_FLAGS = 255u };   /* MP_NV_HORN: its driver holds the horn; every flag bit is used (seat 4 exit took 64) */
+/* A guest at a gun: the own section's charge_ticks carries the gun's heat (its hands are empty there). Low 8 bits heat x255, bit 8 overheated. */
+static inline uint16_t mp_nv_heat_pack(float heat, int overheated) {
+    const float h = heat < 0.0f ? 0.0f : heat > 1.0f ? 1.0f : heat;
+    return (uint16_t)((unsigned)(h * 255.0f + 0.5f) | (overheated ? 256u : 0u));
+}
+static inline float mp_nv_heat_unpack(uint16_t v, uint8_t *overheated) { *overheated = (uint8_t)(v >> 8 & 1u); return (float)(v & 255u) / 255.0f; }
 #define MP_NV_EXIT_SEAT(s) (4u << (s))   /* the rider of seat s is leaving; bits 2..6 */
 
 typedef struct {

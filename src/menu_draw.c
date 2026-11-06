@@ -1613,7 +1613,16 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     case DSET_GATHER:snprintf(note,96,DCON_TEXT_GATHER " %u%%",v->needed);c->note=note;break;
     case DSET_SYNC:case DSET_CONNECTING:c->note=DCON_TEXT_CONNECTING;break;
     case DSET_SAVING:c->note=DCON_TEXT_SAVING;break;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG && defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    case DSET_SETUP_FAILED: {
+        extern void directory_console_last_text(char *,size_t);
+        char last[64];directory_console_last_text(last,sizeof last);
+        snprintf(note,96,"Could not finish. %s",last);c->note=note;
+        break;
+    }
+#else
     case DSET_SETUP_FAILED:c->note=DCON_TEXT_FAILED;break;
+#endif
 #else
     case DSET_NEEDS_TRANSFER:c->note="Online-play setup cannot be created in this build.";break;
 #endif
@@ -1662,6 +1671,13 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
                  v->error == DB_ERR_MEMORY ? "Not enough memory to load matches." :
                  v->error == DB_ERR_JOIN ? "Could not join this match. Try REFRESH." :
                  "Could not load matches. Try REFRESH.";
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+        if (v->error != DB_ERR_JOIN) {
+            extern void directory_fetch_last_text(char *,size_t);
+            static char diag_note[96];char last[40];directory_fetch_last_text(last,sizeof last);
+            snprintf(diag_note,sizeof diag_note,"No list. Code %d. %s",(int)v->error,last);c.note=diag_note;
+        }
+#endif
     } else if (selected >= 2) {
         const directory_browser_row_t *r = &v->rows[selected-2];
         c.value = r->map; c.note = r->players >= r->capacity ? "This match is full." :

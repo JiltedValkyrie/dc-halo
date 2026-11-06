@@ -214,6 +214,11 @@ static int fetch_dce(directory_job_t *j,const directory_fetch_ops_t *ops) {
 #else
     if(!directory_dce_read(&j->dce,j->request.response,j->request.length,&h,&trust,&crypto,reply.signature_time))return DB_ERR_VERIFY;
 #endif
+    /* Rows age from the list's signed time, not the console's clock, and the console's clock takes that time. */
+    if(j->dce.master_time){j->trusted_utc=j->dce.master_time;j->trusted_ms=(uint32_t)timer_ms_gettime64();}
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    directory_console_kos_set_clock(j->dce.master_time);
+#endif
     /* The version value and the map's value from the build: no disc read (her rule 11-05, src/net/mp_data_kos.c) */
     const uint32_t build=mp_data_build();
     for(unsigned i=0;i<j->dce.count;i++) {

@@ -513,8 +513,11 @@ int main(void) {
     directory_dce_entry_t refused=listing;refused.ip=0;directory_mock_selected(&refused);
     CHECK(menu_directory_join(&m,0)!=0&&menu_directory_view()->state==DB_ERROR&&menu_directory_view()->error==DB_ERR_JOIN); /* a refused open is shown, not silent */
 
-    /* Relay join: refused falls back to the same lobby at the listed address; pending reads JOINING, no lobby yet. */
+    /* Relay join: no relay here falls back to the same lobby at the listed address; pending reads JOINING, no lobby yet. */
     extern int directory_mock_relay;
+    /* A refused join opens no lobby at the relay's port: it reads as lost, not as a 10 s "no answer". */
+    menu_net_leave();frames(200);directory_mock_relay=3;directory_mock_selected(&listing);
+    CHECK(menu_directory_join(&m,0)==0);frames(2);CHECK(!data_active&&m.mp_net.lost);
     menu_net_leave();frames(200);directory_mock_relay=2;directory_mock_selected(&listing);
     CHECK(menu_directory_join(&m,0)==0&&!data_active);
     frames(1);CHECK(data_active||m.mp_net.status==NET_PLAY_JOINING);

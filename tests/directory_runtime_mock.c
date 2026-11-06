@@ -40,7 +40,7 @@ int directory_relay_begin(const char id[17]) {(void)id;if(!directory_mock_relay)
 int directory_relay_poll(directory_dce_join_t *out) {
     if(!relay_live)return 0;
     if(directory_mock_relay==1&&!relay_cancelled){memset(out,0,sizeof *out);out->ip=0xc0000207;out->port=5401;memset(out->token,9,16);return 1;}
-    return -1;
+    return directory_mock_relay==3?-2:-1;
 }
 int directory_relay_was_cancelled(void) {return relay_cancelled;}
 void directory_relay_release(void) {relay_live=0;}
