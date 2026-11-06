@@ -811,7 +811,7 @@ static inline int menu_mp_score_count(int type) { return mp_type_score_count(typ
 static inline int32_t menu_mp_score(int type, int index) { return mp_type_score_to_win(type, index); }   /* the engine's score_to_win (ticks for the time types) */
 static inline int menu_mp_score_default(int type) { return mp_type_score_default(type); }
 /* The setup our network match can carry (mp_lobby.h mp_lobby_rules_valid). Another setup plays offline with bots (LOCAL, HEAD-TO-HEAD) or cannot be listed (FIND MATCH). */
-#define MENU_MP_NET_MAPS 13   /* mp_data.h MP_DATA_CE_MAPS; src/net/menu_net.c asserts it */
+#define MENU_MP_NET_MAPS 16   /* mp_data.h MP_DATA_NET_MAPS; src/net/menu_net.c asserts it */
 static inline int menu_mp_net_rules(const menu_t *m) {
     const int s = m->mp_type >= 0 && m->mp_type <= MP_TYPE_TEAM_SLAYER ? mp_type_score_value(m->mp_type, m->mp_score) : 0;
     return m->mp_map >= 0 && m->mp_map < MENU_MP_NET_MAPS && (s == 10 || s == 15 || s == 25 || s == 50);

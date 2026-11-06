@@ -23,7 +23,7 @@
 #include "directory_relay.h"
 #include "directory_setup.h"
 #include "pubaddr.h"
-_Static_assert(MENU_MP_NET_MAPS == MP_DATA_CE_MAPS, "the setup page's network map test (menu.h menu_mp_net_rules)");
+_Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS, "the setup page's network map test (menu.h menu_mp_net_rules)");
 #include <string.h>
 #if DCE_OPENCE
 #include "opence_lobby.h"
