@@ -8617,11 +8617,13 @@ static void vehicle_marker_from(const anim_mat_t *world, vehicle_marker_t *out) 
 #if SERIAL_VERBOSE   /* PARITYTEST images only (#2 diagnostic, control_offer_update): which controls of THIS level printed their one CONTROL OFFER row; reset by controls_load */
 static uint32_t offered_bits;
 static unsigned offered_rows;
+static uint32_t near_bits[2];   /* control_near_rows: bit i of [0] = a row with the front test passed, [1] = failed, printed for control i */
+static unsigned near_rows;
 #endif
 static void controls_load(const char *path) {
     memset(&device_controls, 0, sizeof(device_controls));
 #if SERIAL_VERBOSE
-    offered_bits = 0; offered_rows = 0;
+    offered_bits = 0; offered_rows = 0; near_bits[0] = near_bits[1] = 0; near_rows = 0;
 #endif
     control_offer = -1;
     control_latch = 0;
@@ -31412,11 +31414,56 @@ static void vehicle_offer_update(float dt, const float feet[3]) {
  * enter_vehicle 8, swap_for_weapon 6 and reload 0, so a control on offer takes the vehicle's and the swap's prompts and the action key does not reload).
  * Camera = the unit's camera position (the eye), aiming vector = where the player looks; the Chief's bounding sphere is the one the vehicle seat test uses
  * (DEVICE_BIPED_RADIUS, cyborg 0.45). hud.c: custom_device (the custom name) or touch_device. */
+#if SERIAL_VERBOSE
+/* CONTROL NEAR (c10 bridge controls, Junior's static report: 8 are FRONT-ONLY, front = the marker turned by p->r, which #16 changed; PARITYTEST only): one row per control per front-test result the first time the
+ * player's body overlaps the control's sphere, whatever the aim does, so a boot names a control that is reached but never offered. front dot > 0 = the aim points along the front marker's forward and
+ * the control is refused (device_frontfacing); miss = how far the aim line passes from the control's centre against its radius (the aim test); capped at 48 rows a level. */
+static void control_near_rows(const float body[3]) {
+    for (unsigned i = 0; i < device_controls.count && i < 32; i++) {
+        const device_control_t *c = &device_controls.c[i];
+        if (!c->bound || c->id >= DEVICE_NAMES || !devices.dev[c->id].valid || !devices.dev[c->id].bound || devices.dev[c->id].absent) continue;
+        const device_t *dev = &devices.dev[c->id];
+        const float reach = dev->bound_radius + DEVICE_BIPED_RADIUS;
+        const float bx = body[0] - dev->centre[0], by = body[1] - dev->centre[1], bz = body[2] - dev->centre[2];
+        if (!(bx * bx + by * by + bz * bz < reach * reach)) continue;
+        const int front_ok = device_control_frontfacing(c, aim_fwd);
+        if ((near_bits[front_ok ? 0 : 1] >> i & 1u) || near_rows >= 48u) continue;
+        near_bits[front_ok ? 0 : 1] |= 1u << i; near_rows++;
+        const float ox = cam[0] - dev->centre[0], oy = cam[1] - dev->centre[1], oz = cam[2] - dev->centre[2];
+        const float along = ox * aim_fwd[0] + oy * aim_fwd[1] + oz * aim_fwd[2];   /* the eye's offset along the aim */
+        const float cx = ox - along * aim_fwd[0], cy = oy - along * aim_fwd[1], cz = oz - along * aim_fwd[2];
+        printf("CONTROL NEAR %u: name %u at (%.1f %.1f %.1f) front-only %d marker %d, front dot %.2f -> front test %s, aim line misses the centre by %.2f (radius %.2f), can change %d, aim (%.2f %.2f %.2f)\n", i,
+               (unsigned)c->id, (double)dev->centre[0], (double)dev->centre[1], (double)dev->centre[2], !(c->flags & DEVICE_CONTROL_BOTH_SIDES), c->has_front,
+               (double)(aim_fwd[0] * c->front[0] + aim_fwd[1] * c->front[1] + aim_fwd[2] * c->front[2]), front_ok ? "PASS" : "BLOCKED", (double)shz_sqrtf(cx * cx + cy * cy + cz * cz),
+               (double)dev->bound_radius, device_can_change_position(&devices, c->id), (double)aim_fwd[0], (double)aim_fwd[1], (double)aim_fwd[2]);
+    }
+}
+#endif
+#if SERIAL_VERBOSE
+/* FALL (her c10 fall near the lg crate, Lead 2026-11-06; PARITYTEST only): once per fall, when the player's sole is more than FALL_WATCH_DROP wu under the last place he stood (grounded), the row names the spot
+ * so a boot can say where the floor is missing: map, cluster, where he is now, where he last stood and the drop so far. Re-armed by the next landing; a vehicle, a cutscene or death disarms it. #14 kills only
+ * after z < -2000 (about 35 s of falling), so this row comes long before. */
+#define FALL_WATCH_DROP 30.0f
+static void fall_watch(const char *map, const float feet[3], int grounded, int valid) {
+    static float last[3];
+    static int armed;
+    if (!valid) { armed = 0; return; }
+    if (grounded) { memcpy(last, feet, sizeof(last)); armed = 1; return; }
+    if (armed && last[2] - feet[2] > FALL_WATCH_DROP) {
+        armed = 0;
+        printf("FALL %s: cluster %d at (%.1f %.1f %.1f), last stood at (%.1f %.1f %.1f), %.1f wu down so far\n", map, cluster_at(feet), (double)feet[0], (double)feet[1], (double)feet[2],
+               (double)last[0], (double)last[1], (double)last[2], (double)(last[2] - feet[2]));
+    }
+}
+#endif
 static void control_offer_update(void) {
     control_offer = -1;
     if (!device_controls.count || player_vehicle >= 0 || gameplay.player.dead || player_input_off || cinematic_on) return;
     float centre[3];
     vehicle_body_centre(centre);
+#if SERIAL_VERBOSE
+    control_near_rows(centre);
+#endif
     control_offer = device_control_examine(&devices, &device_controls, centre, DEVICE_BIPED_RADIUS, cam, aim_fwd);
     if (control_offer < 0) return;
     const device_control_t *c = &device_controls.c[control_offer];
@@ -35043,6 +35090,9 @@ after_input:
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
                 }
                 stuck_watch_doors();   /* VERBOSE: a door near the x10 dressing starts to open */
+#if SERIAL_VERBOSE
+                fall_watch(name,feet,grounded,campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0);   /* FALL row: PARITYTEST only */
+#endif
             debug_teleport_frame();   /* DEBUG TOOLS: TELEPORT TO CLUSTER */
             heap_class_tick();   /* #8 HEAPCLASS every 60 s of play (SERIAL LOG FULL only) */
 #if SHADERS_TEST
