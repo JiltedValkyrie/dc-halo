@@ -132,11 +132,12 @@ Report the pushed branch/head and changed paths; tests passed versus skipped; ac
 
 The final POC bar is: **CROSSPLAY OFF remains ordinary DCE; CROSSPLAY ON displays the public catalog and can join a compatible listed host into a real, measured native match on Flycast and Dreamcast BBA.** Until that evidence exists, F-PVP-CHUPATHINGY remains PARTLY.
 
-## 7. Private test host (added 2026-11-06)
+## 7. Test host (added 2026-11-06)
 
-`halo-test-server.py` in the lane's evidence folder runs unmodified OpenCE `--server` on this PC, unlisted, LAN only.
+`halo-test-server.py` in the lane's evidence folder runs unmodified OpenCE `--server` on this PC. It has `public` and `private` modes. The standing instance is now public at the owner's request, so strangers may join: do not switch it private or stop it without asking, and use a per-run host on another port or address for a clean lobby.
 
 - **Use:** `start`, `status`, `stop`. Start it from PowerShell `Start-Process`, because a shell `timeout` wrapper kills it.
 - **Address:** read at run time; port 5150. It refuses to start if the port is taken.
 - **Serving check:** owned TCP and UDP listeners, the log row `INFO server: ready`, and no `could not host`.
 - **Start-up warning:** one `the game's server stopped: hosting again` comes from OpenCE's start-up state machine and it re-hosts within seconds. The script waits for that to settle. Unmodified OpenCE is the point, so it is not patched.
+- **Test overlays:** the host address is the Windows LAN address. An address worked out inside WSL is WSL's own and reaches nothing (a search with rx=0).
