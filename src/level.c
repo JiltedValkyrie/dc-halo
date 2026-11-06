@@ -22735,6 +22735,10 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
     gp->hdr = t->add_full;   /* ONE / ONE: mask x vertex colour added */
 }
 
+/* 0: a match's clouds stay still. The composite's cover mask slides with the picture (convert_bsp.sky_composite_period), so past about 5 s of drift it crosses the cloud mesh's open edges and shows a hard line (F-MP-SKY-DOME). 1 keeps the drift. User's pick. */
+#ifndef MP_SKY_CLOUD_DRIFT
+#define MP_SKY_CLOUD_DRIFT 0
+#endif
 static void gsky_load(int sky) {
     gsky_free();
     sky_skipped = 0;
@@ -22804,6 +22808,9 @@ static void gsky_load(int sky) {
             /* bits 24..31: the seconds one repeat of the cloud picture's slide takes (convert_bsp.py sky_composite_period); the composite holds the
              * picture `scale` times (data index SKY_COMPOSITE_BASE + scale) over its uv, so it drifts 1 / (period x scale) of its width per second */
             gp->slide = 0.0f;
+#if DCE_MULTIPLAYER && !MP_SKY_CLOUD_DRIFT
+            if (!mp_mode)
+#endif
             if (base != WPN_NONE && (base >> 24) && ((base >> 16) & 255u) > SKY_COMPOSITE_BASE)
                 gp->slide = 1.0f / ((float)(base >> 24) * (float)(((base >> 16) & 255u) - SKY_COMPOSITE_BASE));
             gp->v0 = (uint16_t)nv;
@@ -22838,9 +22845,24 @@ static void gsky_load(int sky) {
     }
     free(d);
     if (radius <= 0.0f || !ni) { gsky_free(); gsky.sky = sky; return; }
-    float inv = shz_invf(radius);
-    for (unsigned i = 0; i < nv; i++)
-        for (int c = 0; c < 3; c++) gsky.v[i][c] *= inv;
+#if DCE_MULTIPLAYER
+    /* A match: each part to its own unit radius. z = 1 / view z x the part's order (sky_depth.h), so with one shared scale a large mesh sorted behind a small one whatever its order: Threshold (radius 86575, order 2) behind the dome (27777 or less, order 1), hidden once the dome is solid (F-MP-SKY-DOME). Same directions, uniform per part, so the picture does not change. */
+    if (mp_mode) {
+        for (unsigned p = 0; p < gsky.np; p++) {
+            const gsky_part_t *gp = &gsky.part[p];
+            if (gp->sheen) continue;   /* its ring's vertices */
+            float r2 = 0.0f;
+            for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) { shz_vec3_t q = shz_vec3_init(gsky.v[i][0], gsky.v[i][1], gsky.v[i][2]); const float d = shz_vec3_dot(q, q); if (d > r2) r2 = d; }
+            const float part_inv = r2 > 0.0f ? shz_invf(shz_sqrtf(r2)) : 0.0f;
+            for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) for (int c = 0; c < 3; c++) gsky.v[i][c] *= part_inv;
+        }
+    } else
+#endif
+    {
+        float inv = shz_invf(radius);
+        for (unsigned i = 0; i < nv; i++)
+            for (int c = 0; c < 3; c++) gsky.v[i][c] *= inv;
+    }
     gsky.nv = (uint16_t)nv;
     gsky.ni = (uint16_t)ni;
     {   /* the console log of the sky that will draw (the SKY row in VERBOSE has the per frame numbers) */
