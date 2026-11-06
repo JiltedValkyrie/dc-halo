@@ -1646,7 +1646,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     static const char *const reasons[] = {   /* enum crossplay_reason */
         "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
         "Dedicated servers cannot be joined yet.", "Allows more players than we can join.", "Mode not supported yet.",
-        "Map not on this disc.", "This game is full.", "Joining public games is not ready yet.", NULL };
+        "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "Joining public games is not ready yet.", NULL };
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
         c->note = v->error == DB_ERR_CA ? "Security certificate is missing from this disc." :
@@ -1695,7 +1695,11 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
         rows[i+2].dim = v->state != DB_READY || !v->rows[i].joinable ? LIST_DIM : 0;
     }
     const int selected = m->mp_row >= 0 && m->mp_row < (int)count + 2 ? m->mp_row : 0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    mp_title(p, "FIND MATCH", menu_directory_modem && menu_directory_modem(m) ? "JOIN - MODEM RESTRICTED" : "JOIN", "CONNECTION LOST");
+#else
     mp_title(p, "FIND MATCH", "JOIN", "CONNECTION LOST");
+#endif
     list_rows(p, rows, (int)count + 2, selected);
     card_t c = {0}; c.name = rows[selected].label;
     c.value = menu_mp_crossplay_on(m) ? "PC MATCHES" : "DREAMCAST MATCHES";
