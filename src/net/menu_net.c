@@ -499,7 +499,9 @@ int menu_net_host(menu_t *m) {
 static int menu_net_match_vehicles(const menu_t *m) {
     const map_mp_t *map = map_mp((unsigned)(MAP_MP_FIRST + m->mp_map));
     if (!map || (strcmp(map->info.id, "bloodgulch") && strcmp(map->info.id, "sidewinder"))) return 0;
-    return menu_mp_opt_store[MP_SET_VEHICLE_SET] != 1u + MP_VEH_SET_NONE;
+    mp_variant_t v;
+    mp_type_variant(&v, m->mp_type);   /* Oddball's retail set is none: no vehicle limit on a modem */
+    return v.vehicle_set != MP_VEH_SET_NONE && menu_mp_opt_store[MP_SET_VEHICLE_SET] != 1u + MP_VEH_SET_NONE;
 }
 
 static int host_open(menu_t *m) {
