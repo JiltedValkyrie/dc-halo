@@ -543,8 +543,6 @@ def base_map(shader):
         # OpenCE rasterizer_xbox.c rasterizer_set_framebuffer_blend_function: component max is ONE / ONE with D3DBLENDOP_MAX (black leaves the frame alone).
         # The PVR has no max op: drawn additive, which also lets black through (a10's command display `poa peremeter grid` was an opaque black disc).
         kind = 3 if flags & 1 else 4 if reflection else 2 if blend in ("add", "alpha multiply add", "component max") else 5 if blend == "multiply" else 1
-        if kind == 1 and sky_dome_opaque(shader):
-            kind = 0
         return bm, kind
     if cls == "sgla":
         # A reflection cube cannot be pasted on glass using its surface UVs:

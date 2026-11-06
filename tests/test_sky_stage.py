@@ -49,7 +49,7 @@ class SkyStageTests(unittest.TestCase):
         name = "sky\\clear afternoon\\shaders\\sky clear blue"
         dome = shader(name, "schi", [st(10), st(11), st(12)])
         self.assertTrue(cb.sky_dome_opaque(dome))
-        self.assertEqual(cb.base_map(dome), (12, 0))
+        self.assertEqual(cb.base_map(dome), (12, 1))   # stays in the blended list: an opaque list dome hid later sky parts by depth; the RGB565 picture has alpha 1
         alpha[12] = 255   # solid picture: keeps its kind
         self.assertFalse(cb.sky_dome_opaque(dome))
         alpha[12] = 0
