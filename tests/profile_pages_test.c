@@ -49,56 +49,56 @@ int main(int argc, char **argv) {
     profile.newest_slot = PRF_NO_FILE;
     uint64_t now = 1000;
 
-    /* the shipped set: no egg (none has its behaviour yet), 10 missions + Finish + 4 difficulties + 4 skulls + Headhunter + It's Thinking = 21 rows, 420 points */
-    CHECK(PRF_SKULL_SHIPPED == 0x39u && profile_skull_rows() == 4 && profile_shown_count() == 21 && PRF_EGG_SHIPPED == 0u);
-    CHECK(profile_ach_at(0) == (int)PRF_A_MISSION0 && profile_ach_at(20) == (int)PRF_A_THINKING);   /* original table numbering: the mission rows start at bit 5 */
-    { unsigned points = 0; for (unsigned r = 0; r < profile_shown_count(); r++) points += profile_ach_points((unsigned)profile_ach_at(r)); CHECK(points == 420u); }
-    CHECK(profile_skull_at(0) == 0 && profile_skull_at(1) == 3 && profile_skull_at(2) == 4 && profile_skull_at(3) == 5 && profile_skull_at(4) == -1);
-    CHECK(!strcmp(profile_skull_name(0), "Bandanna") && !strcmp(profile_skull_name(3), "Mythic") && !strcmp(profile_skull_name(4), "Boom") && !strcmp(profile_skull_name(5), "Famine"));
+    /* the shipped set: no egg (none has its behaviour yet), 10 missions + Finish + 4 difficulties + 6 skulls + Headhunter + It's Thinking = 23 rows, 440 points */
+    CHECK(PRF_SKULL_SHIPPED == 0x7Bu && profile_skull_rows() == 6 && profile_shown_count() == 23 && PRF_EGG_SHIPPED == 0u);
+    CHECK(profile_ach_at(0) == (int)PRF_A_MISSION0 && profile_ach_at(22) == (int)PRF_A_THINKING);   /* original table numbering: the mission rows start at bit 5 */
+    { unsigned points = 0; for (unsigned r = 0; r < profile_shown_count(); r++) points += profile_ach_points((unsigned)profile_ach_at(r)); CHECK(points == 440u); }
+    CHECK(profile_skull_at(0) == 0 && profile_skull_at(1) == 1 && profile_skull_at(2) == 3 && profile_skull_at(3) == 4 && profile_skull_at(4) == 5 && profile_skull_at(5) == 6 && profile_skull_at(6) == -1);
+    CHECK(!strcmp(profile_skull_name(0), "Bandanna") && !strcmp(profile_skull_name(3), "Mythic") && !strcmp(profile_skull_name(4), "Boom") && !strcmp(profile_skull_name(5), "Famine") && !strcmp(profile_skull_name(1), "Grunt Birthday Party") && !strcmp(profile_skull_name(6), "Pi\xf1" "ata"));
 
     /* EXTRAS opens both pages */
     m.page = PAGE_EXTRAS; m.extras_row = EXTRAS_ACHIEVE;
     CHECK(press(&m, INPUT_ACCEPT, now += 20) == MENU_ACCEPT && m.page == PAGE_ACHIEVEMENTS);
     draw(&m, now);
-    CHECK(count("ACHIEVEMENTS") >= 1 && count("0 OF 21") == 1 && count("DONE") == 0 && exact("Megg") == 0 && exact("Pillar of Autumn") == 1);
+    CHECK(count("ACHIEVEMENTS") >= 1 && count("0 OF 23") == 1 && count("DONE") == 0 && exact("Megg") == 0 && exact("Pillar of Autumn") == 1);
     profile.p.ach = (1u << PRF_A_EGG0) | (1u << PRF_A_MISSION0) | (1u << (PRF_A_MISSION0 + 1));
     draw(&m, now);
-    CHECK(count("2 OF 21") == 1 && count("DONE") == 2);   /* an egg bit in the file is kept but is no row and no count */
-    {   /* walk the cursor down the whole list: the page scrolls, every shipped row is drawn once, the unshipped skulls never */
+    CHECK(count("2 OF 23") == 1 && count("DONE") == 2);   /* an egg bit in the file is kept but is no row and no count */
+    {   /* walk the cursor down the whole list: the page scrolls, every shipped row is drawn once, the unshipped skull (Iron) never */
         int bandanna = 0, mythic = 0, boom = 0, famine = 0, headhunter = 0, thinking = 0, iron = 0, pinata = 0, grunt = 0;
-        for (int i = 0; i < 21; i++) {
+        for (int i = 0; i < 23; i++) {
             draw(&m, now);
             for (int k = 0; k < shown_n; k++) {
                 const char *t = shown[k].text;
                 bandanna |= !strcmp(t, "Bandanna"); mythic |= !strcmp(t, "Mythic"); boom |= !strcmp(t, "Boom"); famine |= !strcmp(t, "Famine");
                 headhunter |= !strcmp(t, "Headhunter"); thinking |= !strcmp(t, "It's Thinking");
-                iron |= !strcmp(t, "Iron"); pinata |= strstr(t, "ata") && strstr(t, "Pi\xf1"); grunt |= !strncmp(t, "Grunt Birthday", 14);
+                iron |= !strcmp(t, "Iron"); pinata |= strstr(t, "ata") && strstr(t, "Pi\xf1"); grunt |= !strcmp(t, "Grunt Birthday Party");
             }
             press(&m, INPUT_DOWN, now += 400);
         }
-        CHECK(bandanna && mythic && boom && famine && headhunter && thinking && !iron && !pinata && !grunt);
+        CHECK(bandanna && mythic && boom && famine && headhunter && thinking && !iron && pinata && grunt);
     }
     for (int i = 0; i < 30; i++) press(&m, INPUT_DOWN, now += 400);   /* wraps and never leaves the page */
-    CHECK(m.page == PAGE_ACHIEVEMENTS && m.ach_row < 21);
+    CHECK(m.page == PAGE_ACHIEVEMENTS && m.ach_row < 23);
     CHECK(press(&m, INPUT_BACK, now += 400) == MENU_BACK && m.page == PAGE_EXTRAS);
 
-    /* SKULLS: nothing found: ? x4, no ON / OFF, no note, A does nothing */
+    /* SKULLS: nothing found: ? x6, no ON / OFF, no note, A does nothing */
     m.extras_row = EXTRAS_SKULLS;
     CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_ACCEPT && m.page == PAGE_SKULLS);
     draw(&m, now);
-    CHECK(count("SKULLS") >= 1 && count("0 OF 4") == 1 && count("?") == 4 && count("ON") == 0 && count("OFF") == 0 && count("achievements off") == 0);
+    CHECK(count("SKULLS") >= 1 && count("0 OF 6") == 1 && count("?") == 6 && count("ON") == 0 && count("OFF") == 0 && count("achievements off") == 0);
     CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_SILENT && profile.p.skulls_selected == 0 && !profile.select_dirty);
 
-    /* Bandanna and Boom found: the cursor rests on Bandanna, DOWN skips the unfound Mythic to Boom, A flips it */
+    /* Bandanna and Boom found: the cursor rests on Bandanna, DOWN skips the unfound Grunt Birthday Party and Mythic to Boom, A flips it */
     profile.p.skulls_found = (1u << 0) | (1u << 4);
     m.page = PAGE_EXTRAS; m.extras_row = EXTRAS_SKULLS;
     press(&m, INPUT_ACCEPT, now += 400);
     CHECK(m.page == PAGE_SKULLS && m.skull_row == 0);
     draw(&m, now);
-    CHECK(count("Bandanna") == 1 && count("Boom") == 1 && count("Mythic") == 0 && count("Famine") == 0 && count("?") == 2 && count("OFF") == 2 && count("2 OF 4") == 1);
+    CHECK(count("Bandanna") == 1 && count("Boom") == 1 && count("Mythic") == 0 && count("Famine") == 0 && count("Grunt Birthday") == 0 && count("?") == 4 && count("OFF") == 2 && count("2 OF 6") == 1);
     CHECK(profile_may_earn());
     press(&m, INPUT_DOWN, now += 400);
-    CHECK(m.skull_row == 2);   /* Boom */
+    CHECK(m.skull_row == 3);   /* Boom */
     CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_ACCEPT && profile.p.skulls_selected == (1u << 4) && profile.select_dirty && !profile.write_pending);
     draw(&m, now);
     CHECK(count("achievements off") == 1 && count("ON") >= 1);

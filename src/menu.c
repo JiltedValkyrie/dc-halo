@@ -637,7 +637,7 @@ void menu_sanitize(menu_t *m) {
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
     m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
     m->video.debug_serial = menu_dev_image && m->video.debug_serial != 0;
-    m->video.skull_party = m->video.skull_party != 0;   /* SKULLS: a player's setting, kept in a release image too (not a dev row) */
+    m->video.skull_party = m->video.skull_party != 0;   /* SKULLS tab (DEBUG page): a session-only dev override, not saved; level.c skull_party_on() also needs menu_dev_image */
     m->video.debug_bits = menu_dev_image ? m->video.debug_bits & MENU_DBG_ALL : 0u;
     m->video.debug_ladder = menu_dev_image ? clamp(m->video.debug_ladder, 0, MENU_DBG_LADDER_STEPS - 1) : 0;
     m->video.campaign_fov = clamp(m->video.campaign_fov, VIDEO_FOV_MIN, VIDEO_FOV_MAX);

@@ -113,8 +113,8 @@ typedef struct {
      * debug_ship_cards: DISABLE VEHICLE CARDS (no enemy ship far card; a ship too small for its LOD draws its far mesh); debug_all_cards: DISABLE ALL CARDS (no
      * impostor card of any kind); debug_upfails: UPFAILS (every upload / load failure listed on screen and on the serial log). The cards take effect at the next load. */
     int debug_ship_cards, debug_all_cards, debug_upfails;
-    int skull_party;    /* SKULLS tab, GRUNT BIRTHDAY PARTY (GitHub #33, 2026-11-06): a Grunt killed by a player headshot spouts confetti and the party fanfare plays. HALOCFG byte 327 bit 7, default 0; kept in
-                         * every image (not a dev row: menu_sanitize leaves it); the campaign only (never a match, FIREFIGHT or a cutscene), level.c skull_party */
+    int skull_party;    /* SKULLS tab, GRUNT BIRTHDAY PARTY (GitHub #33, 2026-11-06): a dev-image override that acts as if the Grunt Birthday Party skull were ON (headshot confetti and the
+                         * party fanfare). Session only: HALOCFG byte 327 bit 7 is RETIRED (never written, ignored on read); the campaign only (never a match, FIREFIGHT or a cutscene), level.c skull_party_on */
     int debug_serial;   /* SERIAL LOG: flips the image's QUIET / FULL default (serial_tier.h), this session only (settings.c never saves it) */
     /* the rest of the DEBUG, COMPARE and TOOLS tabs (dev images only): MENU_DBG_* bits (settings bytes 322 bits 5-7 and 323), debug_ladder FORCE RAM LADDER 0 OFF,
      * 1 L1, 2 L1+L2, 3 L1+L2+L4 (byte 322 bits 3-4) */
@@ -230,7 +230,7 @@ typedef enum {
     VROW_DEBUG_MEMLOG, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_LADDER, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_SERIAL,
     VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON,   /* COMPARE */
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
-    , VROW_SKULL_GRUNT                                                                              /* SKULLS: GRUNT BIRTHDAY PARTY (a player's setting, not a dev switch) */
+    , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
 } video_row_id_t;
 #define VIDEO_TAB_MAX_ROWS 9
 #if SHADERS_TEST

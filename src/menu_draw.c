@@ -1083,7 +1083,7 @@ static void page_achievements(page_t *p, const menu_t *m) {
  * are off (retail MCC, Lead 2026-11-06). The note of the selected found skull sits under the list. */
 static void page_skulls(page_t *p, const menu_t *m) {
     static const char *const notes[PRF_SKULLS] = { "Ammo and grenades never run out.", "Grunt headshots burst into confetti and cheers.", "A death restarts the level.", "Grunts, Jackals and Elites take twice as much to kill.",
-                                                  "Explosions reach twice as far.", "Dropped weapons hold half their ammo.", "Meleed enemies drop a plasma grenade." };
+                                                  "Explosions reach twice as far.", "Dropped weapons hold half their ammo.", "Melee kills drop a plasma grenade that shifts colour." };
     const unsigned rows = profile_skull_rows();
     list_item_t items[PRF_SKULLS];
     const int row = m->skull_row < rows ? m->skull_row : 0;
