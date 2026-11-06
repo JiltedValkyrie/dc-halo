@@ -1,0 +1,119 @@
+# Invite tunnel budget (step 1)
+
+Native invite route for a Dreamcast joining a listed public game. No tunnel code is written yet. Upstream read at ChupathingyCE `a693af69` (p2p sources unchanged at `396e6958`).
+
+Labels: **MEASURED SH-4 BUILD** = sh-elf GCC 15.2 objects. **FLYCAST** = run on Flycast's SH-4 at 200 MHz. **MEASURED HOST** = this network, no modem call. **READ** = from source. **MODELLED** = arithmetic. No real Dreamcast number exists here.
+
+## Flycast clock caveat
+
+Calibration: 500,000 `dmulu.l` loops took 15.0 ms (6 cycles a loop, about 4 instructions); 32,768 reads at a 32-byte stride over 256 KB took 0.98 ms (6 cycles each). Flycast charged no visible multiply latency or cache misses, so its numbers are a floor. Crypto is multiply heavy. Use x3 as a MODELLED console margin until a console runs this bench.
+
+## Memory
+
+| Item | Upstream joiner, as is | DCE target |
+|---|---|---|
+| New text | 49.4 KB: p2p 24.0, signal 11.8, crypto 7.4, KCP 6.2 (MEASURED SH-4 BUILD, `-Os`). p2p_probe 3.0 not needed | about 25 KB MODELLED. X25519, Ed25519, SHA-256 already linked (READ from ELF); AEAD functions add 2.7 KB |
+| Static | 130 KB: p2p 71.0 (`.data`), signal 46.5, probe 9.8, other 3.5, at one peer (MEASURED SH-4 BUILD) | about 3 KB resident MODELLED |
+| Signalling, freed once the tunnel is up | in static above; 4 KOS TCP sockets at 2 x 65,535 B each connect = 524 KB peak (READ) | 2 brokers, `SO_RCVBUF`/`SO_SNDBUF` set before connect: about 32 KB MODELLED |
+| KCP heap | 110 KB peak on a 128 x 1 KB burst; 32 KB on 1,000 x 200 B (FLYCAST) | window 32, stream 8 KB: under 52 KB peak, about 12 KB idle MODELLED |
+| Worker stack | deepest crypto call 1,668 B `-Os`, 1,996 B `-O2` (FLYCAST); AEAD 508 B | 16 KB; X25519 needs 800 B or less |
+| VRAM, AICA | 0 | 0 |
+
+**Resident in a match:** the tunnel carries the game, so it cannot drain at match load. Only signalling, STUN and TCP drain. About 15 KB idle, 55 KB peak (MODELLED). Upstream as is would cost about 180 KB, which does not fit the no-growth review.
+
+**Simpler than upstream:** `opence_transport_io_t` is already a socket seam. KCP and sealed datagrams can sit under it, so stand-in sockets, listeners, port tables and virtual addresses go away. Those take much of p2p.c.
+
+**Not measured:** free heap at match load on an ON image; the run logs carry no LOADRAM row. Step 2 must show it stays at or above 2 MiB.
+
+## CPU (FLYCAST, `-Os` / `-O2`)
+
+| Work | Time |
+|---|---|
+| X25519, once per run and once per session | 13.1 / 13.2 ms each |
+| Ed25519 key pair | 5.7 / 5.6 ms |
+| Ed25519 sign, verify (64 B) | 6.1 / 6.0, 18.9 / 18.9 ms |
+| SHA-256, 64 B | 58 / 55 us |
+| AEAD seal, 64 B | 82 / 63 us |
+| AEAD seal, 1,200 B | 490 / 392 us |
+| KCP plus seal and open, one 1 KB message | 929 / 749 us |
+| One idle KCP stream, 1 s of 10 ms updates | 0.26 / 0.28 ms |
+
+Bench seconds of a match use modelled traffic through real crypto and KCP, 30 packets a second each way. The figure includes sealing the host's packets, so it runs high.
+
+| Match, down bytes a packet | CPU `-Os` / `-O2` | With x3 margin, `-O2` (MODELLED) |
+|---|---|---|
+| 2 players, 100 B | 0.88 / 0.69 % | about 2 % |
+| 8 players, 300 B | 1.13 / 0.90 % | about 3 % |
+| 16 players, 1,000 B | 2.12 / 1.69 % | about 5 % |
+
+Build crypto and KCP at `-O2`. Handshake crypto is about 32 ms total on Flycast, on the worker. KOS socket time is not included.
+
+## Line use (MODELLED)
+
+Overhead a packet: datagram 64 B (IP and UDP 28, tunnel header 15, tag 16, type 1, ports 4); stream 85 B (adds KCP 24). PPP adds about 8, Ethernet about 18. KOS PPP has no VJ compression and DreamPi sets `noccp` (READ), so nothing shrinks it.
+
+Payload rates come from `OPENCE_REPLICATION_MODEL.md` (2 players) and scaling; native traffic has not been captured on a wire.
+
+| Match | Down B/s | Up B/s | 33,600 modem, about 3,360 B/s |
+|---|---|---|---|
+| 2 players | 5,000 to 5,800 | 3,200 | Over down, at the limit up |
+| 8 players | about 11,200 | about 3,400 | Far over |
+| 16 players | about 20,200 | about 3,400 | Far over |
+
+BBA carries all of these. Joining: JOIN is about 96 B sealed, about 300 B/s with 2 brokers. The 13,136 B settings record takes about 5 s on a modem against the 10 s admission limit.
+
+## Reach of the 73 recorded rows (game list, 2026-11-06)
+
+| Filter | Rows |
+|---|---|
+| Invite is 64 hex, tunnel can try it (16 B key hash, 16 B token, READ) | 73 |
+| Open | 72 |
+| Open, v41 | 57 |
+| Open, v41, one of 13 Xbox map names | 31 (28 dedicated) |
+| Open, v41, Xbox map, at most 16 slots, not full | 11 |
+| Open, v41, player-hosted | 6 |
+| Open, v41, player-hosted, at most 16 slots | 3 |
+| Open, v41, Blood Gulch, any host | 5, none two-slot |
+| **Today's gameplay: v41, two slots, player-hosted, Blood Gulch** | **0** |
+
+Rows are not filtered by game mode, so these counts run high. Whether each host answers is not tested. Other versions: 32 (5), 22 (4), 39 (3), 17960 (2), 26 (1).
+
+So the route alone reaches no listed row in play today. Testers can host a qualifying two-slot game. Reaching the public list means the dedicated profile below. Delta rows (20) need nothing extra: Delta falls back silently when a client does not answer on 5160 (READ, `docs/delta.md`).
+
+## What dedicated servers need
+
+They make up 61 of the 72 open rows. The tunnel is the same and often easier, since upstream notes they forward their own port. The game side differs:
+
+- The host machine has no player, so the roster and authority cannot assume host plus one.
+- The settings record has 127 or 128 slots. Fold it to DCE's limit, and leave cleanly on any used slot past it, as upstream's console build does.
+- Fold Slayer and other game type states by slot.
+- Join in progress: games are already running when a client arrives.
+- Object indices can pass what DCE holds. Upstream's console measures these and refuses, it does not translate.
+- Down traffic grows with players (table above).
+
+## KOS and DreamPi
+
+| Need | Finding | Basis |
+|---|---|---|
+| One UDP socket talking to many addresses | Yes: unconnected `sendto`, `recvfrom` gives the source | READ |
+| Stable source port | Yes, for the socket's life. Auto ports start at 1024, so bind our own | READ |
+| Non-blocking | Yes: `O_NONBLOCK`, `poll` | READ |
+| TCP to brokers | Yes, non-blocking connect; shrink buffers first | READ |
+| DNS | `getaddrinfo` blocks: worker only | READ |
+| UDP receive queue | Uncapped: must drain, and must close on overload | READ |
+| Fragments | Not needed: largest packet 1,231 B plus 28, MTU 1500 | READ |
+| DreamPi NAT | None: `proxyarp`, `ip_forward` 1, empty NAT table, outside a call. The console keeps a LAN address, so its port reaches the router unchanged | MEASURED HOST |
+| Home router | Same mapped port to 3 STUN servers, 9 of 9 from PC and 9 of 9 from the Pi; port preserved | MEASURED HOST |
+| DNS on a call | Pi's dnsmasq resolved brokers and STUN | MEASURED HOST |
+| Brokers on TCP 1883 | All 4 connect from PC and Pi; one took 9 s once | MEASURED HOST |
+| Flycast BBA NAT and port behaviour | Not checked | Step 3 |
+| Real modem call | Not run | Open |
+
+## How the modem case fails
+
+- **Reaching the host should work at this house**, on the checks above; unproven on a call.
+- **Hard NAT or CGNAT with an unforwarded host fails.** There is no relay. It ends at the 30 s punch or 90 s join limit, with a stated reason.
+- **Play is the expected failure.** The host sets the rate and a client cannot lower it. Down traffic passes the line, the Pi's queue grows, delay climbs, KCP resends, and the session dies at the tunnel's 20 s timeout or the transport's idle limit. It must end in a clean leave, never a hang.
+- **A Link is only a fallback once a real line measures this.** Halo 64's Link is a whole headless game on a PC. A hosted one needs Xbox data on a server, which is not cleared.
+
+Plan: BBA first. Offer the modem as a labelled option only after a real call measures it.
