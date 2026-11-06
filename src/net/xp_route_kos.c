@@ -142,7 +142,7 @@ static void *worker(void *arg) {
     /* XP_TEST_INVITE_HOOK */
     mutex_lock(&r->lock);
     if (xp_begin(&r->tunnel, &k_io, r, r->invite, &s)) { r->failure = r->tunnel.failure; r->state = XP_FAILED; }
-    else if (net_link_on_modem()) r->tunnel.receive_window = XP_MODEM_RECEIVE_WINDOW;
+    else if (net_link_on_modem()) r->tunnel.stream_window = XP_MODEM_RECEIVE_WINDOW;
     mutex_unlock(&r->lock);
     report(r, "begin");
     while (!r->stop && r->state != XP_FAILED) {

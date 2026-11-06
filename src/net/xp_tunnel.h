@@ -68,7 +68,7 @@ typedef struct {
     uint32_t stream_head, stream_used, gram_head, gram_used, bytes_in, bytes_out;
     uint16_t local_port, game_port_be;
     int udp_fd;
-    uint8_t candidate_count, state, failure, answered, receive_window;
+    uint8_t candidate_count, state, failure, answered, stream_window;
     uint8_t stream_open, stream_remote_closed, stream_local_closed, udp_open;
     uint8_t stream[XP_STREAM_RING], gram[XP_DATAGRAM_RING];
 } xp_tunnel_t;
