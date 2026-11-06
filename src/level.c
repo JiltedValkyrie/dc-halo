@@ -18240,10 +18240,13 @@ static void draw_projectiles(void) {
             energy_verts_used += before - verts_left;
         } else if (d->render_class == WPN_RENDER_GRENADE) {
             if (draw_grenade_card(p, i, head) && !(d->flags & 4u)) continue;   /* the frag grenade is its card alone */
-            if (d->flags & 4u) {   /* the plasma grenade glows blue, over its card too, in flight and stuck (her ask 2026-11-06; Halo: DCE DEPARTURE: CE glow is tag attachments + self-illum, not ported): one streak, 4 verts, no texture of its own */
-                float pulse = 0.75f + 0.25f * shz_sinf(shz_fmodf((float)(gameplay.tick + i * 3) * 0.5f, 6.2831853f));   /* wrapped: -mfsca's ftrc overflows past ~3.8 h of ticks */
-                argb = 0xff000000u | rgb565_to_rgb(d->light_rgb565 ? d->light_rgb565 : 0x3d9f, pulse);
-                draw_streak(FX_SHEET_FLASH, 1, head, head, 0.05f, argb);
+            if (d->flags & 4u) {   /* the plasma grenade: a near-white core in a blue bloom, over its card, in flight and stuck (her shot 2026-11-06, confirmed on Xbox; Halo: DCE DEPARTURE: CE's glow is tag attachments + self-illumination, not ported). The shared energy shot end-on: core + halo quads, 8 verts, VRAM 0 */
+                const float pulse = 0.925f + 0.075f * shz_sinf(shz_fmodf((float)(gameplay.tick + i * 3) * 0.5f, 6.2831853f));   /* 0.85 .. 1.0; wrapped: -mfsca's ftrc overflows past ~3.8 h of ticks */
+                const uint32_t before = verts_left;
+                energy_shot_k = pulse;
+                draw_energy_shot(head, head, 0.045f, energy_shot_rgb(0, d->light_rgb565 ? d->light_rgb565 : 0x3d9f, 1.0f));
+                energy_shot_k = 1.0f;
+                energy_verts_used += before - verts_left;
             } else
                 draw_streak(FX_SHEET_SMOKE, 0, head, head, 0.022f, 0xff606058u);   /* a frag grenade: a dark ball */
         } else if (d->render_class == WPN_RENDER_TRACER) {
