@@ -19,11 +19,13 @@ int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
     if (!opence_transport_init(&l->transport, &l->session,
             opence_transport_socket_io(), NULL, "Halo DCE", player,
             l->udp, sizeof l->udp)) return -1;
-    if (mp_data_begin_native(MAP_MP_DEFAULT, &l->content) < 0) {
+    /* The host names the map in its settings: content is checked then (settings()). */
+    l->map = -1;
+    if (net_link_open(0, NULL) < 0) {
         opence_transport_close(&l->transport);
         return -1;
     }
-    l->data_pending = 1; l->phase = OPENCE_LOBBY_CHECK;
+    l->phase = OPENCE_LOBBY_LINK;
     return 0;
 }
 
@@ -48,12 +50,25 @@ static void settings(opence_lobby_t *l) {
     /* Actual player registration after authoritative settings, never synthetic
      * content readiness. A retained partial write is retried by transport. */
     if (!s->player_requested) opence_transport_request(&l->transport, OPENCE_REQUEST_PLAYER);
-    if (l->profile_revision == s->revision) return;
+    if (l->data_pending || l->profile_revision == s->revision) return;
+    const opence_stock_map_t *map = opence_content_session_map(s);
+    /* First settings, or the host moved to another stock map before loading:
+     * verify that map's staged files on the shared worker, then come back here.
+     * A custom or unknown map starts no disc read and is refused below. */
+    if (map && !l->probe_taken && (!l->verified || l->map != (int8_t)map->mp_index)) {
+        l->verified = 0; l->probe_valid = 0; l->map = (int8_t)map->mp_index;
+        if (mp_data_begin_native(l->map, &l->content) < 0) l->failure = OPENCE_LOBBY_DATA;
+        else l->data_pending = 1;
+        return;
+    }
     l->profile_revision = s->revision;
     int result = opence_content_profile(s, OPENCE_PROFILE_SLAYER,
                                        OPENCE_CONTENT_GAME_CAPABILITIES, &l->profile);
     if (result == OPENCE_CONTENT_BAD_RULES)
         result = opence_content_profile(s, OPENCE_PROFILE_ON_FOOT,
+                                       OPENCE_CONTENT_GAME_CAPABILITIES, &l->profile);
+    if (result == OPENCE_CONTENT_BAD_RULES)
+        result = opence_content_profile(s, OPENCE_PROFILE_ON_FOOT_WEAPONS,
                                        OPENCE_CONTENT_GAME_CAPABILITIES, &l->profile);
     l->profile_result = (uint8_t)(-result); /* exact refusal; no ready call */
 #if DCE_OPENCE_WORLD_PROBE
@@ -62,9 +77,8 @@ static void settings(opence_lobby_t *l) {
         return;
     }
     l->probe_valid=0;
-    /* Probe scope is deliberately on-foot only. Vehicle construction and
-     * gameplay are not granted by a successful native admission. */
-    if (l->verified && l->profile.profile==OPENCE_PROFILE_ON_FOOT &&
+    /* Any stock profile with no missing capability. Admission grants no gameplay. */
+    if (l->verified &&
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
         result==OPENCE_CONTENT_OK) l->probe_valid=1;
 #else
@@ -238,11 +252,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
             l->data_pending = 0;
             if (l->phase != OPENCE_LOBBY_CLOSING) {
                 if (done < 0 || error) fail(l, OPENCE_LOBBY_DATA);
-                else {
-                    l->verified = 1;
-                    if (net_link_open(0, NULL) < 0) fail(l, OPENCE_LOBBY_NETWORK);
-                    else l->phase = OPENCE_LOBBY_LINK;
-                }
+                else l->verified = 1; /* settings() below now reads the profile */
             }
         }
     }

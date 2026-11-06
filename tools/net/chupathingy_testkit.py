@@ -73,8 +73,21 @@ def build_commands(stage: Path, image: Path) -> list[list[str]]:
              'MP_CDI_OUT=' + str(image), 'MP_SERIAL_VERBOSE=1', 'MP_PADDING=0']]
 
 
-def prepare(source: Path, output: Path, source_map: Path, weapons_json: Path,
-            image: Path, *, root: Path = ROOT, exporter: Callable | None = None) -> dict:
+def _map_inputs(name: str, source_maps: Path, bakes: list[Path]) -> tuple[Path, Path]:
+    """Per-map private inputs: <folder>/<map>.map, and the first bake holding <map>/weapons.json."""
+    for bake in bakes:
+        if (bake / name / 'weapons.json').is_file():
+            return source_maps / (name + '.map'), bake / name / 'weapons.json'
+    raise ValueError('No bake holds weapons.json of ' + name)
+
+
+def prepare(source: Path, output: Path, source_map: Path | None, weapons_json: Path | None,
+            image: Path, *, root: Path = ROOT, exporter: Callable | None = None,
+            maps: tuple[str, ...] | None = None, source_maps: Path | None = None,
+            bakes: list[Path] | None = None) -> dict:
+    """One map (source_map + weapons_json) or several (maps + source_maps folder + bakes). Maps with
+    no native sidecar stay on the stage but are refused at runtime: verify needs OCCT and OCID."""
+    names = tuple(maps) if maps else (MAP,)
     if not (root / RECEIPT).is_file():
         raise ValueError('Native runtime recovery is not present; use the integrated POC branch.')
     commands = build_commands(output, image)
@@ -89,24 +102,28 @@ def prepare(source: Path, output: Path, source_map: Path, weapons_json: Path,
         raise ValueError('Output already exists; use a fresh private stage.')
     if output.is_relative_to(source) or source.is_relative_to(output):
         raise ValueError('Input and output stages must not contain each other.')
-    regular(source_map); regular(weapons_json)
-    if source_map.resolve().is_relative_to(source) or source_map.resolve().is_relative_to(output):
-        raise ValueError('The original source map must be outside both staged discs.')
-    for name in ('tagindex.bin', 'weapons.bin', 'map.bin', 'mpgame.bin'):
-        regular(source / MAP / name)
+    inputs = {}
+    for name in names:
+        pair = _map_inputs(name, source_maps, bakes) if maps else (source_map, weapons_json)
+        regular(pair[0]); regular(pair[1])
+        if pair[0].resolve().is_relative_to(source) or pair[0].resolve().is_relative_to(output):
+            raise ValueError('The original source map must be outside both staged discs.')
+        for file in ('tagindex.bin', 'weapons.bin', 'map.bin', 'mpgame.bin'):
+            regular(source / name / file)
+        inputs[name] = pair
     if (source / 'CROSSPLAY_TEST.json').exists():
         raise ValueError('Use the original stage, not an earlier generated test kit.')
     # Rebuild native identity/manifest in the NEW copy, never remove originals.
-    def ignore(directory: str, names: list[str]) -> list[str]:
-        return [n for n in names if n in NATIVE_FILES] if Path(directory) == source / MAP else []
+    def ignore(directory: str, entries: list[str]) -> list[str]:
+        return [n for n in entries if n in NATIVE_FILES] if Path(directory).parent == source and Path(directory).name in inputs else []
     shutil.copytree(source, output, ignore=ignore)
     if exporter is None:
         from tools.net import opence_stage
         exporter = opence_stage.build
-    evidence = exporter(output, MAP, source_map, weapons_json)
+    evidence = {name: exporter(output, name, *inputs[name]) for name in names}
     result = {'scope': 'private staged inputs and build instructions, not a built or played image',
-              'native_network_version': 41, 'map': MAP, 'max_players': 2,
-              'profile': 'on-foot Slayer; AR/pistol; no map weapons; no vehicles',
+              'native_network_version': 41, 'maps': list(names), 'max_players': 2,
+              'profile': 'Slayer; stock maps; map weapons per host; no vehicles',
               'transport': 'direct native TCP/UDP; no internet invite tunnel',
               'content': evidence, 'commands': commands,
               'gameplay_accepted': False, 'target_qualified': False}
@@ -171,15 +188,29 @@ def main() -> int:
     p = commands.add_parser('prepare')
     p.add_argument('--stage', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
-    p.add_argument('--source-map', type=Path, required=True)
-    p.add_argument('--weapons-json', type=Path, required=True)
+    p.add_argument('--source-map', type=Path, help='one map: its original file')
+    p.add_argument('--weapons-json', type=Path, help='one map: its bake weapons.json')
+    p.add_argument('--maps', help='several maps: comma list, or "all" for every stock map')
+    p.add_argument('--source-maps', type=Path, help='with --maps: folder of original <map>.map files')
+    p.add_argument('--bake', type=Path, action='append', help='with --maps: assets_build folder, first match wins')
     p.add_argument('--image', type=Path, required=True)
     e = commands.add_parser('check-elf')
     e.add_argument('elf', type=Path)
     args = parser.parse_args()
     try:
-        result = (inspect_elf(args.elf) if args.command == 'check-elf' else
-                  prepare(args.stage, args.out, args.source_map, args.weapons_json, args.image))
+        if args.command == 'check-elf':
+            result = inspect_elf(args.elf)
+        elif args.maps:
+            from tools.net.opence_stage import STOCK_MAPS
+            names = STOCK_MAPS if args.maps == 'all' else tuple(args.maps.split(','))
+            if not args.source_maps or not args.bake:
+                raise ValueError('--maps needs --source-maps and --bake.')
+            result = prepare(args.stage, args.out, None, None, args.image, maps=names,
+                             source_maps=args.source_maps, bakes=args.bake)
+        else:
+            if not args.source_map or not args.weapons_json:
+                raise ValueError('Give --source-map and --weapons-json, or --maps.')
+            result = prepare(args.stage, args.out, args.source_map, args.weapons_json, args.image)
     except (OSError, ValueError) as exc:
         parser.exit(2, 'chupathingy_testkit: ' + str(exc) + '\n')
     print(json.dumps(result, indent=2))

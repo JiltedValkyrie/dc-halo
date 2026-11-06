@@ -139,8 +139,8 @@ int opence_content_verify(const char *root, const char *map, opence_verified_con
                            net_manifest_continue_fn keep, void *user) {
     if (!out) return NET_DATA_FORMAT;
     memset(out,0,sizeof *out);
-    /* Runtime profile is deliberately Blood Gulch only. No peer path enters I/O. */
-    if (!root || !map || strcmp(map,"bloodgulch")) return NET_DATA_FORMAT;
+    /* Stock maps only: the folder comes from our table, no peer path enters I/O. */
+    if (!root || !map || !opence_content_folder_map(map)) return NET_DATA_FORMAT;
     if (keep && !keep(user)) return NET_DATA_CANCEL;
     uint32_t bytes=0, crc=0;
     int result=native_records(root,map,&bytes,keep,user);

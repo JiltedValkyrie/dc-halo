@@ -136,7 +136,7 @@ static void *native_read(void *user) {
 int mp_data_begin_native(int map, opence_verified_content_t *output) {
     if (!output || data_native_busy() || map<0 || map>=MP_DATA_NET_MAPS) return -1;
     const map_mp_t *m=map_mp(MAP_MP_FIRST+(unsigned)map);
-    if (!m || strcmp(m->folder,"bloodgulch")) return -1;
+    if (!m || !opence_content_folder_map(m->folder) || opence_content_folder_map(m->folder)->mp_index!=map) return -1;
     memset(&data_job,0,sizeof data_job);
     memset(output,0,sizeof *output);
     strcpy(data_job.map,m->folder);

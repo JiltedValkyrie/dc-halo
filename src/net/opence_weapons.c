@@ -4,7 +4,8 @@
 _Static_assert(sizeof(opence_weapon_slot_t)==96, "native weapon identity budget");
 _Static_assert(sizeof(opence_weapons_t)==396, "native four-slot inventory budget");
 static int supported(unsigned kind) {
-    return (kind==WPN_RIFLE || kind==WPN_PISTOL) && weapon_def(kind)->tag!=WPN_NONE;
+    /* Every weapons.bin kind this map converted. The host chooses what exists. */
+    return kind<WPN_TYPES && weapon_def(kind)->tag!=WPN_NONE;
 }
 static int same(const opence_weapon_slot_t *a, int32_t id, uint32_t generation) {
     return id!=-1 && a->id==id && a->generation==generation;
