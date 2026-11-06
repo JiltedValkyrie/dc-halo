@@ -433,9 +433,9 @@ class ExplicitProfileBakeTests(unittest.TestCase):
 
     def test_profile_bake_group_has_the_explicit_order(self):
         self.assertEqual(self.builder.expand_steps(["profile-bake"]),
-                         ["custom-models", "preferred-models", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"])   # the scenes' clip and static cards (her ruling 2026-10-30)
+                         ["custom-models", "preferred-models", "skull-model", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"])   # the scenes' clip and static cards (her ruling 2026-10-30)
         self.assertEqual(self.builder.expand_steps(["cinematics", "profile-bake", "sfx"]),
-                         ["cinematics", "custom-models", "preferred-models", "campaign-runtime", "placements", "scripted-impostors", "cutscene-cards", "sfx"])
+                         ["cinematics", "custom-models", "preferred-models", "skull-model", "campaign-runtime", "placements", "scripted-impostors", "cutscene-cards", "sfx"])
         # imported actors are appended after the converters that build the files and before everything that reads models.json
         order = list(self.builder.A10_STEPS)
         for before in ("models", "bitmaps", "anims", "tags", "impostors"):
