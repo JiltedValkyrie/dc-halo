@@ -235,8 +235,9 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
     if(mbedtls_ssl_get_verify_result(&f->ssl))goto done;
     if(!active(ops,started)){error=DB_ERR_NETWORK;goto done;}
     FETCH_PHASE(DF_FORMAT);
+    /* No "Connection: close": the reply ends at its length. KOS takes a FIN that arrives ahead of missing data as the end of the stream. */
     char message[1024];
-    int length=snprintf(message,sizeof message,"%s %s HTTP/1.1\r\nHost: %s\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: %u\r\n%s%s%s\r\n",
+    int length=snprintf(message,sizeof message,"%s %s HTTP/1.1\r\nHost: %s\r\nAccept-Encoding: identity\r\nContent-Type: application/json\r\nContent-Length: %u\r\n%s%s%s\r\n",
         http->method,http->path,endpoint->hostname,(unsigned)http->body_size,
         http->authorization?"Authorization: ":"",http->authorization?http->authorization:"",http->authorization?"\r\n":"");
     error=DB_ERR_CONFIG;if(length<0||(size_t)length>=sizeof message)goto done;
