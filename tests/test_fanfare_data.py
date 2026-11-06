@@ -102,7 +102,7 @@ class Wiring(unittest.TestCase):
 
     def test_a_rebake_of_audio_runs_sfx_after_it(self):
         for name in ("a10", "c40"):
-            self.assertEqual(vbi.rebake_steps(name, ["audio"]), ["audio", "sfx"], name)
+            self.assertEqual(vbi.rebake_steps(name, ["audio"])[0], "audio", name)
 
     def test_the_level_name_matches(self):
         src = (ROOT / "src/level.c").read_text(encoding="utf-8")
@@ -151,13 +151,61 @@ class Stale(unittest.TestCase):
     def test_convert_audio_is_a_source(self):
         self.assertIn("tools/audio/convert_audio.py", vbi.STEP_SOURCES["audio"])
 
-    def test_a_models_or_tags_rebake_reruns_audio_and_sfx_in_order(self):
+    def test_a_tags_or_custom_models_rebake_reruns_the_audio_chain_in_order(self):
         for name in ("a10", "c40"):
-            for step in ("tags", "custom-models", "models", "bitmaps"):
+            for step in ("tags", "custom-models"):
                 got = vbi.rebake_steps(name, [step])
-                self.assertEqual(got[got.index("audio"):got.index("audio") + 2], ["audio", "sfx"], (name, step))
+                self.assertIn("audio", got, (name, step))
+                self.assertEqual(got[-1] if name == "a10" else got[got.index("sfx")], "sfx", (name, step))   # sfx closes the audio chain
+                self.assertLess(got.index("audio"), got.index("sfx"), (name, step))
                 if "custom-models" in got:
                     self.assertLess(got.index("custom-models"), got.index("audio"), (name, step))
+
+    def test_only_a10_reruns_audio_after_models_or_bitmaps(self):
+        self.assertIn("audio", vbi.rebake_steps("a10", ["models"]))   # custom_models.apply slices the tagindex there
+        self.assertNotIn("audio", vbi.rebake_steps("c40", ["models"]))   # convert_models leaves the tagindex alone
+
+    def test_the_audio_chain_follows_convert_audio(self):
+        chain = vbi.rebake_steps("c40", ["audio"])
+        self.assertEqual(chain[0], "audio")
+        self.assertEqual(chain[-1], "sfx")
+        for later in ("stitch-music", "dialogue", "aivox", "ambient"):   # convert_audio rewrites the whole audio folder
+            self.assertIn(later, chain)
+
+
+class Chains(unittest.TestCase):
+    def test_hangemhigh_h2_ambience_is_in_the_audio_chain(self):
+        import build_map
+        self.assertIn("h2-ambience", vbi.AUDIO_REBAKE.split(","))
+        table = build_map.steps("hangemhigh")
+        self.assertIn("h2-ambience", table)
+        chain = vbi.audio_chain("hangemhigh")
+        self.assertEqual(chain[0], "audio")
+        self.assertEqual(chain[-1], "sfx")
+        self.assertIn("h2-ambience", chain)
+        self.assertLess(chain.index("ambient"), chain.index("h2-ambience"))
+
+    def test_audio_with_vehicle_audio_runs_sfx_last(self):
+        for name in ("a10", "c40"):
+            for steps in (["audio", "vehicle-audio"], ["tags", "vehicle-audio"]):
+                got = vbi.rebake_steps(name, steps)
+                self.assertEqual(got[0] if "tags" not in steps else got[0], "audio", (name, steps))
+                self.assertEqual(got[-1] if name == "a10" else got[got.index("sfx")], "sfx", (name, steps))
+                self.assertLess(got.index("vehicle-audio"), got.index("sfx"), (name, steps))
+                self.assertEqual(got.count("sfx"), 1)
+                self.assertLess(got.index("audio"), got.index("vehicle-audio"), (name, steps))
+
+    def test_vehicle_audio_alone_is_vehicle_audio_then_sfx(self):
+        for name in ("a10", "c40"):
+            self.assertEqual(vbi.rebake_steps(name, ["vehicle-audio"]), ["vehicle-audio", "sfx"], name)
+
+    def test_only_a_missing_import_falls_back(self):
+        from unittest import mock
+        with mock.patch.dict(sys.modules, {"build_map": None}):   # ImportError on import
+            self.assertEqual(vbi.audio_chain("c40"), ["audio", "sfx"])
+
+    def test_the_profile_hint_names_the_maps_own_chain(self):
+        self.assertIn("rebake_cmd(name, ['audio'])", (ROOT / "tools/verify_build_inputs.py").read_text(encoding="utf-8"))
 
 
 class Corrupt(unittest.TestCase):
