@@ -19,6 +19,7 @@ int directory_runtime_select_dce(unsigned row,directory_dce_entry_t *out) {if(!s
 void directory_publish_poll(const directory_publish_info_t *info) {(void)info;}
 void directory_publish_stop(void) {}
 int directory_publish_drained(void) {return 1;}
+int directory_publish_idle(void) {return 1;}
 static directory_setup_view_t setup;
 static unsigned setup_target=DSET_READY,setup_delay,setup_left;
 void directory_mock_setup(unsigned state,unsigned delay){setup_target=state;setup_delay=delay;}

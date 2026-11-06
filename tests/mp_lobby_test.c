@@ -103,10 +103,10 @@ int main(void) {
     CHECK(lobbies[0].game[0].phase==NET_PRE_RUN && lobbies[1].game[0].phase==NET_PRE_RUN);
     send_game(0); send_game(1); frames(10);
     CHECK(game_rx[0]==1 && game_rx[1]==1); /* same session delivers gameplay after RUN */
-    /* No join mid-match: a guest back with a new nonce after START is dropped and refused. */
+    /* A guest back with a new nonce in a running match: its old session is dropped and it returns to its held slot by name and colour (F-NET-REJOIN). */
     lobbies[1].play.opened=lobbies[1].play.started=0; CHECK(open_peer(1)==0); frames(60);
-    CHECK(lobbies[1].play.s.state==NET_S_REFUSED && lobbies[1].play.s.reason==NET_R_CLOSED);
-    CHECK(lobbies[0].play.peer[0].state!=NET_S_JOINED && lobbies[0].game[0].phase==NET_PRE_OFF);
+    CHECK(lobbies[1].play.s.state==NET_S_JOINED);
+    CHECK(lobbies[0].play.peer[0].state==NET_S_JOINED);
     CHECK(game_rx[0]==1); /* stale match receiver stays shut */
 
     /* In the lobby the same crash and rejoin is a fresh guest: no old ready state. */
