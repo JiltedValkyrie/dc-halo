@@ -425,11 +425,23 @@ def squad_difficulty_counts(squad):
     return (low, low, (low + high) // 2, high)
 
 
+CUSTOM_SOUNDS = frozenset({"sound" + chr(92) + "sfx" + chr(92) + "ui" + chr(92) + "grunt_birthday_party"})   # sounds the port appends to the audio manifest (tools/assets/fanfare_audio.py NAME): no source snd! tag, so no source duration
+
+
+def custom_sound_ticks(entry):
+    """A custom sound's length in 30 Hz ticks from its own ADPCM entry (samples / rate), the same integer truncation as a source sound's milliseconds."""
+    samples, rate = entry.get("samples"), entry.get("rate")
+    if type(samples) is not int or type(rate) is not int or samples <= 0 or rate <= 0:
+        raise ValueError(f"invalid custom scripted sound length for tag {entry.get('tag')}")
+    return samples * 1000 // rate * 30 // 1000
+
+
 def scripted_sound_durations(manifest, map_name):
-    """OpenCE scripted_sound_new countdown in 30 Hz ticks, from source tags."""
+    """OpenCE scripted_sound_new countdown in 30 Hz ticks, from source tags. A custom sound (CUSTOM_SOUNDS: appended by the port, no source snd!) takes its length from its own manifest entry."""
     if manifest.get("map") != map_name:
         raise ValueError("audio manifest belongs to a different map")
-    playable = {entry["tag"] for entry in manifest["entries"]}
+    custom = {entry["tag"]: entry for entry in manifest["entries"] if entry.get("sound") in CUSTOM_SOUNDS}
+    playable = {entry["tag"] for entry in manifest["entries"]} - set(custom)
     source_ms = manifest.get("source_sound_duration_ms")
     if source_ms is None:
         # Older converted audio lacks the source timing field. Read the user's
@@ -446,6 +458,8 @@ def scripted_sound_durations(manifest, map_name):
         if type(ms) is not int or not 0 <= ms <= 3600000:
             raise ValueError(f"invalid source scripted sound duration for tag {tag}")
         durations[tag] = ms * 30 // 1000  # OpenCE game_sound.c integer truncation.
+    for tag, entry in custom.items():
+        durations[tag] = custom_sound_ticks(entry)
     return durations
 
 
