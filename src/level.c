@@ -22693,7 +22693,7 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
 
 /* 0: a match's clouds stay still. The composite's cover mask slides with the picture (convert_bsp.sky_composite_period), so past about 5 s of drift it crosses the cloud mesh's open edges and shows a hard line (F-MP-SKY-DOME). 1 keeps the drift. User's pick. */
 #ifndef MP_SKY_CLOUD_DRIFT
-#define MP_SKY_CLOUD_DRIFT 1
+#define MP_SKY_CLOUD_DRIFT 0
 #endif
 static void gsky_load(int sky) {
     gsky_free();
