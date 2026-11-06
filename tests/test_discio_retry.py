@@ -61,6 +61,14 @@ class StreamRequestRefused(unittest.TestCase):
         self.assertEqual(r["sleeps"], 8, out)
         self.assertEqual(r["failed_requests"], 9, out)
 
+    def test_stream_tail_guard(self):
+        """F-MP-DISC-TAIL: source pin only; a read ending in the last 31 B of a sector stays off the stream, MP ELF only."""
+        body = (SRC / "discio.c").read_text(encoding="utf-8")
+        at = body.index("F-MP-DISC-TAIL")
+        self.assertLess(body.rindex("defined(DCE_MULTIPLAYER)", 0, at), at)
+        self.assertIn("% DISC_SECTOR > DISC_SECTOR - 32u", body)
+        self.assertIn("fread(bounce + 1, 1, want, f)", body)
+
     def test_wired_in_the_mp_elf_only(self):
         self.assertIn("-Wl,--wrap=cdrom_stream_request", (ROOT / "mk/mp.mk").read_text(encoding="utf-8"))
         self.assertNotIn("--wrap=cdrom_stream_request", (ROOT / "Makefile").read_text(encoding="utf-8"))
