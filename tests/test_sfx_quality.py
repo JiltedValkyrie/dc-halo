@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import sfx_quality as sq  # noqa: E402
 
 COUNTER = 65534
+CUSTOM_SFX = "sound" + chr(92) + "sfx" + chr(92) + "ui" + chr(92) + "grunt_birthday_party"   # the one appended entry (convert_campaign.CUSTOM_SOUNDS)
 FIRE, FEET, IMPACT, AMBIENT = 4, 18, 13, 33   # weapon fire, unit footsteps, object impacts, ambient nature
 
 
@@ -313,6 +314,11 @@ class Data(unittest.TestCase):
                 if e["pak"] != "sfx":
                     continue
                 seen += 1
+                if "cls" not in e:   # a sound the port appends (tools/assets/fanfare_audio.py, convert_campaign.CUSTOM_SOUNDS): encoded once at its own rate, no source class record
+                    self.assertEqual(e["sound"], CUSTOM_SFX, (name, e["sound"]))
+                    self.assertLessEqual(e["rate"], manifest["encoding"]["sfx_rate"], (name, e["sound"]))
+                    self.assertLessEqual(e["samples"], COUNTER, (name, e["sound"]))
+                    continue
                 want = sq.clip_rate(t, e["cls"], e["src_rate"], e["src_samples"], e["channels"], classes, manifest["encoding"]["sfx_rate"])
                 self.assertEqual(e["rate"], want, (name, e["sound"]))
                 if e["samples"] > COUNTER and e["channels"] == 1:

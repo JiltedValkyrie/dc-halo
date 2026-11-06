@@ -712,7 +712,7 @@ class WiringSourceRules(unittest.TestCase):
         render = function("render")
         self.assertLess(render.index("chase_view_on"), render.index("dead_view_on"))   # P-B4 smoothing: chase_camera_frame (tests/test_chasecam.py) fills it
         self.assertRegex(function("draw_viewmodel").replace("\r\n", "\n"), r"\|\| player_vehicle >= 0 \|\| chasecam_busy\(&chase_cam\) \|\| \(firefight_mode && chase_view_on\) \|\| zoom_level >= 0\)[^\n]*\n\s+return;")
-        self.assertIn("(!campaign_armed || player_vehicle >= 0) && !player_seat_fire ? -1", LEVEL)                               # the driver has the empty weapon HUD (a seat that can use the weapon shows it: 9c_hog_passenger_fire)
+        self.assertIn("(!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1", LEVEL)                               # the driver has the empty weapon HUD (a seat that can use the weapon shows it: 9c_hog_passenger_fire)
         # a revert and a save: the player is on foot, the saved eye is the spot outside the seat
         self.assertIn("vehicle_checkpoint_eye(checkpoint.eye);", function("save_checkpoint"))
         self.assertIn("vehicle_player_clear();", function("vehicle_checkpoint_restore"))

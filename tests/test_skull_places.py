@@ -154,7 +154,7 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("(!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1", level)   # no ammo
         self.assertIn("if (skull_hand_view()) f.seat_no_crosshair = 1;", level)                                         # no reticle
         self.assertIn("if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;", level)       # grenades still show
-        self.assertIn("{ skull_held=0;viewmodel_init(); }", level)                                                       # the gun view comes back on a put down
+        self.assertIn("{ skull_held=0;skull_drop_seen=1;viewmodel_init(); }", level)                                                       # the gun view comes back on a put down
         self.assertIn("int weapon_melee_begin_with(weapon_t *w, int zoomed, const wpn_melee_t *m)", weapon)
         self.assertIn("if (!own && ((d->flags & WPN_FLAG_PREVENTS_MELEE)", weapon)   # the gun's flags do not gate the ball's blow
 

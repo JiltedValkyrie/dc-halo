@@ -116,7 +116,7 @@ class LevelWiring(unittest.TestCase):
         self.assertIn("if(muzzle) memcpy(start,muzzle,sizeof(start));", shot)   # the tracer from the hand
 
     def test_the_hud_and_the_held_weapon(self):
-        self.assertIn("(!campaign_armed || player_vehicle >= 0) && !player_seat_fire ? -1", function("draw_weapon_effects"))   # the weapon HUD and reticle while the seat allows fire
+        self.assertIn("(!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1", function("draw_weapon_effects"))   # the weapon HUD and reticle while the seat allows fire
         sync = function("sync_vehicle_placements")
         self.assertIn("player_seat_placement = (int)(placement_count - 1);", sync)
         self.assertIn("firefight_mode && player_seat_fire && player_vehicle == slot ? player_seat_armed_idle() : -1", sync)
