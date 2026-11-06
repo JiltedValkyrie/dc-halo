@@ -13,7 +13,20 @@
 #define OPENCE_CONTENT_MAX_PROJECTILES 32u
 #define OPENCE_CONTENT_NONE UINT32_MAX
 
-enum opence_profile { OPENCE_PROFILE_SLAYER = 1, OPENCE_PROFILE_ON_FOOT = 2 };
+/* ON_FOOT: vehicles NONE, AR/pistol, no map weapons. ON_FOOT_WEAPONS: vehicles NONE, map weapons ON. */
+enum opence_profile { OPENCE_PROFILE_SLAYER = 1, OPENCE_PROFILE_ON_FOOT = 2, OPENCE_PROFILE_ON_FOOT_WEAPONS = 3 };
+#define OPENCE_STOCK_MAPS 13u
+/* One stock map (src/net/opence_stock_maps.inc). A custom or unknown map has no row: refused, never guessed. */
+typedef struct {
+    const char *folder, *scenario;
+    uint8_t source_sha256[32];
+    uint8_t mp_index, vehicles, map_weapon_gap, static_targets;
+} opence_stock_map_t;
+const opence_stock_map_t *opence_content_stock_map(unsigned index);
+/* NULL: this session's map is not a stock map we bake (custom map pack, other version's map). */
+const opence_stock_map_t *opence_content_session_map(const opence_session_t *s);
+const opence_stock_map_t *opence_content_folder_map(const char *folder);
+const opence_stock_map_t *opence_content_source_map(const uint8_t source_sha256[32]);
 enum opence_capability {
     OPENCE_CAP_UNITS = 1u, OPENCE_CAP_MOVEMENT = 2u,
     OPENCE_CAP_INVENTORY = 4u, OPENCE_CAP_DAMAGE = 8u,
@@ -27,7 +40,7 @@ enum opence_capability {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
 /* The POC links actual movement, inventory, weapons and report owners.
  * This is implementation selection, NOT a claim of hardware/live acceptance. */
-#define OPENCE_CONTENT_GAME_CAPABILITIES (OPENCE_CAP_ALL & ~(OPENCE_CAP_MAP_WEAPONS | OPENCE_CAP_VEHICLES))
+#define OPENCE_CONTENT_GAME_CAPABILITIES (OPENCE_CAP_ALL & ~OPENCE_CAP_VEHICLES)
 #else
 #define OPENCE_CONTENT_GAME_CAPABILITIES 0u
 #endif
