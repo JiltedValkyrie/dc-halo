@@ -683,7 +683,7 @@ void menu_directory_refresh(menu_t *m) {
     /* The public list. Its TLS needs the VMU's seed: a card without one takes the same setup as the DCE list, then fetches. */
     if (menu_mp_crossplay_on(m)) {
         const directory_browser_view_t *xv = crossplay_provider_view();
-        if ((online_action || (xv->state == DB_ERROR && xv->error == DB_ERR_ENTROPY)) && online_begin(m, 1)) return;
+        if ((online_action || xv->error == DB_ERR_ENTROPY) && online_begin(m, 1)) return;
         crossplay_provider_refresh();
         return;
     }
