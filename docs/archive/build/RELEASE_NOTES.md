@@ -1,5 +1,22 @@
 # Halo: Dreamcast Evolved -- release notes
 
+## v0.60 b3 -- MP 0.30
+
+Campaign:
+- Banshee engine and contrail sound on Banshee flights in The Maw, in the Keyes ending cutscene, and in the insertion and extraction of The Maw.
+- Cortana's chest gives off a soft violet breathing light that lights nearby surfaces. On all quality presets.
+- Enemies hear gunshots: nearby enemies notice a shooter by sound, not only sight.
+- Enemies dive out of grenades and vehicles. Marines walk off live grenade zones.
+- Cutscenes: screen shake moves sprites, effects and the HUD with the view. Banshees get wingtip trails. Animations blend smoothly between clips. Held weapons no longer fire constantly.
+
+Graphics:
+- Metal walls, floors and ceilings in Forerunner-style rooms carry relief lit from the upper left, on every map.
+- Textures with no transparency use the cleaner 565 colour format.
+
+Settings:
+- The live bump-map option is gone from VIDEO > DISTANCE. DISTANCE has 5 rows.
+- AGE slider remapped: the new default feels like the old 25. Soft body parts follow the chest at the right ratio.
+
 ## v0.60 b2 -- MP 0.30
 
 Campaign:
