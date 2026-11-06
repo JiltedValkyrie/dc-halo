@@ -8,7 +8,7 @@
  * - :7548-7588 game_engine_variant_vehicle_type: the matg multiplayer vehicles (0 warthog, 1 ghost, 2 scorpion), else by the tag name (rwarthog / rocket, banshee,
  *   turret, warthog, ghost, scorpion, in that order). ADAPTATION: the name rule only (the matg block is not baked); on the CE maps the two agree
  *   (vehicles\warthog\warthog, vehicles\ghost\ghost_mp, vehicles\scorpion\scorpion_mp; matg multiplayer vehicles the same three, ISO 2026-11-03).
- * - :6058 / :6094: Slayer and Team Slayer's built-in vehicle set is the warthog (Blood Gulch, Sidewinder: the 2 Warthogs of 8 placements stand). */
+ * - :6058 / :6094: Slayer and Team Slayer's built-in vehicle set is the warthog. DEPARTURE (user 2026-11-05, F-NET-VEH-ALL): mp_type_variant makes it the Default set, all 8 placements on Blood Gulch and Sidewinder. */
 #ifndef DCE_MP_VEHICLES_H
 #define DCE_MP_VEHICLES_H
 

@@ -17,10 +17,10 @@ def body(head):
 
 class Followup(unittest.TestCase):
     def test_entry_size_unchanged(self):
-        self.assertRegex(H, r"MP_NV_ENTRY_BYTES\s+35u?")
+        self.assertRegex(H, r"MP_NV_ENTRY_BYTES\s+36u?")
 
     def test_horn_bit_in_spare_flags(self):
-        self.assertIn("MP_NV_HORN = 64u, MP_NV_FLAGS = 127u", H)
+        self.assertIn("MP_NV_HORN = 128u, MP_NV_FLAGS = 255u", H)
         self.assertIn("NET_INPUT_HORN", LEVEL)
         self.assertIn("MP_NV_HORN", body("MP_NV_SMALL static void mp_level_vehicle_entry("))
 
