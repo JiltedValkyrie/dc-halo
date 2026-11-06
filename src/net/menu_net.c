@@ -25,6 +25,7 @@
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 #include "crossplay_provider.h"
 #include "crossplay_route.h"
+static const menu_t *xplist_menu; /* set each tick, defined below */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 #include "pubaddr.h"
