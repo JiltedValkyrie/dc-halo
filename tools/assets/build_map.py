@@ -206,6 +206,8 @@ def steps(name):
         table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
         order[at:at] = ["stitch-music", "dialogue"]
         table = {k: table[k] for k in order}
+    if name in MAPS:   # F-GRUNT-BIRTHDAY: the skull fanfare (Halo 2 Grunt Birthday Party, 14553 B) appended to the sfx pak + a tagindex row by name (fanfare_audio.py; convert_audio.py untouched; after custom_models / ff-terminal rows, found by name on a re-run)
+        table["audio"] = [T + "fanfare_audio.py"] + table["audio"][1:]
     if name in ANIMS_FF_MAPS:   # anims_ff.pak: the whole AI graphs (no actor_keep trim) a FIREFIGHT run reads instead of anims.pak (src/level.c open_anims); FIREFIGHT gives any bot any weapon and the FFVEH seats
         order = list(table)
         order.insert(order.index("anims") + 1, "anims-ff")
@@ -735,7 +737,7 @@ A10_STEPS = {
     "custom-models": ["tools/assets/custom_models.py"],   # imported actors appended to models/bitmaps/anims/tagindex (no retail map)
     "preferred-models": ["tools/assets/apply_preferred_models.py"],  # opt-in import/prefer/<retail tag path>.dcactor geometry swaps
     "video": ["tools/assets/convert_video.py"],
-    "audio": ["tools/audio/convert_audio.py"],
+    "audio": ["tools/assets/fanfare_audio.py"],   # F-GRUNT-BIRTHDAY: convert_audio + the skull fanfare (sfx pak entry + tagindex row)
     "stitch-music": ["tools/audio/stitch_music.py"],
     "dialogue": ["tools/assets/build_dialogue.py"],
     "campaign-runtime": ["tools/assets/convert_campaign.py"],

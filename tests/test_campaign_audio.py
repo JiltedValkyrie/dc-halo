@@ -65,7 +65,7 @@ class BuildTableTests(unittest.TestCase):
             bm.build("c10", only={"audio", "sfx"})
         names = [c[0].rsplit("/", 1)[-1] for c in calls]
         self.assertEqual(names.count("sfx_areas.py"), 2)
-        self.assertEqual(names.count("convert_audio.py"), 2)
+        self.assertEqual(names.count("fanfare_audio.py"), 2)   # the campaign maps run convert_audio through fanfare_audio.py (F-GRUNT-BIRTHDAY)
         self.assertNotIn("convert_campaign.py", names)
 
     def test_vocals_are_enabled(self):

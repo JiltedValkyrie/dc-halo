@@ -77,7 +77,7 @@ class BakeSteps(unittest.TestCase):
                 continue
             for step, argv in build_map.steps(name).items():
                 self.assertFalse(any("mp_audio" in a for a in argv), f"{name} {step}")
-            self.assertEqual(build_map.steps(name)["audio"][0], "tools/audio/convert_audio.py", name)
+            self.assertEqual(build_map.steps(name)["audio"][0], "tools/assets/fanfare_audio.py", name)   # F-GRUNT-BIRTHDAY: convert_audio + the skull fanfare
 
 
 class Pins(unittest.TestCase):

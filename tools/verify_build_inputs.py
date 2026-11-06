@@ -77,10 +77,11 @@ STEP_SOURCES = {
                 *(f"tools/assets/opaque_runtime/{m}.json" for m in ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40", "bloodgulch", "hangemhigh"))),   # opaque_runtime: the RGB565 stragglers table (F-RGB565-STRAGGLERS); convert_bsp.base_map: both steps read the map through it; holo_merge: the holo flipbook entries; lily_quads: the lily quads' quad (models) and baked bitmap (bitmaps)
     "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
     "matfx": ("tools/assets/export_matfx.py",),
+    "audio": ("tools/audio/convert_audio.py", "tools/assets/fanfare_audio.py", "tools/audio/data/grunt_birthday_party.json"),   # F-GRUNT-BIRTHDAY: the skull fanfare in the sfx pak + its tagindex row (a bake before the fanfare must not ship)
     "vehicle-audio": ("tools/assets/vehicle_audio.py", "tools/assets/ambient_bank.py"),   # sfx/vehsfx.bin + the vehl loop blocks (F-CINE-BANSHEE-AUDIO: a d40 vehsfx baked before the Banshee rule must not ship)
 }
 STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
-                ("sfx/matfx.bin", "matfx"), ("sfx/vehsfx.bin", "vehicle-audio"))
+                ("sfx/matfx.bin", "matfx"), ("sfx/vehsfx.bin", "vehicle-audio"), ("tagindex.bin", "audio"))   # the fanfare wrapper rewrites tagindex.bin on every audio run (a10 keeps its audio in assets_build/audio, so the manifest cannot be the output)
 STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte
 RECORD = "bake_record.json"
 # gallery.pak's inputs (tools/assets/build_gallery.py and what it imports or reads); build_gallery.py records their hashes in GALLERY_RECORD
@@ -317,6 +318,9 @@ def rebake_steps(map_name: str, steps) -> list:
     The order is load bearing: bitmaps -> (a10) custom-models -> preferred-models -> (FF maps) ff-terminal. The later steps APPEND to bitmaps.pak / models.pak, so a bare
     `--only bitmaps` drops the Cortana textures (about 125 KB on a10, b40, c40, d40), a10's imported actor and the FIREFIGHT terminal copy (2026-11-02 dither rebake)."""
     steps = list(steps)
+    # The fanfare (fanfare_audio.py) is a tagindex row past the retail count: custom_models.apply slices the tagindex back to it, so a rebake of tags / custom-models / models / bitmaps
+    # drops the row and the next imported actor takes its tag. Those rebakes run audio + sfx after them (bake order tags -> custom-models -> audio -> sfx); audio alone runs sfx after it.
+    fanfare = "audio" in steps or any(x in steps for x in ("tags", "custom-models", "models", "bitmaps"))
     if map_name == "a10":
         want = []
         if "bitmaps" in steps:
@@ -326,6 +330,7 @@ def rebake_steps(map_name: str, steps) -> list:
         want += [s for s in ("matfx",) if s in steps]
         if "vehicle-audio" in steps:
             want += ["vehicle-audio", "sfx"]   # the sfx planner reads the new play blocks (build_map.py runs sfx right after vehicle-audio)
+        want += ["audio", "sfx"] if fanfare else []
         return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
     want = []
     if "bitmaps" in steps:
@@ -335,6 +340,7 @@ def rebake_steps(map_name: str, steps) -> list:
     want += [s for s in ("vehicle-collision", "matfx") if s in steps]
     if "vehicle-audio" in steps:
         want += ["vehicle-audio", "sfx"]
+    want += ["audio", "sfx"] if fanfare else []
     if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
         want.append("ff-terminal")
     return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
@@ -344,8 +350,38 @@ def rebake_cmd(map_name: str, steps) -> str:
     """The command that rebuilds `steps` of a map and what must follow them (rebake_steps)."""
     want = ",".join(rebake_steps(map_name, steps))
     if map_name == "a10":
-        return "python tools/assets/build_map.py --map a10 --only " + want + "   (it restages)"
+        return "python tools/assets/build_map.py --map a10 --only " + want + ("  --force-audio" if "audio" in want.split(",") else "") + "   (it restages)"
     return f"python tools/assets/build_map.py --map {map_name} --only {want}, then {stage_cmd()}"
+
+
+FANFARE_NAME = "sound\\sfx\\ui\\grunt_birthday_party"   # tools/assets/fanfare_audio.py NAME
+
+
+def fanfare_problem(built: Path, map_name: str) -> str:
+    """Why the map's built audio lacks a working skull fanfare ('' when it has one or has no built audio): the manifest has no entry, the tagindex.bin has no row of that name, or the
+    row's number is not the manifest entry's tag (a models / custom-models rebake sliced the row off and an imported actor took the number)."""
+    built = Path(built)
+    audio = built / "audio" if map_name == "a10" else built / map_name / "audio"
+    manifest, index = audio / "audio_manifest.json", built / map_name / "tagindex.bin"
+    if not manifest.is_file() or not index.is_file():
+        return ""
+    try:
+        entries = [e for e in json.loads(manifest.read_text(encoding="utf-8")).get("entries", []) if e.get("sound") == FANFARE_NAME]
+        data = index.read_bytes()
+        count, = struct.unpack_from("<I", data, 4)
+        names = {}
+        for i in range(count):
+            off, = struct.unpack_from("<I", data, 8 + 12 * i + 4)
+            names[data[off:data.index(b"\0", off)].decode("latin-1")] = i
+    except (OSError, ValueError, struct.error):
+        return "unreadable manifest or tagindex.bin"
+    if not entries:
+        return "the audio manifest has no fanfare entry"
+    if FANFARE_NAME not in names:
+        return "tagindex.bin has no fanfare row"
+    if names[FANFARE_NAME] != entries[0].get("tag"):
+        return f"tagindex.bin gives the fanfare tag {names[FANFARE_NAME]}, the manifest {entries[0].get('tag')}"
+    return ""
 
 
 def stale_bake_steps(built: Path, map_name: str, root: Path = ROOT) -> list:
@@ -353,6 +389,8 @@ def stale_bake_steps(built: Path, map_name: str, root: Path = ROOT) -> list:
     all (made before records existed: rebaking records it). build_map.py --refresh-stale rebakes them, so `make disc` never refuses a stale bake."""
     rec = read_record(built / map_name).get("steps", {})
     stale = []
+    if fanfare_problem(built, map_name):
+        stale.append("audio")
     for rel, step in STEP_OUTPUTS:
         if step in stale or not (built / map_name / rel).is_file():
             continue

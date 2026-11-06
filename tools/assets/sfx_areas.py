@@ -81,7 +81,8 @@ GAMEPLAY_FOOT_PERMS = 1          # src/level.c GAMEPLAY_FOOT_PERMS: a campaign g
 # F142 (b25 boots: the load pinned 288-322 KB this model did not see, so the plan spent the beds' room on A steps): the maps that keep the plan without those tags. a10 is booted and approved.
 UNSEEN_PINS_OLD_PLAN = {"a10"}
 PICKUP_SOUNDS = ("sound\\sfx\\ui\\pickup_health", "sound\\sfx\\ui\\pickup_dbl_shield", "sound\\sfx\\ui\\pickup_invis",
-                 "sound\\sfx\\impulse\\coolant\\enter_water", "sound\\sfx\\impulse\\coolant\\exit_water")
+                 "sound\\sfx\\impulse\\coolant\\enter_water", "sound\\sfx\\impulse\\coolant\\exit_water",
+                 "sound\\sfx\\ui\\grunt_birthday_party")   # F-GRUNT-BIRTHDAY: the skull fanfare (fanfare_audio.py adds the tag)
 
 
 def runtime_budget_bytes(campaign):
@@ -808,6 +809,8 @@ def main(argv):
     # plays every weapon, projectile and impact sound it reaches (weapons.c weapon_trigger_fire, projectiles.c
     # projectile_effect_new); residency stays the runtime's explicit preload list, so this costs disc, not sound RAM.
     glob = reach.sounds(m.find("matg") + m.find("weap"))
+    if name in CAMPAIGN_MAPS:   # F-GRUNT-BIRTHDAY: a pinned sound no retail tag reaches (the skull fanfare) is stored in common, or no group holds it and the load pin finds no index row
+        glob = set(glob) | {t for t, es in by_tag.items() if any(e["sound"] in PICKUP_SOUNDS for e in es)}
 
     # scenario outside the object palettes
     rest = []
