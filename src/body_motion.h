@@ -262,8 +262,9 @@ static inline void body_hair_step(body_hair_t *s, const float p[3], const float 
 #define BODY_SOFT_RANGE 8.0f
 #define BODY_SOFT_FREQ (0.6f * JIG_FREQ_LZ)
 #define BODY_SOFT_ZETA (0.75f * JIG_ZETA_L)
-#define BODY_SOFT_GAIN 0.33f                                    /* calibrated: walk peak 0.6x the upper pair's (body_motion_test) */
-#define BODY_SOFT_CAP (0.6f * JIG_L30 * JIG_CHEST_W / JIG_HEIGHT) /* model heights: 0.6x the upper pair's default soft limit */
+#define BODY_SOFT_DEF_K 0.5463044f   /* the upper pair's gain and soft limit at the slider default over their AGE 30 anchor values (the default shows curve AGE 25: jig_age_params(JIG_AGE_DEFAULT), gain and limit share the ratio); body_motion_test pins it to the function */
+#define BODY_SOFT_GAIN (0.33f * BODY_SOFT_DEF_K)                  /* calibrated: walk peak 0.6x the upper pair's at the default (body_motion_test) */
+#define BODY_SOFT_CAP (0.6f * JIG_L30 * BODY_SOFT_DEF_K * JIG_CHEST_W / JIG_HEIGHT) /* model heights: 0.6x the upper pair's soft limit at the default */
 #define BODY_SOFT_REST 0.0004f                                   /* model heights: below this the vertex pass is skipped */
 typedef struct {
     float x[BODY_SOFT_GROUPS], v[BODY_SOFT_GROUPS];   /* model heights, model heights / s */
