@@ -6153,6 +6153,7 @@ static uint32_t skull_drop_serial;
 #define SKULL_MELEE_SCALE 3.0f   /* DEPARTURE (Lead 2026-11-06, her word "stronger"): the melee damage while a skull is held */
 #define SKULL_TAKE_REACH 1.0f    /* wu from the body centre, in sight */
 #define SKULL_DROP_ID(skull, serial) (0x54000000u | ((uint32_t)(skull) << 20) | ((serial) & 0xfffffu))   /* a dropped skull: high byte 'T', the skull, a counter */
+#define SKULL_NO_FIRE() (skull_held && skull_world_ok())   /* her word 2026-11-06: the skull is held in the right hand and bashes; the gun does not fire (grenades, melee, reload stay) */
 static int skull_offer;          /* 1: a skull is on offer, a press of the action button takes it (reload stands down) */
 static int skull_option;   /* video_apply_options: the DEBUG SKULLS GRUNT BIRTHDAY PARTY row (dev images, not saved); read through skull_party_on() only */
 /* THE gate every skull shares (her rule 2026-11-06): single-player campaign only. A skull never affects a match, FIREFIGHT or OUTPOST (OUTPOST runs in firefight_mode). Read at each use, not latched,
@@ -23966,7 +23967,7 @@ static void profile_overlay_draw(void) {
  * Legendary). profile_may_earn: nothing is earned while a skull is ON (retail MCC, Lead 2026-11-06); prf_open adds the DEBUG cheat lock. The mission end screen draws no SAVING frame: written now. */
 static void profile_map_won(unsigned map, int difficulty) {
     if (map >= PRF_A_MISSIONS) return;
-    const int allowed = profile_may_earn() && !skull_held;   /* a skull in hand (x3 melee) is an advantage like a skull ON: nothing is earned; its find still counted */
+    const int allowed = profile_may_earn();   /* a skull ON locks the earn; a skull merely in hand does not (her word 2026-11-06) */
     prf_unlock(&profile, allowed, PRF_A_MISSION0 + map);
     if (map + 1u == PRF_A_MISSIONS && difficulty >= 0) prf_finish(&profile, allowed, (unsigned)difficulty);
     profile_flush();
@@ -35263,7 +35264,7 @@ after_input:
             const int seated_fire = player_vehicle >= 0;   /* the player fires from his seat (player_seat_fire): no first person weapon, the seat's muzzle and aiming screen */
             int mag_before = weapon.mag;
             const seat_fire_ammo_t ammo_before = { weapon.mag, weapon.reserve, weapon.age };
-            int fire_held = ((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw) && !MP_CARRYING();   /* the weapon is busy while a grenade is thrown (units.c:6007-6010); MULTIPLAYER: the flag or ball in his hands is the weapon and fires nothing */
+            int fire_held = ((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw) && !MP_CARRYING() && !SKULL_NO_FIRE();   /* the weapon is busy while a grenade is thrown (units.c:6007-6010); MULTIPLAYER: the flag or ball in his hands is the weapon and fires nothing */
             hud_trigger = fire_held;
             /* player_aim_projectile (aim_assist.c:542): the shot bends toward the autoaim target, within the deviation cone */
             float fire_dir[3] = { aim_fwd[0], aim_fwd[1], aim_fwd[2] }, tp_hit[3];

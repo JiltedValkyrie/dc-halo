@@ -118,10 +118,13 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("skull_held=0;skull_offer=0;", level)   # a (re)loaded scene holds nothing: the skull is back at its place
         self.assertIn("static int skull_free(unsigned skull) {", level)
         self.assertIn("#define SKULL_DROP_ID(skull, serial) (0x54000000u", level)
-        # no Oddball perks: no speed change, no fire or grenade block tied to the held skull
-        for needle in ("skull_held*", "skull_held ?", "0.75f"):
-            self.assertNotIn(needle, level[level.index("static uint8_t skull_held;"):level.index("static int skull_option;")])
-        self.assertNotIn("if(skull_held) fire", level)
+        # her FINAL word 2026-11-06: the held skull (right hand, it bashes) stops the gun and nothing else: no slow walk, grenades and reload stay
+        self.assertIn("#define SKULL_NO_FIRE() (skull_held && skull_world_ok())", level)
+        self.assertIn("&& !gthrow_busy(&player_throw) && !MP_CARRYING() && !SKULL_NO_FIRE();", level)   # the one fire gate (fire_held feeds weapon_update)
+        self.assertEqual(level.count("SKULL_NO_FIRE()"), 2)   # the definition and that gate
+        self.assertNotIn("SKULL_CARRY_SPEED", level)   # the slow walk idea is dropped
+        grenade = level[level.index("if(((co.pressed>>ACT_GRENADE)&1) &&"):]
+        self.assertNotIn("SKULL_NO_FIRE", grenade[:300])   # grenades stay allowed
 
     def test_effects_sit_behind_the_one_gate(self):
         level, gameplay, weapon = read("src/level.c"), read("src/gameplay.c"), read("src/weapon.c")
