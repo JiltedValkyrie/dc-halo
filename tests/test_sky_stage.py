@@ -37,26 +37,6 @@ class SkyStageTests(unittest.TestCase):
         self.assertEqual(cb.sky_stage(s), (2, 1.0, 1.0))
         self.assertIsNone(cb.sky_composite(s))
 
-    def test_dome_is_opaque_only_when_map_zero_is_solid_and_the_picture_is_not(self):
-        real = cb._alpha_min
-        alpha = {10: 255, 11: 255, 12: 0}
-        cb._alpha_min = lambda tag: alpha[tag.index]
-        self.addCleanup(setattr, cb, "_alpha_min", real)
-        def st(i, a="current"):
-            d = stage(i, 1.0, "multiply", a)
-            d["map"].tag.m = object()
-            return d
-        name = "sky\\clear afternoon\\shaders\\sky clear blue"
-        dome = shader(name, "schi", [st(10), st(11), st(12)])
-        self.assertTrue(cb.sky_dome_opaque(dome))
-        self.assertEqual(cb.base_map(dome), (12, 0))
-        alpha[12] = 255   # solid picture: keeps its kind
-        self.assertFalse(cb.sky_dome_opaque(dome))
-        alpha[12] = 0
-        self.assertFalse(cb.sky_dome_opaque(shader(name, "schi", [st(10, "multiply"), st(11), st(12)])))   # alpha really combined
-        alpha[10] = 0
-        self.assertFalse(cb.sky_dome_opaque(dome))   # map 0 itself has holes
-
     def test_a_two_map_shader_without_the_multiply_mask_is_not_a_composite(self):   # a30 horizon land blend
         s = shader("sky\\sky_a30\\skydusk0\\shaders\\horizon land blend", "schi", [stage(1, 30.0, "double multiply", "next map"), stage(2)])
         self.assertIsNone(cb.sky_composite(s))

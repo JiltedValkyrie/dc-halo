@@ -39,7 +39,6 @@ import opaque_runtime as orun  # noqa: E402  (bitmap tags whose alpha the game n
 
 # F-RGB565-STRAGGLERS (her ask 2026-11-02, opaque textures RGB565): a `default` base map whose alpha the game never reads (tools/assets/opaque_runtime.py, TIER A table per map, a10 never)
 # is stored RGB565 although its source alpha dips (junk / gloss data on opaque-list materials). Same VQ bytes as 4444, colour only, alpha is gone from the data nobody reads.
-SKY_DOMES = frozenset()   # set by main(): sky_dome_pictures
 OPAQUE_AT_RUNTIME = frozenset()   # set by main() from tools/assets/opaque_runtime/<map>.json
 OPAQUE_TIER_B = False             # second bake step (Parity: model shader users, flags 0, kind 0): off until Parity and Lead say so
 OPAQUE_EXCLUDE = {}               # tag index -> why it stays 4444 / 1555 although the table lists it (named exceptions)
@@ -1473,20 +1472,6 @@ def opaque_flatten(img):
     return img.convert("RGB").convert("RGBA")
 
 
-def sky_dome_pictures(m):
-    """Blue maps of skies drawn opaque (convert_bsp.sky_dome_opaque): their alpha is never read, so RGB565 and no black mips from alpha 0 texels. A tag any other shader uses keeps its alpha."""
-    from types import SimpleNamespace
-    import convert_bsp as cbsp   # lazy, as the vehicle path
-    domes, others = set(), set()
-    for t in m.find("schi"):
-        s = SimpleNamespace(tag=t, cls=t.cls, path=str(t.path))
-        if cbsp.sky_dome_opaque(s):
-            domes.add(t.node["maps"][-1]["map"].tag.index)
-        else:
-            others.update(mp["map"].tag.index for mp in t.node["maps"] if mp["map"])
-    return frozenset(domes - others)
-
-
 def opaque_at_runtime(tag_index, cat, bi, veh, cc):
     """True when this base map's alpha is never read (opaque_runtime table) and no bake hook gives its alpha a job."""
     return (MAP_ID != "a10" and cat == "default" and bi == 0 and tag_index in OPAQUE_AT_RUNTIME and tag_index not in OPAQUE_EXCLUDE
@@ -1572,7 +1557,7 @@ def convert_tag(m, tag, cc=None):
             fmt = FMT_565   # the detail pass modulates colour only (OpenCE rasterizer_xbox_environment.c); alpha unused
         elif a.min() >= 250:
             fmt = FMT_565
-        elif opaque_at_runtime(tag.index, cat, bi, veh, cc) or (cat == "sky" and bi == 0 and tag.index in SKY_DOMES):
+        elif opaque_at_runtime(tag.index, cat, bi, veh, cc):
             fmt = FMT_565
             img = opaque_flatten(img)   # the alpha is never read at run time: PIL must not premultiply an alpha 0 texel's lit RGB to black in the resize
         elif ((a < 8) | (a > 247)).mean() > 0.98:
@@ -1849,8 +1834,6 @@ def main(argv):
         TINT_SAT = float(argv[argv.index("--tint-sat") + 1])
     global OPAQUE_AT_RUNTIME
     OPAQUE_AT_RUNTIME = orun.load(name, OPAQUE_TIER_B)
-    global SKY_DOMES
-    SKY_DOMES = sky_dome_pictures(m) if name != "a10" else frozenset()
     TINT.update(tint_table(m))
     REFLECT.clear()
     REFLECT.update(reflect_table(m))   # the baked armour reflection (REFLECT_K, her Option 1)
