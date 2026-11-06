@@ -1808,7 +1808,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.note = "Off lets a dial-up match hold 4 players, on holds 2.";
         break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
-    default: c.name = "START"; c.adjustable = 0; c.note = find_off ? "Online needs a listed score and a Halo CE map." : map_off ? "Not available during crossplay." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
+    default: c.name = m->mp_round_edit ? "DONE" : "START"; c.adjustable = 0; c.note = m->mp_round_edit ? (net_ok ? "The room plays this next." : "Online needs a listed score and a Halo CE map.") : find_off ? "Online needs a listed score and a Halo CE map." : map_off ? "Not available during crossplay." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
     }
     char online_slot[16], online_note[96];
     const int setup = m->mp_kind == MP_KIND_FIND && m->mp_row == MP_ROW_START && !m->mp_round_edit ? online_setup_card(&c, online_slot, online_note) : 0;
