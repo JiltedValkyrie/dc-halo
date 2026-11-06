@@ -59,6 +59,7 @@ class StunScale(unittest.TestCase):
         # Each scale read belongs to stun or hurt presentation. No damage-amount
         # calculation may read it again after collide's damage_amount call.
         allowed = (
+            ".scale=d->scale,",   # the native damage report, POC only: the host applies it
             "const float scale = d->scale > 0.0f ? d->scale : 1.0f;\n"
             "                float increment = def->stun * scale, maximum = def->maximum_stun * scale;",
             "emit_player_hurt(g, world, rumble_source, d->scale > 0.0f ? d->scale : 1.0f);",

@@ -12,6 +12,7 @@
 #if DCE_OPENCE
 #include <stdio.h>
 #include <kos/thread.h>
+#include <arch/timer.h>
 #include "../net_manifest_io.h"
 #ifndef MP_DATA_ROOT
 #define MP_DATA_ROOT "/cd"
