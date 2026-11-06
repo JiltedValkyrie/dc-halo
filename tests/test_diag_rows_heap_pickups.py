@@ -36,6 +36,21 @@ class DiagRowTests(unittest.TestCase):
         self.assertIn("pickup_item_kind(item,&kind,&amount)", populate)
         self.assertEqual(LEVEL.count("WPN_ITEM_POWERUP && item->powerup==3"), 1)   # one decode, not two
 
+    def test_control_near_and_fall_rows_are_parity_only_and_one_shot(self):
+        near = span("static void control_near_rows(const float body[3]) {", "static void fall_watch")
+        self.assertIn("near_rows >= 48u", near)   # capped a level
+        self.assertIn("front test %s", near)
+        self.assertIn('front_ok ? "PASS" : "BLOCKED"', near)
+        fall = span("#define FALL_WATCH_DROP 30.0f", "static void control_offer_update(void) {")
+        self.assertIn("armed = 0;", fall)   # once per fall
+        self.assertIn("if (grounded) { memcpy(last, feet, sizeof(last)); armed = 1; return; }", fall)   # re-armed by the landing
+        self.assertIn("campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0);   /* FALL row", LEVEL)
+        verbose = "#if SERIAL_VERBOSE" + chr(10)
+        self.assertIn(verbose + "/* CONTROL NEAR", LEVEL)
+        self.assertIn(verbose + "/* FALL (her c10 fall", LEVEL)
+        self.assertIn(verbose + "                fall_watch(name,feet,grounded,", LEVEL)
+        self.assertIn(verbose + "    control_near_rows(centre);" + chr(10) + "#endif", LEVEL)
+
 
 if __name__ == "__main__":
     unittest.main()
