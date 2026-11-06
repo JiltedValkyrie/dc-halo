@@ -80,12 +80,12 @@ static int k_topen(void *c, uint32_t ip, uint16_t port) {
     return s;
 }
 static int k_tready(void *c, int fd) {
-    struct pollfd p = {fd, POLLOUT, 0}; int n = poll(&p, 1, 0); struct sockaddr_in a; socklen_t l = sizeof a; (void)c;
+    struct pollfd p = {fd, POLLOUT, 0}; int n = poll(&p, 1, 0); (void)c;
     if (n < 0) return errno == EINTR ? 0 : -1;
     if (!n) return 0;
     if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) return -1;
-    if (!(p.revents & POLLOUT)) return 0;
-    return getpeername(fd, (struct sockaddr *)&a, &l) ? -1 : 1;
+    /* KOS poll reports no write space until the connection is up; its getpeername refuses a buffer of exactly sockaddr_in. */
+    return (p.revents & POLLOUT) ? 1 : 0;
 }
 static int k_tsend(void *c, int fd, const void *d, size_t n) { int r = (int)send(fd, d, n, 0); (void)c; return r < 0 ? (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? -2 : -1) : r; }
 static int k_trecv(void *c, int fd, void *d, size_t n) { int r = (int)recv(fd, d, n, 0); (void)c; return r < 0 ? (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? -2 : -1) : r; }
