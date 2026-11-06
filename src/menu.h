@@ -283,6 +283,7 @@ static inline int video_draw_at(int pos) { return pos == VIDEO_DRAW_COUNT ? VIDE
 #define VIDEO_DRAW_DEFAULT VIDEO_DRAW_DYNAMIC         /* the Balanced preset (HALOCFG v43: the 50-90 % DYNAMIC; v39-42 today's DYNAMIC (STRONG), 90% before that, 40% from HALOCFG v28, 60% before) */
 #define VIDEO_DRAW_FIDELITY VIDEO_DRAW_INDEX(75)      /* HALOCFG v43 (her Fidelity values 2026-11-02): a fixed 75% (90% in v39-42) */
 #define VIDEO_DRAW_XTREME VIDEO_DRAW_INDEX(90)        /* a fixed 90% (user 2026-10-28: it stays) */
+#define VIDEO_DRAW_MP VIDEO_DRAW_INDEX(100)           /* a MULTIPLAYER match draws at a fixed 100% (her order 2026-11-06, Blood Gulch was culled at the ends at 90%); level.c MP_DRAW_OPTION, the one source */
 extern const float video_draw_scale[VIDEO_DRAW_COUNT];   /* 0.30 to 1.00 in 0.05 steps (not indexed by DYNAMIC) */
 int video_draw_percent(int index);   /* the menu's percent for a value: the step, or 90 (where it starts) for either DYNAMIC */
 extern int menu_dyndist_live_pct;   /* level.c: the percent DYNAMIC is at right now, 0 when none runs (the row's note) */

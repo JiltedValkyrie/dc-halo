@@ -225,7 +225,7 @@ int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debu
 }
 int (*menu_debug_cluster_valid)(int cluster);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-/* The MULTIPLAYER ELF (F15.d, her b3 item 1, Cortana's list 2026-11-03): no row that changes nothing in a match. Not listed: DRAW DISTANCE (fixed 90 %)
+/* The MULTIPLAYER ELF (F15.d, her b3 item 1, Cortana's list 2026-11-03): no row that changes nothing in a match. Not listed: DRAW DISTANCE (fixed 100 %)
  * (level.c video_apply_options), CUTSCENE DETAIL and PLAY SCENE (no cutscenes), AGE (Cortana's chest: she is not in a match), GRASS and SNOW (a30 / b40 ground
  * shaders only: level.c ng_resolve), ENEMY HIDE/SLEEP (a match neither hides by range nor sleeps: level.c veil_on, gameplay_set_awake_range). Kept: WATER
  * RIPPLES (match maps have water). The saved values stay as they are. */

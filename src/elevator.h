@@ -34,11 +34,24 @@ static inline void elevator_update(elevator_rider_t *r, int touched_device) {
 /* device_machines.c :333-340: a biped that remembers this machine is moved with it. */
 static inline int elevator_carries(const elevator_rider_t *r, int device) { return device >= 0 && r->device == device; }
 
-/* Feet (bottom of the lower sphere) on or inside the platform box's world bounds, xy widened by the body radius: the touch. */
-static inline int elevator_touching(const float feet_bottom[3], float radius, const float world_lo[3], const float world_hi[3]) {
+/* STANDING ON the platform (her rule 2026-11-06, d40 The Maw: the six engine pistons that retract to uncover the reactor cores pulled the player along from above and from below). The box is as tall
+ * as the piston's travel, so a bounds test took every unit beside, above or inside it. Halo: DCE DEPARTURE (stricter than OpenCE bipeds.c :3003-3030, which remembers any collision contact with the
+ * machine): the SOLE of the foot (feet_bottom z, the ground under the body) within ELEVATOR_TOP_BELOW under and ELEVATOR_TOP_ABOVE over the box's TOP, the centre over the top's footprint (xy widened by the
+ * body radius for a foot on the edge). Never the underside, never the sides or the lower part of a tall box. Leftover: a side or ceiling contact that OpenCE might carry no longer carries. */
+#define ELEVATOR_TOP_BELOW 0.05f
+#define ELEVATOR_TOP_ABOVE 0.35f
+static inline int elevator_over(const float feet_bottom[3], float radius, const float world_lo[3], const float world_hi[3]) {   /* over the top's footprint */
     return feet_bottom[0] >= world_lo[0] - radius && feet_bottom[0] <= world_hi[0] + radius &&
-           feet_bottom[1] >= world_lo[1] - radius && feet_bottom[1] <= world_hi[1] + radius &&
-           feet_bottom[2] >= world_lo[2] - 0.2f && feet_bottom[2] <= world_hi[2] + 0.35f;
+           feet_bottom[1] >= world_lo[1] - radius && feet_bottom[1] <= world_hi[1] + radius;
+}
+static inline int elevator_touching(const float feet_bottom[3], float radius, const float world_lo[3], const float world_hi[3]) {
+    return elevator_over(feet_bottom, radius, world_lo, world_hi) &&
+           feet_bottom[2] >= world_hi[2] - ELEVATOR_TOP_BELOW && feet_bottom[2] <= world_hi[2] + ELEVATOR_TOP_ABOVE;
+}
+/* A remembered rider (the 60 tick memory: a jump or a fall off the platform keeps the ride, bipeds.c :4008) is carried only while it is still over the top's footprint and its sole is not below the top:
+ * above is allowed (the jump), below the top or beside the box never. */
+static inline int elevator_still_riding(const float feet_bottom[3], float radius, const float world_lo[3], const float world_hi[3]) {
+    return elevator_over(feet_bottom, radius, world_lo, world_hi) && feet_bottom[2] >= world_hi[2] - ELEVATOR_TOP_BELOW;
 }
 
 #endif

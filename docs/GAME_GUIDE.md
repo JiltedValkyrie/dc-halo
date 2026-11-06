@@ -18,7 +18,7 @@ to set them all. Defaults are **Balanced**. Screen shape and HUD margin are neve
 
 Distances are shown in metres. Halo measures in world units (1 world unit = 10 feet = 3.048 m), so 16 world units is 49 m.
 
-In a MULTIPLAYER match (disc 3) every preset draws at a fixed **90%**; your saved values are kept for the campaign. On disc 3 the VIDEO tabs leave out the rows that change nothing in a match: Draw distance, Cutscene detail, Chest motion (and on test images Grass, Snow, Play scene and Enemy hide/sleep off). In a match no player is hidden by distance.
+In a MULTIPLAYER match (disc 3) every preset draws at a fixed **100%**; your saved values are kept for the campaign. On disc 3 the VIDEO tabs leave out the rows that change nothing in a match: Draw distance, Cutscene detail, Chest motion (and on test images Grass, Snow, Play scene and Enemy hide/sleep off). In a match no player is hidden by distance.
 
 Pause-menu changes apply on resume; a resolution
 or anti-aliasing change applies only after exiting to the menu and loading again. **XTREME** recommends 320x240; its confirmation (UP / DOWN choose, A selects) can keep the current resolution instead. Menus and movies stay 640x480.
@@ -461,7 +461,7 @@ CARNAGE REPORT: every player's place, name, score, kills, assists and deaths so 
 
 TEAM games: a small triangle in your team's colour floats over every teammate at any distance (FRIEND MARKERS on); it shrinks the farther they are, smallest from about 30 m. With RADAR OTHERS on, each teammate's name sits over it, dimmer from 45 m; enemies show no name. In a free for all there is no triangle and every player's name shows (RADAR OTHERS on). Hold your aim on any player within 60 m and their name (11 letters at most) fades in at the top of the screen.
 
-Video in a match: draw distance fixed at 90%, whatever the preset (see [Video settings](#video-settings)).
+Video in a match: draw distance fixed at 100%, whatever the preset (see [Video settings](#video-settings)).
 
 ## RECORDINGS (extras: scene replay)
 

@@ -326,7 +326,7 @@ class MpVideo(unittest.TestCase):
 
     def test_fixed_profile(self):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("#define MP_DRAW_OPTION VIDEO_DRAW_XTREME", lv)
+        self.assertIn("#define MP_DRAW_OPTION VIDEO_DRAW_MP", lv)
         self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) scenery_option = MP_DRAW_OPTION;", lv)   # before DYNAMIC is read: no DYNAMIC in a match
         self.assertLess(lv.index("if (mp_mode) scenery_option = MP_DRAW_OPTION;"), lv.index("    dd_on = video_draw_dynamic(scenery_option) && !firefight_mode;"))
         self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) bump_screen_far = 0.0f;", lv)   # F-BUMP-REMOVE: no bump on the a10 screen in a match (it is no a10 there); pinned positively
@@ -355,7 +355,7 @@ class MpVideo(unittest.TestCase):
         counts = re.findall(r"const int video_tab_row_count\[VIDEO_TABS_ALL\] = \{ ([\d, ]+) \};", mp)
         self.assertEqual([[int(x) for x in c.split(",")] for c in counts], [shaders_test, shaders_off])
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        for note in ("Sets all but resolution and AGE. XTREME asks first. In a match: 90% distance.", "Sets every tab, AGE aside. In a match: 90% distance."):   # Gouache + Scholar 11-03 (AGE and the XTREME question as the campaign line)
+        for note in ("Sets all but resolution and AGE. XTREME asks first. In a match: 100% distance.", "Sets every tab, AGE aside. In a match: 100% distance."):   # Gouache + Scholar 11-03 (AGE and the XTREME question as the campaign line)
             self.assertIn(note, draw)
             self.assertLessEqual(len(note), 100)
 

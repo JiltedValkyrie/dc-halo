@@ -25,9 +25,9 @@ class WiringTests(unittest.TestCase):
     def test_the_rule_is_applied_in_the_frame_order(self):
         level = read("src/level.c")
         self.assertIn('#include "elevator.h"', level)
-        frame = level[level.index("lift_contact((const float[3])"):]
+        frame = level[level.index("lift_contact(feet,"):]
         frame = frame[:frame.index("stuck_watch_doors();")]
-        order = [frame.index(x) for x in ("lift_contact(", "devices_update(&devices,dt,list,listed)", "devices_refresh_poses(0);", "lift_carry(cam);")]
+        order = [frame.index(x) for x in ("lift_contact(", "devices_update(&devices,dt,list,listed)", "devices_refresh_poses(0);", "lift_carry(cam,feet);")]
         self.assertEqual(order, sorted(order))   # contact before the devices move, the carry after their poses
         self.assertIn("elevator_clear(&player_lift);", level)
         restore = level[level.index("devices=checkpoint.doors;weapon=checkpoint.weapon;"):][:400]
@@ -36,6 +36,19 @@ class WiringTests(unittest.TestCase):
     def test_header_constants(self):
         header = read("src/elevator.h")
         self.assertIn("#define ELEVATOR_STICKY_TICKS 60", header)   # bipeds.c :4008
+        # her rule 2026-11-06 (d40 The Maw pistons): carried only while STANDING on the top, never from above, below or beside
+        self.assertIn("#define ELEVATOR_TOP_BELOW 0.05f", header)
+        self.assertIn("#define ELEVATOR_TOP_ABOVE 0.35f", header)
+        self.assertIn("feet_bottom[2] >= world_hi[2] - ELEVATOR_TOP_BELOW && feet_bottom[2] <= world_hi[2] + ELEVATOR_TOP_ABOVE", header)
+        self.assertIn("elevator_still_riding", header)
+        self.assertNotIn("world_lo[2] - 0.2f", header)   # the old bounds test (whole box, underside included)
+
+    def test_standing_on_the_top_is_the_only_carry(self):
+        level = read("src/level.c")
+        self.assertIn("lift_contact(feet,campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0 && grounded)", level)   # the sole, grounded
+        self.assertIn("if(elevator_carries(&player_lift,(int)id) && lift_rider_over(id,feet_bottom,d))", level)   # the memory does not drag him from beside or below
+        self.assertIn("if(amove_on() && amove_airborne((unsigned)s)) continue;", level)   # an actor in the air is not carried
+        self.assertIn("DEPARTURE", read("src/elevator.h"))
 
 
 @unittest.skipUnless(CC, "host gcc not installed")
