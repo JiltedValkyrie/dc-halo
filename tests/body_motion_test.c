@@ -130,6 +130,11 @@ int main(int argc, char **argv) {
             assert(o == body_soft_offset(&soft,1));   /* two groups, same input: same answer */
             if (fabsf(o) > speak) speak = fabsf(o);
         }
+        {   /* the soft constants follow the slider default's curve age: gain and limit both */
+            const jig_params_t dp = jig_age_params(JIG_AGE_DEFAULT);
+            assert(fabsf(dp.gain / JIG_G30 - BODY_SOFT_DEF_K) < 1e-5f && fabsf(dp.limit / JIG_L30 - BODY_SOFT_DEF_K) < 1e-5f);
+            assert(fabsf(BODY_SOFT_CAP - 0.6f * dp.limit * JIG_CHEST_W / JIG_HEIGHT) < 1e-6f);
+        }
         printf("walk soft %.9g chest %.9g ratio %.6g\n", speak, cpeak / JIG_HEIGHT, speak / (cpeak / JIG_HEIGHT));
         assert(speak / (cpeak / JIG_HEIGHT) >= 0.57f && speak / (cpeak / JIG_HEIGHT) <= 0.63f);
         assert(BODY_SOFT_FREQ < 0.61f * JIG_FREQ_LZ && BODY_SOFT_ZETA < JIG_ZETA_L);   /* slower and less damped than the upper pair */
