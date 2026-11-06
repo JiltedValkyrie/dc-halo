@@ -1,3 +1,294 @@
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+/* See opence_lobby.h. Default admission cannot launch a map. The separately
+ * gated private world probe grants no gameplay capability. Data verification,
+ * admission, loading, object construction and gameplay remain separate facts. */
+#include "opence_lobby.h"
+#include "../mp_data.h"
+#include "../map_mp.h"
+#include "../net.h"
+#include <string.h>
+
+int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
+                       uint16_t port, uint32_t generation) {
+    if (!l) return -1;
+    memset(l, 0, sizeof *l);
+    l->phase = OPENCE_LOBBY_CLOSED;
+    if (!player || !generation || !ip || !(ip >> 24) ||
+        (ip >> 24) >= 224u || !port || net_link_state() != NET_L_DOWN) return -1;
+    l->generation = generation; l->host_ip = ip; l->host_port = port;
+    if (!opence_transport_init(&l->transport, &l->session,
+            opence_transport_socket_io(), NULL, "Halo DCE", player,
+            l->udp, sizeof l->udp)) return -1;
+    if (mp_data_begin_native(MAP_MP_DEFAULT, &l->content) < 0) {
+        opence_transport_close(&l->transport);
+        return -1;
+    }
+    l->data_pending = 1; l->phase = OPENCE_LOBBY_CHECK;
+    return 0;
+}
+
+void opence_lobby_end(opence_lobby_t *l) {
+#if DCE_OPENCE_WORLD_PROBE
+    if (l) memset(&l->probe_clock,0,sizeof l->probe_clock);
+#endif
+    if (!l || l->phase >= OPENCE_LOBBY_CLOSING) return;
+    if (l->data_pending) mp_data_cancel();
+    opence_transport_close(&l->transport); /* before network-stack teardown */
+    l->phase = OPENCE_LOBBY_CLOSING;
+}
+
+static void fail(opence_lobby_t *l, unsigned failure) {
+    if (!l->failure) l->failure = (uint8_t)failure;
+    opence_lobby_end(l);
+}
+
+static void settings(opence_lobby_t *l) {
+    opence_session_t *s = &l->session;
+    if (!s->settings_valid) return;
+    /* Actual player registration after authoritative settings, never synthetic
+     * content readiness. A retained partial write is retried by transport. */
+    if (!s->player_requested) opence_transport_request(&l->transport, OPENCE_REQUEST_PLAYER);
+    if (l->profile_revision == s->revision) return;
+    l->profile_revision = s->revision;
+    int result = opence_content_profile(s, OPENCE_PROFILE_SLAYER,
+                                       OPENCE_CONTENT_GAME_CAPABILITIES, &l->profile);
+    if (result == OPENCE_CONTENT_BAD_RULES)
+        result = opence_content_profile(s, OPENCE_PROFILE_ON_FOOT,
+                                       OPENCE_CONTENT_GAME_CAPABILITIES, &l->profile);
+    l->profile_result = (uint8_t)(-result); /* exact refusal; no ready call */
+#if DCE_OPENCE_WORLD_PROBE
+    if (l->probe_taken) {
+        if (!opence_lobby_probe_current(l)) l->failure=OPENCE_LOBBY_DATA;
+        return;
+    }
+    l->probe_valid=0;
+    /* Probe scope is deliberately on-foot only. Vehicle construction and
+     * gameplay are not granted by a successful native admission. */
+    if (l->verified && l->profile.profile==OPENCE_PROFILE_ON_FOOT &&
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+        result==OPENCE_CONTENT_OK) l->probe_valid=1;
+#else
+        result==OPENCE_CONTENT_MISSING_CAPABILITY) l->probe_valid=1;
+#endif
+#endif
+}
+
+#if DCE_OPENCE_WORLD_PROBE
+static int probe_clock_start(opence_lobby_t *l) {
+    if (!opence_lobby_probe_current(l) || !l->probe_taken || !l->world ||
+        !l->world->active || l->world->failure ||
+        memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket) ||
+        l->session.phase!=OPENCE_LOADED ||
+        l->session.loaded_revision!=l->probe_ticket.revision) return 0;
+    /* LOADED becomes true only after transport finishes the real CLIENT_LOADED
+     * write (session_sent), including when packet20 follows in the same poll.
+     * OpenCE899219cc network_client_manager.c:1755-1790; game_time.c:485-503. */
+    if (!l->probe_clock.gate.active) {
+        opence_clock_start(&l->probe_clock.gate);
+        l->probe_clock.decision=OPENCE_CLOCK_HOLD;
+    }
+    return 1;
+}
+#endif
+static void event(void *context, unsigned medium, const opence_session_event_t *e) {
+    opence_lobby_t *l = context;
+    (void)medium;
+#if DCE_OPENCE_WORLD_PROBE
+    if (l->failure || l->finished) return;
+    if (l->probe_taken && (!opence_lobby_probe_current(l) ||
+        (l->world && (!l->world->active || l->world->failure ||
+         memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket))))) {
+        l->failure=OPENCE_LOBBY_DATA; return;
+    }
+    if (e->kind==OPENCE_EVENT_PACKET && e->packet_kind==20 && probe_clock_start(l)) {
+        opence_clock_update_t update;
+        if (medium!=OPENCE_TRANSPORT_TCP || !opence_clock_decode(&update,e->frame,e->size)) {
+            l->failure=OPENCE_LOBBY_DATA; return;
+        }
+        /* Borrowed session.frame dies at the next feed. Copy scalar facts NOW;
+         * no retained frame pointer, no distributed-header/host clock conflation.
+         * Native client1631-1681 accepts even older update numbers; invalid
+         * times still advance next_update_number but never release first hold. */
+        opence_probe_clock_t *c=&l->probe_clock;
+        c->host=update; c->seen=1;
+        c->time_valid=update.game_time>=0 && update.game_time<=OPENCE_CLOCK_MAX_TIME;
+        if (l->runtime_tick) {
+            c->decision=(uint8_t)opence_tick_observe(l->runtime_tick,&update);
+            c->gate=l->runtime_tick->clock;c->correction_target=l->runtime_tick->target;
+        } else c->decision=(uint8_t)opence_clock_observe(&c->gate,(uint32_t)l->probe_tick,&update,&c->correction_target);
+        if (c->decision==OPENCE_CLOCK_CORRECT) c->correction_required=1;
+        /* Frozen presentation owns no simulation/history. Retain correction as
+         * a prerequisite; do NOT assign gameplay.tick or notify completion. */
+    }
+    /* Native network_messages.h: in-game roster changes, game over and
+     * postgame/pregame transitions require a new load/session contract. The
+     * read-only probe returns through ordinary teardown instead of retaining
+     * stale actors or pretending to implement rematch or migration. */
+    if (l->probe_taken && e->kind==OPENCE_EVENT_PACKET) {
+        if (e->packet_kind==21 || e->packet_kind==22) l->failure=OPENCE_LOBBY_DATA;
+        /* network_messages.h: GAME_OVER, SWITCH_TO_PREGAME, EXIT_POSTGAME.
+         * A new roster/map requires a new session; do not keep stale objects. */
+        if (e->packet_kind==23 || e->packet_kind==30 || e->packet_kind==31) {
+            l->finished=1; return;
+        }
+    }
+    if (e->kind==OPENCE_EVENT_DISTRIBUTED && l->world && l->session.phase==OPENCE_LOADED) {
+        if (opence_world_take(l->world,e->frame,e->size,
+                medium==OPENCE_TRANSPORT_TCP?OPENCE_DIST_TCP:OPENCE_DIST_UDP)<0)
+            l->failure=OPENCE_LOBBY_DATA;
+    }
+#endif
+    if (e->kind == OPENCE_EVENT_REJECTED) {
+        l->rejection = (uint8_t)l->session.rejection_reason;
+        l->failure = OPENCE_LOBBY_REFUSED;
+    } else if (e->kind == OPENCE_EVENT_CLOSED) l->failure = OPENCE_LOBBY_TRANSPORT;
+}
+#if DCE_OPENCE_WORLD_PROBE
+static int source_read(void *context, uint32_t offset, void *out, size_t bytes) {
+    opence_lobby_t *l=context;
+    if (offset!=32 || bytes!=32) return 0;
+    memcpy(out,l->content.source_sha256,32); return 1;
+}
+int opence_lobby_probe_current(const opence_lobby_t *l) {
+    return l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
+        !l->failure && l->transport.connection_generation==l->generation &&
+        opence_content_ticket_current(&l->probe_ticket,&l->session,l->generation);
+}
+int opence_lobby_probe_loaded(opence_lobby_t *l, opence_world_t *world, int32_t loaded_tick) {
+    if (!opence_lobby_probe_current(l) || !l->probe_taken || !world ||
+        l->world || loaded_tick<0 || loaded_tick>OPENCE_CLOCK_MAX_TIME ||
+        !world->active || world->failure ||
+        memcmp(&world->ticket,&l->probe_ticket,sizeof l->probe_ticket)) return 0;
+    if (!opence_session_load_complete(&l->session,l->probe_ticket.revision)) return 0;
+    l->world=world; l->probe_tick=loaded_tick;
+    memset(&l->probe_clock,0,sizeof l->probe_clock);
+    return 1; /* poll retains/retries the request through partial writes */
+}
+void opence_lobby_probe_detach(opence_lobby_t *l) {
+    if (l) { l->world=NULL; l->runtime_tick=NULL; memset(&l->probe_clock,0,sizeof l->probe_clock); }
+}
+int opence_lobby_bind_tick(opence_lobby_t *l,opence_tick_t *s) {
+    if (!l || !s || !l->world || l->runtime_tick || !opence_lobby_probe_current(l)) return 0;
+    opence_tick_init(s);
+    if (opence_tick_start(s,l->generation,l->probe_ticket.revision,(uint32_t)l->probe_tick)!=1 ||
+        opence_tick_bind(s,&l->world->players)!=1) return 0;
+    l->runtime_tick=s;
+    if (l->probe_clock.seen) (void)opence_tick_observe(s,&l->probe_clock.host);
+    return 1;
+}
+const opence_probe_clock_t *opence_lobby_probe_clock(const opence_lobby_t *l) {
+    return opence_lobby_probe_current(l) && l->probe_taken && l->world &&
+        l->world->active && !l->world->failure &&
+        !memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket) &&
+        l->session.phase==OPENCE_LOADED && l->session.loaded_revision==l->probe_ticket.revision &&
+        l->probe_clock.gate.active ? &l->probe_clock : NULL;
+}
+static void probe_poll(opence_lobby_t *l) {
+    if (!l->probe_valid || l->failure) return;
+    if (l->runtime_tick) l->probe_tick=(int32_t)l->runtime_tick->tick;
+    if (l->probe_taken && (!opence_lobby_probe_current(l) ||
+        (l->world && (!l->world->active || l->world->failure ||
+         memcmp(&l->world->ticket,&l->probe_ticket,sizeof l->probe_ticket))))) {
+        fail(l,OPENCE_LOBBY_DATA); return;
+    }
+    if (!l->probe_taken && !opence_lobby_probe_current(l)) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+        if (!opence_content_ticket(&l->probe_ticket,&l->session,l->generation,
+#else
+        if (!opence_content_world_ticket(&l->probe_ticket,&l->session,l->generation,
+#endif
+                &l->profile,&l->content.view,source_read,l)) return;
+    }
+    if (l->session.phase==OPENCE_LOBBY && !l->session.precached) {
+        if (opence_session_precache_complete(&l->session,l->probe_ticket.revision,OPENCE_CONTENT_ALL))
+            opence_transport_request(&l->transport,OPENCE_REQUEST_PRECACHE);
+    } else if (l->session.phase==OPENCE_LOBBY && !l->session.start_requested)
+        opence_transport_request(&l->transport,OPENCE_REQUEST_START);
+    if (l->session.phase==OPENCE_LOADING && l->world && l->session.loaded_revision==l->probe_ticket.revision)
+        opence_transport_request(&l->transport,OPENCE_REQUEST_LOADED);
+    (void)probe_clock_start(l);
+    if (l->session.phase==OPENCE_LOADED && l->world && !l->world->synchronized &&
+        (!l->probe_ready || net_link_ms()-l->probe_request_ms>=l->probe_retry_ms)) {
+        uint8_t ready[8];
+        /* Native kind9 requests the host's object set; it is NOT an assertion
+         * that objects are synchronized (network_distributed.c:5102-5119).
+         * Only a later kind8 after successful construction marks that fact.
+         * DEPARTURE: a frozen read-only probe has no completed simulation
+         * ticks. Use wall time only for native 1/2/4 second request backoff
+         * (network_objects.c network_objects_client_tick), never for inputs. */
+        size_t n=opence_dist_frame(ready,sizeof ready,OPENCE_DIST_READY,l->world->retry_objects?1:0,l->probe_tick,NULL,0,
+            OPENCE_DIST_TCP,OPENCE_DIST_FROM_CLIENT);
+        if (n && opence_transport_reliable(&l->transport,ready,n)>0) {
+            l->probe_request_ms=net_link_ms();
+            l->probe_retry_ms=!l->probe_ready?1000:l->probe_retry_ms<4000?l->probe_retry_ms*2:4000;
+            l->probe_ready=1;
+            l->world->retry_objects=0;
+        }
+    }
+}
+#endif
+
+int opence_lobby_poll(opence_lobby_t *l) {
+    if (!l) return OPENCE_LOBBY_CLOSED;
+    if (l->phase == OPENCE_LOBBY_CLOSED) return l->phase;
+    if (l->data_pending) {
+        int error = 0;
+        const int done = mp_data_poll_native(&error);
+        if (done) {
+            l->data_pending = 0;
+            if (l->phase != OPENCE_LOBBY_CLOSING) {
+                if (done < 0 || error) fail(l, OPENCE_LOBBY_DATA);
+                else {
+                    l->verified = 1;
+                    if (net_link_open(0, NULL) < 0) fail(l, OPENCE_LOBBY_NETWORK);
+                    else l->phase = OPENCE_LOBBY_LINK;
+                }
+            }
+        }
+    }
+    const int link = net_link_state();
+    if (l->phase == OPENCE_LOBBY_CLOSING) {
+        if (!l->data_pending) {
+            if (link == NET_L_DOWN) l->phase = OPENCE_LOBBY_CLOSED;
+            else if (link != NET_L_CLOSING) net_link_close();
+        }
+        return l->phase;
+    }
+    if (link == NET_L_FAILED) {
+        l->link_error = (uint8_t)net_link_error(); fail(l, OPENCE_LOBBY_NETWORK);
+        return l->phase;
+    }
+    if (l->phase == OPENCE_LOBBY_LINK && link == NET_L_UP) {
+        uint8_t nonce[8];
+        const uint32_t now = net_link_ms();
+        for (unsigned i = 0; i < 4; i++) {
+            nonce[i] = (uint8_t)(l->generation >> (8u * i));
+            nonce[i + 4] = (uint8_t)(now >> (8u * i));
+        }
+        if (opence_transport_start(&l->transport, l->host_ip, l->host_port,
+                                    0, nonce, l->generation) <= 0) fail(l, OPENCE_LOBBY_TRANSPORT);
+        else l->phase = OPENCE_LOBBY_SESSION;
+    }
+    if (l->phase == OPENCE_LOBBY_SESSION) {
+        if (link != NET_L_UP) { fail(l, OPENCE_LOBBY_NETWORK); return l->phase; }
+        const int result = opence_transport_poll(&l->transport, event, l);
+        if (l->failure) opence_lobby_end(l);
+        else if (l->session.phase == OPENCE_REJECTED) {
+            l->rejection = (uint8_t)l->session.rejection_reason;
+            fail(l, OPENCE_LOBBY_REFUSED);
+        } else if (result < 0 || l->session.phase >= OPENCE_CLOSED) {
+            l->transport_error = l->transport.error; fail(l, OPENCE_LOBBY_TRANSPORT);
+        } else {
+            settings(l);
+#if DCE_OPENCE_WORLD_PROBE
+            if (l->failure) opence_lobby_end(l);
+            else probe_poll(l);
+#endif
+        }
+    }
+    return l->phase;
+}
+#else /* POC-ONLY BASELINE */
 /* See opence_lobby.h. Default admission cannot launch a map. The separately
  * gated private world probe grants no gameplay capability. Data verification,
  * admission, loading, object construction and gameplay remain separate facts. */
@@ -261,3 +552,4 @@ int opence_lobby_poll(opence_lobby_t *l) {
     }
     return l->phase;
 }
+#endif /* POC-ONLY END */

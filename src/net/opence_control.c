@@ -3,7 +3,8 @@
 #include <sh4zam/shz_sh4zam.h>
 
 enum { N_CROUCH=1u, N_JUMP=2u, N_ACTION=64u, N_MELEE=128u,
-       N_FIRE=2048u, N_SECONDARY=4096u, N_GRENADE=8192u, N_SWAP=16384u };
+       N_FIRE=2048u, N_SECONDARY=4096u, N_GRENADE=8192u, N_SWAP=16384u,
+       N_LATCHED=16u|64u|128u|1024u|32768u };
 
 /* Bit check remains valid under the game's -ffast-math flags. */
 static int finite_value(float f) {
@@ -29,36 +30,35 @@ int opence_control_sample(opence_control_t *s, const opence_player_state_t *p,
     if (!s) return -1;
     if (!p || !co || !v || !v->generation || !finite_value(v->yaw) || !finite_value(v->pitch) ||
         v->weapon < -1 || v->weapon > 3 || v->grenade < -1 || v->grenade > 1 || v->zoom < -1 ||
-        v->crouch > 1 || v->blocked > 1 || v->pickup_swap > 1) { opence_control_reset(s); return -1; }
+        v->crouch > 1 || v->blocked > 1 || v->pickup_swap > 1 ||
+        v->clock_held > 1 || v->observed_host_tick < -1) { opence_control_reset(s); return -1; }
     const unsigned axes[] = { ACT_FORWARD,ACT_BACK,ACT_STRAFE_LEFT,ACT_STRAFE_RIGHT,ACT_FIRE };
     for (unsigned n=0;n<sizeof axes/sizeof axes[0];n++)
         if (!fraction(co->value[axes[n]])) { opence_control_reset(s); return -1; }
-    if (!p->active || !p->content_revision || p->local_slot >= OPENCE_PLAYER_SLOTS) {
-        opence_control_reset(s); return 0;
-    }
-    const opence_player_inbox_t *b = &p->player[p->local_slot];
-    const unsigned needed = OPENCE_PLAYER_CLOCK | OPENCE_PLAYER_BOUND | OPENCE_PLAYER_POSE | OPENCE_PLAYER_VITALITY;
-    if ((b->valid & needed) != needed || !b->local_generation || b->native_id == -1 ||
-        (b->unit.flags & (OPENCE_UNIT_ALIVE | OPENCE_UNIT_PLACED)) != (OPENCE_UNIT_ALIVE | OPENCE_UNIT_PLACED) ||
-        (b->unit.parts & OPENCE_UNIT_RIDING) || b->host_tick > INT32_MAX ||
-        p->roster[p->local_slot] >= 128 || b->unit.player != p->roster[p->local_slot]) {
+    if (!p->active || !p->content_revision || p->local_slot >= OPENCE_PLAYER_SLOTS ||
+        p->roster[0] >= 128 || p->roster[1] >= 128 || p->roster[0] == p->roster[1]) {
         opence_control_reset(s); return 0;
     }
     if (!s->valid || s->generation != v->generation || s->revision != p->content_revision ||
-        s->local_generation != b->local_generation || s->unit_id != b->native_id ||
-        s->sampled.player != p->roster[p->local_slot]) opence_control_reset(s);
-    s->valid=1; s->generation=v->generation; s->revision=p->content_revision;
-    s->local_generation=b->local_generation; s->unit_id=b->native_id;
+        s->slot != p->local_slot || s->sampled.player != p->roster[p->local_slot]) opence_control_reset(s);
+    /* player_queues_new.c642-658: pending controls reset on the NEXT frame
+     * after game time advances, not between catch-up ticks in this frame. */
+    const int32_t completed_tick=s->clock ? s->completed.client_tick : -1;
+    if (!s->fresh || s->sample_tick != completed_tick || v->clock_held || v->blocked) {
+        s->edges=0; s->edge_trigger=0;
+    }
+    s->sample_tick=completed_tick;
+    s->valid=s->fresh=1; s->generation=v->generation; s->revision=p->content_revision;
+    s->slot=p->local_slot;
     opence_player_input_t *a=&s->sampled;
     memset(a,0,sizeof *a);
     a->player=p->roster[p->local_slot]; a->bsp=v->bsp;
-    a->observed_host_tick=(int32_t)b->host_tick;
+    a->observed_host_tick=v->observed_host_tick;
     a->yaw=v->yaw; a->pitch=v->pitch;
     a->weapon=v->weapon; a->grenade=v->grenade; a->zoom=v->zoom;
     s->blocked=v->blocked;
     if (v->blocked) {
         s->edges=0; s->edge_trigger=0; s->ready=0;
-        memset(s->completed.buttons,0,sizeof s->completed.buttons);
         return 1;
     }
     a->controls=actions(co->held) | (v->crouch ? N_CROUCH : 0u);
@@ -71,23 +71,43 @@ int opence_control_sample(opence_control_t *s, const opence_player_state_t *p,
     }
     a->trigger=co->value[ACT_FIRE];
     if (v->pickup_swap && (a->controls & N_ACTION)) a->controls |= N_SWAP;
-    s->edges |= (uint16_t)actions(co->pressed);
-    if ((co->pressed & (1u << ACT_FIRE)) && co->value[ACT_FIRE] > s->edge_trigger)
+    s->edges |= (uint16_t)(a->controls | actions(co->pressed));
+    if (co->value[ACT_FIRE] > s->edge_trigger)
         s->edge_trigger=co->value[ACT_FIRE];
     if (co->pressed & (1u << ACT_JUMP)) s->edges |= N_JUMP;
     if (co->pressed & (1u << ACT_MELEE)) s->edges |= N_MELEE;
     return 1;
 }
 
+static opence_player_input_t raw_action(const opence_control_t *s) {
+    opence_player_input_t action=s->sampled;
+    action.controls |= s->edges;
+    if (s->edge_trigger > action.trigger) action.trigger=s->edge_trigger;
+    return action;
+}
+int opence_control_action(const opence_control_t *s, opence_player_input_t *out) {
+    if (!s || !out) return -1;
+    if (!s->valid || !s->fresh) return 0;
+    *out=raw_action(s);
+    out->controls &= ~(uint32_t)s->latched;
+    return 1;
+}
+int opence_control_rebase(opence_control_t *s, int32_t tick) {
+    if (!s || tick<0 || tick==INT32_MAX || (s->clock && tick<=s->completed.client_tick)) return -1;
+    if (!s->valid) return 0;
+    s->next_tick=tick; s->next_valid=1;
+    s->edges=0; s->edge_trigger=0; s->ready=s->fresh=0;
+    return 1;
+}
 int opence_control_complete(opence_control_t *s, int32_t tick) {
-    if (!s || !s->valid) return 0;
-    if (tick < 0 || tick == INT32_MAX || (s->clock && tick != s->completed.client_tick+1)) return -1;
-    opence_player_input_t next=s->sampled;
-    next.client_tick=tick; next.controls |= s->edges;
-    if (s->edge_trigger > next.trigger) next.trigger=s->edge_trigger;
-    for (unsigned i=1;i<4;i++) next.buttons[i]=s->blocked ? 0 : s->completed.buttons[i-1];
+    if (!s || !s->valid || !s->fresh) return 0;
+    if (tick < 0 || tick == INT32_MAX || (s->next_valid && tick != s->next_tick)) return -1;
+    opence_player_input_t next=raw_action(s);
+    next.client_tick=tick;
+    for (unsigned i=1;i<4;i++) next.buttons[i]=s->completed.buttons[i-1];
     next.buttons[0]=(uint16_t)next.controls;
-    s->completed=next; s->edges=0; s->edge_trigger=0; s->clock=1; s->ready=1;
+    s->completed=next; s->latched=(uint16_t)(next.controls & N_LATCHED);
+    s->clock=s->ready=s->next_valid=1; s->next_tick=tick+1;
     return 1;
 }
 

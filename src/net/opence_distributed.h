@@ -27,7 +27,7 @@ enum opence_dist_kind {
     OPENCE_DIST_OBJECTS = 5, OPENCE_DIST_OBJECT_STATES = 6,
     OPENCE_DIST_RULES = 7, OPENCE_DIST_SYNCHRONIZED = 8,
     OPENCE_DIST_READY = 9, OPENCE_DIST_DAMAGE = 10, OPENCE_DIST_HITS = 11,
-    OPENCE_DIST_PICKUPS = 13,
+    OPENCE_DIST_FIRE_ORIGINS = 12, OPENCE_DIST_PICKUPS = 13,
     OPENCE_DIST_INPUTS = 14, OPENCE_DIST_ACTIONS = 15,
     OPENCE_DIST_BATCH = 16, OPENCE_DIST_NOTICE = 17, OPENCE_DIST_PINGS = 19,
     OPENCE_DIST_AIM_ASSIST = 90, OPENCE_DIST_SHIELD_EFFECTS = 91
@@ -186,6 +186,10 @@ typedef struct {
     uint8_t player, kind;
 } opence_pickup_t;
 typedef struct { char text[160]; } opence_host_notice_t;
+/* network_damage.c362-369: offset from the actual unit camera, scale4096.
+ * Host accepts only owned player and distance<=0.4wu. Native client sends
+ * changed offsets immediately, unchanged every8ticks, BEFORE hit reports. */
+typedef struct { uint8_t player; int16_t offset[3]; } opence_fire_origin_t;
 
 /* One COMPLETE TCP frame or UDP datagram, not an arbitrary TCP chunk.
  * init validates all framing/routes/shapes, including every batch submessage,
@@ -253,8 +257,18 @@ int opence_dist_slayer(const opence_dist_view_t *view, unsigned player_index,
  */
 size_t opence_dist_encode_input(void *dst, size_t cap,
                                 const opence_player_input_t *input);
+/* Native client on-foot prediction body. Actual living unit/pose only; no
+ * riding, host prediction echo or invented vitality. Optional parts derive
+ * from nondefault values exactly as distributed_unit_state_write1769-1844.
+ * Quantized axes/velocity are caller's actual state; no normalization here. */
+size_t opence_dist_encode_prediction(void *dst, size_t cap,
+                                     const opence_unit_state_t *unit);
 size_t opence_dist_encode_hit(void *dst, size_t cap,
                               const opence_hit_report_t *hit);
+/* Exactly8bytes, pad zero, signed quantized offset. UDP client route only.
+ * Caller checks unquantized reach and packs real camera-to-shot offset. */
+size_t opence_dist_encode_fire_origin(void *dst, size_t cap,
+                                      const opence_fire_origin_t *origin);
 /* Wrap validated entry bytes in one native frame; count ready=1 requests
  * native object retry without entries. Does not encode UDP batches. Supports
  * payload==dst+8 via memmove. Do not alias iterator/typed structs with output.
