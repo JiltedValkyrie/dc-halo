@@ -45,6 +45,13 @@ class ShotFx(unittest.TestCase):
                             "-Isrc", f"-I{sh4}", str(src), "-lm", "-o", str(Path(t) / "t")], cwd=ROOT, check=True)
             subprocess.run([str(Path(t) / "t")], check=True, timeout=30)
 
+    def test_host_send_lets_blast_through(self):
+        net = (ROOT / "src/net/menu_net.c").read_text(encoding="utf-8")
+        body = net[net.index("unsigned mp_net_send("):]
+        body = body[:body.index("
+}")]
+        self.assertIn("kind == NET_K_BLAST", body)   # the send gate refused it: guests saw no blast
+
     def test_guest_shows_only(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         body = level[level.index("static void mp_fx_guest("):]
