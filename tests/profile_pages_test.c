@@ -1,0 +1,129 @@
+/* tests/profile_pages_test <fonts.pak>: the ACHIEVEMENTS and SKULLS pages (GitHub #23 / #33, Gouache's final look) on the real menu and draw code. The rows are the SHIPPED set only (Bandanna, Mythic, Boom, Famine),
+ * an unfound skull shows ? and the cursor skips it, a found one flips ON / OFF, any skull ON says "Skulls on: achievements off.", leaving the SKULLS page arms ONE write and the SAVING corner shows for it, and
+ * nothing is earned while a skull is ON (profile_may_earn; retail MCC, Lead 2026-11-06) except a find. */
+#include <stdio.h>
+#include <string.h>
+#include "font.h"
+#include "menu.h"
+#include "menu_draw.h"
+#include "profile.h"
+
+static void dump_shown(void);
+#define CHECK(c) do { if (!(c)) { fprintf(stderr, "profile_pages check failed at line %d: %s\n", __LINE__, #c); dump_shown(); return 2; } } while (0)
+
+static const font_id_t font_of[3] = { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL };
+typedef struct { char text[200]; } shown_t;
+static shown_t shown[256];
+static int shown_n;
+static void s_rect(void *u, int x, int y, int w, int h, uint32_t argb) { (void)u; (void)x; (void)y; (void)w; (void)h; (void)argb; }
+static int s_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; return font_width_scaled(font_of[f], s, pct); }
+static void s_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
+    (void)u; (void)f; (void)x; (void)b; (void)argb; (void)pct;
+    if (shown_n < 256) snprintf(shown[shown_n++].text, sizeof(shown[0].text), "%s", s);
+}
+static const char *section_name(unsigned s) { return s ? "FINAL" : "BEGINNING"; }
+static void draw(const menu_t *m, uint64_t now) {
+    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL };
+    menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, now, "v0.55 b1", "", section_name, 0 };
+    shown_n = 0;
+    menu_draw_page(&sink, m, &info);
+}
+static void dump_shown(void) { for (int i = 0; i < shown_n; i++) fprintf(stderr, "  [%s]\n", shown[i].text); }
+static int press(menu_t *m, uint32_t input, uint64_t now) { menu_update(m, 0, now - 1); return menu_update(m, input, now); }   /* release first: a held button is no new press */
+static int exact(const char *text) {
+    int n = 0;
+    for (int i = 0; i < shown_n; i++) if (!strcmp(shown[i].text, text)) n++;
+    return n;
+}
+static int count(const char *needle) {
+    int n = 0;
+    for (int i = 0; i < shown_n; i++) if (strstr(shown[i].text, needle)) n++;
+    return n;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 2 || font_load(argv[1]) != 0) { fprintf(stderr, "usage: profile_pages_test fonts.pak\n"); return 2; }
+    static menu_t m;
+    menu_init(&m);
+    memset(&profile, 0, sizeof(profile));
+    profile.newest_slot = PRF_NO_FILE;
+    uint64_t now = 1000;
+
+    /* the shipped set: no egg (none has its behaviour yet), 10 missions + Finish + 4 difficulties + 4 skulls + Headhunter + It's Thinking = 21 rows, 420 points */
+    CHECK(PRF_SKULL_SHIPPED == 0x39u && profile_skull_rows() == 4 && profile_shown_count() == 21 && PRF_EGG_SHIPPED == 0u);
+    CHECK(profile_ach_at(0) == (int)PRF_A_MISSION0 && profile_ach_at(20) == (int)PRF_A_THINKING);   /* original table numbering: the mission rows start at bit 5 */
+    { unsigned points = 0; for (unsigned r = 0; r < profile_shown_count(); r++) points += profile_ach_points((unsigned)profile_ach_at(r)); CHECK(points == 420u); }
+    CHECK(profile_skull_at(0) == 0 && profile_skull_at(1) == 3 && profile_skull_at(2) == 4 && profile_skull_at(3) == 5 && profile_skull_at(4) == -1);
+    CHECK(!strcmp(profile_skull_name(0), "Bandanna") && !strcmp(profile_skull_name(3), "Mythic") && !strcmp(profile_skull_name(4), "Boom") && !strcmp(profile_skull_name(5), "Famine"));
+
+    /* EXTRAS opens both pages */
+    m.page = PAGE_EXTRAS; m.extras_row = EXTRAS_ACHIEVE;
+    CHECK(press(&m, INPUT_ACCEPT, now += 20) == MENU_ACCEPT && m.page == PAGE_ACHIEVEMENTS);
+    draw(&m, now);
+    CHECK(count("ACHIEVEMENTS") >= 1 && count("0 OF 21") == 1 && count("DONE") == 0 && exact("Megg") == 0 && exact("Pillar of Autumn") == 1);
+    profile.p.ach = (1u << PRF_A_EGG0) | (1u << PRF_A_MISSION0) | (1u << (PRF_A_MISSION0 + 1));
+    draw(&m, now);
+    CHECK(count("2 OF 21") == 1 && count("DONE") == 2);   /* an egg bit in the file is kept but is no row and no count */
+    {   /* walk the cursor down the whole list: the page scrolls, every shipped row is drawn once, the unshipped skulls never */
+        int bandanna = 0, mythic = 0, boom = 0, famine = 0, headhunter = 0, thinking = 0, iron = 0, pinata = 0, grunt = 0;
+        for (int i = 0; i < 21; i++) {
+            draw(&m, now);
+            for (int k = 0; k < shown_n; k++) {
+                const char *t = shown[k].text;
+                bandanna |= !strcmp(t, "Bandanna"); mythic |= !strcmp(t, "Mythic"); boom |= !strcmp(t, "Boom"); famine |= !strcmp(t, "Famine");
+                headhunter |= !strcmp(t, "Headhunter"); thinking |= !strcmp(t, "It's Thinking");
+                iron |= !strcmp(t, "Iron"); pinata |= strstr(t, "ata") && strstr(t, "Pi\xf1"); grunt |= !strncmp(t, "Grunt Birthday", 14);
+            }
+            press(&m, INPUT_DOWN, now += 400);
+        }
+        CHECK(bandanna && mythic && boom && famine && headhunter && thinking && !iron && !pinata && !grunt);
+    }
+    for (int i = 0; i < 30; i++) press(&m, INPUT_DOWN, now += 400);   /* wraps and never leaves the page */
+    CHECK(m.page == PAGE_ACHIEVEMENTS && m.ach_row < 21);
+    CHECK(press(&m, INPUT_BACK, now += 400) == MENU_BACK && m.page == PAGE_EXTRAS);
+
+    /* SKULLS: nothing found: ? x4, no ON / OFF, no note, A does nothing */
+    m.extras_row = EXTRAS_SKULLS;
+    CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_ACCEPT && m.page == PAGE_SKULLS);
+    draw(&m, now);
+    CHECK(count("SKULLS") >= 1 && count("0 OF 4") == 1 && count("?") == 4 && count("ON") == 0 && count("OFF") == 0 && count("achievements off") == 0);
+    CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_SILENT && profile.p.skulls_selected == 0 && !profile.select_dirty);
+
+    /* Bandanna and Boom found: the cursor rests on Bandanna, DOWN skips the unfound Mythic to Boom, A flips it */
+    profile.p.skulls_found = (1u << 0) | (1u << 4);
+    m.page = PAGE_EXTRAS; m.extras_row = EXTRAS_SKULLS;
+    press(&m, INPUT_ACCEPT, now += 400);
+    CHECK(m.page == PAGE_SKULLS && m.skull_row == 0);
+    draw(&m, now);
+    CHECK(count("Bandanna") == 1 && count("Boom") == 1 && count("Mythic") == 0 && count("Famine") == 0 && count("?") == 2 && count("OFF") == 2 && count("2 OF 4") == 1);
+    CHECK(profile_may_earn());
+    press(&m, INPUT_DOWN, now += 400);
+    CHECK(m.skull_row == 2);   /* Boom */
+    CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_ACCEPT && profile.p.skulls_selected == (1u << 4) && profile.select_dirty && !profile.write_pending);
+    draw(&m, now);
+    CHECK(count("achievements off") == 1 && count("ON") >= 1);
+    CHECK(!profile_may_earn());   /* a skull is ON: no achievement is earned */
+    {   /* ... and the earning calls refuse, a find still works */
+        prf_state_t before = profile;
+        CHECK(prf_unlock(&profile, profile_may_earn(), PRF_A_EGG0 + 1) == 0 && profile.p.ach == before.p.ach);
+        CHECK(prf_finish(&profile, profile_may_earn(), 2) == 0 && profile.p.wins[2] == 0);
+        CHECK(prf_find(&profile, 1, 5) == 1 && (profile.p.skulls_found >> 5 & 1u) && (profile.p.ach >> (PRF_A_SKULL0 + 5) & 1u));
+        profile.p.ach = before.p.ach; profile.p.skulls_found = before.p.skulls_found; profile.write_pending = 0; profile.toast_n = 0; profile.dirty = 0;
+    }
+    CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_ACCEPT && profile.p.skulls_selected == 0);   /* off again */
+    press(&m, INPUT_ACCEPT, now += 400);
+    CHECK(profile.p.skulls_selected == (1u << 4));
+
+    /* leaving the page arms ONE write; the SAVING corner shows for it, then for at least half a second */
+    CHECK(press(&m, INPUT_BACK, now += 400) == MENU_BACK && m.page == PAGE_EXTRAS && profile.write_pending && !profile.saving_drawn);
+    draw(&m, now);
+    CHECK(count("SAVING") == 1 && profile.saving_drawn);
+    profile.write_pending = 0;   /* the write ran (main.c profile_frame) */
+    draw(&m, now + 300);
+    CHECK(count("SAVING") == 1);   /* still shown: 500 ms minimum */
+    draw(&m, now + 700);
+    CHECK(count("SAVING") == 0);
+
+    puts("profile_pages: ok");
+    return 0;
+}

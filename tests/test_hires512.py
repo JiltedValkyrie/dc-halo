@@ -39,6 +39,7 @@ class Hires512(unittest.TestCase):
         src = (ROOT / "tools" / "assets" / "convert_models.py").read_text(encoding="utf-8")
         self.assertIn("if not src and (vehicle or tag.path in FULL_FIDELITY_MODELS or (GALLERY and tag.path not in er.SHEEN_MODELS)):", src)
         menu = (ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8")
+        menu = menu[:menu.index("static const prf_text_t prf_text")] + menu[menu.index("const char *profile_ach_name"):]   # the ACHIEVEMENTS table carries the mission titles (a name is not a note)
         self.assertNotIn("Guilty Spark", menu)   # menu notes say what an option is, never where it is used (AGENTS.md); the guide names him
         self.assertIn("Guilty Spark", (ROOT / "docs" / "GAME_GUIDE.md").read_text(encoding="utf-8"))
 

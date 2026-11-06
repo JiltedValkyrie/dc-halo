@@ -42,7 +42,7 @@ class Order(unittest.TestCase):
         self.assertIn('"RESUME"', draw)   # the pause menu's first row stays on top
 
     def test_docs_agree(self):
-        self.assertIn("select Campaign, Multiplayer, Outpost Firefight, EXTRAS (A opens ONI DATABASE, DISCOGRAPHY and THEATRE", read("docs/CONTROLS.md"))
+        self.assertIn("select Campaign, Multiplayer, Outpost Firefight, EXTRAS (A opens ONI DATABASE, DISCOGRAPHY, THEATRE, ACHIEVEMENTS and SKULLS", read("docs/CONTROLS.md"))
         layout = read("docs/archive/ui/MENU_LAYOUT.md")
         self.assertIn("## MAIN MENU order (2026-10-24)", layout)
         self.assertIn("CAMPAIGN, OUTPOST FIREFIGHT** (the play modes)", layout)

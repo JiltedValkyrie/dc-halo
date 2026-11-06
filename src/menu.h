@@ -181,7 +181,10 @@ enum { PROFILE_TAG, PROFILE_FRIEND, PROFILE_COLOUR, PROFILE_GENDER, PROFILE_INTE
 typedef enum { MAIN_CAMPAIGN, MAIN_MULTIPLAYER, MAIN_FIREFIGHT, MAIN_GALLERY, MAIN_DISCOGRAPHY, MAIN_SETTINGS, MAIN_CREDITS, MAIN_RECORDINGS, MAIN_EXTRAS, MAIN_IDS } main_id_t;   /* GALLERY, DISCOGRAPHY, RECORDINGS keep their ids and behaviour but are rows of PAGE_EXTRAS, not of the main list */
 /* PAGE_EXTRAS (her 11-04 night, like ODST's): ONI DATABASE (the model viewer, id MAIN_GALLERY), DISCOGRAPHY, THEATRE (RECORDINGS: a scene not seen yet shows ?????). A kill switch off (GALLERY_MODE, DISCOGRAPHY_MODE) leaves the row faint. */
 #define PAGE_EXTRAS ((menu_page_t)(PAGE_DEBUG + 6))
-enum { EXTRAS_ONI, EXTRAS_DISCOG, EXTRAS_THEATRE, EXTRAS_ROWS };
+/* #23 ACHIEVEMENTS and #33 SKULLS (Gouache's final look, 2026-11-06): two more EXTRAS rows and their pages, in both ELFs (the profile is one file: src/profile.h) */
+#define PAGE_ACHIEVEMENTS ((menu_page_t)(PAGE_DEBUG + 11))
+#define PAGE_SKULLS ((menu_page_t)(PAGE_DEBUG + 12))
+enum { EXTRAS_ONI, EXTRAS_DISCOG, EXTRAS_THEATRE, EXTRAS_ACHIEVE, EXTRAS_SKULLS, EXTRAS_ROWS };
 extern const uint8_t menu_main_order[MAIN_TABLE_ROWS];
 extern int menu_codex_max_scroll;   /* see menu.c */
 int menu_main_row_of(int id);   /* the display row of an id in the full list (no campaign running, no scene seen), -1 when that mode is switched off */
@@ -543,8 +546,9 @@ typedef struct {
     unsigned previous, direction;
     uint64_t repeat_at, hold_since;   /* hold_since: when the held direction started */
     uint32_t held_ms;                 /* how long the direction has been held */
-    char load_error[147];             /* (147 + mp_crossplay + load_error_back + mp_armour + mp_name + extras_row:  menu_t keeps its size, the frame cache holds a copy) a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
+    char load_error[145];             /* (145 + ach_row + skull_row + mp_crossplay + load_error_back + mp_armour + mp_name + extras_row:  menu_t keeps its size, the frame cache holds a copy) a failed level load, shown as a pop-up over the page until OK (menu_show_load_error); empty: none */
     uint8_t extras_row;               /* PAGE_EXTRAS: the row (EXTRAS_*) */
+    uint8_t ach_row, skull_row;       /* PAGE_ACHIEVEMENTS: the highlighted row (of the shown ones); PAGE_SKULLS: the highlighted skull row (of the shipped ones) */
     uint8_t mp_crossplay;             /* UI-13 PC CROSSPLAY, FIND MATCH (MENU_XPLAY_FIND) and LOCAL (LAN) (MENU_XPLAY_LAN): HALOCFG byte 327 bits 4 and 5 as stored, kept by both ELFs; default OFF */
     uint8_t load_error_back;          /* the pop-up's kind, MENU_POP_*: 0 the failed load, 1 F15.exec's hop (main.c: no title, B BACK, Gouache 11-04), 2.. a MULTIPLAYER failure (menu_mp_fail); menu_show_load_error sets 0 */
     char mp_name[MENU_MP_NAME_LEN + 1]; /* UI-09 CUSTOMISE NAME: up to 8 characters A-Z 0-9 and a hyphen in place 2 or 3, a 0 ends it; empty reads SPARTAN; HALOCFG bytes 335..342 (both ELFs keep it) */

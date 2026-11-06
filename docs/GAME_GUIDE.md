@@ -467,6 +467,12 @@ Video in a match: draw distance fixed at 100%, whatever the preset (see [Video s
 
 MAIN MENU > EXTRAS > THEATRE (the RECORDINGS list) is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE). The row is faint until you have seen your first cutscene in the campaign, and EXTRAS is not listed over a running game. A plays a scene, B goes back. A scene you have not seen shows as ?????; a scene counts as seen even if you skipped it. CREDITS joins the list after the last level's ending. A replay plays alone: scene changes in the world around it are those of the map's start, and it writes no save.
 
+## ACHIEVEMENTS and SKULLS (extras: profile)
+
+MAIN MENU > EXTRAS > ACHIEVEMENTS is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has neither). It lists 21 achievements (the ten missions, finishing the campaign, one per difficulty, one per skull, Headhunter and It's Thinking); a finished row says DONE, the count shows top right as "n OF 21". Earning one shows a toast with its name and your count ("n / 21") for four seconds. Finishing a mission or the campaign counts on the difficulty you played.
+
+MAIN MENU > EXTRAS > SKULLS lists the skulls found so far, a skull not found yet shows ?. Turn a found skull ON or OFF with A (or left/right); the rest are not changeable here. Skulls apply to the single-player campaign only, and are OFF until you turn them on. **While any skull is ON, achievements are not earned** (finding a skull still counts, as does switching skulls); the page says "Skulls on: achievements off." under the title. The profile is saved to the first memory card (two files, HALOPROF and HALOPRF2, one block each); a corner note, SAVING, shows while it writes.
+
 ## DISCOGRAPHY (extras: music player)
 
 MAIN MENU > EXTRAS > DISCOGRAPHY is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE, which has no music player). It plays music from the
