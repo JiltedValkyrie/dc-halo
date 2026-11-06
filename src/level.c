@@ -1024,6 +1024,8 @@ static void mp_level_human_fired(void);   /* fire_player_shot: the radar tick an
 #define MP_HUMAN_FIRED() mp_level_human_fired()
 static int mp_level_carrying(void);   /* the human holds the flag or the ball: it is his weapon and fires nothing (CTF, Oddball; below mp_level_step's helpers) */
 #define MP_CARRYING() (mp_mode && mp_level_carrying())
+static int mp_level_carrying_ball(void);   /* the human holds the ODDBALL ball (not the flag): the ball's weapon fires nothing and throws no grenade, but melees (weapons ball tag: prevents melee not set) */
+#define MP_BALL_HELD() (mp_mode && mp_level_carrying_ball())
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
 static uint8_t mp_score_held;    /* F15.e: START (or Tab) held in a match: the SCOREBOARD over it (OpenCE: BACK held, game_engine.c:4008-4019; mp_start_tap) */
 static uint8_t mp_quit;          /* F15.e: the postgame report was left with B (quit: MAIN), not A (pick game: the MULTIPLAYER page); level_mp_quit */
@@ -1080,6 +1082,7 @@ static inline void mp_hook_attach(void) {}
 #endif
 #if !DCE_MULTIPLAYER
 #define MP_CARRYING() 0
+#define MP_BALL_HELD() 0
 #define MP_ART_PLACE 0
 #define mp_art_sync() ((void)0)
 #endif
@@ -6145,15 +6148,18 @@ typedef struct { uint8_t state, node; anim_mat_t bm; } confetti_head_t;   /* sta
 typedef struct { confetti_t c; confetti_head_t head[CONFETTI_FOUNTAINS]; float feet[CONFETTI_FOUNTAINS][3]; } confetti_world_t;
 static confetti_world_t *confetti_pool;
 /* #33 HELD SKULL (her order via Lead 2026-11-06; Halo: DCE DEPARTURE, OpenCE has no skulls): the action button picks a skull up (a weapon swap's reach and sight test, never by walking into it); it is then HELD
- * beside the weapon (route A: no weapon slot, no model, the prompt is the HUD), the weapon stays fully usable. While it is held the player's melee does SKULL_MELEE_SCALE x its damage (Halo 2 / 3 give a skull
- * no melee bonus: Scholar; the stronger blow is her call, a labelled DEPARTURE constant). The action button HELD (SWAP_HOLD_TICKS) drops it at the feet (item_phys drop, a fresh pickup id, the found bit stays and
+ * beside the weapon (route A: no weapon slot, no model, the prompt is the HUD), the weapon stays fully usable. While it is held the player's melee is the ball's own (ball_melee: 80 damage, 28-frame swing, blow at key
+ * frame 6; Halo 2 / 3 give a skull no melee bonus: Scholar; the CE ball's numbers decide, Lead 2026-11-06). The action button HELD (SWAP_HOLD_TICKS) drops it at the feet (item_phys drop, a fresh pickup id, the found bit stays and
  * is never awarded twice); death drops it where the player died. The held flag and the drops are not in the checkpoint: a revert gives the skull back at its place (skull_pickups_populate). */
 static uint8_t skull_held;   /* the skull in hand + 1, 0 none */
 static uint32_t skull_drop_serial;
-#define SKULL_MELEE_SCALE 3.0f   /* DEPARTURE (Lead 2026-11-06, her word "stronger"): the melee damage while a skull is held */
+/* The ball's own melee (weapons ball melee, OpenCE tags read by Parity 2026-11-06): jpt `weapons ball melee` 80 damage (lower = upper), first person melee animation 28 frames, blow at key frame 6 (the
+ * swing is then cut by a quarter like any weapon's, weapon_melee_begin_with), no animation or damage sound. Used while a skull is held (single player) and while the Oddball ball is carried (MULTIPLAYER). */
+static const wpn_melee_t ball_melee = { .damage_sound = WPN_NONE, .anim_sound = WPN_NONE, .damage_min = 80.0f, .damage_lo = 80.0f, .damage_hi = 80.0f,
+                                        .damage = WPN_NO_DAMAGE, .response = WPN_NO_DAMAGE, .fp_ticks = 28, .key_frame = 6, .sound_frame = 0 };
 #define SKULL_TAKE_REACH 1.0f    /* wu from the body centre, in sight */
 #define SKULL_DROP_ID(skull, serial) (0x54000000u | ((uint32_t)(skull) << 20) | ((serial) & 0xfffffu))   /* a dropped skull: high byte 'T', the skull, a counter */
-#define SKULL_NO_FIRE() (skull_held && skull_world_ok())   /* her word 2026-11-06: the skull is held in the right hand and bashes; the gun does not fire (grenades, melee, reload stay) */
+#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && player_vehicle < 0)   /* her word 2026-11-06: the skull is held in the right hand and bashes; the gun does not fire (grenades, melee, reload stay) */
 static int skull_offer;          /* 1: a skull is on offer, a press of the action button takes it (reload stands down) */
 static int skull_option;   /* video_apply_options: the DEBUG SKULLS GRUNT BIRTHDAY PARTY row (dev images, not saved); read through skull_party_on() only */
 /* THE gate every skull shares (her rule 2026-11-06): single-player campaign only. A skull never affects a match, FIREFIGHT or OUTPOST (OUTPOST runs in firefight_mode). Read at each use, not latched,
@@ -7713,6 +7719,38 @@ static void skull_art_sync(void) {
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {   /* a dropped skull lies where it fell */
         const gameplay_pickup_t *p = &gameplay.pickups[i];
         if (p->occupied && p->kind == GP_PICKUP_SKULL && (p->id >> 24) == 0x54u) skull_art_put(p->pos, spin);
+    }
+}
+/* The ball is in the player's hand: a held skull (single player) or the Oddball ball (MULTIPLAYER). Its melee is ball_melee (weapon_melee_begin_with, player_melee_blow). */
+#define BALL_IN_HAND() ((skull_held && skull_world_ok()) || MP_BALL_HELD())
+/* HELD SKULL IN THE RIGHT HAND (her order via Lead 2026-11-06: no first-person ball bake; DEPARTURE: the world skull model stands in for weapons ball fp, no fp memory): while a skull is held and its model is
+ * bound the gun and hands are not drawn (draw_viewmodel), the skull is drawn at the right hand, steady (no bob, no spin: Gouache), and the melee swings it as an arc timed on the swing (28 frames, blow at key
+ * frame 6, a quarter cut: the blow at tick 6 of 21, the return over the rest). The HUD shows no ammo and no crosshair (the ball's hud interface is null; grenades keep their count). A map without the model
+ * (skull_art_model < 0): the gun stays in view, fire is still blocked, the prompt only. 0 KB RAM, 0 VRAM beyond the model the world skull already loads. */
+static inline int skull_hand_view(void) { return skull_held && skull_world_ok() && skull_art_model >= 0; }
+#define SKULL_HAND_X 160.0f      /* Gouache 2026-11-06, at 640x480 from the screen centre: the skull centre 1/4 in from the right edge (x +160) ... */
+#define SKULL_HAND_Y (-80.0f)    /* ... and 1/3 up from the bottom (y 80 below the centre): right hand, low, never over the centre */
+#define SKULL_HAND_SPAN 72.0f    /* the skull spans 15 % of the screen height (72 of 480 px); first cut was a fixed scale 1.2 = ~190 px, 40 % */
+#define SKULL_HAND_FWD 0.30f     /* wu ahead of the eye; the screen figures above are worked back to wu from the lens (focal) so they hold at any field of view */
+#define SKULL_ARC_TICKS 11.0f    /* the DRAWN arc: up and across in 6 ticks (CE's key frame), back at rest at tick 11 (367 ms); the blow and the cooldown stay on the 28 frame swing */
+static void skull_hand_place(placement_t *pl, const model_t *m) {
+    float s = 0.0f;   /* 0 at rest .. 1 at the arc's reach */
+    if (weapon.melee_ticks > 0) {
+        const float e = (float)weapon.melee_elapsed + weapon.melee_accum * 30.0f;
+        if (e < 6.0f) { const float v = e * (1.0f / 6.0f); s = v * v; }                                                  /* the strike: slow start, fastest at the key frame */
+        else if (e < SKULL_ARC_TICKS) { const float v = (e - 6.0f) * (1.0f / (SKULL_ARC_TICKS - 6.0f)); s = 1.0f - v * v * (3.0f - 2.0f * v); }   /* the return */
+    }
+    const float k = SKULL_HAND_FWD / focal;   /* wu per screen pixel at the hand's distance (the lens covers both axes alike at 4:3) */
+    const float f = SKULL_HAND_FWD + 0.04f * s, r = (SKULL_HAND_X - 90.0f * s) * k, u = (SKULL_HAND_Y + 70.0f * s * (2.0f - s)) * k;
+    float extent = 0.0f;
+    for (int a = 0; a < 3; a++) if (m->hi[a] - m->lo[a] > extent) extent = m->hi[a] - m->lo[a];
+    pl->scale = SKULL_HAND_SPAN * k / (extent > 1.0e-4f ? extent : 0.08f);
+    const float c[3] = { (m->lo[0] + m->hi[0]) * 0.5f * pl->scale, (m->lo[1] + m->hi[1]) * 0.5f * pl->scale, (m->lo[2] + m->hi[2]) * 0.5f * pl->scale };   /* the model's middle, not its origin, goes to the spot */
+    for (int i = 0; i < 3; i++) {
+        pl->r[i * 3 + 0] = -fwd_axis[i];   /* the face turned to the player */
+        pl->r[i * 3 + 1] = right_axis[i];
+        pl->r[i * 3 + 2] = up_axis[i];
+        pl->pos[i] = view_eye[i] + fwd_axis[i] * (f + c[0]) + right_axis[i] * (r - c[1]) + up_axis[i] * (u - c[2]);
     }
 }
 
@@ -17200,7 +17238,13 @@ static void draw_viewmodel(int translucent) {
         lamp_glow_object(cam, 0.25f, &fp_lit, 0);   /* live_lights 0: the first person gun takes the lamp fold, never the live point lights */
         light = &fp_lit;
     }
-    if (fp_ready) {
+    if (skull_hand_view()) {   /* #33: the held skull in the right hand, no gun, no hands */
+        model_t *sk = &models[skull_art_model];
+        skull_hand_place(&pl, sk);
+        viewmodel_env(sk, &pl, light);
+        build_ctx(sk, &pl, NULL, light);
+        draw_regions(sk, 0, translucent, 0);
+    } else if (fp_ready) {
         const int arms = armsmodel && armsmodel->rig;
         if (!fp_skin_ready) {
             rig_skin(viewmodel->rig, fp_world, fp_skin_gun);
@@ -22387,7 +22431,7 @@ static void draw_weapon_effects(void) {
     f.hide = hud_hide; f.blink = hud_blink; f.controls = hud_controls;
     f.keyboard_mouse = pause_menu && pause_menu->controls.scheme == SCHEME_KEY_MOUSE;
     f.ticks = (int)(timer_ms_gettime64() * 30 / 1000);
-    f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0) && !player_seat_fire ? -1 : (int)weapon.kind;   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
+    f.weapon_kind = campaign_mode && (!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1 : (int)weapon.kind;   /* the skull in hand: no ammo (the ball's hud interface is null) */   /* no weapon until the cryo tube tutorial ends: OpenCE's "empty" weapon HUD; 9c_hog_passenger_fire: a seat that can use the weapon shows it and its reticle */
     f.mag = weapon.mag;
     f.mag_capacity = weapon_mag_capacity(&weapon);
     f.reserve = weapon.reserve;
@@ -22413,9 +22457,11 @@ static void draw_weapon_effects(void) {
         f.can_fire = !vh.overheated; f.reloading = 0; f.trigger_held = hud_trigger;
     }
     f.seat_no_crosshair = !gunning && campaign_mode && campaign_armed && player_vehicle >= 0 && !player_seat_fire;   /* the Chief carries weapons (campaign_armed): the empty-handed crosshair is only for the cryo tutorial. Not wired: the gunner seat's vehicle weapon HUD (reticle, heat) */
+    if (skull_hand_view()) f.seat_no_crosshair = 1;   /* the skull in hand: no reticle (the ball's hud interface is null) */
     f.grenades_total = campaign_mode ? gameplay.player.grenades + gameplay.player.plasma_grenades : 0;
     f.grenade_hidden = f.weapon_kind < 0 || (player_vehicle >= 0 && !player_seat_fire) || f.reloading ||
                        (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES);   /* hud_weapon.c:581 + weapons.c:803: no weapon, the sword, a reload, a driver / gunner seat */
+    if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;   /* the skull in hand: grenades still throw (her order), their count shows */
     f.zoom_level = zoom_level;
     f.motion_sensor = campaign_mode;
     memcpy(f.eye, view_eye, sizeof(f.eye)); memcpy(f.right, right_axis, sizeof(f.right));
@@ -30035,12 +30081,7 @@ static void ff_tp_action_start(int action) {
  * sound play when a material was struck (unit_melee_sound, :8802). */
 static void player_melee_blow(void) {
     set_camera();
-    const wpn_melee_t *m=weapon_melee(weapon.kind);
-    wpn_melee_t held_blow;
-    if(skull_held && skull_world_ok()) {   /* #33: a held skull makes the blow stronger (DEPARTURE, SKULL_MELEE_SCALE) */
-        held_blow=*m;held_blow.damage_min*=SKULL_MELEE_SCALE;held_blow.damage_lo*=SKULL_MELEE_SCALE;held_blow.damage_hi*=SKULL_MELEE_SCALE;
-        m=&held_blow;
-    }
+    const wpn_melee_t *m=BALL_IN_HAND() ? &ball_melee : weapon_melee(weapon.kind);   /* the ball in hand (a held skull, the Oddball ball): its own blow, 80 (OpenCE weapons ball melee) */
     float scale=throttle_forward*(gameplay.player.crouched ? .55f : 1.0f);
     scale=scale<0.0f ? 0.0f : scale>1.0f ? 1.0f : scale;
     if(air_time>15.0f/30.0f) scale=1.5f;
@@ -31579,7 +31620,7 @@ static void skull_drop(const float feet[3]) {
     const uint32_t id=SKULL_DROP_ID(skull,skull_drop_serial++);
     pickup_launch.id=id;
     for(int k=0;k<3;k++) pickup_launch.vel[k]=aim_fwd[k]*PICKUP_DROP_SPEED;
-    if(gameplay_spawn_pickup(&gameplay,id,0,GP_PICKUP_SKULL,skull+1u,pos)>=0) skull_held=0;   /* a full pool keeps it in hand */
+    if(gameplay_spawn_pickup(&gameplay,id,0,GP_PICKUP_SKULL,skull+1u,pos)>=0) { skull_held=0;viewmodel_init(); }   /* a full pool keeps it in hand; the gun view comes back with its ready animation */
     printf("SKULL %u dropped\n",skull);
 }
 
@@ -31978,6 +32019,10 @@ static void vehicle_player_enter(int vi, int seat) {
     int clip = seat < VEHICLE_SEATS_DRAWN && vehicle_seat_draw[v->type][seat].ok ? vehicle_seat_draw[v->type][seat].enter : -1;
     if (!vehicle_enter(&vehicles, &vehicle_defs, vi, seat, vehicle_enter_instant ? 0 : vehicle_clip_ticks(clip))) return;
     if (!vehicle_enter_instant && clip >= 0 && vehicle_seat_draw[v->type][seat].enter_snd != 0xFFFFFFFFu) world_sound(v->com, vehicle_seat_draw[v->type][seat].enter_snd, 200);   /* #4 */
+    if (skull_held) {   /* #33: a seat is not on foot: the held skull is put down where he stood (no gun block or bash rides a vehicle) */
+        const float stood[3] = { cam[0], cam[1], cam[2] - coll_eye_offset(player_head) - COLL_RADIUS };
+        skull_drop(stood);
+    }
     player_vehicle = vi; player_seat = seat;
     vehicle_action_reset(&vehicle_offer);
     hud_game_vehicle_prompt(0, -1, -1);
@@ -34958,8 +35003,8 @@ resident_fallback:
                  * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
                 /* bipeds.c:4355: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
-                if(((co.pressed>>ACT_MELEE)&1) && !MP_CARRYING() && weapon_melee_begin(&weapon,zoom_level>=0)) {
-                    if(fp_ready) fp_message(&fp,FP_MSG_MELEE);
+                if(((co.pressed>>ACT_MELEE)&1) && (!MP_CARRYING() || MP_BALL_HELD()) && (BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,&ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* the flag refuses a melee, the ball does not (its tag: prevents melee not set); the ball swings its own 28 frames */
+                    if(fp_ready && !skull_hand_view()) fp_message(&fp,FP_MSG_MELEE);   /* the skull in hand draws its own arc (skull_hand_place) */
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4373) */
                 }
                 if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && gthrow_begin(&player_throw,gameplay.tick)) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
@@ -35313,7 +35358,7 @@ after_input:
             int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
             if (seat_fire_unlimited(firefight_mode, seated_fire)) seat_fire_keep_ammo(&ammo_before, &weapon.mag, &weapon.reserve, &weapon.age);   /* Halo: DCE DEPARTURE (FIREFIGHT, her playtest 2 item 5): a passenger's ammo is unlimited */
             int melee_ev = weapon_melee_update(&weapon, dt);
-            if (melee_ev & WPN_MELEE_SOUND) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
+            if ((melee_ev & WPN_MELEE_SOUND) && !BALL_IN_HAND()) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
                 if (weapon_fire_sound(&weapon)!=WPN_NONE) sfx_play(weapon_fire_sound(&weapon),220,128);
@@ -40765,6 +40810,20 @@ static float mp_level_rand(void *user) {   /* the start picker's random (xorshif
     return (float)(x >> 8) * (1.0f / 16777216.0f);
 }
 
+/* game_engine_get_damage_multiplier (OpenCE game/game_engine.c:7694-7716, called from objects/damage.c:1506 for every hit between two players): x1.5 when the attacker has the EXTRA DAMAGE trait
+ * (game_engine_test_trait(attacker, 2)), x0.5 when the victim has DAMAGE RESISTANT (trait 3). Oddball's traits are the holder's WITH BALL and everyone else's WITHOUT BALL (mp_oddball_trait). The 1 / health part
+ * is hook.damage_scale (mp_damage_multiplier). A hit with no player on one side (a bot-less actor, a vehicle, the world) gets no trait. */
+static float mp_level_trait_scale(void *user, int victim, int attacker) {
+    mp_run_t *r = (mp_run_t *)user;
+    if (r->match.game.v.mode != MP_MODE_ODDBALL) return 1.0f;
+    const int v = mp_match_player(&r->match, victim), a = mp_match_player(&r->match, attacker);
+    if (v == MP_NONE || a == MP_NONE || v >= MP_MAX_PLAYERS || a >= MP_MAX_PLAYERS) return 1.0f;
+    float scale = 1.0f;
+    if (mp_oddball_trait(&r->mode_st.oddball, a) == MP_TRAIT_EXTRA_DAMAGE) scale *= 1.5f;
+    if (mp_oddball_trait(&r->mode_st.oddball, v) == MP_TRAIT_DAMAGE_RESISTANT) scale *= 0.5f;
+    return scale;
+}
+
 /* The match's damage callback: the last hit on each player is kept for the kill (the blow), then the match records it (mp_match_on_damage). */
 static void mp_level_on_damage(void *user, int victim, int attacker, float amount) {
     mp_run_t *r = (mp_run_t *)user;
@@ -41568,7 +41627,7 @@ static void mp_level_mode_died(mp_run_t *r, int p, int killer) {
 }
 
 /* CTF / Oddball (type 0): the flag or the ball is the carrier's weapon (OpenCE: a flag-weapon, weapon_is_flag); the port has no first person weapon model for it
- * (MP_MODE_ASSETS.md S2 ADAPT), so the rifle stays in hand and does not fire, nor does a grenade fly. Melee is refused too (OpenCE: the flag weapon prevents melee, H: the tag flag not read). */
+ * (MP_MODE_ASSETS.md S2 ADAPT), so the rifle stays in hand and does not fire, nor does a grenade fly. Melee is refused for the flag (OpenCE: the flag tag's prevents-melee not read); the ball melees (its tag: prevents melee not set, mp_level_carrying_ball). */
 static int mp_level_carrying(void) {
     const mp_run_t *r = mp_run;
     if (!r) return 0;
@@ -41577,6 +41636,12 @@ static int mp_level_carrying(void) {
     case MP_MODE_ODDBALL: return r->mode_st.oddball.type == MP_BALL_NORMAL && mp_oddball_held(&r->mode_st.oddball, 0) > 0;
     default: return 0;
     }
+}
+
+/* The human holds the Oddball ball (type 0) and not the flag: it melees with the ball's own blow (OpenCE weapons ball tag: prevents melee not set, jpt 80; level.c ball_melee). */
+static int mp_level_carrying_ball(void) {
+    const mp_run_t *r = mp_run;
+    return r && r->match.game.v.mode == MP_MODE_ODDBALL && r->mode_st.oddball.type == MP_BALL_NORMAL && mp_oddball_held(&r->mode_st.oddball, 0) > 0;
 }
 
 /* F-MP-BOT-QUIRKS: player p holds the flag, the ball or the hill (a teabag never starts or goes on; mp_bot_self_t.carry). */
@@ -41929,6 +41994,7 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         }
         mp_level_mode_begin(r);
         r->match.hook.damage = mp_level_on_damage;
+        r->match.hook.trait_scale = mp_level_trait_scale;
         r->match.hook.user = r;
         for (int p = 0; p < MP_MAX_PLAYERS; p++) r->blow[p] = GP_TARGET_NONE;
         mp_dv_reset_all(&mp_dv);

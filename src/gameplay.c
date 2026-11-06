@@ -983,7 +983,10 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     int enemy_attack = !mp_match && d->attacker_faction != GP_NEUTRAL && enemy_of_player(g, d->attacker_faction);   /* a match: no difficulty scale (damage.c:1504) */
     float enemy_damage = 1.0f;
     if (enemy_attack) { enemy_damage = team_row(g, WPN_DIFF_ENEMY_DAMAGE, 1); total *= enemy_damage; }   /* damage.c:1513 */
-    if (__builtin_expect(mp_match != NULL, 0)) total *= mp_match->damage_scale;   /* game_engine_get_damage_multiplier (game_engine.c:7694) */
+    if (__builtin_expect(mp_match != NULL, 0)) {
+        total *= mp_match->damage_scale;   /* game_engine_get_damage_multiplier (game_engine.c:7694) */
+        if (mp_match->trait_scale) total *= mp_match->trait_scale(mp_match->user, body, d->attacker);   /* :7706-7715 the traits of the two players */
+    }
     if (body < 0 && enemy_attack) total *= player_damage_scale;   /* FIREFIGHT's early waves: the player takes less (Halo: DCE DEPARTURE; 1 in the campaign) */
     if (!(total > 0.0f)) return;
     if (mp_match && mp_match->damage) mp_match->damage(mp_match->user, body, d->attacker, total);   /* MULTIPLAYER kill credit (unit_record_damage); NULL outside a match */

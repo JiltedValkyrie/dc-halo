@@ -114,13 +114,16 @@ static void shooting_and_persistence(void) {
  * NULL (the campaign) leaves every relation as it was. */
 static struct { int calls, victim, attacker; float amount; } mp_seen;
 static void mp_damage_seen(void *user, int victim, int attacker, float amount) { (void)user; mp_seen.calls++; mp_seen.victim = victim; mp_seen.attacker = attacker; mp_seen.amount = amount; }
+static float mp_trait_factor = 1.0f;
+static int mp_trait_args[2];
+static float mp_trait_seen(void *user, int victim, int attacker) { (void)user; mp_trait_args[0] = victim; mp_trait_args[1] = attacker; return mp_trait_factor; }
 static void multiplayer_teams(void) {
     gameplay_init(&game, 1, 2);
     CHECK(gameplay_factions_hostile(&game, GP_PLAYER, GP_COVENANT) && !gameplay_factions_hostile(&game, GP_PLAYER, GP_HUMAN) &&
           !gameplay_factions_hostile(&game, GP_PLAYER, GP_MP_FACTION0), "no match: campaign relations, an MP faction is nobody's");
     gameplay_mp_t mp;
     memset(mp.team, -1, sizeof(mp.team));
-    mp.damage = mp_damage_seen; mp.user = NULL; mp.damage_scale = 1.0f;
+    mp.damage = mp_damage_seen; mp.user = NULL; mp.damage_scale = 1.0f; mp.trait_scale = NULL;
     mp.team[GP_PLAYER] = 0;
     for (int i = 0; i < 7; i++) mp.team[GP_MP_FACTION0 + i] = (int8_t)(i + 1);   /* free for all: every slot its own team */
     gameplay_mp_set(&mp);
@@ -143,6 +146,16 @@ static void multiplayer_teams(void) {
         gameplay_hitscan(&game, eye, direction, 50, 20, &w);
         CHECK(mp_seen.calls == 2 && mp_seen.amount > 0.0f && mp_seen.amount < full * 0.5f + 0.001f && mp_seen.amount > full * 0.5f - 0.001f, "damage_scale: every hit x the match multiplier");
         mp.damage_scale = 1.0f;
+        mp.trait_scale = mp_trait_seen;   /* game_engine_get_damage_multiplier's traits (game_engine.c:7706-7715): the callback's product multiplies the hit; it is told victim and attacker */
+        mp_trait_factor = 1.5f; mp_trait_args[0] = mp_trait_args[1] = -99;
+        game.actors[bot].health = 100.0f; game.actors[bot].shield = 0.0f;
+        gameplay_hitscan(&game, eye, direction, 50, 20, &w);
+        CHECK(mp_seen.calls == 3 && mp_trait_args[0] == bot && mp_trait_args[1] == -1 && mp_seen.amount > full * 1.5f - 0.001f && mp_seen.amount < full * 1.5f + 0.001f, "trait_scale: x1.5 extra damage, told the victim and the attacker");
+        mp_trait_factor = 0.5f;
+        game.actors[bot].health = 100.0f; game.actors[bot].shield = 0.0f;
+        gameplay_hitscan(&game, eye, direction, 50, 20, &w);
+        CHECK(mp_seen.calls == 4 && mp_seen.amount > full * 0.5f - 0.001f && mp_seen.amount < full * 0.5f + 0.001f, "trait_scale: x0.5 damage resistant");
+        mp.trait_scale = NULL;
         CHECK(gameplay_mp_get() == &mp, "gameplay_mp_get: the hook");
     }
     gameplay_mp_set(NULL);

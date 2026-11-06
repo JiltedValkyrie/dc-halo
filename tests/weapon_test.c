@@ -932,6 +932,26 @@ static void melee_swing(void) {
     weapon_melee_begin(&w, 0);
     int ev = weapon_melee_update(&w, 5 * TICK);
     CHECK((ev & WPN_MELEE_HIT) && w.melee_ticks == 34 - 5, "a slow frame runs 5 ticks (blow at the fifth call of one: it is inside)");
+    /* a carried object's own melee (level.c ball_melee: weapons ball melee, 28 frames, key frame 6): its frames, not the gun's; the gun's melee flags do not gate it */
+    wpn_melee_t ball;
+    memset(&ball, 0, sizeof(ball));
+    ball.fp_ticks = 28; ball.key_frame = 6; ball.damage_sound = ball.anim_sound = WPN_NONE;
+    weapon_init(&w);
+    CHECK(weapon_melee_begin_with(&w, 1, &ball) == 0, "the ball does not swing zoomed");
+    CHECK(weapon_melee_begin_with(&w, 0, &ball) == 1 && w.melee_ticks == 21 && w.melee_attack_tick == 15, "28 frames: 28 - 7 = 21 ticks, the blow at 28 - 6 - 7 = 15 (%d, %d)", w.melee_ticks, w.melee_attack_tick);
+    CHECK(weapon_melee_begin_with(&w, 0, &ball) == 0, "no second ball swing while one is under way");
+    hits = 0; calls = 0; hit_call = 0;
+    while (weapon_melee_busy(&w) && calls < 100) {
+        int e = weapon_melee_update(&w, TICK);
+        calls++;
+        if (e & WPN_MELEE_HIT) { hits++; hit_call = calls; }
+    }
+    CHECK(hits == 1 && hit_call == 7 && calls == 21, "the ball's one blow on the seventh tick (key frame 6 after the first), 21 ticks (%d %d %d)", hits, hit_call, calls);
+    w.trigger_state = WPN_TRIGGER_CHARGING;
+    CHECK(weapon_melee_begin_with(&w, 0, &ball) == 1, "a charging gun trigger does not stop the ball's blow");
+    weapon_init(&w);
+    ball.fp_ticks = 0;
+    CHECK(weapon_melee_begin_with(&w, 0, &ball) == 0, "a melee record with no frames cannot swing");
 }
 
 /* the real files: the melee numbers of a10's pistol and rifle and the material sound table */

@@ -615,6 +615,7 @@ typedef struct {
     void (*damage)(void *user, int victim, int attacker, float amount);
     void *user;
     float damage_scale;   /* every hit's multiplier in the match (1 for the default variants) */
+    float (*trait_scale)(void *user, int victim, int attacker);   /* game_engine_get_damage_multiplier's trait part (game_engine.c:7706-7715: attacker EXTRA DAMAGE x1.5, victim DAMAGE RESISTANT x0.5); NULL: 1 */
 } gameplay_mp_t;
 const gameplay_mp_t *gameplay_mp_get(void);   /* the match hook, NULL outside a match (level_multiplayer's assert) */
 void gameplay_mp_set(const gameplay_mp_t *mp);

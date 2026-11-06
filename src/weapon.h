@@ -561,6 +561,7 @@ int weapon_switch(weapon_t *w);
  * frames. update: runs the swing on the 30 Hz tick (fire is ignored meanwhile: the weapon is busy, units.c:6011) and returns
  * WPN_MELEE_* events. busy: a swing is under way. */
 int weapon_melee_begin(weapon_t *w, int zoomed);
+int weapon_melee_begin_with(weapon_t *w, int zoomed, const wpn_melee_t *m);   /* a carried object's melee (the ball: level.c ball_melee): its own frames and key frame, the gun's melee flags and triggers do not gate it */
 int weapon_melee_update(weapon_t *w, float dt);
 int weapon_melee_busy(const weapon_t *w);
 /* The player carries two weapons (units.c MAXIMUM_WEAPONS_PER_UNIT). weapon_give adds one by rounds (starting profiles, debug; 0 when
