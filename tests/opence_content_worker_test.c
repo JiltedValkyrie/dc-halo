@@ -48,7 +48,7 @@ static void *entry(void *arg) {
     return 0;
 }
 kthread_t *thd_create_ex(const kthread_attr_t *attr, void *(*fn)(void *), void *arg) {
-    CHECK(!attr->create_detached && attr->stack_size==16*1024 && attr->prio==PRIO_DEFAULT+1);
+    CHECK(!attr->create_detached && attr->stack_size==16*1024 && attr->prio==PRIO_DEFAULT);
     CHECK(live_threads==0);
     if (fail_create) return NULL;
     kthread_t *thread=calloc(1,sizeof *thread); if (!thread) return NULL;

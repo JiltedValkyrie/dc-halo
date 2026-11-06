@@ -22,6 +22,12 @@ int mp_data_poll_native(int *error){
 }
 void mp_data_cancel(void){cancelled=1;}
 const opence_transport_io_t *opence_transport_socket_io(void){return NULL;}
+int xp_route_start(const char *i){(void)i;return -1;}
+int xp_route_state(void){return 0;}
+unsigned xp_route_failure(void){return 0;}
+void xp_route_stop(void){}
+int xp_route_drained(void){return 1;}
+const opence_transport_io_t *xp_route_io(void){return NULL;}
 int opence_transport_init(opence_transport_t *t,opence_session_t *s,const opence_transport_io_t *io,void *c,const char *a,const char *b,void *u,size_t n){
     (void)io;(void)c;(void)a;(void)b;(void)u;(void)n;memset(t,0,sizeof *t);t->session=s;return 1;}
 void opence_transport_close(opence_transport_t *t){(void)t;}
