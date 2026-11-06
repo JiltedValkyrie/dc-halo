@@ -8,6 +8,8 @@ No merge to Build 14/main, service deployment, release image or version credit.
 **Build and test instructions:** [First Flycast / Dreamcast test](CHUPATHINGY_HARDWARE_TEST.md).
 The canonical tracker is `docs/plans/FEATURE_GAPS.md`, row F-PVP-CHUPATHINGY.
 
+**Owner requirement, 2026-11-06:** Public catalog browsing and native invite-route joining are required POC scope, not an optional later enhancement. See [target design](CHUPATHINGY_TARGET_DESIGN.md) and [next-steps handover](HANDOVER_CHUPATHINGY_20261106.md). They describe work still required; the current runtime remains direct-address only.
+
 ## Architecture and current scope
 
 Keep DCE's native renderer/engine and DCE v7 multiplayer. Use the existing native
