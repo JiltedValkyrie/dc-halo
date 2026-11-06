@@ -166,6 +166,7 @@ static int fx_scorch_surface(const float pos[3], const float into[3], float reac
 #include "phys_split.h"
 #include "coll_prof.h"   /* the perf overlay's Collision and Models pages */
 #include "mover_prof.h"   /* ... and its Mover page */
+#include "catchup_cap.h"   /* F-FRAMETIME-CATCHUP: the adaptive catch-up cap, level.c ft_frame_end */
 #include "io_prof.h"       /* ... the game thread's disc time by caller (IOPROF rows, the IO ms on a Hitch row) */
 #include <stddef.h>
 #include "portal_adj.h"
@@ -24685,6 +24686,139 @@ static void camdiag_print(const char *why, uint64_t frame_us) {
            (unsigned long)frame_chunks, (unsigned long)chunk_order_count, (unsigned long)frame_detail_chunks, (unsigned long)frame_transforms,
            (unsigned long)frame_vertices, (unsigned long)frame_triangles, (unsigned long)(prof_budget_hits - frame_budget_start), pv[3], pv[0], pv[1], pv[2], pbad);
 }
+/* F-FRAMETIME-CATCHUP (docs/plans/FEATURE_GAPS.md; Lead 2026-11-06). The adaptive catch-up cap is catchup_cap.h and is in EVERY image: catchup_frame takes each finished frame, a change lowers or restores
+ * gameplay_step_cap (gameplay.c: the ticks a frame may run) and sends ONE "CATCHUP" row (8 a session). The diagnostics below are compiled ONLY into SERIAL_VERBOSE images (PARITYTEST, debug): the per-frame
+ * step and tick timing, the HITCHX rows of a hitch (> 100 ms) and the FRAMESUM row of 120 frames. A release image has none of that code (stubs). The HITCHX rows are built inside the hitch frame
+ * into a small ring (FT_RING_LINES x FT_LINE B, malloc'd on the first hitch) and sent one a frame by ft_pump, never inside the frame that built them: 115200 baud is 1 KB in 94 ms. */
+static catchup_t catchup;
+static uint8_t catchup_rows;
+static void catchup_apply(void) {   /* the state changed: set the cap, one row (8 a session, every image) */
+    const unsigned old = gameplay_step_cap;
+    gameplay_step_cap = catchup_cap(&catchup, GP_MAX_STEPS);
+    if (catchup_rows >= 8u) return;
+    catchup_rows++;
+    if (catchup.reduced)
+        printf("CATCHUP cap %u -> %u: %lu frames over %u ms in %lu ms (mean %lu ms)\n", old, gameplay_step_cap, (unsigned long)catchup.slow_frames, CATCHUP_ENTER_US / 1000u,
+               (unsigned long)(catchup.slow_us / 1000u), (unsigned long)(catchup.slow_us / 1000u / (catchup.slow_frames ? catchup.slow_frames : 1u)));
+    else printf("CATCHUP cap %u -> %u: %u frames in a row under %u ms\n", old, gameplay_step_cap, CATCHUP_LEAVE_FRAMES, CATCHUP_LEAVE_US / 1000u);
+}
+#if SERIAL_VERBOSE
+#define FT_ON() (serial_verbose || CAMDIAG || show_stats >= 2)
+#define FT_TICKS 8u
+typedef struct { unsigned owed, clamp, cap, drop0; uint32_t tick_us[FT_TICKS], tick_coll_us[FT_TICKS], ai_us[FT_TICKS]; uint8_t ticks, ai_ticks; } ft_frame_t;
+static ft_frame_t ft;   /* this frame's steps and tick timings; ft_frame_end clears it */
+static uint64_t ft_t0, ft_c0, ft_phys_prev_us[PS_PARTS];
+static uint32_t ft_phys_prev_calls[PS_PARTS], ft_phys_us[PS_PARTS], ft_phys_calls[PS_PARTS];   /* this frame's FP_PHYSICS split (microseconds, entries) */
+static const char *const ft_part_name[PS_PARTS] = { "out", "plyr", "dev", "veh", "settle", "walk", "move", "probe", "corpse", "trace", "sight" };
+typedef struct { unsigned frames, hist[5], steps, full, drop0, probes, probe_steps, moves, mover_us, worst_us; float worst_pos[3]; int worst_map; } ft_window_t;
+static ft_window_t ft_win;
+#define FT_RING_LINES 11u
+#define FT_LINE 232u
+static char *ft_ring;
+static uint8_t ft_head, ft_count;
+static uint32_t ft_lost;
+static uint64_t ft_phys_total_us(void) { uint64_t t = 0; for (unsigned i = PS_PLAYER; i < PS_PARTS; i++) t += phys_split.us[i]; return t; }
+static void ft_tick_hook(unsigned step, int end) {   /* gameplay_update's tick, before (end 0) and after (end 1): its microseconds and the collision share of them */
+    if (step >= FT_TICKS) return;
+    const uint64_t now = timer_us_gettime64(), coll = ft_phys_total_us();
+    if (!end) { ft_t0 = now; ft_c0 = coll; return; }
+    ft.tick_us[step] = (uint32_t)(now - ft_t0); ft.tick_coll_us[step] = (uint32_t)(coll - ft_c0);
+    if (step + 1u > ft.ticks) ft.ticks = (uint8_t)(step + 1u);
+}
+static void ft_before_update(float dt) {   /* just before gameplay_update */
+    gameplay_tick_hook = FT_ON() ? ft_tick_hook : NULL;
+    if (!gameplay_tick_hook) return;
+    ft.owed = (unsigned)((gameplay.accumulator + dt + 0.000001f) * (1.0f / GP_STEP));
+    ft.cap = gameplay_step_cap; ft.drop0 = gameplay.dropped_ticks;
+}
+static void ft_after_update(void) { if (gameplay_tick_hook) ft.clamp = gameplay.dropped_ticks - ft.drop0; }
+static void ft_phys_sample(int fresh) {   /* once a frame in physdiag_frame, BEFORE the window resets phys_split: this frame's share */
+    for (unsigned i = 0; i < PS_PARTS; i++) {
+        ft_phys_us[i] = fresh ? 0u : (uint32_t)(phys_split.us[i] - ft_phys_prev_us[i]);
+        ft_phys_calls[i] = fresh ? 0u : phys_split.calls[i] - ft_phys_prev_calls[i];
+        ft_phys_prev_us[i] = phys_split.us[i]; ft_phys_prev_calls[i] = phys_split.calls[i];
+    }
+}
+static void ft_phys_prev_clear(void) { memset(ft_phys_prev_us, 0, sizeof(ft_phys_prev_us)); memset(ft_phys_prev_calls, 0, sizeof(ft_phys_prev_calls)); }
+static void ft_push(const char *line) {
+    if (!ft_ring) ft_ring = malloc(FT_RING_LINES * FT_LINE);
+    if (!ft_ring) return;
+    if (ft_count >= FT_RING_LINES) { ft_lost++; return; }
+    char *slot = ft_ring + (size_t)((ft_head + ft_count) % FT_RING_LINES) * FT_LINE;
+    strncpy(slot, line, FT_LINE - 1u); slot[FT_LINE - 1u] = 0;
+    ft_count++;
+}
+static void ft_pump(void) {   /* one row a frame, the oldest; called before this frame's hitch rows are built */
+    if (!ft_count) return;
+    printf("%s\n", ft_ring + (size_t)ft_head * FT_LINE);
+    ft_head = (uint8_t)((ft_head + 1u) % FT_RING_LINES); ft_count--;
+}
+static void ft_hitch_rows(unsigned n) {   /* the two HITCHX rows of hitch #n (frame_profile.hitch_us / hitch_total are this frame's) */
+    char b[FT_LINE + 64];
+    const unsigned long f_ms = (unsigned long)(frame_profile.hitch_total / 1000u);
+    int k = snprintf(b, sizeof(b), "HITCHX1 #%u F %lu map %d %s cap %u/%u | run %u owed %u clamp %u ai %u |", n, f_ms, (int)map_current(), catchup.reduced ? "HALF" : "FULL", ft.cap ? ft.cap : gameplay_step_cap,
+                     (unsigned)GP_MAX_STEPS, (unsigned)sim_gp_f, ft.owed, ft.clamp, (unsigned)sim_ai_f);
+    for (unsigned t = 0; t < ft.ticks && k > 0 && k < (int)FT_LINE; t++)
+        k += snprintf(b + k, sizeof(b) - (size_t)k, " t%u %lu/c%lu/a%lu", t + 1u, (unsigned long)(ft.tick_us[t] / 1000u), (unsigned long)(ft.tick_coll_us[t] / 1000u), (unsigned long)(ft.ai_us[t] / 1000u));
+    if (k > 0 && k < (int)FT_LINE) k += snprintf(b + k, sizeof(b) - (size_t)k, " | io %lu", (unsigned long)(io_prof.last_us / 1000u));
+    ft_push(b);
+    unsigned occ = 0, awake = 0, dorm = 0, dead = 0;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *a = &gameplay.actors[i];
+        if (!a->occupied) continue;
+        occ++;
+        if (a->state == GP_DEAD) dead++; else if (a->dormant) dorm++; else awake++;
+    }
+    unsigned top = PS_PLAYER;
+    for (unsigned i = PS_PLAYER; i < PS_PARTS; i++) if (ft_phys_us[i] > ft_phys_us[top]) top = i;
+    k = snprintf(b, sizeof(b), "HITCHX2 #%u act %u/%u/%u/%u |", n, occ, awake, dorm, dead);
+    for (unsigned i = PS_PLAYER; i < PS_PARTS && k > 0 && k < (int)FT_LINE; i++)
+        if (ft_phys_us[i] >= 1000u) k += snprintf(b + k, sizeof(b) - (size_t)k, " %s %lu/%lu", ft_part_name[i], (unsigned long)(ft_phys_us[i] / 1000u), (unsigned long)ft_phys_calls[i]);
+    if (k > 0 && k < (int)FT_LINE) k += snprintf(b + k, sizeof(b) - (size_t)k, " | top %s | mv %lu wk %lu pr %lu/%lu us %lu | %.0f %.0f %.0f veh %d heap %luK",
+                                              ft_part_name[top], (unsigned long)amove_f.moves, (unsigned long)amove_f.player_steps, (unsigned long)amove_f.probes, (unsigned long)amove_f.probe_steps,
+                                              (unsigned long)amove_f.us, (double)cam[0], (double)cam[1], (double)cam[2], player_vehicle, (unsigned long)(sys_free_ram() / 1024u));
+    ft_push(b);
+}
+static void ft_window_row(void) {
+    const ft_window_t *w = &ft_win;
+    const double fr = w->frames ? (double)w->frames : 1.0;
+    printf("FRAMESUM map %d frames %u F<33 %u <50 %u <67 %u <100 %u >=100 %u | steps/fr %.2f at-cap %u dropped %lu | cap %u/%u %s | mover/tick mv %.1f pr %.1f/%.1f us %lu | worst %lu ms at %.0f %.0f %.0f\n",
+           w->worst_map, w->frames, w->hist[0], w->hist[1], w->hist[2], w->hist[3], w->hist[4], (double)w->steps / fr, w->full, (unsigned long)(gameplay.dropped_ticks - w->drop0),
+           gameplay_step_cap, (unsigned)GP_MAX_STEPS, catchup.reduced ? "HALF" : "FULL", w->steps ? (double)w->moves / (double)w->steps : 0.0, w->steps ? (double)w->probes / (double)w->steps : 0.0,
+           w->steps ? (double)w->probe_steps / (double)w->steps : 0.0, (unsigned long)(w->steps ? w->mover_us / w->steps : 0u), (unsigned long)(w->worst_us / 1000u),
+           (double)w->worst_pos[0], (double)w->worst_pos[1], (double)w->worst_pos[2]);
+}
+static void ft_frame_diag(const uint32_t f_us) {   /* the histogram, the 120-frame row, the next frame's clean slate */
+    if (FT_ON()) {
+        ft_window_t *w = &ft_win;
+        if (!w->frames) w->drop0 = gameplay.dropped_ticks;
+        w->hist[f_us < 33334u ? 0 : f_us < 50000u ? 1 : f_us < 66667u ? 2 : f_us < 100000u ? 3 : 4]++;
+        w->steps += (unsigned)sim_gp_f; w->full += sim_gp_f >= gameplay_step_cap && gameplay_step_cap > 0;
+        w->moves += amove_f.moves; w->probes += amove_f.probes; w->probe_steps += amove_f.probe_steps; w->mover_us += amove_f.us;
+        if (f_us > w->worst_us) { w->worst_us = f_us; w->worst_map = (int)map_current(); memcpy(w->worst_pos, cam, sizeof(w->worst_pos)); }
+        if (++w->frames >= 120u) { ft_window_row(); memset(w, 0, sizeof(*w)); }
+    }
+    memset(&ft, 0, sizeof(ft));
+}
+#define FT_AI_T0() (FT_ON() ? timer_us_gettime64() : 0)
+#define FT_AI_DONE(t0, steps) do { if ((t0) && (steps) <= FT_TICKS) { ft.ai_us[(steps) - 1u] = (uint32_t)(timer_us_gettime64() - (t0)); ft.ai_ticks = (uint8_t)(steps); } } while (0)
+#else
+#define FT_ON() 0
+#define ft_before_update(dt) ((void)0)
+#define ft_after_update() ((void)0)
+#define ft_phys_sample(fresh) ((void)0)
+#define ft_phys_prev_clear() ((void)0)
+#define ft_pump() ((void)0)
+#define ft_hitch_rows(n) ((void)0)
+#define ft_frame_diag(f_us) ((void)0)
+#define FT_AI_T0() 0
+#define FT_AI_DONE(t0, steps) ((void)(t0))
+#endif
+static void ft_frame_end(void) {   /* the last thing a frame does, after frame_profile_finish and the hitch log */
+    const uint32_t f_us = (uint32_t)frame_profile.last_total;
+    if (catchup_frame(&catchup, f_us)) catchup_apply();
+    ft_frame_diag(f_us);
+}
 /* PHYSDIAG (diagnostic only, no gameplay change): every 120 frames at DEBUG INFO VERBOSE or higher (or -DCAMDIAG=1), the "Collision + physics" phase split by
  * caller (src/phys_split.h), averaged over those frames: "PHYSDIAG map M frames N ms/frame T: plyr ms/calls dev .. veh .. settle .. walk .. move .. probe .. corpse ..
  * trace .. sight ..", ms per frame and entries per frame. The window starts again with each level or cutscene (fresh: camdiag_frame's own reset). */
@@ -24696,7 +24830,8 @@ static void physdiag_frame(int fresh) {
     coll_page_frame(fresh);
     model_page_frame(fresh);
     mover_page_frame(fresh);
-    if (fresh) { phys_split_reset(&phys_split, now); return; }
+    if (FT_ON()) ft_phys_sample(fresh);   /* F-FRAMETIME-CATCHUP: this frame's share, before the window resets */
+    if (fresh) { phys_split_reset(&phys_split, now); ft_phys_prev_clear(); return; }
     if (++phys_split.frames < 120) return;
     if (CAMDIAG || show_stats >= 2) {
         char line[256];
@@ -24705,6 +24840,7 @@ static void physdiag_frame(int fresh) {
     }
     amove_resets = amove_psteps = amove_moves = 0;
     phys_split_reset(&phys_split, now);
+    ft_phys_prev_clear();
 }
 static int camdiag_frame(uint64_t frame_us) {   /* 1: this frame was the SLOW crossing (the VERBOSE BSP view marks it) */
     static const void *seen_chunks;
@@ -25074,6 +25210,7 @@ static void render_world(void) {
     bsd_feed(camdiag_frame(frame_profile.last_total));   /* the VERBOSE BSP view takes the frame just closed (nothing with its tab closed) */
     UPD_MARK("render+swap");
     upd_split_row((uint32_t)frame_profile.last_total);
+    if(FT_ON()) ft_pump();   /* F-FRAMETIME-CATCHUP: one HITCHX row a frame, the ones an earlier hitch frame built */
     if(frame_profile.hitch_new) {   /* Vita beta.3 style hitch log: which buckets ate a >100 ms frame. Capped so the console cannot become the hitch. */
         static const char *const names[FP_JOBS]={"update","vis","bsp","models","anim","audio","upload","wait","present","hud","other","ai","physics","script","actors","fx","detail","input","shadow","vblank","overlay"};
         char buf[200];int n=snprintf(buf,sizeof(buf),"Hitch #%u %lums:",frame_profile.hitches,(unsigned long)(frame_profile.hitch_total/1000));
@@ -25085,9 +25222,10 @@ static void render_world(void) {
             for(unsigned i=0;i<IOS_N&&n>0&&n<(int)sizeof(buf);i++)
                 if(IO_ACC_US(io_prof.last[i])>=1000) n+=snprintf(buf+n,sizeof(buf)-(size_t)n," %s %lu",io_names[i],(unsigned long)(IO_ACC_US(io_prof.last[i])/1000));
         }
-        if(frame_profile.hitches<=40) printf("%s\n",buf);
+        if(frame_profile.hitches<=40) { printf("%s\n",buf); if(FT_ON()) ft_hitch_rows(frame_profile.hitches); }   /* the cap of 40 is shared with the HITCHX rows */
         frame_profile.hitch_new=0;
     }
+    ft_frame_end();
     if(frame_profile.valid) {
         prof_worst_ms=(uint32_t)(frame_profile.worst_ms+.5);
         fps_shown=(float)(1000.0/frame_profile.frame_ms);
@@ -30593,7 +30731,7 @@ static unsigned ff_route_first;   /* the unit the next tick starts with (round r
 static void firefight_routes_tick(float dt) {
     if (!ff_world.bsp) return;
     unsigned ticks = 0;
-    for (ff_route_acc += dt; ff_route_acc >= GP_STEP && ticks < GP_MAX_STEPS; ticks++) ff_route_acc -= GP_STEP;
+    for (ff_route_acc += dt; ff_route_acc >= GP_STEP && ticks < gameplay_step_cap; ticks++) ff_route_acc -= GP_STEP;
     if (ff_route_acc > GP_STEP) ff_route_acc = 0.0f;
     if (!ticks) return;
     ai_nav_build();
@@ -30632,7 +30770,7 @@ static void firefight_routes_tick(float dt) {
 static float ff_bots_acc;
 static void firefight_bots_steer(float dt) {
     unsigned ticks = 0;
-    for (ff_bots_acc += dt; ff_bots_acc >= GP_STEP && ticks < GP_MAX_STEPS; ticks++) ff_bots_acc -= GP_STEP;
+    for (ff_bots_acc += dt; ff_bots_acc >= GP_STEP && ticks < gameplay_step_cap; ticks++) ff_bots_acc -= GP_STEP;
     if (ff_bots_acc > GP_STEP) ff_bots_acc = 0.0f;
     if (!ticks || !ff_world.bsp || ff_allies.nogo) return;
     ai_nav_build();
@@ -30754,11 +30892,14 @@ static void ai_frame(float dt) {
     ai_world_t world={NULL,ai_navigation.portal_count>0 ? &ai_navigation : NULL,ai_trace,&combat_world,ai_body_trace,level_board_dest};
     /* PERF_PLAN phase 6 item 7 [D]: the catch-up cap of gameplay_update (gameplay.h GP_MAX_STEPS), with its clip and epsilon, so the AI and the
      * combat update always run the same number of ticks; the ticks over the cap are dropped (gameplay.dropped_ticks counts the frames). */
-    float step_dt=dt>GP_STEP*GP_MAX_STEPS ? GP_STEP*GP_MAX_STEPS : dt;
+    const unsigned step_cap=gameplay_step_cap;   /* F-FRAMETIME-CATCHUP: GP_MAX_STEPS at rest, half of it while the frames are sustained-slow (catchup_cap.h) */
+    float step_dt=dt>GP_STEP*step_cap ? GP_STEP*step_cap : dt;
     unsigned steps=0;
-    for(ai_acc+=step_dt;ai_acc+0.000001f>=GP_STEP && steps++<GP_MAX_STEPS;) {
+    for(ai_acc+=step_dt;ai_acc+0.000001f>=GP_STEP && steps++<step_cap;) {
         ai_acc-=GP_STEP;if(ai_acc<0.0f) ai_acc=0.0f;
+        const uint64_t ft_a0=FT_AI_T0();
         prof_ai_ticks++;vehicle_boarding_tick();ai_update(&ai_state,&ai_data,&campaign,&gameplay,&world);
+        FT_AI_DONE(ft_a0,steps);
     }
     unload_watch_frame();
 }
@@ -34835,6 +34976,7 @@ resident_fallback:
     load_phase("viewmodel/fx");
     load_files_report();
     io_prof_reset(&io_prof);   /* the load's reads are not the first frame's IO (IOPROF / Hitch rows) */
+    catchup_reset(&catchup);gameplay_step_cap=GP_MAX_STEPS;   /* F-FRAMETIME-CATCHUP: a new level starts at the full catch-up cap */
     /* ... and the load's time is not the first frame's (b15 'Hitch #2 49333ms: update 38172' was the 49 s load counted as one frame): the frame clock starts here */
     memset(frame_profile.us, 0, sizeof(frame_profile.us)); frame_profile.start = frame_profile.last = timer_us_gettime64(); frame_profile.job = FP_UPDATE;
     if (campaign_mode && !firefight_mode && !cinema_mode && !dbg_upfails && !(dbg_bits & MENU_DBG_KEEPNAMES)) {   /* DEBUG KEEP TAG NAMES / UPFAILS: kept */   /* RAM (her a30 / b30 reports 2026-10-27): the tag names the game no longer reads go back to the heap (UPFAILS keeps them: a failure in play reads its name) */
@@ -34861,7 +35003,7 @@ resident_fallback:
         float dt = (now - last) * 0.001f;
         last = now;
 #if DCE_MULTIPLAYER
-        if (dt > GP_STEP * GP_MAX_STEPS) dt = GP_STEP * GP_MAX_STEPS;   /* MP: the walk and the look cover the frame the game ticks cover (200 ms), not 100 ms of it */
+        if (dt > GP_STEP * gameplay_step_cap) dt = GP_STEP * gameplay_step_cap;   /* MP: the walk and the look cover the frame the game ticks cover (200 ms, 100 ms while the cap is halved), not 100 ms of it */
 #else
         if (dt > 0.1f) dt = 0.1f;
 #endif
@@ -35486,7 +35628,9 @@ after_input:
             UPD_MARK("ai_frame");
             gameplay_set_player_aim(&gameplay,aim_fwd);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
             skull_frame();   /* #33 BANDANNA / MYTHIC / BOOM, once a gameplay update */
+            ft_before_update(dt);
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
+            ft_after_update();
             pickups_physics_frame();   /* F124: the dropped pickups fall to the floor, one trace a falling pickup a tick */
             aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (her c40 "infinite fire" report) */
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */

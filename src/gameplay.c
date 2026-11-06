@@ -22,6 +22,8 @@ static float actor_aim_scale[GP_MAX_ACTORS][2];  /* per actor slot (gameplay_set
 #include "perception.h"   /* stage 1 enemy perception from the actor tags, behind gameplay_set_perception (default off) */
 
 _Static_assert(GP_KINDS == CP_ACTOR_KINDS, "coll_prof.h names the actor kinds");
+unsigned gameplay_step_cap = GP_MAX_STEPS;   /* F-FRAMETIME-CATCHUP: the ticks a frame may run now (catchup_cap.h lowers it while the frames are sustained-slow), never above GP_MAX_STEPS */
+void (*gameplay_tick_hook)(unsigned step, int end);   /* diagnostics: called before (end 0) and after (end 1) each tick of gameplay_update when set (level.c, SERIAL FULL) */
 cp_ctx_t cp_ctx = { CW_OTHER, CP_ENT_NONE };   /* who the traces and moves in progress are for (coll_prof.h) */
 #define GP_SENSE_BUDGET 4
 _Static_assert(GP_MAX_ACTORS % GP_SENSE_BUDGET == 0, "a sense() visit period is GP_MAX_ACTORS / GP_SENSE_BUDGET ticks exactly (GP_SIGHT_FRESH, the perception clock)");
@@ -4456,11 +4458,13 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
     float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
     CP_PUSH(CW_OTHER, CP_ENT_NONE);
     memcpy(g->player_pos, feet, sizeof(g->player_pos));
-    if (dt > GP_STEP * GP_MAX_STEPS) { g->dropped_ticks++; dt = GP_STEP * GP_MAX_STEPS; }
+    const unsigned cap = gameplay_step_cap < 1u ? 1u : gameplay_step_cap > GP_MAX_STEPS ? GP_MAX_STEPS : gameplay_step_cap;
+    if (dt > GP_STEP * cap) { g->dropped_ticks++; dt = GP_STEP * cap; }
     if (g->tick) track_player_velocity(g, previous, dt);
     g->accumulator += dt;
     unsigned steps = 0;
-    while (g->accumulator + 0.000001f >= GP_STEP && steps++ < GP_MAX_STEPS) {
+    while (g->accumulator + 0.000001f >= GP_STEP && steps++ < cap) {
+        if (gameplay_tick_hook) gameplay_tick_hook(steps - 1u, 0);
         g->accumulator -= GP_STEP;
         if (g->accumulator < 0.0f) g->accumulator = 0.0f;
         g->tick++;
@@ -4507,6 +4511,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         }
         CP_SET(CW_OTHER, CP_ENT_NONE);
         update_projectiles(g, world);
+        if (gameplay_tick_hook) gameplay_tick_hook(steps - 1u, 1);
     }
     CP_POP();
 }
