@@ -305,6 +305,19 @@ static void official_tests(void) {
     ca_present = 1;
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
+    /* Both dedicated, same list fields: only the key hash in the invite earns the row. */
+    { static char two[800]; const char *tail = "\t2\t0\t2\t1\t41\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+      snprintf(two, sizeof two, "%s\tHalo Dreamcast\thangemhigh%s%s\t" CROSSPLAY_OFFICIAL_NAME "\thangemhigh%s",
+               CROSSPLAY_OFFICIAL_INVITE, tail, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", tail);
+      fetch(two);
+      CHECK(v->count == 2 && !v->feed_down);
+      CHECK(v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh"));
+      CHECK(!v->rows[1].official && !v->rows[1].joinable && v->rows[1].reason == CP_REASON_DEDICATED); }
+    /* No list: the pin itself names what the server plays. */
+    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL;
+    crossplay_provider_refresh(); drain();
+    CHECK(v->count == 1 && !strcmp(v->rows[0].map, "hangemhigh"));
+    mock_error = 0;
     (void)stranger;
     crossplay_provider_cancel();
 }
