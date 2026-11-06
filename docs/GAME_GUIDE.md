@@ -431,6 +431,7 @@ A faint row takes the cursor but A and LEFT / RIGHT do nothing on it. The multip
 | TEAM | RED, BLUE (TEAM SLAYER only; bots split across both teams) | RED |
 | SCORE | 10, 15, 25, 50 kills to win; a new GAME TYPE takes its standard: SLAYER 15, TEAM SLAYER 50 | 15 |
 | BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s); faint with BOTS | NORMAL |
+| VEHICLES | ON, OFF; faint on a map without vehicles. Same choice as GAME OPTIONS, VEHICLE SET. With a dial-up console in the match: ON holds 2 players, OFF holds 4, bots count | the game type's own |
 | JOIN IN PROGRESS | ON (new players can join while the match runs), OFF; faint in a match with no network rules or with crossplay. A dropped player may come back within 120 s either way | ON |
 | GAME OPTIONS | DEFAULT or CUSTOM: the same hub as on MULTIPLAYER | DEFAULT |
 | START | opens the match on HOST and waits for a player | |
