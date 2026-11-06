@@ -16,6 +16,7 @@
 #define DCE_MP_LOBBY_H
 #include <stddef.h>
 #include "net_play.h"
+#include "mp_types.h"
 #include "net_pregame.h"
 #include "net_roster.h"
 #include "mp_data.h"
@@ -40,7 +41,7 @@ typedef struct {
 } mp_lobby_t;
 /* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap. */
 static inline int mp_lobby_rules_valid(const net_match_t *m) {
-    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_NET_MAPS && net_game_valid(m->gametype, m->score);
+    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_NET_MAPS && mp_type_on_map(m->gametype, m->map) && net_game_valid(m->gametype, m->score);
 }
 static inline void mp_lobby_games_reset(mp_lobby_t *l) {
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) { net_pregame_reset(&l->game[i]); l->roster_sent[i] = 0; l->roster_ms[i] = 0; }

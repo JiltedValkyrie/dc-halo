@@ -25,6 +25,9 @@ static inline int mp_type_step(int type, int dir) {
     return MP_TYPE_SLAYER;
 }
 
+/* F-MP-H2-MODES: the Halo 2 maps (mp_maps rows 13-15) have no netgame flags: Slayer and Team Slayer only, until Build 15 */
+static inline int mp_type_on_map(int type, int map) { return map < 13 || type == MP_TYPE_SLAYER || type == MP_TYPE_TEAM_SLAYER; }
+
 static inline int mp_type_valid(int type) { return type >= 0 && type < MP_TYPE_COUNT; }
 
 /* the type's retail variant (an unknown type: Slayer) */
