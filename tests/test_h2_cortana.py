@@ -630,10 +630,27 @@ class RealTiers(unittest.TestCase):
         cls.tiers = hc.tier_meshes(hc.load_h1())
 
     def test_tiers_are_halo_2s_own_sections(self):
+        """Halo 2's sections (HIDE_LAYERS off); Balanced + L6 teeth, Fidelity with Balanced's face (F-CORTANA-FACE, #34)."""
         self.assertEqual({t: len(m["triangles"]) for t, m in self.tiers.items()},
-                         {"performance": 1162, "balanced": 1820, "fidelity": 2688})   # Halo 2's sections unchanged (HIDE_LAYERS off)
+                         {"performance": 1162, "balanced": 1844, "fidelity": 2510})
         self.assertEqual({t: len(m["positions"]) for t, m in self.tiers.items()},
-                         {"performance": 1569, "balanced": 1806, "fidelity": 1999})
+                         {"performance": 1569, "balanced": 1838, "fidelity": 1967})
+
+    def test_balanced_and_up_share_one_face(self):
+        """Her ruling 2026-11-06 (#34): Balanced keeps its own head skin and eyes, gains the L6 teeth; Fidelity takes that face."""
+        bal, fid = hc.tier_section("balanced"), hc.tier_section("fidelity")
+        l4 = hc.load_h2(hc.H2_SOURCE, hc.TIER_LODS["balanced"])
+        short = [s.rsplit("\\", 1)[-1] for s in bal["shaders"]]
+        def face(h):
+            m = np.isin(h["materials"], [short.index(n) for n in ("cortana_head", "cortana_eyes", "cortana_teeth")])
+            t = h["triangles"][m]
+            return np.sort(h["positions"][t].reshape(len(t), -1), axis=0)
+        np.testing.assert_array_equal(face(bal), face(fid))
+        for h, n in ((bal, 70), (fid, 70)):
+            self.assertEqual((h["materials"] == short.index("cortana_eyes")).sum(), n)
+            self.assertEqual((h["materials"] == short.index("cortana_teeth")).sum(), 24)
+        self.assertEqual((bal["materials"] == short.index("cortana_head")).sum(), (l4["materials"] == short.index("cortana_head")).sum())
+        np.testing.assert_array_equal(bal["positions"][:len(l4["positions"])], l4["positions"])   # Balanced's own mesh first, unchanged
 
     def test_her_teeth_and_eyeballs_are_kept(self):
         """The user, 2026-10-27: her original, unchanged model; no layer is taken out (hide_layers is not used)."""

@@ -21,8 +21,9 @@ How (the H2 rig is a re-proportioned copy of the H1 one: same bone axes, the sam
   3. Linear blend skinning with the H2 weights puts the mesh in the H1 bind pose; the weights go through BONE_MAP to H1 nodes and
      keep the two largest (DCMD vertices carry two bones).
   4. Detail tiers (tier_meshes): Halo 2's own lower sections, retargeted the same way: Performance (and far) its low LOD, Balanced
-     its high one, Fidelity the hollywood one, each unchanged: teeth, eyeballs, mouth pocket and lid folds kept (HIDE_LAYERS off,
-     the user 2026-10-27; hide_layers, which took them out for the no-depth draw, is kept but not used).
+     its high one, Fidelity the hollywood one: teeth, eyeballs, mouth pocket and lid folds kept (HIDE_LAYERS off, the user 2026-10-27;
+     hide_layers, which took them out for the no-depth draw, is kept but not used). Balanced and Fidelity share one face (tier_section,
+     F-CORTANA-FACE 2026-11-06): the high LOD's head skin and eyes plus the hollywood teeth.
   5. Texture: one additive pass (src/level.c add_full, ONE+ONE, alpha ignored), so the H2 cortana_alpha colour is baked with its
      alpha: body colour where opaque, a faint still trace_a code in the circuit lines where clear. The moving rain (H2 plasma_alpha pass,
      a10 cortana_body's particle_stream slide) is a second additive pass over the same strips with a 128 px trace_a tile, uv x5 slid every
@@ -501,9 +502,15 @@ def cut_tri(tri, out: list, cross, dst: list) -> bool:
 # OBJECT DETAIL tiers (src/level.c hero_tier, the DCMD tier table), user ruling 2026-10-20: Halo 2's own levels of detail, each retargeted
 # like the hollywood one. Decimating the hollywood mesh here gave fins on the arms (long triangles across the elbow) and broke the hair
 # bob; Bungie's sections are made to deform. Permutation section slots: L1..L6 = 0..5; L1-L3 share the low sections, L4 is high.
-TIER_LODS = {"performance": 0, "balanced": 3, "fidelity": LOD}   # 1162 / 1820 / 2688 triangles, 1569 / 1806 / 1999 vertices; Performance is also her far LOD
+TIER_LODS = {"performance": 0, "balanced": 3, "fidelity": LOD}   # the base section of each tier; Performance is also her far LOD
 # Halo 2's own parts per slot: L1 (Performance) has no eyes and no teeth, L4 (Balanced) eyes (70 tris), L6 (Fidelity) eyes (110) and teeth (24).
 # All of them use cortana_alpha (the eyes at uv 0.88-1.0, 0.88-1.0, the teeth 0.61-0.75, 0.42-0.49), so her one texture covers them.
+# F-CORTANA-FACE (#34, her ruling 2026-11-06): drawn additive, L6's whole eyeballs and lid folds read through her face. One face for
+# Balanced and up: L4's head skin and eyes (Balanced's own) plus L6's teeth. Balanced = L4 + L6 teeth (1844 tris / 1838 vertices);
+# Fidelity = L6 body, arms and hair + that face (2510 / 1967; was 2688 / 1999). Performance stays L1 (1162 / 1569). Every slot has the
+# same skeleton and shader list, so the parts join before retarget (fit reads the bones only).
+FACE_SHADERS = ("cortana_head", "cortana_eyes")
+TEETH_SHADER = "cortana_teeth"
 
 
 def prepare(h2: dict) -> dict:
@@ -511,11 +518,52 @@ def prepare(h2: dict) -> dict:
     return hide_layers(h2) if HIDE_LAYERS else h2
 
 
+def _shader_mask(h2: dict, short: tuple) -> np.ndarray:
+    names = [s.rsplit("\\", 1)[-1] for s in h2["shaders"]]
+    return np.isin(h2["materials"], [i for i, n in enumerate(names) if n in short])
+
+
+def _part(h2: dict, tris: np.ndarray) -> dict:
+    """h2's triangles where `tris`, their vertices only, renumbered."""
+    t = h2["triangles"][tris]
+    used = np.unique(t)
+    remap = np.full(len(h2["positions"]), -1, np.int64)
+    remap[used] = np.arange(len(used))
+    part = {k: h2[k][used] for k in ("positions", "uvs", "normals", "bones", "weights")}
+    part.update(triangles=remap[t], materials=h2["materials"][tris], regions=h2["regions"][tris])
+    return part
+
+
+def _join(base: dict, *parts: dict) -> dict:
+    """base (a load_h2 dict, its skeleton and shader list kept) with only parts' meshes, in order."""
+    out = {k: v for k, v in base.items() if k not in ("positions", "uvs", "normals", "bones", "weights", "triangles", "materials", "regions")}
+    for k in ("positions", "uvs", "normals", "bones", "weights", "materials", "regions"):
+        out[k] = np.concatenate([p[k] for p in parts])
+    offsets = np.cumsum([0] + [len(p["positions"]) for p in parts[:-1]])
+    out["triangles"] = np.concatenate([p["triangles"] + o for p, o in zip(parts, offsets)])
+    return out
+
+
+def tier_section(tier: str, path: Path = H2_SOURCE) -> dict:
+    """The tier's mesh as a load_h2 dict: Halo 2's slot, with the shared face (F-CORTANA-FACE) on Balanced and Fidelity."""
+    h2 = load_h2(path, TIER_LODS[tier])
+    if tier == "performance":
+        return h2
+    l4, l6 = (h2, load_h2(path, LOD)) if tier == "balanced" else (load_h2(path, TIER_LODS["balanced"]), h2)
+    if [s for s in l4["shaders"]] != [s for s in l6["shaders"]] or l4["names"] != l6["names"]:
+        raise SystemExit("Halo 2 Cortana L4 and L6 differ in shaders or bones: the shared face cannot join")
+    teeth = _part(l6, _shader_mask(l6, (TEETH_SHADER,)))
+    if tier == "balanced":
+        return _join(l4, _part(l4, np.ones(len(l4["triangles"]), bool)), teeth)
+    face6 = _shader_mask(l6, FACE_SHADERS + (TEETH_SHADER,))
+    return _join(l6, _part(l6, ~face6), _part(l4, _shader_mask(l4, FACE_SHADERS)), teeth)
+
+
 def tier_meshes(h1: dict, path: Path = H2_SOURCE) -> dict:
     """{"fidelity" | "balanced" | "performance": mesh dict(positions, normals, uvs, triangles, n0, n1, w)} in the H1 bind space."""
     out = {}
-    for tier, lod in TIER_LODS.items():
-        h2 = prepare(load_h2(path, lod))
+    for tier in TIER_LODS:
+        h2 = prepare(tier_section(tier, path))
         r = retarget(h2, h1)
         out[tier] = dict(positions=r["positions"], normals=r["normals"], uvs=h2["uvs"], triangles=h2["triangles"],
                          n0=r["n0"], n1=r["n1"], w=r["w"])
