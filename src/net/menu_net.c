@@ -610,6 +610,28 @@ int menu_net_join(menu_t *m) {
     return mp_lobby_open(&lobby, NET_ROLE_GUEST, NULL, &me, ip, port, SERIAL_VERBOSE);
 }
 
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static char route_invite[CROSSPLAY_INVITE_LEN + 1]; /* whole row identity for the route's life */
+int menu_net_join_invite(void *menu, const char *invite) {
+    menu_t *m = menu;
+    if (!m || !invite || native || lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
+    directory_runtime_cancel(); relay_guest_stop();
+    if (!directory_runtime_drained() || !directory_publish_drained() || !directory_relay_drained()) return -1;
+    net_player_t me; menu_net_me(m, &me);
+    uint32_t generation = 0;
+    native = menu_native_arena_acquire(sizeof *native, &generation);
+    if (!native) { m->mp_net.error = NET_E_NOMEM; return -1; }
+    memset(&m->mp_net, 0, sizeof m->mp_net);
+    memcpy(route_invite, invite, sizeof route_invite);
+    if (opence_lobby_begin_invite(native, me.name, route_invite, generation) < 0) {
+        menu_native_arena_release(native); native = NULL;
+        m->mp_net.data_error = NET_R_MAP; return -1;
+    }
+    native_tick(m); return 0;
+}
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+
 void menu_net_end(void) {
     pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
     directory_publish_stop();
@@ -657,6 +679,7 @@ void menu_directory_cancel(void) {
 }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 const struct directory_browser_view *menu_directory_view(void) { return xplist_menu && menu_mp_crossplay_on(xplist_menu) ? crossplay_provider_view() : directory_runtime_view(); }
+int menu_directory_modem(const menu_t *m) { return m&&menu_mp_crossplay_on(m)&&crossplay_platform_modem(); }
 int menu_directory_page(menu_t *m,int delta) { return m&&menu_mp_crossplay_on(m)?crossplay_provider_page(delta):0; }
 #else /* POC-ONLY BASELINE */
 const struct directory_browser_view *menu_directory_view(void) { return directory_runtime_view(); }

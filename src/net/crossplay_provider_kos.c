@@ -10,6 +10,7 @@
 #define DIRECTORY_CONFIG_ROOT "/cd"
 #endif
 
+int crossplay_platform_modem(void) { return net_link_type() == NET_LINK_MODEM; }
 int crossplay_platform_link(void) {
     switch (net_link_state()) {
     case NET_L_UP: return CROSSPLAY_LINK_UP;

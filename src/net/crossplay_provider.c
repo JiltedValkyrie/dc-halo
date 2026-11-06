@@ -14,6 +14,7 @@ typedef struct {
     void *thread;
     crossplay_row_t *rows;
     volatile int cancel, done;
+    int modem;
     int error;
 } job_t;
 
@@ -42,6 +43,7 @@ static void *worker(void *context) {
         j->ca, crossplay_platform_ca(j->ca, sizeof j->ca), job_sink, j
     };
     crossplay_catalog_init(&j->catalog, j->rows, CROSSPLAY_SCAN_MAX, crossplay_route_available(), crossplay_limits());
+    crossplay_catalog_set_modem(&j->catalog, j->modem);
     j->error = crossplay_platform_get(&fetch, &j->stats);
     if (!j->error) {
         const int finish = crossplay_catalog_finish(&j->catalog);
@@ -158,6 +160,7 @@ void crossplay_provider_poll(void) {
                 free(job); job = NULL;
                 view.state = DB_ERROR; view.error = DB_ERR_MEMORY; view.revision++; wanted = 0;
             } else {
+                job->modem = crossplay_platform_modem();
                 have_started = 1; started_ms = crossplay_platform_ms(); requests++;
                 poll_max_us = frame_max_us = frames = 0;
                 if (crossplay_platform_start(worker, job, &job->thread)) {
