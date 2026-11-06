@@ -42,6 +42,15 @@ int opence_session_init(opence_session_t *s, const char *machine_name,
     }
     memcpy(s->token, token, sizeof s->token); return 1;
 }
+#if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
+int opence_session_init_version(opence_session_t *s, const char *machine,
+        const char *player, const uint8_t token[16], unsigned version) {
+    if (!opence_session_init(s, machine, player, token)) return 0;
+    if (version != 32 && version != 41) { fail(s, OPENCE_ERROR_STATE); return 0; }
+    s->network_version = (uint16_t)version;
+    return 1;
+}
+#endif
 void opence_session_close(opence_session_t *s) {
     if (!s) return;
     memset(s, 0, sizeof *s); s->phase = OPENCE_CLOSED; s->machine = 255;
@@ -91,14 +100,14 @@ static int settings_byte(opence_session_t *s, unsigned at, uint8_t value) {
             memcpy(p->players[p->player_count], s->entry, 32);
             p->player_slots[p->player_count++] = (uint8_t)slot;
         }
-    } else if (at >= ENDING_AT && at < ENDING_AT + sizeof p->ending) p->ending[at - ENDING_AT] = value;
+    } else if (at >= ENDING_AT && at < opence_session_settings_size(s) - 4u) p->ending[at - ENDING_AT] = value;
     return 1;
 }
 static int settings_fragment(opence_session_t *s, const uint8_t *payload, size_t size) {
     if (s->phase != OPENCE_ADMITTED && s->phase != OPENCE_LOBBY) return fail(s, OPENCE_ERROR_STATE);
     if (size != 6u + OPENCE_SESSION_FRAGMENT_BYTES) return fail(s, OPENCE_ERROR_SETTINGS);
     unsigned total = be16(payload), offset = be16(payload + 2), length = be16(payload + 4);
-    if (total != OPENCE_SESSION_SETTINGS_BYTES || !length || length > OPENCE_SESSION_FRAGMENT_BYTES ||
+    if (total != opence_session_settings_size(s) || !length || length > OPENCE_SESSION_FRAGMENT_BYTES ||
         offset + length > total) return fail(s, OPENCE_ERROR_SETTINGS);
     if (!offset) {
         memset(&s->pending_settings, 0, sizeof s->pending_settings);
@@ -164,7 +173,7 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
         s->countdown = (int16_t)be16(p); e->kind = OPENCE_EVENT_COUNTDOWN; break;
     case 8:
         if (s->phase != OPENCE_LOBBY || n != 2 || !s->precached ||
-            s->settings_bytes != OPENCE_SESSION_SETTINGS_BYTES ||
+            s->settings_bytes != opence_session_settings_size(s) ||
             s->content_revision != s->revision || opence_session_local_player(s) < 0)
             return fail(s, OPENCE_ERROR_STATE);
         s->late_join_tick = be16(p); s->phase = OPENCE_LOADING;
@@ -213,7 +222,7 @@ int opence_session_feed(opence_session_t *s, const void *bytes, size_t size,
 }
 int opence_session_precache_complete(opence_session_t *s, uint32_t revision, unsigned checks) {
     if (!s || s->phase != OPENCE_LOBBY || !s->settings_valid || !revision || revision != s->revision ||
-        s->settings_bytes != OPENCE_SESSION_SETTINGS_BYTES || checks != OPENCE_CONTENT_ALL ||
+        s->settings_bytes != opence_session_settings_size(s) || checks != OPENCE_CONTENT_ALL ||
         opence_settings_engine(&s->settings) != 2 || !opence_settings_map(&s->settings)[0] ||
         opence_session_local_player(s) < 0) return 0;
     s->content_revision = revision; return 1;
@@ -232,23 +241,23 @@ size_t opence_session_prepare(opence_session_t *s, unsigned request, void *out, 
     switch (request) {
     case OPENCE_REQUEST_JOIN:
         if (s->phase != OPENCE_IDLE) return 0;
-        kind = 12; n = 350; break;
+        kind = 12; n = opence_session_network(s) == 32 ? 116 : 350; break;
     case OPENCE_REQUEST_SETTINGS:
         if ((s->phase != OPENCE_ADMITTED && s->phase != OPENCE_LOBBY) || s->settings_requested) return 0;
         kind = 15; n = 69; break;
     case OPENCE_REQUEST_PLAYER:
         if (s->phase != OPENCE_LOBBY || s->player_requested || !s->settings_valid ||
-            s->settings_bytes != OPENCE_SESSION_SETTINGS_BYTES ||
+            s->settings_bytes != opence_session_settings_size(s) ||
             s->settings.player_count >= OPENCE_SESSION_PLAYERS || opence_session_local_player(s) >= 0 ||
             opence_settings_engine(&s->settings) != 2) return 0;
         kind = 13; n = 36; break;
     case OPENCE_REQUEST_PRECACHE:
         if (s->phase != OPENCE_LOBBY || s->precached || !s->content_revision || s->content_revision != s->revision ||
-            s->settings_bytes != OPENCE_SESSION_SETTINGS_BYTES) return 0;
+            s->settings_bytes != opence_session_settings_size(s)) return 0;
         kind = 19; n = 260; break;
     case OPENCE_REQUEST_START:
         if (s->phase != OPENCE_LOBBY || !s->precached || s->start_requested || s->content_revision != s->revision ||
-            s->settings_bytes != OPENCE_SESSION_SETTINGS_BYTES) return 0;
+            s->settings_bytes != opence_session_settings_size(s)) return 0;
         kind = 17; n = 6; break;
     case OPENCE_REQUEST_LOADED:
         if (s->phase != OPENCE_LOADING || !s->loaded_revision || s->loaded_revision != s->revision) return 0;
@@ -289,11 +298,11 @@ int opence_session_sent(opence_session_t *s) {
     case OPENCE_REQUEST_PLAYER: s->player_requested = 1; break;
     case OPENCE_REQUEST_PRECACHE:
         if (!s->content_revision || s->content_revision != s->revision ||
-            s->settings_bytes != OPENCE_SESSION_SETTINGS_BYTES) return 0;
+            s->settings_bytes != opence_session_settings_size(s)) return 0;
         s->precached = 1; break;
     case OPENCE_REQUEST_START:
         if (s->phase != OPENCE_LOBBY || !s->precached || !s->content_revision ||
-            s->content_revision != s->revision || s->settings_bytes != OPENCE_SESSION_SETTINGS_BYTES) return 0;
+            s->content_revision != s->revision || s->settings_bytes != opence_session_settings_size(s)) return 0;
         s->start_requested = 1; break;
     case OPENCE_REQUEST_LOADED: s->phase = OPENCE_LOADED; break;
     case OPENCE_REQUEST_EXIT: opence_session_close(s); break;
