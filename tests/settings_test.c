@@ -1358,6 +1358,11 @@ int main(void) {
         }
         a.mp_crossplay = 0xff; settings_pack(&a, blob);
         assert((blob[327] & 0x80u) == 0 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.mp_crossplay == MENU_XPLAY_SAVED);   /* bit 7 stays free */
+        a.video.skull_party = 1; settings_pack(&a, blob);   /* GRUNT BIRTHDAY PARTY bit 7 is RETIRED (#33): never written, an old save's 1 is ignored */
+        assert((blob[327] & 0x80u) == 0);
+        blob[327] |= 0x80u;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.skull_party == 0);
+        a.video.skull_party = 0; a.mp_crossplay = 0xff; settings_pack(&a, blob);
         blob[327] = (uint8_t)((blob[327] & 0x0fu) | MENU_XPLAY_LAN);   /* a save from before bit 6: LAN ON reads PC */
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.mp_crossplay == MENU_XPLAY_LAN);
         blob[4] = 41;

@@ -91,6 +91,7 @@
 #include "anim.h"
 #include "corpse.h"
 #include "skull_places.h"   /* #33 the found-skull pickup places */
+#include "pinata_glow.h"    /* #33 PINATA: the plasma grenade glow cycles through eight hues */
 #include "profile.h"     /* #23 achievements / #33 skulls: the permanent profile (HALOPROF / HALOPRF2), profile_vmu.c */
 #include "confetti.h"    /* GRUNT BIRTHDAY PARTY: the confetti fountain of a Grunt headshot (issue #33; shz math, no level types) */
 #include "deadcam.h"
@@ -6140,15 +6141,16 @@ static uint32_t corpse_frame;
 typedef struct { uint8_t state, node; anim_mat_t bm; } confetti_head_t;   /* state 0 not looked up, 1 found (bm = bind[node] * marker), 2 the model has none */
 typedef struct { confetti_t c; confetti_head_t head[CONFETTI_FOUNTAINS]; float feet[CONFETTI_FOUNTAINS][3]; } confetti_world_t;
 static confetti_world_t *confetti_pool;
-static int skull_option;   /* video_apply_options: the SKULLS GRUNT BIRTHDAY PARTY row (settings byte 327 bit 7); read through skull_party_on() only */
+static int skull_option;   /* video_apply_options: the DEBUG SKULLS GRUNT BIRTHDAY PARTY row (dev images, not saved); read through skull_party_on() only */
 /* THE gate every skull shares (her rule 2026-11-06): single-player campaign only. A skull never affects a match, FIREFIGHT or OUTPOST (OUTPOST runs in firefight_mode). Read at each use, not latched,
  * so a run that starts after the option was applied sees 0 and the pool is freed (confetti_frame / confetti_draw). */
-static inline int skull_party_on(void) { return skull_option && !firefight_mode && !mp_mode; }
 /* The found-skull profile skulls (GitHub #33, profile.h): Halo: DCE DEPARTURE additions, default OFF, single-player campaign only (a scene, FIREFIGHT / OUTPOST and a match never). A skull is ON
  * when the player turned it ON on the SKULLS page (profile.p.skulls_selected) and this build ships it (PRF_SKULL_SHIPPED). Bits: 0 Bandanna, 3 Mythic, 4 Boom, 5 Famine. */
-enum { SKULL_BANDANNA = 0, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5 };
+enum { SKULL_BANDANNA = 0, SKULL_GRUNT = 1, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5, SKULL_PINATA = 6 };
 static inline int skull_world_ok(void) { return campaign_mode && !firefight_mode && !mp_mode && !cinema_mode; }
 static inline int skull_on(unsigned skull) { return skull_world_ok() && (profile.p.skulls_selected & PRF_SKULL_SHIPPED) >> skull & 1u; }
+/* GRUNT BIRTHDAY PARTY: the profile's selection like every skull, or the DEBUG SKULLS row (dev images only, session only: the dev override that puts the party on without a find). The old HALOCFG byte 327 bit 7 is retired. */
+static inline int skull_party_on(void) { return skull_on(SKULL_GRUNT) || (skull_option && menu_dev_image && skull_world_ok()); }
 /* The found-skull places of the loaded map and BSP (src/skull_places.h): a shipped skull whose found bit is clear. NULL past the last. */
 static const skull_place_t *skull_place_next(const skull_place_t *after) {
     const char *id = map_info(map_current())->id;
@@ -17811,6 +17813,20 @@ static void ff_draw_missing_sprites(void) {
 /* The found-skull markers (GitHub #33; Gouache's look 2026-11-06: ONE soft point of light, no arms, no spin): over every place of the map not yet found a 6 px halo (8fb8d8) and a 2 px core (e8eef4) of the flash
  * sheet's round glow, additive, breathing once every 2 s, drawn from SKULL_SEE_REACH. Two glow quads (8 vertices) a place, no texture of its own, nothing resident. A find (or a cheat: the marker stays)
  * is the pickup's business. Single-player campaign only. */
+/* PINATA: a plasma grenade lying on the floor (a drop) glows in the same cycling colour as one in flight. Eight vertices a grenade, only while the skull is ON, within 30 wu. */
+static void pinata_floor_glows(void) {
+    if (!skull_on(SKULL_PINATA) || cinematic_on || verts_left <= ENERGY_HALO_VERTS) return;
+    for (int i = 0; i < GP_MAX_PICKUPS && verts_left > ENERGY_HALO_VERTS; i++) {
+        const gameplay_pickup_t *p = &gameplay.pickups[i];
+        if (!p->occupied || p->model_tag || p->kind != GP_PICKUP_GRENADE + 1) continue;
+        const float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
+        if (dx * dx + dy * dy + dz * dz > 30.0f * 30.0f) continue;
+        const float head[3] = { p->pos[0], p->pos[1], p->pos[2] + 0.05f };
+        energy_shot_k = 0.925f + 0.075f * shz_sinf(shz_fmodf((float)(gameplay.tick + (uint32_t)i * 3u) * 0.5f, 6.2831853f));   /* the in-flight glow's pulse */
+        draw_energy_shot(head, head, 0.045f, pinata_rgb(gameplay.tick, (uint32_t)i));
+        energy_shot_k = 1.0f;
+    }
+}
 static void skull_markers_draw(void) {
     if (!skull_world_ok() || cinematic_on || verts_left <= 20 || !fx_sheet_ready(FX_SHEET_FLASH)) return;
     const float breath = 0.5f + 0.5f * shz_sinf((float)(gameplay.tick % 60u) * (6.2831853f / 60.0f));   /* 0..1, a 2 s period */
@@ -18343,7 +18359,7 @@ static void draw_projectiles(void) {
                 const float pulse = 0.925f + 0.075f * shz_sinf(shz_fmodf((float)(gameplay.tick + i * 3) * 0.5f, 6.2831853f));   /* 0.85 .. 1.0; wrapped: -mfsca's ftrc overflows past ~3.8 h of ticks */
                 const uint32_t before = verts_left;
                 energy_shot_k = pulse;
-                draw_energy_shot(head, head, 0.045f, energy_shot_rgb(0, d->light_rgb565 ? d->light_rgb565 : 0x3d9f, 1.0f));
+                draw_energy_shot(head, head, 0.045f, skull_on(SKULL_PINATA) ? pinata_rgb(gameplay.tick, (uint32_t)i) : energy_shot_rgb(0, d->light_rgb565 ? d->light_rgb565 : 0x3d9f, 1.0f));   /* PINATA (#33): eight hues, Cortana's look */
                 energy_shot_k = 1.0f;
                 energy_verts_used += before - verts_left;
             } else
@@ -20423,6 +20439,7 @@ static void draw_list(int translucent) {
         draw_cards();
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_cine_wing_ribbons()));   /* a baked scene's Banshee wingtips (cinema_mode only) */
         skull_markers_draw();   /* #33 the found-skull markers */
+        pinata_floor_glows();   /* #33 PINATA: a dropped plasma grenade glows in the cycling colour */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));   /* the sentinels' beams (the campaign's too), BEFORE the particle pool: draw_fx (up to 256 sprites) and the rest spent the vertices a beam needs (FEATURE_GAPS "Sentinel" A) */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_fx()));
         PROFILE_JOB(FP_SHADOW, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
@@ -22460,7 +22477,7 @@ static float dd_map_ceiling(void) {
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
 static void video_apply_options(const video_t *video) {
     flash_sens = video_flashlight_sens(video);
-    skull_option = video && video->skull_party;   /* SKULLS > GRUNT BIRTHDAY PARTY (issue #33); skull_party_on() adds the campaign-only gate */
+    skull_option = video && video->skull_party;   /* the DEBUG SKULLS row (dev images only, not saved): skull_party_on() adds the dev-image and campaign-only gates */
     skull_frame();   /* #33 the profile skulls: MYTHIC / BOOM are in place before the first actor of the level spawns */
     campaign_half_fov =(float)video->campaign_fov * (0.01745329252f * 0.5f);
     {   /* the shape squeeze (menu.h video_xsq) for the mode that is ACTIVE, not the one the menu asks for (a wide fallback runs at 640x480); 768x480 has no 4:3 */
@@ -29540,6 +29557,12 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
                 float gpos[3]={pos[0]+0.12f,pos[1]+0.12f,pos[2]};
                 gameplay_spawn_pickup(&gameplay,0x30000u+id,0,GP_PICKUP_GRENADE+dead->grenade_type,gcount,gpos);
             }
+        }
+        /* PINATA (#33; Halo: DCE DEPARTURE, addition, OpenCE has no skulls): a Covenant infantry actor the PLAYER's melee kills (hit kind GP_HIT_MELEE from fill_hit, source -1 = the player) drops one plasma grenade, on
+         * top of whatever it carried. Same pickup path as the grenade drop above (id 0x40000 + the actor's id is its pickup_save row, so a reload does not drop it twice); a full pool refuses it (GP_SPAWN_FULL). */
+        if(dead && skull_on(SKULL_PINATA) && dead->death_kind==GP_HIT_MELEE && dead->death_source==-1 && (dead->kind==GP_GRUNT || dead->kind==GP_JACKAL || dead->kind==GP_ELITE || dead->kind==GP_HUNTER) && !cinematic_on) {
+            float ppos[3]={pos[0]-0.12f,pos[1]-0.12f,pos[2]};
+            gameplay_spawn_pickup(&gameplay,0x40000u+id,0,GP_PICKUP_GRENADE+1,1,ppos);
         }
     }
     if(kind==GP_EVENT_ACTOR_PING) {   /* a flinch gameplay.c accepted: sync_actor_models starts the clip at this tick (hard ping or soft overlay) */

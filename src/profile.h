@@ -4,9 +4,9 @@
 #ifndef DCE_PROFILE_H
 #define DCE_PROFILE_H
 
-/* Shipped skulls (profile_save.h PRF_SKULL_SHIPPED; Lead 2026-11-06: a skull not finished is NOT in the list): bit 0 Bandanna, 3 Mythic, 4 Boom, 5 Famine. Grunt Birthday Party (1), Iron (2) and
- * Pinata (6) join the mask when their pickup and review are done. The mask is the only place that says so: the rows, Headhunter and It's Thinking follow it. */
-#define PRF_SKULL_SHIPPED 0x39u
+/* Shipped skulls (profile_save.h PRF_SKULL_SHIPPED; Lead 2026-11-06: a skull not finished is NOT in the list): bit 0 Bandanna, 1 Grunt Birthday Party, 3 Mythic, 4 Boom, 5 Famine, 6 Pinata. Iron (2) joins the
+ * mask when its pickup and review are done. The mask is the only place that says so: the rows, Headhunter and It's Thinking follow it. */
+#define PRF_SKULL_SHIPPED 0x7Bu
 #define PRF_EGG_SHIPPED 0u   /* Megg, Madrigal, pipe, thirsty Grunt, T-Rex: no egg behaviour is in this build, so no egg row (an egg comes back with its egg build and its hook) */
 #include "profile_save.h"
 

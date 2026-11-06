@@ -105,7 +105,8 @@ class ConfettiHook(unittest.TestCase):
     def test_one_gate_single_player_campaign_only(self):
         gate = re.search(r"static inline int skull_party_on\(void\) \{ ([^\n]*) \}", LEVEL)
         self.assertIsNotNone(gate)
-        self.assertEqual("return skull_option && !firefight_mode && !mp_mode;", gate.group(1))   # OUTPOST runs in firefight_mode
+        self.assertEqual("return skull_on(SKULL_GRUNT) || (skull_option && menu_dev_image && skull_world_ok());", gate.group(1))   # the profile selection, or the DEBUG row on a dev image; skull_world_ok is the one campaign-only gate (OUTPOST runs in firefight_mode)
+        self.assertIn("static inline int skull_world_ok(void) { return campaign_mode && !firefight_mode && !mp_mode && !cinema_mode; }", LEVEL)
         self.assertEqual(0, len(re.findall(r"\bskull_party\b", LEVEL.replace("video->skull_party", ""))))   # nobody reads a latched copy
         self.assertIn("skull_option = video && video->skull_party;", function(LEVEL, "static void video_apply_options("))
         frame = function(LEVEL, "static void confetti_frame(")
@@ -157,9 +158,9 @@ class ConfettiOption(unittest.TestCase):
         note = "Grunt headshots burst into confetti and cheers."
         self.assertLessEqual(len(note), 100)   # one short sentence, ~60 chars (100 max)
 
-    def test_saved_in_the_spare_bit_of_byte_327(self):
-        self.assertIn("(m->video.skull_party ? 0x80 : 0)", SETTINGS)
-        self.assertRegex(SETTINGS, r"m->video\.skull_party = version >= 43 && size >= SETTINGS_SIZE_V42 \? data\[327\] >> 7 & 1 : 0;")   # an older save reads 0 (default off)
+    def test_byte_327_bit_7_is_retired(self):
+        self.assertNotIn("skull_party ? 0x80", SETTINGS)   # byte 327 bit 7 is RETIRED: the writer writes 0 there
+        self.assertIn("m->video.skull_party = 0;   /* GRUNT BIRTHDAY PARTY: byte 327 bit 7 is RETIRED", SETTINGS)   # ... and the reader ignores it
 
 
 if __name__ == "__main__":

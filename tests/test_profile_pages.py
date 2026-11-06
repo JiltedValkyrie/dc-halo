@@ -13,8 +13,8 @@ MSYS_GCC = Path("C:/msys64/mingw64/bin/gcc.exe")
 SOURCES = ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c")
 
 
-SKULL_SHIPPED = 0x39
-SHOWN_MASK = 0xFFFE0 | 0 | (SKULL_SHIPPED << 20) | (1 << 27) | (1 << 28)   # profile.h: PRF_EGG_SHIPPED 0, PRF_SKULL_SHIPPED 0x39
+SKULL_SHIPPED = 0x7B
+SHOWN_MASK = 0xFFFE0 | 0 | (SKULL_SHIPPED << 20) | (1 << 27) | (1 << 28)   # profile.h: PRF_EGG_SHIPPED 0, PRF_SKULL_SHIPPED 0x7B
 
 
 def read(name):
@@ -43,8 +43,8 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(len(rows), 29)
         self.assertEqual(sum(int(p) for _, _, p in rows), 500)   # 5 eggs + 10 missions + 7 skulls at 10, 20 + 10/20/40/60, 30, 100
         shown = [i for i in range(29) if (SHOWN_MASK >> i) & 1]
-        self.assertEqual(len(shown), 21)   # 10 missions + Finish + 4 difficulties + 4 skulls + Headhunter + It's Thinking (Gouache 2026-11-06)
-        self.assertEqual(sum(int(rows[i][2]) for i in shown), 420)
+        self.assertEqual(len(shown), 23)   # 10 missions + Finish + 4 difficulties + 6 skulls + Headhunter + It's Thinking (Gouache 2026-11-06)
+        self.assertEqual(sum(int(rows[i][2]) for i in shown), 440)
         for name, note, _ in rows:
             self.assertLessEqual(len(note), 60, note)   # menu note rule: one short sentence
             self.assertTrue(note.endswith("."), note)
@@ -52,7 +52,7 @@ class WiringTests(unittest.TestCase):
 
     def test_wiring(self):
         level, main, menu, header = read("src/level.c"), read("src/main.c"), read("src/menu.c"), read("src/profile.h")
-        self.assertIn("#define PRF_SKULL_SHIPPED 0x39u", header)   # Bandanna 0, Mythic 3, Boom 4, Famine 5: nothing unfinished is in the list
+        self.assertIn("#define PRF_SKULL_SHIPPED 0x7Bu", header)   # Bandanna 0, Grunt Birthday Party 1, Mythic 3, Boom 4, Famine 5, Pinata 6: nothing unfinished is in the list
         self.assertIn("profile_boot();", main)
         self.assertIn("if (!prf_leave_ok(&profile)) input = 0;", main)   # no button reaches a menu while a write is armed
         self.assertIn("profile_frame();", main)
