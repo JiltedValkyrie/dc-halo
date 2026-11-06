@@ -9901,6 +9901,17 @@ static int load_models(const char *name) {
         placed_bodies_reset();   /* the pool was emptied by unload_models: every body of this BSP gets its one try */
         placed_bodies_sync(1);
         vehicle_models_load(pakf,table,mcount,loaded_as);   /* P-B3: the Warthog (and every simulated type) this BSP places or a script creates, a mesh, never a card */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        /* A native host rolls each netgame collection itself: any item of this map can appear. */
+        if(mp_mode==3) for(unsigned i=0,n=weapon_item_count();i<n;i++) {
+            const wpn_item_t *it=weapon_item_at(i);
+            if(it) for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==it->model_tag) {
+                if(loaded_as[slot]<0) { model_t *m=load_slot(pakf,table,slot,it->model_tag);if(m) loaded_as[slot]=(int16_t)(m-models); }
+                break;
+            }
+        }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
         for(unsigned k=0;k<WPN_TYPES;k++) {   /* a weapon the player carries, or one lying in this BSP for him to pick up, can be dropped here: its model as a card, as the actors' */
             if(held_models[k]>=0) continue;
             uint32_t wm=weapon_def(k)->model_tag;
