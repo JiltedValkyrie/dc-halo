@@ -11,9 +11,9 @@ permissions:
 jobs:
   host-checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -36,18 +36,38 @@ jobs:
           git -C "$RUNNER_TEMP/sh4zam" archive --format=tar HEAD | gzip > poc-evidence/sh4zam.tar.gz
           echo "SH4ZAM=$RUNNER_TEMP/sh4zam" >> "$GITHUB_ENV"
           sha256sum poc-evidence/*.tar.gz poc-evidence/*.patch > poc-evidence/SHA256SUMS
-      - name: Focused discovery tests
-        run: python -m unittest discover -s tests -p 'test_chupathingy_probe.py' -v
-      - name: Runtime POC tests when present
+      - name: Integrated runtime checks with OFF-source identity
         shell: bash
         run: |
           set -euo pipefail
-          if test -f tools/net/run_chupathingy_tests.py; then
+          if test -f tools/net/chupathingy_runtime_receipt.json; then
+            python tools/net/check_chupathingy_runtime.py --report poc-evidence/runtime-tests.json
+          else
             python tools/net/run_chupathingy_tests.py --report poc-evidence/host-tests.json
+          fi
+      - name: Private stage, ELF checker and build-option tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest -v tests.test_chupathingy_testkit
+          mkdir -p "$RUNNER_TEMP/kos-make-fixture/kernel/net"
+          printf '/* MAKE DRY-RUN FIXTURE ONLY: no KOS implementation or target compiler. */\n' > "$RUNNER_TEMP/kos-make-fixture/kernel/net/net_tcp.c"
+          KOS_BASE="$RUNNER_TEMP/kos-make-fixture" python -m unittest -v tests.test_chupathingy_makefile tests.test_mp_makefile
+      - name: Source privacy checks
+        run: python -m unittest -v tests.test_no_local_paths
+      - name: Print failures and retain accurate scope
+        if: always()
+        shell: bash
+        run: |
+          if test -f poc-evidence/runtime-tests.json; then cat poc-evidence/runtime-tests.json; fi
+          if test -d poc-evidence/chupa-runtime-logs; then
+            for file in poc-evidence/chupa-runtime-logs/*.log; do
+              if grep -qE 'FAILED|ERROR|Traceback' "$file"; then echo "=== $file ==="; tail -100 "$file"; fi
+            done
           fi
       - name: Private review evidence (no game assets)
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: chupathingy-poc-${{ github.sha }}
           path: poc-evidence/
