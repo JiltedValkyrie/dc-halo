@@ -4,7 +4,34 @@ Source of truth: `src/net_proto.h` and `src/net_pregame.h` (pure C; host tests i
 
 **Colour byte in HELLO, WELCOME and ROSTER (Build 13, 2026-11-05, no NET_PROTO step: Build 13 not shipped, layouts unchanged):** bits 0-4 CUSTOMISE armour row, bit 5 SEX female, bit 6 host resolved for a team game, bit 7 team asked is blue. Every older "colour" hue below is history. `src/net_roster.h`.
 
-**NET_PROTO 6 (2026-11-05, feature/build13, Build 13) is the match wire: read "Player limits" and "v5" just below. Every 2-player layout further down is history, kept for the older explicit modes and their reasoning.**
+**NET_PROTO 7 (2026-11-05, feature/b14-rejoin) is the match wire: read "v7", "Player limits" and "v5" just below. Every 2-player layout further down is history, kept for the older explicit modes and their reasoning.**
+
+## v7: rejoin and late join (F-NET-REJOIN, src/net_play.h, src/mp_lobby.h)
+
+Wire changes, two only:
+
+- **HELLO** gains `last nonce` u32 at offset 23 (27 B): this console's last match session, 0 none. A host reads a 23 B HELLO as none.
+- **ROSTER runs during RUN.** `version` is ordered, wrap safe: a guest refuses an older one. Each change is sent at once and repeats every 500 ms, 8 copies, then silence. A new SNAP and RULES size follows `humans + bots`; a guest drops the ones that do not fit its list until the list lands.
+
+Host rules, from RUN on:
+
+| Event | Result |
+|---|---|
+| Guest silent under 15 s (modem stall) | Nothing changes. It keeps its seat, its body stands. Host test: 12 s |
+| Guest silent 15 s, or a known address with a new nonce | Slot **held 120 s** (`NET_HOLD_MS`): body out, off the scoreboard, numbers kept, nobody else sits. Counted to its next HELLO, since a redial takes up to 60 s |
+| Guest said BYE | Slot free at once, as Build 13 |
+| HELLO naming a held slot's nonce, or the same name and colour byte (a reset console; never the default name SPARTAN) | Back in that slot: name, colour, score, kills, deaths, team kept. Limits judged again |
+| HELLO from anyone else, late joins on, room under the limits | Takes the lowest free human slot, else the first bot's slot (humans + 1, bots - 1, same size), else one more player (size + 1). Starts at 0, team of the bot it replaced, or the smaller side |
+| Otherwise | REJECT 4 full, or 5 closed. Existing pop-up |
+| Match decided | Rejoin and join close, listing stops |
+
+A console not yet seated runs its own barrier: WELCOME, READY, LOAD (with the list as it will read), LOADED, then the host seats it, bumps the version, says RUN. The bot in its slot plays until then. The others are never paused and see nothing of it but the new list. 150 s to load (`NET_LATE_LOAD_MS`), then it is dropped and a claimed slot is held again. A host alone with a held slot plays on until the hold ends.
+
+State arrives through existing messages: SNAP (clock, poses, own block), RULES (scores, in-game mask), ITEMS (shown spots), the vehicle trailer (live mask each second, resting vehicles a keyframe at a time). Spawn: the rules' own gate, within about 1 s. Dial-up: no bots are trimmed in a running match; a console whose join would pass the player limit is refused. A rejoin may not break it either.
+
+**Listing** (`mp_lobby_publish_mode`). Same row, same relay allocation for the whole match. Lobby: PUT each 30 s as before. Map load: held, no TLS. RUN: PUT only while a slot is free or held; otherwise held, row ages out in 90 s, and a modem host with its guest puts no TLS on the line. `players` counts connected consoles and those loading, not held slots, so a held slot's owner can still pick the row; a stranger who tries gets REJECT 4. Worker below game priority in a match. The relay hello goes on throughout. **No relay or directory change needed**: admission, channels and row fields are unchanged; `network_version` stays 4 and the build value keeps old images out.
+
+Cost: ROSTER at 4 consoles 70 + 46 = 116 B a frame, 8 copies = 928 B one time per seat, CALCULATED, on each guest. A loading console: PREGAME 4 Hz + ROSTER 4 Hz, 16 + 46 + 116 B x 4 = 712 B/s to it only. HELLO + 4 B. A seat that adds a player adds 25 B to each SNAP, the size the limits already allow.
 
 ## Player limits (src/net_limits.h, F-NET-PLAYERS)
 
@@ -46,8 +73,8 @@ Old images are refused by the HELLO version check and by directory version (`NET
 - **WELCOME** layout unchanged. `slot` is the lobby place, `players` the capacity for this console.
 - **PREGAME** byte 2 is the ROSTER version: a guest takes LOAD only with that list.
 - **Host with N guests.** One `net_session_t` per guest, one pregame per guest. START needs every guest READY and locks the roster. RUN needs the host and every guest still here LOADED; 60 s after the first machine finished, a late guest is dropped and the rest play; a late host, or nobody left and no bots, ends it.
-- **After the lock** a new console gets REJECT reason 5. A known address with a new session nonce is dropped and refused: no mid-match join, no refill, no host migration.
-- **A guest gone in a match** (BYE or 15 s silence): body removed, `in_game` 0, off the scoreboard, UNIT_GONE in the next SNAP. Host and bots play on. No guests and no bots ends the match as before. Host gone ends it for all.
+- **After the lock** a new console gets REJECT reason 5 until RUN; from RUN, v7 above. No host migration.
+- **A guest gone in a match** (BYE or 15 s silence): body removed, `in_game` 0, off the scoreboard, UNIT_GONE in the next SNAP. Host and bots play on. No guests, no bots and no held slot ends the match. Host gone ends it for all.
 
 ### New messages
 
@@ -69,7 +96,7 @@ Slots: host wire 0, guests 1..H-1 by place, bots H..n-1. A guest's local 0 is it
 
 Exact length 86 + 25 x (n - 1): 111 B at 2, 161 B at 4, 261 B at 8. Scores moved to RULES; a guest's own inventory stays in SNAP because it must commit with its own life. Every player appears exactly once; a malformed packet changes nothing.
 
-Unit flags bit 3 `NET_SNAP_UNIT_GONE`: that console left, for good.
+Unit flags bit 3 `NET_SNAP_UNIT_GONE`: no body for that slot now. v7: it may come back with a new life.
 
 ### Memory
 
@@ -172,7 +199,7 @@ Client `:1702-1781` sends loaded after creating game objects; server
 `:2449-2565,5412-5469` waits for loaded machines. Our two-player adaptation aborts
 the match if either live peer remains unloaded 60 s after the first completion,
 rather than dropping one and starting a solo match. Silence still uses 15 s.
-No countdown, map download or late-game admission is implemented here.
+No countdown or map download is implemented here. Late admission: v7.
 
 | Timer | Value | Where |
 |---|---|---|

@@ -121,7 +121,9 @@ static void directory_host_poll(void) {
         directory_publish_info_t info={0};
         info.build=np.build;info.map_crc=match->map_crc;info.port=net_link_port();
         info.map=match->map;info.mode=match->gametype;info.score=match->score;
+        /* A held slot is not counted, so its owner can still pick the row; a stranger who tries it is refused FULL by the host. */
         info.players=(uint8_t)(1u+net_play_guests(&np));info.capacity=(uint8_t)net_play_capacity(&np);info.flags=(uint8_t)net_play_limit_flags(&np);
+        info.held=mp_lobby_publish_mode(&lobby)==2;info.match=mp_lobby_phase(&lobby)>=NET_PRE_LOAD;
         memcpy(info.name,np.s.me.name,NET_NAME_LEN);
         directory_publish_poll(&info);
     } else directory_publish_poll(NULL);
@@ -189,7 +191,7 @@ int mp_net_poll(mp_net_data_fn on_data, void *user) {
     directory_host_poll();return status;
 }
 
-int mp_net_directory_drained(void) { return directory_publish_drained(); }
+int mp_net_directory_drained(void) { return directory_publish_idle(); }
 int mp_net_clock_offset(int32_t *offset) {
     if (!np.started || !np.s.srtt) return 0;
     *offset = np.s.peer_clock_offset; return 1;
@@ -254,7 +256,7 @@ int mp_net_take_load(mp_net_ticket_t *t) {
     memset(t, 0, sizeof *t);
     t->match = *net_play_match(&np); t->role = (uint8_t)np.role;
     t->local_link = np.s.link; t->peer_link = np.role == NET_ROLE_GUEST ? r->p[0].link : np.s.peer_link; t->proto = np.s.proto;
-    t->me = np.role == NET_ROLE_HOST ? 0u : r->you; t->humans = r->humans; t->bots = r->bots; t->flags = r->flags;
+    t->me = np.role == NET_ROLE_HOST ? 0u : r->you; t->humans = r->humans; t->bots = r->bots; t->flags = r->flags; t->version = r->version;
     for (unsigned i = 0; i < r->humans; i++) {
         t->player[i].colour = r->p[i].colour; memcpy(t->player[i].name, r->p[i].name, sizeof t->player[i].name);
         t->link[i] = r->p[i].link;
@@ -263,14 +265,37 @@ int mp_net_take_load(mp_net_ticket_t *t) {
             t->peer[i] = (uint8_t)peer; t->nonce[i] = np.peer[peer].peer_nonce;
         }
     }
-    if (np.role == NET_ROLE_GUEST) t->nonce[t->me] = np.s.nonce;
+    if (np.role == NET_ROLE_GUEST) { t->nonce[t->me] = np.s.nonce; lobby.last_nonce = np.s.nonce; }
     return 1;
+}
+
+int mp_net_roster_sync(mp_net_ticket_t *t, unsigned *seated, unsigned *fresh) {
+    *seated = *fresh = 0;
+    const net_roster_t *r = &lobby.roster;
+    if (!mp_net_ticket_current(t) || !r->valid || r->version == t->version) return 0;
+    const uint32_t own = t->nonce[t->me];
+    for (unsigned i = 0; i < r->humans; i++) {
+        t->player[i].colour = r->p[i].colour; memcpy(t->player[i].name, r->p[i].name, sizeof t->player[i].name);
+        t->link[i] = r->p[i].link;
+        if (np.role != NET_ROLE_HOST || !i) continue;
+        net_slot_t *q = &np.slot[i - 1u];
+        if (q->state != NET_SLOT_LIVE || (t->nonce[i] == q->nonce && i < t->humans)) continue;
+        *seated |= 1u << i;
+        if (q->fresh) *fresh |= 1u << i;
+        q->fresh = 0; t->peer[i] = q->peer; t->nonce[i] = q->nonce;
+    }
+    t->humans = r->humans; t->bots = r->bots; t->flags = r->flags; t->version = r->version;
+    if (np.role == NET_ROLE_GUEST) { t->me = r->you; t->nonce[t->me] = own; }
+    return 1;
+}
+void mp_net_close_joins(const mp_net_ticket_t *t) {
+    if (mp_net_ticket_current(t) && np.role == NET_ROLE_HOST) np.running = np.late = 0;
 }
 
 int mp_net_match_state(const mp_net_ticket_t *t) {
     if (!mp_net_ticket_current(t) || !lobby.checked || lobby.preparing || lobby.data_error ||
         np.link != NET_L_UP || net_link_state() != NET_L_UP || !mp_lobby_load_taken(&lobby) || mp_lobby_phase(&lobby) < NET_PRE_LOAD) return -1;
-    if (!net_play_joined(&np) && (np.role != NET_ROLE_HOST || !t->bots)) return -1;   /* a host with bots plays on alone */
+    if (!net_play_joined(&np) && (np.role != NET_ROLE_HOST || (!t->bots && !net_play_held(&np)))) return -1;   /* a host with bots, or with a slot held, plays on alone */
     if (np.role == NET_ROLE_GUEST && !net_pregame_bind(&lobby.game[0], &np.s)) return -1;
     return mp_lobby_phase(&lobby) == NET_PRE_RUN;
 }
@@ -515,6 +540,7 @@ static int host_open(menu_t *m) {
     menu_net_fresh(m);
     lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
     lobby.vehicles_wanted = (uint8_t)menu_net_match_vehicles(m);
+    lobby.late_wanted = NET_LATE_JOIN_DEFAULT;
     return mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
 }
 

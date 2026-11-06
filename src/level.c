@@ -39424,6 +39424,7 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
      * runs damage, score, recharge or respawn simulation. */
 }
 
+static void mp_level_roster_follow(mp_run_t *r);
 static void mp_level_poll(void) {
 #if DCE_OPENCE_WORLD_PROBE
     if (mp_mode==3 && mp_run) {
@@ -39440,6 +39441,7 @@ static void mp_level_poll(void) {
     MP_CRUMB("poll");
     (void)mp_net_poll(mp_level_receive, mp_run);
     MP_CRUMB("polled");
+    mp_level_roster_follow(mp_run);
     if (mp_net_match_state(&mp_run->online.ticket) < 0) {
         if (!mp_run->match.game.over) /* postgame: host BYE precedes its final end count; a decided match ends normally */ snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost");
         mp_leave = 1;
@@ -40408,6 +40410,69 @@ static void mp_level_gone(mp_run_t *r, int p) {
     r->body[p].alive = 0; r->gthrow[p - 1].state = GTHROW_IDLE;
     mp_attackers_clear(&r->match.att[p]);
     printf("MULTIPLAYER: player %d left the match\n", p);
+}
+
+/* The names, colours and SEX of whoever sits now, on this console's player order (F-NET-REJOIN). */
+static void mp_level_roster_looks(mp_run_t *r) {
+    const mp_net_ticket_t *t = &r->online.ticket;
+    const unsigned me = t->me;
+    r->match.game.name[0] = mp_hud_wire_name(me, t->humans, t->player[me].name);
+    for (int p = 1; p < r->match.game.count; p++) {
+        const unsigned wire = (unsigned)mp_snapshot_slot(me, (unsigned)p);
+        r->match.game.name[p] = mp_hud_wire_name(wire, t->humans, wire < NET_MAX_HUMANS ? t->player[wire].name : NULL);
+        r->bot[p - 1].persona = (uint8_t)(wire ? wire - 1u : me - 1u);
+    }
+    unsigned wf = 0;
+    for (unsigned w = 0; w < t->humans; w++) if (t->player[w].colour & NET_COLOUR_FEMALE) wf |= 1u << w;
+    mp_female_players = net_roster_female_mask(mp_female_players, wf, me, t->humans, r->match.game.count);
+    for (int p = 0; p < r->match.game.count; p++) {
+        const int w = mp_snapshot_slot(me, (unsigned)p);
+        if (w >= 0 && (unsigned)w < t->humans) mp_colour_row[p] = (uint8_t)net_colour_row(t->player[w].colour);
+    }
+}
+/* Host: a console sits in slot p. A bot there leaves first; its team's score stays with the team. A rejoin keeps every number; a new occupant starts from zero. The rules' spawn gate brings it in. */
+static void mp_level_seat(mp_run_t *r, int p, int fresh) {
+    mp_game_t *g = &r->match.game;
+    if (p >= g->count) {
+        int side[2] = { 0, 0 };
+        for (int i = 0; i < g->count; i++) if (g->p[i].in_game) side[g->p[i].team & 1]++;
+        g->p[p].team = (int8_t)(g->v.teams ? (side[1] < side[0] ? 1 : 0) : p);
+        g->count = (uint8_t)(p + 1);
+        mp_colour_row[p] = 0;
+    } else mp_level_gone(r, p);
+    mp_player_t *pl = &g->p[p];
+    if (fresh) {
+        const int8_t team = pl->team;
+        memset(pl, 0, sizeof *pl);
+        pl->team = team; pl->speed = 1.0f; pl->last_kill_tick = MP_NONE;
+        if (!g->v.teams) g->team_score[p] = 0;
+        mp_authority_player_t *a = &r->online.authority.player[p];
+        const uint32_t life = a->life;
+        memset(a, 0, sizeof *a);
+        a->life = life; a->speed = 1.0f; a->team = (uint8_t)team;
+    }
+    pl->in_game = 1; pl->alive = 0; pl->respawn_timer = 0;
+    r->online.dead_killer[p] = NET_SNAP_NO_PLAYER; r->online.dead_flags[p] = 0; r->online.fx_ev[p] = 0;
+    mp_remote_t *o = &r->online.remote[p - 1];
+    memset(o, 0, sizeof *o);
+    net_input_host_reset(&o->input); mp_motion_reset(&o->motion); net_rate_reset(&o->snapshot_rate);
+    o->fired = INT32_MIN / 2;
+    r->match.actor_of[p] = -1;
+    printf("MULTIPLAYER: player %d %s the match, %d players\n", p, fresh ? "joined" : "is back in", g->count);
+}
+/* Every frame of a network match: the host's new list reaches this console's rows. A guest's bodies and scores follow from SNAP and RULES of the new size. */
+static void mp_level_roster_follow(mp_run_t *r) {
+    mp_net_ticket_t *t = &r->online.ticket;
+    unsigned seated, fresh;
+    if (!r->ready || !mp_net_roster_sync(t, &seated, &fresh)) return;
+    if (t->role == NET_ROLE_HOST) {
+        for (int p = 1; p < (int)t->humans; p++) if (seated >> p & 1u) mp_level_seat(r, p, (int)(fresh >> p & 1u));
+    } else {
+        for (int p = r->match.game.count; p < (int)t->humans + t->bots && p < MP_MAX_PLAYERS; p++) { r->match.game.p[p].speed = 1.0f; r->match.game.p[p].last_kill_tick = MP_NONE; r->match.actor_of[p] = -1; }
+        r->match.game.count = (uint8_t)(t->humans + t->bots);
+    }
+    mp_level_roster_looks(r);
+    printf("MULTIPLAYER roster: %u humans %u bots, you slot %u\n", (unsigned)t->humans, (unsigned)t->bots, (unsigned)t->me);
 }
 
 /* One body this console draws from SNAP. 0: the body pool was full, retry this inbox. */
@@ -41809,7 +41874,7 @@ static void mp_level_step(mp_run_t *r) {
             printf("MULTIPLAYER end: %s %d wins at tick %ld; you %ld, %u kills %u deaths\n", m->game.v.teams ? "team" : "player", lead, (long)m->game.tick,
                    (long)mp_score(&m->game, 0, 0), (unsigned)m->game.p[0].kills, (unsigned)m->game.p[0].deaths);
         }
-        if (mp_mode == 2) { if (++r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1; return; }
+        if (mp_mode == 2) { mp_net_close_joins(&r->online.ticket); if (++r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1; return; }
         if (r->end_ticks < MP_LEVEL_PROMPT_TICKS) r->end_ticks++;   /* no timeout: the report waits for A or B (mp_end_frame) */
         return;
     }
@@ -42387,7 +42452,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         memset(&start, 0, sizeof(start));
         memcpy(start.pos, r->match.start[0].pos, sizeof(start.pos));   /* the level loads him here; the match's first tick spawns him at its pick */
         start.yaw = r->match.start[0].facing;
-        const uint32_t rows = r->match.game.count > 1 ? (uint32_t)r->match.game.count - 1u : 1u;
+        const uint32_t rows = online ? MP_LEVEL_BOTS : r->match.game.count > 1 ? (uint32_t)r->match.game.count - 1u : 1u;   /* online: a late join may grow the match */
         if (campaign_synth(&campaign, &start, rows) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
         r->model_tag = named_tag("edom", PLAYER_BODY_NAME);
         for (uint32_t row = 0; row < rows; row++) campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, NULL, 0.0f, 0);   /* place 0: the model is made resident */
@@ -42478,7 +42543,7 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
         irq_set_global_handler(mp_irq_census, NULL);
     }
 #endif
-    /* Publisher stopped at LOAD (mp_lobby_publish_open): let its TLS job and heap
+    /* Publisher held at LOAD (mp_lobby_publish_mode): let its TLS job and heap
      * go before the map allocates. Keep-alives continue. Bound: one HTTPS deadline. */
     for (const uint64_t settle = timer_ms_gettime64(); !mp_net_directory_drained() && timer_ms_gettime64() - settle < 12000; thd_sleep(16))
         (void)mp_net_poll(NULL, NULL);

@@ -10,6 +10,7 @@ enum { NET_LIMIT_DIALUP = 1u, NET_LIMIT_VEHICLES = 2u };
 #define NET_LIMIT_DIALUP_PLAYERS 4u
 #define NET_LIMIT_DIALUP_VEHICLE_PLAYERS 2u
 #define NET_LIMIT_MODEM_HOST_HUMANS 2u
+#define NET_LATE_JOIN_DEFAULT 1u      /* a new console may join a running match (F-NET-REJOIN; user's choice, no menu row yet). A rejoin into a held slot is always on */
 
 /* players of any kind allowed under these flags */
 static inline unsigned net_limit_total(unsigned flags) {
