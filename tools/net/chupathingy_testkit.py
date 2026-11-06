@@ -104,6 +104,9 @@ def prepare(source: Path, output: Path, source_map: Path, weapons_json: Path,
         from tools.net import opence_stage
         exporter = opence_stage.build
     evidence = exporter(output, MAP, source_map, weapons_json)
+    # The public game list's root certificate; public data, no secret.
+    from tools.net.prepare_crossplay_ca import stage as stage_list_anchor
+    stage_list_anchor(output)
     result = {'scope': 'private staged inputs and build instructions, not a built or played image',
               'native_network_version': 41, 'map': MAP, 'max_players': 2,
               'profile': 'on-foot Slayer; AR/pistol; no map weapons; no vehicles',

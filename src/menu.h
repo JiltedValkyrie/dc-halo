@@ -788,6 +788,7 @@ const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL
 int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 int menu_directory_page(menu_t *m, int delta) MENU_NET_OPTIONAL;
+int menu_directory_modem(const menu_t *m) MENU_NET_OPTIONAL;
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 struct directory_setup_view;

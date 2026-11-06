@@ -12,7 +12,7 @@ START is a match against bots. B on either lobby page ends the session and keeps
 the link; during the loading wait, B/Backspace cancels on a fresh press.
 A paired demo, DreamPi and hardware qualification remain pending.
 
-Private native test images built with `MP_OPENCE=1` add CROSSPLAY on FIND MATCH.
+Private native test images built with `MP_OPENCE=1` add CROSSPLAY on FIND MATCH. On its public game list, left and right change page.
 It starts OFF; A or left/right toggles it while disconnected. ON connects to
 the supplied native OpenCE PC address for admission and roster testing only;
 shared gameplay is still pending. HOST requires OFF. B cancels the native

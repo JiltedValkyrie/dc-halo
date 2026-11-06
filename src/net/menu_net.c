@@ -25,7 +25,7 @@
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 #include "crossplay_provider.h"
 #include "crossplay_route.h"
-static const menu_t *xplist_menu; /* set each tick, defined below */
+static const menu_t *xplist_menu; /* menu_net_tick is first to use it */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 #include "pubaddr.h"
@@ -678,8 +678,8 @@ void menu_directory_cancel(void) {
 #endif /* POC-ONLY END */
 }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-static const menu_t *xplist_menu;
 const struct directory_browser_view *menu_directory_view(void) { return xplist_menu && menu_mp_crossplay_on(xplist_menu) ? crossplay_provider_view() : directory_runtime_view(); }
+int menu_directory_modem(const menu_t *m) { return m&&menu_mp_crossplay_on(m)&&crossplay_platform_modem(); }
 int menu_directory_page(menu_t *m,int delta) { return m&&menu_mp_crossplay_on(m)?crossplay_provider_page(delta):0; }
 #else /* POC-ONLY BASELINE */
 const struct directory_browser_view *menu_directory_view(void) { return directory_runtime_view(); }
