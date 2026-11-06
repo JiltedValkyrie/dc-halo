@@ -100,6 +100,7 @@ class MpMakefile(unittest.TestCase):
             self.assertIn(' -Os ',line)
             self.assertNotIn('-ffast-math',line) # protocol/crypto has no game math flags
             self.assertNotIn(obj.replace('build/mp/','build/',1),camp)
+        self.assertIn(" -O2 ",mp.pop("build/mp/kos_cdrom.o")) # F-MP-DMA-STUCK: patched KOS GD-ROM, its own flags, MP only
         self.assertIn(" -O2 ",mp.pop("build/mp/kos_net_tcp.o")) # F-MP-CONSOLE-FIN: patched KOS TCP, its own flags, MP only
         self.assertEqual(sorted(o.replace("build/", "build/mp/", 1) for o in camp), sorted(mp))
         for obj, line in camp.items():

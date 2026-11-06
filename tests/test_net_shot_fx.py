@@ -51,6 +51,8 @@ class ShotFx(unittest.TestCase):
         body = body[:body.index("
 }")]
         self.assertIn("kind == NET_K_BLAST", body)   # the send gate refused it: guests saw no blast
+        proto = (ROOT / "src/net_proto.h").read_text(encoding="utf-8")
+        self.assertIn("case NET_K_RULES: case NET_K_BLAST:", proto)   # the receive switch dropped it
 
     def test_guest_shows_only(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")

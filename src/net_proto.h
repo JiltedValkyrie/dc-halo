@@ -335,7 +335,7 @@ static inline int net_rx_dispatch(net_session_t *s, int k, const uint8_t *b, uns
     case NET_K_BYE:
         s->state = NET_S_CLOSED; s->reason = n ? b[0] : NET_R_QUIT;
         return NET_RX_CONTROL;
-    case NET_K_INPUT: case NET_K_SNAP: case NET_K_PREGAME: case NET_K_DAMAGE: case NET_K_DAMAGE_ACK: case NET_K_ITEMS: case NET_K_ROSTER: case NET_K_RULES:
+    case NET_K_INPUT: case NET_K_SNAP: case NET_K_PREGAME: case NET_K_DAMAGE: case NET_K_DAMAGE_ACK: case NET_K_ITEMS: case NET_K_ROSTER: case NET_K_RULES: case NET_K_BLAST:
         *kind = k; *data = b; *data_len = n;
         return NET_RX_DATA;
     default:
@@ -363,7 +363,7 @@ static inline int net_session_recv(net_session_t *s, const uint8_t *pkt, unsigne
         return net_host_join_request(s, seq, len, b, n, ip, port, chan, now, reply, reply_len);
     }
     if (!from_peer) return NET_RX_DROP;
-    if ((k == NET_K_PREGAME || k == NET_K_DAMAGE || k == NET_K_DAMAGE_ACK || k == NET_K_ITEMS || k == NET_K_ROSTER || k == NET_K_RULES) && s->proto != NET_PROTO) return NET_RX_DROP;
+    if ((k == NET_K_PREGAME || k == NET_K_DAMAGE || k == NET_K_DAMAGE_ACK || k == NET_K_ITEMS || k == NET_K_ROSTER || k == NET_K_RULES || k == NET_K_BLAST) && s->proto != NET_PROTO) return NET_RX_DROP;
     if (s->state != NET_S_JOINED && s->state != NET_S_JOINING) return NET_RX_DROP;   /* refused, lost, closed: nothing more */
     if (!net_kind_for(s->role, s->state, k)) return NET_RX_DROP;   /* checked before the window moves: a stray kind never shifts the acks */
     if (!net_ack_window_update(s, seq)) return NET_RX_DROP;
