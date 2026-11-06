@@ -60,10 +60,19 @@ static unsigned diagnostic_heap(void) {
     return DIRECTORY_DIAGNOSTIC_HOST_HEAP_BYTES; /* Host fixture seam; target ignores. */
 #endif
 }
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+static struct {unsigned phase,status;int error,tls;uint32_t ms;} fetch_last;
+void directory_fetch_last_text(char *out,size_t size) {
+    snprintf(out,size,"P%u E%d T%d H%u %ums",fetch_last.phase,fetch_last.error,fetch_last.tls,fetch_last.status,(unsigned)fetch_last.ms);
+}
+#endif
 void directory_fetch_diagnostic(unsigned phase,int error,int result,uint32_t verify,
                                 unsigned status,uint32_t elapsed,uint32_t dns_ms,
                                 uint32_t handshake_ms,int is_active,int system_error,
                                 uint32_t setup_ms,uint32_t auth_ms) {
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    fetch_last.phase=phase;fetch_last.status=status;fetch_last.error=error;fetch_last.tls=result;fetch_last.ms=elapsed;
+#endif
     if(!diagnostic_reserve())return;
     printf("DIR stage=%s tls=%d flags=%lx http=%u ms_dns=%u ms_hs=%u ms_total=%u active=%d heap=%u phase=%u error=%d sys=%d ms_setup=%u ms_auth=%u\n",
         diagnostic_stage(phase),result,(unsigned long)verify,status,(unsigned)dns_ms,
@@ -248,7 +257,8 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
         FETCH_PHASE(DF_READ);
         if(!active(ops,started))goto done;
         r=mbedtls_ssl_read(&f->ssl,f->input,sizeof f->input);
-        if(r>0) { FETCH_PHASE(DF_HTTP); if(!directory_http_feed(&f->http,f->input,(size_t)r)){error=f->http.status==403&&http->expected_status==202?DB_ERR_APPROVAL:DB_ERR_VERIFY;goto done;} }
+        if(r>0) { FETCH_PHASE(DF_HTTP); if(!directory_http_feed(&f->http,f->input,(size_t)r)){const int signed_put=http->authorization&&!strcmp(http->method,"PUT");
+            error=f->http.status==403&&signed_put?DB_ERR_APPROVAL:f->http.status==404&&signed_put&&http->expected_status==200?DB_ERR_NOT_FOUND:DB_ERR_VERIFY;goto done;} }
         else if(!wait_io(fd,r,ops,started))goto done;
     }
     directory_headers_t headers;directory_http_headers(&f->http,&headers);

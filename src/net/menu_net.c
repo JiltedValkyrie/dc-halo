@@ -143,7 +143,7 @@ static void menu_net_fresh(menu_t *m) { m->mp_net.error = 0; m->mp_net.lost = 0;
 
 /* Guest through the relay. Token first, then the lobby, so game HELLO's 10 s clock never waits on
  * HTTPS. Hello repeats each 2 s until WELCOME: a lost one costs a retry, and repeats hold the relay's
- * 20 s guest timer through the file check. No grant (no relay, or 404): direct, the same lobby. */
+ * 20 s guest timer through the file check. No relay (404): direct, the same lobby. Any other refusal: the join failed. */
 static struct { uint32_t ip,hello_due;uint16_t port;uint8_t pending,armed,hello[24]; } relay_guest;
 static void relay_guest_stop(void) {
     if(relay_guest.pending)directory_relay_cancel();
@@ -156,7 +156,8 @@ static void relay_guest_poll(menu_t *m) {
         if(r) {
             const int cancelled=directory_relay_was_cancelled();
             relay_guest.pending=0;directory_relay_release();
-            if(!cancelled) {
+            if(!cancelled&&r==-2)m->mp_net.lost=1;
+            else if(!cancelled) {
                 if(r>0) {
                     memcpy(relay_guest.hello,"DCERLY2",8);memcpy(relay_guest.hello+8,join.token,16);
                     relay_guest.ip=join.ip;relay_guest.port=join.port;relay_guest.armed=1;relay_guest.hello_due=net_link_ms();
