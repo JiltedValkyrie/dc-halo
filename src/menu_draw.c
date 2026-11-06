@@ -1661,6 +1661,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
         "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
         "Dedicated servers cannot be joined yet.", "Allows more players than we can join.", "Mode not supported yet.",
         "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "MODEM RESTRICTED: official server only.", "Joining public games is not ready yet.", NULL };
+    if (v->error == DB_ERR_ENTROPY) { c->note = "Needs VMU online setup. Press A on REFRESH."; return 1; }
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
         c->note = v->error == DB_ERR_CA ? "Security certificate is missing from this disc." :
