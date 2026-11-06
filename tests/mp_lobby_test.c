@@ -207,6 +207,39 @@ int main(void) {
         CHECK(lobbies[0].round_again && !net_play_guests(&lobbies[0].play) && mp_lobby_publish_open(&lobbies[0]));
     }
 
+    /* F-MP-ROOM-RULES: map and rules change in the room; a guest on the report and a guest in the room both follow, twice. */
+    for (int on_report = 0; on_report < 2; on_report++) {
+        reset(); connect();
+        CHECK(mp_lobby_start(&lobbies[0])); frames(20);
+        CHECK(mp_lobby_take_load(&lobbies[0]) && net_pregame_take_load(&lobbies[1].game[0]));
+        CHECK(mp_lobby_loaded(&lobbies[0]) && net_pregame_loaded(&lobbies[1].game[0],NET_ROLE_GUEST)); frames(40);
+        const uint32_t nonce = lobbies[1].play.s.nonce;
+        const int opens = mock_opens[0] + mock_opens[1];
+        mock_cur=0; mp_lobby_round_end(&lobbies[0]);
+        if (!on_report) { mock_cur=1; mp_lobby_round_end(&lobbies[1]); frames(60); CHECK(mp_lobby_can_start(&lobbies[0])); }
+        for (unsigned change = 0; change < 2; change++) {
+            const uint8_t map = (uint8_t)(lobbies[0].play.s.match.map == 1 ? 2 : 1);
+            const uint32_t was = lobbies[0].play.s.match.seed;
+            mock_cur=0; CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_TEAM_SLAYER, 10) == 0);
+            CHECK(!mp_lobby_can_start(&lobbies[0])); /* no START while its data is checked */
+            CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_TEAM_SLAYER, 10) < 0);
+            frames(30);
+            CHECK(lobbies[0].checked && lobbies[0].round_again && lobbies[0].round_prev && lobbies[0].play.s.match.seed != was);
+            CHECK(lobbies[0].play.s.match.map == map && lobbies[0].play.s.match.gametype == NET_GAME_TEAM_SLAYER && lobbies[0].play.peer[0].match.map == map);
+            CHECK(lobbies[0].play.s.match.slot == 1 && lobbies[0].play.peer[0].match.slot == 1);
+            if (on_report) { CHECK(lobbies[1].round_next == lobbies[0].play.s.match.seed && lobbies[1].round_rules.map == map); }
+            else { CHECK(lobbies[1].play.s.match.map == map && lobbies[1].play.s.match.score == 10); CHECK(lobbies[1].checked); CHECK(mp_lobby_can_start(&lobbies[0])); }
+        }
+        if (on_report) { mock_cur=1; mp_lobby_round_end(&lobbies[1]); }
+        frames(200); /* a roster sent ahead of the round word waits for its 1 s repeat */
+        CHECK(lobbies[1].play.s.match.seed == lobbies[0].play.s.match.seed && lobbies[1].play.s.match.map == lobbies[0].play.s.match.map && lobbies[1].play.s.match.gametype == NET_GAME_TEAM_SLAYER);
+        CHECK(lobbies[1].play.s.nonce == nonce); CHECK(mock_opens[0] + mock_opens[1] == opens); CHECK(lobbies[1].checked); CHECK(lobbies[1].roster.valid);
+        CHECK(mp_lobby_can_start(&lobbies[0]) && mp_lobby_start(&lobbies[0])); frames(20);
+        CHECK(mp_lobby_phase(&lobbies[1]) == NET_PRE_LOAD);
+        /* not during a match */
+        mock_cur=0; CHECK(mp_lobby_round_rules(&lobbies[0], 1, NET_GAME_SLAYER, 15) < 0);
+    }
+
     printf("mp_lobby sizes: controller=%u session=%u play=%u\n",(unsigned)sizeof(mp_lobby_t),
            (unsigned)sizeof(net_session_t),(unsigned)sizeof(net_play_t));
     printf("mp_lobby: %d failures\n", failures);

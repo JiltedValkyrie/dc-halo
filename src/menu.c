@@ -573,6 +573,7 @@ static void mp_map_step(menu_t *m, int r) {
 
 /* SET UP MATCH's rows: TEAM only in a team type, PC CROSSPLAY only from LOCAL (LAN); the others always (a faint one takes the cursor) */
 static int mp_row_shown(const menu_t *m, int row) {
+    if (row == MP_ROW_XPLAY && m->mp_round_edit) return 0;   /* a room's guests stay on this protocol */
     return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : row == MP_ROW_LATE ? menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) : row == MP_ROW_VEHICLES ? map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + m->mp_map))) : 1;
 }
 #endif
@@ -1297,6 +1298,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (m->page == PAGE_MP) {   /* SET UP MATCH back to the HOST row it came from; a START waiting for the link to close is cancelled */
             m->mp_start_wait = 0;
+            if (m->mp_round_edit) {   /* F-MP-ROOM-RULES: back in the room, nothing changed */
+                m->mp_type = m->mp_round_keep[0]; m->mp_map = m->mp_round_keep[1]; m->mp_bots = m->mp_round_keep[2]; m->mp_score = m->mp_round_keep[3]; m->mp_late = m->mp_round_keep[4];
+                m->mp_round_edit = 0; m->page = PAGE_MP_HOST;
+                return MENU_BACK;
+            }
             if (m->mp_kind == MP_KIND_H2H) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_HOST; m->mp_join_edit = 0; } else { m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_HOST; }
             return MENU_BACK;
         }
@@ -1827,6 +1833,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->mp_row == MP_ROW_OPTIONS) { m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 1; return MENU_ACCEPT; }   /* UI-12 */
         if (m->mp_row != MP_ROW_START || (menu_mp_crossplay(m) && !menu_mp_map_shared(m->mp_map))) return MENU_SILENT;   /* a map the other side lacks: nothing */
         const int net_ok = menu_mp_net_rules(m);
+        if (m->mp_round_edit) {   /* F-MP-ROOM-RULES: DONE: the room's next round; guests follow */
+            if (!net_ok || !menu_net_round_rules) return MENU_SILENT;
+            (void)menu_net_round_rules(m);
+            m->mp_round_edit = 0; m->mp_host_row = 0; m->page = PAGE_MP_HOST;
+            return MENU_ACCEPT;
+        }
         if (m->mp_kind == MP_KIND_FIND && (!net_ok || menu_mp_crossplay_on(m) || !menu_net_host)) return MENU_SILENT;   /* a listed match is one the network match can carry; the row is faint and says why */
         if (!menu_net_host || !net_ok) {   /* LOCAL (LAN) / HEAD-TO-HEAD (IP) with a setup the network match cannot carry (or a build without the link): the match with bots at once */
             if (m->mp_net.busy) { if (menu_net_leave) menu_net_leave(); m->mp_start_wait = 1; return MENU_ACCEPT; }   /* the link closes first (its heap back before the load), then menu_update starts it */
@@ -1852,7 +1864,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return mp_custom_leave(m);
     }
     if (m->page == PAGE_MP_HOST) {   /* the lobby's START: both READY, the network match; nobody joined on LOCAL (LAN) / HEAD-TO-HEAD (IP), the match with bots (the link closes first, then menu_update starts it) */
+        if (!m->mp_net.round_room) m->mp_host_row = 0;
+        else if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_host_row ^= 1u; return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT) || m->mp_start_wait) return MENU_SILENT;
+        if (m->mp_host_row) {   /* F-MP-ROOM-RULES: CHANGE GAME: SET UP MATCH, whose START reads DONE */
+            m->mp_round_keep[0] = m->mp_type; m->mp_round_keep[1] = m->mp_map; m->mp_round_keep[2] = m->mp_bots; m->mp_round_keep[3] = m->mp_score; m->mp_round_keep[4] = m->mp_late;
+            m->mp_round_edit = 1; m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE;
+            return MENU_ACCEPT;
+        }
         if (menu_net_start && menu_net_start()) return MENU_ACCEPT;
         if (m->mp_kind == MP_KIND_FIND || m->mp_net.status == NET_PLAY_JOINED || m->mp_net.status == NET_PLAY_PEER_QUIET) return MENU_SILENT;
         if (menu_net_leave) menu_net_leave();
