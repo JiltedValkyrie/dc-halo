@@ -260,7 +260,7 @@ class VerifyBuildInputsTests(unittest.TestCase):
         bad = self.assertRefused("b30: models.pak was baked with another tools/assets/convert_models.py")
         line = next(line for line in bad if line.startswith("b30: models.pak"))
         # b30 keeps cutscene card rows (its map pin, convert_placements.CARD_PIN_MAPS): once cutscene_cards.pak is built the refusal names those steps too
-        self.assertRegex(line, r"python tools/assets/build_map\.py --map b30 --only models,(impostors,cutscene-cards,)?ff-terminal")
+        self.assertRegex(line, r"python tools/assets/build_map\.py --map b30 --only models,(impostors,cutscene-cards,)?audio,sfx,ff-terminal")
         a10 = next(line for line in bad if line.startswith("a10: models.pak"))
         # a10's model change rebakes the scenes' card atlases too (her ruling 2026-10-30: cutscene card rows, cutscene_cards.py)
         self.assertIn("python tools/assets/build_map.py --map a10 --only models,impostors,custom-models,preferred-models,campaign-runtime,placements,cinematics,scripted-impostors,cutscene-cards", a10)

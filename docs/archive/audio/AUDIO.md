@@ -55,6 +55,10 @@ New manifests carry that field; older manifests require the original map for
 offline lookup. The four pooled streamed channels (2026-10-22; two until 2026-10-21 for the voice and one music) reserve 64 KB AICA RAM in this KOS
 build (`snd_stream_alloc` reserves `bufsize * max_channels` per handle).
 
+## Skull fanfare (Halo: DCE DEPARTURE addition, F-GRUNT-BIRTHDAY)
+
+The Halo 2 Grunt Birthday Party sound (2.64 s, untrimmed, mono, 11025 Hz, 14553 B AICA ADPCM, 14560 B aligned) is no retail tag. `tools/audio/data/grunt_birthday_party.json` holds it (base64 + sha256; the build decodes it, the recording is not needed). `tools/assets/fanfare_audio.py` (the `audio` step of the ten campaign maps incl. a10; convert_audio.py untouched) appends it to `sfx.bin`, adds a manifest entry without `cls` / `src_*` (sfx_areas keeps the size) and a `tagindex.bin` row `sound\sfx\ui\grunt_birthday_party`, found by name on a re-run. `sfx_areas.py` PICKUP_SOUNDS pins it and stores it in `common` (no retail tag reaches it). Cost: +14.2 KB sfx RAM per map (c40 floor 1050 -> 1064 KB of 1788 KB, tightest), +14.6 KB disc. Stale step: STEP_SOURCES `audio`.
+
 ## Limits
 AICA RAM is 2 MB, so the whole `sfx.bin` cannot be resident. `src/sfx.c` keeps only an explicit list of clips resident
 (the level preloads weapon, HUD and dialogue-fallback tags; the feature blocks below add footsteps, ambient loops and
