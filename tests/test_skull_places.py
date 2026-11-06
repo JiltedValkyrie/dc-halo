@@ -107,24 +107,66 @@ class SkullPlaces(unittest.TestCase):
 
     def test_held_skull_melee_drop_and_revert(self):
         level = read("src/level.c")
-        self.assertIn("#define SKULL_MELEE_SCALE 3.0f", level)
+        # the blow is the ball's own (OpenCE weapons ball melee: jpt 80, 28 frames, key frame 6), not an invented multiple of the gun's
+        self.assertNotIn("SKULL_MELEE_SCALE", level)
+        self.assertNotIn("held_blow", level)
+        self.assertIn(".damage_min = 80.0f, .damage_lo = 80.0f, .damage_hi = 80.0f,", level)
+        self.assertIn(".fp_ticks = 28, .key_frame = 6", level)
         blow = level[level.index("static void player_melee_blow(void) {"):level.index("if(r.device>=0) devices_melee_open")]
-        self.assertIn("if(skull_held && skull_world_ok()) {", blow)
-        for field in ("damage_min", "damage_lo", "damage_hi"):
-            self.assertIn("held_blow.%s*=SKULL_MELEE_SCALE" % field, blow)
-        self.assertIn("m=&held_blow;", blow)
+        self.assertIn("const wpn_melee_t *m=BALL_IN_HAND() ? &ball_melee : weapon_melee(weapon.kind);", blow)
+        self.assertIn("#define BALL_IN_HAND() ((skull_held && skull_world_ok()) || MP_BALL_HELD())", level)
+        self.assertIn("weapon_melee_begin_with(&weapon,zoom_level>=0,&ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0)", level)
+        self.assertIn("(!MP_CARRYING() || MP_BALL_HELD())", level)   # the flag refuses a melee, the ball does not (CE ball tag: prevents melee not set)
+        self.assertIn("&& !MP_CARRYING() && (gameplay.player.grenades", level)   # the grenade refusal stays for the ball and the flag (CE bit 6)
         self.assertIn("if(skull_held && gameplay.player.dead) skull_drop(feet);", level)   # death drops it
+        entry = level[level.index("    if (skull_held) {   /* #33: a seat is not on foot"):]
+        self.assertLess(entry.index("skull_drop(stood);"), entry.index("player_vehicle = vi; player_seat = seat;"))   # entering a vehicle puts the skull down first
         self.assertIn("if(reload_hold>=SWAP_HOLD_TICKS*GP_STEP) { swap_latched=1; skull_drop(feet); hud_game_skull_prompt(NULL,0); }", level)   # the held button drops it
         self.assertIn("skull_held=0;skull_offer=0;", level)   # a (re)loaded scene holds nothing: the skull is back at its place
         self.assertIn("static int skull_free(unsigned skull) {", level)
         self.assertIn("#define SKULL_DROP_ID(skull, serial) (0x54000000u", level)
         # her FINAL word 2026-11-06: the held skull (right hand, it bashes) stops the gun and nothing else: no slow walk, grenades and reload stay
-        self.assertIn("#define SKULL_NO_FIRE() (skull_held && skull_world_ok())", level)
+        self.assertIn("#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && player_vehicle < 0)", level)   # a seat is exempt: a full pool keeps the skull held through a vehicle entry and a gunner seat must still fire (Parity note B)
         self.assertIn("&& !gthrow_busy(&player_throw) && !MP_CARRYING() && !SKULL_NO_FIRE();", level)   # the one fire gate (fire_held feeds weapon_update)
         self.assertEqual(level.count("SKULL_NO_FIRE()"), 2)   # the definition and that gate
         self.assertNotIn("SKULL_CARRY_SPEED", level)   # the slow walk idea is dropped
         grenade = level[level.index("if(((co.pressed>>ACT_GRENADE)&1) &&"):]
         self.assertNotIn("SKULL_NO_FIRE", grenade[:300])   # grenades stay allowed
+
+    def test_held_skull_is_drawn_in_the_right_hand(self):
+        level, weapon = read("src/level.c"), read("src/weapon.c")
+        self.assertIn("static inline int skull_hand_view(void) { return skull_held && skull_world_ok() && skull_art_model >= 0; }", level)   # no model: the gun stays, fire still blocked
+        draw = level[level.index("static void draw_viewmodel(int translucent) {"):level.index("/* ---- weapon/impact/explosion particles")]
+        self.assertIn("if (skull_hand_view()) {", draw)
+        self.assertLess(draw.index("if (skull_hand_view()) {"), draw.index("} else if (fp_ready) {"))   # the skull replaces the gun and the hands
+        self.assertIn("build_ctx(sk, &pl, NULL, light);", draw)
+        place = level[level.index("static void skull_hand_place(placement_t *pl, const model_t *m) {"):level.index("static void skull_hand_place(placement_t *pl, const model_t *m) {") + 2200]
+        self.assertIn("weapon.melee_elapsed", place)          # the arc follows the swing's own tick
+        self.assertIn("e < 6.0f", place)                       # the strike takes CE's key frame 6
+        self.assertIn("#define SKULL_ARC_TICKS 11.0f", level)   # the drawn arc is back at rest in 11 ticks (367 ms, Gouache: under 400); the swing and the blow stay on CE's 28 frames
+        self.assertIn("#define SKULL_HAND_X 160.0f", level)     # Gouache: centre 1/4 in from the right edge, 1/3 up from the bottom (640x480), never over the centre
+        self.assertIn("#define SKULL_HAND_Y (-80.0f)", level)
+        self.assertIn("#define SKULL_HAND_SPAN 72.0f", level)    # 15 % of the screen height
+        self.assertIn("pl->scale = SKULL_HAND_SPAN * k /", place)  # the scale is worked from the model's own bounds, not a fixed number
+        self.assertNotIn("SKULL_HAND_SCALE", level)
+        self.assertNotIn("gameplay.tick", place)               # no bob, no spin
+        self.assertIn("if(fp_ready && !skull_hand_view()) fp_message(&fp,FP_MSG_MELEE);", level)   # the skull draws its own arc, not the gun's melee
+        self.assertIn("(!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1", level)   # no ammo
+        self.assertIn("if (skull_hand_view()) f.seat_no_crosshair = 1;", level)                                         # no reticle
+        self.assertIn("if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;", level)       # grenades still show
+        self.assertIn("{ skull_held=0;viewmodel_init(); }", level)                                                       # the gun view comes back on a put down
+        self.assertIn("int weapon_melee_begin_with(weapon_t *w, int zoomed, const wpn_melee_t *m)", weapon)
+        self.assertIn("if (!own && ((d->flags & WPN_FLAG_PREVENTS_MELEE)", weapon)   # the gun's flags do not gate the ball's blow
+
+    def test_oddball_traits_follow_ce(self):
+        level, gameplay, header = read("src/level.c"), read("src/gameplay.c"), read("src/gameplay.h")
+        self.assertIn("float (*trait_scale)(void *user, int victim, int attacker);", header)
+        self.assertIn("if (mp_match->trait_scale) total *= mp_match->trait_scale(mp_match->user, body, d->attacker);", gameplay)
+        fn = level[level.index("static float mp_level_trait_scale(void *user, int victim, int attacker) {"):]
+        fn = fn[:fn.index("\n}\n")]
+        self.assertIn("== MP_TRAIT_EXTRA_DAMAGE) scale *= 1.5f;", fn)        # game_engine.c:7706-7709
+        self.assertIn("== MP_TRAIT_DAMAGE_RESISTANT) scale *= 0.5f;", fn)     # game_engine.c:7711-7714
+        self.assertIn("r->match.hook.trait_scale = mp_level_trait_scale;", level)
 
     def test_effects_sit_behind_the_one_gate(self):
         level, gameplay, weapon = read("src/level.c"), read("src/gameplay.c"), read("src/weapon.c")

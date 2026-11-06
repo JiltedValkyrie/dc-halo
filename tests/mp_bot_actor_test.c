@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
         gameplay_init(&game, diff, 7);
         gameplay_mp_t mp;
         memset(mp.team, -1, sizeof(mp.team));
-        mp.damage = seen; mp.user = NULL; mp.damage_scale = 1.0f;
+        mp.damage = seen; mp.user = NULL; mp.damage_scale = 1.0f; mp.trait_scale = NULL;
         mp.team[GP_PLAYER] = 0; mp.team[GP_MP_FACTION0] = 1; mp.team[GP_MP_FACTION0 + 1] = 1; mp.team[GP_MP_FACTION0 + 2] = 0;   /* human red, bots 1, 2 blue, bot 3 red */
         gameplay_mp_set(&mp);
         const int s1 = spawn_bot(1, 3.0f), s2 = spawn_bot(2, 6.0f), s3 = spawn_bot(3, 9.0f);

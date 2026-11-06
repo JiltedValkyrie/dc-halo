@@ -1239,11 +1239,12 @@ float weapon_lowered(const weapon_t *w) {
 /* ---- melee (bipeds.c:4355 the player's swing) ---- */
 int weapon_melee_busy(const weapon_t *w) { return w->melee_ticks > 0; }
 
-int weapon_melee_begin(weapon_t *w, int zoomed) {
+/* The swing of `m` (a carried object's own melee, weapons ball melee: its fp animation frames and key frame; the gun's flags and triggers do not gate it) or, when m is NULL, the weapon's own. */
+static int melee_begin(weapon_t *w, int zoomed, const wpn_melee_t *own) {
     const wpn_def_t *d = weapon_def(w->kind);
-    const wpn_melee_t *m = weapon_melee(w->kind);
+    const wpn_melee_t *m = own ? own : weapon_melee(w->kind);
     if (w->melee_ticks > 0 || zoomed || m->fp_ticks == 0) return 0;
-    if ((d->flags & WPN_FLAG_PREVENTS_MELEE) || w->trigger_state == WPN_TRIGGER_CHARGING || w->trigger_state == WPN_TRIGGER_CHARGED) return 0;   /* :821 */
+    if (!own && ((d->flags & WPN_FLAG_PREVENTS_MELEE) || w->trigger_state == WPN_TRIGGER_CHARGING || w->trigger_state == WPN_TRIGGER_CHARGED)) return 0;   /* :821 */
     stop_reload(w);
     w->trigger_state = WPN_TRIGGER_IDLE; w->charge_t = 0.0f;   /* weapon_reset: the triggers go back to uninitialized */
     int ticks = m->fp_ticks, attack = ticks - m->key_frame, speedup = ticks >> 2;   /* :4389-4404 a quarter of the animation is cut */
@@ -1252,6 +1253,8 @@ int weapon_melee_begin(weapon_t *w, int zoomed) {
     w->melee_elapsed = 0; w->melee_accum = 0.0f;
     return 1;
 }
+int weapon_melee_begin(weapon_t *w, int zoomed) { return melee_begin(w, zoomed, NULL); }
+int weapon_melee_begin_with(weapon_t *w, int zoomed, const wpn_melee_t *m) { return melee_begin(w, zoomed, m); }
 
 int weapon_melee_update(weapon_t *w, float dt) {
     int ev = 0;
