@@ -476,6 +476,36 @@ class MpLoadout(unittest.TestCase):
         self.assertNotIn("weapon.kind =", body)   # the bug: the rifle in hand with its slot never owned
 
 
+class MpSeparate(MpEngineHost):
+    """GitHub issue #18 (bots stand inside each other and the human): src/mp_separate.h on the host, level.c applies it through the walls' probe, and a hunt stops at melee reach."""
+
+    def test_push_math(self):
+        self.run_c([], test="mp_separate_test.c", tag="mp_separate")
+
+    def test_push_math_dreamcast_math(self):
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], test="mp_separate_test.c", tag="mp_separate")
+
+    def test_level_applies_it_through_the_probe_and_only_to_bots(self):
+        lv = (ROOT / "src/level.c").read_text(encoding="utf-8").replace("\r\n", "\n")
+        sep = lv[lv.index("static void mp_level_separate("):]
+        sep = sep[:sep.index("\n}\n")]
+        self.assertIn("body[0].fixed = 1;", sep)                      # the human is never moved by this
+        self.assertIn("bip_probe(&who, u->pos, delta, NULL);", sep)   # the walls, props and doors still stop the push (firefight_separate's path)
+        self.assertIn("amove_airborne(", sep)
+        self.assertNotIn("printf", sep)                                # no per-frame serial
+        self.assertNotIn("gameplay.player_pos[", sep)                  # the human's position is only read (memcpy out), never written
+        self.assertEqual(1, len(re.findall(r"^    mp_level_separate\(r, n\);$", lv, re.M)))
+        self.assertRegex(lv, r"mp_level_bot_act\(r, p\);\n    mp_level_separate\(r, n\);\n    mp_level_mode_tick\(")
+        start = lv.index("static void mp_level_separate(")
+        self.assertGreater(start, lv.index("static void mp_level_bot_act("))   # in the MP block, after the bots' own walk
+
+    def test_hunt_stops_at_melee_reach(self):
+        bot = (ROOT / "src/mp_bot.h").read_text(encoding="utf-8").replace("\r\n", "\n")
+        engage = bot[bot.index("static inline void mp_bot_engage("):]
+        engage = engage[:engage.index("\n}\n")]
+        self.assertEqual(2, engage.count("if (d > MP_BOT_MELEE_WU) mp_bot_go(b, w, b->known, o);"))   # the charge and the hunt
+
+
 class MpBody(MpEngineHost):
     """Her b3 note 4 (bots hold no weapon, run forward while strafing): src/mp_body.h on the host, and level.c's bot spawn / tick use it."""
 

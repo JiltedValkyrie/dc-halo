@@ -668,7 +668,7 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
     if (!fresh || d > s->range || d > s->fight * 1.5f) {
         const mp_bot_persona_t *p = mp_bot_persona(b);
         if (!fresh && p && p->aggression < 50) return;   /* lost sight, a cautious persona: holds and watches where it was */
-        mp_bot_go(b, w, b->known, o);   /* hunt: to where it was last sensed */
+        if (d > MP_BOT_MELEE_WU) mp_bot_go(b, w, b->known, o);   /* hunt: to where it was last sensed, and stop at melee reach (issue #18: not onto it, into its body) */
         return;
     }
     const shz_vec3_t to = shz_vec3_normalize_safe(shz_vec3_sub(mp_bot_v(b->known), mp_bot_v(me)));

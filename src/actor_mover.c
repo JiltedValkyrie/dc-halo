@@ -555,8 +555,13 @@ static void pill_repair(const bipmove_kind_t *k, float crouch, float origin[3]) 
  * velocity model builds it). One call stands for `dt` seconds: bipmove works in ticks (a velocity is wu per call), so the call is fed `dt` worth of displacement and the
  * vertical speed is converted wu/s <-> wu per call around it; the gravity the mover subtracts (BIPMOVE_GRAVITY per call) is replaced by the port's g * dt^2 by pre-adding the
  * difference. At dt = 1/30 s and g = BIPMOVE_GRAVITY * 900 that is no correction at all. */
+static float player_crouch_lift;   /* amove_player_crouch_lift: the next step's physics.crouch_velocity (bipeds.c:3955-3963) */
+void amove_player_crouch_lift(float lift) { player_crouch_lift = finite_step(lift, 0.0f) ? lift : 0.0f; }
+
 int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], float feet[3], amove_player_out_t *out) {
     memset(out, 0, sizeof *out);
+    const float lift_in = player_crouch_lift;   /* one call only */
+    player_crouch_lift = 0.0f;
     out->fall_speed = in->fall_speed;
     if (!M.on) return -1;
     const float fall_in = finite_step(in->fall_speed, 0.0f) ? in->fall_speed : 0.0f;   /* a NaN speed is no speed (the caller's own state is untouched: out->fall_speed is rewritten below) */
@@ -600,6 +605,10 @@ int amove_player_step_aim(const amove_player_in_t *in, const float aiming[3], fl
     mi.airborne_acceleration_maximum = BIPMOVE_REAL_MAX;   /* ... and in the air (a jump kept its full air control) */
     mi.player = 1;
     mi.crouch = in->crouch;
+    if (was_airborne) {   /* bipeds.c:3955-3963: the air only; the pill top lowers by the same amount (biped_get_physics_pill), so the feet rise and the head stays. bipmove.c:1723 adds it before the pill move, :1895 takes it off the velocity */
+        const float full = k->height_standing - k->height_crouching;   /* one whole blend, from the tag */
+        mi.crouch_velocity = lift_in > full ? full : (lift_in < -full ? -full : lift_in);
+    }
     /* The instant air control has one hole OpenCE's 0.035 / 30 air acceleration does not: the desired velocity replaces the horizontal velocity every airborne frame, so a face steeper
      * than the walkable limit clips it along the slope each frame and the clipped vertical part is kept (v * tan(slope), the body climbs the wall: b30b feet (-13.8, -16.6, -79.141)
      * heading 0 rose 5.8 wu in 53 frames). While airborne the part of the desired horizontal step that pushes into such a face is therefore dropped (the step is redone from the same state
