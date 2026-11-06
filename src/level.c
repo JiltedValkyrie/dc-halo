@@ -22856,13 +22856,14 @@ static void gsky_load(int sky) {
             const float part_inv = r2 > 0.0f ? shz_invf(shz_sqrtf(r2)) : 0.0f;
             for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) for (int c = 0; c < 3; c++) gsky.v[i][c] *= part_inv;
         }
-    } else
+    } else {
 #endif
-    {
-        float inv = shz_invf(radius);
-        for (unsigned i = 0; i < nv; i++)
-            for (int c = 0; c < 3; c++) gsky.v[i][c] *= inv;
+    float inv = shz_invf(radius);
+    for (unsigned i = 0; i < nv; i++)
+        for (int c = 0; c < 3; c++) gsky.v[i][c] *= inv;
+#if DCE_MULTIPLAYER
     }
+#endif
     gsky.nv = (uint16_t)nv;
     gsky.ni = (uint16_t)ni;
     {   /* the console log of the sky that will draw (the SKY row in VERBOSE has the per frame numbers) */
