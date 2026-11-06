@@ -571,7 +571,7 @@ int menu_mp_map_shared(int map) {
 static void mp_map_step(menu_t *m, int r) {
     for (int i = 0; i < MAP_MP_COUNT; i++) {
         m->mp_map = (m->mp_map + r + MAP_MP_COUNT) % MAP_MP_COUNT;
-        if (!menu_mp_crossplay(m) || menu_mp_map_shared(m->mp_map)) return;
+        if ((!menu_mp_crossplay(m) || menu_mp_map_shared(m->mp_map)) && mp_type_on_map(m->mp_type, m->mp_map)) return;
     }
 }
 
@@ -1823,7 +1823,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
             const int r = (movement & INPUT_RIGHT) ? 1 : -1;
             switch (m->mp_row) {
-            case MP_ROW_TYPE: m->mp_type = mp_type_step(m->mp_type, r); m->mp_score = menu_mp_score_default(m->mp_type); mpo_restore_all(); return MENU_MOVE;   /* a new type loads its own settings: the GAME OPTIONS choices go (CE) */   /* a new type: its own score */
+            case MP_ROW_TYPE: do m->mp_type = mp_type_step(m->mp_type, r); while (!mp_type_on_map(m->mp_type, m->mp_map)); m->mp_score = menu_mp_score_default(m->mp_type); mpo_restore_all(); return MENU_MOVE;   /* a new type loads its own settings: the GAME OPTIONS choices go (CE) */   /* a new type: its own score */
             case MP_ROW_MAP: mp_map_step(m, r); return MENU_MOVE;
             case MP_ROW_XPLAY: mp_lan_xplay_step(m, r); m->dirty = 1; return MENU_MOVE;   /* the LOCAL (LAN) row's own value */
             case MP_ROW_BOTS: if (locked) return MENU_SILENT; m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1); return MENU_MOVE;
