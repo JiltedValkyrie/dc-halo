@@ -12,6 +12,7 @@
 #include "mp_settings.h"
 #include <stdio.h>
 #include "mp_types.h"
+#include "mp_vehicles.h"
 #include "menu.h"
 
 extern uint8_t menu_mp_opt_store[MP_SET_COUNT];
@@ -127,6 +128,15 @@ static inline int mpo_step(int type, int set, int dir) {
     idx = (idx + dir + n) % n;
     menu_mp_opt_store[set] = mp_setting_get(&base, set) == idx ? 0 : (uint8_t)(idx + 1);
     return 1;
+}
+
+/* SET UP MATCH's VEHICLES row (F-NET-VEH-OFF): the same choice as ITEMS > VEHICLE SET. On: the choice made there or the type's own; off: NONE. Oddball's own set is none, so on is ALL. */
+static inline int mpo_vehicles_on(int type) { mp_variant_t v; mpo_variant(&v, type); return v.vehicle_set != MP_VEH_SET_NONE; }
+static inline void mpo_vehicles_flip(int type) {
+    mp_variant_t base;
+    mp_type_variant(&base, type);
+    const int on = base.vehicle_set == MP_VEH_SET_NONE ? MP_VEH_SET_DEFAULT : base.vehicle_set, next = mpo_vehicles_on(type) ? MP_VEH_SET_NONE : on;
+    menu_mp_opt_store[MP_SET_VEHICLE_SET] = next == base.vehicle_set ? 0 : (uint8_t)(next + 1);
 }
 
 /* the page's rows are all at their defaults (the hub's DEFAULT / CUSTOM) */
