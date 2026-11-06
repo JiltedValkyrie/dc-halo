@@ -42,7 +42,6 @@ assets_editable/dce-map-editor/
 # OUTPOST M2: the baked contract pieces are repo data (tools/assets/arena_bake.py), not build output
 !tools/assets/outpost_arenas/*.bin
 
-# Local-only sources (not committed): her OUTPOST song WAVs, her story pictures, local agent skills
-/import/music/
+# Local-only sources (not committed): her story pictures, local agent skills (her OUTPOST song WAVs in import/music are TRACKED since 2026-11-06, her order: OUTPOST needs them)
 /docs/images/outpost/
 /.agents/
