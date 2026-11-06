@@ -476,6 +476,8 @@ void menu_net_tick(menu_t *m) {
     xplist_menu = m;
     crossplay_provider_poll();
     if (m->page == PAGE_MP_BROWSER && menu_mp_crossplay_on(m)) m->mp_row = crossplay_provider_track(m->mp_row);
+    /* The title menu redraws only when menu_t changes: a new list has to show there. */
+    { static uint32_t xplist_revision; const uint32_t r = crossplay_provider_view()->revision; if (r != xplist_revision) { xplist_revision = r; m->mp_crossplay_revision = r; } }
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     directory_runtime_poll();

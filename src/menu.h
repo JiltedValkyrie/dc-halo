@@ -552,6 +552,7 @@ typedef struct {
     uint8_t mp_opt_row, mp_opt_page, mp_opt_sub;   /* GAME OPTIONS (UI-12): the hub's row (MPO_HUB_*), the page opened (MPO_PAGE_*), its row; the choices live in menu_mp_opt_store (menu_mp_opt.h) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
     uint32_t mp_directory_revision;  /* invalidate cached menu when signed rows change */
+    uint32_t mp_crossplay_revision;  /* the same for the public list */
     uint32_t mp_setup_revision;      /* asynchronous VMU readiness card */
     uint8_t mp_join_listed;   /* JOIN reached from a match-list row: no address, no port */
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */

@@ -66,8 +66,9 @@ typedef struct {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     uint8_t probe_valid, probe_taken, probe_ready, finished;
     int8_t map; /* stock map row verified for this session, -1 none yet */
+    uint8_t modem_told;
 #else /* POC-ONLY BASELINE */
-    uint8_t probe_valid, probe_taken, probe_ready, probe_reserved;
+    uint8_t probe_valid, probe_taken, probe_ready, probe_reserved; uint8_t modem_told;
 #endif /* POC-ONLY END */
 #endif
 } opence_lobby_t;

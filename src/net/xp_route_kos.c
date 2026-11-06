@@ -126,6 +126,9 @@ static void report(const route_t *r, const char *what) {
     (void)r; (void)what;
 #endif
 }
+/* Segments of 1,200 B: about a second of a 33.6k line. The one rate an unmodified host obeys. */
+#define XP_MODEM_RECEIVE_WINDOW 3
+extern int net_link_on_modem(void);
 static void *worker(void *arg) {
     route_t *r = arg; xp_servers_t s; uint32_t utc; unsigned reported = XP_IDLE;
     static const char *const brokers[XP_MAX_ENDPOINTS] = {"mqtt.chupathingy.org", "broker.emqx.io", "test.mosquitto.org"};
@@ -139,6 +142,7 @@ static void *worker(void *arg) {
     /* XP_TEST_INVITE_HOOK */
     mutex_lock(&r->lock);
     if (xp_begin(&r->tunnel, &k_io, r, r->invite, &s)) { r->failure = r->tunnel.failure; r->state = XP_FAILED; }
+    else if (net_link_on_modem()) r->tunnel.stream_window = XP_MODEM_RECEIVE_WINDOW;
     mutex_unlock(&r->lock);
     report(r, "begin");
     while (!r->stop && r->state != XP_FAILED) {
