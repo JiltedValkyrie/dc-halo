@@ -65,7 +65,7 @@ int main(void) {
     CHECK(!w.objects && !opence_world_resolve(&w,0x20001,&b) && !w.synchronized);
     CHECK(synchronized(&w,2)<0);opence_world_close(&w);
     begin(&w,&f);CHECK(object(&w,0x20001,0x20000,17,1,0)==OPENCE_WORLD_CONTENT && !f.creates);opence_world_close(&w);
-    begin(&w,&f);CHECK(synchronized(&w,1)==OPENCE_WORLD_CONSTRUCT);opence_world_close(&w);
+    begin(&w,&f);CHECK(synchronized(&w,1)==1);opence_world_close(&w); /* no biped yet is fine: a player may be waiting to spawn */
     begin(&w,&f);CHECK(pose(&w,17,0x20001,1)==0 && !w.players.player[0].valid && !f.units && w.retry_objects);opence_world_close(&w);
     begin(&w,&f);
     for(unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++)CHECK(object(&w,0x40000+i,0x10001,255,2,0)==1);
