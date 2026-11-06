@@ -50,7 +50,7 @@ Build crypto and KCP at `-O2`. Handshake crypto is about 32 ms total on Flycast,
 
 ## Line use (MODELLED)
 
-Overhead a packet: datagram 64 B (IP and UDP 28, tunnel header 15, tag 16, type 1, ports 4); stream 85 B (adds KCP 24). PPP adds about 8, Ethernet about 18. KOS PPP has no VJ compression and DreamPi sets `noccp` (READ), so nothing shrinks it.
+Overhead a packet: datagram 64 B (IP and UDP 28, tunnel header 15, tag 16, type 1, ports 4); stream 85 B (adds KCP 24). PPP adds about 8, Ethernet about 18. VJ compression only applies to TCP, and DreamPi sets `noccp` (READ), so nothing shrinks tunnel packets.
 
 Payload rates come from `OPENCE_REPLICATION_MODEL.md` (2 players) and scaling; native traffic has not been captured on a wire.
 
