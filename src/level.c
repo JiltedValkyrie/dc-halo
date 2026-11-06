@@ -42667,7 +42667,7 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
     int slot=mp_native_slot(r,player);
     if (slot<0) return 0;
     campaign_synth_unit(&campaign,row,r->model_tag,MP_BOT_VARIANT_TAG,GP_MARINE,
-        (unsigned)slot==r->native->world.players.local_slot?GP_PLAYER_FACTION:GP_MP_FACTION0,
+        GP_HUMAN, /* gameplay_spawn takes campaign factions only: the match faction is set below */
         position,facing,1);
     populate_actors();
     for (unsigned s=0;s<GP_MAX_ACTORS;s++) {
@@ -42677,7 +42677,7 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
         if (!mp_bot_row_linked(wpn_variant_at(0),a->vlink)) {
             a->occupied=0;campaign_set_dead(&campaign,row);return 0;
         }
-        a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;a->goal_valid=0;
+        a->faction=(unsigned)slot==r->native->world.players.local_slot?GP_PLAYER_FACTION:GP_MP_FACTION0;a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;a->goal_valid=0;
         a->weapon=GP_NO_WEAPON;a->grenades=0;a->target=GP_TARGET_NONE;
         *local=(uint16_t)s;return 1;
     }
