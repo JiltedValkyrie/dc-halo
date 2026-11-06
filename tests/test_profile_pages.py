@@ -59,7 +59,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("    PROFILE_JOB(FP_PRESENT, pvr_scene_finish());\n    profile_frame();", level)   # the write is the frame after its SAVING corner was submitted
         self.assertIn("profile_overlay_draw();", level)
         self.assertIn("if(status==4 && campaign_mode) profile_map_won(map_current(),campaign.state.difficulty);", level)
-        self.assertIn("const int allowed = profile_may_earn() && !skull_held;", level)   # a held skull earns nothing either (Lead 2026-11-06)
+        self.assertIn("const int allowed = profile_may_earn();", level)   # a skull in hand does not stop the earn (her word 2026-11-06); only a skull ON does
         self.assertIn("static inline int profile_may_earn(void) { return profile.p.skulls_selected == 0u; }", header)
         self.assertEqual(level.count("prf_cheat(&profile)"), 4)   # video_apply_options (MENU_DBG_CHEAT), TELEPORT to a vehicle, TELEPORT / NEXT cluster, GIVE
         tele = level[level.index("static void debug_teleport_frame(void) {"):level.index("int level_view(const char *name")]
