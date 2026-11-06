@@ -13,6 +13,7 @@ Working list for the owner's licence decision. It is an engineering record, not 
 | Halo 64 Link | `d41b77630946ffa4ed88c5ae454d083ed626c69c` | GPL-3.0-or-later (`LICENSE`, `link/README.md`). Read as a reference; no code taken |
 | KCP (`port/third_party/kcp`) | With ChupathingyCE `a693af69` | MIT, Copyright (c) 2017 Lin Wei (`LICENSE`) |
 | Monocypher 4.0.3 (`port/third_party/monocypher`) | With ChupathingyCE `a693af69` | BSD-2-Clause OR CC0-1.0 |
+| Halo 64 (`halo-64`) | Depth-1 clone, 2026-11-06 | CC0 1.0 (`LICENSE.md`). No file here comes from it |
 
 ## How the check was done
 
@@ -40,18 +41,14 @@ Files were not read one by one against upstream for this first pass.
 | `third_party/kcp/` | KCP copied unchanged from ChupathingyCE `a693af69` | MIT notice kept in `third_party/kcp/LICENSE` | Keep the notice |
 | KCP (`port/third_party/kcp` upstream) | Third-party library the tunnel uses | Licence read: MIT | Keep its notice with the source and any image |
 
-## Owner decisions
+## Owner decision (2026-11-06)
 
-1. **Repo licence and OpenCE.** The README says the engine follows the OpenCE decompilation, while the repo is MIT and OpenCE is AGPL-3.0-or-later. This predates crossplay, but native crossplay follows OpenCE much more closely. Decide whether these files, or the crossplay build, carry AGPL terms.
-2. **Tunnel code.** Public games are reached through an invite tunnel, so public play needs this code. Writing it from these sources should be treated as a GPL-3.0/AGPL-3.0 derivative. A crossplay image would then need those licence files, notices and a source offer. Keeping `MP_CHUPATHINGY=0` as the default keeps the tunnel out of ordinary builds' objects, but the source would still be in the repo.
-3. **AGPL network clause.** If any crossplay service is deployed from AGPL-derived code, its users may have to be offered the source. No such service exists today.
+The owner accepted the GPL and AGPL terms: "I'm good with all. terms".
 
-## Accepted for the tunnel (user, 2026-11-06)
-
-GPL and AGPL terms are accepted for the invite tunnel, so it may be read from and derived from these sources. Decision 2 above is settled on that basis. Any crossplay image that contains the tunnel must:
-
-- ship GPL-3.0 and AGPL-3.0 licence texts, plus the KCP and Monocypher notices;
-- keep upstream copyright notices in derived files;
-- carry a source offer for the exact commit built.
-
-Crossplay stays build-flagged and off by default. Decisions 1 and 3 are not changed by this.
+- **Tunnel:** treat it as derived work of GPL-3.0 and AGPL-3.0 code.
+- **Crossplay builds:** carry those licence files and notices, plus a source offer.
+- **Build flag:** crossplay stays `MP_CHUPATHINGY`, off by default.
+- **Repo licence:** the other code is not relicensed. The README's MIT statement and OpenCE's AGPL terms remain side by side, as they did before crossplay.
+- **Hosting for others:** AGPL requires offering the source to users of any service we host from AGPL-derived code. Publish that source when deploying one.
+- **Not yet done:** no crossplay image has shipped, and the licence files and source offer are not yet wired into the image.
+- **Image contents:** licence files include the KCP and Monocypher notices, and derived files keep upstream copyright notices.
