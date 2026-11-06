@@ -36,6 +36,7 @@ typedef struct {
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
     net_play_slot_t slots[NET_MAX_HUMANS];
     uint8_t capacity, vehicles;       /* humans this lobby takes (net_limits.h); this match has vehicles */
+    uint8_t round_room;               /* host: this room came back from a match with its guests (CHANGE GAME row) */
 } menu_net_view_t;
 #define MENU_MP_JOIN_ADDR 12     /* JOIN: 4 octets x 3 digits ("192.168.001.020") */
 #define MENU_MP_JOIN_PORT 5      /* the port: 5 fixed digits ("05150") */
@@ -549,6 +550,8 @@ typedef struct {
     int mp_late;   /* JOIN IN PROGRESS: 1 a new console may join a running match (default, F-NET-REJOIN); a rejoin into a held slot is always on */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*, or the browser's), MP_TYPE_* (SLAYER 0 ... RACE 6), the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_custom_row;            /* CUSTOMISE: the row (MP_CUSTOM_*) */
+    uint8_t mp_host_row, mp_round_edit;   /* F-MP-ROOM-RULES: the lobby's row (0 START, 1 CHANGE GAME); SET UP MATCH is open from the room */
+    int mp_round_keep[5];             /* type, map, bots, score, late, to put back on B */
     uint8_t mp_opt_row, mp_opt_page, mp_opt_sub;   /* GAME OPTIONS (UI-12): the hub's row (MPO_HUB_*), the page opened (MPO_PAGE_*), its row; the choices live in menu_mp_opt_store (menu_mp_opt.h) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
     uint32_t mp_directory_revision;  /* invalidate cached menu when signed rows change */
@@ -802,6 +805,7 @@ int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the li
 int menu_net_join(menu_t *m) MENU_NET_OPTIONAL;     /* JOIN: the address and port typed (m->mp_join_digits) */
 int menu_net_start(void) MENU_NET_OPTIONAL;        /* host READY -> LOAD; authoritative checks repeated on press */
 int menu_net_room(void) MENU_NET_OPTIONAL;         /* after a match: 1 host, 2 guest of a room still up, 0 none */
+int menu_net_round_rules(menu_t *m) MENU_NET_OPTIONAL;   /* in a room back from a match: this map and these rules for the next round */
 int menu_net_load_ready(void) MENU_NET_OPTIONAL;   /* current LOAD not yet taken by the level */
 void menu_net_end(void) MENU_NET_OPTIONAL;          /* B on HOST / JOIN: the session ends (BYE), the link stays */
 void menu_net_leave(void) MENU_NET_OPTIONAL;        /* DISCONNECT, or START with bots: the session ends, the link closes */
@@ -816,7 +820,7 @@ uint16_t menu_mp_join_port(const menu_t *m);            /* the typed port, 0 whe
  * reason's title (MENU_POP_*) in load_error_back, its words in load_error. Returns the menu tick (MENU_MOVE) for the press that caused it. */
 enum { MP_FAIL_ADDRESS, MP_FAIL_PORT, MP_FAIL_CLOSING_JOIN, MP_FAIL_CLOSING_HOST, MP_FAIL_NO_LINK, MP_FAIL_DHCP, MP_FAIL_DIALTONE, MP_FAIL_CARRIER, MP_FAIL_LOGIN,
        MP_FAIL_PORT_BUSY_HOST, MP_FAIL_PORT_BUSY_JOIN, MP_FAIL_NOMEM, MP_FAIL_NET_START, MP_FAIL_LINK_LOST, MP_FAIL_NO_ANSWER, MP_FAIL_REFUSED, MP_FAIL_VERSION,
-       MP_FAIL_HOST_LOST, MP_FAIL_DATA, MP_FAIL_PLAYER_DATA, MP_FAIL_COUNT };
+       MP_FAIL_HOST_LOST, MP_FAIL_DATA, MP_FAIL_PLAYER_DATA, MP_FAIL_ROOM_VEHICLES, MP_FAIL_COUNT };
 menu_sound_t menu_mp_fail(menu_t *m, int why);
 #define MENU_MP_BOTS_MAX 7     /* MP_MAX_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */

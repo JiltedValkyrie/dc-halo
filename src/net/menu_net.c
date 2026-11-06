@@ -362,6 +362,16 @@ int mp_net_next_round(const mp_net_ticket_t *t) {
     return 1;
 }
 int mp_net_round_heard(void) { return lobby.round_next != 0; }
+/* F-MP-ROOM-RULES: SET UP MATCH's DONE, in a room back from a match. */
+static int menu_net_match_vehicles(const menu_t *m);
+int menu_net_round_rules(menu_t *m) {
+    const int score = mp_type_score_value(m->mp_type, m->mp_score);
+    const int r = mp_lobby_round_rules(&lobby, (unsigned)m->mp_map, (unsigned)m->mp_type, (unsigned)(score > 255 ? 255 : score), (unsigned)menu_net_match_vehicles(m));
+    if (r < 0) return r;   /* the old rules stay, all of them */
+    lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
+    lobby.late_wanted = (uint8_t)(m->mp_late != 0);
+    return 0;
+}
 int menu_net_room(void) {
     if (!np.started || !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP) return 0;
     return np.role == NET_ROLE_HOST ? 1 : net_play_joined(&np) ? 2 : 0;
@@ -528,7 +538,8 @@ void menu_net_tick(menu_t *m) {
     v->ip = up && m->mp_kind == MP_KIND_LAN ? net_link_ip() : 0;   /* only a LOCAL (LAN) host's page draws it: a listed host hides it, a typed-direct host shows the public one */
     v->port = up ? net_link_port() : 0;
     if (np.started) v->reason = (uint8_t)net_play_reason(&np);
-    v->match = np.role == NET_ROLE_GUEST && net_play_joined(&np) ? *net_play_match(&np) : (net_match_t){ 0 };
+    v->match = np.started && (np.role == NET_ROLE_HOST || net_play_joined(&np)) ? *net_play_match(&np) : (net_match_t){ 0 };
+    v->round_room = (uint8_t)(np.role == NET_ROLE_HOST && lobby.round_again && net_play_guests(&np));
     v->players = (uint8_t)net_play_slots(&np, v->slots);
     v->capacity = (uint8_t)net_play_capacity(&np);
     v->vehicles = (uint8_t)(np.role == NET_ROLE_HOST ? np.vehicles : lobby.roster.valid && (lobby.roster.flags & NET_LIMIT_VEHICLES));

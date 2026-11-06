@@ -424,8 +424,10 @@ static uint32_t verts_left;
 #if DCE_MULTIPLAYER
 /* F-MP-VRAM-TA (MP ELF, a match only): the vertex bank 128 KB smaller, 256 KB more texture RAM (KOS lays out both banks twice in the 64-bit view); the Warthog's pictures take about 94 KB of it. Both lists' whole budget still fits with room for
  * 1,400 polygon headers; a frame never gets near it: Blood Gulch peaks about 8,400 vertices (Flycast) against 60,000. The budget is unchanged, so what draws is unchanged. */
-#define MP_VERTEX_BUF (2u * 1024u * 1024u - 128u * 1024u)
-_Static_assert(MP_VERTEX_BUF >= 2u * LIST_VERTEX_BUDGET * 32u + 44u * 1024u, "both list budgets and their headers fit");
+#define MP_VERTEX_BUF (2u * 1024u * 1024u - 192u * 1024u)
+/* F-MP-VRAM-VEH: 64 KB less again, 128 KB more texture RAM: a match's translucent list gives up 2,100 of its 30,000 vertices. The opaque list keeps its budget (the LOD pressure reads it). The row MULTIPLAYER TA peak shows what a run used. */
+#define MP_TR_VERTEX_BUDGET 27900u
+_Static_assert(MP_VERTEX_BUF >= (LIST_VERTEX_BUDGET + MP_TR_VERTEX_BUDGET) * 32u + 44u * 1024u, "both list budgets and their headers fit");
 static uint32_t level_vtx_bytes = 2u * 1024u * 1024u;
 #define LEVEL_VTX_BYTES level_vtx_bytes
 #else
@@ -1882,16 +1884,18 @@ static size_t vram_free_now(void) {
 
 #if DCE_MULTIPLAYER
 /* The lowest free VRAM since the match began, so the lazy-load peak can be read (PARITYTEST image / DEBUG SERIAL LOG only: a QUIET release image never samples). One row every 5 s, 40 at most, one at the match's end. */
-static uint32_t mp_vram_min_kb = 0xffffffffu, mp_vram_t0_ms;
+static uint32_t mp_vram_min_kb = 0xffffffffu, mp_vram_t0_ms, mp_ta_peak[2];
 static uint8_t mp_vram_rows;
 static void mp_vram_min_reset(void) { mp_vram_min_kb = 0xffffffffu; mp_vram_rows = 0; }
 static void mp_vram_min_sample(void) {
     const uint32_t now = (uint32_t)timer_ms_gettime64(), kb = (uint32_t)(vram_free_now() / 1024);   /* the per-frame copy: no second free-list walk */
+    if (mp_vram_min_kb == 0xffffffffu) mp_ta_peak[0] = mp_ta_peak[1] = 0;
     if (mp_vram_min_kb == 0xffffffffu) mp_vram_t0_ms = now;
     if (kb < mp_vram_min_kb) mp_vram_min_kb = kb;
     if (mp_vram_rows < 40 && now - mp_vram_t0_ms >= 5000u * (mp_vram_rows + 1u)) {
         mp_vram_rows++;
         printf("MULTIPLAYER VRAM min free %lu KB (%lu s)\n", (unsigned long)mp_vram_min_kb, (unsigned long)((now - mp_vram_t0_ms) / 1000u));
+        printf("MULTIPLAYER TA peak opaque %lu translucent %lu of %u, %u\n", (unsigned long)mp_ta_peak[0], (unsigned long)mp_ta_peak[1], LIST_VERTEX_BUDGET, MP_TR_VERTEX_BUDGET);
     }
 }
 static void mp_vram_min_end(void) {
@@ -19985,7 +19989,12 @@ static void draw_planar_fog(void) {
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup) */
 static void draw_list(int translucent) {
     /* the modifier list (draw_shadow_volumes, between the two) shares the TA vertex buffer: the translucent list gives up what it took */
+#if DCE_MULTIPLAYER
+    const uint32_t list_budget = translucent && mp_mode ? MP_TR_VERTEX_BUDGET : LIST_VERTEX_BUDGET;
+    verts_left = translucent && mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? list_budget - mod_vertex_charge : list_budget;
+#else
     verts_left = translucent && mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? LIST_VERTEX_BUDGET - mod_vertex_charge : LIST_VERTEX_BUDGET;
+#endif
     update_glow_time();
     ta_model = NULL;   /* texanim.h: the object values of the last list's placements are not this list's */
     glass_left = GLASS_VERTEX_BUDGET;   /* the glass reflections of this list (draw_glass_chunk, draw_glass_part) */
@@ -20102,6 +20111,9 @@ static void draw_list(int translucent) {
     }
     if (verts_left <= 6)
         prof_budget_hits++;   /* this list ran out of vertex budget: geometry was dropped */
+#if DCE_MULTIPLAYER
+    if (list_budget - verts_left > mp_ta_peak[translucent != 0]) mp_ta_peak[translucent != 0] = list_budget - verts_left;
+#endif
     if (!translucent) {
         uint32_t used = LIST_VERTEX_BUDGET - verts_left;
         if (verts_left <= 6 || used > LOD_PRESSURE_ON) {

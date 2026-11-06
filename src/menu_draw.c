@@ -1433,7 +1433,17 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     const int h2h = m->mp_kind == MP_KIND_H2H, lan_ip = m->mp_kind == MP_KIND_LAN && v->ip;   /* a listed host (FIND MATCH) draws no address at all */
     if (h2h) base = net_line(p, base, "ADDRESS", addr, 0, v->pub_ip ? 0 : LIST_DIM);
     else if (lan_ip) { char lan[16], row[32]; net_ip_text(v->ip, lan); snprintf(row, sizeof(row), "%s : %05u", lan, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT); base = net_line(p, base, "ADDRESS", row, 0, 0); addr_note = "Others on your network type this address."; }
-    net_line(p, base, "START", NULL, 1, v->can_start || (!net_joined(v) && m->mp_kind != MP_KIND_FIND) ? 0 : LIST_DIM);   /* both READY: the network match; alone on a typed host: the bots */
+    {
+        const int change = v->round_room;   /* F-MP-ROOM-RULES: a room back from a match */
+        if (change && v->match.map < MAP_MP_COUNT) {
+            const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + v->match.map));
+            char game[48];
+            snprintf(game, sizeof(game), "%s, %s", mi ? mi->title : "?", net_game_name(v->match.gametype));
+            base = net_line(p, base, "GAME", game, 0, 0);
+        }
+        base = net_line(p, base, "START", NULL, !(change && m->mp_host_row), v->can_start || (!net_joined(v) && m->mp_kind != MP_KIND_FIND) ? 0 : LIST_DIM);   /* both READY: the network match; alone on a typed host: the bots */
+        if (change) net_line(p, base, "CHANGE GAME", NULL, m->mp_host_row != 0, 0);
+    }
     net_indicator(p, v, "CONNECTION LOST");
     if (v->players) {   /* the link is up: the plates */
         const mw_sink_t *s = p->s;
@@ -1802,7 +1812,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     int k = 0;
     list_row(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
     list_row_ex(p, k++, "MAP", map_value, m->mp_row == MP_ROW_MAP, map_off ? LIST_VALUE_DIM : 0);
-    if (lan) list_row_ex(p, k++, "CROSSPLAY", lan_xplay_names[lx], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
+    if (lan && !m->mp_round_edit) list_row_ex(p, k++, "CROSSPLAY", lan_xplay_names[lx], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
     list_row_ex(p, k++, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS, locked ? LIST_DIM : 0);
     list_row_ex(p, k++, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
     list_row(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
@@ -1815,7 +1825,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     list_row_ex(p, k++, "VEHICLES", veh_live ? (veh_on ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_VEHICLES, veh_live ? 0 : LIST_DIM);   /* faint on a map without vehicles (the cursor skips it) */
     list_row(p, k++, "GAME OPTIONS", mpo_custom_any() ? "CUSTOM" : "DEFAULT", m->mp_row == MP_ROW_OPTIONS);
     mp_hairline(p, k);
-    const list_item_t start = { "START", NULL, 0, no_start ? LIST_DIM : 0 };
+    const list_item_t start = { m->mp_round_edit ? "DONE" : "START", NULL, 0, no_start ? LIST_DIM : 0 };
     list_row_at(p, p->list_top + k * p->pitch + MP_GAP, &start, m->mp_row == MP_ROW_START, k);
     card_t c = { 0 };
     c.adjustable = 1;
@@ -1851,10 +1861,10 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.note = "Off lets a dial-up match hold 4 players, on holds 2.";
         break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
-    default: c.name = "START"; c.adjustable = 0; c.note = find_off ? "Online needs a listed score and a Halo CE map." : map_off ? "Not available during crossplay." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
+    default: c.name = m->mp_round_edit ? "DONE" : "START"; c.adjustable = 0; c.note = m->mp_round_edit ? (net_ok ? "The room plays this next." : "Online needs a listed score and a Halo CE map.") : find_off ? "Online needs a listed score and a Halo CE map." : map_off ? "Not available during crossplay." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
     }
     char online_slot[16], online_note[96];
-    const int setup = m->mp_kind == MP_KIND_FIND && m->mp_row == MP_ROW_START ? online_setup_card(&c, online_slot, online_note) : 0;
+    const int setup = m->mp_kind == MP_KIND_FIND && m->mp_row == MP_ROW_START && !m->mp_round_edit ? online_setup_card(&c, online_slot, online_note) : 0;
     card_draw(p, &c);
     if (setup) footer(p, setup == 1 ? hints_select + 1 : ONLINE_HINTS, setup == 1 ? 1 : 2, NULL, 0);
     else if (faint) footer(p, hints_back, 1, NULL, 0);
