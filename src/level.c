@@ -2441,6 +2441,52 @@ static void heap_census_row(const char *where) {
     printf("HEAPCENSUS %s: %lu chunks >= %u B (%lu KB, %lu not listed), %lu smaller (%lu KB), arena %08lx..%08lx\n", where, big_n, HEAP_CENSUS_MIN, big_b / 1024,
            big_n > HEAP_CENSUS_LINES ? big_n - HEAP_CENSUS_LINES : 0, small_n, small_b / 1024, (unsigned long)base, (unsigned long)top);
 }
+/* HEAPCLASS <where> (#8 / #5 HEAPLEAK +395..+625 KB across a c20 load and 60 s of play, PARITYTEST image / SERIAL LOG FULL only): the in-use chunks by SIZE CLASS, count and KB, with the change since
+ * the previous row, so the class that grows names the owner (a few huge chunks = a level table or a texture block, thousands of 64..512 B = actors, particles or strings; the per chunk
+ * HEAPCENSUS rows name the big ones). Same walk as heap_census_row, one row, no allocation, at most once per load and once every 60 s of play (heap_class_tick). */
+#if SERIAL_VERBOSE   /* PARITYTEST images: a release image carries none of it (0 B) */
+enum { HEAP_CLASSES = 10 };
+static const uint32_t heap_class_limit[HEAP_CLASSES] = { 64, 128, 256, 512, 1024, 4096, 16384, 65536, 262144, 0xffffffffu };
+static uint32_t heap_class_prev_b[HEAP_CLASSES], heap_class_prev_n[HEAP_CLASSES];
+static long heap_class_prev_used = -1;
+static uint32_t heap_class_ms;
+static void heap_class_row(const char *where) {
+    if (!serial_verbose) return;
+    uintptr_t base = ((uintptr_t)end + 3u) & ~(uintptr_t)3u, top = (uintptr_t)mm_sbrk(0);
+    uintptr_t p = (base + 7u) & ~(uintptr_t)7u;
+    uint32_t n[HEAP_CLASSES] = {0}, b[HEAP_CLASSES] = {0}, free_b = 0, hole = 0;
+    while (p + 8 <= top) {
+        uintptr_t size = *(uint32_t *)(p + 4) & ~(uintptr_t)7u;
+        if (size < 16 || p + size > top) break;
+        uintptr_t next = p + size;
+        if (next + 8 <= top ? (int)(*(uint32_t *)(next + 4) & 1u) : 0) {
+            unsigned c = 0;
+            while (size >= heap_class_limit[c]) c++;
+            n[c]++; b[c] += (uint32_t)size;
+        } else { free_b += (uint32_t)size; if (size > hole) hole = (uint32_t)size; }
+        p = next;
+    }
+    const long used = (long)mallinfo().uordblks;
+    printf("HEAPCLASS %s: in use %ld KB (%+ld KB since the last row), free %lu KB, largest hole %lu KB\n", where, used / 1024, heap_class_prev_used < 0 ? 0L : (used - heap_class_prev_used) / 1024,
+           (unsigned long)(free_b / 1024), (unsigned long)(hole / 1024));
+    for (unsigned c = 0; c < HEAP_CLASSES; c++) {
+        const long db = (long)b[c] - (long)heap_class_prev_b[c], dn = (long)n[c] - (long)heap_class_prev_n[c];
+        if (heap_class_prev_used >= 0 && !db && !dn) continue;   /* a quiet class is left out after the first row */
+        if (c + 1 < HEAP_CLASSES) printf("HEAPCLASS   < %lu B: %lu chunks %lu KB (%+ld chunks %+ld B)\n", (unsigned long)heap_class_limit[c], (unsigned long)n[c], (unsigned long)(b[c] / 1024), dn, db);
+        else printf("HEAPCLASS   >= 256 KB: %lu chunks %lu KB (%+ld chunks %+ld B)\n", (unsigned long)n[c], (unsigned long)(b[c] / 1024), dn, db);
+    }
+    for (unsigned c = 0; c < HEAP_CLASSES; c++) { heap_class_prev_b[c] = b[c]; heap_class_prev_n[c] = n[c]; }
+    heap_class_prev_used = used;
+    heap_class_ms = (uint32_t)timer_ms_gettime64();
+}
+/* the 60 s row of play: called once a gameplay frame, prints when 60 s passed since the last HEAPCLASS row */
+static void heap_class_tick(void) {
+    if (serial_verbose && (uint32_t)timer_ms_gettime64() - heap_class_ms >= 60000u) heap_class_row("play 60 s");
+}
+#else
+static void heap_class_row(const char *where) { (void)where; }
+static void heap_class_tick(void) {}
+#endif
 /* The menu and credits buffers that live only while their screen is up (src/menu_buffers.h; docs/archive/campaign/RAM_DEGRADE_LADDER.md F1-F4). F1 (scene.c) has none left: its frame goes to
  * the texture row by row. Called at the START of every load path (level_view, level_campaign, level_firefight, level_outpost_range, level_gallery, level_credits, level_outpost_intro,
  * level_outpost_reader_doc, level_outpost_reader) and by main.c's launch before the menu is torn down; a second call frees nothing. sys_free_ram() is the LOADRAM rows' number. */
@@ -30949,6 +30995,23 @@ static unsigned firefight_pickup_amount(unsigned kind, unsigned amount) {
     return amount;
 }
 
+/* A scenario weapon / equipment item (weapons.bin) as a pickup kind and amount; 0 when the port has no pickup for it (an unknown tag, double speed, full spectrum vision). */
+static int pickup_item_kind(const wpn_item_t *item, unsigned *kind, unsigned *amount) {
+    *amount = item->amount;
+    if(item->kind==WPN_ITEM_HEALTH) *kind=GP_PICKUP_HEALTH;
+    else if(item->kind==WPN_ITEM_GRENADE && item->grenade_type<GP_GRENADE_TYPES) *kind=GP_PICKUP_GRENADE+item->grenade_type;
+    else if(item->kind==WPN_ITEM_WEAPON && item->weapon_kind<WPN_PLAYABLE) *kind=GP_PICKUP_WEAPON+item->weapon_kind;
+    else if(item->kind==WPN_ITEM_AMMO && item->weapon_kind<WPN_PLAYABLE) *kind=GP_PICKUP_AMMO+item->weapon_kind;
+    else if(item->kind==WPN_ITEM_SHIELD) { *kind=GP_PICKUP_SHIELD; *amount=1; }   /* the over shield (equipment powerup type 2) */
+    else if(item->kind==WPN_ITEM_POWERUP && item->powerup==3) { *kind=GP_PICKUP_CAMO; *amount=item->message ? item->message : 1; }   /* active camouflage (type 3); its hud message index; double speed (b30) and full spectrum vision are not done */
+    else return 0;
+    return 1;
+}
+static uint32_t pickup_placement_id(unsigned i) {
+    uint32_t id=2166136261u;const uint8_t *bytes=(const uint8_t *)pickup_original_pos(i,placements[i].pos);   /* F124: the id hashes the scenario position, not the settled one (old saves keep their ids) */
+    for(unsigned k=0;k<12;k++) id=(id^bytes[k])*16777619u;
+    return id^models[placements[i].model].tag;
+}
 static void populate_pickups(void) {
     float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
     gameplay_update_pickup_residency(&gameplay,feet,4.0f);
@@ -30967,17 +31030,9 @@ static void populate_pickups(void) {
             if(near) printf("PICKUP placement %u: no weapon item for tag %lu (model index %u)\n",i,(unsigned long)models[p->model].tag,(unsigned)p->model);
             continue;
         }
-        unsigned kind,amount=item->amount;
-        if(item->kind==WPN_ITEM_HEALTH) kind=GP_PICKUP_HEALTH;
-        else if(item->kind==WPN_ITEM_GRENADE && item->grenade_type<GP_GRENADE_TYPES) kind=GP_PICKUP_GRENADE+item->grenade_type;
-        else if(item->kind==WPN_ITEM_WEAPON && item->weapon_kind<WPN_PLAYABLE) kind=GP_PICKUP_WEAPON+item->weapon_kind;
-        else if(item->kind==WPN_ITEM_AMMO && item->weapon_kind<WPN_PLAYABLE) kind=GP_PICKUP_AMMO+item->weapon_kind;
-        else if(item->kind==WPN_ITEM_SHIELD) { kind=GP_PICKUP_SHIELD; amount=1; }   /* the over shield (equipment powerup type 2) */
-        else if(item->kind==WPN_ITEM_POWERUP && item->powerup==3) { kind=GP_PICKUP_CAMO; amount=item->message ? item->message : 1; }   /* active camouflage (type 3); its hud message index; double speed (b30) and full spectrum vision are not done */
-        else continue;
-        uint32_t id=2166136261u;const uint8_t *bytes=(const uint8_t *)pickup_original_pos(i,p->pos);   /* F124: the id hashes the scenario position, not the settled one (old saves keep their ids) */
-        for(unsigned k=0;k<12;k++) id=(id^bytes[k])*16777619u;
-        id^=models[p->model].tag;
+        unsigned kind,amount;
+        if(!pickup_item_kind(item,&kind,&amount)) continue;
+        const uint32_t id=pickup_placement_id(i);
         for(unsigned k=0;k<gameplay.pickup_save_count;k++) if(gameplay.pickup_save[k].id==id && !gameplay.pickup_save[k].remaining) p->hidden=1;
         float dx=p->pos[0]-cam[0],dy=p->pos[1]-cam[1];
         const float reach=firefight_mode && kind==GP_PICKUP_HEALTH ? gameplay.pickup_pack_range : 3.0f;   /* FIREFIGHT: a health pack is on the floor for the bots from further away (ffa_bot_pickup) */
@@ -30991,6 +31046,44 @@ static void populate_pickups(void) {
     }
 }
 
+/* PICKUP CENSUS (d40 THE MAW runs out of grenades and rockets, Lead's blocker 6; PARITYTEST image / SERIAL LOG FULL only, once per load, at most PICKUP_CENSUS_LINES item rows): every weapon (kind 3) and
+ * equipment (kind 4) placement of the loaded BSP as populate_pickups sees it: its pickup kind, amount, save id, position and what keeps it from spawning (no weapon item for its tag, a kind
+ * the port has no pickup for, taken and saved, not created yet by the script). The totals say how many the scenario placed against how many can ever spawn, so a short supply is a count here,
+ * not a guess. Residency (gameplay_update_pickup_residency) spawns the rest as the player walks near, 3 wu at a time: this row is the supply, not the live pool. */
+#define PICKUP_CENSUS_LINES 96u
+#if SERIAL_VERBOSE
+static void pickup_census_row(const char *where) {
+    if (!serial_verbose) return;
+    unsigned weapons = 0, equipment = 0, ok = 0, no_item = 0, no_kind = 0, hidden = 0, absent = 0, grenades = 0, ammo = 0, rockets = 0, lines = 0;
+    for (unsigned i = 0; i < static_placement_count; i++) {
+        const placement_t *p = &placements[i];
+        if (p->kind != 3 && p->kind != 4) continue;
+        if (p->kind == 3) weapons++; else equipment++;
+        const wpn_item_t *item = weapon_item(models[p->model].tag);
+        unsigned kind = 0, amount = 0;
+        const char *why = "ok";
+        if (!item) { no_item++; why = "no weapon item for the tag"; }
+        else if (!pickup_item_kind(item, &kind, &amount)) { no_kind++; why = "no pickup kind"; }
+        else {
+            uint32_t id = pickup_placement_id(i);
+            for (unsigned k = 0; k < gameplay.pickup_save_count; k++) if (gameplay.pickup_save[k].id == id && !gameplay.pickup_save[k].remaining) hidden++, why = "taken (saved)";
+            if (p->absent) { absent++; why = "absent (scripted, not created)"; }
+            if (why[0] == 'o') {
+                ok++;
+                if (kind >= GP_PICKUP_GRENADE && kind < GP_PICKUP_GRENADE + GP_GRENADE_TYPES) grenades++;
+                else if (kind >= GP_PICKUP_AMMO) { ammo++; if (kind - GP_PICKUP_AMMO == WPN_ROCKET) rockets++; }
+            }
+        }
+        if (lines++ < PICKUP_CENSUS_LINES)
+            printf("PICKUP CENSUS %s: placement %u kind %u tag %lu amount %u at (%.1f %.1f %.1f): %s\n", where, i, kind, (unsigned long)models[p->model].tag, amount,
+                   (double)p->pos[0], (double)p->pos[1], (double)p->pos[2], why);
+    }
+    printf("PICKUP CENSUS %s: %u weapon + %u equipment placements, %u can spawn (%u grenade, %u ammo, %u rocket ammo), %u no item, %u no kind, %u taken, %u absent\n", where, weapons, equipment, ok, grenades, ammo,
+           rockets, no_item, no_kind, hidden, absent);
+}
+#else
+static void pickup_census_row(const char *where) { (void)where; }
+#endif
 /* The shot just fired by the player (weapons.c:2373 trigger_create_projectiles): one hitscan or projectile per
  * projectiles_per_shot, each turned by the trigger's error. Hitscan projectiles are traced now with the distance damage scale and
  * the overpenetration of their response table; the others enter the pool with the aim assist target to home on. */
@@ -34951,6 +35044,7 @@ after_input:
                 }
                 stuck_watch_doors();   /* VERBOSE: a door near the x10 dressing starts to open */
             debug_teleport_frame();   /* DEBUG TOOLS: TELEPORT TO CLUSTER */
+            heap_class_tick();   /* #8 HEAPCLASS every 60 s of play (SERIAL LOG FULL only) */
 #if SHADERS_TEST
             {   /* PLAYERPOS: every 2 s on SERIAL LOG FULL, so a test can steer to a spot; about 60 B, 5 ms of serial */
                 static uint32_t player_pos_ms;
@@ -36763,6 +36857,8 @@ begin_map:
         campaign_valid=1;
         heap_leak_row("level loaded");   /* F128: after the per-map loads above */
         heap_census_row("level loaded");
+        pickup_census_row("level loaded");   /* Maw supply: how many scenery weapon / equipment placements can spawn */
+        heap_class_row("level loaded");   /* #8: the size classes at the load end; heap_class_tick repeats it every 60 s of play */
         if(loaded) opening_quiet=0;
         if(loaded) opening_headless=0;   /* a saved game replaces the beginning: no opening to pump */
         if(loaded && save_apply(loaded)<0) {
