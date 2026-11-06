@@ -17,7 +17,7 @@
 static struct { uint32_t tick; gameplay_player_t player; float player_pos[3], player_vel[3]; } gameplay;
 static float yaw,pitch;
 static uint8_t crouch_latched;
-static int player_grounded,player_vehicle=-1;
+static int player_grounded,player_vehicle=-1,vehicle_horn_want;
 static elevator_rider_t player_lift={-1,0};
 static int mp_mode,mp_leave,run_state=1,accepts,send_fail;
 static unsigned sends,packet_len;

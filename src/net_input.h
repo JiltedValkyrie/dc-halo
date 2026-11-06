@@ -46,6 +46,7 @@ _Static_assert(NET_INPUT_BYTES <= NET_MAX_PAYLOAD, "INPUT fits one packet");
 /* control_flags: OpenCE's unit control bits (units/units.h:103-119), set from the buttons by player_control.c:1403-1477 */
 enum {
     NET_INPUT_CROUCH = 1u << 0, NET_INPUT_JUMP = 1u << 1, NET_INPUT_LIGHT = 1u << 4, NET_INPUT_ACTION = 1u << 6,
+    NET_INPUT_HORN = 1u << 9,   /* Halo: DCE DEPARTURE: a guest driver holds the horn (level.c); not an OpenCE bit */
     NET_INPUT_MELEE = 1u << 7,   /* _unit_control_use_equipment_bit: the melee button sets it (player_control.c:1470-1473) */
     NET_INPUT_RELOAD = 1u << 10, NET_INPUT_FIRE = 1u << 11, NET_INPUT_SECONDARY = 1u << 12, NET_INPUT_GRENADE = 1u << 13, NET_INPUT_SWAP = 1u << 14
 };
