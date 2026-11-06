@@ -18239,8 +18239,8 @@ static void draw_projectiles(void) {
             if (fuel) draw_energy_trail_spec(&ENERGY_SPEC_FUEL, i, p, head, energy_shot_rgb(0, d->light_rgb565, 1.0f));
             energy_verts_used += before - verts_left;
         } else if (d->render_class == WPN_RENDER_GRENADE) {
-            if (draw_grenade_card(p, i, head)) continue;
-            if (d->flags & 4u) {   /* the plasma grenade glows blue */
+            if (draw_grenade_card(p, i, head) && !(d->flags & 4u)) continue;   /* the frag grenade is its card alone */
+            if (d->flags & 4u) {   /* the plasma grenade glows blue, over its card too, in flight and stuck (her ask 2026-11-06; Halo: DCE DEPARTURE: CE glow is tag attachments + self-illum, not ported): one streak, 4 verts, no texture of its own */
                 float pulse = 0.75f + 0.25f * shz_sinf(shz_fmodf((float)(gameplay.tick + i * 3) * 0.5f, 6.2831853f));   /* wrapped: -mfsca's ftrc overflows past ~3.8 h of ticks */
                 argb = 0xff000000u | rgb565_to_rgb(d->light_rgb565 ? d->light_rgb565 : 0x3d9f, pulse);
                 draw_streak(FX_SHEET_FLASH, 1, head, head, 0.05f, argb);
