@@ -25,7 +25,7 @@ What's next after Build 13, with no dates. FEATURE_GAPS.md stays the detailed tr
 - Rebake Blood Gulch with its pending fixes and the softer vehicle textures
 - Check the bright white sky patch seen in some vehicle stills
 - Modem ceiling test, then choose 10 or 7.5 updates a second
-- Find the cause of modem packet loss: under 1% on an earlier run, 3% in this session
+- Find the cause of modem packet loss: under 1% on an earlier run, 3% in this session. So far: only console to relay, never relay to host; most lost packets still reach the DreamPi as good frames. Leading suspect DreamPi WiFi send, not game code. Proof owed: pi_hops.sh in one console session
 - Run all of it on a real console
 
 **Later**
