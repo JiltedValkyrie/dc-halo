@@ -13,6 +13,7 @@ int net_link_state(void){return link_state;}
 int net_link_open(uint16_t p,const net_static_t *s){(void)p;(void)s;opens++;link_state=NET_L_UP;return 0;}
 void net_link_close(void){link_state=NET_L_DOWN;}
 int net_link_error(void){return 0;}
+int net_link_on_modem(void){return 0;}
 uint32_t net_link_ms(void){return 1000;}
 int mp_data_begin_native(int map,opence_verified_content_t *out){CHECK(job<0);job=map;job_out=out;begun++;job_ticks=2;memset(out,0,sizeof *out);return 0;}
 int mp_data_poll_native(int *error){
