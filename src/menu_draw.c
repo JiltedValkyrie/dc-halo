@@ -1038,7 +1038,7 @@ static void page_main(page_t *p, const menu_t *m) {
 /* EXTRAS (her 11-04 night, like ODST's): ONI DATABASE, DISCOGRAPHY, THEATRE; the words are Gouache's and Scholar's (MENU_LAYOUT.md "Compact pass REDONE"). THEATRE with no scene seen sits faint. */
 static void page_extras(page_t *p, const menu_t *m) {
     static const char *const labels[EXTRAS_ROWS] = { "ONI DATABASE", "DISCOGRAPHY", "THEATRE", "ACHIEVEMENTS", "SKULLS" };
-    static const char *const notes[EXTRAS_ROWS] = { "The models, up close.", "The music, track by track.", "Replay the cutscenes you have seen.", "What you have earned.", "The skulls you have found." };
+    static const char *const notes[EXTRAS_ROWS] = { "The models, up close.", "The music, track by track.", "Replay the cutscenes you have seen.", "What you have earned.", "Skulls you have found. Switch them on." };
     const int row = m->extras_row < EXTRAS_ROWS ? m->extras_row : 0;
     list_item_t items[EXTRAS_ROWS];
     for (int i = 0; i < EXTRAS_ROWS; i++) items[i] = (list_item_t){ labels[i], NULL, 0, (i == EXTRAS_THEATRE && !m->played) || (i == EXTRAS_ONI && !GALLERY_MODE) || (i == EXTRAS_DISCOG && !DISCOGRAPHY_MODE) ? LIST_DIM : 0 };
@@ -1082,8 +1082,8 @@ static void page_achievements(page_t *p, const menu_t *m) {
 /* SKULLS (#33, player page): the shipped skulls; found = the name and ON / OFF, unfound = ? faint with the right side empty (the cursor skips it); any skull ON says once, faint under the title, that achievements
  * are off (retail MCC, Lead 2026-11-06). The note of the selected found skull sits under the list. */
 static void page_skulls(page_t *p, const menu_t *m) {
-    static const char *const notes[PRF_SKULLS] = { "Unlimited ammo and grenades.", "Grunt headshots burst into confetti and cheers.", "A death restarts the level.", "Covenant infantry take double health.",
-                                                  "Explosions reach twice as far.", "Weapons enemies drop hold half the ammo.", "Meleed enemies drop a plasma grenade." };
+    static const char *const notes[PRF_SKULLS] = { "Ammo and grenades never run out.", "Grunt headshots burst into confetti and cheers.", "A death restarts the level.", "Grunts, Jackals and Elites take twice as much to kill.",
+                                                  "Explosions reach twice as far.", "Dropped weapons hold half their ammo.", "Meleed enemies drop a plasma grenade." };
     const unsigned rows = profile_skull_rows();
     list_item_t items[PRF_SKULLS];
     const int row = m->skull_row < rows ? m->skull_row : 0;
@@ -1095,7 +1095,7 @@ static void page_skulls(page_t *p, const menu_t *m) {
     char count[24];
     snprintf(count, sizeof(count), "%u OF %u", (unsigned)__builtin_popcount(profile.p.skulls_found & PRF_SKULL_SHIPPED), rows);
     profile_count_head(p, count);
-    if (profile.p.skulls_selected) p->s->text(p->s->user, MW_FONT_SMALL, md_panel ? PANEL_TEXT_X : LIST_X, md_panel ? 152 : 88, "Skulls on: achievements off.", MW_FAINT, 100);
+    if (profile.p.skulls_selected) p->s->text(p->s->user, MW_FONT_SMALL, md_panel ? PANEL_TEXT_X : LIST_X, md_panel ? 152 : 88, "Skulls on, achievements off.", MW_FAINT, 100);
     md_tick_only = 1;
     list_rows(p, items, (int)rows, row);
     md_tick_only = 0;

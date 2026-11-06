@@ -1,75 +1,86 @@
-"""Found-skull pickup places (GitHub #33, tools side): tools/assets/skull_places.json is the one source, tools/assets/export_skulls.py packs it into <map>/skulls.bin
-(DCSK v1). Every place is a campaign map, a listed skull, names its source object / probe, and the file round-trips. Nothing here reads the real assets_build."""
+"""GitHub #33 skull pickups and effects, source pins (the behaviour is in tests/gameplay_test.c skull_effects, weapon_test.c bandanna, profile_pages_test.c):
+the places in src/skull_places.h equal tools/assets/skull_places.json, only a shipped skull with a clear found bit spawns, the pickup floats, taking it is a find (one write), and every effect sits behind
+the one campaign-only gate."""
 import json
-import sys
-import tempfile
+import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import export_skulls as es  # noqa: E402
+
+
+def read(name):
+    return (ROOT / name).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
 
 
 class SkullPlaces(unittest.TestCase):
-    def test_every_place_is_valid_and_sourced(self):
-        skulls, places = es.load()
-        self.assertGreaterEqual(len(places), 6)
-        seen = set()
-        for p in places:
-            self.assertIn(p["map"], es.CAMPAIGN)
-            self.assertTrue(p["source"].strip(), p)
-            self.assertIn(p["confidence"], ("high", "med-high", "med", "low-med", "low"))
-            self.assertNotIn((p["map"], p["skull"]), seen)   # one place per skull per map
-            seen.add((p["map"], p["skull"]))
-        self.assertNotIn("grunt_birthday_party", {p["skull"] for p in places})   # effect only, no place
+    def test_header_equals_the_tools_json(self):
+        data = json.loads(read("tools/assets/skull_places.json"))
+        header = read("src/skull_places.h")
+        rows = re.findall(r'\{ "(\w+)", (\d), (\d), \{ 0, 0 \}, \{ ([-\d.]+)f, ([-\d.]+)f, ([-\d.]+)f \} \}', header)
+        self.assertEqual(len(rows), len(data["places"]))
+        self.assertIn("#define SKULL_PLACE_COUNT %d" % len(rows), header)
+        for (name, skull, bsp, x, y, z), place in zip(rows, data["places"]):
+            self.assertEqual(name, place["map"])
+            self.assertEqual(data["skulls"][int(skull)], place["skull"])
+            self.assertEqual(int(bsp), place["bsp"])
+            self.assertEqual([float(x), float(y), float(z)], [place["x"], place["y"], place["z"]])
 
-    def test_the_final_picks_are_the_tables(self):
-        _, places = es.load()
-        got = {p["skull"]: (p["map"], p["x"], p["y"], p["z"]) for p in places}
-        self.assertEqual(got["bandanna"], ("b30", 6.0, -13.06, -10.1))
-        self.assertEqual(got["iron"], ("a10", -62.0, -2.2, 0.6))
-        self.assertEqual(got["mythic"], ("a30", 57.04, -51.17, 57.6))
-        self.assertEqual(got["boom"], ("a30", -90.0, -64.0, 60.0))
-        self.assertEqual(got["famine"], ("b30", -34.3, 44.5, 6.6))
-        self.assertEqual(got["pinata"], ("c40", 203.0, -450.0, 91.0))
+    def test_shipped_skulls_have_a_place(self):
+        shipped = int(re.search(r"#define PRF_SKULL_SHIPPED (0x[0-9a-f]+)u", read("src/profile.h")).group(1), 16)
+        header = read("src/skull_places.h")
+        placed = {int(s) for s in re.findall(r'\{ "\w+", (\d), \d, \{ 0, 0 \}', header)}
+        for skull in range(7):
+            if shipped >> skull & 1:
+                self.assertIn(skull, placed, "a shipped skull needs a place to be found")
 
-    def test_the_bin_round_trips(self):
-        skulls, places = es.load()
-        data = es.encode(skulls, places, "b30")
-        self.assertEqual(data[:4], b"DCSK")
-        self.assertEqual(len(data), 8 + 20 * 2)   # bandanna + famine
-        rows = es.decode(data)
-        self.assertEqual({r[0] for r in rows}, {skulls.index("bandanna"), skulls.index("famine")})
-        self.assertAlmostEqual([r for r in rows if r[0] == skulls.index("bandanna")][0][2], 6.0, places=4)
-        self.assertEqual(es.encode(skulls, places, "d20"), b"")   # no place, no file
+    def test_pickup_wiring(self):
+        level, gameplay = read("src/level.c"), read("src/gameplay.c")
+        self.assertIn("GP_PICKUP_SKULL = GP_PICKUP_CAMO + 1", read("src/gameplay.h"))
+        self.assertIn("GP_PICKUP_KINDS = GP_PICKUP_SKULL + 1", read("src/gameplay.h"))
+        self.assertIn("(PRF_SKULL_SHIPPED >> p->skull & 1u) || (profile.p.skulls_found >> p->skull & 1u)", level)   # shipped and not yet found
+        self.assertIn("if (!skull_world_ok() || profile.debug_cheating || cinematic_on) return;", level)
+        self.assertIn("    skull_pickups_populate(feet);", level)
+        self.assertIn("p->kind == GP_PICKUP_SKULL) continue;   /* a found skull floats", level)   # no drop physics
+        self.assertIn("else if(k==GP_PICKUP_SKULL) skull_taken((unsigned)amount-1u);", level)   # before the ammo branch that would read weapon_def(k - AMMO)
+        self.assertLess(level.index("else if(k==GP_PICKUP_SKULL) skull_taken"), level.index("else if(k>=GP_PICKUP_AMMO) hud_game_item(weapon_def(k-GP_PICKUP_AMMO)"))
+        self.assertIn("pickup.kind==GP_PICKUP_CAMO || pickup.kind==GP_PICKUP_SKULL) { }", level)   # not a weapon, not ammo
+        self.assertIn("const int found = prf_find(&profile, 1, skull);", level)
+        self.assertIn("p->kind == GP_PICKUP_CAMO || p->kind == GP_PICKUP_SKULL) {", gameplay)   # the sphere reach, no sight test (a skull sits on a ceiling)
+        self.assertIn("} else if (p->kind == GP_PICKUP_SKULL) {", gameplay)   # taken whole, before the >= AMMO branch
 
-    def test_a_bad_file_is_a_named_exit(self):
-        bad = Path(tempfile.mkdtemp(prefix="skulls_")) / "skull_places.json"
-        worse = json.dumps({"skulls": ["iron"], "places": [{"map": "zz", "skull": "iron", "bsp": 0, "x": 0, "y": 0, "z": 0, "confidence": "low", "source": "s"}]})
-        for text in ("{", "{}", worse):
-            bad.write_text(text)
-            with self.assertRaises(SystemExit) as raised:
-                es.load(bad)
-            self.assertIn("skull_places.json", str(raised.exception))
+    def test_effects_sit_behind_the_one_gate(self):
+        level, gameplay, weapon = read("src/level.c"), read("src/gameplay.c"), read("src/weapon.c")
+        self.assertIn("static inline int skull_world_ok(void) { return campaign_mode && !firefight_mode && !mp_mode && !cinema_mode; }", level)
+        self.assertIn("static inline int skull_on(unsigned skull) { return skull_world_ok() && (profile.p.skulls_selected & PRF_SKULL_SHIPPED) >> skull & 1u; }", level)
+        self.assertIn("enum { SKULL_BANDANNA = 0, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5 };", level)
+        self.assertIn("gameplay_set_skulls((skull_on(SKULL_MYTHIC) ? GP_SKULL_MYTHIC : 0u) | (skull_on(SKULL_BOOM) ? GP_SKULL_BOOM : 0u));", level)
+        self.assertEqual(level.count("skull_frame();"), 2)   # video_apply_options (before the first spawn) and the top of each gameplay update
+        self.assertIn("if (!skull_on(SKULL_BANDANNA) || gameplay.player.dead) return;", level)
+        self.assertIn("weapon_bandanna_refill(&weapon);", level)
+        self.assertIn("if(skull_on(SKULL_FAMINE)) { loaded/=2u; reserve/=2u; if(battery) age_q=255u-(255u-age_q)/2u; }", level)
+        self.assertIn("(unsigned)dead->grenades/2u", level)
+        self.assertIn("skull_mask & GP_SKULL_MYTHIC) && enemy && (a->kind == GP_GRUNT || a->kind == GP_JACKAL || a->kind == GP_ELITE)", gameplay)
+        self.assertIn("if (skull_mask & GP_SKULL_BOOM) { cutoff *= 2.0f; falloff *= 2.0f; }", gameplay)
+        self.assertIn("skull_mask = mask & (GP_SKULL_MYTHIC | GP_SKULL_BOOM);", gameplay)
+        self.assertIn("void weapon_bandanna_refill(weapon_t *w) {", weapon)
+        # a skull on never costs the match, FIREFIGHT or OUTPOST anything: skull_world_ok is the only way in
+        for needle in ("skull_on(SKULL_", "skull_markers_draw();"):
+            self.assertIn(needle, level)
+        self.assertNotIn("skulls_selected", gameplay)   # the core never reads the profile: the level passes a mask
 
-    def test_decode_refuses_a_wrong_length(self):
-        skulls, places = es.load()
-        data = es.encode(skulls, places, "b30")
-        for bad in (data[:-1], data + bytes(1), data[:6], b"DCSK"):
-            with self.assertRaises(ValueError):
-                es.decode(bad)
+    def test_the_words_are_gouaches(self):
+        draw = read("src/menu_draw.c")
+        for text in ("Skulls you have found. Switch them on.", "Ammo and grenades never run out.", "Grunts, Jackals and Elites take twice as much to kill.", "Explosions reach twice as far.",
+                     "Dropped weapons hold half their ammo.", "Skulls on, achievements off."):
+            self.assertIn('"%s"' % text, draw)
+        self.assertIn("Skulls on, achievements off.", read("docs/GAME_GUIDE.md"))
 
-    def test_a_map_without_places_removes_its_old_file(self):
-        out = Path(tempfile.mkdtemp(prefix="skulls_old_"))
-        (out / "skulls.bin").write_bytes(b"DCSK" + bytes([1, 0, 1, 0]))   # an earlier bake
-        es.main(["--map", "d20", "--out", str(out)])
-        self.assertFalse((out / "skulls.bin").exists())
-
-    def test_main_writes_a_file_per_map(self):
-        out = Path(tempfile.mkdtemp(prefix="skulls_out_"))
-        es.main(["--map", "a30", "--out", str(out)])
-        self.assertEqual(len(es.decode((out / "skulls.bin").read_bytes())), 2)   # mythic + boom
+    def test_marker_is_cheap_and_in_the_translucent_pass(self):
+        level = read("src/level.c")
+        self.assertIn("if (!skull_world_ok() || cinematic_on || verts_left <= 20 || !fx_sheet_ready(FX_SHEET_FLASH)) return;", level)
+        self.assertEqual(level[level.index("static void skull_markers_draw(void) {"):level.index("The sentinels' beams (src/sentinel_beam.h;")].count("emit_glow_quad("), 2)   # a halo and a core, no arms (Gouache)
+        self.assertLess(level.index("skull_markers_draw();   /* #33"), level.index("PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));"))
 
 
 if __name__ == "__main__":

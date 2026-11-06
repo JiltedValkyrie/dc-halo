@@ -6149,6 +6149,16 @@ static inline int skull_party_on(void) { return skull_option && !firefight_mode 
 enum { SKULL_BANDANNA = 0, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5 };
 static inline int skull_world_ok(void) { return campaign_mode && !firefight_mode && !mp_mode && !cinema_mode; }
 static inline int skull_on(unsigned skull) { return skull_world_ok() && (profile.p.skulls_selected & PRF_SKULL_SHIPPED) >> skull & 1u; }
+/* The found-skull places of the loaded map and BSP (src/skull_places.h): a shipped skull whose found bit is clear. NULL past the last. */
+static const skull_place_t *skull_place_next(const skull_place_t *after) {
+    const char *id = map_info(map_current())->id;
+    for (const skull_place_t *p = after ? after + 1 : skull_places; p < skull_places + SKULL_PLACE_COUNT; p++) {
+        if (strcmp(p->map, id) || (int)p->bsp != loading_bsp) continue;
+        if (!(PRF_SKULL_SHIPPED >> p->skull & 1u) || (profile.p.skulls_found >> p->skull & 1u)) continue;
+        return p;
+    }
+    return NULL;
+}
 /* The mask gameplay.c reads (MYTHIC, BOOM) and BANDANNA's once a frame refill: set at every option apply (before the first actor spawns) and at the top of each gameplay update. */
 static void skull_frame(void) {
     gameplay_set_skulls((skull_on(SKULL_MYTHIC) ? GP_SKULL_MYTHIC : 0u) | (skull_on(SKULL_BOOM) ? GP_SKULL_BOOM : 0u));
@@ -17798,6 +17808,23 @@ static void ff_draw_missing_sprites(void) {
     }
 }
 
+/* The found-skull markers (GitHub #33; Gouache's look 2026-11-06: ONE soft point of light, no arms, no spin): over every place of the map not yet found a 6 px halo (8fb8d8) and a 2 px core (e8eef4) of the flash
+ * sheet's round glow, additive, breathing once every 2 s, drawn from SKULL_SEE_REACH. Two glow quads (8 vertices) a place, no texture of its own, nothing resident. A find (or a cheat: the marker stays)
+ * is the pickup's business. Single-player campaign only. */
+static void skull_markers_draw(void) {
+    if (!skull_world_ok() || cinematic_on || verts_left <= 20 || !fx_sheet_ready(FX_SHEET_FLASH)) return;
+    const float breath = 0.5f + 0.5f * shz_sinf((float)(gameplay.tick % 60u) * (6.2831853f / 60.0f));   /* 0..1, a 2 s period */
+    for (const skull_place_t *p = skull_place_next(NULL); p && verts_left > 20; p = skull_place_next(p)) {
+        const float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
+        if (dx * dx + dy * dy + dz * dz > SKULL_SEE_REACH * SKULL_SEE_REACH) continue;
+        screen_pt_t a, b;
+        if (!streak_screen(p->pos, p->pos, &a, &b)) continue;
+        const unsigned halo = (unsigned)(60.0f + 70.0f * breath), core = (unsigned)(190.0f + 65.0f * breath);   /* additive: the colour scale is the opacity */
+        emit_glow_quad(FX_SHEET_FLASH, 1, a.x, a.y, a.inv, (5.0f + 1.0f * breath) * rscale, 0xff000000u | (0x8fu * halo / 255u) << 16 | (0xb8u * halo / 255u) << 8 | (0xd8u * halo / 255u));
+        emit_glow_quad(FX_SHEET_FLASH, 1, a.x, a.y, a.inv, 2.0f * rscale, 0xff000000u | (0xe8u * core / 255u) << 16 | (0xeeu * core / 255u) << 8 | (0xf4u * core / 255u));
+    }
+}
+
 /* The sentinels' beams (src/sentinel_beam.h; OpenCE's `characters\sentinel\beam` contrail): every sentinel's latest beam as two additive streaks of the flash sprite from the muzzle to where the shot ended, 0.095 wu wide
  * (the contrail's first point state) narrowing to 0.002 and fading to black over 0.2 s, the white-hot core a third as wide: 8 vertices a live beam, only while more than SBM_VERTS are left in the frame's list. */
 static sbm_pool_t sentinel_beams;
@@ -20395,6 +20422,7 @@ static void draw_list(int translucent) {
         cperf_vmark(CV_MODELS_TR);
         draw_cards();
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_cine_wing_ribbons()));   /* a baked scene's Banshee wingtips (cinema_mode only) */
+        skull_markers_draw();   /* #33 the found-skull markers */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));   /* the sentinels' beams (the campaign's too), BEFORE the particle pool: draw_fx (up to 256 sprites) and the rest spent the vertices a beam needs (FEATURE_GAPS "Sentinel" A) */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_fx()));
         PROFILE_JOB(FP_SHADOW, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
@@ -29495,6 +29523,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
             if(!battery && reserve>(unsigned)d->rounds_total_maximum) reserve=(unsigned)d->rounds_total_maximum;
             if(firefight_mode && !battery) { loaded=(unsigned)d->rounds_loaded_maximum; reserve=(unsigned)d->rounds_total_maximum/2u; }   /* FIREFIGHT: a dropped gun is full (its whole magazine) and carries half its maximum in reserve */
             unsigned age_q=battery ? (set_loaded && !firefight_mode ? (unsigned)((1.0f-frac)*255.0f+0.5f) : 0u) : 0u;   /* weapons.c:1330: a battery's loaded amount is 1 - age (FIREFIGHT: a fresh battery) */
+            if(skull_on(SKULL_FAMINE)) { loaded/=2u; reserve/=2u; if(battery) age_q=255u-(255u-age_q)/2u; }   /* FAMINE (#33): what an enemy drops holds half the rounds, a battery half its charge */
             if(firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS) ff.loot_pending[id]=1;   /* src/ff_loot.h: the rolled weapon's 30 s start when it lands (firefight_drops_trim) */
             actor_drop_weapon(id,drop_delay,kind,reserve,loaded,age_q,pos);   /* unit_died also rolls the death wildfire: not ported (docs/archive/feature/WEAPON_AUDIT.md M4 adaptations); the grenades are dropped below */
         }
@@ -29506,9 +29535,10 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         if(!firefight_mode && dead && v && dead->grenade_type<GP_GRENADE_TYPES && dead->grenades && !(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP))) {
             const uint32_t hg=(id*2246822519u)^0x85ebca6bu;
             const float roll=(float)((hg>>8)&0xffff)/65535.0f;
-            if(roll>=v->dont_drop_grenades) {
+            const unsigned gcount=skull_on(SKULL_FAMINE) ? (unsigned)dead->grenades/2u : (unsigned)dead->grenades;   /* FAMINE (#33): half the grenades fall */
+            if(roll>=v->dont_drop_grenades && gcount) {
                 float gpos[3]={pos[0]+0.12f,pos[1]+0.12f,pos[2]};
-                gameplay_spawn_pickup(&gameplay,0x30000u+id,0,GP_PICKUP_GRENADE+dead->grenade_type,dead->grenades,gpos);
+                gameplay_spawn_pickup(&gameplay,0x30000u+id,0,GP_PICKUP_GRENADE+dead->grenade_type,gcount,gpos);
             }
         }
     }
@@ -31102,9 +31132,25 @@ static uint32_t pickup_placement_id(unsigned i) {
     for(unsigned k=0;k<12;k++) id=(id^bytes[k])*16777619u;
     return id^models[placements[i].model].tag;
 }
+/* populate_pickups' skull part: a place within SKULL_SPAWN_REACH of the player (3D) becomes the pickup. Not while a DEBUG cheat is in use (the find would not count: the marker stays, the pickup is not offered). */
+static void skull_pickups_populate(const float feet[3]) {
+    if (!skull_world_ok() || profile.debug_cheating || cinematic_on) return;
+    for (const skull_place_t *p = skull_place_next(NULL); p; p = skull_place_next(p)) {
+        const float dx = p->pos[0] - feet[0], dy = p->pos[1] - feet[1], dz = p->pos[2] - feet[2];
+        if (dx * dx + dy * dy + dz * dz > SKULL_SPAWN_REACH * SKULL_SPAWN_REACH) continue;
+        gameplay_spawn_pickup(&gameplay, SKULL_PICKUP_ID(p->skull), 0, GP_PICKUP_SKULL, p->skull + 1u, p->pos);
+    }
+}
+/* The player walked into a skull: it is FOUND (the bit is global, in the profile file; the toast, its achievement row and Headhunter follow in prf_find; ONE write), the toast brings its own fanfare (profile_overlay_draw). */
+static void skull_taken(unsigned skull) {
+    if (skull >= PRF_SKULLS) return;
+    const int found = prf_find(&profile, 1, skull);
+    printf("SKULL %u found: %s\n", skull, found ? "new" : "refused");
+}
 static void populate_pickups(void) {
     float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
     gameplay_update_pickup_residency(&gameplay,feet,4.0f);
+    skull_pickups_populate(feet);
     /* DEBUG INFO >= 2 (show_stats): one trace line per placement in the 3 wu reach, once every 64 ticks (this runs every 8). gameplay_pickup_trace turns on the contact lines in gameplay.c */
     const int trace=show_stats>=2 && (gameplay.tick&63u)<8u;
     gameplay_pickup_trace=trace;
@@ -35251,13 +35297,14 @@ after_input:
                     if(k==GP_PICKUP_HEALTH || k==GP_PICKUP_SHIELD || k==GP_PICKUP_CAMO) { const uint32_t ps=pickup_snd[k==GP_PICKUP_HEALTH ? 0 : k==GP_PICKUP_SHIELD ? 1 : 2]; if(ps!=WPN_NONE) sfx_play(ps,220,128); }   /* equipment.c:64 */
                     if(k==GP_PICKUP_CAMO) hud_game_item(amount,0,ticks);   /* the powerup's own hud_message_index */
                     else if(k==GP_PICKUP_SHIELD) hud_game_item(38,0,ticks);
+                    else if(k==GP_PICKUP_SKULL) skull_taken((unsigned)amount-1u);   /* #33: the toast is its message */
                     else if(k==GP_PICKUP_SUPPLY) firefight_take_supply((unsigned)amount);   /* FIREFIGHT / OUTPOST loot (src/ff_loot.h): its callout and sound, no tag item message */
                     else if(k>=GP_PICKUP_AMMO) hud_game_item(weapon_def(k-GP_PICKUP_AMMO)->pickup_message+1,amount,ticks);
                     else if(k>=GP_PICKUP_WEAPON) hud_game_item(weapon_def(k-GP_PICKUP_WEAPON)->pickup_message,0,ticks);
                     else if(k>=GP_PICKUP_GRENADE) hud_game_item((k==GP_PICKUP_GRENADE?2:40)+(amount>1),amount,ticks);
                     else hud_game_item(k==GP_PICKUP_HEALTH?36:38,0,ticks);
                 }
-                if(pickup.kind==GP_PICKUP_SUPPLY || pickup.kind==GP_PICKUP_CAMO) { }
+                if(pickup.kind==GP_PICKUP_SUPPLY || pickup.kind==GP_PICKUP_CAMO || pickup.kind==GP_PICKUP_SKULL) { }
                 else if(pickup.kind>=GP_PICKUP_AMMO) weapon_add_ammo(&weapon,pickup.kind-GP_PICKUP_AMMO,pickup.amount);
                 else if(pickup.kind>=GP_PICKUP_WEAPON) take_weapon_pickup(&pickup);
             }

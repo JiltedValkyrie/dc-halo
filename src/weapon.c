@@ -954,6 +954,24 @@ int weapon_switch(weapon_t *w) {
     return 0;
 }
 
+/* BANDANNA (GitHub #33; Halo: DCE DEPARTURE, default OFF, single-player campaign only, level.c skull_frame): no weapon runs dry. Once a frame every carried gun's reserve is put back to its
+ * maximum and a battery weapon's age to 0, so the magazine still empties and the reload still plays (weapons.c:1524 finish_reload, unchanged), it just never finds the reserve short. The
+ * heat (the plasma weapons' overheat) is a rate limit, not ammunition, and stays. Cost: one pass over WPN_TYPES a frame, no state. */
+void weapon_bandanna_refill(weapon_t *w) {
+    for (unsigned k = 0; k < WPN_TYPES; k++) {
+        const int active = k == w->kind;
+        if (!w->slots[k].owned) continue;   /* as weapon_ammo_room: the active gun is owned too */
+        if (has_magazine(k)) {
+            int *reserve = active ? &w->reserve : &w->slots[k].reserve;
+            const int cap = weapon_def(k)->rounds_total_maximum;
+            if (*reserve < cap) *reserve = cap;
+        } else {
+            float *age = active ? &w->age : &w->slots[k].age;
+            *age = 0.0f;
+        }
+    }
+}
+
 unsigned weapon_ammo_room(const weapon_t *w, unsigned kind) {
     if (kind >= WPN_TYPES || !w->slots[kind].owned || !has_magazine(kind)) return 0;
     int reserve = kind == w->kind ? w->reserve : w->slots[kind].reserve, cap = weapon_def(kind)->rounds_total_maximum;

@@ -1,5 +1,5 @@
 /* tests/profile_pages_test <fonts.pak>: the ACHIEVEMENTS and SKULLS pages (GitHub #23 / #33, Gouache's final look) on the real menu and draw code. The rows are the SHIPPED set only (Bandanna, Mythic, Boom, Famine),
- * an unfound skull shows ? and the cursor skips it, a found one flips ON / OFF, any skull ON says "Skulls on: achievements off.", leaving the SKULLS page arms ONE write and the SAVING corner shows for it, and
+ * an unfound skull shows ? and the cursor skips it, a found one flips ON / OFF, any skull ON says "Skulls on, achievements off.", leaving the SKULLS page arms ONE write and the SAVING corner shows for it, and
  * nothing is earned while a skull is ON (profile_may_earn; retail MCC, Lead 2026-11-06) except a find. */
 #include <stdio.h>
 #include <string.h>
