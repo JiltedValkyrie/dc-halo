@@ -46,6 +46,13 @@ int main(void) {
     m = mp_mode_put(d + n, &s, &t, 1, 5000);
     CHECK(m == 2 + MP_MODE_EV_WIRE * MP_MODE_EV_BYTES);
     CHECK((uint8_t)d[n + 2 + (MP_MODE_EV_WIRE - 1) * MP_MODE_EV_BYTES] == t.seq);
+    /* a late joiner meets the host past sequence 128: it still plays the first event it sees, once */
+    { mp_mode_rx_t late; memset(&late, 0, sizeof late); mp_authority_t lb; memset(&lb, 0, sizeof lb);
+      mp_mode_tx_t lt; memset(&lt, 0, sizeof lt); lt.seq = 199;
+      mp_mode_note(&lt, 8, 0, 0xFF, 0, 0, 7000);
+      unsigned lm = mp_mode_put(d + n, &s, &lt, 1, 7000);
+      CHECK(mp_mode_rules_take(&lb, &late, 4, 99, d, n + lm) && late.npending == 1 && late.pending[0].seq == 200);
+      CHECK(mp_mode_rules_take(&lb, &late, 4, 99, d, n + lm) && late.npending == 1); }
     /* the carrier bit survives a compact entry */
     net_snap_player_t p, q; uint8_t e[NET_SNAP_COMPACT_BYTES], life;
     memset(&p, 0, sizeof p); p.flags = NET_SNAP_ALIVE; p.player = 3; p.unit_flags = NET_SNAP_CARRIER;
