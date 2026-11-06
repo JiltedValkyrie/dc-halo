@@ -116,6 +116,10 @@ static void online_poll(menu_t *m) {
 #endif
     if(v->state!=DSET_READY)return;
     const unsigned action=online_action;online_action=0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if(action==1&&menu_mp_crossplay_on(m)){crossplay_provider_refresh();return;}
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if(action==1)directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
     else if(!host_open(m)){m->page=PAGE_MP_HOST;m->mp_start_wait=0;}
 }
@@ -676,8 +680,13 @@ void menu_directory_refresh(menu_t *m) {
     if(native)return;
 #endif
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-    /* The public list only; no DCE enrollment, directory or VMU identity. */
-    if (menu_mp_crossplay_on(m)) { crossplay_provider_refresh(); return; }
+    /* The public list. Its TLS needs the VMU's seed: a card without one takes the same setup as the DCE list, then fetches. */
+    if (menu_mp_crossplay_on(m)) {
+        const directory_browser_view_t *xv = crossplay_provider_view();
+        if ((online_action || (xv->state == DB_ERROR && xv->error == DB_ERR_ENTROPY)) && online_begin(m, 1)) return;
+        crossplay_provider_refresh();
+        return;
+    }
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     if(!online_begin(m,1))directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);

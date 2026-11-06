@@ -1664,7 +1664,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
         c->note = v->error == DB_ERR_CA ? "Security certificate is missing from this disc." :
-                  v->error == DB_ERR_ENTROPY ? "Needs VMU online setup: try FIND MATCH with CROSSPLAY OFF." :
+                  v->error == DB_ERR_ENTROPY ? "Needs VMU online setup. Press A on REFRESH." :
                   v->error == DB_ERR_CLOCK ? "Set the console clock before connecting." :
                   v->error == DB_ERR_VERIFY ? "Could not verify the game list's certificate." :
                   v->error == DB_ERR_PROTOCOL ? "The game list could not be read. Try REFRESH." :

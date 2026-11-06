@@ -170,7 +170,8 @@ void crossplay_provider_refresh(void) {
     view.protocol = DB_PROTOCOL_NATIVE;
     if (job && !job->cancel && !job->done) return; /* one fetch at a time */
     /* A list on screen waits for the next press; back out and in waits for the throttle in poll. */
-    if (have_started && (uint32_t)(now - started_ms) < CROSSPLAY_REFRESH_MS && view.state != DB_CANCELLED && view.state != DB_IDLE) return;
+    if (have_started && (uint32_t)(now - started_ms) < CROSSPLAY_REFRESH_MS && view.state != DB_CANCELLED && view.state != DB_IDLE &&
+        !(view.state == DB_ERROR && view.error == DB_ERR_ENTROPY)) return;
     wanted = 1;
     view.state = DB_LOADING; view.error = 0; view.revision++;
     for (unsigned i = 0; i < view.count; i++) view.rows[i].joinable = 0;
