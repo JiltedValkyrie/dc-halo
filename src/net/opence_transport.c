@@ -82,7 +82,7 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
         (a[92] & ~5u) || !(le16(a + 258) & 2) ||
         (le16(a + 248) != 0 && le16(a + 248) != 2) ||
         le16(a + 250) > 128 || le16(a + 252) > le16(a + 254) ||
-        le16(a + 254) > OPENCE_SESSION_PLAYERS ||
+        le16(a + 254) > 128 || /* the session holds the real roster to its own limit */
         !terminated(a + 58, 32, 2) || !terminated(a + 120, 128, 1)) return -1;
     memcpy(t->session->token, a + 260, 16); return 1;
 }
