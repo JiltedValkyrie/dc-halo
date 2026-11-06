@@ -28,7 +28,7 @@
 
 enum xp_state { XP_IDLE, XP_REACHING, XP_CONNECTED, XP_FAILED };
 enum xp_failure { XP_FAIL_NONE, XP_FAIL_INVITE, XP_FAIL_MEMORY, XP_FAIL_SOCKET,
-    XP_FAIL_NO_BROKER, XP_FAIL_NO_ANSWER, XP_FAIL_NAT, XP_FAIL_LOST, XP_FAIL_HOST_LEFT };
+    XP_FAIL_NO_BROKER, XP_FAIL_NO_ANSWER, XP_FAIL_NAT, XP_FAIL_LOST, XP_FAIL_HOST_LEFT, XP_FAIL_ENTROPY };
 
 /* Addresses and ports are network order, as in sockaddr_in. All non-blocking.
  * udp_recv/tcp_recv/tcp_send: -2 would block, -1 failed, >=0 bytes. tcp_ready: 1, 0, -1. */
