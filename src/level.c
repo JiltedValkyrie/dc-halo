@@ -42397,9 +42397,11 @@ static void mp_level_net_row(void) {
         if (sl >= 0) for (uint32_t k = static_placement_count; k < placement_count; k++) if (placements[k].actor == sl) pi = (int)k;
         const gameplay_actor_t *ba = sl >= 0 ? &gameplay.actors[sl] : NULL;
         const placement_t *bp = pi >= 0 ? &placements[pi] : NULL;
-        printf("NET body row=%d slot=%d st=%d fl=%x tag=%lu pl=%d model=%d hid=%d clus=%d veil=%.2f pos=%.1f,%.1f,%.1f drawn me=%lu other=%lu\n", q, sl, ba ? ba->state : -1, ba ? (unsigned)ba->ai_flags : 0u, ba ? (unsigned long)ba->model_tag : 0ul,
+        int ahead = 0;   /* issue 31: within about 40 degrees of the view and 60 wu, so a draw count that stops while this is 1 means a body that should show and does not (walls not judged) */
+        if (ba) { const float vx = ba->pos[0] - cam[0], vy = ba->pos[1] - cam[1], vz = ba->pos[2] - cam[2], d2 = vx * vx + vy * vy + vz * vz, dot = vx * fwd_axis[0] + vy * fwd_axis[1] + vz * fwd_axis[2]; ahead = d2 < 3600.0f && dot > 0.0f && dot * dot > 0.587f * d2; }
+        printf("NET body row=%d slot=%d st=%d fl=%x tag=%lu pl=%d model=%d hid=%d clus=%d veil=%.2f pos=%.1f,%.1f,%.1f ahead=%d drawn me=%lu other=%lu\n", q, sl, ba ? ba->state : -1, ba ? (unsigned)ba->ai_flags : 0u, ba ? (unsigned long)ba->model_tag : 0ul,
                pi, bp ? (int)bp->model : -1, bp ? bp->hidden : -1, bp ? bp->cluster : -9, bp ? (double)placement_veil(bp) : -1.0, ba ? (double)ba->pos[0] : 0.0, ba ? (double)ba->pos[1] : 0.0, ba ? (double)ba->pos[2] : 0.0,
-               (unsigned long)mp_body_drawn[0], (unsigned long)mp_body_drawn[q]);
+               ahead, (unsigned long)mp_body_drawn[0], (unsigned long)mp_body_drawn[q]);
     }
     float v[2][5]; memset(v, 0, sizeof v);
     const int guest = r->online.ticket.role == NET_ROLE_GUEST, slot = mp_level_bot_slot(guest ? (int)mp_level_me(r) : 1);
