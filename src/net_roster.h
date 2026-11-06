@@ -1,4 +1,4 @@
-/* ROSTER: who is in the match, host to each guest (NET_PROTO 5). Repeated current state: change at once, 1 Hz in the lobby, 4 Hz from LOAD until the guest has loaded.
+/* ROSTER: who is in the match, host to each guest (NET_PROTO 5). Repeated current state: change at once, 1 Hz in the lobby, 4 Hz from LOAD until the guest has loaded; in a running match each change repeats NET_ROSTER_RUN_REPEATS times, then silence.
  * PREGAME names the roster version a LOAD belongs to, so a guest never loads on an old list. Slots: host 0, guests by place (a newcomer takes a freed one; START fixes them), bots after humans.
  * OpenCE keeps this in the game's machine / player lists (network_game_manager.h:33-78); a compact DCE adaptation over the one UDP session. Pure, no heap.
  * Host tested by tests/net_players_test.c. */
@@ -11,6 +11,8 @@
 #define NET_ROSTER_BYTES (NET_ROSTER_HEAD_BYTES + NET_MAX_HUMANS * NET_ROSTER_ENTRY_BYTES)
 #define NET_ROSTER_REPEAT_MS 1000u
 #define NET_ROSTER_LOAD_MS 250u
+#define NET_ROSTER_RUN_REPEATS 8u
+#define NET_ROSTER_RUN_MS 500u
 _Static_assert(NET_ROSTER_BYTES <= NET_MAX_PAYLOAD, "roster fits one packet");
 
 typedef struct { uint8_t link, colour; char name[NET_NAME_LEN + 1]; } net_roster_player_t;
@@ -87,12 +89,27 @@ static inline unsigned net_roster_put(uint8_t *out, const net_roster_t *r, uint8
     }
     return NET_ROSTER_HEAD_BYTES + r->humans * (unsigned)NET_ROSTER_ENTRY_BYTES;
 }
+/* One console takes a seat in a running match: resolved against those sitting (live, or masked in `sitting`), no one else's name or colour moves. name, colour: its own, as HELLO said. */
+static inline void net_roster_seat(net_roster_t *r, unsigned slot, unsigned sitting, const char *name, uint8_t colour, uint8_t link, int teams) {
+    net_roster_t t; memset(&t, 0, sizeof t);
+    uint8_t order[NET_MAX_HUMANS];
+    unsigned n = 0;
+    for (unsigned s = 0; s < r->humans && s < NET_MAX_HUMANS; s++) if (s != slot && (sitting >> s & 1u)) { t.p[n] = r->p[s]; order[n] = (uint8_t)n; n++; }
+    order[n] = (uint8_t)n; t.p[n].colour = colour; t.p[n].link = link;
+    for (unsigned c = 0; c < NET_NAME_LEN && name[c]; c++) t.p[n].name[c] = name[c];
+    t.humans = (uint8_t)(n + 1u);
+    net_roster_resolve_colours(&t, order, teams);
+    net_roster_resolve_names(&t, order);
+    r->p[slot] = t.p[n];
+}
+
 /* Whole message validates before the first write; a stale session or a bad count leaves the old list. */
 static inline int net_roster_take(net_roster_t *r, uint32_t nonce, uint32_t seed, const uint8_t *b, unsigned n) {
     if (n < NET_ROSTER_HEAD_BYTES || net_get32(b) != nonce || net_get32(b + 4) != seed) return 0;
     const unsigned humans = b[10], you = b[9], bots = b[11];
     if (!humans || humans > NET_MAX_HUMANS || humans + bots > NET_MAX_PLAYERS || !you || you >= humans ||
         n != NET_ROSTER_HEAD_BYTES + humans * NET_ROSTER_ENTRY_BYTES) return 0;
+    if (r->valid && (int8_t)(uint8_t)(b[8] - r->version) < 0) return 0;   /* a late copy of an older list */
     net_roster_t t; memset(&t, 0, sizeof t);
     t.valid = 1; t.version = b[8]; t.you = (uint8_t)you; t.humans = (uint8_t)humans; t.bots = (uint8_t)bots; t.capacity = b[12]; t.flags = b[13];
     for (unsigned i = 0; i < humans; i++) {

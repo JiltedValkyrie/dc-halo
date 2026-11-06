@@ -8,7 +8,7 @@
  * Menu rule (Senior): after NET_PLAY_LINK_FAILED the menu calls net_play_leave() before HOST / JOIN again (host / join refuse a failed link: one open per
  * player action, never a redial loop).
  * Host with N guests (NET_PROTO 5): one net_session_t per guest in peer[], routed by ip, port and relay channel; s stays the template and the sum the menu reads. A guest lost or gone
- * frees its peer only. net_play_send to a host sends to every guest, net_play_send_to to one.
+ * frees its peer only. A running match (F-NET-REJOIN): slot[] holds who sits where once START locked it; lost = HELD for NET_HOLD_MS, BYE = FREE. net_play_send to a host sends to every guest, net_play_send_to to one.
  * Threading: game thread only (the link's work thread is behind src/net.h). No allocation: the buffers live in net_play_t.
  * Serial rows (NETPLAY_TEST_PLAN.md sec 2, prefix NET A = host, NET B = guest): one row per event (joined, refused, lost, closed, the link lost after the
  * session started) always; the 1 Hz traffic row only when the caller asks (verbose: a PARITYTEST image, SERIAL_VERBOSE). Never a row a frame (serial 1 KB
@@ -72,11 +72,18 @@ typedef void (*net_play_data_fn)(void *user, int kind, const uint8_t *data, unsi
 
 typedef struct { uint8_t quality, q_cand, last_state; uint32_t q_since, win_rx, win_lost; } net_play_q_t;   /* one peer's shown quality and its 1 Hz window */
 
+/* Host, one per guest slot (wire slot - 1), from START on. HELD: lost, numbers kept, nobody else may sit. BACK: its console returned and is loading. A silent stall under NET_DROP_MS never gets here. */
+enum { NET_SLOT_FREE = 0, NET_SLOT_LIVE, NET_SLOT_HELD, NET_SLOT_BACK };
+typedef struct { uint32_t nonce, since; uint8_t state, peer, colour, link, fresh; char name[NET_NAME_LEN + 1]; } net_slot_t;   /* colour, name: the player's own, as HELLO said; fresh: a new occupant, the level zeroes the numbers */
+
 typedef struct {
     net_session_t s;                                      /* guest: the session; host: template for new guests + the sum of them (state, worst rtt, counters) */
     net_session_t peer[NET_MAX_GUESTS];                   /* host only; state NET_S_IDLE = free */
     net_play_q_t pq[NET_MAX_GUESTS];
     uint8_t locked, rx_from, vehicles, peer_change;       /* locked: START happened, no new guest; rx_from: peer of the datagram in on_data; vehicles: lobby setting (net_limits.h); peer_change: a guest came or went since the lobby looked */
+    uint8_t running, late, total_after, total_now;        /* running: RUN, a held slot may return; late: a new console may join too; players of any kind once one more sits, and now (the dial-up limit) */
+    uint32_t last_nonce;                                  /* guest: goes in this play's HELLO */
+    net_slot_t slot[NET_MAX_GUESTS];
     uint8_t role, opened, started, verbose, last_state, proto;   /* opened: host / join asked; started: net_session_init done (link up); last_state: NET_S_* of the last row */
     uint8_t link, status, lost_event, lost_row;           /* last net_link_state / NET_PLAY_* seen by poll; CONNECTION LOST once (take_lost); its row printed */
     char tag;                                             /* 'A' host, 'B' guest: the row prefix NET A / NET B */
@@ -123,6 +130,32 @@ static inline int net_play_out(net_play_t *p, uint32_t ip, uint16_t port, unsign
 #endif
     }
     return n;
+}
+
+/* A slot's console is gone. Lost (no BYE) in a running match: held. Otherwise it goes free. */
+static inline void net_play_slot_gone(net_play_t *p, unsigned peer, int said_bye, uint32_t now) {
+    for (unsigned k = 0; k < NET_MAX_GUESTS; k++) {
+        net_slot_t *t = &p->slot[k];
+        if ((t->state != NET_SLOT_LIVE && t->state != NET_SLOT_BACK) || t->peer != peer) continue;
+        const int keep = p->running && !said_bye;
+        t->state = keep ? NET_SLOT_HELD : NET_SLOT_FREE; t->since = now;
+    }
+}
+static inline unsigned net_play_held(const net_play_t *p) {
+    unsigned n = 0;
+    for (unsigned k = 0; k < NET_MAX_GUESTS; k++) n += p->slot[k].state == NET_SLOT_HELD;
+    return n;
+}
+/* The held slot this HELLO claims: its last nonce (this console, not reset). Failing that the same name and colour (a console that was reset), never the default name anyone wears. -1 none. */
+static inline int net_play_hold_claim(const net_play_t *p, const uint8_t *b, unsigned n) {
+    if (n < NET_HELLO_BYTES) return -1;
+    const uint32_t last = n >= NET_HELLO_REJOIN_BYTES ? net_get32(b + 23) : 0u;
+    char name[NET_NAME_LEN + 1];
+    net_get_name(name, b + 7);
+    for (unsigned k = 0; last && k < NET_MAX_GUESTS; k++) if (p->slot[k].state == NET_SLOT_HELD && p->slot[k].nonce == last) return (int)k;
+    if (!name[0] || !strcmp(name, "SPARTAN")) return -1;
+    for (unsigned k = 0; k < NET_MAX_GUESTS; k++) if (p->slot[k].state == NET_SLOT_HELD && p->slot[k].colour == b[6] && !strcmp(p->slot[k].name, name)) return (int)k;
+    return -1;
 }
 
 static inline void net_play_ip_text(uint32_t ip, char out[16]) {
@@ -255,6 +288,7 @@ static __attribute__((unused)) void net_play_drop_peer(net_play_t *p, unsigned i
     const unsigned n = net_session_bye(o, reason, p->tx);
     for (unsigned k = 0; n && k < NET_PLAY_BYE_COPIES; k++) net_play_out(p, ip, port, n);
     o->state = NET_S_IDLE; p->pq[i].last_state = NET_S_IDLE; p->peer_change = 1;
+    net_play_slot_gone(p, i, reason != NET_R_CLOSED, net_link_ms());   /* only a load that ran out returns to held */
 }
 
 /* HOST and JOIN: opens the link on this role's port, or keeps an open link (the socket moves at the next poll: no second dial) and starts over in the new
@@ -351,6 +385,7 @@ static inline void net_play_host_sum(net_play_t *p) {
 static inline void net_play_peer_gone(net_play_t *p, unsigned i) {
     net_session_t *o = &p->peer[i];
     net_play_session_row(p, o, &p->pq[i].last_state);
+    net_play_slot_gone(p, i, o->state == NET_S_CLOSED && o->reason != NET_R_NONE, net_link_ms());
     o->state = NET_S_IDLE; p->pq[i].last_state = NET_S_IDLE; p->peer_change = 1;
 }
 /* A HELLO from nobody we know: refusals come from a scratch copy, a free peer only when taken. */
@@ -359,18 +394,24 @@ static inline void net_play_admit(net_play_t *p, unsigned n, uint32_t ip, uint16
     const uint8_t *b = p->rx + NET_HDR_BYTES;
     int free_peer = -1;
     for (unsigned i = 0; i < NET_MAX_GUESTS && free_peer < 0; i++) if (p->peer[i].state == NET_S_IDLE) free_peer = (int)i;
-    const unsigned humans = 1u + net_play_guests(p);
-    const int room = free_peer >= 0 && !p->locked && !p->s.self_closed && net_limit_admit(p->s.link, humans, b[1], net_play_limit_flags(p));
+    const int claim = p->running ? net_play_hold_claim(p, b, n - NET_HDR_BYTES) : -1;
+    const unsigned humans = 1u + net_play_guests(p) + net_play_held(p) - (claim >= 0);
+    const unsigned flags = net_play_limit_flags(p) | (b[1] == NET_LINK_MODEM ? NET_LIMIT_DIALUP : 0u);
+    const int may = !p->locked || (p->running && (claim >= 0 || p->late));
+    /* bots are not trimmed in a running match: one more player past the dial-up limit waits outside */
+    const int total_ok = !p->locked || (claim >= 0 ? p->total_now : p->total_after) <= net_limit_total(flags);
+    const int room = free_peer >= 0 && may && total_ok && !p->s.self_closed && net_limit_admit(p->s.link, humans, b[1], net_play_limit_flags(p));
     net_session_t t = p->s;
     t.tx_pkts = t.rx_pkts = t.tx_bytes = t.rx_bytes = t.lost = t.dup = t.late = 0; t.srtt = t.rtt = 0; t.seq_out = 0;
     t.state = room ? NET_S_WAITING : NET_S_JOINED;
-    t.refuse = p->locked ? NET_R_CLOSED : NET_R_FULL;
-    t.match.slot = (uint8_t)humans;
+    t.refuse = may ? NET_R_FULL : NET_R_CLOSED;
+    t.match.slot = p->locked ? 1u : (uint8_t)humans;   /* WELCOME's place is the lobby's; a running match says it in ROSTER */
     t.players = (uint8_t)net_limit_humans(p->s.link, net_play_limit_flags(p) | (b[1] == NET_LINK_MODEM ? NET_LIMIT_DIALUP : 0u));
     unsigned rlen = 0;
     const int r = net_host_join_request(&t, net_get16(p->rx + NET_O_SEQ), n, b, n - NET_HDR_BYTES, ip, port, chan, now, p->tx, &rlen);
     if (r != NET_RX_DROP && room && t.state == NET_S_JOINED) {
         p->peer[free_peer] = t;
+        if (claim >= 0) { p->slot[claim].state = NET_SLOT_BACK; p->slot[claim].peer = (uint8_t)free_peer; p->slot[claim].since = now; }
         net_play_q_t *q = &p->pq[free_peer];
         q->quality = q->q_cand = NET_Q_GOOD; q->q_since = now; q->win_rx = t.rx_pkts; q->win_lost = 0; q->last_state = 0xFF;
         p->peer_change = 1;
@@ -383,9 +424,9 @@ static inline void net_play_host_rx(net_play_t *p, unsigned n, uint32_t ip, uint
     const uint8_t chan = p->rx[NET_O_FLAGS];
     int at = -1;
     for (unsigned i = 0; i < NET_MAX_GUESTS && at < 0; i++) if (net_from_peer(&p->peer[i], ip, port, chan)) at = (int)i;
-    /* a known guest started over: fine in the lobby (the session handles it); once locked the match has moved on without it */
+    /* a known guest started over: fine in the lobby (the session handles it); once locked the match has moved on without it, so it is a lost console that came back: no BYE was said */
     if (at >= 0 && k == NET_K_HELLO && p->locked && n >= NET_HDR_BYTES + NET_HELLO_BYTES && net_get32(p->rx + NET_HDR_BYTES + 19) != p->peer[at].peer_nonce) {
-        p->peer[at].state = NET_S_CLOSED; p->peer[at].reason = NET_R_QUIT;
+        p->peer[at].state = NET_S_CLOSED; p->peer[at].reason = NET_R_NONE;
         net_play_peer_gone(p, (unsigned)at); at = -1;
     }
     if (at < 0) {
@@ -415,6 +456,7 @@ static inline int net_play_poll(net_play_t *p, net_play_data_fn on_data, void *u
         if (net_link_port() != p->port && net_link_set_port(p->port) < 0) return p->status = NET_PLAY_LINK_FAILED;   /* the next poll sees FAILED */
         net_session_init(&p->s, p->role, (uint8_t)net_link_type(), p->build, p->host_ip, p->host_port, now);
         if (p->proto) net_session_protocol(&p->s, p->proto);
+        p->s.last_nonce = p->last_nonce;
         net_session_set_me(&p->s, &p->me);
         if (p->role == NET_ROLE_HOST) net_session_set_match(&p->s, &p->match);
         p->started = 1; p->t_row = now; p->last_state = 0xFF; p->quality = p->q_cand = NET_Q_GOOD;

@@ -9,7 +9,9 @@
  * N guests: one pregame per guest. START needs every guest READY and locks the
  * roster; RUN needs the host and every guest still here LOADED. OpenCE
  * network_server_manager.c waits for all machines; a guest over 60 s is dropped,
- * the rest play. Sizes: NET_PROTOCOL.md Player limits. */
+ * the rest play. Sizes: NET_PROTOCOL.md Player limits.
+ * A running match (F-NET-REJOIN): a console that returns (held slot) or arrives (free slot, a bot's slot, or one more) loads alone while the others play; the
+ * seat and its roster change happen when it reports LOADED. DEPARTURE: OpenCE closes joins at game start (network_server_manager.c). */
 #ifndef DCE_MP_LOBBY_H
 #define DCE_MP_LOBBY_H
 #include <stddef.h>
@@ -29,6 +31,10 @@ typedef struct {
     uint8_t host_phase, host_load_taken, wait_valid, bots_wanted;     /* host: NET_PRE_* of this console; BOTS row */
     uint8_t peer_age[NET_MAX_GUESTS], age_next;                       /* host: join order per peer, 0 not in the room (roster: the later joiner gives way) */
     uint8_t vehicles_wanted;                                          /* host: this match places vehicles (menu_net.c host_open) */
+    uint8_t late_wanted;                                              /* host: a new console may join a running match */
+    uint8_t roster_left[NET_MAX_GUESTS];                              /* host, RUN: copies of this change still to send */
+    uint32_t late_ms[NET_MAX_GUESTS];                                 /* host: when this late console was told LOAD */
+    uint32_t last_nonce;                                              /* guest: its last match session, kept across sessions for a rejoin */
 } mp_lobby_t;
 /* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap. */
 static inline int mp_lobby_rules_valid(const net_match_t *m) {
@@ -37,6 +43,7 @@ static inline int mp_lobby_rules_valid(const net_match_t *m) {
 static inline void mp_lobby_games_reset(mp_lobby_t *l) {
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) { net_pregame_reset(&l->game[i]); l->roster_sent[i] = 0; l->roster_ms[i] = 0; }
     l->host_phase = NET_PRE_OFF; l->host_load_taken = 0; l->wait_valid = 0;
+    l->play.running = l->play.late = 0;
     l->roster.valid = 0;
 }
 static inline void mp_lobby_end(mp_lobby_t *l, int reason, int close_link) {
@@ -75,8 +82,8 @@ static inline void mp_lobby_data(void *user, int kind, const uint8_t *data, unsi
     const unsigned from = l->play.rx_from;
     if (l->preparing == 1 || l->preparing == 3 || l->data_error) return;
     if (kind == NET_K_PREGAME) net_pregame_recv(mp_lobby_game_of(l, from), mp_lobby_session_of(l, from), data, len);
-    /* A taken load keeps the slots of the match: a late repeat cannot change them. */
-    else if (kind == NET_K_ROSTER && l->play.role == NET_ROLE_GUEST && !l->game[0].load_taken)
+    /* The newest list: in a running match the level follows it (mp_net_roster_sync). net_roster_take refuses an older copy. */
+    else if (kind == NET_K_ROSTER && l->play.role == NET_ROLE_GUEST)
         net_roster_take(&l->roster, l->play.s.nonce, l->play.s.match.seed, data, len);
 }
 /* A frame-local dispatcher avoids retaining a game callback or user pointer in
@@ -145,11 +152,77 @@ static inline uint8_t mp_lobby_slot_of_peer(const mp_lobby_t *l, unsigned peer) 
     for (unsigned s = 1; s < l->roster.humans; s++) if (l->slot_peer[s] == peer) return (uint8_t)s;
     return 0;
 }
+static inline int mp_lobby_peer_sits(const mp_lobby_t *l, unsigned peer) {
+    for (unsigned k = 0; k < NET_MAX_GUESTS; k++) if (l->play.slot[k].state == NET_SLOT_LIVE && l->play.slot[k].peer == peer) return 1;
+    return 0;
+}
+/* The wire slot a console not yet sitting will take: its held one, else the lowest free one below the bots, else the first bot's or one more. */
+static inline unsigned mp_lobby_late_slot(const mp_lobby_t *l, unsigned peer) {
+    const net_play_t *p = &l->play;
+    for (unsigned k = 0; k < NET_MAX_GUESTS; k++) if (p->slot[k].state == NET_SLOT_BACK && p->slot[k].peer == peer) return k + 1u;
+    for (unsigned s = 1; s < l->roster.humans; s++) if (p->slot[s - 1u].state == NET_SLOT_FREE) return s;
+    return l->roster.humans;
+}
+/* Who sits, as a mask over wire slots: the host, live, held and returning consoles. */
+static inline unsigned mp_lobby_sitting(const mp_lobby_t *l) {
+    unsigned m = 1u;
+    for (unsigned k = 0; k < NET_MAX_GUESTS; k++) if (l->play.slot[k].state != NET_SLOT_FREE) m |= 1u << (k + 1u);
+    return m;
+}
+/* What this seat does to the list. */
+static inline unsigned mp_lobby_late_seat(const mp_lobby_t *l, unsigned peer, net_roster_t *t) {
+    const unsigned s = mp_lobby_late_slot(l, peer);
+    const net_session_t *o = &l->play.peer[peer];
+    if (s >= NET_MAX_HUMANS) return 0;
+    if (s >= t->humans) { if (t->bots) t->bots--; t->humans = (uint8_t)(s + 1u); }
+    if (l->play.slot[s - 1u].state == NET_SLOT_BACK) t->p[s].link = o->peer_link;   /* its name and colour come back as they were */
+    else net_roster_seat(t, s, mp_lobby_sitting(l), o->peer.name, o->peer.colour, o->peer_link, l->play.match.gametype == 1);
+    return s;
+}
+static inline uint8_t mp_lobby_late_list(const mp_lobby_t *l, unsigned peer, net_roster_t *own) { return (uint8_t)mp_lobby_late_seat(l, peer, own); }
+/* It finished loading: it sits, everyone hears the new list. */
+static inline void mp_lobby_late_promote(mp_lobby_t *l, unsigned peer) {
+    net_play_t *p = &l->play;
+    const net_session_t *o = &p->peer[peer];
+    net_roster_t t = l->roster;
+    const unsigned s = mp_lobby_late_seat(l, peer, &t);
+    if (!s) { net_play_drop_peer(p, peer, NET_R_FULL); return; }
+    net_slot_t *q = &p->slot[s - 1u];
+    q->fresh = q->state != NET_SLOT_BACK;
+    if (q->fresh) { q->colour = o->peer.colour; memcpy(q->name, o->peer.name, sizeof q->name); }
+    q->state = NET_SLOT_LIVE; q->peer = (uint8_t)peer; q->nonce = o->peer_nonce; q->link = o->peer_link;
+    l->slot_peer[s] = (uint8_t)peer;
+    t.flags = (uint8_t)net_play_limit_flags(p); t.capacity = (uint8_t)net_play_capacity(p);
+    t.version = (uint8_t)(t.version + 1u); if (!t.version) t.version = 1;
+    l->roster = t;
+    if (p->verbose) printf("NET %c seat: slot %u \"%s\" %s, %u humans %u bots\n", p->tag, s, t.p[s].name, q->fresh ? "new" : "back", (unsigned)t.humans, (unsigned)t.bots);
+    net_pregame_phase(&l->game[peer], NET_PRE_RUN);
+}
+/* Host, running match: held slots run out, and consoles not yet sitting step through their own load. The others are not touched. */
+static inline void mp_lobby_late_tick(mp_lobby_t *l, uint32_t now) {
+    net_play_t *p = &l->play;
+    for (unsigned k = 0; k < NET_MAX_GUESTS; k++) if (p->slot[k].state == NET_SLOT_HELD && now - p->slot[k].since >= NET_HOLD_MS) p->slot[k].state = NET_SLOT_FREE;
+    unsigned total = (unsigned)l->roster.humans + l->roster.bots, free_below = 0;
+    for (unsigned s = 1; s < l->roster.humans; s++) free_below += p->slot[s - 1u].state == NET_SLOT_FREE;
+    p->total_now = (uint8_t)total; p->total_after = (uint8_t)(free_below || l->roster.bots ? total : total + 1u);
+    l->roster.capacity = (uint8_t)net_play_capacity(p);
+    for (unsigned i = 0; i < NET_MAX_GUESTS; i++) {
+        net_pregame_t *g = &l->game[i];
+        const net_session_t *o = &p->peer[i];
+        if (o->state != NET_S_JOINED || mp_lobby_peer_sits(l, i) || !net_pregame_bind(g, o)) continue;
+        g->roster = l->roster.version; g->roster_valid = 1;
+        if (g->phase < NET_PRE_READY) net_pregame_phase(g, NET_PRE_READY);
+        if (g->phase == NET_PRE_READY && g->peer_phase >= NET_PRE_READY) { net_pregame_phase(g, NET_PRE_LOAD); l->late_ms[i] = now; l->roster_sent[i] = 0; }
+        if (g->phase == NET_PRE_LOAD && g->peer_phase >= NET_PRE_LOADED) mp_lobby_late_promote(l, i);
+        else if (g->phase == NET_PRE_LOAD && now - l->late_ms[i] >= NET_LATE_LOAD_MS) { net_play_drop_peer(p, i, NET_R_CLOSED); net_pregame_reset(g); }
+    }
+}
 /* Host, every poll: this console's phase over every guest. Called only with the data worker idle. */
 static inline void mp_lobby_host_tick(mp_lobby_t *l) {
     net_play_t *p = &l->play;
     const uint32_t now = net_link_ms();
     if (l->host_phase == NET_PRE_OFF) l->host_phase = NET_PRE_CHECK;
+    if (p->running) mp_lobby_late_tick(l, now);
     if (l->host_phase == NET_PRE_CHECK && l->checked) l->host_phase = NET_PRE_READY;
     if (!p->locked) mp_lobby_roster_build(l);
     unsigned live = 0, loaded = 0;
@@ -158,6 +231,7 @@ static inline void mp_lobby_host_tick(mp_lobby_t *l) {
         const net_session_t *o = &p->peer[i];
         if (o->state != NET_S_JOINED) { net_pregame_reset(g); l->roster_sent[i] = 0; continue; }
         if (!net_pregame_bind(g, o)) continue;
+        if (p->running && !mp_lobby_peer_sits(l, i)) continue;   /* loading alone: mp_lobby_late_tick */
         if (g->phase != l->host_phase) net_pregame_phase(g, l->host_phase);
         g->roster = l->roster.version; g->roster_valid = 1;
         live++; loaded += g->peer_phase >= NET_PRE_LOADED;
@@ -175,20 +249,26 @@ static inline void mp_lobby_host_tick(mp_lobby_t *l) {
     }
     if (l->host_phase == NET_PRE_LOADED && loaded == live && (live || l->roster.bots)) {
         l->host_phase = NET_PRE_RUN;
+        p->running = 1; p->late = l->late_wanted;
         for (unsigned i = 0; i < NET_MAX_GUESTS; i++) if (p->peer[i].state == NET_S_JOINED) net_pregame_phase(&l->game[i], NET_PRE_RUN);
     }
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) {
         net_pregame_t *g = &l->game[i];
         const net_session_t *o = &p->peer[i];
         if (o->state != NET_S_JOINED || !g->phase) continue;
-        const uint32_t gap = l->host_phase >= NET_PRE_LOAD ? NET_ROSTER_LOAD_MS : NET_ROSTER_REPEAT_MS;
-        if (o->proto == NET_PROTO && g->phase < NET_PRE_RUN && (l->roster_sent[i] != l->roster.version || now - l->roster_ms[i] >= gap)) {
+        const uint32_t gap = g->phase >= NET_PRE_RUN ? NET_ROSTER_RUN_MS : l->host_phase >= NET_PRE_LOAD ? NET_ROSTER_LOAD_MS : NET_ROSTER_REPEAT_MS;
+        if (l->roster_sent[i] != l->roster.version) l->roster_left[i] = NET_ROSTER_RUN_REPEATS;
+        if (o->proto == NET_PROTO && (g->phase < NET_PRE_RUN ? (l->roster_sent[i] != l->roster.version || now - l->roster_ms[i] >= gap)
+                                                             : l->roster_left[i] && (l->roster_sent[i] != l->roster.version || now - l->roster_ms[i] >= gap))) {
             uint8_t data[NET_ROSTER_BYTES];
-            const uint8_t you = mp_lobby_slot_of_peer(l, i);
+            net_roster_t own = l->roster;
+            uint8_t you = mp_lobby_slot_of_peer(l, i);
+            if (p->running && !mp_lobby_peer_sits(l, i)) you = mp_lobby_late_list(l, i, &own);   /* the list as it will read once this console sits */
             if (you) {
-                const unsigned n = net_roster_put(data, &l->roster, you, o->peer_nonce, o->match.seed);
+                const unsigned n = net_roster_put(data, &own, you, o->peer_nonce, o->match.seed);
                 net_play_send_to(p, i, NET_K_ROSTER, data, n);
                 l->roster_sent[i] = l->roster.version; l->roster_ms[i] = now;
+                if (l->roster_left[i]) l->roster_left[i]--;
             }
         }
         uint8_t payload[NET_PREGAME_BYTES];
@@ -213,6 +293,7 @@ static inline int mp_lobby_poll(mp_lobby_t *l, net_play_data_fn on_data, void *u
                 const int r = l->role == NET_ROLE_HOST ?
                     net_play_host(p, d.build, &l->opening.request, &l->opening.me, l->verbose) :
                     net_play_join(p, d.build, &l->opening.me, l->opening.host_ip, l->opening.host_port, l->verbose);
+                if (r >= 0 && l->role == NET_ROLE_GUEST) p->last_nonce = l->last_nonce;
                 if (r >= 0 && l->role == NET_ROLE_HOST) p->vehicles = l->vehicles_wanted;   /* before any HELLO is read: the limits depend on it */
                 if (r < 0) l->data_error = NET_R_CLOSED;
                 else l->checked = (uint8_t)(l->role == NET_ROLE_HOST);
@@ -281,6 +362,12 @@ static inline int mp_lobby_start(mp_lobby_t *l) {
     if (!mp_lobby_can_start(l)) return 0;
     mp_lobby_roster_build(l);
     l->play.locked = 1;
+    for (unsigned s = 1; s < l->roster.humans; s++) {
+        const net_session_t *o = &l->play.peer[l->slot_peer[s]];
+        net_slot_t *q = &l->play.slot[s - 1u];
+        q->state = NET_SLOT_LIVE; q->peer = l->slot_peer[s]; q->nonce = o->peer_nonce; q->colour = o->peer.colour; q->link = o->peer_link;
+        memcpy(q->name, o->peer.name, sizeof q->name);
+    }
     l->host_phase = NET_PRE_LOAD;
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++)
         if (l->play.peer[i].state == NET_S_JOINED) { l->game[i].roster = l->roster.version; net_pregame_phase(&l->game[i], NET_PRE_LOAD); l->roster_sent[i] = 0; }
@@ -299,10 +386,15 @@ static inline int mp_lobby_loaded(mp_lobby_t *l) {
     l->host_phase = NET_PRE_LOADED;
     return 1;
 }
-/* Directory listing is a lobby service: LOAD ends it. No TLS or heap use in a match. */
-static inline int mp_lobby_publish_open(const mp_lobby_t *l) {
-    return !l->play.started || mp_lobby_phase(l) < NET_PRE_LOAD;
+/* The listing: 1 run, 2 keep its thread and row owner but no TLS (the map loads, or the row serves nobody), 0 stop. A running match keeps it only for a free slot or a held one:
+ * a full match costs no TLS, a modem host with its one guest puts no TLS on the line. A disc load's heap is left alone. The same row and relay allocation carry the whole match. */
+static inline int mp_lobby_publish_mode(const mp_lobby_t *l) {
+    const net_play_t *p = &l->play;
+    if (!p->started || mp_lobby_phase(l) < NET_PRE_LOAD) return 1;
+    if (!p->running) return mp_lobby_phase(l) == NET_PRE_RUN ? 0 : 2;
+    return net_play_held(p) || (p->late && 1u + net_play_guests(p) < net_play_capacity(p)) ? 1 : 2;
 }
+static inline int mp_lobby_publish_open(const mp_lobby_t *l) { return mp_lobby_publish_mode(l) != 0; }
 static inline int mp_lobby_busy(const mp_lobby_t *l) {
     return l->preparing || net_play_link_busy(&l->play);
 }
