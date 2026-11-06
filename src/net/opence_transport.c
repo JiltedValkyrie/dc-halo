@@ -236,7 +236,7 @@ int opence_transport_poll(opence_transport_t *t, opence_transport_callback_t cal
 /* KOS pattern: src/net/net_kos.c socket/bind/fcntl; existing link owns init/PPP.
  * KOS kernel/net/net_tcp.c allocates 2*65535 on connect. Setting buffers BEFORE
  * connect leaks preallocated buffers in that implementation; only shrink after
- * POLLOUT + getpeername, before JOIN (host sends no application data yet).
+ * POLLOUT + getpeername was tried and broke the stream; buffers stay at default.
  * KOS SO_ERROR is unimplemented: use peer address and writable/reset poll flags.
  * UDP kernel queues and TCP close/TIME_WAIT lifetime remain external RAM costs.
  */
@@ -284,11 +284,10 @@ static int socket_ready(void *context, int fd) {
     if (!n) return 0;
     if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) return -1;
     if (!(p.revents & POLLOUT)) return 0;
-    struct sockaddr_in peer; socklen_t length = sizeof peer;
+    /* KOS getpeername truncates and fails unless the buffer is larger than sockaddr_in. */
+    struct sockaddr_storage peer; socklen_t length = sizeof peer;
     if (getpeername(fd, (struct sockaddr *)&peer, &length)) return -1;
-    int receive = 4096, send_size = 2048;
-    if (setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &receive, sizeof receive) ||
-        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &send_size, sizeof send_size)) return -1;
+    /* No buffer shrink here: on KOS, shrinking after connect fed the session zero bytes (Flycast, direct join). Default buffers cost about 131 KB while the socket lives. */
     return 1;
 }
 static int socket_send(void *context, int fd, const void *data, size_t size) {
