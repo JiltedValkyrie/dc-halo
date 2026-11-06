@@ -100,8 +100,6 @@ static void ownership(void) {
 /* the death cry pick: not this test */
 #define mp_dv_wire(v) 0
 #define mp_dv_voc(a,b,c,d) 0
-#define mp_dv_severe(a,b) ((void)(a),0)
-static int mp_dv;
 #include "mp_remote_level_generated.h"
 #endif
 
