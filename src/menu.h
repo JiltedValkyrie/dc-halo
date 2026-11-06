@@ -786,6 +786,10 @@ void menu_directory_refresh(menu_t *m) MENU_NET_OPTIONAL;
 void menu_directory_cancel(void) MENU_NET_OPTIONAL;
 const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL;
 int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+int menu_directory_page(menu_t *m, int delta) MENU_NET_OPTIONAL;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 struct directory_setup_view;
 const struct directory_setup_view *menu_online_view(void) MENU_NET_OPTIONAL;
 void menu_online_cancel(void) MENU_NET_OPTIONAL;

@@ -20,8 +20,8 @@ class CrossplayCatalog(unittest.TestCase):
                 with self.subTest(mode=mode):
                     exe = Path(tmp) / (mode + ".exe")
                     subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", *flags,
-                                    "-I", str(ROOT / "src"), str(ROOT / "tests/crossplay_catalog_test.c"),
-                                    str(ROOT / "src/net/crossplay_catalog.c"), "-o", str(exe)],
+                                    "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_catalog_test.c"),
+                                    str(ROOT / "src/net/crossplay_catalog.c"), str(ROOT / "src/net/crossplay_limits.c"), "-o", str(exe)],
                                    capture_output=True, text=True, check=True, timeout=90)
                     run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
