@@ -14,7 +14,7 @@ const char *halo_version_long(void) { return shown; }
 int main(void) {
     mp_data_result_t r = { 0, 0, 1 };
     assert(mp_data_poll(&r) == -1);                       /* no request */
-    assert(mp_data_begin(-2) == -1 && mp_data_begin(MP_DATA_CE_MAPS) == -1);
+    assert(mp_data_begin(-2) == -1 && mp_data_begin(MP_DATA_NET_MAPS) == -1);
     assert(mp_data_begin(-1) == 0);
     assert(mp_data_begin(0) == -1);                       /* one at a time */
     assert(mp_data_poll(&r) == 1 && !r.error && !r.map_crc);   /* the next poll */

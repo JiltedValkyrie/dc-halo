@@ -47,7 +47,7 @@ uint32_t mp_data_map_crc(int map) {
     return m ? net_version_map(mp_data_build(), (unsigned)map, m->folder) : 0u;
 }
 int mp_data_begin(int map) {
-    if (request_active || data_native_busy() || map < -1 || map >= MP_DATA_CE_MAPS) return -1;
+    if (request_active || data_native_busy() || map < -1 || map >= MP_DATA_NET_MAPS) return -1;
     request_map = map; request_active = 1;
     return 0;
 }
@@ -132,7 +132,7 @@ static void *native_read(void *user) {
     return NULL;
 }
 int mp_data_begin_native(int map, opence_verified_content_t *output) {
-    if (!output || data_native_busy() || map<0 || map>=MP_DATA_CE_MAPS) return -1;
+    if (!output || data_native_busy() || map<0 || map>=MP_DATA_NET_MAPS) return -1;
     const map_mp_t *m=map_mp(MAP_MP_FIRST+(unsigned)map);
     if (!m || strcmp(m->folder,"bloodgulch")) return -1;
     memset(&data_job,0,sizeof data_job);
