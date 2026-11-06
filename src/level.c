@@ -42240,8 +42240,8 @@ static void mp_level_step(mp_run_t *r) {
     if (mp_mode == 2)   /* a guest gone: its body and row go, the rest play on */
         for (unsigned g = 1; g < r->online.ticket.humans; g++)
             if (m->game.p[g].in_game && !mp_net_slot_live(&r->online.ticket, g)) mp_level_gone(r, (int)g);
-    mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */
     for (uint32_t gone; (gone = mp_drops_expired(&mp_drops, gameplay.tick)) != 0; ) firefight_forget_drop(gone);   /* F15.b: game_engine_update_purge */
+    mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */
     mp_bots_camo_tick(r);   /* F15.camo: a bot that reached the camouflage spot wears it (bot rows; a network match's remote human is not a bot: no local powerup authority yet) */
     if (m->game.p[0].alive && gameplay.player.dead) mp_level_died(r, 0);
     for (int p = 1; p < n; p++) if (m->game.p[p].alive && mp_level_bot_slot(p) < 0) mp_level_died(r, p);
