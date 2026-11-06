@@ -108,7 +108,7 @@ int gameplay_native_damage(const gameplay_t *g,const gameplay_native_damage_t *h
         hit->direction,NULL,hit->scale,flags,-1);
 }
 static int mp_native_report_current(void *ctx,int32_t id,uint32_t generation) {
-    const opence_world_object_t *o=opence_world_find(&((mp_run_t *)ctx)->native.world,id);
+    const opence_world_object_t *o=opence_world_find(&((mp_run_t *)ctx)->native->world,id);
     return o && o->generation==generation;
 }
 static int mp_native_send(mp_run_t *r) {

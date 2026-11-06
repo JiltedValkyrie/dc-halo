@@ -1,0 +1,65 @@
+/* Bounded streaming reader for the public crossplay game list (tab separated,
+ * one game a line, 8 to 24 fields). Worker owned; no heap, no line buffer: each
+ * byte is either kept in a bounded field or skipped, so a long roster costs
+ * nothing. A listing is discovery data, never a gameplay ticket: the reason says
+ * why a row cannot join, and CP_REASON_CANDIDATE still has to pass admission. */
+#ifndef DCE_CROSSPLAY_CATALOG_H
+#define DCE_CROSSPLAY_CATALOG_H
+#include <stddef.h>
+#include <stdint.h>
+
+#define CROSSPLAY_ROWS 16
+#define CROSSPLAY_INVITE_LEN 64
+#define CROSSPLAY_BODY_MAX (64u * 1024u)
+#define CROSSPLAY_LINE_MAX 4096u
+#define CROSSPLAY_SCAN_MAX 256u
+#define CROSSPLAY_STALE_AGE 600u /* seconds the list says it last heard the host */
+
+enum crossplay_reason { /* worst first; rows rank by this, higher kept first */
+    CP_REASON_CLOSED,
+    CP_REASON_STALE,
+    CP_REASON_VERSION,
+    CP_REASON_DEDICATED,
+    CP_REASON_CAPACITY,
+    CP_REASON_MODE,
+    CP_REASON_MAP,
+    CP_REASON_FULL,
+    CP_REASON_ROUTE,     /* fits the profile; invite transport is not available */
+    CP_REASON_CANDIDATE, /* may try admission; NOT verified compatible */
+    CP_REASON_COUNT
+};
+enum crossplay_error {
+    CP_OK, CP_ERR_EMPTY_BODY, CP_ERR_TOO_LARGE, CP_ERR_TRUNCATED, CP_ERR_NO_VALID_ROWS
+};
+typedef struct {
+    char invite[CROSSPLAY_INVITE_LEN + 1]; /* whole lowercase hex; the row's identity */
+    char name[33], map[33], gametype[25]; /* printable ASCII after sanitising */
+    uint16_t version, age;
+    uint8_t engine, players, capacity, reason;
+} crossplay_row_t;
+typedef struct {
+    crossplay_row_t rows[CROSSPLAY_ROWS];
+    uint32_t body_bytes;
+    uint16_t lines, malformed, duplicates, oversized, unscanned;
+    uint16_t reasons[CP_REASON_COUNT]; /* every valid row, not only the kept ones */
+    uint8_t count, route_available, overflow, unterminated;
+    /* Parser state. */
+    crossplay_row_t work;
+    uint32_t line_bytes;
+    uint16_t field, field_len;
+    uint32_t number;
+    uint8_t number_ok, line_bad, utf8_left, teams_seen, dedicated, open;
+    uint8_t have_open;
+} crossplay_catalog_t;
+
+/* route_available: nonzero only when a real invite route is linked. Without it
+ * a row that fits is CP_REASON_ROUTE; a row is never promoted by its label. */
+void crossplay_catalog_init(crossplay_catalog_t *, int route_available);
+/* Any chunking gives the same result. Returns CP_ERR_TOO_LARGE once over budget. */
+int crossplay_catalog_feed(crossplay_catalog_t *, const void *, size_t);
+/* CP_OK or a distinct failure; an empty list (0 bytes) is CP_ERR_EMPTY_BODY so the
+ * menu can tell it from a broken reply. Partial views: overflow/unscanned nonzero. */
+int crossplay_catalog_finish(crossplay_catalog_t *);
+/* Finds the row by whole invite; NULL when a refresh removed it. */
+const crossplay_row_t *crossplay_catalog_find(const crossplay_catalog_t *, const char *invite);
+#endif
