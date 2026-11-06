@@ -1504,6 +1504,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         case MENU_NATIVE_GAME_PENDING: st = "CONNECTED; GAMEPLAY PENDING"; break;
         case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
         case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
+        case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
         default: break;
         }
     }
