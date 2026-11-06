@@ -6,19 +6,19 @@ What's next after Build 13, with no dates. FEATURE_GAPS.md stays the detailed tr
 
 | Item | State |
 |---|---|
-| Ghost and Scorpion in matches: all 8 Blood Gulch vehicles by default in Warthog-only game types | Built and merged with Build 13, works in Flycast, Blood Gulch needs a rebake |
-| All 16 maps online, including Halo 2's Midship, Lockout and Ivory Tower | Built, each loads and plays a short paired match in Flycast |
+| Ghost and Scorpion: all 8 Blood Gulch vehicles are the default in Warthog-only game types | Built, works in Flycast, Blood Gulch needs a rebake |
+| All 16 maps online, including Halo 2's Midship, Lockout and Ivory Tower | Built, each plays a short paired match in Flycast |
 | Capture the Flag and Oddball online | Built, works in Flycast on Blood Gulch, needs a server update |
-| King of the Hill, Crazy King and Race online | In progress |
 | Rejoin after a drop, and late join | Built, works in Flycast and host tests |
-| Rematch without leaving the lobby | In progress |
+| Guest Warthog gun fired by the AI: host keeps the seated guest's human flag | Built, needs a console run |
+| Black frames at a guest's first spawn and in a forced seat | Built, Flycast only |
+| Missing textures: a lost disc read retries, and test images show the count | Built, cause of the console report unproven |
+| Rematch without leaving the lobby | First version, still in testing |
+| King of the Hill, Crazy King and Race online | First version, still in testing |
 | Guests hear full death cries and bot voices | In progress |
 | Crosshair names on guests, and bot camouflage seen by other humans | In progress |
 | A clearer message when a corrupt disc connects | In progress |
 | KOS: hold a closing packet that arrives ahead of missing data | In progress |
-| Guest Warthog gun fired by the AI: host keeps the seated guest's human flag | Built, needs a console run |
-| Black frames at a guest's first spawn and in a forced seat | Built, Flycast only |
-| Missing textures: a lost disc read retries, and test images show the count | Built, cause of the console report unproven |
 
 **Also due in Build 14**
 
