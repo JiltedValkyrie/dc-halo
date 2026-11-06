@@ -358,7 +358,7 @@ static int16_t percep_target[GP_MAX_ACTORS];
 static float percep_aware[GP_MAX_ACTORS];
 /* Stage 3 hearing (src/perception.h perception_hears_shot): the last shot of the player (index 0) and of each actor slot (index slot + 1) as (tick << 3 | firing noise), 0 = none; the newest tick + 1.
  * Runtime only, 136 B. A heard shot counts for PERCEPTION_NOISE_TICKS (OpenCE's 30 tick unit effect, ai.c:262), which covers the 8 tick visit of sense().
- * Compiled in only with PERCEPTION_ON (a test image): a release image carries none of this, no BSS, no text, no call. */
+ * Compiled in only with PERCEPTION_ON (the campaign image; the MP ELF and a PERCEPTION_ON=0 build carry none of this: no BSS, no text, no call). */
 #if PERCEPTION_ON
 static uint32_t shot_noise[GP_MAX_ACTORS + 1];
 static uint32_t shot_noise_last;

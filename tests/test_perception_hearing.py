@@ -1,5 +1,5 @@
-"""F21-S3 hearing and the PERCEPTION_ON test image switch (2026-11-05): the shots that reach gameplay_note_shot, and the Makefile / mk/mp.mk var that turns the F21 flag on
-for a SERIAL_VERBOSE (PARITYTEST) image only. The rules themselves are host tests (tests/perception_test.c, tests/perception_sense_test.c)."""
+"""F21-S3 hearing and the PERCEPTION_ON switch (2026-11-05): the shots that reach gameplay_note_shot, and the Makefile / mk/mp.mk var that turns the F21 flag on:
+1 in the campaign image (her order 2026-11-05, hearing ships ON), always 0 in the MP ELF. The rules themselves are host tests (tests/perception_test.c, tests/perception_sense_test.c)."""
 from pathlib import Path
 import unittest
 
@@ -99,25 +99,28 @@ class ScanRules(unittest.TestCase):
 
 
 class PerceptionOnImage(unittest.TestCase):
-    def test_level_default_is_off_and_needs_serial_verbose_and_no_match(self):
+    def test_level_flag_follows_perception_on_and_never_a_match(self):
         level = read("src/level.c")
         self.assertNotIn("#define PERCEPTION_ON 0", level)   # the default lives in gameplay.h, one source for gameplay.c and level.c
         self.assertIn("#ifndef PERCEPTION_ON\n#define PERCEPTION_ON 0", read("src/gameplay.h"))
-        self.assertIn("#define PERCEPTION_NOW() (((dbg_bits & MENU_DBG_PERCEPTION) != 0) || (SERIAL_VERBOSE && PERCEPTION_ON && !mp_mode))", level)
+        self.assertIn("#define PERCEPTION_NOW() (((dbg_bits & MENU_DBG_PERCEPTION) != 0) || (PERCEPTION_ON && !mp_mode))", level)   # no SERIAL_VERBOSE in it: the campaign release image carries it
+        self.assertNotIn("SERIAL_VERBOSE && PERCEPTION_ON", level)
         self.assertEqual(1, level.count("gameplay_set_perception("))
         self.assertEqual(2, level.count('PERCEPTION_NOW() ? "on" : "off"'))   # the serial row tells what the flag really is
 
-    def test_makefile_var_is_honoured_only_with_serial_verbose(self):
+    def test_makefile_var_defaults_on_for_the_campaign_in_every_image(self):
         make = read("Makefile")
-        self.assertIn("PERCEPTION_ON ?= 0", make)
-        self.assertIn("PERCEPTION_ON_NOW = $(if $(filter 1,$(SERIAL_VERBOSE)),$(if $(filter 1,$(PERCEPTION_ON)),1,0),0)", make)
+        self.assertIn("PERCEPTION_ON ?= 1", make)
+        self.assertIn("PERCEPTION_ON_NOW = $(if $(filter 1,$(PERCEPTION_ON)),1,0)", make)   # a release image (SERIAL_VERBOSE 0) has it too; PERCEPTION_ON=0 is the old bytes
+        self.assertNotIn("filter 1,$(SERIAL_VERBOSE)),$(if $(filter 1,$(PERCEPTION_ON))", make)
         self.assertIn("build/level.o build/gameplay.o: $(PERCEPTION_STAMP)", make)
         self.assertIn("build/level.o build/gameplay.o: EXTRA_CFLAGS += -DPERCEPTION_ON=$(PERCEPTION_ON_NOW)", make)
         self.assertEqual(1, make.count("-DPERCEPTION_ON="))
 
-    def test_mp_makefile_var_has_its_own_serial_verbose_and_stamp(self):
+    def test_mp_makefile_var_is_always_zero_with_its_own_stamp(self):
         mp = read("mk/mp.mk")
-        self.assertIn("MP_PERCEPTION_ON_NOW = $(if $(filter 1,$(MP_SERIAL_VERBOSE)),$(if $(filter 1,$(PERCEPTION_ON)),1,0),0)", mp)
+        self.assertIn("MP_PERCEPTION_ON_NOW = 0\n", mp)   # enemy hearing is the campaign's: a match never has it, whatever PERCEPTION_ON is passed
+        self.assertNotIn("PERCEPTION_ON ?=", mp)
         self.assertIn("build/mp/level.o build/mp/gameplay.o: $(MP_PERCEPTION_STAMP)", mp)
         self.assertIn("build/mp/level.o build/mp/gameplay.o: EXTRA_CFLAGS += -DPERCEPTION_ON=$(MP_PERCEPTION_ON_NOW)", mp)
         self.assertEqual(1, mp.count("-DPERCEPTION_ON="))
