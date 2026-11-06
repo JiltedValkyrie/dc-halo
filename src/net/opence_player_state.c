@@ -100,7 +100,7 @@ static int take_one(opence_player_state_t *s, unsigned slot, uint32_t tick,
         /* Native dead entries have no object ID. Do not attach this unqualified
          * death to a body first bound at the same host tick (or no body at all).
          * Death handler source: network_distributed.c:2624-2656. */
-        if ((p->valid & OPENCE_PLAYER_BOUND) && order(tick, p->life_tick) == 0)
+        if ((p->valid & OPENCE_PLAYER_BOUND) && (p->valid & OPENCE_PLAYER_CLOCK) && order(tick, p->life_tick) == 0)
             return OPENCE_PLAYER_AMBIGUOUS;
         if (!(p->valid & OPENCE_PLAYER_DEATH)) p->death_tick = tick;
         p->unit.flags = u->flags; p->unit.parts = u->parts;

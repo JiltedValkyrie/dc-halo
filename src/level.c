@@ -1056,11 +1056,27 @@ static int firefight_mode;
 #include "mp_damage.h"
 #if DCE_OPENCE_WORLD_PROBE
 #include "net/opence_lobby.h"
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#include "net/opence_control.h"
+#include "net/opence_prediction.h"
+#include "net/opence_authority.h"
+#include "net/opence_weapons.h"
+#include "net/opence_reports.h"
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 opence_lobby_t *mp_net_native_probe_take(void);
 void mp_net_native_probe_finish(opence_lobby_t *);
 static int mp_native_wait_loaded(void);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static int mp_native_frame(const controls_t *, float);
+#else /* POC-ONLY BASELINE */
 static int mp_native_frame(void);
+#endif /* POC-ONLY END */
 static void mp_native_unload(void);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static int mp_native_pose_actor(int);
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 #endif
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12): menu_mp_opt_apply */
 static int mp_mode;
@@ -14373,6 +14389,12 @@ static int corpse_never_fades(const corpse_t *c) {
 }
 static int corpse_exempt_cb(void *user, const corpse_t *c) { (void)user; return corpse_never_fades(c); }
 static float corpse_fade_alpha(const corpse_t *c) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_OPENCE_WORLD_PROBE
+    if (mp_mode==3) return 1.0f; /* native host owns object destruction */
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if (corpse_never_fades(c)) return 1.0f;
     return corpse_fade_factor(c, gameplay.tick, CORPSE_FADE_DELAY, CORPSE_FADE_TICKS, CORPSE_EVICT_FADE_TICKS);   /* corpse.c: the arithmetic, host tested */
 }
@@ -14573,7 +14595,11 @@ static float placement_veil(const placement_t *pl) {
      * 2026-10-19, 2026-10-27, corpse_fade_alpha), so this body leaves the same way: it fades over its dying time instead of vanishing when the slot is released. */
     if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS) {
         const gameplay_actor_t *d = &gameplay.actors[pl->actor];
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (d->state == GP_DEAD && d->death_duration > 0.0f && mp_mode!=3) {
+#else /* POC-ONLY BASELINE */
         if (d->state == GP_DEAD && d->death_duration > 0.0f) {
+#endif /* POC-ONLY END */
             const float left = 1.0f - d->death_age / d->death_duration;
             if (left < a) a = left > 0.0f ? left : 0.0f;
         }
@@ -26363,7 +26389,11 @@ static void corpse_tick(uint32_t now) {
     float before[CORPSE_MAX][3];
     for (int i = 0; i < CORPSE_MAX; i++) memcpy(before[i], corpse_pool.c[i].pos, 12);
     corpse_step(&corpse_pool, now, corpse_motion, NULL);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (mp_mode!=3) corpse_pressure(&corpse_pool, now, CORPSE_PRESSURE_FREE, CORPSE_PRESSURE_FADING, CORPSE_FADE_DELAY, CORPSE_FADE_TICKS, corpse_exempt_cb, NULL);   /* native host owns object destruction */
+#else /* POC-ONLY BASELINE */
     corpse_pressure(&corpse_pool, now, CORPSE_PRESSURE_FREE, CORPSE_PRESSURE_FADING, CORPSE_FADE_DELAY, CORPSE_FADE_TICKS, corpse_exempt_cb, NULL);   /* the oldest bodies fade before a kill needs their slot */
+#endif /* POC-ONLY END */
     for (int i = 0; i < CORPSE_MAX; i++) {
         corpse_t *c = &corpse_pool.c[i];
         float delta[3] = { c->pos[0] - before[i][0], c->pos[1] - before[i][1], 0.0f };
@@ -30067,7 +30097,11 @@ static void sync_actor_models(void) {
         gameplay_actor_t *a=&gameplay.actors[i];
         /* a dead actor whose clip is over, or whose body the pool draws, has no placement of its own */
         if(firefight_mode && a->occupied && ff_is_bot_id(a->id)) continue;   /* a Chief bot is drawn by firefight_bot_bodies */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if(!a->occupied || (a->state==GP_DEAD && ((mp_mode!=3 && (a->pop_done || gameplay_actor_death_done(a))) || corpse_find_by_actor(&corpse_pool,a->id)>=0))) continue;
+#else /* POC-ONLY BASELINE */
         if(!a->occupied || (a->state==GP_DEAD && (a->pop_done || gameplay_actor_death_done(a) || corpse_find_by_actor(&corpse_pool,a->id)>=0))) continue;
+#endif /* POC-ONLY END */
         unsigned model=model_count;
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
         if(model==model_count) {
@@ -30098,6 +30132,12 @@ static void sync_actor_models(void) {
             p->anim.t=a->anim.base.t;p->anim.looping=a->anim.base.looping;
         } else p->anim.anim=-1;
         placement_visibility(p);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_OPENCE_WORLD_PROBE
+        if (mp_native_pose_actor(i)) p->hidden=1;
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     }
     animator_tick=now;
     for(int s=0;s<CORPSE_MAX;s++) {   /* the bodies, after the actors: a placement each, actor -1, the corpse flag */
@@ -33613,9 +33653,15 @@ resident_fallback:
         }
 #if DCE_OPENCE_WORLD_PROBE
         if (mp_mode==3) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            uint64_t native_now=timer_ms_gettime64();
+            float native_dt=(native_now-last)*0.001f;last=native_now;
+            if (!mp_native_frame(ctl,native_dt)) { paused=campaign_error[0]?-1:6; break; }
+#else /* POC-ONLY BASELINE */
             /* Private presentation probe: no local authority, fake client
              * ticks, weapon timers, movement inputs or combat simulation. */
             if (!mp_native_frame()) { paused=campaign_error[0]?-1:6; break; }
+#endif /* POC-ONLY END */
             continue;
         }
 #endif
@@ -39175,12 +39221,54 @@ typedef struct {
 } mp_online_t;
 #if DCE_OPENCE_WORLD_PROBE
 typedef struct {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    weapon_machine_t machine;
+    int32_t id;
+    uint32_t generation;
+} mp_native_item_t;
+typedef struct {
+    uint32_t serial, generation;
+    int32_t unit;
+    uint8_t player;
+} mp_native_projectile_t;
+typedef struct {
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     opence_world_t world;
     opence_lobby_t *lobby;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    opence_tick_t tick;
+    opence_control_t control;
+    opence_prediction_t prediction;
+    opence_authority_t authority;
+    opence_reports_t reports;
+    opence_weapons_t inventory[2];
+    weapon_t remote_weapon;
+    mp_native_item_t item[OPENCE_WORLD_OBJECTS];
+    mp_native_projectile_t projectile[GP_MAX_PROJECTILES];
+    mp_motion_t motion[2];
+    controls_state_t controls;
+    uint32_t life[2], projectile_scope;
+    int32_t life_id[2], fire_origin_tick;
+    uint16_t remote_buttons, action_hold;
+    uint32_t action_down_ms;
+    int16_t minimum_swap_ticks;
+    uint8_t action_down;
+    int16_t pose_actor;
+    uint8_t grenades[2][2], grenade_type[2], start, ready;
+    float bounding_offset[3];
+    int8_t desired_weapon, desired_grenade, desired_zoom;
+    uint8_t crouch;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     uint32_t biped_tag;
     uint16_t placement_first, placement_end;
     unsigned previous;
 } mp_native_t;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+_Static_assert(sizeof(mp_native_t)<=96u*1024u,"native POC match-state ceiling");
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 #endif
 
 typedef struct {
@@ -39200,7 +39288,11 @@ typedef struct {
     mp_nav_t nav;
     mp_nav_work_t *work;                   /* behind this struct, only when bots run here (level_multiplayer_run) */
 #if DCE_OPENCE_WORLD_PROBE
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    mp_native_t *native; /* POC state exists only for a selected native match. */
+#else /* POC-ONLY BASELINE */
     mp_native_t native;
+#endif /* POC-ONLY END */
 #endif
     mp_netgame_t ng;
     void *ng_buf, *nav_buf;
@@ -39545,10 +39637,23 @@ static void mp_level_roster_follow(mp_run_t *r);
 static void mp_level_poll(void) {
 #if DCE_OPENCE_WORLD_PROBE
     if (mp_mode==3 && mp_run) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        opence_lobby_t *l=mp_run->native->lobby;
+        if (l->finished) {
+            mp_run->match.game.over=1; mp_leave=1;
+            return; /* Host-ended match follows normal release, not CONNECTION LOST. */
+        }
+#else /* POC-ONLY BASELINE */
         opence_lobby_t *l=mp_run->native.lobby;
+#endif /* POC-ONLY END */
         opence_lobby_poll(l);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (!opence_lobby_probe_current(l) || mp_run->native->world.failure) {
+            snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: world or connection failed (%d)",mp_run->native->world.failure);
+#else /* POC-ONLY BASELINE */
         if (!opence_lobby_probe_current(l) || mp_run->native.world.failure) {
             snprintf(campaign_error,sizeof campaign_error,"PC map test: world or connection failed (%d)",mp_run->native.world.failure);
+#endif /* POC-ONLY END */
             mp_leave=1;
         }
         return;
@@ -42457,20 +42562,236 @@ static void mp_level_tick(void) {
 }
 
 #if DCE_OPENCE_WORLD_PROBE
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static int mp_native_slot(const mp_run_t *r,unsigned player) {
+    for (unsigned i=0;i<2;i++) if (r->native->world.players.roster[i]==player) return (int)i;
+    return -1;
+}
+static int mp_native_pose_actor(int actor) {
+    return mp_mode==3 && mp_run && mp_run->native->pose_actor==actor;
+}
+static int mp_native_game_slot(const mp_run_t *r,unsigned slot) {
+    return slot==r->native->world.players.local_slot?0:1;
+}
+static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot) {
+    return slot==r->native->world.players.local_slot?&weapon:&r->native->remote_weapon;
+}
+static int mp_native_resolve(void *ctx,int32_t id,opence_authority_object_t *out) {
+    mp_run_t *r=ctx;
+    const opence_world_object_t *b=opence_world_find(&r->native->world,id);
+    if (!b) return 0;
+    *out=(opence_authority_object_t){.id=b->native_id,.definition_id=b->definition_id,
+        .generation=b->generation,.local_unit=b->local_unit,.kind=b->kind,.player=b->owner,.alive=1};
+    if (b->kind==OPENCE_WORLD_BIPED) {
+        if (b->local_unit==GP_MAX_ACTORS) out->alive=!gameplay.player.dead;
+        else if (b->local_unit>=GP_MAX_ACTORS || !gameplay.actors[b->local_unit].occupied) return 0;
+        else out->alive=gameplay.actors[b->local_unit].state!=GP_DEAD;
+    }
+    return 1;
+}
+static int mp_native_transfer(void *ctx,int32_t id,uint32_t generation,weapon_machine_t *machine,int write) {
+    mp_run_t *r=ctx;
+    const opence_world_object_t *b=opence_world_find(&r->native->world,id);
+    if (!b || b->kind!=OPENCE_WORLD_WEAPON || b->generation!=generation) return 0;
+    for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) {
+        mp_native_item_t *item=&r->native->item[i];
+        if (item->id!=id || item->generation!=generation) continue;
+        if (write) item->machine=*machine;else *machine=item->machine;
+        return 1;
+    }
+    return 0;
+}
+static int mp_native_inventory_read(void *ctx,const opence_authority_object_t *o,
+        opence_authority_inventory_state_t *out) {
+    mp_run_t *r=ctx;int slot=mp_native_slot(r,o->player);
+    if (slot<0 || r->native->life_id[slot]!=o->id || r->native->life[slot]!=o->generation) return 0;
+    const int own=(unsigned)slot==r->native->world.players.local_slot;
+    int8_t grenades[2]={(int8_t)(own?gameplay.player.grenades:r->native->grenades[slot][0]),
+        (int8_t)(own?gameplay.player.plasma_grenades:r->native->grenades[slot][1])};
+    opence_weapons_read(&r->native->inventory[slot],mp_native_weapon(r,(unsigned)slot),grenades,out);
+    return 1;
+}
+static int mp_native_weapon_limits(void *ctx,const opence_authority_object_t *o,
+        opence_authority_weapon_limits_t *out) {
+    mp_run_t *r=ctx;weapon_machine_t machine;
+    if (!mp_native_transfer(r,o->id,o->generation,&machine,0)) return 0;
+    const wpn_def_t *d=weapon_def(machine.kind);
+    if (!d || d->magazine_count!=1) return -1;
+    memset(out,0,sizeof *out);out->magazines=1;
+    out->total[0]=d->rounds_total_initial>d->rounds_total_maximum?d->rounds_total_initial:d->rounds_total_maximum;
+    out->loaded[0]=d->rounds_loaded_maximum;return 1;
+}
+static int mp_native_inventory_apply(void *ctx,const opence_authority_object_t *o,
+        const opence_authority_inventory_plan_t *p) {
+    mp_run_t *r=ctx;int slot=mp_native_slot(r,o->player);
+    if (slot<0 || r->native->life_id[slot]!=o->id || r->native->life[slot]!=o->generation) return -1;
+    if (opence_weapons_apply(&r->native->inventory[slot],mp_native_weapon(r,(unsigned)slot),p,mp_native_transfer,r)!=1) return -1;
+    if (p->select_weapon && (unsigned)slot==r->native->world.players.local_slot) r->native->desired_weapon=p->inventory.current_weapon;
+    for (unsigned i=0;i<2;i++) if (p->grenade_mask&(1u<<i)) {
+        r->native->grenades[slot][i]=(uint8_t)p->inventory.grenades[i];
+        if ((unsigned)slot==r->native->world.players.local_slot) {
+            if (i) gameplay.player.plasma_grenades=(uint8_t)p->inventory.grenades[i];
+            else gameplay.player.grenades=(uint8_t)p->inventory.grenades[i];
+        }
+    }
+    /* Host inventory ownership hides actual constructed carried objects. A
+     * dropped object becomes visible only at its host change/state placement. */
+    for (unsigned i=0;i<4;i++) if (p->inventory.weapon_ids[i]!=-1) {
+        const opence_world_object_t *b=opence_world_find(&r->native->world,p->inventory.weapon_ids[i]);
+        if (b && b->local_unit<static_placement_count) placements[b->local_unit].hidden=1;
+    }
+    return 1;
+}
+#include "net/opence_level_authority.inc"
+static int mp_native_record(void *ctx,const opence_dist_view_t *v,int batched) {
+    mp_run_t *r=ctx;
+    return opence_authority_take(&r->native->authority,v,(int32_t)gameplay.tick,r->native->prediction.round_trip,batched);
+}
+static void mp_native_stream_rebase(void *ctx) {
+    opence_authority_stream_rebase(&((mp_run_t *)ctx)->native.authority);
+}
+static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facing,unsigned player,uint16_t *local) {
+    unsigned row=0;
+    for (;row<campaign.spawn_count;row++) {
+        unsigned s=0;
+        while (s<GP_MAX_ACTORS && !(gameplay.actors[s].occupied && gameplay.actors[s].id==row)) s++;
+        if (s==GP_MAX_ACTORS) break;
+    }
+    if (row==campaign.spawn_count) return 0;
+    int slot=mp_native_slot(r,player);
+    if (slot<0) return 0;
+    campaign_synth_unit(&campaign,row,r->model_tag,MP_BOT_VARIANT_TAG,GP_MARINE,
+        (unsigned)slot==r->native->world.players.local_slot?GP_PLAYER_FACTION:GP_MP_FACTION0,
+        position,facing,1);
+    populate_actors();
+    for (unsigned s=0;s<GP_MAX_ACTORS;s++) {
+        gameplay_actor_t *a=&gameplay.actors[s];
+        if (!a->occupied || a->id!=row || a->state==GP_DEAD) continue;
+        gameplay_set_actor_variant(&gameplay,(int)s,0);
+        if (!mp_bot_row_linked(wpn_variant_at(0),a->vlink)) {
+            a->occupied=0;campaign_set_dead(&campaign,row);return 0;
+        }
+        a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;a->goal_valid=0;
+        a->weapon=GP_NO_WEAPON;a->grenades=0;a->target=GP_TARGET_NONE;
+        *local=(uint16_t)s;return 1;
+    }
+    campaign_set_dead(&campaign,row);return 0;
+}
+/* Object creates can precede the player-unit assignment. All new bipeds are
+ * real actor objects first. Only an accepted kind2 local assignment promotes
+ * one to the existing player mover; the previous body remains a real corpse. */
+static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
+    opence_world_t *w=&r->native->world;
+    if (p->local_unit==GP_MAX_ACTORS) return 1;
+    if (p->local_unit>=GP_MAX_ACTORS || !gameplay.actors[p->local_unit].occupied) return 0;
+    opence_world_object_t *next=(opence_world_object_t *)opence_world_find(w,p->native_id);
+    if (!next || w->next_generation>UINT32_MAX-2u) return 0;
+    for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) {
+        opence_world_object_t *old=&w->object[i];
+        if (!old->active || old->kind!=OPENCE_WORLD_BIPED || old->local_unit!=GP_MAX_ACTORS) continue;
+        if (r->native->pose_actor<0 || r->native->pose_actor>=GP_MAX_ACTORS ||
+            !gameplay.actors[r->native->pose_actor].occupied) return 0;
+        uint16_t retired=(uint16_t)r->native->pose_actor;
+        gameplay_actor_t *a=&gameplay.actors[retired];
+        memcpy(a->pos,gameplay.player_pos,12);a->yaw=yaw;
+        a->health=a->max_body*gameplay.player.health*0.01f;
+        a->shield=a->max_shield*gameplay.player.shield*0.01f;
+        a->state=gameplay.player.dead?GP_DEAD:GP_IDLE;
+        a->death_age=0.0f;
+        /* The reserved first-person corpse is cosmetic storage, not the
+         * player's lifetime. Move its exact clip/root state to the retiring
+         * actor before player_death_reset clears the reserved slot. */
+        const int corpse=corpse_find_player(&corpse_pool);
+        if (corpse>=0) {
+            unsigned destination=0;
+            while (destination<CORPSE_ACTOR_SLOTS && corpse_pool.c[destination].used) destination++;
+            if (destination<CORPSE_ACTOR_SLOTS) {
+                corpse_pool.c[destination]=corpse_pool.c[corpse];
+                corpse_pool.c[destination].is_player=0;
+                corpse_pool.c[destination].actor_id=a->id;
+                corpse_vis[destination]=corpse_vis[corpse];
+            }
+            /* If the cosmetic ring is full the real retained actor still
+             * draws its dead pose; it is never destroyed by this fallback. */
+            corpse_remove(&corpse_pool,corpse);corpse_vis[corpse].valid=0;
+        }
+        old->local_unit=retired;old->generation=++w->next_generation;
+        gameplay.actor_veiled[retired]=0;
+        r->match.player_of_actor[retired]=-1;
+        for (unsigned j=0;j<2;j++) if (w->players.player[j].native_id==old->native_id) {
+            w->players.player[j].local_unit=retired;
+            w->players.player[j].local_generation=old->generation;
+        }
+        /* Collisions/stuck projectiles keep the old body; native owner-player
+         * receipts deliberately retain the originally thrown unit identity. */
+        for (unsigned j=0;j<GP_MAX_PROJECTILES;j++) {
+            gameplay_projectile_t *projectile=&gameplay.projectiles[j];
+            if (!projectile->active) continue;
+            if (projectile->owner==-1 && r->native->projectile[j].unit==old->native_id) projectile->owner=(int16_t)retired;
+            if (projectile->ignore==-1) projectile->ignore=(int16_t)retired;
+            if (projectile->target==-1) projectile->target=(int16_t)retired;
+            if (projectile->attached==-1) projectile->attached=(int16_t)retired;
+        }
+    }
+    gameplay_actor_t *source=&gameplay.actors[p->local_unit];
+    memcpy(gameplay.player_pos,source->pos,12);
+    r->native->pose_actor=(int16_t)p->local_unit;
+    gameplay.actor_veiled[p->local_unit]=1;
+    next->local_unit=GP_MAX_ACTORS;next->generation=++w->next_generation;
+    p->local_unit=GP_MAX_ACTORS;p->local_generation=next->generation;
+    return 1;
+}
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 /* Actual world-probe constructors. Read-only presentation uses existing actor
  * and placement pools; no allocation, disc read or gameplay authority here. */
 static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
     mp_run_t *r=ctx;
     if (b->kind==OPENCE_WORLD_BIPED) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (b->local_unit==GP_MAX_ACTORS) {
+            gameplay.player.dead=1;
+            gameplay_native_forget_body(&gameplay,-1);
+            const int corpse=corpse_find_player(&corpse_pool);
+            if (corpse>=0) {corpse_remove(&corpse_pool,corpse);corpse_vis[corpse].valid=0;}
+            if (r->native->pose_actor>=0 && r->native->pose_actor<GP_MAX_ACTORS) {
+                gameplay_actor_t *a=&gameplay.actors[r->native->pose_actor];
+                campaign_set_dead(&campaign,a->id);a->occupied=0;
+                gameplay.actor_veiled[r->native->pose_actor]=0;r->native->pose_actor=-1;
+            }
+            return 1;
+        }
+#else /* POC-ONLY BASELINE */
         if (b->local_unit==GP_MAX_ACTORS) { gameplay.player.dead=1; return 1; }
+#endif /* POC-ONLY END */
         if (b->local_unit>=GP_MAX_ACTORS || !gameplay.actors[b->local_unit].occupied) return 0;
         gameplay_actor_t *a=&gameplay.actors[b->local_unit];
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        gameplay_native_forget_body(&gameplay,b->local_unit);
+        const int corpse=corpse_find_by_actor(&corpse_pool,a->id);
+        if (corpse>=0) {corpse_remove(&corpse_pool,corpse);corpse_vis[corpse].valid=0;}
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
         campaign_set_dead(&campaign,a->id); a->occupied=0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        r->match.player_of_actor[b->local_unit]=-1;
+        if (r->match.actor_of[1]==(int)b->local_unit) r->match.actor_of[1]=-1;
+#else /* POC-ONLY BASELINE */
         r->match.player_of_actor[b->local_unit]=-1; r->match.actor_of[1]=-1;
+#endif /* POC-ONLY END */
         return 1;
     }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (b->local_unit<r->native->placement_first || b->local_unit>=r->native->placement_end) return 0;
+#else /* POC-ONLY BASELINE */
     if (b->local_unit<r->native.placement_first || b->local_unit>=r->native.placement_end) return 0;
+#endif /* POC-ONLY END */
     placements[b->local_unit].hidden=1; placements[b->local_unit].absent=1;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) if (r->native->item[i].id==b->native_id &&
+        r->native->item[i].generation==b->generation) memset(&r->native->item[i],0,sizeof r->native->item[i]);
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     return 1;
 }
 static int mp_native_change(void *ctx, const opence_world_object_t *b, const opence_object_change_t *c) {
@@ -42494,8 +42815,16 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
     mp_run_t *r=ctx;
     if (d->kind==OPENCE_WORLD_VEHICLE) return 0; /* exact on-foot profile only */
     if (d->kind==OPENCE_WORLD_BIPED) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (d->dce_tag!=r->native->biped_tag || !models || player_body<0 ||
+#else /* POC-ONLY BASELINE */
         if (d->dce_tag!=r->native.biped_tag || !models || player_body<0 ||
+#endif /* POC-ONLY END */
             (uint32_t)player_body>=model_count || models[player_body].tag!=r->model_tag ||
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            (c->owner_player!=r->native->world.ticket.slots[0] && c->owner_player!=r->native->world.ticket.slots[1])) return 0;
+        return mp_native_spawn_biped(r,c->position,atan2f(c->forward[1],c->forward[0]),c->owner_player,local);
+#else /* POC-ONLY BASELINE */
             (c->owner_player!=r->native.world.ticket.slots[0] && c->owner_player!=r->native.world.ticket.slots[1])) return 0;
         if (c->owner_player==r->native.world.ticket.local_slot) {
             for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) if (r->native.world.object[i].active &&
@@ -42520,20 +42849,43 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
             *local=(uint16_t)s; return 1;
         }
         campaign_set_dead(&campaign,0); return 0;
+#endif /* POC-ONLY END */
     }
     const wpn_item_t *item=mp_item_of_object(d->dce_tag);
     if (!item) return 0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    unsigned machine=0;
+    if (d->kind==OPENCE_WORLD_WEAPON) {
+        while (machine<OPENCE_WORLD_OBJECTS && r->native->item[machine].generation) machine++;
+        if (machine==OPENCE_WORLD_OBJECTS || !opence_weapons_construct(&r->native->item[machine].machine,
+                item->weapon_kind,r->rng^(uint32_t)c->object_id)) return 0;
+    }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     unsigned model=0;
     while (model<model_count && models[model].tag!=item->model_tag) model++;
     if (model==model_count) return 0; /* no frame-loop asset loads */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    unsigned slot=r->native->placement_first;
+    while (slot<r->native->placement_end && !placements[slot].absent) slot++;
+    if (slot==r->native->placement_end) return 0;
+#else /* POC-ONLY BASELINE */
     unsigned slot=r->native.placement_first;
     while (slot<r->native.placement_end && !placements[slot].absent) slot++;
     if (slot==r->native.placement_end) return 0;
+#endif /* POC-ONLY END */
     placement_t *p=&placements[slot]; memset(p,0,sizeof *p);
     p->model=(uint16_t)model; p->actor=-1; p->device=-1; p->script_name=-1;
     p->scale=1; p->anim.anim=-1; p->kind=d->kind==OPENCE_WORLD_WEAPON?4:3;
     opence_world_object_t binding={0}; binding.local_unit=(uint16_t)slot;
     if (!mp_native_change(r,&binding,c)) { p->hidden=p->absent=1; return 0; }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (d->kind==OPENCE_WORLD_WEAPON) {
+        r->native->item[machine].id=c->object_id;
+        r->native->item[machine].generation=r->native->world.next_generation+1u;
+    }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     *local=(uint16_t)slot; return 1;
 }
 static int mp_native_state(void *ctx, const opence_world_object_t *b, const opence_object_state_t *s) {
@@ -42550,63 +42902,232 @@ static int mp_native_state(void *ctx, const opence_world_object_t *b, const open
     p->r[6]=forward.z;p->r[7]=left.z;p->r[8]=up.z;
     placement_visibility(p); return 1;
 }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#include "net/opence_level_reports.inc"
+static int mp_native_prediction_apply(void *ctx,const opence_prediction_pose_t *pose,float actual[3]) {
+#else /* POC-ONLY BASELINE */
 static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t *p) {
+#endif /* POC-ONLY END */
     mp_run_t *r=ctx;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    memcpy(gameplay.player_pos,pose->position,12);
+    mp_motion_t *motion=&r->native->motion[r->native->world.players.local_slot];
+    motion->velocity[0]=pose->velocity[0]*30.0f;motion->velocity[1]=pose->velocity[1]*30.0f;
+    motion->fall=-pose->velocity[2]*30.0f;
+    amove_reset(AMOVE_PLAYER_BODY);
+    memcpy(actual,gameplay.player_pos,12);
+    return 1;
+}
+static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t *accepted) {
+    mp_run_t *r=ctx;
+    if (slot>=2) return 0;
+    opence_player_inbox_t *p=&r->native->world.players.player[slot];
+    if (accepted!=p) return 0;
+    if (!(p->valid&OPENCE_PLAYER_BOUND))
+        return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
+    const int own=slot==r->native->world.players.local_slot;
+    if (!(p->unit.flags&OPENCE_UNIT_ALIVE))
+        return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
+    if (own && !mp_native_promote(r,p)) return 0;
+    const int fresh=r->native->life[slot]!=p->local_generation || r->native->life_id[slot]!=p->native_id;
+    if (fresh) {
+        r->native->life[slot]=p->local_generation;r->native->life_id[slot]=p->native_id;
+        mp_motion_reset(&r->native->motion[slot]);
+        opence_weapons_begin(&r->native->inventory[slot],mp_native_weapon(r,slot),p->native_id,p->local_generation);
+        r->native->grenades[slot][0]=r->native->grenades[slot][1]=0;
+        r->native->grenade_type[slot]=0;
+        if (own) {
+            player_death_reset();amove_reset(AMOVE_PLAYER_BODY);
+            memset(&player_throw,0,sizeof player_throw);
+            memset(gameplay.player.knock,0,sizeof gameplay.player.knock);
+            gameplay.player.body_stun=0;gameplay.player.stun_ticks=0;
+            gameplay.player.camo=0;gameplay.player.camo_ticks=0;gameplay.player.camo_cause=0;
+            gameplay.player.grenades=gameplay.player.plasma_grenades=0;
+            r->native->desired_weapon=-1;r->native->desired_grenade=0;r->native->desired_zoom=-1;
+            r->native->crouch=0;r->native->action_hold=0;zoom_level=-1;
+        } else {
+            amove_reset(p->local_unit);memset(&r->gthrow[0],0,sizeof r->gthrow[0]);
+            r->match.actor_of[1]=(int16_t)p->local_unit;r->match.player_of_actor[p->local_unit]=1;
+        }
+    }
+    r->match.game.p[mp_native_game_slot(r,slot)].alive=1;
+#else /* POC-ONLY BASELINE */
     if (!(p->valid&OPENCE_PLAYER_BOUND)) return 1;
     const int own=slot==r->native.world.players.local_slot;
     if (!(p->unit.flags&OPENCE_UNIT_ALIVE)) return 1; /* no fabricated killing blow or timer */
+#endif /* POC-ONLY END */
     if (own) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#else /* POC-ONLY BASELINE */
         if (p->local_unit!=GP_MAX_ACTORS) return 0;
+#endif /* POC-ONLY END */
         gameplay.player.dead=0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if ((p->valid&OPENCE_PLAYER_POSE) && (fresh || (p->unit.flags&OPENCE_UNIT_PLACED))) {
+            if (fresh) {
+                memcpy(gameplay.player_pos,p->unit.position,12);
+                yaw=atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
+                pitch=atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+            } else if (opence_prediction_correct(&r->native->prediction,(int32_t)gameplay.tick,&p->unit,
+                p->local_generation,gameplay.player_pos,-1,mp_native_prediction_apply,r)<0) return 0;
+#else /* POC-ONLY BASELINE */
         if (p->valid&OPENCE_PLAYER_POSE) {
             memcpy(gameplay.player_pos,p->unit.position,12); memcpy(cam,p->unit.position,12);
             cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);
             yaw=atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
             pitch=atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+#endif /* POC-ONLY END */
         }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (p->valid&OPENCE_PLAYER_VITALITY) {
+            gameplay.player.health=p->unit.body*(100.0f/16384);gameplay.player.shield=p->unit.shield*(100.0f/16384);
+            gameplay.player.shield_damage=p->unit.damage[1]*(1.0f/16384);
+            gameplay.player.over_charging=(p->unit.flags&OPENCE_UNIT_OVERCHARGING)!=0;
+        }
+        /* The native codec omits zero powerup/camouflage fields. Zero is an
+         * authoritative value, not permission to retain the old effect. */
+        gameplay.player.camo_ticks=p->unit.powerup_ticks[0]>0?(uint16_t)p->unit.powerup_ticks[0]:0;
+        gameplay.player.camo=p->unit.camouflage*(1.0f/255);
+#else /* POC-ONLY BASELINE */
         if (p->valid&OPENCE_PLAYER_VITALITY) { gameplay.player.health=p->unit.body*(100.0f/16384); gameplay.player.shield=p->unit.shield*(100.0f/16384); }
+#endif /* POC-ONLY END */
     } else {
         if (p->local_unit>=GP_MAX_ACTORS || !gameplay.actors[p->local_unit].occupied) return 0;
         gameplay_actor_t *a=&gameplay.actors[p->local_unit];
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if ((p->valid&OPENCE_PLAYER_POSE) && (p->unit.flags&OPENCE_UNIT_PLACED)) {
+            memcpy(a->pos,p->unit.position,12);a->yaw=atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
+            r->pitch[0]=atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+            for (unsigned k=0;k<3;k++) a->vel[k]=p->unit.velocity[k]*(1.0f/1024);
+            r->native->motion[slot].velocity[0]=a->vel[0]*30.0f;r->native->motion[slot].velocity[1]=a->vel[1]*30.0f;
+            r->native->motion[slot].fall=-a->vel[2]*30.0f;
+            amove_reset(p->local_unit);
+        }
+        if (p->valid&OPENCE_PLAYER_VITALITY) {a->health=a->max_body*p->unit.body/16384.0f;a->shield=a->max_shield*p->unit.shield/16384.0f;}
+        /* Native remote camouflage/powerup facts remain in this bound inbox;
+         * gameplay_actor_t has no unrelated campaign powerup state. */
+#else /* POC-ONLY BASELINE */
         if (p->valid&OPENCE_PLAYER_POSE) { memcpy(a->pos,p->unit.position,12); a->yaw=atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]); }
         if (p->valid&OPENCE_PLAYER_VITALITY) { a->health=a->max_body*p->unit.body/16384.0f; a->shield=a->max_shield*p->unit.shield/16384.0f; }
+#endif /* POC-ONLY END */
     }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
+}
+static const opence_world_ops_t mp_native_ops={.create=mp_native_create,.change=mp_native_change,
+    .destroy=mp_native_destroy,.state=mp_native_state,.unit=mp_native_unit,
+    .record=mp_native_record,.stream_rebase=mp_native_stream_rebase};
+/* Loader-only object/control metadata. Packed tags use relative blob offsets,
+ * not native pointer values or an invented schema prefix. */
+static int mp_native_load_metadata(mp_run_t *r) {
+    asset_pak pak;
+    if (asset_pak_open(&pak,map_file("tags.pak"))<0) return 0;
+    const asset_entry *biped=asset_pak_find(&pak,r->native->biped_tag);
+    uint8_t object[20];int ok=biped && biped->size>=sizeof object &&
+        fseek((FILE *)pak.file,(long)biped->offset,SEEK_SET)==0 &&
+        fread(object,1,sizeof object,(FILE *)pak.file)==sizeof object;
+    if (ok) memcpy(r->native->bounding_offset,object+8,12);
+    const uint32_t globals=named_tag("gtam","globals\\globals");
+    const asset_entry *entry=asset_pak_find(&pak,globals);
+    uint32_t control[2]={0};
+    ok=ok && entry && entry->size>=0x118 &&
+        fseek((FILE *)pak.file,(long)entry->offset+0x110,SEEK_SET)==0 &&
+        fread(control,1,sizeof control,(FILE *)pak.file)==sizeof control &&
+        control[0]==1 && control[1] && !(control[1]&3) && control[1]<=entry->size && entry->size-control[1]>=0x80;
+    if (ok) ok=fseek((FILE *)pak.file,(long)entry->offset+control[1]+0x6c,SEEK_SET)==0 &&
+        fread(&r->native->minimum_swap_ticks,1,2,(FILE *)pak.file)==2 &&
+        r->native->minimum_swap_ticks>0 && r->native->minimum_swap_ticks<=255;
+    asset_pak_close(&pak);
+    if (!ok || aim_tags_load()<0) return 0;
+    pickup_sounds_find();
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     return 1;
 }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#else /* POC-ONLY BASELINE */
 static const opence_world_ops_t mp_native_ops={mp_native_create,mp_native_change,mp_native_destroy,mp_native_state,mp_native_unit};
+#endif /* POC-ONLY END */
 static int mp_native_wait_loaded(void) {
     mp_run_t *r=mp_run; if (!r || loading_error || !models || !placements || !counts[0] || !weapon_defs_loaded()) return -1;
     /* Existing unused cinematic/vehicle placement reserve, offset exactly:
      * no capacity/heap increase. Eight slots remain for human/actor shadows. */
     if (placement_capacity<=static_placement_count+8 || placement_capacity>UINT16_MAX) return -1;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    r->native->placement_first=(uint16_t)static_placement_count;
+    r->native->placement_end=(uint16_t)(placement_capacity-8);
+#else /* POC-ONLY BASELINE */
     r->native.placement_first=(uint16_t)static_placement_count;
     r->native.placement_end=(uint16_t)(placement_capacity-8);
+#endif /* POC-ONLY END */
     for (unsigned i=0;i<static_placement_count;i++) if (placements[i].kind==3 || placements[i].kind==4) placements[i].hidden=1;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    for (unsigned i=static_placement_count;i<r->native->placement_end;i++) {
+#else /* POC-ONLY BASELINE */
     for (unsigned i=static_placement_count;i<r->native.placement_end;i++) {
+#endif /* POC-ONLY END */
         memset(&placements[i],0,sizeof placements[i]); placements[i].hidden=placements[i].absent=1;
         placements[i].actor=placements[i].device=-1; placements[i].anim.anim=-1; placements[i].scale=1;
     }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    static_placement_count=r->native->placement_end;
+    r->native->previous=CONTROLS_UI_ALL;
+    if (sys_free_ram() < 2u * 1024u * 1024u || pvr_mem_available() < 448u * 1024u) {
+        snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY: memory reserve not met");
+        return -1;
+    }
+    if (!mp_native_load_metadata(r) ||
+        !opence_lobby_probe_loaded(r->native->lobby,&r->native->world,(int32_t)gameplay.tick) ||
+        !opence_lobby_bind_tick(r->native->lobby,&r->native->tick)) return -1;
+#else /* POC-ONLY BASELINE */
     static_placement_count=r->native.placement_end;
     r->native.previous=CONTROLS_UI_ALL;
     if (!opence_lobby_probe_loaded(r->native.lobby,&r->native.world,(int32_t)gameplay.tick)) return -1;
+#endif /* POC-ONLY END */
     const uint64_t deadline=timer_ms_gettime64()+45000;
     while (timer_ms_gettime64()<deadline) {
         controls_input_t input; controls_dc_poll(&input,0.016f);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (controls_ui_edges(&input,&r->native->previous)&CONTROLS_UI_BACK) return 0;
+        loading_show("CROSSPLAY POC", "Synchronizing players. B / BACKSPACE: cancel");
+#else /* POC-ONLY BASELINE */
         if (controls_ui_edges(&input,&r->native.previous)&CONTROLS_UI_BACK) return 0;
         loading_show("PC map test", "Gameplay is incomplete. B / BACKSPACE: cancel");
+#endif /* POC-ONLY END */
         mp_level_poll(); if (mp_leave) return -1;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        const opence_player_state_t *players=&r->native->world.players;
+        const opence_probe_clock_t *clock=opence_lobby_probe_clock(r->native->lobby);
+#else /* POC-ONLY BASELINE */
         const opence_player_state_t *players=&r->native.world.players;
         const opence_probe_clock_t *clock=opence_lobby_probe_clock(r->native.lobby);
+#endif /* POC-ONLY END */
         if (clock && !opence_clock_held(&clock->gate) &&
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            r->native->world.synchronized && (players->player[0].valid&OPENCE_PLAYER_POSE) &&
+#else /* POC-ONLY BASELINE */
             r->native.world.synchronized && (players->player[0].valid&OPENCE_PLAYER_POSE) &&
+#endif /* POC-ONLY END */
             (players->player[1].valid&OPENCE_PLAYER_POSE)) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            r->native->ready=r->ready=1;
+            printf("Native client: %u objects, %u definitions; simulation bound, runtime qualification pending\n",r->native->world.objects,r->native->world.definitions);
+#else /* POC-ONLY BASELINE */
             printf("PC map test: %u objects, %u definitions; host clock observed, client frozen; gameplay incomplete\n",r->native.world.objects,r->native.world.definitions);
+#endif /* POC-ONLY END */
             return 1;
         }
         thd_sleep(16);
     }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: object/pose/clock synchronization timed out"); return -1;
+#else /* POC-ONLY BASELINE */
     snprintf(campaign_error,sizeof campaign_error,"PC map test: object/pose/clock synchronization timed out"); return -1;
+#endif /* POC-ONLY END */
 }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#include "net/opence_level_tick.inc"
+#else /* POC-ONLY BASELINE */
 static int mp_native_frame(void) {
     controls_input_t input; controls_dc_poll(&input,0.016f);
     if (controls_ui_edges(&input,&mp_run->native.previous)&CONTROLS_UI_BACK) return 0;
@@ -42615,10 +43136,19 @@ static int mp_native_frame(void) {
     dialogue_poll(); render(); thd_sleep(16);
     return !loading_error;
 }
+#endif /* POC-ONLY END */
 static void mp_native_unload(void) {
     if (!mp_run) return;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    opence_lobby_probe_detach(mp_run->native->lobby);
+    opence_tick_close(&mp_run->native->tick);
+    opence_authority_close(&mp_run->native->authority);
+    opence_reports_close(&mp_run->native->reports);
+    (void)opence_world_close(&mp_run->native->world);
+#else /* POC-ONLY BASELINE */
     opence_lobby_probe_detach(mp_run->native.lobby);
     (void)opence_world_close(&mp_run->native.world);
+#endif /* POC-ONLY END */
 }
 #endif
 static int level_multiplayer_run(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour, const mp_net_ticket_t *online, void *native_probe) {
@@ -42636,13 +43166,33 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     const size_t work_at = (run_bytes + _Alignof(mp_nav_work_t) - 1u) & ~(size_t)(_Alignof(mp_nav_work_t) - 1u);
     mp_run_t *r = calloc(1, work_at + (bots_here ? sizeof(mp_nav_work_t) : 0u));
     if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)(work_at + sizeof(mp_nav_work_t))); return -1; }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_OPENCE_WORLD_PROBE
+    if (native_probe) {
+        /* Not part of the ordinary DCE match allocation. Preserve the end-load
+         * reserve even before assets are loaded; final check is before LOADED. */
+        if (sys_free_ram() < sizeof(mp_native_t) + 2u * 1024u * 1024u ||
+            !(r->native = calloc(1, sizeof *r->native))) {
+            free(r);
+            snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY: insufficient match memory");
+            return -1;
+        }
+        r->native->lobby=native_probe;
+        r->native->pose_actor=-1;
+    }
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if (bots_here) r->work = (mp_nav_work_t *)(void *)((char *)r + work_at);
     campaign_mode = 1;
     mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); mp_sight_reset(); mp_human_fired = INT32_MIN / 2;
     mp_run = r;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#else /* POC-ONLY BASELINE */
 #if DCE_OPENCE_WORLD_PROBE
     r->native.lobby=native_probe;
 #endif
+#endif /* POC-ONLY END */
     if (online) {
         r->online.ticket = *online;
         mp_snapshot_reset(&r->online.snapshot);
@@ -42655,6 +43205,12 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         memset(r->online.dead_killer, NET_SNAP_NO_PLAYER, sizeof r->online.dead_killer);
     }
     r->rng = online ? online->match.seed : (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_OPENCE_WORLD_PROBE
+    if (native_probe) r->rng = ((opence_lobby_t *)native_probe)->session.admission_seed;
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     r->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);
     int result = -1;
     level_set_map_folder(map, NULL);   /* Midship: hangemhigh's folder (map.c) */
@@ -42676,12 +43232,33 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         if (native_probe) {
             opence_lobby_t *l=native_probe;
             FILE *sidecar=disc_fopen(map_file("opence_content.bin"),"rb");
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            const int begun=sidecar?opence_world_begin(&r->native->world,&l->probe_ticket,&l->content.view,
+#else /* POC-ONLY BASELINE */
             const int begun=sidecar?opence_world_begin(&r->native.world,&l->probe_ticket,&l->content.view,
+#endif /* POC-ONLY END */
                 opence_content_file_read,sidecar,&mp_native_ops,r):0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            const int reports=sidecar && begun==1?opence_reports_begin(&r->native->reports,&l->probe_ticket,
+                &l->content.view,opence_content_file_read,sidecar):0;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
             if (sidecar) fclose(sidecar);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            const uint8_t team[2]={l->probe_ticket.slots[0],l->probe_ticket.slots[1]};
+            const int authority=begun==1?opence_authority_begin(&r->native->authority,l->probe_ticket.generation,
+                l->probe_ticket.revision,r->native->world.players.roster,team,r->native->world.players.local_slot,
+                &mp_native_authority_ops,r):0;
+            r->native->desired_weapon=r->native->desired_zoom=-1;r->native->desired_grenade=0;
+            r->native->fire_origin_tick=-8;
+            r->native->biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
+            if (begun!=1 || !reports || authority!=1 || r->native->biped_tag==UINT32_MAX)
+                snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: native content binding failed");
+#else /* POC-ONLY BASELINE */
             r->native.biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
             if (begun!=1 || r->native.biped_tag==UINT32_MAX)
                 snprintf(campaign_error,sizeof campaign_error,"PC map test: native content binding failed");
+#endif /* POC-ONLY END */
         }
 #endif
     }
@@ -42746,7 +43323,11 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         memset(&start, 0, sizeof(start));
         memcpy(start.pos, r->match.start[0].pos, sizeof(start.pos));   /* the level loads him here; the match's first tick spawns him at its pick */
         start.yaw = r->match.start[0].facing;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        const uint32_t rows = native_probe ? GP_MAX_ACTORS : online ? MP_LEVEL_BOTS : r->match.game.count > 1 ? (uint32_t)r->match.game.count - 1u : 1u;
+#else /* POC-ONLY BASELINE */
         const uint32_t rows = online ? MP_LEVEL_BOTS : r->match.game.count > 1 ? (uint32_t)r->match.game.count - 1u : 1u;   /* online: a late join may grow the match */
+#endif /* POC-ONLY END */
         if (campaign_synth(&campaign, &start, rows) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
         r->model_tag = named_tag("edom", PLAYER_BODY_NAME);
         for (uint32_t row = 0; row < rows; row++) campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, NULL, 0.0f, 0);   /* place 0: the model is made resident */
@@ -42785,7 +43366,14 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
 #if DCE_OPENCE_WORLD_PROBE
     if (native_probe) {
         opence_lobby_probe_detach(native_probe);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        opence_tick_close(&r->native->tick);
+        opence_authority_close(&r->native->authority);
+        opence_reports_close(&r->native->reports);
+        opence_world_close(&r->native->world);
+#else /* POC-ONLY BASELINE */
         opence_world_close(&r->native.world);
+#endif /* POC-ONLY END */
         mp_net_native_probe_finish(native_probe);
     }
 #endif
@@ -42803,6 +43391,12 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     level_set_map(entry_map);
     asset_tagindex_close();
     if (pause_menu) { pause_menu->campaign_active = menu_campaign_active; pause_menu->run_active = 0; }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_OPENCE_WORLD_PROBE
+    free(r->native);
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     free(r->ng_buf); free(r->nav_buf); free(r);
     printf("MULTIPLAYER leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     return result;

@@ -20,7 +20,7 @@ static void ready(opence_tick_t *s, opence_player_state_t *p, uint32_t tick) {
     opence_tick_init(s); life(p);
     CHECK(opence_tick_start(s, 9, 7, tick)); CHECK(opence_tick_bind(s, p) == 1);
     CHECK(opence_tick_ack_reset(s, s->epoch));
-    opence_clock_update_t host = {5, 0, (int32_t)tick, 0};
+    opence_clock_update_t host = {5, 0, (int32_t)(tick > OPENCE_CLOCK_MAX_TIME ? OPENCE_CLOCK_MAX_TIME : tick), 0};
     CHECK(opence_tick_observe(s, &host) == OPENCE_CLOCK_UNCHANGED);
 }
 static void finish(opence_tick_t *s, unsigned n) {
@@ -37,7 +37,7 @@ static void hold_and_plan(void) {
     opence_tick_init(&s); life(&p);
     CHECK(!opence_tick_start(NULL, 9, 7, 37));
     CHECK(opence_tick_start(&s, 9, 7, 37));
-    CHECK(s.tick == 37 && s.reset_pending && s.unsupported_life);
+    CHECK(s.tick == 37 && s.reset_pending && !s.player_ready);
     CHECK(opence_tick_frame(&s, 10.0f) == 0 && s.tick == 37 && s.fraction == 0);
     CHECK(!opence_tick_ack_reset(&s, s.epoch)); CHECK(!opence_tick_begin(&s, &token));
     CHECK(opence_tick_bind(&s, &p) == 1); CHECK(opence_tick_ack_reset(&s, s.epoch));
@@ -69,10 +69,8 @@ static void correction_and_tokens(void) {
     CHECK(opence_tick_frame(&s, .1f) == 3); CHECK(opence_tick_begin(&s, &token));
     bad = token; ++bad.tick; CHECK(!opence_tick_complete(&s, &bad));
     bad = token; ++bad.epoch; CHECK(!opence_tick_complete(&s, &bad));
-    bad = token; ++bad.identity.unit; CHECK(!opence_tick_complete(&s, &bad));
     bad = token; ++bad.identity.connection; CHECK(!opence_tick_complete(&s, &bad));
     bad = token; ++bad.identity.revision; CHECK(!opence_tick_complete(&s, &bad));
-    bad = token; ++bad.identity.life; CHECK(!opence_tick_complete(&s, &bad));
     bad = token; ++bad.identity.slot; CHECK(!opence_tick_complete(&s, &bad));
     bad = token; ++bad.identity.player; CHECK(!opence_tick_complete(&s, &bad));
     CHECK(s.tick == 100 && s.reserved && s.due == 3);
@@ -99,31 +97,32 @@ static void life_and_session(void) {
     opence_tick_t s; opence_player_state_t p; opence_tick_token_t old, token;
     ready(&s, &p, 37); CHECK(opence_tick_frame(&s, .1f) == 3);
     CHECK(opence_tick_begin(&s, &old));
-    p.player[1].unit.flags = 0;
-    CHECK(opence_tick_bind(&s, &p) == 0 && s.unsupported_life && !s.life_ready);
-    CHECK(s.tick == 37 && s.reset_pending && !s.due && !s.reserved);
-    CHECK(!opence_tick_complete(&s, &old)); CHECK(opence_tick_frame(&s, 100) == 0);
-    CHECK(!opence_tick_ack_reset(&s, s.epoch));
+    const uint32_t epoch = s.epoch;
+    memset(&p.player[1], 0, sizeof p.player[1]); /* absent/dead unit is not absent player */
+    CHECK(opence_tick_bind(&s, &p) == 1 && s.player_ready);
+    CHECK(s.tick == 37 && !s.reset_pending && s.due == 3 && s.reserved);
+    CHECK(opence_tick_complete(&s, &old));
     life(&p); ++p.player[1].local_generation; p.player[1].native_id += 0x10000;
-    CHECK(opence_tick_bind(&s, &p) == 1); CHECK(opence_tick_ack_reset(&s, s.epoch));
-    CHECK(s.tick == 37 && !opence_tick_complete(&s, &old));
-    CHECK(opence_tick_frame(&s, .04f) == 1); CHECK(opence_tick_begin(&s, &token));
+    CHECK(opence_tick_bind(&s, &p) == 1 && s.epoch == epoch);
+    CHECK(!s.reset_pending && s.tick == 38); finish(&s, 2);
+    /* Vehicle eligibility is runtime authority's concern, not a clock pause. */
     p.player[1].unit.parts = OPENCE_UNIT_RIDING;
-    CHECK(opence_tick_bind(&s, &p) == 0 && s.unsupported_life);
-    CHECK(!opence_tick_complete(&s, &token));
-    life(&p); CHECK(opence_tick_bind(&s, &p) == 1); CHECK(opence_tick_ack_reset(&s, s.epoch));
+    CHECK(opence_tick_bind(&s, &p) == 1 && s.epoch == epoch);
     CHECK(opence_tick_frame(&s, .04f) == 1); CHECK(opence_tick_begin(&s, &token));
-    ++p.roster[1]; p.player[1].unit.player = p.roster[1];
-    CHECK(opence_tick_bind(&s, &p) == 1 && s.reset_pending);
+    ++p.roster[1];
+    CHECK(opence_tick_bind(&s, &p) == -1 && !s.active);
     CHECK(!opence_tick_complete(&s, &token));
-    ++p.content_revision; CHECK(opence_tick_bind(&s, &p) == -1 && !s.active);
-    CHECK(!opence_tick_ack_reset(&s, s.epoch)); CHECK(!opence_tick_complete(&s, &old));
-    uint32_t epoch = s.epoch;
-    CHECK(opence_tick_start(&s, 10, 7, 37)); CHECK(s.epoch > epoch);
+    CHECK(!opence_tick_ack_reset(&s, s.epoch));
+    const uint32_t closed_epoch = s.epoch;
+    CHECK(opence_tick_start(&s, 10, 7, 37)); CHECK(s.epoch > closed_epoch);
     life(&p); CHECK(opence_tick_bind(&s, &p) == 1); CHECK(opence_tick_ack_reset(&s, s.epoch));
     CHECK(opence_tick_frame(&s, 1) == 0 && opence_clock_held(&s.clock));
-    CHECK(!opence_tick_complete(&s, &old)); opence_tick_close(&s);
+    CHECK(!opence_tick_complete(&s, &old));
+    ++p.content_revision; CHECK(opence_tick_bind(&s, &p) == -1 && !s.active);
+    opence_tick_close(&s);
     CHECK(!s.active && !s.reserved && !s.due && !opence_tick_complete(&s, &old));
+    ready(&s, &p, 0); p.roster[0] = p.roster[1];
+    CHECK(opence_tick_bind(&s, &p) == -1 && !s.active);
 }
 static void bounds_and_sequences(void) {
     opence_tick_t s; opence_player_state_t p;
@@ -144,8 +143,12 @@ static void bounds_and_sequences(void) {
         finish(&s, (unsigned)n); CHECK(s.tick == before + (unsigned)n);
     }
     ready(&s, &p, OPENCE_CLOCK_MAX_TIME - 1u);
+    CHECK(opence_tick_frame(&s, .1f) == 3); finish(&s, 3);
+    CHECK(s.tick == OPENCE_CLOCK_MAX_TIME + 2u);
+    ready(&s, &p, INT32_MAX - 1u);
     CHECK(opence_tick_frame(&s, 2) == 1); finish(&s, 1);
-    CHECK(s.tick == OPENCE_CLOCK_MAX_TIME && opence_tick_frame(&s, 2) == 0);
+    opence_tick_t final = s;
+    CHECK(s.tick == INT32_MAX && opence_tick_frame(&s, 2) == -1 && !memcmp(&final, &s, sizeof s));
     s.epoch = UINT32_MAX; opence_tick_close(&s);
     CHECK(!s.active && !opence_tick_start(&s, 9, 7, 0));
     CHECK(s.epoch == UINT32_MAX && !s.active);

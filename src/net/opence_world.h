@@ -36,6 +36,10 @@ typedef struct {
     int (*destroy)(void *, const opence_world_object_t *);
     int (*state)(void *, const opence_world_object_t *, const opence_object_state_t *);
     int (*unit)(void *, unsigned slot, const opence_player_inbox_t *);
+    /* Optional complete gameplay route. NULL keeps explicit probe omissions.
+     * Called only after codec and sender-clock validation; no retained view. */
+    int (*record)(void *, const opence_dist_view_t *, int batched);
+    void (*stream_rebase)(void *);
 } opence_world_ops_t;
 typedef struct {
     opence_load_ticket_t ticket;
@@ -44,12 +48,12 @@ typedef struct {
     opence_world_definition_t definition[OPENCE_WORLD_DEFINITIONS];
     opence_world_ops_t ops;
     void *user;
-    uint32_t next_generation, host_tick, object_tick;
+    uint32_t next_generation, host_tick, object_tick, sender_tick;
     uint32_t unapplied[3]; /* explicit probe-only omissions, kinds0..95 */
     uint16_t definitions, objects;
     uint8_t active, synchronized, host_clock, object_clock;
     int8_t failure;
-    uint8_t retry_objects, reserved[2];
+    uint8_t retry_objects, sender_clock, reserved;
 } opence_world_t;
 
 /* Loader-only: stream the verified immutable OCCT once, keeping only object

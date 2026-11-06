@@ -39,7 +39,7 @@ class NativeTick(unittest.TestCase):
                     name = f"tick-{mode}-{mp}-{native}-{bound}"
                     exe = directory / (name + ".exe")
                     command = [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                        f"-DDCE_MULTIPLAYER={mp}", f"-DDCE_OPENCE={native}",
+                        f"-DDCE_MULTIPLAYER={mp}", f"-DDCE_OPENCE={native}", f"-DDCE_CHUPATHINGY_POC={int(bool(mp and native and bound))}",
                         "-Dmemalign(a,n)=malloc(n)", "-Isrc", f"-I{sh4zam}",
                         "tests/gameplay_native_tick_test.c", "src/gameplay.c", "src/weapon.c",
                         "src/collision.c", "-lm", "-o", str(exe)]
@@ -62,7 +62,7 @@ class NativeTick(unittest.TestCase):
                 source = (ROOT / filename).read_text(encoding="utf-8")
                 source = re.sub(r"^\s*#\s*include\b[^\n]*", "", source, flags=re.MULTILINE)
                 result = subprocess.run([cc, "-E", "-P", "-x", "c", f"-DDCE_MULTIPLAYER={mp}",
-                    f"-DDCE_OPENCE={native}", "-"], input=source, capture_output=True, text=True, cwd=ROOT)
+                    f"-DDCE_OPENCE={native}", "-DDCE_CHUPATHINGY_POC=0", "-"], input=source, capture_output=True, text=True, cwd=ROOT)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertNotIn("native_tick_boundary", result.stdout)
 

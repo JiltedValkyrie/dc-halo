@@ -1,0 +1,75 @@
+name: Chupathingy POC
+
+on:
+  push:
+    branches: [feature/chupathingy-crossplay-spike]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preserve exact source for reproducible review
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p poc-evidence
+          git rev-parse HEAD > poc-evidence/revision.txt
+          git archive --format=tar HEAD src tests tools docs mk Makefile AGENTS.md LEADAGENT.md LICENSE requirements.txt third_party | gzip > poc-evidence/source.tar.gz
+          git archive --format=tar 30554dafbc34e0cd5de40179639f34bc4ed23caf src tests mk | gzip > poc-evidence/native-checkpoint.tar.gz
+          git archive --format=tar dc188de0590978573d7d05f16344b165aac621be src tests mk | gzip > poc-evidence/native-base.tar.gz
+          git diff --binary dc188de0590978573d7d05f16344b165aac621be 30554dafbc34e0cd5de40179639f34bc4ed23caf -- src tests mk > poc-evidence/native-checkpoint.patch
+          git init "$RUNNER_TEMP/chupa-reference"
+          git -C "$RUNNER_TEMP/chupa-reference" fetch --depth=1 https://github.com/ChupathingyCE/chupathingyce.git a693af691945cf3941dd8e7a7c2242e783e8fdbd
+          git -C "$RUNNER_TEMP/chupa-reference" archive --format=tar FETCH_HEAD | gzip > poc-evidence/chupa-reference.tar.gz
+          git init "$RUNNER_TEMP/sh4zam"
+          git -C "$RUNNER_TEMP/sh4zam" fetch --depth=1 https://github.com/gyrovorbis/sh4zam.git ad2f8909e8dc8f30489e6b74cd07536321f13d89
+          git -C "$RUNNER_TEMP/sh4zam" checkout --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/sh4zam" archive --format=tar HEAD | gzip > poc-evidence/sh4zam.tar.gz
+          echo "SH4ZAM=$RUNNER_TEMP/sh4zam" >> "$GITHUB_ENV"
+          sha256sum poc-evidence/*.tar.gz poc-evidence/*.patch > poc-evidence/SHA256SUMS
+      - name: Integrated runtime checks with OFF-source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f tools/net/chupathingy_runtime_receipt.json; then
+            python tools/net/check_chupathingy_runtime.py --report poc-evidence/runtime-tests.json
+          else
+            python tools/net/run_chupathingy_tests.py --report poc-evidence/host-tests.json
+          fi
+      - name: Private stage, ELF checker and build-option tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest -v tests.test_chupathingy_testkit
+          mkdir -p "$RUNNER_TEMP/kos-make-fixture/kernel/net"
+          printf '/* MAKE DRY-RUN FIXTURE ONLY: no KOS implementation or target compiler. */\n' > "$RUNNER_TEMP/kos-make-fixture/kernel/net/net_tcp.c"
+          KOS_BASE="$RUNNER_TEMP/kos-make-fixture" python -m unittest -v tests.test_chupathingy_makefile tests.test_mp_makefile
+      - name: Source privacy checks
+        run: python -m unittest -v tests.test_no_local_paths
+      - name: Print failures and retain accurate scope
+        if: always()
+        shell: bash
+        run: |
+          if test -f poc-evidence/runtime-tests.json; then cat poc-evidence/runtime-tests.json; fi
+          if test -d poc-evidence/chupa-runtime-logs; then
+            for file in poc-evidence/chupa-runtime-logs/*.log; do
+              if grep -qE 'FAILED|ERROR|Traceback' "$file"; then echo "=== $file ==="; tail -100 "$file"; fi
+            done
+          fi
+      - name: Private review evidence (no game assets)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: chupathingy-poc-${{ github.sha }}
+          path: poc-evidence/
+          retention-days: 1
+          if-no-files-found: error

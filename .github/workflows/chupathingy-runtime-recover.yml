@@ -1,0 +1,74 @@
+name: Chupathingy guarded runtime recovery
+on:
+  push:
+    branches: [feature/chupathingy-crossplay-spike]
+    paths:
+      - .github/workflows/chupathingy-runtime-recover.yml
+      - tools/net/recover_chupathingy_runtime.py
+      - tools/net/check_chupathingy_runtime.py
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: chupathingy-runtime-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/feature/chupathingy-crossplay-spike'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - name: Recovery prerequisite
+        id: gate
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if test -f tools/net/chupathingy_runtime_receipt.json; then
+            echo 'apply=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'apply=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Pinned host math dependency
+        if: steps.gate.outputs.apply == 'true'
+        run: |
+          git init "$RUNNER_TEMP/sh4zam"
+          git -C "$RUNNER_TEMP/sh4zam" fetch --depth=1 https://github.com/gyrovorbis/sh4zam.git ad2f8909e8dc8f30489e6b74cd07536321f13d89
+          git -C "$RUNNER_TEMP/sh4zam" checkout --detach FETCH_HEAD
+          echo "SH4ZAM=$RUNNER_TEMP/sh4zam" >> "$GITHUB_ENV"
+      - name: Recover only the pinned native changes
+        if: steps.gate.outputs.apply == 'true'
+        run: python tools/net/recover_chupathingy_runtime.py --apply --expected-head "$GITHUB_SHA"
+      - name: Verify OFF identity and run affected host tests
+        if: steps.gate.outputs.apply == 'true'
+        run: python tools/net/check_chupathingy_runtime.py --report "$RUNNER_TEMP/chupa-runtime-tests.json"
+      - name: Commit tested source without replacing newer remote work
+        if: steps.gate.outputs.apply == 'true'
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib,json,subprocess
+          from pathlib import Path
+          receipt=Path('tools/net/chupathingy_runtime_receipt.json')
+          data=json.loads(receipt.read_text())
+          for name,wanted in data['files'].items():
+              assert hashlib.sha256(Path(name).read_bytes()).hexdigest()==wanted,name
+          subprocess.run(['git','add','--',*data['files'],str(receipt)],check=True)
+          PY
+          git diff --cached --check
+          test "$(git ls-remote origin refs/heads/feature/chupathingy-crossplay-spike | cut -f1)" = "$GITHUB_SHA"
+          git config user.name 'Halo DCE POC checkpoint'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'poc: integrate opt-in native gameplay runtime onto Build 14' -m 'Guarded recovery with OFF-source identity checks and affected host tests. Native-only allocation and load gates. No hardware, real-host gameplay, release image or performance acceptance.'
+          git push origin HEAD:refs/heads/feature/chupathingy-crossplay-spike
+          git rev-parse HEAD
+      - name: Test report
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/chupa-runtime-tests.json"; then cat "$RUNNER_TEMP/chupa-runtime-tests.json"; fi
+          if test -d "$RUNNER_TEMP/chupa-runtime-logs"; then
+            for file in "$RUNNER_TEMP"/chupa-runtime-logs/*.log; do
+              if grep -qE 'FAILED|ERROR|Traceback' "$file"; then echo "=== $file ==="; tail -100 "$file"; fi
+            done
+          fi
