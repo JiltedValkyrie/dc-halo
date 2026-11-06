@@ -133,7 +133,7 @@ class GameplayLayerTests(unittest.TestCase):
         cat = catalog()
         ents = cat.gameplay()
         layers = {e.marker.layer for e in ents}
-        self.assertEqual(layers, {"encounters", "triggers", "events", "doors", "starts"})
+        self.assertEqual(layers, {"encounters", "triggers", "events", "doors", "starts", "skulls"})
         spawns = [e for e in ents if e.kind == "spawn"]
         self.assertTrue(200 < len(spawns) < 513)
         self.assertTrue(all(e.model_tag in cat.models for e in spawns))
@@ -702,8 +702,8 @@ class RealModels(unittest.TestCase):
     def setUpClass(cls):
         cls.cat = catalog()
 
-    def test_all_77_models_load_with_sane_data(self):
-        self.assertEqual(len(self.cat.models), 77)   # 76 retail + characters\custom\H2_Cortana (a10 custom model)
+    def test_all_78_models_load_with_sane_data(self):
+        self.assertEqual(len(self.cat.models), 78)   # 76 retail + the H2_Cortana custom model (a10) + the skull ball (skull_model.py)
         for tag, info in self.cat.models.items():
             m = self.cat.model(tag)
             self.assertEqual(m.positions.dtype, np.float32)
@@ -1471,7 +1471,7 @@ class RealCatalog(unittest.TestCase):
         start = time.time()
         cat = K.Catalog.open(ROOT)
         self.assertLess(time.time() - start, 1.0)
-        self.assertEqual(len(cat.models), 77)
+        self.assertEqual(len(cat.models), 78)
         cat.close()
 
     def test_reload_clears_caches(self):
@@ -1481,7 +1481,7 @@ class RealCatalog(unittest.TestCase):
         cat.reload()
         self.assertEqual(cat._model_cache, {})
         self.assertEqual(cat._bsp_cache, {})
-        self.assertEqual(len(cat.models), 77)
+        self.assertEqual(len(cat.models), 78)
         self.assertIsNotNone(cat.model(420))
         cat.close()
 

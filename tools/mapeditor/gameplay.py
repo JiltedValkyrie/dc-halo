@@ -34,7 +34,7 @@ from .catalog import Entity  # noqa: E402
 
 NONE = 0xFFFFFFFF
 LAYERS = (("encounters", "Encounters (AI spawns)"), ("triggers", "Trigger volumes"), ("events", "Script events"),
-          ("doors", "Doors and devices"), ("starts", "Start points and flags"))
+          ("doors", "Doors and devices"), ("starts", "Start points and flags"), ("skulls", "Skull places"))
 LAYER_TITLE = dict(LAYERS)
 EVENT_NAMES = tuple(cc.EVENT)                      # index = CAMP_* event type
 OP_NAMES = tuple(cc.OPS)
@@ -45,7 +45,7 @@ KIND_NAMES = ("crew", "marine", "grunt", "jackal", "elite", "hunter")          #
 FACTION_NAMES = {0: "neutral", 1: "human", 2: "covenant"}
 COLOR = {"human": (120, 200, 255), "covenant": (255, 130, 120), "neutral": (210, 210, 220),
          "triggers": (90, 220, 230), "switch": (250, 200, 90), "events": (230, 160, 255), "doors": (255, 210, 120),
-         "starts": (160, 255, 160)}
+         "starts": (160, 255, 160), "skulls": (255, 120, 220)}
 # src/level.c populate_pickups: the first substring that matches the model's tag name decides the pickup kind.
 PICKUP_RULES = (("health", "health pack"), ("grenade", "grenades"), ("assault rifle ammo", "rifle ammo"),
                 ("pistol ammo", "pistol ammo"), ("assault rifle", "assault rifle"), ("pistol", "pistol"))
@@ -329,14 +329,61 @@ def load_script_objects(catalog) -> dict:
     return script_objects(cc.read_package(package_path), catalog.inventory)
 
 
+def skull_entities(catalog, places=None):
+    """One Entity per skull place of this map (layer 'skulls', key gp:skull:<skull id>): the pickup's position with its reach readout.
+    The only editable gameplay marker (tools/mapeditor/skulls.py saves it); `places` is the json list (default: read it)."""
+    from . import skulls as SK
+    if places is None:
+        _names, places = SK.load()
+    map_id = getattr(catalog, "map_id", None)
+    names = list(catalog.bsp_names)
+    ball = next((tag for tag, info in getattr(catalog, "models", {}).items() if info.name == "weapons" + chr(92) + "ball" + chr(92) + "ball"), None)   # tools/assets/skull_model.py appended it
+    out = []
+    for p in SK.for_map(places, map_id):
+        bsp = int(p["bsp"])
+        bname = names[bsp] if 0 <= bsp < len(names) else None
+        floor_z, dist, ok = _skull_reach(catalog, bname, p)
+        details = [("Skull", p["skull"].replace("_", " ").title()), ("Position", f"x {p['x']:g}   y {p['y']:g}   z {p['z']:g}"),
+                   ("Confidence", p["confidence"]), ("Source", p["source"]),
+                   ("Floor under it", "unknown" if floor_z is None else f"{floor_z:.2f} wu"),
+                   ("Pickup reach", "unknown" if dist is None else f"{dist:.2f} wu from the pill middle ({'in reach' if ok else 'OUT OF REACH, over 0.55 wu'})"),
+                   ("Move", "right click the floor > Move skull here, or press K over the floor; Edit > Edit skull place types x y z and the BSP")]
+        marker = Marker("skulls", ("Skull places",), details, "SKULL" if ok or dist is None else "SKULL?",
+                        COLOR["skulls"] if ok or dist is None else (255, 70, 70), bsps=(bsp,) if bname else ())
+        title = p["skull"].replace("_", " ").title()
+        out.append(Entity(key=f"gp:skull:{p['skull']}", source="gameplay", label=f"{title} skull ({p['confidence']})", kind="skull", model_tag=ball, model_name="weapons" + chr(92) + "ball" + chr(92) + "ball" if ball is not None else "",
+                          position=(float(p["x"]), float(p["y"]), float(p["z"])), rotation=(0.0, 0.0, 0.0), bsp=bsp if bname else None,
+                          bsp_name=bname, default_shown_as="model", in_campaign=True, marker=marker))
+    return out
+
+
+def _skull_reach(catalog, bsp_name, place):
+    """(floor z, distance, ok) from the baked collision of the BSP, (None, None, False) when it is not built."""
+    from . import skulls as SK
+    try:
+        import arena_bake as ab
+        path = catalog.paths.file(f"bsp/{bsp_name}.dcc")
+        if not bsp_name or not path.is_file():
+            return None, None, False
+        coll = ab.Coll(path)
+        return SK.reach(place, SK.floor_under(coll, place["x"], place["y"], place["z"]))
+    except Exception:   # noqa: BLE001 - the readout is a convenience, never a reason to lose the layer
+        return None, None, False
+
+
 def load(catalog):
-    """Entities of every layer for `catalog` (empty when the campaign package is not built)."""
+    """Entities of every layer for `catalog` (the skull places always; the rest empty when the campaign package is not built)."""
     paths = catalog.paths
     package_path = paths.file(_dccp_rel(paths))
-    if not package_path.is_file():
-        return []
-    package = cc.read_package(package_path)
-    audit_path = paths.file("campaign/runtime_audit.json")
-    audit = json.loads(audit_path.read_text(encoding="utf-8")) if audit_path.is_file() else {}
-    model_names = {tag: info.name for tag, info in getattr(catalog, "models", {}).items()}
-    return build_entities(package, audit, catalog.inventory, catalog.bsp_names, catalog.bsps_of_point, model_names)
+    ents = []
+    if package_path.is_file():
+        package = cc.read_package(package_path)
+        audit_path = paths.file("campaign/runtime_audit.json")
+        audit = json.loads(audit_path.read_text(encoding="utf-8")) if audit_path.is_file() else {}
+        model_names = {tag: info.name for tag, info in getattr(catalog, "models", {}).items()}
+        ents = build_entities(package, audit, catalog.inventory, catalog.bsp_names, catalog.bsps_of_point, model_names)
+    try:
+        ents += skull_entities(catalog)
+    except Exception as error:   # noqa: BLE001 - a damaged skull_places.json must not stop the editor
+        catalog.warnings.append(f"skull places unavailable: {error}")
+    return ents

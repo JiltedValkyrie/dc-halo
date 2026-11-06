@@ -3286,7 +3286,7 @@ class MainWindow(QMainWindow):
         for sig, slot in (("selectionChanged", self._viewport_selection), ("entityDoubleClicked", self._viewport_double),
                           ("statusMessage", self._viewport_status), ("frameFailed", self._frame_failed),
                           ("gameViewChanged", self._game_view_changed), ("labelsModeChanged", self._labels_mode_changed),
-                          ("boxToolChanged", self._box_tool_changed), ("contextMenuRequested", self._viewport_menu),
+                          ("boxToolChanged", self._box_tool_changed), ("contextMenuRequested", self._viewport_menu), ("moveSkullRequested", self._move_skull_signal),
                           ("hoverChanged", self._viewport_hover)):
             if hasattr(vp, sig):
                 getattr(vp, sig).connect(slot)
@@ -3393,6 +3393,8 @@ class MainWindow(QMainWindow):
         self.a_remove = A("Remove from game", self.remove_selection, "Delete", "x",
                           "Leave the selection out of the game (Delete). Ctrl+Z or Put back brings it back.", color=C["error"])
         self.a_restore = A("Put back", self.restore_selection, None, "reset", "Bring removed things back into the game")
+        self.a_skull = A("Edit skull place...", self.edit_skull, None, "dot",
+                         "Type the position and BSP of the selected skull place; the pickup moves in the game after the next build (skull_places.json and src/skull_places.h are rewritten)")
         self.a_hide = A("Hide in cutscene", self.toggle_hidden_selection, "H", "eye",
                         "Cutscenes do not draw the selection (H again shows it). It still exists; the game still draws level objects.")
         self.a_reload = A("Reload assets", self.reload_assets, "F5", "reset", "Re-read assets_build (after a rebuild or a bake)")
@@ -3493,7 +3495,7 @@ class MainWindow(QMainWindow):
             else:
                 f.addSeparator() if a is None else f.addAction(a)
         e = mb.addMenu("&Edit")
-        for a in (self.a_undo, self.a_redo, None, self.a_remove, self.a_restore, self.a_hide, None, self.a_select_all, self.a_select_none, None,
+        for a in (self.a_undo, self.a_redo, None, self.a_remove, self.a_restore, self.a_hide, self.a_skull, None, self.a_select_all, self.a_select_none, None,
                   self.a_model, self.a_card, self.a_default, None, self.a_bake):
             e.addSeparator() if a is None else e.addAction(a)
         self.menu_edit = e
@@ -4517,6 +4519,75 @@ class MainWindow(QMainWindow):
         self.state.reload()      # a cancelled bake may still have written some cards
         return False
 
+    def _move_skull_signal(self, ray):
+        self._run(self.move_skull_here, ray)
+
+    def move_skull_here(self, ray):
+        """Move the selected skull place to the collision floor under a world ray (right click > Move skull here, or K over the view): the floor point the ray hits
+        in the skull's own BSP, resting 0.4 wu above it; skull_places.json and src/skull_places.h are rewritten (tools/mapeditor/skulls.py)."""
+        from . import skulls as SK
+        keys = [k for k in self.state.selection if k.startswith("gp:skull:")]
+        if len(keys) != 1:
+            self.say("Select one skull place first, then K over the floor (or right click the floor).")
+            return None
+        if ray is None:
+            self.say("Put the cursor over the floor, then press K.")
+            return None
+        e = self.state.lookup(keys[0])
+        skulls, places = SK.load()
+        place = next((p for p in places if p["skull"] == keys[0][len("gp:skull:"):] and p["map"] == self._map_id()), None)
+        if e is None or place is None or not e.bsp_name:
+            self.say("That skull place has no BSP to pick the floor in.")
+            return None
+        path = self.catalog.paths.file(f"bsp/{e.bsp_name}.dcc")
+        if not path.is_file():
+            self.say(f"No collision for {e.bsp_name} (bsp/{e.bsp_name}.dcc is not built).")
+            return None
+        import arena_bake
+        spot = SK.place_from_ray(arena_bake.Coll(path), ray[0], ray[1])
+        if spot is None:
+            self.say("No floor under that point in " + e.bsp_name + " (the skull stays).")
+            return None
+        was = (place["x"], place["y"], place["z"])
+        row = dict(place, x=spot[0], y=spot[1], z=spot[2])
+        SK.save(skulls, [row if p is place else p for p in places])
+        self.state.refresh_gameplay()
+        self.say(f"{e.label} moved to {spot[0]:g} {spot[1]:g} {spot[2]:g} (was {was[0]:g} {was[1]:g} {was[2]:g}; Edit > Edit skull place types it back)")
+        return spot
+
+    def edit_skull(self):
+        """Edit > Edit skull place: 'x y z [bsp]' of the selected skull place, validated and saved through tools/mapeditor/skulls.py
+        (skull_places.json, then the generated src/skull_places.h); the other gameplay markers stay read-only."""
+        from . import skulls as SK
+        keys = [k for k in self.state.selection if k.startswith("gp:skull:")]
+        if len(keys) != 1:
+            self.say("Select one skull place first (Outliner: Skull places).")
+            return None
+        e = self.state.lookup(keys[0])
+        skull = keys[0][len("gp:skull:"):]
+        skulls, places = SK.load()
+        place = next((p for p in places if p["skull"] == skull and p["map"] == self._map_id()), None)
+        if e is None or place is None:
+            self.say("That skull place is not in skull_places.json.")
+            return None
+        default = f"{place['x']:g} {place['y']:g} {place['z']:g} {place['bsp']}"
+        text = self.ui.get_text(self, "Edit skull place", f"{e.label}: x y z bsp (the skull rests about 0.4 wu above the floor)", default)
+        if text is None:
+            return None
+        try:
+            parts = text.replace(",", " ").split()
+            if len(parts) not in (3, 4):
+                raise SK.SkullError("type three numbers x y z, and optionally the BSP index")
+            row = dict(place, x=float(parts[0]), y=float(parts[1]), z=float(parts[2]), bsp=int(parts[3]) if len(parts) == 4 else place["bsp"])
+            rows = [row if p is place else p for p in places]
+            SK.save(skulls, rows)
+        except (ValueError, SK.SkullError) as error:
+            self.ui.error(self, "Skull place not saved", str(error))
+            return None
+        self.state.refresh_gameplay()
+        self.say(f"{e.label} saved at {row['x']:g} {row['y']:g} {row['z']:g}; skull_places.json and src/skull_places.h rewritten")
+        return row
+
     def reload_assets(self):
         self.state.reload()
         self.say("Assets reloaded")
@@ -4806,6 +4877,8 @@ class MainWindow(QMainWindow):
 
     # -- right-click menu (viewport and outliner)
     def _outliner_menu(self, pos, keys):
+        if hasattr(self.viewport, "last_context_ray"):
+            self.viewport.last_context_ray = None
         self._open_menu(pos, keys)
 
     def _open_menu(self, pos, keys):
@@ -4821,6 +4894,11 @@ class MainWindow(QMainWindow):
         if any((e := s.lookup(k)) is not None and e.disabled for k in keys):
             m.addAction(self.a_restore)
         m.addAction(self.a_hide)
+        if len(keys) == 1 and keys[0].startswith("gp:skull:"):
+            ray = getattr(self.viewport, "last_context_ray", None)
+            if ray is not None:   # only a right click in the view has a point on the floor
+                m.addAction("Move skull here (to the floor under the cursor)", self.slot(self.move_skull_here, ray))
+            m.addAction(self.a_skull)
         m.addSeparator()
         show = m.addMenu("Show as")
         for a in (self.a_model, self.a_card, self.a_default):
