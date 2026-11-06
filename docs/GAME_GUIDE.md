@@ -507,7 +507,7 @@ A third or fourth VMU stays dark in a level. Every VMU shows the Halo logo at th
 
 # Debug (dev images only)
 
-There are no dev builds. SETTINGS > DEBUG (tabs INFO, RENDER, COMPARE, TOOLS; DEBUG INFO lives here) shows for one session only after the title code (UP UP DOWN DOWN UP UP UP UP on PRESS START); a normal boot has no DEBUG INFO: a saved panel reads OFF; the next boot hides it again, and its rows are off. Every row starts OFF and is saved with the other video settings, except the teleport pick, GODMODE and FREEZE AI (this session only; a small tag shows while those two are on).
+There are no dev builds. SETTINGS > DEBUG (tabs INFO, RENDER, COMPARE, TOOLS, SKULLS; DEBUG INFO lives here) shows for one session only after the title code (UP UP DOWN DOWN UP UP UP UP on PRESS START); a normal boot has no DEBUG INFO: a saved panel reads OFF; the next boot hides it again, and its rows are off. Every row starts OFF and is saved with the other video settings, except the teleport pick, GODMODE and FREEZE AI (this session only; a small tag shows while those two are on).
 
 | Row | What it does |
 |---|---|
@@ -527,4 +527,5 @@ There are no dev builds. SETTINGS > DEBUG (tabs INFO, RENDER, COMPARE, TOOLS; DE
 | TOOLS: NEXT CLUSTER | A moves you to the middle of the next room of the map, in order, when you resume. |
 | TOOLS: GODMODE | You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT. |
 | TOOLS: FREEZE AI | Every character stands still and does not think or shoot. At once. |
+| SKULLS: GRUNT BIRTHDAY PARTY | Off by default and saved with the other video settings. On: a Grunt you kill with a headshot bursts into a fountain of confetti from its head for about a second, with the party fanfare. At once. Single-player campaign only; no effect in multiplayer, FIREFIGHT or OUTPOST. The row is only on this page, and its setting is saved: once on, it stays on in later sessions until you switch it off. |
 | UPFAILS | Lists every texture, picture, model, buffer or file that failed to load or upload: its name and size, the space left and the reason, on screen (pages turn every 3 seconds) and on the serial log. While it is on the names of the map's files stay loaded. |

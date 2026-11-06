@@ -90,6 +90,7 @@
 #include "fx.h"
 #include "anim.h"
 #include "corpse.h"
+#include "confetti.h"    /* GRUNT BIRTHDAY PARTY: the confetti fountain of a Grunt headshot (issue #33; shz math, no level types) */
 #include "deadcam.h"
 #include "death_timer.h"
 #include "fp_weapon.h"
@@ -6082,6 +6083,21 @@ static inline int player_drawn_body(void) { return ff_player_model >= 0 && outpo
 /* its placement scale: the same condition as the model, so a body row that failed to load (the Chief's body drawn instead) stays at 1 */
 static inline float player_drawn_scale(void) { return ff_player_model >= 0 && outpost_player_active() ? outpost_pl_scale : 1.0f; }
 static uint32_t corpse_frame;
+/* ---- GRUNT BIRTHDAY PARTY (GitHub #33, her ruling 2026-11-06; src/confetti.h has the pool, the motion and the spec) ----
+ * Halo: DCE DEPARTURE (addition): OpenCE has no skulls and no confetti; only the headshot rule it uses is OpenCE's. With the SKULLS > GRUNT BIRTHDAY PARTY option on, a Grunt the player kills with a headshot
+ * (GP_HITF_KILLED_INSTANTLY, OpenCE damage.c:1229-1252, the headshot rule) plays the party fanfare and starts a fountain at the head marker (the model's "head" marker, node 12; the marker is
+ * placed as game_sound.c:546-565 places a speaker). The head is followed while the death clip plays: the draw pass has the corpse's pose and hands the marker's world position over
+ * (confetti_track_head); a corpse that is not drawn that frame moves the head with its root motion (confetti_frame). The pool is allocated by the first fountain and freed with the level or when the
+ * option goes off: a skull that is off costs one pointer. Opaque, untextured, no collision (one floor plane at the Grunt's feet). Campaign only: never a cutscene, FIREFIGHT or a match. */
+typedef struct { uint8_t state, node; anim_mat_t bm; } confetti_head_t;   /* state 0 not looked up, 1 found (bm = bind[node] * marker), 2 the model has none */
+typedef struct { confetti_t c; confetti_head_t head[CONFETTI_FOUNTAINS]; float feet[CONFETTI_FOUNTAINS][3]; } confetti_world_t;
+static confetti_world_t *confetti_pool;
+static int skull_option;   /* video_apply_options: the SKULLS GRUNT BIRTHDAY PARTY row (settings byte 327 bit 7); read through skull_party_on() only */
+/* THE gate every skull shares (her rule 2026-11-06): single-player campaign only. A skull never affects a match, FIREFIGHT or OUTPOST (OUTPOST runs in firefight_mode). Read at each use, not latched,
+ * so a run that starts after the option was applied sees 0 and the pool is freed (confetti_frame / confetti_draw). */
+static inline int skull_party_on(void) { return skull_option && !firefight_mode && !mp_mode; }
+static void confetti_free(void);
+static void to_camera(const float p[3], float out[3]);   /* confetti_draw (defined with dir_to_camera below) */
 /* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place, _scenario_unit_dead_bit): campaign/bodies.bin (tools/assets/placed_bodies.py), one
  * row per body of the whole map; the rows of the loaded BSP whose model is resident are listed in placed_resident (row index, models[] index).
  * Their corpse_pool entries are made by placed_bodies_sync / placed_bodies_pass (apply_scripted_objects) and carry corpse_t.placed. */
@@ -6148,6 +6164,7 @@ static void unload_models(void) {
     mp_female_free();
 #endif
     cryo_choreo_reset();
+    confetti_free();   /* GRUNT BIRTHDAY PARTY: the pool goes with the level (the corpses it follows do) */
     ram_l2_char_base = 0;   /* RAM LADDER L2 latches per load: never into the viewer or the next map */
     placed_resident_count = 0;   /* the bodies' models go with the BSP (actor_death_reset below empties the pool) */
     for (uint32_t i = 0; i < model_count; i++) {
@@ -14279,6 +14296,104 @@ static void pose_corpse(const model_t *m, const corpse_t *c, int slot, anim_mat_
     pose_layers(m, &l, skin);
 }
 
+/* GRUNT BIRTHDAY PARTY, see the block at corpse_frame. */
+static void confetti_free(void) {
+    free(confetti_pool);
+    confetti_pool = NULL;
+}
+/* The draw pass has this corpse's pose: the "head" marker's world position follows the fall. Placement * skin[node] * (bind[node] * marker), as cinematic_head. */
+static void confetti_track_head(const model_t *m, const placement_t *pl, const anim_mat_t skin[]) {
+    confetti_world_t *w = confetti_pool;
+    if (!w || pl->corpse == 0) return;
+    for (int i = 0; i < CONFETTI_FOUNTAINS; i++) {
+        confetti_fountain_t *f = &w->c.f[i];
+        if (!f->live || f->corpse != pl->corpse - 1) continue;
+        const corpse_t *own = corpse_get(&corpse_pool, f->corpse);
+        if (!own || own->actor_id != f->owner) continue;   /* the slot was reused by another body (corpse.c pick_actor_slot): not this fountain's head */
+        confetti_head_t *h = &w->head[i];
+        if (!h->state) {
+            unsigned node = 0;
+            anim_mat_t marker, bind;
+            if (model_marker(m, "head", pl->variant, &node, &marker) && node < ANIM_MAX_NODES) {
+                model_node_bind(m, node, &bind);
+                anim_mat_mul(&bind, &marker, &h->bm);
+                h->node = (uint8_t)node;
+                h->state = 1;
+            } else h->state = 2;
+        }
+        if (h->state != 1) continue;
+        anim_mat_t place, tmp, world;
+        placement_matrix(pl, &place);
+        anim_mat_mul(&skin[h->node], &h->bm, &tmp);
+        anim_mat_mul(&place, &tmp, &world);
+        memcpy(f->head, world.elem + 9, 12);
+        const corpse_t *b = corpse_get(&corpse_pool, f->corpse);
+        if (b) memcpy(w->feet[i], b->pos, 12);   /* the root motion is added from here on in confetti_frame */
+    }
+}
+/* once a frame: follow the bodies, emit what is due */
+static void confetti_frame(float dt) {
+    confetti_world_t *w = confetti_pool;
+    if (!skull_party_on() || cinema_mode || cinematic_on) { if (w && !skull_party_on()) confetti_free(); return; }
+    if (!w) return;
+    for (int i = 0; i < CONFETTI_FOUNTAINS; i++) {
+        confetti_fountain_t *f = &w->c.f[i];
+        if (!f->live) continue;
+        if (f->corpse < 0) continue;   /* no body in the pool (the death made none): the fountain stays at the head it began with */
+        const corpse_t *b = corpse_get(&corpse_pool, f->corpse);
+        if (!b || b->actor_id != f->owner) { f->live = 0; continue; }   /* the body is gone (evicted, a reload) or its slot went to another actor: the fountain ends */
+        for (int k = 0; k < 3; k++) { f->head[k] += b->pos[k] - w->feet[i][k]; w->feet[i][k] = b->pos[k]; }   /* the root motion since the last frame; a drawn frame sets the marker itself */
+    }
+    confetti_step(&w->c, dt);
+}
+/* The pieces: flat colour quads, one PVR strip of 4 vertices each, opaque list, after the sky. At most CONFETTI_POOL a frame; draw_solid_streak's projection. */
+static void confetti_draw(void) {
+    confetti_world_t *w = confetti_pool;
+    if (!w) return;
+    if (!skull_party_on()) { confetti_free(); return; }
+    if (cinema_mode || cinematic_on) { confetti_free(); return; }   /* a scene: confetti_frame does not run in one, so the pieces would hang frozen; the party ends */
+    if (!confetti_active(&w->c)) return;
+    static pvr_poly_hdr_t hdr;
+    static int hdr_ready;
+    if (!hdr_ready) {
+        pvr_poly_cxt_t cx;
+        pvr_poly_cxt_col(&cx, PVR_LIST_OP_POLY);
+        cx.gen.culling = PVR_CULLING_NONE;
+        pvr_poly_compile(&hdr, &cx);
+        hdr_ready = 1;
+    }
+    int header = 0;
+    for (int i = 0; i < CONFETTI_POOL && verts_left > 8; i++) {
+        confetti_quad_t q;
+        if (!confetti_eval(&w->c, &w->c.p[i], &q)) continue;
+        float c[3], u[3], v[3];
+        to_camera(q.c, c);
+        if (c[2] < near_z + 0.03f || c[2] > FAR_Z || fabsf(c[0]) > (c[2] + 0.05f) * frustum_x + 0.05f || fabsf(c[1]) > (c[2] + 0.05f) * frustum_y + 0.05f) continue;
+        dir_to_camera(q.u, u);
+        dir_to_camera(q.v, v);
+        if (!header) { pvr_prim(&hdr, sizeof(hdr)); header = 1; }
+        const uint8_t *rgb = confetti_rgb[q.col];
+        const float sh = q.shade * (1.0f / 255.0f);   /* the colour byte to 0..1 times the tumble shade (0.55..1) */
+        const uint32_t argb = pack_rgb(0xff000000u, (float)rgb[0] * sh, (float)rgb[1] * sh, (float)rgb[2] * sh);
+        static const float sgn[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };   /* strip order */
+        for (int k = 0; k < 4; k++) {
+            const float x = c[0] + sgn[k][0] * u[0] + sgn[k][1] * v[0], y = c[1] + sgn[k][0] * u[1] + sgn[k][1] * v[1], z = c[2] + sgn[k][0] * u[2] + sgn[k][1] * v[2];
+            const float inv = shz_invf_fsrra(z < near_z ? near_z : z);
+            pvr_vertex_t pv;
+            pv.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            pv.oargb = 0; pv.argb = argb;
+            pv.x = (320.0f * rscale + scr_off + x * inv * focal * xsq * rscale) * fsaa_x;
+            pv.y = 240.0f * rscale - y * inv * focal * rscale;
+            pv.z = inv;
+            pv.u = 0.0f; pv.v = 0.0f;
+            pvr_prim(&pv, sizeof(pv));
+        }
+        verts_left = verts_left > 4 ? verts_left - 4 : 0;
+        frame_vertices += 4;
+        frame_triangles += 2;
+    }
+}
+
 /* Dead bodies fade (Dreamcast departure, the user's rulings 2026-10-19; docs/PERF_NOTES.md): OpenCE keeps a dead unit as a persistent object
  * and collects garbage only under pressure and never while a player sees it (objects.c objects_garbage_collection 4104-4252, corpse.h).
  * The port is CPU bound on skinned vertices and a body costs what a live actor costs to draw, so every actor body (enemies and marines
@@ -15963,6 +16078,7 @@ static void draw_models(int translucent) {
             PROFILE_JOB(FP_ANIMATION, pose_aim_placement(m, pl, skin));
         else if (posed)
             PROFILE_JOB(FP_ANIMATION, pose_placement_b(m, &pl->anim, pl->cinema_anim, pl->mouth_aperture, pl->emotion1, cine_blend_of(pl), skin));
+        if (confetti_pool && posed && pl->corpse && !translucent) confetti_track_head(m, pl, skin);   /* GRUNT BIRTHDAY PARTY: the head marker of a corpse with a fountain */
         if (CORTANA_HAIR && m->cortana && m->hair && posed && !(translucent && mc_mark && mc_mark <= MATCAP_SKIN_SLOTS))
             cortana_hair_apply(m, skin);   /* CORTANA HAIR: her Halo 2 idle's hair loop on this fresh pose */
         if (!translucent && placement_matcap && mode == IMPOSTOR_DRAW_NEAR && fade >= 1.0f && m->has_sheen && m->env && armour_refl >= VIDEO_REFL_MEDIUM) {
@@ -22241,6 +22357,7 @@ static float dd_map_ceiling(void) {
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
 static void video_apply_options(const video_t *video) {
     flash_sens = video_flashlight_sens(video);
+    skull_option = video && video->skull_party;   /* SKULLS > GRUNT BIRTHDAY PARTY (issue #33); skull_party_on() adds the campaign-only gate */
     campaign_half_fov =(float)video->campaign_fov * (0.01745329252f * 0.5f);
     {   /* the shape squeeze (menu.h video_xsq) for the mode that is ACTIVE, not the one the menu asks for (a wide fallback runs at 640x480); 768x480 has no 4:3 */
         const int res = screen_wide ? VIDEO_RES_WIDE : screen_low ? 0 : VIDEO_RES_DEFAULT;
@@ -24483,6 +24600,7 @@ static void render_world(void) {
     stats_present_ns=last_render_ns();
     draw_space_backdrop();
     firefight_draw(0);   /* FIREFIGHT: the floor and the props, after the sky */
+    confetti_draw();   /* GRUNT BIRTHDAY PARTY: the confetti, flat opaque quads (nothing with the option off) */
     draw_list(0);
 #if DCE_MULTIPLAYER
     mp_cloth_draw();   /* F15.flag: the flags' cloth after the opaque models */
@@ -27142,18 +27260,18 @@ static void world_sound(const float pos[3],uint32_t sound,int volume) {
 /* The powerups' pickup sounds (OpenCE equipment.c :64 equipment_handle_pickup: the equipment tag's `pickup sound`, unspatialized, volume 1): health pack `pickup_health`, over shield
  * `pickup_dbl_shield`, active camouflage `pickup_invis`. weapons.bin items carry no sound field, so the tags are found BY NAME while the tag names are still loaded (the campaign sound
  * preload, before TAGNAMES drops them) and preloaded; a map whose sfx bank lacks one plays nothing (the same tags every map's equipment names, a10 .. d40). */
-static uint32_t pickup_snd[3] = { WPN_NONE, WPN_NONE, WPN_NONE };   /* health, over shield, camouflage */
+static uint32_t pickup_snd[4] = { WPN_NONE, WPN_NONE, WPN_NONE, WPN_NONE };   /* health, over shield, camouflage, [3] the GRUNT BIRTHDAY PARTY fanfare (her own sound, not an equipment tag) */
 static uint32_t water_snd[2] = { WPN_NONE, WPN_NONE };               /* matg sounds[0] enter_water, sounds[1] exit_water */
 static int listener_wet = -1;                                        /* the camera was under water last frame (-1: not yet known) */
 static void pickup_sounds_find(void) {
-    static const char *const names[3] = { "sound\\sfx\\ui\\pickup_health", "sound\\sfx\\ui\\pickup_dbl_shield", "sound\\sfx\\ui\\pickup_invis" };
-    for (int k = 0; k < 3; k++) pickup_snd[k] = WPN_NONE;
+    static const char *const names[4] = { "sound\\sfx\\ui\\pickup_health", "sound\\sfx\\ui\\pickup_dbl_shield", "sound\\sfx\\ui\\pickup_invis", "sound\\sfx\\ui\\grunt_birthday_party" };
+    for (int k = 0; k < 4; k++) pickup_snd[k] = WPN_NONE;
     for (uint32_t t = 0, n = asset_tag_count(); t < n; t++) {
         const char *name = asset_tag_name(t);
         if (!name) continue;
-        for (int k = 0; k < 3; k++) if (pickup_snd[k] == WPN_NONE && !strcmp(name, names[k])) pickup_snd[k] = t;
+        for (int k = 0; k < 4; k++) if (pickup_snd[k] == WPN_NONE && !strcmp(name, names[k])) pickup_snd[k] = t;
     }
-    for (int k = 0; k < 3; k++) if (pickup_snd[k] != WPN_NONE) preload_sound(pickup_snd[k]);
+    for (int k = 0; k < 4; k++) if (pickup_snd[k] != WPN_NONE) preload_sound(pickup_snd[k]);
     for (int k = 0; k < 2; k++) water_snd[k] = WPN_NONE;   /* the matg sounds: the plunge and the surface one-shots (sound_manager.c :3840-3905) */
     for (uint32_t t = 0, n = asset_tag_count(); t < n; t++) {
         const char *name = asset_tag_name(t);
@@ -27163,6 +27281,26 @@ static void pickup_sounds_find(void) {
     }
     for (int k = 0; k < 2; k++) if (water_snd[k] != WPN_NONE) preload_sound(water_snd[k]);
     listener_wet = -1;
+}
+
+/* A Grunt died of a headshot with the skull on (combat_event, after the death clip started and the body is in the pool): the fanfare and a fountain at its head. */
+static void confetti_party(const gameplay_actor_t *a) {
+    if (!confetti_pool) {
+        confetti_pool = memalign(32, sizeof(*confetti_pool));
+        if (!confetti_pool) return;
+        memset(confetti_pool, 0, sizeof(*confetti_pool));
+        confetti_init(&confetti_pool->c);
+    }
+    const int cs = corpse_find_by_actor(&corpse_pool, a->id);
+    const corpse_t *body = cs >= 0 ? corpse_get(&corpse_pool, cs) : NULL;
+    const float *feet = body ? body->pos : a->pos;
+    const float head[3] = { feet[0], feet[1], feet[2] + 0.44f };   /* the head centre until the draw pass hands over the marker (Junior: 0.44 wu above the feet, top 0.54) */
+    const int i = confetti_start(&confetti_pool->c, a->id, cs, head, feet[2]);
+    if (i >= 0 && i < CONFETTI_FOUNTAINS) {
+        memset(&confetti_pool->head[i], 0, sizeof(confetti_pool->head[i]));
+        memcpy(confetti_pool->feet[i], feet, 12);
+    }
+    if (pickup_snd[3] != WPN_NONE) sfx_play(pickup_snd[3], 255, 128);   /* her fanfare, baked about -6 dB; plays with the debug row on too; nothing is counted here */
 }
 
 /* sound_manager.c refresh_listener :3840-3905: the listener's underwater flag follows scenario_location_underwater at the camera; on a change the unspatialized matg sound plays: sounds[0]
@@ -29178,6 +29316,8 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         /* M4: the death clip, the body and the weapon's drop delay (units.c:6817). No clip (a model with no DCDA row): the weapon falls at once. */
         unsigned drop_delay=0;
         if(dead) actor_death_start(dead_slot,dead,&drop_delay);
+        /* GRUNT BIRTHDAY PARTY (issue #33): the player's headshot kill of a Grunt, skull on, campaign gameplay only. The headshot rule is OpenCE's own (damage.c:1229-1252, GP_HITF_KILLED_INSTANTLY), not the part alone. */
+        if(dead && skull_party_on() && dead->kind==GP_GRUNT && (dead->death_flags&GP_HITF_KILLED_INSTANTLY) && dead->death_source==-1 && !cinema_mode && !cinematic_on) confetti_party(dead);
         const wpn_variant_t *v=dead ? weapon_variant(dead->variant_tag) : NULL;
         /* FIREFIGHT / OUTPOST (Halo: DCE DEPARTURE from units.c:6817-6834, which always drops the weapon; her ask 2026-10-27): one roll of src/ff_loot.h's table, 50 % nothing */
         const int armed=dead && v && dead->weapon<WPN_TYPES && weapon_def(dead->weapon)->tag!=WPN_NONE;
@@ -34758,6 +34898,7 @@ after_input:
         }
         PROFILE_JOB(FP_FX, FX_TIMED(4, att_update(dt)));   /* attachment emitters (CE fidelity plan B1): new particles, then the pool moves */
         PROFILE_JOB(FP_FX, FX_TIMED(0, fx_update(&fx_pool, dt)));
+        confetti_frame(dt);   /* GRUNT BIRTHDAY PARTY: the fountain follows its body, emits what is due, ages the pieces */
         update_tracers(dt);
         rumble_tick(dt);
         was_walking = walk_mode;

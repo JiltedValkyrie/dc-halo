@@ -20,7 +20,7 @@ import sfx_areas  # noqa: E402
 import verify_build_inputs as vbi  # noqa: E402
 
 NAME = "sound\\sfx\\ui\\grunt_birthday_party"
-HOOK_LANDED = False   # flip with Senior's src/level.c hook: test_the_level_name_matches then REQUIRES the name in level.c
+HOOK_LANDED = True   # flip with Senior's src/level.c hook: test_the_level_name_matches then REQUIRES the name in level.c
 CAMPAIGN = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 
 
