@@ -628,6 +628,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.particles = VIDEO_PARTICLE_COUNT - 1;                                   /* EFFECTS: 256, ALL EMITTERS */
     v.vehicle_particles = VIDEO_VEHICLE_PARTICLE_COUNT - 1;                   /* EFFECTS: VEHICLE PARTICLES 100 % */
     v.flash_objects = 1;                                                      /* EFFECTS: ON */
+    v.skull_party = 0;                                                        /* SKULLS: off, a skull is campaign gameplay (the viewer has no Grunt kill) */
     *out = v;
 }
 

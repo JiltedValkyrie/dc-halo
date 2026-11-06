@@ -569,6 +569,7 @@ int weapon_has(const weapon_t *w, unsigned kind);
 unsigned weapon_count(const weapon_t *w);
 int weapon_can_autopick(const weapon_t *w, unsigned kind);          /* players.c:4318: a free slot, not already carried */
 int weapon_can_swap(const weapon_t *w, unsigned kind, float age);   /* units.c:1941 unit_approve_weapon_swap */
+void weapon_bandanna_refill(weapon_t *w);   /* BANDANNA skull (#33): reserves full, batteries fresh, once a frame */
 int weapon_take(weapon_t *w, unsigned kind, int loaded, int reserve, float age);   /* 1 taken, 0 refused */
 /* Remove the weapon in hand (units.c:7743 unit_drop_selected_weapon): the other becomes current. 1 = a fireable weapon to drop
  * with these values, 0 = its battery is spent, so it is deleted (units.c:7760), -1 = it is the only weapon: nothing happens. */

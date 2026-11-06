@@ -2294,9 +2294,62 @@ static void player_velocity(void) {
     CHECK(fabsf(game.player_vel[1]) < 0.001f, "and gone once it stands still");
 }
 
+/* GitHub #33 skulls in the core (Halo: DCE DEPARTURE, default OFF, the level passes the mask): MYTHIC doubles the body and shield of a hostile Grunt, Jackal or Elite and nobody else, BOOM stretches
+ * an area damage to twice the radius, and the found-skull pickup is taken whole once. */
+static void skull_effects(void) {
+    int elite = find_variant(GP_ELITE, 5.0f, 0.5f), grunt = find_variant(GP_GRUNT, 5.0f, 0.5f), marine = find_variant(GP_MARINE, 10.0f, 0.6f);
+    CHECK(elite >= 0 && grunt >= 0 && marine >= 0, "skull variants found");
+    if (elite < 0 || grunt < 0 || marine < 0) return;
+    const float where[3] = { 10, 0, 0 };
+    gameplay_init(&game, 1, 6);
+    gameplay_set_skulls(0);
+    int e0 = spawn_variant(elite, 1, GP_COVENANT, where, 0), g0 = spawn_variant(grunt, 2, GP_COVENANT, where, 0), m0 = spawn_variant(marine, 3, GP_HUMAN, where, 0);
+    const float eb = game.actors[e0].max_body, es = game.actors[e0].max_shield, gb = game.actors[g0].max_body, gs = game.actors[g0].max_shield, mb = game.actors[m0].max_body;
+    gameplay_set_skulls(GP_SKULL_MYTHIC);
+    int e1 = spawn_variant(elite, 11, GP_COVENANT, where, 0), g1 = spawn_variant(grunt, 12, GP_COVENANT, where, 0), m1 = spawn_variant(marine, 13, GP_HUMAN, where, 0);
+    CHECK(NEAR(game.actors[e1].max_body, 2.0f * eb, 1e-4f) && NEAR(game.actors[e1].max_shield, 2.0f * es, 1e-4f), "MYTHIC: an Elite has twice the body and shield");
+    CHECK(NEAR(game.actors[g1].max_body, 2.0f * gb, 1e-4f) && NEAR(game.actors[g1].max_shield, 2.0f * gs, 1e-4f), "MYTHIC: a Grunt has twice the body and shield");
+    CHECK(NEAR(game.actors[m1].max_body, mb, 1e-4f), "MYTHIC: a Marine is unchanged");
+    CHECK(NEAR(game.actors[e1].health, game.actors[e1].max_body, 1e-4f) && NEAR(game.actors[e1].shield, game.actors[e1].max_shield, 1e-4f), "MYTHIC: it starts full");
+    gameplay_set_skulls(0);
+    int e2 = spawn_variant(elite, 21, GP_COVENANT, where, 0);
+    CHECK(NEAR(game.actors[e2].max_body, eb, 1e-4f), "the skull off: the numbers are the game's again");
+    gameplay_set_skulls(0xFFu);
+    int e3 = spawn_variant(elite, 31, GP_COVENANT, where, 0);
+    CHECK(NEAR(game.actors[e3].max_body, 2.0f * eb, 1e-4f), "a mask keeps only the skulls the core knows (MYTHIC stays, nothing else changes)");
+    /* a record restore with the skull toggled between runs: the saved health is kept but never above the recomputed maximum (the non-fresh branch of gameplay_set_actor_variant) */
+    gameplay_set_skulls(GP_SKULL_MYTHIC);
+    int r1 = spawn_variant(elite, 41, GP_COVENANT, where, 0);
+    CHECK(r1 >= 0, "restore actor spawned");
+    if (r1 >= 0) {
+        game.actors[r1].health = 2.0f * eb;   /* full under MYTHIC */
+        game.actors[r1].shield = 2.0f * es;
+        game.actors[r1].from_record = 1;
+        gameplay_set_skulls(0);               /* the run was saved with MYTHIC on, loaded with it off */
+        gameplay_set_actor_variant(&game, r1, game.actors[r1].variant);
+        CHECK(NEAR(game.actors[r1].max_body, eb, 1e-4f) && NEAR(game.actors[r1].health, eb, 1e-4f) && NEAR(game.actors[r1].shield, es, 1e-4f), "MYTHIC off after a save made with it on: health and shield are clamped to the normal maximum");
+        game.actors[r1].health = 0.5f * eb;   /* hurt, then loaded with MYTHIC on */
+        gameplay_set_skulls(GP_SKULL_MYTHIC);
+        gameplay_set_actor_variant(&game, r1, game.actors[r1].variant);
+        CHECK(NEAR(game.actors[r1].max_body, 2.0f * eb, 1e-4f) && NEAR(game.actors[r1].health, 0.5f * eb, 1e-4f), "MYTHIC on after a save made with it off: the saved health is kept, not topped up");
+    }
+    gameplay_set_skulls(0);
+    /* the found-skull pickup: kind SKULL, amount = skull + 1, taken whole by walking into it, then gone for good */
+    gameplay_init(&game, 1, 7);
+    gameplay_collected_t got;
+    CHECK(gameplay_spawn_pickup(&game, 0x53000004u, 0, GP_PICKUP_SKULL, 5, player) >= 0, "the skull pickup spawns");
+    CHECK(gameplay_collect(&game, player, 0, &got, NULL) && got.kind == GP_PICKUP_SKULL && got.amount == 5, "walking into it takes it whole");
+    CHECK(!gameplay_collect(&game, player, 0, &got, NULL) && gameplay_spawn_pickup(&game, 0x53000004u, 0, GP_PICKUP_SKULL, 5, player) == GP_SPAWN_DEAD, "taken: it is gone for the run");
+    CHECK(gameplay_spawn_pickup(&game, 0x53000005u, 0, GP_PICKUP_SKULL, 0, player) == GP_SPAWN_INVALID, "a skull pickup with no skull is refused");
+    const float far_away[3] = { 5, 0, 0 };
+    gameplay_spawn_pickup(&game, 0x53000006u, 0, GP_PICKUP_SKULL, 1, far_away);
+    CHECK(!gameplay_collect(&game, player, 0, &got, NULL), "out of reach it stays");
+}
+
 static void combat_a10(void) {
     player_velocity();
     combat_rows_and_pools();
+    skull_effects();
     player_hit_table();
     ally_and_friendly_hits();
     headshots();

@@ -882,6 +882,8 @@ void gameplay_set_body_test(gameplay_body_test_fn fn) { body_test_fn = fn; }
 static int perception_on;   /* default off: sense() is the flat 18 wu */
 static const wpn_percep_t *perception_rows_override;
 static unsigned perception_rows_override_count;
+static unsigned skull_mask;   /* gameplay_set_skulls: GP_SKULL_* the level asked for (0 outside the campaign) */
+void gameplay_set_skulls(unsigned mask) { skull_mask = mask & (GP_SKULL_MYTHIC | GP_SKULL_BOOM); }
 void gameplay_set_perception(int on) { perception_on = on != 0; }
 void gameplay_set_perception_rows(const wpn_percep_t *rows, unsigned count) { perception_rows_override = rows; perception_rows_override_count = rows ? count : 0; }
 void gameplay_set_speed_scale(int slot, float scale) { if (slot >= 0 && slot < GP_MAX_ACTORS) actor_speed_scale[slot] = scale > 0.05f && scale < 8.0f ? scale : 0.0f; }
@@ -1299,6 +1301,7 @@ int gameplay_set_actor_variant(gameplay_t *g, int slot, int index) {
     }
     float max_body = body * team_row(g, WPN_DIFF_ENEMY_VITALITY, enemy);
     float max_shield = shield * team_row(g, WPN_DIFF_ENEMY_SHIELD, enemy);
+    if ((skull_mask & GP_SKULL_MYTHIC) && enemy && (a->kind == GP_GRUNT || a->kind == GP_JACKAL || a->kind == GP_ELITE)) { max_body *= 2.0f; max_shield *= 2.0f; }   /* MYTHIC (#33): Covenant infantry, twice the vitality, after the difficulty row */
     /* a fresh actor (still at the spawn numbers) starts full; one restored from its record, hurt or given a health keeps it */
     int fresh = a->vlink == GP_VLINK_UNSET && !a->from_record && a->health == a->max_body && a->shield == a->max_shield;
     a->max_body = max_body; a->max_shield = max_shield;
@@ -3550,6 +3553,7 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
                         float lower, float lo, float hi, float falloff, float cutoff, float core, uint32_t flags, unsigned damage_slot,
                         const gameplay_world_t *world) {
     if (cutoff <= 0.0f) return;
+    if (skull_mask & GP_SKULL_BOOM) { cutoff *= 2.0f; falloff *= 2.0f; }   /* BOOM (#33): the blast reaches twice as far, the damage ramp stretched with it */
     float delta = cutoff - falloff, limit2 = cutoff * cutoff;
     uint32_t source = GP_INVALID_ID;
     if (def && def->render_class == WPN_RENDER_GRENADE && owner == -1) source = GP_DAMAGE_SOURCE_FRAG_GRENADE;
@@ -4660,7 +4664,7 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         gameplay_pickup_t *p = &g->pickups[i];
         if (!p->occupied) continue;
-        if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD || p->kind == GP_PICKUP_CAMO) {
+        if (p->kind == GP_PICKUP_HEALTH || p->kind == GP_PICKUP_SHIELD || p->kind == GP_PICKUP_CAMO || p->kind == GP_PICKUP_SKULL) {
             /* players.c:4494 player_examine_nearby_objects: objects_in_sphere (objects.c:2234) hands over the powerup whose bounding
              * sphere touches the unit's, no sight test, and player_handle_powerup_equipment takes it at once (no button): cyborg 0.45
              * about node 0 (the pelvis), health pack 0.17, over shield 0.10 (a10 tags). The port has no node 0 for the player: the pill
@@ -4713,6 +4717,8 @@ int gameplay_collect_inventory(gameplay_t *g, const float pos[3], const gameplay
             g->player.over_charging = 1;
             if (g->player.shield <= 0.0f) g->player.shield = 1.0f;   /* 0.01 of the maximum */
             g->player.shield_stun = 0;
+        } else if (p->kind == GP_PICKUP_SKULL) {
+            /* a found skull (#33): taken whole, the level sets the found bit */
         } else if (p->kind == GP_PICKUP_SUPPLY) {
             /* FIREFIGHT / OUTPOST loot (Halo: DCE DEPARTURE, src/ff_loot.h): taken whole, the level pays the SUPPLY */
         } else if (p->kind >= GP_PICKUP_AMMO) {   /* weapons.c:1084: the magazine object's rounds, up to the room left */

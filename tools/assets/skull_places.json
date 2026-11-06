@@ -2,10 +2,10 @@
  "_comment": "Found-skull pickup places (GitHub #33), one final pick per skull from the session skull table (scenario placements + collision probes, none invented). bsp = index in the scenario structure bsps (a10: a10a=0; a30: a30_a=0; b30: b30a=0, b30b=1; c40: c40_a=0, c40_b=1). confidence is the table tag. Grunt Birthday Party has no place (effect only).",
  "skulls": ["bandanna", "grunt_birthday_party", "iron", "mythic", "boom", "famine", "pinata"],
  "places": [
-  {"map": "b30", "skull": "bandanna", "bsp": 1, "x": 6.0, "y": -13.06, "z": -10.1, "confidence": "med-high", "source": "b30 holo control ring machine #0 (6.0, -13.06, -13.04); b30b collision: chamber floor -15.0, ceiling -10.0"},
+  {"map": "b30", "skull": "bandanna", "bsp": 1, "x": 15.25, "y": -29.25, "z": -11.1, "confidence": "med-high", "source": "b30 side duct end off the shaft A control chamber (holo control ring machine #0 at (6.0, -13.06, -13.04)); b30b collision: duct floor -11.95, ceiling -10.65, walkable from the chamber; reach checked against the 0.55 wu pickup reach (Junior 2026-11-06)"},
   {"map": "a10", "skull": "iron", "bsp": 0, "x": -62.0, "y": -2.2, "z": 0.6, "confidence": "low-med", "source": "a10 oxy tanks #122 / #123 (-61.87, -1.5, 0.01) / (-62.1, -2.2, 0.01); a10a collision floor 0.0, ceiling 3.8; platform side assumed +x"},
   {"map": "a30", "skull": "mythic", "bsp": 0, "x": 57.04, "y": -51.17, "z": 57.6, "confidence": "med", "source": "a30 boulder_granite_gigantic #508 (57.04, -51.17, 57.64); waterfall emitter #0 (54.14, -46.24, 58.45)"},
-  {"map": "a30", "skull": "boom", "bsp": 0, "x": -90.0, "y": -64.0, "z": 60.0, "confidence": "low-med", "source": "a30 cave_entrance volume; a30_a collision top surface z 60 at (-90, -64); pipe side unknown"},
+  {"map": "a30", "skull": "boom", "bsp": 0, "x": -90.0, "y": -64.0, "z": 60.75, "confidence": "low-med", "source": "a30 cave_entrance volume; a30_a collision top surface z 60 at (-90, -64), pick raised 0.75 (60.0 was inside the rock); pipe side unknown"},
   {"map": "b30", "skull": "famine", "bsp": 0, "x": -34.3, "y": 44.5, "z": 6.6, "confidence": "high", "source": "b30 shrub_large #277 (-34.41, 45.23, 6.56), #278 (-34.25, 43.6, 6.6), #279 (-32.29, 44.85, 6.78); pelican_crashed #675 (-21.45, 45.76, 3.07)"},
   {"map": "c40", "skull": "pinata", "bsp": 1, "x": 203.0, "y": -450.0, "z": 91.0, "confidence": "low", "source": "c40 trigger volumes bsp 1,6 / bsp 6,1 (x 194-207, y -454..-447, z 85-91); Banshees #24 / #41 at (192.47, -445.7, 86.75) / (189.11, -447.34, 86.75); roof z unresolved"}
  ]

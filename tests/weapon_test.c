@@ -1130,10 +1130,43 @@ static void shotgun(const char *path) {
     CHECK(fabsf(w.reload_t - (float)enter * TICK) < 1e-4f, "its first cycle is the enter animation");
 }
 
+/* BANDANNA (GitHub #33): once a frame every carried gun's reserve is put back to its maximum and a battery weapon's age to 0; the magazine and the reload stay the game's own. */
+static void bandanna(int with_file) {
+    weapon_t w;
+    weapon_init(&w);
+    weapon_give(&w, WPN_RIFLE, 120);
+    const int pistol_max = weapon_def(WPN_PISTOL)->rounds_total_maximum, rifle_max = weapon_def(WPN_RIFLE)->rounds_total_maximum;
+    w.mag = 3; w.reserve = 0;   /* the pistol, empty reserve */
+    weapon_bandanna_refill(&w);
+    CHECK(w.mag == 3 && w.reserve == pistol_max, "BANDANNA: the active gun's reserve is full, the magazine is not touched (mag %d reserve %d of %d)", w.mag, w.reserve, pistol_max);
+    weapon_select(&w, WPN_RIFLE);
+    w.slots[WPN_PISTOL].reserve = 0;
+    w.reserve = 7;
+    weapon_bandanna_refill(&w);
+    CHECK(w.reserve == rifle_max && w.slots[WPN_PISTOL].reserve == pistol_max, "BANDANNA: the carried gun and the one on the back are both full (%d %d)", w.reserve, w.slots[WPN_PISTOL].reserve);
+    CHECK(!w.slots[WPN_SHOTGUN].owned || w.slots[WPN_SHOTGUN].reserve <= weapon_def(WPN_SHOTGUN)->rounds_total_maximum, "BANDANNA: a gun not carried is not given");
+    weapon_init(&w);
+    w.mag = 0; w.reserve = 0;
+    weapon_bandanna_refill(&w);
+    weapon_update(&w, TICK, 0, 0, eye, dir);   /* the reload still plays (66 ticks) and finds the reserve there */
+    int ticks = 0;
+    while (w.mag == 0 && ticks < 200) { weapon_update(&w, TICK, 0, 0, eye, dir); ticks++; }
+    CHECK(ticks == 66 && w.mag == 12, "BANDANNA: an empty gun still reloads (%d ticks, mag %d)", ticks, w.mag);
+    if (with_file) {
+        weapon_init(&w);
+        weapon_give(&w, WPN_PLASMA_PISTOL, 0);
+        weapon_select(&w, WPN_PLASMA_PISTOL);
+        w.age = 0.9f; w.heat = 0.5f;
+        weapon_bandanna_refill(&w);
+        CHECK(w.age == 0.0f && w.heat == 0.5f, "BANDANNA: a battery is fresh, the heat is left alone (age %f heat %f)", w.age, w.heat);
+    }
+}
+
 int main(int argc, char **argv) {
     CHECK(coll_load(argc > 1 ? argv[1] : "assets_build/a10/bsp/a10a.dcc") == 0, "load collision");
     magazine_weapons();
     melee_swing();   /* the built-in pistol */
+    bandanna(0);   /* the built-in guns (the plasma pistol has no battery before the file is read) */
     if (argc > 2) {
         file_matches_builtin(argv[2]);
         v3_tables();
@@ -1148,6 +1181,7 @@ int main(int argc, char **argv) {
         melee_swing();
         magazine_weapons();   /* the file's pistol and rifle behave as the built-in ones */
         plasma();
+        bandanna(1);   /* ... and the file's battery weapons */
         inventory();
         if (argc > 3) { shotgun(argv[3]); v4_c40(argv[3]); }
         else printf("SKIP shotgun and c40 v4 tests: no c40 weapons.bin given\n");

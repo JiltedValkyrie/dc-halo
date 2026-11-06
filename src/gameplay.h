@@ -106,7 +106,12 @@ enum { GP_PICKUP_HEALTH, GP_PICKUP_SHIELD, GP_PICKUP_GRENADE,
        GP_PICKUP_AMMO = GP_PICKUP_WEAPON + GP_WEAPON_KINDS,
        GP_PICKUP_SUPPLY = GP_PICKUP_AMMO + GP_WEAPON_KINDS,
        GP_PICKUP_CAMO = GP_PICKUP_SUPPLY + 1,   /* the active camouflage powerup (equipment powerup type 3): `amount` carries its hud item message, one pickup */
-       GP_PICKUP_KINDS = GP_PICKUP_CAMO + 1 };
+       GP_PICKUP_SKULL = GP_PICKUP_CAMO + 1,    /* a found-skull marker (GitHub #33, Halo: DCE DEPARTURE, src/skull_places.h): `amount` is the skull index + 1, taken whole by walking into its reach, floats (no drop physics) */
+       GP_PICKUP_KINDS = GP_PICKUP_SKULL + 1 };
+/* Skulls that change the numbers in here (GitHub #33; Halo: DCE DEPARTURE, default OFF, single-player campaign only: the level passes the mask, 0 in FIREFIGHT / OUTPOST / a match).
+ * MYTHIC: a Grunt, Jackal or Elite spawns with twice the body and shield vitality. BOOM: every area damage (grenades, rockets, vehicles, pops) reaches twice as far. */
+enum { GP_SKULL_MYTHIC = 1, GP_SKULL_BOOM = 2 };
+void gameplay_set_skulls(unsigned mask);
 /* Powerups (OpenCE game/players.c player_handle_powerup_equipment :4398-4471, objects/damage.c object_double_charge_shield :531, units/units.c :5621-5670, ai/actor_perception.c :4181):
  * GP_PICKUP_SHIELD is the over shield: taken only at a shield of 100 % or less, it starts the over charge (shield +1/30 of its maximum a tick up to 300 %, all damage then goes to the shield),
  * above 100 % it decays 0.00074074 of the maximum a tick (damage.c :2043-2075). GP_PICKUP_CAMO sets the camo timer (every active camouflage tag: 45 s, the port does not export the tag's
