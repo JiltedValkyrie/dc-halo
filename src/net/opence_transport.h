@@ -55,7 +55,7 @@ typedef struct {
     uint32_t connection_generation; /* caller-owned monotonic admission identity */
     uint16_t server_port, local_port, tx_size, tx_used;
     int tcp_fd, udp_fd;
-    uint8_t phase, error, searches, tx_session, polling, session_error;
+    uint8_t phase, error, searches, tx_session, polling, session_error, slow_line;
 } opence_transport_t;
 
 typedef void (*opence_transport_callback_t)(void *context, unsigned medium,
