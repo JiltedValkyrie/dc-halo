@@ -134,7 +134,9 @@ The final POC bar is: **CROSSPLAY OFF remains ordinary DCE; CROSSPLAY ON display
 
 ## 7. Test host (added 2026-11-06)
 
-`halo-test-server.py` in the lane's evidence folder runs unmodified OpenCE `--server` on this PC. It has `public` and `private` modes. The standing instance is now public at the owner's request, so strangers may join: do not switch it private or stop it without asking, and use a per-run host on another port or address for a clean lobby.
+**The official server runs on the VPS, not this PC:** "Halo Dreamcast Edition Official", shown as "Halo Dreamcast" on the wire because the listing name is cut at 15 characters. Its README is in the lane's evidence folder under `vps-official`.
+
+`halo-test-server.py` in the lane's evidence folder runs unmodified OpenCE `--server` on this PC. It is LAN only, unless switched with `halo-test-server.py public`, and strangers may join while it is public. Use a per-run host on another port or address for a clean lobby.
 
 - **Use:** `start`, `status`, `stop`. Start it from PowerShell `Start-Process`, because a shell `timeout` wrapper kills it.
 - **Address:** read at run time; port 5150. It refuses to start if the port is taken.
