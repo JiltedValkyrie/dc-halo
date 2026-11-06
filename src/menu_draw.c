@@ -1759,7 +1759,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     int k = 0;
     list_row(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
     list_row_ex(p, k++, "MAP", map_value, m->mp_row == MP_ROW_MAP, map_off ? LIST_VALUE_DIM : 0);
-    if (lan) list_row_ex(p, k++, "CROSSPLAY", lan_xplay_names[lx], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
+    if (lan && !m->mp_round_edit) list_row_ex(p, k++, "CROSSPLAY", lan_xplay_names[lx], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
     list_row_ex(p, k++, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS, locked ? LIST_DIM : 0);
     list_row_ex(p, k++, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
     list_row(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
