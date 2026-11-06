@@ -1,9 +1,9 @@
 /* MP connect values, her rule 11-05: the only connect check is the version. No disc read, no worker, no wait: begin/poll answer on the next poll from the build
- * (src/net/mp_data_kos.c, src/net_version.h). -1 map: build only, before JOIN. 0..12: build + that map's value. Game-thread calls only. */
+ * (src/net/mp_data_kos.c, src/net_version.h). -1 map: build only, before JOIN. 0..15: build + that map's value. Game-thread calls only. */
 #ifndef DCE_MP_DATA_H
 #define DCE_MP_DATA_H
 #include <stdint.h>
-#define MP_DATA_CE_MAPS 13
+#define MP_DATA_NET_MAPS 16   /* every row of map.c mp_maps: the 13 CE maps and the 3 hosted Halo 2 maps (F-MP-MAPS-ONLINE) */
 typedef struct { uint32_t build, map_crc; int error; } mp_data_result_t;
 int mp_data_begin(int map);             /* 0 started, -1 busy/unavailable */
 int mp_data_poll(mp_data_result_t *r);  /* 1 success, -1 no request */

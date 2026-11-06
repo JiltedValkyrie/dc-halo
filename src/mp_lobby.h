@@ -32,7 +32,7 @@ typedef struct {
 } mp_lobby_t;
 /* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap. */
 static inline int mp_lobby_rules_valid(const net_match_t *m) {
-    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_CE_MAPS && m->gametype <= 1 &&
+    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_NET_MAPS && m->gametype <= 1 &&
            (m->score == 10 || m->score == 15 || m->score == 25 || m->score == 50);
 }
 static inline void mp_lobby_games_reset(mp_lobby_t *l) {

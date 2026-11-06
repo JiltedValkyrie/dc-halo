@@ -135,7 +135,7 @@ int main(void) {
     CHECK(lobbies[1].play.s.state == NET_S_REFUSED && lobbies[1].play.s.reason == NET_R_BUILD);
     CHECK(!lobbies[1].checked);
 
-    reset(); match.map=MP_DATA_CE_MAPS; CHECK(open_peer(0)==0);
+    reset(); match.map=MP_DATA_NET_MAPS; CHECK(open_peer(0)==0);
     CHECK(lobbies[0].data_error == NET_R_GAMETYPE && !data_jobs[0] && !mock_opens[0]);
     reset(); match.gametype=2; CHECK(open_peer(0)==0);
     CHECK(lobbies[0].data_error == NET_R_GAMETYPE && !data_jobs[0]);
