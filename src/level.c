@@ -41807,7 +41807,10 @@ MP_NV_SMALL static void mp_level_vehicles_guest(float dt, float focus[3]) {
 
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
 static void mp_level_step(mp_run_t *r) {
-    if (mp_mode == 2 && r->online.ticket.role != NET_ROLE_HOST) return;   /* guest authority is received, never simulated here */
+    if (mp_mode == 2 && r->online.ticket.role != NET_ROLE_HOST) {   /* guest authority is received, never simulated here */
+        if (!r->match.game.over) mp_target_step(r);   /* F15.names: the crosshair's name is local on every console */
+        return;
+    }
     mp_match_t *m = &r->match;
     const int n = m->game.count;
     mp_level_sound_start(r, mp_sound_queue_update(&r->sq));   /* game_engine_update_multiplayer_sound, every game tick */
