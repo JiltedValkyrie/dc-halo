@@ -5,11 +5,20 @@
 #define DCE_NET_CEILING_H
 #include <stdint.h>
 
+#if defined(NET_CEILING_AB) && NET_CEILING_AB
+/* 10 against 7.5 Hz, turn about, so a line that changes mid-session (seen 11-05: 7% loss, then 0.1%) hits both rates. 12 min, then 7.5 holds. */
+#ifndef NET_CEILING_STEP_TICKS
+#define NET_CEILING_STEP_TICKS 3600u   /* 120 s */
+#endif
+#define NET_CEILING_STEPS 6u
+static const uint8_t net_ceiling_hz2[NET_CEILING_STEPS] = { 20, 15, 20, 15, 20, 15 };   /* rate x 2 */
+#else
 #ifndef NET_CEILING_STEP_TICKS
 #define NET_CEILING_STEP_TICKS 1350u   /* 45 s */
 #endif
 #define NET_CEILING_STEPS 4u
 static const uint8_t net_ceiling_hz2[NET_CEILING_STEPS] = { 20, 25, 30, 40 };   /* rate x 2: 10, 12.5, 15, 20 Hz */
+#endif
 
 typedef struct { uint32_t last; uint8_t valid; } net_ceiling_t;
 
