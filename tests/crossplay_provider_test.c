@@ -26,7 +26,6 @@ static int modem_on;
 int crossplay_platform_modem(void) { return modem_on; }
 int crossplay_route_available(void) { return route_on; }
 int crossplay_route_join(void *m, const crossplay_row_t *r) { (void)m; (void)r; return 0; }
-int crossplay_platform_on_modem(void) { return 0; }
 int crossplay_platform_link(void) { link_opens++; return link_state; }
 void crossplay_platform_link_close(void) { link_closes++; }
 uint32_t crossplay_platform_ms(void) { return now_ms; }
@@ -318,6 +317,13 @@ static void official_tests(void) {
     crossplay_provider_refresh(); drain();
     CHECK(v->count == 1 && v->rows[0].official && v->feed_down);
     ca_present = 1;
+    crossplay_provider_cancel();
+    while (!crossplay_provider_drained()) crossplay_provider_poll();
+    /* No route: the pin does not make the row joinable. */
+    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL; route_on = 0;
+    crossplay_provider_refresh(); drain();
+    CHECK(v->count == 1 && v->rows[0].official && !v->rows[0].joinable && v->rows[0].reason == CP_REASON_ROUTE);
+    route_on = 1; mock_error = 0;
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
     (void)stranger;

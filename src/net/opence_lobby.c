@@ -36,7 +36,7 @@ int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char 
     l->generation = generation; l->host_ip = XP_ROUTE_IP; l->host_port = XP_GAME_PORT; l->route_invite = invite;
     if (!opence_transport_init(&l->transport, &l->session, xp_route_io(), NULL, "Halo DCE", player,
             l->udp, sizeof l->udp)) return -1;
-    { extern int net_link_on_modem(void); l->transport.slow_line = (uint8_t)net_link_on_modem(); }
+    l->transport.slow_line = net_link_type() == NET_LINK_MODEM;
     if (mp_data_begin_native(MAP_MP_DEFAULT, &l->content) < 0) {
         opence_transport_close(&l->transport);
         return -1;
