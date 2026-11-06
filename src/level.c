@@ -1051,6 +1051,9 @@ static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *ro
 static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the flag / ball model rows */
 static void mp_cloth_draw(void);   /* the flags' cloth, after the opaque models (below mp_art_sync) */
 static void mp_art_sync(void);   /* sync_actor_models: the flag, ball and track flags of the match's type */
+static int skull_art_wanted(void);   /* load_models: this map's BSP has a skull place (#33) */
+static uint32_t skull_art_row(const uint32_t *table, uint32_t mcount, uint8_t *row);   /* load_models: the skull model's parked row */
+static void skull_art_sync(void);   /* sync_actor_models: the skulls as placements */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
 #define MP_DRAW_OPTION VIDEO_DRAW_MP   /* F15.d (her b3 item 2), 100 % since F-MP-DRAW-100 (her order 2026-11-06; menu.h VIDEO_DRAW_MP); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
@@ -7662,6 +7665,55 @@ static void placement_visibility(placement_t *p) {
         if(hit) p->reach[c>>5]|=1u<<(c&31);
     }
 }
+/* #33 SKULL MODEL (Halo: DCE DEPARTURE, addition: OpenCE retail has no skull pickups; Lead's go 2026-11-06). The skull is the map pak's `weapons\ball\ball` MODEL (tools/assets/skull_model.py bakes it as the last step of
+ * a10 a30 b30 c40 d40: 358 vertices, 392 triangles, 11.5 KB RAM, one opaque 32 x 32 RGB565 shader = 2.7 KB VRAM, no detail layer), found by named_tag("edom", ...) and ff_pak_has like the MP ball (mp_art_rows).
+ * load_models adds ONE parked row (skull_art_row) when this map's BSP has a shipped skull place, so the model and its texture load; the parked row never draws. Each frame the skulls are appended as placements
+ * (skull_art_sync): every FREE place within SKULL_SEE_REACH of the camera, and every dropped skull ('T' pickup) in the pool, turning once in 10 s. With the model in the pak the glint markers are not drawn
+ * (skull_markers_draw); a map without the pak entry keeps the glint. Cost: ~0.6 KB text, 0 bss beyond 12 B, 11.5 KB RAM + 2.7 KB VRAM per campaign map that has a skull place, nothing elsewhere. */
+#define SKULL_ART_PARK_Z (-8000.0f)   /* the parked row stands here and never draws */
+#define SKULL_ART_PLACE 4             /* placements a frame appends: the places of one BSP (2) and a dropped skull or two */
+#define SKULL_ART_SCALE 2.0f          /* the model is ~0.08 wu across: twice that reads from a few wu (look constant; Gouache / her call) */
+static uint32_t skull_art_tag = UINT32_MAX;   /* the model tag of this load (UINT32_MAX none) */
+static int skull_art_model = -1;              /* its models[] index once bound, -1 none */
+static uint8_t skull_art_bound, skull_art_used;   /* skull_art_used: the placements this frame's skull_art_sync appended (capped at SKULL_ART_PLACE) */
+static int skull_art_wanted(void) {
+    if (!campaign_mode || firefight_mode || mp_mode) return 0;
+    return skull_place_next(NULL) != NULL;
+}
+static void skull_art_put(const float pos[3], float yaw) {
+    if (skull_art_used >= SKULL_ART_PLACE || placement_count >= placement_capacity) return;   /* the reserved slots only: a dropped skull never eats a vehicle's or a rider's */
+    skull_art_used++;
+    placement_t *p = &placements[placement_count++];
+    memset(p, 0, sizeof(*p));
+    p->model = (uint16_t)skull_art_model; p->actor = -1; p->device = -1; p->script_name = -1; p->scale = SKULL_ART_SCALE;
+    memcpy(p->pos, pos, sizeof(p->pos));
+    rotation(yaw, 0.0f, 0.0f, p->r);
+    p->anim.anim = -1;
+    placement_visibility(p);
+}
+static void skull_art_sync(void) {
+    if (skull_art_tag == UINT32_MAX || !skull_world_ok() || cinematic_on) return;
+    if (!skull_art_bound) {   /* the first frame: the parked row's model (load_models may skip a row) */
+        skull_art_bound = 1;
+        for (uint32_t i = 0; i < static_placement_count; i++) {
+            placement_t *p = &placements[i];
+            if (p->pos[2] == SKULL_ART_PARK_Z && models[p->model].tag == skull_art_tag) { skull_art_model = p->model; p->hidden = 1; break; }
+        }
+        printf("SKULL art: model %d\n", skull_art_model);
+    }
+    if (skull_art_model < 0) return;
+    skull_art_used = 0;
+    const float spin = (float)(gameplay.tick % 300u) * (6.2831853f / 300.0f);
+    for (const skull_place_t *s = skull_place_next(NULL); s; s = skull_place_next(s)) {
+        const float dx = s->pos[0] - cam[0], dy = s->pos[1] - cam[1], dz = s->pos[2] - cam[2];
+        if (dx * dx + dy * dy + dz * dz > SKULL_SEE_REACH * SKULL_SEE_REACH || !skull_free(s->skull)) continue;
+        skull_art_put(s->pos, spin);
+    }
+    for (int i = 0; i < GP_MAX_PICKUPS; i++) {   /* a dropped skull lies where it fell */
+        const gameplay_pickup_t *p = &gameplay.pickups[i];
+        if (p->occupied && p->kind == GP_PICKUP_SKULL && (p->id >> 24) == 0x54u) skull_art_put(p->pos, spin);
+    }
+}
 
 /* Door collision: each door machine's OpenCE coll tag, baked by tools/assets/convert_door_collision.py into doorcoll.pak
  * ('DCD2' | n | n x {model tag, first part, part count} | parts x {to_node 3x4, offset, size, node, pad, lo, hi} | DCCB blobs). OpenCE collides the
@@ -9366,6 +9418,17 @@ static int ff_pak_has(const uint32_t *table, uint32_t mcount, uint32_t tag) {
     for (uint32_t k = 0; k < mcount; k++) if (table[k * 3] == tag) return 1;
     return 0;
 }
+static uint32_t skull_art_row(const uint32_t *table, uint32_t mcount, uint8_t *row) {
+    skull_art_tag = UINT32_MAX; skull_art_model = -1; skull_art_bound = 0;
+    const uint32_t tag = named_tag("edom", "weapons\\ball\\ball");
+    if (tag == UINT32_MAX || !ff_pak_has(table, mcount, tag)) { printf("SKULL art: no weapons\\ball\\ball on this map, the glint stays\n"); return 0; }
+    const float f[6] = { 0.0f, 0.0f, SKULL_ART_PARK_Z, 0.0f, 0.0f, 0.0f };
+    memset(row, 0, PL_ROW_BYTES);
+    memcpy(row, &tag, 4);
+    memcpy(row + 4, f, sizeof(f));
+    skull_art_tag = tag;
+    return 1;
+}
 static uint32_t firefight_ring_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows) {
     uint32_t tags[FF_RING_ITEMS];
     for (unsigned i = 0; i < FF_RING_ITEMS; i++) tags[i] = UINT32_MAX;
@@ -9652,6 +9715,11 @@ static int load_models(const char *name) {
         else printf("MULTIPLAYER items: no RAM for %d rows, none on the floor\n", MP_ITEMS_MAX);
     }
 #endif
+    skull_art_tag = UINT32_MAX; skull_art_model = -1;
+    if (skull_art_wanted()) {   /* #33: the skull model's parked row, when this BSP has a skull place */
+        uint8_t *grown = realloc(rows, ((size_t)pcount + 2) * PL_ROW_BYTES + 1);
+        if (grown) { rows = grown; pcount += skull_art_row(table, mcount, rows + (size_t)pcount * PL_ROW_BYTES); }
+    }
     free(placements); free(placement_order); free(card_queue); free(placement_card); free(placement_drew); free(placement_kept); free(placement_floor_far); free(placement_matcap); free(placement_light); free(placement_halo);
     placement_light = NULL;
     placement_halo = NULL;
@@ -9663,7 +9731,7 @@ static int load_models(const char *name) {
     for (unsigned k = 0; k < WPN_TYPES; k++) held_models[k] = -1;
     held_extra_count = 0;
     grenade_models[0] = grenade_models[1] = -1;
-    placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX + (firefight_mode ? FF_PROPS_ALL : 0) + (mp_mode ? MP_ART_PLACE : 0);   /* the gameplay vehicles and their seated riders (sync_vehicle_placements); FIREFIGHT: every prop of the arena (b2: all live) */
+    placement_capacity = pcount + CINEMATIC_MAX_ACTORS + 1 + 2 * VEHICLE_MAX + (firefight_mode ? FF_PROPS_ALL : 0) + (mp_mode ? MP_ART_PLACE : 0) + (skull_art_tag != UINT32_MAX ? SKULL_ART_PLACE : 0);   /* the gameplay vehicles and their seated riders (sync_vehicle_placements); FIREFIGHT: every prop of the arena (b2: all live) */
     placements = calloc(placement_capacity, sizeof(placement_t));
     placement_order = malloc(placement_capacity * sizeof(chunk_key_t));
     card_queue = malloc(placement_capacity * sizeof(uint16_t));
@@ -17847,7 +17915,7 @@ static void pinata_floor_glows(void) {
     }
 }
 static void skull_markers_draw(void) {
-    if (!skull_world_ok() || cinematic_on || verts_left <= 20 || !fx_sheet_ready(FX_SHEET_FLASH)) return;
+    if (!skull_world_ok() || cinematic_on || verts_left <= 20 || !fx_sheet_ready(FX_SHEET_FLASH) || skull_art_model >= 0) return;   /* the model stands in for the glint (skull_art_sync) */
     const float breath = 0.5f + 0.5f * shz_sinf((float)(gameplay.tick % 60u) * (6.2831853f / 60.0f));   /* 0..1, a 2 s period */
     for (const skull_place_t *p = skull_place_next(NULL); p && verts_left > 20; p = skull_place_next(p)) {
         const float dx = p->pos[0] - cam[0], dy = p->pos[1] - cam[1], dz = p->pos[2] - cam[2];
@@ -31111,6 +31179,7 @@ static void sync_actor_models(void) {
         }
     }
     mp_art_sync();   /* MULTIPLAYER: the flag, the ball, the track flags */
+    skull_art_sync();   /* #33: the skull model at its places and where one was dropped */
     sync_vehicle_placements();   /* P-B3: the gameplay vehicles and their seated riders, after the actors and the bodies */
     sync_cryo_choreography();
     firefight_player_body();   /* FIREFIGHT's third person Chief */

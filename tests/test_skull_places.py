@@ -75,6 +75,30 @@ class SkullPlaces(unittest.TestCase):
         # menu / pause / cutscene exits latch the button
         self.assertGreaterEqual(level.count("swap_latched=1"), 3)
 
+    def test_skull_model_is_the_map_paks_ball(self):
+        level = read("src/level.c")
+        self.assertIn('named_tag("edom", "weapons' + chr(92) * 2 + 'ball' + chr(92) * 2 + 'ball")', level)   # the model tag, found like mp_art_rows
+        start = level.index("static uint32_t skull_art_row(const uint32_t *table, uint32_t mcount, uint8_t *row) {")
+        row = level[start:level.index(chr(10) + "}" + chr(10), start)]
+        self.assertIn("!ff_pak_has(table, mcount, tag)", row)   # a map without the pak entry keeps the glint
+        self.assertIn("SKULL_ART_PARK_Z", row)
+        self.assertIn("if (skull_art_wanted()) {", level)   # the parked row only when this BSP has a skull place
+        self.assertIn("(skull_art_tag != UINT32_MAX ? SKULL_ART_PLACE : 0)", level)
+        self.assertIn("    skull_art_sync();   /* #33", level)
+        self.assertIn("if (skull_art_tag == UINT32_MAX || !skull_world_ok() || cinematic_on) return;", level)
+        self.assertIn("(p->id >> 24) == 0x54u) skull_art_put(p->pos, spin);", level)   # a dropped skull is drawn from the pool
+        self.assertIn("!skull_free(s->skull)) continue;" + chr(10) + "        skull_art_put(s->pos, spin);", level)   # a place only while the skull lies there
+        self.assertIn("#define SKULL_ART_SCALE 2.0f", level)
+        self.assertIn("if (skull_art_used >= SKULL_ART_PLACE || placement_count >= placement_capacity) return;", level)   # a per-frame cap on the 4 reserved slots (Parity)
+        self.assertIn("    skull_art_used = 0;" + chr(10) + "    const float spin", level)   # reset each frame
+        self.assertIn("const float spin = (float)(gameplay.tick % 300u) * (6.2831853f / 300.0f);", level)   # one turn in 300 ticks = 10 s = 6 rpm (Gouache: under 10 rpm)
+        sync = level[level.index("static void skull_art_sync(void) {"):]
+        sync = sync[:sync.index(chr(10) + "}" + chr(10))]
+        self.assertNotIn("shz_sinf", sync)   # no bob
+        self.assertNotIn("emit_glow_quad", sync)   # no glow
+        self.assertIn("skull_art_put(s->pos, spin);", sync)   # the place's own position, no rise
+        self.assertIn("if (!campaign_mode || firefight_mode || mp_mode) return 0;", level)   # campaign only
+
     def test_prompt_words_are_gouaches(self):
         hud = read("src/hud_game.c")
         self.assertIn('skull_drop_prompt ? "Hold " : "Press "', hud)
@@ -156,7 +180,7 @@ class SkullPlaces(unittest.TestCase):
 
     def test_marker_is_cheap_and_in_the_translucent_pass(self):
         level = read("src/level.c")
-        self.assertIn("if (!skull_world_ok() || cinematic_on || verts_left <= 20 || !fx_sheet_ready(FX_SHEET_FLASH)) return;", level)
+        self.assertIn("if (!skull_world_ok() || cinematic_on || verts_left <= 20 || !fx_sheet_ready(FX_SHEET_FLASH) || skull_art_model >= 0) return;", level)   # the model stands in for the glint
         self.assertEqual(level[level.index("static void skull_markers_draw(void) {"):level.index("The sentinels' beams (src/sentinel_beam.h;")].count("emit_glow_quad("), 2)   # a halo and a core, no arms (Gouache)
         self.assertLess(level.index("skull_markers_draw();   /* #33"), level.index("PROFILE_JOB(FP_FX, FX_TIMED(2, draw_sentinel_beams()));"))
 
