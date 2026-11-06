@@ -115,7 +115,7 @@ int xp_aead_open(const uint8_t key[32], const uint8_t nonce[12], const void *ad,
 }
 
 const char *xp_failure_text(unsigned f) {
-    static const char *const t[] = {"none","invite refused","no memory","no socket","no signalling broker","host did not answer","could not reach host, strict NAT","connection lost","host left"};
+    static const char *const t[] = {"none","invite refused","no memory","no socket","no signalling broker","host did not answer","could not reach host, strict NAT","connection lost","host left","no entropy"};
     return f < sizeof t / sizeof *t ? t[f] : "?";
 }
 

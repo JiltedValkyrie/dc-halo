@@ -3,6 +3,7 @@
  * gated private world probe grants no gameplay capability. Data verification,
  * admission, loading, object construction and gameplay remain separate facts. */
 #include "opence_lobby.h"
+#include "xp_route.h"
 #include "../mp_data.h"
 #include "../map_mp.h"
 #include "../net.h"
@@ -27,6 +28,22 @@ int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
     return 0;
 }
 
+int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char *invite, uint32_t generation) {
+    if (!l) return -1;
+    memset(l, 0, sizeof *l);
+    l->phase = OPENCE_LOBBY_CLOSED;
+    if (!player || !invite || !generation || net_link_state() != NET_L_DOWN) return -1;
+    l->generation = generation; l->host_ip = XP_ROUTE_IP; l->host_port = XP_GAME_PORT; l->route_invite = invite;
+    if (!opence_transport_init(&l->transport, &l->session, xp_route_io(), NULL, "Halo DCE", player,
+            l->udp, sizeof l->udp)) return -1;
+    if (mp_data_begin_native(MAP_MP_DEFAULT, &l->content) < 0) {
+        opence_transport_close(&l->transport);
+        return -1;
+    }
+    l->data_pending = 1; l->phase = OPENCE_LOBBY_CHECK;
+    return 0;
+}
+
 void opence_lobby_end(opence_lobby_t *l) {
 #if DCE_OPENCE_WORLD_PROBE
     if (l) memset(&l->probe_clock,0,sizeof l->probe_clock);
@@ -34,6 +51,7 @@ void opence_lobby_end(opence_lobby_t *l) {
     if (!l || l->phase >= OPENCE_LOBBY_CLOSING) return;
     if (l->data_pending) mp_data_cancel();
     opence_transport_close(&l->transport); /* before network-stack teardown */
+    if (l->route_invite) xp_route_stop();
     l->phase = OPENCE_LOBBY_CLOSING;
 }
 
@@ -248,6 +266,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
     }
     const int link = net_link_state();
     if (l->phase == OPENCE_LOBBY_CLOSING) {
+        if (l->route_invite && !xp_route_drained()) return l->phase;
         if (!l->data_pending) {
             if (link == NET_L_DOWN) l->phase = OPENCE_LOBBY_CLOSED;
             else if (link != NET_L_CLOSING) net_link_close();
@@ -257,6 +276,19 @@ int opence_lobby_poll(opence_lobby_t *l) {
     if (link == NET_L_FAILED) {
         l->link_error = (uint8_t)net_link_error(); fail(l, OPENCE_LOBBY_NETWORK);
         return l->phase;
+    }
+    if (l->phase == OPENCE_LOBBY_LINK && link == NET_L_UP && l->route_invite) {
+        if (xp_route_start(l->route_invite) < 0) { fail(l, OPENCE_LOBBY_TRANSPORT); return l->phase; }
+        l->phase = OPENCE_LOBBY_ROUTE;
+    }
+    if (l->phase == OPENCE_LOBBY_ROUTE) {
+        if (link != NET_L_UP || xp_route_state() == XP_FAILED) {
+            l->transport_error = (uint8_t)xp_route_failure();
+            fail(l, link != NET_L_UP ? OPENCE_LOBBY_NETWORK : OPENCE_LOBBY_TRANSPORT);
+            return l->phase;
+        }
+        if (xp_route_state() != XP_CONNECTED) return l->phase;
+        l->phase = OPENCE_LOBBY_LINK; /* host reached: admission as on a direct address */
     }
     if (l->phase == OPENCE_LOBBY_LINK && link == NET_L_UP) {
         uint8_t nonce[8];
@@ -271,6 +303,9 @@ int opence_lobby_poll(opence_lobby_t *l) {
     }
     if (l->phase == OPENCE_LOBBY_SESSION) {
         if (link != NET_L_UP) { fail(l, OPENCE_LOBBY_NETWORK); return l->phase; }
+        if (l->route_invite && xp_route_state() != XP_CONNECTED) {
+            l->transport_error = (uint8_t)xp_route_failure(); fail(l, OPENCE_LOBBY_TRANSPORT); return l->phase;
+        }
         const int result = opence_transport_poll(&l->transport, event, l);
         if (l->failure) opence_lobby_end(l);
         else if (l->session.phase == OPENCE_REJECTED) {
