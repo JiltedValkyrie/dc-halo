@@ -4,7 +4,7 @@ Source of truth: `src/net_proto.h` and `src/net_pregame.h` (pure C; host tests i
 
 **Colour byte in HELLO, WELCOME and ROSTER (Build 13, 2026-11-05, no NET_PROTO step: Build 13 not shipped, layouts unchanged):** bits 0-4 CUSTOMISE armour row, bit 5 SEX female, bit 6 host resolved for a team game, bit 7 team asked is blue. Every older "colour" hue below is history. `src/net_roster.h`.
 
-**NET_PROTO 6 (2026-11-05, feature/build13, Build 13) is the match wire: read "Player limits" and "v5" just below. Every 2-player layout further down is history, kept for the older explicit modes and their reasoning.**
+**NET_PROTO 7 (2026-11-05, feature/b14-modes) is NET_PROTO 6 plus "v7" below. NET_PROTO 6 (feature/build13, Build 13) is the match wire: read "Player limits" and "v5" just below. Every 2-player layout further down is history, kept for the older explicit modes and their reasoning.**
 
 ## Player limits (src/net_limits.h, F-NET-PLAYERS)
 
@@ -37,6 +37,24 @@ All CALCULATED. Above the rule, for reference: 5 players 232 B frame, 2,713; 8 p
 Bots count: a bot costs a SNAP what a console costs. Guest to host is INPUT 106 x 15 + ACK 155 + PING+PONG 100 = 1,845 B/s at any size. A modem host with two guests sends 3,113 only with SNAP at 5 Hz and receives 3,690: not offered.
 
 Broadband, MEASURED on a PC over real UDP (`tools/net_pc/net_match_sim.c`, session bytes without UDP/IP, 30 Hz SNAP, RULES 1 Hz, no DAMAGE): 2 players 3,706 B/s to each guest, 5 players 5,940, 8 players 8,173. With Ethernet + IP + UDP 42 B a frame add about 1,300 B/s. Host upload with 3 guests at 8 players is about 28 KB/s. Console CPU for the host and real BBA throughput remain unmeasured.
+
+## v7: CTF and Oddball (src/mp_net_modes.h, F-NET-MODES)
+
+Host runs the rules. WELCOME's game type: 0 Slayer, 1 Team Slayer, 2 CTF, 5 Oddball (MP_TYPE_*), `net_game_valid`; others get the existing refusal. Score byte: kills, captures (1, 3, 5, 10, 15), minutes (1, 2, 5, 10, 15).
+
+- SNAP: unit flags bit 4 `NET_SNAP_CARRIER`: this player holds the other team's flag, or the ball. No new byte.
+- RULES, these two modes only, after the player rows:
+
+| Field | Bytes | Meaning |
+|---|---|---|
+| events, lying | 1 | low 4 bits events (0..6), high 4 bits lying mask |
+| away | 1 | bit i: flag i handled, or the ball is out. Lying must be inside away |
+| position | 6 x lying bits | s16 x 3 at 1/32 wu |
+| event | 5 x events | sequence u8, sound u8 (0xFF none), string u8 (0 none), a s8, b s8 |
+
+Whole or dropped. Per guest: only its events, newest 6, under 3 s old, so each repeats in later RULES and a guest plays each sequence once. a is a wire slot, or a score on the score lines. Slayer sends no trailer.
+
+Measured, Flycast over a UDP relay, session bytes, RULES kind only: CTF 2 consoles 78 to 89 B/s, Oddball 2 consoles 226 B/s (a held ball changes the score each tick, so 4 RULES a second at the BBA cap), CTF with 2 bots 83 B/s, Oddball with 2 bots 239 B/s. Modem, CALCULATED: F-NET-MODEM-LIMITS.
 
 ## v5: what changed from v4 (src/net_proto.h, src/net_roster.h, src/mp_authority.h)
 

@@ -93,8 +93,8 @@ static int entry(directory_dce_entry_t *out,span s,uint32_t now) {
         case 5:out->build=n;break;
         case 6:if(n>255)return 0;out->map=(uint8_t)n;break;
         case 7:out->map_crc=n;break;
-        case 8:if(n>1)return 0;out->mode=(uint8_t)n;break;
-        case 9:if(n!=10&&n!=15&&n!=25&&n!=50)return 0;out->score=(uint8_t)n;break;
+        case 8:if(n>255)return 0;out->mode=(uint8_t)n;break;
+        case 9:if(n>255)return 0;out->score=(uint8_t)n;break;
         case 10:if(n<1||n>NET_MAX_PLAYERS)return 0;out->players=(uint8_t)n;break;
         case 11:if(n<2||n>NET_MAX_PLAYERS)return 0;out->capacity=(uint8_t)n;break;
         case 21:if(n>3)return 0;out->flags=(uint8_t)n;break;
@@ -106,7 +106,7 @@ static int entry(directory_dce_entry_t *out,span s,uint32_t now) {
         default:return 0;
         }
     }
-    if(more<0||seen!=((1u<<22)-1)||out->players>out->capacity||game_port!=out->port||out->updated>UINT32_MAX-90||
+    if(more<0||seen!=((1u<<22)-1)||!net_game_valid(out->mode,out->score)||out->players>out->capacity||game_port!=out->port||out->updated>UINT32_MAX-90||
        out->expires!=out->updated+90||out->expires<=now||out->updated>now||
        (out->time>out->updated?out->time-out->updated:out->updated-out->time)>300)return 0;
     return 1;

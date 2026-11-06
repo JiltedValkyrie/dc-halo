@@ -500,7 +500,7 @@ static int menu_net_match_vehicles(const menu_t *m) {
     const map_mp_t *map = map_mp((unsigned)(MAP_MP_FIRST + m->mp_map));
     if (!map || (strcmp(map->info.id, "bloodgulch") && strcmp(map->info.id, "sidewinder"))) return 0;
     mp_variant_t v;
-    mpo_variant(&v, m->mp_type);
+    mpo_variant(&v, m->mp_type);   /* Oddball's retail set is none: no vehicle limit on a modem */
     return v.vehicle_set == MP_VEH_SET_NONE ? 0 : 1 + (int)v.vehicle_set;   /* ROSTER flags carry the set, so guests load and place the same */
 }
 

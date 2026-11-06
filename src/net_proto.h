@@ -25,7 +25,7 @@
 
 /* ---- wire constants ---------------------------------------------------------------------------------------------------------------------------------------- */
 #define NET_MAGIC 0x4E44u            /* "DN" first two bytes: anything else on the port is dropped */
-#define NET_PROTO 6u                 /* v3 added PREGAME; v4 ITEMS; v5 N players (per-guest SNAP, ROSTER, RULES, relay channel in the flags byte) and, on another branch, the vehicle trailer: never compatible, so neither stays; v6 both together. HELLO/WELCOME retain v2 layouts. No automatic downgrade. */
+#define NET_PROTO 7u                 /* v3 added PREGAME; v4 ITEMS; v5 N players (per-guest SNAP, ROSTER, RULES, relay channel in the flags byte) and, on another branch, the vehicle trailer: never compatible, so neither stays; v6 both together; v7 CTF and Oddball (RULES trailer, SNAP carrier bit, mp_net_modes.h). HELLO/WELCOME retain v2 layouts. No automatic downgrade. */
 #define NET_DIRECTORY_VERSION 4u     /* directory catalog family, separate from the wire: build ID still gates join. v4: capacity 2..8, flags field */
 #define NET_PROTO_V2 2u              /* explicit upstream-v2 compatibility, without PREGAME */
 #define NET_PROTO_LEGACY 1u          /* explicit compatibility mode only; no automatic downgrade */
@@ -73,6 +73,19 @@ enum { NET_RX_DROP = 0, NET_RX_CONTROL, NET_RX_DATA };   /* what net_session_rec
 /* The match the host sends in WELCOME (network_client_manager.c:1836-1880 accepted {random seed, machine index}, plus the lobby record's map and variant,
  * network_game_manager.h:33-78). The guest checks map_crc against its own build's value for that map (src/net_version.h, no disc read) and leaves with BYE NET_R_MAP on a mismatch. */
 typedef struct { uint8_t slot, map, gametype, score; uint32_t seed, map_crc; } net_match_t;
+/* What a network match plays: MP_TYPE_* numbers (mp_types.h) and their SCORE rows: kills; captures (mp_set_captures); minutes (mp_set_minutes). King and Race are refused: F-NET-MODES says what they need. */
+enum { NET_GAME_SLAYER = 0, NET_GAME_TEAM_SLAYER = 1, NET_GAME_CTF = 2, NET_GAME_ODDBALL = 5 };
+static inline const char *net_game_name(unsigned type) { return type == NET_GAME_TEAM_SLAYER ? "TEAM SLAYER" : type == NET_GAME_CTF ? "CTF" : type == NET_GAME_ODDBALL ? "ODDBALL" : "SLAYER"; }
+static inline int32_t net_game_score_to_win(unsigned type, unsigned score) { return type == NET_GAME_ODDBALL ? (int32_t)score * 1800 : (int32_t)score; }   /* minutes in ticks, MP_MINUTE_TICKS */
+static inline int net_game_teams(unsigned type) { return type == NET_GAME_TEAM_SLAYER || type == NET_GAME_CTF; }
+static inline int net_game_valid(unsigned type, unsigned score) {
+    switch (type) {
+    case NET_GAME_SLAYER: case NET_GAME_TEAM_SLAYER: return score == 10 || score == 15 || score == 25 || score == 50;
+    case NET_GAME_CTF: return score == 1 || score == 3 || score == 5 || score == 10 || score == 15;
+    case NET_GAME_ODDBALL: return score == 1 || score == 2 || score == 5 || score == 10 || score == 15;
+    default: return 0;
+    }
+}
 
 /* One player as the plates show it: colour = the team colour in team games (OpenCE game_engine.c:7150), else the profile colour; the caller picks it. */
 typedef struct { uint8_t colour; char name[NET_NAME_LEN + 1]; } net_player_t;
