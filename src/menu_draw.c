@@ -983,7 +983,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
     }
 }
 
-static const char *const late_names[2] = { "OFF", "ON" };   /* JOIN IN PROGRESS */
+__attribute__((unused)) static const char *const late_names[2] = { "OFF", "ON" };   /* JOIN IN PROGRESS */
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" };
