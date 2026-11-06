@@ -244,7 +244,7 @@ static void probe_poll(opence_lobby_t *l) {
     (void)probe_clock_start(l);
     /* A modem says so once: mods naming dce-modem, which only the official server reads
      * (an unmodified host stores and logs the text). 12+16+144+64+512 B, all fixed. */
-    if (l->session.phase==OPENCE_LOADED && l->transport.slow_line && !l->modem_told) {
+    if (l->world && l->world->synchronized && l->transport.slow_line && !l->modem_told) {
         uint8_t told[8+748]={0};
         memcpy(told+8,"15",2); memcpy(told+8+12,"dce",3); memcpy(told+8+12+16+144+64,"dce-modem",9);
         size_t n=opence_dist_frame(told,sizeof told,OPENCE_DIST_CLIENT_BUILD,1,l->probe_tick,told+8,748,OPENCE_DIST_TCP,OPENCE_DIST_FROM_CLIENT);
