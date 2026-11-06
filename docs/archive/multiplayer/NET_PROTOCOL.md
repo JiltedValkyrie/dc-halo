@@ -4,7 +4,7 @@ Source of truth: `src/net_proto.h` and `src/net_pregame.h` (pure C; host tests i
 
 **Colour byte in HELLO, WELCOME and ROSTER (Build 13, 2026-11-05, no NET_PROTO step: Build 13 not shipped, layouts unchanged):** bits 0-4 CUSTOMISE armour row, bit 5 SEX female, bit 6 host resolved for a team game, bit 7 team asked is blue. Every older "colour" hue below is history. `src/net_roster.h`.
 
-**NET_PROTO 7 (2026-11-05, feature/b14-modes) is NET_PROTO 6 plus "v7" below. NET_PROTO 6 (feature/build13, Build 13) is the match wire: read "Player limits" and "v5" just below. Every 2-player layout further down is history, kept for the older explicit modes and their reasoning.**
+**NET_PROTO 7 (2026-11-05, feature/b14-modes, feature/b14-modes2; not shipped, so King and Race took no step) is NET_PROTO 6 plus "v7" below. NET_PROTO 6 (feature/build13, Build 13) is the match wire: read "Player limits" and "v5" just below. Every 2-player layout further down is history, kept for the older explicit modes and their reasoning.**
 
 ## Player limits (src/net_limits.h, F-NET-PLAYERS)
 
@@ -37,23 +37,24 @@ Bots count: a bot costs a SNAP what a console costs. Guest to host is INPUT 106 
 
 Broadband, MEASURED on a PC over real UDP (`tools/net_pc/net_match_sim.c`, session bytes without UDP/IP, 30 Hz SNAP, RULES 1 Hz, no DAMAGE): 2 players 3,706 B/s to each guest, 5 players 5,940, 8 players 8,173. With Ethernet + IP + UDP 42 B a frame add about 1,300 B/s. Host upload with 3 guests at 8 players is about 28 KB/s. Console CPU for the host and real BBA throughput remain unmeasured.
 
-## v7: CTF and Oddball (src/mp_net_modes.h, F-NET-MODES)
+## v7: CTF, Oddball, King, Crazy King, Race (src/mp_net_modes.h, F-NET-MODES)
 
-Host runs the rules. WELCOME's game type: 0 Slayer, 1 Team Slayer, 2 CTF, 5 Oddball (MP_TYPE_*), `net_game_valid`; others get the existing refusal. Score byte: kills, captures (1, 3, 5, 10, 15), minutes (1, 2, 5, 10, 15).
+Host runs the rules. WELCOME's game type: 0 Slayer, 1 Team Slayer, 2 CTF, 3 King, 4 Crazy King, 5 Oddball, 6 Race (MP_TYPE_*), `net_game_valid`; others get the existing refusal. Score byte: kills, captures (1, 3, 5, 10, 15), minutes (1, 2, 5, 10, 15), laps (1, 3, 5, 10, 15, 25).
 
 - SNAP: unit flags bit 4 `NET_SNAP_CARRIER`: this player holds the other team's flag, or the ball. No new byte.
-- RULES, these two modes only, after the player rows:
+- RULES, every type but Slayer, after the player rows:
 
 | Field | Bytes | Meaning |
 |---|---|---|
 | events, lying | 1 | low 4 bits events (0..6), high 4 bits lying mask |
 | away | 1 | bit i: flag i handled, or the ball is out. Lying must be inside away |
 | position | 6 x lying bits | s16 x 3 at 1/32 wu |
-| event | 5 x events | sequence u8, sound u8 (0xFF none), string u8 (0 none), a s8, b s8 |
+| hill, on hill | 2, King and Crazy King only | place in the map's hill list u8; bit per wire slot on the hill |
+| event | 6 x events | sequence u8, sound u8 (0xFF none), string u8 (0 none), a s8, b s16 |
 
-Whole or dropped. Per guest: only its events, newest 6, under 3 s old, so each repeats in later RULES and a guest plays each sequence once. a is a wire slot, or a score on the score lines. Slayer sends no trailer.
+Whole or dropped. Per guest: only its events, newest 6, under 3 s old, so each repeats in later RULES and a guest plays each sequence once. a is a wire slot, a score on the score lines, or a lap on Race lines; b a lap time in hundredths. Race sends no state: score is laps * 33 + flags this lap, and in order, so a guest rebuilds both. Slayer sends no trailer.
 
-Measured, Flycast over a UDP relay, session bytes, RULES kind only: CTF 2 consoles 78 to 89 B/s, Oddball 2 consoles 226 B/s (a held ball changes the score each tick, so 4 RULES a second at the BBA cap), CTF with 2 bots 83 B/s, Oddball with 2 bots 239 B/s. Modem, CALCULATED: F-NET-MODEM-LIMITS.
+Measured, Flycast over a UDP relay, session bytes, RULES kind only: CTF 2 consoles 78 to 89 B/s, Oddball 2 consoles 226 B/s (a held ball changes the score each tick, so 4 RULES a second at the BBA cap), CTF with 2 bots 83 B/s, Oddball with 2 bots 239 B/s. King and Crazy King 2 consoles with someone on the hill 320 B/s at the BBA cap (a mean of 232 to 246 over a run), 84 B/s with the hill empty; Race with flags touched by test code twice a second 276 B/s, 82 B/s between touches, with 2 bots. Modem, CALCULATED: F-NET-MODEM-LIMITS.
 
 ## v5: what changed from v4 (src/net_proto.h, src/net_roster.h, src/mp_authority.h)
 
