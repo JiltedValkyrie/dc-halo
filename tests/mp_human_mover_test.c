@@ -97,6 +97,7 @@ static void ownership(void) {
 
 #if DCE_MULTIPLAYER
 #include "mp_fx_stub.inc"
+#define mp_level_roster_follow(r) ((void)(r))   /* a seat changing hands: tests/test_net_players.py */
 #include "mp_remote_level_generated.h"
 #endif
 

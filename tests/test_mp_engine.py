@@ -352,7 +352,7 @@ class MpCarnage(MpEngineHost):
         self.assertIn("if (mp_live && !mp_pause_open) mp_carnage_frame_draw(0);", lv)
         self.assertIn("if (mp_start_tap(&cin, dt) && walk_mode && code_progress != 10) mp_pause_toggle();", lv)   # START: a tap the pause, a hold the scoreboard
         self.assertIn("if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;", lv)   # the report waits for A / B (game_engine.c:5222-5238)
-        self.assertIn("if (mp_mode == 2) { if (++r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1; return; }\n        if (r->end_ticks < MP_LEVEL_PROMPT_TICKS) r->end_ticks++;", lv)   # offline: no timeout; a network match leaves by itself
+        self.assertIn("if (mp_mode == 2) { mp_net_close_joins(&r->online.ticket); if (++r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1; return; }\n        if (r->end_ticks < MP_LEVEL_PROMPT_TICKS) r->end_ticks++;", lv)   # offline: no timeout; a network match leaves by itself
         self.assertIn("#define MP_LEVEL_POSTGAME_DELAY_TICKS 210\n", lv)   # game_engine.c:5684-5687: postgame_timer 7 s
         body = lv[lv.index("static void mp_pause_close(void) {"):]
         self.assertIn("mp_carnage_open = 0;", body[:body.index("\n}\n")])
