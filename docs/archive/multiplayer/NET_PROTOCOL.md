@@ -59,6 +59,8 @@ Modem numbers, CALCULATED, one frame = payload + 46 (session head 10, UDP/IP 28,
 | 2, no vehicles | 157 | 2,150 | 1,210 | fits |
 | 4, no vehicles | 207 | 2,525 | 835 | fits |
 
+MEASURED 2026-11-06 (F-NET-VEH-OFF), 4 Flycasts, modem rates, Blood Gulch, vehicles off, no real line, no kills: host to guest worst 2,200 B/s, guest to host worst 1,836 B/s, same count of 46 less the 10 B head already in the payload.
+
 All CALCULATED. Above the rule, for reference: 5 players 232 B frame, 2,713; 8 players 307 B, 3,275, margin 85, not allowed by the rule.
 
 Bots count: a bot costs a SNAP what a console costs. Guest to host is INPUT 106 x 15 + ACK 155 + PING+PONG 100 = 1,845 B/s at any size. A modem host with two guests sends 3,113 only with SNAP at 5 Hz and receives 3,690: not offered.
