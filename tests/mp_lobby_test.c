@@ -175,7 +175,7 @@ int main(void) {
         CHECK(mp_lobby_take_load(&lobbies[0]) && net_pregame_take_load(&lobbies[1].game[0]));
         CHECK(mp_lobby_loaded(&lobbies[0]) && net_pregame_loaded(&lobbies[1].game[0],NET_ROLE_GUEST)); frames(40);
         CHECK(lobbies[0].host_phase==NET_PRE_RUN && lobbies[1].game[0].phase==NET_PRE_RUN);
-        CHECK(!mp_lobby_publish_open(&lobbies[0]));
+        CHECK(mp_lobby_publish_mode(&lobbies[0]) == 2); /* LOAD: row kept, no TLS (F-NET-REJOIN) */
         const int opens = mock_opens[0] + mock_opens[1];
         if (guest_first) {
             mock_cur=1; mp_lobby_round_end(&lobbies[1]); frames(30);
