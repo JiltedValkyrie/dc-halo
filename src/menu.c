@@ -9,6 +9,8 @@
 #include "outpost_docs.h"         /* the ARCHIVE: which documents are open and read */
 #include "outpost_chain.h"        /* STORY: the 27 contracts, their state and the unlock rules */
 #include "campaign.h"
+#include "profile.h"   /* #23 ACHIEVEMENTS / #33 SKULLS pages: the profile (profile_save.h) */
+prf_state_t profile;   /* the one profile of the session (profile.h); profile_vmu.c loads and writes it, level.c earns into it. Defined here so every build that has the menu has it */
 #include <stdio.h>
 #include <string.h>
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
@@ -1237,8 +1239,41 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->extras_row == EXTRAS_ONI) { if (!GALLERY_MODE) return MENU_SILENT; m->launch_level = 6; return MENU_ACCEPT; }
         if (m->extras_row == EXTRAS_DISCOG) { if (!DISCOGRAPHY_MODE) return MENU_SILENT; m->page = PAGE_DISCOG; m->dg_view = DG_VIEW_LIST; m->dg_row = 0; return MENU_ACCEPT; }
+        if (m->extras_row == EXTRAS_ACHIEVE) { m->page = PAGE_ACHIEVEMENTS; m->ach_row = 0; return MENU_ACCEPT; }
+        if (m->extras_row == EXTRAS_SKULLS) {
+            m->page = PAGE_SKULLS; m->skull_row = 0;
+            for (unsigned r = 0; r < profile_skull_rows(); r++) if (profile.p.skulls_found >> profile_skull_at(r) & 1u) { m->skull_row = (uint8_t)r; break; }   /* the cursor rests on the first found skull */
+            return MENU_ACCEPT;
+        }
         if (!m->played) return MENU_SILENT;   /* THEATRE: no scene seen yet */
         m->page = PAGE_RECORDINGS; m->rec_row = 0;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_ACHIEVEMENTS) {   /* #23: the list of the shown achievements, read only (Gouache's final look) */
+        const unsigned rows = profile_shown_count();
+        if (pressed & INPUT_BACK) { m->page = PAGE_EXTRAS; return MENU_BACK; }
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->ach_row = (uint8_t)((m->ach_row + ((movement & INPUT_DOWN) ? 1u : rows - 1u)) % rows); return MENU_MOVE; }
+        return MENU_SILENT;
+    }
+    if (m->page == PAGE_SKULLS) {   /* #33: the shipped skulls; a found one is selectable (A or LEFT / RIGHT flips ON / OFF), an unfound one shows ? and the cursor skips it. A changed selection is written when the page is left. */
+        const unsigned rows = profile_skull_rows();
+        if (pressed & INPUT_BACK) {
+            if (profile.select_dirty && !profile.write_pending) { profile.write_pending = 1; profile.saving_drawn = 0; }   /* prf_leave_page: the SAVING corner shows over EXTRAS, the next frame writes, input is shut until then (main.c) */
+            m->page = PAGE_EXTRAS;
+            return MENU_BACK;
+        }
+        if (movement & (INPUT_UP|INPUT_DOWN)) {
+            unsigned row = m->skull_row;
+            for (unsigned n = 0; n < rows; n++) {   /* the next found skull in that direction; none found: the cursor stays */
+                row = (row + ((movement & INPUT_DOWN) ? 1u : rows - 1u)) % rows;
+                if (profile.p.skulls_found >> profile_skull_at(row) & 1u) { m->skull_row = (uint8_t)row; return MENU_MOVE; }
+            }
+            return MENU_SILENT;
+        }
+        const int skull = profile_skull_at(m->skull_row);
+        if (skull < 0 || !(profile.p.skulls_found >> skull & 1u)) return MENU_SILENT;
+        if (!((pressed & INPUT_ACCEPT) || (movement & (INPUT_LEFT|INPUT_RIGHT)))) return MENU_SILENT;
+        prf_select(&profile, 1, profile.p.skulls_selected ^ (1u << skull));
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_RECORDINGS) {   /* F-THEATRE: A plays a row that was seen; main.c action 16 comes back here */

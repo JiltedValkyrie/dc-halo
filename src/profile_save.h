@@ -48,6 +48,18 @@
 #define PRF_A_HEADHUNTER 27     /* id 28: every skull found (derived) */
 #define PRF_A_THINKING 28       /* id 29: every other achievement (derived) */
 #define PRF_OTHERS_MASK 0x0FFFFFFFu   /* bits 0..27 */
+/* The skulls this build ships (a skull not finished is NOT in the list, Lead 2026-11-06): the game defines PRF_SKULL_SHIPPED before the include (profile.h); the host test and any other
+ * user get all seven. Only a shipped skull has a row, counts for Headhunter, and the SHOWN rows are what It's Thinking asks for. A found bit of an unshipped skull is kept in the file. */
+#ifndef PRF_SKULL_SHIPPED
+#define PRF_SKULL_SHIPPED PRF_SKULL_MASK
+#endif
+/* The eggs are listed the same way: PRF_EGG_SHIPPED (bit n = egg n, the game defines it before the include) names the eggs whose behaviour is in the build; an egg row without its hook is NOT in the list
+ * (Lead 2026-11-06) and tests/test_profile_pages.py fails a shipped egg that has no prf_unlock for it. The host test gets all five. */
+#ifndef PRF_EGG_SHIPPED
+#define PRF_EGG_SHIPPED 0x1Fu
+#endif
+#define PRF_SHOWN_MASK ((0xFFFE0u | (uint32_t)PRF_EGG_SHIPPED) | ((uint32_t)PRF_SKULL_SHIPPED << PRF_A_SKULL0) | (1u << PRF_A_HEADHUNTER) | (1u << PRF_A_THINKING))
+#define PRF_OTHERS_SHOWN (PRF_SHOWN_MASK & ~(1u << PRF_A_THINKING))
 
 #define PRF_TOAST_MAX 16
 #define PRF_TOAST_SKULL 0x80u   /* toast code: this | skull index = SKULL FOUND; 1..29 = that achievement */
@@ -99,9 +111,9 @@ static inline void prf_default(prf_state_t *s) {
 static inline void prf_derive(prf_t *p) {
     p->skulls_found &= PRF_SKULL_MASK;
     p->skulls_selected &= p->skulls_found;
-    p->ach |= p->skulls_found << PRF_A_SKULL0;
-    if (p->skulls_found == PRF_SKULL_MASK) p->ach |= 1u << PRF_A_HEADHUNTER;
-    if ((p->ach & PRF_OTHERS_MASK) == PRF_OTHERS_MASK) p->ach |= 1u << PRF_A_THINKING;
+    p->ach |= (p->skulls_found & PRF_SKULL_SHIPPED) << PRF_A_SKULL0;
+    if ((p->skulls_found & PRF_SKULL_SHIPPED) == PRF_SKULL_SHIPPED) p->ach |= 1u << PRF_A_HEADHUNTER;
+    if ((p->ach & PRF_OTHERS_SHOWN) == PRF_OTHERS_SHOWN) p->ach |= 1u << PRF_A_THINKING;
     p->ach &= PRF_ACH_MASK;
 }
 

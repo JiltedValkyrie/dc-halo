@@ -7,6 +7,7 @@
 #include <sh4zam/shz_sh4zam.h>
 #include "map.h"
 #include "menu.h"
+#include "profile.h"   /* #23 / #33: the permanent profile */
 #include "version.h"
 #include "audio.h"
 #include "sfx.h"
@@ -421,6 +422,7 @@ static void story_sync(menu_t *m) {
     else { free(story_data); story_data = NULL; }   /* not on this disc: the briefing shows the chain table's lines only */
 }
 
+static int dev_image_at_boot;   /* menu_dev_image as the image's probe left it (level_dev_image_probe): only a LATER change is the title code's */
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     pvr_init_defaults();
@@ -428,6 +430,7 @@ int main(int argc, char **argv) {
     menu_t menu;
     {   /* a dev image (6f's build writes /cd/devmode.bin 'DEVM'; promote_image.py patches the release copy to 'RELS'): the DEBUG tab and '-dev' in the version */
         menu_dev_image = level_dev_image_probe();
+        dev_image_at_boot = menu_dev_image;   /* #23: a dev image is a dev image from the start; DEBUG MODE turned on later by the title code is a cheat */
         halo_version_set_dev(menu_dev_image);
     }
     menu_init(&menu);
@@ -435,6 +438,7 @@ int main(int argc, char **argv) {
     settings_load(&menu);   /* saved VMU settings, if any; the intro already honours the widescreen option */
     menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);
     menu.ff_saved = firefight_vmu_load(&menu.ff_table) == 0;   /* HIGH SCORES: the best sixteen, if the card has them; the FRAME RATE choice (flags) with them */
+    profile_boot();   /* #23 / #33: HALOPROF / HALOPRF2, the achievements and skulls of this card (profile_save.h); no card or no file keeps the defaults */
     const int outpost_read = outpost_load() == 0;   /* HALOPOST (OUTPOST, src/outpost_save.h): the roster, base and progress, or a new file; no card keeps the session in RAM */
     if (outpost_read) outpost_train_scan(&menu.train_report);   /* FIELD OPS (VMU): the auto-check of the VMU cards' FIELDCHR training (outpost_train.h); only on a save that was read, so a default profile is never merged or written over an unreadable file */
     menu.train_new = menu.train_report.merged > 0;   /* the FIELD OPS report opens on the next OUTPOST visit */
@@ -480,10 +484,12 @@ int main(int argc, char **argv) {
         int have_input = 0;
         unsigned input = controls_dc_menu_input(&have_input);
         controls_dc_service_capture(&menu, &input);
+        if (!prf_leave_ok(&profile)) input = 0;   /* a profile write is armed: no page change or button until it ran (the write is the frame after the SAVING corner, below) */
         uint64_t now = timer_ms_gettime64();
         menu_sound_t event = menu_update(&menu, input, now);
         { static uint64_t vmu_logo_ms; if (now >= vmu_logo_ms) { vmu_logo_ms = now + 500; vmu_logo_all(); } }   /* F-VMU-LOADOUT: the Halo logo on every VMU at the title and menus (a VMU plugged in later gets it too); a write only where it is not up */
         if (menu_dev_image) halo_version_set_dev(1);   /* the title's unlock code (menu.c) turned it on: "Debug Mode" beside the build */
+        if (menu_dev_image && !dev_image_at_boot) prf_cheat(&profile);   /* #23: the title code unlocked the DEBUG tab on a release image: nothing is earned or found this session */
         audio_update(&menu, event);
         story_sync(&menu);
         osa_menu_want(OUTPOST_RELEASE && menu.page == PAGE_OP_BRIEFING ? (unsigned)menu.brief_n : 0u);   /* the contract's picture under the BRIEFING page (Cnn of story_art.pak), freed on any other page */
@@ -521,6 +527,8 @@ int main(int argc, char **argv) {
         scene_set_glow(glow_state.glow_on, glow_state.glow_x, glow_state.glow_y, glow_state.glow_w, glow_state.glow_h);
         scene_set_wash(menu_page_wash(&menu));
         scene_render(frame,menu.page==PAGE_TITLE ? 0 : menu.page==PAGE_MAIN || menu_draw_logo_shown() ? 1 : 2,now,video_xsq(VIDEO_RES_DEFAULT,menu.video.widescreen));   /* the menus always run at 640x480 */
+        profile_frame();   /* an armed profile write, the frame after its SAVING corner was submitted (menu_draw_saving) */
+        profile_flush();   /* a write whose corner no page drew (it can only be armed by a page change) never holds the menu: it runs now */
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();

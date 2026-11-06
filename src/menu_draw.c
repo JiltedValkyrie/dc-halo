@@ -1,4 +1,25 @@
 #include "menu_draw.h"
+#include "profile.h"   /* #23 ACHIEVEMENTS / #33 SKULLS pages and the SAVING corner */
+/* The words (Gouache, final copy 2026-11-06; Scholar's names, Parity fact checked): one copy for the list, the toast and the tests. Rows in profile_save.h order (the bit number). Points: mission 10, egg 10,
+ * skull 10, difficulty 10 / 20 / 40 / 60 (Easy .. Legendary), Finish the Fight 20, Headhunter 30, It's Thinking 100. */
+typedef struct { const char *name, *note; uint8_t points; } prf_text_t;
+static const prf_text_t prf_text[PRF_ACH_COUNT] = {
+    { "Megg", "Found the Megg.", 10 }, { "Madrigal D\xe9" "but", "Heard the song.", 10 }, { "No Smoking", "Found the pipe.", 10 }, { "Dry Throat", "Met the thirsty Grunt.", 10 }, { "T-Rex", "Found the T-Rex.", 10 },
+    { "Pillar of Autumn", "Escaped the Pillar of Autumn.", 10 }, { "Halo", "Set foot on the ring.", 10 }, { "Truth and Reconciliation", "Rescued Captain Keyes.", 10 },
+    { "The Silent Cartographer", "Found the map room.", 10 }, { "Assault on the Control Room", "Reached the control room.", 10 }, { "343 Guilty Spark", "Met the Monitor.", 10 },
+    { "The Library", "Took the Index.", 10 }, { "Two Betrayals", "Destroyed the pulse generators.", 10 }, { "Keyes", "Found the Captain.", 10 }, { "The Maw", "Destroyed the Pillar of Autumn.", 10 },
+    { "Finish the Fight", "Finished the campaign on any difficulty.", 20 }, { "Fresh Out of Cryo", "Finished the campaign on Easy.", 10 }, { "Birth of a Spartan", "Finished the campaign on Normal.", 20 },
+    { "Believe in a Hero", "Finished the campaign on Heroic.", 40 }, { "Living Legend", "Finished the campaign on Legendary.", 60 },
+    { "Bandanna", "Found the Bandanna skull.", 10 }, { "Grunt Birthday Party", "Found the Grunt Birthday Party skull.", 10 }, { "Iron", "Found the Iron skull.", 10 }, { "Mythic", "Found the Mythic skull.", 10 },
+    { "Boom", "Found the Boom skull.", 10 }, { "Famine", "Found the Famine skull.", 10 }, { "Pi\xf1" "ata", "Found the Pi\xf1" "ata skull.", 10 },
+    { "Headhunter", "Found every skull.", 30 }, { "It's Thinking", "Unlocked every other achievement.", 100 },
+};
+const char *profile_ach_name(unsigned bit) { return bit < PRF_ACH_COUNT ? prf_text[bit].name : ""; }
+const char *profile_ach_note(unsigned bit) { return bit < PRF_ACH_COUNT ? prf_text[bit].note : ""; }
+unsigned profile_ach_points(unsigned bit) { return bit < PRF_ACH_COUNT ? prf_text[bit].points : 0u; }
+/* the skulls: the name (the achievement row's) */
+const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf_text[PRF_A_SKULL0 + skull].name : ""; }
+
 #include "theatre.h"
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
 #include "firefight_chat.h"   /* BUTTON GUIDE: the FIREFIGHT chat wheel line (ffc_wheel_hint_text) */
@@ -272,14 +293,16 @@ static void row_rule(const page_t *p, int base, int selected, int two_line) {
 
 /* a panel row: the selected one a full-width bar (FEET FIRST: ice 22 % over the black, white text; DOSSIER: paper 80 %, dark text, a lighter 1 px top line), label at x 16, the
  * value right-aligned at x 288 in the same face */
+static int md_tick_only;   /* the two profile pages (ACHIEVEMENTS, SKULLS): panel_row draws a tick, not the bar */
 static void panel_row(const page_t *p, int base, const list_item_t *it, int selected) {
     const mw_sink_t *s = p->s;
     const int dim = it->dim & LIST_DIM, pct = panel_pct(MW_FONT_ITEM, 10), rules = mw_theme->rules;
-    if (selected) {
+    if (selected && md_tick_only) s->rect(s->user, 0, base - PANEL_ROW_OFF, rules ? 2 : 3, PANEL_BAR_H, mw_theme->tick);   /* ACHIEVEMENTS / SKULLS: the tick, no bar (Gouache) */
+    else if (selected) {
         if (rules) { s->rect(s->user, 0, base - PANEL_ROW_OFF, panel_w(), PANEL_BAR_H, (mw_theme->accent & 0x00ffffffu) | 0xcc000000u); s->rect(s->user, 0, base - PANEL_ROW_OFF, panel_w(), 1, 0xffe8eef4u); }
         else s->rect(s->user, 0, base - PANEL_ROW_OFF, panel_w(), PANEL_BAR_H, (mw_theme->tick & 0x00ffffffu) | 0x4d000000u);   /* ice at 30 % over the panel: the mock's #2a3640 */
     }
-    const uint32_t on = rules ? 0xff141c26u : mw_theme->selected;
+    const uint32_t on = md_tick_only ? 0xffffffffu : rules ? 0xff141c26u : mw_theme->selected;   /* a tick row: the name white */
     const uint32_t colour = selected ? (dim ? (rules ? 0xff4a5866u : MW_ITEM) : on) : dim ? MW_FAINT : MW_ITEM;   /* a dim row under the cursor stays readable */
     char bracket[48];
     const char *value = it->value;
@@ -1014,8 +1037,8 @@ static void page_main(page_t *p, const menu_t *m) {
 
 /* EXTRAS (her 11-04 night, like ODST's): ONI DATABASE, DISCOGRAPHY, THEATRE; the words are Gouache's and Scholar's (MENU_LAYOUT.md "Compact pass REDONE"). THEATRE with no scene seen sits faint. */
 static void page_extras(page_t *p, const menu_t *m) {
-    static const char *const labels[EXTRAS_ROWS] = { "ONI DATABASE", "DISCOGRAPHY", "THEATRE" };
-    static const char *const notes[EXTRAS_ROWS] = { "The models, up close.", "The music, track by track.", "Replay the cutscenes you have seen." };
+    static const char *const labels[EXTRAS_ROWS] = { "ONI DATABASE", "DISCOGRAPHY", "THEATRE", "ACHIEVEMENTS", "SKULLS" };
+    static const char *const notes[EXTRAS_ROWS] = { "The models, up close.", "The music, track by track.", "Replay the cutscenes you have seen.", "What you have earned.", "The skulls you have found." };
     const int row = m->extras_row < EXTRAS_ROWS ? m->extras_row : 0;
     list_item_t items[EXTRAS_ROWS];
     for (int i = 0; i < EXTRAS_ROWS; i++) items[i] = (list_item_t){ labels[i], NULL, 0, (i == EXTRAS_THEATRE && !m->played) || (i == EXTRAS_ONI && !GALLERY_MODE) || (i == EXTRAS_DISCOG && !DISCOGRAPHY_MODE) ? LIST_DIM : 0 };
@@ -1026,6 +1049,76 @@ static void page_extras(page_t *p, const menu_t *m) {
     c.note = row == EXTRAS_THEATRE && !m->played ? "No cutscenes seen yet." : notes[row];
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
+}
+
+/* ACHIEVEMENTS (#23, Gouache's final look, Cortana's values 2026-11-06): the shown rows in bit order, the selected one a theme tick and a white name (NO bar on either theme), an earned one DONE at the right, a locked one faint
+ * with the right side EMPTY; the count at the header's right end, the note of the selected row under the list; B BACK. The words are profile_vmu.c's (Gouache's copy). */
+static void profile_count_head(const page_t *p, const char *text) {
+    mw_text_right(p->s, MW_FONT_SMALL, md_panel ? PANEL_VALUE_R : CARD_R, md_panel ? 134 : 60, text, MW_FAINT, 100);
+}
+static void page_achievements(page_t *p, const menu_t *m) {
+    const unsigned rows = profile_shown_count();
+    list_item_t items[PRF_ACH_COUNT];
+    const int row = m->ach_row < rows ? m->ach_row : 0;
+    for (unsigned i = 0; i < rows; i++) {
+        const int bit = profile_ach_at(i), done = bit >= 0 && (profile.p.ach >> bit & 1u);
+        items[i] = (list_item_t){ profile_ach_name((unsigned)bit), done ? "DONE" : NULL, 0, done ? 0 : LIST_DIM };
+    }
+    begin(p, "ACHIEVEMENTS", 0, 0);
+    char count[24];
+    snprintf(count, sizeof(count), "%u OF %u", profile_earned_count(), rows);
+    profile_count_head(p, count);
+    md_tick_only = 1;
+    list_rows(p, items, (int)rows, row);
+    md_tick_only = 0;
+    card_t c = { 0 };
+    c.name = items[row].label;
+    c.note = profile_ach_note((unsigned)profile_ach_at((unsigned)row));
+    card_draw(p, &c);
+    static const mw_hint_t hints_back_only[1] = { { MW_BTN_B, "BACK" } };
+    footer(p, hints_back_only, 1, NULL, 0);
+}
+
+/* SKULLS (#33, player page): the shipped skulls; found = the name and ON / OFF, unfound = ? faint with the right side empty (the cursor skips it); any skull ON says once, faint under the title, that achievements
+ * are off (retail MCC, Lead 2026-11-06). The note of the selected found skull sits under the list. */
+static void page_skulls(page_t *p, const menu_t *m) {
+    static const char *const notes[PRF_SKULLS] = { "Unlimited ammo and grenades.", "Grunt headshots burst into confetti and cheers.", "A death restarts the level.", "Covenant infantry take double health.",
+                                                  "Explosions reach twice as far.", "Weapons enemies drop hold half the ammo.", "Meleed enemies drop a plasma grenade." };
+    const unsigned rows = profile_skull_rows();
+    list_item_t items[PRF_SKULLS];
+    const int row = m->skull_row < rows ? m->skull_row : 0;
+    for (unsigned i = 0; i < rows; i++) {
+        const int skull = profile_skull_at(i), found = skull >= 0 && (profile.p.skulls_found >> skull & 1u);
+        items[i] = (list_item_t){ found ? profile_skull_name((unsigned)skull) : "?", found ? ((profile.p.skulls_selected >> skull & 1u) ? "ON" : "OFF") : NULL, 0, found ? 0 : LIST_DIM };
+    }
+    begin(p, "SKULLS", 0, 0);
+    char count[24];
+    snprintf(count, sizeof(count), "%u OF %u", (unsigned)__builtin_popcount(profile.p.skulls_found & PRF_SKULL_SHIPPED), rows);
+    profile_count_head(p, count);
+    if (profile.p.skulls_selected) p->s->text(p->s->user, MW_FONT_SMALL, md_panel ? PANEL_TEXT_X : LIST_X, md_panel ? 152 : 88, "Skulls on: achievements off.", MW_FAINT, 100);
+    md_tick_only = 1;
+    list_rows(p, items, (int)rows, row);
+    md_tick_only = 0;
+    const int skull = profile_skull_at((unsigned)row), found = skull >= 0 && (profile.p.skulls_found >> skull & 1u);
+    card_t c = { 0 };
+    c.name = found ? items[row].label : NULL;
+    c.note = found ? notes[skull] : NULL;
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* The SAVING corner of a menu page (profile_save.h: one frame before the write): bottom right, the toast's material, one mute word; shown at least half a second so it never flickers (the same rule as the level's). */
+static void profile_saving_draw(const page_t *p) {
+    static uint32_t until;
+    const uint32_t now = (uint32_t)p->info->now;
+    if (profile.write_pending) { if (now >= until) until = now + 500u; prf_saving_drawn(&profile); }
+    if (now >= until) return;
+    const mw_sink_t *s = p->s;
+    const int x = 640 - 16 - 120, y = 480 - 16 - 34;
+    s->rect(s->user, x, y, 120, 34, (99u << 24) | (mw_theme->rules ? 0x141c26u : 0x050a12u));
+    if (mw_theme->rules) { s->rect(s->user, x, y, 120, 1, 0xffe8eef4u); s->rect(s->user, x, y + 33, 120, 1, 0xff7f97b0u); }
+    else s->rect(s->user, x, y, 3, 34, 0xff8fb8d8u);
+    s->text(s->user, MW_FONT_SMALL, x + 14, y + 22, "SAVING", MW_MUTE, 100);
 }
 
 /* RECORDINGS (F-THEATRE, slice 2; a Halo: DCE extra): the scenes seen, in story order; a row not seen yet keeps its place with no name */
@@ -3456,6 +3549,8 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
     if (menu_mp_opt_page(m->page)) { page_mp_opt(&p, m); return 1; }
 #endif
     if (m->page == PAGE_EXTRAS) { page_extras(&p, m); return 1; }   /* outside the menu_page_t list (menu.h), in both ELFs */
+    if (m->page == PAGE_ACHIEVEMENTS) { page_achievements(&p, m); return 1; }
+    if (m->page == PAGE_SKULLS) { page_skulls(&p, m); return 1; }
     switch (m->page) {
         case PAGE_TITLE: page_title(&p); return 1;
         case PAGE_MAIN: page_main(&p, m); return 1;
@@ -3506,6 +3601,7 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
     md_logo = 0;
     const int drawn = draw_page_body(s, m, info);
     if (drawn && m->load_error[0]) menu_draw_load_error(s, m->load_error, m->load_error_back);   /* the pop-up over the page */
+    if (drawn) { const page_t sp = { s, info, 0, ROW_PITCH, 0, 0, 0, m, 0, 0, 0 }; profile_saving_draw(&sp); }   /* #23 / #33: the SAVING corner over any page while a profile write is armed */
     mw_theme_end();
     font_tabular_digits = 0;
     md_list_w = MD_LIST_W; md_card_x = MD_CARD_X; md_card_r = MD_CARD_R; md_list_x = MD_LIST_X; md_panel = PANEL_OFF;

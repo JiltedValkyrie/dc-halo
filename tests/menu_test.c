@@ -254,7 +254,7 @@ int main(void) {
     assert(m.debug_info == 0);
     tap(&m, INPUT_LEFT);
     assert(m.debug_info == DEBUG_INFO_KOS);
-    assert(tap(&m, INPUT_TAB_PREV) == MENU_MOVE && m.video_tab == VIDEO_TAB_TOOLS);   /* wraps inside DEBUG's tabs */
+    assert(tap(&m, INPUT_TAB_PREV) == MENU_MOVE && m.video_tab == VIDEO_TAB_SKULLS);   /* wraps inside DEBUG's tabs: SKULLS is the last (GitHub #33) */
     assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.video_tab == VIDEO_TAB_INFO);
     tap(&m, INPUT_BACK);
     assert(m.page == PAGE_SETTINGS);
@@ -411,7 +411,11 @@ int main(void) {
         assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_RECORDINGS);
         tap(&m, INPUT_BACK); assert(m.page == PAGE_EXTRAS);
         m.played = 0;
+        tap(&m, INPUT_DOWN); assert(m.extras_row == EXTRAS_ACHIEVE);   /* #23 */
+        tap(&m, INPUT_DOWN); assert(m.extras_row == EXTRAS_SKULLS);   /* #33 */
         tap(&m, INPUT_DOWN); assert(m.extras_row == EXTRAS_ONI);   /* wraps */
+        tap(&m, INPUT_UP); assert(m.extras_row == EXTRAS_SKULLS);
+        tap(&m, INPUT_UP); assert(m.extras_row == EXTRAS_ACHIEVE);
         tap(&m, INPUT_UP); assert(m.extras_row == EXTRAS_THEATRE);
         tap(&m, INPUT_BACK);
         assert(m.page == PAGE_MAIN && m.main_row == menu_main_row_of(MAIN_EXTRAS));

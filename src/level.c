@@ -90,6 +90,8 @@
 #include "fx.h"
 #include "anim.h"
 #include "corpse.h"
+#include "skull_places.h"   /* #33 the found-skull pickup places */
+#include "profile.h"     /* #23 achievements / #33 skulls: the permanent profile (HALOPROF / HALOPRF2), profile_vmu.c */
 #include "confetti.h"    /* GRUNT BIRTHDAY PARTY: the confetti fountain of a Grunt headshot (issue #33; shz math, no level types) */
 #include "deadcam.h"
 #include "death_timer.h"
@@ -6142,6 +6144,18 @@ static int skull_option;   /* video_apply_options: the SKULLS GRUNT BIRTHDAY PAR
 /* THE gate every skull shares (her rule 2026-11-06): single-player campaign only. A skull never affects a match, FIREFIGHT or OUTPOST (OUTPOST runs in firefight_mode). Read at each use, not latched,
  * so a run that starts after the option was applied sees 0 and the pool is freed (confetti_frame / confetti_draw). */
 static inline int skull_party_on(void) { return skull_option && !firefight_mode && !mp_mode; }
+/* The found-skull profile skulls (GitHub #33, profile.h): Halo: DCE DEPARTURE additions, default OFF, single-player campaign only (a scene, FIREFIGHT / OUTPOST and a match never). A skull is ON
+ * when the player turned it ON on the SKULLS page (profile.p.skulls_selected) and this build ships it (PRF_SKULL_SHIPPED). Bits: 0 Bandanna, 3 Mythic, 4 Boom, 5 Famine. */
+enum { SKULL_BANDANNA = 0, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5 };
+static inline int skull_world_ok(void) { return campaign_mode && !firefight_mode && !mp_mode && !cinema_mode; }
+static inline int skull_on(unsigned skull) { return skull_world_ok() && (profile.p.skulls_selected & PRF_SKULL_SHIPPED) >> skull & 1u; }
+/* The mask gameplay.c reads (MYTHIC, BOOM) and BANDANNA's once a frame refill: set at every option apply (before the first actor spawns) and at the top of each gameplay update. */
+static void skull_frame(void) {
+    gameplay_set_skulls((skull_on(SKULL_MYTHIC) ? GP_SKULL_MYTHIC : 0u) | (skull_on(SKULL_BOOM) ? GP_SKULL_BOOM : 0u));
+    if (!skull_on(SKULL_BANDANNA) || gameplay.player.dead) return;
+    weapon_bandanna_refill(&weapon);   /* weapon.c: every carried gun's reserve full, batteries fresh; the magazine and the reload are the game's own */
+    gameplay.player.grenades = GP_GRENADE_MAX; gameplay.player.plasma_grenades = GP_GRENADE_MAX;   /* ... and a throw never finds the count short (gameplay_throw_grenade_power decrements, this puts it back) */
+}
 static void confetti_free(void);
 static void to_camera(const float p[3], float out[3]);   /* confetti_draw (defined with dir_to_camera below) */
 /* Scenario bipeds placed dead (OpenCE units.c:4731 unit_place, _scenario_unit_dead_bit): campaign/bodies.bin (tools/assets/placed_bodies.py), one
@@ -22419,6 +22433,7 @@ static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < D
 static void video_apply_options(const video_t *video) {
     flash_sens = video_flashlight_sens(video);
     skull_option = video && video->skull_party;   /* SKULLS > GRUNT BIRTHDAY PARTY (issue #33); skull_party_on() adds the campaign-only gate */
+    skull_frame();   /* #33 the profile skulls: MYTHIC / BOOM are in place before the first actor of the level spawns */
     campaign_half_fov =(float)video->campaign_fov * (0.01745329252f * 0.5f);
     {   /* the shape squeeze (menu.h video_xsq) for the mode that is ACTIVE, not the one the menu asks for (a wide fallback runs at 640x480); 768x480 has no 4:3 */
         const int res = screen_wide ? VIDEO_RES_WIDE : screen_low ? 0 : VIDEO_RES_DEFAULT;
@@ -22478,6 +22493,7 @@ static void video_apply_options(const video_t *video) {
     dbg_bits = menu_dev_image && video ? video->debug_bits : 0u;
     if (firefight_mode) dbg_bits &= ~MENU_DBG_GOD;   /* OUTPOST / FIREFIGHT: GODMODE never (the player's own TOOLS setting is kept for the campaign) */
     if (mp_mode) dbg_bits &= MENU_DBG_INFO;   /* MULTIPLAYER (her order 2026-11-05): debug information only, no cheat bit (menu.h MENU_DBG_CHEAT); mp_mode is the constant 0 in the campaign ELF */
+    if (dbg_bits & MENU_DBG_CHEAT) prf_cheat(&profile);   /* #23: a DEBUG / COMPARE / TOOLS switch that changes the game (GOD, FREEZE, VIS, LIFT, ... MENU_DBG_CHEAT) locks the profile for the session: nothing is earned or found */
     dbg_ladder = menu_dev_image && video && !mp_mode ? video->debug_ladder : 0;
     serial_verbose = SERIAL_VERBOSE ^ (menu_dev_image && video && video->debug_serial);   /* DEBUG SERIAL LOG: this session's flip of the image's default */
     sfx_log_verbose = serial_verbose;
@@ -23753,6 +23769,76 @@ static void firefight_draw(int translucent) {
 static void ff_center(float y, const char *text, float scale, uint32_t argb) {
     hud_text(320.0f - hud_text_width(text, scale) * 0.5f, y, text, scale, 100, argb);
 }
+/* PROFILE overlays (Gouache's final look, Cortana's values, 2026-11-06): the achievement TOAST, top right under the shield meter, and the SAVING corner, bottom right. One slab material: a 280 x 34 wash at alpha 99
+ * (FEET FIRST 050a12 with a 3 px ice tick left; DOSSIER 141c26 with a 1 px paper rule above and a 1 px slate hair under), the name white left, the count mute right, both on one baseline. Toast: fade in 150 ms, hold
+ * to 4 s, fade out 300 ms, no slide; one per unlock in the order prf_settle queued them (a skull FOUND first), the second waits; the fanfare (her confetti clip, baked -6 dB) plays with it. SAVING: one mute word, no
+ * spinner, shown for at least 500 ms, at the same place whatever else is on screen (the toast is top right, they never meet). prf_saving_drawn arms the write (profile_frame runs after the frame is presented). */
+#define PRF_TOAST_W 280
+#define PRF_TOAST_H 34
+#define PRF_TOAST_X 344
+#define PRF_TOAST_Y 84
+#define PRF_TOAST_IN_MS 150u
+#define PRF_TOAST_HOLD_MS 4000u
+#define PRF_TOAST_OUT_MS 300u
+static uint32_t pickup_snd[4];   /* defined below with the pickup sounds (the fanfare is [3]) */
+static void profile_slab(float x, float y, float w, float h, float fade) {
+    const int dossier = pause_menu && pause_menu->theme == 1;
+    const uint32_t a = (uint32_t)(99.0f * fade) << 24, full = (uint32_t)(255.0f * fade) << 24;
+    rect(x, y, w, h, a | (dossier ? 0x141c26u : 0x050a12u));
+    if (dossier) { rect(x, y, w, 1, full | 0xe8eef4u); rect(x, y + h - 1, w, 1, full | 0x7f97b0u); }
+    else rect(x, y, 3, h, full | 0x8fb8d8u);
+}
+static void profile_text_fit(float x, float y, const char *text, float scale, float room, uint32_t rgb, float fade) {
+    while (scale > 0.45f && hud_text_width(text, scale) > room) scale -= 0.05f;
+    hud_text(x, y, text, scale, 100, ((uint32_t)(255.0f * fade) << 24) | rgb);
+}
+static void profile_overlay_draw(void) {
+    static uint32_t toast_t0, saving_until;
+    static int toast_code;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    if (!cinema_mode && !cinematic_on) {
+        if (!toast_code && profile.toast_n) {
+            toast_code = prf_toast_pop(&profile);
+            toast_t0 = now;
+            if (pickup_snd[3] != WPN_NONE) sfx_play(pickup_snd[3], 255, 128);
+        }
+        if (toast_code) {
+            const uint32_t t = now - toast_t0, total = PRF_TOAST_IN_MS + PRF_TOAST_HOLD_MS + PRF_TOAST_OUT_MS;
+            if (t >= total) toast_code = 0;
+            else {
+                const float fade = t < PRF_TOAST_IN_MS ? (float)t / PRF_TOAST_IN_MS : t > PRF_TOAST_IN_MS + PRF_TOAST_HOLD_MS ? (float)(total - t) / PRF_TOAST_OUT_MS : 1.0f;
+                const int dossier = pause_menu && pause_menu->theme == 1;
+                char count[24];
+                const int skull = toast_code & PRF_TOAST_SKULL;
+                const char *name = skull ? profile_skull_name((unsigned)(toast_code & 7)) : profile_ach_name((unsigned)toast_code - 1u);
+                if (skull) snprintf(count, sizeof(count), "SKULL FOUND");
+                else snprintf(count, sizeof(count), "%u / %u", profile_earned_count(), profile_shown_count());
+                const float cw = hud_text_width(count, 0.55f);
+                profile_slab(PRF_TOAST_X, PRF_TOAST_Y, PRF_TOAST_W, PRF_TOAST_H, fade);
+                profile_text_fit(PRF_TOAST_X + 14, PRF_TOAST_Y + 26 - 17, name, 0.8f, PRF_TOAST_W - 14 - 12 - cw - 12, dossier ? 0xffffffu : 0xf4f7f9u, fade);
+                hud_text(PRF_TOAST_X + PRF_TOAST_W - 12 - cw, PRF_TOAST_Y + 26 - 11, count, 0.55f, 100, ((uint32_t)(255.0f * fade) << 24) | 0x7f97b0u);
+            }
+        }
+    }
+    if (profile.write_pending) {
+        if (now >= saving_until) saving_until = now + 500u;   /* the corner shows for at least half a second, the write itself is one frame */
+        prf_saving_drawn(&profile);
+    }
+    if (now < saving_until) {
+        const float w = 120.0f;
+        profile_slab(640 - 16 - w, 480 - 16 - PRF_TOAST_H, w, PRF_TOAST_H, 1.0f);
+        hud_text(640 - 16 - w + 14, 480 - 16 - PRF_TOAST_H + 26 - 11, "SAVING", 0.55f, 100, 0xff7f97b0u);
+    }
+}
+/* A mission won (level_campaign status 4: main.c main_won_map_private in OpenCE): its achievement, and on d40 (the last map) the campaign finish with its difficulty (campaign 0 easy .. 3 impossible =
+ * Legendary). profile_may_earn: nothing is earned while a skull is ON (retail MCC, Lead 2026-11-06); prf_open adds the DEBUG cheat lock. The mission end screen draws no SAVING frame: written now. */
+static void profile_map_won(unsigned map, int difficulty) {
+    if (map >= PRF_A_MISSIONS) return;
+    const int allowed = profile_may_earn();
+    prf_unlock(&profile, allowed, PRF_A_MISSION0 + map);
+    if (map + 1u == PRF_A_MISSIONS && difficulty >= 0) prf_finish(&profile, allowed, (unsigned)difficulty);
+    profile_flush();
+}
 static uint32_t ff_fade(uint32_t rgb, float alpha) {
     if (alpha < 0.0f) alpha = 0.0f;
     if (alpha > 1.0f) alpha = 1.0f;
@@ -24739,6 +24825,7 @@ static void render_world(void) {
         rect(0,0,640,480,0xb0000810);
         if(pause_draw) pause_draw(pause_menu,!controller_missing,timer_ms_gettime64());
     }
+    profile_overlay_draw();   /* the achievement toast and the SAVING corner, over everything (a pause, a cutscene hides the toast, never the corner) */
     frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     pvr_list_finish();
     prof_submit_us = (uint32_t)(timer_us_gettime64() - t_submit);
@@ -24751,6 +24838,7 @@ static void render_world(void) {
     const unsigned pace_took=frame_pace_wait(frame_interval);   /* lists built: idle out the frame's vblanks */
     frame_profile_enter(&frame_profile,vblank_job,timer_us_gettime64());
     PROFILE_JOB(FP_PRESENT, pvr_scene_finish());
+    profile_frame();   /* the write of an armed profile, the frame after its SAVING corner was submitted (profile_save.h) */
     if(firefight_mode && ff_fps60 && frame_interval_row==1u) {   /* AUTO pacing (frame_pace.h): FIREFIGHT / OUTPOST at FRAME RATE 60 only */
         const uint64_t busy=pace_return_us && pace_in>pace_return_us ? pace_in-pace_return_us : 0;
         const uint32_t cpu_us=(uint32_t)(busy>prof_wait_us ? busy-prof_wait_us : 0), gpu_us=(uint32_t)(gpu_ns/1000u);
@@ -31249,7 +31337,7 @@ static void pickups_physics_frame(void) {
     if (!coll_loaded()) return;
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         gameplay_pickup_t *p = &gameplay.pickups[i];
-        if (!p->occupied || p->model_tag) continue;
+        if (!p->occupied || p->model_tag || p->kind == GP_PICKUP_SKULL) continue;   /* a found skull floats where it was placed */
         if (pickup_phys_id[i] != p->id) {   /* a new drop in this slot: launched with the velocity its drop gave it, else from rest */
             pickup_phys_id[i] = p->id;
             item_phys_start(&pickup_phys[i], pickup_launch.id == p->id ? pickup_launch.vel : NULL);
@@ -34090,6 +34178,7 @@ static void debug_teleport_frame(void) {
         if (menu_debug_clusters) { menu_debug_clusters += vehicle_picks; menu_debug_cluster_valid = debug_pick_ok; }
         if (v >= 0 && vp && menu_dev_image && !mp_mode && !cinematic_on && !gameplay.player.dead) {   /* DEBUG TELEPORT: 6 wu off its right side, facing it */
             menu_debug_teleport = -1;
+            prf_cheat(&profile);   /* TOOLS TELEPORT to a vehicle (#23: nothing is earned this session; every teleport branch locks the profile) */
             if (player_vehicle >= 0) vehicle_player_leave();
             const float side = vp->rot[0] - 1.5707963f;
             cam[0] = vp->pos[0] + 6.0f * cosf(side); cam[1] = vp->pos[1] + 6.0f * sinf(side);
@@ -34103,6 +34192,7 @@ static void debug_teleport_frame(void) {
     if (menu_debug_pick >= menu_debug_clusters) menu_debug_pick = 0;
     const int c = menu_debug_teleport;
     menu_debug_teleport = -1;
+    if (c >= 0 && menu_dev_image && !mp_mode) prf_cheat(&profile);   /* TOOLS TELEPORT / NEXT CLUSTER (#23: nothing is earned this session) */
     if (!menu_dev_image || mp_mode || !debug_cluster_ok(c) || cinematic_on || gameplay.player.dead) return;   /* as CAMP_TELEPORT: not in a scripted scene, not dead; never in a match */
     const float cx = 0.5f * (cluster_lo[c][0] + cluster_hi[c][0]), cy = 0.5f * (cluster_lo[c][1] + cluster_hi[c][1]);
     float z = floor_below_in(cx, cy, cluster_hi[c][2], c);   /* its own chunks, in the PVS or not */
@@ -35105,6 +35195,7 @@ after_input:
                 }
             }
 #endif
+            if (menu_debug_give && menu_dev_image && !mp_mode) prf_cheat(&profile);   /* TOOLS GIVE OVER SHIELD / CAMO (#23) */
             if (menu_debug_give && menu_dev_image && !mp_mode && !cinematic_on && !cinema_mode && !gameplay.player.dead)   /* DEBUG TOOLS: GIVE OVER SHIELD / CAMO (one shot; never in a match, the request is dropped below) */
                 gameplay_debug_give(&gameplay, menu_debug_give & MENU_GIVE_SHIELD, menu_debug_give & MENU_GIVE_CAMO);
             menu_debug_give = 0;
@@ -35117,6 +35208,7 @@ after_input:
             PROFILE_JOB(FP_AI, ai_frame(dt));
             UPD_MARK("ai_frame");
             gameplay_set_player_aim(&gameplay,aim_fwd);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
+            skull_frame();   /* #33 BANDANNA / MYTHIC / BOOM, once a gameplay update */
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             pickups_physics_frame();   /* F124: the dropped pickups fall to the floor, one trace a falling pickup a tick */
             aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (her c40 "infinite fire" report) */
@@ -37048,6 +37140,7 @@ begin_map:
          * scenario_paths order (main.c:712) and ui_set_next_level starts it (main_set_map_name); past the last level it rolls the credits (main_roll_credits).
          * Here the next map in map.h order begins at the same difficulty when it is a compiled campaign (a10 -> .. -> d40); past the last one the credits roll
          * (campaign_credits) and the title is back, as main_roll_credits ends on the main menu. */
+        if(status==4 && campaign_mode) profile_map_won(map_current(),campaign.state.difficulty);   /* #23: the mission (and on d40 the campaign finish) is earned here */
         const map_info_t *next_map=status==4 ? map_info(map_current()+1u) : NULL;
         if(status==4 && next_map && !next_map->alpha) {
             save_write(1);stale_save_rewrite=0;   /* the won save: Continue after a power-off begins the next map (the CAMPAIGN page shows its result); it replaced the stale save, so the next map's first checkpoint writes nothing (#9) */
