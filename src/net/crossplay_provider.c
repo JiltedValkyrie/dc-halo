@@ -3,6 +3,8 @@
 #include "crossplay_provider.h"
 #include "crossplay_limits.h"
 #include "crossplay_route.h"
+#include "crossplay_official.h"
+#include "crossplay_modem_limits.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -74,6 +76,7 @@ static void fill_page(void) {
         memset(o, 0, sizeof *o);
         memcpy(o->id, r->invite, sizeof o->id - 1u); /* display only; identity stays the whole invite */
         strcpy(o->name, r->name);
+        o->official = r->official;
         strcpy(o->map, r->map);
         snprintf(o->mode, sizeof o->mode, "%s", r->gametype[0] ? r->gametype : crossplay_engine_name(r->engine));
         o->players = r->players; o->capacity = r->capacity;
@@ -85,14 +88,64 @@ static void fill_page(void) {
     view.total = (uint16_t)list_count;
     view.partial = partial;
 }
+/* The official row goes first, from the list when it is there, from the pin when not.
+ * On a modem every other row is refused, whatever its label says. Takes rows, may be NULL. */
+static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
+    const int modem = crossplay_platform_on_modem();
+    unsigned found = *count;
+    for (unsigned i = 0; i < *count; i++) {
+        rows[i].official = 0;
+        if (found == *count && crossplay_official_is(rows[i].invite)) found = i;
+        else if (modem && rows[i].reason == CP_REASON_CANDIDATE) rows[i].reason = CP_REASON_MODEM;
+    }
+    if (!crossplay_official_exists()) return rows;
+    crossplay_row_t first;
+    if (found < *count) {
+        first = rows[found];
+        memmove(rows + found, rows + found + 1u, (*count - found - 1u) * sizeof *rows);
+        (*count)--;
+        /* The public-list profile refuses a dedicated host; the pin knows this one. */
+        if (first.reason != CP_REASON_FULL && first.reason != CP_REASON_CLOSED) first.reason = CP_REASON_CANDIDATE;
+    } else {
+        memset(&first, 0, sizeof first);
+        snprintf(first.map, sizeof first.map, "bloodgulch");
+        snprintf(first.gametype, sizeof first.gametype, "On foot");
+        first.version = 41; first.engine = 2; first.capacity = 2; first.reason = CP_REASON_CANDIDATE;
+    }
+    snprintf(first.name, sizeof first.name, "%s", CROSSPLAY_OFFICIAL_NAME);
+    /* The pinned invite always; a listed copy of the hash has no say in the token. */
+    memcpy(first.invite, CROSSPLAY_OFFICIAL_INVITE, sizeof first.invite);
+    first.official = 1;
+    if (modem && first.reason == CP_REASON_CANDIDATE &&
+        crossplay_modem_row(1, first.capacity, first.engine, first.map) != CROSSPLAY_MODEM_OK) first.reason = CP_REASON_MODEM;
+    crossplay_row_t *out = malloc((*count + 1u) * sizeof *out);
+    if (!out) { free(rows); *count = 0; return NULL; }
+    out[0] = first;
+    if (*count) memcpy(out + 1, rows, *count * sizeof *rows);
+    (*count)++;
+    free(rows);
+    return out;
+}
 static void publish(void) {
     view.error = (uint8_t)job->error;
-    if (job->error) {
+    view.feed_down = job->error && crossplay_official_exists();
+    if (view.feed_down) {
+        /* The list failed; the official row still shows and says so. */
+        unsigned count = 0;
+        list_free();
+        list = official_arrange(NULL, &count);
+        list_count = count;
+        published_ms = crossplay_platform_ms();
+        generation++;
+        view.state = count ? DB_READY : DB_ERROR;
+        view.page = 0;
+        fill_page();
+    } else if (job->error) {
         view.state = DB_ERROR; list_free();
         fill_page();
     } else {
-        crossplay_row_t *fresh = job->rows;
-        const unsigned count = job->catalog.count;
+        unsigned count = job->catalog.count;
+        crossplay_row_t *fresh = official_arrange(job->rows, &count);
         job->rows = NULL;
         list_free();
         partial = job->catalog.overflow || job->catalog.unscanned;
