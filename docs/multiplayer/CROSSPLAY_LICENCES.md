@@ -9,7 +9,9 @@ Working list for the owner's licence decision. It is an engineering record, not 
 | This repository | Build 15 branch | MIT (`LICENSE`), with third-party code under its own terms (README) |
 | OpenCE | `899219cc0a14b03bc12f0517a1e9ee4c37158af8` | AGPL-3.0-or-later (`LICENSE`, README licence section). **Not plain GPL.** Its README says hosting for others carries a duty to offer source |
 | ChupathingyCE | `396e6958dc8cba4b38318781b9cab9b2027dc533` | GPL-3.0-or-later (`LICENSE`, README badge) |
-| Halo 64 Link | Not read | Unknown. No checkout was opened for this list, and no file here is known to come from it. Check it before any Halo 64 work |
+| Halo 64 Link (`halo64-link`) | Depth-1 clone, 2026-11-06 | GPL-3.0-or-later (`LICENSE`, README). No file here comes from it |
+| Halo 64 (`halo-64`) | Depth-1 clone, 2026-11-06 | CC0 1.0 (`LICENSE.md`). No file here comes from it |
+| KCP (`port/third_party/kcp` in ChupathingyCE) | As vendored at the ChupathingyCE revision above | MIT (`LICENSE`) |
 
 ## How the check was done
 
@@ -34,10 +36,15 @@ Files were not read one by one against upstream for this first pass.
 | `tools/net/chupathingy_*`, `tools/net/*_chupathingy_*`, `tests/test_chupathingy_*`, `tests/test_opence_*` | Spike tooling and tests | Line overlap: generic lines only | Same as the row above |
 | Directory TLS and crypto (`tools/net/prepare_directory_tls.py`, `prepare_directory_crypto.py`) | Build Mbed TLS and Monocypher from the OpenCE source tree at build time. Already in Build 14, not new to crossplay | Script names and build rules read; licences of the two libraries not yet read | Confirm each library's notice ships with any image |
 | Invite tunnel, not written yet | Must interoperate with ChupathingyCE `port/linux/src/p2p.c`, `p2p_signal.c`, `p2p_crypto.c` and the OpenCE versions. Those sources have been read, so any port is **derived from GPL-3.0 and AGPL-3.0 code** | Read in part | **Owner decision 2** |
-| KCP (`port/third_party/kcp` upstream) | Third-party library the tunnel uses | Not yet read | Read its licence before import |
+| KCP | Third-party library the tunnel uses | `LICENSE` read: MIT | Keep its notice with any import |
 
-## Owner decisions
+## Owner decision (2026-11-06)
 
-1. **Repo licence and OpenCE.** The README says the engine follows the OpenCE decompilation, while the repo is MIT and OpenCE is AGPL-3.0-or-later. This predates crossplay, but native crossplay follows OpenCE much more closely. Decide whether these files, or the crossplay build, carry AGPL terms.
-2. **Tunnel code.** Public games are reached through an invite tunnel, so public play needs this code. Writing it from these sources should be treated as a GPL-3.0/AGPL-3.0 derivative. A crossplay image would then need those licence files, notices and a source offer. Keeping `MP_CHUPATHINGY=0` as the default keeps the tunnel out of ordinary builds' objects, but the source would still be in the repo.
-3. **AGPL network clause.** If any crossplay service is deployed from AGPL-derived code, its users may have to be offered the source. No such service exists today.
+The owner accepted the GPL and AGPL terms: "I'm good with all. terms".
+
+- **Tunnel:** treat it as derived work of GPL-3.0 and AGPL-3.0 code.
+- **Crossplay builds:** carry those licence files and notices, plus a source offer.
+- **Build flag:** crossplay stays `MP_CHUPATHINGY`, off by default.
+- **Repo licence:** the other code is not relicensed. The README's MIT statement and OpenCE's AGPL terms remain side by side, as they did before crossplay.
+- **Hosting for others:** AGPL requires offering the source to users of any service we host from AGPL-derived code. Publish that source when deploying one.
+- **Not yet done:** no crossplay image has shipped, and the licence files and source offer are not yet wired into the image.
