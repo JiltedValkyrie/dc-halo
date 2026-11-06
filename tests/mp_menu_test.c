@@ -41,7 +41,7 @@ int main(void) {
     CHECK(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
     CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_FIND && m.launch_level == 0);   /* UI-13: the hub, FIND MATCH first */
-    CHECK(MP_HUB_ROWS == 5 && MP_KIND_ROWS == 3 && MP_ROWS == 9 && MP_JOIN_HOST == MP_JOIN_ROWS);
+    CHECK(MP_HUB_ROWS == 5 && MP_KIND_ROWS == 3 && MP_ROWS == 10 && MP_JOIN_HOST == MP_JOIN_ROWS);
     tap(&m, INPUT_UP); CHECK(m.mp_hub_row == MP_HUB_OPTIONS);   /* wraps */
     tap(&m, INPUT_DOWN);
 

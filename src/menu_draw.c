@@ -983,6 +983,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
     }
 }
 
+static const char *const late_names[2] = { "OFF", "ON" };   /* JOIN IN PROGRESS */
 static void page_main(page_t *p, const menu_t *m) {
     /* by id (menu.h main_id_t); the order on screen is menu.c menu_main_order */
     static const char *const labels[MAIN_IDS] = { "CAMPAIGN", "MULTIPLAYER", "OUTPOST FIREFIGHT", "ONI DATABASE", "DISCOGRAPHY", "SETTINGS", "CREDITS", "RECORDINGS", "EXTRAS" };
@@ -1786,12 +1787,10 @@ static void page_mp(page_t *p, const menu_t *m) {
         if (locked) { c.name = "BOT SKILL"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
         c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
         break;
-    case MP_ROW_LATE: {
-        static const char *const late_names[2] = { "OFF", "ON" };
+    case MP_ROW_LATE:
         c.name = "JOIN IN PROGRESS"; c.value = m->mp_late ? "< ON >" : "< OFF >"; c.options = late_names; c.option_count = 2; c.option_current = m->mp_late != 0;
         c.note = m->mp_late ? "New players can join while the match runs." : "Only the players who start the match can play.";
         break;
-    }
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
     default: c.name = "START"; c.adjustable = 0; c.note = find_off ? "Online needs a listed score and a Halo CE map." : map_off ? "Not available during crossplay." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
     }
