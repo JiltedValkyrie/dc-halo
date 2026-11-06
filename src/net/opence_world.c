@@ -151,6 +151,8 @@ static int take_view(opence_world_t *w, const opence_dist_view_t *v, int batched
         if (humans!=3) return fail(w,OPENCE_WORLD_CONSTRUCT);
         w->synchronized=1; return 1;
     }
+    /* opence_distributed.c shape(): host presentation, no game state. */
+    if (v->kind==75||v->kind==79||v->kind==81||v->kind==82||v->kind==84||v->kind==85||v->kind==88||v->kind==89) return 0;
     if (w->ops.record) {
         int result=w->ops.record(w->user,v,batched);
         return result<0?fail(w,OPENCE_WORLD_UNSUPPORTED):result;
