@@ -51,6 +51,7 @@ int amove_player_tags(bipmove_player_info_t *pi,bipmove_kind_t *kind) {
 static int actor_slot;
 static int mp_level_bot_slot(int p) { return p==1 ? actor_slot : -1; }
 #include "mp_fx_stub.inc"
+#include "mp_modes_stubs.h"
 #include "mp_remote_weapon_generated.h"
 
 static const float eye[3]={0,0,.35f}, direction[3]={1,0,0};
