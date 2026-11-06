@@ -9643,7 +9643,7 @@ static int load_models(const char *name) {
         p->ff_terminal = (uint8_t)(firefight_mode && ff_term.on && i == ff_scenery + ff_term.row);   /* the BUY TERMINAL (firefight_ring_rows' last row) */
         p->model = (uint16_t)loaded_as[slot];
         memcpy(p->pos, f, 12);
-        rotation(f[3], f[4], f[5], p->r);
+        euler_ce_rotation(f[3], f[4], f[5], 0.0f, p->r);   /* #16: OpenCE's orientation for EVERY placement (objects.c:3947 -> matrix_math.c:656-686, euler_ce.h): yaw, then pitch (positive = nose up), then roll about the world axes. rotation() (pitch down positive, roll sign flipped) agreed only with yaw alone or roll alone: pitch or two angles tilted trees, rocks, crashed ships and the c10 door_blast_collision slabs the wrong way, collision and mesh alike. Runtime only, no rebake. */
         p->scale = p->ff_terminal ? FFT_SCALE : 1.0f;   /* the BUY TERMINAL at half width and height (tester report b8) */
         p->script_name=-1;   /* assign_script_names, once every row is in */
         /* DCPL byte 29 (tools/mapeditor profile, written by the placements step): 0 default, 1 mesh, 2 card. Old files hold
