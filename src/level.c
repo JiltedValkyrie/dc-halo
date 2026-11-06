@@ -41492,7 +41492,9 @@ static void mp_level_remote_tick(mp_run_t *r, int p) {
 
 /* Host: what guests must also hear and read. The event repeats in RULES (mp_net_modes.h). */
 static void mp_level_mode_note(mp_run_t *r, unsigned sound, unsigned str, unsigned to, int a, int b) {
-    if (mp_level_mode_online(r) && r->online.ticket.role == NET_ROLE_HOST) mp_mode_note(&r->online.mode_tx, sound, str, to & 0xFEu, a, b, (uint32_t)timer_ms_gettime64());
+    if (!mp_level_mode_online(r) || r->online.ticket.role != NET_ROLE_HOST) return;
+    const unsigned guests = to & 0xFEu & ((1u << r->online.ticket.humans) - 1u);   /* a line only bots would read costs nothing */
+    if (guests) mp_mode_note(&r->online.mode_tx, sound, str, guests, a, b, (uint32_t)timer_ms_gettime64());
 }
 static void mp_level_mode_sounds(mp_run_t *r, const uint8_t *id, unsigned n) {
     for (unsigned k = 0; k < n; k++) { mp_level_sound(r, id[k]); mp_level_mode_note(r, id[k], 0, 0xFFu, 0, 0); }
