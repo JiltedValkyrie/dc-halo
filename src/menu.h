@@ -786,6 +786,7 @@ int menu_online_capture(void) MENU_NET_OPTIONAL;   /* console setup running: onl
 int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the link, wait for a player, this page's setup and callsign */
 int menu_net_join(menu_t *m) MENU_NET_OPTIONAL;     /* JOIN: the address and port typed (m->mp_join_digits) */
 int menu_net_start(void) MENU_NET_OPTIONAL;        /* host READY -> LOAD; authoritative checks repeated on press */
+int menu_net_room(void) MENU_NET_OPTIONAL;         /* after a match: 1 host, 2 guest of a room still up, 0 none */
 int menu_net_load_ready(void) MENU_NET_OPTIONAL;   /* current LOAD not yet taken by the level */
 void menu_net_end(void) MENU_NET_OPTIONAL;          /* B on HOST / JOIN: the session ends (BYE), the link stays */
 void menu_net_leave(void) MENU_NET_OPTIONAL;        /* DISCONNECT, or START with bots: the session ends, the link closes */

@@ -54,5 +54,6 @@ void mp_net_ceiling_stats(uint32_t *srtt, uint32_t *rx, uint32_t *lost, uint32_t
 #endif
 /* A stale loader cannot end a replacement session. Link stays up for the menu. */
 void mp_net_finish(const mp_net_ticket_t *ticket, int reason);
+int mp_net_next_round(const mp_net_ticket_t *ticket);   /* F-MP-REMATCH: a decided match ends, the room stays; 0: no live room, call mp_net_finish */
 
 #endif
