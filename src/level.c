@@ -39446,6 +39446,7 @@ static void mp_level_poll(void) {
         mp_leave = 1;
     }
 }
+    if (mp_run->match.game.over && mp_net_round_heard()) mp_leave = 1;   /* F-MP-REMATCH: the host is back in the room, no more SNAP to count the report down */
 /* F15.e: the CARNAGE REPORT and the SCOREBOARD of the running match (src/mp_carnage.h, MP_CARNAGE_SPEC.md): in_pause the pause row's report; else the match's
  * end (game_engine.c:4008-4019, :4310-4376): the scoreboard with the outcome for the 7 s delay, then the report (its prompt after 5 s); in play the scoreboard
  * while START is held. */
