@@ -70,3 +70,5 @@ MP images carry `-PARITYTEST` (always last) until she approves MULTIPLAYER.
 | 0.55 | 7 | 0485550 | halo-dce-v0.55-b7-full-mp0.30-PARITYTEST.cdi | 798a0d484f7ac90e9f2174dd212049ec79ff9950d1144d8afc75b35f2a25dfe6 | 2026-11-04 |
 | 0.55 | 8 | 36690b5 | halo-dce-v0.55-b8-full-mp0.30.cdi | 89d49d860dd7ada9897f9da55880a6cdc5557924a19059fa44c0aa8e8af4d04c | 2026-11-04 |
 | 0.55 | 9 | 617ec10 | halo-dce-v0.55-b9-full-mp0.30.cdi | f0267af76493176efe7a343321f8e1cca5c24d5c7469752aea4b61898e02cfa8 | 2026-11-04 |
+| 0.55 | 13 | a7b68738 | halo-dce-v0.55-b13-mp0.45-PARITYTEST.cdi | 937bc1480b1444899052e989146b338c68de80963e00ef99e19fca9e6a29c75a | 2026-11-06 | Console image, MP only, DIRECTORY_CONSOLE_SETUP=1, feature/build13. Same code as the console session on ec1124b6 plus version and test readouts removed. This image: Flycast listed join through the relay only. |
+| 0.55 | 13 | a7b68738 | halo-dce-v0.55-b13-mp0.45-web-PARITYTEST.cdi | 23bf8395cc363289125b16fa9ecac0ed48b0d00bbe03ba872a694ae39a1bbadf | 2026-11-06 | Web tool image, MP only, feature/build13. |
