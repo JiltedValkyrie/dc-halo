@@ -12,6 +12,7 @@
 #if DCE_OPENCE
 #include <stdio.h>
 #include <kos/thread.h>
+#include <arch/timer.h>
 #include "../net_manifest_io.h"
 #ifndef MP_DATA_ROOT
 #define MP_DATA_ROOT "/cd"
@@ -116,7 +117,9 @@ static int native_continue(void *user) {
     data_progress_t *p=user;
     if (data_job.cancel) return 0;
     data_progress_step(p);
-    if (!(p->calls & 31u)) thd_sleep(1);
+    /* Yield by time, not by call: first boot took over 50 s on 128 B reads. */
+    { static uint32_t yielded; const uint32_t now=(uint32_t)timer_ms_gettime64();
+      if ((uint32_t)(now-yielded)>=20u) { yielded=now; thd_sleep(1); } }
     return !data_job.cancel;
 }
 static void *native_read(void *user) {

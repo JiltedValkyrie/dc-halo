@@ -1,4 +1,5 @@
 /* Disc reads: see discio.h. */
+#include <sys/stat.h>
 #include "discio.h"
 #include "io_prof.h"   /* the IO tab: time on the game thread inside disc calls (docs/plans/FEATURE_GAPS.md F127) */
 #if defined(_arch_dreamcast) || defined(DISCIO_REAL)
@@ -83,7 +84,10 @@ static size_t disc_fread_impl(void *dst, size_t size, size_t count, FILE *f) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
     /* F-MP-DISC-TAIL: a read ending in the last 31 B of a sector can end a KOS stream on its own under-32 B tail request (fs_iso9660.c iso_read), which never came back
      * (Lockout's .dcn, 8,168 B, Flycast, every load). A misaligned destination goes sector by sector through KOS's cache, no stream. */
-    if (pos >= 0 && ((size_t)pos + n) % DISC_SECTOR > DISC_SECTOR - 32u) {
+    /* The read really ends at end of file when it asks past it: judge that end. models.pak's last 8 KiB request stopped 28 B short of a sector and hung the native data check. */
+    size_t end = pos < 0 ? 0 : (size_t)pos + n;
+    { struct stat st; if (pos >= 0 && !fstat(fileno(f), &st) && st.st_size > 0 && (size_t)st.st_size < end) end = (size_t)st.st_size; }
+    if (pos >= 0 && end % DISC_SECTOR > DISC_SECTOR - 32u) {
         while (done < n) {
             size_t want = n - done;
             if (want > DISC_BOUNCE - 1u) want = DISC_BOUNCE - 1u;

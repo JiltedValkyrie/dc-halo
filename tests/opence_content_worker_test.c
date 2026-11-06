@@ -92,7 +92,6 @@ int main(int argc, char **argv) {
     root=argv[1]; opence_verified_content_t native; mp_data_result_t dc; int error=99;
     CHECK(opence_content_verify(root,"bloodgulch",&native,count_continue,NULL)==0);
     CHECK(reference_calls>=32); /* native fixture exercises voluntary sleep */
-    unsigned expected_sleeps=reference_calls/32;
     CHECK(mp_data_begin_native(-1,&native)==-1 && mp_data_begin_native(13,&native)==-1);
     CHECK(mp_data_begin_native(0,&native)==-1 && mp_data_begin_native(MAP_MP_DEFAULT,NULL)==-1);
     fail_create=1; CHECK(mp_data_begin_native(MAP_MP_DEFAULT,&native)==-1); fail_create=0;
@@ -105,7 +104,8 @@ int main(int argc, char **argv) {
         CHECK(mp_data_poll(&dc)==-1 && mp_data_poll_native(&error)==0 && live_threads==1);
         atomic_store(&allowed,1);
         CHECK(finish_native(&error)==1 && error==0 && native.view.tags==3 && native.manifest_crc);
-        CHECK(atomic_load(&sleep_calls)==expected_sleeps);
+        /* Yields by elapsed time now: at least one on this long fixture, at most one per call. */
+        CHECK(atomic_load(&sleep_calls)>=1 && atomic_load(&sleep_calls)<=reference_calls);
         CHECK(live_threads==0 && mp_data_poll_native(&error)==-1);
     }
     atomic_store(&allowed,0);

@@ -1,0 +1,45 @@
+/* The public game list behind the existing browser screen. Menu thread API; the
+ * fetch runs on a worker that is drained before anything it uses is freed. All rows
+ * live on the heap while the screen is open, and go when it closes: paging never
+ * touches the network. Nothing here runs, or is allocated, until CROSSPLAY asks. */
+#ifndef DCE_CROSSPLAY_PROVIDER_H
+#define DCE_CROSSPLAY_PROVIDER_H
+#include "crossplay_catalog.h"
+#include "crossplay_fetch.h"
+#include "directory_browser.h"
+#define CROSSPLAY_PAGE_ROWS 8u
+#define CROSSPLAY_REFRESH_MS 5000u /* REFRESH hammering does not reach the service */
+#define CROSSPLAY_FRESH_MS 90000u  /* older than this, rows stop reading joinable */
+#if CROSSPLAY_PAGE_ROWS > DIRECTORY_BROWSER_ROWS
+#error page must fit the browser view
+#endif
+
+void crossplay_provider_refresh(void);
+void crossplay_provider_poll(void);
+void crossplay_provider_cancel(void);  /* frees rows now; job follows once drained */
+int crossplay_provider_drained(void);  /* no worker, no job memory */
+const directory_browser_view_t *crossplay_provider_view(void);
+int crossplay_provider_page(int delta); /* nonzero if the page moved */
+/* Each frame on the screen: takes the row the cursor is on and returns where it should
+ * be, following the same invite to its new page after a refresh. */
+int crossplay_provider_track(int menu_row);
+/* Copy of a joinable row; list row index on the current page. */
+int crossplay_provider_select(unsigned row, crossplay_row_t *out);
+uint32_t crossplay_provider_requests(void); /* fetches started since boot */
+
+/* Platform seam: KOS in crossplay_provider_kos.c, a mock in the host test. */
+enum { CROSSPLAY_LINK_DOWN, CROSSPLAY_LINK_OPENING, CROSSPLAY_LINK_UP, CROSSPLAY_LINK_FAILED };
+int crossplay_platform_modem(void);      /* menu thread: the link that is up is a modem */
+int crossplay_platform_link(void);       /* opens when down; returns state */
+int crossplay_platform_on_modem(void);
+void crossplay_platform_link_close(void);
+uint32_t crossplay_platform_ms(void);
+int crossplay_platform_start(void *(*fn)(void *), void *arg, void **thread);
+void crossplay_platform_join(void *thread);
+size_t crossplay_platform_ca(uint8_t *out, size_t cap); /* 0 = missing */
+int crossplay_platform_seed(void *context, uint8_t out[64], uint32_t *utc);
+int crossplay_platform_get(const crossplay_fetch_t *, crossplay_fetch_stats_t *);
+void crossplay_platform_report(const crossplay_fetch_stats_t *, const crossplay_catalog_t *, int error,
+                               uint32_t poll_max_us, uint32_t frame_max_us, uint32_t frames);
+uint32_t crossplay_platform_us(void);
+#endif

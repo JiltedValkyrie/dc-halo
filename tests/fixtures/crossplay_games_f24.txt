@@ -1,0 +1,73 @@
+5e46dedb80e92bbca16ec46660c4d7908b87dbffe0a298ef1123b8dce86c7586	Game 0	putput	2	16	128	1	41	2	0	0					opence		SWAT						opence_server
+7d4db447eb2cf77ed2332f28536dab463414f0b0813de160363fa24dcde2b13e	Game 1	levels\test\bloodgulch\bloodgulch	2	11	32	1	41	14	50	0		NA-CA	pc_linux	dedicated	delta	pc_windows:1,legacy:2		000afc1f					
+c8793f63f9cfe4c5377bb969a7fe8efe3ad4d958079fed2180319929ead3011d	Game 2	beavercreek	2	9	128	1	41	7	0	1					opence		Ranked TS						opence_server
+a353ac1c2efea402a5304193d88e8439f59ee0653e988ee9c4df3449881fc747	Game 3	extinction	1	8	127	1	41	162	0	1					opence		CTF						opence_server
+f717db77240c672871d474373baeff37c785319b91078cc8893d90c8d08c6115	Game 4	levels\test\hangemhigh\hangemhigh	2	7	32	1	41	0	50	0		NA-US	pc_linux	dedicated	delta	pc_windows:1,legacy:8		0000fc1f					
+46641be0d9e711f290ca4c7363f1b3075c0e05868df649a60b1aebba5ce62cf8	Game 5	ratrace	2	3	128	1	41	2	0	0					opence		SlayerMode						
+ccedac7c95fb2bb08188eb490bf5f04fdf7ae445be694329eaa60dc7f17d8de8	Game 6	the_big_hill_v2	1	2	127	1	39	158	0	1					opence		BTB CTF						opence_server
+efc1ff0a73bd71660f0301e225e94e51358b9f754db4bd0d0287c423fb77173e	Game 7	damnation	2	1	4	1	41	0	0	0					opence		Elimination						
+586081f3ee307ab275e6f744b2ec8af6834b882e1a6e27a4ce8c245fd27455b3	Game 8	bloodgorge-3	1	1	128	0	41	0	0	1					opence		CTF						
+4334caf57a7efd475571c0f96fb9013784fe382c1e6d6599cbe38779cbca48a5	Game 9	starwars@ce	1	1	24	1	41	18	3	1		AS-JP	pc_linux	player	delta	pc_linux:2		0000fc1f					
+4f99d1f427f5fe87aac768934aa262ad56fccd2ecdcf8884575fb8e12f50d34a	Game 10	beavercreek	1	0	16	1	41	160	0	1					opence		CTF						opence_server
+cb74dcb5272b4210308a19829b5a3ec99f38e0e43f477ae79568cf0a15e89fee	Game 11	longest	2	0	8	1	41	159	0	0					opence		Gun Game						opence_server
+2947e2da0218dfa317ea38b8cd3cb4dc3df13af8ce758c4f30e6bcbda323aa69	Game 12	prisoner	2	0	8	1	41	160	0	1					opence		Slayer Pro						opence_server
+0c0a0ac4b6ddbd2da03b87c88439316679a1338eb8e3d0b539f8a2a7cbb57722	Game 13	bloodgulch_all_vehicles	1	0	127	1	41	154	0	1					opence		CTF1						opence_server
+1ffd92dd4eb0deb2392a431ad2b140407d9bb2f8762a01bea2664cc38d7690d7	Game 14	big-gulch	1	0	127	1	41	138	0	1					opence		CTF ALL VEH						opence_server
+e9c546afdf895659dede8b152d095fd52c9084dbecdc90ae891411aaec642fee	Game 15	bloodgulch_all_vehicles	1	0	127	1	41	157	0	1					opence		CTF ALL VEH						opence_server
+d33c1f0da9ee7a6efadc3beef05e533dc2a370ff13dd5e2e5516ac5f989b90dc	Game 16	bloodgorge-3	1	0	127	1	41	138	0	1					opence		CTF1						opence_server
+0126fc8a8e9216b63896669b11542e6342f92aa550069901570be93e0bfcbaf6	Game 17	aotcr-cursed	0	0	16	1	41	140	0	0					opence		Co-op Heroic						opence_server
+20021cdb5ab5af2382892411d3cbc53cf0c76cdf2ecf89fd7a0e88af45ea1db3	Game 18	wizard	2	0	127	1	41	2	0	0					opence		slayerpro50						opence_server
+008dd71d436bee690bf8295f351649fa2ab4c16302aea8e30945100f250f0ee3	Game 19	hangemhigh	2	0	127	1	41	164	0	1					opence		Marksmen						opence_server
+073458d69d3b4177aad875402d7243385826989f59979779ea86789862eb9e4e	Game 20	sidewinder-ce	1	0	48	1	41	148	0	1					opence		CTF BTB						opence_server
+260dac01282893ccf654fbeefc80751a8dde76fb03f63b8555f3fa7133e472a9	Game 21	timberland-ce	5	0	24	1	41	159	0	1					opence		Custom Race						opence_server
+09b2c814d12be96a8bbff6cd91bc55aa8c105f6010c3bda5c30a5904a801c528	Game 22	liberty_blockfort_quad	1	0	28	1	41	151	0	1					opence		Havoc CTF						opence_server
+62c1d0ad8a6d54fe11d2479a5f4bcbeac905a606326ede4dfc82f8829d116c01	Game 23	liberty_hornets_nest	1	0	28	1	41	165	0	1					opence		Havoc CTF						opence_server
+d5bac914dde4c3f87ae2008b6aae1097676ed82351104fdbce343c46ca3fb767	Game 24	liberty_new_gulch	1	0	28	1	41	148	0	1					opence		Havoc CTF						opence_server
+dde0ebaa6581a0e319e24cca7b7d8bc8376399c4d5a005af21ea2649a478f5a5	Game 25	sidewinder_live	1	0	28	1	41	142	0	1					opence		Havoc CTF						opence_server
+439daee74fb6faf947ba82a6b6043a2649d01353e08f382d252b3b0ac46a4e98	Game 26	levels\test\bloodgulch\bloodgulch	1	0	8	1	39	12	3	1		NA-US	pc_linux	dedicated	delta			0000fc1f					
+e7878e86b015deba6b058727b7a3354ef59504a34831b78ae39721ab9f8410b6	Game 27	levels\test\bloodgulch\bloodgulch	2	0	32	1	32	4	15	0		NA-CA	pc_linux	dedicated	delta			0000fc1f					
+34310c82f7440350952cb6e0e2a804ff7de56c15105104bb76b050f26a26c9d5	Game 28	levels\test\bloodgulch\bloodgulch	2	0	128	1	41	14	15	0		NA-CA	pc_linux	dedicated	delta			0000fc1f					
+b1465c3dd679b56b193f26efab5ae39140abbebcc9a6fa7dabca2e21b9cc6fbd	Game 29	hangemhigh@cex	2	0	32	1	32	13	15	0		NA-CA	pc_linux	dedicated	delta			0000fc1f	Fallout	Halo CE+	CE+		
+a0060e8b7001c4d2c8dfdf889dacc443ca7bf29821db452e4e56f134b2066787	Game 30	coagulat_1@md	1	0	32	1	41	14	5	1		NA-CA	pc_linux	dedicated	delta			000afc1f				h2_anniversary	
+56455000a44154b771ac911ad17ae68cf2b3124a25ab2bc17a3cdd2b587d991a	Game 31	levels\test\ratrace\ratrace	2	0	8	1	41	4	15	0		NA-CA	pc_linux	dedicated	delta			0000fc1f					
+0c145688fc3c1901586f40deb17a9aa44aa33dbabb83dea4a9f2ee96712a865b	Game 32	levels\test\longest\longest	2	0	16	1	41	18	15	0		NA-CA	pc_linux	dedicated	delta			0000fc1f					
+0467c95e799c45226e5da63a1861ee9f25fe499d2a1180bc36df967433ff44cd	Game 33	levels\test\prisoner\prisoner	2	0	128	1	41	9	50	0		NA-CA	pc_linux	dedicated	delta			0000fc1f					
+007c9a9991f5455ce834eedc4f2a46a4e12bceb08f700f4db338fcfe73814c99	Game 34	levels\test\prisoner\prisoner	2	0	24	1	41	1	15	0		NA-CA	pc_linux	dedicated	delta			0000fc1f					
+53f0d7434c6c0c1bd43860bd2fead580e2136ab17f50b87435c269e05176e496	Game 35	levels\test\prisoner\prisoner	2	0	16	1	32	20	15	0		NA-CA	pc_linux	dedicated	delta			0000fc1f					
+3ac36dd44748f3e7a59cc43644e8e47db62677be9477846b268b9de31e9a1f24	Game 36	levels\test\damnation\damnation	2	0	32	1	32	7	15	0		NA-CA	pc_linux	dedicated	delta			0000fc1f					
+182d503bb84e519008f9f6048aa52d5a4a28329e59ba06eee0d210d0c77d0909	Game 37	levels\test\hangemhigh\hangemhigh	2	0	4	1	22	7	50	1		NA-US											
+291867987f4eacf2182d09c7267484d9b79f21012e498568d5d5e204744ddbf2	Game 38	levels\test\wizard\wizard	1	0	8	1	22	12	5	1		NA-US											
+d4d140267819fec9778779a1d2fd7dc1827d2921a77cf329450d7fb9758a6a48	Game 39	levels\test\chillout\chillout	2	0	8	1	22	12	50	1		NA-US											
+5b21d67fa530238fa65d4f5dafaa9d3573c29db130de8cdedf393ad4e2f75b12	Game 40	levels\test\carousel\carousel	2	0	8	1	22	12	100	0		NA-US											
+0b0527795133c718ce469cec6461c6db220b7acc6112cd3b799c71da0a1eeb07	Game 41	coldsnap	1	0	127	1	41	153	0	1					opence		CTF						opence_server
+dd6f2d03130f537a329220599640345b33e80469e6509ed52d82e15e63deffe8	Game 42	bloodgulch	1	0	32	1	41	2	0	1					opence		CTF						opence_server
+126ec607ffc87d60e09b896a9408079fa9cfb8788888cb2ab6ebc43586860b6a	Game 43	the_atoll_forge	2	0	32	1	17960	165	0	0					opence		Forge						opence_server
+48e4497511472a4a1c6589d9fd67dcc66f131f61082127a6d506d91ddbc2ba3e	Game 44	the_atoll_forge	2	0	32	1	17960	3	0	0					opence		Forge						opence_server
+07c912aba8357430f80691e5407fd8b7820dab9f02a1f913af70a321635abbfb	Game 45	trenchfoot_013_overthetop@ce	1	0	48	1	41	0	3	1		NA-US	pc_windows	dedicated	delta			0002fc1f					
+6ab75d549877cc538819298a6e78adfa78f4b30a45cf177cfff4fe5b38b80a57	Game 46	sciophobia@ce	2	0	16	1	41	10	100	0		NA-US	pc_linux	dedicated	delta			000afc1f					
+7c8fb75c1f226bea6eb147856a0fa05acfe5b1e48f9e0e9ebac855e1e3498bfe	Game 47	concealed@ce	4	0	16	1	41	15	3	0		NA-US	pc_linux	dedicated	delta			000afc1f					
+17a6f6b0ecbb76ef80169eea4ecb69039ca41d5930ca3e39b1cf5810a112c076	Game 48	deathisland	2	0	127	1	41	153	0	0					opence		BigSlayer						opence_server
+5aa062d5c04f1ec316ff0c1ce06c8f57b1f0e11ab02a9aa028ebf8197207c5e2	Game 49	hangemhigh	2	0	4	1	41	162	0	0					opence		Slayer						opence_server
+55be7414ac4cee3733721a49ccdac4f894c2e6f5b8433f44c7fe3a12d5febaf0	Game 50	hangemhigh	2	0	4	1	41	140	0	0					opence		Slayer						opence_server
+5dfc0670607095bc004578117706040081635d9654e609a700d525b31d36b8fc	Game 51	hangemhigh	2	0	4	1	41	135	0	0					opence		Slayer						opence_server
+53a5f3bf7f63e18f748237877e601f1f2d6b58a7784d542e460b73d01bc1f515	Game 52	hangemhigh	2	0	4	1	41	160	0	0					opence		Slayer						opence_server
+8fc5bd123fbeab22c620330e3dceb1292fef37cb490b8915f42f891953ce9793	Game 53	putput	0	0	128	1	41	2	0	0					opence		Normal						
+e05c47406ce7bd84dda00f50a95a605be499476cd416b5c7e3330ffed5efb5da	Game 54	bloodgulch	2	0	127	1	41	148	0	1					opence		BTB Slayer						opence_server
+57e331a029dd1c0520da71e8a691f60d8e0085f18b5a12a34ef5dc89033f30da	Game 55	bloodgulch	1	0	127	1	41	157	0	1					opence		Classic CTF						opence_server
+a6c5139930645f1c29a0ed2fe572071de5522031b47bee7deca80f473627ab88	Game 56	chillout	2	0	127	1	41	138	0	0					opence		Lone Wolves						opence_server
+aff7540e04291a5749bfcd001160e95361935b49212d093545dd848b53e3cb96	Game 57	chillout	2	0	127	1	41	157	0	0					opence		Gun Game						opence_server
+8d1c6ee79901366a64623f369c92f52164a8c53a5a4528ac2520287259530cbf	Game 58	hangemhigh	2	0	127	1	41	158	0	1					opence		Infection						opence_server
+8a77425080350afbf0b6ab292b5ae95118158bad6eac25f7e1b07fd77e62a1f2	Game 59	hangemhigh	4	0	127	1	41	148	0	1					opence		Moving Hill						opence_server
+d62618963ab1c90f5773af6f2aa2f1308400368e8d5bc6e9c5b111f782a43a17	Game 60	prisoner	2	0	16	1	41	2	0	0					opence		Slayer						opence_server
+a2bafce4ae876f4601bcdf3589022cfb61496b3af2642b26d10bbb61d7f1cf47	Game 61	beavercreek	2	0	127	1	41	138	0	1					opence		Team Slayer						opence_server
+1593464173b0258abe533dce26f40ac20977debd02597fb5f1aa77044ab87dd5	Game 62	hangemhigh	2	0	127	1	41	157	0	1					opence		SWAT						opence_server
+46fe7f68eae0b18523b14716ffc985bdd330c8f52fcbbc25df8c624696b7f8b9	Game 63	levels\test\bloodgulch\bloodgulch	2	0	128	1	32	16	15	0		NA-US	pc_linux	dedicated	delta			0000941f					
+8cd06460e6a6f4f36d5cb82943a0996c9455d7b8c61e695d7e17e2f6e3e10a39	Game 64	ndugu@ce	1	0	32	1	41	11	3	1		NA-CA	pc_linux	dedicated	delta			0000fc1f					
+3e26d7846a29620925161cdc1e71922a3bb02a62e653ff487afcb44b0a6c0c78	Game 65	levels\test\longest\longest	2	0	16	1	39	6	15	0		NA-CA	pc_linux	dedicated	delta			0000fc1f					
+9d20ead86b11819b35d2bb3e1c4b6f49ef0d5e2eecfec890e91a03a7942229e0	Game 66	b30	0	3	4	1	41	4	0	0					opence		Co-op Legend						
+51b55fb616a52eb4f48f28e1f8093e2dde8ef2d730097ec6b0d9fdfc01cd2d56	Game 67	c20	0	1	16	1	26	3	0	0					opence		Co-op Easy						
+e51a9cda48e725f140266e2a2511fa105985c341155860e806ba6cbd63aa2651	Game 68	b40	0	1	8	1	41	4	0	0					opence		Co-op Legend						
+4cdfa14e0683e2f183782c67f88a93b59218ca6a1c2e7a90c8a3a381aecde05e	Game 69	a30	0	0	32	1	41	149	0	0					opence		Co-op Legend						opence_server
+ebc69c40675ca4fca67b4e0d1b05f72933b7b66238d1849e82e0fa524d3d7119	Game 70	a10	0	0	16	1	41	3	0	0					opence		Co-op Heroic						opence_server
+3c01be7b6c8a65c0b88a99562864a41fc02b2617de1a81e28104b6c21072c562	Game 71	a10	0	0	127	1	41	154	0	0					opence		Co-op Heroic						opence_server
+c07c8e292cfc03eca1e2f2eacbe837f3c48a82d04c2cf0166caf357fbc247ccf	Game 72	b30	0	0	127	1	41	147	0	0					opence		Co-op Legend						opence_server

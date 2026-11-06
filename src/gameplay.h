@@ -887,6 +887,55 @@ typedef struct {
  */
 int gameplay_native_hitscan_hit(const gameplay_t *g, const gameplay_native_hit_t *hit,
                                  const gameplay_world_t *world);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if defined(DCE_OPENCE) && DCE_OPENCE
+/* Borrowed pre-harm observation. def is the loaded damage record, not a tag
+ * guess. All native outcomes suppress local health/score/impulse, including a
+ * full report queue. source retains the originating unit position for melee;
+ * point retains the real impact/blast position. Adapter resolves native
+ * melee head/centre from the actual constructed unit before encoding. */
+typedef struct {
+    const wpn_damage_def_t *definition;
+    const gameplay_hit_t *hit;
+    const float *source, *point, *direction;
+    int owner, target;
+    float scale;
+    uint8_t area, weapon, bypass;
+} gameplay_native_damage_t;
+int gameplay_native_damage(const gameplay_t *, const gameplay_native_damage_t *,
+                            const gameplay_world_t *);
+/* Real projectile creation/update identity; update(NULL) ends the borrowed
+ * scope. Captured ownership must outlive a dead/replaced owner unit. */
+void gameplay_native_projectile_created(const gameplay_t *, const gameplay_projectile_t *);
+void gameplay_native_projectile_scope(const gameplay_t *, const gameplay_projectile_t *);
+int gameplay_native_client(const gameplay_t *);
+/* Actual object/projectile phase of ONE native tick, no clock/accumulator
+ * advance, AI, local shield regeneration, spawn or score authority. The level
+ * owner runs movement/control/weapon phases and completes only after success. */
+int gameplay_update_native_tick(gameplay_t *, uint32_t pre_tick, const gameplay_world_t *);
+enum { GP_NATIVE_REPLAY_EFFECT, GP_NATIVE_REPLAY_AFTERMATH, GP_NATIVE_REPLAY_KILL };
+/* Trusted host replay entry. Caller has already verified content/full target
+ * identity, native node bounds, session, receive ordering and event type.
+ * AFTERMATH cannot change vitality or kill. KILL follows real damage/death
+ * plumbing with a private authorization bit unavailable to local hit reports. */
+typedef struct {
+    const wpn_damage_def_t *definition;
+    gameplay_hit_t hit;
+    float origin[3], epicenter[3], scale, total, shield_damage, body_damage;
+    uint32_t damage_flags, aftermath_flags;
+    int owner, target;
+    uint8_t kind;
+} gameplay_native_replay_t;
+int gameplay_native_replay(gameplay_t *, const gameplay_native_replay_t *, const gameplay_world_t *);
+/* Trusted native unit_kill_no_statistics fallback only, after repeated host
+ * dead observation and its actual local-tick wait. No damage/score callback. */
+int gameplay_native_kill_fallback(gameplay_t *, int body, const gameplay_world_t *);
+/* Actual object destruction: retire local handles without rebinding live
+ * projectiles to the next unit that reuses this player/actor storage. */
+void gameplay_native_forget_body(gameplay_t *, int body);
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 #endif
 int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], const float dir[3], int owner,
                          const gameplay_world_t *world, gameplay_shot_t *shot);
