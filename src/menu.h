@@ -701,7 +701,7 @@ unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four d
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
 /* UI-13 (docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): PAGE_MP is SET UP MATCH, reached from a FIND MATCH, LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST; its START opens the
  * lobby (PAGE_MP_HOST). PC CROSSPLAY shows from LOCAL (LAN) only (the type page's own bit); START over a map crossplay cannot play does nothing. */
-enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_LATE, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, JOIN IN PROGRESS (network rules only), GAME OPTIONS, START */
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_LATE, MP_ROW_VEHICLES, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, JOIN IN PROGRESS (network rules only), GAME OPTIONS, START */
 /* the MULTIPLAYER hub (MAIN's row) and the FIND MATCH / LOCAL (LAN) page; HEAD-TO-HEAD (IP) is PAGE_MP_JOIN with a HOST row (MP_JOIN_HOST). OpenCE: LOCAL (LAN) = "LAN"
  * (strings.xml join_game_mode); HEAD-TO-HEAD (IP) ADAPTs its SERVER ADDRESS page; FIND MATCH is the signed directory (PAGE_MP_BROWSER, and a listed host). */
 #define PAGE_MP_HUB ((menu_page_t)(PAGE_DEBUG + 9))

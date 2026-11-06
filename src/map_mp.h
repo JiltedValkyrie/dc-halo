@@ -10,6 +10,7 @@
 #define DCE_MAP_MP_H
 
 #include "map.h"
+#include <string.h>
 
 #define MAP_MP_COUNT 16
 #define MAP_MP_DEFAULT 9   /* BLOOD GULCH (Xbox list index 9): the MAP row's first value, the baked and tested map (Lead 2026-11-03) */
@@ -22,6 +23,8 @@ typedef struct {
     const char *netgame, *nav;  /* the match's starts / items and the bot graph, in the folder */
 } map_mp_t;
 
+/* this map stands vehicles in a match (tools/assets/convert_vehicle_collision.py MP_VEHICLE_HULLS) */
+static inline int map_mp_has_vehicles(const map_mp_t *m) { return m && (!strcmp(m->info.id, "bloodgulch") || !strcmp(m->info.id, "sidewinder")); }
 const map_mp_t *map_mp(unsigned map);   /* map: MAP_MP_FIRST + i; NULL for a campaign map or past the list */
 
 #endif

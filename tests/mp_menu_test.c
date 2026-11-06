@@ -41,7 +41,7 @@ int main(void) {
     CHECK(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
     CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_FIND && m.launch_level == 0);   /* UI-13: the hub, FIND MATCH first */
-    CHECK(MP_HUB_ROWS == 5 && MP_KIND_ROWS == 3 && MP_ROWS == 10 && MP_JOIN_HOST == MP_JOIN_ROWS);
+    CHECK(MP_HUB_ROWS == 5 && MP_KIND_ROWS == 3 && MP_ROWS == 11 && MP_JOIN_HOST == MP_JOIN_ROWS);
     tap(&m, INPUT_UP); CHECK(m.mp_hub_row == MP_HUB_OPTIONS);   /* wraps */
     tap(&m, INPUT_DOWN);
 
@@ -161,6 +161,21 @@ int main(void) {
     /* JOIN IN PROGRESS: default ON (F-NET-REJOIN), LEFT / RIGHT flips it */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_LATE && m.mp_late == 1);
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_late == 0); CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_late == 1);
+    /* VEHICLES (F-NET-VEH-OFF): the same choice as ITEMS > VEHICLE SET; off and back is the type's own again, GAME OPTIONS DEFAULT */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_VEHICLES && mpo_vehicles_on(m.mp_type));
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && !mpo_vehicles_on(m.mp_type) && mpo_custom_any());
+    { mp_variant_t v; mpo_variant(&v, m.mp_type); CHECK(v.vehicle_set == MP_VEH_SET_NONE); }
+    CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && mpo_vehicles_on(m.mp_type) && !mpo_custom_any());
+    for (int t = 0; t < MP_TYPE_COUNT; t++) {   /* every type, and Oddball whose own set is none */
+        mp_variant_t v, base; mp_type_variant(&base, t); const int was = mpo_vehicles_on(t);
+        mpo_vehicles_flip(t); CHECK(mpo_vehicles_on(t) == !was);
+        mpo_variant(&v, t); CHECK((v.vehicle_set == MP_VEH_SET_NONE) == was);
+        mpo_vehicles_flip(t); CHECK(mpo_vehicles_on(t) == was); mpo_variant(&v, t); CHECK(v.vehicle_set == base.vehicle_set); CHECK(!mpo_custom_any());
+    }
+    /* a map without vehicles: the cursor skips the row */
+    { const int keep = m.mp_map; for (int i = 0; i < MAP_MP_COUNT; i++) { if (map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + i)))) continue; m.mp_map = i; break; }
+      CHECK(!map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + m.mp_map))));
+      m.mp_row = MP_ROW_LATE; tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS); m.mp_map = keep; m.mp_row = MP_ROW_VEHICLES; }
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_START);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE); tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_START);   /* wraps */

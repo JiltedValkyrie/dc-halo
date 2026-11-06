@@ -1758,6 +1758,8 @@ static void page_mp(page_t *p, const menu_t *m) {
         const int late_live = menu_mp_net_rules(m) && !menu_mp_crossplay_on(m);
         list_row_ex(p, k++, "JOIN IN PROGRESS", late_live ? (m->mp_late ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_LATE, late_live ? 0 : LIST_DIM);   /* faint when the match is not a network match (the cursor skips it) */
     }
+    const int veh_live = map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + map))), veh_on = mpo_vehicles_on(type);
+    list_row_ex(p, k++, "VEHICLES", veh_live ? (veh_on ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_VEHICLES, veh_live ? 0 : LIST_DIM);   /* faint on a map without vehicles (the cursor skips it) */
     list_row(p, k++, "GAME OPTIONS", mpo_custom_any() ? "CUSTOM" : "DEFAULT", m->mp_row == MP_ROW_OPTIONS);
     mp_hairline(p, k);
     const list_item_t start = { "START", NULL, 0, no_start ? LIST_DIM : 0 };
@@ -1790,6 +1792,10 @@ static void page_mp(page_t *p, const menu_t *m) {
     case MP_ROW_LATE:
         c.name = "JOIN IN PROGRESS"; c.value = m->mp_late ? "< ON >" : "< OFF >"; c.options = late_names; c.option_count = 2; c.option_current = m->mp_late != 0;
         c.note = m->mp_late ? "New players can join while the match runs." : "Only the players who start the match can play.";
+        break;
+    case MP_ROW_VEHICLES:
+        c.name = "VEHICLES"; c.value = veh_on ? "< ON >" : "< OFF >"; c.options = late_names; c.option_count = 2; c.option_current = veh_on;
+        c.note = "Off lets a dial-up match hold 4 players, on holds 2.";
         break;
     case MP_ROW_OPTIONS: c.name = "GAME OPTIONS"; c.adjustable = 0; c.note = "Rules, players, items and indicators for this match."; break;
     default: c.name = "START"; c.adjustable = 0; c.note = find_off ? "Online needs a listed score and a Halo CE map." : map_off ? "Not available during crossplay." : !net_ok ? "Plays with bots on this console only." : "Open the match and wait."; faint = no_start; break;
