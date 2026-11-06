@@ -1118,6 +1118,7 @@ static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *ro
 #define MP_ART_PLACE 24            /* placements a frame appends: 2 flags, 4 balls, MP_ART_RACE_MAX track flags, a few spare */
 static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the flag / ball model rows */
 static void mp_cloth_draw(void);   /* the flags' cloth, after the opaque models (below mp_art_sync) */
+static void mp_hill_draw(void);    /* King's ring, flat colour (below mp_cloth_draw) */
 static void mp_art_sync(void);   /* sync_actor_models: the flag, ball and track flags of the match's type */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
 #define MP_DRAW_OPTION VIDEO_DRAW_XTREME   /* F15.d (her b3 item 2): a match draws at 90 %, BUMP MAP off (video_apply_options); DEPARTURE: a Dreamcast video option */
@@ -24151,6 +24152,7 @@ static void render_world(void) {
     draw_list(0);
 #if DCE_MULTIPLAYER
     mp_cloth_draw();   /* F15.flag: the flags' cloth after the opaque models */
+    mp_hill_draw();    /* F15.mode9: King's hill */
 #endif
     pvr_list_finish();
 #if SHADERS_TEST
@@ -39424,8 +39426,8 @@ static void mp_horn_sound(int vi) {
     vehicle_horn_want = 1;
     vehicle_bounding_centre(&vehicle_defs, v, vehicle_horn_at);
 }
-/* A match type that runs on the host and reaches guests through mp_net_modes.h. King and Race stay refused (mp_lobby_rules_valid). */
-static inline int mp_level_mode_online(const mp_run_t *r) { return mp_mode == 2 && (r->match.game.v.mode == MP_MODE_CTF || r->match.game.v.mode == MP_MODE_ODDBALL); }
+/* A match type that runs on the host and reaches guests through mp_net_modes.h: all but Slayer (mp_lobby_rules_valid says which types a lobby takes). */
+static inline int mp_level_mode_online(const mp_run_t *r) { return mp_mode == 2 && r->match.game.v.mode != MP_MODE_SLAYER; }
 static int mp_level_holds(const mp_run_t *r, int p);   /* this player has the flag or the ball (below, with the type's other helpers) */
 static void mp_fx_note(int slot, unsigned which) {
     mp_run_t *r = mp_run;
@@ -39513,7 +39515,7 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
         const uint32_t nonce = t->nonce[me], tag = mp_authority_tag(nonce, t->match.seed);
         int accepted = 0;
         if (kind == NET_K_SNAP) accepted = mp_nv_snap_take(&r->online.snapshot, &r->online.authority, me, n, tag, data, len, &r->online.nv_rx, &r->online.nv_fresh);
-        if (kind == NET_K_RULES) accepted = mp_level_mode_online(r) ? mp_mode_rules_take(&r->online.authority, &r->online.mode_rx, n, tag, data, len) : mp_rules_take(&r->online.authority, n, tag, data, len);
+        if (kind == NET_K_RULES) accepted = mp_level_mode_online(r) ? mp_mode_rules_take(&r->online.authority, &r->online.mode_rx, n, tag, data, len, r->match.game.v.mode == MP_MODE_KING ? MP_MODE_KING_EXTRA : 0u) : mp_rules_take(&r->online.authority, n, tag, data, len);
         if (kind == NET_K_BLAST) {   /* never through mp_net_playing: it proves nothing about the stream */
             float pos[3], radius;
             if (mp_blast_take(data, len, tag, pos, &radius)) mp_fx_show_blast(pos, radius);
@@ -39801,6 +39803,34 @@ static void mp_cloth_draw(void) {
         for (int i = 0; i < MP_CLOTH_COLS; i++) {
             clip_emit(col[i][0], col[i][1], col[i + 1][1]);
             clip_emit(col[i][0], col[i + 1][1], col[i + 1][0]);
+        }
+    }
+    draw_alpha = was_alpha;
+}
+/* F15.mode9: the hill's edge. DEPARTURE (VRAM 0): two flat rails along the hull, not the matg's textured hill_shader band 0.8 wu tall (king.c:238-321); no RAM kept, one colour. */
+#define MP_HILL_RAIL_WU 0.08f
+static void mp_hill_draw(void) {
+    if (!mp_mode || !mp_run || mp_run->match.game.v.mode != MP_MODE_KING || mp_run->match.game.over) return;
+    const mp_king_t *k = &mp_run->mode_st.king;
+    if (!k->hull_count) return;
+    static pvr_poly_hdr_t header;
+    static int compiled;
+    if (!compiled) { pvr_poly_cxt_t c; pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY); c.gen.culling = PVR_CULLING_NONE; pvr_poly_compile(&header, &c); compiled = 1; }
+    const uint8_t was_alpha = draw_alpha;
+    draw_alpha = 255;
+    prim_world(&header);
+    const float on = (k->on_hill & 1u) ? 1.0f : 0.25f, rgb[3] = { on, 1.0f, on * 0.5f };   /* green; pale while you stand on it */
+    const float rail[2] = { k->bottom + 0.2f, k->bottom + 0.7f };
+    for (unsigned i = 0; i < k->hull_count; i++) {
+        const float *a = k->hull[i], *b = k->hull[(i + 1u) % k->hull_count];
+        const float mx = (a[0] + b[0]) * 0.5f - cam[0], my = (a[1] + b[1]) * 0.5f - cam[1];
+        if (mx * fwd_axis[0] + my * fwd_axis[1] < -30.0f) continue;
+        for (int h = 0; h < 2; h++) {
+            const float a0[3] = { a[0], a[1], rail[h] }, a1[3] = { a[0], a[1], rail[h] + MP_HILL_RAIL_WU }, b0[3] = { b[0], b[1], rail[h] }, b1[3] = { b[0], b[1], rail[h] + MP_HILL_RAIL_WU };
+            float v[4][XF_STRIDE];
+            ff_vert(a0, rgb, v[0]); ff_vert(a1, rgb, v[1]); ff_vert(b1, rgb, v[2]); ff_vert(b0, rgb, v[3]);
+            clip_emit(v[0], v[1], v[2]);
+            clip_emit(v[0], v[2], v[3]);
         }
     }
     draw_alpha = was_alpha;
@@ -40559,6 +40589,7 @@ static void mp_level_seat(mp_run_t *r, int p, int fresh) {
         memset(pl, 0, sizeof *pl);
         pl->team = team; pl->speed = 1.0f; pl->last_kill_tick = MP_NONE;
         if (!g->v.teams) g->team_score[p] = 0;
+        if (g->v.mode == MP_MODE_RACE) { mp_race_t *q = &r->mode_st.race; q->bits[p] = 0; q->laps[p] = 0; q->first[p] = 0xFF; q->lap_start[p] = g->tick; q->last_lap[p] = q->best_lap[p] = 0; }   /* the bot's laps go with it: mp_race_mirror would give them back as score */
         mp_authority_player_t *a = &r->online.authority.player[p];
         const uint32_t life = a->life;
         memset(a, 0, sizeof *a);
@@ -41151,6 +41182,18 @@ static void mp_markers_draw(void) {
     mpm_draw(gallery_mw(), mpm_tri, NULL, &v, pl, n, 0, var->teams && var->friendly_navpoints, names, teams, text, range, mp_names_seen, pl);   /* game_engine.c:5245-5252 */
     mpm_draw_target(gallery_mw(), &mp_target, pl, n);
     mw_mp_saira = 0;
+    /* F15.mode9: where to go. ADAPT (VRAM 0): a flat triangle, as the teammate's, for OpenCE's nav icons: crown_blue at the hill (goal_matches_player: not on it, z + 0.63), flag_blue at the next Race flag */
+    float goal[3]; int want = 0;
+    if (var->mode == MP_MODE_KING) want = mp_king_nav(&mp_run->mode_st.king, 0, goal);
+    else if (var->mode == MP_MODE_RACE) {
+        const int s = mp_race_next_slot(&mp_run->mode_st.race, 0);
+        if (s >= 0 && mp_run->mode_st.race.laps[0] < var->score_to_win) { memcpy(goal, mp_race_slot_pos(&mp_run->mode_st.race, &mp_run->ng, s), 12); goal[2] += 1.0f; want = 1; }
+    }
+    fft_point_t at;
+    if (want && fft_project(&v, goal, &at) && fft_on_screen(&at)) {
+        const float x[3] = { at.x - MPM_TRI_W, at.x + MPM_TRI_W, at.x }, y[3] = { at.y - MPM_TRI_H * 2.0f, at.y - MPM_TRI_H * 2.0f, at.y };
+        mpm_tri(NULL, x, y, 0xffffd020u);
+    }
 }
 
 static float mp_level_turn(float from, float to, float step) {   /* from towards to, at most step radians, the short way */
@@ -41618,7 +41661,9 @@ static void mp_level_remote_tick(mp_run_t *r, int p) {
 
 /* Host: what guests must also hear and read. The event repeats in RULES (mp_net_modes.h). */
 static void mp_level_mode_note(mp_run_t *r, unsigned sound, unsigned str, unsigned to, int a, int b) {
-    if (mp_level_mode_online(r) && r->online.ticket.role == NET_ROLE_HOST) mp_mode_note(&r->online.mode_tx, sound, str, to & 0xFEu, a, b, (uint32_t)timer_ms_gettime64());
+    if (!mp_level_mode_online(r) || r->online.ticket.role != NET_ROLE_HOST) return;
+    const unsigned guests = to & 0xFEu & ((1u << r->online.ticket.humans) - 1u);   /* a line only bots would read costs nothing */
+    if (guests) mp_mode_note(&r->online.mode_tx, sound, str, guests, a, b, (uint32_t)timer_ms_gettime64());
 }
 static void mp_level_mode_sounds(mp_run_t *r, const uint8_t *id, unsigned n) {
     for (unsigned k = 0; k < n; k++) { mp_level_sound(r, id[k]); mp_level_mode_note(r, id[k], 0, 0xFFu, 0, 0); }
@@ -41781,7 +41826,7 @@ static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t
     switch (g->v.mode) {
     case MP_MODE_KING: {
         mp_king_t *k = &r->mode_st.king;
-        if (g->tick == 1) mp_level_sound(r, mp_king_start_sound_v(&g->v));   /* king.c:362-371 */
+        if (g->tick == 1) { mp_level_sound(r, mp_king_start_sound_v(&g->v)); mp_level_mode_note(r, (unsigned)mp_king_start_sound_v(&g->v), 0, 0xFFu, 0, 0); }   /* king.c:362-371 */
         mp_king_tick(k, g, &r->ng, pos, alive, mp_level_rand, r);
         mp_level_mode_sounds(r, k->sound, k->nsound);
         break;
@@ -41816,9 +41861,14 @@ static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t
     }
     case MP_MODE_RACE: {
         mp_race_t *rc = &r->mode_st.race;
-        if (g->tick == 2) mp_level_sound(r, g->v.teams ? MP_RACE_SND_TEAM_RACE : MP_RACE_SND_RACE);   /* race_engine_update at tick 2 */
-        mp_race_tick(rc, g, &r->ng, pos, alive, NULL, mp_level_rand, r);
-        mp_level_mode_sounds(r, rc->sound, rc->nsound);
+        if (g->tick == 2) { const int s = g->v.teams ? MP_RACE_SND_TEAM_RACE : MP_RACE_SND_RACE; mp_level_sound(r, s); mp_level_mode_note(r, (unsigned)s, 0, 0xFFu, 0, 0); }   /* race_engine_update at tick 2 */
+        uint8_t driving[MP_MAX_PLAYERS];   /* a driver's touch: the vehicle's radius, any height (mp_race_tick) */
+        for (int p = 0; p < g->count; p++) { const int slot = p ? mp_level_bot_slot(p) : -1; driving[p] = p ? slot >= 0 && actor_vehicle[slot] : player_vehicle >= 0; }
+        mp_race_tick(rc, g, &r->ng, pos, alive, driving, mp_level_rand, r);
+        for (unsigned k = 0; k < rc->nsound; k++) {   /* the toucher's console only */
+            if (rc->sound_to[k] & 1u) mp_level_sound(r, rc->sound[k]);
+            if (rc->sound_to[k] & 0xFEu) mp_level_mode_note(r, rc->sound[k], 0, rc->sound_to[k], 0, 0);
+        }
         for (unsigned k = 0; k < rc->nmsg; k++) mp_level_mode_msg(r, rc->msg[k].str, rc->msg[k].to, rc->msg[k].a, rc->msg[k].b);
         mp_race_flush(rc);
         break;
@@ -41866,14 +41916,15 @@ static int mp_level_holds(const mp_run_t *r, int p) {
 /* Host: flags and ball for one guest's RULES. Carried objects travel as NET_SNAP_CARRIER. */
 static unsigned mp_level_mode_put(const mp_run_t *r, uint8_t *out, unsigned g, uint32_t now) {
     mp_mode_state_wire_t s; memset(&s, 0, sizeof s);
-    if (r->match.game.v.mode == MP_MODE_CTF) {
+    if (r->match.game.v.mode == MP_MODE_KING) mp_mode_king_put(&s, &r->mode_st.king);
+    else if (r->match.game.v.mode == MP_MODE_CTF) {
         const mp_ctf_t *c = &r->mode_st.ctf;
         for (unsigned t = 0; t < 2; t++) {
             if (!c->handled[t]) continue;
             s.away |= (uint8_t)(1u << t);
             if (c->carrier[t] == MP_NONE) { s.lying |= (uint8_t)(1u << t); memcpy(s.pos[t], c->pos[t], 12); }
         }
-    } else {
+    } else if (r->match.game.v.mode == MP_MODE_ODDBALL) {
         const mp_oddball_t *o = &r->mode_st.oddball;
         if (o->created & 1u) {
             s.away = 1;
@@ -41886,7 +41937,11 @@ static unsigned mp_level_mode_put(const mp_run_t *r, uint8_t *out, unsigned g, u
 static void mp_level_guest_mode(mp_run_t *r, const mp_snapshot_t *snap, unsigned me) {
     const mp_mode_rx_t *rx = &r->online.mode_rx;
     mp_game_t *g = &r->match.game;
-    if (g->v.mode == MP_MODE_CTF) {
+    if (g->v.mode == MP_MODE_KING) {
+        if (rx->valid) mp_mode_king_take(&r->mode_st.king, &r->ng, &rx->state, me, (unsigned)g->count);
+    } else if (g->v.mode == MP_MODE_RACE) {
+        mp_mode_race_take(&r->mode_st.race, g);
+    } else if (g->v.mode == MP_MODE_CTF) {
         mp_ctf_t *c = &r->mode_st.ctf;
         for (unsigned t = 0; t < 2; t++) c->carrier[t] = MP_NONE;
         for (int p = 0; p < g->count; p++) c->carrying[p] = MP_NONE;
@@ -41933,7 +41988,7 @@ static void mp_level_guest_mode_events(mp_run_t *r) {
         if (e->sound != MP_MODE_NO_SOUND) mp_level_sound(r, e->sound);
         if (e->str) {
             const int scored = e->str == MP_CTF_STR_YOU_SCORED || e->str == MP_CTF_STR_ENEMY_SCORED || e->str == MP_CTF_STR_ALLY_SCORED;
-            const int a = scored ? e->a : mp_snapshot_slot(me, (unsigned)(uint8_t)e->a);   /* the other lines name a player: wire to local */
+            const int a = scored || r->match.game.v.mode == MP_MODE_RACE ? e->a : mp_snapshot_slot(me, (unsigned)(uint8_t)e->a);   /* the other lines name a player: wire to local; Race's carry a lap */
             mp_level_mode_msg(r, e->str, 1u, a, e->b);
         }
     }
@@ -42176,7 +42231,7 @@ static void mp_level_step(mp_run_t *r) {
     mp_level_tele_steer(r, base, bots);
     if (w.nav) mp_bots_plan_one(r->bot + base, bots, &w, r->work, 1);
     for (int p = first_bot; p < n; p++) mp_level_bot_act(r, p);
-    if (mp_mode != 2 || mp_level_mode_online(r)) mp_level_mode_tick(r, (const float (*)[3])pos, alive);   /* online: CTF and Oddball run here too, King and Race are refused at the lobby */
+    if (mp_mode != 2 || mp_level_mode_online(r)) mp_level_mode_tick(r, (const float (*)[3])pos, alive);   /* online: every type but Slayer runs here on the host */
     mp_tick(&m->game);
 }
 
