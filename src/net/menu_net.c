@@ -330,6 +330,7 @@ int mp_net_next_round(const mp_net_ticket_t *t) {
     mp_lobby_round_end(&lobby);
     return 1;
 }
+int mp_net_round_heard(void) { return lobby.round_next != 0; }
 int menu_net_room(void) {
     if (!np.started || !np.opened || np.link != NET_L_UP || net_link_state() != NET_L_UP) return 0;
     return np.role == NET_ROLE_HOST ? 1 : net_play_joined(&np) ? 2 : 0;
