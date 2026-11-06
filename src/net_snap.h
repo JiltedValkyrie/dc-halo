@@ -73,6 +73,9 @@ enum {
     NET_SNAP_SHIELD_OVER_CHARGING = 1u << 6,
     NET_SNAP_PREDICTED = 1u << 7          /* (alive) predicted_time says at which of the guest's ticks the host had it (step 5c) */
 };
+/* F-MP-GUEST-VOICES, a dead entry only: bits 4..6, which death cry (mp_deathvox.h mp_dv_wire). The shield and predicted bits mean nothing on a dead entry. */
+#define NET_SNAP_DEAD_VOC_SHIFT 4u
+#define NET_SNAP_DEAD_VOC_MASK 7u
 /* unit flags (NDc:226-232) */
 enum { NET_SNAP_CAMOUFLAGED = 1u << 0, NET_SNAP_SUPER_CAMOUFLAGED = 1u << 1 };
 #define NET_SNAP_UNIT_GONE (1u << 3)      /* this player's console left: no body, no scoreboard row, never back this match (bit 2 is MP_AUTH_THROWING) */

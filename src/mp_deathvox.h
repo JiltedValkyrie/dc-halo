@@ -84,6 +84,22 @@ static inline int mp_dv_voc(int falling, int instantaneous, int killed_instantly
     return killed_instantly ? AIVOX_VOC_DEATH_INSTANT : AIVOX_VOC_DEATH_VIOLENT;
 }
 
+/* F-MP-GUEST-VOICES: the host's pick for a guest, in the dead entry's SNAP flags (net_snap.h NET_SNAP_DEAD_VOC). 0: not told, the quiet one. No new bytes. */
+static inline unsigned mp_dv_wire(int voc) {
+    switch (voc) {
+    case AIVOX_VOC_DEATH_QUIET: return 1u;
+    case AIVOX_VOC_DEATH_VIOLENT: return 2u;
+    case MP_DV_VOC_FALLING: return 3u;
+    case AIVOX_VOC_DEATH_INSTANT: return 4u;
+    case AIVOX_VOC_DEATH_FLYING: return 5u;
+    default: return 0u;
+    }
+}
+static inline int mp_dv_unwire(unsigned code) {
+    static const int vocs[6] = { AIVOX_VOC_DEATH_QUIET, AIVOX_VOC_DEATH_QUIET, AIVOX_VOC_DEATH_VIOLENT, MP_DV_VOC_FALLING, AIVOX_VOC_DEATH_INSTANT, AIVOX_VOC_DEATH_FLYING };
+    return code < 6u ? vocs[code] : AIVOX_VOC_DEATH_QUIET;
+}
+
 /* The voice of a body: the female block when `female` and it is resident, else the male one; a male body only ever the male one (her order 11-04:
  * male bodies male voice; missing male block = silent, never the female cry); -1 none. */
 static inline int mp_dv_voice(const aivox_t *a, int female) {

@@ -39041,6 +39041,7 @@ typedef struct {
     mp_authority_t authority;            /* host life serials / guest atomically received rules and own inventory */
     uint8_t local_slots[NET_INPUT_WEAPONS];
     uint8_t dead_killer[NET_MAX_PLAYERS], dead_flags[NET_MAX_PLAYERS];   /* host: wire; guest: local */
+    uint8_t dead_voc[NET_MAX_PLAYERS];     /* host, wire: F-MP-GUEST-VOICES, the cry this death played (mp_dv_wire) */
     uint8_t guest_valid, item_dirty, damage_velocity_valid, damage_hit_valid;
     uint32_t guest_tick, guest_life[NET_MAX_PLAYERS]; /* applied tick and local-slot life identities */
     mp_input_t outgoing;                 /* guest controls/history/cadence */
@@ -39912,7 +39913,7 @@ static void mp_level_human_loadout(void) {
     if (mp_mode == 2 && mp_run) {
         memset(mp_run->online.local_slots, WPN_TYPES, sizeof mp_run->online.local_slots);
         mp_run->online.local_slots[0] = WPN_RIFLE; mp_run->online.local_slots[1] = WPN_PISTOL;
-        mp_run->online.dead_killer[0] = NET_SNAP_NO_PLAYER; mp_run->online.dead_flags[0] = 0;
+        mp_run->online.dead_killer[0] = NET_SNAP_NO_PLAYER; mp_run->online.dead_flags[0] = 0; mp_run->online.dead_voc[0] = 0;
     }
     gameplay.player.grenades = (uint8_t)mp_spawn_grenade_max(mp_live ? mp_live->game.count : 1u, 2);
     gameplay.player.plasma_grenades = 0;
@@ -40023,7 +40024,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     if (mp_mode == 2) {
         mp_remote_t *o = mp_level_remote(r, p);
         const int host = r->online.ticket.role == NET_ROLE_HOST;
-        r->online.dead_killer[p] = NET_SNAP_NO_PLAYER; r->online.dead_flags[p] = 0;
+        r->online.dead_killer[p] = NET_SNAP_NO_PLAYER; r->online.dead_flags[p] = 0; r->online.dead_voc[p] = 0;
         if (!host || o) { a->ai_flags |= GP_AI_REMOTE_HUMAN; amove_reset((unsigned)slot); }   /* a guest's bodies are all drawn from SNAP; a host's bot rows keep the bot path */
         if (host) mp_authority_spawn(&r->online.authority, (unsigned)p);
         if (o) {
@@ -40137,6 +40138,7 @@ static void mp_level_kill_feed(mp_run_t *r, const mp_kill_msgs_t *msgs, int dead
 /* F15.y: player p's death sound (unit_dialogue.c:733 unit_make_damage_sound, local on every machine: :1032): its body's voice (mp_player_female), the slot of
  * `voc`, at `at` (a bot's head: aivox.c start_sound's volume and pan) or the human's own (`own`: full, centred). Out of earshot or no slot: nothing. */
 __attribute__((noinline)) static void mp_deathvox_play(int p, int voc, const float at[3], int own) {
+    if (mp_mode == 2 && mp_run && mp_run->online.ticket.role == NET_ROLE_HOST && p >= 0 && p < NET_MAX_PLAYERS) mp_run->online.dead_voc[p] = (uint8_t)mp_dv_wire(voc);
     const int s = mp_dv_slot(&aivox, mp_dv_voice(&aivox, mp_player_female(p)), voc);
     if (s < 0) return;
     int volume = 255, pan = 128;
@@ -40274,7 +40276,9 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
         const int slot = p ? mp_level_bot_slot((int)p) : -1;
         const int alive = r->match.game.p[p].alive && (p ? slot >= 0 : !gameplay.player.dead);
         if (!alive) {
-            s->killer = r->online.dead_killer[p]; s->flags = r->online.dead_flags[p];
+            /* The host's body can read dead a tick before mp_level_died plays its cry: the same pick here. */
+            if (!p && !r->online.dead_voc[0]) r->online.dead_voc[0] = (uint8_t)mp_dv_wire(mp_dv_voc(gameplay.player.hit_ownerless, 0, 0, mp_dv_severe(&mp_dv, 0)));
+            s->killer = r->online.dead_killer[p]; s->flags = (uint8_t)(r->online.dead_flags[p] | (r->online.dead_voc[p] & NET_SNAP_DEAD_VOC_MASK) << NET_SNAP_DEAD_VOC_SHIFT);
             continue;
         }
         s->flags = NET_SNAP_ALIVE | NET_SNAP_PLACED;
@@ -40428,6 +40432,7 @@ static int mp_level_guest_proxy(mp_run_t *r, int p, const net_snap_player_t *s, 
         mp_guest_actor(a, s); r->pitch[p - 1] = s->pitch;
         a->weapon = s->kind == NET_SNAP_NO_KIND ? GP_NO_WEAPON : s->kind;
         r->bot_camo[p - 1] = s->camo;
+        memcpy(r->body[p].pos, s->pos, sizeof s->pos);   /* a dead entry has no position: its cry comes from here */
         {   /* cosmetic: its shots since the last SNAP; at a vehicle gun, the gun's */
             const float eye[3] = { s->pos[0], s->pos[1], s->pos[2] + 0.62f };
             mp_fx_guest(r, s->player, s->events, eye, s->yaw, s->pitch, s->kind, slot, (a->ai_flags & GP_AI_SEATED) && actor_vehicle[slot] && vehicle_ai_gunner(&vehicles.v[actor_vehicle[slot] - 1]) == slot ? actor_vehicle[slot] - 1 : -1);
@@ -40524,15 +40529,16 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     mp_guest_player(&gameplay.player, local, la);
     if (!(local->flags & NET_SNAP_ALIVE) && r->online.prediction.life)
         mp_prediction_reset(&r->online.prediction, 0);
-    {   /* a guest runs no kills, so no death cries: each human's, by their body, when SNAP takes them down (unit_dialogue.c:1032, local on every machine; severity is not on the wire: the quiet cry). Bots unchanged. */
+    {   /* a guest runs no kills, so no death cries: each player's and bot's, by their body, when SNAP takes them down (unit_dialogue.c:1032, local on every machine). The host's pick rides in the dead entry's flags (F-MP-GUEST-VOICES). */
         uint8_t was = 0;
         for (int p = 0; p < r->match.game.count; p++) if (r->match.game.p[p].alive) was |= (uint8_t)(1u << p);
         mp_guest_rules(&r->match, &r->online.authority, snap, me);
         for (int p = 0; p < r->match.game.count; p++) {
             const int w = mp_snapshot_slot(me, (unsigned)p);
-            if (!(was >> p & 1u) || r->match.game.p[p].alive || !r->match.game.p[p].in_game || w < 0 || (unsigned)w >= r->online.ticket.humans) continue;
-            if (!p) mp_deathvox_play(0, mp_dv_voc(0, 0, 0, 0), cam, 1);
-            else mp_deathvox_play(p, mp_dv_voc(0, 0, 0, 0), snap->wire[w].pos, 0);   /* its actor has gone by now: the wire's position */
+            if (!(was >> p & 1u) || r->match.game.p[p].alive || !r->match.game.p[p].in_game || w < 0) continue;
+            const int voc = mp_dv_unwire(snap->wire[w].flags >> NET_SNAP_DEAD_VOC_SHIFT & NET_SNAP_DEAD_VOC_MASK);
+            if (!p) mp_deathvox_play(0, voc, cam, 1);
+            else mp_deathvox_play(p, voc, r->body[p].pos, 0);   /* where SNAP last had it alive */
         }
     }
     r->end_ticks = r->online.authority.end_ticks;
