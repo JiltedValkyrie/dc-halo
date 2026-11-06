@@ -1046,6 +1046,7 @@ static int firefight_mode;
 #include "mp_snapshot.h"
 #include "mp_authority.h"
 #include "mp_guest.h"
+#include "mp_net_modes.h"   /* CTF and Oddball online */
 #include "mp_input.h"
 #include "mp_prediction.h"
 #include "mp_prediction_host.h"
@@ -39049,6 +39050,7 @@ typedef struct {
     uint8_t fx_ev[NET_MAX_PLAYERS];        /* host, wire order: NET_SNAP_EV_* counters; guest, wire order: the last shown */
     uint8_t fx_seen;                       /* guest: bit per wire slot: fx_ev holds a value */
     int32_t nv_empty_hit[NET_MAX_PLAYERS]; /* host, by match player: last run over by an empty vehicle, match tick + 1 */
+    mp_mode_tx_t mode_tx;                  /* host: CTF and Oddball events still repeating (mp_net_modes.h) */
     union {
         mp_remote_t remote[NET_MAX_GUESTS];
         struct {                             /* guest */
@@ -39056,6 +39058,7 @@ typedef struct {
             mp_nv_packet_t nv_rx; uint8_t nv_fresh, nv_rebase;      /* newest trailer, not yet applied; take the next placed pose whole */
             mp_nv_track_t nv_track[MP_NV_TRACKS];                   /* per vehicle slot, the host's newest pose */
             mp_nv_own_t nv_own;                                     /* its own vehicle's history */
+            mp_mode_rx_t mode_rx;                                   /* CTF and Oddball as the host last said */
         };
     };
 } mp_online_t;
@@ -39324,6 +39327,9 @@ static void mp_horn_sound(int vi) {
     vehicle_horn_want = 1;
     vehicle_bounding_centre(&vehicle_defs, v, vehicle_horn_at);
 }
+/* A match type that runs on the host and reaches guests through mp_net_modes.h. King and Race stay refused (mp_lobby_rules_valid). */
+static inline int mp_level_mode_online(const mp_run_t *r) { return mp_mode == 2 && (r->match.game.v.mode == MP_MODE_CTF || r->match.game.v.mode == MP_MODE_ODDBALL); }
+static int mp_level_holds(const mp_run_t *r, int p);   /* this player has the flag or the ball (below, with the type's other helpers) */
 static void mp_fx_note(int slot, unsigned which) {
     mp_run_t *r = mp_run;
     if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST) return;
@@ -39410,7 +39416,7 @@ static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned
         const uint32_t nonce = t->nonce[me], tag = mp_authority_tag(nonce, t->match.seed);
         int accepted = 0;
         if (kind == NET_K_SNAP) accepted = mp_nv_snap_take(&r->online.snapshot, &r->online.authority, me, n, tag, data, len, &r->online.nv_rx, &r->online.nv_fresh);
-        if (kind == NET_K_RULES) accepted = mp_rules_take(&r->online.authority, n, tag, data, len);
+        if (kind == NET_K_RULES) accepted = mp_level_mode_online(r) ? mp_mode_rules_take(&r->online.authority, &r->online.mode_rx, n, tag, data, len) : mp_rules_take(&r->online.authority, n, tag, data, len);
         if (kind == NET_K_BLAST) {   /* never through mp_net_playing: it proves nothing about the stream */
             float pos[3], radius;
             if (mp_blast_take(data, len, tag, pos, &radius)) mp_fx_show_blast(pos, radius);
@@ -39543,7 +39549,7 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
     static const char *const path[2] = { "weapons\\flag\\flag", "weapons\\ball\\ball" };
     mp_variant_t v;
     mp_type_variant(&v, r->type);
-    menu_mp_opt_apply(&v);   /* the GAME OPTIONS' choices: a JUGGERNAUT / REVERSE TAG ball type hands a token, no 12.9 KB ball */
+    if (mp_mode != 2) menu_mp_opt_apply(&v);   /* the GAME OPTIONS' choices (a network match: the ticket's retail rules, as level_multiplayer_run): a JUGGERNAUT / REVERSE TAG ball type hands a token, no 12.9 KB ball */
     const int want[2] = { v.mode == MP_MODE_CTF || v.mode == MP_MODE_RACE, v.mode == MP_MODE_ODDBALL && v.ball_type == MP_BALL_NORMAL };   /* the magic / terminator types (1, 2) hand a token: no ball object, no model */
     uint32_t count = 0;
     for (int k = 0; k < 2; k++) {
@@ -39585,6 +39591,11 @@ static int16_t mp_cloth_pl[MP_ART_RACE_MAX + 2];
 static int8_t mp_cloth_team[MP_ART_RACE_MAX + 2];
 static uint8_t mp_cloth_n;
 static void mp_cloth_add(int pl, int team) { if (pl >= 0 && mp_cloth_n < MP_ART_RACE_MAX + 2) { mp_cloth_pl[mp_cloth_n] = (int16_t)pl; mp_cloth_team[mp_cloth_n++] = (int8_t)team; } }
+/* A guest draws what a carrier holds on the body it draws this frame, not the last SNAP's spot. */
+static const float *mp_art_carried_at(int who, const float *lying) {
+    const int slot = who > 0 && mp_mode == 2 && mp_run->online.ticket.role == NET_ROLE_GUEST ? mp_level_bot_slot(who) : -1;
+    return slot >= 0 ? gameplay.actors[slot].pos : lying;
+}
 static void mp_art_sync(void) {
     mp_run_t *r = mp_run;
     if (!mp_mode || !r) return;
@@ -39614,7 +39625,7 @@ static void mp_art_sync(void) {
         for (int t = 0; t < 2; t++) {
             const int who = c->carrier[t];
             if (who == 0) continue;
-            mp_cloth_add(mp_art_put(r->art_model[0], c->pos[t], who == MP_NONE ? 0.0f : 0.8f, spin), t);
+            mp_cloth_add(mp_art_put(r->art_model[0], mp_art_carried_at(who, c->pos[t]), who == MP_NONE ? 0.0f : 0.8f, spin), t);
         }
         break;
     }
@@ -39623,7 +39634,7 @@ static void mp_art_sync(void) {
         if (r->art_model[1] < 0 || o->type != MP_BALL_NORMAL) break;
         for (int i = 0; i < o->ball_count && i < MP_ODDBALL_OBJECTS; i++) {
             if (!((o->created >> i) & 1u) || o->owner[i] == 0) continue;
-            mp_art_put(r->art_model[1], o->pos[i], o->owner[i] == MP_NONE ? 0.0f : 0.8f, spin);
+            mp_art_put(r->art_model[1], mp_art_carried_at(o->owner[i], o->pos[i]), o->owner[i] == MP_NONE ? 0.0f : 0.8f, spin);
         }
         break;
     }
@@ -40277,6 +40288,7 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
         }
         s->flags = NET_SNAP_ALIVE | NET_SNAP_PLACED;
         if (gthrow_busy(p ? &r->gthrow[p-1] : &player_throw)) s->unit_flags |= MP_AUTH_THROWING;
+        if (mp_level_mode_online(r) && mp_level_holds(r, (int)p)) s->unit_flags |= NET_SNAP_CARRIER;
         if (p == 0) {
             const gameplay_player_t *a = &gameplay.player;
             memcpy(s->pos, gameplay.player_pos, sizeof s->pos); memcpy(s->vel, gameplay.player_vel, sizeof s->vel);
@@ -40397,6 +40409,7 @@ static void mp_level_guest_damage(mp_run_t *r) {
 /* A player whose console left: no body, no row, never back this match. Both ends. */
 static void mp_level_gone(mp_run_t *r, int p) {
     if (p < 1 || p >= r->match.game.count || !r->match.game.p[p].in_game) return;
+    if (r->online.ticket.role == NET_ROLE_HOST) mp_level_mode_died(r, p, MP_NONE);   /* the flag or ball it held drops where it stood */
     const int slot = r->match.actor_of[p];
     if (slot >= 0 && slot < GP_MAX_ACTORS) {
         if (actor_vehicle[slot]) vehicle_actor_leave(slot);   /* its seat goes free; the vehicle stops taking its INPUT */
@@ -40443,6 +40456,7 @@ static int mp_level_guest_proxy(mp_run_t *r, int p, const net_snap_player_t *s, 
     return 1;
 }
 
+static void mp_level_guest_mode(mp_run_t *r, const mp_snapshot_t *snap, unsigned me);   /* below, with the type's other helpers */
 static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     mp_run_t *r = mp_run;
     if (!mp_level_guest() || mp_leave || r->online.ticket.proto != NET_PROTO ||
@@ -40526,6 +40540,7 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
         uint8_t was = 0;
         for (int p = 0; p < r->match.game.count; p++) if (r->match.game.p[p].alive) was |= (uint8_t)(1u << p);
         mp_guest_rules(&r->match, &r->online.authority, snap, me);
+        if (mp_level_mode_online(r)) mp_level_guest_mode(r, snap, me);
         for (int p = 0; p < r->match.game.count; p++) {
             const int w = mp_snapshot_slot(me, (unsigned)p);
             if (!(was >> p & 1u) || r->match.game.p[p].alive || !r->match.game.p[p].in_game || w < 0 || (unsigned)w >= r->online.ticket.humans) continue;
@@ -40691,6 +40706,7 @@ static void mp_ceil_update(const mp_run_t *r) {
     }
 }
 #endif
+static unsigned mp_level_mode_put(const mp_run_t *r, uint8_t *out, unsigned g, uint32_t now);   /* below, with the type's other helpers */
 static void mp_level_snapshot_send(const controls_out_t *co) {
     mp_run_t *r = mp_run;
     const mp_net_ticket_t *t = r ? &r->online.ticket : NULL;
@@ -40722,7 +40738,8 @@ static void mp_level_snapshot_send(const controls_out_t *co) {
     for (unsigned g = 1; g < t->humans; g++) {
         mp_remote_t *o = &r->online.remote[g - 1];
         if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g)) continue;
-        const unsigned len = mp_rules_put(data, &r->online.authority, n, tick, mp_level_tag(r, g));
+        unsigned len = mp_rules_put(data, &r->online.authority, n, tick, mp_level_tag(r, g));
+        if (mp_level_mode_online(r)) len += mp_level_mode_put(r, data + len, g, now);
         const uint32_t sig = mp_rules_sig(data, len);
         if (!mp_rules_due(o->rules_valid, o->rules_sig, sig, o->rules_ms, now, t->local_link != NET_LINK_BBA || t->link[g] != NET_LINK_BBA)) continue;
         (void)mp_net_send(t, g, NET_K_RULES, data, len);
@@ -41142,7 +41159,7 @@ static void mp_level_remote_move(mp_run_t *r, mp_remote_t *o, int p, const net_a
     }
     float impact;
     const int motion_events = mp_motion_step(&o->motion, (unsigned)slot, a->id, &action, &pi, &kind,
-            r->match.game.p[p].speed, o->motion.stun, a->pos, player_clip, NULL, &impact);
+            r->match.game.p[p].speed * mp_level_mode_speed(r, p), o->motion.stun, a->pos, player_clip, NULL, &impact);
     if (motion_events < 0) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote player move failed"); mp_leave = 1; return;
     }
@@ -41160,7 +41177,7 @@ static void mp_level_remote_move(mp_run_t *r, mp_remote_t *o, int p, const net_a
         const int riding = mp_level_prediction_riding(a->pos, kind.collision_radius, o->motion.grounded);
         /* mp_tick advances the match clock after this completed physical move. */
         const int accepted = mp_prediction_host_step(&o->prediction, (uint32_t)r->match.game.tick + 1u,
-            r->online.authority.player[p].life, &pi, &kind, r->match.game.p[p].speed,
+            r->online.authority.player[p].life, &pi, &kind, r->match.game.p[p].speed * mp_level_mode_speed(r, p),
             AMOVE_PLAYER_GRAVITY / (30.0f * 30.0f) * bipmove_gravity_scale(), rtt,
             o->motion.grounded, riding, a->pos, a->vel);
         if (accepted < 0) {
@@ -41208,7 +41225,10 @@ static void mp_level_remote_pickup(mp_run_t *r, mp_remote_t *o, int p, const net
     } else inventory->grenade_type = (uint8_t)(c.kind - GP_PICKUP_GRENADE);
 }
 
-static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *action) {
+static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *input) {
+    net_action_t refused = *input;
+    if (mp_level_holds(r, p)) refused.flags &= (uint16_t)~(NET_INPUT_FIRE | NET_INPUT_GRENADE | NET_INPUT_MELEE);   /* MP_CARRYING for a guest: the flag or ball in its hands is the weapon */
+    const net_action_t *action = &refused;
     const uint16_t pressed = (uint16_t)(action->flags & ~o->buttons);
     o->buttons = action->flags;
     const int slot = mp_level_bot_slot(p);
@@ -41427,12 +41447,17 @@ static void mp_level_remote_tick(mp_run_t *r, int p) {
  * game_engine_play_multiplayer_sound). A match of a type with no hill / flag / ball on its map plays on as Slayer's clock would (the load row says so). */
 #define MP_LEVEL_TOUCH_WU 2.0f   /* ADAPT: the nearby-item sphere a flag / ball is picked up in (players.c:4493-4540 reads the unit's bounding sphere); 2 wu on the floor */
 
+/* Host: what guests must also hear and read. The event repeats in RULES (mp_net_modes.h). */
+static void mp_level_mode_note(mp_run_t *r, unsigned sound, unsigned str, unsigned to, int a, int b) {
+    if (mp_level_mode_online(r) && r->online.ticket.role == NET_ROLE_HOST) mp_mode_note(&r->online.mode_tx, sound, str, to & 0xFEu, a, b, (uint32_t)timer_ms_gettime64());
+}
 static void mp_level_mode_sounds(mp_run_t *r, const uint8_t *id, unsigned n) {
-    for (unsigned k = 0; k < n; k++) mp_level_sound(r, id[k]);
+    for (unsigned k = 0; k < n; k++) { mp_level_sound(r, id[k]); mp_level_mode_note(r, id[k], 0, 0xFFu, 0, 0); }
 }
 
 /* a message of the type to the human (slot 0 is the only local player: multiplayer_message reaches local players only) */
 static void mp_level_mode_msg(mp_run_t *r, int str, unsigned to, int a, int b) {
+    mp_level_mode_note(r, MP_MODE_NO_SOUND, (unsigned)str, to, a, b);
     if (!(to & 1u)) return;
     mp_hud_arg_t arg[3];
     char line[96];
@@ -41594,13 +41619,14 @@ static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t
     }
     case MP_MODE_CTF: {
         mp_ctf_t *c = &r->mode_st.ctf;
-        if (g->tick == 1) mp_level_sound(r, mp_ctf_start_sound());
+        if (g->tick == 1) { mp_level_sound(r, mp_ctf_start_sound()); mp_level_mode_note(r, (unsigned)mp_ctf_start_sound(), 0, 0xFFu, 0, 0); }
         for (int p = 0; p < g->count; p++) {   /* the nearby-item scan: a flag lying free is picked up (own flag away: returned) */
             if (!alive[p]) continue;
             for (int t = 0; t < 2; t++) if (c->carrier[t] == MP_NONE && mp_level_near(pos[p], c->pos[t])) mp_ctf_touch(c, g, p, t);
         }
         mp_ctf_tick(c, g, pos, alive);
         mp_level_mode_sounds(r, c->sound, c->nsound);
+        if (c->fail_to) mp_level_mode_note(r, MP_CTF_SND_FLAG_FAILURE, 0, c->fail_to, 0, 0);
         for (unsigned k = 0; k < c->nmsg; k++) mp_level_mode_msg(r, c->msg[k].str, c->msg[k].to, c->msg[k].a, c->msg[k].b);
         mp_ctf_flush(c);
         break;
@@ -41659,6 +41685,90 @@ static int mp_level_mode_state(const mp_run_t *r, char *out, int cap) {
     }
     default: return 0;
     }
+}
+
+static int mp_level_holds(const mp_run_t *r, int p) {
+    switch (r->match.game.v.mode) {
+    case MP_MODE_CTF: return r->mode_st.ctf.carrying[p] != MP_NONE;
+    case MP_MODE_ODDBALL: return r->mode_st.oddball.type == MP_BALL_NORMAL && mp_oddball_held(&r->mode_st.oddball, p) > 0;
+    default: return 0;
+    }
+}
+/* Host: flags and ball for one guest's RULES. Carried objects travel as NET_SNAP_CARRIER. */
+static unsigned mp_level_mode_put(const mp_run_t *r, uint8_t *out, unsigned g, uint32_t now) {
+    mp_mode_state_wire_t s; memset(&s, 0, sizeof s);
+    if (r->match.game.v.mode == MP_MODE_CTF) {
+        const mp_ctf_t *c = &r->mode_st.ctf;
+        for (unsigned t = 0; t < 2; t++) {
+            if (!c->handled[t]) continue;
+            s.away |= (uint8_t)(1u << t);
+            if (c->carrier[t] == MP_NONE) { s.lying |= (uint8_t)(1u << t); memcpy(s.pos[t], c->pos[t], 12); }
+        }
+    } else {
+        const mp_oddball_t *o = &r->mode_st.oddball;
+        if (o->created & 1u) {
+            s.away = 1;
+            if (o->owner[0] == MP_NONE) { s.lying = 1; memcpy(s.pos[0], o->pos[0], 12); }
+        }
+    }
+    return mp_mode_put(out, &s, &r->online.mode_tx, g, now);
+}
+/* Guest, each new SNAP: mode_st in LOCAL slots as the host would hold it, so the art, the HUD and MP_CARRYING read it unchanged. Scores already came by mp_guest_rules. */
+static void mp_level_guest_mode(mp_run_t *r, const mp_snapshot_t *snap, unsigned me) {
+    const mp_mode_rx_t *rx = &r->online.mode_rx;
+    mp_game_t *g = &r->match.game;
+    if (g->v.mode == MP_MODE_CTF) {
+        mp_ctf_t *c = &r->mode_st.ctf;
+        for (unsigned t = 0; t < 2; t++) c->carrier[t] = MP_NONE;
+        for (int p = 0; p < g->count; p++) c->carrying[p] = MP_NONE;
+        for (int p = 0; p < g->count && rx->valid; p++) {
+            const net_snap_player_t *w = &snap->wire[mp_snapshot_slot(me, (unsigned)p)];
+            if (!(w->unit_flags & NET_SNAP_CARRIER) || !(w->flags & NET_SNAP_ALIVE)) continue;
+            const int f = 1 - (g->p[p].team & 1);
+            c->carrier[f] = (int8_t)p; c->carrying[p] = (int8_t)f; c->handled[f] = 1;
+            memcpy(c->pos[f], w->pos, 12);
+        }
+        for (unsigned t = 0; t < 2 && rx->valid; t++) {
+            if (c->carrier[t] != MP_NONE) continue;
+            c->handled[t] = (rx->state.away >> t) & 1u;
+            if (rx->state.lying >> t & 1u) memcpy(c->pos[t], rx->state.pos[t], 12);
+            else if (!c->handled[t]) memcpy(c->pos[t], c->home[t], 12);   /* else: just dropped, the last carried spot until RULES says */
+        }
+    } else {
+        mp_oddball_t *o = &r->mode_st.oddball;
+        o->owner[0] = MP_NONE;
+        for (int p = 0; p < g->count; p++) {
+            const net_snap_player_t *w = &snap->wire[mp_snapshot_slot(me, (unsigned)p)];
+            if (!(w->unit_flags & NET_SNAP_CARRIER) || !(w->flags & NET_SNAP_ALIVE)) continue;
+            o->owner[0] = (int8_t)p; o->created |= 1u; memcpy(o->pos[0], w->pos, 12);
+        }
+        if (rx->valid && o->owner[0] == MP_NONE) {
+            o->created = rx->state.away & 1u;
+            if (rx->state.lying & 1u) memcpy(o->pos[0], rx->state.pos[0], 12);
+        }
+        o->state[0].str = 0;   /* the line mp_oddball_tick writes on the host */
+        if (o->owner[0] == 0 && !g->over) {
+            o->state[0].str = MP_ODDBALL_STR_PLACE_SCORE;
+            o->state[0].a = (int16_t)mp_place(g, 0, 1);
+            o->state[0].b = (int16_t)(g->team_score[g->p[0].team] / MP_TICKS_PER_SECOND);
+        }
+    }
+    mp_move_scale = mp_level_mode_speed(r, 0);
+}
+/* Guest, each frame: announcer lines and HUD messages the host named. Only here: reception never presents. */
+static void mp_level_guest_mode_events(mp_run_t *r) {
+    mp_mode_rx_t *rx = &r->online.mode_rx;
+    const unsigned me = r->online.ticket.me;
+    for (unsigned i = 0; i < rx->npending; i++) {
+        const mp_mode_ev_t *e = &rx->pending[i];
+        if (e->sound != MP_MODE_NO_SOUND) mp_level_sound(r, e->sound);
+        if (e->str) {
+            const int scored = e->str == MP_CTF_STR_YOU_SCORED || e->str == MP_CTF_STR_ENEMY_SCORED || e->str == MP_CTF_STR_ALLY_SCORED;
+            const int a = scored ? e->a : mp_snapshot_slot(me, (unsigned)(uint8_t)e->a);   /* the other lines name a player: wire to local */
+            mp_level_mode_msg(r, e->str, 1u, a, e->b);
+        }
+    }
+    rx->npending = 0;
 }
 
 _Static_assert(MP_NV_TRACKS == VEHICLE_MAX, "one track a vehicle slot");
@@ -41799,7 +41909,7 @@ MP_NV_SMALL static void mp_level_vehicles_guest(float dt, float focus[3]) {
 
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
 static void mp_level_step(mp_run_t *r) {
-    if (mp_mode == 2 && r->online.ticket.role != NET_ROLE_HOST) return;   /* guest authority is received, never simulated here */
+    if (mp_mode == 2 && r->online.ticket.role != NET_ROLE_HOST) { mp_level_sound_start(r, mp_sound_queue_update(&r->sq)); return; }   /* guest authority is received, never simulated here; only the announcer queue runs */
     mp_match_t *m = &r->match;
     const int n = m->game.count;
     mp_level_sound_start(r, mp_sound_queue_update(&r->sq));   /* game_engine_update_multiplayer_sound, every game tick */
@@ -41843,7 +41953,7 @@ static void mp_level_step(mp_run_t *r) {
         mp_level_seats_tick(r);
         for (int p = 1; p < first_bot && !mp_leave; p++) mp_level_remote_tick(r, p);
         if (mp_leave) return;
-        if (first_bot >= n) { mp_tick(&m->game); return; }
+        if (first_bot >= n) { if (mp_level_mode_online(r)) mp_level_mode_tick(r, (const float (*)[3])pos, alive); mp_tick(&m->game); return; }
     }
     const int bots = n - first_bot, base = first_bot - 1;   /* r->bot[base] .. are the bots of this match */
     const wpn_trigger_def_t *t = weapon_trigger(r->gun_kind, 0);
@@ -41884,7 +41994,7 @@ static void mp_level_step(mp_run_t *r) {
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
     w.tick = m->game.tick;
     mp_bots_think(r->bot + base, bots, &w, r->self + base, MP_LEVEL_RAYS, r->out + base);
-    for (int b = base; b + 1 < n && m->game.v.mode != MP_MODE_SLAYER && mp_mode != 2; b++) {   /* the type's objective (a bot in a fight keeps its own steering) */
+    for (int b = base; b + 1 < n && m->game.v.mode != MP_MODE_SLAYER && (mp_mode != 2 || mp_level_mode_online(r)); b++) {   /* the type's objective (a bot in a fight keeps its own steering) */
         float goal[3];
         int hold;
         mp_bot_out_t *o = &r->out[b];
@@ -41895,7 +42005,7 @@ static void mp_level_step(mp_run_t *r) {
     mp_level_tele_steer(r, base, bots);
     if (w.nav) mp_bots_plan_one(r->bot + base, bots, &w, r->work, 1);
     for (int p = first_bot; p < n; p++) mp_level_bot_act(r, p);
-    if (mp_mode != 2) mp_level_mode_tick(r, (const float (*)[3])pos, alive);   /* online: Slayer only (F-NET-PLAYERS) */
+    if (mp_mode != 2 || mp_level_mode_online(r)) mp_level_mode_tick(r, (const float (*)[3])pos, alive);   /* online: CTF and Oddball run here too, King and Race are refused at the lobby */
     mp_tick(&m->game);
 }
 
@@ -42082,6 +42192,7 @@ static void mp_level_tick(void) {
 #endif
     const uint64_t hitch_t0 = due > 2u && !r->hitch_said ? timer_us_gettime64() : 0;
     for (uint32_t k = 0; k < due && !mp_leave; k++) mp_level_step(r);
+    if (mp_level_mode_online(r) && r->online.ticket.role == NET_ROLE_GUEST) mp_level_guest_mode_events(r);
     if (hitch_t0) {   /* once a match: the first catch-up frame, what an extra tick costs on the console (Lead: Hitch / tick ms row) */
         r->hitch_said = 1;
         const double ms = (double)(timer_us_gettime64() - hitch_t0) * 0.001;
@@ -42485,8 +42596,9 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     /* No offline START, second controller or local menu settings can
      * substitute a different map/variant/score after admission. A host's bots run at its skill; a guest only draws them. */
     const int team = (ticket.player[ticket.me].colour & NET_COLOUR_BLUE) != 0;
+    const int32_t score_to_win = ticket.match.gametype == NET_GAME_ODDBALL ? (int32_t)ticket.match.score * MP_MINUTE_TICKS : (int32_t)ticket.match.score;   /* the SCORE row's minutes, in the engine's ticks */
     const int result = level_multiplayer_run(controls, video, ticket.match.map, ticket.match.gametype, team,
-                                            (unsigned)ticket.humans + ticket.bots - 1u, MP_SKILL_NORMAL, ticket.match.score, human_female, human_armour, &ticket, NULL);
+                                            (unsigned)ticket.humans + ticket.bots - 1u, MP_SKILL_NORMAL, score_to_win, human_female, human_armour, &ticket, NULL);
     mp_net_finish(&ticket, result < 0 ? NET_R_CLOSED : NET_R_QUIT);
     return result;
 }

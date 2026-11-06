@@ -32,8 +32,7 @@ typedef struct {
 } mp_lobby_t;
 /* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap. */
 static inline int mp_lobby_rules_valid(const net_match_t *m) {
-    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_CE_MAPS && m->gametype <= 1 &&
-           (m->score == 10 || m->score == 15 || m->score == 25 || m->score == 50);
+    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_CE_MAPS && net_game_valid(m->gametype, m->score);
 }
 static inline void mp_lobby_games_reset(mp_lobby_t *l) {
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) { net_pregame_reset(&l->game[i]); l->roster_sent[i] = 0; l->roster_ms[i] = 0; }
@@ -133,7 +132,7 @@ static inline void mp_lobby_roster_build(mp_lobby_t *l) {
     {
         uint8_t order[NET_MAX_HUMANS];
         mp_lobby_join_order(l, n, order);
-        net_roster_resolve_colours(&t, order, p->match.gametype == 1);
+        net_roster_resolve_colours(&t, order, net_game_teams(p->match.gametype));
         net_roster_resolve_names(&t, order);
     }
     if (!l->roster.valid || memcmp(&t.you, &l->roster.you, sizeof t - offsetof(net_roster_t, you))) {

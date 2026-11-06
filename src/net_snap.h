@@ -75,6 +75,7 @@ enum {
 };
 /* unit flags (NDc:226-232) */
 enum { NET_SNAP_CAMOUFLAGED = 1u << 0, NET_SNAP_SUPER_CAMOUFLAGED = 1u << 1 };
+#define NET_SNAP_CARRIER (1u << 4)        /* holds the flag or ball, F-NET-MODES: 0 B, the guest knows at SNAP rate (mp_net_modes.h) */
 #define NET_SNAP_UNIT_GONE (1u << 3)      /* this player's console left: no body, no scoreboard row, never back this match (bit 2 is MP_AUTH_THROWING) */
 
 /* One player as the game uses it. */

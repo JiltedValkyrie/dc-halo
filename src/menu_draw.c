@@ -1512,7 +1512,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING) {
 #endif
         const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
-        snprintf(setup, sizeof(setup), "%s, %s, %u kills", mp_type_names[v->match.gametype & 1u], mi ? mi->title : "?", (unsigned)v->match.score);
+        snprintf(setup, sizeof(setup), "%s, %s, %u %s", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], mi ? mi->title : "?", (unsigned)v->match.score, v->match.gametype == NET_GAME_CTF ? "captures" : v->match.gametype == NET_GAME_ODDBALL ? "min" : "kills");
 #if DCE_OPENCE
         }
 #endif
