@@ -73,9 +73,8 @@ $(MP_CINE_SHAKE_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/mp/level.o: $(MP_CINE_SHAKE_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DCINE_SHAKE_OFF=$(MP_CINE_SHAKE_OFF_NOW)
-# PERCEPTION_ON for the MP ELF's level.o (Makefile has the note): the same rule on the MP ELF's own SERIAL_VERBOSE, its own stamp
-PERCEPTION_ON ?= 0
-MP_PERCEPTION_ON_NOW = $(if $(filter 1,$(MP_SERIAL_VERBOSE)),$(if $(filter 1,$(PERCEPTION_ON)),1,0),0)
+# PERCEPTION_ON for the MP ELF's level.o and gameplay.o (Makefile has the note): always 0, enemy hearing is the campaign's (her order 2026-11-05); its own stamp
+MP_PERCEPTION_ON_NOW = 0
 MP_PERCEPTION_STAMP = build/mp/perception_stamp.txt
 $(MP_PERCEPTION_STAMP): FORCE
 	@mkdir -p build/mp

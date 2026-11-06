@@ -218,8 +218,8 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 static int dbg_capture_on;
 static void dbg_capture(const char *text);
 static int level_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
-/* PERCEPTION_ON (default 0 in gameplay.h, which gameplay.c shares): test image only (needs SERIAL_VERBOSE 1; Makefile / mk/mp.mk var PERCEPTION_ON, tracker F21): 1 starts every level with the ENEMY EYES FROM TAGS flag on, as the DEBUG COMPARE row does for one session, and compiles the F21-S3 hearing in; every image with SERIAL_VERBOSE 0 gets 0 */
-#define PERCEPTION_NOW() (((dbg_bits & MENU_DBG_PERCEPTION) != 0) || (SERIAL_VERBOSE && PERCEPTION_ON && !mp_mode))   /* the F21 tag perception flag: the session debug row or the test image */
+/* PERCEPTION_ON (default 0 in gameplay.h, which gameplay.c shares; Makefile var PERCEPTION_ON is 1 for the campaign ELF and mk/mp.mk passes 0, tracker F21): 1 starts every campaign level with the ENEMY EYES FROM TAGS flag on, as the DEBUG COMPARE row does for one session, and compiles the F21-S3 hearing in */
+#define PERCEPTION_NOW() (((dbg_bits & MENU_DBG_PERCEPTION) != 0) || (PERCEPTION_ON && !mp_mode))   /* the F21 tag perception flag: the session debug row, or the campaign image (PERCEPTION_ON 1, never a match) */
 static int serial_verbose = SERIAL_VERBOSE;   /* F-SERIAL-TIER: 0 QUIET, 1 FULL (the image's default, DEBUG SERIAL LOG flips it: video_apply_options) */
 static uint8_t serial_row_open, serial_row_quiet;   /* a row built by several printf calls keeps the tier of its first */
 /* LOGSPAM (FULL only): more than LOGSPAM_BYTES of serial a frame for LOGSPAM_FRAMES frames in a row names the last row sent; at most LOGSPAM_ROWS such rows a session. */

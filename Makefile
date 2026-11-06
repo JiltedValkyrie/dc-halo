@@ -130,10 +130,10 @@ $(CINE_SHAKE_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: $(CINE_SHAKE_STAMP)
 build/level.o: EXTRA_CFLAGS += -DCINE_SHAKE_OFF=$(CINE_SHAKE_OFF_NOW)
-# PERCEPTION_ON (src/level.c, tracker F21): 1 starts every level with the ENEMY EYES FROM TAGS flag on (stage 1 vision, stage 2 awareness, stage 3 hearing), as the DEBUG COMPARE row does for one session, so a PARITYTEST image can be judged with no menu step.
-# Honoured only when SERIAL_VERBOSE is 1 (a PARITYTEST name, or `make SERIAL_VERBOSE=1`): every image with SERIAL_VERBOSE 0 gets 0 whatever is passed, so a release level.o and gameplay.o carry no hearing (the stage 3 code and its 136 B are compiled out). `make disc PERCEPTION_ON=1`. Its own stamp rebuilds level.o and gameplay.o when the value changes.
-PERCEPTION_ON ?= 0
-PERCEPTION_ON_NOW = $(if $(filter 1,$(SERIAL_VERBOSE)),$(if $(filter 1,$(PERCEPTION_ON)),1,0),0)
+# PERCEPTION_ON (src/level.c, tracker F21): 1 (the default, her order 2026-11-05) starts every campaign level with the ENEMY EYES FROM TAGS flag on (stage 1 vision, stage 2 awareness, stage 3 hearing of shots) and compiles the stage 3 hearing in.
+# The MP ELF never has it (mk/mp.mk passes 0). `make disc PERCEPTION_ON=0` builds the campaign without any of it (the bytes of the image before this switch). Its own stamp rebuilds level.o and gameplay.o when the value changes.
+PERCEPTION_ON ?= 1
+PERCEPTION_ON_NOW = $(if $(filter 1,$(PERCEPTION_ON)),1,0)
 PERCEPTION_STAMP = build/perception_stamp.txt
 $(PERCEPTION_STAMP): FORCE
 	@mkdir -p build

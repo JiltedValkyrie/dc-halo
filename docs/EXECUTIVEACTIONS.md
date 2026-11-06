@@ -293,3 +293,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity: PASS on the code, cannot waive by the letter, a10a 2,732 KB free (11-02 serial), a10b 1,081 KB free already under the floor (accepted departure F90), -996 B changes neither verdict; Senior: release level.o text +968 B, BSS +28 B, MP = HEAD, VRAM 0, AICA 0, 0.96-1.68 ms only while she is on screen.
 - Call: WAIVE the offset, accept +996 B resident (her order 2026-11-05: "Just put the chest light in and finish"). On in every preset, no player text, a10 screens skipped, no MP.
 - Why: 996 B is 0.05 % of the 2 MB floor, her explicit order; a real heap-after-load row from the new image's a10 gameplay boot replaces the stale logs (boot check: LOADRAM, HEAP after load).
+
+## 2026-11-05 Enemy hearing (F21 stages 1-3) ships ON in the campaign release image
+- Question: hearing was compiled out of release and flag OFF (PARITYTEST only). Her order: turn it on, no Parity test image needed.
+- Sides: Senior p15: PERCEPTION_ON default 1, campaign only, MP always 0, +736 B gameplay.o text, +136 B BSS, level.o -172 B (net +700 B resident), VRAM 0, AICA 0, no malloc. Not booted; three DEPARTURE rows kept (walled shooter, dormant actor, idle listener x0.7 HYPOTHESIS).
+- Call: ship ON, WAIVE the +700 B offset (her order). Boot check: a10 / a30 / c10 first fight, no all-map instant alert, no AI row spam. Haiku/Parity OpenCE review skipped for time (her usage), tests 27 green.
+- Why: her explicit order; 700 B is 0.03 % of the 2 MB floor.

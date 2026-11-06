@@ -34,7 +34,7 @@ class Perception(unittest.TestCase):
 
     @unittest.skipUnless(CC, "host gcc missing")
     def test_sense_flag_off_is_the_flat_sensing_and_on_uses_the_rows(self):
-        for hearing in (0, 1):   # 0 = every release image (no stage 3 compiled in, a shot changes nothing), 1 = the PERCEPTION_ON test image (hearing)
+        for hearing in (0, 1):   # 0 = a PERCEPTION_ON=0 build and the MP ELF (no stage 3 compiled in, a shot changes nothing), 1 = the campaign image (hearing)
             with tempfile.TemporaryDirectory() as tmp:
                 build, exe = build_and_run("perception_sense_test.c", ["gameplay.c", "weapon.c", "collision.c"], tmp, ["-Dmemalign(a,n)=malloc(n)", "-DPERCEPTION_ON=%d" % hearing])
                 self.assertEqual(build.returncode, 0, build.stderr)
