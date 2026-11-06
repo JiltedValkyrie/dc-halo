@@ -42648,7 +42648,7 @@ static int mp_native_record(void *ctx,const opence_dist_view_t *v,int batched) {
     return opence_authority_take(&r->native->authority,v,(int32_t)gameplay.tick,r->native->prediction.round_trip,batched);
 }
 static void mp_native_stream_rebase(void *ctx) {
-    opence_authority_stream_rebase(&((mp_run_t *)ctx)->native.authority);
+    opence_authority_stream_rebase(&((mp_run_t *)ctx)->native->authority);
 }
 static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facing,unsigned player,uint16_t *local) {
     unsigned row=0;

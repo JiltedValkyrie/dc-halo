@@ -60,6 +60,7 @@ MP_ONLY_OBJS += build/mp/opence_world.o build/mp/opence_distributed.o build/mp/o
 ifeq ($(MP_CHUPATHINGY),1)
 MP_ONLY_OBJS += build/mp/opence_tick.o build/mp/opence_control.o build/mp/opence_prediction.o
 MP_ONLY_OBJS += build/mp/opence_authority.o build/mp/opence_weapons.o build/mp/opence_reports.o
+MP_ONLY_OBJS += build/mp/crossplay_catalog.o
 endif
 endif
 endif
@@ -166,6 +167,10 @@ build/mp/net_manifest_io.o: src/net/net_manifest_io.c $(SHADERS_STAMP)
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
 build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
+
+build/mp/crossplay_%.o: src/net/crossplay_%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
 
