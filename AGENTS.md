@@ -103,6 +103,8 @@ Every Halo 2 address, struct, offset, constant, behaviour: write SAME DAY into H
 
 [docs/plans/FEATURE_GAPS.md](docs/plans/FEATURE_GAPS.md) is only tracker. EVERY session update its row in same change that land, change, find, close gap (status, date, where, tests, bake need, boot check). No tracker row = not finished. Lead audit every build. Status: DONE, CODED (need boot), PARTLY, OPEN, DEPARTURE (reason), PARKED.
 
+**GitHub Issues (user, 2026-11-06, FOREVER):** every bug she reports gets an issue (labels: S1-S3, type, area:, lvl:, owner:, in-tracker, needs-boot), and every session UPDATE its issue as the work goes: comment on find, diagnose, code, test, commit hash, boot result, fix or regress. Existing issue? Comment, no duplicate. Lead close only after her boot OK. Lead audit issues every build. `gh` is installed and logged in (full path in memory reference_gh_cli.md; on her user PATH, tool shells started earlier need the full path). Never say "no gh".
+
 ## Branch (HARD)
 
 `main` stable: only what user booted and approved. No session commit to it. Only Lead merge, after her go. New work on `feature/<topic>`, Lead make it. Session never switch or make branch. Feature branch merge only after she boot image and approve, build rows and tracker intact. No force push, no history rewrite on `main`.
