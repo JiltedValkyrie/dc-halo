@@ -249,7 +249,9 @@ class MpCamo(MpEngineHost):
         tick = mp[mp.index("static void mp_bots_camo_tick(mp_run_t *r) {"):]
         tick = tick[:tick.index("\n}\n")]
         self.assertIn("if (s < 0) { r->bot_camo[b] = 0.0f; r->bot_camo_ticks[b] = 0; r->bot_camo_cause[b] = 0; continue; }", tick)   # a dead body: none
-        self.assertIn("if (!r->bot_camo_ticks[b] && r->items_bound)", tick)   # players.c:3931: a camouflaged unit takes no second
+        self.assertIn("else if (bot_row && !r->bot_camo_ticks[b] && r->items_bound)", tick)   # players.c:3931: a camouflaged unit takes no second; a guest takes its camo in mp_level_remote_pickup (#68)
+        self.assertIn("if (gameplay.over_charging[s] & 2u)", tick)   # #68: a guest that took the camouflage
+        self.assertIn("if (bot_row) mp_bot_take(r, b, s);", tick)
         self.assertIn("mp_bot_item_is_camo(weapon_item(models[pl->model].tag))", tick)
         self.assertIn("mp_bot_item_reach(gameplay.actors[s].pos, r->ng.item[sp->item].pos)", tick)
         self.assertIn("r->bot_camo_ticks[b] = GP_CAMO_TICKS;", tick)   # the human's 45 s
@@ -311,7 +313,8 @@ class MpCamo(MpEngineHost):
         self.assertIn("#if DCE_MULTIPLAYER", gc[gc.rindex("\n#", 0, at):at])
         self.assertIn("def->camo_damage > 0.0f && body >= 0 && body < GP_MAX_ACTORS", gc[at - 120:at])
         gh = (ROOT / "src/gameplay.h").read_text(encoding="utf-8")
-        self.assertIn("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n    float actor_camo_damage[GP_MAX_ACTORS];", gh)
+        self.assertIn("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n    uint8_t over_charging[GP_MAX_ACTORS];", gh)   # #68: a guest's over shield / camouflage taken
+        self.assertIn("    float actor_camo_damage[GP_MAX_ACTORS];", gh)
         ch = (ROOT / "src/mp_camo.h").read_text(encoding="utf-8")
         self.assertEqual(ch.count("CLOAK_MIN_ALPHA 0.20f"), 1)     # ONE constant (Cortana 11-05), no player setting
         self.assertNotIn("CLOAK_MIN_ALPHA", lv.replace("mp_camo.h CLOAK_MIN_ALPHA", ""))   # level.c only names it in a comment
@@ -1112,6 +1115,17 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertNotRegex(self.ml, r"#include <(kos|dc/|arch/)")
         self.assertIn("game_engine.c:3670", self.ml)
         self.assertIn("game_engine.c:7907", self.ml)
+
+
+class MpHeadshot(unittest.TestCase):   # #67 (PR55 S2-4, the dev's 0786da49): damage.c:1240-1259, game_engine_running() kills players too
+    def test_headshot_rule(self):
+        gc = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
+        at = gc.index("if ((a || mp_match) && damage_amount > 0.0f && head && def) {")
+        rule = gc[gc.rindex("#if DCE_MULTIPLAYER", 0, at):gc.index("#endif", at)]
+        self.assertIn("if (def->flags & WPN_DAMAGE_CAN_CAUSE_HEADSHOTS) killed_instantly = 1;", rule)
+        self.assertIn("else if (mp_match && (def->flags & WPN_DAMAGE_CAN_CAUSE_MULTIPLAYER_HEADSHOTS)) actual *= 2.0f;", rule)
+        self.assertLess(at, gc.index("if (max_body > 0.0f) { body_loss = actual;", at))   # x2 lands in body_loss
+        self.assertIn("#else\n        if (a && damage_amount > 0.0f && head && def && (def->flags & WPN_DAMAGE_CAN_CAUSE_HEADSHOTS)) killed_instantly = 1;\n#endif", gc)   # the campaign keeps its line
 
 
 if __name__ == "__main__":

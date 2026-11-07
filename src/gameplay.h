@@ -551,6 +551,7 @@ typedef struct {
     uint32_t player_shot_tick;   /* F-GRUNT-GRENADE: the tick the player last fired (gameplay_fire_projectile / gameplay_hitscan_def with owner -1): a target "shooting" (prop->shooting) for the danger emotion */
     struct { uint8_t trying, wind, danger; uint32_t check; float aim[3]; } gren[GP_MAX_ACTORS];   /* per actor slot (gameplay_actor_t keeps its size): grenade_trying_to_throw (actions.c :3302), the wind-up ticks left of a throw (0 none), the tick + 1 of the last check (:3352), the planned throw velocity in wu a tick */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    uint8_t over_charging[GP_MAX_ACTORS];   /* MP, a guest human: bit 0 its over shield filling (damage.c:2043-2058), as player.over_charging; bit 1 it took the camouflage, level.c mp_bots_camo_tick starts the timer */
     float actor_camo_damage[GP_MAX_ACTORS];   /* MP (F15.camo): the `active camouflage damage` the hits dealt an actor since level.c last took it (units.c :7050), level.c mp_bots_camo_tick */
 #endif
     float knock_actor[GP_MAX_ACTORS][3];   /* damage.c :1040-1110: the velocity (wu a tick) a hit's `instantaneous acceleration` gives an actor; gameplay.c actor_knock walks it off, decaying by the run acceleration */
