@@ -363,6 +363,13 @@ class MpVideo(unittest.TestCase):
         self.assertIn("#define MP_DRAW_OPTION VIDEO_DRAW_MP", lv)
         self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) scenery_option = MP_DRAW_OPTION;", lv)   # before DYNAMIC is read: no DYNAMIC in a match
         self.assertLess(lv.index("if (mp_mode) scenery_option = MP_DRAW_OPTION;"), lv.index("    dd_on = video_draw_dynamic(scenery_option) && !firefight_mode;"))
+        menu = (ROOT / "src/menu.h").read_text(encoding="utf-8")
+        self.assertIn("#define VIDEO_DRAW_MP VIDEO_DRAW_INDEX(100)", menu)   # a fixed value, never VIDEO_DRAW_DYNAMIC*: dd_on 0, so S2 / S3 never step (dd_frame returns)
+        # her order 11-07: no dynamic stepping at all in a match: S1 (FRAME FAR) off whatever OBJECT DETAIL says, after the line that reads it
+        at = lv.index("    frame_far_on = video && video_object_dynamic(video->object_detail);")
+        self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) frame_far_on = 0;", lv[at:at + 400])
+        self.assertEqual(1, lv.count("frame_far_on = video && video_object_dynamic"))   # the one place that turns it on
+        self.assertIn("if (!frame_far_on) { if (ff_ctl.ready) frame_far_level_reset(); return; }", lv)   # off: no step, nothing far
         self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) bump_screen_far = 0.0f;", lv)   # F-BUMP-REMOVE: no bump on the a10 screen in a match (it is no a10 there); pinned positively
         # Parity 11-03: no player hidden by range in a match (veil: alpha 0 and no reticle / shot / melee / projectile, gameplay.c:1391, :1416, :2518, :3048)
         self.assertIn("veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && reach < far_gameplay && !hide_off;", lv)
