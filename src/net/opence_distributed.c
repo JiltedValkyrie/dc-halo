@@ -292,6 +292,18 @@ int opence_dist_object(const opence_dist_view_t *view, size_t index,
         vectors[i][j] = f32(p + 16 + (i * 3 + j) * 4);
         if (!finite32(vectors[i][j])) return OPENCE_DIST_INVALID;
     }
+    /* Review: finite is not enough. World coordinates stay in +-32768 wu; forward and up are directions (a delete sends zeros). */
+    for (j = 0; j < 3; ++j)
+        if (v.position[j] < -32768.0f || v.position[j] > 32768.0f) return OPENCE_DIST_INVALID;
+    for (i = 1; i <= 2; ++i) {
+        const float m = vectors[i][0] * vectors[i][0] + vectors[i][1] * vectors[i][1] + vectors[i][2] * vectors[i][2];
+        if (m != 0.0f) {
+            /* A native sender's unit vector is 1 within rounding; anything far off is refused. One Newton step of 1/sqrt(m) around 1 needs no libm. */
+            const float s = (3.0f - m) * 0.5f;
+            if (m < 0.5f || m > 1.5f) return OPENCE_DIST_INVALID;
+            for (j = 0; j < 3; ++j) vectors[i][j] *= s;
+        }
+    }
     memcpy(v.region_permutations, p + 124, 8);
     *out = v;
     return OPENCE_DIST_OK;

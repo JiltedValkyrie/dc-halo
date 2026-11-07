@@ -14,7 +14,7 @@ class DceStdioTest(unittest.TestCase):
     def test_same_bytes_as_stream_printf(self):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "dce_stdio_test"
-            subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Wno-format", "-O1", "-fno-builtin",
+            subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Wno-format", "-O1", "-fno-builtin", "-DDCE_MULTIPLAYER=1",
                             str(ROOT / "tests/dce_stdio_test.c"), "-o", str(exe)], check=True)
             dce = subprocess.run([str(exe), "dce"], capture_output=True, check=True)
             lib = subprocess.run([str(exe), "lib"], capture_output=True, check=True)

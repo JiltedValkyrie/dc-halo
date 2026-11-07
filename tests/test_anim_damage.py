@@ -1,5 +1,6 @@
 """M4 unit damage animations: the 'DCDA' bake (tools/assets/convert_anims.py bake_damage), its key in anims.pak, the real a10 biped
 graphs (table, fallbacks, permutation chains, thresholds, frame info) and the C reader (tests/anim_test.c over src/anim.c)."""
+import os
 import json
 import re
 import shutil
@@ -404,6 +405,9 @@ class HostTests(unittest.TestCase):
         if built:
             self.assertIn("real assets: damage checked", out.stdout)
         else:
+            if os.environ.get("HALO_TESTS_REQUIRE_ASSETS"):
+                self.fail("anims_whole.pak not built: synthetic checks only")
+            print("LOUD SKIP test_anim_damage: synthetic checks only, anims_whole.pak not built", file=sys.stderr)
             self.assertIn("synthetic checks only", out.stdout)
 
 

@@ -32,6 +32,10 @@ class Audit(unittest.TestCase):
         import campaign_maps
         import halotags as ht
         built = tuple(name for name in MAPS if (ROOT / "assets_build" / name / "tags.pak").exists())
+        if os.environ.get("HALO_TESTS_REQUIRE_ASSETS") and len(built) != len(MAPS):
+            self.fail("machine collision audit: maps not built: " + ", ".join(sorted(set(MAPS) - set(built))))
+        if len(built) != len(MAPS):
+            print("LOUD SKIP test_machine_collision: audit covers %d of %d maps" % (len(built), len(MAPS)), file=sys.stderr)
         if not built:
             self.skipTest("no campaign tags.pak built for the machine collision audit")
         gaps = {}

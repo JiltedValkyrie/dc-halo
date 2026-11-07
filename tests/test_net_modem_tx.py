@@ -46,6 +46,14 @@ int main(void) {
     if (!net_modem_tx_piece(&f, &io, a, 1, 1, 2000) || waits != 200 || f.stalls != 2) return 15;   /* CHECK: recovered, so the next stall waits and counts again */
     memset(&f, 0, sizeof f); refuse = 0; out_n = 0;
     if (net_modem_tx_piece(&f, &io, a, 2, 1, 2000) || out_n != 2 || f.stalls) return 16;   /* CHECK: a new dial clears it */
+    memset(&f, 0, sizeof f); now = 0; waits = 0; writes = 0; out_n = 0; refuse = 100000;
+    if (!net_modem_tx_piece_capped(&f, &io, a, 2, 1, 2000, 16) || waits != 2 || f.stalls || f.stalled || f.capped != 1 || out_n) return 17;   /* CHECK: game thread: full ring holds it 16 ms, frame drops whole, no stall */
+    waits = 0;
+    if (!net_modem_tx_piece_capped(&f, &io, a, 2, 1, 2000, 16) || waits) return 18;   /* CHECK: a second packet in the same game frame does not wait again */
+    for (int i = 0; i < 300 && !f.stalled; i++) { now += 10; net_modem_tx_piece_capped(&f, &io, a, 2, 1, 2000, 16); }
+    if (!f.stalled || f.stalls != 1) return 19;   /* CHECK: the stall clock runs across frames: a stopped line is still found at 2 s, no 2 s hold */
+    refuse = 0; out_n = 0;
+    if (net_modem_tx_piece_capped(&f, &io, a, 2, 1, 2000, 16) || out_n != 2 || f.stalled) return 20;   /* CHECK: the first byte ends the stall */
     return 0;
 }
 '''
@@ -65,7 +73,7 @@ class ModemTx(unittest.TestCase):
     def test_shipping_shape(self):
         kos = (ROOT / "src/net/net_kos.c").read_text(encoding="utf-8")
         mk = (ROOT / "mk/mp.mk").read_text(encoding="utf-8")
-        self.assertIn("net_modem_tx_piece(", kos)
+        self.assertIn("net_modem_tx_piece_capped(", kos)
         self.assertNotIn("thd_set_prio(net.ppp_thd", kos)
         self.assertNotIn("wrap=thd_pass", mk)
         self.assertNotIn("NET_MODEM_CONTROL", kos + mk)

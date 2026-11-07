@@ -1066,6 +1066,9 @@ class AllMapsTests(unittest.TestCase):
                 else:
                     self.assertEqual(spare, (0, 0, 0, 0, 0), path.parent.name)
         if not hunters:
+            if os.environ.get("HALO_TESTS_REQUIRE_ASSETS"):
+                self.fail("built weapons.bin files contain no Hunter records")
+            print("LOUD SKIP test_weapons: no Hunter records in the built weapons.bin files", file=sys.stderr)
             self.skipTest("built weapons.bin files contain no Hunter records")
 
     def test_defense_leader_kind(self):

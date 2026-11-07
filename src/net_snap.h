@@ -36,7 +36,7 @@
 
 #define NET_SNAP_HEAD_BYTES 4u
 #define NET_SNAP_PLAYER_BYTES 37u
-#define NET_SNAP_MAX_ENTRIES ((NET_MAX_PAYLOAD - NET_SNAP_HEAD_BYTES) / NET_SNAP_PLAYER_BYTES)   /* 5 in one packet */
+#define NET_SNAP_MAX_ENTRIES ((NET_MAX_PAYLOAD - NET_SNAP_HEAD_BYTES) / NET_SNAP_PLAYER_BYTES)   /* (400 - 4) / 37 = 10 in one packet */
 #define NET_SNAP_NO_PLAYER 0xFFu          /* NO_PLAYER (network_distributed.h:161) */
 #define NET_SNAP_VELOCITY_SCALE 1024.0f   /* DISTRIBUTED_VELOCITY_SCALE (network_distributed.h:262) */
 #define NET_SNAP_VITALITY_SCALE 16384.0f  /* VITALITY_SCALE (NDc:291) */

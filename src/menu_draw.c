@@ -1582,7 +1582,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #if DCE_OPENCE_WORLD_PROBE
             "PC map test. Gameplay is incomplete.";
 #else
-            "Connected. Gameplay is not available yet.";
+            "Connected. Gameplay: not in this build.";
 #endif
         else if (!v->busy && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
     }
@@ -1740,7 +1740,7 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
                  v->error == DB_ERR_ENTROPY ? "Secure connection setup is unavailable." :
                  v->error == DB_ERR_CLOCK ? "Set the console clock before connecting." :
                  v->error == DB_ERR_CONFIG ? "No match directory is configured." :
-                 v->error == DB_ERR_PROTOCOL ? "Dreamcast match listings are not available yet." :
+                 v->error == DB_ERR_PROTOCOL ? "Dreamcast match listings: not in this build." :
                  v->error == DB_ERR_MEMORY ? "Not enough memory to load matches." :
                  v->error == DB_ERR_JOIN ? "Could not join this match. Try REFRESH." :
                  "Could not load matches. Try REFRESH.";
@@ -1928,14 +1928,14 @@ static void page_mp_kind(page_t *p, const menu_t *m) {
 #if DCE_OPENCE_WORLD_PROBE
             "PC map test. Gameplay is incomplete.";
 #else
-            "Tests a PC connection; PC gameplay is not available yet.";
+            "Tests a PC connection. PC gameplay: not in this build.";
 #endif
 #else
         c.note = lan_xplay_notes[lx];
 #endif
         break;
     case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Pick an open match from the list." : "Type the other console's address."; break;   /* Gouache 11-05 */
-    default: c.name = "HOST"; c.note = find ? (crossplay ? "PC hosting is not available yet." : "Set up a match and open it to the internet.") : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
+    default: c.name = "HOST"; c.note = find ? (crossplay ? "PC hosting: not in this build." : "Set up a match and open it to the internet.") : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
     }
     card_draw(p, &c);
     if (row == MP_KIND_XPLAY && !xdim) footer(p, hints_adjust, 2, NULL, 0); else if (row == MP_KIND_XPLAY || (find && crossplay && row == MP_KIND_HOST)) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);

@@ -1833,9 +1833,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (m->mp_kind_row == MP_KIND_JOIN) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; m->mp_join_listed = 0; }   /* JOIN BY ADDRESS */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-        else if (menu_mp_crossplay_on(m)) return MENU_SILENT;   /* PC hosting is not available yet */
+        else if (menu_mp_crossplay_on(m)) return MENU_SILENT;   /* PC hosting: not in this build */
 #else /* POC-ONLY BASELINE */
-        else if (m->mp_kind == MP_KIND_FIND && menu_mp_crossplay_on(m)) return MENU_SILENT;   /* PC hosting is not available yet */
+        else if (m->mp_kind == MP_KIND_FIND && menu_mp_crossplay_on(m)) return MENU_SILENT;   /* PC hosting: not in this build */
 #endif /* POC-ONLY END */
         else { m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; }
         return MENU_ACCEPT;

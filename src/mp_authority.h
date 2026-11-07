@@ -208,8 +208,8 @@ static inline unsigned mp_blast_put(uint8_t *o, uint32_t tag, const float pos[3]
 }
 static inline int mp_blast_take(const uint8_t *d, unsigned len, uint32_t tag, float pos[3], float *radius) {
     if (!d || len != MP_BLAST_BYTES || net_get32(d) != tag) return 0;
-    for (unsigned k = 0; k < 3; k++) pos[k] = (float)(int16_t)net_get16(d + 4 + 2 * k) / 8.0f;
-    *radius = (float)d[10] / 16.0f;
+    for (unsigned k = 0; k < 3; k++) pos[k] = (float)(int16_t)net_get16(d + 4 + 2 * k) * 0.125f;
+    *radius = (float)d[10] * 0.0625f;
     return 1;
 }
 
