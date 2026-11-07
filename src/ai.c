@@ -1151,7 +1151,7 @@ static int panic_flee(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai
     }
     if (at_spot) {   /* :614-632 done_fleeing -> action_guard_setup_from_fleeing: a panicked cower of rand(cowering time) x 30 ticks (action_guard.c:297-303) */
         a->dcrouch = (uint8_t)((a->dcrouch & (uint8_t)~GP_DCROUCH_SEEK) | GP_DCROUCH_COWER | GP_DCROUCH_PANIC);
-        pn->cower = (uint16_t)((df->cower_time[0] + (df->cower_time[1] - df->cower_time[0]) * gameplay_random_unit(g)) * 30.0f);
+        pn->cower = df ? (uint16_t)((df->cower_time[0] + (df->cower_time[1] - df->cower_time[0]) * gameplay_random_unit(g)) * 30.0f) : 0;   /* no defense row (crew_flee): no cower */
         pn->type = 0; pn->forced = 0;
         a->goal_valid = 0;
         return 1;
@@ -1300,6 +1300,21 @@ static int cover_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai
     return 1;   /* it walks from the next tick (its firing position is the cover spot now: position_claimed keeps the others off it) */
 }
 
+/* #11 (F-A10-CREW-FLEE): a squad whose initial state is fleeing (a10 containment_1's flee_crewman). OpenCE actions.c:914-918 actor_action_set_default_state uses the
+ * initial state once; :980-1000 state 11 -> action_flee_setup(panic 13, no prop, forced) (action_flee.c:343-395: a forced panic flee to the defending guard groups'
+ * firing positions, actor_firing_position.c:1032-1033); none found: guard at the current position, then global_default_states[11] = 8 (actions.c:689, :939-947, guard
+ * the current position), which the port's unit with no state does (it stands). The flee itself is the Grunt / Jackal panic flee (pick_panic, panic_flee). Crew only:
+ * cover_tick owns the other kinds' panic. 1: it owns the unit this tick. */
+static int crew_flee(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int slot, int slice) {
+    if (u->state == AI_STATE_FLEEING) {
+        if (!slice) { a->goal_valid = 0; return 1; }   /* the decision is on its timeslice (actors.c:1381) */
+        u->state = AI_STATE_NONE;
+        if (!try_to_panic(s, d, w, g, u, a, slot, AI_PANIC_INITIAL_FLEE, 1)) return 0;
+    }
+    if ((a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) == (GP_DCROUCH_SEEK | GP_DCROUCH_PANIC)) return panic_flee(s, d, g, w, u, a, slot, slice, gameplay_actor_panic_defense(a));
+    return 0;
+}
+
 /* slice: this actor has the tick's timeslice (ai_update): the only tick it may choose a firing position (phase 8). */
 static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const ai_world_t *w, gameplay_actor_t *a, int slot, int slice) {
     ai_unit_t *u = &s->unit[a->id];
@@ -1308,6 +1323,7 @@ static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const a
     int engaged = actor_engaged(a);
     int defending = u->platoon < 8 && ((s->encounter[u->encounter].defending >> u->platoon) & 1u);
     if (engaged && gameplay_actor_charges(a, defending)) { a->dcrouch &= (uint8_t)~GP_DCROUCH_AI; charge(w, u, a, slot); return; }   /* the charge action, not the fight action: no firing position */
+    if (a->kind == GP_CREW && crew_flee(s, d, g, w, u, a, slot, slice)) return;
     uint32_t mask = squad_mask(q, defending, engaged, u->state);
     if (cover_tick(s, d, g, w, u, a, slot, slice, mask, engaged)) return;   /* J2b: the cover flee and the cower */
     if (!mask) { u->position = -1; chase(w, a, slot, engaged); return; }
