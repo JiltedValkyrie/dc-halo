@@ -12,7 +12,7 @@
  * build counter for every image (docs/BUILDS.md). halo_version_string / halo_version_long do not carry it. */
 #define HALO_MP_VERSION_MAJOR 0
 #define HALO_MP_VERSION_MINOR 3
-#define HALO_MP_VERSION_PATCH 0
+#define HALO_MP_VERSION_PATCH 2
 /* The screens' and image names' spelling (her 2026-11-03): the percent is the number, two digits: 0,5,5 -> "0.55" (10*5+5), MP 0,1,5 -> "0.15", 1,0,0 -> "1.00". MINOR
  * and PATCH are one digit each, so the two digits are MINOR then PATCH: a literal, built at compile time (menu_draw.c version_text; image names spell it the same way, tools/build_number.py).
  * The two strings below keep "0.5.5" (menu_net.c hash, launcher log tag). */
