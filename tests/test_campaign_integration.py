@@ -101,6 +101,9 @@ static uint8_t opening_quiet;   /* level.c: F-START-POINT-OPENING (ef84bbe): the
 int menu_dev_image;   /* menu.h declares it extern: 0 on the host */
 #define START_POINT_TOOLS 0   /* level.c #54: SERIAL_VERBOSE; the release path */
 static uint8_t start_hold, start_hold_rows, start_floor_pending;   /* level.c #54: the dev START POINT hold and floor check (tests/test_start_floor.py) */
+static float start_floor_at[3];   /* level.c #54: the point the floor check compares to */
+#define START_FLOOR_OK 0   /* src/start_floor.h: the hold's teleport test (never reached: START_POINT_TOOLS 0) */
+static int start_floor_check(const float feet[3], float *floor_z) { (void)feet; (void)floor_z; return START_FLOOR_OK; }
 static void heap_leak_row(const char *where) { (void)where; }   /* level.c HEAPLEAK diagnostic */
 static void heap_census_row(const char *where) { (void)where; }   /* level.c HEAPCENSUS diagnostic (F128) */
 static void heap_census_load(const char *where) { (void)where; }   /* level.c F-CENSUS-STALL: the load's summary, its list after 3 s of play */

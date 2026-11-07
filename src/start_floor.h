@@ -8,6 +8,7 @@
 
 #define START_FLOOR_MAX_DROP 2.0f   /* Lead 11-07: more than this to the floor is a fall */
 #define START_FLOOR_ROOM 1.5f       /* a candidate floor needs this much open space over it */
+#define START_FLOOR_MOVED 0.5f      /* feet this far from the point after the quiet opening: its script teleported him, level.c skips the check */
 
 enum { START_FLOOR_OK, START_FLOOR_FALL, START_FLOOR_SOLID };
 
