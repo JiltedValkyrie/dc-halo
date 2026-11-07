@@ -252,6 +252,7 @@ and the map after a win: winning b40 saves, then asks for disc 2 before c10 load
 The single image (Emulator and GDemu) holds all ten maps: it never asks, and the LEVEL note and the OUTPOST contract list name no disc.
 
 Removed 2026-11-03 (her order, START POINT did not work right): LEVEL SELECT has START, LEVEL and DIFFICULTY only. A new campaign always begins at the map's own start; the a10 developer teleports to BRIDGE, AIRLOCK, LIFEPOD, TUNNEL and FINAL are no longer reachable from the menu.
+Debug Mode only (the title code; testers, 2026-11-07): START POINT is back under DIFFICULTY, LEFT/RIGHT. On a10 it picks BEGINNING, BRIDGE, AIRLOCK, LIFEPOD, TUNNEL or FINAL; on the other maps it picks the area (BSP) the map starts in, and that map's story begins again from its start. A release player never sees the row. In Debug Mode, TOOLS TELEPORT during a10's cryo opening ends the opening (screen, HUD and controls come back).
 
 
 # Debug viewer controls

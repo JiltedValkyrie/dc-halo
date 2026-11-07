@@ -536,6 +536,9 @@ unsigned campaign_section_count(unsigned map);
 const char *campaign_section_name(unsigned section);
 /* Call right after campaign_start(). Returns the teleport point of a section (NULL for section 0 or if the package lacks it). */
 const campaign_point_t *campaign_begin_at(campaign_t *c, unsigned section);
+/* F-DEBUG-START-POINTS (dev TELEPORT only): a10's opening (dc_opening: movie, cryo tutorial, fades) ends at once, as a section start counts it done; x10_post wakes.
+ * 1 when it was still running, 0 otherwise (another map, already done). */
+int campaign_end_opening(campaign_t *c);
 /* The trigger volume a level-select section starts inside (its mission thread's first wait), NULL for the beginning. */
 const campaign_volume_t *campaign_section_volume(const campaign_t *c, unsigned section);
 #endif
