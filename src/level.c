@@ -34682,6 +34682,7 @@ static uint8_t opening_quiet;   /* F-START-POINT-OPENING: level select past the 
 /* #54 (F-DEBUG-START-POINTS, dev images only; developer tool, not gameplay): a START POINT load holds the chosen BSP against the scripts' switches (d40e: its mission chain
  * d40e -> terrain -> d40a switched at once, the player never had control there) until the player walks through a switch volume himself; and its point is checked against
  * the floor once the BSP is in (start_floor.h). Both set by campaign_begin_state, 0 for every normal start. */
+#define START_POINT_TOOLS SERIAL_VERBOSE   /* #54 Lead 11-07: PARITYTEST images only; a release image compiles the hold and the floor check out (level.o +0) */
 static uint8_t start_hold, start_hold_rows, start_floor_pending;
 static int campaign_events(float dt) {
     for(int budget=0;budget<24;budget++) {
@@ -34694,7 +34695,7 @@ static int campaign_events(float dt) {
             if(quiet==2) opening_quiet=0;
             if(quiet) { campaign_step(0,cam);continue; }
         }
-        if(start_hold && e.type==CAMP_BSP) {   /* #54: a script's switch away is acked in place (the BSP stays, as campaign_quiet_ack); the player's own volume switch ends the hold */
+        if(START_POINT_TOOLS && start_hold && e.type==CAMP_BSP) {   /* #54: a script's switch away is acked in place (the BSP stays, as campaign_quiet_ack); the player's own volume switch ends the hold */
             if(e.id&0x80000000u) start_hold=0;   /* campaign.c: a switch volume's event id */
             else if(e.arg!=campaign.state.bsp) {
                 const uint32_t keep=campaign.state.bsp;
@@ -36459,7 +36460,7 @@ after_input:
                 printf("START POINT: opening ran quiet, %u ticks, %s, %lu ms\n",quiet_tick,opening_quiet ? "cap" : "ended",(unsigned long)((uint32_t)timer_ms_gettime64()-quiet_t0));
                 opening_quiet=0;
             }
-            if(start_floor_pending) { start_floor_pending=0;start_floor_fix(); }   /* #54: after the quiet opening (its teleports), before the first step */
+            if(START_POINT_TOOLS && start_floor_pending) { start_floor_pending=0;start_floor_fix(); }   /* #54: after the quiet opening (its teleports), before the first step */
             PROFILE_JOB(FP_SCRIPT, campaign_step(dt,cam));
             UPD_MARK("campaign_step");
             if(firefight_mode) {   /* FIREFIGHT: the director's frame; B / Esc on the victory screen leaves */
@@ -37934,7 +37935,7 @@ static int campaign_begin_state(unsigned difficulty) {
     start_hold=start_hold_rows=start_floor_pending=0;   /* #54: a normal start has none */
     if(start_section>0 && map_current()!=MAP_A10) {   /* level select on a compiled map: the BSP's own start point, a developer teleport like an Alpha map's (docs/archive/campaign/MAPS.md); its scripts run from their beginning */
         const campaign_point_t *q=campaign_start_point(&campaign,map_start_bsp(map_current(),(unsigned)start_section));
-        if(q && q->bsp!=CAMPAIGN_NONE) { p=q; campaign.state.bsp=q->bsp; start_hold=start_floor_pending=(uint8_t)(menu_dev_image!=0); }
+        if(q && q->bsp!=CAMPAIGN_NONE) { p=q; campaign.state.bsp=q->bsp; start_hold=start_floor_pending=(uint8_t)(START_POINT_TOOLS && menu_dev_image!=0); }
         printf("START POINT: %u of %u, BSP %u %s\n",(unsigned)start_section,map_start_count(map_current()),map_start_bsp(map_current(),(unsigned)start_section),
                q && q->bsp!=CAMPAIGN_NONE ? "start point" : "has none: the map's start");   /* F-DEBUG-START-POINTS: one row a dev start */
     }
