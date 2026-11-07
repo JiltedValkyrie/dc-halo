@@ -420,3 +420,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Gouache (text, final say on titles/notes), Scholar (canon: who is partnered, lore fixes for contracts 16 and 25), Junior (tokens, roster data, achievements, wiring), Parity (save size, departure rows).
 - Call: contracts 16 and 25 take the proposed lines; player-sex tokens {sir_maam}, {he_she}, {him_her}, {his_her}, no hard-coded gendered word aimed at the player; flirting: a flirting woman is interested in men only, a flirting man in women only, partnered characters flirt 0; Outpost achievements are their own set (It's Thinking stays campaign-only unless Gouache words it otherwise); more than 32 bits needs a save format step proposed to Senior/Parity before coding. Debriefs wire after Gouache's final text.
 - Why: her order; the existing oaf_flirt_allowed gate checks interested_in by player gender, so the fix is data plus tests, not new logic.
+
+## 2026-11-07 Multiplayer achievements, bots count (#51)
+- Question: her order: add multiplayer achievements, bots count so players who cannot play online can earn them.
+- Sides: Gouache (list, final say on text), Junior (hooks in src/mp_*.h), Parity (save bits, review), Scholar (names).
+- Call: 8-12 rows in bits 11..31 of ach2 (after the 11 Outpost rows), earnable in bot matches, gate = MP match only, debug_cheating still blocks; third block on the achievements page; It's Thinking stays campaign-only.
+- Why: her order; ach2 has room, no further save change.
