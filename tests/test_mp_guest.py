@@ -101,7 +101,7 @@ static void mp_level_human_spawn(const mp_start_t *s) {
         for file in ("src/level.c", "src/gameplay.c", "src/gameplay.h"):
             # level.c: held to upstream 42c8435a, whose campaign commits the merge takes.
             # gameplay.c/h still match the original pre-guest checkpoint.
-            baseline = "ff6b0ea6"   # campaign parent of this integration; earlier guest-only pin predates campaign work
+            baseline = "e8e4774f"   # newest campaign commit (after #84 added menu_hud_dossier_palette to the campaign on purpose); move it forward when a campaign commit lands
             old = subprocess.check_output(["git", "show", f"{baseline}:{file}"], cwd=ROOT).decode("utf-8")
             new = (ROOT / file).read_text(encoding="utf-8")
             # #82 moves danger to spare actor flags without changing behavior or layout.
