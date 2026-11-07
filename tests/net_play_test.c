@@ -88,7 +88,7 @@ int main(void) {
         CHECK(!sl[1].is_you && !sl[1].is_host && !strcmp(sl[1].name, "BRAVO") && sl[1].colour == 2 && sl[1].ping_ms == host.s.srtt && sl[1].link == NET_LINK_MODEM);
         CHECK(net_play_slots(&guest, sl) == 2);
         CHECK(sl[0].is_host && !sl[0].is_you && !strcmp(sl[0].name, "ALPHA") && sl[1].is_you && !strcmp(sl[1].name, "BRAVO"));
-        CHECK(guest.s.players == NET_MAX_PLAYERS);
+        CHECK(guest.s.players == 2);   /* a modem host: itself and one guest (net_limits.h) */
         const net_ind_t d = net_play_indicator(&guest);
         CHECK(d.state == NET_IND_ONLINE && d.quality == NET_Q_GOOD && d.ping_ms == guest.s.srtt);
     }
@@ -112,7 +112,7 @@ int main(void) {
     mock_cur = 1; net_play_leave(&guest, NET_R_QUIT);
     frames(200, 0);
     CHECK(st_host == NET_PLAY_WAITING && st_guest == NET_PLAY_ENDED && guest_saw_closing);   /* it was in session: ENDED, after a CLOSING poll */
-    CHECK(host.s.state == NET_S_CLOSED && host.s.reason == NET_R_QUIT && !host.s.self_closed);   /* the first BYE closed it; the copies after it are dropped */
+    CHECK(host.s.state == NET_S_WAITING && !host.peer[0].self_closed && host.peer[0].state == NET_S_IDLE && host.peer[0].reason == NET_R_QUIT);   /* the first BYE freed that guest only; the copies after it are dropped */
     mock_cur = 1; CHECK(net_play_join(&guest, 0x1234u, &ME_B, IPS[0], NET_PORT_DEFAULT, 0) == 0);
     frames(1000, 0);
     CHECK(st_host == NET_PLAY_JOINED && st_guest == NET_PLAY_JOINED);
@@ -164,7 +164,7 @@ int main(void) {
     frames(1000, 1);
     guest_mute = 1;
     frames(16000, 0);
-    CHECK(st_host == NET_PLAY_WAITING && host.s.state == NET_S_LOST);
+    CHECK(st_host == NET_PLAY_WAITING && host.s.state == NET_S_WAITING && host.peer[0].state == NET_S_IDLE);
     guest_mute = 0;
     guest_rejoin(0x1234u);
     frames(1000, 0);

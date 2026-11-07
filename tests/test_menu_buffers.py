@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from test_depth_cues import function
 
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which("gcc") or shutil.which("cc")
@@ -41,7 +42,9 @@ def strip_comments(text):
 # every function that starts a load: the menu (title buffers, scene) is gone and the level / roll / viewer takes the heap
 ENTRY_POINTS = ["level_view", "level_campaign", "level_firefight", "level_outpost_range", "level_gallery", "level_credits",
                 "level_outpost_intro", "level_outpost_reader_doc", "level_outpost_reader",
-                "level_multiplayer"]   # F15 (MP ELF, #if DCE_MULTIPLAYER): releases first like level_firefight
+                "level_multiplayer", "level_multiplayer_online"]
+RELEASE_DELEGATES = {"level_view": "level_view_match", "level_multiplayer": "level_multiplayer_run",
+                     "level_multiplayer_online": "level_multiplayer_run"}
 
 
 class MenuBuffersTest(unittest.TestCase):
@@ -54,17 +57,47 @@ class MenuBuffersTest(unittest.TestCase):
             self.assertIn("menu buffers ok", out)
 
     def test_every_load_entry_point_releases_first(self):
-        level = functions(read("src/level.c"))
+        text = read("src/level.c")
+        level = functions(text)
+        # Both preprocessor signatures share one body. The later MP level_view
+        # wrapper must remain a pure delegate, not overwrite the release check.
+        self.assertRegex(text, r"static int level_view_match\([^;{}]*\) \{\s*#else\s*int level_view\([^;{}]*\) \{\s*#endif")
+        shared = function("level_view", text)
+        level["level_view_match"] = re.sub(r"^\s*#endif\b", "", shared.split("{", 1)[1][:-1], count=1)
+        for wrapper, call in (
+            ("level_view", "level_view_match(name, controls, video, resume, NULL)"),
+            ("level_multiplayer", "level_multiplayer_run(controls, video, mp_index, type, team, bots, skill, score_to_win, human_female, human_armour, NULL, NULL)"),
+        ):
+            self.assertEqual(" ".join(strip_comments(level[wrapper]).split()), f"return {call};", wrapper)
+        # Online admission may inspect its ticket before entering the shared
+        # loader, but may not allocate/load/start a screen before that release.
+        online = strip_comments(level["level_multiplayer_online"])
+        # The probe branch delegates into the same release-checked loader.
+        probe_start = online.index("#if DCE_OPENCE_WORLD_PROBE")
+        probe_end = online.index("#endif", online.index("mp_net_native_probe_finish", probe_start)) + len("#endif")   # past the map choice's own #endif
+        probe = " ".join(online[probe_start:probe_end].split())
+        self.assertEqual(probe, "#if DCE_OPENCE_WORLD_PROBE opence_lobby_t *native=mp_net_native_probe_take(); "
+                         "if (native) { #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC "
+                         "const int result=level_multiplayer_run(controls,video,(unsigned)native->map,0,0,1,"
+                         "MP_SKILL_NORMAL,15,0,0,NULL,native); #else "
+                         "const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,"
+                         "MP_SKILL_NORMAL,15,0,0,NULL,native); #endif mp_net_native_probe_finish(native); return result; } #endif")
+        baseline = online[:probe_start] + online[probe_end:]
+        prefix = baseline[:baseline.index("const int result = level_multiplayer_run(")]
+        calls = set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", prefix)) - {"if", "sizeof"}
+        self.assertLessEqual(calls, {"mp_net_poll", "mp_net_take_load", "snprintf", "level_set_alt_chief", "mp_net_directory_drained", "timer_ms_gettime64", "thd_sleep", "for", "thd_create_ex", "vblank_handler_add", "irq_set_handler", "irq_set_global_handler", "net_game_score_to_win"})
         for name in ENTRY_POINTS:
             self.assertIn(name, level, name)
-            body = level[name].split("\n")
+            target = RELEASE_DELEGATES.get(name, name)
+            self.assertIn(target, level, target)
+            body = strip_comments(level[target]).split("\n")
             before = []
             for line in body:
                 if "release_menu_buffers();" in line:
                     break
                 before.append(line.strip())
             else:
-                self.fail(f"{name} never calls release_menu_buffers()")
+                self.fail(f"{name} via {target} never calls release_menu_buffers()")
             # only a mode guard may come first (the build without the mode returns before it loads anything)
             for line in before:
                 self.assertRegex(line, r"^$|^if\s*\(!\w+\)\s*return 0;$|^campaign_error\[0\] = 0;", f"{name}: code before release_menu_buffers(): {line}")
@@ -78,7 +111,7 @@ class MenuBuffersTest(unittest.TestCase):
             if re.search(r"^(?:static\s)", next((l for l in text.split("\n") if re.match(rf"^[^\s].*\b{name}\s*\(", l)), "")):
                 continue
             code = strip_comments(body)
-            if re.search(r"\blevel_pvr_start\(|\blevel_view\(|\blevel_firefight\(", code):
+            if re.search(r"\blevel_pvr_start\(|\blevel_view(?:_match)?\(|\blevel_firefight\(|\blevel_multiplayer_run\(", code):
                 starters.append(name)
         self.assertEqual(sorted(set(starters) - set(ENTRY_POINTS) - {"level_firefight_contract"}), [],   # level_firefight_contract only sets the contract and calls level_firefight, which releases first
                           "a public level_* function that loads but does not release the menu buffers first")

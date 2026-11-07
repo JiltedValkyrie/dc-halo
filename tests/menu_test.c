@@ -275,24 +275,31 @@ int main(void) {
     assert(m.page == PAGE_CONSOLE && m.console_row == COROW_VMU);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_VMU && m.vmu_row == 0);   /* VMU SCREENS: which screen each LCD shows in a level */
-    /* F-VMU-LOADOUT (her 11-03): two VMUs, LOADOUT and CORTANA by default; the picker offers LOADOUT, CORTANA, FPS COUNTER on a release image */
-    assert(VMU_SLOTS == 2 && VMU_ROWS == 3 && VMU_SCREEN_LOADOUT == 6 && VMU_SCREEN_COUNT == 7);   /* ids append only (a nibble in HALOCFG) */
-    assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.vmu_spare == VMU_SPARE_DEFAULT);
+    /* F-VMU-LOADOUT (her 11-03): two VMUs, LEADERBOARD and CORTANA by default (user 11-05); the picker offers LOADOUT, CORTANA, FPS COUNTER on a release image */
+    assert(VMU_SLOTS == 2 && VMU_ROWS == 3 && VMU_SCREEN_LOADOUT == 6 && VMU_SCREEN_LEADERBOARD == 7 && VMU_SCREEN_COUNT == 8);   /* ids append only (a nibble in HALOCFG) */
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.vmu_spare == VMU_SPARE_DEFAULT);
     assert(!strcmp(vmu_screen_name(VMU_SCREEN_LOADOUT), "LOADOUT") && !strcmp(vmu_screen_name(VMU_SCREEN_FPS), "FPS COUNTER"));
+    m.vmu_screen[0] = VMU_SCREEN_LOADOUT;   /* the picker walk below starts on LOADOUT; the default is pinned above */
     m.dirty = 0;
     tap(&m, INPUT_RIGHT);   /* VMU 1: LOADOUT -> CORTANA, the screen VMU 2 shows: any screen on any VMU, no swap */
     assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.dirty && m.vmu_spare == VMU_SPARE_CHOSEN);   /* a pick: never migrated (Parity 11-03) */
     tap(&m, INPUT_RIGHT);
     assert(m.vmu_screen[0] == VMU_SCREEN_FPS);
+    tap(&m, INPUT_RIGHT);
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD);
     tap(&m, INPUT_RIGHT);   /* wraps: no HALO LOGO, no test screen on a release image */
     assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT);
     tap(&m, INPUT_LEFT);   /* and back the other way */
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD);
+    tap(&m, INPUT_LEFT);
     assert(m.vmu_screen[0] == VMU_SCREEN_FPS);
-    for (int i = 0; i < 3; i++) tap(&m, INPUT_ACCEPT);   /* A cycles too: a full circle, back where it began, VMU 2 untouched */
+    for (int i = 0; i < 4; i++) tap(&m, INPUT_ACCEPT);   /* A cycles too: a full circle, back where it began, VMU 2 untouched */
     assert(m.vmu_screen[0] == VMU_SCREEN_FPS && m.vmu_screen[1] == VMU_SCREEN_CORTANA);
     for (int s = 0; s < VMU_SCREEN_COUNT; s++)
-        assert(vmu_screen_offered(s) == (s == VMU_SCREEN_LOADOUT || s == VMU_SCREEN_CORTANA || s == VMU_SCREEN_FPS));
+        assert(vmu_screen_offered(s) == (s == VMU_SCREEN_LOADOUT || s == VMU_SCREEN_CORTANA || s == VMU_SCREEN_FPS || s == VMU_SCREEN_LEADERBOARD));
     menu_dev_image = 1;   /* the debug code: the test screens follow FPS COUNTER; still no HALO LOGO */
+    tap(&m, INPUT_RIGHT);
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD);
     tap(&m, INPUT_RIGHT);
     assert(m.vmu_screen[0] == VMU_SCREEN_GEOMETRY);
     tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT);
@@ -302,15 +309,15 @@ int main(void) {
     tap(&m, INPUT_LEFT);
     assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && vmu_screen_effective(m.vmu_screen, 0) == VMU_SCREEN_FRAME);
     menu_dev_image = 0;   /* debug off: the saved FRAME TIME stays saved, VMU 1 shows its default; RIGHT steps on from what shows */
-    assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && vmu_screen_effective(m.vmu_screen, 0) == VMU_SCREEN_LOADOUT);
+    assert(m.vmu_screen[0] == VMU_SCREEN_FRAME && vmu_screen_effective(m.vmu_screen, 0) == VMU_SCREEN_LEADERBOARD);
     menu_sanitize(&m);
     assert(m.vmu_screen[0] == VMU_SCREEN_FRAME);
     tap(&m, INPUT_RIGHT);
-    assert(m.vmu_screen[0] == VMU_SCREEN_CORTANA);
+    assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT);
     { int saved[VMU_SLOTS] = { VMU_SCREEN_LOGO, VMU_SCREEN_LOGO };   /* a saved HALO LOGO: each VMU's own default */
-      assert(vmu_screen_effective(saved, 0) == VMU_SCREEN_LOADOUT && vmu_screen_effective(saved, 1) == VMU_SCREEN_CORTANA);
-      assert(vmu_screen_effective(NULL, 0) == VMU_SCREEN_LOADOUT && vmu_screen_effective(NULL, 1) == VMU_SCREEN_CORTANA && vmu_screen_effective(saved, 2) == -1); }
-    tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_UP);   /* VMU 2 on to LOADOUT */
+      assert(vmu_screen_effective(saved, 0) == VMU_SCREEN_LEADERBOARD && vmu_screen_effective(saved, 1) == VMU_SCREEN_CORTANA);
+      assert(vmu_screen_effective(NULL, 0) == VMU_SCREEN_LEADERBOARD && vmu_screen_effective(NULL, 1) == VMU_SCREEN_CORTANA && vmu_screen_effective(saved, 2) == -1); }
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_RIGHT); tap(&m, INPUT_UP);   /* VMU 2 on to LOADOUT */
     assert(m.vmu_screen[1] == VMU_SCREEN_LOADOUT && m.vmu_row == 0);
     tap(&m, INPUT_UP);
     assert(m.vmu_row == VMU_SLOTS);   /* wraps to RESTORE DEFAULTS */
@@ -319,14 +326,14 @@ int main(void) {
     tap(&m, INPUT_UP);
     m.vmu_spare = VMU_SPARE_DEFAULT;
     tap(&m, INPUT_ACCEPT);
-    assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.vmu_spare == VMU_SPARE_CHOSEN);   /* RESTORE DEFAULTS marks it too */
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && m.vmu_screen[1] == VMU_SCREEN_CORTANA && m.vmu_spare == VMU_SPARE_CHOSEN);   /* RESTORE DEFAULTS marks it too */
     m.vmu_screen[0] = m.vmu_screen[1] = 9;   /* a damaged save (or a newer build's id): each VMU's default */
     menu_sanitize(&m);
-    assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT && m.vmu_screen[1] == VMU_SCREEN_CORTANA);
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && m.vmu_screen[1] == VMU_SCREEN_CORTANA);
     { int s[VMU_SLOTS] = { VMU_SCREEN_CORTANA, VMU_SCREEN_FPS };   /* migration: only the four old defaults together */
       uint8_t spare = VMU_SPARE_DEFAULT;
-      vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_LOADOUT && s[1] == VMU_SCREEN_CORTANA && spare == VMU_SPARE_CHOSEN);
-      vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_LOADOUT && s[1] == VMU_SCREEN_CORTANA && spare == VMU_SPARE_CHOSEN);   /* idempotent */
+      vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_LEADERBOARD && s[1] == VMU_SCREEN_CORTANA && spare == VMU_SPARE_CHOSEN);
+      vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_LEADERBOARD && s[1] == VMU_SCREEN_CORTANA && spare == VMU_SPARE_CHOSEN);   /* idempotent */
       s[0] = VMU_SCREEN_CORTANA; s[1] = VMU_SCREEN_FPS;
       vmu_screens_migrate(s, &spare); assert(s[0] == VMU_SCREEN_CORTANA && s[1] == VMU_SCREEN_FPS);   /* once migrated, CORTANA, FPS is a choice */
       spare = VMU_SCREEN_FPS | VMU_SCREEN_GEOMETRY << 4;
@@ -370,7 +377,7 @@ int main(void) {
     assert(m.rumble_strength == RUMBLE_STRENGTH_DEFAULT && m.controls.look_sens == 5 && m.video.particles == VIDEO_PARTICLE_DEFAULT);
     assert(m.theme == 0 && m.theme_asked);   /* FEET FIRST; the asked bit stays */
     assert(m.effects_enabled && m.music_enabled && m.music_volume == 8 && m.debug_info == 0);
-    assert(m.vmu_screen[0] == VMU_SCREEN_LOADOUT && m.vmu_screen[1] == VMU_SCREEN_CORTANA);   /* it covers the VMU screens */
+    assert(m.vmu_screen[0] == VMU_SCREEN_LEADERBOARD && m.vmu_screen[1] == VMU_SCREEN_CORTANA);   /* it covers the VMU screens */
     tap(&m, INPUT_BACK);
     const int base_row = menu_main_row_of(MAIN_SETTINGS);
     assert(m.page == PAGE_MAIN && m.main_row == base_row);

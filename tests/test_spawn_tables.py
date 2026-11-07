@@ -18,13 +18,16 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+SH4ZAM = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam"))
 sys.path.insert(0, str(ROOT / "tools/assets"))
 import convert_campaign as cc
 
 TYPES = ("gameplay_t", "ai_state_t")
-# The two deep copies themselves may copy their struct whole (they set the pointers back right after); and spawn_tables_test.c makes shallow aliases on purpose, to test the guard.
+# The two deep copies restore their pointers; spawn_tables_test.c deliberately tests aliases.
+# mp_guest_test.c takes one byte-comparison oracle snapshot, never a restorable runtime state.
 ALLOWED = {("src/gameplay.c", "memcpy(dst, src, sizeof(*dst))"), ("src/ai.c", "memcpy(dst, src, sizeof(*dst))"),
-           ("tests/spawn_tables_test.c", "memcpy(&raw, &live, sizeof(raw))"), ("tests/spawn_tables_test.c", "memcpy(&alias, &s, sizeof(alias))")}
+           ("tests/spawn_tables_test.c", "memcpy(&raw, &live, sizeof(raw))"), ("tests/spawn_tables_test.c", "memcpy(&alias, &s, sizeof(alias))"),
+           ("tests/mp_guest_test.c", "expected=gameplay")}
 
 
 def strip_comments(text):
@@ -135,6 +138,14 @@ class NoRawCopies(unittest.TestCase):
         for text in fine:
             self.assertFalse(raw_copies("tests/x.c", text), text)
 
+    def test_oracle_exception_stays_exact_and_never_applies_to_runtime(self):
+        oracle = "static gameplay_t gameplay, expected; void f(void) { expected=gameplay; }"
+        self.assertFalse(raw_copies("tests/mp_guest_test.c", oracle))
+        for rel in ("src/mp_guest_test.c", "src/level.c", "tests/another_test.c"):
+            self.assertTrue(raw_copies(rel, oracle), rel)
+        for statement in ("gameplay=expected", "memcpy(&expected,&gameplay,sizeof expected)", "gameplay_t another=gameplay"):
+            self.assertTrue(raw_copies("tests/mp_guest_test.c", oracle.replace("expected=gameplay", statement)), statement)
+
 
 class LevelWiring(unittest.TestCase):
     def setUp(self):
@@ -173,10 +184,10 @@ class RoundTrips(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "spawn_tables.exe"
             subprocess.run([gcc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-include", str(ROOT / "tests/fail_alloc.h"),
-                            "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            "-I", str(ROOT / "src"), "-I", str(SH4ZAM / "include"),
                             str(ROOT / "tests/spawn_tables_test.c"),
                             *[str(ROOT / "src" / n) for n in ("ai.c", "ai_nav.c", "anim.c", "campaign.c", "corpse.c", "gameplay.c", "weapon.c", "collision.c")],
-                            str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
+                            str(SH4ZAM / "source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(0, run.returncode, run.stdout + run.stderr)
         self.assertIn("passed", run.stdout)

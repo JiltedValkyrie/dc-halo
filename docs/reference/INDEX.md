@@ -5,6 +5,7 @@ Asset pipeline, design overview, OpenCE traces, halo-64 notes, surveys, handoffs
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
 | REF-01 | a10 (Pillar of Autumn) asset pipeline | a10 asset pipeline, pak formats, cutscene patches | LIVING | 2026-10-30 | [ASSETS.md](../archive/reference/ASSETS.md) |
+| REF-HALO-PAUSE-20261104 | Halo DCE contributor pause | Frozen b11, 16 source checkpoints, backlog and incoming-agent audit question | PAUSED | 2026-11-04 | [Handover](../archive/reference/HANDOVER_HALO_PAUSED_20261104.md) |
 | REF-02 | Halo: Dreamcast Evolved (Halo: DCE) - Design | Design overview; README links it; links PHASE0 | LIVING | 2026-10-16 | [DESIGN.md](../archive/reference/DESIGN.md) |
 | REF-03 | Docs audit (2026-10-29) | 2026-10-29 docs audit; superseded by this sort | ARCHIVED | 2026-10-29 | [DOCS_AUDIT.md](../archive/reference/DOCS_AUDIT.md) |
 | REF-04 | Session Lead: handbook | Lead handbook 2026-10-25; merge into LEADAGENT.md, then archive | MERGED, ARCHIVED | 2026-10-27 | [LEAD.md](../archive/reference/LEAD.md) |

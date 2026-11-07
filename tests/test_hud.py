@@ -27,7 +27,10 @@ def build_and_run(test, sources, extra=()):
         subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"),
                         "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / test),
                         *[str(ROOT / "src" / s) for s in sources], "-lm", "-o", str(exe), *extra], check=True)
-        return subprocess.run([str(exe), str(TAGS)], capture_output=True, text=True, check=True, cwd=ROOT).stdout
+        run = subprocess.run([str(exe), str(TAGS)], capture_output=True, text=True, cwd=ROOT)
+        if run.returncode:
+            raise AssertionError(f"{test} exited {run.returncode}:\n{run.stdout}{run.stderr}")
+        return run.stdout
 
 
 class HostTests(unittest.TestCase):

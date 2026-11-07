@@ -12,6 +12,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class LoadingTests(unittest.TestCase):
     def test_chunked_reads_and_short_read_progress(self):
+        self.run_reader([])
+
+    def test_multiplayer_services_audio_and_network_each_chunk(self):
+        self.run_reader(["-DDCE_MULTIPLAYER=1", "-Wundef"])
+
+    def run_reader(self, flags):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             self.skipTest("host C compiler unavailable")
@@ -22,6 +28,15 @@ class LoadingTests(unittest.TestCase):
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "loading_service.h"
+static unsigned audio_calls, net_calls;
+static void audio_tick(void) { audio_calls++; }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+int mp_net_poll(mp_net_data_fn on_data, void *user) {
+    assert(!on_data && !user); /* loaders never deliver packets into simulation */
+    net_calls++; return 0;
+}
+#endif
 static size_t reported, expected;
 static size_t overall_bytes;
 static unsigned reports;
@@ -40,6 +55,20 @@ int main(void) {
     assert(loading_read(f,0,output,sizeof(output)));
     assert(!memcmp(input,output,sizeof(input)));
     assert(reported==sizeof(input) && expected==sizeof(input) && reports>=4);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    assert(net_calls==3); /* networking runs even with audio unset */
+#else
+    assert(net_calls==0); /* no link or symbol in a campaign build */
+#endif
+    loading_tick=audio_tick;
+    assert(loading_read(f,0,output,70000));
+    assert(audio_calls==2);
+    loading_tick=NULL;
+    assert(loading_read(f,0,output,1));
+    assert(audio_calls==2);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    assert(net_calls==6); /* replacing/clearing audio never disables networking */
+#endif
     reports=0;
     assert(!loading_read(f,100000,output,100000));
     assert(reported==50000 && expected==100000);
@@ -53,7 +82,7 @@ int main(void) {
             c = Path(directory) / "loading_test.c"
             exe = Path(directory) / "loading_test.exe"
             c.write_text(harness + reader + main)
-            subprocess.run([cc, "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe)], check=True)
+            subprocess.run([cc, "-Wall", "-Wextra", "-Werror", "-DDISC_UNBUFFERED=0", *flags, "-I", str(ROOT / "src"), str(c), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
     def test_screen_survives_a_full_pool_and_waits_for_its_render(self):

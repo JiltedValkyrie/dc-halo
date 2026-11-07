@@ -1,0 +1,18 @@
+--- a/kernel/net/net_tcp.c
++++ b/kernel/net/net_tcp.c
+@@ -2944,6 +2944,15 @@
+     /* Finally, check the FIN bit. We don't try to ack it if the packet had too
+        much data. */
+     if(!bad_pkt && (flags & TCP_FLAG_FIN)) {
++        /* A FIN counts only at the next expected byte. Ahead of it, data is
++           still missing; behind it, this is a repeat. Either way say where we
++           are and change nothing: the sender's retransmit brings an early FIN
++           back once the gap is filled. */
++        if(seq + sz != s->data.rcv.nxt) {
++            tcp_send_ack(s);
++            return 0;
++        }
++
+         /* ACK the FIN */
+         ++s->data.rcv.nxt;
+         tcp_send_ack(s);

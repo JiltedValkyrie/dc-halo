@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "assets.h"
+#include "loading_service.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 static uint8_t *tag_index;
@@ -146,7 +147,7 @@ int asset_tagindex_open(const char *path) {
         if (chunk > (size_t)n - done) chunk = (size_t)n - done;
         const size_t got = fread(tag_index + done, 1, chunk, f);
         done += got;
-        if (read_tick) read_tick();
+        loading_service(read_tick);
         if (got != chunk) break;
     }
     if (!tag_index || n < 8 || done != (size_t)n || memcmp(tag_index, "DCTI", 4)) {

@@ -1,0 +1,146 @@
+"""Guest application with real gameplay storage/clock and platform lifecycle stubs.
+
+This does not establish animation, interpolation, prediction, or emulator play.
+"""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def function(source, signature):
+    start = source.index(signature)
+    while source.index(";", start) < source.index("{", start):
+        start = source.index(signature, start + 1)
+    return source[start:source.index("\n}\n", start) + 3]
+
+
+class GuestState(unittest.TestCase):
+    def test_own_shot_pin(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        apply = function(level, "static void mp_level_guest_apply(")
+        self.assertIn("mp_guest_own_shot(&weapon, shot_kind, shot_mag, shot_heat, r->online.guest_selected, (int8_t)local->weapon, new_life)", apply)
+        self.assertEqual(level.count("mp_level_guest_own_shot()"), 1)   # only the guest's SNAP apply calls it
+        shot = function(level, "static void mp_level_guest_own_shot(")
+        self.assertIn("sfx_play(t->effects[0].fire_sound, 220, 128)", shot)
+        self.assertIn("fx_muzzle(&fx_pool, muzzle, !t->hitscan)", shot)
+        self.assertIn("player_vehicle >= 0 && vehicles.v[player_vehicle].gunner == 0", shot)   # issue 29: a passenger's own weapon shows, a gun's does not twice
+        self.assertNotIn("age", (ROOT / "src/mp_guest.h").read_text(encoding="utf-8").split("mp_guest_own_shot")[1].split("}")[0])
+
+    def test_production_consumer_and_clock(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        self.assertIsNotNone(cc)
+        version = subprocess.check_output([cc, "--version"], text=True).lower()
+        clang = "clang" in version or "zig" in version
+        sh4zam = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
+        self.assertTrue((sh4zam / "sh4zam/shz_sh4zam.h").is_file())
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        start = level.index("/* Host: one per guest, slot p is remote[p - 1].")
+        generated = level[start:level.index("} mp_online_t;", start) + len("} mp_online_t;")]
+        generated += r'''
+_Static_assert(sizeof(mp_online_t)<=sizeof(mp_nav_work_t),"a network match costs less than the bots' A* work");
+typedef struct {mp_match_t match;mp_online_t online;float pitch[7];uint8_t ready,gren[7];uint16_t end_ticks;float bot_camo[7];gthrow_t gthrow[7];struct {uint8_t alive;float pos[3];} body[8];} mp_run_t;
+static mp_run_t *mp_run;
+static int death_cries;
+static float cam[3];
+#define mp_dv_voc(a,b,c,d) 0
+#define mp_dv_unwire(c) 0
+static void mp_deathvox_play(int p,int voc,const float at[3],int own) { (void)p;(void)voc;(void)at;(void)own; death_cries++; }
+static void mp_level_guest_own_shot(void) { own_shots++; }
+static int mp_level_bot_slot(int p) {
+    int slot=mp_run->match.actor_of[p];
+    return slot>=0 && gameplay.actors[slot].occupied && gameplay.actors[slot].state!=GP_DEAD ? slot : -1;
+}
+static int mp_level_bot_spawn(mp_run_t *r,int p,const mp_start_t *s) {
+    if(fail_spawn) return -1;
+    born_remote++;
+    gameplay.actors[4+p]=(gameplay_actor_t){.id=(uint32_t)p-1u,.occupied=1,.state=GP_IDLE,.max_body=75,.max_shield=90};
+    memcpy(gameplay.actors[4+p].pos,s->pos,12); mp_match_bind(&r->match,p,4+p); return 0;
+}
+static void mp_level_human_spawn(const mp_start_t *s) {
+    born_local++; gameplay.player.dead=0;
+    memcpy(gameplay.player_pos,s->pos,12); player_fall=0; player_grounded=0;
+    mp_match_human_spawned(&mp_run->match);
+}
+'''
+        begin = level.index("/* The guest's row on this host;")
+        generated += level[begin:level.index('#include "vmu_leaderboard.h"', begin)]
+        generated += function(level, "static int mp_level_guest(")
+        generated += function(level, "static void mp_level_gone(")
+        generated += function(level, "static int mp_level_guest_proxy(")
+        generated += function(level, "static void mp_level_guest_damage(")
+        generated += function(level, "static void mp_level_guest_apply(")
+        for name in ("mp_level_remote_stun", "mp_level_remote_damage", "mp_level_receive", "mp_level_damage_send"):
+            generated += function(level, f"static void {name}(")
+        with tempfile.TemporaryDirectory(prefix="mp-guest-") as temp:
+            directory = Path(temp)
+            (directory / "mp_guest_generated.h").write_text(generated, encoding="utf-8")
+            for fast in (False, True):
+                flags = ["-Wno-unknown-attributes"] if clang else []
+                if fast:
+                    flags += ["-ffast-math"] + (["-Wno-nan-infinity-disabled"] if clang else [])
+                exe = directory / f"guest-{int(fast)}.exe"
+                build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
+                    "-DDCE_MULTIPLAYER=1", "-Dmemalign(a,n)=malloc(n)", "-Isrc", f"-I{directory}", f"-I{sh4zam}",
+                    "tests/mp_guest_test.c", "src/net/mp_net_vehicles.c", "src/gameplay.c", "src/collision.c", "-lm", "-o", str(exe)],
+                    cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
+                run = subprocess.run([str(exe)], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertIn("PASS guest state:", run.stdout)
+                print(f"fast={int(fast)}: {run.stdout.strip()}")
+
+    def test_campaign_preprocessed_identity(self):
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        self.assertIsNotNone(cc)
+        for file in ("src/level.c", "src/gameplay.c", "src/gameplay.h"):
+            # level.c: held to upstream 42c8435a, whose campaign commits the merge takes.
+            # gameplay.c/h still match the original pre-guest checkpoint.
+            baseline = "42c8435a" if file == "src/level.c" else "4a7fe614"
+            old = subprocess.check_output(["git", "show", f"{baseline}:{file}"], cwd=ROOT).decode("utf-8")
+            new = (ROOT / file).read_text(encoding="utf-8")
+            outputs = []
+            for text in (old, new):
+                # Preprocess project conditionals without platform headers. Same
+                # input macros on both sides; compare all resulting C tokens.
+                text = re.sub(r"^\s*#\s*include\b[^\n]*", "", text, flags=re.MULTILINE)
+                out = subprocess.run([cc, "-E", "-P", "-x", "c", "-DDCE_MULTIPLAYER=0", "-"],
+                    input=text, capture_output=True, text=True, cwd=ROOT)
+                self.assertEqual(out.returncode, 0, out.stderr)
+                outputs.append(out.stdout.split())
+            self.assertEqual(outputs[0], outputs[1], file)
+
+    def test_guest_authority_boundaries(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        for name in ("player_fall_damage", "weapon_drops_update", "update_weapon_swap",
+                     "control_player_touch", "vehicles_frame", "ai_frame", "pickups_physics_frame", "actor_settle", "carrier_burst_flush", "autosave_frame"):
+            body = function(level, f"static void {name}(")
+            self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_level_guest())", body, name)
+        self.assertIn("if (mp_level_guest()) return 0;", function(level, "static int campaign_events("))
+        apply = function(level, "static void mp_level_guest_apply(")
+        self.assertNotIn("mp_match_died", apply[apply.index("{"):])
+        self.assertNotIn("mp_player_killed", apply)
+        spawn = function(level, "static int mp_level_bot_spawn(")
+        host_only = spawn[spawn.index("mp_remote_t *o = mp_level_remote(r, p);"):]
+        self.assertIn("if (o) {", host_only)  # mp_level_remote is NULL on a guest
+        for field in ("grenades", "plasma", "grenade_type"):
+            write = f"r->online.authority.player[p].{field} ="
+            self.assertEqual(spawn.count(write), 1)
+            self.assertIn(write, host_only)  # guest spawn must retain its received inventory
+        self.assertIn("mp_level_guest_apply(&fall_speed, &grounded)", level)
+        self.assertIn("if (mp_level_guest()) gameplay_guest_own_body(&gameplay, dt, feet);", level)
+        self.assertIn("if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);", level)
+        self.assertEqual(level.count("mp_level_guest() ? 0 :"), 2)  # weapon and melee updates
+        for call in ("gthrow_busy(&player_throw)", "ACT_SWITCH_WEAPON", "campaign_armed && player_vehicle<0) {",
+                     "VEH_ACT_FLIP_VEHICLE", "gameplay_collect_inventory"):
+            self.assertRegex(level, r"if \(!mp_level_guest\(\)\)\n#endif\n[^\n]*" + re.escape(call))
+        self.assertNotIn("network player simulation is not connected", level)
+
+
+if __name__ == "__main__":
+    unittest.main()

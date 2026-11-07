@@ -1,0 +1,140 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Native OpenCE v41 session core, linked only by explicit MP_OPENCE=1.
+ * Contract: OpenCE 899219cc, source/networking/network_messages.c and
+ * network_client_manager.c. DCE's DN protocol remains a separate mode.
+ * No sockets, allocation, polling, clocks or automatic readiness live here.
+ * The transport must bound its per-frame work and impose connection deadlines.
+ */
+#ifndef DCE_OPENCE_SESSION_H
+#define DCE_OPENCE_SESSION_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define OPENCE_SESSION_NETWORK_VERSION 41u
+#define OPENCE_SESSION_FRAME_MAX 4095u
+#define OPENCE_SESSION_SETTINGS_BYTES 13136u
+#define OPENCE_SESSION_FRAGMENT_BYTES 3584u
+#define OPENCE_SESSION_PLAYERS 2u
+#define OPENCE_SESSION_STORAGE_MAX 5120u
+
+enum opence_session_phase {
+    OPENCE_IDLE, OPENCE_JOINING, OPENCE_ADMITTED, OPENCE_LOBBY,
+    OPENCE_LOADING, OPENCE_LOADED, OPENCE_REJECTED, OPENCE_CLOSED, OPENCE_FAILED
+};
+enum opence_session_error {
+    OPENCE_ERROR_NONE, OPENCE_ERROR_FRAME, OPENCE_ERROR_CODEC,
+    OPENCE_ERROR_STATE, OPENCE_ERROR_SETTINGS, OPENCE_ERROR_CAPACITY
+};
+enum opence_session_event_kind {
+    OPENCE_EVENT_NONE, OPENCE_EVENT_ACCEPTED, OPENCE_EVENT_REJECTED,
+    OPENCE_EVENT_SETTINGS, OPENCE_EVENT_COUNTDOWN, OPENCE_EVENT_BEGIN,
+    OPENCE_EVENT_DISTRIBUTED, OPENCE_EVENT_PACKET, OPENCE_EVENT_CLOSED
+};
+enum opence_session_request {
+    OPENCE_REQUEST_JOIN, OPENCE_REQUEST_SETTINGS, OPENCE_REQUEST_PLAYER,
+    OPENCE_REQUEST_PRECACHE, OPENCE_REQUEST_START, OPENCE_REQUEST_LOADED,
+    OPENCE_REQUEST_EXIT
+};
+/* The caller must establish all three using real local content, then report
+ * completion for the exact settings revision. These are attestations, not
+ * checks performed by the wire parser. In particular, native map_version=0
+ * is NOT proof that the DCE asset set matches the peer's source map. */
+enum opence_content_check {
+    OPENCE_CONTENT_MAP_IDENTITY = 1, OPENCE_CONTENT_RULES = 2,
+    OPENCE_CONTENT_ASSETS = 4, OPENCE_CONTENT_ALL = 7
+};
+
+/* Compact, lossless relevant settings bytes, all still in native little-endian
+ * layout: map/version + complete variant/policy; seed, game number and complete
+ * variant_options; up to two full player records. Never cast these to structs.
+ * Session/server names, machine names and native local-data flags are omitted.
+ * The adapter must validate EVERY retained rule before acknowledging readiness.
+ */
+typedef struct {
+    uint8_t map_rules[244]; /* raw settings [0x20, 0x114) */
+    uint8_t ending[52];    /* raw settings [13080, 13132) */
+    uint8_t players[OPENCE_SESSION_PLAYERS][32];
+    uint8_t player_slots[OPENCE_SESSION_PLAYERS];
+    uint8_t player_count, reserved;
+} opence_settings_t;
+
+typedef struct {
+    uint8_t frame[OPENCE_SESSION_FRAME_MAX];
+    opence_settings_t settings, pending_settings;
+    uint8_t entry[68], machines[16], token[16];
+    char machine_name[32], player_name[12];
+    uint32_t revision, content_revision, loaded_revision, prepared_revision;
+    uint32_t admission_seed;
+    uint16_t used, frame_size, settings_bytes, machine_count, player_count;
+    uint16_t late_join_tick;
+    int16_t countdown, rejection_reason;
+    uint8_t phase, error, machine, settings_valid, prepared;
+    uint8_t settings_requested, player_requested, precached, start_requested;
+#if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
+    uint16_t network_version; /* per-connection; never inferred from a release label */
+#endif
+} opence_session_t;
+
+/* Layout selection is admission support, NOT simulation compatibility. Native
+ * gameplay/content profiles remain v41-only until separately implemented. */
+static inline unsigned opence_session_network(const opence_session_t *s) {
+#if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
+    return s && s->network_version == 32 ? 32u : 41u;
+#else
+    (void)s; return OPENCE_SESSION_NETWORK_VERSION;
+#endif
+}
+static inline unsigned opence_session_settings_size(const opence_session_t *s) {
+    return opence_session_network(s) == 32 ? 13120u : OPENCE_SESSION_SETTINGS_BYTES;
+}
+#if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
+/* v32: 116-byte framed JOIN, 13120-byte settings; v41: 350/13136.
+ * Only these two explicitly audited admission layouts are accepted. */
+int opence_session_init_version(opence_session_t *, const char *, const char *,
+                               const uint8_t token[16], unsigned version);
+#endif
+
+typedef struct {
+    unsigned kind, packet_kind;
+    const uint8_t *frame; /* valid only until the next feed/reset call */
+    size_t size;
+} opence_session_event_t;
+
+/* Names are bounded printable ASCII. token must come from a separately
+ * correlated, version-checked advertisement. This core does not discover peers.
+ * Reset wipes previous tokens/state; supplied token is never printed. */
+int opence_session_init(opence_session_t *s, const char *machine_name,
+                        const char *player_name, const uint8_t token[16]);
+void opence_session_close(opence_session_t *s);
+
+/* Consume at most ONE complete TCP frame. 1=event, 0=partial, -1=sticky failure.
+ * Always inspect consumed and impose an outer message/time budget. Distributed
+ * and unsupported server gameplay packets are returned explicitly, not decoded
+ * or accepted as playable state. Event frame includes its network-order header.
+ */
+int opence_session_feed(opence_session_t *s, const void *bytes, size_t size,
+                        size_t *consumed, opence_session_event_t *event);
+
+/* Produce one bounded reliable request, then retain it in transport storage
+ * until every byte is written. Call sent ONLY after the final byte succeeds;
+ * call close on transport failure. Partial writes must not be regenerated.
+ * No next request may be prepared while one remains pending. sent returning 0
+ * means state changed while bytes were queued: close the transport/session and
+ * re-evaluate from a fresh admission; already-written bytes cannot be recalled. */
+size_t opence_session_prepare(opence_session_t *s, unsigned request,
+                              void *out, size_t capacity);
+int opence_session_sent(opence_session_t *s);
+
+/* Explicit real-loader events. Neither settings reception nor BEGIN_GAME calls
+ * these. A changed settings revision revokes precache/check completion. */
+int opence_session_precache_complete(opence_session_t *s, uint32_t revision,
+                                     unsigned checks);
+int opence_session_load_complete(opence_session_t *s, uint32_t revision);
+const char *opence_settings_map(const opence_settings_t *settings);
+uint32_t opence_settings_engine(const opence_settings_t *settings);
+int opence_session_local_player(const opence_session_t *s);
+
+_Static_assert(sizeof(opence_session_t) <= OPENCE_SESSION_STORAGE_MAX,
+               "OpenCE session exceeds reserved integration budget");
+#endif

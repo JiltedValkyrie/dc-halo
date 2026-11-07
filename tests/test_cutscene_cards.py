@@ -107,6 +107,10 @@ class MapPins(unittest.TestCase):
         import convert_placements as cpl
         self.assertEqual(cpl.CARD_PIN_MAPS, ("a50", "b30", "c10"))
         self.assertIsNone(cpl.card_rows_of_map_pin("a30", ROOT))   # a30's pin holds disabled / LOD rows too: never applied here
+        assets = cpl.cp.ROOT / "assets_build" / "b30"
+        missing = [rel for rel in cpl.cp.IDENTITY_FILES if not (assets / rel).is_file()]
+        if missing:
+            self.skipTest("b30 map pin build inputs missing: " + ", ".join(missing))
         pin = cpl.card_rows_of_map_pin("b30", ROOT)
         if pin is None:
             self.skipTest("no b30 map pin or build")

@@ -59,8 +59,19 @@ class LoadErrorPopupTests(unittest.TestCase):
 
     def test_main_shows_it_after_a_failed_load(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")
-        campaign, mp = split_mp(main)   # the campaign build's main.c shape stays as it was; the MP ELF adds the match's own pop-up (action 17, F15)
-        self.assertEqual(mp.count("menu_show_load_error(&menu,level_campaign_error())"), 1)
+        campaign, mp = split_mp(main)   # campaign unchanged; offline and online MP each report their own failed load
+        popup = "menu_show_load_error(&menu,level_campaign_error())"
+        routes = ((17, "level_multiplayer"), (20, "level_multiplayer_online"))
+        self.assertEqual(mp.count(popup), len(routes))
+        for action, loader in routes:
+            with self.subTest(action=action):
+                marker = "} else if(action==%d) {" % action
+                self.assertIn(marker, mp)
+                route = mp.split(marker, 1)[1].split("} else if(action==", 1)[0]
+                self.assertEqual(route.count(popup), 1)
+                self.assertIn("if(level_campaign_error()[0]) " + popup + ";", route)
+                self.assertIn(loader + "(", route)
+                self.assertLess(route.index(loader + "("), route.index(popup))
         main = campaign
         self.assertEqual(main.count("menu_show_load_error(&menu,level_campaign_error())"), 6)   # level_campaign, level_firefight, an OUTPOST contract (level_firefight_contract), the range (a level_firefight run) and level_theatre (the dev tool, RECORDINGS)
         self.assertIn("campaign_error[0] = 0;   /* first: no older", (ROOT / "src/level.c").read_text(encoding="utf-8"))   # level_firefight clears the old error before any early return

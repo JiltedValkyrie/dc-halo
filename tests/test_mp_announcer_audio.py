@@ -50,6 +50,11 @@ class Wrapper(unittest.TestCase):
         self.assertEqual(cm.category(ANN + "game_over"), "dialog")
         self.assertEqual(cm.pak_channels("sfx", 2, {}), 2)
 
+    def test_block_count_is_what_ffmpeg_decodes(self):
+        """An Xbox IMA block decodes to 65 samples: the clip fit must use that, or hill_move lands over the AICA counter. PCM counts stay."""
+        self.assertEqual(mp_audio.true_samples(66240, 1), 67275)
+        self.assertEqual(mp_audio.true_samples(66240, 0), 66240)
+
     def test_real_module_round_trip_and_untouched_source(self):
         import convert_audio as ca
         before = (ca.category, ca.pak_channels)

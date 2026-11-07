@@ -48,6 +48,7 @@ SOLID = ("vehicles\\banshee\\",
 # and vehcoll_gather find no parts for them. A type the scenario never places gets no hull either (a50's Wraith, c40's dropship are palette entries only).
 SIMPLIFIED = ("vehicles\\ghost\\", "vehicles\\wraith\\", "vehicles\\scorpion\\", "vehicles\\c gun turret\\")
 SMALL_PART_WU = 0.5
+MP_VEHICLE_HULLS = {"bloodgulch": {"warthog", "ghost_mp", "scorpion_mp"}, "sidewinder": {"warthog", "ghost_mp", "scorpion_mp"}}   # all three placed types (src/mp_vehicles.h); other match maps have no drawn vehicle yet
 
 
 def part_extent(part):
@@ -65,6 +66,8 @@ def collect(directory):
         out = []
         module = campaign_maps.load(Path(directory).name)
         simulated = {x.lower() for x in getattr(module, "SIMULATED_VEHICLES", ())}
+        if Path(directory).name in MP_VEHICLE_HULLS:   # a match map has no campaign module row; a Warthog a player drives must be solid
+            simulated |= MP_VEHICLE_HULLS[Path(directory).name]
         inert = set(getattr(module, "NEVER_CREATED_VEHICLES", ()))
         names = [str(n["name"]) for n in scenario["object names"]]
         # a hull is baked only for a type the map simulates AND places with a placement some script (or the scenario) can create: an unsimulated or never created type is never in the world

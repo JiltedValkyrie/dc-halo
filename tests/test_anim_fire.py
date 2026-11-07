@@ -15,9 +15,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "assets_build"
 ASSETS = BUILD / "a10"
-# F116 (2026-11-01): a10's shipped anims.pak is trimmed (clip indices renumbered, the Chief has no DCFA); these tests pin the READERS against the real WHOLE a10 graphs, so they read
-# anims_whole.pak when it exists (`convert_anims.py --map a10 --no-a10-trim --out-name anims_whole.pak`), else the shipped pak.
-A10_ANIMS = ASSETS / "anims_whole.pak" if (ASSETS / "anims_whole.pak").exists() else ASSETS / "anims.pak"
+# F116: the shipped anims.pak has renumbered clips and no Chief DCFA. Original-index
+# reader checks require this explicit whole-graph fixture, not the trimmed pack.
+# Build with convert_anims.py --map a10 --no-a10-trim --out-name anims_whole.pak.
+A10_ANIMS = ASSETS / "anims_whole.pak"
+WHOLE_ANIMS_REQUIRED = "anims_whole.pak not built; original clip-index checks need the untrimmed fixture"
 sys.path.insert(0, str(ROOT / "tools/assets"))
 sys.path.insert(0, str(ROOT / "tests"))   # opence_path, whatever the working directory
 import convert_anims as ca  # noqa: E402
@@ -197,15 +199,13 @@ def entries(graph_blob):
     return out
 
 
-@unittest.skipUnless((A10_ANIMS).exists(), "anims.pak not built")
+@unittest.skipUnless(A10_ANIMS.exists(), WHOLE_ANIMS_REQUIRED)
 class RealGraphTests(unittest.TestCase):
-    """the a10 biped graphs, as baked (python tools/assets/build_map.py --map a10 --only anims)"""
+    """The whole a10 biped graphs; see the untrimmed-fixture command above."""
 
     @classmethod
     def setUpClass(cls):
         cls.pak = read_pak(A10_ANIMS)
-        if ca.FIRE_KEY | MARINE not in cls.pak:
-            raise unittest.SkipTest("anims.pak was baked before DCFA existed: rebuild with build_map.py --map a10 --only anims")
 
     def fire(self, antr):
         f = ca.read_fire(self.pak[ca.FIRE_KEY | antr])
@@ -263,7 +263,7 @@ class RealGraphTests(unittest.TestCase):
             self.assertEqual((row["dropped"], row["not_overlay"]), ([], []))
 
 
-@unittest.skipUnless((A10_ANIMS).exists() and (ASSETS / "tags.pak").exists(), "a10 not built")
+@unittest.skipUnless((ASSETS / "tags.pak").exists(), "a10 tags.pak not built")
 class RealTagTests(unittest.TestCase):
     """the questions the bake format hangs on, answered from the retail antr tags themselves"""
 
@@ -279,16 +279,15 @@ class RealTagTests(unittest.TestCase):
         except Exception as exc:   # no game image configured
             raise unittest.SkipTest(f"map unavailable: {exc}")
         cls.by_index = {t.index: t for t in cls.map.tags}
-        cls.pak = read_pak(A10_ANIMS)
-        if ca.FIRE_KEY | MARINE not in cls.pak:
-            raise unittest.SkipTest("anims.pak was baked before DCFA existed")
 
+    @unittest.skipUnless(A10_ANIMS.exists(), WHOLE_ANIMS_REQUIRED)
     def test_the_bake_equals_a_fresh_bake_of_the_tags(self):
+        pak = read_pak(A10_ANIMS)
         for antr in (MARINE, ELITE, GRUNT, CYBORG):
             blob = self.tags[antr][1]
             _, anims = self.al.load_antr(blob)
             fresh, _ = ca.bake_fire(self.by_index[antr].node, anims, ca.clip_fields(blob), ca.usable_index(anims))
-            self.assertEqual(fresh, self.pak[ca.FIRE_KEY | antr])
+            self.assertEqual(fresh, pak[ca.FIRE_KEY | antr])
 
     def test_no_stand_seat_class_repeats_a_label(self):
         """DCWC keeps the last of a class's repeated labels, units.c:8151 the first: retail data has none, so the two tables agree"""
@@ -428,8 +427,10 @@ class HostTests(unittest.TestCase):
         self.assertNotIn("FAIL", out.stdout)
         self.assertIn("ok", out.stdout.splitlines()[-1])
         pak = A10_ANIMS
-        if pak.exists() and ca.FIRE_KEY | MARINE in read_pak(pak):
+        if pak.exists():
             self.assertIn("real assets: fire checked", out.stdout)
+        else:
+            self.assertIn("synthetic checks only", out.stdout)
 
 
 if __name__ == "__main__":

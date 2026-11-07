@@ -209,6 +209,16 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
 #include "serial_tier.h"   /* QUIET / FULL serial rows (F-SERIAL-TIER) */
+#if DCE_MULTIPLAYER
+#include <kos/dbgio.h>
+#include <kos/dbglog.h>
+#include <kos/mutex.h>
+#include <kos/thread.h>
+#include <arch/arch.h>
+#include <dc/g2bus.h>
+#include <dc/vblank.h>
+#include <dc/net/broadband_adapter.h>
+#endif
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* DEBUG MEMORY LOG / LOG ON SCREEN (dev images): this file's printf lines go to the serial log as before and, while one of the rows is on, into a ring the
@@ -411,6 +421,18 @@ static const pvr_init_params_t level_pvr_fsaa = {
     .fsaa_enabled = 1
 };
 static uint32_t verts_left;
+#if DCE_MULTIPLAYER
+/* F-MP-VRAM-TA (MP ELF, a match only): the vertex bank 128 KB smaller, 256 KB more texture RAM (KOS lays out both banks twice in the 64-bit view); the Warthog's pictures take about 94 KB of it. Both lists' whole budget still fits with room for
+ * 1,400 polygon headers; a frame never gets near it: Blood Gulch peaks about 8,400 vertices (Flycast) against 60,000. The budget is unchanged, so what draws is unchanged. */
+#define MP_VERTEX_BUF (2u * 1024u * 1024u - 192u * 1024u)
+/* F-MP-VRAM-VEH: 64 KB less again, 128 KB more texture RAM: a match's translucent list gives up 2,100 of its 30,000 vertices. The opaque list keeps its budget (the LOD pressure reads it). The row MULTIPLAYER TA peak shows what a run used. */
+#define MP_TR_VERTEX_BUDGET 27900u
+_Static_assert(MP_VERTEX_BUF >= (LIST_VERTEX_BUDGET + MP_TR_VERTEX_BUDGET) * 32u + 44u * 1024u, "both list budgets and their headers fit");
+static uint32_t level_vtx_bytes = 2u * 1024u * 1024u;
+#define LEVEL_VTX_BYTES level_vtx_bytes
+#else
+#define LEVEL_VTX_BYTES level_pvr.vertex_buf_size
+#endif
 static campaign_t campaign;
 static gameplay_t gameplay;
 /* game_team_is_enemy(player team, actor team) (game/game_allegiance.c:192) through the allegiance table a mission script edits (ai_allegiance,
@@ -419,7 +441,18 @@ static gameplay_t gameplay;
 static int faction_hostile_to_player(unsigned faction) {
     return gameplay_factions_hostile(&gameplay, faction, GP_PLAYER_FACTION);
 }
+#if DCE_MULTIPLAYER
+/* F-MP-OFFSET (MP ELF only): the machines and the checkpoint are off the BSS, 465 KB. A match and a FIREFIGHT run build from campaign_synth: door_count 0, so no device is valid, no
+ * box exists and no placement gets a device (load_models). They see devices_none, devices_t's head (devices.h), and never reach past it: `if (DEVICES_RESIDENT)` guards
+ * what walks the table by name or writes it. level_campaign takes the real block on the heap (campaign_resident, below the checkpoint); the disc swap to a campaign disc needs it. */
+static uint32_t devices_none[4];
+static devices_t *devices_at = (devices_t *)devices_none;
+#define devices (*devices_at)
+#define DEVICES_RESIDENT (devices_at != (devices_t *)devices_none)
+_Static_assert(offsetof(devices_t, dev) == sizeof(devices_none), "devices_none is devices_t's head");
+#else
 static devices_t devices;
+#endif
 static int cinema_devices;   /* a baked scene on a map other than a10 draws and runs the campaign's machines (a30 cutscene_bridge: the torpedo bridge slides out in the shots); a10's movies draw them at the bind pose */
 static device_controls_t device_controls;   /* campaign/controls.bin: the ctrl placements' behaviour (devices.h); empty when the map has none */
 static int control_offer = -1;              /* device_controls index the player's aim offers this frame (players.c touch_device action result), -1 none */
@@ -551,7 +584,11 @@ static script_camera_t scam;
 static float campaign_half_fov = 0.523598776f; /* 60 degrees, default Balanced. */
 static uint32_t campaign_music=CAMPAIGN_NONE;
 static int campaign_music_volume=255, campaign_music_alt;   /* the playing looping sound is on its alternate (sound_looping_set_alternate) */
+#if DCE_MULTIPLAYER
+typedef struct {
+#else
 static struct {
+#endif
     campaign_snapshot_t script;
     gameplay_t combat;
     devices_t doors;
@@ -570,7 +607,30 @@ static struct {
     vehicles_t vehicles;                /* P-B6 (vehicles spec D11): the vehicle table, bit for bit (poses, seats, riders), valid only when vehicles_valid */
     int vehicles_valid, vehicles_bsp;   /* the table was saved by a living campaign in this BSP; 0 = a saved game (Continue): the vehicles come from the object bits */
     int vehicle_seat, vehicle_seat_slot;   /* the player's seat when saved: the vehicles.v[] slot and the seat index, -1 on foot */
+#if DCE_MULTIPLAYER
+} checkpoint_t;
+/* F-MP-OFFSET: a match and a FIREFIGHT run write no checkpoint (no script, so no autosave request) and revert to none (checkpoint_valid 0): no block, and campaign_begin_state makes no
+ * copy of the actor tables. Same RAM as the BSS it replaces for a campaign on the MP ELF; level_multiplayer_run and level_firefight give it back. */
+static struct { devices_t devices_block; checkpoint_t checkpoint_block; } *campaign_resident;
+#define checkpoint (campaign_resident->checkpoint_block)
+static int campaign_resident_take(void) {
+    if (campaign_resident) return 0;
+    campaign_resident = memalign(32, sizeof(*campaign_resident));
+    if (!campaign_resident) return -1;
+    memset(campaign_resident, 0, sizeof(*campaign_resident));
+    devices_at = &campaign_resident->devices_block;
+    return 0;
+}
+static void campaign_resident_give(void) {
+    if (!campaign_resident) return;
+    gameplay_release(&checkpoint.combat); ai_state_release(&checkpoint.ai);
+    free(campaign_resident);
+    campaign_resident = NULL;
+    devices_at = (devices_t *)devices_none;
+}
+#else
 } checkpoint;
+#endif
 
 typedef struct { uint32_t shader; int16_t lightmap; uint16_t flags; uint32_t base; uint16_t kind, two_sided; } bsp_material;
 /* DCBS v6 world_env side row (convert_bsp.py): OpenCE senv bumped-cube inputs. */
@@ -603,6 +663,9 @@ typedef struct {
     int tried;
     uint8_t shrink_ok;    /* a landscape or model base map: fit_shrink_one may halve it while a load is short of VRAM */
     uint8_t shrink_last;  /* a vehicle hull map (vehicle_hull_map): fit_shrink_one takes it last and never under VEHICLE_HULL_FLOOR */
+#if DCE_MULTIPLAYER
+    uint8_t read_fails;   /* F-MP-TEX-READ: disc reads this picture lost; while set fail_free is the ms of the next try. In the struct's padding: RAM 0 */
+#endif
     uint32_t fail_free;   /* tried and failed: pvr_mem_available() then; texture_for_scope retries once more VRAM is free */
 } gpu_texture;
 
@@ -981,18 +1044,59 @@ static int firefight_mode;
  * text and bss unchanged). mp_live: the match (mp_level.h, heap), NULL outside one; its hook goes back into gameplay.c after EVERY gameplay_init of the match. */
 #if DCE_MULTIPLAYER
 #include "mp_level.h"
+#include "mp_net.h"
+#include "net_limits.h"
+#include "mp_motion.h"
+#include "mp_weapon.h"
+#include "mp_snapshot.h"
+#include "mp_drops.h"
+#include "mp_authority.h"
+#include "mp_guest.h"
+#include "mp_net_modes.h"   /* CTF and Oddball online */
+#include "mp_input.h"
+#include "mp_prediction.h"
+#include "mp_prediction_host.h"
+#include "mp_damage.h"
+#if DCE_OPENCE_WORLD_PROBE
+#include "net/opence_lobby.h"
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#include "net/opence_control.h"
+#include "net/opence_prediction.h"
+#include "net/opence_authority.h"
+#include "net/opence_weapons.h"
+#include "net/opence_reports.h"
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+opence_lobby_t *mp_net_native_probe_take(void);
+void mp_net_native_probe_finish(opence_lobby_t *);
+static int mp_native_wait_loaded(void);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static int mp_native_frame(const controls_t *, float);
+#else /* POC-ONLY BASELINE */
+static int mp_native_frame(void);
+#endif /* POC-ONLY END */
+static void mp_native_unload(void);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static int mp_native_pose_actor(int);
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+#endif
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12): menu_mp_opt_apply */
 static int mp_mode;
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
 static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a firing unit shows on the bots' radar (motion_sensor.c:1018) */
 static float mp_move_scale = 1.0f;   /* the human's walk speed scale of the game type (Oddball's ball, Race's catch-up), set each match tick (mp_level_mode_units) */
+static void mp_fx_blast(const float pos[3], float radius);   /* an explosion, to the guests */
+static void mp_level_death_drops(const gameplay_actor_t *dead, unsigned delay, const float pos[3]);   /* F15.b, below with mp_level_died */
+static void mp_fx_note(int slot, unsigned which);   /* the shot, swing and throw counters on SNAP (F-NET-SHOT-FX); slot -1 the local human */
 static void mp_level_human_fired(void);   /* fire_player_shot: the radar tick and the camo ding (F15.k, below mp_level_bot_spawn) */
 #define MP_HUMAN_FIRED() mp_level_human_fired()
 static int mp_level_carrying(void);   /* the human holds the flag or the ball: it is his weapon and fires nothing (CTF, Oddball; below mp_level_step's helpers) */
 #define MP_CARRYING() (mp_mode && mp_level_carrying())
 static uint8_t mp_pause_open;    /* START's match pause is up over the running game (mp_pause_*, her b3 note 7) */
 static uint8_t mp_score_held;    /* F15.e: START (or Tab) held in a match: the SCOREBOARD over it (OpenCE: BACK held, game_engine.c:4008-4019; mp_start_tap) */
+static uint8_t mp_round_over;    /* F-MP-REMATCH: the network match just left was decided */
 static uint8_t mp_quit;          /* F15.e: the postgame report was left with B (quit: MAIN), not A (pick game: the MULTIPLAYER page); level_mp_quit */
 static int mp_end_frame(void);   /* the postgame report's A / B (below level_multiplayer's run) */
 static uint8_t mp_carnage_open;  /* F15.e: the pause's CARNAGE REPORT is up over it (mp_pause_frame); mp_carnage_prev: the pad when it opened (edges only) */
@@ -1000,6 +1104,25 @@ static unsigned mp_carnage_prev;
 static void mp_carnage_frame_draw(int in_pause);   /* the report of the running match (below mp_level_step: it reads mp_run) */
 static void mp_tele_flash_draw(void);   /* F15.tele: the human's green flash after a jump (below mp_level_bodies) */
 static void mp_level_tick(void);   /* level_view, once a frame: the match's game ticks (below level_firefight) */
+static void mp_level_poll(void);   /* one receive drain before simulation, never during catch-up */
+static int mp_level_guest(void);
+static unsigned mp_level_pickup_peers(float out[][3]);
+static int mp_level_throw_begin(gthrow_t *t, unsigned kind);
+static int mp_level_online_assets(void);
+static void mp_level_remote_stun(uint32_t id, const float hit[3]);
+static void mp_level_remote_damage(unsigned kind, uint32_t id, const float source[3], const float hit[3]);
+static void mp_level_damage_send(void);
+static void mp_level_guest_apply(float *fall_speed, int *grounded);
+/* Test images: guest's first steps of a match, one row a step, 120 rows a boot, so a freeze names its step. */
+#define MP_LEAVE_STATUS (campaign_error[0] ? -1 : 6)   /* a failed network load unwinds as a failed level */
+#if SERIAL_VERBOSE
+static void mp_crumb(const char *step);
+#define MP_CRUMB(step) mp_crumb(step)
+#else
+#define MP_CRUMB(step) ((void)0)
+#endif
+static void mp_level_input_send(const controls_out_t *co, int blocked);
+static void mp_level_snapshot_send(const controls_out_t *co);   /* one latest state after the frame's ticks */
 static int mp_level_vehicles_present(void);   /* the match map has a vehicles.bin: its engine loops load before the ambience (below mp_level_sounds_load) */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's death sound (voice_event; below mp_level_step) */
@@ -1016,10 +1139,18 @@ static uint32_t mp_item_rows(const uint32_t *table, uint32_t mcount, uint8_t *ro
 #define MP_ART_PLACE 24            /* placements a frame appends: 2 flags, 4 balls, MP_ART_RACE_MAX track flags, a few spare */
 static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *rows);   /* load_models: the flag / ball model rows */
 static void mp_cloth_draw(void);   /* the flags' cloth, after the opaque models (below mp_art_sync) */
+static void mp_hill_draw(void);    /* King's ring, flat colour (below mp_cloth_draw) */
 static void mp_art_sync(void);   /* sync_actor_models: the flag, ball and track flags of the match's type */
 #include "mp_vehicles.h"  /* which vehicle placements a match places (F15.v) */
 #define MP_DRAW_OPTION VIDEO_DRAW_XTREME   /* F15.d (her b3 item 2): a match draws at 90 %, BUMP MAP off (video_apply_options); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
+static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_t *rule);   /* who may enter: units.c:2993 */
+#define MP_NV_SMALL __attribute__((noinline, cold))   /* cold glue: resident offset budget */
+static int mp_nv_splat_by, mp_nv_runover;   /* the driver a run-over's damage belongs to, while vehicle_runover_frame runs */
+static int mp_level_remote_gun(int ai, float aim[3], unsigned *held);   /* the guest human at a gun (F-NET-VEH-COMBAT) */
+static int mp_nv_wire_exit;   /* a guest's exit starts only on the host's word */
+static void mp_level_vehicle_ctl(void);   /* the guest's INPUT drives its vehicle (F-NET-VEH-DRIVE) */
+static void mp_level_vehicles_guest(float dt, float focus[3]);   /* a guest's vehicles: the host's, eased (F-NET-VEH-GUEST) */
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
 #include "mp_colours.h"   /* F15.c: each match player's change colour (team red / blue, else the profile row) */
@@ -1034,6 +1165,7 @@ static void mp_hook_attach(void) {   /* campaign_begin_state, right after gamepl
 #else
 #define mp_mode 0
 #define mp_leave 0
+#define MP_LEAVE_STATUS 6
 #define MP_HUMAN_FIRED() ((void)0)
 static inline void mp_level_tick(void) {}
 #define mp_level_vehicles_present() 0
@@ -1583,8 +1715,23 @@ static void mp_preload_weapon(uint32_t tag) { preload_sound_n(tag, MP_WEAPON_PER
 #endif
 #define preload_weapon_sound(t_) (mp_mode ? mp_preload_weapon(t_) : preload_sound(t_))   /* mp_mode is the constant 0 in the campaign ELF: the call folds to preload_sound */
 
+#if DCE_MULTIPLAYER
+/* F-MP-TEX-READ: why the last upload_texture returned NULL. A failed read or a full heap used to read as "no VRAM", and at a load spent up to 16 world mip levels on a picture VRAM could already hold. */
+enum { UPLOAD_OK, UPLOAD_NO_RAM, UPLOAD_NO_READ, UPLOAD_NO_VRAM };
+static uint8_t upload_result;
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+static uint32_t tex_fail_n[4], tex_lost_n, tex_healed_n, tex_loaded_n, tex_loaded_hash;   /* test image: the row a console with no serial can photograph (mp_tex_row) */
+#define TEX_FAIL_COUNT() (tex_fail_n[upload_result]++)
+#else
+#define TEX_FAIL_COUNT() ((void)0)
+#endif
+#endif
 static pvr_ptr_t upload_texture(const pak_texture *e) {
     void *tmp = memalign(32, (e->size + 31) & ~31u);
+#if DCE_MULTIPLAYER
+    upload_result = tmp ? UPLOAD_OK : UPLOAD_NO_RAM;
+    if (!tmp) TEX_FAIL_COUNT();
+#endif
     if (!tmp)
         return NULL;
     pvr_ptr_t mem = NULL;
@@ -1595,6 +1742,15 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
     if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))
         pvr_txr_load(tmp, mem, (e->size + 31) & ~31u);
     free(tmp);
+#if DCE_MULTIPLAYER
+    if (!mem) { upload_result = read_ok ? UPLOAD_NO_VRAM : UPLOAD_NO_READ; TEX_FAIL_COUNT(); }
+#endif
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+    if (mp_mode && mem && !loading_textures) {   /* test image: what spends VRAM after the load; a gap in free between rows is a spend that is not a texture */
+        const char *name = asset_tag_name(e->tag);
+        printf("UPLOAD ms=%lu size=%lu free=%lu tag=%lu %s\n", (unsigned long)timer_ms_gettime64(), (unsigned long)((e->size + 31) & ~31u), (unsigned long)pvr_mem_available(), (unsigned long)e->tag, name ? name : "?");
+    }
+#endif
     return mem;
 }
 
@@ -1728,16 +1884,18 @@ static size_t vram_free_now(void) {
 
 #if DCE_MULTIPLAYER
 /* The lowest free VRAM since the match began, so the lazy-load peak can be read (PARITYTEST image / DEBUG SERIAL LOG only: a QUIET release image never samples). One row every 5 s, 40 at most, one at the match's end. */
-static uint32_t mp_vram_min_kb = 0xffffffffu, mp_vram_t0_ms;
+static uint32_t mp_vram_min_kb = 0xffffffffu, mp_vram_t0_ms, mp_ta_peak[2];
 static uint8_t mp_vram_rows;
 static void mp_vram_min_reset(void) { mp_vram_min_kb = 0xffffffffu; mp_vram_rows = 0; }
 static void mp_vram_min_sample(void) {
     const uint32_t now = (uint32_t)timer_ms_gettime64(), kb = (uint32_t)(vram_free_now() / 1024);   /* the per-frame copy: no second free-list walk */
+    if (mp_vram_min_kb == 0xffffffffu) mp_ta_peak[0] = mp_ta_peak[1] = 0;
     if (mp_vram_min_kb == 0xffffffffu) mp_vram_t0_ms = now;
     if (kb < mp_vram_min_kb) mp_vram_min_kb = kb;
     if (mp_vram_rows < 40 && now - mp_vram_t0_ms >= 5000u * (mp_vram_rows + 1u)) {
         mp_vram_rows++;
         printf("MULTIPLAYER VRAM min free %lu KB (%lu s)\n", (unsigned long)mp_vram_min_kb, (unsigned long)((now - mp_vram_t0_ms) / 1000u));
+        printf("MULTIPLAYER TA peak opaque %lu translucent %lu of %u, %u\n", (unsigned long)mp_ta_peak[0], (unsigned long)mp_ta_peak[1], LIST_VERTEX_BUDGET, MP_TR_VERTEX_BUDGET);
     }
 }
 static void mp_vram_min_end(void) {
@@ -1975,6 +2133,9 @@ static uint32_t lazy_reserve_decide(void) {
             if (textures[i].mem || textures[i].tried || !entries[i].size) continue;
             const char *n = asset_tag_name(entries[i].tag);
             if (n && (!strncmp(n, "effects\\", 8) || !strncmp(n, "weapons\\", 8))) sum += (entries[i].size + 31u) & ~31u;
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+            if (mp_mode && n && (!strncmp(n, "effects\\", 8) || !strncmp(n, "weapons\\", 8))) printf("LEDGER size=%lu tag=%lu side=%u fmt=%u flags=%u %s\n", (unsigned long)((entries[i].size + 31u) & ~31u), (unsigned long)entries[i].tag, (unsigned)entries[i].side, (unsigned)entries[i].fmt, (unsigned)entries[i].flags, n);
+#endif
         }
     lazy_reserve = sum < FIT_SLACK ? FIT_SLACK : sum > LAZY_RESERVE_MAX ? LAZY_RESERVE_MAX : sum;
     printf("VRAM LEDGER: lazy reserve %lu KB (effects + weapons not resident %lu KB), %lu KB free before cards, %lu KB cards so far\n", (unsigned long)(lazy_reserve / 1024),
@@ -2016,6 +2177,25 @@ static void load_kind_report(void) {
     }
 }
 
+#if DCE_MULTIPLAYER
+/* A match's sky at half side (user 2026-11-05, "half sized sky seems fine"; F-MP-SKY-HALF): the baked chain's own second level, top level left on the disc. A sky picture without a mip chain stays as baked. */
+#define TEXCAP_SCOPE_MATCH_SKY 3
+/* A match with every vehicle (F-NET-VEH-ALL): the Ghost's and Scorpion's least seen maps one level down, so VRAM stays over the reserve in a fight. Default on; a test image may build MP_VEHICLE_SOFT_MAPS=0. VISIBLE: softer treads, softer wreck. */
+#ifndef MP_VEHICLE_SOFT_MAPS
+#define MP_VEHICLE_SOFT_MAPS 1
+#endif
+static int mp_vehicle_soft_on;   /* mp_vehicles_filter: this load stands Ghosts and Scorpions together */
+/* 2: the Ghost's wrecked hull, seen only on a destroyed Ghost, at a quarter side; 1: the Scorpion's treads, which scroll, at half; 0 the rest */
+static unsigned mp_vehicle_soft_map(uint32_t tag) {
+    if (!MP_VEHICLE_SOFT_MAPS || !mp_vehicle_soft_on) return 0;
+    const char *name = asset_tag_name(tag);
+    return !name ? 0u : !strcmp(name, "vehicles\\ghost\\bitmaps\\ghost_destroyed") ? 2u : !strcmp(name, "vehicles\\scorpion\\bitmaps\\scorpion_treads") ? 1u : 0u;
+}
+#endif
+#if DCE_MULTIPLAYER
+#define TEX_READ_TRIES 8u
+#define TEX_READ_RETRY_MS 500u
+#endif
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
@@ -2026,14 +2206,28 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
     gpu_texture *t = &textures[entry];
     /* A failed upload is retried once VRAM has been freed (a card release, a bump free, a trim) and the texture fits: one compare per
      * frame while the pool stays full, no disc read loop. Without this a full VRAM left a floor or a gun undrawn for the whole BSP. */
+#if DCE_MULTIPLAYER
+    /* F-MP-TEX-READ: a read that failed is asked again, half a second apart, TEX_READ_TRIES in all, whatever VRAM says: free VRAM never moved for it, so the rule below would leave the picture missing to the next load. */
+    if (t->tried && !t->mem && t->read_fails) {
+        if (t->read_fails < TEX_READ_TRIES && (uint32_t)timer_ms_gettime64() - t->fail_free < UINT32_C(0x80000000)) t->tried = 0;
+    } else
+#endif
     if (t->tried && !t->mem && vram_free_now() > t->fail_free && vram_free_now() >= ((entries[entry].size + 31) & ~31u))
         t->tried = 0;
     if (!t->tried) {
         t->tried = 1;
         pak_texture *e = &entries[entry];
         uint32_t baked = e->size;
+#if DCE_MULTIPLAYER
+        const unsigned side_limit = gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope);
+#else
         const unsigned side_limit = gallery_on ? GALLERY_SIDE_LIMIT : texcap_limit(tex_cap_on, scope);   /* the gallery: every map at its baked size */
+#endif
         texcap_prepare_limit(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, side_limit);
+#if DCE_MULTIPLAYER
+        if (scope == TEXCAP_SCOPE_MATCH_SKY) texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side / 2u);   /* half of what it would draw */
+        else texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side >> mp_vehicle_soft_map(e->tag));
+#endif
         if (e->size != baked)
             tex_cap_stats.capped++;
         else if (e->side > side_limit)
@@ -2042,6 +2236,10 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             tex_cap_stats.saved_bytes += baked - e->size;
         uint64_t t0 = timer_us_gettime64();
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
+#if DCE_MULTIPLAYER
+        for (unsigned i = 0; !t->mem && loading_textures && upload_result == UPLOAD_NO_READ && i < 2u; i++) { thd_sleep(20); t->mem = upload_texture(&entries[entry]); }
+        if (t->mem || upload_result == UPLOAD_NO_VRAM) {   /* a lost read has nothing to find in VRAM: the ladder below would shrink the world for it */
+#endif
         if (!t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && fit_room((entries[entry].size + 31) & ~31u))
             t->mem = upload_texture(&entries[entry]);   /* shrunk the biggest maps to make room (fit_shrink_one) */
         /* P0 (b12 a30a / b30a: the Chief's hands, his body map, the Pelican, dropship and Warthog maps failed with 27-48 KB "free" for 23 KB asked): fit_room answers from the pool's TOTAL
@@ -2049,17 +2247,39 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
          * existing ladder: detail slots and biggest first) and retries, up to 16 levels, so the must-have gameplay textures win the VRAM over the world maps. */
         for (int guard = 0; !t->mem && loading_textures && entries[entry].fmt != TEX_FMT_BUMP && guard < 16 && fit_shrink_one(); guard++)
             t->mem = upload_texture(&entries[entry]);
+#if DCE_MULTIPLAYER
+        }
+#endif
         frame_upload_us += (uint32_t)(timer_us_gettime64() - t0);
         if (loading_textures) load_kind_add(LOAD_KIND_TEXTURES, entries[entry].tag, t0, entries[entry].size);   /* F141 */
         prof_uploads++;
+#if DCE_MULTIPLAYER
+        if (t->mem && t->read_fails) {
+            t->read_fails = 0;
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+            tex_healed_n++;
+#endif
+        }
+#endif
         if (t->mem)
             make_headers(t, &entries[entry]);
         else {
             prof_upload_fails++;
             pvr_free_valid = 0;
             t->fail_free = (uint32_t)vram_free_now();
+#if DCE_MULTIPLAYER
+            if (upload_result != UPLOAD_NO_VRAM)
+                upfail_note("texture", upload_result == UPLOAD_NO_READ ? "disc read failed" : "no RAM for the read", entries[entry].tag, entry, (entries[entry].size + 31u) & ~31u);
+            else
+#endif
             upfail_note("texture", loading_textures ? "no VRAM at the load (fit_room shrank what it could)" : "no VRAM (a lazy upload in play)", entries[entry].tag, entry,
                         (entries[entry].size + 31u) & ~31u);
+#if DCE_MULTIPLAYER
+            if (upload_result == UPLOAD_NO_READ) {
+                if (t->read_fails < 255u) t->read_fails++;
+                t->fail_free = (uint32_t)timer_ms_gettime64() + TEX_READ_RETRY_MS;   /* the next try's time, not a VRAM figure, while read_fails is set */
+            } else t->read_fails = 0;
+#endif
             if (upload_fail_logged == 0) vram_report();
             {
                 const char *fname = asset_tag_name(entries[entry].tag);
@@ -2229,6 +2449,9 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
 static int load_models(const char *name);
 static void load_sky_mesh(int sky, const char *name);
 static void gsky_free(void);
+#if DCE_MULTIPLAYER
+static void gsky_load(int sky);
+#endif
 static void campaign_body_placeholder_free(void);   /* the Chief's body hole, freed right before player_body_load (defined with level_campaign) */
 static int campaign_body_placeholder_held(void);
 static void campaign_bsp_hold_early(unsigned map);   /* docs/archive/bug/BSP_SWITCH_FRAGMENTATION.md: hold the BSP's hole BEFORE the package, the dialogue index, cinematics.bin and the other small loads can carve it */
@@ -3170,6 +3393,17 @@ static int load_assets(const char *name) {
     ram_step_row(RAM_STEP_CARDS);
     loading_release_text_sheet();   /* F121: before the fit pass, which then counts the real free VRAM */
     fit_short = !cinema_mode && !fit_room(lazy_reserve);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+    if (mp_mode) {   /* test image: everything resident at the end of the load, to compare world textures between images */
+        uint32_t n = 0, bytes = 0, hash = 0;
+        for (uint32_t i = 0; i < entry_count; i++) if (textures[i].mem) { n++; bytes += (entries[i].size + 31u) & ~31u; hash = hash * 31u + entries[i].tag * 7u + entries[i].size; }
+        printf("LOADED textures %lu bytes %lu hash %08lx (before the match sky)\n", (unsigned long)n, (unsigned long)bytes, (unsigned long)hash);
+        tex_loaded_n = n; tex_loaded_hash = hash;
+    }
+#endif
+#if DCE_MULTIPLAYER
+    if (mp_mode && map_current() != MAP_A10 && map_data()->sky_count) gsky_load(0);   /* after the fit pass, so it cannot shrink a world map; the first frame would upload these anyway */
+#endif
     if (!cinema_mode) keep512_row();
     if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
                              (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
@@ -3977,7 +4211,13 @@ static detail_fade_t world_env_fade;
  * direction (wall MEDIUM). */
 #define ENV_PROBES 16   /* 12 + the glass maps (a10: 4 glass cubes) */
 #define ENV_PROBE_DATA_INDEX 0xB2   /* bitmaps.pak: a VQ sphere map's 32 x 32 RGB565 twiddled probe row, same tag (agreed with 6f 2026-10-27); never uploaded */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* F-B14-OFFSET: a slot's 4 KB comes from the heap on first use: a match reads few maps */
+static struct { int entry; uint32_t tag; uint8_t state; env_probe_t *probe; } env_probes[ENV_PROBES];   /* state 0 free, 1 ready, 2 unreadable */
+#define ENV_PROBE_PTR(i) (env_probes[i].probe)
+#else
 static struct { int entry; uint32_t tag; uint8_t state; env_probe_t probe; } env_probes[ENV_PROBES];   /* state 0 free, 1 ready, 2 unreadable */
+#define ENV_PROBE_PTR(i) &env_probes[i].probe
+#endif
 static unsigned env_probe_next;   /* round robin slot when the table is full */
 
 /* The RAM copy of sphere map `entry` (env_probe.h), read from bitmaps.pak on first use (2 KB); NULL when it cannot be (not a twiddled
@@ -3990,7 +4230,7 @@ static const env_probe_t *env_probe_for(int entry) {
     int slot = -1;
     for (int i = 0; i < ENV_PROBES; i++) {
         if (env_probes[i].state && env_probes[i].entry == entry && env_probes[i].tag == e->tag)
-            return env_probes[i].state == 1 ? &env_probes[i].probe : NULL;
+            return env_probes[i].state == 1 ? ENV_PROBE_PTR(i) : NULL;
         if (!env_probes[i].state && slot < 0)
             slot = i;
     }
@@ -4009,9 +4249,13 @@ static const env_probe_t *env_probe_for(int entry) {
     env_probes[slot].state = 2;
     if (off < 0 || !read_at(pak, at, level, sizeof(level)))
         return NULL;
-    env_probe_build(&env_probes[slot].probe, level);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (!env_probes[slot].probe && !(env_probes[slot].probe = malloc(sizeof(env_probe_t))))
+        return NULL;   /* no tint, as an unreadable map */
+#endif
+    env_probe_build(ENV_PROBE_PTR(slot), level);
     env_probes[slot].state = 1;
-    return &env_probes[slot].probe;
+    return ENV_PROBE_PTR(slot);
 }
 
 
@@ -6965,7 +7209,7 @@ static void xfar_load_meshes(void) {
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
     mp_female_free();
-    if (!(mp_female_players & 0xFEu)) return;   /* no female BOT this match: no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
+    if (!(mp_female_players & 0xFEu)) return;   /* no female body another player draws this match (a bot or a remote human): no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
     const model_t *body = NULL;
     for (uint32_t i = 0; i < model_count && !body; i++) if (models[i].chief && models[i].data) body = &models[i];
     FILE *f = body ? fopen(map_file("spartan_f.bin"), "rb") : NULL;
@@ -8036,6 +8280,9 @@ static void stuck_list_near(const float pos[3]) {
         printf(" at (%.2f %.2f %.2f)\n", (double)p->pos[0], (double)p->pos[1], (double)p->pos[2]);
         n++;
     }
+#if DCE_MULTIPLAYER
+    if (DEVICES_RESIDENT)
+#endif
     for (unsigned i = 0; i < DEVICE_NAMES; i++) {
         const device_t *d = &devices.dev[i];
         if (!d->valid) continue;
@@ -8081,6 +8328,9 @@ static void stuck_watch_doors(void) {
     static unsigned lines;
     if (show_stats < 2) return;
     const uint32_t oxy = named_tag("edom", OXY_TANK_MODEL_NAME);
+#if DCE_MULTIPLAYER
+    if (DEVICES_RESIDENT)
+#endif
     for (unsigned i = 0; i < DEVICE_NAMES; i++) {
         const device_t *d = &devices.dev[i];
         if (!d->valid || d->type != 0) continue;
@@ -8142,6 +8392,9 @@ static void apply_scripted_objects(void) {
         /* the row's own object (assign_script_names): a row no named object claimed is an unnamed placement, always there */
         int absent=p->script_name>=0 && !campaign_object_alive(&campaign,(uint32_t)p->script_name,!p->script_manual);
         if(p->absent!=absent) { p->absent=(uint8_t)absent;objcoll_set_hidden_by_placement((int)i,p->hidden||p->absent); }
+#if DCE_MULTIPLAYER
+        if (DEVICES_RESIDENT)
+#endif
         if(p->kind==5 && p->device>=0) devices_set_absent(&devices,(unsigned)p->device,absent);   /* an uncreated door is not solid (OpenCE: no object) */
         else if(p->kind==6 && p->script_name>=0) devices_set_absent(&devices,(unsigned)p->script_name,absent);   /* an uncreated control offers no action (game/players.c:1900 walks objects): a50 extraction_control, c10 lift_a_falling_control */
     }
@@ -8236,6 +8489,19 @@ static int chase_view_on, chase_view_seated;
 static float chase_view_pos[3];
 /* TP2 (FIREFIGHT third person, firefight_tp.h): the camera spring, the leg turn state, the stick, the shoulder, the body's one-shot clip (melee, throw) and the pending throw. */
 static gthrow_t player_throw;   /* the player's grenade throw under way (grenade_throw.h): the campaign, first person and FIREFIGHT third person alike */
+#if DCE_MULTIPLAYER
+static int player_throw_begin(void) {
+    if (mp_mode == 2) return !weapon_melee_busy(&weapon) && mp_level_throw_begin(&player_throw, weapon.kind);
+    return gthrow_begin(&player_throw,gameplay.tick);
+}
+static int player_throw_step(int held) {
+    if (mp_mode == 2) return gthrow_step_online(&player_throw, gameplay.tick, held);
+    return gthrow_step(&player_throw,gameplay.tick);
+}
+#else
+#define player_throw_begin() gthrow_begin(&player_throw,gameplay.tick)
+#define player_throw_step(held) gthrow_step(&player_throw,gameplay.tick)
+#endif
 static fftp_spring_t ff_tp_cam;
 static fftp_turn_t ff_tp_turn;
 static float ff_tp_aim_k, ff_tp_side = 1.0f, ff_tp_stick[2], ff_tp_prev_eye[3];
@@ -8857,6 +9123,9 @@ static uint32_t vehicle_armed_types(void) {
 
 /* One frame of the vehicles: reconcile, then the 30 Hz solver (vehicles_advance accumulates, 4 ticks at most). The focus is the player. */
 static void vehicles_frame(float dt, float focus[3]) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) { mp_level_vehicles_guest(dt, focus); return; }
+#endif
     vehicle_traces_frame = 0;
     if (!vehicle_ready || !coll_loaded()) { memset(actor_vehicle, 0, sizeof(actor_vehicle)); return; }
     vehicle_defs.armed_mask = vehicle_armed_types();   /* CE fidelity G / V1: an armed gun turret takes the player (vehicle_find_seat) */
@@ -8866,6 +9135,9 @@ static void vehicles_frame(float dt, float focus[3]) {
     /* VEHICLES P4: an actor in the driver seat of a Ghost or a Wraith drives it (actor_move_update -> unit_control -> unit_update copies the throttle and
      * facing, units.c :5546-5568); a Warthog's AI driver is a passenger in OpenCE and writes nothing (vehicle_ai.h) */
     const int ai_traces = vehicle_ai_frame(&vehicles, &vehicle_defs, vehicle_ai_view, &world, vehicle_ctl);   /* the AI off: vf_target says -1, no input */
+#if DCE_MULTIPLAYER
+    mp_level_vehicle_ctl();
+#endif
     vehicles_advance(&vehicles, &vehicle_defs, &world, vehicle_ctl, focus, dt, &vehicle_accum, &traces);
     vehicle_traces_frame = (uint32_t)(traces + ai_traces);
     memset(vehicle_ctl, 0, sizeof(vehicle_ctl));   /* the seated input of the next frame fills it again */
@@ -9517,6 +9789,10 @@ static int load_models(const char *name) {
         p->ff_terminal = (uint8_t)(firefight_mode && ff_term.on && i == ff_scenery + ff_term.row);   /* the BUY TERMINAL (firefight_ring_rows' last row) */
         p->model = (uint16_t)loaded_as[slot];
         memcpy(p->pos, f, 12);
+#if DCE_MULTIPLAYER
+        if (mp_mode) euler_ce_rotation(f[3], f[4], f[5], 0.0f, p->r);   /* issue 16: a match's placements take OpenCE's order (objects.c:3947, euler_ce.h), drawn and collided; a campaign row keeps rotation() */
+        else
+#endif
         rotation(f[3], f[4], f[5], p->r);
         p->scale = p->ff_terminal ? FFT_SCALE : 1.0f;   /* the BUY TERMINAL at half width and height (tester report b8) */
         p->script_name=-1;   /* assign_script_names, once every row is in */
@@ -9568,6 +9844,9 @@ static int load_models(const char *name) {
                 p->device=p->script_name;
         }
     if(campaign_mode && !cinema_mode) {
+#if DCE_MULTIPLAYER
+        if (DEVICES_RESIDENT)
+#endif
         devices_clear_area(&devices);
         device_controls_clear_area(&device_controls);
         /* Each machine row binds its own device, one row per device (the rule of assign_script_names): a named row the device of its name, then every
@@ -9632,11 +9911,27 @@ static int load_models(const char *name) {
         placed_bodies_reset();   /* the pool was emptied by unload_models: every body of this BSP gets its one try */
         placed_bodies_sync(1);
         vehicle_models_load(pakf,table,mcount,loaded_as);   /* P-B3: the Warthog (and every simulated type) this BSP places or a script creates, a mesh, never a card */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        /* A native host rolls each netgame collection itself: any item of this map can appear. */
+        if(mp_mode==3) for(unsigned i=0,n=weapon_item_count();i<n;i++) {
+            const wpn_item_t *it=weapon_item_at(i);
+            if(it) for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==it->model_tag) {
+                if(loaded_as[slot]<0) { model_t *m=load_slot(pakf,table,slot,it->model_tag);if(m) loaded_as[slot]=(int16_t)(m-models); }
+                break;
+            }
+        }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
         for(unsigned k=0;k<WPN_TYPES;k++) {   /* a weapon the player carries, or one lying in this BSP for him to pick up, can be dropped here: its model as a card, as the actors' */
             if(held_models[k]>=0) continue;
             uint32_t wm=weapon_def(k)->model_tag;
             for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==wm) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                /* A native host's objects are not known at load: starting weapons, loadouts and drops need every kind. */
+                if(loaded_as[slot]<0 && !weapon_has(&weapon,k) && !firefight_mode && mp_mode!=3) break;
+#else /* POC-ONLY BASELINE */
                 if(loaded_as[slot]<0 && !weapon_has(&weapon,k) && !firefight_mode) break;   /* not carried, not placed: no drop of it can happen (FIREFIGHT: every ring weapon can be dropped) */
+#endif /* POC-ONLY END */
                 if(loaded_as[slot]<0) { model_t *m=load_slot(pakf,table,slot,wm);if(m) loaded_as[slot]=(int16_t)(m-models); }
                 if(loaded_as[slot]>=0) { models[loaded_as[slot]].held_card=1;held_models[k]=loaded_as[slot]; }
                 break;
@@ -10156,6 +10451,9 @@ static const float *draw_cc;   /* draw_part: the change colour of the part being
 #if DCE_MULTIPLAYER
 /* F15.c: the match player a drawn Spartan belongs to: a bot's actor (row p - 1) or its body, the human's body (player_body, on foot or seated) or his
  * corpse; -1 none. */
+#if SERIAL_VERBOSE
+static uint32_t mp_body_drawn[MP_MAX_PLAYERS];
+#endif
 static int mp_cc_player(const model_t *m, const placement_t *pl) {
     if (!mp_live) return -1;
     uint32_t id;
@@ -10175,6 +10473,9 @@ static int mp_cc_player(const model_t *m, const placement_t *pl) {
 static int mp_cc_prepare(const model_t *m, const placement_t *pl) {
     const int p = mp_cc_player(m, pl);
     if (p < 0) return 0;
+#if SERIAL_VERBOSE
+    if (p < MP_MAX_PLAYERS) mp_body_drawn[p]++;   /* NET body row: this body reached the draw (F-NET-REMOTE-BODY) */
+#endif
     float rgb[3];
     mp_change_colour(mp_live->game.v.teams, mp_live->game.p[p].team, mp_colour_row[p], rgb);
     for (unsigned c = 0; c < WPN_CHANGE_COLORS; c++) { memcpy(cc_colour.rgb[c], rgb, sizeof(rgb)); cc_colour.row[c] = 0xFFu; }
@@ -14114,6 +14415,12 @@ static int corpse_never_fades(const corpse_t *c) {
 }
 static int corpse_exempt_cb(void *user, const corpse_t *c) { (void)user; return corpse_never_fades(c); }
 static float corpse_fade_alpha(const corpse_t *c) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_OPENCE_WORLD_PROBE
+    if (mp_mode==3) return 1.0f; /* native host owns object destruction */
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if (corpse_never_fades(c)) return 1.0f;
     return corpse_fade_factor(c, gameplay.tick, CORPSE_FADE_DELAY, CORPSE_FADE_TICKS, CORPSE_EVICT_FADE_TICKS);   /* corpse.c: the arithmetic, host tested */
 }
@@ -14314,7 +14621,11 @@ static float placement_veil(const placement_t *pl) {
      * 2026-10-19, 2026-10-27, corpse_fade_alpha), so this body leaves the same way: it fades over its dying time instead of vanishing when the slot is released. */
     if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS) {
         const gameplay_actor_t *d = &gameplay.actors[pl->actor];
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (d->state == GP_DEAD && d->death_duration > 0.0f && mp_mode!=3) {
+#else /* POC-ONLY BASELINE */
         if (d->state == GP_DEAD && d->death_duration > 0.0f) {
+#endif /* POC-ONLY END */
             const float left = 1.0f - d->death_age / d->death_duration;
             if (left < a) a = left > 0.0f ? left : 0.0f;
         }
@@ -19694,7 +20005,12 @@ static void draw_planar_fog(void) {
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup) */
 static void draw_list(int translucent) {
     /* the modifier list (draw_shadow_volumes, between the two) shares the TA vertex buffer: the translucent list gives up what it took */
+#if DCE_MULTIPLAYER
+    const uint32_t list_budget = translucent && mp_mode ? MP_TR_VERTEX_BUDGET : LIST_VERTEX_BUDGET;
+    verts_left = translucent && mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? list_budget - mod_vertex_charge : list_budget;
+#else
     verts_left = translucent && mod_vertex_charge < LIST_VERTEX_BUDGET / 4 ? LIST_VERTEX_BUDGET - mod_vertex_charge : LIST_VERTEX_BUDGET;
+#endif
     update_glow_time();
     ta_model = NULL;   /* texanim.h: the object values of the last list's placements are not this list's */
     glass_left = GLASS_VERTEX_BUDGET;   /* the glass reflections of this list (draw_glass_chunk, draw_glass_part) */
@@ -19811,6 +20127,9 @@ static void draw_list(int translucent) {
     }
     if (verts_left <= 6)
         prof_budget_hits++;   /* this list ran out of vertex budget: geometry was dropped */
+#if DCE_MULTIPLAYER
+    if (list_budget - verts_left > mp_ta_peak[translucent != 0]) mp_ta_peak[translucent != 0] = list_budget - verts_left;
+#endif
     if (!translucent) {
         uint32_t used = LIST_VERTEX_BUDGET - verts_left;
         if (verts_left <= 6 || used > LOD_PRESSURE_ON) {
@@ -19950,7 +20269,7 @@ static void verbose_build(float y) {
     unsigned long vtx_max_kb=pvr_get_stats(&vstat)==0?(unsigned long)(vstat.vtx_buffer_used_max/1024):0;
     snprintf(line,sizeof(line),"PEAK RAM %lu KB  VRAM %lu KB  VTX %lu/%lu KB  AICA %lu KB",
              (unsigned long)(resource_peak_ram/1024),(unsigned long)(resource_peak_vram/1024),
-             vtx_max_kb,(unsigned long)(level_pvr.vertex_buf_size/1024),(unsigned long)(resource_peak_audio/1024));
+             vtx_max_kb,(unsigned long)(LEVEL_VTX_BYTES/1024),(unsigned long)(resource_peak_audio/1024));
     vb_row(y+70,line);
     {   /* VOL: the shadow volumes (draw_shadow_volumes): the modifier bins' VRAM, volumes / modifier triangles / heroes sent, the cheap-shadow factor.
          * Demul check: volumes counted here but no darkening on screen = the emulator ignores the modifier list. "reload": the option needs a level load. */
@@ -20933,7 +21252,7 @@ static void perf_build(void) {
         snprintf(perf_ui.mem[n++], 120, "          peak used %lu KB since the campaign began (sampled each frame and after each BSP load)", (unsigned long)(resource_peak_ram / 1024));
         snprintf(perf_ui.mem[n++], 120, "TEXTURE POOL  %lu KB  used %u%%  free %lu KB  peak used %lu KB", (unsigned long)(vram_total / 1024), vram, (unsigned long)(free_vram / 1024),
                  (unsigned long)(resource_peak_vram / 1024));
-        snprintf(perf_ui.mem[n++], 120, "TA VERTEX BUFFER  largest frame %lu of %lu KB", vtx, (unsigned long)(level_pvr.vertex_buf_size / 1024));
+        snprintf(perf_ui.mem[n++], 120, "TA VERTEX BUFFER  largest frame %lu of %lu KB", vtx, (unsigned long)(LEVEL_VTX_BYTES / 1024));
         snprintf(perf_ui.mem[n++], 120, "AICA  resident now %lu KB  peak %lu KB (SFX + stream buffers, not the KOS driver)", (unsigned long)((sfx_resident_bytes() + dialogue_aica_reserved_bytes()) / 1024),
                  (unsigned long)(resource_peak_audio / 1024));
         char vrows[6][128];
@@ -21301,7 +21620,27 @@ static void dbg_log_draw(void) {
 /* DEBUG TOOLS: GODMODE (her ruling 2026-10-28: no settings row, session only) is in force in the campaign only. OUTPOST and FIREFIGHT (firefight_mode: the arenas and the
  * contracts) never: the bit is cleared when their level loads (level_view) and this is false while firefight_mode is set. */
 static int god_active(void) { return campaign_mode && !firefight_mode && !mp_mode && (dbg_bits & MENU_DBG_GOD) != 0; }
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+/* F-MP-TEX-READ, test image: a console has no serial. One row always on in a match, for a photo: failed attempts by kind, pictures still missing now, pictures a retry brought back, and what the load left resident (compare a bad load's number and hash with a good one). */
+static void mp_tex_row(void) {
+    if (!mp_mode) return;
+    static uint32_t next;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    if ((int32_t)(now - next) >= 0) {
+        next = now + 1000u; tex_lost_n = 0;
+        for (uint32_t i = 0; i < entry_count; i++) if (textures[i].tried && !textures[i].mem) tex_lost_n++;
+    }
+    char line[96];
+    snprintf(line, sizeof(line), "TEX read %lu vram %lu ram %lu lost %lu healed %lu loaded %lu %08lx", (unsigned long)tex_fail_n[UPLOAD_NO_READ], (unsigned long)tex_fail_n[UPLOAD_NO_VRAM], (unsigned long)tex_fail_n[UPLOAD_NO_RAM],
+             (unsigned long)tex_lost_n, (unsigned long)tex_healed_n, (unsigned long)tex_loaded_n, (unsigned long)tex_loaded_hash);
+    const uint32_t bad = tex_lost_n || tex_fail_n[UPLOAD_NO_READ] || tex_fail_n[UPLOAD_NO_VRAM] || tex_fail_n[UPLOAD_NO_RAM];
+    hud_small_text(19, 343, line, 0xe0000000); hud_small_text(18, 342, line, bad ? 0xffff9070 : 0xff90d0a0);
+}
+#endif
 static void upfails_draw(void) {
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+    mp_tex_row();
+#endif
     if (dbg_bits & (MENU_DBG_GOD | MENU_DBG_FREEZE)) {   /* DEBUG TOOLS: a small tag while they act (session only) */
         char tag[32];
         snprintf(tag, sizeof(tag), "%s%s", god_active() ? "GODMODE " : "", dbg_bits & MENU_DBG_FREEZE ? "AI FROZEN" : "");
@@ -21505,7 +21844,11 @@ static void draw_weapon_effects(void) {
     f.grenades = campaign_mode ? (gameplay.player.grenade_type ? gameplay.player.plasma_grenades : gameplay.player.grenades) : 0;   /* the selected type's count */
     f.grenade_type = campaign_mode ? gameplay.player.grenade_type : 0;
     vehicle_hud_t vh;
+#if DCE_MULTIPLAYER
+    const int gunning = (campaign_mode || mp_mode) && player_vehicle >= 0 && !player_seat_fire && vehicle_gun_hud(player_vehicle, &vh);
+#else
     const int gunning = campaign_mode && player_vehicle >= 0 && !player_seat_fire && vehicle_gun_hud(player_vehicle, &vh);
+#endif
     if (gunning) {   /* hud_weapon.c :1913-2090: a gunner seat shows the vehicle weapon's HUD (reticle, heat or ammo), a driver or passenger seat none */
         f.veh_weapon = vh.record + 1; f.mag = vh.mag; f.mag_capacity = vh.mag_max; f.reserve = 0; f.heat = vh.heat; f.overheated = vh.overheated; f.age = 0.0f;
         f.can_fire = !vh.overheated; f.reloading = 0; f.trigger_held = hud_trigger;
@@ -21600,7 +21943,7 @@ static void draw_weapon_effects(void) {
     hud_game_frame(&f);
     {   /* MSGDIAG (hud_game_diag): the TA vertex buffer of the last frame and what the world left of the TR budget; a serial line when the buffer is nearly full */
         pvr_stats_t stat;
-        if (pvr_get_stats(&stat) == 0) hud_game_diag((unsigned)stat.vtx_buffer_used, (unsigned)level_pvr.vertex_buf_size, (unsigned)verts_left, f.ticks);
+        if (pvr_get_stats(&stat) == 0) hud_game_diag((unsigned)stat.vtx_buffer_used, (unsigned)LEVEL_VTX_BYTES, (unsigned)verts_left, f.ticks);
     }
     if (campaign_valid) {   /* the scripted HUD timer (d40): only while a script shows it; its draw also writes the timer state as hud_render_timer does */
         int timer_ticks, timer_flash, timer_up;
@@ -21719,6 +22062,9 @@ static void video_apply_options(const video_t *video) {
     dbg_ship_cards = menu_dev_image && video && video->debug_ship_cards && !mp_mode;   /* DEBUG (dev images only): the cards act at the next load; never in a match */
     dbg_all_cards = menu_dev_image && video && video->debug_all_cards && !mp_mode;
     dbg_upfails = menu_dev_image && video && video->debug_upfails;
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+    dbg_upfails = 1;   /* test image: a failure lists itself on screen without a menu visit */
+#endif
     dbg_bits = menu_dev_image && video ? video->debug_bits : 0u;
     if (firefight_mode) dbg_bits &= ~MENU_DBG_GOD;   /* OUTPOST / FIREFIGHT: GODMODE never (the player's own TOOLS setting is kept for the campaign) */
     if (mp_mode) dbg_bits &= MENU_DBG_INFO;   /* MULTIPLAYER (her order 2026-11-05): debug information only, no cheat bit (menu.h MENU_DBG_CHEAT); mp_mode is the constant 0 in the campaign ELF */
@@ -21838,6 +22184,10 @@ static void level_pvr_start(const video_t *video) {
         const int sv = video ? video_shadow_volume[video_option(video->object_shadows, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT)] : 0;
         pvr_init_params_t p = screen_fsaa ? level_pvr_fsaa : level_pvr;
         if (sv) p.opb_sizes[PVR_LIST_OP_MOD] = PVR_BINSIZE_8;
+#if DCE_MULTIPLAYER
+        if (mp_mode) p.vertex_buf_size = MP_VERTEX_BUF;
+        level_vtx_bytes = p.vertex_buf_size;
+#endif
 #if SHADERS_TEST
         /* GRASS PT: the punch-through bin, same bytes as the OP_MOD bin above (640x480 131 KB, AA 2X 262 KB, 768 wide about 157 KB, 320x240 AA 2X 70 KB); a30 only, the one map with its grass: every other map's PVR set-up as without the row. */
         ng_pt_bin = video && video->shader_grass == NG_GRASS_PT && strstr(map_root(), "a30");
@@ -21868,7 +22218,7 @@ static void level_pvr_start(const video_t *video) {
      * 64-bit texture view): the number the VRAM budget work measures against, per video mode. */
     printf("PVR: %s%s, %lu KB vertex buffer x2, %lu KB texture RAM free after init\n", screen_low ? "320x240" : screen_wide ? "768x480 WIDE" : "640x480",
            screen_fsaa ? " AA 2X" : "",
-           (unsigned long)(level_pvr.vertex_buf_size / 1024), (unsigned long)(pvr_mem_available() / 1024));
+           (unsigned long)(LEVEL_VTX_BYTES / 1024), (unsigned long)(pvr_mem_available() / 1024));
     if (screen_wide) printf("WIDE: DM_768x480, %u tiles (24 x 15; 640x480 has 300), %lu KB texture pool (640x480: 1832 KB), texture cap %s, xsq set by video_apply_options\n", 24u * 15u,
                             (unsigned long)(pvr_mem_available() / 1024), WIDE_TEXCAP ? "on" : "off");
 }
@@ -22402,6 +22752,10 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
     gp->hdr = t->add_full;   /* ONE / ONE: mask x vertex colour added */
 }
 
+/* 0: a match's clouds stay still. The composite's cover mask slides with the picture (convert_bsp.sky_composite_period), so past about 5 s of drift it crosses the cloud mesh's open edges and shows a hard line (F-MP-SKY-DOME). 1 keeps the drift. User's pick. */
+#ifndef MP_SKY_CLOUD_DRIFT
+#define MP_SKY_CLOUD_DRIFT 0
+#endif
 static void gsky_load(int sky) {
     gsky_free();
     sky_skipped = 0;
@@ -22457,13 +22811,23 @@ static void gsky_load(int sky) {
             /* bits 16..23 of a sky shader's base tag: the bitmaps.pak data index of its cloud composite (convert_bsp.py sky_composite,
              * tools/assets/sky_clouds.py: the cover mask times the tiled picture, baked); 0 is the tag's own map */
             int entry = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
+#if DCE_MULTIPLAYER
+            gpu_texture *t = mp_mode ? texture_for_scope(entry, TEXCAP_SCOPE_MATCH_SKY) : texture_for(entry);
+#if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
+            if (mp_mode && entry >= 0) printf("MATCH SKY tag=%lu size=%lu side=%u mips=%u dropped=%u height=%u flags=%u %s\n", (unsigned long)entries[entry].tag, (unsigned long)entries[entry].size, (unsigned)entries[entry].side, (unsigned)entries[entry].mips, (unsigned)entries[entry].pad[0], (unsigned)entries[entry].height, (unsigned)entries[entry].flags, t ? "ok" : "FAILED");
+#endif
+#else
             gpu_texture *t = texture_for(entry);
+#endif
             if (!t) { sky_skipped++; continue; }
             gsky_part_t *gp = &gsky.part[gsky.np];
             gp->entry = entry;
             /* bits 24..31: the seconds one repeat of the cloud picture's slide takes (convert_bsp.py sky_composite_period); the composite holds the
              * picture `scale` times (data index SKY_COMPOSITE_BASE + scale) over its uv, so it drifts 1 / (period x scale) of its width per second */
             gp->slide = 0.0f;
+#if DCE_MULTIPLAYER && !MP_SKY_CLOUD_DRIFT
+            if (!mp_mode)
+#endif
             if (base != WPN_NONE && (base >> 24) && ((base >> 16) & 255u) > SKY_COMPOSITE_BASE)
                 gp->slide = 1.0f / ((float)(base >> 24) * (float)(((base >> 16) & 255u) - SKY_COMPOSITE_BASE));
             gp->v0 = (uint16_t)nv;
@@ -22498,9 +22862,25 @@ static void gsky_load(int sky) {
     }
     free(d);
     if (radius <= 0.0f || !ni) { gsky_free(); gsky.sky = sky; return; }
+#if DCE_MULTIPLAYER
+    /* A match: each part to its own unit radius. z = 1 / view z x the part's order (sky_depth.h), so with one shared scale a large mesh sorted behind a small one whatever its order: Threshold (radius 86575, order 2) behind the dome (27777 or less, order 1), hidden once the dome is solid (F-MP-SKY-DOME). Same directions, uniform per part, so the picture does not change. */
+    if (mp_mode) {
+        for (unsigned p = 0; p < gsky.np; p++) {
+            const gsky_part_t *gp = &gsky.part[p];
+            if (gp->sheen) continue;   /* its ring's vertices */
+            float r2 = 0.0f;
+            for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) { shz_vec3_t q = shz_vec3_init(gsky.v[i][0], gsky.v[i][1], gsky.v[i][2]); const float d = shz_vec3_dot(q, q); if (d > r2) r2 = d; }
+            const float part_inv = r2 > 0.0f ? shz_invf(shz_sqrtf(r2)) : 0.0f;
+            for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) for (int c = 0; c < 3; c++) gsky.v[i][c] *= part_inv;
+        }
+    } else {
+#endif
     float inv = shz_invf(radius);
     for (unsigned i = 0; i < nv; i++)
         for (int c = 0; c < 3; c++) gsky.v[i][c] *= inv;
+#if DCE_MULTIPLAYER
+    }
+#endif
     gsky.nv = (uint16_t)nv;
     gsky.ni = (uint16_t)ni;
     {   /* the console log of the sky that will draw (the SKY row in VERBOSE has the per frame numbers) */
@@ -23165,7 +23545,14 @@ static int mp_pause_frame(void) {
     mp_pause_close();
     return action == 4 ? 1 : 2;
 }
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+static void mp_ceil_draw(void);
+static uint32_t mp_ceil_snaps;   /* new SNAPs applied by a guest this second */
+#endif
 static void mp_pause_draw(void) {
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+    mp_ceil_draw();
+#endif
     if (!mp_pause_open || !hud_text_ready()) return;
     if (mp_carnage_open) return;   /* the report went in at the head of the list with its own dim (mp_carnage_first) */
     rect(0, 0, 640, 480, 0xb0000810);   /* FIREFIGHT's settings dim: the match shows through */
@@ -23809,8 +24196,15 @@ static void render_world(void) {
     fp_skin_ready = 0;
     compute_visibility();
     int sky_cluster = cluster_at(cam);
+#if DCE_MULTIPLAYER
+    /* F-MP-CAM-SKY: a camera in no leaf keeps the last cluster's sky, as compute_visibility keeps its PVS (OpenCE structure_visibility.c structure_visibility_find_camera; visible_sky_index from that cluster). It used to lose the sky for the frame: black background, the sky freed, read from the disc again next frame. */
+    if (mp_mode && sky_cluster < 0) sky_cluster = vis_home_f;
+#endif
     sky_index = sky_cluster >= 0 ? clusters[sky_cluster].sky : space_exterior ? 1 : -1;
     if (map_current() != MAP_A10) {   /* behind the sky model: its outdoor fog colour (the sky tag), black indoors */
+#if DCE_MULTIPLAYER
+        MP_CRUMB("draw");
+#endif
         if (sky_index != gsky.sky) gsky_load(sky_index);   /* before the scene: it uploads textures */
         const map_data_t *md = map_data();
         if (sky_index >= 0 && (unsigned)sky_index < md->sky_count)
@@ -23878,6 +24272,7 @@ static void render_world(void) {
     draw_list(0);
 #if DCE_MULTIPLAYER
     mp_cloth_draw();   /* F15.flag: the flags' cloth after the opaque models */
+    mp_hill_draw();    /* F15.mode9: King's hill */
 #endif
     pvr_list_finish();
 #if SHADERS_TEST
@@ -24328,6 +24723,9 @@ static void vehicle_sound_frame(float dt) {
     }
     view.cluster = view.bg_palette = view.sound_env = -1;
     view.dialogue = dialogue_busy();
+#if DCE_MULTIPLAYER
+    if (DEVICES_RESIDENT)
+#endif
     if (vehsound_machine_count()) {   /* the machines and controls with a lsnd attachment, bound into this BSP, whose loops reach the listener; the inputs are the device datum (devices.c device_export_function_values) */
         for (unsigned i = 0, n = device_fx_count(); i < n && count < VEHSND_MAX_SOURCES; i++) {
             uint32_t object, tag;
@@ -24704,6 +25102,9 @@ static void resident_help_screen(int index) {
  * and "Checkpoint... done" shown on the next tick (main.c:3443). */
 static void save_checkpoint(void);
 static void autosave_frame(float dt) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     for(autosave_acc+=dt;autosave_acc>=GP_STEP;autosave_acc-=GP_STEP) {
         int ticks=(int)(timer_ms_gettime64()*30/1000);
         int safe=!campaign.busy && player_grounded && !gameplay.player.dead && !vehicle_moving_near_player();   /* game_safe_to_save, vehicle_moving_near_any_player included */
@@ -25411,6 +25812,9 @@ static int settle_slot_of(void *user,unsigned body,amove_slot_t *out) {
 static void actor_fall_kills(void);   /* below, with combat_world */
 static void firefight_kill_volumes(void);   /* OUTPOST M2: below, with combat_world */
 static void actor_settle(void) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     if(!amove_on()) return;
     uint64_t t0=timer_us_gettime64();
     if(amove_settle(gameplay.tick,settle_slot_of,NULL)) amove_add_us((uint32_t)(timer_us_gettime64()-t0));
@@ -26070,7 +26474,11 @@ static void corpse_tick(uint32_t now) {
     float before[CORPSE_MAX][3];
     for (int i = 0; i < CORPSE_MAX; i++) memcpy(before[i], corpse_pool.c[i].pos, 12);
     corpse_step(&corpse_pool, now, corpse_motion, NULL);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (mp_mode!=3) corpse_pressure(&corpse_pool, now, CORPSE_PRESSURE_FREE, CORPSE_PRESSURE_FADING, CORPSE_FADE_DELAY, CORPSE_FADE_TICKS, corpse_exempt_cb, NULL);   /* native host owns object destruction */
+#else /* POC-ONLY BASELINE */
     corpse_pressure(&corpse_pool, now, CORPSE_PRESSURE_FREE, CORPSE_PRESSURE_FADING, CORPSE_FADE_DELAY, CORPSE_FADE_TICKS, corpse_exempt_cb, NULL);   /* the oldest bodies fade before a kill needs their slot */
+#endif /* POC-ONLY END */
     for (int i = 0; i < CORPSE_MAX; i++) {
         corpse_t *c = &corpse_pool.c[i];
         float delta[3] = { c->pos[0] - before[i][0], c->pos[1] - before[i][1], 0.0f };
@@ -26083,12 +26491,26 @@ static void corpse_tick(uint32_t now) {
 
 /* Weapon drops (units.c:6817-6834): spawned at the body's position when the delay is up, the weapon's own magazine and spare rounds
  * decided at the death (combat_event). A drop with no delay, or with the queue full, falls at once. */
+#if DCE_MULTIPLAYER
+/* F15.b: a match's death drops (src/mp_drops.h): a fresh id each, the record goes when its time is up */
+static mp_drops_t mp_drops;
+static void firefight_forget_drop(uint32_t id);
+static uint32_t mp_drop_id(void) {
+    uint32_t evict;
+    const uint32_t id = mp_drops_add(&mp_drops, gameplay.tick, &evict);
+    if (evict) firefight_forget_drop(evict);
+    return id;
+}
+#endif
 static void drop_weapon_now(const weapon_drop_t *w) {
     float pos[3] = { w->pos[0], w->pos[1], w->pos[2] };
     int slot = corpse_find_by_actor(&corpse_pool, w->id);
     const corpse_t *c = slot >= 0 ? corpse_get(&corpse_pool, slot) : NULL;
     if (c) memcpy(pos, c->pos, 12);
     pos[2] += PICKUP_DROP_HEIGHT;   /* F124: from the hand, it falls to the floor (pickups_physics_frame) */
+#if DCE_MULTIPLAYER
+    if (mp_mode) { gameplay_spawn_weapon_pickup(&gameplay, mp_drop_id(), 0, w->kind, w->reserve, w->loaded, w->age_q, pos); return; }
+#endif
     gameplay_spawn_weapon_pickup(&gameplay, 0x10000u + w->id, 0, w->kind, w->reserve, w->loaded, w->age_q, pos);
 }
 
@@ -26099,6 +26521,9 @@ static void actor_drop_weapon(uint32_t id, unsigned delay, unsigned kind, unsign
 }
 
 static void weapon_drops_update(uint32_t now) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     for (unsigned i = 0; i < weapon_drop_count; ) {
         if ((int32_t)(now - weapon_drops[i].due) < 0) { i++; continue; }
         drop_weapon_now(&weapon_drops[i]);
@@ -26439,6 +26864,9 @@ static int burst_record_room(void) {
 
 static void populate_actors(void);
 static void carrier_burst_flush(void) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     if(!burst_pending) return;
     uint32_t made[BURST_QUEUE];unsigned made_count=0;
     for(unsigned k=0;k<burst_pending;k++) {
@@ -28304,6 +28732,10 @@ static void body_impact_fx(uint32_t id,const float pos[3],const float dir[3]) {
 }
 static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3],const float target[3]) {
     (void)user;
+#if DCE_MULTIPLAYER
+    if(kind==GP_EVENT_HUMAN_STUN) { mp_level_remote_stun(id,target);return; }
+    if(kind==GP_EVENT_HUMAN_IMPULSE || kind==GP_EVENT_HUMAN_HURT) { mp_level_remote_damage(kind,id,pos,target);return; }
+#endif
     if(kind==GP_EVENT_ACTOR_BEAM) {   /* a sentinel's beam: the latest of its burst, drawn for 0.2 s (draw_sentinel_beams) */
         for(int i=0;i<GP_MAX_ACTORS;i++) if(gameplay.actors[i].occupied && gameplay.actors[i].id==id) { sbm_add(&sentinel_beams,i,pos,target,gameplay.tick);break; }
         return;
@@ -28356,7 +28788,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         if(loot==FFLT_WEAPON && firefight_mode && !ff_range.on && id<FF_SPAWN_ROWS && !armed) loot=FFLT_AMMO;   /* no gun to drop (unarmed, or a unit the table does not know): its ammo roll instead */
         if(id<campaign.spawn_count && (campaign.state.spawn_flags[id]&CAMPAIGN_SPAWN_F_NO_DROP)) { /* unit_doesnt_drop_items (units.c:12104) */ }
 #if DCE_MULTIPLAYER
-        else if(mp_mode) { /* F15.h: a match bot drops nothing yet (OPEN: units.c:6817 drops its weapon; the match's dropped-weapon rows are not ported) */ }
+        else if(mp_mode) { if(dead) mp_level_death_drops(dead,drop_delay,pos); }   /* F15.b: units.c:6817, :2698, :2853 */
 #endif
         else if(loot!=FFLT_WEAPON) { if(loot!=FFLT_NOTHING) firefight_drop_loot(id,loot,armed ? dead->weapon : WPN_TYPES,v,pos); }
         else if(!v) gameplay_spawn_pickup(&gameplay,0x10000u+id,0,GP_PICKUP_AMMO,24,pos);
@@ -28443,6 +28875,9 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         /* F-DECAL-SURFACE: the scorch sits ON the surface the decal's 1 wu ray meets (OpenCE decals.c:2273-2330 decal_new), none in the open; the flash and smoke stay at the centre */
         const int on_surface=fx_scorch_surface(pos,into,SCORCH_BLAST_REACH_WU,at,sn);
         fx_explosion_at(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,on_surface ? at : NULL,sn);
+#if DCE_MULTIPLAYER
+        if (mp_mode == 2) mp_fx_blast(pos,target[0]>0 ? target[0] : 2.5f);
+#endif
     }
     if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2689 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
@@ -28477,9 +28912,17 @@ static void firefight_lost_tick(void) {
         }
     }
 }
-/* The walking player's falling damage (src/fall_damage.h; OpenCE biped_falling_damage :803-870): campaign only (FIREFIGHT has its kill volumes), not in a scene or under the GODMODE tool.
+/* The walking player's falling damage (src/fall_damage.h; OpenCE biped_falling_damage :803-870): campaign and host/local MP (FIREFIGHT has its kill volumes), not in a scene or under the GODMODE tool.
  * `air_time` is the seconds airborne before this landing: a spawn, checkpoint or teleport that puts the feet on the floor again is no fall (a harmful 3 wu fall takes 1.4 s). */
 static void player_fall_damage(float impact) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
+#if DCE_MULTIPLAYER
+    if (mp_mode) {
+        if (cinema_mode || cinematic_on || gameplay.player.dead || god_active() || air_time < 0.25f) return;
+    } else
+#endif
     if (!campaign_mode || firefight_mode || cinema_mode || cinematic_on || gameplay.player.dead || god_active() || air_time < 0.25f) return;
     const float damage = fall_damage_amount(impact);
     if (damage <= 0.0f) return;
@@ -29344,6 +29787,9 @@ static void firefight_separate(void) {
 
 /* One or more 30 Hz AI ticks before the combat update. */
 static void ai_frame(float dt) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     if(!ai_data.storage) { campaign.cl_status=NULL;campaign.ai_status=NULL;return; }
     campaign.cl_status=level_cl_status;campaign.ai_status=level_ai_status;campaign.cl_user=NULL;
     ai_nav_build();
@@ -29750,7 +30196,11 @@ static void sync_actor_models(void) {
         gameplay_actor_t *a=&gameplay.actors[i];
         /* a dead actor whose clip is over, or whose body the pool draws, has no placement of its own */
         if(firefight_mode && a->occupied && ff_is_bot_id(a->id)) continue;   /* a Chief bot is drawn by firefight_bot_bodies */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if(!a->occupied || (a->state==GP_DEAD && ((mp_mode!=3 && (a->pop_done || gameplay_actor_death_done(a))) || corpse_find_by_actor(&corpse_pool,a->id)>=0))) continue;
+#else /* POC-ONLY BASELINE */
         if(!a->occupied || (a->state==GP_DEAD && (a->pop_done || gameplay_actor_death_done(a) || corpse_find_by_actor(&corpse_pool,a->id)>=0))) continue;
+#endif /* POC-ONLY END */
         unsigned model=model_count;
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
         if(model==model_count) {
@@ -29781,6 +30231,12 @@ static void sync_actor_models(void) {
             p->anim.t=a->anim.base.t;p->anim.looping=a->anim.base.looping;
         } else p->anim.anim=-1;
         placement_visibility(p);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_OPENCE_WORLD_PROBE
+        if (mp_native_pose_actor(i)) p->hidden=1;
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     }
     animator_tick=now;
     for(int s=0;s<CORPSE_MAX;s++) {   /* the bodies, after the actors: a placement each, actor -1, the corpse flag */
@@ -29862,6 +30318,12 @@ static unsigned firefight_pickup_amount(unsigned kind, unsigned amount) {
 
 static void populate_pickups(void) {
     float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
+#if DCE_MULTIPLAYER
+    float peer[NET_MAX_GUESTS][3];
+    const unsigned peers=mp_level_pickup_peers(peer);
+    if(peers) gameplay_update_pickup_residency_peers(&gameplay,feet,(const float (*)[3])peer,peers,4.0f);
+    else
+#endif
     gameplay_update_pickup_residency(&gameplay,feet,4.0f);
     /* DEBUG INFO >= 2 (show_stats): one trace line per placement in the 3 wu reach, once every 64 ticks (this runs every 8). gameplay_pickup_trace turns on the contact lines in gameplay.c */
     const int trace=show_stats>=2 && (gameplay.tick&63u)<8u;
@@ -29891,6 +30353,14 @@ static void populate_pickups(void) {
         id^=models[p->model].tag;
         for(unsigned k=0;k<gameplay.pickup_save_count;k++) if(gameplay.pickup_save[k].id==id && !gameplay.pickup_save[k].remaining) p->hidden=1;
         float dx=p->pos[0]-cam[0],dy=p->pos[1]-cam[1];
+#if DCE_MULTIPLAYER
+        /* Interaction residency follows every host-simulated human, never a
+         * guest's claimed position. Keep the existing authored-item reach. */
+        for(unsigned q=0;q<peers;q++) if(shz_vec2_distance_sqr(shz_vec2_init(p->pos[0],p->pos[1]),
+                shz_vec2_init(peer[q][0],peer[q][1])) < dx*dx+dy*dy) {
+            dx=p->pos[0]-peer[q][0]; dy=p->pos[1]-peer[q][1];
+        }
+#endif
         const float reach=firefight_mode && kind==GP_PICKUP_HEALTH ? gameplay.pickup_pack_range : 3.0f;   /* FIREFIGHT: a health pack is on the floor for the bots from further away (ffa_bot_pickup) */
         if(near && (p->hidden || p->absent || dx*dx+dy*dy>reach*reach))
             printf("PICKUP placement %u kind %u: skipped, %s\n",i,kind,p->hidden?"hidden (taken, saved)":p->absent?"absent (scripted, not created)":"beyond the reach");
@@ -29991,6 +30461,39 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
     }
 }
 #if DCE_MULTIPLAYER
+/* A remote human's already-fired weapon: retain its real error ramp, selected
+ * trigger, zoom and random stream. The actor slot owns damage/projectiles.
+ * No local camera, weapon singleton or fabricated bot trigger state. */
+/* A shot by someone other than the local human, as fire_player_shot and vehicle_gun_shots show theirs: flash at the muzzle, a streak to end. Cosmetic.
+ * DEPARTURE look: the projectile weapons have no bolt on a guest (projectiles run on the host only); a brief cool streak stands in. */
+static void mp_fx_shot(const float muzzle[3], const float end[3], const wpn_trigger_def_t *t) {
+    fx_muzzle(&fx_pool, muzzle, !t->hitscan);
+    const wpn_projectile_def_t *pd = t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
+    if (!t->hitscan) add_tracer(muzzle, end, 0.12f, 0.02f, 0xff80c0ffu);
+    else if (pd && pd->contrail_tag != WPN_NONE) add_tracer(muzzle, end, 0.07f, 0.012f, 0xffffe0a0u);
+}
+/* the drawn muzzle of an actor when this tick's draw left one (held_muzzle.h), else the eye */
+static const float *mp_fx_muzzle(int slot, const float eye[3]) {
+    return gameplay.tick - gameplay.actor_muzzle_tick[slot] <= 2u ? gameplay.actor_muzzle[slot] : eye;
+}
+static int mp_fire_human_weapon(weapon_t *w, int zoomed, const float origin[3], const float dir[3], int slot) {
+    const wpn_trigger_def_t *t = weapon_trigger(w->kind, w->last_trigger);
+    if (!t || t->projectile_def == WPN_NO_PROJECTILE || slot < 0 || slot >= GP_MAX_ACTORS) return 0;
+    float dirs[16][3];
+    const int n = weapon_shot_directions(w, dir, zoomed, dirs, 16);
+    if (n > 0) mp_fx_note(slot, NET_SNAP_EV_SHOT);
+    for (int i = 0; i < n; i++) {
+        if (t->hitscan) {
+            gameplay_shot_t shot;
+            gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot, &combat_world, &shot);
+            if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]));
+            float end[3]; for (int k = 0; k < 3; k++) end[k] = shot.hit_world || shot.bodies ? shot.point[k] : origin[k] + dirs[i][k] * 60.0f;
+            if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin), end, t);
+        } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);
+    }
+    return n;
+}
+
 /* MULTIPLAYER B7 (Lead ruling 2026-11-03, shape per Senior; DEPARTURE, no OpenCE source: OpenCE has no bots): one shot of a bot. ONLY the trigger's projectile
  * spawn of fire_player_shot (weapons.c:2373 trigger_create_projectiles): each pellet a hitscan (gameplay_hitscan_def) or a projectile into the pool
  * (gameplay_fire_projectile_from), the owner the bot's actor slot (its faction: the match's team; its damage the player's 1.0, the match's one multiplier
@@ -30008,12 +30511,14 @@ static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[
     w.kind = kind; w.last_trigger = (uint8_t)trigger; w.error = automatic ? 1.0f : 0.0f; w.seed = seed ? seed : 1u;
     float dirs[16][3];
     const int n = weapon_shot_directions(&w, dir, 0, dirs, 16);
-    if (n > 0) world_sound(origin, t->effects[0].fire_sound, 200);
+    if (n > 0) { world_sound(origin, t->effects[0].fire_sound, 200); mp_fx_note(slot, NET_SNAP_EV_SHOT); }
     for (int i = 0; i < n; i++) {
         if (t->hitscan) {
             gameplay_shot_t shot;
             gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot, &combat_world, &shot);
             if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]));
+            float end[3]; for (int k = 0; k < 3; k++) end[k] = shot.hit_world || shot.bodies ? shot.point[k] : origin[k] + dirs[i][k] * 60.0f;
+            if (!i) mp_fx_shot(mp_fx_muzzle(slot, origin), end, t);
         } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:540-541) */
     }
     return n;
@@ -30058,6 +30563,9 @@ static item_phys_t pickup_phys[GP_MAX_PICKUPS];
 static uint32_t pickup_phys_id[GP_MAX_PICKUPS], pickup_phys_tick;
 static struct { uint32_t id; float vel[3]; } pickup_launch;   /* the velocity of the drop spawned next (unit_drop_item), id 0 none */
 static void pickups_physics_frame(void) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     uint32_t steps = gameplay.tick - pickup_phys_tick;
     pickup_phys_tick = gameplay.tick;
     if (steps > 4u) steps = 4u;   /* a long hitch replays at most 4 ticks (as vehicles_advance) */
@@ -30105,6 +30613,9 @@ static void update_weapon_remind(void) {
 }
 
 static void update_weapon_swap(const float feet[3]) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     hud_game_swap_prompt(-1);
     swap_slot=-1;
     if(vehicle_offer.result>=VEH_ACT_ENTER_VEHICLE || control_offer>=0 || (firefight_mode && ff_term.offer)) { reload_hold=0;return; }   /* (the BUY TERMINAL's offer too) player_set_action_result: enter_vehicle (8), touch_device (10) and flip_vehicle (11, G / V2) outrank swap_for_weapon (6) */
@@ -30171,6 +30682,9 @@ static void vehicle_body_centre(float centre[3]) {
  * entrant is a player and not an enemy of the actor's team (the player's team is GP_PLAYER, game team 1, players.c:1258). enemy_aboard: units.c:2984 unit_can_enter_seat, a child unit of a team
  * hostile to the player. Only the resident actors are known: a reserved squad seat whose unit is not resident (vehicle_ride_bind) is neither (it is far from the player). */
 static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) {
+#if DCE_MULTIPLAYER
+    if (mp_mode == 2) { mp_level_seat_rule(vi, 0, rule); return; }
+#endif
     memset(rule, 0, sizeof(*rule));
     const vehicle_t *v = &vehicles.v[vi];
     for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
@@ -30245,6 +30759,9 @@ static void control_offer_update(void) {
 
 /* players.c player_handle_action, _player_action_result_touch_device -> device_touched -> control_touched -> control_toggle on the press of the action key. */
 static void control_player_touch(void) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;
+#endif
     if (control_offer < 0 || control_offer >= (int)device_controls.count) return;
     const device_control_t *c = &device_controls.c[control_offer];
     int changed = device_control_touch(&devices, c);
@@ -30453,6 +30970,9 @@ static void vehicle_player_enter(int vi, int seat) {
 /* 9c P1, players.c:1932-1959 player_handle_action, _enter_vehicle and _evict_from_vehicle alike: unit_can_enter_seat -> unit_enter_seat; else an occupant that is an actor gets
  * ai_try_vehicle_eviction(.., TRUE) (the stimulus; the rider gets out on its next decision, vehicle_riders_tick). No swap: the seat is free for the NEXT press. Any seat, the driver's too. */
 static void vehicle_player_action(void) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return;   /* the press travels in INPUT; the host answers in the next SNAP (mp_level_remote_seat) */
+#endif
     const int vi = vehicle_offer.object, seat = vehicle_offer.seat;
     if (vi < 0 || vi >= VEHICLE_MAX || !vehicles.v[vi].created) return;
     vehicle_entrant_t rule;
@@ -31418,6 +31938,9 @@ static void vehicle_gun_register(void) { gameplay_set_gunner_ops(&vehicle_gunner
  * fx muzzle flash beside its sound; a hitscan round leaves the impact particles and decal and, when its projectile has a contrail (the Warthog bullet, W7), a
  * tracer streak from the muzzle marker to the hit. The port has no shell casings for any weapon. */
 static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int target) {
+#if DCE_MULTIPLAYER
+    if (n > 0 && mp_mode == 2) mp_fx_note(owner >= 0 ? owner : -1, NET_SNAP_EV_SHOT);
+#endif
     for (int i = 0; i < n; i++) {
         if (s[i].fire_sound != WPN_NONE) {
             world_sound(s[i].origin, s[i].fire_sound, 200);   /* the trigger's firing effect sound, at the muzzle */
@@ -31564,6 +32087,11 @@ static void vehicle_guns_frame(float dt) {
                 held = vehicle_gun_player_held; want = vehicle_gun_player_aim; owner = -1;
             } else if (ai >= 0) {
                 owner = ai;
+#if DCE_MULTIPLAYER
+                const int remote_gun = mp_level_remote_gun(ai, desired, &held);   /* units.c:5590: a human gunner's own aim and triggers */
+                if (remote_gun) want = desired;
+                else
+#endif
                 if (vehicle_gun_has_aim[vi]) {
                     /* 9c AIM_barrel: the gunner's aim is its burst aim vector (actor_combat.c:1891-1900 weapon_aim -> projectiles.c:2061 projectile_aim: the Wraith mortar's
                      * ballistic low arc, a straight line for the rest) from the muzzle to the burst target; the vehicle's aim follows it (units.c:5590), so the mortar lifts */
@@ -31583,6 +32111,9 @@ static void vehicle_guns_frame(float dt) {
                 }
                 if (vehicle_gun_pulls[vi]) vehicle_gun_pulls[vi]--;
                 error = vehicle_gun_error[vi];
+#if DCE_MULTIPLAYER
+                if (remote_gun) error = -1.0f;
+#endif
             } else {   /* the AI pilot of a fighter: fixed guns along the hull, fired when the target is in range and aligned */
                 owner = pilot;
                 held = vehicle_pilot_fire(vi, v, pilot, wpn_vehicle_ai_fire(m->weapon), wants, aim_dot >= VEHICLE_GUN_ALIGNED, strafe);
@@ -31647,6 +32178,9 @@ static void vehicle_runover_frame(void) {
         /* No hull parts (a stale vehcoll.pak, a type not baked solid): the spheres stand in for the hull and reach past it, so they hurt only a vehicle that moves
          * (physics.c:1145 vehicle_speed > 1/15); OpenCE's relative-speed clause (:1146-1149) needs the real hull contact. Dreamcast adaptation, see above. */
         const int moving = v->vel[0] * v->vel[0] + v->vel[1] * v->vel[1] + v->vel[2] * v->vel[2] > VEHICLE_RUNOVER_SLOW * VEHICLE_RUNOVER_SLOW;
+#if DCE_MULTIPLAYER
+        mp_nv_runover = mp_mode == 2; mp_nv_splat_by = mp_nv_splat_attacker(v->driver, GP_TARGET_NONE);
+#endif
         for (int slot = 0; slot < GP_MAX_ACTORS; slot++) {
             gameplay_actor_t *a = &gameplay.actors[slot];
             if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED)) continue;
@@ -31675,6 +32209,9 @@ static void vehicle_runover_frame(void) {
             if (r.damage && !grace) gameplay_damage_player(&gameplay, damage, &combat_world);
         }
     }
+#if DCE_MULTIPLAYER
+    mp_nv_runover = 0;
+#endif
 }
 
 /* After the vehicles ran: every seated actor is held at its seat marker (the vehicle's pose, units.c object_attach_to_marker); one whose vehicle went away, or who
@@ -31754,6 +32291,9 @@ static void vehicle_riders_frame(void) {
 /* the press of the action button on a seated player (biped_update -> unit_try_and_exit_seat), or the script's unit_exit_vehicle (player0): the exit clip starts */
 static void vehicle_player_request_exit(void) {
     if (player_vehicle < 0) return;
+#if DCE_MULTIPLAYER
+    if (mp_level_guest() && !mp_nv_wire_exit) return;   /* the press travels in INPUT; the host answers (F-NET-VEH-SEATS) */
+#endif
     const vehicle_t *v = &vehicles.v[player_vehicle];
     int clip = player_seat < VEHICLE_SEATS_DRAWN && vehicle_seat_draw[v->type][player_seat].ok ? vehicle_seat_draw[v->type][player_seat].exit : -1;
     if (vehicle_exit_request(&vehicles, player_vehicle, vehicle_clip_ticks(clip)) && clip >= 0 && vehicle_seat_draw[v->type][player_seat].exit_snd != 0xFFFFFFFFu)
@@ -32172,6 +32712,9 @@ static int scene_merged_done;   /* defined with level_campaign's scene state bel
 static int opening_quiet_result;   /* what the burst's campaign_events returned, handed to the frame's transition */
 static uint8_t opening_quiet;   /* F-START-POINT-OPENING: level select past the beginning, set by campaign_begin_state, ended by the burst in level_view */
 static int campaign_events(float dt) {
+#if DCE_MULTIPLAYER
+    if (mp_level_guest()) return 0;
+#endif
     for(int budget=0;budget<24;budget++) {
         const campaign_event_t *event=campaign_event(&campaign);
         if(!event) return 0;
@@ -32779,7 +33322,32 @@ static void debug_teleport_frame(void) {
     printf("DEBUG TELEPORT: cluster %d at (%.1f %.1f %.1f)\n", c, (double)cx, (double)cy, (double)z);
 }
 
+#if DCE_MULTIPLAYER
+/* No simulation until all assets and both machines are loaded. OpenCE:
+ * network_client_manager.c:1702-1781, network_server_manager.c:2449-2565.
+ * loading_show services the existing audio callback and the same session;
+ * B/Backspace cancels on a fresh edge. A controller absent during this wait
+ * does not stop keep-alives or the host's 60 s loaded-peer deadline. */
+static int mp_level_wait_loaded(const mp_net_ticket_t *online) {
+    if (loading_error || !mp_level_online_assets() || !mp_net_loaded(online)) return -1;
+    unsigned previous = CONTROLS_UI_ALL;
+    for (;;) {
+        controls_input_t input;
+        controls_dc_poll(&input, 0.016f);
+        if (controls_ui_edges(&input, &previous) & CONTROLS_UI_BACK) {
+            mp_net_finish(online, NET_R_QUIT); return 0;
+        }
+        loading_show("Waiting for player", "B / BACKSPACE: cancel");
+        const int state = mp_net_match_state(online);
+        if (state < 0) return -1;
+        if (state > 0) return 1;
+        thd_sleep(16);
+    }
+}
+static int level_view_match(const char *name, const controls_t *controls, const video_t *video, int resume, const mp_net_ticket_t *online) {
+#else
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
+#endif
     release_menu_buffers();   /* F1-F4: no menu or credits buffer survives into a level */
     loading_title(NULL);   /* G7 */
     static float saved_cam[3], saved_yaw, saved_pitch;
@@ -33148,9 +33716,55 @@ resident_fallback:
         menu_memory=(menu_memory_t){ (uint32_t)(ram_free/1024), (uint32_t)(vram_pool/1024), (uint32_t)(pvr_mem_available()/1024) };
         heap_census_row("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
     }
+#if DCE_MULTIPLAYER
+    if (online
+#if DCE_OPENCE_WORLD_PROBE
+        || mp_mode==3
+#endif
+        ) {
+        const int ready =
+#if DCE_OPENCE_WORLD_PROBE
+            mp_mode==3 ? mp_native_wait_loaded() :
+#endif
+            mp_level_wait_loaded(online);
+        if (ready <= 0) {
+            if (ready < 0 && !campaign_error[0]) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost while loading");
+            paused = ready == 0 ? 6 : -1;
+            goto cleanup;
+        }
+        /* Both machines loaded. The normal MP loop owns host simulation and
+         * guest application; waiting time must not become catch-up game ticks. */
+        last = timer_ms_gettime64();
+        memset(frame_profile.us, 0, sizeof(frame_profile.us));
+        frame_profile.start = frame_profile.last = timer_us_gettime64(); frame_profile.job = FP_UPDATE;
+    }
+#endif
     float fps_acc = 0;
     int fps_frames = 0;
     for (;;) {
+#if DCE_MULTIPLAYER
+        if (mp_mode) {   /* validated remote input before controls/simulation; not per catch-up tick */
+            mp_level_poll();
+            MP_CRUMB("apply");
+            if (!mp_leave) mp_level_guest_apply(&fall_speed, &grounded);
+            MP_CRUMB("applied");
+            if (mp_leave) { paused = campaign_error[0] ? -1 : 6; break; }
+        }
+#if DCE_OPENCE_WORLD_PROBE
+        if (mp_mode==3) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            uint64_t native_now=timer_ms_gettime64();
+            float native_dt=(native_now-last)*0.001f;last=native_now;
+            if (!mp_native_frame(ctl,native_dt)) { paused=campaign_error[0]?-1:6; break; }
+#else /* POC-ONLY BASELINE */
+            /* Private presentation probe: no local authority, fake client
+             * ticks, weapon timers, movement inputs or combat simulation. */
+            if (!mp_native_frame()) { paused=campaign_error[0]?-1:6; break; }
+#endif /* POC-ONLY END */
+            continue;
+        }
+#endif
+#endif
         static cont_state_t blank_pad;
         maple_device_t *dev = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
         cont_state_t *st = dev ? maple_dev_status(dev) : NULL;
@@ -33203,9 +33817,17 @@ resident_fallback:
             float half=aw?aim_field_of_view(aw,base_half*2.0f,zoom_level)*.5f:base_half;
             shz_sincos_t sc=shz_sincosf(half);focal=320.0f*sc.cos*shz_invf(sc.sin);
         }
+#if DCE_MULTIPLAYER
+        if(campaign_mode && controller_missing && mp_mode != 2) { weapon_audio_silence(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
+#else
         if(campaign_mode && controller_missing) { weapon_audio_silence(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
+#endif
         ambient_set_paused(0);vehsound_set_paused(0);
+#if DCE_MULTIPLAYER
+        if (!controller_missing || mp_mode == 2) {
+#else
         if (!controller_missing) {
+#endif
             unsigned pressed = st->buttons & ~previous;
             if (pressed && !campaign_mode) {   /* viewer-only fly code; campaign progression uses normal movement */
                 static const unsigned code[] = { CONT_DPAD_UP, CONT_DPAD_UP, CONT_DPAD_DOWN, CONT_DPAD_DOWN, CONT_DPAD_LEFT,
@@ -33284,6 +33906,9 @@ resident_fallback:
             if(mp_mode && !mp_pause_open && mp_end_frame()) mp_leave=1;   /* F15.e: the postgame report's A or B (no timeout) */
             if(mp_pause_was_open && !mp_pause_open) { previous=~0u;controls_state_reset(&cstate);aim_pitch_held=aim_yaw_held=0; }
 #endif
+#if DCE_MULTIPLAYER
+            if (!mp_level_guest())
+#endif
             if(campaign_mode && gthrow_busy(&player_throw) && (gameplay.player.dead || player_vehicle>=0)) {   /* the throw left early: a seat releases a grenade in the hand at its power (units.c:5963-5965, 11903-11916); a death cancels it (2847-2848) */
                 const float power=gthrow_interrupt(&player_throw,gameplay.tick);
                 if(power>=0.0f && !gameplay.player.dead) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,fwd_axis,power); }
@@ -33291,6 +33916,9 @@ resident_fallback:
             if(campaign_mode && gameplay.player.dead) { zoom_level=-1;aim_has=0;weapon.melee_ticks=0;crouch_latched=0;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=0.0f;previous=st->buttons;goto after_input; }
             if(campaign_mode && player_vehicle<0) {
                 /* shared crouch/swap button (controls.c): tap crouches (toggle), hold swaps. Dedicated crouch also toggles. */
+#if DCE_MULTIPLAYER
+                if (!mp_level_guest())
+#endif
                 if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* not during a throw (units.c:5742-5743) */
                 if((co.pressed>>ACT_CROUCH)&1) crouch_latched=(uint8_t)!crouch_latched;
                 /* OpenCE bipeds.c ~3925: crouch moves toward its target by runtime_crouch_transition_velocity, the pill height and
@@ -33311,17 +33939,32 @@ resident_fallback:
                 player_head=desired;cam[2]=feet_z+coll_eye_offset(player_head);
                 gameplay.player.crouched=player_head<COLL_HEAD;
             }
+#if DCE_MULTIPLAYER
+            if (!mp_level_guest())
+#endif
             if(campaign_mode && campaign_armed && player_vehicle<0) {
                 /* Melee, grenade and zoom are actions of the control scheme (controls.c): by default a melee tap, the melee button
                  * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
                 /* bipeds.c:4355: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
                 if(((co.pressed>>ACT_MELEE)&1) && !MP_CARRYING() && weapon_melee_begin(&weapon,zoom_level>=0)) {
+#if DCE_MULTIPLAYER
+                    mp_fx_note(-1, NET_SNAP_EV_MELEE);
+#endif
+#if DCE_MULTIPLAYER
+                    if (mp_mode == 2 && gthrow_busy(&player_throw)) {
+                        const float power = gthrow_interrupt(&player_throw, gameplay.tick);
+                        if (power >= 0.0f) { set_camera(); gameplay_throw_grenade_power(&gameplay,cam,fwd_axis,power); }
+                    }
+#endif
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4373) */
                 }
-                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && gthrow_begin(&player_throw,gameplay.tick)) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
+                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
                     /* units.c:4482-4596 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
+#if DCE_MULTIPLAYER
+                    mp_fx_note(-1, NET_SNAP_EV_THROW);
+#endif
                     unsigned thrown_type=gameplay.player.grenade_type&1u;
                     if(!(thrown_type ? gameplay.player.plasma_grenades : gameplay.player.grenades)) thrown_type^=1u;   /* the selected type is out: the other one is thrown (gameplay_throw_grenade) */
                     zoom_level=-1;
@@ -33330,7 +33973,7 @@ resident_fallback:
                     if(gd && gd->throw_sound!=WPN_NONE) sfx_play(gd->throw_sound,200,128);
                     ff_tp_action_start(FF_TP_ACT_THROW);   /* FIREFIGHT third person: the body's throw clip from the press (nothing otherwise) */
                 }
-                if(gthrow_step(&player_throw,gameplay.tick)==GTHROW_EV_RELEASE) {   /* units.c:10319-10324: the throw clip's key frame releases it, the aim read now (units.c:11877) */
+                if(player_throw_step((co.held>>ACT_GRENADE)&1)==GTHROW_EV_RELEASE) {   /* units.c:10319-10324: the throw clip's key frame releases it, the aim read now (units.c:11877) */
                     set_camera();
                     float dir[3];
                     if(!ff_tp_aim(dir,NULL)) memcpy(dir,fwd_axis,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle; else the eye's forward */
@@ -33338,8 +33981,15 @@ resident_fallback:
                 }
                 if(((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)) gameplay_switch_grenade(&gameplay);   /* units.c grenade type switch: the next type the player has; not during a throw (5753-5754) */
                 if((co.pressed>>ACT_ZOOM)&1) {
+#if DCE_MULTIPLAYER
+                    if (mp_mode != 2 || !gthrow_busy(&player_throw))
+                    {
+#endif
                     const aim_weapon_t *aw=aim_tags_load()==0?aim_tags_weapon(weapon.kind):NULL;
                     if(aw && aw->zoom_levels>0) zoom_level=aim_zoom_rotate(aw,zoom_level,weapon.reload_t>0);
+#if DCE_MULTIPLAYER
+                    }
+#endif
                 }
                 hud_throw=(co.held>>ACT_GRENADE)&1;
             }
@@ -33374,6 +34024,9 @@ resident_fallback:
                 vehicle_player_action();   /* players.c player_handle_action: enter_vehicle / evict_from_vehicle -> unit_enter_seat, or the occupant's eviction (9c P1) */
                 entered_now=player_vehicle>=0;
             }
+#if DCE_MULTIPLAYER
+            if (!mp_level_guest())
+#endif
             if(campaign_mode && player_vehicle<0 && !gameplay.player.dead && control_offer<0 && vehicle_offer.result==VEH_ACT_FLIP_VEHICLE && ((co.pressed>>ACT_RELOAD)&1))
                 vehicle_flip(&vehicles,&vehicle_defs,vehicle_offer.object,(const float[3]){cam[0],cam[1],cam[2]-coll_eye_offset(player_head)});   /* CE fidelity G / V2: players.c player_handle_action :1962 flip_vehicle (the player's origin: his feet) */
             if(campaign_mode && player_vehicle>=0) {   /* seated (vehicles spec D8, D10): no walking; the look turns the facing, the sticks drive; a seat that can use the weapon fires it (after_input) */
@@ -33480,6 +34133,10 @@ resident_fallback:
             if (land_freeze > 0.0f) land_freeze -= dt;
             if (pm_tags && (gameplay.player.knock[0] != 0.0f || gameplay.player.knock[1] != 0.0f || gameplay.player.knock[2] != 0.0f)) {   /* damage.c :1040-1110 biped_accelerate: a blast or a blow throws the Chief */
                 walk_vel[0] += gameplay.player.knock[0]; walk_vel[1] += gameplay.player.knock[1];
+#if DCE_MULTIPLAYER
+                if (gameplay_mp_get()) { fall_speed -= gameplay.player.knock[2]; grounded = 0; grounded_ticks = 0.0f; }
+                else
+#endif
                 if (gameplay.player.knock[2] > 0.0f) { fall_speed -= gameplay.player.knock[2]; grounded = 0; }
                 gameplay.player.knock[0] = gameplay.player.knock[1] = gameplay.player.knock[2] = 0.0f;
             }
@@ -33668,9 +34325,17 @@ after_input:
                 }
             }
             /* players.c:4858-4866: the action press reloads only a unit on foot (parent_object_index NONE); seated it is the exit, the magazine reloads itself when empty */
-            int ev = weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
+            int ev =
+#if DCE_MULTIPLAYER
+                mp_level_guest() ? 0 :
+#endif
+                weapon_update(&weapon, dt, fire_held, reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch && !seated_fire && !(firefight_mode && ff_term.offer), dt), seated_fire ? player_seat_aim.muzzle : cam, fire_dir);
             if (seat_fire_unlimited(firefight_mode, seated_fire)) seat_fire_keep_ammo(&ammo_before, &weapon.mag, &weapon.reserve, &weapon.age);   /* Halo: DCE DEPARTURE (FIREFIGHT, her playtest 2 item 5): a passenger's ammo is unlimited */
-            int melee_ev = weapon_melee_update(&weapon, dt);
+            int melee_ev =
+#if DCE_MULTIPLAYER
+                mp_level_guest() ? 0 :
+#endif
+                weapon_melee_update(&weapon, dt);
             if (melee_ev & WPN_MELEE_SOUND) { uint32_t swing = weapon_melee(weapon.kind)->anim_sound; if (swing != WPN_NONE) sfx_play(swing, 200, 128); }
             if (melee_ev & WPN_MELEE_HIT) player_melee_blow();
             if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
@@ -33734,6 +34399,9 @@ after_input:
         if(campaign_mode) {
             player_fall=fall_speed;player_grounded=grounded;
             float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
+#if DCE_MULTIPLAYER
+            if (!mp_level_guest())
+#endif
             {   /* OpenCE order: devices tick, then the pose follows (collision sees this frame's panels), then script state reads them */
                 device_biped_t list[1+GP_MAX_ACTORS];unsigned listed=0;
                 memcpy(list[0].centre,feet,12);list[0].radius=DEVICE_BIPED_RADIUS;list[0].enemy=0;listed++;
@@ -33744,10 +34412,19 @@ after_input:
                     list[listed].enemy=(uint8_t)faction_hostile_to_player(a->faction);listed++;   /* device_machines.c:259 !game_team_is_enemy(_game_team_player, unit owner team) */
                 }
                 lift_contact((const float[3]){feet[0],feet[1],feet[2]-COLL_RADIUS},campaign_mode && walk_mode && !cinema_mode && !gameplay.player.dead && player_vehicle<0);
+#if DCE_MULTIPLAYER
+                if (DEVICES_RESIDENT)
+#endif
                 PHYS_JOB(PS_DEVICES, devices_update(&devices,dt,list,listed));
+#if DCE_MULTIPLAYER
+                if (DEVICES_RESIDENT)
+#endif
                 for(device_sound_t machine_sound;devices_pop_sound(&devices,&machine_sound);) device_sound(machine_sound.pos,machine_sound.tag,200,machine_sound.min_dist,machine_sound.max_dist);   /* devices.c device_effect_new: the impulse sound at the device */
                 devices_refresh_poses(0);
                 lift_carry(cam);   /* a rider of a lift moves with it (the feet were above the platform before it moved: cam follows the same displacement) */
+#if DCE_MULTIPLAYER
+                if (DEVICES_RESIDENT)
+#endif
                 for(unsigned i=0;i<DEVICE_NAMES;i++) if(devices.dev[i].valid) {
                     campaign.state.door_position[i]=devices.dev[i].position;campaign.state.door_power[i]=devices.dev[i].power;
                 }
@@ -33775,6 +34452,12 @@ after_input:
             PROFILE_JOB(FP_AI, ai_frame(dt));
             UPD_MARK("ai_frame");
             gameplay_set_player_aim(&gameplay,fwd_axis);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
+#if DCE_MULTIPLAYER
+            MP_CRUMB("update");
+            if (mp_level_guest()) gameplay_guest_own_body(&gameplay, dt, feet);
+            if (mp_level_guest()) gameplay_update_guest(&gameplay, dt);
+            else
+#endif
             PROFILE_JOB(FP_AI, gameplay_update(&gameplay,dt,feet,&combat_world));
             pickups_physics_frame();   /* F124: the dropped pickups fall to the floor, one trace a falling pickup a tick */
             aifire_watch_frame();   /* AIFIRE diagnostic: VERBOSE row + a serial alert over 12 shots/s (her c40 "infinite fire" report) */
@@ -33802,6 +34485,9 @@ after_input:
                 room.ammo[k]=weapon_ammo_room(&weapon,k);room.weapon[k]=weapon_can_autopick(&weapon,k) && !(hud_trigger && (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED)) ? weapon_pickup_room(&weapon,k) : 0;   /* players.c :4309-4312: a held trigger blocks the auto pickup of a must-be-readied weapon */
                 room.carried[k]=(uint8_t)weapon_has(&weapon,k);
             }
+#if DCE_MULTIPLAYER
+            if (!mp_level_guest())
+#endif
             if(campaign_armed && player_vehicle<0 && gameplay_collect_inventory(&gameplay,feet,&room,&pickup,&combat_world)) {
                 {   /* hud_add_item_message: hud_item_messages strings of the picked up item */
                     int ticks=(int)(timer_ms_gettime64()*30/1000),amount=(int)pickup.amount;
@@ -33869,8 +34555,19 @@ after_input:
                 if(ff.retry) { paused=5;break; }   /* RETRY on the all-dead screen: level_firefight's status 5 is a fresh run (same side, arena, PLAYERS) */
             }
             if(mp_mode) {   /* MULTIPLAYER: the match's ticks (deaths, respawns, the bots); its end leaves */
+#if DCE_MULTIPLAYER
+                MP_CRUMB("tick");
+#endif
                 PROFILE_JOB(FP_SCRIPT, mp_level_tick());
-                if(mp_leave) { paused=6;break; }
+                if(mp_leave) { paused=MP_LEAVE_STATUS;break; }
+#if DCE_MULTIPLAYER
+                MP_CRUMB("ticked");
+                MP_CRUMB("send");
+                mp_level_input_send(&co, controller_missing || mp_pause_open || mp_pause_was_open || player_input_off);
+                MP_CRUMB("sent");
+                mp_level_snapshot_send(&co);
+                mp_level_damage_send();
+#endif
             }
             int transition;PROFILE_JOB(FP_SCRIPT, transition=campaign_events(dt));
             if(opening_quiet_result) { transition=opening_quiet_result;opening_quiet_result=0; }
@@ -33920,6 +34617,9 @@ resident_revert:   /* the checkpoint comes back in place (level_resident_ok said
     if(level_resident_revert()==0) { paused=0;goto reload_scene; }
     paused=5;   /* the restore refused (a state that did not belong to this campaign) or the restored script leaves this BSP: the driver's status 5 does it all, the full cleanup below frees what is left */
 cleanup:
+#if DCE_OPENCE_WORLD_PROBE
+    if (mp_mode==3) mp_native_unload(); /* objects before assets/pools disappear */
+#endif
     perf_close();   /* the VERBOSE KOS counters stop with the level (every way out comes through here) */
     resident_reload=0;bsp_switch_keep=0;
     load_phase(NULL);
@@ -33944,6 +34644,11 @@ cleanup:
     load_phase("cleanup (unload)");
     return paused;
 }
+#if DCE_MULTIPLAYER
+int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
+    return level_view_match(name, controls, video, resume, NULL);
+}
+#endif
 
 /* Lazily fetch scene-created actors at script boundaries. No gameplay frame
  * loads models; a cinematic loading boundary may deliberately pause its clock. */
@@ -35144,7 +35849,15 @@ static int campaign_begin_state(unsigned difficulty) {
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
+#if DCE_MULTIPLAYER   /* F-MP-OFFSET: no table on the head. Macros, not a split: the campaign's long line stays whole (splitting it reordered 14 B in lamp_bake_apply, SH-4) */
+#define devices_init(d) do { if (DEVICES_RESIDENT) (devices_init)(d); } while (0)
+#define devices_load_scenario(...) do { if (DEVICES_RESIDENT) (devices_load_scenario)(__VA_ARGS__); } while (0)
+#endif
     energy_history_reset();gameplay_init(&gameplay,difficulty,7);if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
+#if DCE_MULTIPLAYER
+#undef devices_init
+#undef devices_load_scenario
+#endif
     gameplay.friendly_damage=1;   /* game_engine_friendly_damage (game_engine.c:7676): no game engine, the campaign hurts allies too; FIREFIGHT / OUTPOST do not start here and keep their ally rule */
     gameplay.player.god_mode=0;
     gameplay.player.invulnerable=0;   /* GODMODE comes back per frame from god_active (campaign only) */
@@ -35165,7 +35878,11 @@ static int campaign_begin_state(unsigned difficulty) {
      * default pool (gameplay_reserve runs before gameplay_init, above). The checkpoint's copies are made now at the same size, so save_checkpoint / restore_checkpoint never allocate. */
     if(spawn_tables_reserve((campaign.spawn_count+31u)&~31u)<0) return -1;
     if(ai_reset(&ai_state,&campaign,&ai_data)<0) return -1;
+#if DCE_MULTIPLAYER
+    if(campaign_resident && (gameplay_copy(&checkpoint.combat,&gameplay)<0 || ai_state_copy(&checkpoint.ai,&ai_state)<0)) return -1;   /* F-MP-OFFSET: a match or a FIREFIGHT run has no block */
+#else
     if(gameplay_copy(&checkpoint.combat,&gameplay)<0 || ai_state_copy(&checkpoint.ai,&ai_state)<0) return -1;
+#endif
     if(map_info(map_current())->alpha) {   /* an Alpha map: no script, armed from the start, START POINT picks the BSP */
         const campaign_point_t *p=campaign_start_point(&campaign,(unsigned)start_section);
         if(!p) p=campaign_start_point(&campaign,0);
@@ -35350,6 +36067,9 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     campaign_error[0]=0;
     loading_error=0;
     if(action==4) { if(!quit_saved) save_write(0);quit_saved=0;campaign_free(&campaign);campaign_valid=checkpoint_valid=0;return 0; }
+#if DCE_MULTIPLAYER
+    if(campaign_resident_take()<0) { snprintf(campaign_error,sizeof(campaign_error),"Campaign: no RAM for its state (%u B)",(unsigned)sizeof(*campaign_resident));return -1; }   /* F-MP-OFFSET */
+#endif
     campaign_mode=1;int result=-1;
     save_t *loaded=NULL;
     int stale_save=0;
@@ -38365,7 +39085,11 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         gameplay_set_spartan_actors(firefight_spartan_actor);   /* the bots' resistance is the cyborg's (it answers 0 outside FIREFIGHT) */
         campaign_free(&campaign);
         campaign_valid = checkpoint_valid = 0;
+#if DCE_MULTIPLAYER
+        gameplay_release(&gameplay); campaign_resident_give(); ai_state_release(&ai_state); spawn_tables_reserve(0);
+#else
         gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
+#endif
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "FIREFIGHT: %s has no map.bin", map_info((unsigned)host)->id); break; }
         campaign_point_t start;
         memset(&start, 0, sizeof(start));   /* the floor is z 0, the player stands at the centre facing +x */
@@ -38542,8 +39266,109 @@ static mp_dv_track_t mp_dv;  /* each player's recent body damage (the death soun
  * the score line says it), then the carnage report (:4876 rasterize delay 5 s, then postgame_rasterize until the shell's postgame menu). The port shows the
  * report from 7 s and leaves 10 s later (no postgame menu; HYPOTHESIS: long enough to read 8 rows). */
 #define MP_LEVEL_POSTGAME_DELAY_TICKS 210
+#define MP_LEVEL_END_TICKS (MP_LEVEL_POSTGAME_DELAY_TICKS + 300)   /* a network match leaves by itself (both consoles, the link waits); offline the report waits for A or B */
 #define MP_LEVEL_PROMPT_TICKS (MP_LEVEL_POSTGAME_DELAY_TICKS + 150)   /* game_engine.c:5215-5220 rasterize_delay 5 s: the report, its prompt not yet up */
 #define MP_LEVEL_FILE_MAX (256u * 1024u)
+
+/* Host: one per guest, slot p is remote[p - 1]. About 2.6 KB. */
+typedef struct {
+    net_input_host_t input;
+    mp_motion_t motion;
+    mp_weapon_t arms;
+    int32_t fired;                       /* last successful remote shot, gameplay tick */
+    net_rate_t snapshot_rate;
+    uint16_t buttons;                    /* last action consumed, including recovered transient buttons */
+    uint16_t damage_dropped;             /* reactions refused by a full queue */
+    mp_prediction_host_t prediction;     /* bounded remote positions */
+    mp_damage_tx_t damage;               /* reliable aftermath */
+    float damage_impulse[3];             /* per-hit callback scratch, wu/s */
+    uint32_t item_mask[2], item_ms;      /* ITEMS as last sent to this guest */
+    uint32_t rules_sig, rules_ms;        /* RULES as last sent to this guest */
+    uint32_t blast_ms;                   /* the last BLAST sent to a modem guest */
+    uint8_t item_valid, rules_valid, nv_seated;   /* nv_seated: its actor had a seat last tick */
+    net_action_t nv_action;              /* its latest action while seated */
+    mp_nv_host_t nv_host;                /* vehicles on its wire (mp_net_vehicles.h) */
+} mp_remote_t;
+/* mp_run_t's tail, allocated only for a network match. Wire order unless it says local. */
+typedef struct {
+    mp_net_ticket_t ticket;
+    mp_snapshot_t snapshot;              /* guest: last accepted poses */
+    mp_authority_t authority;            /* host life serials / guest atomically received rules and own inventory */
+    uint8_t local_slots[NET_INPUT_WEAPONS];
+    uint8_t dead_killer[NET_MAX_PLAYERS], dead_flags[NET_MAX_PLAYERS];   /* host: wire; guest: local */
+    uint8_t dead_voc[NET_MAX_PLAYERS];     /* host, wire: F-MP-GUEST-VOICES, the cry this death played (mp_dv_wire) */
+    uint8_t guest_valid, item_dirty, damage_velocity_valid, damage_hit_valid;
+    uint32_t guest_tick, guest_life[NET_MAX_PLAYERS]; /* applied tick and local-slot life identities */
+    mp_input_t outgoing;                 /* guest controls/history/cadence */
+    uint32_t item_mask[2], item_tick;    /* guest: ITEMS shown spots, newest tick */
+    int8_t guest_selected;   /* the hand of the last applied SNAP: mp_guest_own_shot */
+    uint32_t damage_velocity_tick, damage_hit_tick; /* guest: host clock of correction / applied hit */
+    uint8_t fx_ev[NET_MAX_PLAYERS];        /* host, wire order: NET_SNAP_EV_* counters; guest, wire order: the last shown */
+    uint8_t fx_seen;                       /* guest: bit per wire slot: fx_ev holds a value */
+    int32_t nv_empty_hit[NET_MAX_PLAYERS]; /* host, by match player: last run over by an empty vehicle, match tick + 1 */
+    mp_mode_tx_t mode_tx;                  /* host: CTF and Oddball events still repeating (mp_net_modes.h) */
+    union {
+        mp_remote_t remote[NET_MAX_GUESTS];
+        struct {                             /* guest */
+            mp_prediction_t prediction; mp_damage_rx_t damage_rx;   /* own-position history, reliable aftermath */
+            mp_nv_packet_t nv_rx; uint8_t nv_fresh, nv_rebase;      /* newest trailer, not yet applied; take the next placed pose whole */
+            mp_nv_track_t nv_track[MP_NV_TRACKS];                   /* per vehicle slot, the host's newest pose */
+            mp_nv_own_t nv_own;                                     /* its own vehicle's history */
+            mp_mode_rx_t mode_rx;                                   /* CTF and Oddball as the host last said */
+        };
+    };
+} mp_online_t;
+#if DCE_OPENCE_WORLD_PROBE
+typedef struct {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    weapon_machine_t machine;
+    int32_t id;
+    uint32_t generation;
+} mp_native_item_t;
+typedef struct {
+    uint32_t serial, generation;
+    int32_t unit;
+    uint8_t player;
+} mp_native_projectile_t;
+typedef struct {
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    opence_world_t world;
+    opence_lobby_t *lobby;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    opence_tick_t tick;
+    opence_control_t control;
+    opence_prediction_t prediction;
+    opence_authority_t authority;
+    opence_reports_t reports;
+    opence_weapons_t inventory[2];
+    weapon_t remote_weapon;
+    mp_native_item_t item[OPENCE_WORLD_OBJECTS];
+    mp_native_projectile_t projectile[GP_MAX_PROJECTILES];
+    mp_motion_t motion[2];
+    controls_state_t controls;
+    uint32_t life[2], projectile_scope;
+    int32_t life_id[2], fire_origin_tick;
+    uint16_t remote_buttons, action_hold;
+    uint32_t action_down_ms;
+    int16_t minimum_swap_ticks;
+    uint8_t action_down;
+    int16_t pose_actor;
+    uint8_t grenades[2][2], grenade_type[2], start, ready;
+    float bounding_offset[3];
+    int8_t desired_weapon, desired_grenade, desired_zoom;
+    uint8_t crouch;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    uint32_t biped_tag;
+    uint16_t placement_first, placement_end;
+    unsigned previous;
+} mp_native_t;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+_Static_assert(sizeof(mp_native_t)<=96u*1024u,"native POC match-state ceiling");
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+#endif
 
 typedef struct {
     mp_match_t match;                      /* first: mp_live points at it */
@@ -38560,7 +39385,14 @@ typedef struct {
     unsigned gun_kind;
     int16_t gun_reserve;
     mp_nav_t nav;
-    mp_nav_work_t work;
+    mp_nav_work_t *work;                   /* behind this struct, only when bots run here (level_multiplayer_run) */
+#if DCE_OPENCE_WORLD_PROBE
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    mp_native_t *native; /* POC state exists only for a selected native match. */
+#else /* POC-ONLY BASELINE */
+    mp_native_t native;
+#endif /* POC-ONLY END */
+#endif
     mp_netgame_t ng;
     void *ng_buf, *nav_buf;
     uint32_t model_tag;                    /* the bots' model: the player body's (the cyborg) */
@@ -38598,8 +39430,345 @@ typedef struct {
     uint32_t art_tag[2];                   /* the flag / ball model tag of this match (UINT32_MAX none; mp_art_rows) */
     int16_t art_model[2];                  /* their model slots once bound (-1 none) */
     uint8_t art_bound;
+    mp_online_t online;                    /* last: an offline match does not allocate it */
 } mp_run_t;
 static mp_run_t *mp_run;
+/* The guest's row on this host; NULL for a bot, the host, a guest console or offline. */
+static inline mp_remote_t *mp_level_remote(mp_run_t *r, int p) {
+    return mp_mode == 2 && r->online.ticket.role == NET_ROLE_HOST && p >= 1 && (unsigned)p < r->online.ticket.humans ? &r->online.remote[p - 1] : NULL;
+}
+static inline unsigned mp_level_humans(const mp_run_t *r) { return mp_mode == 2 ? r->online.ticket.humans : 1u; }
+static inline unsigned mp_level_me(const mp_run_t *r) { return r->online.ticket.me; }
+static inline uint32_t mp_level_tag(const mp_run_t *r, unsigned slot) { return mp_authority_tag(r->online.ticket.nonce[slot], r->online.ticket.match.seed); }
+
+#include "vmu_leaderboard.h"
+/* Synchronous sample: local game rows already contain applied guest authority.
+ * Native presentation probe has no score binding and must not display zeros. */
+int vmu_match_active(void) { return mp_run && !mp_leave && (mp_mode == 1 || mp_mode == 2); }
+void vmu_match_leaderboard(uint8_t *bitmap, uint32_t now_ms) {
+    mp_run_t *r=mp_run;
+    if (!r || !r->ready || mp_leave || (mp_mode!=1 && mp_mode!=2) ||
+        (mp_mode==2 && (mp_net_match_state(&r->online.ticket)!=1 ||
+         (r->online.ticket.role==NET_ROLE_GUEST && !r->online.guest_valid)))) {
+        vmu_leaderboard_render(bitmap,NULL,0,0,0,0,0,0); return;
+    }
+    mp_carnage_row_t rows[MP_MAX_PLAYERS];
+    const int n=mp_carnage_rows(&r->match.game,rows);
+    if (!n) { vmu_leaderboard_render(bitmap,NULL,0,0,0,0,0,0); return; }
+    const unsigned page=(now_ms/3000u)%(unsigned)n;
+    const int p=rows[page].player;
+    const mp_player_t *player=&r->match.game.p[p];
+    const char *name=mp_hud_name(&r->match.game,p);
+    vmu_leaderboard_render(bitmap,name,rows[page].place+1u,page,(unsigned)n,
+        player->kills,player->deaths,p==0);
+}
+
+static int mp_level_guest(void) {
+    return mp_mode == 2 && mp_run && mp_run->online.ticket.role == NET_ROLE_GUEST;
+}
+
+#if SERIAL_VERBOSE
+#define MP_NIC(reg) (0xa1000000u + 0x1700 + (reg))   /* broadband_adapter.c NIC() */
+/* Test images: DMA channel 0 is reserved and KOS never starts it, yet a guest panicked on its end interrupt (0640).
+ * Name the registers, the interrupted thread and the last step, then carry on so the next fault shows too. */
+#define MP_DMAC ((volatile uint32_t *)0xffa00000)
+static const char *volatile mp_crumb_last = "none";
+static volatile uint32_t mp_crumb_seq;
+static void mp_dmte0_diag(irq_t code, irq_context_t *c, void *d) {
+    static unsigned rows;
+    (void)code; (void)d;
+    if (rows++ < 4) {
+        const kthread_t *t = thd_get_current();
+        dbgio_printf("DMTE0 row=%u step=%s thread=%s sar=%08lx dar=%08lx tcr=%08lx chcr=%08lx dmaor=%08lx iprc=%04x\n", rows, mp_crumb_last, t ? t->label : "?",
+               (unsigned long)MP_DMAC[0], (unsigned long)MP_DMAC[1], (unsigned long)MP_DMAC[2], (unsigned long)MP_DMAC[3], (unsigned long)MP_DMAC[0x10],
+               (unsigned)*(volatile uint16_t *)0xffd0000c);
+        dbgio_printf("DMTE0 pc=%08lx pr=%08lx sr=%08lx\n", (unsigned long)c->pc, (unsigned long)c->pr, (unsigned long)c->sr);
+        for (unsigned i = 0; i < 16; i += 4)
+            dbgio_printf("DMTE0 r%u: %08lx %08lx %08lx %08lx\n", i, (unsigned long)c->r[i], (unsigned long)c->r[i + 1], (unsigned long)c->r[i + 2], (unsigned long)c->r[i + 3]);
+        const uint32_t regs[3] = { c->r[8], c->r[11], c->r[15] };   /* the panic's r8 = the work queue's mutex, r11 its condvar, r15 the stack */
+        for (unsigned i = 0; i < 3; i++) {
+            const uint32_t at = regs[i] & ~3u;
+            if (at < 0x8c010000u || at >= 0x8cfffe00u) continue;
+            for (unsigned w = 0; w < 32; w += 4) {
+                const uint32_t *m = (const uint32_t *)at + w;
+                dbgio_printf("DMTE0 mem %08lx: %08lx %08lx %08lx %08lx\n", (unsigned long)(at + w * 4), (unsigned long)m[0], (unsigned long)m[1], (unsigned long)m[2], (unsigned long)m[3]);
+            }
+        }
+    }
+    MP_DMAC[3] = 1;   /* Flycast clears its pending bit only on a write with DE set, TE clear (dmac.cpp WriteCHCR) */
+    MP_DMAC[3] = 0;
+}
+static void mp_crumb(const char *step) {
+    static unsigned rows, dmac_rows;
+    static uint32_t chcr0;
+    mp_crumb_last = step; mp_crumb_seq++;
+    const uint32_t chcr = MP_DMAC[3];
+    if (chcr != chcr0 && dmac_rows < 16) {   /* any channel 0 change, interrupt or not, between two named steps */
+        dmac_rows++; printf("DMAC0 chcr %08lx -> %08lx at %s\n", (unsigned long)chcr0, (unsigned long)chcr, step);
+    }
+    chcr0 = chcr;
+    if (rows >= 120 || !mp_level_guest() || !mp_run->online.snapshot.clock.valid) return;
+    rows++; printf("GUEST %s\n", step);
+}
+/* Test images: one row a second from its own thread, above the game thread, so a hang names its step. */
+static volatile uint32_t mp_hb_ms;
+typedef struct { irq_t evt; uint32_t sr, pc, pr, n, ms; const char *step; } mp_masked_t;
+static mp_masked_t mp_masked[16];
+static volatile uint32_t mp_masked_used;
+static void *mp_hb_thread(void *unused) {
+    uint32_t seq = 0, stalled = 0;
+    (void)unused;
+    for (;;) {
+        thd_sleep(1000);
+        const uint32_t now = mp_crumb_seq;
+        stalled = now == seq ? stalled + 1u : 0u; seq = now;
+        mp_hb_ms = (uint32_t)timer_ms_gettime64();
+        printf("HB ms=%lu step=%s seq=%lu stalled=%lus chcr0=%08lx\n", (unsigned long)mp_hb_ms, mp_crumb_last, (unsigned long)now, (unsigned long)stalled, (unsigned long)MP_DMAC[3]);
+        static unsigned masked_said;
+        while (masked_said < mp_masked_used) {
+            const mp_masked_t *m = &mp_masked[masked_said++];
+            printf("IRQ MASKED evt=%04x sr=%08lx pc=%08lx pr=%08lx step=%s n=%lu at_ms=%lu\n", (unsigned)m->evt, (unsigned long)m->sr, (unsigned long)m->pc, (unsigned long)m->pr, m->step, (unsigned long)m->n, (unsigned long)m->ms);
+        }
+    }
+    return NULL;
+}
+/* Test images: hang watchdog on the vblank interrupt, so it still reports when no thread runs. Steps still for 2 s:
+ * every thread's saved registers, the code addresses on its stack, what it waits on and the BBA's registers; then every 10 s.
+ * No WD rows during a freeze means interrupts off or BL set. */
+extern char _etext;
+extern void irq_dump_regs(int code, irq_t evt);
+extern int inside_int;
+extern void *net_wq;   /* net_core.c; layouts below are KOS workqueue.c and kos/workqueue.h */
+typedef struct mp_wq_job { uint64_t time_ms; void (*cb)(void *, struct mp_wq_job *); struct mp_wq_job *next; } mp_wq_job_t;
+typedef struct { mp_wq_job_t *first, **last, *curr; kthread_t *thd; mutex_t lock; condvar_t cond; bool quit; } mp_wq_t;
+#define MP_HOLLY(off) (*(volatile uint32_t *)(0xa05f6900u + (off)))
+static volatile uint32_t mp_irq_count[64], mp_irq_seen[64], mp_irq_masked;
+/* Test images: counts every entry and flags an interrupt taken while the saved SR had IMASK 15 or BL set, which the
+ * SH-4 never does. Runs before KOS's own handler; an event with no handler still panics as KOS would. */
+static void mp_irq_census(irq_t evt, irq_context_t *c, void *d) {
+    static unsigned rows;
+    (void)d;
+    const int code = (inside_int >> 16) & 0xf;   /* irq.c; irq_inside_int() is only a bool here */
+    mp_irq_count[(evt >> 5) & 63u]++;
+    if (code == 3 && ((c->sr & 0xf0u) == 0xf0u || (c->sr & 0x10000000u))) {
+        mp_irq_masked++;
+        if (mp_masked_used < 16u) {   /* stashed only: this print must not be able to cause a halt. The heartbeat prints them. */
+            mp_masked_t *m = &mp_masked[mp_masked_used];
+            m->evt = evt; m->sr = c->sr; m->pc = c->pc; m->pr = c->pr; m->step = mp_crumb_last; m->n = mp_irq_masked; m->ms = (uint32_t)timer_ms_gettime64();
+            mp_masked_used++;
+        }
+    }
+    if ((evt & 0xfu) || evt >= 0x900u || !irq_get_handler(evt).hdl) {
+        if (rows < 16u) { rows++; dbgio_printf("IRQ NOHANDLER evt=%04x code=%d chcr0=%08lx\n", (unsigned)evt, code, (unsigned long)MP_DMAC[3]); }
+        const irq_cb_t u = irq_get_handler(EXC_UNHANDLED_EXC);
+        if (u.hdl) u.hdl(evt, c, u.data); else irq_dump_regs(code, evt);
+        arch_panic("unhandled IRQ/Exception");
+    }
+}
+static void mp_wd_holly(void) {
+    dbgio_printf("WD holly ist=%08lx,%08lx,%08lx iml6=%08lx,%08lx,%08lx iml4=%08lx,%08lx,%08lx iml2=%08lx,%08lx,%08lx masked=%lu\n",
+           (unsigned long)MP_HOLLY(0x00), (unsigned long)MP_HOLLY(0x04), (unsigned long)MP_HOLLY(0x08), (unsigned long)MP_HOLLY(0x10), (unsigned long)MP_HOLLY(0x14), (unsigned long)MP_HOLLY(0x18),
+           (unsigned long)MP_HOLLY(0x20), (unsigned long)MP_HOLLY(0x24), (unsigned long)MP_HOLLY(0x28), (unsigned long)MP_HOLLY(0x30), (unsigned long)MP_HOLLY(0x34), (unsigned long)MP_HOLLY(0x38), (unsigned long)mp_irq_masked);
+    for (unsigned i = 0; i < 64u; i++) {
+        const uint32_t n = mp_irq_count[i], was = mp_irq_seen[i];
+        mp_irq_seen[i] = n;
+        if (n != was) dbgio_printf("WD irq %04x +%lu total=%lu\n", i << 5, (unsigned long)(n - was), (unsigned long)n);
+    }
+    const mp_wq_t *const q = net_wq;
+    if (!q) return;
+    const kthread_t *const h = q->lock.holder;
+    dbgio_printf("WD wq curr=%08lx lock type=%d count=%d holder=%s quit=%d\n", (unsigned long)(uintptr_t)q->curr, (int)q->lock.type, (int)q->lock.count, h ? h->label : "-", (int)q->quit);
+    const mp_wq_job_t *j = q->first;
+    for (unsigned i = 0; j && i < 4u; i++, j = j->next)
+        dbgio_printf("WD wq job=%08lx due_ms=%lu cb=%08lx\n", (unsigned long)(uintptr_t)j, (unsigned long)j->time_ms, (unsigned long)(uintptr_t)j->cb);
+}
+static int mp_wd_thread(kthread_t *t, void *user) {
+    (void)user;
+    const irq_context_t *c = &t->context;
+    const char *const wait = t->wait_msg ? t->wait_msg : "-";
+    const kthread_t *holder = t->wait_obj && !strncmp(wait, "mutex", 5) ? ((const mutex_t *)t->wait_obj)->holder : NULL;
+    dbgio_printf("WD thread %s state=%d prio=%d wait=%s obj=%08lx holder=%s pc=%08lx pr=%08lx sr=%08lx sp=%08lx\n", t->label, (int)t->state, (int)t->prio, wait,
+           (unsigned long)(uintptr_t)t->wait_obj, holder ? holder->label : "-", (unsigned long)c->pc, (unsigned long)c->pr, (unsigned long)c->sr, (unsigned long)c->r[15]);
+    const kthread_t *const q_next = t->thdq.tqe_next;
+    const int q_linked = t->thdq.tqe_prev && *t->thdq.tqe_prev == t;
+    dbgio_printf("WD  runq queued=%d linked=%d self=%08lx next=%s flags=%02x cpu_ms=%lu sched_ms=%lu\n", (t->flags & THD_QUEUED) != 0, q_linked, (unsigned long)(uintptr_t)t,
+           q_next ? q_next->label : "-", (unsigned)t->flags, (unsigned long)(t->cpu_time.total / 1000u), (unsigned long)t->cpu_time.scheduled);
+    const uint32_t lo = t->stack ? (uint32_t)t->stack : 0x8c000000u, hi = t->stack ? (uint32_t)t->stack + (uint32_t)t->stack_size : 0x8d000000u, text = (uint32_t)&_etext;
+    uint32_t at = c->r[15] & ~3u, found[4]; unsigned n = 0, rows = 0;
+    for (unsigned i = 0; i < 512 && at >= lo && at + 4u <= hi && rows < 3; i++, at += 4u) {
+        const uint32_t v = *(const uint32_t *)at;
+        if (v < 0x8c010000u || v >= text) continue;
+        found[n++] = v;
+        if (n == 4) { dbgio_printf("WD  code %08lx %08lx %08lx %08lx\n", (unsigned long)found[0], (unsigned long)found[1], (unsigned long)found[2], (unsigned long)found[3]); n = 0; rows++; }
+    }
+    return 0;
+}
+static void mp_wd_vblank(uint32_t code, void *data) {
+    static uint32_t seq, moved, next;
+    (void)code; (void)data;
+    const uint32_t now = (uint32_t)timer_ms_gettime64(), s = mp_crumb_seq;
+    if (mp_mode != 2 || !mp_run || !mp_run->ready || s != seq) { seq = s; moved = now; next = 0; return; }
+    if (now - moved < 2000u || (next && (int32_t)(now - next) < 0)) return;
+    next = now + 10000u;
+    const kthread_t *cur = thd_get_current();
+    dbgio_printf("WD stalled=%lums step=%s seq=%lu hb_age=%lums current=%s\n", (unsigned long)(now - moved), mp_crumb_last, (unsigned long)s, (unsigned long)(now - mp_hb_ms), cur ? cur->label : "?");
+    dbgio_printf("WD bba cmd=%02x intr=%04x mask=%04x tx=%08lx,%08lx,%08lx,%08lx head=%04x tail=%04x chcr0=%08lx\n", (unsigned)g2_read_8(MP_NIC(RT_CHIPCMD)), (unsigned)g2_read_16(MP_NIC(RT_INTRSTATUS)), (unsigned)g2_read_16(MP_NIC(RT_INTRMASK)),
+           (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 4)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 8)), (unsigned long)g2_read_32(MP_NIC(RT_TXSTATUS0 + 12)),
+           (unsigned)g2_read_16(MP_NIC(RT_RXBUFHEAD)), (unsigned)g2_read_16(MP_NIC(RT_RXBUFTAIL)), (unsigned long)MP_DMAC[3]);
+    mp_wd_holly();
+    thd_each(mp_wd_thread, NULL);
+}
+#endif
+
+/* ---- F-NET-SHOT-FX: other players' shots, swings, throws and blasts. Host authority untouched: all of this is flash, streak, particles and sound. ---- */
+static uint16_t mp_horn_tick[VEHICLE_MAX];   /* host: gameplay tick + 1 of a driver's last horn; guest: last tick the host's word held */
+#define MP_HORN_HOLD_TICKS 6u                /* outlasts the slowest INPUT and SNAP gap, then the horn stops */
+static int mp_horn_live(int vi) { return mp_horn_tick[vi] && (uint16_t)((uint16_t)(gameplay.tick + 1u) - mp_horn_tick[vi]) <= MP_HORN_HOLD_TICKS; }
+static void mp_horn_sound(int vi) {
+    const vehicle_t *v = &vehicles.v[vi];
+    vehicle_horn_want = 1;
+    vehicle_bounding_centre(&vehicle_defs, v, vehicle_horn_at);
+}
+/* A match type that runs on the host and reaches guests through mp_net_modes.h: all but Slayer (mp_lobby_rules_valid says which types a lobby takes). */
+static inline int mp_level_mode_online(const mp_run_t *r) { return mp_mode == 2 && r->match.game.v.mode != MP_MODE_SLAYER; }
+static int mp_level_holds(const mp_run_t *r, int p);   /* this player has the flag or the ball (below, with the type's other helpers) */
+static void mp_fx_note(int slot, unsigned which) {
+    mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST) return;
+    int p = 0;
+    if (slot >= 0) { p = slot < GP_MAX_ACTORS ? r->match.player_of_actor[slot] : -1; if (p < 1 || p >= NET_MAX_PLAYERS) return; }
+    r->online.fx_ev[p] = net_snap_ev_add(r->online.fx_ev[p], which);
+}
+static void mp_fx_show_blast(const float pos[3], float radius) {
+    fx_explosion_ex(&fx_pool, pos, radius > 0.0f ? radius : 2.5f, 0);
+    const wpn_grenade_def_t *g = weapon_grenade(0);
+    if (g && g->explosion_sound != WPN_NONE) world_sound(pos, g->explosion_sound, 220);
+}
+static void mp_fx_blast(const float pos[3], float radius) {
+    mp_run_t *r = mp_run;
+    if (!r || r->online.ticket.role != NET_ROLE_HOST) return;
+    const mp_net_ticket_t *t = &r->online.ticket;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    uint8_t b[MP_BLAST_BYTES];
+    for (unsigned g = 1; g < t->humans; g++) {
+        mp_remote_t *o = &r->online.remote[g - 1];
+        if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g)) continue;
+        if ((t->local_link != NET_LINK_BBA || t->link[g] != NET_LINK_BBA) && now - o->blast_ms < MP_BLAST_MODEM_MS) continue;   /* dropped before it can overflow */
+        o->blast_ms = now;
+        (void)mp_net_send(t, g, NET_K_BLAST, b, mp_blast_put(b, mp_level_tag(r, g), pos, radius));
+    }
+}
+/* Guest: what changed on one player's counters since the last SNAP. At most 2 shots a SNAP are shown per player (each a sound and a world trace), the rest dropped.
+ * APPROXIMATED: one streak for a shotgun's pellets; no melee hit sound (the host alone knows the surface); no grenade in flight, its blast comes by BLAST. */
+static void mp_fx_guest(mp_run_t *r, unsigned wire, uint8_t ev, const float eye[3], float yaw_, float pitch_, unsigned kind, int slot, int vi) {
+    mp_online_t *on = &r->online;
+    if (!(on->fx_seen >> wire & 1u)) { on->fx_seen |= (uint8_t)(1u << wire); on->fx_ev[wire] = ev; return; }
+    const uint8_t was = on->fx_ev[wire];
+    if (ev == was) return;
+    on->fx_ev[wire] = ev;
+    unsigned shots = (ev - was) & 15u;
+    const unsigned swings = ((ev >> 4) - (was >> 4)) & 3u, throws = ((ev >> 6) - (was >> 6)) & 3u;
+    const shz_sincos_t y = shz_sincosf(yaw_), q = shz_sincosf(pitch_);
+    const float dir[3] = { q.cos * y.cos, q.cos * y.sin, q.sin };
+    const wpn_mount_t *m = vi >= 0 ? vehicle_mount(&vehicles.v[vi]) : NULL;
+    const wpn_trigger_def_t *t = m ? weapon_trigger_any(m->weapon, 0) : kind < WPN_TYPES ? weapon_trigger(kind, 0) : NULL;
+    if (shots > 2u) shots = 2u;
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    if (slot < 0 && shots) printf("GUEST own fx wire=%u vi=%d kind=%u t=%d sound=%lu\n", wire, vi, kind, t != NULL, t ? (unsigned long)t->effects[0].fire_sound : 0ul);
+#endif
+    if (t && shots) {
+        float far[3], end[3], at[3];
+        memcpy(at, slot >= 0 ? mp_fx_muzzle(slot, eye) : eye, 12);
+        if (m) for (int k = 0; k < 3; k++) at[k] = eye[k] + dir[k];
+        const wpn_projectile_def_t *pd = t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
+        const float range = pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;
+        for (int k = 0; k < 3; k++) far[k] = eye[k] + dir[k] * range;
+        coll_trace_t ct;
+        const int hit = coll_trace(eye, far, 0.0f, &ct);
+        const float f = hit ? ct.fraction : 1.0f;
+        for (int k = 0; k < 3; k++) end[k] = eye[k] + (far[k] - eye[k]) * f;
+        for (unsigned i = 0; i < shots; i++) { world_sound(at, t->effects[0].fire_sound, 200); mp_fx_shot(at, end, t); }
+        if (hit) { const float up[3] = { 0.0f, 0.0f, 1.0f }; fx_impact_ex(&fx_pool, end, up, 0); }
+    }
+    if (swings && kind < WPN_TYPES) { const wpn_melee_t *melee = weapon_melee(kind); if (melee->anim_sound != WPN_NONE) world_sound(eye, melee->anim_sound, 200); }
+    if (throws) { const wpn_grenade_def_t *g = weapon_grenade(0); if (g && g->throw_sound != WPN_NONE) world_sound(eye, g->throw_sound, 200); }
+}
+
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+uint32_t mp_input_rej[7];
+#endif
+static void mp_level_receive(void *user, int kind, const uint8_t *data, unsigned len) {
+    mp_run_t *r = user;
+    if (!r || mp_mode != 2 || mp_net_match_state(&r->online.ticket) != 1) return;
+    const mp_net_ticket_t *t = &r->online.ticket;
+    if (t->proto != NET_PROTO) return;
+    if (t->role == NET_ROLE_HOST) {
+        const int from = mp_net_from(t);
+        if (from < 1) return;
+        mp_remote_t *o = &r->online.remote[from - 1];
+        int accepted = 0;
+        if (kind == NET_K_INPUT && (accepted = mp_input_take(&o->input, t->proto, t->nonce[from], t->match.seed,
+                r->online.authority.player[from].life, data, len, r->match.game.tick, &o->prediction.pending))) {
+            if (!mp_damage_prediction_allowed(&o->damage, o->prediction.pending.tick)) o->prediction.pending.valid = 0;
+        }
+        if (kind == NET_K_DAMAGE_ACK) accepted = mp_damage_ack_receive(&o->damage, t->nonce[from], t->match.seed, data, len);
+        if (accepted) (void)mp_net_playing(t, (unsigned)from);
+    } else {
+        const unsigned me = t->me, n = (unsigned)t->humans + t->bots;
+        const uint32_t nonce = t->nonce[me], tag = mp_authority_tag(nonce, t->match.seed);
+        int accepted = 0;
+        if (kind == NET_K_SNAP) accepted = mp_nv_snap_take(&r->online.snapshot, &r->online.authority, me, n, tag, data, len, &r->online.nv_rx, &r->online.nv_fresh);
+        if (kind == NET_K_RULES) accepted = mp_level_mode_online(r) ? mp_mode_rules_take(&r->online.authority, &r->online.mode_rx, n, tag, data, len, r->match.game.v.mode == MP_MODE_KING ? MP_MODE_KING_EXTRA : 0u) : mp_rules_take(&r->online.authority, n, tag, data, len);
+        if (kind == NET_K_BLAST) {   /* never through mp_net_playing: it proves nothing about the stream */
+            float pos[3], radius;
+            if (mp_blast_take(data, len, tag, pos, &radius)) mp_fx_show_blast(pos, radius);
+        }
+        if (kind == NET_K_ITEMS && mp_item_sync_take(r->online.item_mask, &r->online.item_tick, nonce, t->match.seed, data, len))
+            r->online.item_dirty = 1;
+        if (kind == NET_K_DAMAGE) accepted = mp_damage_receive(&r->online.damage_rx, nonce, t->match.seed, data, len);
+        if (accepted) (void)mp_net_playing(t, 0);
+    }
+    /* The frame applies this inbox before controls. Reception itself never
+     * runs damage, score, recharge or respawn simulation. */
+}
+
+static void mp_level_roster_follow(mp_run_t *r);
+static void mp_level_poll(void) {
+#if DCE_OPENCE_WORLD_PROBE
+    if (mp_mode==3 && mp_run) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        opence_lobby_t *l=mp_run->native->lobby;
+        if (l->finished) {
+            mp_run->match.game.over=1; mp_leave=1;
+            return; /* Host-ended match follows normal release, not CONNECTION LOST. */
+        }
+#else /* POC-ONLY BASELINE */
+        opence_lobby_t *l=mp_run->native.lobby;
+#endif /* POC-ONLY END */
+        opence_lobby_poll(l);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (!opence_lobby_probe_current(l) || mp_run->native->world.failure) {
+            snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: world or connection failed (%d)",mp_run->native->world.failure);
+#else /* POC-ONLY BASELINE */
+        if (!opence_lobby_probe_current(l) || mp_run->native.world.failure) {
+            snprintf(campaign_error,sizeof campaign_error,"PC map test: world or connection failed (%d)",mp_run->native.world.failure);
+#endif /* POC-ONLY END */
+            mp_leave=1;
+        }
+        return;
+    }
+#endif
+    if (mp_mode != 2 || !mp_run) { (void)mp_net_poll(NULL, NULL); return; }
+    MP_CRUMB("poll");
+    (void)mp_net_poll(mp_level_receive, mp_run);
+    MP_CRUMB("polled");
+    mp_level_roster_follow(mp_run);
+    if (mp_net_match_state(&mp_run->online.ticket) < 0) {
+        if (!mp_run->match.game.over) /* postgame: host BYE precedes its final end count; a decided match ends normally */ snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost");
+        mp_leave = 1;
+    }
+    if (mp_run->match.game.over && mp_net_round_heard()) mp_leave = 1;   /* F-MP-REMATCH: the host is back in the room, no more SNAP to count the report down */
+}
 /* F15.e: the CARNAGE REPORT and the SCOREBOARD of the running match (src/mp_carnage.h, MP_CARNAGE_SPEC.md): in_pause the pause row's report; else the match's
  * end (game_engine.c:4008-4019, :4310-4376): the scoreboard with the outcome for the 7 s delay, then the report (its prompt after 5 s); in play the scoreboard
  * while START is held. */
@@ -38611,7 +39780,7 @@ static void mp_carnage_frame_draw(int in_pause) {
     mw_mp_saira = 1;   /* F-MP-SAIRA: the report and the scoreboard on Saira while the match holds the pak */
     if (in_pause) mp_carnage_draw(gallery_mw(), &mp_live->game, title, MP_CARNAGE_PAUSE, theme);
     else if (mp_live->game.over && mp_run && mp_run->end_ticks >= MP_LEVEL_POSTGAME_DELAY_TICKS)
-        mp_carnage_draw(gallery_mw(), &mp_live->game, title, mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS ? MP_CARNAGE_PROMPT : MP_CARNAGE_WAIT, theme);
+        mp_carnage_draw(gallery_mw(), &mp_live->game, title, mp_run->end_ticks >= MP_LEVEL_PROMPT_TICKS ? (mp_mode == 2 ? MP_CARNAGE_PROMPT_ROOM : MP_CARNAGE_PROMPT) : MP_CARNAGE_WAIT, theme);
     else if (mp_live->game.over || mp_score_held) mp_scoreboard_draw(gallery_mw(), &mp_live->game, theme);
     mw_mp_saira = 0;
 }
@@ -38698,7 +39867,7 @@ static uint32_t mp_art_rows(const uint32_t *table, uint32_t mcount, uint8_t *row
     static const char *const path[2] = { "weapons\\flag\\flag", "weapons\\ball\\ball" };
     mp_variant_t v;
     mp_type_variant(&v, r->type);
-    menu_mp_opt_apply(&v);   /* the GAME OPTIONS' choices: a JUGGERNAUT / REVERSE TAG ball type hands a token, no 12.9 KB ball */
+    if (mp_mode != 2) menu_mp_opt_apply(&v);   /* the GAME OPTIONS' choices (a network match: the ticket's retail rules, as level_multiplayer_run): a JUGGERNAUT / REVERSE TAG ball type hands a token, no 12.9 KB ball */
     const int want[2] = { v.mode == MP_MODE_CTF || v.mode == MP_MODE_RACE, v.mode == MP_MODE_ODDBALL && v.ball_type == MP_BALL_NORMAL };   /* the magic / terminator types (1, 2) hand a token: no ball object, no model */
     uint32_t count = 0;
     for (int k = 0; k < 2; k++) {
@@ -38740,6 +39909,12 @@ static int16_t mp_cloth_pl[MP_ART_RACE_MAX + 2];
 static int8_t mp_cloth_team[MP_ART_RACE_MAX + 2];
 static uint8_t mp_cloth_n;
 static void mp_cloth_add(int pl, int team) { if (pl >= 0 && mp_cloth_n < MP_ART_RACE_MAX + 2) { mp_cloth_pl[mp_cloth_n] = (int16_t)pl; mp_cloth_team[mp_cloth_n++] = (int8_t)team; } }
+static int mp_level_bot_slot(int p);
+/* A guest draws what a carrier holds on the body it draws this frame, not the last SNAP's spot. */
+static const float *mp_art_carried_at(int who, const float *lying) {
+    const int slot = who > 0 && mp_mode == 2 && mp_run->online.ticket.role == NET_ROLE_GUEST ? mp_level_bot_slot(who) : -1;
+    return slot >= 0 ? gameplay.actors[slot].pos : lying;
+}
 static void mp_art_sync(void) {
     mp_run_t *r = mp_run;
     if (!mp_mode || !r) return;
@@ -38769,7 +39944,7 @@ static void mp_art_sync(void) {
         for (int t = 0; t < 2; t++) {
             const int who = c->carrier[t];
             if (who == 0) continue;
-            mp_cloth_add(mp_art_put(r->art_model[0], c->pos[t], who == MP_NONE ? 0.0f : 0.8f, spin), t);
+            mp_cloth_add(mp_art_put(r->art_model[0], mp_art_carried_at(who, c->pos[t]), who == MP_NONE ? 0.0f : 0.8f, spin), t);
         }
         break;
     }
@@ -38778,7 +39953,7 @@ static void mp_art_sync(void) {
         if (r->art_model[1] < 0 || o->type != MP_BALL_NORMAL) break;
         for (int i = 0; i < o->ball_count && i < MP_ODDBALL_OBJECTS; i++) {
             if (!((o->created >> i) & 1u) || o->owner[i] == 0) continue;
-            mp_art_put(r->art_model[1], o->pos[i], o->owner[i] == MP_NONE ? 0.0f : 0.8f, spin);
+            mp_art_put(r->art_model[1], mp_art_carried_at(o->owner[i], o->pos[i]), o->owner[i] == MP_NONE ? 0.0f : 0.8f, spin);
         }
         break;
     }
@@ -38849,6 +40024,34 @@ static void mp_cloth_draw(void) {
     }
     draw_alpha = was_alpha;
 }
+/* F15.mode9: the hill's edge. DEPARTURE (VRAM 0): two flat rails along the hull, not the matg's textured hill_shader band 0.8 wu tall (king.c:238-321); no RAM kept, one colour. */
+#define MP_HILL_RAIL_WU 0.08f
+static void mp_hill_draw(void) {
+    if (!mp_mode || !mp_run || mp_run->match.game.v.mode != MP_MODE_KING || mp_run->match.game.over) return;
+    const mp_king_t *k = &mp_run->mode_st.king;
+    if (!k->hull_count) return;
+    static pvr_poly_hdr_t header;
+    static int compiled;
+    if (!compiled) { pvr_poly_cxt_t c; pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY); c.gen.culling = PVR_CULLING_NONE; pvr_poly_compile(&header, &c); compiled = 1; }
+    const uint8_t was_alpha = draw_alpha;
+    draw_alpha = 255;
+    prim_world(&header);
+    const float on = (k->on_hill & 1u) ? 1.0f : 0.25f, rgb[3] = { on, 1.0f, on * 0.5f };   /* green; pale while you stand on it */
+    const float rail[2] = { k->bottom + 0.2f, k->bottom + 0.7f };
+    for (unsigned i = 0; i < k->hull_count; i++) {
+        const float *a = k->hull[i], *b = k->hull[(i + 1u) % k->hull_count];
+        const float mx = (a[0] + b[0]) * 0.5f - cam[0], my = (a[1] + b[1]) * 0.5f - cam[1];
+        if (mx * fwd_axis[0] + my * fwd_axis[1] < -30.0f) continue;
+        for (int h = 0; h < 2; h++) {
+            const float a0[3] = { a[0], a[1], rail[h] }, a1[3] = { a[0], a[1], rail[h] + MP_HILL_RAIL_WU }, b0[3] = { b[0], b[1], rail[h] }, b1[3] = { b[0], b[1], rail[h] + MP_HILL_RAIL_WU };
+            float v[4][XF_STRIDE];
+            ff_vert(a0, rgb, v[0]); ff_vert(a1, rgb, v[1]); ff_vert(b1, rgb, v[2]); ff_vert(b0, rgb, v[3]);
+            clip_emit(v[0], v[1], v[2]);
+            clip_emit(v[0], v[2], v[3]);
+        }
+    }
+    draw_alpha = was_alpha;
+}
 /* F15.camo: a bot takes the spot's item as the human does (players.c:4470 object_delete): the placement is hidden, the resident pickup (if the human was near enough for populate_pickups
  * to have put it down) goes and its record reads taken, so nobody takes the same camouflage twice; mp_item_refill brings the spot back at its next period. */
 static void mp_item_take(uint32_t i, placement_t *p) {
@@ -38897,7 +40100,7 @@ static void mp_item_refill(mp_run_t *r, unsigned s) {
     p->hidden = (uint8_t)cut;
 }
 /* mp_level_step, each game tick of a running match. */
-static void mp_items_tick(mp_run_t *r) {
+static void mp_items_bind(mp_run_t *r) {
     if (!r->items_bound) {   /* the first tick: each spot's placement (load_models may skip a row, so it is found by its model and scenario position) */
         r->items_bound = 1;
         unsigned bound = 0;
@@ -38915,18 +40118,24 @@ static void mp_items_tick(mp_run_t *r) {
         }
         printf("MULTIPLAYER items: %u of %u spots placed\n", bound, (unsigned)r->items.count);
     }
+}
+static void mp_items_tick(mp_run_t *r) {
+    mp_items_bind(r);
     for (unsigned s = 0; s < r->items.count; s++)
         if (r->items.spot[s].placement >= 0 && mp_item_spot_due(&r->items.spot[s], r->match.game.tick)) mp_item_refill(r, s);
 }
 
 /* F15.v: game_engine_vehicle_placement_allowed (object_types.c:1180-1240, game_engine.c:7617-7648; src/mp_vehicles.h) over this map's vehicles.bin placements, by the
- * type of each palette row's vehi tag name. The set: MP_LEVEL_VEHICLE_SET (Slayer / Team Slayer: the warthog, game_engine.c:6058 / :6094). The Default set (all
- * 8 on Blood Gulch: ghost + scorpion models +355 KB RAM, +120 KB VRAM) is a test only until a boot row passes the gate (Lead 2026-11-03). One row a BSP load. */
+ * type of each palette row's vehi tag name. The set: MP_LEVEL_VEHICLE_SET (Slayer / Team Slayer: the warthog, game_engine.c:6058 / :6094). The Default set: all
+ * 8 on Blood Gulch, costs in F-NET-VEH-ALL. One row a BSP load. */
 #ifndef MP_LEVEL_VEHICLE_SET
 #define MP_LEVEL_VEHICLE_SET (-1)   /* -1: the variant's own (mp_vehicle_set_slayer); a test image may build it with MP_VEH_SET_DEFAULT */
 #endif
 static void mp_vehicles_filter(void) {
-    const int set = MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_vehicle_set_slayer(mp_live ? mp_live->game.v.teams : 0);
+    const int set = MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_live ? (int)mp_live->game.v.vehicle_set : mp_vehicle_set_slayer(0);   /* the GAME OPTIONS' choice on the type's own set */
+    /* online: the ticket's set (ROSTER flags), so both ends load and place the same; the dial-up limits depend on it (net_limits.h) */
+    const unsigned tf = mp_mode == 2 && mp_run ? mp_run->online.ticket.flags : 0u;
+    const int online_set = mp_mode != 2 || !mp_run ? set : !(tf & NET_LIMIT_VEHICLES) ? MP_VEH_SET_NONE : MP_LEVEL_VEHICLE_SET >= 0 ? set : (int)net_limit_vehicle_set(tf);
     unsigned kept = 0, unnamed = 0, per[MP_VEH_TYPES + 1] = { 0 };
     mp_veh_allowed = 0;
     for (unsigned pi = 0; pi < vehicle_defs.placement_count && pi < 64u; pi++) {
@@ -38934,12 +40143,13 @@ static void mp_vehicles_filter(void) {
         const char *name = t < vehicle_defs.type_count ? asset_tag_name(vehicle_defs.types[t].vehi_tag) : NULL;
         if (!name) { unnamed++; continue; }   /* no tag name in tagindex.bin: not placed (closed, so a missing name never puts the whole Default set down) */
         const int type = mp_vehicle_type_of_name(name);
-        if (!mp_vehicle_placement_allowed(set, type)) continue;
+        if (!mp_vehicle_placement_allowed(online_set, type)) continue;
         mp_veh_allowed |= 1ull << pi;
         kept++;
         per[type >= 0 ? type : MP_VEH_TYPES]++;
     }
-    printf("MP vehicles: set %d, %u of %u placements (warthog %u, ghost %u, scorpion %u, other %u, no name %u)\n", set, kept, (unsigned)vehicle_defs.placement_count,
+    mp_vehicle_soft_on = per[MP_VEH_GHOST] && per[MP_VEH_SCORPION];
+    printf("MP vehicles: set %d, %u of %u placements (warthog %u, ghost %u, scorpion %u, other %u, no name %u)\n", online_set, kept, (unsigned)vehicle_defs.placement_count,
            per[MP_VEH_WARTHOG], per[MP_VEH_GHOST], per[MP_VEH_SCORPION], kept - per[MP_VEH_WARTHOG] - per[MP_VEH_GHOST] - per[MP_VEH_SCORPION], unnamed);
 }
 
@@ -38971,6 +40181,10 @@ static float mp_level_rand(void *user) {   /* the start picker's random (xorshif
 static void mp_level_on_damage(void *user, int victim, int attacker, float amount) {
     mp_run_t *r = (mp_run_t *)user;
     const int v = mp_match_player(&r->match, victim);
+    if (mp_nv_runover) {
+        if (mp_nv_splat_by != GP_TARGET_NONE) attacker = mp_nv_splat_by;   /* physics.c:1153-1170 */
+        else if (v >= 0 && (unsigned)v < NET_MAX_PLAYERS) r->online.nv_empty_hit[v] = (int32_t)r->match.game.tick + 1;
+    }
     if (v != MP_NONE && v < MP_MAX_PLAYERS && amount > 0.0f) r->blow[v] = (int16_t)attacker;
     mp_match_on_damage(&r->match, victim, attacker, amount);
 }
@@ -38996,10 +40210,68 @@ static int mp_level_bot_slot(int p) {   /* the live actor of bot p's row, -1 non
     return a->occupied && a->id == (uint32_t)(p - 1) && a->state != GP_DEAD ? s : -1;
 }
 
+/* OpenCE players.c player_examine_nearby_objects runs for each player, and
+ * players_decide_pickups leaves collection to the server. DCE's small resident
+ * pool therefore needs every remote human's host-simulated body as well as cam. */
+static unsigned mp_level_pickup_peers(float out[][3]) {
+    if (mp_mode != 2 || !mp_run || mp_run->online.ticket.role != NET_ROLE_HOST) return 0;
+    unsigned n = 0;
+    for (unsigned p = 1; p < mp_run->online.ticket.humans; p++) {
+        if (!mp_run->match.game.p[p].in_game || !mp_run->match.game.p[p].alive) continue;
+        const int slot = mp_level_bot_slot((int)p);
+        if (slot < 0 || !mp_prediction_point(gameplay.actors[slot].pos)) continue;
+        memcpy(out[n++], gameplay.actors[slot].pos, 12);
+    }
+    return n;
+}
+
+/* Both humans use the loaded cyborg's weapon-class throw clip. MP's anim bake
+ * carries the primary key in spare bytes; old data must not silently use the
+ * rifle's former hardcoded timing. units.c unit_animation_set_state selects
+ * class slot 20; the idle's spare bytes preserve that exact target, including
+ * pistol/missile classes sharing the rifle-named clip in retail Blood Gulch. */
+static int mp_level_throw_begin(gthrow_t *t, unsigned kind) {
+    if (t->state != GTHROW_IDLE || kind >= WPN_TYPES) return 0;
+    if (mp_run) for (unsigned i = 0; i < model_count; ++i) {
+        const model_t *m = &models[i];
+        if (m->tag != mp_run->model_tag || !m->graph) continue;
+        const anim_set_t *s = &m->graph->set;
+        const int clip = anim_class_throw(s, m->stance_idle[kind]);
+        if (clip >= 0 && gthrow_begin_online(t, gameplay.tick,
+                anim_primary_key_frame(s, clip), anim_frame_count(s, clip))) return 1;
+        break;
+    }
+    snprintf(campaign_error, sizeof campaign_error, "MULTIPLAYER: grenade timing missing; rebake MP anims");
+    mp_leave = 1;
+    return 0;
+}
+
+/* Validate the loaded data before advertising LOADED. Initial rifle/pistol
+ * must exist; every other available throwable weapon needs its class clip.
+ * Temporary throw state checks the same timing path, with no gameplay effect. */
+static int mp_level_online_assets(void) {
+    if (weapon_def(WPN_RIFLE)->tag == WPN_NONE || weapon_def(WPN_PISTOL)->tag == WPN_NONE) {
+        snprintf(campaign_error, sizeof campaign_error, "MULTIPLAYER: starting weapon data missing");
+        return 0;
+    }
+    for (unsigned kind = 0; kind < WPN_TYPES; ++kind) {
+        const wpn_def_t *d = weapon_def(kind);
+        if (d->tag == WPN_NONE || (d->flags & WPN_FLAG_PREVENTS_GRENADES)) continue;
+        gthrow_t check = {0};
+        if (!mp_level_throw_begin(&check, kind)) return 0;
+    }
+    return 1;
+}
+
 /* The human's spawn loadout (players.c player_spawn + the variant's starting equipment: game_variant_options_default, game/game_engine.c:4155-4156, primary the
  * assault rifle, secondary the pistol; the frag grenades the globals' 2 under game_engine_postspawn_player_update's cap, mp_spawn_grenade_max, HYPOTHESIS the 2). */
 static void mp_level_human_loadout(void) {
     mp_loadout_give(&weapon, WPN_RIFLE, WPN_PISTOL);   /* both owned, the rifle in hand, a new weapon's rounds (src/mp_loadout.h: her b3 note 15, the rifle's slot was never owned) */
+    if (mp_mode == 2 && mp_run) {
+        memset(mp_run->online.local_slots, WPN_TYPES, sizeof mp_run->online.local_slots);
+        mp_run->online.local_slots[0] = WPN_RIFLE; mp_run->online.local_slots[1] = WPN_PISTOL;
+        mp_run->online.dead_killer[0] = NET_SNAP_NO_PLAYER; mp_run->online.dead_flags[0] = 0; mp_run->online.dead_voc[0] = 0;
+    }
     gameplay.player.grenades = (uint8_t)mp_spawn_grenade_max(mp_live ? mp_live->game.count : 1u, 2);
     gameplay.player.plasma_grenades = 0;
     viewmodel_init(); zoom_level = -1;
@@ -39018,11 +40290,27 @@ static void mp_level_human_spawn(const mp_start_t *s) {
     mp_level_human_loadout();
     gameplay.player.camo = 0.0f; gameplay.player.camo_ticks = 0; gameplay.player.camo_cause = 0;   /* a new unit: no camo, cause default (units.c unit_new) */
     mp_match_human_spawned(mp_live);
+    if (mp_mode == 2 && mp_run && mp_run->online.ticket.role == NET_ROLE_HOST)
+        mp_authority_spawn(&mp_run->online.authority, 0);
 }
 
+/* The guest's own shot on foot, late by the round trip: its sound and first-person flash, as the local frame's own (WPN_EV_FIRE). One a SNAP. Dry fire and melee are not shown. */
+static void mp_level_guest_own_shot(void) {
+    const wpn_trigger_def_t *t = weapon_trigger(weapon.kind, 0);
+    /* issue 29: a passenger fires this weapon too (mp_level_remote_passenger_fire), and its counter on SNAP is not read for it. At a gun the events show the gun's shots instead. */
+    if (!t || (player_vehicle >= 0 && vehicles.v[player_vehicle].gunner == 0)) return;
+    if (t->effects[0].fire_sound != WPN_NONE) sfx_play(t->effects[0].fire_sound, 220, 128);
+    float muzzle[3];
+    player_hand_muzzle(muzzle);
+    fx_muzzle(&fx_pool, muzzle, !t->hitscan);
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+    printf("GUEST own shot kind=%u mag=%d heat=%.3f veh=%d\n", weapon.kind, weapon.mag, (double)weapon.heat, player_vehicle);
+#endif
+}
 /* game_engine.c:5378-5417 game_engine_weapon_fired, one shot of the human's weapon (weapons.c:2755-2765): the radar's firing tick (motion_sensor.c:1018) and the camo ding of the weapon in hand. */
 static void mp_level_human_fired(void) {
     mp_human_fired = (int32_t)gameplay.tick;
+    mp_fx_note(-1, NET_SNAP_EV_SHOT);
     const unsigned k = weapon.kind;
     const wpn_def_t *d = k < WPN_TYPES ? weapon_def(k) : NULL;
     mp_camo_fired(&gameplay.player.camo, &gameplay.player.camo_cause, mp_camo_decrease(mp_run && k < WPN_TYPES ? mp_run->camo_ding[k] : 0.0f, d ? d->flags : 0u));
@@ -39036,6 +40324,10 @@ static void mp_level_colours(mp_run_t *r, int human_row) {
     const int n = r->match.game.count < MP_MAX_PLAYERS ? r->match.game.count : MP_MAX_PLAYERS;
     for (int p = 1; p < n; p++) { mp_colour_row[p] = (uint8_t)mp_bot_colour_row(r->bot[p - 1].persona); used |= 1u << mp_colour_row[p]; }
     mp_colour_row[0] = (uint8_t)(human_row >= 0 && human_row < MP_PROFILE_COLOURS ? (unsigned)human_row : mp_unique_colour(used, mp_level_rand, r));
+    if (mp_mode == 2) {   /* a network match: each human's row from the host's roster (net_roster.h), the same on every console; the bots keep theirs */
+        const mp_net_ticket_t *t = &r->online.ticket;
+        for (int p = 0; p < n; p++) { const int w = mp_snapshot_slot(t->me, (unsigned)p); if (w >= 0 && (unsigned)w < t->humans) mp_colour_row[p] = (uint8_t)net_colour_row(t->player[w].colour); }
+    }
     printf("MP colours: %s, you profile row %u\n", r->match.game.v.teams ? "team red / blue" : "free for all", (unsigned)mp_colour_row[0]);
 }
 
@@ -39087,6 +40379,28 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     r->blow[p] = GP_TARGET_NONE;
     mp_bot_trigger_arm(&r->trig[p - 1], r->gun.magazine, r->gun_reserve);
     r->pitch[p - 1] = 0.0f;
+    if (mp_mode == 2) {
+        mp_remote_t *o = mp_level_remote(r, p);
+        const int host = r->online.ticket.role == NET_ROLE_HOST;
+        r->online.dead_killer[p] = NET_SNAP_NO_PLAYER; r->online.dead_flags[p] = 0; r->online.dead_voc[p] = 0;
+        if (!host || o) { a->ai_flags |= GP_AI_REMOTE_HUMAN; amove_reset((unsigned)slot); }   /* a guest's bodies are all drawn from SNAP; a host's bot rows keep the bot path */
+        if (host) mp_authority_spawn(&r->online.authority, (unsigned)p);
+        if (o) {
+            mp_motion_reset(&o->motion);
+            if (!weapon_defs_loaded() || mp_weapon_spawn(&o->arms, WPN_RIFLE, WPN_PISTOL,
+                    r->rng ^ (uint32_t)r->match.game.tick ^ 0x9e3779b9u ^ (uint32_t)p * 40503u) != 2) {
+                snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote loadout unavailable"); mp_leave = 1; return -1;
+            }
+            a->weapon = (uint8_t)o->arms.weapon.kind;
+            o->fired = INT32_MIN / 2;
+            o->buttons = 0;
+            r->online.authority.player[p].grenades = r->gren[p - 1];
+            r->online.authority.player[p].plasma = 0;
+            r->online.authority.player[p].grenade_type = 0;
+            net_input_host_reset(&o->input); /* old-life held/pending actions cannot drive the new unit */
+            mp_prediction_host_reset(&o->prediction);
+        }
+    }
     return 0;
 }
 
@@ -39182,6 +40496,7 @@ static void mp_level_kill_feed(mp_run_t *r, const mp_kill_msgs_t *msgs, int dead
 /* F15.y: player p's death sound (unit_dialogue.c:733 unit_make_damage_sound, local on every machine: :1032): its body's voice (mp_player_female), the slot of
  * `voc`, at `at` (a bot's head: aivox.c start_sound's volume and pan) or the human's own (`own`: full, centred). Out of earshot or no slot: nothing. */
 __attribute__((noinline)) static void mp_deathvox_play(int p, int voc, const float at[3], int own) {
+    if (mp_mode == 2 && mp_run && mp_run->online.ticket.role == NET_ROLE_HOST && p >= 0 && p < NET_MAX_PLAYERS) mp_run->online.dead_voc[p] = (uint8_t)mp_dv_wire(voc);
     const int s = mp_dv_slot(&aivox, mp_dv_voice(&aivox, mp_player_female(p)), voc);
     if (s < 0) return;
     int volume = 255, pan = 128;
@@ -39221,10 +40536,62 @@ static void mp_deathvox_sample(const mp_run_t *r) {
 }
 
 static void mp_level_mode_died(mp_run_t *r, int p, int killer);   /* the game type's death hook (below mp_level_step's helpers) */
+/* F15.b, host and offline only: what a dead unit leaves. The held weapon after its delay, the others at once (a spent one deleted), the grenades as one pickup a type (the campaign's
+ * one-pickup departure). Not carried to a guest yet (F-NET-GUEST-ITEMS). */
+static void mp_drop_grenades(unsigned type, unsigned count, const float pos[3]) {
+    if (!count) return;
+    const float at[3] = { pos[0] + 0.12f + 0.12f * (float)type, pos[1] + 0.12f, pos[2] };
+    gameplay_spawn_pickup(&gameplay, mp_drop_id(), 0, GP_PICKUP_GRENADE + type, count, at);
+}
+static void mp_drop_arms(const weapon_t *w, uint32_t body, unsigned delay, const float pos[3]) {
+    for (unsigned k = 0; k < WPN_TYPES; k++) {
+        const int held = k == w->kind;
+        if (!held && !w->slots[k].owned) continue;
+        const wpn_def_t *d = weapon_def(k);
+        if (!d || d->tag == WPN_NONE) continue;
+        const int battery = d->rounds_loaded_maximum <= 0, mag = held ? w->mag : w->slots[k].mag, reserve = held ? w->reserve : w->slots[k].reserve;
+        const float age = held ? w->age : w->slots[k].age;
+        if (!mp_drop_worth(battery, mag, reserve, age)) continue;
+        const float at[3] = { pos[0], pos[1] + (held ? 0.0f : -0.15f), pos[2] };
+        actor_drop_weapon(body, held ? delay : 0u, k, battery ? 0u : (unsigned)reserve, battery ? 0u : (unsigned)mag, battery ? (unsigned)(age * 255.0f + 0.5f) : 0u, at);
+    }
+}
+static void mp_level_death_drops(const gameplay_actor_t *dead, unsigned delay, const float pos[3]) {
+    mp_run_t *r = mp_run;
+    if (!r || mp_level_guest()) return;
+    const int slot = (int)(dead - gameplay.actors);
+    const int p = r->match.player_of_actor[slot];
+    if (p < 1 || p >= r->match.game.count) return;
+    const mp_remote_t *o = mp_level_remote(r, p);
+    if (o) {   /* a guest's human: the host holds its arms */
+        mp_drop_arms(&o->arms.weapon, dead->id, delay, pos);
+        mp_drop_grenades(0, r->online.authority.player[p].grenades, pos);
+        mp_drop_grenades(1, r->online.authority.player[p].plasma, pos);
+        return;
+    }
+    const mp_bot_trigger_t *t = &r->trig[p - 1];
+    const wpn_def_t *d = r->gun_kind < WPN_TYPES ? weapon_def(r->gun_kind) : NULL;
+    if (d && d->tag != WPN_NONE && mp_drop_worth(d->rounds_loaded_maximum <= 0, t->rounds, t->reserve, 0.0f))
+        actor_drop_weapon(dead->id, delay, r->gun_kind, d->rounds_loaded_maximum <= 0 ? 0u : (unsigned)t->reserve, d->rounds_loaded_maximum <= 0 ? 0u : (unsigned)t->rounds, 0u, pos);
+    mp_drop_grenades(0, r->gren[p - 1], pos);
+}
+
 static void mp_level_died(mp_run_t *r, int p) {
     int credited = MP_NONE;
     const mp_kill_msgs_t msgs = mp_match_died(&r->match, p, r->blow[p], &credited);
+    if (mp_mode == 2 && r->online.ticket.role == NET_ROLE_HOST && p >= 0 && (unsigned)p < NET_MAX_PLAYERS) {
+        r->online.dead_killer[p] = credited >= 0 && (unsigned)credited < NET_MAX_PLAYERS ? (uint8_t)credited : NET_SNAP_NO_PLAYER;
+        r->online.dead_flags[p] = credited >= 0 && (unsigned)credited < NET_MAX_PLAYERS && !mp_enemies(&r->match.game, p, credited)
+            ? NET_SNAP_FRIENDLY_FIRE : 0;
+        if (r->online.nv_empty_hit[p] && r->match.game.tick + 1 - r->online.nv_empty_hit[p] <= 2 && (credited < 0 || credited == p))
+            r->online.dead_flags[p] |= NET_SNAP_KILLED_BY_VEHICLE;   /* NDc:3383 */
+    }
     r->blow[p] = GP_TARGET_NONE;
+    if (p == 0) {   /* F15.b: the host's own human; no death clip here to time the held weapon by, so it falls at once */
+        mp_drop_arms(&weapon, GP_INVALID_ID, 0u, gameplay.player_pos);
+        mp_drop_grenades(0, gameplay.player.grenades, gameplay.player_pos);
+        mp_drop_grenades(1, gameplay.player.plasma_grenades, gameplay.player_pos);
+    }
     if (p == 0) mp_deathvox_play(0, mp_dv_voc(gameplay.player.hit_ownerless, 0, 0, mp_dv_severe(&mp_dv, 0)), cam, 1);   /* F15.y: the human's (a bot's: voice_event) */
     mp_level_kill_feed(r, &msgs, p, credited);
     mp_level_mode_died(r, p, credited);
@@ -39247,7 +40614,7 @@ static uint8_t mp_level_noise(unsigned kind) {
 static float mp_player_camo(const mp_run_t *r, int i);   /* below, with the markers */
 static void mp_bots_camo_tick(mp_run_t *r) {
     const int n = r->match.game.count;
-    for (int b = 0; b + 1 < n; b++) {
+    for (int b = (int)mp_level_humans(r) - 1; b + 1 < n; b++) {   /* bot rows only: a remote human has no local powerup authority yet */
         const int s = mp_level_bot_slot(b + 1);
         if (s < 0) { r->bot_camo[b] = 0.0f; r->bot_camo_ticks[b] = 0; r->bot_camo_cause[b] = 0; continue; }
         mp_camo_hit(&r->bot_camo[b], r->bot_camo_ticks[b], gameplay.actor_camo_damage[s]);   /* units.c:7050: the hits since the last tick (gameplay.c cause_damage) */
@@ -39289,11 +40656,573 @@ static void mp_level_bodies(mp_run_t *r) {
         b->alive = m->game.p[p].alive;
         memcpy(b->pos, a->pos, 12);
         for (int k = 0; k < 3; k++) b->vel[k] = a->vel[k] * 30.0f;
-        b->firing = r->trig[p - 1].held || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
-        b->noise = mp_level_noise(r->gun_kind);
+        const mp_remote_t *o = mp_level_remote((mp_run_t *)r, p);
+        b->firing = (o ? (int32_t)gameplay.tick - o->fired <= 1 : r->trig[p - 1].held) || gthrow_busy(&r->gthrow[p - 1]);   /* a throw running shows on the radar (motion_sensor.c:1018) */
+        b->noise = mp_level_noise(o ? o->arms.weapon.kind : r->gun_kind);
         b->camo = mp_player_camo(r, p) > 0.5f;   /* actor_perception.c:4066 for a bot body too: the camouflage pickup, the variant's always invisible, the ball's trait */
     }
 }
+
+/* Host state, not the guest's requested weapon/position/vitality. Local human
+ * vitality is percent; actor vitality is absolute tag units. Velocities in both
+ * gameplay bodies already use world units per tick (no extra /30).
+ * OpenCE network_distributed.c:1691-1762 distributed_state_from_player.
+ * PREDICTED stays clear until client prediction is actually reconciled. */
+static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net_snap_player_t out[NET_MAX_PLAYERS]) {
+    memset(out, 0, NET_MAX_PLAYERS * sizeof *out);
+    mp_weapon_slots_sync(r->online.local_slots, &weapon);
+    const unsigned n = r->match.game.count;
+    for (unsigned p = 0; p < n && p < NET_MAX_PLAYERS; p++) {
+        net_snap_player_t *s = &out[p];
+        s->player = (uint8_t)p; s->killer = NET_SNAP_NO_PLAYER; s->weapon = NET_INPUT_NONE; s->kind = NET_SNAP_NO_KIND;
+        if (!r->match.game.p[p].in_game) { s->unit_flags = NET_SNAP_UNIT_GONE; continue; }
+        const int slot = p ? mp_level_bot_slot((int)p) : -1;
+        const int alive = r->match.game.p[p].alive && (p ? slot >= 0 : !gameplay.player.dead);
+        if (!alive) {
+            /* The host's body can read dead a tick before mp_level_died plays its cry: the same pick here. */
+            if (!p && !r->online.dead_voc[0]) r->online.dead_voc[0] = (uint8_t)mp_dv_wire(mp_dv_voc(gameplay.player.hit_ownerless, 0, 0, mp_dv_severe(&mp_dv, 0)));
+            s->killer = r->online.dead_killer[p]; s->flags = (uint8_t)(r->online.dead_flags[p] | (r->online.dead_voc[p] & NET_SNAP_DEAD_VOC_MASK) << NET_SNAP_DEAD_VOC_SHIFT);
+            continue;
+        }
+        s->flags = NET_SNAP_ALIVE | NET_SNAP_PLACED;
+        if (gthrow_busy(p ? &r->gthrow[p-1] : &player_throw)) s->unit_flags |= MP_AUTH_THROWING;
+        if (mp_level_mode_online(r) && mp_level_holds(r, (int)p)) s->unit_flags |= NET_SNAP_CARRIER;
+        if (p == 0) {
+            const gameplay_player_t *a = &gameplay.player;
+            memcpy(s->pos, gameplay.player_pos, sizeof s->pos); memcpy(s->vel, gameplay.player_vel, sizeof s->vel);
+            s->yaw = yaw; s->pitch = pitch; s->body = a->health * 0.01f; s->shield = a->shield * 0.01f;
+            s->weapon = mp_weapon_selected_slot(r->online.local_slots, &weapon);
+            s->kind = weapon.kind < WPN_TYPES && s->weapon != NET_INPUT_NONE ? (uint8_t)weapon.kind : NET_SNAP_NO_KIND;
+            s->camo = a->camo;
+            if (a->camo_ticks) s->unit_flags |= NET_SNAP_CAMOUFLAGED;
+            if (a->over_charging) s->flags |= NET_SNAP_SHIELD_OVER_CHARGING;
+            if (!a->shield_off && !a->over_charging && !a->shield_stun && a->shield > 0.0f && a->shield < 100.0f)
+                s->flags |= NET_SNAP_SHIELD_CHARGING;
+            if (player_vehicle >= 0) s->flags &= (uint8_t)~NET_SNAP_PLACED;   /* vehicle state needs its own replication */
+            if (a->crouched) s->buttons |= NET_INPUT_CROUCH;
+            if (co->pressed & (1u << ACT_JUMP)) s->buttons |= NET_INPUT_JUMP;
+            if (co->held & (1u << ACT_FIRE)) s->buttons |= NET_INPUT_FIRE;
+            if ((co->held | co->pressed) & (1u << ACT_RELOAD)) s->buttons |= NET_INPUT_RELOAD;
+            if (co->pressed & (1u << ACT_MELEE)) s->buttons |= NET_INPUT_MELEE;
+            if (co->pressed & (1u << ACT_GRENADE)) s->buttons |= NET_INPUT_GRENADE;
+            if (co->pressed & (1u << ACT_SWITCH_WEAPON)) s->buttons |= NET_INPUT_SWAP;
+        } else {
+            const gameplay_actor_t *a = &gameplay.actors[slot];
+            mp_remote_t *o = mp_level_remote(r, (int)p);
+            memcpy(s->pos, a->pos, sizeof s->pos); memcpy(s->vel, a->vel, sizeof s->vel);
+            s->yaw = a->yaw; s->pitch = r->pitch[p - 1];
+            s->body = a->max_body > 0.0f ? shz_divf(a->health, a->max_body) : 0.0f;
+            s->shield = a->max_shield > 0.0f ? shz_divf(a->shield, a->max_shield) : 0.0f;
+            s->kind = a->weapon < WPN_TYPES ? a->weapon : NET_SNAP_NO_KIND;
+            if (a->ai_flags & GP_AI_SEATED) s->flags &= (uint8_t)~NET_SNAP_PLACED;   /* NDc:1715 riding: its position is the seat's */
+            if (o) {
+                s->weapon = mp_weapon_selected_slot(o->arms.slot_kind, &o->arms.weapon);
+                s->buttons = o->buttons;
+                if (mp_prediction_host_echo(&o->prediction, (uint32_t)r->match.game.tick,
+                        r->online.authority.player[p].life, &s->predicted_time)) s->flags |= NET_SNAP_PREDICTED;
+                /* Remote human powerups still need authoritative inventory/events. */
+            } else {
+                s->camo = r->bot_camo[p - 1];
+                if (r->bot_camo_ticks[p - 1]) s->unit_flags |= NET_SNAP_CAMOUFLAGED;
+                if (r->trig[p - 1].held) s->buttons |= NET_INPUT_FIRE;
+            }
+            if (!a->shield_stun && a->shield > 0.0f && a->shield < a->max_shield) s->flags |= NET_SNAP_SHIELD_CHARGING;
+        }
+        if (s->shield <= 0.0f) s->flags |= NET_SNAP_SHIELD_DEPLETED;
+    }
+}
+
+/* Rules/identity/inventory accompany poses. A generation advances only when
+ * its actual human/actor spawn succeeds, never because we sent another frame.
+ * This repeats current state, not transient shot/kill/pickup presentation. */
+/* A guest at a gun: its hands are empty there, so charge_ticks carries the gun's heat, no new byte (mp_net_vehicles.h). */
+MP_NV_SMALL static void mp_level_gun_heat(unsigned i, mp_authority_player_t *d) {
+    const int slot = mp_level_bot_slot((int)i);
+    const int vi = slot >= 0 && actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
+    if (vi < 0 || vehicle_ai_gunner(&vehicles.v[vi]) != slot) return;
+    const wpn_mount_t *m = vehicle_mount(&vehicles.v[vi]);
+    if (m) { const vehweapon_t *w = vehicle_gun_state(vi, m); d->charge_ticks = mp_nv_heat_pack(w->heat, w->overheated); }
+}
+static void mp_level_snapshot_authority(mp_run_t *r) {
+    mp_authority_t *a = &r->online.authority;
+    const mp_game_t *g = &r->match.game;
+    a->rules_tick = g->tick; a->over = g->over; a->end_ticks = r->end_ticks; a->in_game = 0;
+    a->team_score[0] = g->team_score[0]; a->team_score[1] = g->team_score[1];
+    for (unsigned i = 0; i < g->count && i < NET_MAX_PLAYERS; i++) {
+        const mp_player_t *p = &g->p[i];
+        mp_authority_player_t *d = &a->player[i];
+        if (p->in_game) a->in_game |= (uint8_t)(1u << i);
+        d->score = p->score; d->respawn = p->respawn_timer; d->speed = p->speed;
+        d->kills = p->kills; d->deaths = p->deaths; d->suicides = p->suicides; d->betrayals = p->betrayals;
+        d->team = (uint8_t)p->team;
+        if (i >= r->online.ticket.humans) continue;   /* a bot's inventory stays here: its body shows the kind in hand */
+        const mp_remote_t *o = i ? &r->online.remote[i - 1] : NULL;
+        mp_authority_inventory(d, o ? &o->arms.weapon : &weapon, o ? o->arms.slot_kind : r->online.local_slots);
+        d->grenades = o ? r->gren[i - 1] : gameplay.player.grenades;
+        if (!i) { d->plasma = gameplay.player.plasma_grenades; d->grenade_type = gameplay.player.grenade_type; }
+        if (o) mp_level_gun_heat(i, d);
+        const int zoom = o ? o->arms.zoom : zoom_level;
+        d->zoom = zoom >= -1 && zoom <= 127 ? (int8_t)zoom : NET_INPUT_NONE;
+    }
+}
+
+/* OpenCE distributed_handle_unit_state: a new host unit replaces the old life;
+ * death presentation never calls mp_match_died (the host already scored it).
+ * Echoed host-accepted predictions correct against local position history.
+ * Host prediction acceptance and remote interpolation remain launch gates.
+ * Apply before frame-local controls, including their fall state. */
+static void mp_level_guest_damage(mp_run_t *r) {
+    const mp_damage_event_t *e;
+    while ((e = mp_damage_peek(&r->online.damage_rx)) != NULL) {
+        const uint32_t life = r->online.guest_life[0];
+        if (!life || (e->life != life && e->life - life < UINT32_C(0x80000000))) break; /* future spawn awaits SNAP */
+        if (e->life == life) {
+            /* A correction at/after the hit already contains its impulse.
+             * Health, death, score and inventory are never replayed here. */
+            const uint32_t newer = e->tick - r->online.damage_velocity_tick;
+            if (!gameplay.player.dead && (!r->online.damage_velocity_valid ||
+                    (newer && newer < UINT32_C(0x80000000)))) {
+                const shz_vec3_t impulse = shz_vec3_add(mp_prediction_vector(gameplay.player.knock),
+                    mp_prediction_vector(e->impulse));
+                memcpy(gameplay.player.knock, impulse.e, sizeof gameplay.player.knock);
+            }
+            const uint32_t age = (uint32_t)r->online.authority.rules_tick - e->tick;
+            const unsigned elapsed = age < UINT32_C(0x80000000) ? age : 0;
+            gameplay.player.stun_ticks = !gameplay.player.dead && elapsed < e->stun_ticks ? (uint16_t)(e->stun_ticks - elapsed) : 0;
+            gameplay.player.body_stun = gameplay.player.stun_ticks ? e->stun : 0.0f;
+            memcpy(gameplay.player.hit_source, e->source, sizeof e->source);
+            gameplay.player.hit_ownerless = (e->flags & MP_DAMAGE_OWNERLESS) != 0;
+            gameplay.player.hit_serial++;
+            if (!gameplay.player.dead) {
+                gameplay.player.damage_flash = 0.5f;
+                rumble_player_damage(e->effect, e->scale);
+            }
+            zoom_level = -1;
+            r->online.damage_hit_tick = e->tick; r->online.damage_hit_valid = 1;
+        }
+        (void)mp_damage_applied(&r->online.damage_rx, gameplay.tick); /* old life is retired, never replayed */
+    }
+}
+
+/* A player whose console left: no body, no row, never back this match. Both ends. */
+static void mp_level_gone(mp_run_t *r, int p) {
+    if (p < 1 || p >= r->match.game.count || !r->match.game.p[p].in_game) return;
+    if (r->online.ticket.role == NET_ROLE_HOST) mp_level_mode_died(r, p, MP_NONE);   /* the flag or ball it held drops where it stood */
+    const int slot = r->match.actor_of[p];
+    if (slot >= 0 && slot < GP_MAX_ACTORS) {
+        if (actor_vehicle[slot]) vehicle_actor_leave(slot);   /* its seat goes free; the vehicle stops taking its INPUT */
+        r->match.player_of_actor[slot] = -1;
+    }
+    forget_actor((uint32_t)(p - 1));
+    r->match.actor_of[p] = -1;
+    r->match.game.p[p].alive = 0; r->match.game.p[p].in_game = 0;
+    r->body[p].alive = 0; r->gthrow[p - 1].state = GTHROW_IDLE;
+    mp_attackers_clear(&r->match.att[p]);
+    printf("MULTIPLAYER: player %d left the match\n", p);
+}
+
+/* The names, colours and SEX of whoever sits now, on this console's player order (F-NET-REJOIN). */
+static void mp_level_roster_looks(mp_run_t *r) {
+    const mp_net_ticket_t *t = &r->online.ticket;
+    const unsigned me = t->me;
+    r->match.game.name[0] = mp_hud_wire_name(me, t->humans, t->player[me].name);
+    for (int p = 1; p < r->match.game.count; p++) {
+        const unsigned wire = (unsigned)mp_snapshot_slot(me, (unsigned)p);
+        r->match.game.name[p] = mp_hud_wire_name(wire, t->humans, wire < NET_MAX_HUMANS ? t->player[wire].name : NULL);
+        r->bot[p - 1].persona = (uint8_t)(wire ? wire - 1u : me - 1u);
+    }
+    unsigned wf = 0;
+    for (unsigned w = 0; w < t->humans; w++) if (t->player[w].colour & NET_COLOUR_FEMALE) wf |= 1u << w;
+    mp_female_players = net_roster_female_mask(mp_female_players, wf, me, t->humans, r->match.game.count);
+    for (int p = 0; p < r->match.game.count; p++) {
+        const int w = mp_snapshot_slot(me, (unsigned)p);
+        if (w >= 0 && (unsigned)w < t->humans) mp_colour_row[p] = (uint8_t)net_colour_row(t->player[w].colour);
+    }
+}
+/* Host: a console sits in slot p. A bot there leaves first; its team's score stays with the team. A rejoin keeps every number; a new occupant starts from zero. The rules' spawn gate brings it in. */
+static void mp_level_seat(mp_run_t *r, int p, int fresh) {
+    mp_game_t *g = &r->match.game;
+    if (p >= g->count) {
+        int side[2] = { 0, 0 };
+        for (int i = 0; i < g->count; i++) if (g->p[i].in_game) side[g->p[i].team & 1]++;
+        g->p[p].team = (int8_t)(g->v.teams ? (side[1] < side[0] ? 1 : 0) : p);
+        g->count = (uint8_t)(p + 1);
+        mp_colour_row[p] = 0;
+    } else mp_level_gone(r, p);
+    mp_player_t *pl = &g->p[p];
+    if (fresh) {
+        const int8_t team = pl->team;
+        memset(pl, 0, sizeof *pl);
+        pl->team = team; pl->speed = 1.0f; pl->last_kill_tick = MP_NONE;
+        if (!g->v.teams) g->team_score[p] = 0;
+        if (g->v.mode == MP_MODE_RACE) { mp_race_t *q = &r->mode_st.race; q->bits[p] = 0; q->laps[p] = 0; q->first[p] = 0xFF; q->lap_start[p] = g->tick; q->last_lap[p] = q->best_lap[p] = 0; }   /* the bot's laps go with it: mp_race_mirror would give them back as score */
+        mp_authority_player_t *a = &r->online.authority.player[p];
+        const uint32_t life = a->life;
+        memset(a, 0, sizeof *a);
+        a->life = life; a->speed = 1.0f; a->team = (uint8_t)team;
+    }
+    pl->in_game = 1; pl->alive = 0; pl->respawn_timer = 0;
+    r->online.dead_killer[p] = NET_SNAP_NO_PLAYER; r->online.dead_flags[p] = 0; r->online.dead_voc[p] = 0; r->online.fx_ev[p] = 0;
+    mp_remote_t *o = &r->online.remote[p - 1];
+    memset(o, 0, sizeof *o);
+    net_input_host_reset(&o->input); mp_motion_reset(&o->motion); net_rate_reset(&o->snapshot_rate);
+    o->fired = INT32_MIN / 2;
+    r->match.actor_of[p] = -1;
+    printf("MULTIPLAYER: player %d %s the match, %d players\n", p, fresh ? "joined" : "is back in", g->count);
+}
+/* Every frame of a network match: the host's new list reaches this console's rows. A guest's bodies and scores follow from SNAP and RULES of the new size. */
+static void mp_level_roster_follow(mp_run_t *r) {
+    mp_net_ticket_t *t = &r->online.ticket;
+    unsigned seated, fresh;
+    if (!r->ready || !mp_net_roster_sync(t, &seated, &fresh)) return;
+    if (t->role == NET_ROLE_HOST) {
+        for (int p = 1; p < (int)t->humans; p++) if (seated >> p & 1u) mp_level_seat(r, p, (int)(fresh >> p & 1u));
+    } else {
+        for (int p = r->match.game.count; p < (int)t->humans + t->bots && p < MP_MAX_PLAYERS; p++) { r->match.game.p[p].speed = 1.0f; r->match.game.p[p].last_kill_tick = MP_NONE; r->match.actor_of[p] = -1; }
+        r->match.game.count = (uint8_t)(t->humans + t->bots);
+    }
+    mp_level_roster_looks(r);
+    printf("MULTIPLAYER roster: %u humans %u bots, you slot %u\n", (unsigned)t->humans, (unsigned)t->bots, (unsigned)t->me);
+}
+
+/* One body this console draws from SNAP. 0: the body pool was full, retry this inbox. */
+static int mp_level_guest_proxy(mp_run_t *r, int p, const net_snap_player_t *s, uint32_t life) {
+    if (s->unit_flags & NET_SNAP_UNIT_GONE) { mp_level_gone(r, p); return 1; }
+    int slot = mp_level_bot_slot(p);
+    if (s->flags & NET_SNAP_ALIVE) {
+        if (life != r->online.guest_life[p] || slot < 0) {
+            mp_start_t start; memset(&start, 0, sizeof start);
+            memcpy(start.pos, s->pos, sizeof start.pos); start.facing = s->yaw;
+            if (mp_level_bot_spawn(r, p, &start) < 0) return 0;
+            slot = mp_level_bot_slot(p);
+            if (slot < 0) return 0;
+        }
+        gameplay_actor_t *a = &gameplay.actors[slot];
+        mp_guest_actor(a, s); r->pitch[p - 1] = s->pitch;
+        a->weapon = s->kind == NET_SNAP_NO_KIND ? GP_NO_WEAPON : s->kind;
+        r->bot_camo[p - 1] = s->camo;
+        memcpy(r->body[p].pos, s->pos, sizeof s->pos);   /* a dead entry has no position: its cry comes from here */
+        {   /* cosmetic: its shots since the last SNAP; at a vehicle gun, the gun's */
+            const float eye[3] = { s->pos[0], s->pos[1], s->pos[2] + 0.62f };
+            mp_fx_guest(r, s->player, s->events, eye, s->yaw, s->pitch, s->kind, slot, (a->ai_flags & GP_AI_SEATED) && actor_vehicle[slot] && vehicle_ai_gunner(&vehicles.v[actor_vehicle[slot] - 1]) == slot ? actor_vehicle[slot] - 1 : -1);
+        }
+    } else if (slot >= 0) {
+        gameplay_actor_t *a = &gameplay.actors[slot];
+        a->state = GP_DEAD; a->health = a->shield = 0.0f; a->death_age = 0.0f;
+        memset(a->death_dir, 0, sizeof a->death_dir); /* damage direction is not in this packet */
+        unsigned unused_delay;
+        (void)actor_death_start(slot, a, &unused_delay);
+        campaign_set_dead(&campaign, a->id);
+        r->match.player_of_actor[slot] = -1; r->match.actor_of[p] = -1;
+        mp_attackers_clear(&r->match.att[p]);
+    }
+    return 1;
+}
+
+static void mp_level_guest_mode(mp_run_t *r, const mp_snapshot_t *snap, unsigned me);   /* below, with the type's other helpers */
+static void mp_level_guest_apply(float *fall_speed, int *grounded) {
+    mp_run_t *r = mp_run;
+    if (!mp_level_guest() || mp_leave || r->online.ticket.proto != NET_PROTO ||
+            mp_net_match_state(&r->online.ticket) != 1 || !r->online.snapshot.clock.valid) return;
+    const mp_snapshot_t *snap = &r->online.snapshot;
+    if (r->online.guest_valid && r->online.guest_tick == snap->clock.tick) {
+        mp_level_guest_damage(r); return; /* reliable data can arrive without a new snapshot */
+    }
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+    mp_ceil_snaps++;
+#endif
+    const unsigned me = mp_level_me(r), n = r->match.game.count;
+    const net_snap_player_t *local = mp_snapshot_local(snap, me, 0);
+    if (player_vehicle >= 0) {   /* at a vehicle gun the host fires for this guest too: its shots come back here. On foot the guest's frame runs no weapon_update: mp_level_guest_own_shot shows its own from the host's numbers. */
+        const float eye[3] = { local->pos[0], local->pos[1], local->pos[2] + 0.62f };
+        mp_fx_guest(r, r->online.ticket.me, local->events, eye, local->yaw, local->pitch, local->kind, -1, vehicles.v[player_vehicle].gunner == 0 ? player_vehicle : -1);
+    } else if (r->online.ticket.me < NET_MAX_PLAYERS) { r->online.fx_ev[r->online.ticket.me] = local->events; r->online.fx_seen |= (uint8_t)(1u << r->online.ticket.me); }
+    const mp_authority_player_t *la = mp_authority_local(&r->online.authority, snap, me, 0);
+    const int local_new = la->life != r->online.guest_life[0];
+    for (unsigned p = 1; p < n; p++) {
+        const unsigned wire = (unsigned)mp_snapshot_slot(me, p);
+        if (!mp_level_guest_proxy(r, (int)p, &snap->wire[wire], r->online.authority.player[wire].life)) return;
+    }
+    if (local->flags & NET_SNAP_ALIVE) {
+        if (local_new || !r->online.guest_valid) {
+            player_head = (local->buttons & NET_INPUT_CROUCH) ? COLL_CROUCH_HEAD : COLL_HEAD;
+            crouch_latched = (local->buttons & NET_INPUT_CROUCH) != 0;
+            mp_start_t start; memset(&start, 0, sizeof start);
+            memcpy(start.pos, local->pos, sizeof start.pos); start.facing = local->yaw;
+            mp_level_human_spawn(&start);
+            amove_reset(AMOVE_PLAYER_BODY);
+            memset(&player_throw, 0, sizeof player_throw);
+            land_freeze = grounded_ticks = walk_speed_ticks = 0.0f;
+            mp_prediction_reset(&r->online.prediction, la->life);
+            r->online.damage_velocity_valid = r->online.damage_hit_valid = 0;
+            memset(gameplay.player.knock, 0, sizeof gameplay.player.knock);
+            gameplay.player.stun_ticks = 0; gameplay.player.body_stun = 0.0f;
+        }
+        const int rebase = r->online.nv_rebase && (local->flags & NET_SNAP_PLACED);   /* just out of a seat: the host's spot */
+        if (rebase) r->online.nv_rebase = 0;
+        const int new_life = local_new || !r->online.guest_valid || rebase;
+        const int lift = player_grounded && player_lift.ticks == ELEVATOR_STICKY_TICKS ? player_lift.device : -1;
+        if (new_life) memcpy(gameplay.player_pos, local->pos, sizeof local->pos);
+        const int corrected = new_life ? 1 : mp_prediction_correct(&r->online.prediction,
+            gameplay.tick, la->life, local, lift, gameplay.player_pos);
+        if (corrected > 0) {
+            const uint32_t hit_ahead = r->online.damage_hit_tick - snap->clock.tick;
+            if (!r->online.damage_hit_valid || !hit_ahead || hit_ahead >= UINT32_C(0x80000000)) {
+                memcpy(gameplay.player_vel, local->vel, sizeof local->vel);
+                if (!new_life) {
+                    walk_vel[0] = local->vel[0] * 30.0f; walk_vel[1] = local->vel[1] * 30.0f;
+                    player_fall = -local->vel[2] * 30.0f; *fall_speed = player_fall;
+                }
+                memset(gameplay.player.knock, 0, sizeof gameplay.player.knock);
+                r->online.damage_velocity_tick = snap->clock.tick; r->online.damage_velocity_valid = 1;
+            }
+            if (!new_life) amove_reset(AMOVE_PLAYER_BODY); /* contact planes belonged to the old position */
+            memcpy(cam, gameplay.player_pos, sizeof local->pos); cam[2] += COLL_RADIUS + coll_eye_offset(player_head);
+        }
+        if (local_new || !r->online.guest_valid) { yaw = local->yaw; pitch = local->pitch; }
+        const unsigned shot_kind = weapon.kind; const int shot_mag = weapon.mag; const float shot_heat = weapon.heat;
+        if (mp_guest_inventory(&weapon, r->online.local_slots, la, local->weapon)) viewmodel_init();
+        if (mp_guest_own_shot(&weapon, shot_kind, shot_mag, shot_heat, r->online.guest_selected, (int8_t)local->weapon, new_life)) mp_level_guest_own_shot();
+        r->online.guest_selected = (int8_t)local->weapon;
+        campaign_armed = local->weapon != NET_INPUT_NONE;
+        const uint32_t hit_ahead = r->online.damage_hit_tick - snap->clock.tick;
+        if (!r->online.damage_hit_valid || !hit_ahead || hit_ahead >= UINT32_C(0x80000000)) zoom_level = la->zoom;
+        /* Preserve the frame variables as well as the globals; otherwise the
+         * later frame write-back would undo a respawn's reset. */
+        if (local_new || !r->online.guest_valid) { *fall_speed = player_fall; *grounded = player_grounded; }
+    } else if (!r->online.guest_valid) {
+        gameplay.player.dead = 1;   /* F-MP-CAM-SKY: the first SNAP, no body yet ("Waiting for space to clear"): not a death. player_died here left a corpse and a dead camera at the map's origin, under the ground */
+    } else if (!gameplay.player.dead) {
+        gameplay.player.dead = 1;
+        memcpy(gameplay.player.hit_source, gameplay.player_pos, sizeof gameplay.player_pos);
+        player_died(gameplay.player_pos);
+        weapon_audio_silence();
+    }
+    mp_guest_player(&gameplay.player, local, la);
+    if (!(local->flags & NET_SNAP_ALIVE) && r->online.prediction.life)
+        mp_prediction_reset(&r->online.prediction, 0);
+    {   /* a guest runs no kills, so no death cries: each player's and bot's, by their body, when SNAP takes them down (unit_dialogue.c:1032, local on every machine). The host's pick rides in the dead entry's flags (F-MP-GUEST-VOICES). */
+        uint8_t was = 0;
+        for (int p = 0; p < r->match.game.count; p++) if (r->match.game.p[p].alive) was |= (uint8_t)(1u << p);
+        mp_guest_rules(&r->match, &r->online.authority, snap, me);
+        if (mp_level_mode_online(r)) mp_level_guest_mode(r, snap, me);
+        for (int p = 0; p < r->match.game.count; p++) {
+            const int w = mp_snapshot_slot(me, (unsigned)p);
+            if (!(was >> p & 1u) || r->match.game.p[p].alive || !r->match.game.p[p].in_game || w < 0) continue;
+            const int voc = mp_dv_unwire(snap->wire[w].flags >> NET_SNAP_DEAD_VOC_SHIFT & NET_SNAP_DEAD_VOC_MASK);
+            if (!p) mp_deathvox_play(0, voc, cam, 1);
+            else mp_deathvox_play(p, voc, r->body[p].pos, 0);   /* where SNAP last had it alive */
+        }
+    }
+    r->end_ticks = r->online.authority.end_ticks;
+    /* These are state references, not a reliable event stream or a kill feed. */
+    for (unsigned p = 0; p < n; p++) {
+        const unsigned wire = (unsigned)mp_snapshot_slot(me, p);
+        r->online.dead_killer[p] = (uint8_t)mp_snapshot_slot(me, snap->wire[wire].killer);
+        r->online.guest_life[p] = r->online.authority.player[wire].life;
+    }
+    r->online.guest_tick = snap->clock.tick; r->online.guest_valid = 1;
+    mp_level_guest_damage(r);
+    if (r->match.game.over && r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1;
+}
+
+/* Sample every rendered frame, including zero-tick frames. The completed
+ * presentation clock determines new input ticks; modem/BBA cadence permits at
+ * most one send. Menu ownership/disconnect/death release pending buttons. */
+static void mp_level_input_send(const controls_out_t *co, int blocked) {
+    mp_run_t *r = mp_run;
+    if (!co || !mp_level_guest() || mp_leave || !r->ready || r->match.game.count != r->online.ticket.humans + r->online.ticket.bots ||
+            r->online.ticket.proto != NET_PROTO || mp_net_match_state(&r->online.ticket) != 1) return;
+    const unsigned me = mp_level_me(r);
+    const net_snap_player_t *pose = mp_snapshot_local(&r->online.snapshot, me, 0);
+    const mp_authority_player_t *a = mp_authority_local(&r->online.authority, &r->online.snapshot, me, 0);
+    if (r->online.guest_valid && !gameplay.player.dead && !r->match.game.over && player_vehicle < 0) {
+        const int lift = player_grounded && player_lift.ticks == ELEVATOR_STICKY_TICKS ? player_lift.device : -1;
+        (void)mp_prediction_note(&r->online.prediction, gameplay.tick,
+            r->online.guest_life[0], gameplay.player_pos, lift);
+    }
+    uint8_t zooms[MP_AUTH_WEAPONS] = {0};
+    uint8_t no_grenades = 0;
+    if (a) for (unsigned i = 0; i < MP_AUTH_WEAPONS; i++) {
+        const unsigned kind = a->weapon[i].kind;
+        if (kind < WPN_TYPES) {
+            zooms[i] = weapon_def(kind)->zoom_levels;
+            if (weapon_def(kind)->flags & WPN_FLAG_PREVENTS_GRENADES) no_grenades |= (uint8_t)(1u << i);
+        }
+    }
+    net_action_t action;
+    mp_input_sample(&r->online.outgoing, co, pose, a, zooms, no_grenades, yaw, pitch, crouch_latched,
+        blocked || !r->online.guest_valid || gameplay.player.dead || r->match.game.over, &action);
+    if (player_vehicle >= 0 && !blocked) {   /* the driver's brake and crouch are held controls (controls_vehicle_map) */
+        if (vehicle_horn_want) action.flags |= NET_INPUT_HORN;
+        if (co->held & (1u << ACT_JUMP)) action.flags |= NET_INPUT_JUMP;
+        if (co->held & (1u << ACT_CROUCH)) action.flags |= NET_INPUT_CROUCH; else action.flags &= (uint16_t)~NET_INPUT_CROUCH;
+    }
+    net_input_t input;
+    const uint32_t host_time = r->online.snapshot.clock.valid ? (uint32_t)r->online.authority.rules_tick : NET_INPUT_NO_TIME;
+    if (!mp_input_advance(&r->online.outgoing, gameplay.tick, host_time, &action,
+            r->online.ticket.local_link, r->online.ticket.peer_link, &input)) return;
+    mp_input_prediction_t prediction = {0};
+    const mp_prediction_position_t *own = &r->online.prediction.own[gameplay.tick & (MP_PREDICTION_TICKS - 1u)];
+    if (!blocked && r->online.guest_valid && !gameplay.player.dead && !r->match.game.over && player_vehicle < 0 &&
+            r->online.prediction.valid && own->tick == gameplay.tick && own->life == r->online.outgoing.life) {
+        prediction.valid = 1; prediction.tick = own->tick; prediction.life = own->life;
+        memcpy(prediction.pos, own->pos, sizeof prediction.pos);
+        memcpy(prediction.vel, gameplay.player_vel, sizeof prediction.vel);
+    }
+    uint8_t data[MP_INPUT_BYTES];
+    const unsigned len = mp_input_put(data, r->online.ticket.proto, &input,
+        r->online.ticket.nonce[me], r->online.ticket.match.seed, r->online.outgoing.life, &prediction);
+    if (len) (void)mp_net_send(&r->online.ticket, 0, NET_K_INPUT, data, len);
+}
+
+/* One vehicle as the wire carries it: seat s holds wire slot + 1. Wire 0 is the host's human; the guests' actors by their rows. */
+MP_NV_SMALL static void mp_level_vehicle_entry(const mp_run_t *r, int vi, mp_nv_entry_t *e) {
+    const vehicle_t *v = &vehicles.v[vi];
+    const dcvh_type_t *t = &vehicle_defs.types[v->type];
+    memset(e, 0, sizeof *e);
+    e->placement = (uint8_t)v->placement;
+    e->flags = (uint8_t)((v->at_rest ? 0u : MP_NV_MOVING) | ((v->flags & VEH_F_DEAD) ? MP_NV_DEAD : 0u));
+    const int host = vehicle_player_seat(v);
+    if (host >= 0 && host < (int)MP_NV_SEATS) {
+        e->rider[host] = 1u;
+        if (v->seat_phase >= VEHICLE_PHASE_EXITING) e->flags |= (uint8_t)MP_NV_EXIT_SEAT(host);
+    }
+    for (int p = 1; p < (int)mp_level_humans(r); p++) {
+        const int slot = mp_level_bot_slot(p), seat = slot >= 0 ? vehicle_actor_seat(v, slot) : -1;
+        if (seat < 0 || seat >= (int)MP_NV_SEATS) continue;
+        e->rider[seat] = (uint8_t)(p + 1);
+        if (actor_seat_anim[slot].id == gameplay.actors[slot].id && actor_seat_anim[slot].phase == RIDER_PHASE_EXITING) e->flags |= (uint8_t)MP_NV_EXIT_SEAT(seat);
+    }
+    if (mp_horn_live(vi)) e->flags |= (uint8_t)MP_NV_HORN;
+    e->body = (uint8_t)net_snap_round(shz_clampf((v->flags & VEH_F_DAMAGED) ? v->body : 1.0f, 0.0f, 1.0f) * 255.0f);
+    const int tank = t->vehicle_type == DCVH_VEHICLE_HUMAN_TANK;
+    const float circ_inv = t->wheel_circumference > 0.0f ? shz_invf(t->wheel_circumference) : 0.0f;
+    e->wheel = (uint8_t)net_snap_round(shz_clampf((tank ? v->tread[0] : v->wheel) * circ_inv, 0.0f, 1.0f) * 255.0f);
+    e->turn = (int8_t)net_snap_round((tank ? shz_clampf(v->tread[1] * circ_inv, 0.0f, 1.0f) : shz_clampf(v->turn, -1.0f, 1.0f)) * 127.0f);
+    e->speed = (int8_t)net_snap_round(shz_clampf(v->speed, -1.0f, 1.0f) * 127.0f);
+    mp_nv_susp_put(e, v->susp, tank);
+    memcpy(e->com, v->com, 12); memcpy(e->forward, v->forward, 12); memcpy(e->up, v->up, 12); memcpy(e->vel, v->vel, 12);
+}
+
+/* The trailer after this guest's match state: moving or changed vehicles, a resting keyframe when due. A SNAP with
+ * nothing to carry omits it except once a second, so the live set still repairs. None in a match without vehicles. Returns its bytes. */
+MP_NV_SMALL static unsigned mp_level_vehicles_put(mp_run_t *r, mp_remote_t *o, unsigned g, uint8_t *out, uint32_t tick) {
+    const mp_net_ticket_t *t = &r->online.ticket;
+    if (!vehicle_ready || !(t->flags & NET_LIMIT_VEHICLES)) return 0;
+    mp_nv_entry_t c[8];
+    unsigned n = 0;
+    uint64_t live = 0;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        if (!v->created || v->placement >= MP_NV_PLACEMENTS) continue;
+        live |= UINT64_C(1) << v->placement;
+        if (n < sizeof c / sizeof c[0]) mp_level_vehicle_entry(r, vi, &c[n++]);
+    }
+    uint8_t pick[MP_NV_MAX_ENTRIES];
+    const int bba = t->local_link == NET_LINK_BBA && t->link[g] == NET_LINK_BBA;
+    /* the clock this guest's SNAPs fall on: a slow cadence that starts on an odd tick would never meet a keyframe tick */
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+    const unsigned period = 1u;   /* net_ceiling.h's sends meet tick multiples of 60 themselves */
+#else
+    const unsigned period = net_rate_period(NET_ROLE_HOST, t->local_link, t->link[g]);
+#endif
+    const uint32_t beat = period ? tick - tick % period : tick;
+    const unsigned got = mp_nv_pick(&o->nv_host, c, n, bba ? MP_NV_KEY_TICKS : MP_NV_KEY_TICKS_MODEM, beat, pick);
+    if (!got && beat % 30u) return 0;
+    mp_nv_entry_t e[MP_NV_MAX_ENTRIES];
+    for (unsigned i = 0; i < got; i++) e[i] = c[pick[i]];
+    return mp_nv_put(out, live, (uint16_t)o->input.last_tick, e, got);
+}
+
+/* Once per rendered frame after all due simulation steps: send only the newest
+ * pair, never a catch-up burst. A failed send consumes its interval too; the next
+ * interval carries fresh state. Ticket/role checks prevent stale match sends. */
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+#include "net_ceiling.h"
+static net_ceiling_t mp_ceiling[NET_MAX_HUMANS];
+static uint32_t mp_ceil_hz10, mp_ceil_second_ms, mp_ceil_stalls;
+static unsigned mp_ceil_was = 0xffu;
+static char mp_ceil_row[96];
+static inline int mp_ceil_on(const mp_net_ticket_t *t, unsigned g) {
+    return NET_CEILING_TEST == 2 || t->local_link != NET_LINK_BBA || t->link[g] != NET_LINK_BBA;
+}
+/* Once a frame, both roles: the row a console can read, and on a host's serial the marker and numbers to line up with the Pi's queue. */
+static void mp_ceil_update(const mp_run_t *r) {
+    const mp_net_ticket_t *t = &r->online.ticket;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    uint32_t srtt = 0, rx = 0, lost = 0, age = 0;
+    mp_net_ceiling_stats(&srtt, &rx, &lost, &age);
+    static uint8_t in_stall;
+    if (age > 2000u) { if (!in_stall) mp_ceil_stalls++; in_stall = 1; } else in_stall = 0;
+    const int host = t->role == NET_ROLE_HOST;
+    const unsigned step = net_ceiling_step((uint32_t)r->match.game.tick + r->end_ticks);
+    if (host && step != mp_ceil_was) {
+        mp_ceil_was = step;
+        printf("CEIL STEP %u HZ %u.%u ms=%lu ping=%lu rx=%lu lost=%lu gaps=%lu\n", step, (unsigned)net_ceiling_hz2[step] / 2u, (net_ceiling_hz2[step] & 1u) * 5u, (unsigned long)now, (unsigned long)srtt, (unsigned long)rx, (unsigned long)lost, (unsigned long)mp_ceil_stalls);
+    }
+    if (now - mp_ceil_second_ms < 1000u) return;
+    const uint32_t span = now - mp_ceil_second_ms;
+    mp_ceil_hz10 = span < 5000u ? mp_ceil_snaps * 10000u / span : 0; mp_ceil_snaps = 0; mp_ceil_second_ms = now;
+    extern const char *net_link_modem_stall_row(void);
+    if (host) {
+        snprintf(mp_ceil_row, sizeof mp_ceil_row, "CEIL STEP %u %u.%uHZ P%lu L%lu/%lu G%lu", step, (unsigned)net_ceiling_hz2[step] / 2u, (net_ceiling_hz2[step] & 1u) * 5u, (unsigned long)srtt, (unsigned long)lost, (unsigned long)rx, (unsigned long)mp_ceil_stalls);
+        printf("%s ms=%lu\n", mp_ceil_row, (unsigned long)now);
+    } else {
+        snprintf(mp_ceil_row, sizeof mp_ceil_row, "CEIL SNAP %lu.%lu P%lu L%lu/%lu G%lu %s", (unsigned long)(mp_ceil_hz10 / 10u), (unsigned long)(mp_ceil_hz10 % 10u), (unsigned long)srtt, (unsigned long)lost, (unsigned long)rx, (unsigned long)mp_ceil_stalls, net_link_modem_stall_row());
+        printf("%s ms=%lu\n", mp_ceil_row, (unsigned long)now);
+    }
+}
+#endif
+static unsigned mp_level_mode_put(const mp_run_t *r, uint8_t *out, unsigned g, uint32_t now);   /* below, with the type's other helpers */
+static void mp_level_snapshot_send(const controls_out_t *co) {
+    mp_run_t *r = mp_run;
+    const mp_net_ticket_t *t = r ? &r->online.ticket : NULL;
+    if (!co || !r || mp_mode != 2 || mp_leave || !r->ready || t->role != NET_ROLE_HOST || t->proto != NET_PROTO ||
+            r->match.game.count != t->humans + t->bots || mp_net_match_state(t) != 1) return;
+    const uint32_t tick = (uint32_t)r->match.game.tick + r->end_ticks;
+    const unsigned n = r->match.game.count;
+    net_snap_player_t state[NET_MAX_PLAYERS];
+    uint8_t data[NET_MAX_PAYLOAD];
+    int built = 0;
+    for (unsigned g = 1; g < t->humans; g++) {
+        mp_remote_t *o = &r->online.remote[g - 1];
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+        if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g) ||
+                !(mp_ceil_on(t, g) ? net_ceiling_due(&mp_ceiling[g], tick) : net_rate_due(&o->snapshot_rate, NET_ROLE_HOST, t->local_link, t->link[g], tick))) continue;
+#else
+        if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g) ||
+                !net_rate_due(&o->snapshot_rate, NET_ROLE_HOST, t->local_link, t->link[g], tick)) continue;
+#endif
+        if (!built) { mp_level_snapshot_players(r, co, state); mp_level_snapshot_authority(r); for (unsigned k = 0; k < n; k++) state[k].events = r->online.fx_ev[k]; built = 1; }
+        unsigned len = mp_authority_put(data, tick, state, n, &r->online.authority, g, mp_level_tag(r, g));
+        if (!len) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: invalid host state"); mp_leave = 1; return; }
+        len += mp_level_vehicles_put(r, o, g, data + len, tick);
+        (void)mp_net_send(t, g, NET_K_SNAP, data, len);
+    }
+    /* RULES: the scoreboard, on its own bounded clock per guest. */
+    mp_level_snapshot_authority(r);
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    for (unsigned g = 1; g < t->humans; g++) {
+        mp_remote_t *o = &r->online.remote[g - 1];
+        if (!r->match.game.p[g].in_game || !mp_net_slot_live(t, g)) continue;
+        unsigned len = mp_rules_put(data, &r->online.authority, n, tick, mp_level_tag(r, g));
+        if (mp_level_mode_online(r)) len += mp_level_mode_put(r, data + len, g, now);
+        const uint32_t sig = mp_rules_sig(data, len);
+        if (!mp_rules_due(o->rules_valid, o->rules_sig, sig, o->rules_ms, now, t->local_link != NET_LINK_BBA || t->link[g] != NET_LINK_BBA)) continue;
+        (void)mp_net_send(t, g, NET_K_RULES, data, len);
+        o->rules_valid = 1; o->rules_sig = sig; o->rules_ms = now;
+    }
+}
+
+
+#if defined(NET_CEILING_TEST) && NET_CEILING_TEST
+static void mp_ceil_draw(void) {
+    if (mp_mode != 2 || !mp_run || !mp_run->ready || !hud_text_ready()) return;
+    mp_ceil_update(mp_run);
+    if (mp_ceil_row[0]) hud_text(30, 15, mp_ceil_row, .6f, 70, 0xffffff60);
+}
+#endif
 
 /* ---- F15.tele: the teleporters (OpenCE game/game_engine.c:4391-4598 game_engine_update_teleporter, every player every tick, :4833) ----
  * A player whose feet come within 0.5 wu of a 'teleport from' flag (find_netgame_flags :5469, the first in flag order) goes to the first 'teleport to' flag of the
@@ -39394,8 +41323,8 @@ static void mp_level_teleport(mp_run_t *r) {
 
 /* The bots' route across a teleporter (mpnav.bin TELEPORT link): the source node is the grid node nearest the flag, so a bot past it would walk to the far
  * end on foot; on that step it walks onto the flag itself. */
-static void mp_level_tele_steer(mp_run_t *r, int bots) {
-    for (int b = 0; b < bots && r->tele_n; b++) {
+static void mp_level_tele_steer(mp_run_t *r, int base, int bots) {
+    for (int b = base; b < base + bots && r->tele_n; b++) {
         const mp_bot_t *bot = &r->bot[b];
         mp_bot_out_t *o = &r->out[b];
         if (!o->move || bot->route_i < 1 || bot->route_i >= bot->route_n) continue;
@@ -39521,6 +41450,18 @@ static void mp_markers_draw(void) {
     mpm_draw(gallery_mw(), mpm_tri, NULL, &v, pl, n, 0, var->teams && var->friendly_navpoints, names, teams, text, range, mp_names_seen, pl);   /* game_engine.c:5245-5252 */
     mpm_draw_target(gallery_mw(), &mp_target, pl, n);
     mw_mp_saira = 0;
+    /* F15.mode9: where to go. ADAPT (VRAM 0): a flat triangle, as the teammate's, for OpenCE's nav icons: crown_blue at the hill (goal_matches_player: not on it, z + 0.63), flag_blue at the next Race flag */
+    float goal[3]; int want = 0;
+    if (var->mode == MP_MODE_KING) want = mp_king_nav(&mp_run->mode_st.king, 0, goal);
+    else if (var->mode == MP_MODE_RACE) {
+        const int s = mp_race_next_slot(&mp_run->mode_st.race, 0);
+        if (s >= 0 && mp_run->mode_st.race.laps[0] < var->score_to_win) { memcpy(goal, mp_race_slot_pos(&mp_run->mode_st.race, &mp_run->ng, s), 12); goal[2] += 1.0f; want = 1; }
+    }
+    fft_point_t at;
+    if (want && fft_project(&v, goal, &at) && fft_on_screen(&at)) {
+        const float x[3] = { at.x - MPM_TRI_W, at.x + MPM_TRI_W, at.x }, y[3] = { at.y - MPM_TRI_H * 2.0f, at.y - MPM_TRI_H * 2.0f, at.y };
+        mpm_tri(NULL, x, y, 0xffffd020u);
+    }
 }
 
 static float mp_level_turn(float from, float to, float step) {   /* from towards to, at most step radians, the short way */
@@ -39570,7 +41511,7 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     if (throwing && gthrow_step(gt, now) == GTHROW_EV_RELEASE) {
         const float *k = r->bot[b].known;
         const float to[3] = { k[0], k[1], k[2] + 0.2f };   /* the body + 0.2, as actor_combat.c:805 find_grenade_target (gameplay.c grenade_consider) */
-        if (gameplay_mp_bot_throw(&gameplay, s, eye, to) && r->gren[b]) r->gren[b]--;
+        if (gameplay_mp_bot_throw(&gameplay, s, eye, to) && r->gren[b]) { r->gren[b]--; mp_fx_note(s, NET_SNAP_EV_THROW); }
     }
     const int shots = mp_bot_trigger(&r->trig[b], &r->gun, o->fire && !throwing, r->match.game.tick);
     if (shots > 0) {
@@ -39583,16 +41524,422 @@ static void mp_level_bot_act(mp_run_t *r, int p) {
     }
 }
 
+/* Host slot 1 uses player controls, never the bot steering/trigger path. */
+/* Current supporting lift only: remote sticky post-jump lift ownership and
+ * synchronized lift motion remain required before qualifying moving platforms. */
+static int mp_level_prediction_riding(const float pos[3], float radius, int grounded) {
+    if (!grounded) return 0;
+    for (unsigned b = 0; b < devices.count; b++) {
+        const device_box_t *box = &devices.boxes[b];
+        if (box->id < DEVICE_NAMES && lift_dev[box->id] && devices.dev[box->id].valid &&
+                !devices.dev[box->id].absent && elevator_touching(pos, radius, box->world_lo, box->world_hi)) return 1;
+    }
+    return 0;
+}
+
+/* Authoritative gameplay emission only; incoming packets never call this. */
+static void mp_level_remote_stun(uint32_t id, const float hit[3]) {
+    mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST || r->match.game.over) return;
+    const int p = (int)id + 1, slot = mp_level_bot_slot(p);
+    mp_remote_t *o = mp_level_remote(r, p);
+    if (!o || slot < 0 || gameplay.actors[slot].id != id || !(gameplay.actors[slot].ai_flags & GP_AI_REMOTE_HUMAN)) return;
+    bipmove_player_info_t pi; bipmove_kind_t kind;
+    if (!amove_player_tags(&pi, &kind)) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: player physics unavailable"); mp_leave = 1; return;
+    }
+    mp_motion_stun(&o->motion, hit, pi.minimum_stun_time, pi.maximum_stun_time, gameplay.tick);
+}
+
+/* OpenCE network_damage_handle_events: send aftermath beside authoritative
+ * state, never ask the guest to re-run harm. Existing synchronous callbacks
+ * provide this hit's delta (not accumulated knock from earlier pellets).
+ * IMPULSE names the body in id; HURT's id is the rumble source, gameplay.mp_hurt_id its body. */
+static void mp_level_remote_damage(unsigned kind, uint32_t id, const float source[3], const float hit[3]) {
+    mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || mp_leave || r->online.ticket.role != NET_ROLE_HOST ||
+            r->online.ticket.proto != NET_PROTO || r->match.game.over) return;
+    const int p = (int)(kind == GP_EVENT_HUMAN_IMPULSE ? id : gameplay.mp_hurt_id) + 1, slot = mp_level_bot_slot(p);
+    mp_remote_t *o = mp_level_remote(r, p);
+    if (!o || slot < 0 || !(gameplay.actors[slot].ai_flags & GP_AI_REMOTE_HUMAN)) return;
+    if (kind == GP_EVENT_HUMAN_IMPULSE) {
+        const shz_vec3_t impulse = shz_vec3_scale(mp_prediction_vector(hit), 30.0f);
+        memcpy(o->damage_impulse, impulse.e, sizeof o->damage_impulse);
+        return;
+    }
+    mp_motion_stun_tick(&o->motion, gameplay.tick);
+    mp_damage_event_t e = {.life = r->online.authority.player[p].life,
+        .tick = (uint32_t)r->match.game.tick + 1u, .effect = id,
+        .stun = o->motion.stun, .stun_ticks = o->motion.stun_ticks, .scale = hit[0],
+        .flags = (uint16_t)((hit[1] ? MP_DAMAGE_OWNERLESS : 0) | (hit[2] ? MP_DAMAGE_KILLED : 0))};
+    memcpy(e.source, source, sizeof e.source); memcpy(e.impulse, o->damage_impulse, sizeof e.impulse);
+    memset(o->damage_impulse, 0, sizeof o->damage_impulse);
+    o->prediction.pending.valid = o->prediction.echo_valid = 0;
+    o->arms.zoom = -1;
+    /* Health/score travel in SNAP/RULES; this is aftermath only. Backlog on a bad link
+     * loses one reaction, never the match. */
+    if (!mp_damage_push(&o->damage, &e) && o->damage_dropped < UINT16_MAX) o->damage_dropped++;
+}
+
+/* One real-time capped attempt per rendered frame; retries always receive a
+ * fresh session sequence. Never called per catch-up tick. */
+static void mp_level_damage_send(void) {
+    mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || mp_leave || !r->ready || r->online.ticket.proto != NET_PROTO ||
+            mp_net_match_state(&r->online.ticket) != 1) return;
+    const mp_net_ticket_t *t = &r->online.ticket;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    uint8_t data[MP_DAMAGE_BYTES]; unsigned len;
+    if (t->role == NET_ROLE_HOST) {
+        for (unsigned g = 1; g < t->humans; g++) {
+            if (!mp_net_slot_live(t, g)) continue;
+            const int modem = t->local_link != NET_LINK_BBA || t->link[g] != NET_LINK_BBA;
+            len = mp_damage_send(&r->online.remote[g - 1].damage, t->nonce[g], t->match.seed, now, modem, data);
+            if (len) (void)mp_net_send(t, g, NET_K_DAMAGE, data, len);
+        }
+    } else {
+        const int modem = t->local_link != NET_LINK_BBA || t->peer_link != NET_LINK_BBA;
+        len = mp_damage_ack_send(&r->online.damage_rx, t->nonce[t->me], t->match.seed, now, modem, data);
+        if (len) (void)mp_net_send(t, 0, NET_K_DAMAGE_ACK, data, len);
+    }
+}
+
+static void mp_level_remote_move(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *input) {
+    net_action_t action = *input;
+    const int slot = mp_level_bot_slot(p);
+    if (slot < 0 || !r->match.game.p[p].alive) return;
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    if (!o->input.valid) { action.yaw = a->yaw; action.pitch = r->pitch[p - 1]; }   /* preserve spawn facing until the first input */
+    bipmove_player_info_t pi;
+    bipmove_kind_t kind;
+    if (!amove_player_tags(&pi, &kind)) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: player physics unavailable"); mp_leave = 1; return;
+    }
+    const float before[3] = {a->pos[0], a->pos[1], a->pos[2]};
+    float *knock = gameplay.knock_actor[slot];
+    if (knock[0] != 0.0f || knock[1] != 0.0f || knock[2] != 0.0f) {
+        o->motion.velocity[0] += knock[0] * 30.0f;
+        o->motion.velocity[1] += knock[1] * 30.0f;
+        o->motion.fall -= knock[2] * 30.0f;
+        o->motion.grounded = 0; o->motion.grounded_ticks = 0.0f;
+        knock[0] = knock[1] = knock[2] = 0.0f;
+        /* A queued pre-hit endpoint cannot cancel this tick's host impulse;
+         * the reliable application fence below also covers later packets. */
+        o->prediction.pending.valid = 0;
+        o->prediction.echo_valid = 0;
+    }
+    mp_motion_stun_tick(&o->motion, gameplay.tick);
+    if (o->motion.stun > 0.0f) {
+        o->prediction.pending.valid = 0;
+        o->prediction.echo_valid = 0; /* a client pose cannot undo host stun */
+    }
+    if (!mp_damage_prediction_allowed(&o->damage, o->prediction.pending.tick)) {
+        o->prediction.pending.valid = 0;
+        o->prediction.echo_valid = 0;
+    }
+    float impact;
+    const int motion_events = mp_motion_step(&o->motion, (unsigned)slot, a->id, &action, &pi, &kind,
+            r->match.game.p[p].speed * mp_level_mode_speed(r, p), o->motion.stun, a->pos, player_clip, NULL, &impact);
+    if (motion_events < 0) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote player move failed"); mp_leave = 1; return;
+    }
+    const float landing_damage = mp_motion_landing_damage(&o->motion, motion_events, impact);
+    if (landing_damage > 0.0f) {
+        gameplay_damage_actor(&gameplay, slot, landing_damage, &combat_world);
+        if (a->state == GP_DEAD) return; /* never overwrite the death with MOVE/IDLE below */
+    }
+    a->yaw = action.yaw; r->pitch[p - 1] = shz_clampf(action.pitch, -1.4922565f, 1.4922565f);
+    a->target = GP_TARGET_NONE; a->last_seen = 0.0f;
+    for (int k = 0; k < 3; k++) a->vel[k] = a->pos[k] - before[k];
+    {
+        const net_input_host_t *queue = &o->input;
+        const float rtt = queue->rtt_valid ? queue->rtt_avg + 2.0f * queue->rtt_dev : 6.0f;
+        const int riding = mp_level_prediction_riding(a->pos, kind.collision_radius, o->motion.grounded);
+        /* mp_tick advances the match clock after this completed physical move. */
+        const int accepted = mp_prediction_host_step(&o->prediction, (uint32_t)r->match.game.tick + 1u,
+            r->online.authority.player[p].life, &pi, &kind, r->match.game.p[p].speed * mp_level_mode_speed(r, p),
+            AMOVE_PLAYER_GRAVITY / (30.0f * 30.0f) * bipmove_gravity_scale(), rtt,
+            o->motion.grounded, riding, a->pos, a->vel);
+        if (accepted < 0) {
+            snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: remote prediction state invalid"); mp_leave = 1; return;
+        }
+        if (accepted == MP_HOST_PREDICTION_APPLIED) {
+            o->motion.velocity[0] = a->vel[0] * 30.0f;
+            o->motion.velocity[1] = a->vel[1] * 30.0f;
+            o->motion.fall = -a->vel[2] * 30.0f;
+        }
+    }
+    a->move_dir = mp_body_move_dir(a->vel[0], a->vel[1], a->yaw);
+    a->moving = shz_vec2_magnitude_sqr(shz_vec2_init(a->vel[0], a->vel[1])) > 1.0e-8f;
+    a->state = a->moving ? GP_MOVE : GP_IDLE;
+    /* Remote presentation, action/item events and runtime qualification remain
+     * required for demo acceptance. */
+}
+
+/* Same inventory room and must-be-readied rule as the local collection path.
+ * The host consumes one shared pickup; the next authority snapshot carries the
+ * resulting inventory. Item visibility and pickup feedback need replication. */
+static void mp_level_remote_pickup(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *action, const float eye[3]) {
+    if (!r->match.game.p[p].in_game || !r->match.game.p[p].alive) return;
+    const int slot = mp_level_bot_slot(p);
+    if (slot < 0) return;
+    weapon_t *w = &o->arms.weapon;
+    gameplay_inventory_room_t room;
+    for (unsigned k = 0; k < WPN_TYPES; ++k) {
+        room.ammo[k] = weapon_ammo_room(w, k);
+        room.weapon[k] = weapon_can_autopick(w, k) && !((action->flags & (NET_INPUT_FIRE | NET_INPUT_SECONDARY)) &&
+            (weapon_def(k)->flags & WPN_FLAG_MUST_BE_READIED)) ? weapon_pickup_room(w, k) : 0;
+        room.carried[k] = (uint8_t)weapon_has(w, k);
+    }
+    mp_authority_player_t *inventory = &r->online.authority.player[p];
+    gameplay_collected_t c;
+    if (!gameplay_mp_human_collect_inventory(&gameplay, slot, eye, &r->gren[p - 1], &inventory->plasma, &room, &c, &combat_world)) return;
+    if (c.kind >= GP_PICKUP_AMMO) weapon_add_ammo(w, c.kind - GP_PICKUP_AMMO, c.amount);
+    else if (c.kind >= GP_PICKUP_WEAPON) {
+        const unsigned kind = c.kind - GP_PICKUP_WEAPON;
+        const wpn_def_t *d = weapon_def(kind);
+        const unsigned loaded = c.loaded == GP_LOADED_FULL ? (unsigned)(d->rounds_loaded_maximum > 0 ? d->rounds_loaded_maximum : 0) : c.loaded;
+        if (weapon_take(w, kind, (int)loaded, (int)c.amount, (float)c.age_q / 255.0f)) o->arms.zoom = NET_INPUT_NONE;
+        mp_weapon_slots_sync(o->arms.slot_kind, w);
+        gameplay.actors[slot].weapon = (uint8_t)w->kind;
+    } else inventory->grenade_type = (uint8_t)(c.kind - GP_PICKUP_GRENADE);
+}
+
+static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *input) {
+    net_action_t refused = *input;
+    if (mp_level_holds(r, p)) refused.flags &= (uint16_t)~(NET_INPUT_FIRE | NET_INPUT_GRENADE | NET_INPUT_MELEE);   /* MP_CARRYING for a guest: the flag or ball in its hands is the weapon */
+    const net_action_t *action = &refused;
+    const uint16_t pressed = (uint16_t)(action->flags & ~o->buttons);
+    o->buttons = action->flags;
+    const int slot = mp_level_bot_slot(p);
+    if (slot < 0 || !r->match.game.p[p].alive) { r->gthrow[p - 1].state = GTHROW_IDLE; return; }
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    bipmove_player_info_t pi;
+    bipmove_kind_t kind;
+    if (!amove_player_tags(&pi, &kind)) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: player physics unavailable"); mp_leave = 1; return;
+    }
+    const float height = kind.standing_camera_height + o->motion.crouch * (kind.crouching_camera_height - kind.standing_camera_height);
+    const float eye[3] = {a->pos[0], a->pos[1], a->pos[2] + height};
+    const shz_sincos_t yaw_sc = shz_sincosf(a->yaw), pitch_sc = shz_sincosf(r->pitch[p - 1]);
+    const float dir[3] = {pitch_sc.cos * yaw_sc.cos, pitch_sc.cos * yaw_sc.sin, pitch_sc.sin};
+    mp_authority_player_t *inventory = &r->online.authority.player[p];
+    gthrow_t *throwing = &r->gthrow[p - 1];
+    weapon_t *w = &o->arms.weapon;
+    /* INPUT requests a type, never a count. The loaded third-person clip owns
+     * release and recovery; button-up gates the next throw, not weapon use. */
+    if (!gthrow_busy(throwing) && action->grenade >= 0 && action->grenade < GP_GRENADE_TYPES &&
+            (action->grenade ? inventory->plasma : r->gren[p - 1])) inventory->grenade_type = (uint8_t)action->grenade;
+    if ((pressed & NET_INPUT_GRENADE) && (r->gren[p - 1] || inventory->plasma) && !weapon_melee_busy(w) &&
+            w->reload_t <= 0.0f && !(weapon_def(w->kind)->flags & WPN_FLAG_PREVENTS_GRENADES) &&
+            mp_level_throw_begin(throwing, w->kind)) {
+        if (!(inventory->grenade_type ? inventory->plasma : r->gren[p - 1])) inventory->grenade_type ^= 1u;
+        o->arms.zoom = NET_INPUT_NONE;
+        const wpn_grenade_def_t *grenade = weapon_grenade(inventory->grenade_type);
+        if (grenade && grenade->throw_sound != WPN_NONE) world_sound(a->pos, grenade->throw_sound, 200);
+        mp_fx_note(slot, NET_SNAP_EV_THROW);
+    }
+    if (mp_leave) return;
+    if (gthrow_step_online(throwing, gameplay.tick, action->flags & NET_INPUT_GRENADE) == GTHROW_EV_RELEASE)
+        (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, 1.0f, &r->gren[p - 1], &inventory->plasma, &inventory->grenade_type);
+    const int ev = mp_weapon_step(&o->arms, action, gthrow_busy(&r->gthrow[p - 1]), eye, dir);
+    if (ev & MP_WEAPON_MELEE_BEGIN) mp_fx_note(slot, NET_SNAP_EV_MELEE);
+    if ((ev & MP_WEAPON_MELEE_BEGIN) && gthrow_busy(throwing)) {
+        const float power = gthrow_interrupt(throwing, gameplay.tick);
+        if (power >= 0.0f)
+            (void)gameplay_mp_human_throw(&gameplay, slot, eye, dir, power, &r->gren[p - 1], &inventory->plasma, &inventory->grenade_type);
+    }
+    a->weapon = (uint8_t)w->kind;
+    if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
+        if (mp_fire_human_weapon(w, o->arms.zoom >= 0, eye, dir, slot) > 0)
+            o->fired = (int32_t)gameplay.tick;
+    }
+    const wpn_melee_t *melee = weapon_melee(w->kind);
+    if ((ev & MP_WEAPON_MELEE_SOUND) && melee->anim_sound != WPN_NONE) world_sound(a->pos, melee->anim_sound, 200);
+    if (ev & MP_WEAPON_MELEE_HIT) {
+        /* units.c unit_cause_player_melee_damage: actual forward velocity over
+         * run speed; collision/stun/crouch already affected that velocity.
+         * Read aim and feet on the keyframe, not when the button arrived. */
+        const float forward = shz_vec2_dot(shz_vec2_init(o->motion.velocity[0], o->motion.velocity[1]),
+                                           shz_vec2_init(yaw_sc.cos, yaw_sc.sin));
+        float scale = pi.run_forward_speed > 0.0f ? shz_clampf(shz_divf(forward, pi.run_forward_speed), 0.0f, 1.0f) : 1.0f;
+        if (o->motion.air_ticks > 15) scale = 1.5f;
+        const gameplay_melee_t hit = gameplay_mp_human_melee(&gameplay, slot, eye, dir, melee, scale, yaw, &combat_world);
+        if (hit.device >= 0) devices_melee_open(&devices, (unsigned)hit.device);
+        if (hit.hit && hit.material != 0xFFFFu) {
+            const uint32_t surface = weapon_melee_hit_sound(hit.material);
+            if (surface != WPN_NONE) world_sound(a->pos, surface, 200);
+            if (melee->damage_sound != WPN_NONE) world_sound(a->pos, melee->damage_sound, 200);
+        }
+    }
+    mp_level_remote_pickup(r, o, p, action, eye);
+    /* Human vitality/camo, swaps, item visibility and shot/swing/grenade
+     * presentation still need wiring; entering RUN is not demo acceptance. */
+}
+
+/* What vehicle_riders_tick does for a match's humans (no ai.bin: ai_frame never runs it; its 1 KB of AI decisions have no reader here):
+ * bipeds.c:4252-4256 biped_update throws them out of an upside-down vehicle; a guest's exit clip ends in unit_exit_seat_end. */
+MP_NV_SMALL static void mp_level_seats_tick(mp_run_t *r) {
+    if (player_vehicle >= 0 && vehicle_ejects_riders(&vehicles.v[player_vehicle]) && vehicles.v[player_vehicle].seat_phase != VEHICLE_PHASE_EXIT_DONE) {
+        vehicles.v[player_vehicle].seat_phase = VEHICLE_PHASE_EXIT_DONE; vehicles.v[player_vehicle].seat_ticks = 0;
+    }
+    for (int p = 1; p < (int)mp_level_humans(r); p++) {
+        const int slot = mp_level_bot_slot(p);
+        if (slot < 0 || !(gameplay.actors[slot].ai_flags & GP_AI_SEATED) || !actor_vehicle[slot]) continue;
+        const int phase = rider_phase_tick(slot, &gameplay.actors[slot]);
+        if (phase == 2 || vehicle_ejects_riders(&vehicles.v[actor_vehicle[slot] - 1])) vehicle_actor_leave(slot);
+    }
+}
+
+/* The match row of a rider of this vehicle, local order; -1 none of the players. rider 1 the local human; rider 2 an actor. */
+MP_NV_SMALL static int mp_level_rider_player(const mp_run_t *r, const vehicle_t *v, int seat) {
+    if (v->rider[seat] == 1) return 0;
+    if (v->rider[seat] != 2 || !v->rider_actor[seat]) return -1;
+    for (int p = 1; p < (int)r->match.game.count; p++) if (mp_level_bot_slot(p) == v->rider_actor[seat] - 1) return p;
+    return -1;
+}
+
+/* OpenCE units.c:2993 unit_can_enter_seat refuses every seat while a unit hostile to the entrant rides; a human is
+ * never offered as evictable (ai_try_vehicle_eviction is for actors). entrant: match row, local order. Same team: seats stay open. */
+MP_NV_SMALL static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_t *rule) {
+    memset(rule, 0, sizeof(*rule));
+    const vehicle_t *v = &vehicles.v[vi];
+    const mp_run_t *r = mp_run;
+    if (!r) return;
+    for (int s = 0; s < VEHICLE_MAX_SEATS; s++) {
+        if (!v->rider[s]) continue;
+        const int q = mp_level_rider_player(r, v, s);
+        if (q != entrant && (q < 0 || mp_enemies(&r->match.game, entrant, q))) rule->enemy_aboard = 1;
+    }
+}
+
+/* A guest in a seat that guns nothing fires its own weapon from the seat's hand, by its INPUT (seat_fire.h, as the host's own player); mp_fire_human_weapon notes it for the events byte. Only the triggers: the action exits, no melee or throw from a seat. */
+MP_NV_SMALL static void mp_level_remote_passenger_fire(mp_run_t *r, mp_remote_t *o, int p, int slot, const net_action_t *action) {
+    gameplay_seat_fire_t seat;
+    const int vi = actor_vehicle[slot] ? actor_vehicle[slot] - 1 : -1;
+    if (vi < 0 || vehicle_ai_gunner(&vehicles.v[vi]) == slot || !r->match.game.p[p].alive || !vg_passenger(NULL, slot, &seat)) return;
+    const shz_sincos_t y = shz_sincosf(action->yaw), q = shz_sincosf(action->pitch);
+    float aim[3] = { seat.muzzle[0] + q.cos * y.cos * 30.0f, seat.muzzle[1] + q.cos * y.sin * 30.0f, seat.muzzle[2] + q.sin * 30.0f };
+    gameplay_seat_clip_aim(&seat, seat.muzzle, aim);
+    float dir[3] = { aim[0] - seat.muzzle[0], aim[1] - seat.muzzle[1], aim[2] - seat.muzzle[2] };
+    const float l2 = dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2];
+    if (l2 < 1.0e-6f) return;
+    const float k = 1.0f / shz_sqrtf(l2);
+    for (int i = 0; i < 3; i++) dir[i] *= k;
+    net_action_t triggers = *action;
+    triggers.flags &= (uint16_t)(NET_INPUT_FIRE | NET_INPUT_SECONDARY);
+    const int ev = mp_weapon_step(&o->arms, &triggers, 0, seat.muzzle, dir);
+    if ((ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) && mp_fire_human_weapon(&o->arms.weapon, 0, seat.muzzle, dir, slot) > 0) o->fired = (int32_t)gameplay.tick;
+}
+
+/* players.c:1932-1959 player_handle_action for a guest's human, host authority: the press of action in its INPUT is judged here against the host's
+ * state by the same tests as the host's own press (player_examine_nearby_vehicle), so a refusal is simply no change in the next SNAP. Seated: the action
+ * exits (biped_update -> unit_try_and_exit_seat, refused while busy). Returns 1 while the body belongs to a seat. */
+MP_NV_SMALL static int mp_level_remote_seat(mp_run_t *r, mp_remote_t *o, int p, const net_action_t *action) {
+    const int slot = mp_level_bot_slot(p);
+    if (slot < 0 || !vehicle_ready) { o->nv_seated = 0; return 0; }
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    const uint16_t pressed = (uint16_t)(action->flags & ~o->buttons);
+    if (a->ai_flags & GP_AI_SEATED) {
+        o->nv_seated = 1; o->nv_action = *action;
+        o->buttons = action->flags;
+        if ((action->flags & NET_INPUT_HORN) && actor_vehicle[slot]) {
+            const int hv = actor_vehicle[slot] - 1;
+            if (vehicle_driver_actor(&vehicles.v[hv]) == slot && vehicle_horn_gate(vehicle_defs.types[vehicles.v[hv].type].vehicle_type, vehicles.v[hv].seat_phase, 1, 0, 0, 0)) mp_horn_tick[hv] = (uint16_t)(gameplay.tick + 1u);
+        }
+        r->pitch[p - 1] = shz_clampf(action->pitch, -1.4922565f, 1.4922565f);
+        memset(gameplay.knock_actor[slot], 0, sizeof gameplay.knock_actor[slot]);
+        memset(a->vel, 0, sizeof a->vel); a->moving = 0;
+        o->prediction.pending.valid = o->prediction.echo_valid = 0;
+        if (pressed & NET_INPUT_ACTION) (void)vehicle_actor_try_exit(slot);
+        mp_level_remote_passenger_fire(r, o, p, slot, action);
+        return 1;
+    }
+    if (o->nv_seated) {   /* units.c:3275-3281 unit_exit_seat_end: from rest beside the vehicle (ADAPT: no exit velocity for the actor's mover) */
+        o->nv_seated = 0;
+        mp_motion_reset(&o->motion); amove_reset((unsigned)slot);
+        o->prediction.pending.valid = o->prediction.echo_valid = 0;
+    }
+    if (!(pressed & NET_INPUT_ACTION)) return 0;
+    const float centre[3] = { a->pos[0], a->pos[1], a->pos[2] + COLL_RADIUS + 0.5f * COLL_HEAD };
+    const float speed2 = a->vel[0]*a->vel[0] + a->vel[1]*a->vel[1] + a->vel[2]*a->vel[2];
+    vehicle_action_t offer;
+    vehicle_action_reset(&offer);
+    for (int i = 0; i < VEHICLE_MAX; i++) {
+        const vehicle_t *v = &vehicles.v[i];
+        if (!v->created || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || v->parent) continue;
+        vehicle_entrant_t rule;
+        mp_level_seat_rule(i, p, &rule);
+        vehicle_examine_player_for(&vehicle_defs, v, i, vehicle_seat_marker[v->type], centre, speed2, &rule, &offer);
+    }
+    if (offer.result == VEH_ACT_FLIP_VEHICLE) { (void)vehicle_flip(&vehicles, &vehicle_defs, offer.object, centre); return 0; }
+    if (offer.result != VEH_ACT_ENTER_VEHICLE || offer.seat >= (int)MP_NV_SEATS || !vehicle_enter_actor(&vehicles, &vehicle_defs, offer.object, offer.seat, slot)) return 0;
+    a->ai_flags |= GP_AI_SEATED;
+    o->arms.zoom = NET_INPUT_NONE;   /* unit_enter_seat: unit_unzoom */
+    o->nv_seated = 1; o->nv_action = *action;
+    o->buttons = action->flags;
+    return 1;
+}
+
+/* units.c:5578-5592 for a guest at a gun: the same two triggers as the host's seat (vehicle_seated_input), its INPUT's aim. */
+MP_NV_SMALL static int mp_level_remote_gun(int ai, float aim[3], unsigned *held) {
+    mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || !(gameplay.actors[ai].ai_flags & GP_AI_REMOTE_HUMAN)) return 0;
+    for (int p = 1; p < (int)mp_level_humans(r); p++) {
+        if (mp_level_bot_slot(p) != ai) continue;
+        const mp_remote_t *o = mp_level_remote(r, p);
+        if (!o) return 0;
+        const net_action_t *a = &o->nv_action;
+        const shz_sincos_t y = shz_sincosf(a->yaw), q = shz_sincosf(a->pitch);
+        aim[0] = q.cos * y.cos; aim[1] = q.cos * y.sin; aim[2] = q.sin;
+        *held = ((a->flags & NET_INPUT_FIRE) ? 1u : 0u) | ((a->flags & NET_INPUT_GRENADE) ? 2u : 0u);
+        return 1;
+    }
+    return 0;
+}
+
+MP_NV_SMALL static void mp_level_vehicle_ctl(void) {
+    mp_run_t *r = mp_run;
+    if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST) return;
+    if (vehicle_horn_want && player_vehicle >= 0) mp_horn_tick[player_vehicle] = (uint16_t)(gameplay.tick + 1u);   /* the host's own, for the guests */
+    else for (int vi = 0; vi < VEHICLE_MAX; vi++) if (vi != player_vehicle && mp_horn_live(vi) && vehicles.v[vi].created) { mp_horn_sound(vi); break; }
+    for (int p = 1; p < (int)mp_level_humans(r); p++) {
+        const int slot = mp_level_bot_slot(p);
+        const mp_remote_t *o = mp_level_remote(r, p);
+        if (slot < 0 || !o || !actor_vehicle[slot]) continue;
+        const int vi = actor_vehicle[slot] - 1;
+        const vehicle_t *v = &vehicles.v[vi];
+        if (v->driver == slot + 1) mp_nv_control(&o->nv_action, vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT, &vehicle_ctl[vi]);
+    }
+}
+
+static void mp_level_remote_tick(mp_run_t *r, int p) {
+    mp_remote_t *o = mp_level_remote(r, p);
+    if (mp_leave || !o || !r->match.game.p[p].in_game) return;
+    net_action_t action;
+    net_input_host_action(&o->input, r->match.game.tick, &action);   /* consumes pending once, shared by both systems */
+    if (mp_level_remote_seat(r, o, p, &action)) return;
+    mp_level_remote_move(r, o, p, &action);
+    if (!mp_leave) mp_level_remote_weapon(r, o, p, &action);
+}
+
 /* F15.mode: the game type's rules (OpenCE order: item scan and touches, player updates, engine update; the type's sounds go through the announcer queue like
  * game_engine_play_multiplayer_sound). A match of a type with no hill / flag / ball on its map plays on as Slayer's clock would (the load row says so). */
 #define MP_LEVEL_TOUCH_WU 2.0f   /* ADAPT: the nearby-item sphere a flag / ball is picked up in (players.c:4493-4540 reads the unit's bounding sphere); 2 wu on the floor */
 
+/* Host: what guests must also hear and read. The event repeats in RULES (mp_net_modes.h). */
+static void mp_level_mode_note(mp_run_t *r, unsigned sound, unsigned str, unsigned to, int a, int b) {
+    if (!mp_level_mode_online(r) || r->online.ticket.role != NET_ROLE_HOST) return;
+    const unsigned guests = to & 0xFEu & ((1u << r->online.ticket.humans) - 1u);   /* a line only bots would read costs nothing */
+    if (guests) mp_mode_note(&r->online.mode_tx, sound, str, guests, a, b, (uint32_t)timer_ms_gettime64());
+}
 static void mp_level_mode_sounds(mp_run_t *r, const uint8_t *id, unsigned n) {
-    for (unsigned k = 0; k < n; k++) mp_level_sound(r, id[k]);
+    for (unsigned k = 0; k < n; k++) { mp_level_sound(r, id[k]); mp_level_mode_note(r, id[k], 0, 0xFFu, 0, 0); }
 }
 
 /* a message of the type to the human (slot 0 is the only local player: multiplayer_message reaches local players only) */
 static void mp_level_mode_msg(mp_run_t *r, int str, unsigned to, int a, int b) {
+    mp_level_mode_note(r, MP_MODE_NO_SOUND, (unsigned)str, to, a, b);
     if (!(to & 1u)) return;
     mp_hud_arg_t arg[3];
     char line[96];
@@ -39747,20 +42094,21 @@ static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t
     switch (g->v.mode) {
     case MP_MODE_KING: {
         mp_king_t *k = &r->mode_st.king;
-        if (g->tick == 1) mp_level_sound(r, mp_king_start_sound_v(&g->v));   /* king.c:362-371 */
+        if (g->tick == 1) { mp_level_sound(r, mp_king_start_sound_v(&g->v)); mp_level_mode_note(r, (unsigned)mp_king_start_sound_v(&g->v), 0, 0xFFu, 0, 0); }   /* king.c:362-371 */
         mp_king_tick(k, g, &r->ng, pos, alive, mp_level_rand, r);
         mp_level_mode_sounds(r, k->sound, k->nsound);
         break;
     }
     case MP_MODE_CTF: {
         mp_ctf_t *c = &r->mode_st.ctf;
-        if (g->tick == 1) mp_level_sound(r, mp_ctf_start_sound());
+        if (g->tick == 1) { mp_level_sound(r, mp_ctf_start_sound()); mp_level_mode_note(r, (unsigned)mp_ctf_start_sound(), 0, 0xFFu, 0, 0); }
         for (int p = 0; p < g->count; p++) {   /* the nearby-item scan: a flag lying free is picked up (own flag away: returned) */
             if (!alive[p]) continue;
             for (int t = 0; t < 2; t++) if (c->carrier[t] == MP_NONE && mp_level_near(pos[p], c->pos[t])) mp_ctf_touch(c, g, p, t);
         }
         mp_ctf_tick(c, g, pos, alive);
         mp_level_mode_sounds(r, c->sound, c->nsound);
+        if (c->fail_to) mp_level_mode_note(r, MP_CTF_SND_FLAG_FAILURE, 0, c->fail_to, 0, 0);
         for (unsigned k = 0; k < c->nmsg; k++) mp_level_mode_msg(r, c->msg[k].str, c->msg[k].to, c->msg[k].a, c->msg[k].b);
         mp_ctf_flush(c);
         break;
@@ -39781,9 +42129,14 @@ static void mp_level_mode_tick(mp_run_t *r, const float (*pos)[3], const uint8_t
     }
     case MP_MODE_RACE: {
         mp_race_t *rc = &r->mode_st.race;
-        if (g->tick == 2) mp_level_sound(r, g->v.teams ? MP_RACE_SND_TEAM_RACE : MP_RACE_SND_RACE);   /* race_engine_update at tick 2 */
-        mp_race_tick(rc, g, &r->ng, pos, alive, NULL, mp_level_rand, r);
-        mp_level_mode_sounds(r, rc->sound, rc->nsound);
+        if (g->tick == 2) { const int s = g->v.teams ? MP_RACE_SND_TEAM_RACE : MP_RACE_SND_RACE; mp_level_sound(r, s); mp_level_mode_note(r, (unsigned)s, 0, 0xFFu, 0, 0); }   /* race_engine_update at tick 2 */
+        uint8_t driving[MP_MAX_PLAYERS];   /* a driver's touch: the vehicle's radius, any height (mp_race_tick) */
+        for (int p = 0; p < g->count; p++) { const int slot = p ? mp_level_bot_slot(p) : -1; driving[p] = p ? slot >= 0 && actor_vehicle[slot] : player_vehicle >= 0; }
+        mp_race_tick(rc, g, &r->ng, pos, alive, driving, mp_level_rand, r);
+        for (unsigned k = 0; k < rc->nsound; k++) {   /* the toucher's console only */
+            if (rc->sound_to[k] & 1u) mp_level_sound(r, rc->sound[k]);
+            if (rc->sound_to[k] & 0xFEu) mp_level_mode_note(r, rc->sound[k], 0, rc->sound_to[k], 0, 0);
+        }
         for (unsigned k = 0; k < rc->nmsg; k++) mp_level_mode_msg(r, rc->msg[k].str, rc->msg[k].to, rc->msg[k].a, rc->msg[k].b);
         mp_race_flush(rc);
         break;
@@ -39821,8 +42174,240 @@ static int mp_level_mode_state(const mp_run_t *r, char *out, int cap) {
     }
 }
 
+static int mp_level_holds(const mp_run_t *r, int p) {
+    switch (r->match.game.v.mode) {
+    case MP_MODE_CTF: return r->mode_st.ctf.carrying[p] != MP_NONE;
+    case MP_MODE_ODDBALL: return r->mode_st.oddball.type == MP_BALL_NORMAL && mp_oddball_held(&r->mode_st.oddball, p) > 0;
+    default: return 0;
+    }
+}
+/* Host: flags and ball for one guest's RULES. Carried objects travel as NET_SNAP_CARRIER. */
+static unsigned mp_level_mode_put(const mp_run_t *r, uint8_t *out, unsigned g, uint32_t now) {
+    mp_mode_state_wire_t s; memset(&s, 0, sizeof s);
+    if (r->match.game.v.mode == MP_MODE_KING) mp_mode_king_put(&s, &r->mode_st.king);
+    else if (r->match.game.v.mode == MP_MODE_CTF) {
+        const mp_ctf_t *c = &r->mode_st.ctf;
+        for (unsigned t = 0; t < 2; t++) {
+            if (!c->handled[t]) continue;
+            s.away |= (uint8_t)(1u << t);
+            if (c->carrier[t] == MP_NONE) { s.lying |= (uint8_t)(1u << t); memcpy(s.pos[t], c->pos[t], 12); }
+        }
+    } else if (r->match.game.v.mode == MP_MODE_ODDBALL) {
+        const mp_oddball_t *o = &r->mode_st.oddball;
+        if (o->created & 1u) {
+            s.away = 1;
+            if (o->owner[0] == MP_NONE) { s.lying = 1; memcpy(s.pos[0], o->pos[0], 12); }
+        }
+    }
+    return mp_mode_put(out, &s, &r->online.mode_tx, g, now);
+}
+/* Guest, each new SNAP: mode_st in LOCAL slots as the host would hold it, so the art, the HUD and MP_CARRYING read it unchanged. Scores already came by mp_guest_rules. */
+static void mp_level_guest_mode(mp_run_t *r, const mp_snapshot_t *snap, unsigned me) {
+    const mp_mode_rx_t *rx = &r->online.mode_rx;
+    mp_game_t *g = &r->match.game;
+    if (g->v.mode == MP_MODE_KING) {
+        if (rx->valid) mp_mode_king_take(&r->mode_st.king, &r->ng, &rx->state, me, (unsigned)g->count);
+    } else if (g->v.mode == MP_MODE_RACE) {
+        mp_mode_race_take(&r->mode_st.race, g);
+    } else if (g->v.mode == MP_MODE_CTF) {
+        mp_ctf_t *c = &r->mode_st.ctf;
+        for (unsigned t = 0; t < 2; t++) c->carrier[t] = MP_NONE;
+        for (int p = 0; p < g->count; p++) c->carrying[p] = MP_NONE;
+        for (int p = 0; p < g->count && rx->valid; p++) {
+            const net_snap_player_t *w = &snap->wire[mp_snapshot_slot(me, (unsigned)p)];
+            if (!(w->unit_flags & NET_SNAP_CARRIER) || !(w->flags & NET_SNAP_ALIVE)) continue;
+            const int f = 1 - (g->p[p].team & 1);
+            c->carrier[f] = (int8_t)p; c->carrying[p] = (int8_t)f; c->handled[f] = 1;
+            memcpy(c->pos[f], w->pos, 12);
+        }
+        for (unsigned t = 0; t < 2 && rx->valid; t++) {
+            if (c->carrier[t] != MP_NONE) continue;
+            c->handled[t] = (rx->state.away >> t) & 1u;
+            if (rx->state.lying >> t & 1u) memcpy(c->pos[t], rx->state.pos[t], 12);
+            else if (!c->handled[t]) memcpy(c->pos[t], c->home[t], 12);   /* else: just dropped, the last carried spot until RULES says */
+        }
+    } else {
+        mp_oddball_t *o = &r->mode_st.oddball;
+        o->owner[0] = MP_NONE;
+        for (int p = 0; p < g->count; p++) {
+            const net_snap_player_t *w = &snap->wire[mp_snapshot_slot(me, (unsigned)p)];
+            if (!(w->unit_flags & NET_SNAP_CARRIER) || !(w->flags & NET_SNAP_ALIVE)) continue;
+            o->owner[0] = (int8_t)p; o->created |= 1u; memcpy(o->pos[0], w->pos, 12);
+        }
+        if (rx->valid && o->owner[0] == MP_NONE) {
+            o->created = rx->state.away & 1u;
+            if (rx->state.lying & 1u) memcpy(o->pos[0], rx->state.pos[0], 12);
+        }
+        o->state[0].str = 0;   /* the line mp_oddball_tick writes on the host */
+        if (o->owner[0] == 0 && !g->over) {
+            o->state[0].str = MP_ODDBALL_STR_PLACE_SCORE;
+            o->state[0].a = (int16_t)mp_place(g, 0, 1);
+            o->state[0].b = (int16_t)(g->team_score[g->p[0].team] / MP_TICKS_PER_SECOND);
+        }
+    }
+    mp_move_scale = mp_level_mode_speed(r, 0);
+}
+/* Guest, each frame: announcer lines and HUD messages the host named. Only here: reception never presents. */
+static void mp_level_guest_mode_events(mp_run_t *r) {
+    mp_mode_rx_t *rx = &r->online.mode_rx;
+    const unsigned me = r->online.ticket.me;
+    for (unsigned i = 0; i < rx->npending; i++) {
+        const mp_mode_ev_t *e = &rx->pending[i];
+        if (e->sound != MP_MODE_NO_SOUND) mp_level_sound(r, e->sound);
+        if (e->str) {
+            const int scored = e->str == MP_CTF_STR_YOU_SCORED || e->str == MP_CTF_STR_ENEMY_SCORED || e->str == MP_CTF_STR_ALLY_SCORED;
+            const int a = scored || r->match.game.v.mode == MP_MODE_RACE ? e->a : mp_snapshot_slot(me, (unsigned)(uint8_t)e->a);   /* the other lines name a player: wire to local; Race's carry a lap */
+            mp_level_mode_msg(r, e->str, 1u, a, e->b);
+        }
+    }
+    rx->npending = 0;
+}
+
+_Static_assert(MP_NV_TRACKS == VEHICLE_MAX, "one track a vehicle slot");
+
+/* The newest trailer: the live set (variant placement rules already filtered both ends' tables), then each entry's pose and draw data.
+ * OpenCE: the host's word creates and deletes (network_objects.c:16); guest vehicles never decide anything. */
+MP_NV_SMALL static void mp_level_vehicles_apply(mp_run_t *r) {
+    const mp_nv_packet_t *p = &r->online.nv_rx;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        if (v->created && (v->placement >= MP_NV_PLACEMENTS || !(p->live >> v->placement & 1u))) {
+            if (player_vehicle == vi) r->online.nv_rebase = 1;
+            vehicle_destroy(&vehicles, vi); r->online.nv_track[vi].have = 0;
+        }
+    }
+    for (unsigned pi = 0; pi < MP_NV_PLACEMENTS && pi < vehicle_defs.placement_count; pi++) {
+        if (!(p->live >> pi & 1u) || !MP_VEH_OK(pi) || vehicle_defs.placements[pi].type >= VEHICLE_TYPES_MAX ||
+                vehicle_model[vehicle_defs.placements[pi].type] < 0 || vehicle_find_placement(&vehicles, (int)pi) >= 0) continue;
+        (void)vehicle_create(&vehicles, &vehicle_defs, &(vehicle_world_t){ vehicle_trace, NULL }, (int)pi, NULL, NULL, 0);
+    }
+    for (unsigned i = 0; i < p->count; i++) {
+        const mp_nv_entry_t *e = &p->entry[i];
+        const int vi = vehicle_find_placement(&vehicles, e->placement);
+        if (vi < 0) continue;
+        vehicle_t *v = &vehicles.v[vi];
+        const dcvh_type_t *t = &vehicle_defs.types[v->type];
+        mp_nv_track_set(&r->online.nv_track[vi], e);
+        const int own = player_vehicle == vi && v->driver == 0;
+        if (own) (void)mp_nv_own_correct(&r->online.nv_own, e, p->echo, gameplay.tick, v->com, v->forward, v->up, v->vel);
+        else v->at_rest = !(e->flags & MP_NV_MOVING);
+        v->body = (float)e->body / 255.0f; v->flags |= VEH_F_DAMAGED;
+        if ((e->flags & MP_NV_HORN) && !own) mp_horn_tick[vi] = (uint16_t)(gameplay.tick + 1u);
+        else if (!own) mp_horn_tick[vi] = 0;
+        if (e->flags & MP_NV_DEAD) v->flags |= VEH_F_DEAD; else v->flags &= ~VEH_F_DEAD;
+        if (!own) {   /* its own draw data comes from its own solver */
+            const int tank = t->vehicle_type == DCVH_VEHICLE_HUMAN_TANK;
+            v->speed = (float)e->speed / 127.0f;
+            if (tank) { v->tread[0] = (float)e->wheel / 255.0f * t->wheel_circumference; v->tread[1] = (float)e->turn / 127.0f * t->wheel_circumference; }
+            else { v->turn = (float)e->turn / 127.0f; v->wheel = (float)e->wheel / 255.0f * t->wheel_circumference; }
+            mp_nv_susp_take(e, v->susp, tank);
+        }
+        /* Other humans first: one leaving frees the seat the local player or another may take from this entry. */
+        const mp_net_ticket_t *tk = &r->online.ticket;
+        const unsigned seats = t->seat_count;
+        for (unsigned pass = 0; pass < 2; pass++)
+            for (unsigned w = 0; w < tk->humans; w++) {
+                if (w == tk->me) continue;
+                const int actor = mp_level_bot_slot(mp_snapshot_slot(tk->me, w));
+                if (actor < 0) continue;
+                const int other = mp_nv_seat_of(e, w), sits = vehicle_actor_seat(v, actor);
+                const int ok = other >= 0 && (unsigned)other < seats;
+                if (!pass) { if (sits >= 0 && (!ok || sits != other)) vehicle_actor_leave(actor); continue; }
+                if (ok && sits < 0 && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, other, actor)) gameplay.actors[actor].ai_flags |= GP_AI_SEATED;
+                else if (ok && sits >= 0 && (e->flags & MP_NV_EXIT_SEAT(sits)) && !rider_busy(actor, &gameplay.actors[actor])) (void)vehicle_actor_begin_exit(actor);
+            }
+        const int seat_me = mp_nv_seat_of(e, tk->me);
+        const int want = seat_me >= 0 && (unsigned)seat_me < seats ? seat_me : -1;
+        const int here = player_vehicle == vi ? player_seat : -1;
+        const int step = mp_nv_seat_step(here, want, player_vehicle >= 0 && player_vehicle != vi, gameplay.player.dead);
+        if (step == MP_NV_SEAT_ENTER) vehicle_player_enter(vi, want);
+        else if (step == MP_NV_SEAT_LEAVE) { v->seat_phase = VEHICLE_PHASE_EXIT_DONE; v->seat_ticks = 0; r->online.nv_rebase = 1; }
+        else if (here >= 0 && here < (int)MP_NV_SEATS && (e->flags & MP_NV_EXIT_SEAT(here)) && v->seat_phase == VEHICLE_PHASE_SEATED) {
+            mp_nv_wire_exit = 1; vehicle_player_request_exit(); mp_nv_wire_exit = 0;
+        }
+    }
+}
+
+/* A guest runs no vehicle_guns_frame: nothing fires here (host authority). Turrets only, cosmetic: its own from its own facing, another human's from its yaw and pitch on SNAP, an empty one back to the hull (units.c:5514-5517); vehweapon_aim's limits ease them. An AI gunner's aim is not on the wire (F-NET-VEH-FOLLOWUP). */
+MP_NV_SMALL static void mp_level_guest_turrets(mp_run_t *r, unsigned ticks) {
+    if (!ticks || !wpn_mount_count()) return;
+    const unsigned me = mp_level_me(r);
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        const vehicle_t *v = &vehicles.v[vi];
+        const wpn_mount_t *m = vehicle_mount(v);
+        if (!m) continue;
+        float want[3];
+        const int ai = vehicle_ai_gunner(v);
+        if (v->gunner == 0 && vehicle_player_seat(v) >= 0) {
+            memcpy(want, vehicle_gun_player_aim, 12);
+            const mp_authority_player_t *la = mp_authority_local(&r->online.authority, &r->online.snapshot, me, 0);
+            if (la) { vehweapon_t *own = vehicle_gun_state(vi, m); uint8_t over; own->heat = mp_nv_heat_unpack(la->charge_ticks, &over); own->overheated = over; weapon.charge_t = 0.0f; }
+        }
+        else if (ai >= 0) {
+            int found = 0;
+            for (unsigned p = 1; p < r->online.ticket.humans && !found; p++) {
+                if (mp_level_bot_slot((int)p) != ai) continue;
+                const net_snap_player_t *s = mp_snapshot_local(&r->online.snapshot, me, p);
+                if (!s) break;
+                const shz_sincos_t y = shz_sincosf(s->yaw), q = shz_sincosf(s->pitch);
+                want[0] = q.cos * y.cos; want[1] = q.cos * y.sin; want[2] = q.sin;
+                found = 1;
+            }
+            if (!found) continue;
+        } else memcpy(want, v->forward, 12);
+        vehweapon_t *w = vehicle_gun_state(vi, m);
+        vehweapon_frame_t f;
+        vehicle_gun_frame(v, &f);
+        for (unsigned k = 0; k < ticks; k++) vehweapon_aim(w, m, &f, want);
+    }
+}
+
+MP_NV_SMALL static void mp_level_vehicles_guest(float dt, float focus[3]) {
+    mp_run_t *r = mp_run;
+    vehicle_traces_frame = 0;
+    if (!r || !vehicle_ready || !coll_loaded()) return;
+    vehicle_defs.armed_mask = vehicle_armed_types();
+    if (r->online.nv_fresh) { r->online.nv_fresh = 0; mp_level_vehicles_apply(r); }
+    const int own = player_vehicle >= 0 && vehicles.v[player_vehicle].driver == 0 ? player_vehicle : -1;
+    unsigned ticks = 0;
+    if (own >= 0) {   /* only its own vehicle runs the solver: the others stay the host's */
+        uint64_t others = 0;
+        for (int vi = 0; vi < VEHICLE_MAX; vi++) if (vi != own && vehicles.v[vi].created) { others |= UINT64_C(1) << vi; vehicles.v[vi].created = 0; }
+        const uint32_t before = vehicles.tick;
+        int traces = 0;
+        vehicles_advance(&vehicles, &vehicle_defs, &(vehicle_world_t){ vehicle_trace, NULL }, vehicle_ctl, focus, dt, &vehicle_accum, &traces);
+        vehicle_traces_frame = (uint32_t)traces;
+        ticks = vehicles.tick - before;
+        for (int vi = 0; vi < VEHICLE_MAX; vi++) if (others >> vi & 1u) vehicles.v[vi].created = 1;
+        mp_nv_own_tick(&r->online.nv_own, vehicles.v[own].com, ticks);
+        mp_nv_own_note(&r->online.nv_own, gameplay.tick, vehicles.v[own].com);
+    } else {
+        for (vehicle_accum += dt; vehicle_accum >= VEHICLE_STEP && ticks < VEHICLE_MAX_STEPS; ticks++) vehicle_accum -= VEHICLE_STEP;
+        if (vehicle_accum > VEHICLE_STEP) vehicle_accum = 0.0f;
+    }
+    memset(vehicle_ctl, 0, sizeof(vehicle_ctl));
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        vehicle_t *v = &vehicles.v[vi];
+        if (v->created && vi != own) (void)mp_nv_smooth(&r->online.nv_track[vi], v->com, v->forward, v->up, v->vel, ticks);
+    }
+    if (player_vehicle >= 0 && own < 0) { vehicle_t *v = &vehicles.v[player_vehicle]; mp_nv_seat_tick(&v->seat_phase, &v->seat_ticks, ticks); }
+    for (int q = 1; q < (int)r->online.ticket.humans; q++) {   /* the exit ends on the host's word */
+        const int slot = mp_level_bot_slot(q);
+        if (slot >= 0) for (unsigned k = 0; k < ticks; k++) (void)rider_phase_tick(slot, &gameplay.actors[slot]);
+    }
+    vehicle_player_frame(focus);
+    vehicle_riders_frame();
+    mp_level_guest_turrets(r, ticks);
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) if (vehicles.v[vi].created && vi != own && mp_horn_tick[vi]) { mp_horn_sound(vi); break; }
+}
+
 /* One game tick of the match: deaths, respawns (players.c:4802-4816), the bots' brains and bodies, then the rules' clock (mp_tick). */
 static void mp_level_step(mp_run_t *r) {
+    if (mp_mode == 2 && r->online.ticket.role != NET_ROLE_HOST) {   /* guest authority is received, never simulated here; only the announcer queue runs */
+        if (!r->match.game.over) mp_target_step(r);   /* F15.names: the crosshair's name is local on every console */
+        mp_level_sound_start(r, mp_sound_queue_update(&r->sq));
+        return;
+    }
     mp_match_t *m = &r->match;
     const int n = m->game.count;
     mp_level_sound_start(r, mp_sound_queue_update(&r->sq));   /* game_engine_update_multiplayer_sound, every game tick */
@@ -39832,11 +42417,16 @@ static void mp_level_step(mp_run_t *r) {
             printf("MULTIPLAYER end: %s %d wins at tick %ld; you %ld, %u kills %u deaths\n", m->game.v.teams ? "team" : "player", lead, (long)m->game.tick,
                    (long)mp_score(&m->game, 0, 0), (unsigned)m->game.p[0].kills, (unsigned)m->game.p[0].deaths);
         }
+        if (mp_mode == 2) { mp_net_close_joins(&r->online.ticket); if (++r->end_ticks >= MP_LEVEL_END_TICKS) mp_leave = 1; return; }
         if (r->end_ticks < MP_LEVEL_PROMPT_TICKS) r->end_ticks++;   /* no timeout: the report waits for A or B (mp_end_frame) */
         return;
     }
+    if (mp_mode == 2)   /* a guest gone: its body and row go, the rest play on */
+        for (unsigned g = 1; g < r->online.ticket.humans; g++)
+            if (m->game.p[g].in_game && !mp_net_slot_live(&r->online.ticket, g)) mp_level_gone(r, (int)g);
+    for (uint32_t gone; (gone = mp_drops_expired(&mp_drops, gameplay.tick)) != 0; ) firefight_forget_drop(gone);   /* F15.b: game_engine_update_purge */
     mp_items_tick(r);   /* the netgame items: refilled every period (game_engine_update_item_spawn) */
-    mp_bots_camo_tick(r);   /* F15.camo: a bot that reached the camouflage spot wears it */
+    mp_bots_camo_tick(r);   /* F15.camo: a bot that reached the camouflage spot wears it (bot rows; a network match's remote human is not a bot: no local powerup authority yet) */
     if (m->game.p[0].alive && gameplay.player.dead) mp_level_died(r, 0);
     for (int p = 1; p < n; p++) if (m->game.p[p].alive && mp_level_bot_slot(p) < 0) mp_level_died(r, p);
     mp_deathvox_sample(r);
@@ -39857,10 +42447,18 @@ static void mp_level_step(mp_run_t *r) {
         else mp_level_bot_spawn(r, who[k], &m->start[at[k]]);
     }
     if (spawns) mp_level_bodies(r);
+    const int first_bot = (int)mp_level_humans(r);   /* player rows from here are bots: the humans' rows run player controls */
+    if (mp_mode == 2) {
+        mp_level_seats_tick(r);
+        for (int p = 1; p < first_bot && !mp_leave; p++) mp_level_remote_tick(r, p);
+        if (mp_leave) return;
+        if (first_bot >= n) { if (mp_level_mode_online(r)) mp_level_mode_tick(r, (const float (*)[3])pos, alive); mp_tick(&m->game); return; }
+    }
+    const int bots = n - first_bot, base = first_bot - 1;   /* r->bot[base] .. are the bots of this match */
     const wpn_trigger_def_t *t = weapon_trigger(r->gun_kind, 0);
     const wpn_projectile_def_t *pd = t && t->projectile_def != WPN_NO_PROJECTILE ? weapon_projectile(t->projectile_def) : NULL;
     const float range = mp_bot_gun_class(&r->gun) == MP_GUN_REFUSED ? 0.0f : pd && pd->max_range > 0.0f ? pd->max_range : 60.0f;   /* its projectile's reach (60 wu: fire_player_shot's tracer default) */
-    for (int b = 0; b + 1 < n; b++) {   /* the bot's own numbers (mp_bot_self_t) */
+    for (int b = base; b + 1 < n; b++) {   /* the bot's own numbers (mp_bot_self_t) */
         mp_bot_self_t *sf = &r->self[b];
         const int s = mp_level_bot_slot(b + 1);
         memset(sf, 0, sizeof(*sf));
@@ -39894,8 +42492,8 @@ static void mp_level_step(mp_run_t *r) {
     w.danger = danger; w.danger_count = nd;
     w.los = ff_bot_los;   /* the FIREFIGHT bots' sight ray: coll_trace, a point */
     w.tick = m->game.tick;
-    mp_bots_think(r->bot, n - 1, &w, r->self, MP_LEVEL_RAYS, r->out);
-    for (int b = 0; b + 1 < n && m->game.v.mode != MP_MODE_SLAYER; b++) {   /* the type's objective (a bot in a fight keeps its own steering) */
+    mp_bots_think(r->bot + base, bots, &w, r->self + base, MP_LEVEL_RAYS, r->out + base);
+    for (int b = base; b + 1 < n && m->game.v.mode != MP_MODE_SLAYER && (mp_mode != 2 || mp_level_mode_online(r)); b++) {   /* the type's objective (a bot in a fight keeps its own steering) */
         float goal[3];
         int hold;
         mp_bot_out_t *o = &r->out[b];
@@ -39903,16 +42501,172 @@ static void mp_level_step(mp_run_t *r) {
         if (hold) o->move = 0;
         else mp_bot_go(&r->bot[b], &w, goal, o);
     }
-    mp_level_tele_steer(r, n - 1);
-    if (w.nav) mp_bots_plan_one(r->bot, n - 1, &w, &r->work, 1);
-    for (int p = 1; p < n; p++) mp_level_bot_act(r, p);
-    mp_level_mode_tick(r, (const float (*)[3])pos, alive);
+    mp_level_tele_steer(r, base, bots);
+    if (w.nav) mp_bots_plan_one(r->bot + base, bots, &w, r->work, 1);
+    for (int p = first_bot; p < n; p++) mp_level_bot_act(r, p);
+    if (mp_mode != 2 || mp_level_mode_online(r)) mp_level_mode_tick(r, (const float (*)[3])pos, alive);   /* online: every type but Slayer runs here on the host */
     mp_tick(&m->game);
 }
 
-static void mp_level_tick(void) {
+/* Host authority over the floor; guest only mirrors it. A rerolled model on a multi-item
+ * collection and death drops are not carried (F-NET-GUEST-ITEMS). */
+static void mp_level_items_sync(mp_run_t *r) {
+    if (r->online.ticket.proto != NET_PROTO || !r->items_bound && r->online.ticket.role == NET_ROLE_HOST) return;
+    if (r->online.ticket.role == NET_ROLE_GUEST) {
+        if (!r->online.item_dirty) return;
+        r->online.item_dirty = 0; mp_items_bind(r);
+        for (unsigned s = 0; s < r->items.count && s < 64u; s++) {
+            const int at = r->items.spot[s].placement;
+            if (at >= 0) placements[at].hidden = !(r->online.item_mask[s >> 5] >> (s & 31u) & 1u);
+        }
+        return;
+    }
+    uint32_t mask[2] = {0, 0};
+    for (unsigned s = 0; s < r->items.count && s < 64u; s++) {
+        const int at = r->items.spot[s].placement;
+        if (at >= 0 && !placements[at].hidden) mask[s >> 5] |= UINT32_C(1) << (s & 31u);
+    }
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    for (unsigned g = 1; g < r->online.ticket.humans; g++) {
+        mp_remote_t *o = &r->online.remote[g - 1];
+        if (!mp_net_slot_live(&r->online.ticket, g)) continue;
+        const int changed = mask[0] != o->item_mask[0] || mask[1] != o->item_mask[1];
+        if (!mp_item_sync_due(o->item_valid, changed, o->item_ms, now)) continue;
+        uint8_t data[MP_ITEM_SYNC_BYTES];
+        mp_item_sync_put(data, r->online.ticket.nonce[g], r->online.ticket.match.seed, (uint32_t)r->match.game.tick + r->end_ticks, mask);
+        o->item_mask[0] = mask[0]; o->item_mask[1] = mask[1]; o->item_ms = now; o->item_valid = 1;
+        (void)mp_net_send(&r->online.ticket, g, NET_K_ITEMS, data, sizeof data);
+    }
+}
+
+#if SERIAL_VERBOSE
+static uint32_t mp_row_ms, mp_row_frame_ms, mp_row_frame_max, mp_row_due_max;
+/* 1 Hz, wire order (p0 host, p1 guest) so both logs compare directly. Never per frame. */
+/* Test images: one vehicle row at each change of seat, life or flip (ev), one a second while it moves or holds a player (sec). Same fields on both sides. */
+static void mp_level_veh_rows(const mp_run_t *r, int second) {
+    static uint8_t last[VEHICLE_MAX][5];
+    const int guest = r->online.ticket.role == NET_ROLE_GUEST;
+    for (int vi = 0; vi < VEHICLE_MAX; vi++) {
+        vehicle_t *v = &vehicles.v[vi];
+        unsigned first = 0, others = 0;   /* first other human's seat + 1; local rows of the humans aboard, bit per row */
+        if (v->created) for (int q = 1; q < (int)mp_level_humans(r); q++) {
+            const int s = mp_level_bot_slot(q), seat = s >= 0 ? vehicle_actor_seat(v, s) : -1;
+            if (seat < 0) continue;
+            if (!first) first = (unsigned)seat + 1u;
+            others |= 1u << q;
+        }
+        const uint8_t now[5] = { (uint8_t)(v->created ? 1 : 0), (uint8_t)(v->created && player_vehicle == vi ? player_seat + 1 : 0), (uint8_t)first,
+            (uint8_t)(v->created ? ((v->flags & VEH_F_DEAD) ? 1u : 0u) | (v->up[2] < 0.0f ? 2u : 0u) : 0u), (uint8_t)others };
+        const int changed = memcmp(now, last[vi], 5) != 0;
+        memcpy(last[vi], now, 5);
+        if (!changed && !(second && v->created && (now[1] || now[2] || !v->at_rest))) continue;
+        printf("NET %c veh %s tick=%lu vi=%d pl=%d live=%u me=%u other=%u others=%02x dead=%u flip=%u rest=%u body=%.2f pos=%.2f,%.2f,%.2f vel=%.2f,%.2f,%.2f up=%.2f wire=%u\n",
+            guest ? 'B' : 'A', changed ? "ev" : "sec", (unsigned long)r->match.game.tick, vi, v->created ? (int)v->placement : -1, (unsigned)now[0], (unsigned)now[1], (unsigned)now[2], (unsigned)now[4],
+            (unsigned)(now[3] & 1u), (unsigned)(now[3] >> 1), (unsigned)(v->created && v->at_rest), (double)v->body,
+            (double)v->com[0], (double)v->com[1], (double)v->com[2], (double)v->vel[0], (double)v->vel[1], (double)v->vel[2], (double)v->up[2], guest ? (unsigned)r->online.nv_rx.count : 0u);
+    }
+}
+static void mp_level_net_row(void) {
     mp_run_t *r = mp_run;
-    if (!r || !mp_live) return;
+    if (mp_mode != 2 || !r || !r->ready) return;
+    const uint32_t now = (uint32_t)timer_ms_gettime64(), frame = now - mp_row_frame_ms;
+    mp_row_frame_ms = now;
+    if (frame > mp_row_frame_max) mp_row_frame_max = frame;
+    mp_level_veh_rows(r, now - mp_row_ms >= 1000u);
+    if (now - mp_row_ms < 1000u) return;
+    mp_row_ms = now;
+    for (int q = 1; q < (int)mp_level_humans(r); q++) {   /* F-NET-REMOTE-BODY: each other human's actor, its placement and whether it reached the draw */
+        const int sl = mp_level_bot_slot(q);
+        int pi = -1;
+        if (sl >= 0) for (uint32_t k = static_placement_count; k < placement_count; k++) if (placements[k].actor == sl) pi = (int)k;
+        const gameplay_actor_t *ba = sl >= 0 ? &gameplay.actors[sl] : NULL;
+        const placement_t *bp = pi >= 0 ? &placements[pi] : NULL;
+        int ahead = 0;   /* issue 31: within about 40 degrees of the view and 60 wu, so a draw count that stops while this is 1 means a body that should show and does not (walls not judged) */
+        if (ba) { const float vx = ba->pos[0] - cam[0], vy = ba->pos[1] - cam[1], vz = ba->pos[2] - cam[2], d2 = vx * vx + vy * vy + vz * vz, dot = vx * fwd_axis[0] + vy * fwd_axis[1] + vz * fwd_axis[2]; ahead = d2 < 3600.0f && dot > 0.0f && dot * dot > 0.587f * d2; }
+        printf("NET body row=%d slot=%d st=%d fl=%x tag=%lu pl=%d model=%d hid=%d clus=%d veil=%.2f pos=%.1f,%.1f,%.1f ahead=%d drawn me=%lu other=%lu\n", q, sl, ba ? ba->state : -1, ba ? (unsigned)ba->ai_flags : 0u, ba ? (unsigned long)ba->model_tag : 0ul,
+               pi, bp ? (int)bp->model : -1, bp ? bp->hidden : -1, bp ? bp->cluster : -9, bp ? (double)placement_veil(bp) : -1.0, ba ? (double)ba->pos[0] : 0.0, ba ? (double)ba->pos[1] : 0.0, ba ? (double)ba->pos[2] : 0.0,
+               ahead, (unsigned long)mp_body_drawn[0], (unsigned long)mp_body_drawn[q]);
+    }
+    float v[2][5]; memset(v, 0, sizeof v);
+    const int guest = r->online.ticket.role == NET_ROLE_GUEST, slot = mp_level_bot_slot(guest ? (int)mp_level_me(r) : 1);
+    const mp_remote_t *first = !guest && r->online.ticket.humans > 1 ? &r->online.remote[0] : NULL;
+    memcpy(v[guest], gameplay.player_pos, 12);
+    v[guest][3] = gameplay.player.health; v[guest][4] = gameplay.player.shield;
+    if (slot >= 0) {
+        const gameplay_actor_t *a = &gameplay.actors[slot];
+        memcpy(v[!guest], a->pos, 12);
+        v[!guest][3] = a->max_body > 0.0f ? a->health * 100.0f / a->max_body : 0.0f;
+        v[!guest][4] = a->max_shield > 0.0f ? a->shield * 100.0f / a->max_shield : 0.0f;
+    }
+    /* Own view against the other side's claim: guest vs last SNAP, host vs last INPUT position. */
+    float dpos = -1.0f; const float *claim = NULL; const float *mine = gameplay.player_pos;
+    if (guest && r->online.guest_valid) claim = mp_snapshot_local(&r->online.snapshot, mp_level_me(r), 0)->pos;
+    else if (first && first->prediction.pending.valid && slot >= 0) { claim = first->prediction.pending.pos; mine = gameplay.actors[slot].pos; }
+    if (claim) { const float x = mine[0]-claim[0], y = mine[1]-claim[1], z = mine[2]-claim[2]; dpos = shz_sqrtf(x*x + y*y + z*z); }
+    int32_t offset = 0; const int has_offset = mp_net_clock_offset(&offset);
+    const mp_player_t *pl = r->match.game.p;
+    printf("NET %c match ms=%lu tick=%lu p0=%.1f,%.1f,%.1f,%.0f,%.0f p1=%.1f,%.1f,%.1f,%.0f,%.0f score=%d,%d over=%u end=%u off=%ld fms=%lu ticks=%lu dpos=%.2f ddrop=%u\n",
+        guest ? 'B' : 'A', (unsigned long)now, (unsigned long)r->match.game.tick,
+        (double)v[0][0], (double)v[0][1], (double)v[0][2], (double)v[0][3], (double)v[0][4],
+        (double)v[1][0], (double)v[1][1], (double)v[1][2], (double)v[1][3], (double)v[1][4],
+        (int)pl[guest ? mp_level_me(r) : 0].score, (int)pl[guest ? 0 : 1].score, (unsigned)r->match.game.over, (unsigned)r->end_ticks,
+        has_offset ? (long)offset : 0L, (unsigned long)mp_row_frame_max, (unsigned long)mp_row_due_max, (double)dpos, first ? (unsigned)first->damage_dropped : 0u);
+    mp_row_frame_max = mp_row_due_max = 0;
+    /* Test images: every position one side holds of the guest. The camera drives the guest's view, the body is what the host simulates, the claim is what the guest sends. */
+    const float mover[3] = {cam[0], cam[1], cam[2] - coll_eye_offset(player_head) - COLL_RADIUS};
+    const float *body = slot >= 0 ? gameplay.actors[slot].pos : v[!guest];
+    if (guest) {
+        const mp_prediction_position_t *own = &r->online.prediction.own[gameplay.tick & (MP_PREDICTION_TICKS - 1u)];
+        const net_snap_player_t *s0 = &r->online.snapshot.wire[0], *s1 = &r->online.snapshot.wire[mp_level_me(r)];
+        printf("NET B pos tick=%lu cam=%.2f,%.2f,%.2f mover=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f vel=%.3f,%.3f claim=%.2f,%.2f,%.2f claimtick=%lu life=%lu hostbody=%.2f,%.2f,%.2f snap0=%.2f,%.2f,%.2f snap1=%.2f,%.2f,%.2f\n",
+            (unsigned long)gameplay.tick, (double)cam[0], (double)cam[1], (double)cam[2], (double)mover[0], (double)mover[1], (double)mover[2],
+            (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2], (double)gameplay.player_vel[0], (double)gameplay.player_vel[1],
+            (double)own->pos[0], (double)own->pos[1], (double)own->pos[2], (unsigned long)own->tick, (unsigned long)own->life,
+            (double)body[0], (double)body[1], (double)body[2],
+            (double)s0->pos[0], (double)s0->pos[1], (double)s0->pos[2], (double)s1->pos[0], (double)s1->pos[1], (double)s1->pos[2]);
+    } else if (first) {
+        const mp_prediction_host_t *h = &first->prediction;
+        printf("NET A pos tick=%lu cam=%.2f,%.2f,%.2f own=%.2f,%.2f,%.2f guestbody=%.2f,%.2f,%.2f motion=%.3f,%.3f speed=%.2f life=%lu anchor=%.2f,%.2f,%.2f taken=%.2f,%.2f,%.2f echo=%lu\n",
+            (unsigned long)r->match.game.tick, (double)cam[0], (double)cam[1], (double)cam[2],
+            (double)gameplay.player_pos[0], (double)gameplay.player_pos[1], (double)gameplay.player_pos[2],
+            (double)body[0], (double)body[1], (double)body[2], (double)first->motion.velocity[0], (double)first->motion.velocity[1],
+            (double)r->match.game.p[1].speed, (unsigned long)r->online.authority.player[1].life,
+            (double)h->anchor.position.x, (double)h->anchor.position.y, (double)h->anchor.position.z,
+            (double)h->anchor.taken_position.x, (double)h->anchor.taken_position.y, (double)h->anchor.taken_position.z, (unsigned long)h->echo_time);
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG   /* own row: dpos on the host is always -1 (pending is cleared each tick); read these instead */
+        printf("NET A taken thr=%.2f,%.2f yaw=%.2f last=%lu rej len=%lu nonce=%lu seed=%lu life=%lu pred=%lu old=%lu other=%lu\n",
+            (double)first->input.current.throttle_i, (double)first->input.current.throttle_j, (double)first->input.current.yaw, (unsigned long)first->input.last_tick,
+            (unsigned long)mp_input_rej[0], (unsigned long)mp_input_rej[1], (unsigned long)mp_input_rej[2], (unsigned long)mp_input_rej[3],
+            (unsigned long)mp_input_rej[4], (unsigned long)mp_input_rej[5], (unsigned long)mp_input_rej[6]);
+#endif
+    }
+}
+#endif
+
+static void mp_level_tick(void) {
+#ifdef MP_VEH_PROOF   /* proof image only: stand beside the first vehicle and name what stands */
+    {
+        static unsigned frames;
+        const int due = ++frames == 90u, row = frames % 30u == 0u;
+        for (int vi = 0, first = 1; (due || row) && vi < VEHICLE_MAX; vi++) {
+            const vehicle_t *pv = &vehicles.v[vi];
+            if (!pv->created) continue;
+            printf("VEHPROOF frame=%u vi=%d pl=%d type=%u model=%d pos=%.1f,%.1f,%.1f hull=%u\n", frames, vi, (int)pv->placement, (unsigned)pv->type, (int)vehicle_model[pv->type], (double)pv->com[0], (double)pv->com[1], (double)pv->com[2], (unsigned)vehicle_coll.part_count);
+            if (frames >= 360u && first && player_vehicle < 0 && !(frames % 30u)) {   /* walk round it: 8 spots, enter on the first real offer */
+                float c[3]; vehicle_body_centre(c); int st = -1; float dist = 0.0f;
+                st = vehicle_find_seat_for(&vehicle_defs, pv, vehicle_seat_marker[pv->type], c, NULL, &(int){0}, &dist);
+                printf("VEHPROOF scan frame=%u offer=%d seatstate=%d dist=%.2f at=%.1f,%.1f,%.1f\n", frames, (int)vehicle_offer.result, st, (double)dist, (double)c[0], (double)c[1], (double)c[2]);
+                if (vehicle_offer.result == VEH_ACT_ENTER_VEHICLE) { const int ov = vehicle_offer.object, os = vehicle_offer.seat; printf("VEHPROOF enter vi=%d seat=%d\n", ov, os); vehicle_player_enter(ov, os); }
+                else { float e[3], sp[3]; if (vehicle_seat_points(&vehicle_defs, pv, 0, &vehicle_seat_marker[pv->type][0], e, sp)) { for (int k = 0; k < 3; k++) cam[k] += e[k] - c[k]; player_fall = 0; player_grounded = 0; printf("VEHPROOF to entry %.1f,%.1f,%.1f\n", (double)e[0], (double)e[1], (double)e[2]); } else printf("VEHPROOF seat 0 has no marker\n"); }
+                first = 0;
+            }
+            if (frames >= 360u && first && player_vehicle >= 0 && !(frames % 90u)) { printf("VEHPROOF seated vi=%d seat=%d phase=%d\n", player_vehicle, player_seat, (int)pv->seat_phase); first = 0; }
+            if (due && first) { cam[0] = pv->com[0] + 5.0f; cam[1] = pv->com[1] + 5.0f; cam[2] = pv->com[2] + 1.0f; yaw = -2.3561945f; pitch = 0.0f; player_fall = 0; player_grounded = 0; first = 0; }
+        }
+    }
+#endif
+    mp_run_t *r = mp_run;
+    if (!r || !mp_live || mp_mode==3) return;
     gameplay.player.camo_regrowth = weapon.kind < WPN_TYPES ? r->camo_rate[weapon.kind] : 0.0f;   /* F15.k: units.c:5631-5645 reads the weapon in hand each tick */
     if (gameplay_mp_get() != &mp_live->hook) { printf("MP: match hook lost, put back\n"); gameplay_mp_set(&mp_live->hook); }
     if (!r->ready) {   /* the first frame: the map's tags are in */
@@ -39934,8 +42688,12 @@ static void mp_level_tick(void) {
     uint32_t due = gameplay.tick - r->last_tick;
     if (due > GP_MAX_STEPS) due = 1u;   /* a load: one tick, never a burst; a long frame runs every tick gameplay_update ran (up to GP_MAX_STEPS 6: frame skip) */
     r->last_tick = gameplay.tick;
+#if SERIAL_VERBOSE
+    if (due > mp_row_due_max) mp_row_due_max = due;
+#endif
     const uint64_t hitch_t0 = due > 2u && !r->hitch_said ? timer_us_gettime64() : 0;
     for (uint32_t k = 0; k < due && !mp_leave; k++) mp_level_step(r);
+    if (mp_level_mode_online(r) && r->online.ticket.role == NET_ROLE_GUEST) mp_level_guest_mode_events(r);
     if (hitch_t0) {   /* once a match: the first catch-up frame, what an extra tick costs on the console (Lead: Hitch / tick ms row) */
         r->hitch_said = 1;
         const double ms = (double)(timer_us_gettime64() - hitch_t0) * 0.001;
@@ -39945,9 +42703,612 @@ static void mp_level_tick(void) {
     char state[96];   /* S6 HUD: the state line (hud.c:595 game_engine_get_state_message), once a frame */
     if (!mp_level_mode_state(r, state, sizeof(state))) mp_hud_state_line(state, sizeof(state), &r->match.game, 0, r->match.game.p[0].alive && !gameplay.player.dead);   /* the type's line first */
     hud_game_mp_state(state);
+    if (mp_mode == 2) mp_level_items_sync(r);
+#if SERIAL_VERBOSE
+    mp_level_net_row();
+#endif
 }
 
-int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour) {
+#if DCE_OPENCE_WORLD_PROBE
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static int mp_native_slot(const mp_run_t *r,unsigned player) {
+    for (unsigned i=0;i<2;i++) if (r->native->world.players.roster[i]==player) return (int)i;
+    return -1;
+}
+static int mp_native_pose_actor(int actor) {
+    return mp_mode==3 && mp_run && mp_run->native->pose_actor==actor;
+}
+static int mp_native_game_slot(const mp_run_t *r,unsigned slot) {
+    return slot==r->native->world.players.local_slot?0:1;
+}
+static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot) {
+    return slot==r->native->world.players.local_slot?&weapon:&r->native->remote_weapon;
+}
+static int mp_native_resolve(void *ctx,int32_t id,opence_authority_object_t *out) {
+    mp_run_t *r=ctx;
+    const opence_world_object_t *b=opence_world_find(&r->native->world,id);
+    if (!b) return 0;
+    *out=(opence_authority_object_t){.id=b->native_id,.definition_id=b->definition_id,
+        .generation=b->generation,.local_unit=b->local_unit,.kind=b->kind,.player=b->owner,.alive=1};
+    if (b->kind==OPENCE_WORLD_BIPED) {
+        if (b->local_unit==GP_MAX_ACTORS) out->alive=!gameplay.player.dead;
+        else if (b->local_unit>=GP_MAX_ACTORS || !gameplay.actors[b->local_unit].occupied) return 0;
+        else out->alive=gameplay.actors[b->local_unit].state!=GP_DEAD;
+    }
+    return 1;
+}
+static int mp_native_transfer(void *ctx,int32_t id,uint32_t generation,weapon_machine_t *machine,int write) {
+    mp_run_t *r=ctx;
+    const opence_world_object_t *b=opence_world_find(&r->native->world,id);
+    if (!b || b->kind!=OPENCE_WORLD_WEAPON || b->generation!=generation) return 0;
+    for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) {
+        mp_native_item_t *item=&r->native->item[i];
+        if (item->id!=id || item->generation!=generation) continue;
+        if (write) item->machine=*machine;else *machine=item->machine;
+        return 1;
+    }
+    return 0;
+}
+static int mp_native_inventory_read(void *ctx,const opence_authority_object_t *o,
+        opence_authority_inventory_state_t *out) {
+    mp_run_t *r=ctx;int slot=mp_native_slot(r,o->player);
+    if (slot<0 || r->native->life_id[slot]!=o->id || r->native->life[slot]!=o->generation) return 0;
+    const int own=(unsigned)slot==r->native->world.players.local_slot;
+    int8_t grenades[2]={(int8_t)(own?gameplay.player.grenades:r->native->grenades[slot][0]),
+        (int8_t)(own?gameplay.player.plasma_grenades:r->native->grenades[slot][1])};
+    opence_weapons_read(&r->native->inventory[slot],mp_native_weapon(r,(unsigned)slot),grenades,out);
+    return 1;
+}
+static int mp_native_weapon_limits(void *ctx,const opence_authority_object_t *o,
+        opence_authority_weapon_limits_t *out) {
+    mp_run_t *r=ctx;weapon_machine_t machine;
+    if (!mp_native_transfer(r,o->id,o->generation,&machine,0)) return 0;
+    const wpn_def_t *d=weapon_def(machine.kind);
+    if (!d || d->magazine_count>1) return -1; /* energy weapons: none, age only */
+    memset(out,0,sizeof *out);out->magazines=(uint8_t)d->magazine_count;
+    if (!out->magazines) return 1;
+    out->total[0]=d->rounds_total_initial>d->rounds_total_maximum?d->rounds_total_initial:d->rounds_total_maximum;
+    out->loaded[0]=d->rounds_loaded_maximum;return 1;
+}
+static int mp_native_inventory_apply(void *ctx,const opence_authority_object_t *o,
+        const opence_authority_inventory_plan_t *p) {
+    mp_run_t *r=ctx;int slot=mp_native_slot(r,o->player);
+    if (slot<0 || r->native->life_id[slot]!=o->id || r->native->life[slot]!=o->generation) return -1;
+    if (opence_weapons_apply(&r->native->inventory[slot],mp_native_weapon(r,(unsigned)slot),p,mp_native_transfer,r)!=1) return -1;
+    if (p->select_weapon && (unsigned)slot==r->native->world.players.local_slot) r->native->desired_weapon=p->inventory.current_weapon;
+    for (unsigned i=0;i<2;i++) if (p->grenade_mask&(1u<<i)) {
+        r->native->grenades[slot][i]=(uint8_t)p->inventory.grenades[i];
+        if ((unsigned)slot==r->native->world.players.local_slot) {
+            if (i) gameplay.player.plasma_grenades=(uint8_t)p->inventory.grenades[i];
+            else gameplay.player.grenades=(uint8_t)p->inventory.grenades[i];
+        }
+    }
+    /* Host inventory ownership hides actual constructed carried objects. A
+     * dropped object becomes visible only at its host change/state placement. */
+    for (unsigned i=0;i<4;i++) if (p->inventory.weapon_ids[i]!=-1) {
+        const opence_world_object_t *b=opence_world_find(&r->native->world,p->inventory.weapon_ids[i]);
+        if (b && b->local_unit<static_placement_count) placements[b->local_unit].hidden=1;
+    }
+    return 1;
+}
+#include "net/opence_level_authority.inc"
+static int mp_native_record(void *ctx,const opence_dist_view_t *v,int batched) {
+    mp_run_t *r=ctx;
+    return opence_authority_take(&r->native->authority,v,(int32_t)gameplay.tick,r->native->prediction.round_trip,batched);
+}
+static void mp_native_stream_rebase(void *ctx) {
+    opence_authority_stream_rebase(&((mp_run_t *)ctx)->native->authority);
+}
+static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facing,unsigned player,uint16_t *local) {
+    unsigned row=0;
+    for (;row<campaign.spawn_count;row++) {
+        unsigned s=0;
+        while (s<GP_MAX_ACTORS && !(gameplay.actors[s].occupied && gameplay.actors[s].id==row)) s++;
+        if (s==GP_MAX_ACTORS) break;
+    }
+    if (row==campaign.spawn_count) return 0;
+    int slot=mp_native_slot(r,player);
+    if (slot<0) return 0;
+    campaign_synth_unit(&campaign,row,r->model_tag,MP_BOT_VARIANT_TAG,GP_MARINE,
+        GP_HUMAN, /* gameplay_spawn takes campaign factions only: the match faction is set below */
+        position,facing,1);
+    populate_actors();
+    for (unsigned s=0;s<GP_MAX_ACTORS;s++) {
+        gameplay_actor_t *a=&gameplay.actors[s];
+        if (!a->occupied || a->id!=row || a->state==GP_DEAD) continue;
+        gameplay_set_actor_variant(&gameplay,(int)s,0);
+        if (!mp_bot_row_linked(wpn_variant_at(0),a->vlink)) {
+            a->occupied=0;campaign_set_dead(&campaign,row);return 0;
+        }
+        a->faction=(unsigned)slot==r->native->world.players.local_slot?GP_PLAYER_FACTION:GP_MP_FACTION0;a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;a->goal_valid=0;
+        a->weapon=GP_NO_WEAPON;a->grenades=0;a->target=GP_TARGET_NONE;
+        *local=(uint16_t)s;return 1;
+    }
+    campaign_set_dead(&campaign,row);return 0;
+}
+/* Object creates can precede the player-unit assignment. All new bipeds are
+ * real actor objects first. Only an accepted kind2 local assignment promotes
+ * one to the existing player mover; the previous body remains a real corpse. */
+static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
+    opence_world_t *w=&r->native->world;
+    if (p->local_unit==GP_MAX_ACTORS) return 1;
+    if (p->local_unit>=GP_MAX_ACTORS || !gameplay.actors[p->local_unit].occupied) return 0;
+    opence_world_object_t *next=(opence_world_object_t *)opence_world_find(w,p->native_id);
+    if (!next || w->next_generation>UINT32_MAX-2u) return 0;
+    for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) {
+        opence_world_object_t *old=&w->object[i];
+        if (!old->active || old->kind!=OPENCE_WORLD_BIPED || old->local_unit!=GP_MAX_ACTORS) continue;
+        if (r->native->pose_actor<0 || r->native->pose_actor>=GP_MAX_ACTORS ||
+            !gameplay.actors[r->native->pose_actor].occupied) return 0;
+        uint16_t retired=(uint16_t)r->native->pose_actor;
+        gameplay_actor_t *a=&gameplay.actors[retired];
+        memcpy(a->pos,gameplay.player_pos,12);a->yaw=yaw;
+        a->health=a->max_body*gameplay.player.health*0.01f;
+        a->shield=a->max_shield*gameplay.player.shield*0.01f;
+        a->state=gameplay.player.dead?GP_DEAD:GP_IDLE;
+        a->death_age=0.0f;
+        /* The reserved first-person corpse is cosmetic storage, not the
+         * player's lifetime. Move its exact clip/root state to the retiring
+         * actor before player_death_reset clears the reserved slot. */
+        const int corpse=corpse_find_player(&corpse_pool);
+        if (corpse>=0) {
+            unsigned destination=0;
+            while (destination<CORPSE_ACTOR_SLOTS && corpse_pool.c[destination].used) destination++;
+            if (destination<CORPSE_ACTOR_SLOTS) {
+                corpse_pool.c[destination]=corpse_pool.c[corpse];
+                corpse_pool.c[destination].is_player=0;
+                corpse_pool.c[destination].actor_id=a->id;
+                corpse_vis[destination]=corpse_vis[corpse];
+            }
+            /* If the cosmetic ring is full the real retained actor still
+             * draws its dead pose; it is never destroyed by this fallback. */
+            corpse_remove(&corpse_pool,corpse);corpse_vis[corpse].valid=0;
+        }
+        old->local_unit=retired;old->generation=++w->next_generation;
+        gameplay.actor_veiled[retired]=0;
+        r->match.player_of_actor[retired]=-1;
+        for (unsigned j=0;j<2;j++) if (w->players.player[j].native_id==old->native_id) {
+            w->players.player[j].local_unit=retired;
+            w->players.player[j].local_generation=old->generation;
+        }
+        /* Collisions/stuck projectiles keep the old body; native owner-player
+         * receipts deliberately retain the originally thrown unit identity. */
+        for (unsigned j=0;j<GP_MAX_PROJECTILES;j++) {
+            gameplay_projectile_t *projectile=&gameplay.projectiles[j];
+            if (!projectile->active) continue;
+            if (projectile->owner==-1 && r->native->projectile[j].unit==old->native_id) projectile->owner=(int16_t)retired;
+            if (projectile->ignore==-1) projectile->ignore=(int16_t)retired;
+            if (projectile->target==-1) projectile->target=(int16_t)retired;
+            if (projectile->attached==-1) projectile->attached=(int16_t)retired;
+        }
+    }
+    gameplay_actor_t *source=&gameplay.actors[p->local_unit];
+    memcpy(gameplay.player_pos,source->pos,12);
+    r->native->pose_actor=(int16_t)p->local_unit;
+    gameplay.actor_veiled[p->local_unit]=1;
+    next->local_unit=GP_MAX_ACTORS;next->generation=++w->next_generation;
+    p->local_unit=GP_MAX_ACTORS;p->local_generation=next->generation;
+    return 1;
+}
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+/* Actual world-probe constructors. Read-only presentation uses existing actor
+ * and placement pools; no allocation, disc read or gameplay authority here. */
+static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
+    mp_run_t *r=ctx;
+    if (b->kind==OPENCE_WORLD_BIPED) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (b->local_unit==GP_MAX_ACTORS) {
+            gameplay.player.dead=1;
+            gameplay_native_forget_body(&gameplay,-1);
+            const int corpse=corpse_find_player(&corpse_pool);
+            if (corpse>=0) {corpse_remove(&corpse_pool,corpse);corpse_vis[corpse].valid=0;}
+            if (r->native->pose_actor>=0 && r->native->pose_actor<GP_MAX_ACTORS) {
+                gameplay_actor_t *a=&gameplay.actors[r->native->pose_actor];
+                campaign_set_dead(&campaign,a->id);a->occupied=0;
+                gameplay.actor_veiled[r->native->pose_actor]=0;r->native->pose_actor=-1;
+            }
+            return 1;
+        }
+#else /* POC-ONLY BASELINE */
+        if (b->local_unit==GP_MAX_ACTORS) { gameplay.player.dead=1; return 1; }
+#endif /* POC-ONLY END */
+        if (b->local_unit>=GP_MAX_ACTORS || !gameplay.actors[b->local_unit].occupied) return 0;
+        gameplay_actor_t *a=&gameplay.actors[b->local_unit];
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        gameplay_native_forget_body(&gameplay,b->local_unit);
+        const int corpse=corpse_find_by_actor(&corpse_pool,a->id);
+        if (corpse>=0) {corpse_remove(&corpse_pool,corpse);corpse_vis[corpse].valid=0;}
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+        campaign_set_dead(&campaign,a->id); a->occupied=0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        r->match.player_of_actor[b->local_unit]=-1;
+        if (r->match.actor_of[1]==(int)b->local_unit) r->match.actor_of[1]=-1;
+#else /* POC-ONLY BASELINE */
+        r->match.player_of_actor[b->local_unit]=-1; r->match.actor_of[1]=-1;
+#endif /* POC-ONLY END */
+        return 1;
+    }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (b->local_unit<r->native->placement_first || b->local_unit>=r->native->placement_end) return 0;
+#else /* POC-ONLY BASELINE */
+    if (b->local_unit<r->native.placement_first || b->local_unit>=r->native.placement_end) return 0;
+#endif /* POC-ONLY END */
+    placements[b->local_unit].hidden=1; placements[b->local_unit].absent=1;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) if (r->native->item[i].id==b->native_id &&
+        r->native->item[i].generation==b->generation) memset(&r->native->item[i],0,sizeof r->native->item[i]);
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    return 1;
+}
+static int mp_native_change(void *ctx, const opence_world_object_t *b, const opence_object_change_t *c) {
+    (void)ctx;
+    if (b->kind==OPENCE_WORLD_BIPED) return 1; /* kind2 owns unit pose/vitality */
+    if (b->local_unit>=static_placement_count) return 0;
+    placement_t *p=&placements[b->local_unit];
+    memcpy(p->pos,c->position,12);
+    const shz_vec3_t forward=shz_vec3_init(c->forward[0],c->forward[1],c->forward[2]);
+    const shz_vec3_t up=shz_vec3_init(c->up[0],c->up[1],c->up[2]);
+    const shz_vec3_t left=shz_vec3_cross(up,forward);
+    if (shz_vec3_magnitude_sqr(forward)<0.5f || shz_vec3_magnitude_sqr(up)<0.5f || shz_vec3_magnitude_sqr(left)<0.5f) return 0;
+    p->r[0]=forward.x;p->r[1]=left.x;p->r[2]=up.x;
+    p->r[3]=forward.y;p->r[4]=left.y;p->r[5]=up.y;
+    p->r[6]=forward.z;p->r[7]=left.z;p->r[8]=up.z;
+    p->hidden=(c->flags&1)!=0; p->absent=0; p->at_rest=(c->flags&2)!=0;
+    placement_visibility(p); return 1;
+}
+static int mp_native_create(void *ctx, const opence_world_definition_t *d,
+        const opence_object_change_t *c, uint16_t *local) {
+    mp_run_t *r=ctx;
+    if (d->kind==OPENCE_WORLD_VEHICLE) return 0; /* exact on-foot profile only */
+    if (d->kind==OPENCE_WORLD_BIPED) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (d->dce_tag!=r->native->biped_tag || !models || player_body<0 ||
+#else /* POC-ONLY BASELINE */
+        if (d->dce_tag!=r->native.biped_tag || !models || player_body<0 ||
+#endif /* POC-ONLY END */
+            (uint32_t)player_body>=model_count || models[player_body].tag!=r->model_tag ||
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            (c->owner_player!=r->native->world.ticket.slots[0] && c->owner_player!=r->native->world.ticket.slots[1])) return 0;
+        return mp_native_spawn_biped(r,c->position,shz_atan2f(c->forward[1],c->forward[0]),c->owner_player,local);
+#else /* POC-ONLY BASELINE */
+            (c->owner_player!=r->native.world.ticket.slots[0] && c->owner_player!=r->native.world.ticket.slots[1])) return 0;
+        if (c->owner_player==r->native.world.ticket.local_slot) {
+            for (unsigned i=0;i<OPENCE_WORLD_OBJECTS;i++) if (r->native.world.object[i].active &&
+                r->native.world.object[i].kind==OPENCE_WORLD_BIPED && r->native.world.object[i].local_unit==GP_MAX_ACTORS) return 0;
+            /* Existing loaded human body becomes this actual native object.
+             * No local spawn selection, inventory, score or readiness event. */
+            memcpy(gameplay.player_pos,c->position,12); gameplay.player.dead=1;
+            *local=GP_MAX_ACTORS; return 1; /* actual gameplay.player, after actor slots0..31 */
+        }
+        if (r->match.actor_of[1]>=0) return 0; /* corpse reuse needs a real destructor */
+        campaign_synth_unit(&campaign,0,r->model_tag,MP_BOT_VARIANT_TAG,GP_MARINE,GP_MP_FACTION0,
+                            c->position,shz_atan2f(c->forward[1],c->forward[0]),1);
+        populate_actors();
+        for (unsigned s=0;s<GP_MAX_ACTORS;s++) {
+            gameplay_actor_t *a=&gameplay.actors[s];
+            if (!a->occupied || a->id!=0 || a->state==GP_DEAD) continue;
+            gameplay_set_actor_variant(&gameplay,(int)s,0);
+            if (!mp_bot_row_linked(wpn_variant_at(0),a->vlink)) { a->occupied=0; campaign_set_dead(&campaign,0); return 0; }
+            a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN; a->goal_valid=0;
+            a->weapon=GP_NO_WEAPON; a->grenades=0; a->target=GP_TARGET_NONE;
+            r->match.actor_of[1]=(int8_t)s; r->match.player_of_actor[s]=1;
+            *local=(uint16_t)s; return 1;
+        }
+        campaign_set_dead(&campaign,0); return 0;
+#endif /* POC-ONLY END */
+    }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    const wpn_item_t *item=mp_item_of_object(d->dce_tag);
+    /* A weapon with no netgame row on this map (a starting pistol on Battle Creek) has no
+     * item: its weapons.bin record names the same world model. Equipment needs an item. */
+    const int held_kind=d->kind==OPENCE_WORLD_WEAPON?weapon_kind_for_tag(d->dce_tag):-1;
+    if (!item && held_kind<0) return 0;
+    const uint32_t model_tag=item?item->model_tag:weapon_def((unsigned)held_kind)->model_tag;
+    unsigned machine=0;
+    if (d->kind==OPENCE_WORLD_WEAPON) {
+        while (machine<OPENCE_WORLD_OBJECTS && r->native->item[machine].generation) machine++;
+        if (machine==OPENCE_WORLD_OBJECTS || held_kind<0 || !opence_weapons_construct(&r->native->item[machine].machine,
+                (unsigned)held_kind,r->rng^(uint32_t)c->object_id)) return 0;
+    }
+    unsigned model=0;
+    while (model<model_count && models[model].tag!=model_tag) model++;
+#else /* POC-ONLY BASELINE */
+    const wpn_item_t *item=mp_item_of_object(d->dce_tag);
+    if (!item) return 0;
+    unsigned model=0;
+    while (model<model_count && models[model].tag!=item->model_tag) model++;
+#endif /* POC-ONLY END */
+    if (model==model_count) return 0; /* no frame-loop asset loads */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    unsigned slot=r->native->placement_first;
+    while (slot<r->native->placement_end && !placements[slot].absent) slot++;
+    if (slot==r->native->placement_end) return 0;
+#else /* POC-ONLY BASELINE */
+    unsigned slot=r->native.placement_first;
+    while (slot<r->native.placement_end && !placements[slot].absent) slot++;
+    if (slot==r->native.placement_end) return 0;
+#endif /* POC-ONLY END */
+    placement_t *p=&placements[slot]; memset(p,0,sizeof *p);
+    p->model=(uint16_t)model; p->actor=-1; p->device=-1; p->script_name=-1;
+    p->scale=1; p->anim.anim=-1; p->kind=d->kind==OPENCE_WORLD_WEAPON?4:3;
+    opence_world_object_t binding={0}; binding.local_unit=(uint16_t)slot;
+    if (!mp_native_change(r,&binding,c)) { p->hidden=p->absent=1; return 0; }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (d->kind==OPENCE_WORLD_WEAPON) {
+        r->native->item[machine].id=c->object_id;
+        r->native->item[machine].generation=r->native->world.next_generation+1u;
+    }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    *local=(uint16_t)slot; return 1;
+}
+static int mp_native_state(void *ctx, const opence_world_object_t *b, const opence_object_state_t *s) {
+    (void)ctx;
+    if (b->kind==OPENCE_WORLD_BIPED) return 1; /* player-unit stream owns these */
+    if (b->local_unit>=static_placement_count) return 0;
+    placement_t *p=&placements[b->local_unit]; memcpy(p->pos,s->position,12);
+    const shz_vec3_t forward=shz_vec3_init(s->forward[0]/32767.0f,s->forward[1]/32767.0f,s->forward[2]/32767.0f);
+    const shz_vec3_t up=shz_vec3_init(s->up[0]/32767.0f,s->up[1]/32767.0f,s->up[2]/32767.0f);
+    const shz_vec3_t left=shz_vec3_cross(up,forward);
+    if (shz_vec3_magnitude_sqr(forward)<0.5f || shz_vec3_magnitude_sqr(up)<0.5f || shz_vec3_magnitude_sqr(left)<0.5f) return 0;
+    p->r[0]=forward.x;p->r[1]=left.x;p->r[2]=up.x;
+    p->r[3]=forward.y;p->r[4]=left.y;p->r[5]=up.y;
+    p->r[6]=forward.z;p->r[7]=left.z;p->r[8]=up.z;
+    placement_visibility(p); return 1;
+}
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#include "net/opence_level_reports.inc"
+static int mp_native_prediction_apply(void *ctx,const opence_prediction_pose_t *pose,float actual[3]) {
+#else /* POC-ONLY BASELINE */
+static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t *p) {
+#endif /* POC-ONLY END */
+    mp_run_t *r=ctx;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    memcpy(gameplay.player_pos,pose->position,12);
+    mp_motion_t *motion=&r->native->motion[r->native->world.players.local_slot];
+    motion->velocity[0]=pose->velocity[0]*30.0f;motion->velocity[1]=pose->velocity[1]*30.0f;
+    motion->fall=-pose->velocity[2]*30.0f;
+    amove_reset(AMOVE_PLAYER_BODY);
+    memcpy(actual,gameplay.player_pos,12);
+    return 1;
+}
+static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t *accepted) {
+    mp_run_t *r=ctx;
+    if (slot>=2) return 0;
+    opence_player_inbox_t *p=&r->native->world.players.player[slot];
+    if (accepted!=p) return 0;
+    if (!(p->valid&OPENCE_PLAYER_BOUND))
+        return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
+    const int own=slot==r->native->world.players.local_slot;
+    if (!(p->unit.flags&OPENCE_UNIT_ALIVE))
+        return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
+    if (own && !mp_native_promote(r,p)) return 0;
+    const int fresh=r->native->life[slot]!=p->local_generation || r->native->life_id[slot]!=p->native_id;
+    if (fresh) {
+        r->native->life[slot]=p->local_generation;r->native->life_id[slot]=p->native_id;
+        mp_motion_reset(&r->native->motion[slot]);
+        opence_weapons_begin(&r->native->inventory[slot],mp_native_weapon(r,slot),p->native_id,p->local_generation);
+        r->native->grenades[slot][0]=r->native->grenades[slot][1]=0;
+        r->native->grenade_type[slot]=0;
+        if (own) {
+            player_death_reset();amove_reset(AMOVE_PLAYER_BODY);
+            memset(&player_throw,0,sizeof player_throw);
+            memset(gameplay.player.knock,0,sizeof gameplay.player.knock);
+            gameplay.player.body_stun=0;gameplay.player.stun_ticks=0;
+            gameplay.player.camo=0;gameplay.player.camo_ticks=0;gameplay.player.camo_cause=0;
+            gameplay.player.grenades=gameplay.player.plasma_grenades=0;
+            r->native->desired_weapon=-1;r->native->desired_grenade=0;r->native->desired_zoom=-1;
+            r->native->crouch=0;r->native->action_hold=0;zoom_level=-1;
+        } else {
+            amove_reset(p->local_unit);memset(&r->gthrow[0],0,sizeof r->gthrow[0]);
+            r->match.actor_of[1]=(int16_t)p->local_unit;r->match.player_of_actor[p->local_unit]=1;
+        }
+    }
+    r->match.game.p[mp_native_game_slot(r,slot)].alive=1;
+#else /* POC-ONLY BASELINE */
+    if (!(p->valid&OPENCE_PLAYER_BOUND)) return 1;
+    const int own=slot==r->native.world.players.local_slot;
+    if (!(p->unit.flags&OPENCE_UNIT_ALIVE)) return 1; /* no fabricated killing blow or timer */
+#endif /* POC-ONLY END */
+    if (own) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#else /* POC-ONLY BASELINE */
+        if (p->local_unit!=GP_MAX_ACTORS) return 0;
+#endif /* POC-ONLY END */
+        gameplay.player.dead=0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if ((p->valid&OPENCE_PLAYER_POSE) && (fresh || (p->unit.flags&OPENCE_UNIT_PLACED))) {
+            if (fresh) {
+                memcpy(gameplay.player_pos,p->unit.position,12);
+                yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
+                pitch=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+            } else if (opence_prediction_correct(&r->native->prediction,(int32_t)gameplay.tick,&p->unit,
+                p->local_generation,gameplay.player_pos,-1,mp_native_prediction_apply,r)<0) return 0;
+#else /* POC-ONLY BASELINE */
+        if (p->valid&OPENCE_PLAYER_POSE) {
+            memcpy(gameplay.player_pos,p->unit.position,12); memcpy(cam,p->unit.position,12);
+            cam[2]+=COLL_RADIUS+coll_eye_offset(player_head);
+            yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
+            pitch=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+#endif /* POC-ONLY END */
+        }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (p->valid&OPENCE_PLAYER_VITALITY) {
+            gameplay.player.health=p->unit.body*(100.0f/16384);gameplay.player.shield=p->unit.shield*(100.0f/16384);
+            gameplay.player.shield_damage=p->unit.damage[1]*(1.0f/16384);
+            gameplay.player.over_charging=(p->unit.flags&OPENCE_UNIT_OVERCHARGING)!=0;
+        }
+        /* The native codec omits zero powerup/camouflage fields. Zero is an
+         * authoritative value, not permission to retain the old effect. */
+        gameplay.player.camo_ticks=p->unit.powerup_ticks[0]>0?(uint16_t)p->unit.powerup_ticks[0]:0;
+        gameplay.player.camo=p->unit.camouflage*(1.0f/255);
+#else /* POC-ONLY BASELINE */
+        if (p->valid&OPENCE_PLAYER_VITALITY) { gameplay.player.health=p->unit.body*(100.0f/16384); gameplay.player.shield=p->unit.shield*(100.0f/16384); }
+#endif /* POC-ONLY END */
+    } else {
+        if (p->local_unit>=GP_MAX_ACTORS || !gameplay.actors[p->local_unit].occupied) return 0;
+        gameplay_actor_t *a=&gameplay.actors[p->local_unit];
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if ((p->valid&OPENCE_PLAYER_POSE) && (p->unit.flags&OPENCE_UNIT_PLACED)) {
+            memcpy(a->pos,p->unit.position,12);a->yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
+            r->pitch[0]=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
+            for (unsigned k=0;k<3;k++) a->vel[k]=p->unit.velocity[k]*(1.0f/1024);
+            r->native->motion[slot].velocity[0]=a->vel[0]*30.0f;r->native->motion[slot].velocity[1]=a->vel[1]*30.0f;
+            r->native->motion[slot].fall=-a->vel[2]*30.0f;
+            amove_reset(p->local_unit);
+        }
+        if (p->valid&OPENCE_PLAYER_VITALITY) {a->health=a->max_body*p->unit.body/16384.0f;a->shield=a->max_shield*p->unit.shield/16384.0f;}
+        /* Native remote camouflage/powerup facts remain in this bound inbox;
+         * gameplay_actor_t has no unrelated campaign powerup state. */
+#else /* POC-ONLY BASELINE */
+        if (p->valid&OPENCE_PLAYER_POSE) { memcpy(a->pos,p->unit.position,12); a->yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]); }
+        if (p->valid&OPENCE_PLAYER_VITALITY) { a->health=a->max_body*p->unit.body/16384.0f; a->shield=a->max_shield*p->unit.shield/16384.0f; }
+#endif /* POC-ONLY END */
+    }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    return opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick)>=0;
+}
+static const opence_world_ops_t mp_native_ops={.create=mp_native_create,.change=mp_native_change,
+    .destroy=mp_native_destroy,.state=mp_native_state,.unit=mp_native_unit,
+    .record=mp_native_record,.stream_rebase=mp_native_stream_rebase};
+/* Loader-only object/control metadata. Packed tags use relative blob offsets,
+ * not native pointer values or an invented schema prefix. */
+static int mp_native_load_metadata(mp_run_t *r) {
+    asset_pak pak;
+    if (asset_pak_open(&pak,map_file("tags.pak"))<0) return 0;
+    const asset_entry *biped=asset_pak_find(&pak,r->native->biped_tag);
+    uint8_t object[20];int ok=biped && biped->size>=sizeof object &&
+        fseek((FILE *)pak.file,(long)biped->offset,SEEK_SET)==0 &&
+        fread(object,1,sizeof object,(FILE *)pak.file)==sizeof object;
+    if (ok) memcpy(r->native->bounding_offset,object+8,12);
+    const uint32_t globals=named_tag("gtam","globals\\globals");
+    const asset_entry *entry=asset_pak_find(&pak,globals);
+    uint32_t control[2]={0};
+    ok=ok && entry && entry->size>=0x118 &&
+        fseek((FILE *)pak.file,(long)entry->offset+0x110,SEEK_SET)==0 &&
+        fread(control,1,sizeof control,(FILE *)pak.file)==sizeof control &&
+        control[0]==1 && control[1] && !(control[1]&3) && control[1]<=entry->size && entry->size-control[1]>=0x80;
+    if (ok) ok=fseek((FILE *)pak.file,(long)entry->offset+control[1]+0x6c,SEEK_SET)==0 &&
+        fread(&r->native->minimum_swap_ticks,1,2,(FILE *)pak.file)==2 &&
+        r->native->minimum_swap_ticks>0 && r->native->minimum_swap_ticks<=255;
+    asset_pak_close(&pak);
+    if (!ok || aim_tags_load()<0) return 0;
+    pickup_sounds_find();
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    return 1;
+}
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#else /* POC-ONLY BASELINE */
+static const opence_world_ops_t mp_native_ops={mp_native_create,mp_native_change,mp_native_destroy,mp_native_state,mp_native_unit};
+#endif /* POC-ONLY END */
+static int mp_native_wait_loaded(void) {
+    mp_run_t *r=mp_run; if (!r || loading_error || !models || !placements || !counts[0] || !weapon_defs_loaded()) return -1;
+    /* Existing unused cinematic/vehicle placement reserve, offset exactly:
+     * no capacity/heap increase. Eight slots remain for human/actor shadows. */
+    if (placement_capacity<=static_placement_count+8 || placement_capacity>UINT16_MAX) return -1;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    r->native->placement_first=(uint16_t)static_placement_count;
+    r->native->placement_end=(uint16_t)(placement_capacity-8);
+#else /* POC-ONLY BASELINE */
+    r->native.placement_first=(uint16_t)static_placement_count;
+    r->native.placement_end=(uint16_t)(placement_capacity-8);
+#endif /* POC-ONLY END */
+    for (unsigned i=0;i<static_placement_count;i++) if (placements[i].kind==3 || placements[i].kind==4) placements[i].hidden=1;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    for (unsigned i=static_placement_count;i<r->native->placement_end;i++) {
+#else /* POC-ONLY BASELINE */
+    for (unsigned i=static_placement_count;i<r->native.placement_end;i++) {
+#endif /* POC-ONLY END */
+        memset(&placements[i],0,sizeof placements[i]); placements[i].hidden=placements[i].absent=1;
+        placements[i].actor=placements[i].device=-1; placements[i].anim.anim=-1; placements[i].scale=1;
+    }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    static_placement_count=r->native->placement_end;
+    r->native->previous=CONTROLS_UI_ALL;
+    if (sys_free_ram() < 2u * 1024u * 1024u || pvr_mem_available() < 448u * 1024u) {
+        snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY: memory reserve not met");
+        return -1;
+    }
+    if (!mp_native_load_metadata(r) ||
+        !opence_lobby_probe_loaded(r->native->lobby,&r->native->world,(int32_t)gameplay.tick) ||
+        !opence_lobby_bind_tick(r->native->lobby,&r->native->tick)) return -1;
+#else /* POC-ONLY BASELINE */
+    static_placement_count=r->native.placement_end;
+    r->native.previous=CONTROLS_UI_ALL;
+    if (!opence_lobby_probe_loaded(r->native.lobby,&r->native.world,(int32_t)gameplay.tick)) return -1;
+#endif /* POC-ONLY END */
+    const uint64_t deadline=timer_ms_gettime64()+45000;
+    while (timer_ms_gettime64()<deadline) {
+        controls_input_t input; controls_dc_poll(&input,0.016f);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (controls_ui_edges(&input,&r->native->previous)&CONTROLS_UI_BACK) return 0;
+        loading_show("CROSSPLAY POC", "Synchronizing players. B / BACKSPACE: cancel");
+#else /* POC-ONLY BASELINE */
+        if (controls_ui_edges(&input,&r->native.previous)&CONTROLS_UI_BACK) return 0;
+        loading_show("PC map test", "Gameplay is incomplete. B / BACKSPACE: cancel");
+#endif /* POC-ONLY END */
+        mp_level_poll(); if (mp_leave) return -1;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        const opence_player_state_t *players=&r->native->world.players;
+        const opence_probe_clock_t *clock=opence_lobby_probe_clock(r->native->lobby);
+#else /* POC-ONLY BASELINE */
+        const opence_player_state_t *players=&r->native.world.players;
+        const opence_probe_clock_t *clock=opence_lobby_probe_clock(r->native.lobby);
+#endif /* POC-ONLY END */
+        if (clock && !opence_clock_held(&clock->gate) &&
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            r->native->world.synchronized && (players->player[0].valid&OPENCE_PLAYER_POSE) &&
+#else /* POC-ONLY BASELINE */
+            r->native.world.synchronized && (players->player[0].valid&OPENCE_PLAYER_POSE) &&
+#endif /* POC-ONLY END */
+            (players->player[1].valid&OPENCE_PLAYER_POSE)) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            r->native->ready=r->ready=1;
+            printf("Native client: %u objects, %u definitions; simulation bound, runtime qualification pending\n",r->native->world.objects,r->native->world.definitions);
+#else /* POC-ONLY BASELINE */
+            printf("PC map test: %u objects, %u definitions; host clock observed, client frozen; gameplay incomplete\n",r->native.world.objects,r->native.world.definitions);
+#endif /* POC-ONLY END */
+            return 1;
+        }
+        thd_sleep(16);
+    }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: object/pose/clock synchronization timed out"); return -1;
+#else /* POC-ONLY BASELINE */
+    snprintf(campaign_error,sizeof campaign_error,"PC map test: object/pose/clock synchronization timed out"); return -1;
+#endif /* POC-ONLY END */
+}
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#include "net/opence_level_tick.inc"
+#else /* POC-ONLY BASELINE */
+static int mp_native_frame(void) {
+    controls_input_t input; controls_dc_poll(&input,0.016f);
+    if (controls_ui_edges(&input,&mp_run->native.previous)&CONTROLS_UI_BACK) return 0;
+    set_camera(); sync_actor_models();
+    hud_game_mp_state("PC MAP TEST. GAMEPLAY IS INCOMPLETE.");
+    dialogue_poll(); render(); thd_sleep(16);
+    return !loading_error;
+}
+#endif /* POC-ONLY END */
+static void mp_native_unload(void) {
+    if (!mp_run) return;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    opence_lobby_probe_detach(mp_run->native->lobby);
+    opence_tick_close(&mp_run->native->tick);
+    opence_authority_close(&mp_run->native->authority);
+    opence_reports_close(&mp_run->native->reports);
+    (void)opence_world_close(&mp_run->native->world);
+#else /* POC-ONLY BASELINE */
+    opence_lobby_probe_detach(mp_run->native.lobby);
+    (void)opence_world_close(&mp_run->native.world);
+#endif /* POC-ONLY END */
+}
+#endif
+static int level_multiplayer_run(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour, const mp_net_ticket_t *online, void *native_probe) {
     campaign_error[0] = 0;
     release_menu_buffers();
     const unsigned map = MAP_MP_FIRST + mp_index;
@@ -39956,12 +43317,57 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     const unsigned entry_map = map_current();
     const int menu_campaign_active = pause_menu ? pause_menu->campaign_active : 0;
     loading_error = 0;
-    mp_run_t *r = calloc(1, sizeof(*r));
-    if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)sizeof(*r)); return -1; }
+    /* One block: the match; the network tail only online; the A* work only where bots run (offline, or a host with bots). */
+    const int bots_here = !native_probe && (!online || (online->role == NET_ROLE_HOST && online->bots));
+    const size_t run_bytes = online ? sizeof(mp_run_t) : offsetof(mp_run_t, online);
+    const size_t work_at = (run_bytes + _Alignof(mp_nav_work_t) - 1u) & ~(size_t)(_Alignof(mp_nav_work_t) - 1u);
+    mp_run_t *r = calloc(1, work_at + (bots_here ? sizeof(mp_nav_work_t) : 0u));
+    if (!r) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no RAM for the match (%u B)", (unsigned)(work_at + sizeof(mp_nav_work_t))); return -1; }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_OPENCE_WORLD_PROBE
+    if (native_probe) {
+        /* Not part of the ordinary DCE match allocation. Preserve the end-load
+         * reserve even before assets are loaded; final check is before LOADED. */
+        if (sys_free_ram() < sizeof(mp_native_t) + 2u * 1024u * 1024u ||
+            !(r->native = calloc(1, sizeof *r->native))) {
+            free(r);
+            snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY: insufficient match memory");
+            return -1;
+        }
+        r->native->lobby=native_probe;
+        r->native->pose_actor=-1;
+    }
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+    if (bots_here) r->work = (mp_nav_work_t *)(void *)((char *)r + work_at);
     campaign_mode = 1;
-    mp_mode = 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); mp_sight_reset(); mp_human_fired = INT32_MIN / 2;
+    mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); mp_sight_reset(); mp_human_fired = INT32_MIN / 2;
     mp_run = r;
-    r->rng = (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#else /* POC-ONLY BASELINE */
+#if DCE_OPENCE_WORLD_PROBE
+    r->native.lobby=native_probe;
+#endif
+#endif /* POC-ONLY END */
+    if (online) {
+        r->online.ticket = *online;
+        mp_snapshot_reset(&r->online.snapshot);
+        mp_input_reset(&r->online.outgoing);
+        if (online->role == NET_ROLE_HOST)
+            for (unsigned g = 0; g + 1u < online->humans; g++) {
+                net_input_host_reset(&r->online.remote[g].input); mp_motion_reset(&r->online.remote[g].motion);
+                net_rate_reset(&r->online.remote[g].snapshot_rate);
+            }
+        memset(r->online.dead_killer, NET_SNAP_NO_PLAYER, sizeof r->online.dead_killer);
+    }
+    r->rng = online ? online->match.seed : (uint32_t)timer_ms_gettime64() * 2654435761u + 0x2545f491u;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_OPENCE_WORLD_PROBE
+    if (native_probe) r->rng = ((opence_lobby_t *)native_probe)->session.admission_seed;
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     r->skill = (uint8_t)(skill >= 0 && skill < MP_SKILL_COUNT ? skill : MP_SKILL_NORMAL);
     int result = -1;
     level_set_map_folder(map, NULL);   /* Midship: hangemhigh's folder (map.c) */
@@ -39973,38 +43379,94 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     else if (!mp_match_load_starts(&r->match, &r->ng, mp_type_start_type(type))) snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no %s start", mm->info.id, mp_type_names[mp_type_valid(type) ? type : 0]);
     else {
         if (r->match.dropped_starts) printf("MULTIPLAYER: %u starts past %d dropped\n", (unsigned)r->match.dropped_starts, MP_LEVEL_MAX_STARTS);
-        if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
-        if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
+        if (bots_here) {
+            if ((r->nav_buf = mp_level_read(mm->nav, &nav_len)) && mp_nav_parse(r->nav_buf, nav_len, &r->nav) < 0) memset(&r->nav, 0, sizeof(r->nav));
+            if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
+        }
         mp_items_resolve(r);
-        mp_level_tele_build(r);
+        if (!native_probe) mp_level_tele_build(r);
+#if DCE_OPENCE_WORLD_PROBE
+        if (native_probe) {
+            opence_lobby_t *l=native_probe;
+            FILE *sidecar=disc_fopen(map_file("opence_content.bin"),"rb");
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            const int begun=sidecar?opence_world_begin(&r->native->world,&l->probe_ticket,&l->content.view,
+#else /* POC-ONLY BASELINE */
+            const int begun=sidecar?opence_world_begin(&r->native.world,&l->probe_ticket,&l->content.view,
+#endif /* POC-ONLY END */
+                opence_content_file_read,sidecar,&mp_native_ops,r):0;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            const int reports=sidecar && begun==1?opence_reports_begin(&r->native->reports,&l->probe_ticket,
+                &l->content.view,opence_content_file_read,sidecar):0;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
+            if (sidecar) fclose(sidecar);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            const uint8_t team[2]={l->probe_ticket.slots[0],l->probe_ticket.slots[1]};
+            const int authority=begun==1?opence_authority_begin(&r->native->authority,l->probe_ticket.generation,
+                l->probe_ticket.revision,r->native->world.players.roster,team,r->native->world.players.local_slot,
+                &mp_native_authority_ops,r):0;
+            r->native->desired_weapon=r->native->desired_zoom=-1;r->native->desired_grenade=0;
+            r->native->fire_origin_tick=-8;
+            r->native->biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
+            if (begun!=1 || !reports || authority!=1 || r->native->biped_tag==UINT32_MAX)
+                snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: native content binding failed");
+#else /* POC-ONLY BASELINE */
+            r->native.biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
+            if (begun!=1 || r->native.biped_tag==UINT32_MAX)
+                snprintf(campaign_error,sizeof campaign_error,"PC map test: native content binding failed");
+#endif /* POC-ONLY END */
+        }
+#endif
     }
     if (!campaign_error[0]) for (;;) {   /* one pass = one match; status 5 (a restart) is a fresh one */
+        if (online && mp_net_match_state(online) < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: connection lost while loading"); break; }
         campaign_free(&campaign);
         campaign_valid = checkpoint_valid = 0;
-        gameplay_release(&gameplay); gameplay_release(&checkpoint.combat); ai_state_release(&ai_state); ai_state_release(&checkpoint.ai); spawn_tables_reserve(0);
+        gameplay_release(&gameplay); campaign_resident_give(); ai_state_release(&ai_state); spawn_tables_reserve(0);
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no map.bin", mm->info.id); break; }
-        {
+        if (native_probe) {
+            mp_variant_slayer(&r->match.game.v,0); r->match.game.count=2;
+            memset(r->match.actor_of,-1,sizeof r->match.actor_of);
+            memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
+            r->match.game.p[0].in_game=r->match.game.p[1].in_game=1;
+        } else {
             mp_variant_t variant;
             mp_type_variant(&variant, type);   /* the GAME TYPE row's retail variant (mp_presets.h) */
-            menu_mp_opt_apply(&variant);   /* the GAME OPTIONS' choices on it (menu_mp_opt.h; none chosen: the same variant) */
-            if (variant.mode == MP_MODE_ODDBALL && variant.ball_type == 2 && score_to_win >= MP_MINUTE_TICKS) score_to_win /= MP_MINUTE_TICKS;   /* JUGGERNAUT counts points: the SCORE row's minutes become the same number of points */
+            /* Network match: the admitted ticket owns the rules; this console's session-only GAME OPTIONS would desync the two consoles. */
+            if (!online) menu_mp_opt_apply(&variant);   /* the GAME OPTIONS' choices on it (menu_mp_opt.h; none chosen: the same variant) */
             r->type = (uint8_t)(mp_type_valid(type) ? type : MP_TYPE_SLAYER);
+            if (variant.mode == MP_MODE_ODDBALL && variant.ball_type == 2 && score_to_win >= MP_MINUTE_TICKS) score_to_win /= MP_MINUTE_TICKS;   /* JUGGERNAUT counts points: the SCORE row's minutes become the same number of points */
             mp_match_begin_variant(&r->match, &variant, bots, team & 1, score_to_win);   /* the human on the menu's TEAM (mp_teams_fill: the bots alternate from the other side) */
         }
-        mp_level_mode_begin(r);
+        if (!native_probe) mp_level_mode_begin(r);
         r->match.hook.damage = mp_level_on_damage;
         r->match.hook.user = r;
         for (int p = 0; p < MP_MAX_PLAYERS; p++) r->blow[p] = GP_TARGET_NONE;
         mp_dv_reset_all(&mp_dv);
         for (int b = 0; b < MP_LEVEL_BOTS; b++) {
             mp_bot_init(&r->bot[b], b + 1, r->skill, r->rng ^ (0x9e3779b9u * (uint32_t)(b + 1)));
+            if (online) continue;
             if (b + 1 < r->match.game.count) r->bot[b].persona = mp_bot_persona_of(mp_hud_name(&r->match.game, b + 1), mp_hud_bot_names, MP_MAX_PLAYERS - 1);   /* F15.r: its name's row (Zealot .. Tango) */
+        }
+        if (online) {   /* network names and rows by wire slot, so a bot is the same on every console; a guest shows the host on its own free row. Wire order is locked: these never move. */
+            const unsigned me = mp_level_me(r);
+            r->match.game.name[0] = mp_hud_wire_name(me, r->online.ticket.humans, r->online.ticket.player[me].name);
+            for (int p = 1; p < r->match.game.count; p++) {
+                const unsigned wire = (unsigned)mp_snapshot_slot(me, (unsigned)p);
+                r->match.game.name[p] = mp_hud_wire_name(wire, r->online.ticket.humans, wire < NET_MAX_HUMANS ? r->online.ticket.player[wire].name : NULL);
+                r->bot[p - 1].persona = (uint8_t)(wire ? wire - 1u : me - 1u);
+            }
         }
         {
             uint8_t persona[MP_LEVEL_BOTS];
             for (int b = 0; b < MP_LEVEL_BOTS; b++) persona[b] = r->bot[b].persona;
-            mp_female_players = mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human by main.c's profile bit
-                                                                                                          * (F-MP-HUMAN-GENDER; a remote human shows male until the wire carries it, part B) */
+            mp_female_players = mp_loadout_female_mask(human_female != 0, persona, r->match.game.count - 1);   /* the female Spartan by persona row (mp_loadout.h); the human by main.c's profile bit (F-MP-HUMAN-GENDER) */
+            if (online) {   /* every human by the roster, on every console (F-NET-SEX) */
+                unsigned wf = 0;
+                for (unsigned w = 0; w < r->online.ticket.humans; w++) if (r->online.ticket.player[w].colour & NET_COLOUR_FEMALE) wf |= 1u << w;
+                mp_female_players = net_roster_female_mask(mp_female_players, wf, mp_level_me(r), r->online.ticket.humans, r->match.game.count);
+            }
         }
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;
@@ -40018,36 +43480,62 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
         memset(&start, 0, sizeof(start));
         memcpy(start.pos, r->match.start[0].pos, sizeof(start.pos));   /* the level loads him here; the match's first tick spawns him at its pick */
         start.yaw = r->match.start[0].facing;
-        const uint32_t rows = r->match.game.count > 1 ? (uint32_t)r->match.game.count - 1u : 1u;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        const uint32_t rows = native_probe ? GP_MAX_ACTORS : online ? MP_LEVEL_BOTS : r->match.game.count > 1 ? (uint32_t)r->match.game.count - 1u : 1u;
+#else /* POC-ONLY BASELINE */
+        const uint32_t rows = online ? MP_LEVEL_BOTS : r->match.game.count > 1 ? (uint32_t)r->match.game.count - 1u : 1u;   /* online: a late join may grow the match */
+#endif /* POC-ONLY END */
         if (campaign_synth(&campaign, &start, rows) < 0) { snprintf(campaign_error, sizeof(campaign_error), "%s", campaign.error); break; }
         r->model_tag = named_tag("edom", PLAYER_BODY_NAME);
         for (uint32_t row = 0; row < rows; row++) campaign_synth_unit(&campaign, row, r->model_tag, MP_BOT_VARIANT_TAG, GP_MARINE, GP_HUMAN, NULL, 0.0f, 0);   /* place 0: the model is made resident */
         ai_free(&ai_data);   /* no ai.bin: nothing of the campaign's AI runs */
+        if (!native_probe) {   /* the map's vehicles: before the BSP load, whose vehicle_models_load filters them to the variant set (as the campaign, before its begin state) */
+            vehicle_defs_load(map_file("vehicles.bin"), NULL, NULL);
+            vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));
+        }
         mp_live = &r->match;
         if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
         gameplay.friendly_damage = r->match.game.v.friendly_fire;   /* the variant's friendly fire (Lead ruling 2026-11-03: ON, OpenCE game/game_engine.c:4151-4153, :7654-7691; free for all: everyone is an enemy anyway) */
         campaign_valid = 1;
+        memset(&mp_drops, 0, sizeof mp_drops);
         r->gun_kind = WPN_RIFLE;
         mp_bot_gun_fill(&r->gun, r->gun_kind, weapon_def(r->gun_kind), weapon_trigger(r->gun_kind, 0));
         const wpn_def_t *gd = weapon_def(r->gun_kind);
         r->gun_reserve = (int16_t)(gd && gd->rounds_total_maximum > r->gun.magazine ? gd->rounds_total_maximum - r->gun.magazine : 0);   /* the human's give: the magazine from the total */
         mp_level_camo_load(r);
         mp_level_colours(r, human_armour);
-        mp_level_human_loadout();
+        if (!native_probe) mp_level_human_loadout();
+        else { weapon_init(&weapon); gameplay.player.dead=1; gameplay.player.grenades=gameplay.player.plasma_grenades=0; }
         campaign_armed = 1;
         loading_bsp = 0;
         printf("MULTIPLAYER %s: %s%s, %u bots skill %u, score %ld, %u starts, nav %lu B, match %u B, %lu KB RAM free, %lu KB VRAM free\n", mm->info.id,
                mp_type_names[r->type], !r->match.game.v.teams ? "" : (team & 1) ? " (you blue)" : " (you red)",
-               (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
+               online ? (unsigned)r->online.ticket.bots : (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
                (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
         mp_vram_min_reset();
-        const int status = level_view(map_bsp_name(0), controls, video, 1);
+        const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);
         mp_vram_min_end();
         mp_fonts_close();   /* F-MP-SAIRA: before the next load's PVR set-up */
-        if (status == 5) continue;
+        if (status == 5 && !online && !native_probe) continue;   /* online rematch needs a fresh host ticket */
+        mp_round_over = online && r->match.game.over;
         result = status == 6 || status == 1 ? 0 : -1;
         break;
     }
+#if DCE_OPENCE_WORLD_PROBE
+    if (native_probe) {
+        opence_lobby_probe_detach(native_probe);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        opence_tick_close(&r->native->tick);
+        opence_authority_close(&r->native->authority);
+        opence_reports_close(&r->native->reports);
+        opence_world_close(&r->native->world);
+#else /* POC-ONLY BASELINE */
+        opence_world_close(&r->native.world);
+#endif /* POC-ONLY END */
+        mp_net_native_probe_finish(native_probe);
+    }
+#endif
+    vehicle_defs_free();   /* the match's vehicles go with it; a campaign start loads its map's own */
     gameplay_mp_set(NULL);   /* before the match struct goes (mp_level.h) */
     hud_game_mp_state(NULL);
     mp_live = NULL;
@@ -40061,8 +43549,64 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     level_set_map(entry_map);
     asset_tagindex_close();
     if (pause_menu) { pause_menu->campaign_active = menu_campaign_active; pause_menu->run_active = 0; }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if DCE_OPENCE_WORLD_PROBE
+    free(r->native);
+#endif
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     free(r->ng_buf); free(r->nav_buf); free(r);
     printf("MULTIPLAYER leave: result %d, %lu KB RAM free, %lu KB VRAM free\n", result, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
+    return result;
+}
+
+int level_multiplayer(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour) {
+    return level_multiplayer_run(controls, video, mp_index, type, team, bots, skill, score_to_win, human_female, human_armour, NULL, NULL);
+}
+
+int level_multiplayer_online(const controls_t *controls, const video_t *video, int human_female, int human_armour) {
+    level_set_alt_chief(0);   /* F-DATA-SCOPE: a campaign launch leaves this set; a network match never reads gallery.pak, outside its admission manifest */
+#if DCE_OPENCE_WORLD_PROBE
+    opence_lobby_t *native=mp_net_native_probe_take();
+    if (native) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        const int result=level_multiplayer_run(controls,video,(unsigned)native->map,0,0,1,MP_SKILL_NORMAL,15,0,0,NULL,native);
+#else /* POC-ONLY BASELINE */
+        const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,MP_SKILL_NORMAL,15,0,0,NULL,native);
+#endif /* POC-ONLY END */
+        mp_net_native_probe_finish(native); /* includes early loader failures */
+        return result;
+    }
+#endif
+    mp_net_ticket_t ticket;
+    (void)mp_net_poll(NULL, NULL);
+    campaign_error[0] = 0;
+    if (!mp_net_take_load(&ticket)) {
+        snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no current network match to load"); return -1;
+    }
+#if SERIAL_VERBOSE
+    irq_set_handler(EXC_DMAC_DMTE0, mp_dmte0_diag, NULL);
+    static int hb_started;
+    if (!hb_started) {
+        const kthread_attr_t hb = { .create_detached = true, .stack_size = 16 * 1024, .prio = PRIO_DEFAULT - 1, .label = "mp-heartbeat" };
+        hb_started = thd_create_ex(&hb, mp_hb_thread, NULL) != NULL;
+        vblank_handler_add(mp_wd_vblank, NULL);
+        irq_set_global_handler(mp_irq_census, NULL);
+    }
+#endif
+    /* Publisher held at LOAD (mp_lobby_publish_mode): let its TLS job and heap
+     * go before the map allocates. Keep-alives continue. Bound 3 s, no frame drawn here: a job still running then ends during the load. */
+    for (const uint64_t settle = timer_ms_gettime64(); !mp_net_directory_drained() && timer_ms_gettime64() - settle < 3000; thd_sleep(16))
+        (void)mp_net_poll(NULL, NULL);
+    /* No offline START, second controller or local menu settings can
+     * substitute a different map/variant/score after admission. A host's bots run at its skill; a guest only draws them. */
+    const int team = (ticket.player[ticket.me].colour & NET_COLOUR_BLUE) != 0;
+    const int32_t score_to_win = net_game_score_to_win(ticket.match.gametype, ticket.match.score);   /* the SCORE row's minutes, in the engine's ticks */
+    mp_round_over = 0;
+    const int result = level_multiplayer_run(controls, video, ticket.match.map, ticket.match.gametype, team,
+                                            (unsigned)ticket.humans + ticket.bots - 1u, MP_SKILL_NORMAL, score_to_win, human_female, human_armour, &ticket, NULL);
+    /* F-MP-REMATCH: A or the clock on the report keeps the room; B leaves it. */
+    if (result < 0 || !mp_round_over || mp_quit || !mp_net_next_round(&ticket)) mp_net_finish(&ticket, result < 0 ? NET_R_CLOSED : NET_R_QUIT);
     return result;
 }
 #endif

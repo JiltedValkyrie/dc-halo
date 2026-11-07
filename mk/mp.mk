@@ -19,11 +19,72 @@ MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
 MP_OBJS      = $(patsubst build/%,build/mp/%,$(OBJS))
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1
+# Experimental, direct native client. Requires both compile-time and menu opt-in.
+MP_CHUPATHINGY ?= 0
+ifneq ($(filter-out 0 1,$(MP_CHUPATHINGY)),)
+$(error MP_CHUPATHINGY must be 0 or 1)
+endif
+ifeq ($(MP_CHUPATHINGY),1)
+MP_OPENCE ?= 1
+MP_OPENCE_WORLD_PROBE ?= 1
+ifneq ($(MP_OPENCE),1)
+$(error MP_CHUPATHINGY requires MP_OPENCE=1)
+endif
+ifneq ($(MP_OPENCE_WORLD_PROBE),1)
+$(error MP_CHUPATHINGY requires MP_OPENCE_WORLD_PROBE=1)
+endif
+MP_FLAGS += -DDCE_CHUPATHINGY_POC=1
+endif
+MP_OPENCE ?= 0
+MP_OPENCE_WORLD_PROBE ?= 0
+ifeq ($(MP_OPENCE_WORLD_PROBE),1)
+ifneq ($(MP_OPENCE),1)
+$(error MP_OPENCE_WORLD_PROBE requires MP_OPENCE=1)
+endif
+MP_FLAGS += -DDCE_OPENCE_WORLD_PROBE=1
+endif
+# Explicit native-PC test image; ordinary DC and campaign builds remain identical.
+# The CROSSPLAY runtime choice in this image still starts OFF.
+ifeq ($(MP_OPENCE),1)
+MP_FLAGS += -DDCE_OPENCE=1
+endif
 # MP-only objects (no campaign counterpart, built from src/net/, not src/*.c): the network link (F-NET-TRANSPORT, API src/net.h) and the MULTIPLAYER
-# HOST / JOIN pages' use of it (F-NET-JOIN-UI, menu.h's weak menu_net_* hooks), the passive Xbox probe (F-MP-XBOX-PROBE) and FIND MATCH's two hook points (F-MP-FIND-HOOKS)
-MP_ONLY_OBJS = build/mp/net_kos.o build/mp/menu_net.o build/mp/xbox_probe.o build/mp/find_hooks.o build/mp/pubaddr.o
+# HOST / JOIN pages' use of it (F-NET-JOIN-UI, menu.h's weak menu_net_* hooks) and the typed-direct host's public-address lookup (F-MP-PUBADDR)
+MP_ONLY_OBJS = build/mp/kos_net_tcp.o build/mp/kos_cdrom.o build/mp/mp_net_vehicles.o build/mp/net_kos.o build/mp/menu_net.o build/mp/mp_data_kos.o build/mp/net_manifest_io.o build/mp/pubaddr.o
+ifeq ($(MP_OPENCE),1)
+MP_ONLY_OBJS += build/mp/opence_session.o build/mp/opence_transport.o build/mp/opence_content.o build/mp/opence_content_kos.o build/mp/opence_lobby.o
+ifeq ($(MP_OPENCE_WORLD_PROBE),1)
+MP_ONLY_OBJS += build/mp/opence_world.o build/mp/opence_distributed.o build/mp/opence_player_state.o build/mp/opence_clock.o
+# Actual native client tick/input/prediction and host-authority application.
+# Keep the same explicit native runtime guard; linking grants no capability.
+ifeq ($(MP_CHUPATHINGY),1)
+MP_ONLY_OBJS += build/mp/opence_tick.o build/mp/opence_control.o build/mp/opence_prediction.o
+MP_ONLY_OBJS += build/mp/opence_authority.o build/mp/opence_weapons.o build/mp/opence_reports.o
+MP_ONLY_OBJS += build/mp/xp_tunnel.o build/mp/xp_route_kos.o build/mp/ikcp.o
+MP_ONLY_OBJS += build/mp/crossplay_catalog.o build/mp/crossplay_limits.o build/mp/crossplay_route.o build/mp/crossplay_http.o build/mp/crossplay_fetch.o build/mp/crossplay_provider.o build/mp/crossplay_provider_kos.o
+endif
+endif
+endif
 # libppp (KOS addons) is the modem's PPP stack: net_kos.o calls ppp_init / ppp_connect, so only the MP link takes it (the campaign link has no -lppp)
 MP_LIBS      = -lppp
+# Test images only: NET_MODEM_DIAG=1 numbers on the failure pop-up, connect speed in the lobby status, host input rejects. Off in release.
+NET_MODEM_DIAG ?= 0
+ifeq ($(NET_MODEM_DIAG),1)
+MP_FLAGS += -DNET_MODEM_DIAG=1
+MP_LIBS += -Wl,--wrap=modem_write_data -Wl,--wrap=modem_read_data
+endif
+# Test images only: MP_UPLOAD_LOG=1 a row per texture upload in a match. NET_CEILING_TEST=1 the host steps SNAP to modem peers, 2 to every peer (needs NET_MODEM_DIAG=1 for the row).
+MP_UPLOAD_LOG ?= 0
+# NET_CEILING_AB=1 with NET_CEILING_TEST: the steps turn about 10 and 7.5 Hz, 120 s each (tools/net/ceiling_report.py reads the result).
+NET_CEILING_TEST ?= 0
+NET_CEILING_AB ?= 0
+ifeq ($(MP_UPLOAD_LOG),1)
+MP_FLAGS += -DMP_UPLOAD_LOG=1
+endif
+ifneq ($(NET_CEILING_TEST),0)
+MP_FLAGS += -DNET_CEILING_TEST=$(NET_CEILING_TEST) -DNET_CEILING_AB=$(NET_CEILING_AB)
+endif
+include mk/directory.mk
 MP_DISC_ASSETS ?= assets_build/discs/disc3
 MP_CDI_OUT   ?= $(DC_OUT)/$(shell "$(PYTHON)" tools/build_number.py name --content multiplayer)
 # F15.content (MP_PORT_PLAN.md sec 14.7): MP_PADDING=0 for the MULTIPLAYER-only SINGLE image (emulator / GDemu): no data-track padding (it only speeds a real
@@ -58,8 +119,9 @@ $(MP_SERIAL_STAMP): FORCE
 	@mkdir -p build/mp
 	@echo "$(MP_SERIAL_VERBOSE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
-build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: $(MP_SERIAL_STAMP)
-build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/mp_data_kos.o: $(MP_SERIAL_STAMP)
+build/mp/level.o build/mp/sfx.o build/mp/menu_draw.o build/mp/menu_net.o build/mp/mp_data_kos.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)
+$(DIRECTORY_SERIAL_OBJS): $(MP_SERIAL_STAMP)
 # F15.exec PARITYTEST switch (src/exec_hop.c): a PARITYTEST MP image takes the way back's prompt path on a single image too
 build/mp/exec_hop.o: $(MP_SERIAL_STAMP)
 build/mp/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(MP_SERIAL_VERBOSE)
@@ -72,6 +134,15 @@ build/mp/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
 $(MP_COLD_OBJS): EXTRA_CFLAGS += -Os
 $(MP_COLD_OBJS): Makefile mk/mp.mk
 
+# Switching the explicit image option invalidates objects with conditional menu
+# layout/linkage; never reuse an OFF object's definitions in an ON image.
+MP_OPENCE_STAMP = build/mp/opence_stamp.txt
+$(MP_OPENCE_STAMP): FORCE
+	@mkdir -p build/mp
+	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+$(MP_OBJS) $(MP_ONLY_OBJS): $(MP_OPENCE_STAMP)
+
 build/mp/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MATHFLAGS_SHADERS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
@@ -81,8 +152,43 @@ build/mp/net_kos.o: src/net/net_kos.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
-# The passive Xbox probe (src/net/xbox_probe.c, F-MP-XBOX-PROBE) and FIND MATCH's hook points (src/net/find_hooks.c, F-MP-FIND-HOOKS): as net_kos.o
-build/mp/xbox_probe.o build/mp/find_hooks.o build/mp/pubaddr.o: build/mp/%.o: src/net/%.c $(SHADERS_STAMP)
+# The connect values (no disc read), and the PC admission worker of an MP_OPENCE image; only in the MP executable.
+build/mp/mp_data_kos.o: src/net/mp_data_kos.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+
+# Vehicles on the wire: cold per-SNAP code, built for size (resident offset budget), absent from campaign.
+build/mp/mp_net_vehicles.o: src/net/mp_net_vehicles.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
+
+# One shared read loop for both DC and native admission, absent from campaign.
+build/mp/net_manifest_io.o: src/net/net_manifest_io.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
+
+build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
+
+build/mp/ikcp.o: third_party/kcp/ikcp.c
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -O2 -w -Ithird_party/kcp -c $< -o $@
+build/mp/xp_tunnel.o: src/net/xp_tunnel.c src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -O2 -Wall -Wextra -Ithird_party/kcp -I$(DIRECTORY_NATIVE) -Isrc/net -MMD -MP -c $< -o $@
+build/mp/xp_route_kos.o: src/net/xp_route_kos.c src/net/xp_route.h src/net/xp_tunnel.h $(DIRECTORY_TLS)/provenance.json
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -I$(DIRECTORY_NATIVE) -Isrc/net -Os -MMD -MP -c $< -o $@
+build/mp/crossplay_%.o: src/net/crossplay_%.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -Isrc/net -Os -MMD -MP -c $< -o $@
+build/mp/crossplay_fetch.o: src/net/crossplay_fetch.c $(DIRECTORY_TLS)/provenance.json
+	@mkdir -p build/mp
+	kos-cc $(DIRECTORY_CFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -MMD -MP -c $< -o $@
+
+# F-MP-PUBADDR: the typed-direct HOST page's public address (src/net/pubaddr.c): as net_kos.o
+build/mp/pubaddr.o: src/net/pubaddr.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
@@ -90,6 +196,27 @@ build/mp/xbox_probe.o build/mp/find_hooks.o build/mp/pubaddr.o: build/mp/%.o: sr
 build/mp/menu_net.o: src/net/menu_net.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
+
+# F-MP-CONSOLE-FIN: KOS's net_tcp.c with one patch, built here from the checked out KOS; the file and libkallisti.a stay as they are. net_tcp.o's only exports are net_tcp_init and
+# net_tcp_shutdown, so this object keeps the archive's copy out of the link. A KOS that moved away from the patch stops the build here.
+build/mp/kos_net_tcp.c: tools/kos-patches/net_tcp-early-fin.patch $(KOS_BASE)/kernel/net/net_tcp.c
+	@mkdir -p build/mp
+	cp "$(KOS_BASE)/kernel/net/net_tcp.c" $@.tmp
+	patch -s $@.tmp tools/kos-patches/net_tcp-early-fin.patch
+	mv $@.tmp $@
+
+build/mp/kos_net_tcp.o: build/mp/kos_net_tcp.c
+	kos-cc -O2 -I"$(KOS_BASE)/kernel/net" -c $< -o $@
+
+# F-MP-DMA-STUCK: KOS's cdrom.c with the GD-ROM patch, built the same way. Same exports as the archive's cdrom.o, so this object keeps that copy out of the link.
+build/mp/kos_cdrom.c: tools/kos-patches/cdrom-dma-done.patch $(KOS_BASE)/kernel/arch/dreamcast/hardware/cdrom.c
+	@mkdir -p build/mp
+	cp "$(KOS_BASE)/kernel/arch/dreamcast/hardware/cdrom.c" $@.tmp
+	patch -s $@.tmp tools/kos-patches/cdrom-dma-done.patch
+	mv $@.tmp $@
+
+build/mp/kos_cdrom.o: build/mp/kos_cdrom.c
+	kos-cc -O2 -c $< -o $@
 
 build/mp/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
 	@mkdir -p build/mp
@@ -99,9 +226,9 @@ build/mp/sh4der_%.o: $(SH4DER_CORE)/src/sh4der_%.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
-$(MP_TARGET): $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB)
+$(MP_TARGET): $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) build/mp/libdirectory-tls.a
 	@mkdir -p $(DC_OUT)
-	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -o $@ $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) $(MP_LIBS)
+	kos-cc $(if $(filter 1,$(SHADERS_TEST)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign) -Wl,--wrap=cdrom_stream_request -o $@ $(MP_OBJS) $(MP_ONLY_OBJS) $(SH4ZAM_LIB) $(MP_LIBS)
 
 mp-elf: $(MP_TARGET)
 
@@ -114,8 +241,10 @@ mp-disc: $(MP_TARGET)
 	"$(PYTHON)" tools/devmode.py "$(MP_DISC_ASSETS)"
 	"$(PYTHON)" tools/verify_build_inputs.py "$(MP_DISC_ASSETS)" --cdi "$(MP_CDI_OUT)"
 	"$(PYTHON)" tools/scrub_build_identity.py "$(MP_TARGET)"
+	"$(PYTHON)" tools/net/net_version.py "$(MP_TARGET)" "$(MP_DISC_ASSETS)"   # the connect check is the version only: the staged bytes are checked here, once
 	@mkdir -p build/mp
 	"$(PYTHON)" tools/mp_exec_image.py --disc "$(MP_DISC_ASSETS)" build/mp/exec --mp-elf "$(MP_TARGET)" > build/mp/exec_files.txt   # F15.exec: MP.BIN on release disc 3 (the hop from disc 1); none on the MULTIPLAYER-only single image
+	$(PYTHON) tools/check_disc_tail.py "$(MP_DISC_ASSETS)"
 	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(cat build/mp/exec_files.txt)
 	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"
 
@@ -127,3 +256,8 @@ mp-clean:
 -include $(MP_OBJS:.o=.d) $(MP_ONLY_OBJS:.o=.d)
 
 .PHONY: mp-elf mp-disc mp-clean
+
+# Private POC ELF only: no map download, public server or automatic image build.
+.PHONY: chupathingy-poc-elf
+chupathingy-poc-elf:
+	$(MAKE) mp-elf MP_CHUPATHINGY=1 MP_OPENCE=1 MP_OPENCE_WORLD_PROBE=1

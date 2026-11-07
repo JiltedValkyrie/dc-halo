@@ -20,7 +20,9 @@
  * (NDc:850-868), throttle s8 of 127, trigger u8 of 255. 28 B in place of OpenCE's 52 B. DEPARTURE: no structure_bsp_index (co-op only, one BSP in MP).
  * Wire (little-endian, NET_INPUT_BYTES): player u8, weapon s8, grenade s8, zoom s8, tick u32, host_time u32 (NET_INPUT_NO_TIME: none yet), control_flags u16 x 4,
  * yaw u16, pitch u16, throttle_i s8, throttle_j s8, trigger u8, pad u8.
- * Memory: net_input_guest_t 8 B, net_input_host_t 52 B, no heap. SH-4 probe (every entry point): text 1,512 B. */
+ * Adapted from upstream multiplayer 5a23bd34 for the existing DCE v1 session.
+ * Memory: net_input_guest_t 8 B, net_input_host_t 52 B, no heap. Upstream's
+ * 1,512 B SH-4 text measurement has not been repeated for this branch. */
 #ifndef DCE_NET_INPUT_H
 #define DCE_NET_INPUT_H
 
@@ -44,6 +46,7 @@ _Static_assert(NET_INPUT_BYTES <= NET_MAX_PAYLOAD, "INPUT fits one packet");
 /* control_flags: OpenCE's unit control bits (units/units.h:103-119), set from the buttons by player_control.c:1403-1477 */
 enum {
     NET_INPUT_CROUCH = 1u << 0, NET_INPUT_JUMP = 1u << 1, NET_INPUT_LIGHT = 1u << 4, NET_INPUT_ACTION = 1u << 6,
+    NET_INPUT_HORN = 1u << 9,   /* Halo: DCE DEPARTURE: a guest driver holds the horn (level.c); not an OpenCE bit */
     NET_INPUT_MELEE = 1u << 7,   /* _unit_control_use_equipment_bit: the melee button sets it (player_control.c:1470-1473) */
     NET_INPUT_RELOAD = 1u << 10, NET_INPUT_FIRE = 1u << 11, NET_INPUT_SECONDARY = 1u << 12, NET_INPUT_GRENADE = 1u << 13, NET_INPUT_SWAP = 1u << 14
 };
@@ -84,13 +87,19 @@ typedef struct {
 /* ---- quantising (OpenCE's own rounding: floor(x * scale + 0.5)) --------------------------------------------------------------------------------------------- */
 
 /* distributed_angle_pack (NDc:850-857): an angle as a 16-bit fraction of a turn */
-/* finite (not NaN, not infinite) by the exponent bits: the Dreamcast flags (-ffast-math) let the compiler fold a float compare that would catch a NaN.
- * Every float packed to an integer goes through this first: casting a NaN to an int is undefined. */
+/* Inspect storage before passing a value to floating-point code. Under fast-math,
+ * even memcpy inside a function taking float by value can be optimized as if the
+ * argument were finite (reproduced with Clang 21). Raw received words use the same
+ * exponent test. No float argument, operation or conversion precedes this check. */
 static inline int net_finite_bits(uint32_t u) { return (u & 0x7F800000u) != 0x7F800000u; }
-static inline int net_finite(float f) { uint32_t u; memcpy(&u, &f, 4); return net_finite_bits(u); }
+static inline float net_f32_or_zero(const float *p) {
+    uint32_t u; memcpy(&u, p, 4);
+    if (!net_finite_bits(u)) u = 0;
+    float f; memcpy(&f, &u, 4); return f;
+}
 
+/* Finite input only: the action/snapshot entry points sanitize from storage. */
 static inline uint16_t net_angle_pack(float angle) {
-    if (!net_finite(angle)) return 0;
     float turns = angle / (2.0f * NET_INPUT_PI);
     turns -= shz_floorf(turns);
     return (uint16_t)((int32_t)shz_floorf(turns * 65536.0f + 0.5f) & 0xFFFF);
@@ -103,8 +112,7 @@ static inline float net_angle_unpack(uint16_t v, int signed_angle) {
     return a;
 }
 
-static inline float net_input_pin(float x, float lo, float hi) {   /* every range here holds 0: a NaN or an infinity reads as 0 */
-    if (!net_finite(x)) x = 0.0f;
+static inline float net_input_pin(float x, float lo, float hi) {   /* finite input, including sanitized 0 */
     return x < lo ? lo : x > hi ? hi : x;
 }
 
@@ -128,9 +136,9 @@ static inline void net_input_guest_tick(net_input_guest_t *g, uint8_t player, ui
     out->player = player; out->tick = tick; out->host_time = host_time;
     out->weapon = a->weapon; out->grenade = a->grenade; out->zoom = a->zoom;
     memcpy(out->flags, g->flags, sizeof out->flags);
-    out->yaw = net_angle_pack(a->yaw); out->pitch = net_angle_pack(a->pitch);
-    out->throttle_i = net_throttle_pack(a->throttle_i); out->throttle_j = net_throttle_pack(a->throttle_j);
-    out->trigger = net_trigger_pack(a->trigger);
+    out->yaw = net_angle_pack(net_f32_or_zero(&a->yaw)); out->pitch = net_angle_pack(net_f32_or_zero(&a->pitch));
+    out->throttle_i = net_throttle_pack(net_f32_or_zero(&a->throttle_i)); out->throttle_j = net_throttle_pack(net_f32_or_zero(&a->throttle_j));
+    out->trigger = net_trigger_pack(net_f32_or_zero(&a->trigger));
 }
 
 /* ---- wire --------------------------------------------------------------------------------------------------------------------------------------------------- */
@@ -218,7 +226,7 @@ static inline void net_input_host_action(net_input_host_t *h, int32_t host_tick,
     *out = h->current;
     out->flags |= h->pending;
     h->pending = 0;
-    if (h->valid && host_tick - h->received > NET_INPUT_SILENCE_TICKS) {   /* input stopped: stand still where it faces */
+    if (h->valid && (int32_t)((uint32_t)host_tick - (uint32_t)h->received) > NET_INPUT_SILENCE_TICKS) {   /* wrap without signed overflow */
         out->throttle_i = out->throttle_j = out->trigger = 0.0f;
         out->flags = 0;
     }
