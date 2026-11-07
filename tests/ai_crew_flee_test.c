@@ -1,8 +1,7 @@
-/* F-A10-CREW-FLEE (#11, OPEN): a10 containment_1's flee_crewman (squad initial state "fleeing", no command list, no move positions) never leaves its spawn in the port.
+/* F-A10-CREW-FLEE (#11): a10 containment_1's flee_crewman (squad initial state "fleeing", no command list, no move positions) stood at its spawn in the port; src/ai.c crew_flee now runs it.
  * The REAL src/gameplay.c + src/ai.c over the real a10a collision BSP and ai.bin (the tests/ai_walk_test.c world, included below with its main renamed). The test pins the CURRENT
- * behaviour: a crew spawned at the squad's first starting location with nobody to see walks 0 wu in 30 s and stays out of volume containment_1_trigger_3 (the "all inside"
- * wait of the mission script, instr 193, then never passes). It FLIPS when Senior lands a crew flee action: the test then fails on "stood still", which is the signal to
- * turn the expectation (reaches the box) and rename the row to DONE.
+ * behaviour (flipped 2026-11-07, Senior): a crew spawned at the squad's first starting location with nobody to see flees into volume containment_1_trigger_3 (the "all
+ * inside" wait of the mission script, instr 193) and stays there. Before the fix it walked 0 wu in 30 s.
  *   ai_crew_flee_test <a10a.dcc> <a10a.dcb> <a10a.dcv> <ai.bin> <spawn x y z> <box lo x y z> <box hi x y z>
  * OpenCE: ai/actions.c:689 global_default_states (initial "fleeing" 11 -> default state 8), ai/action_flee.c (flee to encounter firing positions on a threat). Port: src/ai.c
  * squad_mask 789-791 (0 unless SEARCHING / GUARDING / engaged), squad_tick 1311-1316 (`!mask` -> chase, which idles unengaged), cover_tick 1203 (no panic defense for GP_CREW). */
@@ -78,8 +77,8 @@ int main(int argc, char **argv) {
     printf("crew_start %.3f %.3f\ncrew_end %.3f %.3f\ncrew_path %.3f\ncrew_dead %d\ncrew_inside_tick %.0f\ncrew_goal_valid %d\n",
            (double)feet[0], (double)feet[1], (double)a->pos[0], (double)a->pos[1], (double)path, a->state == GP_DEAD, (double)reached_tick, a->goal_valid);
     CHECK(a->state != GP_DEAD);
-    CHECK(dist2d(a->pos, feet) < 0.5f);       /* CURRENT behaviour: it stood still */
-    CHECK(reached_tick < 0.0f);               /* ... and never reached volume containment_1_trigger_3 */
+    CHECK(reached_tick >= 0.0f && reached_tick < 180.0f);   /* #11 crew_flee: the forced panic flee (actions.c:980-1000) reaches volume containment_1_trigger_3 within 6 s */
+    CHECK(inside(a->pos, lo, hi));                           /* ... and stays in it (its defending guard group b lies in the box) */
     printf(failed ? "FAILED\n" : "ok\n");
     return failed != 0;
 }

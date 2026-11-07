@@ -129,7 +129,7 @@ typedef struct {
 } ai_encounter_state_t;
 /* J2c: the panic types src/ai.c raises (OpenCE actions.c:264 _actor_panic_*; 4 has no name in the source: J2b's no-cover fallback) and the forced flee
  * (action_flee.c:343-395 forced_flee_ticks = 6 x 30) */
-enum { AI_PANIC_DAMAGE = 1, AI_PANIC_FRIEND_KILLED = 3, AI_PANIC_NO_COVER = 4, AI_PANIC_PLATOON = 6, AI_PANIC_LEADER_KILLED = 8, AI_PANIC_ATTACHED = 10 };
+enum { AI_PANIC_DAMAGE = 1, AI_PANIC_FRIEND_KILLED = 3, AI_PANIC_NO_COVER = 4, AI_PANIC_PLATOON = 6, AI_PANIC_LEADER_KILLED = 8, AI_PANIC_ATTACHED = 10, AI_PANIC_INITIAL_FLEE = 13 };   /* 13: actions.c:984-991 an initial fleeing state */
 #define AI_PANIC_FORCED_TICKS 180
 typedef struct {
     int32_t flee_failed;     /* last_flee_failed_time + 1, 0 none (actions.c:1707-1775 skips a panic for 7 ticks after a failed flee) */

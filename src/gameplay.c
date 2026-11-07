@@ -1867,7 +1867,7 @@ static void defensive_crouch_update(const gameplay_t *g, gameplay_actor_t *a) {
     const wpn_defense_t *d = gameplay_actor_defense(a);
     if (!d) {
         uint8_t keep = (a->dcrouch & GP_DCROUCH_HELD) ? (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN) : 0u;
-        if (gameplay_actor_panic_defense(a)) {   /* F-GRUNT-PANIC: a Grunt / Elite keeps src/ai.c's flee and cower bits and crouches standing still in them (action_guard.c cower: stationary_crouch) */
+        if (gameplay_actor_panic_defense(a) || a->kind == GP_CREW) {   /* F-GRUNT-PANIC: a Grunt / Elite keeps src/ai.c's flee and cower bits and crouches standing still in them (action_guard.c cower: stationary_crouch); #11: the crew's initial flee (ai.c crew_flee) too */
             keep |= (uint8_t)(a->dcrouch & GP_DCROUCH_AI);
             if ((a->dcrouch & (GP_DCROUCH_SEEK | GP_DCROUCH_COWER)) && !a->moving) keep |= GP_DCROUCH_DOWN;
         }

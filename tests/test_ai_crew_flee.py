@@ -1,9 +1,9 @@
-"""F-A10-CREW-FLEE (#11, OPEN): a10 containment_1's flee_crewman never leaves its spawn (tests/ai_crew_flee_test.c).
+"""F-A10-CREW-FLEE (#11): a10 containment_1's flee_crewman flees into the box the script waits for (tests/ai_crew_flee_test.c).
 
 The squad's initial state is "fleeing" with no command list and no move positions; the mission script waits for it to stand inside volume containment_1_trigger_3
 (`volume_test_objects_all`, instr 193, no timeout) before the door closes. The port's crew has no flee action (src/ai.c squad_mask / squad_tick / cover_tick), so it stands
-at the spawn, 3.8 wu south of the box. This pins the CURRENT behaviour over the real a10a BSP, ai.bin and src/ai.c + src/gameplay.c. When Senior lands the crew flee
-action the C test fails on "stood still": flip the expectation to "reaches the box" and move the tracker row to DONE."""
+at the spawn, 3.8 wu south of the box. src/ai.c crew_flee (2026-11-07) runs OpenCE's initial flee (actions.c:914-918, :980-1000: a forced panic flee to the defending
+guard group's firing positions); this pins it over the real a10a BSP, ai.bin and src/ai.c + src/gameplay.c."""
 import json
 import os
 from pathlib import Path
@@ -76,11 +76,22 @@ class CrewFlee(unittest.TestCase):
         self.assertLess(self.spawn[1], self.lo[1] - 3.0)
         self.assertGreater(self.hi[1], self.lo[1] + 8.0)
 
-    def test_current_behaviour_the_crew_stands_still(self):
+    def test_the_crew_flees_into_the_box(self):
         v = self.values
-        self.assertEqual(v["crew_path"][0], 0.0, "it walked: the crew flee landed, flip this test and the F-A10-CREW-FLEE row")
-        self.assertEqual(v["crew_inside_tick"][0], -1.0)
+        self.assertGreater(v["crew_path"][0], 3.8, "it stood still: the crew flee is gone")
+        self.assertGreaterEqual(v["crew_inside_tick"][0], 0.0)
+        self.assertLess(v["crew_inside_tick"][0], 180.0)   # within the forced 6 s (action_flee.c:355)
+        x, y = v["crew_end"]
+        self.assertTrue(self.lo[0] <= x <= self.hi[0] and self.lo[1] <= y <= self.hi[1], (x, y))
         self.assertEqual(v["crew_dead"][0], 0.0)
+
+    def test_source_crew_only(self):
+        ai = (ROOT / "src/ai.c").read_text(encoding="utf-8")
+        self.assertIn("    if (a->kind == GP_CREW && crew_flee(s, d, g, w, u, a, slot, slice)) return;\n    uint32_t mask = squad_mask(", ai)
+        gp = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
+        self.assertIn("if (gameplay_actor_panic_defense(a) || a->kind == GP_CREW) {", gp)   # the crew keeps ai.c's flee bits (defensive_crouch_update)
+        self.assertIn("if (!try_to_panic(s, d, w, g, u, a, slot, AI_PANIC_INITIAL_FLEE, 1)) return 0;", ai)   # forced, as action_flee_setup(..., TRUE, ...)
+        self.assertIn("u->state = AI_STATE_NONE;", ai)   # the initial state is used once (actions.c:914-918)
 
 
 if __name__ == "__main__":
