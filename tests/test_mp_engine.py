@@ -684,6 +684,13 @@ class MpFemale(unittest.TestCase):
         self.assertIn("build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);", lv)
         self.assertIn("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);", lv)
         self.assertIn("const int pose_skip = pose_cull_setup(mp_dm, pl);", lv)
+        # #43 (Cortana's shot: a pale male rim round her outline): the detail layer and the planar fog pass lie on the mesh the opaque pass drew, MP ELF only
+        for fn in ("static void draw_model_detail(int heroes) {", "static void draw_planar_fog(void) {"):
+            body = lv[lv.index(fn):]
+            body = body[:body.index("\n}\n")]
+            pick = "#if DCE_MULTIPLAYER\n        const model_t *m = mp_body_pick(&models[pl->model], pl);"
+            self.assertIn(pick, body, fn)
+            self.assertIn("#else\n        const model_t *m = &models[pl->model];\n#endif", body[body.index(pick):], fn)
         self.assertNotIn("mp_xfar", lv)   # XFAR Spartan PARKED (her lod1 band pick)
 
     def test_bake_step(self):
