@@ -444,3 +444,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Scholar (facts; blocker). Lead: she is asleep, no prompts tonight.
 - Call: nothing built; morning list gets one line: she supplies turf.map (A) or we cut a Turf-inspired block from the 03a_oldmombasa campaign geometry (B). Zanzibar survey continues after the image items.
 - Why: the source file does not exist on disk and a hand-made block is a design choice she should see first.
+
+## 2026-11-07 Turf and the New Mombasa slot dropped
+- Question: after the Turf blocker, she typed to Scholar: "Oh then skip extra map".
+- Call: Turf and New Mombasa dropped, no morning A/B line needed; Zanzibar stays (infantry/Slayer first, CE Warthog + Ghost); How Did We Get Here? covers Midship, Lockout, Ivory Tower and Zanzibar once Zanzibar is playable.
+- Why: her word.
