@@ -217,5 +217,85 @@ class NavRules(unittest.TestCase):
         self.assertLessEqual(len(nodes), 60)
 
 
+if arena_bake:
+    class Corner(arena_bake.Coll):
+        """Yard 20 x 10 wu, floor z 0; a wall x 9.9-10.1, y 0-5, 5 high: its end is the corner a chest ray slips past and a body clips (#40 cause 3)."""
+        def __init__(self):
+            pass
+
+        def solid(self, p):
+            x, y, z = p
+            if not (0.0 <= x <= 20.0 and 0.0 <= y <= 10.0) or z < 0.0:
+                return True
+            return 9.9 <= x <= 10.1 and 0.0 <= y <= 5.0 and z < 5.0
+
+
+@unittest.skipIf(nb is None, "tools/assets/arena_bake.py needs numpy")
+class BodyWidth(unittest.TestCase):
+    """#40 cause 3 (Senior 2026-11-07): a WALK link the body clips costs NAV_TIGHT_COST x; it is never dropped, so no start-to-item route is lost (Lead 11-07)."""
+
+    @staticmethod
+    def reach(out, src):
+        seen, todo = {src}, [src]
+        while todo:
+            n = todo.pop()
+            for to, _, _ in out[n]:
+                if to not in seen:
+                    seen.add(to); todo.append(to)
+        return seen
+
+    def test_body_clear(self):
+        w = Corner()
+        self.assertTrue(w.ray_clear((8.0, 5.1, nb.NAV_WAIST), (12.0, 5.1, nb.NAV_WAIST)), "the chest ray slips past the wall end")
+        self.assertFalse(nb.body_clear(w, (8.0, 5.1, 0.0), (12.0, 5.1, 0.0)), "the body's side 0.2 wu off it hits")
+        self.assertTrue(nb.body_clear(w, (8.0, 5.5, 0.0), (12.0, 5.5, 0.0)))
+        self.assertTrue(nb.body_clear(w, (3.0, 3.0, 0.0), (3.0, 3.0, 0.0)), "a zero-length link")
+
+    def test_tight_links_cost_more_never_go(self):
+        seeds = [(2.0, 2.0, 0.0), (18.0, 2.0, 0.0)]
+        n0, o0, s0 = nb.build(Corner(), seeds, nb.standable, steps=(1.0,), ramps=True, offsets=nb.NAV_OFFSETS)
+        n1, o1, s1 = nb.build(Corner(), seeds, nb.standable, steps=(1.0,), ramps=True, offsets=nb.NAV_OFFSETS, body=True)
+        self.assertEqual((n0, s0), (n1, s1))
+        self.assertEqual([[(t, k) for t, k, _ in r] for r in o0], [[(t, k) for t, k, _ in r] for r in o1], "same links: the bin keeps its size")
+        tight = 0
+        for a, (r0, r1) in enumerate(zip(o0, o1)):
+            for (t, k, c0), (_, _, c1) in zip(r0, r1):
+                if c1 != c0:
+                    tight += 1
+                    self.assertEqual(k, nb.LINK_WALK)
+                    self.assertAlmostEqual(c1, c0 * nb.NAV_TIGHT_COST, places=3)
+                    self.assertFalse(nb.body_clear(Corner(), n1[a], n1[t]))
+        self.assertGreater(tight, 0, "the wall end prices some links")
+        for s in (nb.nearest(n1, p) for p in seeds):   # every seed (start, flag, item) still reaches every other
+            self.assertEqual(self.reach(o0, s), self.reach(o1, s))
+        self.assertIn(nb.nearest(n1, seeds[1]), self.reach(o1, nb.nearest(n1, seeds[0])), "round the wall end")
+
+    def test_real_map_keeps_every_start_to_item_route(self):
+        """Putput (the most tight links of the 16 graphs, 12.6 %): the bake with body prices links, loses no start-to-item pair (all 16: 0 lost, Senior 11-07)."""
+        import export_netgame
+        try:
+            dcc, game, nav = nb.map_paths("putput")
+        except (FileNotFoundError, StopIteration, OSError):
+            self.skipTest("built putput assets missing")
+        if not (Path(dcc).exists() and Path(game).exists()):
+            self.skipTest("built putput assets missing")
+        coll = arena_bake.Coll(dcc)
+        starts, flags, items, _c, _p = export_netgame.unpack(Path(game).read_bytes())
+        seeds = nb.seed_points(starts, flags, items)
+        tel = [(flags[a][0], flags[b][0]) for a, b in export_netgame.teleporter_pairs(flags)]
+        pairs = []
+        for body in (False, True):
+            nodes, out, _ = nb.build(coll, seeds, nb.standable, tel, max_nodes=nb.node_cap(nav), offsets=nb.NAV_OFFSETS, ramps=True, body=body)
+            its = [nb.nearest(nodes, tuple(i[0])) for i in items]
+            pairs.append({(s, i) for s, p in enumerate(starts) for i, n in enumerate(its) if n in self.reach(out, nb.nearest(nodes, tuple(p[0])))})
+        self.assertTrue(pairs[0])
+        self.assertEqual(pairs[0], pairs[1], "a start-to-item route lost")
+
+    def test_bake_prices_tight_links(self):
+        src = (ROOT / "tools/assets/mp_nav_bake.py").read_text(encoding="utf-8")
+        self.assertIn("offsets=NAV_OFFSETS, ramps=True, body=True)", src)
+        self.assertGreater(nb.NAV_TIGHT_COST, 1.0)
+
+
 if __name__ == "__main__":
     unittest.main()
