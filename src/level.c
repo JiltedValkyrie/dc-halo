@@ -2556,7 +2556,9 @@ static void heap_walk_row(void) {
  * HEAP_CENSUS_LINES rows. Diagnosis only (level start and exit of level_campaign), no allocation. */
 #define HEAP_CENSUS_MIN 1024u
 #define HEAP_CENSUS_LINES 256u
-static void heap_census_row(const char *where) {
+static uint16_t heap_census_play;      /* F-CENSUS-STALL: gameplay frames since the load's census armed it, 0 = nothing pending */
+static const char *heap_census_where;
+static void heap_census_walk(const char *where, int list) {
     uintptr_t base = ((uintptr_t)end + 3u) & ~(uintptr_t)3u, top = (uintptr_t)mm_sbrk(0);
     uintptr_t p = (base + 7u) & ~(uintptr_t)7u;
     unsigned long lines = 0, small_n = 0, small_b = 0, big_n = 0, big_b = 0;
@@ -2568,7 +2570,7 @@ static void heap_census_row(const char *where) {
         if (used && size < HEAP_CENSUS_MIN) { small_n++; small_b += size; }
         else if (used) {
             big_n++; big_b += size;
-            if (lines++ < HEAP_CENSUS_LINES) {
+            if (list && lines++ < HEAP_CENSUS_LINES) {
                 const uint8_t *m = (const uint8_t *)(p + 8);
                 char asc[17];
                 for (int k = 0; k < 16; k++) asc[k] = m[k] >= 32 && m[k] < 127 ? (char)m[k] : '.';
@@ -2580,7 +2582,22 @@ static void heap_census_row(const char *where) {
         p = next;
     }
     printf("HEAPCENSUS %s: %lu chunks >= %u B (%lu KB, %lu not listed), %lu smaller (%lu KB), arena %08lx..%08lx\n", where, big_n, HEAP_CENSUS_MIN, big_b / 1024,
-           big_n > HEAP_CENSUS_LINES ? big_n - HEAP_CENSUS_LINES : 0, small_n, small_b / 1024, (unsigned long)base, (unsigned long)top);
+           big_n > lines ? big_n - lines : 0, small_n, small_b / 1024, (unsigned long)base, (unsigned long)top);
+}
+/* a level exit / swap exit: the list now (SERIAL LOG FULL only), a load screen is up */
+static void heap_census_row(const char *where) { heap_census_walk(where, serial_verbose); }
+/* F-CENSUS-STALL (her PARITYTEST c10 log 2026-11-06: 1.8-2.1 s stalls at level start and respawn = ~200 rows at 94 ms/KB in the first gameplay frame): at a load end the
+ * summary row only; the per chunk list waits for HEAP_CENSUS_PLAY gameplay frames (heap_census_tick) and goes once, SERIAL LOG FULL only. */
+#define HEAP_CENSUS_PLAY 90u   /* 3 s at 30 fps */
+static void heap_census_load(const char *where) {
+    heap_census_walk(where, 0);
+    if (serial_verbose) { heap_census_where = where; heap_census_play = 1; }
+}
+static void heap_census_tick(int playing) {
+    if (!heap_census_play || !playing) return;
+    if (++heap_census_play <= HEAP_CENSUS_PLAY) return;
+    heap_census_play = 0;
+    if (serial_verbose) heap_census_walk(heap_census_where, 1);
 }
 /* HEAPNEW <where> (F-D40C-LOAD: her v0.62 b1 d40b -> d40c, a 360 B chunk that came only with the skull pickups cut the top hole 8,336 B short of d40c): the in-use chunks that were not
  * in use at the end of the load (heap_new_mark at "level loaded"), address order, address / size / first 16 bytes, HEAP_NEW_LINES rows, then one count row. The mark keeps addresses only
@@ -6814,6 +6831,10 @@ static void load_anims_graph(model_t *m, uint32_t key, uint32_t graph_tag) {
         if (move >= 0 && move < g->set.anim_count) m->stance_move[k] = move;
         if (idle >= 0 && idle < g->set.anim_count) {
             for (int d = 0; d < 3; d++) m->stance_dir[k][d] = (int16_t)anim_find_related(&g->set, idle, d == 0 ? "move-back" : d == 1 ? "move-left" : "move-right");
+            /* F-A10-BODY-LOCO: a stance row without its move (a10's campaign-trimmed graph has move -1 everywhere) takes the class's move-front when the graph has one (the merged
+             * ffbody.bin of a FIREFIGHT / OUTPOST contract), as the three directions above are found. FIREFIGHT only (Parity 2026-11-06): every campaign map has move -1 rows
+             * (cyborg, elite pb / needler, monitor, sentinel, flood captain), the campaign keeps OpenCE's look */
+            if (firefight_mode && m->stance_move[k] < 0) m->stance_move[k] = (int16_t)anim_find_related(&g->set, idle, "move-front");
             m->stance_crouch[k] = (int16_t)anim_find_in_seat(&g->set, idle, "crouch");   /* J2a: units.c crouch seat, the same weapon class (jackal: crouch pistol idle) */
         }
     }
@@ -35413,7 +35434,7 @@ resident_fallback:
         heap_new_mark();   /* F-D40C-LOAD: HEAPNEW lists what the level allocates from here on */
         /* DOSSIER VIDEO's MEMORY: one set, one moment (Parity 11-03: level_pvr_start also runs for the credits, OUTPOST intro / reader, cutscenes, so the pool is taken here, from vram_pool, never there) */
         menu_memory=(menu_memory_t){ (uint32_t)(ram_free/1024), (uint32_t)(vram_pool/1024), (uint32_t)(pvr_mem_available()/1024) };
-        heap_census_row("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
+        heap_census_load("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
     }
     float fps_acc = 0;
     int fps_frames = 0;
@@ -36026,6 +36047,7 @@ after_input:
 #endif
             debug_teleport_frame();   /* DEBUG TOOLS: TELEPORT TO CLUSTER */
             heap_class_tick();   /* #8 HEAPCLASS every 60 s of play (SERIAL LOG FULL only) */
+            heap_census_tick(walk_mode && !cinema_mode);   /* F-CENSUS-STALL: the load's HEAPCENSUS list after 3 s of play */
 #if SHADERS_TEST
             {   /* PLAYERPOS: every 2 s on SERIAL LOG FULL, so a test can steer to a spot; about 60 B, 5 ms of serial */
                 static uint32_t player_pos_ms;
@@ -37841,7 +37863,7 @@ begin_map:
         if(campaign_begin_state(difficulty)<0) { campaign_fail("Campaign start state failed (actor tables)");goto done; }
         campaign_valid=1;
         heap_leak_row("level loaded");   /* F128: after the per-map loads above */
-        heap_census_row("level loaded");
+        heap_census_load("level loaded");
         pickup_census_row("level loaded");   /* Maw supply: how many scenery weapon / equipment placements can spawn */
         heap_class_row("level loaded");   /* #8: the size classes at the load end; heap_class_tick repeats it every 60 s of play */
         if(loaded) opening_quiet=0;

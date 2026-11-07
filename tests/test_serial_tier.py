@@ -70,6 +70,18 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("debug_serial", (SRC / "settings.c").read_text(encoding="utf-8", errors="replace"))
         self.assertIn("m->video.debug_serial = menu_dev_image && m->video.debug_serial != 0;", (SRC / "menu.c").read_text(encoding="utf-8", errors="replace"))
 
+    def test_the_load_census_lists_only_after_3_s_of_play(self):   # F-CENSUS-STALL: ~200 rows in the first gameplay frame were her 2 s stall
+        text = LEVEL.replace("\r\n", "\n")
+        self.assertIn('heap_census_load("after load");', text)
+        self.assertIn('heap_census_load("level loaded");', text)
+        self.assertNotIn('heap_census_row("after load");', text)
+        self.assertIn("#define HEAP_CENSUS_PLAY 90u", text)
+        self.assertIn("if (list && lines++ < HEAP_CENSUS_LINES) {", text)
+        self.assertIn("    heap_census_walk(where, 0);\n    if (serial_verbose) { heap_census_where = where; heap_census_play = 1; }", text)
+        self.assertIn("if (serial_verbose) heap_census_walk(heap_census_where, 1);", text)
+        self.assertIn("heap_census_tick(walk_mode && !cinema_mode);", text)
+        self.assertIn("static void heap_census_row(const char *where) { heap_census_walk(where, serial_verbose); }", text)   # the exits: a list only on FULL
+
     def test_a_parity_image_is_full_a_numbered_one_quiet(self):
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)", make)

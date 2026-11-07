@@ -55,6 +55,13 @@ class PoseTests(unittest.TestCase):
             self.assertIn(f'"{action}"', seat)
         self.assertIn("m->stance_crouch[k]", seat)   # the crouch seat hangs off the crouch idle (units.c base seat crouch)
 
+    def test_a_stance_without_its_move_takes_the_class_move_front(self):   # F-A10-BODY-LOCO: a10's trimmed graph (move -1) + the merged ffbody.bin
+        graph = body("static void load_anims_graph(")
+        dirs = graph.index('m->stance_dir[k][d] = (int16_t)anim_find_related(&g->set, idle, d == 0 ? "move-back"')
+        front = graph.index('if (firefight_mode && m->stance_move[k] < 0) m->stance_move[k] = (int16_t)anim_find_related(&g->set, idle, "move-front");')   # FIREFIGHT only: campaign graphs have move -1 rows on every map (Parity)
+        self.assertLess(graph.index("if (move >= 0 && move < g->set.anim_count) m->stance_move[k] = move;"), front)   # the stance row's own move wins
+        self.assertLess(dirs, front)
+
     def test_the_turn_step_uses_the_same_dead_zone(self):
         self.assertIn("fftp_move_slot_dz(ff_tp_stick[0], ff_tp_stick[1], FFTP_STICK_DEAD) != -2", LEVEL)
 
