@@ -28,6 +28,11 @@ MAX_LEASE_SECONDS = 600
 MAX_LEASES = int(os.environ.get('HALO_GATEWAY_MAX_LEASES','4'))
 if not 2<=MAX_LEASES<=250:
     raise ValueError('HALO_GATEWAY_MAX_LEASES must be 2..250')
+LEASES_PER_CLIENT = int(os.environ.get('HALO_GATEWAY_LEASES_PER_CLIENT','2'))
+LEASE_RATE = int(os.environ.get('HALO_GATEWAY_LEASE_RATE','10'))  # New leases per client per minute.
+if LEASES_PER_CLIENT<1 or LEASE_RATE<1:
+    raise ValueError('lease limits must be positive')
+CLIENT_RATES = 4096
 HEARTBEAT_SECONDS = 25
 HELPER_CAP_SECONDS = 3600  # gateway.c refuses more; a renewed lease cannot outlive its helper.
 COUNTER_ROWS = 64
@@ -39,6 +44,10 @@ CLOSE_REASONS = {'none':0,'client_close':1,'client_disconnect':2,'helper_exit':3
 
 def now_ms():
     return int(time.time()*1000)
+
+
+class ClientLimit(Exception):
+    pass
 
 
 @dataclass
@@ -56,6 +65,7 @@ class Lease:
     consumed: bool = False
     closing: bool = False
     native_host: str = None
+    client: str = None
     control_fd: int = -1
     control_generation: int = 0
     advertised_endpoint: object = None
@@ -156,6 +166,7 @@ class GatewayServer:
         self.catalog_time=0
         self.catalog_task=None
         self.leases = {}
+        self.client_rates = {}
         self.lock = asyncio.Lock()
         self.tasks = set()
         self.connections = 0
@@ -284,13 +295,35 @@ class GatewayServer:
             lease.renewals=min(1000,lease.renewals+1)
         return lease
 
-    async def create(self, session, expiry, role=None):
+    def client_allowed(self, client):
+        """Per client: leases held and new leases a minute. The tag comes from the Worker; absent, the session stands in."""
+        if sum(lease.client==client for lease in self.leases.values())>=LEASES_PER_CLIENT:
+            return False
+        now=time.monotonic()
+        times=self.client_rates.get(client)
+        if times is None:
+            if len(self.client_rates)>=CLIENT_RATES:
+                self.client_rates={k:v for k,v in self.client_rates.items() if v and v[-1]>now-60}
+                if len(self.client_rates)>=CLIENT_RATES:
+                    return False
+            times=self.client_rates[client]=collections.deque()
+        while times and times[0]<=now-60:
+            times.popleft()
+        if len(times)>=LEASE_RATE:
+            return False
+        times.append(now)
+        return True
+
+    async def create(self, session, expiry, role=None, client=None):
         async with self.lock:
             for lease in self.leases.values():
                 if lease.session == session:
                     if (role=='host')!=(lease.mode=='host') and role is not None:
                         raise ValueError('role_conflict')
                     return lease
+            client=client or session
+            if not self.client_allowed(client):
+                raise ClientLimit('client_limit')
             if len(self.leases) >= MAX_LEASES:
                 raise ValueError('room_full')
             used={lease.index for lease in self.leases.values()}
@@ -381,6 +414,7 @@ class GatewayServer:
             lease.ordinal=self.ordinal
             lease.created_ms=created
             lease.native_host = self.native_host
+            lease.client = client
             if mode=='host' and self.game_host:
                 lease.advertised_endpoint=dict(host=self.game_host[2],port=self.game_host[3])
             if mode=='peer' and self.game_host:
@@ -596,7 +630,12 @@ class GatewayServer:
                     role=headers.get('x-halo-guest-role')
                     if role not in (None,'host','join'):
                         raise ValueError('invalid_role')
-                    lease=await self.create(session,expiry,role)
+                    client=headers.get('x-halo-client')
+                    if client is not None and not re.fullmatch('[0-9a-f]{32}',client):
+                        raise ValueError('invalid_role')
+                    lease=await self.create(session,expiry,role,client)
+                except ClientLimit as exc:
+                    await self.response(writer,'429 Too Many Requests',{'error':str(exc)});return
                 except ValueError as exc:
                     if str(exc)=='invalid_role':
                         raise
@@ -651,7 +690,8 @@ async def main():
         url,token_path,master=enrollment_fields
         if os.stat(token_path).st_mode&0o077:raise ValueError('operator token file must be mode0600')
         with open(token_path,encoding='ascii') as token_file:token=token_file.read(130).strip()
-        enrollment=EnrollmentRelay(url,token,master)
+        # An anonymous browser is not an operator: its keys go in the small public pool unless the launcher says so.
+        enrollment=EnrollmentRelay(url,token,master,enrollment_class=os.environ.get('HALO_ENROLLMENT_CLASS','public'))
     server=GatewayServer(os.environ['HALO_GATEWAY_BINARY'],os.environ['HALO_BRIDGE_SECRET'],
         os.environ.get('HALO_GATEWAY_MODE','room'),os.environ.get('HALO_NATIVE_HOST'),
         int(os.environ.get('HALO_NATIVE_PORT','5150')),os.environ.get('HALO_DIRECTORY_HOST'),

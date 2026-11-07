@@ -41,6 +41,19 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         head,data=raw.split(b'\r\n\r\n',1)
         return int(head.split(b' ')[1]),json.loads(data) if data else None
 
+    async def test_lease_cap_per_client_from_the_worker_tag(self):
+        async def post(session,client):
+            r,w=await asyncio.open_connection('127.0.0.1',self.port)
+            headers=self.headers(session);headers['Content-Length']='0';headers['X-Halo-Client']=client
+            w.write(('POST /api/guest-network HTTP/1.1\r\n'+''.join(f'{k}: {v}\r\n' for k,v in headers.items())+'\r\n').encode())
+            await w.drain();raw=await asyncio.wait_for(r.read(),3);w.close();await w.wait_closed()
+            return int(raw.split(b' ')[1])
+        self.assertEqual(await post('1'*64,'a'*32),201)
+        self.assertEqual(await post('2'*64,'a'*32),201)
+        self.assertEqual(await post('3'*64,'a'*32),429)
+        self.assertEqual(await post('4'*64,'b'*32),201)
+        self.assertEqual(await post('5'*64,'not hex'),400)
+
     async def websocket(self,lease):
         r,w=await asyncio.open_connection('127.0.0.1',self.port)
         headers=self.headers()

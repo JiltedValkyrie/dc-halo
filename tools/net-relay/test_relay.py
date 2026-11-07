@@ -350,9 +350,26 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(OverflowError):
             await self.relay.allocate(KEY, 'f'*16, 'ee'*16)
 
-    async def test_nat_rebinding_moves_host_only_with_token(self):
+    async def test_valid_token_cannot_take_a_live_host(self):
         await self.allocated()
         moved = await self.player()
+        moved.send(R.HOST_MAGIC+bytes.fromhex(HOST_TOKEN), self.hello)
+        await asyncio.sleep(.02)
+        self.assertEqual(self.relay.allocations[ID].host, self.addr(self.host))
+        self.assertEqual(self.relay.by_host[self.addr(self.host)], self.relay.allocations[ID])
+        self.assertNotIn(self.addr(moved), self.relay.by_host)
+        # A refused hello must not count as the host being alive.
+        seen = self.relay.allocations[ID].host_seen
+        self.clock.now += R.HOST_MOVE_SILENCE
+        moved.send(R.HOST_MAGIC+bytes.fromhex(HOST_TOKEN), self.hello)
+        await asyncio.sleep(.02)
+        self.assertEqual(self.relay.allocations[ID].host_seen, seen)
+        self.assertEqual(self.relay.allocations[ID].host, self.addr(self.host))
+
+    async def test_nat_rebinding_moves_host_only_with_token_after_silence(self):
+        await self.allocated()
+        moved = await self.player()
+        self.clock.now += R.HOST_MOVE_SILENCE+1
         moved.send(R.HOST_MAGIC+bytes.fromhex(HOST_TOKEN), self.hello)
         await asyncio.sleep(.02)
         self.assertEqual(self.relay.allocations[ID].host, self.addr(moved))

@@ -33,6 +33,12 @@ test("only trusted identity crosses gateway boundary; returned metadata is strip
  });
  assert.equal(response.status,201);assert.equal(response.headers.get("Set-Cookie"),null);assert.equal((await response.json()).privateSecret,undefined);
 });
+test("the client tag reaches the gateway only when well formed", async()=>{
+ const seen=[];const capture=async(url,init)=>{seen.push(init.headers.get("X-Halo-Client"));return new Response(JSON.stringify(data()));};
+ await proxyGuestNetwork(req(),env(),{...session(),client:"a".repeat(32)},capture);
+ await proxyGuestNetwork(req("",{headers:{Origin:base,"X-Halo-Client":"f".repeat(32)}}),env(),{...session(),client:"not hex"},capture);
+ assert.deepEqual(seen,["a".repeat(32),null]);
+});
 test("malformed, oversized, expired and mismatched metadata fail closed", async()=>{
  for(const change of [{lease:"bad"},{expiresAt:Date.now()-1},{expiresAt:Date.now()+7200000},{guestIPv4:"999.1.2.3"},{websocketPath:"https://evil.invalid"},{joinEndpoint:{host:"127.0.0.01",port:5150}},{mode:"invented"}])
   assert.equal((await proxyGuestNetwork(req(),env(),session(),upstream({...data(),...change}))).status,502);

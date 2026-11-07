@@ -25,7 +25,7 @@ export async function proxyDirectory(request, env, fetcher = fetch) {
   if (!isList && !item.test(url.pathname)) return answer(404, "Not found");
   if (request.headers.has("Upgrade") || !(isList ? request.method === "GET" : ["PUT", "DELETE"].includes(request.method)))
     return answer(405, "Method not allowed");
-  if (url.search && !(isList && /^\?limit=([1-9]|[1-5][0-9]|6[0-4])$/.test(url.search))) return answer(400, "Invalid query");
+  if (url.search && !(isList && /^\?(?:limit=([1-9]|[1-5][0-9]|6[0-4])(?:&nonce=[0-9a-f]{32})?|nonce=[0-9a-f]{32})$/.test(url.search))) return answer(400, "Invalid query");
   let upstream;
   try {
     upstream = new URL(env.DIRECTORY_UPSTREAM_URL);
