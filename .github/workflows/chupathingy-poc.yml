@@ -52,6 +52,8 @@ jobs:
           python -m unittest -v tests.test_chupathingy_testkit
           mkdir -p "$RUNNER_TEMP/kos-make-fixture/kernel/net"
           printf '/* MAKE DRY-RUN FIXTURE ONLY: no KOS implementation or target compiler. */\n' > "$RUNNER_TEMP/kos-make-fixture/kernel/net/net_tcp.c"
+          mkdir -p "$RUNNER_TEMP/kos-make-fixture/kernel/arch/dreamcast/hardware"
+          printf '/* MAKE DRY-RUN FIXTURE ONLY: no KOS implementation or target compiler. */\n' > "$RUNNER_TEMP/kos-make-fixture/kernel/arch/dreamcast/hardware/cdrom.c"
           KOS_BASE="$RUNNER_TEMP/kos-make-fixture" python -m unittest -v tests.test_chupathingy_makefile tests.test_mp_makefile
       - name: Source privacy checks
         run: python -m unittest -v tests.test_no_local_paths
