@@ -83,7 +83,7 @@ static inline void bs_reset(bs_state_t *s) { memset(s, 0, sizeof(*s)); }
 
 /* "12.3" from microseconds, no float printing. Nine whole digits and one decimal fit; larger values are explicit. */
 static inline const char *bs_ms(char out[12], uint64_t us) {
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
     if (us > UINT64_C(999999999949)) { strcpy(out, "overrange"); return out; }
 #endif
     const uint64_t t = (us + 50u) / 100u;
@@ -101,7 +101,7 @@ static inline unsigned bs_frame_lines(const bs_frame_t *f, char (*out)[120], uns
     snprintf(out[at++], 120, "  cull %s  detail passes %s  models %s  upload %s  PVR wait %s ms", bs_ms(a, f->phase_us[7]), bs_ms(b, f->phase_us[9]),
              bs_ms(c, f->phase_us[10]), bs_ms(d, f->phase_us[6]), bs_ms(g, f->phase_us[15]));
     /* Seven uint32_t counters: at most 118 characters, retaining every full-width value. */
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
     snprintf(out[at++], 120, "  chunks %lu xform %lu sent %lu full %lu upload %lu fail %lu pack %lu",
 #else
     snprintf(out[at++], 120, "  chunks %lu  xform %lu  sent %lu verts  full %lu  uploads %lu (%lu fail)  packs %lu",

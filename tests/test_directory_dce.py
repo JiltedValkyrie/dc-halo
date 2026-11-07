@@ -38,11 +38,12 @@ class DceDirectory(unittest.TestCase):
         cls.lib.directory_authorization.argtypes=[P8,P8,P8,C.c_char_p,C.c_char_p,C.c_uint32,P8,P8,C.c_size_t,C.c_void_p]
     @staticmethod
     def buf(b):return (U8*len(b)).from_buffer_copy(b)
-    def read(self,obj=None,kind='list_response',stamp=None,now=None,raw=None,sign=True):
+    def read(self,obj=None,kind='list_response',stamp=None,now=None,raw=None,sign=True,nonce=None):
         fixture=self.v[kind];body=raw or (json.dumps(obj,separators=(',',':')).encode() if obj is not None else fixture['body'].encode())
         sig=(b'ed25519='+base64.b64encode(self.key.sign(body))) if sign else fixture['headers']['Signature'].encode()
         key=self.v['master_key_id'].encode();headers=Headers(Text(sig,len(sig)),Text(key,len(key)))
         trust=Trust(self.buf(self.pub),now or self.v["time"],4,1)
+        trust.nonce=nonce
         out=Response() if kind=='list_response' else Ticket()
         fn=self.lib.directory_dce_read if kind=='list_response' else self.lib.directory_dce_ticket_read
         ok=fn(C.byref(out),self.buf(body),len(body),C.byref(headers),C.byref(trust),C.byref(self.crypto),(stamp or fixture['headers']['Signature-Time']).encode())
@@ -51,6 +52,13 @@ class DceDirectory(unittest.TestCase):
         ok,out=self.read(sign=False);self.assertEqual((ok,out.count),(1,1));e=out.entries[0]
         self.assertEqual((e.id.decode(),e.ip,e.port,e.build,e.map_crc),(self.v['server_id'],0x7f000001,5150,0x12345678,0x9abcdef0))
         ok,t=self.read(kind='challenge_response',sign=False);self.assertEqual(ok,1);self.assertEqual(bytes(t.ticket),bytes(range(16)))
+    def test_signed_nonce(self):
+        base=json.loads(self.v['list_response']['body']);n='ab'*16
+        self.assertEqual(self.read(obj=dict(base,nonce=n),nonce=n.encode())[0],1)   # echoed
+        self.assertEqual(self.read(obj=dict(base,nonce='cd'*16),nonce=n.encode())[0],0)   # another request's
+        self.assertEqual(self.read(obj=base,nonce=n.encode())[0],0)   # asked, not echoed: a replayed reply
+        self.assertEqual(self.read(obj=dict(base,nonce=n))[0],0)   # not asked
+        self.assertEqual(self.read(obj=base)[0],1)   # old server, plain request
     def test_relay_grant_optional_and_strict(self):
         base=json.loads(self.v['challenge_response']['body']);token='ab'*16
         ok,t=self.read(obj=dict(base,relay={'host':'192.0.2.7','port':5400,'token':token}),kind='challenge_response')

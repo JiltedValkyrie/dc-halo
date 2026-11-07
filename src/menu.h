@@ -193,7 +193,7 @@ enum { COROW_VMU, COROW_DEFAULTS, CONSOLE_ROWS };   /* SETTINGS > CONSOLE */
  * LCDs in Maple enumeration order, port A first (her 11-03: two VMUs only; an LCD past them is dark in a level). Each VMU picks any offered screen on its own; the same
  * screen may show on both. F-VMU-LOADOUT: the picker offers LOADOUT, CORTANA, FPS COUNTER, and the test screens (TRIS / VERTS, POSITION, FRAME TIME) only with
  * menu_dev_image; HALO LOGO is the title / loading picture, never picked. A saved screen that is not offered stays in the save and shows as that VMU's default. */
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 enum { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME, VMU_SCREEN_CORTANA, VMU_SCREEN_LOADOUT, VMU_SCREEN_LEADERBOARD, VMU_SCREEN_COUNT };   /* saved as the id (a nibble): append only */
 #else
 enum { VMU_SCREEN_FPS, VMU_SCREEN_LOGO, VMU_SCREEN_GEOMETRY, VMU_SCREEN_POSITION, VMU_SCREEN_FRAME, VMU_SCREEN_CORTANA, VMU_SCREEN_LOADOUT, VMU_SCREEN_COUNT };   /* saved as the id (a nibble): append only */

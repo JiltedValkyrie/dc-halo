@@ -20,7 +20,7 @@ int main(int argc, char **argv) {
     char signature[97] = "ed25519=";
     memset(signature + 8, 'A', 86); signature[94] = signature[95] = '='; signature[96] = 0;
     directory_headers_t headers = {{signature, 96}, {"0000000000000000", 16}};
-    directory_trust_t trust = {{0}, 1760900000, 38, 1};
+    directory_trust_t trust = {{0}, 1760900000, 38, 1, NULL};
     directory_crypto_t crypto = {verify, sha, NULL};
     directory_response_t out;
     assert(directory_response_read(&out, body, n, &headers, &trust, &crypto));

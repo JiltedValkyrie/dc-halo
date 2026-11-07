@@ -126,7 +126,7 @@ static size_t read_run(music_t *m, uint8_t *dst, size_t want, int to_sector) {
     if (len > left) len = left;
     const uint64_t abs = (uint64_t)d->data_offset + m->src;
     /* off a sector (loop restart, seek, DCM1): this slot takes only the head, so the next run is aligned and streams */
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
     if (to_sector && abs % DCM_SECTOR && len > DCM_SECTOR - abs % DCM_SECTOR) len = DCM_SECTOR - abs % DCM_SECTOR;
 #endif
     uint64_t end = abs + len;
@@ -163,7 +163,7 @@ static int produce_slot(music_t *m) {
 
 int music_prefill(music_t *m) {
     if (!m->mem) return 0;
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
     while (m->count < MUSIC_SLOTS) {
         if (m->once && m->src >= m->info.payload_bytes) break;   /* a once track ending inside the ring: not an error, music_read pads silence */
         if (produce_slot(m)) return -1;

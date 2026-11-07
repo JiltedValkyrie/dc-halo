@@ -16,7 +16,7 @@ enum { MENU_ICON_EASY, MENU_ICON_NORMAL, MENU_ICON_HEROIC, MENU_ICON_LEGENDARY, 
 
 typedef struct { const uint16_t *pixels; } menu_icons_t;   /* MENU_ICONS x MENU_ICON_W x MENU_ICON_H, or NULL: none loaded */
 
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 /* Same header checks as the whole-file parser. A phase-owned menu arena may
  * discard these twelve bytes after loading the unchanged pixel payload. */
 static inline int menu_icons_header(const uint8_t *blob, size_t size) {
@@ -28,7 +28,7 @@ static inline int menu_icons_header(const uint8_t *blob, size_t size) {
 
 /* 0 and out->pixels into blob when blob is a whole DIF1 file of the size the menu lays out; -1 otherwise (out untouched). blob must stay alive and 2 byte aligned. */
 static inline int menu_icons_parse(const uint8_t *blob, size_t size, menu_icons_t *out) {
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
     if (menu_icons_header(blob, size) || ((uintptr_t)blob & 1u)) return -1;
 #else
     if (!blob || size != MENU_ICONS_BYTES || blob[0] != 'D' || blob[1] != 'I' || blob[2] != 'F' || blob[3] != '1' || ((uintptr_t)blob & 1u)) return -1;

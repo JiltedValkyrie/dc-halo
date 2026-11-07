@@ -129,7 +129,7 @@ int directory_dce_read(directory_dce_response_t *out,const uint8_t *body,size_t 
         uint32_t value;int b;
         if(!bit||(seen&bit))goto fail;
         /* Signed echo of the client's nonce: only when asked for, and it must match. */
-        if(bit==128&&(!trust->nonce||!literal(f,trust->nonce)))goto fail;
+        if(bit==128){char echo[33];if(!trust->nonce||!hex_text(f,echo,sizeof echo)||strcmp(echo,trust->nonce))goto fail;}
         seen|=bit;
         if(bit==1&&(!number(f,&value)||value!=1))goto fail;
         if(bit==2&&!literal(f,"dce-net"))goto fail;
