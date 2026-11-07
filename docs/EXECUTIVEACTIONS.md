@@ -426,3 +426,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Gouache (list, final say on text), Junior (hooks in src/mp_*.h), Parity (save bits, review), Scholar (names).
 - Call: 8-12 rows in bits 11..31 of ach2 (after the 11 Outpost rows), earnable in bot matches, gate = MP match only, debug_cheating still blocks; third block on the achievements page; It's Thinking stays campaign-only.
 - Why: her order; ach2 has room, no further save change.
+
+## 2026-11-07 "How Did We Get Here?" achievement (#51)
+- Question: her idea: an achievement for playing a Halo 2 map. Scholar: the title is not in the Vista Halo 2 list, canon NOT FOUND; the H2 maps we hold are multiplayer (Midship, Lockout, Ivory Tower), Zanzibar is an Outpost sim arena only, no H2 campaign content is playable.
+- Sides: Gouache (MP11, bit 21, note "Play a match on a Halo 2 map.", 20 pts, fires at game over, bots count), Scholar (not retail, MP block).
+- Call: ours, her title, kept as written, never described as retail; MULTIPLAYER block (11 rows, 190 pts); Outpost sims do not count; if an H2 campaign map ever becomes playable the same bit covers it.
+- Why: her order; the MP maps are the only playable H2 content.
