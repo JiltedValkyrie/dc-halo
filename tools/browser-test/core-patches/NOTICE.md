@@ -9,5 +9,3 @@ No emulator binaries, BIOS, game assets, credentials or private endpoints includ
 - `LICENSE` in this folder is the GPL version2 text and governs this folder, whatever the repository root says. The repository's MIT licence does not apply to these files.
 
 build-network.sh adapts upstream build-prod.sh: bounded parallelism, isolated cache requirement, corrected archive member stripping, and libzip/miniupnpc/libelf closure. gl_override-fixed.js retains the existing SDK extension-enumeration correction. These are source/build inputs, not a claim that third-party core issues are resolved.
-- `flycast_stubs.c`: GNU GPL version2 or later, written here to replace upstream's sourceless `flycast_stubs.o`. Same five symbols and behaviour.
-- `tools/browser-test/public/browser-ethernet.mjs`: the production copy of `adapter/browser-ethernet.mjs`, GNU GPL version2 or later, outside this folder. It carries its own SPDX line.

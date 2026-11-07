@@ -15,8 +15,7 @@
     "browser-ethernet.patch": "c30c09d661821be32119928b1ed1dc9bb3525903ff7b3b41458845613ffb6401",
     "gl_override-fixed.js": "5bc0b54dfdeeadad2d517bb1ea5cc01af03dbd688bbe3cee09e881921467396a",
     "browser-vmu.patch": "d0e15e82da1ddba659b84347ef43c2a9dbfc42dcafaf5812fe2eeed821679e28",
-    "browser-vmu-guard.patch": "b3d76451b38ed30ed4a2aad6c36e536d9eb71faa5f7bf14b7a969ae18a845ea9",
-    "flycast_stubs.c": "9a5897a12e775d5cd891fb8fba5536178084236051ae216188754abd4c837406"
+    "browser-vmu-guard.patch": "b3d76451b38ed30ed4a2aad6c36e536d9eb71faa5f7bf14b7a969ae18a845ea9"
   },
   "qualifiedBuildReceipt": {
     "revision": "vmu-utc-r3",
@@ -64,6 +63,9 @@
       "supersededBy": "reconnect-r2"
     }
   ],
+  "prebuiltSha256": {
+    "flycast_stubs.o": "35cac15b1336cb8d17aedf479bddcbbf1b132badb5d121b14a84e7cb32f6e816"
+  },
   "adapterSha256": {
     "adapter/browser-ethernet.mjs": "ed011e7c5b71e8f5926785dc217e9e0f75bd2163a4879e0adf6330616bbfdfb2",
     "adapter/app-integration.patch": "83a8c3dc0b6c984bffc3bf8d3513d16680d4e4cfbe2f013539ab2d94bfa3e4e9"
