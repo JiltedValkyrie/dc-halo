@@ -122,7 +122,7 @@ void gameplay_set_skulls(unsigned mask);
 /* GP_EVENT_EXPLOSION: a projectile detonated: id = its definition index, pos, target[0] = the damage cutoff radius (0: none). With a cutoff (an area blast)
  *   target[1..2] = the direction into the surface it last struck, packed by scorch_dir_pack (src/scorch_probe.h; 0 0: none = straight down), for the scorch
  *   probe. A needle that went off alone (no cutoff) packs its direction the same way; target[0] -1 when it is stuck to a unit (no scorch).
- * GP_EVENT_PROJECTILE_IMPACT: a projectile hit something: id = its definition index (bits 0-12), bit 13 a body was hit, bit 14 water (a media hit: OpenCE decal_new_from_media_collision makes no decal), pos, target = the surface normal.
+ * GP_EVENT_PROJECTILE_IMPACT: a projectile hit something: id = its definition index (bits 0-12), bit 13 a body was hit, bit 14 water (a media hit: OpenCE decal_new_from_media_collision makes no decal), bits 15-20 the struck material type (& 63; 63 none: F-DECAL-SIZES), pos, target = the surface normal.
  * GP_EVENT_PROJECTILE_WATER: a projectile's water material effect (projectiles.c projectile_collision :1759 / :1775 and projectile_detonate :1465
  *   with the water material): id = GP_WATER_ID (definition index, the player's own, which effect, the effect scale), pos, target = the normal.
  * Bit 13 of the id means a different thing in each of these three events: PROJECTILE_IMPACT a body was hit, BODY_IMPACT the potential effect, PROJECTILE_WATER
@@ -845,7 +845,7 @@ int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3],
 int gameplay_fire_projectile_from(gameplay_t *g, unsigned def, const float origin[3], const float dir[3], int owner, int target, const gameplay_world_t *world);
 /* Shoots a hitscan projectile (a bullet, a shotgun pellet): the damage falls with distance per the definition's damage range and the
  * ray passes through up to three bodies where the material response says overpenetrate. Returns the first actor hit or -1. */
-typedef struct { float point[3], normal[3]; int hit_world; int bodies; } gameplay_shot_t;
+typedef struct { float point[3], normal[3]; int hit_world; int bodies; unsigned material; } gameplay_shot_t;   /* material: the struck world surface's material type (F-DECAL-SIZES: its response's decal size), 255 a hull or none */
 int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], const float dir[3], int owner,
                          const gameplay_world_t *world, gameplay_shot_t *shot);
 /* ---- difficulty, vitality, damage chain and the AI fire model (weapons.bin v4; OpenCE objects/damage.c, ai/actor_combat.c) ----

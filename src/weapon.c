@@ -48,8 +48,8 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define MAX_VARIANTS 64
 #define MAX_ITEMS 64
 #define MAX_CARRIED 2        /* units.c MAXIMUM_WEAPONS_PER_UNIT */
-#define MAX_PROJECTILES 32   /* distinct projectile tags per map (the largest, c40: 13 before the vehicle weapons) */
-#define MAX_RESPONSES 96     /* distinct material responses per map */
+#define MAX_PROJECTILES 24   /* distinct projectile tags per map (the largest, c40: 19 with the vehicle weapons; F-DECAL-SIZES 2026-11-07: 32 -> 24 pays for the response rows) */
+#define MAX_RESPONSES 116    /* distinct material responses per map (the largest, c40: 110 with the decal responses, F-DECAL-SIZES 2026-11-07) */
 #define MAX_DAMAGES 48       /* distinct damage effects (jpt!) the projectiles and the melee use per map (the largest, c40: 32) */
 #define MAX_BODIES 16        /* distinct unit collision bodies per map, the player's included (the largest, c10 / c40: 13) */
 #define WEAPONS_BIN_V10 10       /* still read: no spatter (the accessors return NULL) */
@@ -58,7 +58,8 @@ _Static_assert(sizeof(spatter_columns) == 33, "one blood column per material res
 #define WEAPONS_BIN_V13 13       /* still read: no perception rows (wpn_percep_at answers NULL) */
 #define WEAPONS_BIN_V14 14       /* still read: the perception rows without the grenade dive chance (52 B, WPN_PERCEP_V14)  */
 #define WPN_PERCEP_V14 52
-#define WEAPONS_BIN_VERSION 15   /* 15: the perception row + grenade_dive + dive_distance (60 B); 14: the perception rows (parallel to the variants); 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
+#define WEAPONS_BIN_V15 15       /* still read: no decal sizes (the bytes were pad, zero) */
+#define WEAPONS_BIN_VERSION 16   /* 16: the decal size bounds of the responses and projectiles (F-DECAL-SIZES); 15: the perception row + grenade_dive + dive_distance (60 B); 14: the perception rows (parallel to the variants); 3: the weapon expansion; 4: difficulty rows, AI fire, damage modifiers, bodies; 5: the player's melee; 6: vehicle weapons, mounts,
                                 * charge / super detonation sounds, the damage passthrough penalty; 7: the actors' defense block; 8: the actors' change colours and
                                 * shader tints; 9: the change colour palettes; 10: the weapons' zoom in / out sounds; 11: the spatter blocks (blood on characters).
                                 * 10 is still read (no spatter); an older file is refused. */
@@ -249,10 +250,10 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memset(&h, 0, sizeof(h));
     if (!data || size < v10_size) return -1;
     memcpy(&h, data, v10_size);
-    if (memcmp(h.magic, "DCWP", 4) || (h.version != WEAPONS_BIN_V10 && h.version != WEAPONS_BIN_V11 && h.version != WEAPONS_BIN_V12 && h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_V14 && h.version != WEAPONS_BIN_VERSION)) return -1;
+    if (memcmp(h.magic, "DCWP", 4) || (h.version != WEAPONS_BIN_V10 && h.version != WEAPONS_BIN_V11 && h.version != WEAPONS_BIN_V12 && h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_V14 && h.version != WEAPONS_BIN_V15 && h.version != WEAPONS_BIN_VERSION)) return -1;
     const int spatter = h.version >= WEAPONS_BIN_V11;
     const int percep = h.version >= WEAPONS_BIN_V14;
-    const uint32_t percep_stride = h.version >= WEAPONS_BIN_VERSION ? (uint32_t)sizeof(wpn_percep_t) : WPN_PERCEP_V14;
+    const uint32_t percep_stride = h.version >= WEAPONS_BIN_V15 ? (uint32_t)sizeof(wpn_percep_t) : WPN_PERCEP_V14;
     const uint32_t damage_stride = h.version >= WEAPONS_BIN_V12 ? (uint32_t)sizeof(wpn_damage_def_t) : WPN_DAMAGE_RECORD_V11;
     const uint32_t ai_stride = h.version >= WEAPONS_BIN_V13 ? (uint32_t)sizeof(wpn_ai_fire_t) : WPN_AI_RECORD_V12;
     const uint32_t hsize = percep ? (uint32_t)sizeof(h) : spatter ? (uint32_t)offsetof(header_t, percep_off) : v10_size;
@@ -433,6 +434,10 @@ int weapon_defs_load(const void *data, uint32_t size) {
     memcpy(table.items, p + h.item_off, sizeof(wpn_item_t) * h.item_count);
     memcpy(table.projectiles, p + h.projectile_off, sizeof(wpn_projectile_def_t) * h.projectile_count);
     memcpy(table.responses, p + h.response_off, sizeof(wpn_response_t) * h.response_count);
+    if (h.version < WEAPONS_BIN_VERSION) {   /* before v16 the decal bytes were pad: no size, the engine's defaults */
+        for (unsigned i = 0; i < h.projectile_count; i++) table.projectiles[i].decal_lo = table.projectiles[i].decal_hi = 0;
+        for (unsigned i = 0; i < h.response_count; i++) table.responses[i].decal_lo = table.responses[i].decal_hi = 0;
+    }
     memcpy(&table.difficulty, p + h.difficulty_off, sizeof(wpn_difficulty_t));
     for (unsigned i = 0; i < h.variant_count; i++) ai_fire_read(&table.ai_fire[i], p + h.aifire_off + i * ai_stride, ai_stride);
     for (unsigned i = 0; i < h.damage_count; i++) {   /* a v11 record is the first 144 bytes of the v12 one; the rest stays zero */

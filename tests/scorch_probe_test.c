@@ -87,6 +87,15 @@ int main(void) {
     /* placed scenery (objcoll): the hook makes coll_trace's fraction the prop's, a tie with objcoll_trace: no scorch; a prop behind the struck wall: the scorch lands */
     assert(!scorch_on_structure(at_point, 1.0f, at_point));
     assert(scorch_on_structure(at_point, 1.0f, at_point + 0.05f));
+    /* #38 a weapon on the floor: a pickup is in none of the probe's traces (level.c fx_scorch_probe: coll_trace, objcoll_trace, devices_trace), so a ray through it meets the floor behind: the scorch lies on
+     * the floor, never on the weapon; a prop (crate, placed scenery) in front of the floor wins the ray: no scorch at all */
+    {
+        const float floor_hit = 0.6f, crate = 0.4f;
+        assert(scorch_on_structure(floor_hit, 1.0f, 1.0f));    /* through the weapon's box: only the floor is met */
+        assert(!scorch_on_structure(floor_hit, 1.0f, crate));  /* a crate first: none */
+        assert(!scorch_on_structure(floor_hit, crate, 1.0f));  /* a lift / piston panel first: none */
+        assert(!scorch_on_structure(1.0f, 1.0f, crate));       /* a crate and no floor within the reach: none */
+    }
     /* nothing met (an airburst): the scorch is not refused (the vehicle hull test is level.c's, before the probe) */
     assert(scorch_on_structure(1.0f, 1.0f, 1.0f));
 
@@ -161,6 +170,24 @@ int main(void) {
         scorch_uv_inset(half_h, 64, 0);
         assert(half_w[0] == 0.0f && half_w[1] == 0.0f && half_w[2] == 0.5f && half_w[3] == 0.5f);
         assert(half_h[0] == 0.0f && half_h[1] == 0.0f && half_h[2] == 0.5f && half_h[3] == 0.5f);
+    }
+    /* F-DECAL-SIZES: the tag's radius bounds (weapons.bin v16 bytes, 1 / 1000 wu), picked at the hit point (decals.c :1744-1751, seeded by the origin ^ 0xdeadc0de, :1533-1538) */
+    {
+        const float at[3] = {1.25f, -3.5f, 0.75f}, near[3] = {1.26f, -3.5f, 0.75f};
+        assert(scorch_decal_pick(0, 0, at, 1000.0f, 0.035f) == 0.035f);       /* no size (older weapons.bin, no decal): the old radius */
+        const float r = scorch_decal_pick(20, 60, at, 1000.0f, 0.035f);
+        assert(r >= 0.020f && r <= 0.060f);                                     /* within the tag's bounds */
+        assert(scorch_decal_pick(20, 60, at, 1000.0f, 0.035f) == r);           /* the same hit: the same size */
+        assert(fabsf(scorch_decal_pick(40, 40, at, 1000.0f, 0.035f) - 0.040f) < 1e-6f);   /* a fixed size */
+        unsigned differ = 0;
+        float lo = 1.0f, hi = 0.0f;
+        for (int i = 0; i < 64; i++) {
+            const float p2[3] = {near[0] + 0.01f * (float)i, near[1], near[2]};
+            const float q = scorch_decal_pick(20, 60, p2, 1000.0f, 0.035f);
+            differ += q != r; if (q < lo) lo = q; if (q > hi) hi = q;
+            assert(q >= 0.020f && q <= 0.060f);
+        }
+        assert(differ > 56 && hi - lo > 0.03f);                                 /* nearby holes are not all one size */
     }
 
     printf("scorch probe test passed\n");

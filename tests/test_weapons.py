@@ -94,7 +94,7 @@ class Bin:
         self.header = h
         (magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro, dfo, afo, dmo, pdo, bdo, ndm, nbd, player, _, mo,
          nvw, nmt, vfo, mto, so, vc, _pad, vc0, vc1, vc2, dfn_off, ndef, _pad3, appear_off, tint_off, ntint, _pad4, pick_off, palette_off, npal, _pad5) = h[:47]
-        assert version in (10, 11, 12, 13, 14, 15)
+        assert version in (10, 11, 12, 13, 14, 15, 16)
         self.vehicle_collision, self.vehicle_collision_damage = vc, (vc0, vc1, vc2)
         self.player_body = player
         d = self.data
@@ -236,7 +236,7 @@ class WeaponsBinTests(unittest.TestCase):
 
     def test_layout(self):
         magic, version, nw, nt, ng, nv, ni, wo, to, go, vo, io, npj, nr, po, ro = self.header[:16]
-        self.assertIn(version, (10, 11, 12, 13, 14, 15))                                       # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
+        self.assertIn(version, (10, 11, 12, 13, 14, 15, 16))                                       # v11 (the spatter blocks) once assets_build is rebuilt; v10 until then
         self.assertEqual((magic, nw, ng), (b"DCWP", 10, 2))                       # v10: zoom sounds; v6: + the hog gun and the scorpion cannon of the cinematic vehicles; v7: defenses; v8: tints; v9: palettes
         self.assertEqual(len(self.data), self.bin.end)                           # the blocks follow each other exactly
         self.assertEqual(wo, struct.calcsize(ex.HEADER if version >= 14 else ex.HEADER_V13 if version >= 11 else ex.HEADER_V10))
@@ -411,7 +411,7 @@ class WeaponsBinV4Tests(unittest.TestCase):
         self.assertEqual([struct.calcsize(f) for f in (ex.DIFFICULTY, ex.AIFIRE, ex.DAMAGE, ex.PROJDMG, ex.BODY)], [320, 224, 164, 4, 512])
         self.assertEqual((len(b.aifire), len(b.variants), len(b.projdmg), len(b.projectiles)), (14, 14, 10, 10))
         self.assertEqual((len(b.damages), len(b.bodies), b.player_body), (20, 6, 5))   # 8 of the projectiles, 8 more: the melee jpt!s, 3 the vehicle projectiles and the run-over (v6)
-        self.assertEqual((ex.VERSION, struct.calcsize(ex.PERCEP_V14)), (15, 52))
+        self.assertEqual((ex.VERSION, struct.calcsize(ex.PERCEP_V14)), (16, 52))   # 16: the decal size bytes (F-DECAL-SIZES)
         self.assertEqual([struct.calcsize(f) for f in (ex.MELEE, ex.MELEE_MATERIALS)], [40, 132])
 
     def test_difficulty_rows(self):
@@ -697,7 +697,7 @@ class FreshWeaponsBinTests(unittest.TestCase):
 
     def test_v11_layout(self):
         b = self.bin
-        self.assertIn(b.version, (14, 15))   # v15 once assets_build is re-exported
+        self.assertIn(b.version, (14, 15, 16))   # v16 once assets_build is re-exported
         self.assertEqual(struct.calcsize(ex.HEADER), 164)
         self.assertEqual(b.header[0:2], (b"DCWP", b.version))
         self.assertEqual(len(b.data), b.end)
@@ -783,7 +783,7 @@ class SpatterColumnTests(unittest.TestCase):
         self.assertIn("decal radius", str(cm.exception))
         self.assertIn("9.0", str(cm.exception))
         self.assertEqual(ex.MAX_SPATTER * struct.calcsize(ex.SPATTER) + ex.MAX_PROJECTILES * ex.SPATTER_COLUMNS * struct.calcsize(ex.SPATTER_LINK),
-                         2368)   # the static spatter tables: 128 rows x 12 B + 32 projectiles x 13 columns x 2 B (was 12,416 B)
+                         2160)   # the static spatter tables: 128 rows x 12 B + 24 projectiles x 13 columns x 2 B (F-DECAL-SIZES; 2,368 at 32 projectiles, 12,416 B before)
 
     def test_every_material_the_runtime_produces_has_a_column(self):
         """gameplay.c actor_material and the player's rule in find_hit name the materials a body hit can carry: each has a blood column
@@ -955,7 +955,7 @@ class FreshSpatterEveryMapTests(unittest.TestCase):
             self.skipTest("HALO_XISO not configured")
         for name, count in SPATTER_MAPS.items():
             b = bin_of_bytes(fresh_weapons(name))
-            self.assertEqual(b.version, 15, name)
+            self.assertEqual(b.version, ex.VERSION, name)
             self.assertEqual(len(b.spatter), count, name)
             self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
             for r in b.spatter:   # no size reached the clamp: no radius, speed, life or reach byte is 255 (the clamp would shorten it)
@@ -976,9 +976,14 @@ class C40WeaponsBinTests(unittest.TestCase):
         self.assertEqual([w[5] for w in b.weapons], [1, 1, 2, 1, 1, 1, 1, 1])
         self.assertEqual([w[6] for w in b.weapons], [0, 1, 2, 4, 5, 6, 7, 8])
         self.assertEqual(len(b.triggers), 18)                              # 9 player triggers + sentinel beam + 2 fuel rods; v6: + 6 vehicle triggers
-        self.assertEqual((len(b.projectiles), len(b.responses)), (19, 78))   # v6: + banshee bolt, fuel rod, turret bolt, ghost bolt, mortar, hog bullet
-        self.assertLessEqual(len(b.projectiles), 24)                       # MAX_PROJECTILES, MAX_RESPONSES in src/weapon.c
-        self.assertLessEqual(len(b.responses), 96)
+        # v6: + banshee bolt, fuel rod, turret bolt, ghost bolt, mortar, hog bullet; v16 (F-DECAL-SIZES): + the decal-only responses, 110
+        self.assertEqual((len(b.projectiles), len(b.responses)), (19, 110 if b.header[1] >= 16 else 78))
+        self.assertLessEqual(len(b.projectiles), ex.MAX_PROJECTILES)        # MAX_PROJECTILES, MAX_RESPONSES in src/weapon.c
+        self.assertLessEqual(len(b.responses), ex.MAX_RESPONSES)
+        self.assertEqual((ex.MAX_PROJECTILES, ex.MAX_RESPONSES), (24, 116))   # F-DECAL-SIZES (Lead / Parity): c40's 19 / 110 with room
+        weapon_c = (ROOT / "src/weapon.c").read_text(encoding="utf-8")
+        self.assertIn("#define MAX_PROJECTILES 24 ", weapon_c)
+        self.assertIn("#define MAX_RESPONSES 116 ", weapon_c)
 
     def test_sniper(self):
         b = self.bin
@@ -1143,7 +1148,7 @@ class AllMapsTests(unittest.TestCase):
         for path in paths:
             b = Bin(path)
             name = path.parent.name
-            self.assertIn(b.header[1], (10, 11, 12, 13, 14, 15), name)
+            self.assertIn(b.header[1], (10, 11, 12, 13, 14, 15, 16), name)
             self.assertLessEqual(len(b.spatter), ex.MAX_SPATTER, name)
             for link in b.spatter_links:   # v11: a link names a record or none (v10: no links are read, the lists are empty)
                 self.assertTrue(all(x == ex.NO_SPATTER or x < len(b.spatter) for x in link), name)

@@ -10,10 +10,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class Detonate(unittest.TestCase):
     def test_fx_api_and_body(self):
-        self.assertIn("void fx_needle_detonate(fx_t *fx, const float pos[3], const float normal[3], int decal);", (ROOT / "src/fx.h").read_text(encoding="utf8"))
+        fxh = (ROOT / "src/fx.h").read_text(encoding="utf8")
+        self.assertIn("void fx_needle_detonate(fx_t *fx, const float pos[3], const float normal[3], int decal);", fxh)
+        self.assertIn("void fx_needle_detonate_r(fx_t *fx, const float pos[3], const float normal[3], float decal_radius);", fxh)   # F-DECAL-SIZES: the tag's size
+        self.assertIn("#define FX_NEEDLE_DECAL 0.07f", fxh)
         fx = (ROOT / "src/fx.c").read_text(encoding="utf8")
-        self.assertIn("void fx_needle_detonate(fx_t *fx, const float pos[3], const float normal[3], int decal) {", fx)
-        self.assertIn("if (decal) fx_decal(fx, pos, normal, FX_NEEDLE_DECAL);", fx)   # the scorch lies on the surface it stuck to, not the floor
+        self.assertIn("void fx_needle_detonate(fx_t *fx, const float pos[3], const float normal[3], int decal) { fx_needle_detonate_r(fx, pos, normal, decal ? FX_NEEDLE_DECAL : 0.0f); }", fx)
+        self.assertIn("if (decal_radius > 0.0f) fx_decal(fx, pos, normal, decal_radius);", fx)   # the scorch lies on the surface it stuck to, not the floor
         self.assertIn("const int lowest = fx->cap <= 32;", fx)                    # the tier scale: the lowest pool makes 6 spikes, 1 puff
         self.assertIn("unsigned spikes = lowest ? 6u : 5u + (unsigned)(frand(fx) * 4.0f);", fx)
         self.assertIn("if (spikes > 8u) spikes = 8u;", fx)
@@ -30,7 +33,7 @@ class Detonate(unittest.TestCase):
         self.assertIn("if(kind==GP_EVENT_EXPLOSION && target[0]<=0.0f) {", level)   # no cutoff: a needle (an area blast has target[0] > 0)
         self.assertIn("scorch_dir_unpack(target+1,into);", level)
         self.assertIn("normal[0]=-into[0];normal[1]=-into[1];normal[2]=-into[2];", level)   # the decal lies on the struck surface
-        self.assertIn("fx_needle_detonate(&fx_pool,pos,normal,target[0]<0.0f ? 0 : fx_scorch_on_structure(pos,into));", level)
+        self.assertIn("fx_needle_detonate_r(&fx_pool,pos,normal,target[0]<0.0f || !fx_scorch_on_structure(pos,into) ? 0.0f : needle_decal_radius(id,pos));", level)
         self.assertIn("else if(kind==GP_EVENT_EXPLOSION) {", level)
         self.assertIn("fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);", level)   # the blast's scorch on the structure, fitted (F-DECAL-SURFACE, F-DECAL-CENTRE)
 
@@ -63,7 +66,7 @@ class ParentDestroyed(unittest.TestCase):
 class Impact(unittest.TestCase):
     def test_bodies_are_marked_on_the_impact_event(self):
         gp = (ROOT / "src/gameplay.c").read_text(encoding="utf8")
-        self.assertIn("emit(g, world, GP_EVENT_PROJECTILE_IMPACT, p->def | (hit_unit ? 1u << 13 : 0u) | (hit->kind == HIT_MEDIA ? 1u << 14 : 0u), hit->point, info);", gp)   # bit 14: water
+        self.assertIn("emit(g, world, GP_EVENT_PROJECTILE_IMPACT, p->def | (hit_unit ? 1u << 13 : 0u) | (hit->kind == HIT_MEDIA ? 1u << 14 : 0u) | (hit_surface(hit) & 63u) << 15, hit->point, info);", gp)   # bit 14: water; bits 15-20 the material (F-DECAL-SIZES)
 
     def test_a_needle_on_the_world_gets_the_spark(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf8")

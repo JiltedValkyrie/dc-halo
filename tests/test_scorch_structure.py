@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,7 +30,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('#include "scorch_probe.h"', level)
         if "fx_needle_detonate(" in level:   # the needle patch (not in HEAD): a needle that goes off alone
             self.assertIn("if(kind==GP_EVENT_EXPLOSION && target[0]<=0.0f) {", level)
-            self.assertIn("fx_needle_detonate(&fx_pool,pos,normal,target[0]<0.0f ? 0 : fx_scorch_on_structure(pos,into));", level)
+            self.assertIn("fx_needle_detonate_r(&fx_pool,pos,normal,target[0]<0.0f || !fx_scorch_on_structure(pos,into) ? 0.0f : needle_decal_radius(id,pos));", level)   # F-DECAL-SIZES: the tag's scorch size
         self.assertIn("fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);", level)   # a blast: along the packed direction (BlastDirection), the scorch ON the structure (F-DECAL-SURFACE, F-DECAL-CENTRE)
         self.assertIn("if(radius>0.0f) fx_blast(pos,NULL,radius);", level)              # a script's effect: straight down, no flat scorch at the flag
         blast = _body(level, "static void fx_blast(const float pos[3], const float into[3], float radius) {", "\n}\n")
@@ -43,8 +44,8 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("objcoll_trace", surface)
         self.assertNotIn("devices_trace", surface)
         self.assertIn("coll_trace_structure(a, b, 0.0f, &t)", _body(level, "static int blast_fit_hover(", "\n}\n"))
-        self.assertIn("if(shot.hit_world) fx_impact_ex(&fx_pool,shot.point,shot.normal,fx_scorch_on_structure(shot.point,dirs[i]));", level)   # the player's hitscan
-        self.assertIn("if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, s[i].dir));", level)   # a vehicle gun
+        self.assertIn("if(shot.hit_world) fx_impact_r(&fx_pool,shot.point,shot.normal,fx_scorch_on_structure(shot.point,dirs[i]) ? bullet_decal_radius(t->projectile_def,shot.material,shot.point) : 0.0f);", level)   # the player's hitscan (F-DECAL-SIZES: the struck material's decal size)
+        self.assertIn("if (shot.hit_world) fx_impact_r(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, s[i].dir) ? bullet_decal_radius(s[i].projectile_def, shot.material, shot.point) : 0.0f);", level)   # a vehicle gun
         self.assertIn("fx_impact_ex(&fx_pool, im->pos, im->normal, fx_scorch_on_structure(im->pos, fire_dir));", level)   # the free view
         self.assertNotIn("!fx_on_vehicle_hull(", level)        # the hull test lives inside the probe now
         self.assertNotIn("fx_impact(&fx_pool,", level)         # the scorching wrapper is not used on a world trace
@@ -65,6 +66,18 @@ class Wiring(unittest.TestCase):
         leave = fn.index("frame_profile_enter(&frame_profile, job, timer_us_gettime64());")
         for trace in ("coll_trace(a, b", "objcoll_trace(a, b", "devices_trace(&devices, a, b"):
             self.assertTrue(enter < fn.index(trace) < leave, trace)
+
+    def test_no_scorch_on_a_weapon_or_pickup(self):   # #38 (her a10 b1 report): a dropped / placed weapon is a gameplay pickup, in none of the scorch traces
+        probe = _body(self.level, "static int fx_scorch_probe(const float pos[3], const float into[3], float ahead, float at[3], float n_out[3], int *hit) {", "static int vc_damage(")
+        surface = _body(self.level, "static int fx_scorch_surface(const float pos[3], const float into[3], float reach, float at[3], float n[3]) {", "\n}\n")
+        for fn in (probe, surface):
+            self.assertNotIn("pickup", fn)
+            self.assertNotIn("gameplay.pickups", fn)
+        # every impact decal of the world goes through the structure probe or is off (0): no site scorches a prop, a panel or a pickup by itself
+        calls = re.findall(r"fx_impact_(?:ex|r)\(&fx_pool,\s*[^;]*;", self.level)   # fx_impact_r: the tag's decal size (F-DECAL-SIZES)
+        self.assertEqual(len(calls), 6, calls)
+        for call in calls:
+            self.assertTrue("fx_scorch_on_structure(" in call or call.rstrip(";").rstrip(")").replace(" ", "").endswith(",0"), call)
 
     def test_probe_reach_and_sh4zam(self):
         h = (ROOT / "src/scorch_probe.h").read_text(encoding="utf8")
@@ -133,7 +146,7 @@ class ActorBullets(unittest.TestCase):
     def test_the_bullet_uses_the_structure_probe(self):
         bullet = _body(self.fn, "} else if(d->render_class==WPN_RENDER_BULLET) {", "} else if(d->render_class==WPN_RENDER_MODEL")
         self.assertIn("const float into[3]={-normal[0],-normal[1],-normal[2]};", bullet)
-        self.assertIn("fx_impact_ex(&fx_pool,pos,normal,(id>>13&3u) ? 0 : fx_scorch_on_structure(pos,into));", bullet)
+        self.assertIn("fx_impact_r(&fx_pool,pos,normal,(id>>13&3u) || !fx_scorch_on_structure(pos,into) ? 0.0f : bullet_decal_radius(id&8191u,id>>15&63u,pos));", bullet)   # F-DECAL-SIZES: bits 15-20 the material
         self.assertIn("frame_count++;", bullet)
 
     def test_the_gates_come_first(self):

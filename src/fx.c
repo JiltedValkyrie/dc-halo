@@ -26,7 +26,6 @@ static const float sprite_uv[FX_SHEETS][FX_VARIANTS][4] = {
 static const unsigned decal_cap_by_quality[FX_DECAL_QUALITY_COUNT] = { 24, 64, 128 };
 static const float decal_life_by_quality[FX_DECAL_QUALITY_COUNT] = { 8.0f, 22.0f, 45.0f };
 static const float decal_decay_by_quality[FX_DECAL_QUALITY_COUNT] = { 2.0f, 5.0f, 10.0f };
-#define FX_DECAL_BULLET 0.035f
 #define FX_DECAL_BLAST 0.40f
 #define FX_DECAL_BLAST_MIN 0.35f
 #define FX_DECAL_BLAST_MAX 1.80f
@@ -220,8 +219,9 @@ void fx_impact(fx_t *fx, const float pos[3], const float normal[3]) {
     fx_impact_ex(fx, pos, normal, 1);
 }
 
-void fx_impact_ex(fx_t *fx, const float pos[3], const float normal[3], int decal) {
-    if (decal) fx_decal(fx, pos, normal, FX_DECAL_BULLET);
+void fx_impact_ex(fx_t *fx, const float pos[3], const float normal[3], int decal) { fx_impact_r(fx, pos, normal, decal ? FX_DECAL_BULLET : 0.0f); }
+void fx_impact_r(fx_t *fx, const float pos[3], const float normal[3], float decal_radius) {
+    if (decal_radius > 0.0f) fx_decal(fx, pos, normal, decal_radius);
     for (int i = 0; i < 4; i++) {
         fx_particle_t *p = spawn(fx, FX_SHEET_SPARK, FX_ADDITIVE, pos, frange(fx, 0.18f, 0.32f), 0.010f * spark_scale, 0.004f * spark_scale);
         cone(fx, normal, 0.7f, frange(fx, 0.25f, 0.7f), p->vel);
@@ -337,11 +337,11 @@ void fx_explosion_at(fx_t *fx, const float pos[3], float radius, const float dec
  * bitmap is near-black with pale cyan highlights, not in the pool); the flash and smoke take the middle of the tag's tints; the scorch is FX_NEEDLE_DECAL
  * (the tag's decal radius 2 is not read as wu). Debris speed 1-2 wu/s and the lifetimes are the tag's values. Tiers: the lowest pool (cap 32) makes 6 spikes and
  * one smoke puff, about 8 particles; the others 5-8 spikes and two puffs. Every particle is a ring slot (fx_set_cap). */
-#define FX_NEEDLE_DECAL 0.07f
-void fx_needle_detonate(fx_t *fx, const float pos[3], const float normal[3], int decal) {
+void fx_needle_detonate(fx_t *fx, const float pos[3], const float normal[3], int decal) { fx_needle_detonate_r(fx, pos, normal, decal ? FX_NEEDLE_DECAL : 0.0f); }
+void fx_needle_detonate_r(fx_t *fx, const float pos[3], const float normal[3], float decal_radius) {
     static const float up[3] = { 0, 0, 1 };
     const int lowest = fx->cap <= 32;
-    if (decal) fx_decal(fx, pos, normal, FX_NEEDLE_DECAL);   /* the surface it stuck to (level.c: -the direction it struck); the debris still throws up */
+    if (decal_radius > 0.0f) fx_decal(fx, pos, normal, decal_radius);   /* the surface it stuck to (level.c: -the direction it struck); the debris still throws up */
     fx_particle_t *f = spawn(fx, FX_SHEET_FLASH, FX_ADDITIVE, pos, 0.12f, 0.05f, 0.10f);
     f->spin = frange(fx, -4.0f, 4.0f);
     tint(f, 1.0f, 0.90f, 0.17f);   /* the tag's flash: lower (1, 0.863, 0.310), upper (1, 0.929, 0.035) */

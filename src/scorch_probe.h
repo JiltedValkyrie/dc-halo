@@ -16,6 +16,8 @@
  * velocity of its own). */
 #ifndef HALO_SCORCH_PROBE_H
 #define HALO_SCORCH_PROBE_H
+#include <stdint.h>
+#include <string.h>
 #include <sh4zam/shz_sh4zam.h>
 
 #define SCORCH_PROBE_BACK_WU 0.1f    /* the probe starts this far before the impact point */
@@ -142,6 +144,18 @@ static inline float scorch_fit(const float at[3], const float n[3], float rot, f
 
 /* F-DECAL-EDGE: a decal's cell of a sheet, pulled in by half a texel each side (Cortana's diagnosis: bilinear filtering at the cell's edge read the
  * neighbour cell, and at 0 the wrap read the opposite edge, a line along the quad's border). Only draw_decals calls it: the sheets are shared with particles. */
+/* F-DECAL-SIZES: a decal's radius from its tag's bounds (weapons.bin v16 bytes lo / hi, 1 / step wu; hi 0: none, `fallback`), picked at the point: OpenCE decals.c :1744-1751
+ * radius = real_local_random_range(lower, upper) x modifier; its permanent decals seed that random with the origin's three words ^ 0xdeadc0de (decal_new). Ours hashes the same
+ * seed for every decal (no random state: the same hit gets the same size), mixed so nearby points differ. Adaptation: the modifier is the exporter's mean. */
+static inline float scorch_decal_pick(unsigned lo, unsigned hi, const float pos[3], float step, float fallback) {
+    if (!hi) return fallback;
+    uint32_t w[3];
+    memcpy(w, pos, sizeof(w));
+    uint32_t h = w[2] ^ w[1] ^ w[0] ^ 0xdeadc0deu;
+    h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+    const float t = (float)(h >> 8) * (1.0f / 16777216.0f);
+    return ((float)lo + ((float)hi - (float)lo) * t) / step;
+}
 static inline void scorch_uv_inset(float uv[4], unsigned w, unsigned h) {
     if (!w || !h) return;
     const float du = 0.5f / (float)w, dv = 0.5f / (float)h;
