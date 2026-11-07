@@ -77,6 +77,22 @@ def walkable(coll, a, b):
     return abs(prev - b[2]) <= NAV_RISE
 
 
+NAV_TIGHT_COST = 3.0   # x its length: a WALK link a body clips (body_clear) costs this much more, so a route goes round it when it can (Lead 11-07: no start-to-item route lost)
+
+
+def body_clear(coll, a, b):
+    """#40 cause 3 (Junior's bot logs: 700 random WALK links, the 0.2 wu ring clipped a wall corner on chillout 8.7 %, bloodgulch 4.4 %, prisoner 2.7 %): the walk
+    from floor point a to floor point b is open for the whole body, not only the chest ray the link already passed: two rays NAV_FOOT either side of it at NAV_WAIST,
+    where standable checks the ring at both ends. Dropping the links that fail lost start-to-item routes on 6 of 16 graphs (a doorway, a ramp side), so they stay,
+    priced NAV_TIGHT_COST: a bot takes one only when there is no other way."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    d = math.hypot(dx, dy)
+    if d < 1.0e-6:
+        return True
+    sx, sy = -dy / d * NAV_FOOT, dx / d * NAV_FOOT
+    return all(coll.ray_clear((a[0] + k * sx, a[1] + k * sy, a[2] + NAV_WAIST), (b[0] + k * sx, b[1] + k * sy, b[2] + NAV_WAIST)) for k in (1.0, -1.0))
+
+
 def seed_points(starts, flags, items):
     """Every netgame point the flood starts from (export_netgame.unpack rows): starts, flags, item spots; positions only."""
     return [tuple(s[0]) for s in starts] + [tuple(f[0]) for f in flags] + [tuple(i[0]) for i in items]
@@ -92,10 +108,11 @@ def cell_point(coll, i, j, step, z, standable, offsets, below, above):
     return None
 
 
-def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=False):
+def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=False, body=False):
     """{(i, j, level): (x, y, z)} cells reachable from the seed points, and [(a, b, kind, cost)] links. level tells floors apart at one (i, j)
     (a base's floors): the cell key is its z rounded to 1 wu. A node sits at the first standable point of its cell (offsets; the default: the centre only).
-    ramps: a WALK link is any walkable floor (a ramp up a whole step), not only a rise within STEP_UP. Stops early (returns None) past limit nodes."""
+    ramps: a WALK link is any walkable floor (a ramp up a whole step), not only a rise within STEP_UP. body: a WALK link that fails body_clear costs NAV_TIGHT_COST x.
+    Stops early (returns None) past limit nodes."""
     def key(i, j, z):
         return (i, j, round(z))
 
@@ -124,12 +141,13 @@ def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=Fals
                 nx, ny, nz = known or p   # a cell already placed keeps its point
                 rise = nz - z
                 a, b = (x, y, z + CHEST), (nx, ny, nz + CHEST)
-                if ramps and coll.ray_clear(a, b) and walkable(coll, (x, y, z), (nx, ny, nz)):
+                clear = coll.ray_clear(a, b)
+                if ramps and clear and walkable(coll, (x, y, z), (nx, ny, nz)):
                     got = (nx, ny, nz, LINK_WALK)
                 elif rise > STEP_UP:
                     continue
                 elif rise >= -STEP_UP:
-                    if coll.ray_clear(a, b):
+                    if clear:
                         got = (nx, ny, nz, LINK_WALK)
                 elif coll.ray_clear(a, (nx, ny, z + CHEST)):   # a drop: the way over the edge is clear; the fall is open air
                     got = (nx, ny, nz, LINK_DROP)
@@ -145,16 +163,18 @@ def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=Fals
                 cells[nk] = (nx, ny, nz)
                 todo.append(nk)
             cost = math.dist((x, y, z), (nx, ny, nz))
+            if body and kind == LINK_WALK and not body_clear(coll, (x, y, z), (nx, ny, nz)):
+                cost *= NAV_TIGHT_COST
             if (k, nk) not in seen_links:
                 seen_links.add((k, nk))
                 links.append((k, nk, kind, cost))
     return cells, links
 
 
-def build(coll, seeds, standable, teleports=(), max_nodes=MP_NAV_MAX, steps=STEPS, offsets=((0.0, 0.0),), ramps=False):
+def build(coll, seeds, standable, teleports=(), max_nodes=MP_NAV_MAX, steps=STEPS, offsets=((0.0, 0.0),), ramps=False, body=False):
     """(nodes [(x, y, z)], links per node [[(to, kind, cost)]], step) at the finest step that fits max_nodes. teleports: [((x, y, z) from, (x, y, z) to)]."""
     for step in steps:
-        got = flood(coll, seeds, step, standable, max_nodes, offsets, ramps)
+        got = flood(coll, seeds, step, standable, max_nodes, offsets, ramps, body)
         if got is None:
             continue
         cells, links = got
@@ -251,7 +271,7 @@ def main(argv):
     starts, flags, items, _colls, _paths = export_netgame.unpack(Path(argv[1]).read_bytes())
     seeds = seed_points(starts, flags, items)
     teleports = [(flags[a][0], flags[b][0]) for a, b in export_netgame.teleporter_pairs(flags)]
-    nodes, out, step = build(coll, seeds, standable, teleports, max_nodes=node_cap(argv[2]), offsets=NAV_OFFSETS, ramps=True)
+    nodes, out, step = build(coll, seeds, standable, teleports, max_nodes=node_cap(argv[2]), offsets=NAV_OFFSETS, ramps=True, body=True)
     data = pack(nodes, out)
     Path(argv[2]).write_bytes(data)
     kinds = [k for row in out for _, k, _ in row]
