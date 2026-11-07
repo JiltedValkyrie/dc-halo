@@ -466,3 +466,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: rule "full suite before an image build" vs one image instead of two for the playtest night.
 - Call: build b2 from the docs commit on top of 8ac6990f; the suite result at db2a07af plus the delta's own tests (test_scorch_structure, test_impact_fx, test_mp_engine, test_no_local_paths: 255 OK) stand in; the delta touches level.c MP draw paths (campaign object code identical to HEAD by objdump), scorch_probe.h and their tests only. WAIVER for this image only; the next image reruns the whole suite.
 - Why: Parity plays until 9am; a second image would cost the same suite again and cut the playtest window.
+
+## 2026-11-07 Saves (#9) resident cost waiver and PARITYTEST autosave
+- Question: #9 (s9.patch) grows resident code +1.49 KB text, +24 B data/bss, hud_game.o +362 B, with no offset (Parity's review gate). Release checkpoints stay RAM-only (OpenCE game_state.c persists on quit); AUTOSAVE_VMU = SERIAL_VERBOSE writes the VMU at every checkpoint on PARITYTEST only, ~240 KB transient per write.
+- Sides: Parity PASS (waiver needed; PARITYTEST heap rows are perturbed by the autosave: judge gates on HEAP after load, look for HEAPFRAG vmu save before a bad row). Senior: numbers as stated.
+- Call: WAIVE the +1.49 KB / +24 B against the 2 MB gameplay-heap gate (about 0.07 % of it); the SAVING line, SAVE rows, once-per-boot notice and the profile re-arm ship; PARITYTEST reports state that autosave was on; the release default (no VMU write at a checkpoint) stays until her boot shows the hitch is acceptable.
+- Why: she asked for a visible save and a profile write that retries; the cost is small and the release behaviour is unchanged.
