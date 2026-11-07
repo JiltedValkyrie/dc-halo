@@ -563,3 +563,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Conditions met at 92d486e4: clean committed tree, full 10-shard suite green on this exact tip (651 modules, 09:13-09:24, all shards exit 0), numbered PARITYTEST images b5/b6/b7 with BUILDS rows, Parity b5/b6 playtest found no S1 blocker (S1 lift/bridge/Maw/ramp still unproven: control tool fixed in b7, retest owed), tracker and issues current.
 - Pushed feature/campaign only (47a45688..92d486e4), plain push, no force, main untouched. GitHub printed "Changes must be made through a pull request" as a rule notice for the branch; the push was accepted.
 - Still open for her morning: d40b/d40e release heap gate (waiver), a30_a VRAM margin 1 KB, Euler 13-scene look change, option A F82 pin change, c10 chatter-first option, F-C10-INITIAL-FLEE, #26/#27 b15 branches, S1 boot retests on b7.
+
+## 2026-11-07 b8 tip waiver (suite at 92d486e4, delta covered)
+- Full 10-shard suite on 92d486e4 (651 modules, 09:13-09:24): all ten shards green; that run was also the push gate.
+- Commits since: f58fad3e (docs), c461e37a (mp_playtrace.py host tool, 9 tests OK), 1b3b04c8 (PLAYTRACE in-game rows, Parity PASS: test_mp_playtrace, test_no_local_paths, test_serial_tier, test_start_floor, test_debug_teleport_control, test_campaign_integration 33 OK; test_mp_engine 230 OK by Senior). Release sp/mp .text identical (SERIAL_VERBOSE only).
+- Call: build b8 from the final tip (clean tree); no second full suite. b8 = b7 + PLAYTRACE rows. Frame times from a PLAYTRACE image are not clean (rows share the serial line).
