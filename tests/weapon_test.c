@@ -239,7 +239,7 @@ static void refuses_bad_v3(const char *path) {
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 3 is refused (this file's blocks are v6: the old reader would misread them)");
     blob[4] = 2;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "version 2 is refused");
-    blob[4] = 16;
+    blob[4] = 17;
     CHECK(weapon_defs_load(blob, (uint32_t)n) < 0, "a future version is refused");
     blob[4] = version;
     const uint32_t defense_at = aifire_off + (version >= 13 ? 220u : 188u);   /* v7: the first AI fire row's defense index (after the v13 grenade floats) */

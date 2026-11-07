@@ -210,7 +210,7 @@ import actor_kinds  # noqa: E402   (the campaign actor kind of a unit tag path: 
 
 ROOT = Path(__file__).resolve().parents[2]
 NONE = 0xFFFFFFFF
-VERSION = 15   # 15: the perception row + the actr's `dive from grenade chance` + the unit's `distance of dive anim` (52 -> 60 B); 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
+VERSION = 16   # 16: the decal size bounds (F-DECAL-SIZES): the response record's 2 pad bytes = the default effect's first decal radius lo / hi, the projectile record's = its detonation effect's (1/1000 wu, 0 none); 15: the perception row + the actr's `dive from grenade chance` + the unit's `distance of dive anim` (52 -> 60 B); 2: six dialogue variants; 3: eight weapons, projectile + response tables, 12 first person slots;
               # 4: difficulty rows, actor firing parameters, damage material modifiers, collision bodies;
               # 5: the player's melee block; 6: vehicle weapons, mounts, charge / super detonation sounds (this file's docstring);
               # 7: the actors' defense block (Defenses: the actr defensive block of the kinds the runtime models; header + defense_off, count);
@@ -234,8 +234,8 @@ GLOBAL_GRAVITY = 0.0035651792   # physics.c:287, world units per tick^2
 NO_DEF = 0xFFFF
 RESPONSES = 33                  # materials per projectile
 MAX_TRIGGERS = 48               # src/weapon.c table sizes (v6: + the vehicle weapons' triggers)
-MAX_PROJECTILES = 32
-MAX_RESPONSES = 96
+MAX_PROJECTILES = 24   # src/weapon.c (F-DECAL-SIZES: 32 -> 24)
+MAX_RESPONSES = 116   # src/weapon.c (F-DECAL-SIZES: 96 -> 116, c40 110)
 
 HEADER_V10 = "<4s6H5I2H2I5I4HI2H3I2H3fI2H2I2H2I2H"   # v10 (144 B); v9: + pick_off, palette_off u32, palette_count u16, pad u16; v8: + appear_off, tint_off u32, tint_count u16, pad u16; v6: + vehicle_weapon_count, mount_count, vfire_off, mount_off, sound_off, vehicle_collision u16, pad u16, its damage min / lo / hi; v7: + defense_off u32, defense_count u16, pad u16
 WEAPON = "<I4sI4B4hhHHH5f4ff7IhH%dH%dI2I2B2x2fI2I" % (FP_COUNT, FP_COUNT)   # v10: + zoom_in_sound, zoom_out_sound u32; v6: zoom_levels u8, chamber_ticks u8, pad 2; the last u32 is charge_sound
@@ -246,6 +246,8 @@ VARIANT = "<6I2H3f2H2fI6IHHf24s32s"
 ITEM = "<2I4B2H"
 PROJECTILE = "<2I8f2f3f2f3fI3f6fI5f4I" + "HBB" + "33B3x"
 RESPONSE = "<5B3x10f3I"
+PROJECTILE_DECAL_AT = 197   # v16: the first 2 pad bytes = the detonation effect's decal radius lo / hi (decal_bounds; src/weapon.h decal_lo / decal_hi)
+RESPONSE_DECAL_AT = 5      # v16: the first 2 pad bytes = the default effect's decal radius lo / hi
 MELEE_SLOT = 13                 # items/weapons.h first person animation slot: melee
 BODY_MATERIALS = 8              # src/weapon.h WPN_BODY_MATERIALS / WPN_BODY_BANDS
 BODY_BANDS = 8
@@ -425,6 +427,30 @@ def damage_values(dep):
 def bounds_mean(value):
     lo, hi = pair(value)
     return (float(lo) + float(hi)) / 2.0
+
+
+DECAL_STEP = 1000.0   # v16 decal size bytes: 1/1000 wu
+
+
+def decal_bounds(dep):
+    """v16 (F-DECAL-SIZES): the radius bounds of an effe's first deca part, as OpenCE sizes it (effects/effects.c :1720-1735 the part's radius modifier,
+    effects/decals.c :1744-1751 radius = random(tag radius lo, hi) x (modifier == 0 ? 1 : modifier)), the modifier taken at its mean. (lo, hi) in
+    DECAL_STEP bytes; (0, 0) when the effect has no decal or its radius passes 0.255 wu (a blast scorch: level.c fx_blast sizes those)."""
+    if not dep or dep.cls != "effe":
+        return 0, 0
+    for event in dep.tag.node["events"]:
+        for part in event["parts"]:
+            t = part["type"]
+            if not t or t.tag is None or t.cls != "deca":
+                continue
+            modifier = bounds_mean(part["radius modifier bounds"]) or 1.0
+            lo, hi = (float(v) * modifier for v in pair(t.tag.node["radius"]))
+            if hi < lo:
+                lo, hi = hi, lo
+            if hi <= 0.0 or hi * DECAL_STEP > 255.5:
+                return 0, 0
+            return max(1, int(round(lo * DECAL_STEP))), max(1, int(round(hi * DECAL_STEP)))
+    return 0, 0
 
 
 def particle_count(entry):
@@ -678,6 +704,7 @@ class Projectiles:
                              float(r["angular noise"]), float(r["velocity noise"]), float(r["initial friction"]),
                              float(r["parallel friction"]), float(r["perpendicular friction"]),
                              effect_sound(r["default effect"]), effect_sound(r["potential effect"]), effect_sound(r["detonation effect"]))
+        packed = packed[:RESPONSE_DECAL_AT] + bytes(decal_bounds(r["default effect"])) + packed[RESPONSE_DECAL_AT + 2:]   # v16
         if packed not in self.by_response:
             self.by_response[packed] = len(self.responses)
             self.responses.append(packed)
@@ -745,6 +772,7 @@ class Projectiles:
                              *damage_values(attached), *area, *sup[:5],
                              idx(p["model"]), contrail, effect_sound(p["effect"]), effect_sound(p["detonation started"]),
                              rgb565(light) if light is not None else 0, enum(p, "detonation timer starts"), render, *responses)
+        record = record[:PROJECTILE_DECAL_AT] + bytes(decal_bounds(p["effect"])) + record[PROJECTILE_DECAL_AT + 2:]   # v16
         self.by_tag[dep.tag.index] = len(self.records)
         self.records.append(record)
         self.links.extend(links)

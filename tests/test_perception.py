@@ -54,8 +54,9 @@ class Perception(unittest.TestCase):
     def test_the_reader_accepts_v13_without_rows_and_v14_with(self):
         self.assertIn("#define WEAPONS_BIN_V13 13", WEAPON_C)
         self.assertIn("#define WEAPONS_BIN_V14 14", WEAPON_C)
-        self.assertIn("#define WEAPONS_BIN_VERSION 15", WEAPON_C)
-        self.assertIn("h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_V14 && h.version != WEAPONS_BIN_VERSION", WEAPON_C)
+        self.assertIn("#define WEAPONS_BIN_V15 15", WEAPON_C)   # still read (F-DECAL-SIZES v16: the decal size bytes)
+        self.assertIn("#define WEAPONS_BIN_VERSION 16", WEAPON_C)
+        self.assertIn("h.version != WEAPONS_BIN_V13 && h.version != WEAPONS_BIN_V14 && h.version != WEAPONS_BIN_V15 && h.version != WEAPONS_BIN_VERSION", WEAPON_C)
         self.assertIn('_Static_assert(sizeof(header_t) == 164, "weapons.bin header");', WEAPON_C)
         self.assertIn('_Static_assert(offsetof(header_t, percep_off) == 156, "weapons.bin v11 to v13 header is the first 156 bytes");', WEAPON_C)
         self.assertIn("const int percep = h.version >= WEAPONS_BIN_V14;", WEAPON_C)

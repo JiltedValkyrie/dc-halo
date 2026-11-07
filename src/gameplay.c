@@ -3372,6 +3372,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
     gameplay_shot_t local;
     if (!shot) shot = &local;
     memset(shot, 0, sizeof(*shot));
+    shot->material = 255u;
     if (!d || !valid_pos(origin) || !valid_pos(direction)) return -1;
     float d2 = length2(direction);
     if (d2 < 1.0e-8f || !finite_float(d2)) return -1;
@@ -3397,6 +3398,7 @@ int gameplay_hitscan_def(gameplay_t *g, unsigned def, const float origin[3], con
         if (hit.kind == HIT_WORLD) {
             memcpy(shot->point, hit.point, sizeof(shot->point)); memcpy(shot->normal, hit.normal, sizeof(shot->normal));
             shot->hit_world = 1;
+            shot->material = hit_surface(&hit);   /* F-DECAL-SIZES: the bullet hole takes this material's response decal */
             hitscan_sound(g, world, d, &hit);
             break;
         }
@@ -3894,7 +3896,7 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
         }
     }
     float info[3] = { hit->normal[0], hit->normal[1], hit->normal[2] };
-    emit(g, world, GP_EVENT_PROJECTILE_IMPACT, p->def | (hit_unit ? 1u << 13 : 0u) | (hit->kind == HIT_MEDIA ? 1u << 14 : 0u), hit->point, info);   /* bit 13: a body was hit (level.c projectile_impact_fx: a needle on the world only); bit 14: water (no scorch: decals.c:637 decal_new_from_media_collision is empty) */
+    emit(g, world, GP_EVENT_PROJECTILE_IMPACT, p->def | (hit_unit ? 1u << 13 : 0u) | (hit->kind == HIT_MEDIA ? 1u << 14 : 0u) | (hit_surface(hit) & 63u) << 15, hit->point, info);   /* bit 13: a body was hit (level.c projectile_impact_fx: a needle on the world only); bit 14: water (no scorch: decals.c:637 decal_new_from_media_collision is empty) */
     if (hit_unit && impact_velocity > 1.0f / 120.0f) emit_body_impact(g, world, p->def, hit, travel_dir, potential);   /* :1731 the threshold of the sound below */
     if (impact_velocity > 1.0f / 120.0f && d->render_class != WPN_RENDER_GRENADE) {   /* :1731-1745 projectile_effect_new of the response's default / potential effect: the sound half of every hit (the particles are the level's); a grenade's own branch below */
         const wpn_response_t *rs = response_for(d, hit_surface(hit));

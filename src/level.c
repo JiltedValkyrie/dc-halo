@@ -111,6 +111,8 @@
 #include "dmgtarget.h"
 #include "sndclass.h"
 #include "scorch_probe.h"
+static float bullet_decal_radius(unsigned def, unsigned material, const float pos[3]);   /* F-DECAL-SIZES (below fx_scorch_on_structure) */
+static float needle_decal_radius(unsigned def, const float pos[3]);
 static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /* 1: the scorch may land (BSP, not a hull, door panel or scenery: src/scorch_probe.h; below) */
 static void fx_blast(const float pos[3], const float into[3], float radius);   /* a blast's fireball and its scorch, fitted to the structure under it (below) */
 static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fall state, cleared at a level start and a revert (below) */
@@ -30092,7 +30094,7 @@ static void projectile_impact_fx(uint32_t id,const float pos[3],const float norm
     } else if(d->render_class==WPN_RENDER_BULLET) {   /* the scorch: CE decals the structure whoever fired (effects.c:1727 decal_new), probed into the surface (-normal);
         none on a body (bit 13) or water (bit 14: decals.c:637 media decals are empty). Behind the 25 wu / 4 a frame gates above: at most 4 probes a frame */
         const float into[3]={-normal[0],-normal[1],-normal[2]};
-        fx_impact_ex(&fx_pool,pos,normal,(id>>13&3u) ? 0 : fx_scorch_on_structure(pos,into));
+        fx_impact_r(&fx_pool,pos,normal,(id>>13&3u) || !fx_scorch_on_structure(pos,into) ? 0.0f : bullet_decal_radius(id&8191u,id>>15&63u,pos));   /* F-DECAL-SIZES: bits 15-20 the material */
         frame_count++;
     } else if(d->render_class==WPN_RENDER_MODEL && d->area_cutoff<=0.0f && !(id>>13&1u)) {   /* a needle on the world (not a body: that is GP_EVENT_BODY_IMPACT):
         the CE material effect (projectiles.c:1578-1613) is approximated by the bullet's spark and dust, no scorch. APPROXIMATION */
@@ -30295,7 +30297,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         direction into the surface it struck, 0 0 down) */
         float into[3],normal[3];scorch_dir_unpack(target+1,into);
         normal[0]=-into[0];normal[1]=-into[1];normal[2]=-into[2];   /* the decal lies on the surface it hit: a needle on a wall is not a floor decal */
-        fx_needle_detonate(&fx_pool,pos,normal,target[0]<0.0f ? 0 : fx_scorch_on_structure(pos,into));
+        fx_needle_detonate_r(&fx_pool,pos,normal,target[0]<0.0f || !fx_scorch_on_structure(pos,into) ? 0.0f : needle_decal_radius(id,pos));
     }
     else if(kind==GP_EVENT_EXPLOSION) {   /* the detonating projectile's damage cutoff radius; target[1..2] the packed direction into the surface it struck (gameplay.c detonate, 0 0: down) */
         float into[3];scorch_dir_unpack(target+1,into);
@@ -32000,7 +32002,7 @@ static void fire_player_shot(const float aim[3], const float *origin_in, const f
             gameplay_shot_t shot;
             const int sniper_first=gameplay_hitscan_def(&gameplay,t->projectile_def,from,dirs[i],-1,&combat_world,&shot);
             if(show_stats>=2 && weapon.kind==WPN_SNIPER) sniper_trace_row(from,dirs[i],sniper_first,&shot);   /* W1 diagnostics, VERBOSE only */
-            if(shot.hit_world) fx_impact_ex(&fx_pool,shot.point,shot.normal,fx_scorch_on_structure(shot.point,dirs[i]));
+            if(shot.hit_world) fx_impact_r(&fx_pool,shot.point,shot.normal,fx_scorch_on_structure(shot.point,dirs[i]) ? bullet_decal_radius(t->projectile_def,shot.material,shot.point) : 0.0f);
             const wpn_projectile_def_t *pd=weapon_projectile(t->projectile_def);
             if(pd && (pd->contrail_tag!=WPN_NONE || firefight_mode)) {   /* the assault rifle and the sniper leave a streak (projectile contrail, W7); FIREFIGHT: every hitscan shot does (src/ff_bullets.h) */
                 float range=pd->max_range>0 ? pd->max_range : 60.0f,end[3];
@@ -32060,7 +32062,7 @@ static int mp_fire_as_actor(unsigned kind, unsigned trigger, const float origin[
         if (t->hitscan) {
             gameplay_shot_t shot;
             gameplay_hitscan_def(&gameplay, t->projectile_def, origin, dirs[i], slot, &combat_world, &shot);
-            if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]));
+            if (shot.hit_world) fx_impact_r(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, dirs[i]) ? bullet_decal_radius(t->projectile_def, shot.material, shot.point) : 0.0f);
         } else gameplay_fire_projectile_from(&gameplay, t->projectile_def, origin, dirs[i], slot, GP_TARGET_NONE, &combat_world);   /* the shooter's vehicle taken now (projectiles.c:540-541) */
     }
     return n;
@@ -33296,6 +33298,18 @@ static void decal_dist_row(const float pos[3], const float normal[3], int blood)
 static int fx_scorch_on_structure(const float pos[3], const float into[3]) {
     return fx_scorch_probe(pos, into, SCORCH_PROBE_AHEAD_WU, NULL, NULL, NULL);
 }
+/* F-DECAL-SIZES (#38): a bullet hole's radius = the struck material's response decal of the round's projectile (weapons.bin v16; OpenCE projectiles.c :1578-1613 the
+ * material response's default effect, effects.c :1727 its decal part, decals.c :1744-1751 the size), picked at the point (scorch_decal_pick); no size: FX_DECAL_BULLET.
+ * A needle's scorch: its detonation effect's decal; no size: FX_NEEDLE_DECAL. */
+static float bullet_decal_radius(unsigned def, unsigned material, const float pos[3]) {
+    const wpn_projectile_def_t *d = weapon_projectile(def);
+    const wpn_response_t *r = d && material < WPN_MATERIALS ? weapon_projectile_response(d, material) : NULL;
+    return r ? scorch_decal_pick(r->decal_lo, r->decal_hi, pos, WPN_DECAL_STEP, FX_DECAL_BULLET) : FX_DECAL_BULLET;
+}
+static float needle_decal_radius(unsigned def, const float pos[3]) {
+    const wpn_projectile_def_t *d = weapon_projectile(def & 8191u);
+    return d ? scorch_decal_pick(d->decal_lo, d->decal_hi, pos, WPN_DECAL_STEP, FX_NEEDLE_DECAL) : FX_NEEDLE_DECAL;
+}
 /* A BLAST's scorch (F-DECAL-CENTRE, her word 2026-11-06 via Lead: a scorch wider than a prop goes on the floor, not on the prop): the decal's own 1 wu ray against the
  * structure only, OpenCE decals.c:2305-2313 (collision_test_vector _structure | _media, no object bit): the ray passes a prop, a door panel or a hull and the scorch lands
  * on the floor or wall behind or under it. Bullet and needle decals keep fx_scorch_on_structure (small: dropped on an object, her correction; OpenCE drops none of them). */
@@ -33640,7 +33654,7 @@ static void vehicle_gun_shots(const vehweapon_shot_t *s, int n, int owner, int t
         if (s[i].hitscan) {
             gameplay_shot_t shot;
             gameplay_hitscan_def(&gameplay, s[i].projectile_def, s[i].origin, s[i].dir, owner, &combat_world, &shot);
-            if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, s[i].dir));
+            if (shot.hit_world) fx_impact_r(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, s[i].dir) ? bullet_decal_radius(s[i].projectile_def, shot.material, shot.point) : 0.0f);
             const wpn_projectile_def_t *pd = weapon_projectile(s[i].projectile_def);
             if (pd && (pd->contrail_tag != WPN_NONE || firefight_mode)) {   /* FIREFIGHT: every hitscan round of a vehicle gun leaves a tracer */
                 float range = pd->max_range > 0 ? pd->max_range : 60.0f, end[3];

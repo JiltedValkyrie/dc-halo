@@ -43,6 +43,7 @@ enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED, WPN_TRIGGER_
 #define WPN_HELD_NONE 0xFFFFu       /* wpn_variant_t.held_model: nothing in the hand (unarmed, an integrated weapon) */
 #define WPN_NO_TRIGGER 0xFFFFu      /* wpn_variant_t.ai_trigger: the actor is unarmed or its weapon has no trigger */
 #define WPN_MATERIALS 33           /* material responses per projectile (the shipped tags: up to 33) */
+#define WPN_DECAL_STEP 1000.0f     /* v16 decal size bytes: 1/1000 wu (export_weapons.py DECAL_STEP) */
 /* projectile_def.render_class. TRACER (53 VF2): an explosive projectile with no model and no light that its tag draws through attachments only (the Scorpion's tank shell: a
  * `cont` contrail; the Wraith's mortar: an effect, a looping sound, a light volume): the port draws a glowing streak (level.c); a bullet stays WPN_RENDER_BULLET, invisible. */
 enum { WPN_RENDER_BULLET, WPN_RENDER_BOLT, WPN_RENDER_MODEL, WPN_RENDER_GRENADE, WPN_RENDER_TRACER };
@@ -235,12 +236,14 @@ typedef struct {
     float super_min, super_lo, super_hi, super_falloff, super_cutoff;
     uint32_t model_tag, contrail_tag, detonation_sound, started_sound;   /* started_sound: the detonation started effect's sound (projectiles.c:1747: stopped or stuck, timer not yet running); WPN_NONE */
     uint16_t light_rgb565; uint8_t timer_starts, render_class;
-    uint8_t response_index[WPN_MATERIALS], pad[3];
+    uint8_t response_index[WPN_MATERIALS];
+    uint8_t decal_lo, decal_hi, pad;                      /* v16 (F-DECAL-SIZES): the detonation effect's first decal radius bounds, 1/WPN_DECAL_STEP wu; 0 none (an older file: 0) */
 } wpn_projectile_def_t;
 
 /* One material response (projectile_material_response_definition), shared between projectiles. */
 typedef struct {
-    uint8_t default_action, potential_action, potential_flags, scale_by, flags, pad[3];   /* WPN_RESP_* */
+    uint8_t default_action, potential_action, potential_flags, scale_by, flags;   /* WPN_RESP_* */
+    uint8_t decal_lo, decal_hi, pad;   /* v16 (F-DECAL-SIZES): the default effect's first decal radius bounds (decals.c :1744-1751), 1/WPN_DECAL_STEP wu; 0 none (an older file: 0) */
     float skip, angle_lo, angle_hi, velocity_lo, velocity_hi;
     float angular_noise, velocity_noise, initial_friction, parallel_friction, perpendicular_friction;
     uint32_t default_sound, potential_sound, detonation_sound;   /* the sound of the default / potential / detonation effect (projectiles.c:1608, :1476); WPN_NONE */
