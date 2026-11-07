@@ -88,6 +88,18 @@ static size_t disc_fread_impl(void *dst, size_t size, size_t count, FILE *f) {
     size_t end = pos < 0 ? 0 : (size_t)pos + n;
     { struct stat st; if (pos >= 0 && !fstat(fileno(f), &st) && st.st_size > 0 && (size_t)st.st_size < end) end = (size_t)st.st_size; }
     if (pos >= 0 && end % DISC_SECTOR > DISC_SECTOR - 32u) {
+        /* Only the last sector goes by KOS's cache: everything before it still streams. */
+        end %= DISC_SECTOR;
+        while (done + end < n) {
+            size_t want = n - done - end;
+            if (!((uintptr_t)(p + done) & 31u)) { const size_t got = fread(p + done, 1, want, f); done += got; if (got != want) goto out; break; }
+            if (want > DISC_BOUNCE) want = DISC_BOUNCE;
+            const size_t got = fread(bounce, 1, want, f);
+            memcpy(p + done, bounce, got);
+            done += got;
+            disc_stats.bounced++;
+            if (got != want) goto out;
+        }
         while (done < n) {
             size_t want = n - done;
             if (want > DISC_BOUNCE - 1u) want = DISC_BOUNCE - 1u;
