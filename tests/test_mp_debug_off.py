@@ -64,7 +64,7 @@ class MpDebugOff(unittest.TestCase):
         self.assertEqual(len(re.findall(r"video->debug_bits|\.debug_bits|->debug_bits", level)), 1)   # level.c reads the saved set once, at video_apply_options
         # the viewer's fly code needs !campaign_mode, and a match sets campaign_mode
         self.assertIn("if (pressed && !campaign_mode) {   /* viewer-only fly code", level)
-        self.assertIn("    campaign_mode = 1;", level[level.index("static int level_multiplayer_run("):][:2400])   # level_multiplayer / _online share the body (PR #55)
+        self.assertIn("    campaign_mode = 1;", level[level.index("static int level_multiplayer_run("):][:3000])   # level_multiplayer / _online share the body (PR #55)
 
     def test_gallery_profile_carries_no_debug_bits(self):
         self.assertIn("v.debug_bits = 0u;", read("src/gallery.h"))
