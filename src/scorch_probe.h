@@ -115,27 +115,33 @@ static inline void scorch_decal_frame(const float n[3], float rot, float t[3], f
  * corner is traced along the normal, SCORCH_FIT_REACH wu either way; a corner passes when the surface is within SCORCH_FIT_HOVER of the decal plane
  * (SCORCH_FIT_SLOPE_HOVER where the surface under it turns by more than about 10 degrees). All four pass: that size; else half the size, twice;
  * else no scorch. hover(): 1 and the signed distance (positive: the surface lies below the plane, the corner hangs in the air) and the surface
- * normal there; 0 when no surface is within the reach. At most SCORCH_FIT_TRIES x 4 traces. failed: the corners that failed at the last size tried. */
+ * normal there; 0 when no surface is within the reach. At most SCORCH_FIT_TRIES x 8 traces (corners, then the edge midpoints over SCORCH_FIT_MID_S).
+ * failed: the corners (bits 0-3) and midpoints (4-7) that failed at the last size tried. */
 #define SCORCH_FIT_REACH 0.25f
 #define SCORCH_FIT_HOVER 0.05f
 #define SCORCH_FIT_SLOPE_HOVER 0.1f
 #define SCORCH_FIT_SLOPE_DOT 0.985f
 #define SCORCH_FIT_TRIES 3
+#define SCORCH_FIT_MID_S 0.6f   /* Cortana 11-07: over this half size (blasts reach 1.8) the four edge midpoints are traced too: corners 2.5 wu apart step over a gutter or a gap */
 typedef int (*scorch_hover_fn)(void *ctx, const float c[3], const float n[3], float *hover, float hit_n[3]);
+static inline int scorch_fit_point(const float at[3], const float n[3], const float t[3], const float u[3], float sx, float sy, scorch_hover_fn hover_of, void *ctx, float *hover) {
+    const float c[3] = { at[0] + t[0] * sx + u[0] * sy, at[1] + t[1] * sx + u[1] * sy, at[2] + t[2] * sx + u[2] * sy };
+    float h = 0.0f, hn[3] = { 0.0f, 0.0f, 0.0f };
+    const int found = hover_of(ctx, c, n, &h, hn);
+    const float tol = hn[0] * n[0] + hn[1] * n[1] + hn[2] * n[2] >= SCORCH_FIT_SLOPE_DOT ? SCORCH_FIT_HOVER : SCORCH_FIT_SLOPE_HOVER;
+    if (hover) *hover = found ? h : SCORCH_FIT_REACH;
+    return found && shz_fabsf(h) <= tol;
+}
 static inline float scorch_fit(const float at[3], const float n[3], float rot, float s, scorch_hover_fn hover_of, void *ctx, float hovers[4], unsigned *failed) {
     float t[3], u[3];
     scorch_decal_frame(n, rot, t, u);
     for (int attempt = 0; attempt < SCORCH_FIT_TRIES; attempt++, s *= 0.5f) {
         unsigned bad = 0;
-        for (int k = 0; k < 4; k++) {
-            const float sx = (k & 1) ? s : -s, sy = (k & 2) ? -s : s;
-            const float c[3] = { at[0] + t[0] * sx + u[0] * sy, at[1] + t[1] * sx + u[1] * sy, at[2] + t[2] * sx + u[2] * sy };
-            float h = 0.0f, hn[3] = { 0.0f, 0.0f, 0.0f };
-            const int found = hover_of(ctx, c, n, &h, hn);
-            const float tol = hn[0] * n[0] + hn[1] * n[1] + hn[2] * n[2] >= SCORCH_FIT_SLOPE_DOT ? SCORCH_FIT_HOVER : SCORCH_FIT_SLOPE_HOVER;
-            if (hovers) hovers[k] = found ? h : SCORCH_FIT_REACH;
-            if (!found || shz_fabsf(h) > tol) bad |= 1u << k;
-        }
+        for (int k = 0; k < 4; k++)
+            if (!scorch_fit_point(at, n, t, u, (k & 1) ? s : -s, (k & 2) ? -s : s, hover_of, ctx, hovers ? &hovers[k] : NULL)) bad |= 1u << k;
+        if (!bad && s > SCORCH_FIT_MID_S)   /* failed bits 4-7: the midpoints of the edges +t, -t, +u, -u */
+            for (int k = 0; k < 4; k++)
+                if (!scorch_fit_point(at, n, t, u, k == 0 ? s : k == 1 ? -s : 0.0f, k == 2 ? s : k == 3 ? -s : 0.0f, hover_of, ctx, NULL)) bad |= 16u << k;
         if (failed) *failed = bad;
         if (!bad) return s;
     }

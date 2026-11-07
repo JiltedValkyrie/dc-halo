@@ -70,6 +70,10 @@ class BodyImpactWiring(unittest.TestCase):
         self.assertIn("verts_left > 12; i++) {", draw)                   # the vertex budget gate is kept
         self.assertIn("pvr_prim(&fx_hdr[d->blood ? FX_SHEET_SMOKE : FX_SHEET_DECAL][0], sizeof(fx_hdr[0][0]));", draw)
         self.assertIn("argb = (uint32_t)(fade * 255.0f + 0.5f) << 24", draw)   # the splat is alpha blended, not the double multiply
+        # Cortana 11-07: a newer blood splat lies 0.001 wu higher (age in the ring's last 8: at most +0.007 wu over the 0.012 lift); scorches keep one lift
+        self.assertIn("if (d->blood) {", draw)
+        self.assertIn("lift += 0.001f * (float)(((i + cap - fx_pool.decal_next % cap) % cap) & 7u);", draw)
+        self.assertLess(draw.index("lift += 0.001f"), draw.index("float cx0 = d->pos[0] + nx * lift"))
 
     def test_chief_armour_bleeds_red(self):
         """Halo: DCE DEPARTURE (her ruling 2026-10-29): the Chief's armour (MAT_CYBORG_ARMOR 21, the player's body material) takes the human red

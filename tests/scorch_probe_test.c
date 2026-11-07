@@ -32,6 +32,16 @@ static int floor_hover(void *ctx, const float c[3], const float n[3], float *hov
     return 1;
 }
 
+/* a floor z = 0 with a pit (no surface within the reach) over the box pit[0] <= x <= pit[1], pit[2] <= y <= pit[3] */
+static int pit_hover(void *ctx, const float c[3], const float n[3], float *hover, float hit_n[3]) {
+    (void)n;
+    const float *pit = (const float *)ctx;
+    if (c[0] >= pit[0] && c[0] <= pit[1] && c[1] >= pit[2] && c[1] <= pit[3]) return 0;
+    *hover = c[2];
+    hit_n[0] = 0.0f; hit_n[1] = 0.0f; hit_n[2] = 1.0f;
+    return 1;
+}
+
 int main(void) {
     static devices_t d;
     devices_init(&d);
@@ -155,6 +165,27 @@ int main(void) {
         scorch_decal_frame(up, 0.3f, t, u);
         assert(fabsf(t[0] * u[0] + t[1] * u[1] + t[2] * u[2]) < 1e-5f && fabsf(t[2]) < 1e-6f && fabsf(u[2]) < 1e-6f);
         assert(fabsf(t[0] * t[0] + t[1] * t[1] - 1.0f) < 1e-4f);
+        /* the HIGH blast size (FX_DECAL_BLAST_MAX 1.8): centred near a straight ledge at any spin, a quad that fits lies on the floor everywhere (a straight edge
+         * that cuts the square leaves a corner past it), sampled on a 9 x 9 grid */
+        for (int r = 0; r < 16; r++)
+            for (int e = 0; e < 12; e++) {
+                const float rot = 0.3927f * (float)r;
+                ledge = 0.05f + 0.25f * (float)e;
+                const float got = scorch_fit(at, up, rot, 1.8f, floor_hover, &ledge, hov, &failed);
+                scorch_decal_frame(up, rot, t, u);
+                for (int gx = -4; gx <= 4; gx++)
+                    for (int gy = -4; gy <= 4; gy++) {
+                        const float x = t[0] * got * 0.25f * (float)gx + u[0] * got * 0.25f * (float)gy;
+                        assert(got == 0.0f || x < ledge + 1e-4f);
+                    }
+            }
+        /* a pit between the corners (a notch the corners step over): the edge midpoint over it fails the 1.8 size, half the size stands clear */
+        const float pit[4] = { 1.5f, 2.5f, -0.3f, 0.3f };   /* rot 0: u = +x, so the +u edge's midpoint is (1.8, 0); the corners are at (+-1.8, -+1.8) */
+        scorch_decal_frame(up, 0.0f, t, u);
+        assert(fabsf(u[0] - 1.0f) < 1e-4f);
+        const float sp = scorch_fit(at, up, 0.0f, 1.8f, pit_hover, (void *)pit, hov, &failed);
+        assert(sp == 0.9f && failed == 0);
+        assert(scorch_fit(at, up, 0.0f, 0.5f, pit_hover, (void *)pit, hov, &failed) == 0.5f);   /* under SCORCH_FIT_MID_S: the corners only */
     }
     /* F-DECAL-EDGE: the decal cell half a texel in; zero size (sheet not loaded) leaves it */
     {

@@ -19375,6 +19375,10 @@ static void draw_decals(void) {
         scorch_decal_frame(d->n, d->rot, tv, uv3);   /* the frame scorch_fit tested the corners in */
         const float tx = tv[0], ty = tv[1], tz = tv[2], ux = uv3[0], uy = uv3[1], uz = uv3[2];
         float s = d->radius, lift = 0.012f;
+        if (d->blood) {   /* Cortana 11-07: two splats at one depth swap their blend order (shimmer); the newer one 0.001 wu higher, the age within the ring's last 8 (max +0.007 wu); a scorch's multiply has no order */
+            const unsigned cap = fx_pool.decal_cap && fx_pool.decal_cap <= FX_DECAL_MAX ? fx_pool.decal_cap : FX_DECAL_MAX;
+            lift += 0.001f * (float)(((i + cap - fx_pool.decal_next % cap) % cap) & 7u);
+        }
         float cx0 = d->pos[0] + nx * lift, cy0 = d->pos[1] + ny * lift, cz0 = d->pos[2] + nz * lift;
         /* Double multiply: the framebuffer becomes 2 * texel * framebuffer, so the black spot darkens what it hits and the sheet's grey
          * (4-bit 8/15 in the pak: DECAL_NEUTRAL scales it to exactly 0.5, no lighter box) changes nothing; the texel's own alpha is not used, so
@@ -20070,7 +20074,11 @@ static void draw_model_detail(int heroes) {
         const model_detail_queue_t *q = &model_detail_queue[k];
         if (q->placement >= placement_count) continue;
         const placement_t *pl = &placements[q->placement];
+#if DCE_MULTIPLAYER
+        const model_t *m = mp_body_pick(&models[pl->model], pl);   /* #43: a female bot's layer lies on her mesh, as the opaque pass drew it (no male shell rim) */
+#else
         const model_t *m = &models[pl->model];
+#endif
         if (!m->chief != !heroes) continue;
         model_detail_near_sq = q->near_sq;
         build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);   /* the detail layer has no lighting (the base pass has it) */
@@ -20785,7 +20793,11 @@ static void draw_planar_fog(void) {
         const pfog_model_t *q = &pfog_model[k];
         if (q->placement >= placement_count) continue;
         const placement_t *pl = &placements[q->placement];
+#if DCE_MULTIPLAYER
+        const model_t *m = mp_body_pick(&models[pl->model], pl);   /* #43: the fog lies on a female bot's own mesh (no lighter male shell inside the fog) */
+#else
         const model_t *m = &models[pl->model];
+#endif
         build_ctx(m, pl, q->skin ? pfog_skin[q->skin - 1] : NULL, NULL);
         draw_tier = q->tier;
         draw_hide_mask = interior_hide_mask(m, placement_cam_dist2(pl));
