@@ -155,7 +155,12 @@ int main(void) {
         assert(fabsf(uv[1] - 0.5f / 128.0f) < 1e-7f && fabsf(uv[3] - (0.5f - 0.5f / 128.0f)) < 1e-7f);
         float same[4] = {0.0f, 0.0f, 0.5f, 0.5f};
         scorch_uv_inset(same, 0, 0);
-        assert(same[0] == 0.0f && same[2] == 0.5f);
+        assert(same[0] == 0.0f && same[1] == 0.0f && same[2] == 0.5f && same[3] == 0.5f);
+        float half_w[4] = {0.0f, 0.0f, 0.5f, 0.5f}, half_h[4] = {0.0f, 0.0f, 0.5f, 0.5f};   /* one side 0 (Parity): the cell is left whole too */
+        scorch_uv_inset(half_w, 0, 128);
+        scorch_uv_inset(half_h, 64, 0);
+        assert(half_w[0] == 0.0f && half_w[1] == 0.0f && half_w[2] == 0.5f && half_w[3] == 0.5f);
+        assert(half_h[0] == 0.0f && half_h[1] == 0.0f && half_h[2] == 0.5f && half_h[3] == 0.5f);
     }
 
     printf("scorch probe test passed\n");

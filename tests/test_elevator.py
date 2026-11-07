@@ -37,9 +37,11 @@ class WiringTests(unittest.TestCase):
         header = read("src/elevator.h")
         self.assertIn("#define ELEVATOR_STICKY_TICKS 60", header)   # bipeds.c :4008
         # her rule 2026-11-06 (d40 The Maw pistons): carried only while STANDING on the top, never from above, below or beside
-        self.assertIn("#define ELEVATOR_TOP_BELOW 0.05f", header)
+        self.assertIn("#define ELEVATOR_TOP_BELOW 0.05f", header)      # the radius ring (d40 piston heads: walkway 0.10 under the top beside the box end)
+        self.assertIn("#define ELEVATOR_TOP_BELOW_IN 0.25f", header)   # over the box itself: c10 lift_a's floor 0.20 under the bounds top (rim), F-LIFT-TOP-ONLY
         self.assertIn("#define ELEVATOR_TOP_ABOVE 0.35f", header)
-        self.assertIn("feet_bottom[2] >= world_hi[2] - ELEVATOR_TOP_BELOW && feet_bottom[2] <= world_hi[2] + ELEVATOR_TOP_ABOVE", header)
+        self.assertIn("if (elevator_over(feet_bottom, 0.0f, world_lo, world_hi)) return ELEVATOR_TOP_BELOW_IN;", header)
+        self.assertIn("below >= 0.0f && feet_bottom[2] >= world_hi[2] - below && feet_bottom[2] <= world_hi[2] + ELEVATOR_TOP_ABOVE", header)
         self.assertIn("elevator_still_riding", header)
         self.assertNotIn("world_lo[2] - 0.2f", header)   # the old bounds test (whole box, underside included)
 

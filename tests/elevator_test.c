@@ -351,6 +351,21 @@ static void test_only_the_top_carries(void) {
     elevator_clear(&player_lift);
     lift_contact(under, 1);
     CHECK(!elevator_carries(&player_lift, 3));
+    /* c10 lift_a (her death 2026-11-06, F-LIFT-TOP-ONLY): a rim 0.20 over the floor makes the bounds top; she stands on the floor 0.20 under it, is seen, and rides the descent down */
+    const float floor_sole[3] = { 0.0f, 0.0f, top() - 0.20f };
+    elevator_clear(&player_lift);
+    lift_contact(floor_sole, 1);
+    CHECK(elevator_carries(&player_lift, 3));
+    set_position(0.9f); devices_refresh_poses(0);
+    float cam[3] = { 0.0f, 0.0f, floor_sole[2] + 1.0f };
+    lift_carry(cam, floor_sole);
+    CHECK(cam[2] < floor_sole[2] + 1.0f - 4.0f);               /* carried with the platform, no fall */
+    CHECK(player_pulled(0.0f, 0.0f, -0.20f, 1, 0));            /* the tall piston too: the same band over its top */
+    /* d40 piston heads (host scan of d40e): the walkway 0.06-0.24 under the top, centre within the body radius past the box end; the deep band is the box's own footprint only */
+    CHECK(!player_pulled(0.0f, 0.65f, -0.10f, 1, 0));          /* 0.15 past the end, floor 0.10 under: not carried */
+    CHECK(!player_pulled(0.65f, 0.0f, -0.20f, 1, 0));          /* past a side, 0.20 under */
+    CHECK(!player_pulled(0.0f, 0.65f, -0.10f, 1, 1));          /* with the memory: still not */
+    CHECK(player_pulled(0.0f, 0.65f, -0.03f, 1, 0));           /* the ring, level with the top: as before (a foot on the edge) */
 }
 
 int main(void) {
