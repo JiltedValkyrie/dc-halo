@@ -85,6 +85,27 @@ class StartFloor(unittest.TestCase):
         if not ran:
             self.skipTest("no built c10 / c20 / d40")
 
+    def test_d40e_hold_drops_the_intro_teleports(self):
+        """Parity b4 d40e start 4: the opening's teleports to player0_intro_base / player0_intro_done (no BSP, d40a's spots) have no floor in d40e (the hold acks
+        them); __start_4 has one."""
+        dccp, dcc = ROOT / "assets_build/d40/campaign/d40.dccp", ROOT / "assets_build/d40/bsp/d40e.dcc"
+        if not dccp.exists() or not dcc.exists():
+            self.skipTest("no built d40")
+        d = dccp.read_bytes()
+        cnt = struct.unpack_from("<9I", d, 16)
+        off = 64 + cnt[0] * 92 + cnt[1] * 12
+        pts = {}
+        for i in range(cnt[2]):
+            name, x, y, z, _yaw, _pitch, bsp = struct.unpack_from("<32s3f2fI", d, off + 56 * i)
+            pts[name.split(b"\0")[0].decode()] = (x, y, z, bsp)
+        def check(n):
+            x, y, z, _ = pts[n]
+            return int(subprocess.run([str(self.exe), str(dcc)], input=f"{x} {y} {z}\n", capture_output=True, text=True, check=True).stdout)
+        for n in ("player0_intro_base", "player0_intro_done"):
+            self.assertEqual(pts[n][3], 0xFFFFFFFF, n)   # no BSP: not this one
+            self.assertNotEqual(check(n), 0, n)
+        self.assertEqual(check("__start_4"), 0)
+
     def test_interiorc_picks_the_room_not_the_pit(self):
         dcc = ROOT / "assets_build/c10/bsp/c10_interiorc.dcc"
         if not dcc.exists():
@@ -107,7 +128,45 @@ class Glue(unittest.TestCase):
 
     def test_parity_images_only(self):
         self.assertIn("#define START_POINT_TOOLS SERIAL_VERBOSE", self.LEVEL)   # Lead 11-07: a release level.o is byte-identical to the one before #54 (.text compared)
-        self.assertEqual(self.LEVEL.count("START_POINT_TOOLS &&"), 3)   # the hold, the floor call and the one writer of a 1
+        self.assertEqual(self.LEVEL.count("START_POINT_TOOLS &&"), 5)   # the two holds, the floor call, the one writer of a 1 and the point kept for the check
+
+    def test_hold_ignores_teleports_out_of_this_bsp(self):
+        """Parity b4 d40e start 4: after the floor fix stood him on cluster 59, the mission script's teleport to a point outside the held BSP dropped him 30 wu into
+        the void and the revert looped. While the hold lasts such a teleport is acked in place; one inside this BSP still runs."""
+        ev = self.LEVEL[self.LEVEL.index("static int campaign_events(float dt) {"):]
+        hold = ev.index("if(START_POINT_TOOLS && start_hold && e.type==CAMP_TELEPORT && e.arg<campaign.point_count && campaign.points[e.arg].bsp!=campaign.state.bsp && coll_loaded()")
+        self.assertIn("&& start_floor_check(campaign.points[e.arg].pos,&hold_z)!=START_FLOOR_OK) {", ev[hold:hold + 400])   # only a point with no floor in this BSP
+        self.assertLess(hold, ev.index("if(e.type==CAMP_TELEPORT) {"))   # before the teleport moves the camera
+        block = ev[hold:ev.index("continue;", hold)]
+        self.assertIn("if(campaign_ack(&campaign,e.id)<0) return -1;", block)
+        self.assertIn('printf("START POINT HOLD: teleport ignored (script, point %lu, BSP %lu)\\n"', block)
+
+    def test_fix_moves_the_body(self):
+        """The frame's feet (the body) are cam less the eye: the fix writes cam and resets the fall, grounded and the walk velocity, as CAMP_TELEPORT (object_reset)."""
+        fix = self.LEVEL[self.LEVEL.index("static void start_floor_fix(void) {"):]
+        fix = fix[:fix.index("\n}\n")]
+        self.assertIn("cam[0] = to[0]; cam[1] = to[1]; cam[2] = to[2] + 0.1f + eye;", fix)
+        self.assertIn("player_fall = 0; player_grounded = 0; walk_vel[0] = walk_vel[1] = 0.0f;", fix)
+        self.assertIn("player_fall=0;player_grounded=0;walk_vel[0]=walk_vel[1]=0.0f;   /* object_reset */", self.LEVEL)   # CAMP_TELEPORT's own reset, the same three
+        loop = self.LEVEL[self.LEVEL.index("if(START_POINT_TOOLS && start_floor_pending) { start_floor_pending=0;start_floor_fix(); }"):]
+        self.assertIn("fall_speed=player_fall;grounded=player_grounded;", loop[:6000])   # level_view's locals take the reset the same frame
+
+    def test_skip_when_the_opening_moved_him(self):
+        """Parity b4 d40b: the quiet opening's script teleported the player (it runs no physics: any move is a script's); the check then sent him to a dark cluster.
+        start_floor_fix now checks only feet still at the START POINT (within START_FLOOR_MOVED)."""
+        self.assertIn("#define START_FLOOR_MOVED 0.5f", (ROOT / "src/start_floor.h").read_text(encoding="utf-8"))
+        self.assertIn("if(START_POINT_TOOLS && start_floor_pending) memcpy(start_floor_at,p->pos,12);", self.LEVEL)
+        fix = self.LEVEL[self.LEVEL.index("static void start_floor_fix(void) {"):]
+        fix = fix[:fix.index("\n}\n")]
+        skip = fix.index("if (mx * mx + my * my + mz * mz > START_FLOOR_MOVED * START_FLOOR_MOVED) {")
+        self.assertIn("const float mx = feet[0] - start_floor_at[0], my = feet[1] - start_floor_at[1], mz = feet[2] - start_floor_at[2];", fix)
+        self.assertLess(skip, fix.index("start_floor_check(feet, &z)"))   # before any check or move
+        self.assertIn('printf("START POINT FLOOR: the opening moved the player to', fix)
+        quiet = self.LEVEL[self.LEVEL.index("for(;opening_quiet && quiet_tick<CAMPAIGN_QUIET_TICKS;quiet_tick++) {"):]
+        quiet = quiet[:quiet.index("}")]
+        self.assertNotIn("player_", quiet)   # the quiet ticks move no player: scripts and events only
+        set_at = self.LEVEL.index("if(START_POINT_TOOLS && start_floor_pending) memcpy(start_floor_at,p->pos,12);")
+        self.assertLess(self.LEVEL.index("start_hold=start_floor_pending=(uint8_t)(START_POINT_TOOLS && menu_dev_image!=0);"), set_at)   # after the pick of p
 
     def test_hold(self):
         ev = self.LEVEL[self.LEVEL.index("static int campaign_events(float dt) {"):]

@@ -47,7 +47,7 @@ class ChatterFirst(unittest.TestCase):
 
     def test_allies_order(self):
         text = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        early = text.index("if (allies_first) aivox_prepare_allies(&aivox);")
+        early = text.index("if (allies_first) { sfx_set_preload_headroom(0); aivox_prepare_allies(&aivox); sfx_set_preload_headroom(AICA_LAZY_HEADROOM); }")   # b4 a30_a: the lazy headroom refused v_bisenti with 76 KB free
         details = text.index("if (details_first) { sfx_set_preload_headroom(mp_mode ? 0u : AICA_DETAIL_HEADROOM); ambient_preload_details();")
         beds = text.index('ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);')
         late = text.index("if (campaign_mode && aivox.loaded && !allies_first) aivox_prepare_allies(&aivox);")

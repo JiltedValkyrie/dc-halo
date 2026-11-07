@@ -34684,6 +34684,7 @@ static uint8_t opening_quiet;   /* F-START-POINT-OPENING: level select past the 
  * the floor once the BSP is in (start_floor.h). Both set by campaign_begin_state, 0 for every normal start. */
 #define START_POINT_TOOLS SERIAL_VERBOSE   /* #54 Lead 11-07: PARITYTEST images only; a release image compiles the hold and the floor check out (level.o +0) */
 static uint8_t start_hold, start_hold_rows, start_floor_pending;
+static float start_floor_at[3];   /* #54: the START POINT's feet; the quiet opening runs scripts only (no physics), so feet elsewhere after it = a scripted teleport */
 static int campaign_events(float dt) {
     for(int budget=0;budget<24;budget++) {
         const campaign_event_t *event=campaign_event(&campaign);
@@ -34704,6 +34705,15 @@ static int campaign_events(float dt) {
                 if(start_hold_rows<4) { start_hold_rows++;printf("START POINT HOLD: bsp switch ignored (script, to BSP %lu)\n",(unsigned long)e.arg); }   /* capped: a chain of switches is a few rows */
                 continue;
             }
+        }
+        float hold_z;
+        if(START_POINT_TOOLS && start_hold && e.type==CAMP_TELEPORT && e.arg<campaign.point_count && campaign.points[e.arg].bsp!=campaign.state.bsp && coll_loaded()
+           && start_floor_check(campaign.points[e.arg].pos,&hold_z)!=START_FLOOR_OK) {
+            /* #54 (Parity b4 d40e start 4): the mission's scripts run from their start, so the opening teleports to player0_intro_base / _done (no BSP, d40a's spots): in d40e
+             * that is solid or the void, a 30 wu fall and a revert loop. While the hold lasts a teleport to a point with no floor here is acked in place; one with a floor runs. */
+            if(campaign_ack(&campaign,e.id)<0) return -1;
+            if(start_hold_rows<4) { start_hold_rows++;printf("START POINT HOLD: teleport ignored (script, point %lu, BSP %lu)\n",(unsigned long)e.arg,(unsigned long)campaign.points[e.arg].bsp); }
+            continue;
         }
         /* A dead player's world keeps running (game.c:330-403) but the 92 tick wait ends in game_state_revert (main.c:2169), never in a BSP
          * switch, cutscene or mission end that the corpse tripped. These stay pending (unacked) until the revert replaces the state
@@ -35324,6 +35334,11 @@ static void start_floor_fix(void) {
     const float eye = COLL_RADIUS + coll_eye_offset(COLL_HEAD);   /* campaign_begin_state's lift from the point */
     const float feet[3] = { cam[0], cam[1], cam[2] - eye };
     float z = 0.0f, to[3] = { 0.0f, 0.0f, 0.0f };
+    const float mx = feet[0] - start_floor_at[0], my = feet[1] - start_floor_at[1], mz = feet[2] - start_floor_at[2];
+    if (mx * mx + my * my + mz * mz > START_FLOOR_MOVED * START_FLOOR_MOVED) {   /* Parity b4 d40b: the opening's script placed him; its spot wins */
+        printf("START POINT FLOOR: the opening moved the player to (%.1f %.1f %.1f): no check\n", (double)feet[0], (double)feet[1], (double)feet[2]);
+        return;
+    }
     const int bad = coll_loaded() ? start_floor_check(feet, &z) : START_FLOOR_OK;
     if (bad == START_FLOOR_OK) return;
     const int c = start_floor_pick(feet, (const float (*)[3])cluster_lo, (const float (*)[3])cluster_hi, (int)counts[1], to);
@@ -35331,8 +35346,8 @@ static void start_floor_fix(void) {
            c >= 0 ? "moved to a cluster centre" : "no cluster with a floor: kept");
     if (c < 0) return;
     printf("START POINT FLOOR: cluster %d at (%.1f %.1f %.1f)\n", c, (double)to[0], (double)to[1], (double)to[2]);
-    cam[0] = to[0]; cam[1] = to[1]; cam[2] = to[2] + 0.1f + eye;
-    player_fall = 0; player_grounded = 0;
+    cam[0] = to[0]; cam[1] = to[1]; cam[2] = to[2] + 0.1f + eye;   /* the body: the frame's feet are cam less the eye (as CAMP_TELEPORT) */
+    player_fall = 0; player_grounded = 0; walk_vel[0] = walk_vel[1] = 0.0f;
 }
 
 int level_view(const char *name, const controls_t *controls, const video_t *video, int resume) {
@@ -35640,7 +35655,7 @@ resident_fallback:
         const int details_first = strncmp(name, "a10", 3) && strcmp(name, "x10hangar");   /* her ruling 2026-11-01 (F-AICA-YIELD, no silent moments): the ambient details before the variety; a10 keeps its order (F78 / F82 frozen, everything fits there) */
         const int allies_first = map_tier_allies_first(name) && campaign_mode && aivox.loaded;   /* #53: a30_a, T4a before the details (aica_tiers.h) */
         const uint32_t aica_ally0 = sfx_resident_bytes();
-        if (allies_first) aivox_prepare_allies(&aivox);
+        if (allies_first) { sfx_set_preload_headroom(0); aivox_prepare_allies(&aivox); sfx_set_preload_headroom(AICA_LAZY_HEADROOM); }   /* #53 (b4 a30_a: v_bisenti 40 KB refused with 76 KB free, 48 KB held back): the story voices may take the lazy room (Lead: story over flavour) */
         const uint32_t aica_ally_early = sfx_resident_bytes() - aica_ally0;
         if (details_first) { sfx_set_preload_headroom(mp_mode ? 0u : AICA_DETAIL_HEADROOM); ambient_preload_details(); sfx_set_preload_headroom(AICA_LAZY_HEADROOM); }
         /* #45 (Lead ruling 2026-11-07, EXECUTIVEACTIONS; b3 PARITYTEST d40a: variety 264 KB, chatter 0 KB, v_flood_c refused 3 KB short of the headroom): on d40 the units' chatter loads
@@ -37963,6 +37978,7 @@ static int campaign_begin_state(unsigned difficulty) {
         opening_headless=(uint8_t)headless;   /* consumed by the campaign loop's first pass; a saved game clears it */
     }
     memcpy(cam,p->pos,12);cam[2]+=COLL_RADIUS+coll_eye_offset(COLL_HEAD);
+    if(START_POINT_TOOLS && start_floor_pending) memcpy(start_floor_at,p->pos,12);   /* #54: start_floor_fix checks only a player still standing here */
     yaw=p->yaw;pitch=p->pitch;
     return 0;
 }
