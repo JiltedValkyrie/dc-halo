@@ -57,7 +57,6 @@ class VisibilityTests(unittest.TestCase):
 #include <stdint.h>
 #include <string.h>
 static uint32_t counts[7]={0,2}, pvs_count=2, pvs_words=1, rows[2]={1,2}, *pvs=rows;
-static void *h2_pak_file;   /* #92: a Halo 2 arena only */
 static int16_t map[2]={1,0}, *leaf_clusters=map;
 static uint32_t leaf_cluster_count=2;
 static float cam[3], cluster_lo[256][3], cluster_hi[256][3];
@@ -178,7 +177,6 @@ CULL_HEAD = r'''
 #define PORTAL_WALK_MAX 4096
 static uint32_t counts[7];
 static uint32_t pvs_count, pvs_words = 1; static uint32_t rows[256]; static uint32_t *pvs = rows;
-static void *h2_pak_file;   /* #92: a Halo 2 arena only */
 static int16_t *leaf_clusters = 0; static uint32_t leaf_cluster_count = 0;
 static int leaf;
 static int coll_point_leaf(const float p[3]) {(void)p; return leaf;}
