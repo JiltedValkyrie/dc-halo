@@ -32,6 +32,14 @@ static void reset(int count) {
     wall_on = 0;
 }
 
+/* #40 cause 2: body 0 walks its move_to at the level's 2.25 wu/s and stops at the walls of the box lo..hi (a body does not pass a wall) */
+static void walk_boxed(const mp_bot_out_t *o, float xlo, float xhi, float ylo, float yhi) {
+    if (!o->move) return;
+    const float dx = o->move_to[0] - body[0].pos[0], dy = o->move_to[1] - body[0].pos[1], len = shz_sqrtf(dx * dx + dy * dy), step = 2.25f / 30.0f;
+    if (len > step) { body[0].pos[0] += dx / len * step; body[0].pos[1] += dy / len * step; } else { body[0].pos[0] = o->move_to[0]; body[0].pos[1] = o->move_to[1]; }
+    body[0].pos[0] = shz_clampf(body[0].pos[0], xlo, xhi); body[0].pos[1] = shz_clampf(body[0].pos[1], ylo, yhi);
+}
+
 static void think(mp_bot_t *b, int rays, mp_bot_out_t *o) {
     int r = rays;
     mp_bot_think(b, &world, &self, &r, o);
@@ -901,6 +909,59 @@ int main(void) {
         body[1].team = 1; body[2].team = 2; body[3].team = 3;
         mp_bots_follow(t, 3, &world);
         CHECK(t[0].follow == MP_NONE && t[1].follow == MP_NONE, "FFA: no mates");
+    }
+
+    /* #40 cause 2 (Junior's cause list): the fight's short moves steer straight. A wall on the strafe side, behind a back-off, behind a grenade run: the move turns
+     * within MP_BOT_LOCAL_TICKS windows instead of pressing the wall for the whole strafe span (45-105 ticks) or until MP_BOT_STUCK_TICKS. */
+    {
+        mp_bot_t b;
+        mp_bot_out_t o;
+        int worst = 0;
+        for (uint32_t seed = 1; seed <= 8; seed++) {   /* strafe: a wall 0.3 wu north, the target 8 wu east */
+            reset(2);
+            world.stuck_watch = 1;
+            body[1].pos[0] = 8.0f;
+            mp_bot_init(&b, 0, MP_SKILL_NORMAL, seed);
+            int run = 0;
+            for (world.tick = 0; world.tick < 300; world.tick++) {
+                memset(&o, 0, sizeof(o));
+                think(&b, 8, &o);
+                const int pressing = o.move && body[0].pos[1] >= 0.299f && o.move_to[1] > body[0].pos[1] + 0.01f;
+                run = pressing ? run + 1 : 0;
+                if (run > worst) worst = run;
+                walk_boxed(&o, -50.0f, 50.0f, -50.0f, 0.3f);
+            }
+        }
+        CHECK(worst <= 2 * MP_BOT_LOCAL_TICKS + 2, "strafe into a wall: the other way within two watch windows");
+        reset(2);   /* back-off: the target 3 wu east, a wall 0.3 wu behind */
+        world.stuck_watch = 1;
+        body[1].pos[0] = 3.0f;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 5);
+        int side_at = -1;
+        for (world.tick = 0; world.tick < 200 && side_at < 0; world.tick++) {
+            memset(&o, 0, sizeof(o));
+            think(&b, 8, &o);
+            walk_boxed(&o, -0.3f, 50.0f, -50.0f, 50.0f);
+            if (fabsf(body[0].pos[1]) > 0.5f) side_at = (int)world.tick;
+        }
+        CHECK(side_at >= 0 && side_at < MP_BOT_SPAWN_TICKS + 3 * MP_BOT_LOCAL_TICKS, "backed into a wall: sidesteps within 1 s (26 ticks; before: 71, the 60-tick stuck rule)");
+        reset(2);   /* grenade run: a frag at rest 2 wu east, a wall 0.3 wu west */
+        world.stuck_watch = 1;
+        body[1].alive = 0; body[1].pos[0] = -100.0f;
+        mp_danger_t frag = { { 2.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 5.0f, MP_NONE };
+        world.danger = &frag; world.danger_count = 1;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);
+        side_at = -1;
+        for (world.tick = 0; world.tick < 200 && side_at < 0; world.tick++) {
+            memset(&o, 0, sizeof(o));
+            think(&b, 8, &o);
+            walk_boxed(&o, -0.3f, 50.0f, -50.0f, 50.0f);
+            if (fabsf(body[0].pos[1]) > 0.5f) side_at = (int)world.tick;
+        }
+        CHECK(side_at >= 0 && side_at < MP_BOT_SPAWN_TICKS + 3 * MP_BOT_LOCAL_TICKS, "grenade run into a wall: turns 90 degrees (26 ticks; before: never)");
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 3);   /* still bodies (stuck_watch 0): no watch, the old straight moves */
+        world.stuck_watch = 0;
+        CHECK(!mp_bot_local_blocked(&b, &world, MP_LOCAL_STRAFE), "still bodies: never blocked");
     }
 
     /* same seed, same bot */
