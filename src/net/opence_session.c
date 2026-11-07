@@ -170,7 +170,7 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
         break;
     }
     case 7:
-        if (s->phase != OPENCE_LOBBY || n != 2) return fail(s, OPENCE_ERROR_STATE);
+        if ((s->phase != OPENCE_LOBBY && s->phase != OPENCE_ADMITTED) || n != 2) return fail(s, OPENCE_ERROR_STATE);   /* the host can start counting while the settings still arrive */
         s->countdown = (int16_t)be16(p); e->kind = OPENCE_EVENT_COUNTDOWN; break;
     case 8:
         if (s->phase != OPENCE_LOBBY || n != 2 || !s->precached ||
