@@ -134,8 +134,8 @@ class CatchupWiring(unittest.TestCase):
 
 class DiagnosticRows(unittest.TestCase):
     def test_ring_size_and_pump(self):
-        self.assertIn("#define FT_RING_LINES 11u", LEVEL)
-        self.assertIn("#define FT_LINE 232u", LEVEL)   # 11 x 232 = 2552 B, malloc'd on the first hitch only
+        self.assertIn("#define FT_RING_LINES 13u", LEVEL)
+        self.assertIn("#define FT_LINE 240u", LEVEL)   # 13 x 240 = 3120 B, malloc'd on the first hitch only (phase 2 added the collision rows)
         self.assertIn("if (!ft_ring) ft_ring = malloc(FT_RING_LINES * FT_LINE);", LEVEL)
         pump = LEVEL[LEVEL.index("static void ft_pump(void) {"):]
         pump = pump[:pump.index("\n}\n")]
@@ -152,23 +152,23 @@ class DiagnosticRows(unittest.TestCase):
         rows = LEVEL[LEVEL.index("static void ft_hitch_rows(unsigned n) {"):LEVEL.index("static void ft_window_row(void) {")]
         self.assertIn('"HITCHX1 #%u F %lu map %d %s cap %u/%u | run %u owed %u clamp %u ai %u |"', rows)
         self.assertIn('" t%u %lu/c%lu/a%lu"', rows)
-        self.assertIn('" | io %lu"', rows)
+        self.assertIn('" | io %lu | log %lu us prev %lu us"', rows)
         self.assertIn('"HITCHX2 #%u act %u/%u/%u/%u |"', rows)
         self.assertIn('" %s %lu/%lu"', rows)
         self.assertIn('" | top %s | mv %lu wk %lu pr %lu/%lu us %lu | %.0f %.0f %.0f veh %d heap %luK"', rows)
         window = LEVEL[LEVEL.index("static void ft_window_row(void) {"):LEVEL.index("static void ft_frame_diag(const uint32_t f_us) {")]
-        self.assertIn('"FRAMESUM map %d frames %u F<33 %u <50 %u <67 %u <100 %u >=100 %u | steps/fr %.2f at-cap %u dropped %lu | cap %u/%u %s | mover/tick mv %.1f pr %.1f/%.1f us %lu | worst %lu ms at %.0f %.0f %.0f\\n"', window)
+        self.assertIn('"FRAMESUM map %d frames %u F<33 %u <50 %u <67 %u <100 %u >=100 %u | steps/fr %.2f at-cap %u dropped %lu | cap %u/%u %s | mover/tick mv %.1f pr %.1f/%.1f us %lu | worst %lu ms at %.0f %.0f %.0f"', window)
         end = LEVEL[LEVEL.index("static void ft_frame_diag(const uint32_t f_us) {"):]
         end = end[:end.index("\n}\n")]
         self.assertIn("f_us < 33334u ? 0 : f_us < 50000u ? 1 : f_us < 66667u ? 2 : f_us < 100000u ? 3 : 4", end)   # the histogram edges: <33, <50, <67, <100, >=100 ms
         self.assertIn("if (++w->frames >= 120u)", end)
 
     def test_lines_fit_the_slot(self):
-        # the longest HITCHX1 with 8 ticks and 7 digit numbers, and HITCHX2 with every part over 1 ms, against the 232 byte slot (the snprintf is bounded at FT_LINE + 64 and cut at FT_LINE)
+        # the longest HITCHX1 with 8 ticks and 7 digit numbers, and HITCHX2 with every part over 1 ms, against the 240 byte slot (the snprintf is bounded at FT_LINE + 64 and cut at FT_LINE)
         line1 = "HITCHX1 #40 F 1234 map 10 HALF cap 6/6 | run 6 owed 14 clamp 1 ai 6 |" + "".join(" t%d 123/c120/a12" % t for t in range(1, 7)) + " | io 1234"
         line2 = "HITCHX2 #40 act 32/32/32/32 |" + "".join(" %s 123/1234" % n for n in ("plyr", "dev", "veh", "settle", "walk", "move", "probe", "corpse", "trace", "sight")) + " | top corpse | mv 1234 wk 12 pr 1234/12345 us 123456 | -1234 -1234 -1234 veh -1 heap 12345K"
-        self.assertLess(len(line1), 232 + 64)
-        self.assertGreater(len(line2), 232)   # a worst case row is cut at the slot: the head of the row (steps, parts) is the part that matters, and the cut is bounded
+        self.assertLess(len(line1), 240 + 64)
+        self.assertGreater(len(line2), 240)   # a worst case row is cut at the slot: the head of the row (steps, parts) is the part that matters, and the cut is bounded
         self.assertIn("strncpy(slot, line, FT_LINE - 1u); slot[FT_LINE - 1u] = 0;", LEVEL)
 
     def test_tick_hook_and_update_site(self):

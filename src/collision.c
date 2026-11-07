@@ -272,6 +272,21 @@ static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], con
 }
 
 static coll_stats_t coll_stats;   /* phase 0 perf counters (docs/plans/PERF_PLAN.md), read and reset once per frame */
+#ifndef SERIAL_VERBOSE
+#define SERIAL_VERBOSE 0
+#endif
+#if SERIAL_VERBOSE   /* F-FRAMETIME-CATCHUP phase 2: PARITYTEST images only; the macros are empty in a release image, whose object code is unchanged */
+static coll_observer_fn observer;
+void coll_stats_peek(coll_stats_t *out) { *out = coll_stats; }
+void coll_set_observer(coll_observer_fn fn) { observer = fn; }
+#define COLL_OBS(phase, arg) do { if (observer) observer((phase), (arg)); } while (0)
+#define COLL_OBS_WON_DECL int extra_won = 0;
+#define COLL_OBS_WON() (extra_won = 1)
+#else
+#define COLL_OBS(phase, arg) ((void)0)
+#define COLL_OBS_WON_DECL
+#define COLL_OBS_WON() ((void)0)
+#endif
 void coll_stats_read_reset(coll_stats_t *out) {
     if (out) *out = coll_stats;
     coll_stats = (coll_stats_t){ 0 };
@@ -466,7 +481,10 @@ void coll_set_extra(coll_extra_fn fn) { extra_fn = fn; }
  * (bipeds: _collision_test_for_bipeds_living_flags 0x20C3A0 = structure | objects | scenery, vehicles, machines...).
  * The depth counter stops a hook that sweeps through coll_trace from re-entering itself. */
 int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    COLL_OBS(0, 0);
     int hit = trace_tree(a, b, radius, t);
+    COLL_OBS(1, 0);
+    COLL_OBS_WON_DECL
     if (extra_fn && !extra_depth) {
         coll_trace_t e;
         e.push[0] = e.push[1] = 0;
@@ -475,9 +493,11 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
         if (extra_fn(a, b, radius, &e) && e.fraction < t->fraction) {
             *t = e;
             hit = 1;
+            COLL_OBS_WON();
         }
         extra_depth--;
     }
+    COLL_OBS(2, extra_won);
     return hit;
 }
 
@@ -487,7 +507,9 @@ int coll_trace_vision(const float a[3], const float b[3], coll_trace_t *t) {
     t->material = COLL_MATERIAL_NONE;
     t->push[0] = t->push[1] = 0;
     if (!nodes) return 0;
+    COLL_OBS(0, 0);
     point_trace(a, b, t);
+    COLL_OBS(1, 0);
     return t->fraction < 1.0f;
 }
 

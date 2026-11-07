@@ -9,6 +9,17 @@
 #include "bipmove.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
+#ifndef SERIAL_VERBOSE
+#define SERIAL_VERBOSE 0
+#endif
+#if SERIAL_VERBOSE   /* F-FRAMETIME-CATCHUP phase 2: PARITYTEST images only; a release image compiles none of it (the macro is empty) */
+static int last_hit_inst = -1;
+#define OBJCOLL_NOTE_HIT(o) (last_hit_inst = (int)((o) - inst))
+int objcoll_last_hit(void) { const int i = last_hit_inst; last_hit_inst = -1; return i; }   /* the instance the last objcoll_trace shortened its ray on, -1 none; read once */
+#else
+#define OBJCOLL_NOTE_HIT(o) ((void)0)
+#endif
+
 #define GRID_MAX_CELLS 65536u   /* cell edge doubles past this (a map's object spread is ~1000 wu, a10 less) */
 
 static uint8_t *pak;
@@ -368,6 +379,7 @@ static void trace_instance(const objcoll_instance_t *o, const float a[3], const 
         for (int k = 0; k < 3; k++) mn[k] = shz_vec3_dot(shz_vec3_init(tn[k], tn[4 + k], tn[8 + k]), node_n);
         shz_vec3_t model_n = shz_vec3_init(mn[0], mn[1], mn[2]);
         best->fraction = t.fraction;
+        OBJCOLL_NOTE_HIT(o);
         for (int k = 0; k < 3; k++)
             best->normal[k] = shz_vec3_dot(shz_vec3_init(o->rt[k], o->rt[3 + k], o->rt[6 + k]), model_n);
     }

@@ -70,5 +70,6 @@ int objcoll_gather(void *user, const float center[3], float radius, int ignore, 
 
 /* coll_extra_fn: sweep a sphere from a to b against the visible instances; world normal, nearest hit. */
 int objcoll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);
+int objcoll_last_hit(void);   /* SERIAL_VERBOSE images only (F-FRAMETIME-CATCHUP phase 2): the instance the last objcoll_trace hit, -1 none, cleared by the read */
 
 #endif
