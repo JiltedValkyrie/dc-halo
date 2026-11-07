@@ -1,0 +1,21 @@
+G make_headers tag143 di00 fmt1 fl07 side128 size7510 op=b56ebf6f9fdd6ee7 tr=5a72308deebdb9bd add=2e53081ef6b4410d addf=0b6e287509f34d6d dm2=536689609a618d0d dm=8916d4995726f1f5
+G make_headers tag143 dib2 fmt1 fl01 side32 size2048 op=46fd348db61fca81 tr=6a6f8429ccfc2f0b add=d2ae5f8468d77cdb addf=61353b64c1b3a9fb dm2=f492b5d060e58e6b dm=52ff089c45748053
+G make_headers tag1706 di00 fmt1 fl0f side512 size89430 op=f172b285138f32c5 tr=df4e902f8f48fd1f add=478d6b8a2b244aef addf=5dd4e1933c5ccdcf dm2=456571c8ef6a62ff dm=be3d1769e311e417
+G make_headers tag1708 di00 fmt1 fl07 side64 size3414 op=b323f85ddb68e468 tr=2ef88048a22b8d42 add=97375ba33e06db12 addf=f064c64f93910a72 dm2=af6837d420c5828a dm=369092332d1e0172
+G make_headers tag1721 di00 fmt2 fl07 side256 size23894 op=3e1a77e0b2e8084e tr=9fcf5988e4eb881c add=5ca7ff20ae096bec addf=c272d36ddf1c0c0c dm2=ec845c0fbffbe9ac dm=6120f5f599d7cfc4
+G make_headers tag3275 di00 fmt2 fl07 side256 size23894 op=3e1a77e0b2e8084e tr=9fcf5988e4eb881c add=5ca7ff20ae096bec addf=c272d36ddf1c0c0c dm2=ec845c0fbffbe9ac dm=6120f5f599d7cfc4
+G make_headers tag3276 di00 fmt3 fl01 side64 size8192 op=171bb79dc8e18503 tr=171bb79dc8e18503 add=171bb79dc8e18503 addf=171bb79dc8e18503 dm2=171bb79dc8e18503 dm=a680faf82ed87f8a
+G make_headers tag3277 di00 fmt2 fl07 side256 size23894 op=3e1a77e0b2e8084e tr=9fcf5988e4eb881c add=5ca7ff20ae096bec addf=c272d36ddf1c0c0c dm2=ec845c0fbffbe9ac dm=6120f5f599d7cfc4
+G make_headers tag3277 dia0 fmt1 fl07 side128 size7510 op=b56ebf6f9fdd6ee7 tr=5a72308deebdb9bd add=2e53081ef6b4410d addf=0b6e287509f34d6d dm2=536689609a618d0d dm=8916d4995726f1f5
+G cap0 all=5cea5a3e849932d7
+G texture_for tag143 di00 fmt1 fl07 side128 size7510 op=b56ebf6f9fdd6ee7 tr=5a72308deebdb9bd add=2e53081ef6b4410d addf=0b6e287509f34d6d dm2=536689609a618d0d dm=8916d4995726f1f5
+G texture_for tag143 dib2 fmt1 fl01 side32 size2048 op=46fd348db61fca81 tr=6a6f8429ccfc2f0b add=d2ae5f8468d77cdb addf=61353b64c1b3a9fb dm2=f492b5d060e58e6b dm=52ff089c45748053
+G texture_for tag1706 di00 fmt1 fl0f side512 size89430 op=f172b285138f32c5 tr=df4e902f8f48fd1f add=478d6b8a2b244aef addf=5dd4e1933c5ccdcf dm2=456571c8ef6a62ff dm=be3d1769e311e417
+G texture_for tag1708 di00 fmt1 fl07 side64 size3414 op=b323f85ddb68e468 tr=2ef88048a22b8d42 add=97375ba33e06db12 addf=f064c64f93910a72 dm2=af6837d420c5828a dm=369092332d1e0172
+G texture_for tag1721 di00 fmt2 fl07 side256 size23894 op=3e1a77e0b2e8084e tr=9fcf5988e4eb881c add=5ca7ff20ae096bec addf=c272d36ddf1c0c0c dm2=ec845c0fbffbe9ac dm=6120f5f599d7cfc4
+G texture_for tag3275 di00 fmt2 fl07 side256 size23894 op=3e1a77e0b2e8084e tr=9fcf5988e4eb881c add=5ca7ff20ae096bec addf=c272d36ddf1c0c0c dm2=ec845c0fbffbe9ac dm=6120f5f599d7cfc4
+G texture_for tag3276 di00 fmt3 fl01 side64 size8192 op=171bb79dc8e18503 tr=171bb79dc8e18503 add=171bb79dc8e18503 addf=171bb79dc8e18503 dm2=171bb79dc8e18503 dm=a680faf82ed87f8a
+G texture_for tag3277 di00 fmt2 fl07 side256 size23894 op=3e1a77e0b2e8084e tr=9fcf5988e4eb881c add=5ca7ff20ae096bec addf=c272d36ddf1c0c0c dm2=ec845c0fbffbe9ac dm=6120f5f599d7cfc4
+G texture_for tag3277 dia0 fmt1 fl07 side128 size7510 op=b56ebf6f9fdd6ee7 tr=5a72308deebdb9bd add=2e53081ef6b4410d addf=0b6e287509f34d6d dm2=536689609a618d0d dm=8916d4995726f1f5
+G cap1 all=5cea5a3e849932d7
+G done
