@@ -55,12 +55,14 @@ class Controller:
     PUMP_MS = 200
     POLL_MS = 300
 
-    def __init__(self, logic, ui, now=time.time, cores=None, logical=None, clock=None):
+    def __init__(self, logic, ui, now=time.time, cores=None, logical=None, clock=None, bake_logical=None):
         self.L = logic
         self.ui = ui
         self.now = now
         self.cores = cores or _sibling("launcher_cores")
         self.logical = max(1, int(logical if logical is not None else self.cores.detect_logical_cores()))
+        # bake_limits counts os.cpu_count(): BAKE_RESERVE_THREADS is written against that count, so a PC whose affinity mask is narrower than its cores still bakes with the cores shown
+        self.bake_logical = max(self.logical, int(bake_logical if bake_logical is not None else (self.logical if logical is not None else self.cores.bake_logical_cores())))
         self.clock = clock or (lambda t: time.strftime("%H:%M", time.localtime(t)))   # a time of day, for 'Started 21:40'
         L = logic
         self.file_cfg = L.load_file()
@@ -127,12 +129,12 @@ class Controller:
     # ---- cores (BAKE_RESERVE_THREADS, launcher_cores.py) -----------------------------------------------------------------------
     def threads(self):
         """Cores a build may use, as the Build page shows them: a saved BAKE_RESERVE_THREADS wins, else the recommendation."""
-        return self.cores.chosen_threads(self.file_cfg, self.logical)
+        return self.cores.chosen_threads(self.file_cfg, self.logical, self.bake_logical)
 
     def set_threads(self, n):
         """The - / + buttons and a build start: write BAKE_RESERVE_THREADS now (every control saves as it changes); a running build keeps the cores it started with."""
         (low, high), _ = self.cores.budget_range(self.logical)
-        c = self.cores.set_threads(self.L.load_file(), max(low, min(high, int(n))), self.logical)
+        c = self.cores.set_threads(self.L.load_file(), max(low, min(high, int(n))), self.logical, self.bake_logical)
         self.L.save(c)
         self.file_cfg = self.L.load_file()
         self.ui.refresh()
@@ -468,7 +470,7 @@ class Controller:
             self.ui.info("Halo: DCE", "An update is running: wait for it to finish, then close the window.")
             return False
         if self.building:
-            if not self.ui.yes_no("A build is running", "A build is still running. Stop it and close the window?\nFiles it is writing may be incomplete: build again before you play."):
+            if not self.ui.yes_no("Stop the build?", "Closing the launcher stops the build. Files it is writing may be incomplete: build again before you play."):
                 return False
             self.L.stop_build_now(self.stop)
         self.ui.close()

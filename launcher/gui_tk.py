@@ -15,13 +15,14 @@ import tkinter.font as tkfont
 from pathlib import Path
 
 PAL = dict(PAGE="#15181d", RAIL="#1a1f26", SURF="#1f252d", LINE="#2c343d", TXT="#e6e9ed", SEC="#9aa4b0", ACC="#8fb8d8", ONACC="#15181d", ERR="#e06c6c")
-W, H, RAIL_W, GUTTER = 1000, 600, 180, 56
+W, H, RAIL_W, GUTTER = 1000, 720, 180, 56   # Gouache 2026-11-06: 1000 x 720 fixed (her Settings shot: the last row sat under the log drawer at 600)
+DRAWER_SHUT, DRAWER_OPEN = 44, 280   # the log drawer, BUILD page only; PLAY, SETUP and SETTINGS get the full height
+TASKBAR = 48   # the work area when Windows cannot say: the screen less a taskbar
 PAGES = ("play", "build", "setup", "settings")
 DIALOG_BUTTONS = {   # title -> (accept label, cancel label, the accept is the quiet red link)
     "Stop the build?": ("Stop", "Keep building", True),
-    "A build is running": ("Stop and close", "Keep building", True),
     "Update now": ("Update", "Not now", False),
-    "Update": ("Restart", "Later", False),
+    "Update": ("Restart", "Not now", False),
     "Install Flycast": ("Download", "Build it", False),
 }
 
@@ -38,6 +39,37 @@ def make_dpi_aware():
             ctypes.windll.user32.SetProcessDPIAware()
         except Exception:
             pass
+
+
+def work_area(root):
+    """(width, height) in pixels of the desktop without the taskbar: SPI_GETWORKAREA on Windows, else the screen less a taskbar."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            rect = wintypes.RECT()
+            if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):   # SPI_GETWORKAREA
+                return rect.right - rect.left, rect.bottom - rect.top
+        except Exception:
+            pass
+    return root.winfo_screenwidth(), root.winfo_screenheight() - TASKBAR
+
+
+def fit_scale(scale, area):
+    """The display scale, lowered when W x H at that scale would not fit the work area (a 768 px laptop at 125 %): the window stays one fixed size, only smaller."""
+    width, height = area
+    return min(scale, width / W, height / H) if width > 0 and height > 0 else scale
+
+
+def own_taskbar_button():
+    """The window groups under its own taskbar button with its own icon, not under pythonw.exe's (an explicit app id, before the first window)."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("HaloDCE.Launcher")
+    except Exception:
+        pass
 
 
 class Chrome:
@@ -99,13 +131,19 @@ class Chrome:
 class TkView:
     """The ui object of controller.Controller."""
 
-    def __init__(self, make_controller, assets=None, version_text="", hidden=False):
+    def __init__(self, make_controller, assets=None, version_text="", hidden=False, scale=None):
         make_dpi_aware()
+        own_taskbar_button()
         self.root = root = tk.Tk()
         root.withdraw()   # built unseen, shown at the end (hidden: never, tests)
         self.assets = Path(assets) if assets else Path(__file__).with_name("assets")
-        self.k = max(1.0, root.winfo_fpixels("1i") / 96.0)
+        # scale: tests draw at 100 / 125 / 150 % as given; a real window takes the display's and fits it into the work area
+        self.k = scale if scale is not None else fit_scale(max(1.0, root.winfo_fpixels("1i") / 96.0), work_area(root))
         root.title("Halo: DCE launcher")
+        try:
+            root.iconbitmap(default=str(self.assets / "halo_h.ico"))   # the Halo H (Cortana), the same icon as dc-halo.exe
+        except tk.TclError:
+            pass
         root.configure(bg=PAL["PAGE"])
         root.geometry(f"{self.px(W)}x{self.px(H)}")
         root.resizable(False, False)
@@ -136,7 +174,12 @@ class TkView:
 
     def _keep_size(self, event):
         """The window is one fixed size: if anything ever changes it (a DPI change, a stale frame), it goes back, once, to that size."""
-        if event.widget is self.root and (event.width, event.height) != self.size and event.width > 1:
+        if event.widget is not self.root or event.width <= 1:
+            return
+        if (event.width, event.height) == self.size:
+            self._resets = 0
+        elif getattr(self, "_resets", 0) < 2:   # twice at most in a row: a desktop that refuses the size never starts a resize loop
+            self._resets = getattr(self, "_resets", 0) + 1
             self.root.geometry("%dx%d" % self.size)
 
     # ---- the ui contract -----------------------------------------------------------------------------------------------------
@@ -212,7 +255,9 @@ class TkView:
         return int(round(n * self.k))
 
     def _drawer_h(self):
-        return 44 if not self.log_open else 240
+        if self.page != "build":
+            return 0
+        return DRAWER_OPEN if self.log_open else DRAWER_SHUT
 
     # ---- frame: rail, pages, drawer, window buttons ----------------------------------------------------------------------------
     def _build_frame(self):
@@ -242,7 +287,6 @@ class TkView:
         self.header_drag.bind("<B1-Motion>", self.chrome.motion)
         tk.Misc.lift(self.min_btn)
         tk.Misc.lift(self.close_btn)
-        self.drawer.place(x=px(RAIL_W + 1), y=0, relwidth=1.0, width=-px(RAIL_W + 1), height=px(44), rely=1.0, anchor="sw")
 
     def _wbtn(self, kind, x):
         px = self.px
@@ -269,7 +313,11 @@ class TkView:
 
     def _layout_drawer(self):
         px = self.px
-        self.drawer.place_configure(height=px(self._drawer_h()))
+        if not self._drawer_h():
+            self.drawer.place_forget()
+            self.pages[self.page].place_configure(height=0, relheight=1.0)
+            return
+        self.drawer.place(x=px(RAIL_W + 1), y=0, relwidth=1.0, width=-px(RAIL_W + 1), height=px(self._drawer_h()), rely=1.0, anchor="sw")
         self.drawer_head.configure(text=("v  Log" if self.log_open else ">  Log"))
         if self.log_open:
             self.log.pack(fill="both", expand=True, pady=(px(8), 0))
@@ -314,7 +362,7 @@ class TkView:
             return self.keys[name]
         path = self.assets / name
         try:
-            self.keys[name] = tk.PhotoImage(file=str(path))
+            self.keys[name] = tk.PhotoImage(master=self.root, file=str(path))
         except Exception:
             self.keys[name] = None
         return self.keys[name]
@@ -380,7 +428,7 @@ class TkView:
         """An in-window dialog in the page's own look (the Stop dialog of the mock). Blocks the caller, returns the clicked button's value."""
         px = self.px
         veil = tk.Frame(self.root, bg=PAL["PAGE"])
-        veil.place(x=px(RAIL_W + 1), y=px(32), width=px(W - RAIL_W - 1), height=px(H - 32 - 44))
+        veil.place(x=px(RAIL_W + 1), y=px(32), width=px(W - RAIL_W - 1), height=px(H - 32 - self._drawer_h()))
         box = tk.Frame(veil, bg=PAL["SURF"], highlightbackground=PAL["LINE"], highlightthickness=1)
         box.place(x=px(40), y=px(40), width=px(480))
         self._label(box, title, bg=PAL["SURF"]).pack(anchor="w", padx=px(20), pady=(px(18), px(4)))
@@ -602,7 +650,7 @@ class TkView:
         y = 136
         for g in m["groups"]:
             self._label(f, g["title"].upper(), font="small", fg="SEC").place(x=px(GUTTER), y=px(y))
-            y += 20
+            y += 24   # the group header gap (Gouache)
             for it in g["items"]:
                 tk.Frame(f, bg=PAL["LINE"], height=1).place(x=px(GUTTER), y=px(y), width=px(W - RAIL_W - 1 - 2 * GUTTER))
                 self._label(f, it["label"]).place(x=px(GUTTER), y=px(y + 8))

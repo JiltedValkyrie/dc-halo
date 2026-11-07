@@ -80,6 +80,33 @@ class ReserveAndChosen(unittest.TestCase):
         self.assertEqual(env[lc.RESERVE_KEY], "4")
 
 
+class BakeCount(unittest.TestCase):
+    """Parity 2026-11-06: the launcher shows min(active, affinity) cores, bake_limits.budget() counts os.cpu_count(). The reserve is written against
+    bake_limits' count, so a narrow affinity mask never gives the bake more threads than the player chose."""
+
+    def bake_limits(self):
+        spec = importlib.util.spec_from_file_location("cores_bake_limits", REPO / "tools" / "assets" / "bake_limits.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_the_bake_gets_exactly_the_chosen_cores(self):
+        bl = self.bake_limits()
+        for logical, bake, chosen in ((16, 32, 12), (32, 32, 28), (6, 8, 1), (28, 28, 28)):
+            reserve = lc.reserve_for(logical, chosen, bake)
+            self.assertEqual(bl.budget(bake, str(reserve)), chosen, (logical, bake, chosen))
+            self.assertEqual(lc.chosen_threads(lc.set_threads({}, chosen, logical, bake), logical, bake), chosen)
+
+    def test_without_a_bake_count_it_is_the_old_rule(self):
+        self.assertEqual(lc.reserve_for(32, 28), 4)
+        self.assertEqual(lc.chosen_threads({lc.RESERVE_KEY: "4"}, 32), 28)
+
+    def test_the_bake_count_is_cpu_count(self):
+        self.assertEqual(lc.bake_logical_cores(cpu_count=32), 32)
+        self.assertEqual(lc.bake_logical_cores(cpu_count=0), 1)
+        self.assertEqual(lc.bake_logical_cores(), max(1, os.cpu_count() or 1))
+
+
 class Detect(unittest.TestCase):
     def test_smaller_of_active_and_affinity(self):
         self.assertEqual(lc.detect_logical_cores(FakeKernel32(active=32, mask=0xFFFFFFF), cpu_count=99), 28)   # affinity lower

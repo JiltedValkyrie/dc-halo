@@ -1,0 +1,30 @@
+// Icon, version and manifest of the small .exe launchers (launcher/exe/stub.c). windres -D DESC=... -D FILE=... (tools/build_launcher_exe.py).
+// The version is fixed: the stub only starts the repo's scripts, so a game version step never makes the exe stale.
+#include <winver.h>
+
+1 ICON "halo_h.ico"
+1 24 "stub.manifest"
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", DESC
+      VALUE "FileVersion", "1.0.0"
+      VALUE "ProductName", "Halo: Dreamcast Evolved"
+      VALUE "ProductVersion", "1.0.0"
+      VALUE "OriginalFilename", FILE
+      VALUE "InternalName", FILE
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

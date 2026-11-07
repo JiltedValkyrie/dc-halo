@@ -24,7 +24,7 @@ python launcher/launcher.py repos     # fetch public build/reference repos only;
 python launcher/launcher.py setup     # find and save your paths (private, git-ignored)
 python launcher/launcher.py doctor    # shows what is missing
 python launcher/launcher.py build     # menu assets, then compile
-python launcher/launcher.py run       # or double-click dc-halo.bat
+python launcher/launcher.py run       # or double-click dc-halo.exe / dc-halo.bat
 ```
 Set `HALO_XISO` and `HALO2_XISO` to your Halo CE and Halo 2 discs. The build stops early if `HALO2_XISO` is missing.
 
@@ -38,7 +38,7 @@ The output is `out/halo-dce-v<NN>-b<N>.cdi`, the version and build number from [
 
 ## Launcher
 
-Double-click `dc-halo.bat` (or run `python launcher/launcher.py`) for a small window that takes the steps in order. Each row has one button; nothing is downloaded without a question.
+Double-click `dc-halo.exe` (made once with `python tools/build_launcher_exe.py`), `dc-halo.bat` or run `python launcher/launcher.py` for a small window that takes the steps in order. Each row has one button; nothing is downloaded without a question.
 
 ![Launcher, first start: the first step open](docs/images/launcher-start.png)
 

@@ -283,6 +283,14 @@ class Cores(unittest.TestCase):
         self.assertEqual(c.cores_model()["use"], 1)
         self.assertFalse(c.cores_model()["can_dec"])
 
+    def test_a_narrow_affinity_mask_writes_the_reserve_against_the_bake_count(self):
+        ui = FakeUI()
+        L = make_logic()
+        c = controller.Controller(L, ui, now=lambda: 1000.0, logical=16, bake_logical=32, clock=lambda t: "21:40")
+        c.set_threads(12)
+        self.assertEqual(L.disk["BAKE_RESERVE_THREADS"], "20")   # bake_limits: 32 - 20 = 12, the cores shown
+        self.assertEqual(c.cores_model()["use"], 12)
+
     def test_more_than_64_cores_show_the_budget_note(self):
         c, ui, L = make(logical=96)
         m = c.cores_model()
@@ -435,9 +443,10 @@ class Build(unittest.TestCase):
         self.assertFalse(c.request_close())
         self.assertNotIn(("close",), ui.calls)
         c.updating, c.building = False, True
-        ui.answers["A build is running"] = False
+        ui.answers["Stop the build?"] = False   # her ask: the X while a build runs asks the same "Stop the build?" (Stop / Keep building)
         self.assertFalse(c.request_close())
-        ui.answers["A build is running"] = True
+        self.assertIn(("yes_no", "Stop the build?"), ui.calls)
+        ui.answers["Stop the build?"] = True
         self.assertTrue(c.request_close())
         self.assertTrue(c.stop["on"] and ("close",) in ui.calls)
         c2, ui2, _ = make()

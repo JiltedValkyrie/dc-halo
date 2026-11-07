@@ -451,7 +451,7 @@ def checklist(cfg):
     content = build_content(cfg)
     steps.append({"id": "content", "title": "What to build", "ok": True, "detail": f"{CONTENT_NAMES[content]}: {CONTENT_TEXT[content]}",
                   "fix": None, "command": "setup"})   # never blocks: unset is the campaign build, as before
-    if mode == "emulator":   # GDemu and GD-ROM need no emulator
+    if mode == "emulator":   # GDemu, GD-ROM and Just build need no emulator
         bad = failed("emulator")
         which = [e for e in EMULATORS if emulator_exe(cfg, e)]
         pick = (cfg.get("EMU") or "").lower()
@@ -472,7 +472,8 @@ def checklist(cfg):
     final = {"emulator": ("Play", "ready: start it in the emulator"),
              "gdemu": ("Copy to GDemu", f"ready: copy {images[0].name} to your GDemu"),
              "gdrom": ("Burn the discs", f"ready: burn the {len(images)} images to CD-R; swap discs when the game asks" if len(images) != 2 else
-                       "ready: burn both images to CD-R; swap discs when the game asks")}[mode]
+                       "ready: burn both images to CD-R; swap discs when the game asks"),
+             "build": ("Your image", f"ready: {images[0].name} is in the output folder")}[mode]   # every mode of MODES has its row (test_play_mode_build.EveryMode)
     steps.append({"id": "play", "title": final[0], "ok": False, "ready": ready, "fix": None, "command": "run",
                   "detail": final[1] if ready else "needs the steps above"})
     return steps
