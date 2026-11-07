@@ -7,7 +7,7 @@ const base='https://halo.invalid/v1/dce/servers',id='a'.repeat(16);
 const signed='OpenCE-Ed25519 keyid=test, ts=1, nonce=test, sig=test';
 test('exact list query and signed PUT bytes survive; untrusted headers stripped',async()=>{
  const bytes=' {"name":"x", "sequence":1}\n';
- for(const [url,method,body] of [[base+'?limit=16','GET',undefined],[base+'/'+id,'PUT',bytes],[base+'/'+id,'DELETE',undefined]]){
+ for(const [url,method,body] of [[base+'?limit=16','GET',undefined],[base+'?nonce='+'ab'.repeat(16),'GET',undefined],[base+'?limit=1&nonce='+'ab'.repeat(16),'GET',undefined],[base+'/'+id,'PUT',bytes],[base+'/'+id,'DELETE',undefined]]){
   const response=await proxyDirectory(new Request(url,{method,body,headers:{Authorization:signed,Cookie:'secret','X-Forwarded-For':'spoof','X-Halo-Directory-Key':'spoof'}}),env,async(target,init)=>{
    assert.equal(new URL(target).pathname+new URL(target).search,new URL(url).pathname+new URL(url).search);
    assert.equal(init.method,method);assert.equal(init.redirect,'manual');assert.equal(init.headers.get('Cookie'),null);
@@ -22,7 +22,7 @@ test('exact list query and signed PUT bytes survive; untrusted headers stripped'
 });
 test('exact route, query, auth and dedicated config fail closed',async()=>{
  const never=()=>assert.fail('unexpected upstream');
- for(const [url,method,status] of [[base+'/../enrollment/challenge','GET',404],[base+'?limit=016','GET',400],[base+'?limit=16&limit=16','GET',400],[base+'/'+id+'?limit=1','PUT',400],[base+'/AAAAAAAAAAAAAAAA','PUT',404],[base,'POST',405]])
+ for(const [url,method,status] of [[base+'/../enrollment/challenge','GET',404],[base+'?limit=016','GET',400],[base+'?nonce=short','GET',400],[base+'?nonce='+'A'.repeat(32),'GET',400],[base+'?limit=16&limit=16','GET',400],[base+'/'+id+'?limit=1','PUT',400],[base+'/AAAAAAAAAAAAAAAA','PUT',404],[base,'POST',405]])
   assert.equal((await proxyDirectory(new Request(url,{method}),env,never)).status,status);
  assert.equal((await proxyDirectory(new Request(base+'/'+id,{method:'PUT'}),env,never)).status,401);
  for(const bad of [{},{...env,DIRECTORY_UPSTREAM_URL:'http://private.invalid'},{...env,GUEST_GATEWAY_KEY:env.DIRECTORY_UPSTREAM_KEY}])
