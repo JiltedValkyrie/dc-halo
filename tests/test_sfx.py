@@ -320,7 +320,11 @@ class BudgetTests(unittest.TestCase):
             self.assertEqual(sa.floor_calibration("a50", p), 64 * 1024)
             self.assertEqual(sa.floor_calibration("d40", p), 0)
             self.assertEqual(sa.floor_calibration("a50", Path(d) / "missing.json"), 0)
-        self.assertEqual(json.loads(sa.FLOOR_CALIBRATION.read_text(encoding="utf-8"))["maps"], {"c40": -24})   # F142 option 2, the lead's call: only c40, its gun fire keeps tier A
+        # b12 (#53 #45, Lead 11-07: 0 NOT loaded): boot resident + the blocks left out - planned worst + 16 KB on the six maps short of chatter (c40's -24 of F142 option 2 replaced)
+        self.assertEqual(json.loads(sa.FLOOR_CALIBRATION.read_text(encoding="utf-8"))["maps"], {"a30": 59, "a50": 113, "b30": 146, "b40": 93, "c40": 41, "d20": 81})
+        bm = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")   # the four at the 11025 Hz floor already: their voices go to 8000 Hz
+        self.assertIn('AIVOX_RATE_MAPS = {"a30": 8000, "b30": 8000, "b40": 8000, "c40": 8000}', bm)
+        self.assertIn('(["--aivox-rate", str(AIVOX_RATE_MAPS[name])] if name in AIVOX_RATE_MAPS else [])', bm)
         self.assertIn("line -= calibration", (ROOT / "tools/assets/sfx_areas.py").read_text(encoding="utf-8"))
 
     def test_pinned_sounds_weapons_json_does_not_name(self):   # F142: the b25 boots pinned 288-322 KB more than the plan saw (src/level.c detonation, grenade, melee preloads)
