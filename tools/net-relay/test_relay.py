@@ -244,6 +244,25 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(.02)
         self.assertNotEqual(allocation.joined[self.addr(late)].channel, gone.channel)
 
+    async def test_a_guest_that_closed_its_port_leaves_the_others_heard(self):   # #78: Windows reported the ICMP unreachable as a reset that ended the allocation's reading
+        public, guests = await self.guests(3)
+        allocation = self.relay.allocations[ID]
+        gone = allocation.joined[self.addr(guests[0])]
+        guests[0].send(game(2, 1, 0, 200), public)   # its bytes let the relay forward to it (the unproven cap)
+        await self.get(self.host)
+        guests[0].transport.close()
+        await asyncio.sleep(.02)
+        packet = game(2, 1, 1, 30)
+        for _ in range(3):   # the host still sends to the guest that quit: its port is closed
+            self.host.send(packet[:3]+bytes([gone.channel])+packet[4:], self.hello)
+            await asyncio.sleep(.02)
+        while not self.host.received.empty():
+            self.host.received.get_nowait()
+        for seq, player in enumerate(guests[1:], 5):
+            player.send(game(2, seq, 0, 30), public)
+            data, _ = await self.get(self.host)
+            self.assertEqual(data[3], allocation.joined[self.addr(player)].channel)
+
     async def test_channels_rotate_past_255_without_zero(self):
         _, _ = await self.allocated()
         allocation = self.relay.allocations[ID]
