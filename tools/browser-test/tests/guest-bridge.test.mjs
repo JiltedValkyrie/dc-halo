@@ -66,6 +66,6 @@ test('rejected lease retains prior terminal metadata; error cleanup invents no c
 });
 test('public and staged Ethernet adapters retain identical executable source',async()=>{
  const {readFile}=await import('node:fs/promises');
- const strip=text=>{const body=text.replace(/^\/\/ SPDX[^\n]*\n/,'');return body.slice(body.indexOf('\n'));};
+ const strip=text=>text.slice(text.indexOf('\n'));
  assert.equal(strip(await readFile(new URL('../public/browser-ethernet.mjs',import.meta.url),'utf8')),strip(await readFile(new URL('../core-patches/adapter/browser-ethernet.mjs',import.meta.url),'utf8')));
 });

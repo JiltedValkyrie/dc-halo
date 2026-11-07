@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
 // Bounded guest Ethernet transport. Connectivity is not game admission.
 const MAX_FRAME=1514, MAX_FRAMES=32, MAX_BYTES=48*1024, MAX_AGE=1000, MAX_BUFFERED=65536;
 export function validFrame(bytes) {
