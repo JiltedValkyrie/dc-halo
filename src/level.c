@@ -26614,11 +26614,23 @@ static void stale_save_rewrite_now(void) {
  * the persistent save on quit only); the SAVE row gives the hitch. */
 #define AUTOSAVE_VMU SERIAL_VERBOSE
 static int save_vmu_pending;   /* F-SAVING-LINE: the checkpoint's VMU write, done at the top of the NEXT frame so the SAVING line is the picture held through the 1-2 s stall */
-static int autosave_writes_vmu(void) { return (stale_save_rewrite || AUTOSAVE_VMU) && sys_free_ram()>=STALE_SAVE_MIN_FREE; }
+#if AUTOSAVE_VMU
+/* Lead 11-07 (her b8 play: a 1-2 s freeze at every checkpoint): the AUTOSAVE write at most once per AUTOSAVE_VMU_MIN_TICKS of play (game ticks in autosave_frame), counted from the
+ * load and from the last one; a checkpoint inside the window writes no VMU (the RAM checkpoint as always). Quit, map exit, pause save and the stale rewrite are not throttled. */
+#define AUTOSAVE_VMU_MIN_TICKS (5*60*30)
+static int32_t autosave_vmu_ticks;   /* play ticks since the load or the last AUTOSAVE write */
+#define AUTOSAVE_VMU_DUE (autosave_vmu_ticks>=AUTOSAVE_VMU_MIN_TICKS)
+#else
+#define AUTOSAVE_VMU_DUE 0
+#endif
+static int autosave_writes_vmu(void) { return (stale_save_rewrite || AUTOSAVE_VMU_DUE) && sys_free_ram()>=STALE_SAVE_MIN_FREE; }
 static void autosave_vmu_write(void) {
     save_vmu_pending=0;
     if(stale_save_rewrite) stale_save_rewrite_now();
-    else if(AUTOSAVE_VMU && checkpoint_valid) {
+    else if(AUTOSAVE_VMU_DUE && checkpoint_valid) {
+#if AUTOSAVE_VMU
+        autosave_vmu_ticks=0;
+#endif
         if(sys_free_ram()>=STALE_SAVE_MIN_FREE) { save_why="auto";(void)save_write_ex(0,1); }
         else printf("SAVE auto: skipped, %lu KB free is short for the copies\n",(unsigned long)(sys_free_ram()/1024));
     }
@@ -26627,6 +26639,9 @@ static void autosave_vmu_write(void) {
 static void autosave_frame(float dt) {
     if(save_vmu_pending) autosave_vmu_write();
     for(autosave_acc+=dt;autosave_acc>=GP_STEP;autosave_acc-=GP_STEP) {
+#if AUTOSAVE_VMU
+        if(autosave_vmu_ticks<AUTOSAVE_VMU_MIN_TICKS) autosave_vmu_ticks++;
+#endif
         int ticks=(int)(timer_ms_gettime64()*30/1000);
         int safe=!campaign.busy && player_grounded && !gameplay.player.dead && !vehicle_moving_near_player();   /* game_safe_to_save, vehicle_moving_near_any_player included */
         int step=autosave_tick(&autosave,safe);
@@ -35588,6 +35603,9 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;   /* F-SKULL-CARRY: a BSP switch, a scene or a revert inside the map keeps it in hand; another map puts it back */
     skull_offer=0;
     save_vmu_pending=0;hud_game_saving(-1,0);   /* #9: a load between the checkpoint and its VMU write drops the write (a stale rewrite stays armed for the next checkpoint) */
+#if AUTOSAVE_VMU
+    autosave_vmu_ticks=0;   /* the AUTOSAVE window starts at the load */
+#endif
     controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;walk_speed_ticks=0.0f;
     zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {

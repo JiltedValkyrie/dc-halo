@@ -50,7 +50,7 @@ class StaleSaveRewriteTests(unittest.TestCase):
         self.assertIn("if(stale_save_rewrite) stale_save_rewrite_now();", write)
         self.assertIn("hud_game_saving(0,", write)   # done after the write returned
         self.assertEqual(1, LEVEL.count("stale_save_rewrite_now();"))   # the call; the headless opening's save_checkpoint calls none
-        self.assertIn("#define AUTOSAVE_VMU SERIAL_VERBOSE", LEVEL)   # Lead 11-07: every checkpoint on a PARITYTEST image only, no menu row
+        self.assertIn("#define AUTOSAVE_VMU SERIAL_VERBOSE", LEVEL)   # Lead 11-07: checkpoints on a PARITYTEST image only (once per 5 min of play), no menu row
         self.assertIn("save_vmu_pending=0;hud_game_saving(-1,0);", LEVEL[LEVEL.index("reload_scene:"):])   # a load drops a pending write
 
 
