@@ -75,6 +75,9 @@ LOD = 21  # editor override: the actor's character LOD, aux 1 high / 2 low (src/
 PATH = 19  # a biped under a recorded unit control: the root motion of its clips along the recording (recorded_paths.py)
 VPATH = 22  # a vehicle under a recorded unit control: the 6-DoF pose along the baked DCVP path (cinematic_vehicles.py), campaign/cinematic_vpaths.bin
 COUNTDOWN = 42   # hs numeric_countdown_timer_set (aux 0, value[0] ms, value[1] auto start) / _stop (aux 1) / _restart (aux 2): src/cinematic.c OP_COUNTDOWN -> cinematic_frame_t.countdown_ms
+FIRE_SOUND = 44   # #58: a recorded unit holds its primary trigger (control flag bit 11): arg the held weapon's fire sound, aux the shooter, value[0] the run's ticks, value[1] the shot period in ticks (src/cinematic.c OP_FIRE_SOUND -> CINEMATIC_FIRE_SOUND)
+FIRE_SOUND_TICKS = 3600   # the longest run one FIRE_SOUND row carries (src/cinematic.c validate_event)
+TRIGGER_BIT = 1 << 11   # units.h:116 _unit_control_weapon_primary_trigger_bit, replayed by recorded_animation_playback.c:570 apply_control_flags
 FIRE = 41   # an actor's weapon fired at a point (command list shoot atom): arg the actor, aux the ticks, value[0..2] the target point, value[3] the muzzle node, value[4..6] the `primary trigger` marker in it (src/cinematic.c OP_FIRE -> CINEMATIC_FIRE)
 MODEL_TINT = 40   # hs rasterizer_model_ambient_reflection_tint alpha red green blue: value[0..3] (src/cinematic.c OP_MODEL_TINT -> cinematic_frame_t.model_tint); cinematic_stop zeroes it (cinematics.c:250)
 SCREEN_FX = 43   # hs cinematic_screen_effect_start (arg 0, aux the clear flag) / _stop (arg 1) / _set_filter (arg 2: value light lo hi, desaturation lo hi, additive, seconds) / _set_filter_desaturation_tint (arg 3: value[0..2]) / _set_video (arg 4: aux the overbright 0..2, value[0] the noise 0..1): src/cinematic.c OP_SCREEN_FX; convolution is not compiled (DEPARTURE)
@@ -318,6 +321,25 @@ def held_weapon(tag):
         result = None
     _held_cache[tag] = result
     return result
+
+
+def weapon_fire_sound(weapon):
+    """-> (snd! tag index, shot period in ticks) of a weap tag's primary trigger, (None, 0.0) without: the first firing effect's sound (export_weapons.effect_sound: the snd! itself,
+    else the effe's first snd! part) and TICKS_PER_SECOND / the final `maximum rate of fire` (weapons.c:1970-1972)."""
+    try:
+        trigger = weapon.node["triggers"][0]
+        rate = float(trigger["maximum rate of fire"][1])
+        dep = trigger["firing effects"][0]["firing effect"] if trigger["firing effects"] else None
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return None, 0.0
+    sound = None
+    if dep and dep.cls == "snd!":
+        sound = dep.tag.index
+    elif dep and dep.cls == "effe":
+        sound = next((p["type"].tag.index for ev in dep.tag.node["events"] for p in ev["parts"] if p["type"] and p["type"].cls == "snd!"), None)
+    if sound is None or rate <= 0.0001:
+        return None, 0.0
+    return sound, min(30.0 / rate, 60.0)
 
 
 def seat_class_idle(tag, seat_label):
@@ -1813,6 +1835,52 @@ class Compiler:
             self.approximations["held_weapon"] += 1
         return out
 
+    def recorded_fire_sounds(self, events):
+        """#58: a recording that holds the primary trigger (control flag bit 11, recorded_animation_playback.c:570 apply_control_flags) fires the unit's weapon: weapons.c:1967-1982
+        weapon_trigger_can_fire waits TICKS_PER_SECOND / rate between shots, the rate going from the trigger's initial to its final `maximum rate of fire` (the final one here, no spin-up),
+        and each shot plays the trigger's firing effect (weapons.c:2648), whose sound is its first snd! part (export_weapons.effect_sound, the gameplay AI shot's fire_sound). One FIRE_SOUND
+        row a held run, cut where the recording stops (its length, the unit's next recording, its destroy, the scene end), plus one volume 0 SFX row a sound that puts it in the scene's
+        preload list. Only a holder of a baked weapon (attach_held_weapons). DEPARTURE: no projectile, tracer, impact or damage (a baked scene has no AI and no world), no muzzle flash yet;
+        the final rate of fire from the first shot (OpenCE ramps initial -> final with the trigger's rate fraction); only the first firing effect (a trigger with several repeats that one)."""
+        held = {e[2] - HELD_BASE for e in events if e[1] == CREATE and e[2] >= HELD_BASE}
+        stops = {}
+        for e in events:
+            if e[1] in (RECORDING, DESTROY) and e[2] in held:
+                stops.setdefault(e[2], []).append(e[0])
+        out, preloaded = list(events), {e[2] for e in events if e[1] == SFX}
+        for e in events:
+            if e[1] != RECORDING or e[2] not in held:
+                continue
+            tick, index, recording = e[0], e[2], int(e[4])
+            weapon = held_weapon(self.object_tags.get(index))
+            sound, period = weapon_fire_sound(weapon[4]) if weapon else (None, 0.0)
+            if sound is None or sound in self.streamed:
+                continue
+            length, _, _, control_version, stream = self.recordings[recording][:5]
+            end = min([tick + length, self.tick + 1] + [t for t in stops[index] if t > tick])
+            controls, _ = rp.decode(stream, control_version, length)
+            runs, start = [], None
+            for k, c in enumerate(controls + [None]):
+                on = c is not None and c.flags & TRIGGER_BIT
+                if on and start is None:
+                    start = k
+                elif not on and start is not None:
+                    runs.append((start, k - start))
+                    start = None
+            for start, ticks in runs:
+                ticks = min(ticks, end - (tick + start))
+                if ticks <= 0:
+                    continue
+                if sound not in preloaded:   # once a scene: cinematic_scene_sfx_tags reads the whole scene
+                    preloaded.add(sound)
+                    out.append((tick + start, SFX, sound, 0, *([0.0] * 8)))
+                while ticks > 0:   # src/cinematic.c validate_event takes a run of 3600 ticks at most: a longer one goes on in the next row (the shot clock restarts there)
+                    part = min(ticks, FIRE_SOUND_TICKS)
+                    out.append((tick + start, FIRE_SOUND, sound, index, float(part), period, *([0.0] * 6)))
+                    start, ticks = start + part, ticks - part
+                    self.approximations["recorded_trigger_run_fire_sound"] += 1
+        return sorted(out, key=lambda event: event[0])
+
     def unit_state_clip(self, index, state):
         """(antr tag index, clip name) of an animation state of a unit object ("opening" / "closing"): the clip named "<first unit label> <state>" of its animation graph, None without."""
         if self.markers is None:
@@ -1969,6 +2037,7 @@ class Compiler:
         # move to autumn_glory_1f. The 2026-10-14 Dreamcast shift that kept it to 680 (the pre-roll counted from the first moving camera)
         # is removed; tests/test_cinematic_x10_shots.py pins the source timeline.
         events = self.attach_held_weapons(events)
+        events = self.recorded_fire_sounds(events)
         if len(events) > 8192:
             raise ValueError("cinematic event bound exceeded by the held weapons")
         # Source sound_impulse_start names its emitting object. Encode one bit

@@ -136,7 +136,9 @@ typedef enum { CINEMATIC_SOUND = 1, CINEMATIC_MUSIC = 2, CINEMATIC_MUSIC_STOP = 
                CINEMATIC_SOUND_CLASS = 10,
                /* an actor's weapon fired at a point for a burst (hs ai_command_list_by_unit, a command list shoot atom; OpenCE ai/action_obey.c:2139-2152): tag = the burst's ticks, source_object = the actor,
                 * volume = the muzzle's node, pos = the target point (world), quat[0..2] = the `primary trigger` marker's position in that node; level.c draws the sentinel beam from it every tick */
-               CINEMATIC_FIRE = 11 } cinematic_event_type_t;   /* hs sound_class_set_gain: tag = the class string's index (cinematic_sound_class_name), volume = the ticks, pos[0] = the gain */
+               CINEMATIC_FIRE = 11,
+               /* #58: a recorded unit's held trigger run: tag = the weapon's fire sound, source_object = the shooter, volume = the run's ticks, pos[0] = the shot period in ticks; level.c plays it */
+               CINEMATIC_FIRE_SOUND = 12 } cinematic_event_type_t;   /* hs sound_class_set_gain: tag = the class string's index (cinematic_sound_class_name), volume = the ticks, pos[0] = the gain */
 const char *cinematic_sound_class_name(unsigned index);   /* the substring of the scene op's class index (build_cinematics.py SCENE_SOUND_CLASSES), NULL out of range */
 enum { CINEMATIC_FX_TRANSLATION, CINEMATIC_FX_ROTATION, CINEMATIC_FX_RUMBLE_SET, CINEMATIC_FX_RUMBLE_START, CINEMATIC_FX_RUMBLE_STOP };
 typedef struct { cinematic_event_type_t type; uint32_t tag, source_object; int volume; float pos[3], yaw, pitch; float quat[4]; } cinematic_event_t;
