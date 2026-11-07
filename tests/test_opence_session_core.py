@@ -20,7 +20,7 @@ class SessionCore(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "opence_session.exe"
             subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                            "-I", str(ROOT / "src"), str(ROOT / "src/net/copyleft/opence_session.c"),
+                            "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_session.c"),
                             str(ROOT / "tests/opence_session_test.c"), "-o", str(exe)],
                            check=True, timeout=60)
             run = subprocess.run([str(exe), *(["--vectors"] if vectors else [])],
@@ -54,7 +54,7 @@ class SessionCore(unittest.TestCase):
         mk = (ROOT / "mk/mp.mk").read_text()
         self.assertIn("MP_OPENCE ?= 0", mk)
         self.assertRegex(mk, r"ifeq \(\$\(MP_OPENCE\),1\)\nMP_ONLY_OBJS \+=[^\n]*opence_session\.o")
-        source = (ROOT / "src/net/copyleft/opence_session.c").read_text()
+        source = (ROOT / "src/net/opence_session.c").read_text()
         for forbidden in ["malloc(", "calloc(", "realloc(", "socket(", "recv(", "send(", "sleep("]:
             self.assertNotIn(forbidden, source)
 

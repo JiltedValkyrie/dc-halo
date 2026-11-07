@@ -27,8 +27,8 @@ class NativeLobby(unittest.TestCase):
             exe = Path(temp) / "map_lobby"
             subprocess.run([CC, "-std=c11", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter", "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1",
                             "-DDCE_CHUPATHINGY_POC=1", "-DDCE_OPENCE_WORLD_PROBE=1", "-I", str(ROOT / "src"), "-I", str(ROOT / "tests/stubs"),
-                            str(ROOT / "tests/opence_lobby_map_test.c"), str(ROOT / "src/net/copyleft/opence_lobby.c"),
-                            str(ROOT / "src/net/copyleft/opence_content.c"), "-o", str(exe)], check=True)
+                            str(ROOT / "tests/opence_lobby_map_test.c"), str(ROOT / "src/net/opence_lobby.c"),
+                            str(ROOT / "src/net/opence_content.c"), "-o", str(exe)], check=True)
             done = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, done.stdout)
 
@@ -42,7 +42,7 @@ class NativeLobby(unittest.TestCase):
         prefix = r'''#include <stdio.h>
 #include <string.h>
 #include <stdint.h>
-#include "net/copyleft/opence_lobby.h"
+#include "net/opence_lobby.h"
 static const char *fixture;
 static menu_icons_t held;
 static int hook, invalidations, frame_cache, bad;
@@ -132,11 +132,11 @@ int main(int argc,char **argv) {
             second = tmp / "players.bin"
             second.write_bytes(b"".join(wire.frame(6, part) for part in fragments(populated)))
             sources = ["tests/opence_lobby_test.c", "src/menu.c", "src/controls.c", "src/map.c",
-                       "src/net/menu_net.c", "src/net/pubaddr.c", "tests/net_aux_stub.c", "tests/directory_runtime_mock.c", "src/net/copyleft/opence_lobby.c",
-                       "src/net/copyleft/opence_session.c", "src/net/copyleft/opence_content.c"]
+                       "src/net/menu_net.c", "src/net/pubaddr.c", "tests/net_aux_stub.c", "tests/directory_runtime_mock.c", "src/net/opence_lobby.c",
+                       "src/net/opence_session.c", "src/net/opence_content.c"]
             if probe:
                 sources[0] = "tests/opence_probe_clock_test.c" if clock else "tests/opence_probe_lobby_test.c"
-                sources += ["src/net/copyleft/opence_world.c", "src/net/copyleft/opence_player_state.c", "src/net/copyleft/opence_distributed.c", "src/net/copyleft/opence_clock.c"]
+                sources += ["src/net/opence_world.c", "src/net/opence_player_state.c", "src/net/opence_distributed.c", "src/net/opence_clock.c"]
             include = Path(os.environ.get("SH4ZAM", ROOT / "third_party/sh4zam")) / "include"
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"]),
                                 ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"])):

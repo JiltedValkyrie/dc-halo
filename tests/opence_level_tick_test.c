@@ -12,12 +12,12 @@
 #include "mp_body.h"
 #include "grenade_throw.h"
 #include "aim_tags.h"
-#include "net/copyleft/opence_world.h"
-#include "net/copyleft/opence_tick.h"
-#include "net/copyleft/opence_control.h"
-#include "net/copyleft/opence_prediction.h"
-#include "net/copyleft/opence_weapons.h"
-#include "net/copyleft/opence_transport.h"
+#include "net/opence_world.h"
+#include "net/opence_tick.h"
+#include "net/opence_control.h"
+#include "net/opence_prediction.h"
+#include "net/opence_weapons.h"
+#include "net/opence_transport.h"
 
 typedef struct {opence_transport_t transport;} fixture_lobby_t;
 typedef struct {
@@ -152,7 +152,7 @@ static int mp_native_send(mp_run_t *r){
     uint8_t bytes[80];CHECK(opence_control_take(&r->native->control,bytes,sizeof bytes)==60);return !fail_send;
 }
 
-#include "net/copyleft/opence_level_tick.inc"
+#include "net/opence_level_tick.inc"
 
 static void reset(int live,int held){
     memset(&run,0,sizeof run);memset(&native_storage,0,sizeof native_storage);run.native=&native_storage;memset(&gameplay,0,sizeof gameplay);memset(&sampled,0,sizeof sampled);

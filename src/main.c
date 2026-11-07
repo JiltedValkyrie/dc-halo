@@ -51,7 +51,7 @@ _Static_assert(MENU_MP_BOTS_MAX == MP_MAX_PLAYERS - 1 && MENU_MP_SKILLS == MP_SK
 #include "menu_icons.h"   /* the difficulty badge's icons, /cd/difficulty.argb */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && DCE_OPENCE
 #include "menu_native_arena.h"
-#include "net/copyleft/opence_lobby.h"
+#include "net/opence_lobby.h"
 #endif
 #include "discio.h"       /* ... read through the disc route (disc_fopen / disc_fread) */
 #include "outpost_story_art.h"   /* OUTPOST story pictures: the BRIEFING page's, the reader's document */

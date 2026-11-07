@@ -1,5 +1,5 @@
 /* Source-traced synthetic protocol fixtures, not native peer/gameplay evidence. */
-#include "net/copyleft/opence_session.h"
+#include "net/opence_session.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

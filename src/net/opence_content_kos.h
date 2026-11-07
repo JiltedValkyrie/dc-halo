@@ -8,7 +8,7 @@
 #ifndef DCE_OPENCE_CONTENT_KOS_H
 #define DCE_OPENCE_CONTENT_KOS_H
 #include "opence_content.h"
-#include "../../net_manifest_io.h"
+#include "../net_manifest_io.h"
 
 typedef struct {
     opence_content_t view;

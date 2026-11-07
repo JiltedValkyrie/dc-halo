@@ -173,7 +173,7 @@ Source references: [pinned libslirp API](https://gitlab.freedesktop.org/slirp/li
 (`slirp_new`, `slirp_input`, send_packet/poll callbacks, hostfwd, cleanup),
 [QEMU user-mode network description](https://www.qemu.org/docs/master/system/devices/net.html#using-the-user-mode-network-stack).
 Local project protocol references: `src/net_proto.h` host5150/client5151,
-`src/net/copyleft/opence_transport.h` TCP+UDP endpoint contract. This adapts emulator
+`src/net/opence_transport.h` TCP+UDP endpoint contract. This adapts emulator
 Ethernet transport only; no OpenCE/gameplay wire packets or timings changed.
 ClientHello/SNI field references: [RFC5246 section7.4.1.2](https://www.rfc-editor.org/rfc/rfc5246.html#section-7.4.1.2)
 and [RFC6066 section3](https://www.rfc-editor.org/rfc/rfc6066.html#section-3).

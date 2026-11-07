@@ -19,7 +19,7 @@ class NativeWeapons(unittest.TestCase):
             exe = Path(tmp) / "opence_weapons.exe"
             subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-DDCE_CHUPATHINGY_POC=1", *flags,
                             "-I", str(ROOT / "src"), "-I", str(SH4ZAM / "include"),
-                            str(ROOT / "src/weapon.c"), str(ROOT / "src/net/copyleft/opence_weapons.c"),
+                            str(ROOT / "src/weapon.c"), str(ROOT / "src/net/opence_weapons.c"),
                             str(ROOT / "tests/opence_weapons_test.c"), "-lm", "-o", str(exe)],
                            check=True, timeout=90)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)

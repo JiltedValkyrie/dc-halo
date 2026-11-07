@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Host tests for the invite tunnel joiner, against a synthetic network and a synthetic host
  * written from the wire description. Live interop with a real host is a separate gate. */
-#include "../src/net/copyleft/xp_tunnel.h"
+#include "../src/net/xp_tunnel.h"
 #include "ikcp.h"
 #include "monocypher.h"
 #include <assert.h>

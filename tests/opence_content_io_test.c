@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../src/net/copyleft/opence_content_kos.c"
+#include "../src/net/opence_content_kos.c"
 
 static unsigned calls, cancel_at;
 static int keep(void *user) { (void)user; ++calls; return !cancel_at || calls < cancel_at; }

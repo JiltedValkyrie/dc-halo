@@ -24,7 +24,7 @@ class NativeTick(unittest.TestCase):
                     exe = Path(tmp) / (mode + ".exe")
                     subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                     "-I", str(ROOT / "src"), str(ROOT / "tests/opence_tick_test.c"),
-                                    str(ROOT / "src/net/copyleft/opence_tick.c"), str(ROOT / "src/net/copyleft/opence_clock.c"),
+                                    str(ROOT / "src/net/opence_tick.c"), str(ROOT / "src/net/opence_clock.c"),
                                     "-o", str(exe)], check=True, timeout=60)
                     result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -45,7 +45,7 @@ class NativeTick(unittest.TestCase):
         # Unchanged native calculation, with only its surrounding scalar types,
         # globals and fixed distributed-client connection/speed supplied.
         harness = r'''
-#include "net/copyleft/opence_tick.h"
+#include "net/opence_tick.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -97,8 +97,8 @@ int main(void) {
             for mode, flags in (("strict", []), ("fast", ["-ffast-math", "-ffp-contract=fast"])):
                 exe = Path(tmp) / (mode + ".exe")
                 subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                                "-I", str(ROOT / "src"), str(c), str(ROOT / "src/net/copyleft/opence_tick.c"),
-                                str(ROOT / "src/net/copyleft/opence_clock.c"), "-lm", "-o", str(exe)],
+                                "-I", str(ROOT / "src"), str(c), str(ROOT / "src/net/opence_tick.c"),
+                                str(ROOT / "src/net/opence_clock.c"), "-lm", "-o", str(exe)],
                                check=True, timeout=60)
                 result = subprocess.run([str(exe)], text=True, capture_output=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -106,7 +106,7 @@ int main(void) {
                 print(mode, result.stdout.strip(), "source sha256", hashlib.sha256(raw).hexdigest())
 
     def test_clock_module_does_not_fake_gameplay_or_transport(self):
-        code = (ROOT / "src/net/copyleft/opence_tick.c").read_text(encoding="utf-8")
+        code = (ROOT / "src/net/opence_tick.c").read_text(encoding="utf-8")
         for forbidden in ("malloc(", "calloc(", "realloc(", "send(", "socket(",
                           "opence_control_complete(", "opence_control_take(", "gameplay_update("):
             self.assertNotIn(forbidden, code)

@@ -149,7 +149,7 @@ class ContentFormat(unittest.TestCase):
         blocks = re.findall(guard, make)
         self.assertTrue(any("build/mp/opence_content.o" in body for body in blocks))
         self.assertNotIn("build/mp/opence_content.o", re.sub(guard, "", make))
-        c = (ROOT / "src/net/copyleft/opence_content.c").read_text()
+        c = (ROOT / "src/net/opence_content.c").read_text()
         for name in ("malloc(", "calloc(", "realloc(", "socket(", "opence_session_precache_complete(", "opence_session_load_complete("):
             self.assertNotIn(name, c)
 
@@ -168,7 +168,7 @@ class ContentFormat(unittest.TestCase):
                           ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]):
                 exe = tmp / "content.exe"
                 subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                                "-I", str(ROOT / "src"), str(ROOT / "src/net/copyleft/opence_content.c"),
+                                "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_content.c"),
                                 str(ROOT / "tests/opence_content_test.c"), "-o", str(exe)], check=True, timeout=60)
                 result = subprocess.run([str(exe), str(tmp / "native.bin"), str(tmp / "content.bin")], capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -214,7 +214,7 @@ class ContentFormat(unittest.TestCase):
             exe = tmp / "private-reader.exe"
             subprocess.run([CC, "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
                             "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
-                            "-I", str(ROOT / "src"), str(ROOT / "src/net/copyleft/opence_content.c"),
+                            "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_content.c"),
                             str(ROOT / "tests/opence_content_test.c"), "-o", str(exe)], check=True, timeout=60)
             result = subprocess.run([str(exe), str(tmp / "native.bin"), str(tmp / "content.bin"), "--private"],
                                     capture_output=True, text=True, timeout=30)

@@ -103,7 +103,7 @@ class RuntimeContent(unittest.TestCase):
             exe = Path(cls.temp.name) / (name + ".exe")
             subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                             "-I", str(ROOT / "src"), str(ROOT / "tests/opence_content_io_test.c"),
-                            str(ROOT / "src/net/copyleft/opence_content.c"), str(ROOT / "src/net/net_manifest_io.c"),
+                            str(ROOT / "src/net/opence_content.c"), str(ROOT / "src/net/net_manifest_io.c"),
                             "-o", str(exe)], check=True, timeout=60)
             cls.exes.append(exe)
 
@@ -164,7 +164,7 @@ class RuntimeContent(unittest.TestCase):
                             "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", "-DSERIAL_VERBOSE=1", "-DMP_DATA_ROOT=mp_data_test_root()",
                             "-I", str(ROOT / "tests/fixtures/mp_data_kos"), "-I", str(ROOT / "src"),
                             str(ROOT / "tests/opence_content_worker_test.c"), str(ROOT / "src/net/mp_data_kos.c"),
-                            str(ROOT / "src/net/copyleft/opence_content_kos.c"), str(ROOT / "src/net/copyleft/opence_content.c"),
+                            str(ROOT / "src/net/opence_content_kos.c"), str(ROOT / "src/net/opence_content.c"),
                             str(ROOT / "src/net/net_manifest_io.c"),
                             str(ROOT / "src/map.c"), "-pthread", "-o", str(exe)], check=True, timeout=60)
             result = subprocess.run([str(exe), str(root)], capture_output=True, text=True, timeout=30)

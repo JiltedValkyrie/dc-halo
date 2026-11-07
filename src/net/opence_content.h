@@ -17,7 +17,7 @@
 /* ON_FOOT: vehicles NONE, AR/pistol, no map weapons. ON_FOOT_WEAPONS: vehicles NONE, map weapons ON. */
 enum opence_profile { OPENCE_PROFILE_SLAYER = 1, OPENCE_PROFILE_ON_FOOT = 2, OPENCE_PROFILE_ON_FOOT_WEAPONS = 3 };
 #define OPENCE_STOCK_MAPS 13u
-/* One stock map (src/net/copyleft/opence_stock_maps.inc). A custom or unknown map has no row: refused, never guessed. */
+/* One stock map (src/net/opence_stock_maps.inc). A custom or unknown map has no row: refused, never guessed. */
 typedef struct {
     const char *folder, *scenario;
     uint8_t source_sha256[32];

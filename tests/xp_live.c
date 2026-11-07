@@ -2,7 +2,7 @@
 /* Manual live probe: real sockets, public brokers and STUN, one invite you are allowed to join.
  * usage: xp_live INVITE [seconds]. Reaches the host, opens the stream, runs the native
  * discovery/join framing no further than the first bytes. Prints no keys or tokens. */
-#include "../src/net/copyleft/xp_tunnel.h"
+#include "../src/net/xp_tunnel.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>

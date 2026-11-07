@@ -1058,13 +1058,13 @@ static int firefight_mode;
 #include "mp_prediction_host.h"
 #include "mp_damage.h"
 #if DCE_OPENCE_WORLD_PROBE
-#include "net/copyleft/opence_lobby.h"
+#include "net/opence_lobby.h"
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-#include "net/copyleft/opence_control.h"
-#include "net/copyleft/opence_prediction.h"
-#include "net/copyleft/opence_authority.h"
-#include "net/copyleft/opence_weapons.h"
-#include "net/copyleft/opence_reports.h"
+#include "net/opence_control.h"
+#include "net/opence_prediction.h"
+#include "net/opence_authority.h"
+#include "net/opence_weapons.h"
+#include "net/opence_reports.h"
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 opence_lobby_t *mp_net_native_probe_take(void);
@@ -42763,7 +42763,7 @@ static int mp_native_inventory_apply(void *ctx,const opence_authority_object_t *
     }
     return 1;
 }
-#include "net/copyleft/opence_level_authority.inc"
+#include "net/opence_level_authority.inc"
 static int mp_native_record(void *ctx,const opence_dist_view_t *v,int batched) {
     mp_run_t *r=ctx;
     return opence_authority_take(&r->native->authority,v,(int32_t)gameplay.tick,r->native->prediction.round_trip,batched);
@@ -43032,7 +43032,7 @@ static int mp_native_state(void *ctx, const opence_world_object_t *b, const open
     placement_visibility(p); return 1;
 }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-#include "net/copyleft/opence_level_reports.inc"
+#include "net/opence_level_reports.inc"
 static int mp_native_prediction_apply(void *ctx,const opence_prediction_pose_t *pose,float actual[3]) {
 #else /* POC-ONLY BASELINE */
 static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t *p) {
@@ -43255,7 +43255,7 @@ static int mp_native_wait_loaded(void) {
 #endif /* POC-ONLY END */
 }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-#include "net/copyleft/opence_level_tick.inc"
+#include "net/opence_level_tick.inc"
 #else /* POC-ONLY BASELINE */
 static int mp_native_frame(void) {
     controls_input_t input; controls_dc_poll(&input,0.016f);

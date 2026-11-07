@@ -1,5 +1,5 @@
 /* Contract harness, not a replacement game_tick and not gameplay evidence. */
-#include "net/copyleft/opence_tick.h"
+#include "net/opence_tick.h"
 #include <float.h>
 #include <math.h>
 #include <stdio.h>

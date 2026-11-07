@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "net/copyleft/opence_distributed.h"
+#include "net/opence_distributed.h"
 #include "net_proto.h"
 #include "net_snap.h"
 #include "net_input.h"

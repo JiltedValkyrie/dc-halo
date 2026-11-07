@@ -1,5 +1,5 @@
 /* Actual adapter/codec, synthetic accepted-world facts; not a gameplay proof. */
-#include "net/copyleft/opence_control.h"
+#include "net/opence_control.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>

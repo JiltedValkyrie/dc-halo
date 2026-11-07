@@ -2,7 +2,7 @@
 #include "net/directory_http.h"
 #include "net/directory_seed.h"
 #include "net/directory_fetch.h"
-#include "net/copyleft/opence_session.h"
+#include "net/opence_session.h"
 #include "mbedtls/sha256.h"
 #include <assert.h>
 #include <stdio.h>

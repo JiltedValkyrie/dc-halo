@@ -26,8 +26,8 @@ class NativeControl(unittest.TestCase):
                     subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                                     "-I", str(ROOT / "src"), "-I", str(include),
                                     str(ROOT / "tests/opence_control_test.c"),
-                                    str(ROOT / "src/net/copyleft/opence_control.c"),
-                                    str(ROOT / "src/net/copyleft/opence_distributed.c"), "-lm", "-o", str(exe)],
+                                    str(ROOT / "src/net/opence_control.c"),
+                                    str(ROOT / "src/net/opence_distributed.c"), "-lm", "-o", str(exe)],
                                    check=True, timeout=90)
                     run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=20)
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)

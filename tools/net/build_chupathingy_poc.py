@@ -14,7 +14,7 @@ def build(root: Path, output: Path, compiler: str | None = None) -> Path:
     cc = shlex.split(compiler or os.environ.get("CC", "cc"))
     if not cc:
         raise ValueError("CC is empty")
-    sources = [root / "src/net/copyleft/opence_session.c", root / "src/net/copyleft/chupathingy_flow.c",
+    sources = [root / "src/net/opence_session.c", root / "src/net/chupathingy_flow.c",
                root / "tools/net/chupathingy_host.c"]
     missing = [str(p.relative_to(root)) for p in sources if not p.is_file()]
     if missing:

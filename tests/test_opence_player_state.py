@@ -18,8 +18,8 @@ class NativePlayerState(unittest.TestCase):
             exe = Path(tmp) / "opence_player_state.exe"
             subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                             "-I", str(ROOT / "src"),
-                            str(ROOT / "src/net/copyleft/opence_distributed.c"),
-                            str(ROOT / "src/net/copyleft/opence_player_state.c"),
+                            str(ROOT / "src/net/opence_distributed.c"),
+                            str(ROOT / "src/net/opence_player_state.c"),
                             str(ROOT / "tests/opence_player_state_test.c"), "-o", str(exe)],
                            check=True, timeout=60)
             run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)

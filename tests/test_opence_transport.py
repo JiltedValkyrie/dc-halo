@@ -58,8 +58,8 @@ class TransportTests(unittest.TestCase):
                  "sanitize": ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]}[mode]
         exe = cls.directory / (mode + ".exe")
         result = subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
-                                 "-I", str(ROOT / "src"), str(ROOT / "src/net/copyleft/opence_session.c"),
-                                 str(ROOT / "src/net/copyleft/opence_transport.c"),
+                                 "-I", str(ROOT / "src"), str(ROOT / "src/net/opence_session.c"),
+                                 str(ROOT / "src/net/opence_transport.c"),
                                  str(ROOT / "tests/opence_transport_test.c"), "-o", str(exe)],
                                 capture_output=True, text=True, timeout=60)
         (cls.directory / (mode + "-compile.log")).write_text(result.stdout + result.stderr)
@@ -154,7 +154,7 @@ class TransportTests(unittest.TestCase):
         mk = (ROOT / "mk/mp.mk").read_text()
         self.assertIn("MP_OPENCE ?= 0", mk)
         self.assertRegex(mk, r"ifeq \(\$\(MP_OPENCE\),1\)\nMP_ONLY_OBJS \+=[^\n]*opence_transport\.o")
-        source = (ROOT / "src/net/copyleft/opence_transport.c").read_text()
+        source = (ROOT / "src/net/opence_transport.c").read_text()
         for forbidden in ["malloc(", "calloc(", "realloc(", "sleep(", "net_init(",
                           "ppp_", "opence_session_load_complete(", "opence_session_precache_complete("]:
             self.assertNotIn(forbidden, source)

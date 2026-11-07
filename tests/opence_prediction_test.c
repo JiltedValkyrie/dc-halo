@@ -1,4 +1,4 @@
-#include "net/copyleft/opence_prediction.h"
+#include "net/opence_prediction.h"
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>

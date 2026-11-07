@@ -1,5 +1,5 @@
 /* Synthetic wire/state checks plus optional independently native-encoded records. */
-#include "net/copyleft/opence_clock.h"
+#include "net/opence_clock.h"
 #include <stdio.h>
 #include <string.h>
 static unsigned checks, failures;

@@ -1,7 +1,7 @@
 /* Lifecycle/ordering fixtures over real native wire-shaped unit entries.
  * The resolver models success/failure of an external actual-object layer;
  * it does not establish a real loaded map or playable network session. */
-#include "net/copyleft/opence_player_state.h"
+#include "net/opence_player_state.h"
 
 #include <stdio.h>
 #include <string.h>

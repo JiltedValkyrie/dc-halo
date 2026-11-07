@@ -14,7 +14,7 @@ uint32_t mp_data_map_crc(int map);      /* the wire and listing map_crc: from th
 #define DCE_OPENCE 0
 #endif
 #if DCE_OPENCE
-#include "net/copyleft/opence_content_kos.h"
+#include "net/opence_content_kos.h"
 /* Shares the SAME worker and reaping discipline. Caller owns output56B and
  * keeps it alive until terminal poll; never inspect it before that poll.
  * The worker writes only actual successful content evidence, never readiness.

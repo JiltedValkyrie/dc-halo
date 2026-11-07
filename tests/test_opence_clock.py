@@ -32,7 +32,7 @@ ORACLE = r'''
 #include "cseries.h"
 #include "bungie_net/common/message_header.h"
 #include "networking/network_messages.h"
-#include "net/copyleft/opence_clock.h"
+#include "net/opence_clock.h"
 char temporary[4096];
 char *csprintf(char *out,const char *fmt,...) {
     va_list ap;va_start(ap,fmt);vsnprintf(out,4096,fmt,ap);va_end(ap);return out;
@@ -111,7 +111,7 @@ class NativeClock(unittest.TestCase):
         exe = tmp / (mode + ".exe")
         subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                         "-I", str(ROOT / "src"), str(ROOT / "tests/opence_clock_test.c"),
-                        str(ROOT / "src/net/copyleft/opence_clock.c"), "-o", str(exe)], check=True, timeout=60)
+                        str(ROOT / "src/net/opence_clock.c"), "-o", str(exe)], check=True, timeout=60)
         return exe
 
     def run_harness(self, exe, *args):
@@ -164,7 +164,7 @@ class NativeClock(unittest.TestCase):
                             tmp / "port/linux/include", ROOT / "src"):
                 command += ["-I", str(include)]
             command += [str(tmp / name) for name in UNITS]
-            command += [str(tmp / "oracle.c"), str(ROOT / "src/net/copyleft/opence_clock.c"), "-o", str(exe)]
+            command += [str(tmp / "oracle.c"), str(ROOT / "src/net/opence_clock.c"), "-o", str(exe)]
             subprocess.run(command, check=True, timeout=90)
             records = tmp / "native-records.bin"
             run = subprocess.run([str(exe), str(records)], capture_output=True, text=True, timeout=30)

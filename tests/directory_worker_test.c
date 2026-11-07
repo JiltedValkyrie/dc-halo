@@ -2,7 +2,7 @@ int net_link_type(void);
 #include "net/directory_runtime.h"
 #include "net/directory_fetch.h"
 #include "net/directory_seed.h"
-#include "net/copyleft/opence_session.h"
+#include "net/opence_session.h"
 #include "net.h"
 #include "map_mp.h"
 #include "net_manifest_io.h"

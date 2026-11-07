@@ -2,7 +2,7 @@
 """Per-map native crossplay audit: what a stock map asks of the Dreamcast client.
 
 Reads the user's own Xbox maps and an existing bake, writes facts only (counts, tag paths, digests). Copies no
-map bytes. Output belongs in private evidence; only src/net/copyleft/opence_maps.h's derived table is committed.
+map bytes. Output belongs in private evidence; only src/net/opence_maps.h's derived table is committed.
 OpenCE 899219cc: game_engine.c:8832 item spawns, network_damage.c:606 static_target, network_objects.c.
 Usage: python -m tools.net.opence_map_audit --bake <assets_build> --maps <folder of .map> [--out report.json]
 """
