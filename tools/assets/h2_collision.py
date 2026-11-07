@@ -439,6 +439,68 @@ def definition_tables(b, k):
     return read_tables(b, b.rg.block(b.rg.sbsp, h2bsp.SB_DEFS[0])[1] + 0xC8 * k + h2bsp.DEF_COLL)
 
 
+# #75 (Halo: DCE DEPARTURE, Lead 2026-11-07): instance definitions whose Halo 2 data carries no collision at all (empty inline bsp at +0x70, empty +0xB0 block)
+# but stand in the play space as cover. Each placement gets a box from its definition's render bounds (box_tables), merged as an instance. Keyed by the
+# structure bsp name; cyclotron (Ivory Tower): the waist-high broken concrete slabs, definition 16 x10 and 41 x1, +15,216 B .dcc + .dcm.
+COLLISION_BOXES = {r"scenarios\multi\cyclotron\cyclotron": (16, 41)}
+
+
+def box_tables(lo, hi) -> dict:
+    """A solid axis-aligned box lo..hi as CE layout tables: six outward planes, a node chain (front: an empty leaf, the last back: NONE = solid), every leaf
+    listing the six faces through one-surface references, face loops counter-clockwise about the outward normal (as the Halo 2 data's, h2_collision tests)."""
+    C = [((hi if i & 1 else lo)[0], (hi if i & 2 else lo)[1], (hi if i & 4 else lo)[2]) for i in range(8)]
+    faces = (((1, 0, 0), (1, 3, 7, 5)), ((-1, 0, 0), (0, 4, 6, 2)), ((0, 1, 0), (2, 6, 7, 3)), ((0, -1, 0), (0, 1, 5, 4)), ((0, 0, 1), (4, 5, 7, 6)), ((0, 0, -1), (0, 2, 3, 1)))
+    t = dict(n3=[], pl=[], leaf=[], ref=[], n2=[], surf=[], edge=[], vert=[])
+    half = {}
+    for s, (n, ring) in enumerate(faces):
+        t["pl"].append((float(n[0]), float(n[1]), float(n[2]), float(sum(n[i] * C[ring[0]][i] for i in range(3)))))
+        for i in range(4):
+            half[(ring[i], ring[(i + 1) % 4])] = s
+    eid = {}
+    for (a, c), s in half.items():
+        if (c, a) not in eid:
+            eid[(a, c)] = len(t["edge"])
+            t["edge"].append([a, c, 0, 0, s, half[(c, a)]])
+
+    def edge_of(a, c):
+        return eid[(a, c)] if (a, c) in eid else eid[(c, a)]
+
+    def after(s, c):   # the next corner pair of face s's loop from corner c
+        ring = faces[s][1]
+        i = ring.index(c)
+        return edge_of(ring[i], ring[(i + 1) % 4])
+    for e in t["edge"]:
+        e[2], e[3] = after(e[4], e[1]), after(e[5], e[0])
+    t["edge"] = [tuple(e) for e in t["edge"]]
+    first = {}
+    for i, e in enumerate(t["edge"]):
+        first.setdefault(e[0], i)
+        first.setdefault(e[1], i)
+    t["vert"] = [(float(C[i][0]), float(C[i][1]), float(C[i][2]), first[i]) for i in range(8)]
+    for s, (_n, ring) in enumerate(faces):
+        t["surf"].append((s, edge_of(ring[0], ring[1]), 0, 0, -1))
+        t["ref"].append((s, LEAF | s))
+        t["leaf"].append((0, 6, 0))
+        t["n3"].append((s, s + 1 if s < 5 else NONE32, LEAF | s))
+    return t
+
+
+def collision_boxes(b) -> list:
+    """[(tables, scale, R, position)]: a render-bounds box for each placement of b's COLLISION_BOXES definitions that has no collision of its own."""
+    out, boxes = [], {}
+    for inst in b.instances:
+        k = inst["definition"]
+        if k not in COLLISION_BOXES.get(b.name, ()):
+            continue
+        if k not in boxes:
+            d = definition_tables(b, k)
+            v = np.asarray(b.defs[k]["positions"], float).reshape(-1, 3)
+            boxes[k] = box_tables(v.min(0), v.max(0)) if not (d["n3"] and d["surf"]) and len(v) else None
+        if boxes[k]:
+            out.append((boxes[k], inst["scale"], inst["R"], inst["position"]))
+    return out
+
+
 def merged_tables(b, instances=True, extra=()):
     """(tables, stats) of the level collision with every placed instance merged in, then `extra`: (tables, scale, R, position) of more solids (the scenario's scenery and crates,
     h2_objects.collision_tables)."""
@@ -451,6 +513,8 @@ def merged_tables(b, instances=True, extra=()):
             if k not in defs:
                 defs[k] = definition_tables(b, k)
             m.add(defs[k], inst["scale"], inst["R"], inst["position"])
+        for tables, scale, R, position in collision_boxes(b):   # #75: cover with no collision in the source data
+            m.add(tables, scale, R, position)
     for tables, scale, R, position in extra:
         m.add(tables, scale, R, position)
     return m.finish(), m.stats
