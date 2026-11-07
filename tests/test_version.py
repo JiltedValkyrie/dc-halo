@@ -145,12 +145,16 @@ class VersionTests(unittest.TestCase):
         self.assertIn("if (version_w) mw_text_right(", draw)       # the footer line draws it at the right
         self.assertIn('footer(p, NULL, 0, NULL, 1);', draw)                             # the title page asks for it (F-TITLE-LOCKUP: no name line, the lockup carries it)
         self.assertIn("footer(p, hints_pause, 2, NULL, 0);", draw)                     # the pause page: no version in its footer (F-MENU-REDO: the headers carry it, draw_version)
-        self.assertIn("draw_version(p);", draw)
+        self.assertNotIn("draw_version", draw)                                          # #44: one rule, no header copy
         self.assertEqual(len(re.findall(r"footer\(p, [^;]*, 1\);", draw)), 1)          # only the title page puts it in the footer
         self.assertIn("version_text(info, VERSION_BOTH,", draw)                        # F-MP-VERSION: the title carries both, dim
         self.assertIn("m->page == PAGE_MP || m->page == PAGE_MP_HUB || m->page == PAGE_MP_KIND || m->page == PAGE_MP_CUSTOM || menu_mp_opt_page(m->page) || menu_mp_net_page(m->page) || m->mp_pause", draw)   # MULTIPLAYER's pages (the hub, FIND MATCH / LOCAL (LAN), SET UP MATCH, CUSTOMISE, GAME OPTIONS, HOST / JOIN) and any page over a match pause: MP; MAIN stays campaign
-        self.assertIn("if (version_w && version_which(p->m) == VERSION_MP && !p->m->mp_pause) {   /* UI-13: every MULTIPLAYER page, on the footer line at the right (never in the header) */", draw)
-        self.assertIn("mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, PANEL_FOOT_BASE, version, MW_MUTE, 100);", draw)
+        # #44 (Gouache): every panel page, campaign and MULTIPLAYER alike, the footer's right end: hint font, slate, 24 px margin, 32 px clear of the hints or dropped
+        self.assertIn("#define FOOT_VERSION_MARGIN 24", draw)
+        self.assertIn("#define FOOT_VERSION_CLEAR 32", draw)
+        self.assertIn("if (version_w && used + FOOT_VERSION_CLEAR <= PANEL_PAGE_W - FOOT_VERSION_MARGIN - version_w)", draw)
+        self.assertIn("mw_text_right(s, MW_FONT_SMALL, PANEL_PAGE_W - FOOT_VERSION_MARGIN, PANEL_FOOT_BASE, version, MW_MUTE, 100);", draw)
+        self.assertNotIn("112 + 22, version", draw)
 
     def test_mp_version_is_its_percent(self):
         """F-MP-VERSION: the MULTIPLAYER version by the same rule (10*M + P percent, one digit each; "MP 0.15"), set by hand by dc-halo-lead, a label: no counter of its own."""
