@@ -3014,11 +3014,11 @@ static void perf_fidelity(void) {
     ticks(300, &w2);
     CHECK(g2.shots > 0, "the ally out of the way: it fires");
 
-    /* 6.7 [D]: a 0.2 s frame runs 2 ticks (GP_MAX_STEPS) and drops the rest */
+    /* 6.7 [D]: a frame owing more than GP_MAX_STEPS ticks (2 campaign, 6 in the MP ELF) runs GP_MAX_STEPS and drops the rest; 0.2 s is 6 ticks, no drop in the MP build */
     gameplay_init(&game, 1, 3);
     unsigned tick = game.tick, dropped = game.dropped_ticks;
-    gameplay_update(&game, 0.2f, player, NULL);
-    CHECK(game.tick == tick + 2 && game.dropped_ticks == dropped + 1, "catch-up cap: %u ticks, %u dropped", game.tick - tick, game.dropped_ticks - dropped);
+    gameplay_update(&game, GP_STEP * (float)(GP_MAX_STEPS + 4), player, NULL);
+    CHECK(game.tick == tick + GP_MAX_STEPS && game.dropped_ticks == dropped + 1, "catch-up cap: %u ticks, %u dropped", game.tick - tick, game.dropped_ticks - dropped);
 
     /* 7: out of the player's PVS for 60 ticks (after the once-a-second desire refresh) the actor sleeps: it stops moving */
     gameplay_init(&game, 1, 4);
