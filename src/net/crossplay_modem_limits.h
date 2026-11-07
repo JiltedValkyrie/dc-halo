@@ -25,16 +25,12 @@ static inline unsigned crossplay_modem_judge(unsigned capacity, unsigned engine,
     if (!vehicles_off && crossplay_modem_map_has_vehicles(map)) return CROSSPLAY_MODEM_VEHICLES;
     return CROSSPLAY_MODEM_OK;
 }
-/* A whole row. Only the official server slows its sending for a modem, and its rules are on foot. */
-static inline unsigned crossplay_modem_row(int official, unsigned capacity, unsigned engine, const char *map) {
-    return official ? crossplay_modem_judge(capacity, engine, map, 1) : CROSSPLAY_MODEM_HOST;
-}
 static inline const char *crossplay_modem_reason(unsigned verdict) {
     switch (verdict) {
     case CROSSPLAY_MODEM_PLAYERS: return "Too many players for a modem";
     case CROSSPLAY_MODEM_MODE: return "This mode is too heavy for a modem";
     case CROSSPLAY_MODEM_VEHICLES: return "Vehicles are too heavy for a modem";
-    case CROSSPLAY_MODEM_HOST: return "MODEM RESTRICTED: official server only";
+    case CROSSPLAY_MODEM_HOST: return "Needs a broadband adapter. Not on a modem.";
     default: return "";
     }
 }

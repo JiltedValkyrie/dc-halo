@@ -12,11 +12,7 @@ int main(void) {
     assert(!crossplay_official_is("") && !crossplay_official_is(NULL) && !crossplay_official_is("0123456789abcdef0123456789abcdef"));
     assert(sizeof CROSSPLAY_OFFICIAL_NAME <= 33);
     /* Public rows: refused however light. */
-    assert(crossplay_modem_row(0, 2, 2, "hangemhigh") == CROSSPLAY_MODEM_HOST);
     /* Official: within limits, on foot on a vehicle map. */
-    assert(crossplay_modem_row(1, 2, 2, "bloodgulch") == CROSSPLAY_MODEM_OK);
-    assert(crossplay_modem_row(1, 3, 2, "bloodgulch") == CROSSPLAY_MODEM_PLAYERS);
-    assert(crossplay_modem_row(1, 2, 1, "bloodgulch") == CROSSPLAY_MODEM_MODE);
     assert(crossplay_modem_judge(2, 2, "bloodgulch", 0) == CROSSPLAY_MODEM_VEHICLES);
     assert(crossplay_modem_judge(2, 2, "hangemhigh", 0) == CROSSPLAY_MODEM_OK);
     for (unsigned v = CROSSPLAY_MODEM_PLAYERS; v <= CROSSPLAY_MODEM_HOST; v++) assert(crossplay_modem_reason(v)[0]);

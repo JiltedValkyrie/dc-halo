@@ -1661,7 +1661,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     static const char *const reasons[] = {   /* enum crossplay_reason */
         "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
         "Dedicated servers cannot be joined yet.", "Allows more players than we can join.", "Mode not supported yet.",
-        "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "MODEM RESTRICTED: official server only.", "Joining public games is not ready yet.", NULL };
+        "Map not on this disc.", "Vehicles are too heavy for a modem.", "This mode is too heavy for a modem.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Joining public games is not ready yet.", NULL };
     if (v->error == DB_ERR_ENTROPY) { c->note = "Needs VMU online setup. Press A on REFRESH."; return 1; }
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
@@ -1677,7 +1677,8 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     }
     if (selected >= 2 && selected - 2 < (int)v->count && v->state != DB_LOADING) {
         const directory_browser_row_t *r = &v->rows[selected - 2];
-        const char *why = r->official && v->feed_down ? "OFFICIAL. Game list offline, so not confirmed online." :
+        const char *why = r->reason == CP_REASON_MODEM ? reasons[r->reason] :
+                          r->official && v->feed_down ? "OFFICIAL. Game list offline, so not confirmed online." :
                           r->official && r->joinable ? "OFFICIAL SERVER" : v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
         snprintf(note, size, "%s  %s  v%u%s%s", r->map, r->mode, r->version, why ? "  " : "", why ? why : "");
@@ -1712,7 +1713,7 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     }
     const int selected = m->mp_row >= 0 && m->mp_row < (int)count + 2 ? m->mp_row : 0;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
-    mp_title(p, "FIND MATCH", menu_directory_modem && menu_directory_modem(m) ? "JOIN - MODEM RESTRICTED" : "JOIN", "CONNECTION LOST");
+    mp_title(p, "FIND MATCH", menu_directory_modem && menu_directory_modem(m) ? "JOIN - BROADBAND ONLY" : "JOIN", "CONNECTION LOST");
 #else
     mp_title(p, "FIND MATCH", "JOIN", "CONNECTION LOST");
 #endif
