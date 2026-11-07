@@ -57,7 +57,7 @@ The owner accepted the GPL and AGPL terms: "I'm good with all. terms".
 - **Official server:** runs OpenCE with a small patch of ours, and its exact source is public, as the AGPL asks of a hosted service: https://github.com/lamb2k/opence-dce-server, commit `0800fdf2c35fdbcb3a177d7142f7decbc70544df`. Its server notice links to that commit. Any new server patch is published there before it runs.
 - **Repo licence:** the other code is not relicensed. The README's MIT statement and OpenCE's AGPL terms remain side by side, as they did before crossplay.
 - **Hosting for others:** AGPL requires offering the source to users of any service we host from AGPL-derived code. Publish that source when deploying one.
-- **Done for Build 15:** the crossplay disc carries `LICENSES.TXT`.
+- **Done for Build 15:** the crossplay disc carries `LICENSES.TXT` with these texts and the source offer.
 - **Image contents:** licence files include the KCP and Monocypher notices, and derived files keep upstream copyright notices.
 
 ## What Build 15 ships, checked 2026-11-07
@@ -77,6 +77,6 @@ Default Build 15 images build with `MP_CHUPATHINGY=0`, so the crossplay code is 
 This is an engineering reading, not legal advice.
 
 1. **Derived source under an MIT root: lines added.** With the owner's approval, the 42 `src/net/opence_*`, `chupathingy_*` and `xp_*` files, plus `tests/xp_tunnel_test.c`, `tests/xp_live.c` and `tests/opence_lobby_map_test.c`, carry a `SPDX-License-Identifier` line: AGPL-3.0-or-later for the OpenCE-modelled files, GPL-3.0-or-later for the tunnel. The README names these paths. `src/level.c` and `src/weapon.c` POC blocks, and the spike tools and tests, have no line. The root `LICENSE` is unchanged, and it is the upstream maintainer's as well as ours.
-2. **Crossplay image licence.** A binary linking those files goes out under GPL-3.0/AGPL-3.0 terms as a whole, with source offered. Mbed TLS under Apache-2.0, Monocypher and KCP are read as compatible. The Build 15 crossplay disc carries `LICENSES.TXT`.
+2. **Crossplay image licence.** A binary linking those files goes out under GPL-3.0/AGPL-3.0 terms as a whole, with source offered. Mbed TLS under Apache-2.0, Monocypher and KCP are read as compatible. The Build 15 crossplay disc carries `LICENSES.TXT`: the Mbed TLS, Monocypher and KCP texts, the GPL-3.0 and AGPL-3.0 texts, and a source offer naming the commit.
 3. **Notices in default images.** Mbed TLS (Apache-2.0) asks that its licence text go with distributions, in binary form too. Multiplayer images have shipped without it since Build 14. The Build 15 web image stage carries `LICENSES.TXT`; earlier images are unchanged.
 4. **Directory server.** It is AGPL-3.0 and now lives at https://github.com/lamb2k/dce-directory-server.
