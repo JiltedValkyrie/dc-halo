@@ -160,7 +160,7 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
         s->admission_seed = be32(p); s->machine = (uint8_t)be16(p + 4); s->phase = OPENCE_ADMITTED;
         memset(s->token, 0, sizeof s->token); e->kind = OPENCE_EVENT_ACCEPTED; break;
     case 5:
-        if (s->phase != OPENCE_JOINING || n != 2) return fail(s, OPENCE_ERROR_STATE);
+        if ((s->phase != OPENCE_JOINING && s->phase != OPENCE_ADMITTED && s->phase != OPENCE_LOBBY) || n != 2) return fail(s, OPENCE_ERROR_STATE);   /* a late refuse keeps its reason */
         s->rejection_reason = (int16_t)be16(p); s->phase = OPENCE_REJECTED;
         memset(s->token, 0, sizeof s->token); e->kind = OPENCE_EVENT_REJECTED; break;
     case 6: {
