@@ -466,6 +466,9 @@ void gameplay_set_perception_rows(const wpn_percep_t *rows, unsigned count);   /
 void gameplay_set_gravity_scale(float scale);
 /* A walking speed multiplier for one actor slot (FIREFIGHT's MAYHEM giants; DEPARTURE, not OpenCE), 1.0 for every fresh spawn; kept outside gameplay_actor_t so its size and the saves do not change. */
 void gameplay_set_speed_scale(int slot, float scale);
+/* F-AI-SPEED step 2: the root motion speed of the move clip the slot's unit plays (anim_damage_move_speed; bipeds.c:3643-3712 moves an AI biped by it), wu/s; 0 or out of
+ * range: the kind's speed. A speed scale above wins (it is a departure of its own). Cleared at every spawn; kept outside gameplay_actor_t (saves unchanged). */
+void gameplay_set_clip_speed(int slot, float wu_per_s);
 float gameplay_walk_speed(unsigned kind);   /* F-AI-SPEED: a kind's walk speed, wu/s (its move-front clip; the speed scale multiplies it) */
 /* OUTPOST O3: an actor's aim error scale on foot and from a vehicle gun (below 1 = more accurate; 0 = its own). Reset when the slot gets a fresh unit. */
 void gameplay_set_aim_scale(int slot, float foot, float turret);

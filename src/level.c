@@ -27837,6 +27837,7 @@ static void actor_animate(int slot, gameplay_actor_t *a, const model_t *m, unsig
     if (actor_custom_animate(slot, a, m, delta)) return;
     int idle, move;
     actor_locomotion(a, m, &idle, &move);
+    gameplay_set_clip_speed(slot, move >= 0 && m->graph->has_damage ? anim_damage_move_speed(&m->graph->damage, move) : 0.0f);   /* F-AI-SPEED step 2: the next steps go at this clip's root motion (bipeds.c:3643-3712) */
     int locomotion = a->moving > 0 && move >= 0 ? move : idle;   /* WP7: the throttle (gameplay.c a->moving), not a->state: a shot sets GP_ATTACK while the legs keep walking (bipeds.c:3607-3634) */
     actor_air_count(slot, a, delta);
     int air = actor_air_clip(a, m);

@@ -49,7 +49,7 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
   0 'DCDA', 4 table_count u16 (176, OpenCE models/model_animations.c NUMBER_OF_ANIMATION_DAMAGE_TYPES 4 x DIRECTIONS 4 x
   DAMAGE_PARTS 11), 6 clip_count u16 (the DCN2 anim_count this was baked against), 8 airborne_dead s16, 10 landing_dead s16
   (the `stand` seat's animations[0] / [1], units.c unit_animation_set_state), 12 variant_count u16 (>= 1), 14 flags u16 (bit 0:
-  every variant row is identical), 16 table_off, 20 clips_off, 24 variants_off, 28 info_off (u32, from the blob start)
+  every variant row is identical, bit 1: the move speed trailer ends the blob), 16 table_off, 20 clips_off, 24 variants_off, 28 info_off (u32, from the blob start)
   table:    table_count x s16: raw OpenCE index ((type * 4 + direction) * 11 + part) -> the head of the permutation chain.
             type 0 s-ping 1 h-ping 2 s-kill 3 h-kill; direction 0 front 1 left 2 right 3 back; part 0 gut 1 chest 2 head 3.. limbs
   clips:    clip_count x 16: weight f32 (runtime_normalized_weight, cumulative: the walk of animation_choose_random_permutation_
@@ -63,6 +63,10 @@ Output: assets_build/<map>/anims.pak   'DCAP' | count | count x {key u32, offset
             NOT always agree (jackal / jackal major, marine / captain_fatigues, grunt / grunt specops on other maps).
   info:     frame_info of the damage clips, raw float32 as authored: info_frames x 2 / 3 / 4 floats for info_type 1 / 2 / 3.  Units CONFIRMED in
             OpenCE units/bipeds.c biped_update_moving: per tick, in the unit's own frame (dx forward i, dy left j, dz up k).
+  moves:    (flag bit 1, F-AI-SPEED step 2) row_count x 4 {clip s16, speed u16}, ascending clip, then row_count u16 and 'MV' (0x564D u16) as the blob's last 4 bytes:
+            the root motion speed of every move-front / back / left / right clip of an AI actor's graph, milli world units a second (the frame info's
+            |dx, dy| summed over the clip's frames, x 30 / frames: bipeds.c:3643-3712 makes the playing clip's dx / dy the unit's velocity every tick).
+            A clip with no frame info or none of it horizontal has no row (the runtime keeps the kind's speed for it).
 'DCFA' (little endian; M4 fire overlay; reader src/anim.c anim_fire_find / anim_fire_pick): what units.c unit_animation_start_overlay_action
         looks up when a unit's weapon changes state, per weapon type label of the `stand` seat.  Every animation index is a DCN2 index.
   0 'DCFA', 4 label_count u16, 6 chain_count u16, then label_count x 28 {label char[16] (lower case, NUL padded, "" = unarmed), clips s16[6]}
@@ -124,6 +128,7 @@ the report lists dropped clips and whether each baked clip starts at the identit
 keeps per-frame data only for nodes that change, so a constant non-identity offset would be lost).  DCN2 layout unchanged.
 """
 import json
+import math
 import struct
 import sys
 from pathlib import Path
@@ -175,6 +180,10 @@ DIVE_SLOTS = (4, 5, 6, 7, 30, 31)   # units/units.h _unit_weapon_class_animation
 DAMAGE_HEAD = struct.Struct("<4sHHhhHHIIII")   # 32 bytes
 DAMAGE_CLIP = struct.Struct("<fhhBBHI")        # 16 bytes
 DAMAGE_VARIANT = struct.Struct("<IfffHHI")     # 24 bytes
+DAMAGE_MOVE = struct.Struct("<hH")             # 4 bytes: DCN2 clip, milli-wu a second (F-AI-SPEED step 2)
+DAMAGE_MOVE_TAIL = struct.Struct("<HH")        # row count, 'MV'
+DAMAGE_MOVE_MAGIC, DAMAGE_FLAG_MOVES = 0x564D, 2
+MOVE_SUFFIXES = ("move-front", "move-back", "move-left", "move-right")   # units/units.h _unit_weapon_class_animation_move_* (the clip names of every seat / class)
 # OpenCE units.c unit_animation_start_overlay_action: overlay_action 1..6 (units.c:719 _unit_weapon_overlay_primary_recoil, secondary_recoil,
 # primary_charged, secondary_charged, primary_chamber, secondary_chamber) -> the weapon type animation slot (weapon_type_animation_list:
 # 0 reload-1, 1 reload-2, 2 chamber-1, 3 chamber-2, 4 fire-1, 5 fire-2, 6 charged-1, 7 charged-2, 8 melee, 9 overheat)
@@ -596,10 +605,32 @@ def dive_heads(antr, labels):
     return out
 
 
-def bake_damage(table, seat, anims, fields, index, variants, dive=()):
+def move_speed(a):
+    """The root motion speed of one clip in wu a second: |dx, dy| of its frame info summed, x 30 / frames (bipeds.c:3643-3712: the playing clip's dx / dy per tick
+    are the unit's velocity), or None when the clip has no frame info that fits it."""
+    floats = INFO_FLOATS.get(a.info_type)
+    if not floats or not a.frames or len(a.info) != a.frames * floats * 4:
+        return None
+    v = struct.unpack("<%df" % (a.frames * floats), bytes(a.info))
+    return sum(math.hypot(v[k * floats], v[k * floats + 1]) for k in range(a.frames)) * 30.0 / a.frames
+
+
+def move_rows(anims, index):
+    """(DCN2 clip, milli-wu a second) of every baked move clip with horizontal root motion, ascending clip (the DCDA moves trailer)."""
+    rows = []
+    for old, new in index.items():
+        if 0 <= old < len(anims) and anims[old].name.lower().endswith(MOVE_SUFFIXES):
+            s = move_speed(anims[old])
+            if s is not None and round(s * 1000.0) >= 1:
+                rows.append((new, min(65535, int(round(s * 1000.0)))))
+    return sorted(rows)
+
+
+def bake_damage(table, seat, anims, fields, index, variants, dive=(), moves=False):
     """'DCDA' blob.  table: the antr `unit damage` animation indices (-1 none); seat: the `stand` seat's (airborne-dead,
     landing-dead) antr animation indices; anims: anim_lib.load_antr clips; fields: clip_fields; index: usable_index;
-    variants: damage_variant rows; dive: dive_heads() of an AI actor's graph (their frame info is baked too: root motion of the dive, DCDA clip flag `used`).  -> (blob, report)"""
+    variants: damage_variant rows; dive: dive_heads() of an AI actor's graph (their frame info is baked too: root motion of the dive, DCDA clip flag `used`);
+    moves: an AI actor's graph: the move clips' root motion speeds end the blob (flag bit 1, F-AI-SPEED step 2).  -> (blob, report)"""
     n = len(anims)
     baked = lambda i: index.get(i, -1) if i is not None and 0 <= i < n else -1   # noqa: E731
     used, dropped = set(), []
@@ -635,15 +666,18 @@ def bake_damage(table, seat, anims, fields, index, variants, dive=()):
     packed = [DAMAGE_VARIANT.pack(v["tag"], v["soft_ping"], v["hard_ping"], v["hard_death"], v["soft_ticks"], v["hard_ticks"],
                                   v["flags"]) for v in rows]
     identical = len({p[4:] for p in packed}) <= 1
-    head = DAMAGE_HEAD.pack(b"DCDA", DAMAGE_TABLE, len(order), baked(seat[0]), baked(seat[1]), len(rows), 1 if identical else 0,
+    speeds = move_rows(anims, index) if moves else []
+    head = DAMAGE_HEAD.pack(b"DCDA", DAMAGE_TABLE, len(order), baked(seat[0]), baked(seat[1]), len(rows), (1 if identical else 0) | (DAMAGE_FLAG_MOVES if speeds else 0),
                             DAMAGE_HEAD.size, clips_off, variants_off, info_off)
     blob = head + struct.pack("<%dh" % DAMAGE_TABLE, *ids) + b"\0" * (clips_off - DAMAGE_HEAD.size - DAMAGE_TABLE * 2)
     blob += bytes(clips) + b"".join(packed) + bytes(info)
+    if speeds:   # the info floats keep the blob 4 byte aligned: the rows start aligned
+        blob += b"".join(DAMAGE_MOVE.pack(c, s) for c, s in speeds) + DAMAGE_MOVE_TAIL.pack(len(speeds), DAMAGE_MOVE_MAGIC)
     populated = sum(1 for x in ids if x >= 0)
     report = {"table_populated": populated, "table_none": DAMAGE_TABLE - populated, "clips": len(order),
               "damage_clips": sum(1 for o in used if o in index), "dropped": dropped, "bad_frame_info": bad_info,
               "frame_info_types": {str(k): v for k, v in sorted(info_types.items())}, "airborne_dead": baked(seat[0]),
-              "landing_dead": baked(seat[1]), "variants": rows, "variants_identical": identical, "bytes": len(blob)}
+              "landing_dead": baked(seat[1]), "variants": rows, "variants_identical": identical, "move_speeds": len(speeds), "bytes": len(blob)}
     return blob, report
 
 
@@ -664,8 +698,14 @@ def read_damage(blob):
         tag, soft, hard, death, st, ht_, vflags = DAMAGE_VARIANT.unpack_from(blob, voff + DAMAGE_VARIANT.size * i)
         variants.append({"tag": tag, "soft_ping": soft, "hard_ping": hard, "hard_death": death,
                          "soft_ticks": st, "hard_ticks": ht_, "flags": vflags})
+    moves = {}
+    if flags & DAMAGE_FLAG_MOVES:
+        count, magic = DAMAGE_MOVE_TAIL.unpack_from(blob, len(blob) - DAMAGE_MOVE_TAIL.size)
+        assert magic == DAMAGE_MOVE_MAGIC, magic
+        first = len(blob) - DAMAGE_MOVE_TAIL.size - DAMAGE_MOVE.size * count
+        moves = dict(DAMAGE_MOVE.unpack_from(blob, first + DAMAGE_MOVE.size * i) for i in range(count))
     return {"table": list(struct.unpack_from("<%dh" % tcount, blob, toff)), "airborne_dead": air, "landing_dead": land,
-            "clips": clips, "variants": variants, "flags": flags, "info_off": ioff}
+            "clips": clips, "variants": variants, "flags": flags, "info_off": ioff, "moves": moves}
 
 
 def stand_seat(antr):
@@ -1740,7 +1780,7 @@ def main(argv):
         variants = [damage_variant(t.index, t.node) for t in bipeds_of.get(at, [])]
         if not variants:
             continue
-        blob, rep = bake_damage(table, stand_seat(node), anims, clip_fields(pak[at][1]), index, variants, [h for h in dive_heads(node, actor_labels[at]) if h in index] if at in actor_labels else ())   # only the dive clips the pak keeps: a trimmed graph (a10) bakes no root motion for clips it does not hold (no RAM added)
+        blob, rep = bake_damage(table, stand_seat(node), anims, clip_fields(pak[at][1]), index, variants, [h for h in dive_heads(node, actor_labels[at]) if h in index] if at in actor_labels else (), moves=at in actor_labels)   # moves: the AI graphs' move clip speeds (F-AI-SPEED step 2). Only the dive clips the pak keeps: a trimmed graph (a10) bakes no root motion for clips it does not hold (no RAM added)
         if not rep["table_populated"] and rep["airborne_dead"] < 0 and rep["landing_dead"] < 0:
             print(f"  damage {by_index[at].path:47} no death or ping clip at all: no DCDA (the runtime keeps its old behaviour)")
             continue
