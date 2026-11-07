@@ -122,8 +122,7 @@ void directory_console_kos_vmu_ops(directory_console_ops_t *o,void *device) {
 #include "directory_runtime.h"
 #include <mbedtls/hkdf.h>
 #include <mbedtls/md.h>
-#ifndef DIRECTORY_NONCE_FALLBACK
-#define DIRECTORY_NONCE_FALLBACK 1
+#if 0
 #endif
 static int stopped(void *context){return ((console_t *)context)->cancel;}
 static uint32_t ms(void *context){(void)context;return (uint32_t)timer_ms_gettime64();}
@@ -149,14 +148,6 @@ static int signed_time(void *context,const uint8_t random[64],uint32_t *utc,uint
     dcon_log("time-start");
     int error=directory_https(&j->request,&j->endpoint,&ops,&http,&reply);
     int asked=1;
-#if DIRECTORY_NONCE_FALLBACK
-    if(error&&reply.http_status==400&&!j->cancel) {
-        http.path="/v1/dce/servers?limit=1";asked=0;
-        memcpy(j->random,keys+64,64);j->random_ready=1;
-        dcon_log("time-no-nonce");
-        error=directory_https(&j->request,&j->endpoint,&ops,&http,&reply);
-    }
-#endif
     j->random_ready=0;mbedtls_platform_zeroize(j->random,64);mbedtls_platform_zeroize(keys,sizeof keys);
     dcon_log(error?"time-fail":"time-reply");
     if(error)return error;
