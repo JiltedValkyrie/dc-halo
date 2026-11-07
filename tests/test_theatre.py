@@ -61,7 +61,7 @@ class Theatre(unittest.TestCase):
         self.assertIn("done:\n    theatre_scene=-1;", LEVEL)
 
     def test_dev_image_only_and_no_game_dropped(self):
-        row = MENU[MENU.index("case VROW_TOOL_THEATRE:"):]
+        row = MENU[MENU.index("case VROW_TOOL_THEATRE:   /* F-THEATRE"):]   # the A handler, not the F-MP-DEBUG-OFF lock list (menu_dbg_row_locked) above it
         self.assertIn("if (!menu_dev_image || m->campaign_active) return MENU_SILENT;", row[:400])
 
 
