@@ -1,3 +1,4 @@
+import re
 """FIREFIGHT enemy actors take the aiming screen (src/level.c actor_aim_layer, pose_actor; Halo: DCE DEPARTURE for the mode, the overlay is OpenCE's units.c :11481-11556).
 Piece 3a of her second playtest's item 2 (everyone fires from the hip): the enemies, whose graphs already carry the aim-still / aim-move clips."""
 import unittest
@@ -15,7 +16,7 @@ def body(signature):
 class Wiring(unittest.TestCase):
     def test_pose_actor_takes_the_actor_and_both_call_sites_pass_it(self):
         self.assertIn("static void pose_actor(const model_t *m, const gameplay_animator_t *an, const actor_fire_t *fire, const gameplay_actor_t *actor, anim_mat_t skin[]) {", LEVEL)
-        self.assertEqual(LEVEL.count("pose_actor("), 3)   # the definition and the two call sites (the hit test pose and the drawn pose must be the same pose)
+        self.assertEqual(len(re.findall(r"\bpose_actor\(", LEVEL)), 3)   # the definition and the two call sites (the hit test pose and the drawn pose must be the same pose)
         self.assertIn("NULL, a, skin);", body("static int body_test_slot(void *user, int slot, unsigned body, const float origin[3], const float dir[3], float length) {"))
         self.assertIn("&gameplay.actors[pl->actor], skin));", LEVEL)
 

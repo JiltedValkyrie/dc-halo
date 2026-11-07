@@ -19,6 +19,7 @@
 #include "net_pregame.h"
 #include "net_roster.h"
 #include "mp_data.h"
+#include "mp_h2_types.h"
 
 typedef struct {
     net_play_t play;
@@ -37,10 +38,13 @@ typedef struct {
     uint32_t last_nonce;                                              /* guest: its last match session, kept across sessions for a rejoin */
     uint8_t round_again, round_wait;                                  /* F-MP-REMATCH. host: this room came back from a match; guest: back from the report, waiting for the host's new seed */
     uint32_t round_prev, round_next, round_ms[NET_MAX_GUESTS];        /* host: seed of the match just played, resend clock; guest: next seed heard while still on the report */
+    uint32_t round_from[NET_MAX_GUESTS];                              /* host: the seed each guest last spoke on, which its next word must name */
+    net_match_t round_rules;                                          /* guest: the map and rules that came with round_next */
 } mp_lobby_t;
-/* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap. */
+/* preparing: 1 boot (+host map), 2 guest map, 3 cancelled job awaiting reap, 4 host's new map in the room. */
+/* map 13+ (Halo 2): what the map's rows can run, as mp_types.h mp_type_on_map (this header stays free of the engine) */
 static inline int mp_lobby_rules_valid(const net_match_t *m) {
-    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_NET_MAPS && net_game_valid(m->gametype, m->score);
+    return m->slot >= 1 && m->slot < NET_MAX_HUMANS && m->map < MP_DATA_NET_MAPS && (m->map < MP_H2_FIRST_MAP || m->map >= MP_H2_FIRST_MAP + 3u || (m->gametype < 8u && (mp_h2_types[m->map - MP_H2_FIRST_MAP] >> m->gametype & 1u))) && net_game_valid(m->gametype, m->score);
 }
 static inline void mp_lobby_games_reset(mp_lobby_t *l) {
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) { net_pregame_reset(&l->game[i]); l->roster_sent[i] = 0; l->roster_ms[i] = 0; }
@@ -49,21 +53,35 @@ static inline void mp_lobby_games_reset(mp_lobby_t *l) {
     l->roster.valid = 0;
     l->round_again = l->round_wait = 0; l->round_prev = l->round_next = 0;
 }
-/* F-MP-REMATCH: same sessions, same rules, a new seed. Nobody signs in or says HELLO again, and the checked data stays good: the map cannot change.
+/* F-MP-REMATCH: same sessions, a new seed. Nobody signs in or says HELLO again. F-MP-ROOM-RULES: the host may change map and rules in the room (mp_lobby_round_rules); a guest re-checks its data when the map moved.
  * NOT OpenCE: its shell goes through the postgame menu (game_engine.c:5222-5238). DEPARTURE, her ask: the room stays together.
- * PREGAME version 2, host to guest, 16 B: 0, 2, 0, 0, guest nonce, old seed, new seed. Older code drops version 2 (net_pregame_recv), and a repeat drops once the seed moved.
- * Repeats at 2 Hz until that guest's PREGAME on the new seed arrives: at most 52 B/s a guest, only while the room comes back (a guest may stay on the report up to 17 s). */
+ * PREGAME version 2, host to guest, 24 B: 0, 2, 0, 0, guest nonce, old seed, new seed, map, game type, score, 0, map crc. A repeat drops once the seed moved.
+ * Repeats at 2 Hz until that guest's PREGAME on the new seed arrives: at most 68 B/s a guest, only while the room comes back (a guest may stay on the report up to 17 s). */
 #define NET_ROUND_VERSION 2u
+#define NET_ROUND_BYTES 24u
+_Static_assert(NET_ROUND_BYTES <= NET_MAX_PAYLOAD, "round payload budget");
 #define NET_ROUND_RETRY_MS 500u
 static inline void mp_lobby_round_apply(mp_lobby_t *l, uint32_t seed) {
     l->play.s.match.seed = seed; l->play.match.seed = seed;
     mp_lobby_games_reset(l);
 }
+/* Guest: this seed with the rules that came with it. The map's data check runs again only when the map moved; a check under way is for the old one. */
+static inline void mp_lobby_round_follow(mp_lobby_t *l) {
+    net_play_t *p = &l->play;
+    const net_match_t r = l->round_rules;
+    const int moved = r.map != p->s.match.map || r.map_crc != p->s.match.map_crc;
+    net_match_t *const both[2] = { &p->s.match, &p->match };
+    for (unsigned i = 0; i < 2; i++) { both[i]->map = r.map; both[i]->gametype = r.gametype; both[i]->score = r.score; both[i]->map_crc = r.map_crc; }
+    mp_lobby_round_apply(l, l->round_next);
+    if (!moved) return;
+    l->checked = 0;
+    if (l->preparing == 2) { mp_data_cancel(); l->preparing = 3; }
+}
 /* Host: new seed at once, so a late guest cannot resume the old barrier. Guest: wait for the host's word, or take the one already heard. */
 static inline void mp_lobby_round_end(mp_lobby_t *l) {
     net_play_t *p = &l->play;
     if (p->role != NET_ROLE_HOST) {
-        if (l->round_next) mp_lobby_round_apply(l, l->round_next);
+        if (l->round_next) mp_lobby_round_follow(l);
         else l->round_wait = 1;
         return;
     }
@@ -71,7 +89,7 @@ static inline void mp_lobby_round_end(mp_lobby_t *l) {
     uint32_t next = net_link_ms() | 1u;
     if (next == prev) next += 2u;
     mp_lobby_round_apply(l, next);
-    for (unsigned i = 0; i < NET_MAX_GUESTS; i++) p->peer[i].match.seed = next;
+    for (unsigned i = 0; i < NET_MAX_GUESTS; i++) { p->peer[i].match.seed = next; l->round_from[i] = prev; }
     p->locked = 0;
     p->running = 0;   /* no held slot or late join carries into the next round (F-NET-REJOIN) */
     memset(p->slot, 0, sizeof p->slot);
@@ -80,10 +98,50 @@ static inline void mp_lobby_round_end(mp_lobby_t *l) {
 }
 static inline void mp_lobby_round_take(mp_lobby_t *l, const uint8_t *b, unsigned n) {
     const net_session_t *s = &l->play.s;
-    if (l->play.role != NET_ROLE_GUEST || n != NET_PREGAME_BYTES || b[0] || b[2] || b[3] ||
+    if (l->play.role != NET_ROLE_GUEST || n != NET_ROUND_BYTES || b[0] || b[2] || b[3] || b[19] ||
         net_get32(b + 4) != s->nonce || net_get32(b + 8) != s->match.seed || !net_get32(b + 12)) return;
-    if (l->round_wait) mp_lobby_round_apply(l, net_get32(b + 12));
-    else l->round_next = net_get32(b + 12);
+    net_match_t r = s->match;
+    r.map = b[16]; r.gametype = b[17]; r.score = b[18]; r.map_crc = net_get32(b + 20);
+    if (!mp_lobby_rules_valid(&r)) return;
+    l->round_rules = r; l->round_next = net_get32(b + 12);
+    /* in the room (a later change of rules) or back from the report: now. Still on the report: its A, or the 17 s clock (mp_lobby_round_end). */
+    if (l->round_wait || l->game[0].phase <= NET_PRE_READY) mp_lobby_round_follow(l);
+}
+/* F-MP-ROOM-RULES, host: the room takes this map and these rules, checked like a new room's (no disc read). Each guest's next word names the seed it last spoke on, so a guest still on the report follows the latest change. -1: not now.
+ * DEPARTURE as F-MP-REMATCH: OpenCE changes them in its postgame shell, game_engine.c:5222-5238, with the machines dropping back to the lobby. */
+static inline int mp_lobby_round_rules(mp_lobby_t *l, unsigned map, unsigned gametype, unsigned score, unsigned vehicles) {
+    net_play_t *p = &l->play;
+    if (p->role != NET_ROLE_HOST || !l->round_again || l->preparing || !l->checked || l->data_error || l->host_phase > NET_PRE_READY) return -1;
+    net_match_t r = p->s.match;
+    r.map = (uint8_t)map; r.gametype = (uint8_t)gametype; r.score = (uint8_t)score;
+    if (!mp_lobby_rules_valid(&r)) return -1;
+    /* The room's consoles must fit the new limits, as a HELLO must (net_limit_admit): a modem anywhere with vehicles is 2 players. Too many: -2, the old rules stay. Bots are trimmed by the roster. */
+    int modem = 0;
+    for (unsigned i = 0; i < NET_MAX_GUESTS; i++) modem |= p->peer[i].state == NET_S_JOINED && p->peer[i].peer_link == NET_LINK_MODEM;
+    if (1u + net_play_guests(p) > net_limit_humans(p->s.link, net_limit_flags(p->s.link, modem, (int)vehicles))) return -2;
+    if (mp_data_begin((int)map) < 0) return -1;
+    l->opening.request = r;
+    l->vehicles_wanted = (uint8_t)vehicles;
+    l->checked = 0; l->preparing = 4;
+    return 0;
+}
+static inline void mp_lobby_round_rules_done(mp_lobby_t *l, uint32_t map_crc) {
+    net_play_t *p = &l->play;
+    const net_match_t r = l->opening.request;
+    const uint32_t prev = p->s.match.seed;
+    uint32_t next = net_link_ms() | 1u;
+    if (next == prev) next += 2u;
+    for (unsigned i = 0; i < NET_MAX_GUESTS; i++) {
+        net_session_t *o = &p->peer[i];
+        if (l->game[i].peer_phase) l->round_from[i] = prev;
+        o->match.map = r.map; o->match.gametype = r.gametype; o->match.score = r.score; o->match.map_crc = map_crc;
+        o->match.seed = next;
+    }
+    net_match_t *const both[2] = { &p->s.match, &p->match };
+    for (unsigned i = 0; i < 2; i++) { both[i]->map = r.map; both[i]->gametype = r.gametype; both[i]->score = r.score; both[i]->map_crc = map_crc; }
+    p->vehicles = l->vehicles_wanted;
+    mp_lobby_round_apply(l, next);
+    l->round_again = 1; l->round_prev = prev;
 }
 static inline void mp_lobby_end(mp_lobby_t *l, int reason, int close_link) {
     if (l->preparing) { mp_data_cancel(); l->preparing = 3; }
@@ -311,11 +369,12 @@ static inline void mp_lobby_host_tick(mp_lobby_t *l) {
                 if (l->roster_left[i]) l->roster_left[i]--;
             }
         }
-        uint8_t payload[NET_PREGAME_BYTES];
+        uint8_t payload[NET_ROUND_BYTES];
         if (l->round_prev && !g->peer_phase && now - l->round_ms[i] >= NET_ROUND_RETRY_MS) {
             memset(payload, 0, sizeof payload); payload[1] = NET_ROUND_VERSION;
-            net_put32(payload + 4, o->peer_nonce); net_put32(payload + 8, l->round_prev); net_put32(payload + 12, o->match.seed);
-            net_play_send_to(p, i, NET_K_PREGAME, payload, NET_PREGAME_BYTES);
+            net_put32(payload + 4, o->peer_nonce); net_put32(payload + 8, l->round_from[i]); net_put32(payload + 12, o->match.seed);
+            payload[16] = o->match.map; payload[17] = o->match.gametype; payload[18] = o->match.score; net_put32(payload + 20, o->match.map_crc);
+            net_play_send_to(p, i, NET_K_PREGAME, payload, NET_ROUND_BYTES);
             l->round_ms[i] = now;
         }
         const unsigned n = net_pregame_tick(g, o, now, payload);
@@ -327,6 +386,13 @@ static inline int mp_lobby_poll(mp_lobby_t *l, net_play_data_fn on_data, void *u
     if (l->preparing == 3) {
         mp_data_result_t ignored;
         if (mp_data_poll(&ignored)) l->preparing = 0;
+    } else if (l->preparing == 4) {   /* F-MP-ROOM-RULES: the old rules stay if the new map fails its check */
+        mp_data_result_t d;
+        const int done = mp_data_poll(&d);
+        if (done) {
+            l->preparing = 0; l->checked = 1;
+            if (done > 0 && d.build == p->build) mp_lobby_round_rules_done(l, d.map_crc);
+        }
     } else if (l->preparing == 1) {
         mp_data_result_t d;
         const int done = mp_data_poll(&d);

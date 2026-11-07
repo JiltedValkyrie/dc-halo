@@ -458,6 +458,8 @@ drops or the other console goes silent for 15 seconds: nothing retries by itself
 B on HOST or JOIN ends that game but keeps the connection (no second dial). B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER:
 STAY CONNECTED, or DISCONNECT (hangs up; the other player's game ends too). While connected on dial-up the phone line is busy.
 
+With CROSSPLAY on, FIND MATCH > JOIN lists public games, joinable first: left and right change page. Each row says why it cannot be joined. On a modem the title shows MODEM RESTRICTED and heavier games cannot be joined.
+
 Private native test images built with `MP_OPENCE=1` include CROSSPLAY on FIND MATCH, initially OFF. ON connects to the entered native OpenCE PC host for game-file verification, admission and roster display. Shared gameplay is still pending; the page says so and cannot start a match. HOST requires OFF, and ordinary DC mode remains available in the same image. Disconnect before changing modes. B cancels a native connection; returning to MAIN waits for cleanup. This is not retail Halo PC or MCC compatibility, and no native gameplay, WAN or DreamPi acceptance is claimed.
 
 In a match, a tap of START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes. Hold START (or Tab on a keyboard) to see the scores while you play: every player's place, name and score, in TEAM SLAYER red on the left and blue on the right.

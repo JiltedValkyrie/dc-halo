@@ -130,6 +130,10 @@ static void fixtures(const char *path) {
     CHECK(opence_transport_reliable(&t, f.udp, 8)); CHECK(step(&f, &t, &e) >= 0);
     CHECK(t.tx_size == 0); opence_transport_close(&t); CHECK(f.closes == 2);
 
+    /* A host whose game is already running: its own error, no stream. */
+    CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[3 + 56] = 1;
+    CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_IN_GAME);
+    opence_transport_close(&t);
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[93] = 40;
     CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_PROTOCOL);
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[3] ^= 1;

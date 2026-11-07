@@ -13,6 +13,7 @@ int net_link_state(void){return link_state;}
 int net_link_open(uint16_t p,const net_static_t *s){(void)p;(void)s;opens++;link_state=NET_L_UP;return 0;}
 void net_link_close(void){link_state=NET_L_DOWN;}
 int net_link_error(void){return 0;}
+int net_link_type(void){return NET_LINK_BBA;}
 uint32_t net_link_ms(void){return 1000;}
 int mp_data_begin_native(int map,opence_verified_content_t *out){CHECK(job<0);job=map;job_out=out;begun++;job_ticks=2;memset(out,0,sizeof *out);return 0;}
 int mp_data_poll_native(int *error){
@@ -22,6 +23,12 @@ int mp_data_poll_native(int *error){
 }
 void mp_data_cancel(void){cancelled=1;}
 const opence_transport_io_t *opence_transport_socket_io(void){return NULL;}
+int xp_route_start(const char *i){(void)i;return -1;}
+int xp_route_state(void){return 0;}
+unsigned xp_route_failure(void){return 0;}
+void xp_route_stop(void){}
+int xp_route_drained(void){return 1;}
+const opence_transport_io_t *xp_route_io(void){return NULL;}
 int opence_transport_init(opence_transport_t *t,opence_session_t *s,const opence_transport_io_t *io,void *c,const char *a,const char *b,void *u,size_t n){
     (void)io;(void)c;(void)a;(void)b;(void)u;(void)n;memset(t,0,sizeof *t);t->session=s;return 1;}
 void opence_transport_close(opence_transport_t *t){(void)t;}

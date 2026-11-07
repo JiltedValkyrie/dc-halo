@@ -23,6 +23,9 @@ enum crossplay_reason { /* worst first; rows rank by this, higher kept first */
     CP_REASON_CAPACITY,
     CP_REASON_MODE,
     CP_REASON_MAP,
+    CP_REASON_MODEM_VEHICLES, /* over crossplay_modem_limits.h; only on a modem link */
+    CP_REASON_MODEM_MODE,
+    CP_REASON_MODEM_PLAYERS,
     CP_REASON_FULL,
     CP_REASON_MODEM,     /* a modem console may not join this row */
     CP_REASON_ROUTE,     /* fits the profile; invite transport is not available */
@@ -46,7 +49,7 @@ typedef struct {
     uint16_t lines, malformed, duplicates, oversized, unscanned;
     uint16_t reasons[CP_REASON_COUNT]; /* every valid row, not only the kept ones */
     uint16_t count;
-    uint8_t route_available, overflow, unterminated;
+    uint8_t route_available, overflow, unterminated, modem;
     /* Parser state. */
     crossplay_row_t work;
     uint32_t line_bytes;
@@ -65,6 +68,8 @@ int crossplay_catalog_feed(crossplay_catalog_t *, const void *, size_t);
  * menu can tell it from a broken reply. Partial views: overflow/unscanned nonzero. */
 int crossplay_catalog_finish(crossplay_catalog_t *);
 /* Joinable first, then each refusal, best first; list order within each. Stable. */
+/* Call after init on a modem link; applies the table's modem limits. */
+void crossplay_catalog_set_modem(crossplay_catalog_t *, int modem);
 void crossplay_catalog_sort(crossplay_catalog_t *);
 const char *crossplay_engine_name(unsigned engine);
 /* Finds the row by whole invite; NULL when a refresh removed it. */
