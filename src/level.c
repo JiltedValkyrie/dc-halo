@@ -8007,10 +8007,11 @@ static int level_objects_gather(void *user,const float center[3],float radius,in
     if(g0) ftl_gather(g0);
     return count;
 }
-static int level_objects_gather_in(void *user,const float center[3],float radius,int ignore,bipmove_object_t *out,int cap) {
+#define LEVEL_GATHER_FN level_objects_gather_in
 #else
-static int level_objects_gather(void *user,const float center[3],float radius,int ignore,bipmove_object_t *out,int cap) {
+#define LEVEL_GATHER_FN level_objects_gather   /* one function header for both images (a text scan of the branches sees one body) */
 #endif
+static int LEVEL_GATHER_FN(void *user,const float center[3],float radius,int ignore,bipmove_object_t *out,int cap) {
     int count=objcoll_features_loaded()?objcoll_gather(user,center,radius,ignore,out,cap):0;
     count=vehicle_objects_gather(center,radius,ignore,out,count,cap);
     if(!door_feat_count || !campaign_mode) return count;

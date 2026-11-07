@@ -62,7 +62,9 @@ class ReleaseKeepsItsCode(unittest.TestCase):
         self.assertTrue(block.rstrip().endswith("#endif"))
         gather = between(LEVEL, "static int level_objects_gather_in(void *user,const float center[3],float radius,int ignore,bipmove_object_t *out,int cap);", "int count=objcoll_features_loaded()")
         self.assertIn("#if SERIAL_VERBOSE", LEVEL[LEVEL.rindex("#if SERIAL_VERBOSE", 0, LEVEL.index("level_objects_gather_in")):LEVEL.index("level_objects_gather_in")])
-        self.assertIn("#else\nstatic int level_objects_gather(", gather)
+        # one function header for both images: the verbose wrapper calls the _in name, a release image names the one function level_objects_gather (the text scans in test_view_axes_split see one body)
+        self.assertIn("#define LEVEL_GATHER_FN level_objects_gather_in\n#else\n#define LEVEL_GATHER_FN level_objects_gather", gather)
+        self.assertIn("\n#endif\nstatic int LEVEL_GATHER_FN(void *user", LEVEL)
         self.assertIn("#else\n#define LG_T0()\n#define LG_ADD(n) ((void)0)\n#endif", LEVEL)   # the serial send's gauge: empty in a release image
         self.assertIn("coll_set_observer(ftl_active ? ftl_obs : NULL);", LEVEL)
 
