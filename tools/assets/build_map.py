@@ -78,6 +78,7 @@ DIALOGUE_MAPS = {"a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}
 # audio (her order 2026-10-29: "most people use real hardware with GDemu"); a later CD-R (gdrom) profile may cut music and unit vocals here.
 DIALOGUE_CATEGORIES = {}
 # build(): the steps run again when sfx_areas.py asks for an sfx quality re-encode (exit 2): the conversion at the planned class rates and what packs its clips.
+SFX_REENCODE_PASSES = 3   # F-BUILD-SFX-PASSES: the first sfx run + up to two re-encodes (c40 needed two, 11-07)
 SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
 
 
@@ -409,15 +410,24 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None)
             run_exclusive(command) if step in CHUNK_VIS_STEPS else run(command)
         except subprocess.CalledProcessError as e:
             # sfx_areas.py exit 2 = "re-encode": the sound quality plan (sfx/sfx_quality.json) names class rates the audio was not converted at
-            # (a map's first full audio build, c10 2026-10-30). One second pass: the audio steps up to this one again, convert_audio.py reads the plan.
+            # (a map's first full audio build, c10 2026-10-30). Up to SFX_REENCODE_PASSES runs: the audio steps up to this one again, convert_audio.py reads the plan;
+            # a re-encode can move the plan once more (c40 11-07: 4 -> 6 steps between the passes, exact sizes replacing the scaled estimate), so sfx may ask again.
             if step != "sfx" or e.returncode != 2 or "audio" not in table:
                 raise
             order = list(table)
-            for again in order[order.index("audio"):order.index("sfx") + 1]:
-                if again not in SFX_REENCODE_STEPS:
-                    continue   # campaign, cinematics, matfx...: they read clip lengths, not the sfx class rates
-                print(f"== {name} {again} (second pass: sfx quality re-encode)", flush=True)
-                run(table[again])
+            for again_pass in range(2, SFX_REENCODE_PASSES + 1):
+                for again in order[order.index("audio"):order.index("sfx") + 1]:
+                    if again not in SFX_REENCODE_STEPS:
+                        continue   # campaign, cinematics, matfx...: they read clip lengths, not the sfx class rates
+                    print(f"== {name} {again} (pass {again_pass}: sfx quality re-encode)", flush=True)
+                    try:
+                        run(table[again])
+                    except subprocess.CalledProcessError as e2:
+                        if again != "sfx" or e2.returncode != 2 or again_pass == SFX_REENCODE_PASSES:
+                            raise
+                        break   # the plan moved again: one more pass
+                else:
+                    break   # sfx converged
         record_bake(name, step, t)
         if step == "impostors" and (B / name / "impostors.pak").is_file():
             (B / name / IMPOSTOR_INPUTS).write_text(json.dumps(pack_fingerprint(name), indent=1))   # what the next build compares its packs with
