@@ -26,7 +26,7 @@ Counters use the gateway row format; read with `tools/net/gateway_report.py`.
 
 ## Install (after the user approves the move)
 
-Build machine: `bash kit/stage.sh <helper> <dce-directory> <out>`. Copy `<out>` to the server. Then, as root, one stage at a time; each stage works without the later ones:
+Build machine: `bash kit/stage.sh <helper> <dce-directory> <out>`. `<dce-directory>` is `go build ./cmd/dce-directory` from the separate directory server repository (AGPL-3.0; publish its exact source when you run it for others). Copy `<out>` to the server. Then, as root, one stage at a time; each stage works without the later ones:
 
 ```sh
 bash install.sh base <domain>
