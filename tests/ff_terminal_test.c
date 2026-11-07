@@ -20,6 +20,35 @@ int main(void) {
     CHECK(fft_rows(FFT_TAB_WEAPONS, (1u << WPN_SHOTGUN) | (1u << WPN_ROCKET), 0, rows) == 2 && fft_weapons[rows[0]].item == WPN_SHOTGUN && fft_weapons[rows[1]].item == WPN_ROCKET, "weapons in tier order");
     CHECK(fft_rows(FFT_TAB_VEHICLES, 0, 1u << FFT_V_GHOST, rows) == 1 && fft_vehicles[rows[0]].cost == FFT_COST_GHOST, "the Ghost only");
 
+    /* #80 GEAR: both rows every run; ADRENALINE stops at FFT_ADRENALINE_MAX bought; OVERSHIELD refuses while charged; short and ok otherwise */
+    CHECK(fft_rows(FFT_TAB_GEAR, 0, 0, rows) == 2 && fft_gear[rows[0]].item == FFT_G_ADRENALINE && fft_gear[rows[1]].item == FFT_G_OVERSHIELD, "gear rows");
+    CHECK(FFT_COST_ADRENALINE == 250 && FFT_COST_OVERSHIELD == 150 && FFT_ADRENALINE_MAX == 3 && FFT_TABS == 3, "her numbers");
+    CHECK(fft_gear_state(249, FFT_COST_ADRENALINE, FFT_G_ADRENALINE, 0, 0) == FFT_SHORT && fft_gear_state(250, FFT_COST_ADRENALINE, FFT_G_ADRENALINE, 0, 0) == FFT_OK, "adrenaline short / ok");
+    CHECK(fft_gear_state(999, FFT_COST_ADRENALINE, FFT_G_ADRENALINE, 2, 0) == FFT_OK && fft_gear_state(999, FFT_COST_ADRENALINE, FFT_G_ADRENALINE, 3, 0) == FFT_MAX, "the third is the last, then MAX with money");
+    CHECK(fft_gear_state(999, FFT_COST_ADRENALINE, FFT_G_ADRENALINE, 0, 1) == FFT_OK, "a charged shield does not stop ADRENALINE");
+    CHECK(fft_gear_state(999, FFT_COST_OVERSHIELD, FFT_G_OVERSHIELD, 3, 1) == FFT_CHARGED && fft_gear_state(149, FFT_COST_OVERSHIELD, FFT_G_OVERSHIELD, 3, 0) == FFT_SHORT && fft_gear_state(150, FFT_COST_OVERSHIELD, FFT_G_OVERSHIELD, 3, 0) == FFT_OK, "overshield charged / short / ok");
+    uint32_t sv = 400, lsp = 0;   /* two buys: 250 saved first, then 150 of the saved rest; nothing is taken when short */
+    CHECK(fft_spend(&sv, 0, &lsp, FFT_COST_ADRENALINE) && sv == 150 && fft_spend(&sv, 0, &lsp, FFT_COST_OVERSHIELD) && sv == 0 && !fft_spend(&sv, 0, &lsp, 1), "spends");
+    /* the auto revive: dead, a charge held (bought - used), the friend state still ALIVE, not blocked */
+    CHECK(fft_adrenaline_revive(1, 1, 1, 0, 0) && !fft_adrenaline_revive(0, 1, 1, 0, 0) && !fft_adrenaline_revive(1, 1, 0, 0, 0), "revive: dead + charge");
+    CHECK(!fft_adrenaline_revive(1, 1, 2, 2, 0) && fft_adrenaline_revive(1, 1, 3, 2, 0), "all used / one left");
+    CHECK(!fft_adrenaline_revive(1, 0, 3, 0, 0), "downed or lost already: no revive (friends revive, or the run is over)");
+    CHECK(!fft_adrenaline_revive(1, 1, 3, 0, 1), "kill floor / volume death with no ground: blocked, no loop");
+    {   /* a loop of deaths where the block holds: no charge is ever used */
+        unsigned used = 0; int blocked = 1;
+        for (int k = 0; k < 10; k++) if (fft_adrenaline_revive(1, 1, 3, used, blocked)) used++;
+        CHECK(used == 0, "blocked: 0 of 3 charges burnt");
+        blocked = 0;
+        for (int k = 0; k < 10; k++) if (fft_adrenaline_revive(1, 1, 3, used, blocked)) used++;
+        CHECK(used == 3, "open: exactly the 3 bought");
+    }
+    /* L / LEFT go back a tab, R / RIGHT forward, wrapping over three */
+    fft_t g = { 0 };
+    fft_open(&g, 0); fft_input(&g, 0, 2);
+    CHECK(fft_input(&g, INPUT_TAB_PREV, 2) == FFT_ACT_MOVE && g.tab == FFT_TAB_GEAR, "L from WEAPONS wraps to GEAR");
+    fft_input(&g, 0, 2);
+    CHECK(fft_input(&g, INPUT_TAB_NEXT, 2) == FFT_ACT_MOVE && g.tab == FFT_TAB_WEAPONS, "R from GEAR wraps to WEAPONS");
+
     /* the menu: A buys, B closes, a tab switch resets the row, UP wraps */
     fft_t t = { 0 };
     fft_open(&t, 1);

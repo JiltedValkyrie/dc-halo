@@ -39,11 +39,18 @@
 #define FFT_COST_GHOST 50
 #define FFT_COST_SCORPION 120   /* not offered (see above) */
 #define FFT_COST_BANSHEE 150    /* not offered (see above) */
+/* GEAR tab (#80, her order 2026-11-07: OUTPOST is hard even on Easy; names are placeholders for Gouache). OVERSHIELD: the OpenCE over shield pickup's state at once (gameplay.c GP_PICKUP_SHIELD,
+ * players.c :4422), refused like the pickup when the shield is already over 100 or charging. ADRENALINE: a charge; when the player dies holding one he is up again where he fell (half health
+ * and shield, 2 s invulnerable: firefight_player_up) WITH the overshield, friends alive or not. At most FFT_ADRENALINE_MAX are bought a run (the counter resets with each run). */
+#define FFT_COST_ADRENALINE 250
+#define FFT_COST_OVERSHIELD 150
+#define FFT_ADRENALINE_MAX 3
 
-enum { FFT_TAB_WEAPONS, FFT_TAB_VEHICLES, FFT_TABS };
+enum { FFT_TAB_WEAPONS, FFT_TAB_VEHICLES, FFT_TAB_GEAR, FFT_TABS };
 enum { FFT_V_WARTHOG, FFT_V_GHOST, FFT_VEHICLE_KINDS };
 enum { FFT_ACT_NONE, FFT_ACT_MOVE, FFT_ACT_BUY, FFT_ACT_CLOSE };
-enum { FFT_OK, FFT_SHORT, FFT_OWNED, FFT_LIMIT };   /* a row: buyable, BALANCE too low, carried already, the vehicle limit */
+enum { FFT_G_ADRENALINE, FFT_G_OVERSHIELD, FFT_GEAR_KINDS };
+enum { FFT_OK, FFT_SHORT, FFT_OWNED, FFT_LIMIT, FFT_MAX, FFT_CHARGED };   /* a row: buyable, BALANCE too low, carried already, the vehicle limit, ADRENALINE bought FFT_ADRENALINE_MAX, OVERSHIELD already on */
 #define FFT_ROWS_MAX 8
 
 typedef struct { uint8_t item; uint16_t cost; const char *name; } fft_item_t;
@@ -58,7 +65,11 @@ static const fft_item_t fft_weapons[WPN_TYPES] = {
 static const fft_item_t fft_vehicles[FFT_VEHICLE_KINDS] = {
     { FFT_V_WARTHOG, FFT_COST_WARTHOG, "WARTHOG" }, { FFT_V_GHOST, FFT_COST_GHOST, "GHOST" },
 };
-static const char *const fft_tab_names[FFT_TABS] = { "WEAPONS", "VEHICLES" };
+/* the GEAR tab; item = FFT_G_* */
+static const fft_item_t fft_gear[FFT_GEAR_KINDS] = {
+    { FFT_G_ADRENALINE, FFT_COST_ADRENALINE, "ADRENALINE" }, { FFT_G_OVERSHIELD, FFT_COST_OVERSHIELD, "OVERSHIELD" },
+};
+static const char *const fft_tab_names[FFT_TABS] = { "WEAPONS", "VEHICLES", "GEAR" };
 
 typedef struct {
     uint8_t open, tab, row;
@@ -69,6 +80,7 @@ typedef struct {
 /* The rows of a tab offered on this run: offered bit i = fft_weapons[i] (by WPN_* kind) / fft_vehicles[i]. Returns the count, out[] the table indices. */
 static inline unsigned fft_rows(unsigned tab, uint32_t weapon_mask, uint32_t vehicle_mask, uint8_t out[FFT_ROWS_MAX]) {
     unsigned n = 0;
+    if (tab == FFT_TAB_GEAR) { for (unsigned i = 0; i < FFT_GEAR_KINDS; i++) out[n++] = (uint8_t)i; return n; }   /* both rows, every run */
     if (tab == FFT_TAB_WEAPONS) { for (unsigned i = 0; i < WPN_TYPES && n < FFT_ROWS_MAX; i++) if (weapon_mask >> fft_weapons[i].item & 1u) out[n++] = (uint8_t)i; }
     else for (unsigned i = 0; i < FFT_VEHICLE_KINDS && n < FFT_ROWS_MAX; i++) if (vehicle_mask >> fft_vehicles[i].item & 1u) out[n++] = (uint8_t)i;
     return n;
@@ -91,7 +103,7 @@ static inline int fft_input(fft_t *t, unsigned held, unsigned rows) {
     if (!t->open) return FFT_ACT_NONE;
     if (pressed & INPUT_BACK) return FFT_ACT_CLOSE;
     if (pressed & (INPUT_TAB_PREV | INPUT_TAB_NEXT | INPUT_LEFT | INPUT_RIGHT)) {
-        t->tab = (uint8_t)((t->tab + 1u) % FFT_TABS);   /* two tabs: either way is the other one */
+        t->tab = (uint8_t)((t->tab + ((pressed & (INPUT_TAB_PREV | INPUT_LEFT)) ? FFT_TABS - 1u : 1u)) % FFT_TABS);   /* L / LEFT the tab before, R / RIGHT the next, wrapping */
         t->row = 0;
         return FFT_ACT_MOVE;
     }
@@ -109,6 +121,18 @@ static inline int fft_row_state(uint32_t balance, uint16_t cost, int owned, int 
     if (owned) return FFT_OWNED;
     if (at_limit) return FFT_LIMIT;
     return balance < cost ? FFT_SHORT : FFT_OK;
+}
+
+/* A GEAR row's state: MAX (ADRENALINE bought FFT_ADRENALINE_MAX this run), CHARGED (OVERSHIELD: the shield is over 100 or charging already, as the pickup's gate), SHORT, else OK. */
+static inline int fft_gear_state(uint32_t balance, uint16_t cost, unsigned kind, unsigned adrenaline_bought, int charged) {
+    if (kind == FFT_G_ADRENALINE && adrenaline_bought >= FFT_ADRENALINE_MAX) return FFT_MAX;
+    if (kind == FFT_G_OVERSHIELD && charged) return FFT_CHARGED;
+    return balance < cost ? FFT_SHORT : FFT_OK;
+}
+/* The auto revive: the player is dead, a charge is held (bought - used), the run's friend state still says ALIVE (nobody downed him yet: the revive comes first, friends or not) and nothing
+ * blocks it (blocked: the kill floor or a kill volume killed him where he cannot stand - a revive there would die again on the next tick and burn every charge). */
+static inline int fft_adrenaline_revive(int dead, int player_alive_state, unsigned bought, unsigned used, int blocked) {
+    return dead && player_alive_state && !blocked && used < bought;
 }
 
 /* The BALANCE the terminal spends: the saved OUTPOST BALANCE plus the SUPPLY crates taken this run (paid into the save at the run's end, firefight_outpost_award) less what the
