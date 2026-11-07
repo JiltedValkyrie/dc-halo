@@ -630,9 +630,9 @@ static int (*media_fn)(void *user, const float from[3], const float to[3], float
 static const gameplay_vehicle_ops_t *vehicle_ops;   /* CE fidelity F (gameplay.h gameplay_set_vehicle_ops): the vehicles in the combat world, NULL none */
 
 #if DCE_MULTIPLAYER
-/* objects/damage.c object_damage_aftermath -> units/bipeds.c biped_accelerate:
- * damage direction + 0.45 up, cyborg acceleration scale, half for a living
- * biped. Local storage is wu/s, remote knock_actor is wu/tick. No allocation.
+/* OpenCE objects/damage.c object_damage_aftermath (899219cc :1050-1065): direction.k += 0.45, normalize3d, instantaneous_acceleration x the object's
+ * acceleration scale x 1/30; units/bipeds.c biped_accelerate (:1628-1652): half for a living biped, added to all three velocity axes, airborne and slipping.
+ * So the horizontal part is OpenCE's too. Local storage is wu/s, remote knock_actor is wu/tick. No allocation.
  * The campaign keeps its existing damage/mover behavior. */
 static void human_damage_knock(float into[3], const float pos[3], const float source[3],
         const dmg_t *d, const wpn_damage_def_t *def, int alive, float units) {
