@@ -298,7 +298,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
     }
     if (l->phase == OPENCE_LOBBY_ROUTE) {
         if (link != NET_L_UP || xp_route_state() == XP_FAILED) {
-            l->transport_error = (uint8_t)xp_route_failure();
+            l->transport_error = OPENCE_LOBBY_ROUTE_ERROR(xp_route_failure());
             fail(l, link != NET_L_UP ? OPENCE_LOBBY_NETWORK : OPENCE_LOBBY_TRANSPORT);
             return l->phase;
         }
@@ -319,7 +319,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
     if (l->phase == OPENCE_LOBBY_SESSION) {
         if (link != NET_L_UP) { fail(l, OPENCE_LOBBY_NETWORK); return l->phase; }
         if (l->route_invite && xp_route_state() != XP_CONNECTED) {
-            l->transport_error = (uint8_t)xp_route_failure(); fail(l, OPENCE_LOBBY_TRANSPORT); return l->phase;
+            l->transport_error = OPENCE_LOBBY_ROUTE_ERROR(xp_route_failure()); fail(l, OPENCE_LOBBY_TRANSPORT); return l->phase;
         }
         const int result = opence_transport_poll(&l->transport, event, l);
         if (l->failure) opence_lobby_end(l);

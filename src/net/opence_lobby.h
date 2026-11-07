@@ -9,6 +9,9 @@
 #define DCE_OPENCE_WORLD_PROBE 0
 #endif
 #include "opence_transport.h"
+/* transport_error holds an opence_transport_error or, from the invite route, an XP_FAIL_* above this: the two enums overlap (8 is IN_GAME and HOST_LEFT). */
+#define OPENCE_LOBBY_ROUTE_ERROR(xp_fail) ((uint8_t)(128u + (unsigned)(xp_fail)))
+_Static_assert(OPENCE_TRANSPORT_IN_GAME < 128, "transport errors stay below the route errors");
 #include "opence_content_kos.h"
 #include "../menu_native_arena.h"
 #if DCE_OPENCE_WORLD_PROBE

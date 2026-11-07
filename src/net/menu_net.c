@@ -455,7 +455,7 @@ static void native_tick(menu_t *m) {
 #endif
         if (native->failure) {
             v->reason = native->failure == OPENCE_LOBBY_REFUSED ? MENU_NATIVE_REJECTED :
-                native->route_invite && native->transport_error == XP_FAIL_ENTROPY ? MENU_NATIVE_SETUP :
+                native->route_invite && native->transport_error == OPENCE_LOBBY_ROUTE_ERROR(XP_FAIL_ENTROPY) ? MENU_NATIVE_SETUP :
                 native->transport_error == OPENCE_TRANSPORT_IN_GAME ? MENU_NATIVE_GAME_RUNNING : MENU_NATIVE_CONNECTION;
             v->status = native->failure == OPENCE_LOBBY_REFUSED ? NET_PLAY_REFUSED : NET_PLAY_LOST;
             v->lost = native->failure != OPENCE_LOBBY_DATA && v->reason != MENU_NATIVE_SETUP; v->ind.state = v->lost ? NET_IND_LOST : NET_IND_NONE;
