@@ -637,6 +637,32 @@ int main(void) {
         CHECK(b.stuck_why == MP_STUCK_NONE, "progress: no stand-still");
         world.nav = NULL;
     }
+    /* #40 (her three recorded matches: 50 of 72 BOT stuck rows were a chase with route 0/0): a hunter whose target sits where no route goes walks at the wall, is BLOCKED after
+     * MP_BOT_STUCK_TICKS, and (before) walked at it again at once, 22 recoveries a match. Now a BLOCKED chase holds MP_BOT_WALL_HOLD_TICKS (no hunt walk, still aiming), then hunts again */
+    {
+        reset(2);
+        body[1].pos[0] = 10.0f; body[1].pos[1] = 1.0f;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        b.persona = 0;   /* Zealot (90): hunts */
+        world.stuck_watch = 1;
+        world.tick = 100;
+        think(&b, 8, &o);
+        wall_on = 1; wall_x = 5.0f; body[1].vel[0] = 2.0f;   /* behind the wall, on the radar every tick; the still body never gets nearer */
+        int first = -1, second = -1, walked_in_hold = 0;
+        for (world.tick = 100 + MP_BOT_FIRE_FRESH_TICKS + 1; world.tick < 100 + 6 * MP_BOT_WALL_HOLD_TICKS; world.tick++) {
+            think(&b, 8, &o);
+            if (first < 0 && b.stuck_n == 1) first = world.tick;
+            if (first >= 0 && second < 0) {
+                if (world.tick > first + MP_BOT_UNSTICK_TICKS && world.tick < first + MP_BOT_WALL_HOLD_TICKS && o.move) walked_in_hold++;
+                if (b.stuck_n == 2) second = world.tick;
+            }
+        }
+        CHECK(first > 0 && b.state == MP_BOT_ENGAGE, "the chase was BLOCKED once");
+        CHECK(walked_in_hold == 0, "after the recovery walk it stands and holds for MP_BOT_WALL_HOLD_TICKS: no hunt walk at the wall");
+        CHECK(second >= first + MP_BOT_WALL_HOLD_TICKS + MP_BOT_STUCK_TICKS - 2 && b.stuck_n <= 4, "then it hunts again (and is blocked again after 2 s): one recovery a 7-9 s, not one a 2.7 s");
+        wall_on = 0;
+        body[1].vel[0] = 0.0f;
+    }
     /* #40 (Lead): 8 FFA bots spread on a nav grid, the bodies walking their move_to at 2.25 wu/s (the level's walk): every bot sees an enemy and fires within 10 s */
     {
         reset(8);

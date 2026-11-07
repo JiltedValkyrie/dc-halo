@@ -19,6 +19,9 @@ class MpBotStuck(unittest.TestCase):
         self.assertIn("if (!w->stuck_watch) return;", bot)   # still bodies (the brain's host tests): never
         self.assertIn("mp_bot_stuck(b, w, o);\n    mp_bot_avoid(b, w, o);", bot)   # a grenade still outranks the unstick walk
         self.assertIn("const int cap = n > rays ? 1 : rays;", bot)
+        self.assertIn("#define MP_BOT_WALL_HOLD_TICKS 150", bot)   # a BLOCKED chase stands and fires 5 s, tests/mp_bot_test.c
+        self.assertEqual(bot.count("w->tick >= b->wall_until) mp_bot_go(b, w, b->known, o);"), 2)   # both hunt walks (the zerger's and the hunter's)
+        self.assertIn("if (b->state == MP_BOT_ENGAGE) b->wall_until = w->tick + MP_BOT_WALL_HOLD_TICKS;", bot)
 
     def test_level_row(self):
         level = read("src/level.c")
