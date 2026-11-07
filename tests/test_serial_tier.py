@@ -85,7 +85,20 @@ class Wiring(unittest.TestCase):
     def test_a_parity_image_is_full_a_numbered_one_quiet(self):
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)", make)
-        self.assertIn("build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)", make)   # collision.o / objcoll.o: the verbose collision observer only (F-FRAMETIME-CATCHUP phase 2)
+        self.assertIn("build/level.o build/sfx.o build/menu_draw.o build/collision.o build/objcoll.o build/devices.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)", make)   # collision.o / objcoll.o: the verbose collision observer only (F-FRAMETIME-CATCHUP phase 2); devices.o: the ELEV rows (#36)
+
+    def test_every_file_that_tests_the_tier_gets_it(self):   # #36: devices.c ELEV rows were built with SERIAL_VERBOSE 0 on every image (no -D for devices.o)
+        make = (ROOT / "Makefile").read_text(encoding="utf-8")
+        mp = (ROOT / "mk/mp.mk").read_text(encoding="utf-8")
+        flag = next(l for l in make.splitlines() if l.endswith("EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)"))
+        mp_flag = next(l for l in mp.splitlines() if l.endswith("EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)"))
+        stamp = next(l for l in make.splitlines() if l.endswith(": $(SERIAL_STAMP)") and "level.o" in l)
+        for src in sorted((ROOT / "src").glob("*.c")):
+            if "SERIAL_VERBOSE" not in src.read_text(encoding="utf-8", errors="replace") or src.stem == "exec_hop":   # exec_hop reads it as MP_EXEC_FORCE_SWAP
+                continue
+            self.assertIn(f"build/{src.stem}.o", flag.split(":")[0].split(), src.name)
+            self.assertIn(f"build/{src.stem}.o", stamp.split(":")[0].split(), src.name)
+            self.assertIn(f"build/mp/{src.stem}.o", mp_flag.split(":")[0].split(), src.name)
 
 
 if __name__ == "__main__":
