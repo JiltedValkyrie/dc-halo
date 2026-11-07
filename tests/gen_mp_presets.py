@@ -14,7 +14,10 @@ def parse(os_dir):
     src = open(os.path.join(os_dir, "game", "game_engine.c"), encoding="utf-8", errors="replace").read().split("\n")
     d = {}
     cur = None
-    for i in range(5983, 6860):
+    first = next(i for i, l in enumerate(src) if re.search(r"struct game_variant \*build_game_variant_king\(", l))   # the builders run king ... team_rally; no fixed line window (it moved +168 with OpenCE 899219cc)
+    last = next(i for i, l in enumerate(src) if re.search(r"struct game_variant \*build_game_variant_team_rally\(", l))
+    last = next(i for i in range(last, len(src)) if src[i].startswith("}")) + 1
+    for i in range(first, last):
         l = src[i]
         m = re.search(r"struct game_variant \*build_game_variant_(\w+)\(", l)
         if m:
