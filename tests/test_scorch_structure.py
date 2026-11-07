@@ -30,8 +30,19 @@ class Wiring(unittest.TestCase):
         if "fx_needle_detonate(" in level:   # the needle patch (not in HEAD): a needle that goes off alone
             self.assertIn("if(kind==GP_EVENT_EXPLOSION && target[0]<=0.0f) {", level)
             self.assertIn("fx_needle_detonate(&fx_pool,pos,normal,target[0]<0.0f ? 0 : fx_scorch_on_structure(pos,into));", level)
-        self.assertIn("const int on_surface=fx_scorch_surface(pos,into,SCORCH_BLAST_REACH_WU,at,sn);", level)   # a blast: along the packed direction (BlastDirection), the scorch ON the surface (F-DECAL-SURFACE)
-        self.assertIn("fx_explosion_at(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,on_surface ? at : NULL,sn);", level)
+        self.assertIn("fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);", level)   # a blast: along the packed direction (BlastDirection), the scorch ON the structure (F-DECAL-SURFACE, F-DECAL-CENTRE)
+        self.assertIn("if(radius>0.0f) fx_blast(pos,NULL,radius);", level)              # a script's effect: straight down, no flat scorch at the flag
+        blast = _body(level, "static void fx_blast(const float pos[3], const float into[3], float radius) {", "\n}\n")
+        self.assertIn("const int hit = fx_scorch_surface(pos, into, SCORCH_BLAST_REACH_WU, at, sn);", blast)
+        self.assertIn("fx_explosion_at(&fx_pool, pos, radius, NULL, sn);", blast)
+        self.assertIn("scorch_fit(at, sn, rot, want, blast_fit_hover, NULL, hovers, &failed)", blast)
+        self.assertIn("if (got > 0.0f) fx_decal_rot(&fx_pool, at, sn, got, rot);", blast)
+        self.assertLess(blast.index("fx_decal_angle(&fx_pool)"), blast.index("fx_explosion_at("))   # the rotation drawn first, as fx_decal drew it before the fireball
+        surface = _body(level, "static int fx_scorch_surface(const float pos[3], const float into[3], float reach, float at[3], float n[3]) {", "\n}\n")
+        self.assertIn("coll_trace_structure(a, b, 0.0f, &w);", surface)   # structure only: a blast's ray passes props, panels and hulls (OpenCE decals.c:2305-2313)
+        self.assertNotIn("objcoll_trace", surface)
+        self.assertNotIn("devices_trace", surface)
+        self.assertIn("coll_trace_structure(a, b, 0.0f, &t)", _body(level, "static int blast_fit_hover(", "\n}\n"))
         self.assertIn("if(shot.hit_world) fx_impact_ex(&fx_pool,shot.point,shot.normal,fx_scorch_on_structure(shot.point,dirs[i]));", level)   # the player's hitscan
         self.assertIn("if (shot.hit_world) fx_impact_ex(&fx_pool, shot.point, shot.normal, fx_scorch_on_structure(shot.point, s[i].dir));", level)   # a vehicle gun
         self.assertIn("fx_impact_ex(&fx_pool, im->pos, im->normal, fx_scorch_on_structure(im->pos, fire_dir));", level)   # the free view
@@ -98,9 +109,9 @@ class BlastDirection(unittest.TestCase):
 
     def test_level_unpacks_it_for_the_probe(self):
         level = self.level
-        self.assertIn("float into[3],at[3],sn[3]={0.0f,0.0f,1.0f};scorch_dir_unpack(target+1,into);", level)
-        self.assertIn("const int on_surface=fx_scorch_surface(pos,into,SCORCH_BLAST_REACH_WU,at,sn);", level)
-        self.assertNotIn("fx_scorch_surface(pos,NULL,", level)   # a blast probes along the packed direction, never an unknown one
+        self.assertIn("float into[3];scorch_dir_unpack(target+1,into);", level)
+        self.assertIn("fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);", level)
+        self.assertNotIn("fx_blast(pos,NULL,target", level)   # a projectile's blast probes along the packed direction, never an unknown one
         self.assertIn("if(kind==GP_EVENT_EXPLOSION && target[0]<=0.0f) {", level)   # a needle has no cutoff; an area blast's packed direction is not a flag
 
     def test_the_packing_is_in_the_probe_header(self):
@@ -140,7 +151,7 @@ class ActorBullets(unittest.TestCase):
     def test_the_decal_ring_recycles(self):
         fx = (ROOT / "src/fx.c").read_text(encoding="utf8")
         self.assertIn("static const unsigned decal_cap_by_quality[FX_DECAL_QUALITY_COUNT] = { 24, 64, 128 };", fx)
-        dec = _body(fx, "void fx_decal(fx_t *fx, const float pos[3], const float normal[3], float radius) {", "\n}\n")
+        dec = _body(fx, "void fx_decal_rot(fx_t *fx, const float pos[3], const float normal[3], float radius, float rot) {", "\n}\n")
         self.assertIn("fx->decal_next = (fx->decal_next + 1) % cap;", dec)   # a ring: many rounds recycle the oldest, never overflow
 
 

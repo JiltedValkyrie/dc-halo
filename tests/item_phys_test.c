@@ -71,6 +71,22 @@ int main(void) {
     item_phys_start(&s, NULL);
     t = run(&s, pos, &none);
     CHECK(s.at_rest && t == ITEM_MAX_FALL_TICKS + 1, "no floor: guard after %u ticks", t);
+    /* F-PICKUP-STALE-PHYS: one pool slot, the same actor's drop id twice with the pool cleared between (a revert): both fall. Without the clear the second one kept the first one's rest
+     * and hung at hand height. */
+    {
+        item_phys_t slot = { { 0 }, 0, 0, 0 };
+        uint32_t slot_id = 0;
+        const uint32_t drop = 0x10000u + 7u;
+        for (int round = 0; round < 2; round++) {
+            float at[3] = { 0, 0, 1.0f };
+            CHECK(item_phys_slot(&slot, &slot_id, 1, drop, NULL) == 1, "round %d: the drop starts a fall", round);
+            CHECK(item_phys_slot(&slot, &slot_id, 1, drop, NULL) == 0, "round %d: the next frame keeps it", round);
+            run(&slot, at, &flat);
+            CHECK(slot.at_rest && fabsf(at[2]) < 1e-3f, "round %d: the drop lands, z %.4f", round, at[2]);
+            item_phys_slot(&slot, &slot_id, 0, 0, NULL);   /* the pool clears the slot */
+            CHECK(slot_id == 0, "round %d: the empty slot forgets the id", round);
+        }
+    }
     if (!failures) printf("item phys ok\n");
     return failures ? 1 : 0;
 }

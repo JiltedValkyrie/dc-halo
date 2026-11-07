@@ -29,6 +29,16 @@ static inline void item_phys_start(item_phys_t *s, const float vel[3]) {
     s->ticks = 0; s->at_rest = 0;
 }
 
+/* One pool slot (level.c pickups_physics_frame, F-PICKUP-STALE-PHYS): an empty slot forgets its id, so the same id dropped again (a revert or a reload: an actor's drop is
+ * 0x10000 + its id) starts a new fall instead of keeping the old drop's rest. OpenCE keeps the rest state per object (items.c item_update), a slot is no object. 1: (re)started. */
+static inline int item_phys_slot(item_phys_t *s, uint32_t *slot_id, int occupied, uint32_t id, const float vel[3]) {
+    if (!occupied) { *slot_id = 0; return 0; }
+    if (*slot_id == id) return 0;
+    *slot_id = id;
+    item_phys_start(s, vel);
+    return 1;
+}
+
 /* One tick. Returns 1 when the position moved. */
 static inline int item_phys_tick(item_phys_t *s, float pos[3], item_trace_fn trace, void *ctx) {
     if (s->at_rest) return 0;

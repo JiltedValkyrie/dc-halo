@@ -112,7 +112,8 @@
 #include "sndclass.h"
 #include "scorch_probe.h"
 static int fx_scorch_on_structure(const float pos[3], const float into[3]);   /* 1: the scorch may land (BSP, not a hull, door panel or scenery: src/scorch_probe.h; below) */
-static int fx_scorch_surface(const float pos[3], const float into[3], float reach, float at[3], float n[3]);   /* 1: a scorch lands, at[] on the surface the ray met (reach wu along `into`), n[] its normal */
+static void fx_blast(const float pos[3], const float into[3], float radius);   /* a blast's fireball and its scorch, fitted to the structure under it (below) */
+static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fall state, cleared at a level start and a revert (below) */
 #include "vehcoll.h"
 #include "dialogue.h"
 #include "hud.h"
@@ -17491,6 +17492,7 @@ static void draw_viewmodel(int translucent) {
  * light (flash, sparks, fire); smoke blends. One header per sheet and blend, built when the sheet first loads. */
 static pvr_poly_hdr_t fx_hdr[FX_SHEETS][2];
 static uint8_t fx_hdr_state[FX_SHEETS];   /* 0 untried, 1 ready, 2 unavailable */
+static uint16_t fx_sheet_wh[FX_SHEETS][2];   /* the sheet's texture size (F-DECAL-EDGE: draw_decals' half texel inset) */
 static uint8_t fx_hdr_tries[FX_SHEETS];   /* failed texture uploads of a sheet this load: FX_HDR_TRIES of them latch it unavailable (a lazy upload that fails once is tried again) */
 #define FX_HDR_TRIES 8
 /* Data-driven sprites (fx_particle_t.tag != 0: attachment emitters, material effects): one header pair per bitmaps.pak tag and bitmap data
@@ -17556,6 +17558,7 @@ static int fx_sheet_ready(unsigned sheet) {
                 }
                 pvr_poly_compile(&fx_hdr[sheet][additive], &c);
             }
+            fx_sheet_wh[sheet][0] = (uint16_t)e->side; fx_sheet_wh[sheet][1] = (uint16_t)TEX_H(e);
             fx_hdr_state[sheet] = 1;
         }
     }
@@ -19235,6 +19238,10 @@ static void draw_decals(void) {
     float uvs[2][4];
     fx_sprite_uv(FX_SHEET_DECAL, 0, uvs[0]);
     fx_sprite_uv(FX_SHEET_SMOKE, 0, uvs[1]);
+    /* F-DECAL-EDGE: both cells half a texel in (the scorch / bullet burn cell 0,0,.5,.5 read its neighbour at .5 and the wrap at 0; the blood's smoke cell the same,
+     * her line showed on bullets and blasts): the decal quads only, fx_sprite_uv and every particle keep the full cell */
+    scorch_uv_inset(uvs[0], fx_sheet_wh[FX_SHEET_DECAL][0], fx_sheet_wh[FX_SHEET_DECAL][1]);
+    scorch_uv_inset(uvs[1], fx_sheet_wh[FX_SHEET_SMOKE][0], fx_sheet_wh[FX_SHEET_SMOKE][1]);
     int hdr_sent = -1;   /* the header in the list: -1 none, 0 the scorch's, 1 the blood's */
     /* two passes, the scorches then the blood: one header switch per frame at most (a pool-order loop switched for every scorch / blood change) */
     for (int pass = 0; pass < 2; pass++)
@@ -19246,16 +19253,10 @@ static void draw_decals(void) {
         float fade = fx_decal_fade(d);
         if (fade <= 0.0f)
             continue;
-        float nx = d->n[0], ny = d->n[1], nz = d->n[2];
-        float rx, ry, rz;
-        if (fabsf(nz) < 0.9f) { rx = -ny; ry = nx; rz = 0.0f; }
-        else { rx = 0.0f; ry = -nz; rz = ny; }
-        float rl = shz_invf_fsrra(rx * rx + ry * ry + rz * rz);
-        rx *= rl; ry *= rl; rz *= rl;
-        float bx = ny * rz - nz * ry, by = nz * rx - nx * rz, bz = nx * ry - ny * rx;
-        shz_sincos_t spin = shz_sincosf(d->rot);
-        float tx = rx * spin.cos + bx * spin.sin, ty = ry * spin.cos + by * spin.sin, tz = rz * spin.cos + bz * spin.sin;
-        float ux = bx * spin.cos - rx * spin.sin, uy = by * spin.cos - ry * spin.sin, uz = bz * spin.cos - rz * spin.sin;
+        const float nx = d->n[0], ny = d->n[1], nz = d->n[2];
+        float tv[3], uv3[3];
+        scorch_decal_frame(d->n, d->rot, tv, uv3);   /* the frame scorch_fit tested the corners in */
+        const float tx = tv[0], ty = tv[1], tz = tv[2], ux = uv3[0], uy = uv3[1], uz = uv3[2];
         float s = d->radius, lift = 0.012f;
         float cx0 = d->pos[0] + nx * lift, cy0 = d->pos[1] + ny * lift, cz0 = d->pos[2] + nz * lift;
         /* Double multiply: the framebuffer becomes 2 * texel * framebuffer, so the black spot darkens what it hits and the sheet's grey
@@ -26385,6 +26386,7 @@ static int restore_checkpoint(void) {
     memcpy(cam,checkpoint.eye,12);yaw=checkpoint.yaw;pitch=checkpoint.pitch;campaign_armed=checkpoint.armed;
     weapon.melee_ticks=0;air_time=0;   /* no swing survives a revert */
     actor_death_reset(0);   /* M4: the bodies and the pending weapon drops belong to deaths the revert undid; the animators came back with the snapshot */
+    pickups_physics_reset();   /* F-PICKUP-STALE-PHYS: the same actor's drop after the revert falls again */
     placed_bodies_reset();  /* ... which emptied the corpse pool: the placed bodies get their one try again (apply_scripted_objects below) */
     placed_bodies_sync(1);  /* the whole set is known: the nearest bodies to the restored eye stand at once */
     player_death_reset();   /* M4: the revert clock and the dead camera end with the death (the checkpoint was saved by a living player) */
@@ -30247,10 +30249,10 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         fx_needle_detonate(&fx_pool,pos,normal,target[0]<0.0f ? 0 : fx_scorch_on_structure(pos,into));
     }
     else if(kind==GP_EVENT_EXPLOSION) {   /* the detonating projectile's damage cutoff radius; target[1..2] the packed direction into the surface it struck (gameplay.c detonate, 0 0: down) */
-        float into[3],at[3],sn[3]={0.0f,0.0f,1.0f};scorch_dir_unpack(target+1,into);
-        /* F-DECAL-SURFACE: the scorch sits ON the surface the decal's 1 wu ray meets (OpenCE decals.c:2273-2330 decal_new), none in the open; the flash and smoke stay at the centre */
-        const int on_surface=fx_scorch_surface(pos,into,SCORCH_BLAST_REACH_WU,at,sn);
-        fx_explosion_at(&fx_pool,pos,target[0]>0 ? target[0] : 2.5f,on_surface ? at : NULL,sn);
+        float into[3];scorch_dir_unpack(target+1,into);
+        /* F-DECAL-SURFACE: the scorch sits ON the surface the decal's 1 wu ray meets (OpenCE decals.c:2273-2330 decal_new), none in the open; the flash and smoke stay at the centre.
+         * F-DECAL-CENTRE: the ray sees the structure only and the quad shrinks to fit the surface (fx_blast) */
+        fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);
     }
     if(kind==GP_EVENT_CARRIER_BURST) carrier_burst(id,pos,target);   /* units.c:2689 unit_destroy -> unit_test_spawning: the body goes, the forms are queued for carrier_burst_flush */
     if(kind==GP_EVENT_PLAYER_HURT) rumble_player_damage(id,target[0]);
@@ -32053,6 +32055,11 @@ static void take_weapon_pickup(const gameplay_collected_t *c) {
 static item_phys_t pickup_phys[GP_MAX_PICKUPS];
 static uint32_t pickup_phys_id[GP_MAX_PICKUPS], pickup_phys_tick;
 static struct { uint32_t id; float vel[3]; } pickup_launch;   /* the velocity of the drop spawned next (unit_drop_item), id 0 none */
+static void pickups_physics_reset(void) {   /* F-PICKUP-STALE-PHYS: a level start and a revert refill the pool before any frame sees a slot empty */
+    memset(pickup_phys, 0, sizeof(pickup_phys));
+    memset(pickup_phys_id, 0, sizeof(pickup_phys_id));
+    pickup_launch.id = 0;
+}
 static void pickups_physics_frame(void) {
     uint32_t steps = gameplay.tick - pickup_phys_tick;
     pickup_phys_tick = gameplay.tick;
@@ -32060,12 +32067,10 @@ static void pickups_physics_frame(void) {
     if (!coll_loaded()) return;
     for (int i = 0; i < GP_MAX_PICKUPS; i++) {
         gameplay_pickup_t *p = &gameplay.pickups[i];
-        if (!p->occupied || p->model_tag || (p->kind == GP_PICKUP_SKULL && (p->id >> 24) == 0x53u)) continue;   /* a skull at its place floats; a dropped one ('T' id) falls like any drop */
-        if (pickup_phys_id[i] != p->id) {   /* a new drop in this slot: launched with the velocity its drop gave it, else from rest */
-            pickup_phys_id[i] = p->id;
-            item_phys_start(&pickup_phys[i], pickup_launch.id == p->id ? pickup_launch.vel : NULL);
-            if (pickup_launch.id == p->id) pickup_launch.id = 0;
-        }
+        if (!p->occupied) { item_phys_slot(&pickup_phys[i], &pickup_phys_id[i], 0, 0, NULL); continue; }   /* F-PICKUP-STALE-PHYS: an empty slot forgets its drop */
+        if (p->model_tag || (p->kind == GP_PICKUP_SKULL && (p->id >> 24) == 0x53u)) continue;   /* a skull at its place floats; a dropped one ('T' id) falls like any drop */
+        const int launched = pickup_launch.id == p->id;
+        if (item_phys_slot(&pickup_phys[i], &pickup_phys_id[i], 1, p->id, launched ? pickup_launch.vel : NULL) && launched) pickup_launch.id = 0;   /* a new drop in this slot: launched with the velocity its drop gave it, else from rest */
         int moved = 0;
         for (uint32_t s = 0; s < steps && !pickup_phys[i].at_rest; s++) moved |= item_phys_tick(&pickup_phys[i], p->pos, pickup_trace, NULL);
         if (moved)
@@ -33242,10 +33247,69 @@ static void decal_dist_row(const float pos[3], const float normal[3], int blood)
 static int fx_scorch_on_structure(const float pos[3], const float into[3]) {
     return fx_scorch_probe(pos, into, SCORCH_PROBE_AHEAD_WU, NULL, NULL, NULL);
 }
+/* A BLAST's scorch (F-DECAL-CENTRE, her word 2026-11-06 via Lead: a scorch wider than a prop goes on the floor, not on the prop): the decal's own 1 wu ray against the
+ * structure only, OpenCE decals.c:2305-2313 (collision_test_vector _structure | _media, no object bit): the ray passes a prop, a door panel or a hull and the scorch lands
+ * on the floor or wall behind or under it. Bullet and needle decals keep fx_scorch_on_structure (small: dropped on an object, her correction; OpenCE drops none of them). */
 static int fx_scorch_surface(const float pos[3], const float into[3], float reach, float at[3], float n[3]) {
-    int hit;
-    fx_scorch_probe(pos, into, reach, at, n, &hit);
-    return hit;
+    static const float down[3] = { 0.0f, 0.0f, -1.0f };
+    float a[3], b[3];
+    scorch_probe_segment_reach(pos, into ? into : down, reach, a, b);
+    const unsigned job = frame_profile_enter(&frame_profile, FP_PHYSICS, timer_us_gettime64());
+    coll_trace_t w;
+    coll_trace_structure(a, b, 0.0f, &w);
+    frame_profile_enter(&frame_profile, job, timer_us_gettime64());
+    if (!scorch_snap_point(a, b, w.fraction, at)) return 0;
+    n[0] = w.normal[0]; n[1] = w.normal[1]; n[2] = w.normal[2];
+    return 1;
+}
+static int blast_fit_hover(void *ctx, const float c[3], const float n[3], float *hover, float hit_n[3]) {   /* scorch_fit's corner trace: the structure along the normal */
+    (void)ctx;
+    const float a[3] = { c[0] + n[0] * SCORCH_FIT_REACH, c[1] + n[1] * SCORCH_FIT_REACH, c[2] + n[2] * SCORCH_FIT_REACH };
+    const float b[3] = { c[0] - n[0] * SCORCH_FIT_REACH, c[1] - n[1] * SCORCH_FIT_REACH, c[2] - n[2] * SCORCH_FIT_REACH };
+    coll_trace_t t;
+    if (!coll_trace_structure(a, b, 0.0f, &t) || !(t.fraction < 1.0f)) return 0;
+    *hover = t.fraction * (2.0f * SCORCH_FIT_REACH) - SCORCH_FIT_REACH;
+    hit_n[0] = t.normal[0]; hit_n[1] = t.normal[1]; hit_n[2] = t.normal[2];
+    return 1;
+}
+/* BLAST rows (SERIAL LOG FULL, the first 30 blasts of a run, Junior's fields): where it went off, the ray, the structure hit and its slope, what an object trace would have
+ * met first (the class the old probe let win: obj / dev), the scorch size wanted and placed, the four corner hovers of the last size tried and the corners that failed. */
+static void blast_row(const float pos[3], const float into[3], int hit, const float at[3], const float n[3], float want, float got, const float hovers[4], unsigned failed) {
+#if SERIAL_VERBOSE
+    static unsigned rows;
+    if (!serial_verbose || rows >= 30u) return;
+    rows++;
+    const char *cls = "bsp";
+    if (hit) {
+        float a[3], b[3], dn[3];
+        coll_trace_t o;
+        scorch_probe_segment_reach(pos, into, SCORCH_BLAST_REACH_WU, a, b);
+        const float dx = at[0] - a[0], dy = at[1] - a[1], dz = at[2] - a[2], ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2];
+        const float world = (dx * ex + dy * ey + dz * ez) / (ex * ex + ey * ey + ez * ez);
+        if (objcoll_trace(a, b, 0.0f, &o) && o.fraction < world) cls = "obj";
+        if (devices_trace(&devices, a, b, 0.0f, dn) < world) cls = "dev";
+    }
+    printf("BLAST %u: at %.2f %.2f %.2f into %.2f %.2f %.2f | %s", rows, (double)pos[0], (double)pos[1], (double)pos[2], (double)into[0], (double)into[1], (double)into[2], hit ? "hit" : "none within 1 wu");
+    if (hit)
+        printf(" %.2f %.2f %.2f n %.2f %.2f %.2f, first %s | s %.2f -> %.2f | hover %.3f %.3f %.3f %.3f failed %x", (double)at[0], (double)at[1], (double)at[2], (double)n[0], (double)n[1],
+               (double)n[2], cls, (double)want, (double)got, (double)hovers[0], (double)hovers[1], (double)hovers[2], (double)hovers[3], failed);
+    printf("\n");
+#else
+    (void)pos; (void)into; (void)hit; (void)at; (void)n; (void)want; (void)got; (void)hovers; (void)failed;
+#endif
+}
+static void fx_blast(const float pos[3], const float into[3], float radius) {
+    static const float down[3] = { 0.0f, 0.0f, -1.0f };
+    if (!into) into = down;
+    const float rot = fx_decal_angle(&fx_pool);   /* drawn where fx_decal drew it: the fireball's random numbers stay as they were */
+    float at[3] = { 0.0f, 0.0f, 0.0f }, sn[3] = { 0.0f, 0.0f, 1.0f }, hovers[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    const int hit = fx_scorch_surface(pos, into, SCORCH_BLAST_REACH_WU, at, sn);
+    fx_explosion_at(&fx_pool, pos, radius, NULL, sn);
+    const float want = fx_blast_decal_radius(radius);
+    unsigned failed = 0;
+    const float got = hit ? scorch_fit(at, sn, rot, want, blast_fit_hover, NULL, hovers, &failed) : 0.0f;
+    if (got > 0.0f) fx_decal_rot(&fx_pool, at, sn, got, rot);
+    blast_row(pos, into, hit, at, sn, want, got, hovers, failed);
 }
 static int vc_damage(void *user, int vi, float fraction) {
     (void)user;
@@ -34204,7 +34268,7 @@ static void apply_actor_op(const campaign_event_t *e) {
  * louder and panned by where the flag lies from the camera. The effect's shock wave, decals, debris and damage are not played:
  * the a10 scripts kill the staged crew themselves (ai_kill) and the port has no decal or debris system (docs/archive/campaign/CAMPAIGN_RUNTIME.md). */
 static void scripted_effect(const float pos[3],uint32_t sound,float radius) {
-    if(radius>0.0f) fx_explosion(&fx_pool,pos,radius);
+    if(radius>0.0f) fx_blast(pos,NULL,radius);   /* F-DECAL-CENTRE: was fx_explosion, a flat scorch AT the flag (in the air above a floor, her mid-air decal); now the structure 1 wu under it, fitted, or none */
     if(sound==CAMPAIGN_NONE) return;
     float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
     float dist=sqrtf(dx*dx+dy*dy+dz*dz);
@@ -37489,7 +37553,7 @@ static int campaign_begin_state(unsigned difficulty) {
     autosave_init(&autosave);campaign.saving=0;   /* main_reset_map clears saving_map (main.c:957); a new map starts with no request */
     amove_reset_all();
     if(!map_info(map_current())->alpha && gameplay_reserve(&gameplay,(campaign.spawn_count+31u)&~31u)<0) return -1;   /* the campaign's record pool, before gameplay_init (which keeps it): no default pool made and freed on the way */
-    energy_history_reset();gameplay_init(&gameplay,difficulty,7);aifire_map_reset();if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);gameplay_set_dive_ops(&level_dive_ops);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
+    energy_history_reset();gameplay_init(&gameplay,difficulty,7);pickups_physics_reset();aifire_map_reset();if(mp_mode) mp_hook_attach();gameplay_set_ping_clip_query(level_ping_clip,NULL);gameplay_set_dive_ops(&level_dive_ops);devices_init(&devices);devices_load_scenario(&devices,campaign.doors,campaign.door_count,campaign.groups,campaign.group_count);weapon_init(&weapon);
     gameplay.friendly_damage=1;   /* game_engine_friendly_damage (game_engine.c:7676): no game engine, the campaign hurts allies too; FIREFIGHT / OUTPOST do not start here and keep their ally rule */
     diag_difficulty_row();   /* F-SPAWN-DIAG: one DIFF row per level start */
     gameplay.player.god_mode=0;

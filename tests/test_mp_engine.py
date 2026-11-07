@@ -963,7 +963,7 @@ class LevelMatchWiring(unittest.TestCase):
         self.assertIn("gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode", self.lv)
 
     def test_hook_after_every_gameplay_init(self):   # gameplay_init clears the hook (gameplay.c); the match's level start puts it back at once
-        self.assertIn("gameplay_init(&gameplay,difficulty,7);aifire_map_reset();if(mp_mode) mp_hook_attach();", self.lv)
+        self.assertIn("gameplay_init(&gameplay,difficulty,7);pickups_physics_reset();aifire_map_reset();if(mp_mode) mp_hook_attach();", self.lv)   # F-PICKUP-STALE-PHYS between, no MP state
         self.assertIn("if (mp_live && gameplay_mp_get() != &mp_live->hook) printf(", self.lv)
 
     def level_block(self):   # the match level: the file's last MP block (after level_firefight)
