@@ -1521,6 +1521,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
         case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
         case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
+        case MENU_NATIVE_SETUP: st = "ONLINE SETUP NEEDED"; break;
         default: break;
         }
     }
@@ -1565,6 +1566,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         c.name = "JOIN";
         c.note = !m->mp_join_listed && (!menu_mp_join_ip(m) || !menu_mp_join_port(m)) ? "Set the host's address first." :
                  v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
+                 v->reason == MENU_NATIVE_SETUP ? "Set up online play first: turn PC CROSSPLAY off, open JOIN and press REFRESH." :
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
                  net_joined(v) ? "Waiting for the host to start the match." :
                  m->mp_join_listed && (v->lost || v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error) ? "Go back and REFRESH to try again." :

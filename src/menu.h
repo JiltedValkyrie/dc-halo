@@ -731,7 +731,7 @@ static inline int menu_mp_join_rows(const menu_t *m) { return MP_JOIN_ROWS + (m-
 #if DCE_OPENCE
 /* Native admission status, separate from DN refusal codes. No launch implied. */
 enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
-       MENU_NATIVE_GAME_PENDING, MENU_NATIVE_REJECTED, MENU_NATIVE_CONNECTION, MENU_NATIVE_GAME_RUNNING };
+       MENU_NATIVE_GAME_PENDING, MENU_NATIVE_REJECTED, MENU_NATIVE_CONNECTION, MENU_NATIVE_GAME_RUNNING, MENU_NATIVE_SETUP };
 #endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the
