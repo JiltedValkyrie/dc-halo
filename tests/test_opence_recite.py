@@ -124,6 +124,9 @@ class Recite(unittest.TestCase):
         self.assertEqual(counts["gone"], 0)
         self.assertEqual(counts["nofile"], 2)                    # main.c is no OpenCE file in the throwaway tree: untouched
         self.assertEqual(out[1:3], ["ours main.c:3 ours", "bare main.c:3 mine"])
+        (copy / "docs/k.md").write_text(chr(10).join(("a line above", "ours main.c:3 ours", "")), encoding="utf-8")   # by file|cite text: a row added above does not unprotect it
+        rc.recite(self.tree(), ["docs/k.md"], {"actions.c"}, root=copy, apply=True, report=[], bare_opence=True, ours={"docs/k.md|main.c:3"})
+        self.assertEqual((copy / "docs/k.md").read_text(encoding="utf-8").split(chr(10))[1], "ours main.c:3 ours")
         shipped = rc.ROOT / "tools/opence_recite_hand.txt"
         self.assertTrue(shipped.exists() and "=>" in shipped.read_text(encoding="utf-8"))
 

@@ -185,7 +185,7 @@ def recite(tree, files, own, root=ROOT, apply=False, counts=None, report=None, b
                 counts["same"] += 1   # no drift whoever owns the name
                 return m.group(0)
             line_key = "%s:%d" % (rel, text.count(chr(10), 0, m.start()) + 1)
-            if clash and line_key in ours:
+            if clash and (line_key in ours or "%s|%s" % (rel, m.group(0)) in ours):   # by line, or by file|cite text (stable when rows are added above)
                 counts["ours"] += 1   # listed as our own file's line (tools/opence_recite_ours.txt)
                 return m.group(0)
             if clash and not bare_opence and "opence" not in near and "open ce" not in near:
@@ -225,7 +225,7 @@ def main(argv=None):
     ap.add_argument("--source", help="OpenCE source folder (default: OPENCE_SOURCE)")
     ap.add_argument("--apply", action="store_true", help="rewrite the files (default: dry run)")
     ap.add_argument("--bare-opence", action="store_true", help="a bare main.c / hud.c with no OpenCE word is an OpenCE cite, except the lines listed in --ours")
-    ap.add_argument("--ours", default=str(ROOT / "tools" / "opence_recite_ours.txt"), help="file:line list (one per line, # comments) of bare cites that name OUR file, never re-cited")
+    ap.add_argument("--ours", default=str(ROOT / "tools" / "opence_recite_ours.txt"), help="list of bare cites that name OUR file, never re-cited: `file|cite` (e.g. docs/x.md|main.c:556, stable) or `file:line` (one per line, # comments)")
     ap.add_argument("--hand", help="file of hand-resolved cites (tools/opence_recite_hand.txt): OPENCE_FILE:OLD => NEW; applied before the automatic mapping")
     ap.add_argument("--report", help="write the ambiguous / gone list here")
     ap.add_argument("--skip", action="append", metavar="GLOB", help="a file pattern never re-cited (repeatable, added to DEFAULT_SKIP: the PR #55 network files); --skip none alone clears the defaults")
