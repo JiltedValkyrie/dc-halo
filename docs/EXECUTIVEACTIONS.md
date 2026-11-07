@@ -378,3 +378,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Gouache and Scholar joint: full v5, all three optional blocks, Scholar's softenings (227 lines, 980 words, 179 wpm over the 328 s text window, scroll x1.47). If it still reads slow, the speed knob, not more text.
 - Call: accepted; Junior wires it. Debriefs: her yes to write all 27 reports and 27 debriefs in the Mess Hall sample voice, she sees the full set before wiring. Foe line: SMALL ONES AND HOLDOUT ELITES (Scholar).
 - Why: her delegation and her yes.
+
+## 2026-11-07 OUTPOST crawl v5: resident memory waiver
+- Question: the wired crawl (227 rows, loader limit 160 -> 232) adds +3,036 B resident on every map (+2,460 B text and row table, +576 B reader buffer); outpost_story.bin +2,148 B on disc, loaded only when a report is opened.
+- Sides: Parity: PASS on loader, limits and speed math (15.98 px/s, x1.47, under OI_MAX_SPEED 50); offered an offset (weapon.c MAX_VARIANTS 64 -> 48, about 1.9 KB) or a waiver. Junior: no other file changed, speed follows the row count.
+- Call: WAIVE the +3,036 B (0.1 % of the free heap after load); no extra cut in weapon.c. Net with the F-DECAL-SIZES offset (-464 B): about +2.6 KB. The Maw and a30/b30 heap gates stay as they are (F-HEAP-GATE OPEN, perf parked by her order).
+- Why: her story order, Gouache + Scholar chose the length for reading speed; the cost is under 1 KB per 0.03 % of the floor and a variants cut risks the c40 map (40 of 48).

@@ -17,7 +17,7 @@
 #include "outpost_intro.h"
 
 #define OST_FILE "outpost_story.bin"
-#define OST_MAX_LINES 160
+#define OST_MAX_LINES 232
 #define OST_K_DOC 0
 #define OST_K_BRIEF 1
 #define OST_K_DEBRIEF 2
