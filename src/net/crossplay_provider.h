@@ -25,6 +25,7 @@ int crossplay_provider_page(int delta); /* nonzero if the page moved */
 int crossplay_provider_track(int menu_row);
 /* Copy of a joinable row; list row index on the current page. */
 int crossplay_provider_select(unsigned row, crossplay_row_t *out);
+void crossplay_provider_release(void); /* as cancel, but the link stays up for a join to take over */
 uint32_t crossplay_provider_requests(void); /* fetches started since boot */
 
 /* Platform seam: KOS in crossplay_provider_kos.c, a mock in the host test. */

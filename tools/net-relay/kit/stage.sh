@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run on the build machine (Ubuntu 24.04 userland): bash stage.sh <helper> <directory-binary> <out-dir>
 # Packs code only: never keys, approvals or VMUs.
+# <directory-binary> comes from the separate directory server repository: go build ./cmd/dce-directory
 set -euo pipefail
 helper=${1:?} directory=${2:?} out=${3:?}
 root=$(cd "$(dirname "$0")/../../.." && pwd)

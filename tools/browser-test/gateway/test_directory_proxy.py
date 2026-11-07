@@ -24,6 +24,11 @@ class DirectoryIngressTests(unittest.IsolatedAsyncioTestCase):
         self.listener.close();self.backend.close()
         await self.listener.wait_closed();await self.backend.wait_closed()
 
+    async def test_list_nonce_passes(self):
+        for query in ('?nonce='+'ab'*16,'?limit=1&nonce='+'ab'*16):
+            await self.request('/v1/dce/servers'+query)
+            self.assertEqual(self.calls[-1][0],f'GET /v1/dce/servers{query} HTTP/1.0')
+
     async def request(self,path='/v1/dce/servers?limit=16',method='GET',body=b'',key=None,extra=''):
         reader,writer=await asyncio.open_connection('127.0.0.1',self.port)
         key='d'*64 if key is None else key
@@ -46,7 +51,8 @@ class DirectoryIngressTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_auth_route_query_duplicates_and_bounds(self):
         for kwargs,status in [({'key':'wrong'},403),({'path':'/v1/dce/enrollment/challenge'},404),
-            ({'path':'/v1/dce/servers?limit=016'},404),({'method':'POST'},405),
+            ({'path':'/v1/dce/servers?limit=016'},404),
+            ({'path':'/v1/dce/servers?nonce=short'},404),({'path':'/v1/dce/servers?nonce='+'A'*32},404),({'method':'POST'},405),
             ({'extra':'Content-Length: 0\r\n'},400),({'extra':'Transfer-Encoding: chunked\r\n'},400),
             ({'path':'/v1/dce/servers/'+'a'*16,'method':'PUT'},401)]:
             self.assertEqual((await self.request(**kwargs))[0],status)

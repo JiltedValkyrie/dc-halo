@@ -48,7 +48,7 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | MP-READ | Admission read batching | 8KiB I/O, 2KiB CRC/cancel; stack separation and cost audit; runtime gate open | CODED | 2026-11-04 | [Detail](../archive/multiplayer/ADMISSION_READ_BATCHING.md) |
 | F-NET-TRANSPORT | Lazy BBA registration correction | Driver referenced; lifecycle tests pass; user authorized implementation, budget risk to final PR and runtime fit OPEN | CODED | 2026-11-04 | [BBA_LAZY_REGISTRATION.md](../archive/multiplayer/BBA_LAZY_REGISTRATION.md) |
 
-| MP-DIRECTORY-SERVICE | DCE discovery service | Signed registration, game-socket proof and optional authenticated device enrollment; source qualified, activation and paired gameplay open | CODED | 2026-11-04 | [Setup](../../tools/dce-directory-server/DCE_README.md), [Enrollment](../../tools/dce-directory-server/docs/DCE_DEVICE_ENROLLMENT.md) |
+| MP-DIRECTORY-SERVICE | DCE discovery service | Signed registration, game-socket proof and optional authenticated device enrollment; source qualified, activation and paired gameplay open | CODED | 2026-11-04 | Separate AGPL-3.0 repository, `DCE_README.md` and `docs/DCE_DEVICE_ENROLLMENT.md` there; see [the licence list](CROSSPLAY_LICENCES.md) |
 
 | MP-DIRECTORY-CLIENT | Signed DCE browser and advertising | TLS discovery, host endpoint proof and normal selected-match admission; source qualified, provisioning and runtime open | CODED | 2026-11-04 | [Runtime and costs](../archive/multiplayer/DIRECTORY_RUNTIME.md) |
 

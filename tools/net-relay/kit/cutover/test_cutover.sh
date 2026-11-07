@@ -24,6 +24,11 @@ export CUTOVER_ENV=$T/env CUTOVER_WORK=$T/work NONCE_WAIT=0 SSH_SHIM=$T/shim REM
 start() { setsid nohup "$T/fake-directory" >/dev/null 2>&1 </dev/null & sleep 0.5; }
 fail() { echo "FAIL $1"; exit 1; }
 
+# Without a shim the host key must be pinned; nothing runs otherwise.
+out=$(env -u SSH_SHIM SSH_KNOWN_HOSTS= bash "$here/directory.sh" cutover 2>&1) && fail 'ran with no pinned host key'
+grep -q SSH_KNOWN_HOSTS <<<"$out" || fail "no host key message: $out"
+grep -q accept-new "$here/directory.sh" && fail 'accept-new is back'
+
 # Good cutover.
 start
 out=$(bash "$here/directory.sh" cutover 2>&1) || fail "cutover: $out"
