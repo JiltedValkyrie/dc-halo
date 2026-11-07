@@ -1,4 +1,4 @@
 {
-  "comment": "R1 gate (the lead's ruling 2026-10-31): KB added to a map's planned AICA floor when a boot's 'AICA TIERS ... = N of M KB' row shows the planner model (tools/assets/sfx_areas.py runtime_report floor) short of what the level load pins. Set the map's value to (boot T1..T4a minus planned floor) and re-run that map's sfx step only: its quality steps (A, then S) re-plan against the smaller line; no other map's plan changes (this file is not part of sfx_tiers.json's digest). 0 = the model is trusted.",
-  "maps": {"c40": -24}
+  "comment": "R1 gate (the lead's ruling 2026-10-31): KB added to a map's planned AICA floor when a boot's 'AICA TIERS ... = N of M KB' row shows the planner model (tools/assets/sfx_areas.py runtime_report floor) short of what the level load pins. Set the map's value to (boot T1..T4a minus planned floor) and re-run that map's sfx step only: its quality steps (A, then S) re-plan against the smaller line; no other map's plan changes (this file is not part of sfx_tiers.json's digest). 0 = the model is trusted. b12 (#53 #45, 11-07): value = boot resident + the KB of the blocks NOT loaded - planned worst + 16 KB, so the plan keeps that room for combat chatter (a30 b30 b40 c40 also take the 8000 Hz voices of build_map.py AIVOX_RATE_MAPS).",
+  "maps": {"a30": 59, "a50": 113, "b30": 146, "b40": 93, "c40": 41, "d20": 81}
 }

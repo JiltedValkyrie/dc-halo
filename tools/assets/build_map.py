@@ -77,6 +77,9 @@ DIALOGUE_MAPS = {"a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"}
 # A dialogue map that streams only some categories (music.bin / aivox.bin written empty, the index holds no music loop). Empty: c10 builds the full
 # audio (her order 2026-10-29: "most people use real hardware with GDemu"); a later CD-R (gdrom) profile may cut music and unit vocals here.
 DIALOGUE_CATEGORIES = {}
+# #53 #45 (b12 boot, Lead 11-07: 0 NOT loaded, no content dropped): the unit vocalizations (aivox.bin, AICA RAM) of the maps whose sound already sits at the 11025 Hz floor
+# and still left combat chatter (*_c) out: 8000 Hz frees about 27 % of every voice block (a30 96 KB, b30 93, b40 93, c40 61). Halo: DCE DEPARTURE (sound RAM): lower voice rate.
+AIVOX_RATE_MAPS = {"a30": 8000, "b30": 8000, "b40": 8000, "c40": 8000}
 # build(): the steps run again when sfx_areas.py asks for an sfx quality re-encode (exit 2): the conversion at the planned class rates and what packs its clips.
 SFX_REENCODE_PASSES = 3   # F-BUILD-SFX-PASSES: the first sfx run + up to two re-encodes (c40 needed two, 11-07)
 SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
@@ -208,7 +211,8 @@ def steps(name):
     if name in DIALOGUE_MAPS:   # F4: every audio category (the default), the music chunk chains joined to whole streams, the bounded stream index
         order = list(table)
         at = order.index("audio") + 1
-        table["audio"] = ["tools/audio/convert_audio.py", *m] + (["--categories", DIALOGUE_CATEGORIES[name]] if name in DIALOGUE_CATEGORIES else [])
+        table["audio"] = ["tools/audio/convert_audio.py", *m] + (["--categories", DIALOGUE_CATEGORIES[name]] if name in DIALOGUE_CATEGORIES else []) \
+                         + (["--aivox-rate", str(AIVOX_RATE_MAPS[name])] if name in AIVOX_RATE_MAPS else [])
         table["stitch-music"] = ["tools/audio/stitch_music.py", *m]
         table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
         order[at:at] = ["stitch-music", "dialogue"]
