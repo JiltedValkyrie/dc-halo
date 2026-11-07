@@ -43420,7 +43420,7 @@ static int mp_level_bot_spawn(mp_run_t *r, int p, const mp_start_t *st) {
     r->gren[p - 1] = (uint8_t)mp_spawn_grenade_max(r->match.game.count, 2);   /* as the human (mp_level_human_loadout) */
     memset(&r->gthrow[p - 1], 0, sizeof(r->gthrow[p - 1]));
     gameplay.actor_camo_damage[slot] = 0.0f;
-    r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */
+    r->bot_camo[p - 1] = 0.0f; r->bot_camo_ticks[p - 1] = 0; r->bot_camo_cause[p - 1] = 0;   /* a new unit: no camouflage (units.c unit_new) */ { const int s = mp_level_bot_slot(p); if (s >= 0) gameplay.over_charging[s] = 0; }
     mp_match_bind(&r->match, p, slot);
     r->blow[p] = GP_TARGET_NONE;
     {   /* F-MP-BOT-AMMO: the human's loadout, the rifle in hand and the pistol holstered (mp_loadout.h: a new weapon's loaded / reserve rounds); the rifle keeps its old give */
@@ -43715,12 +43715,14 @@ static void mp_bot_take(mp_run_t *r, int b, int s) {
 }
 static void mp_bots_camo_tick(mp_run_t *r) {
     const int n = r->match.game.count;
-    for (int b = (int)mp_level_humans(r) - 1; b + 1 < n; b++) {   /* bot rows only: a remote human has no local powerup authority yet */
+    for (int b = 0; b + 1 < n; b++) {   /* every row but the host's own: a guest human's timer and regrowth too (players.c runs for every player); it takes its pickup in mp_level_remote_pickup (#68, the dev's 877d1df3) */
         const int s = mp_level_bot_slot(b + 1);
         if (s < 0) { r->bot_camo[b] = 0.0f; r->bot_camo_ticks[b] = 0; r->bot_camo_cause[b] = 0; continue; }
+        const int bot_row = b + 1 >= (int)mp_level_humans(r);
         mp_camo_hit(&r->bot_camo[b], r->bot_camo_ticks[b], gameplay.actor_camo_damage[s]);   /* units.c:7086: the hits since the last tick (gameplay.c cause_damage) */
         gameplay.actor_camo_damage[s] = 0.0f;
-        if (!r->bot_camo_ticks[b] && r->items_bound) {   /* players.c:3931: a camouflaged unit does not take another */
+        if (gameplay.over_charging[s] & 2u) { gameplay.over_charging[s] &= (uint8_t)~2u; r->bot_camo_ticks[b] = GP_CAMO_TICKS; r->bot_camo_cause[b] = 0; }   /* a guest took the camouflage (gameplay.c collect_inventory) */
+        else if (bot_row && !r->bot_camo_ticks[b] && r->items_bound) {   /* players.c:3931: a camouflaged unit does not take another */
             for (unsigned k = 0; k < r->items.count; k++) {
                 const mp_item_spot_t *sp = &r->items.spot[k];
                 if (sp->placement < 0) continue;
@@ -43731,7 +43733,7 @@ static void mp_bots_camo_tick(mp_run_t *r) {
                 break;
             }
         }
-        mp_bot_take(r, b, s);   /* F-MP-BOT-TAKE: health, ammo, guns */
+        if (bot_row) mp_bot_take(r, b, s);   /* F-MP-BOT-TAKE: health, ammo, guns (a guest takes its own in mp_level_remote_pickup) */
         mp_camo_tick(&r->bot_camo[b], &r->bot_camo_ticks[b], &r->bot_camo_cause[b], r->inv[b].kind[0] < WPN_TYPES ? r->camo_rate[r->inv[b].kind[0]] : 0.0f);
     }
 }
@@ -43822,12 +43824,12 @@ static void mp_level_snapshot_players(mp_run_t *r, const controls_out_t *co, net
                 s->buttons = o->buttons;
                 if (mp_prediction_host_echo(&o->prediction, (uint32_t)r->match.game.tick,
                         r->online.authority.player[p].life, &s->predicted_time)) s->flags |= NET_SNAP_PREDICTED;
-                /* Remote human powerups still need authoritative inventory/events. */
-            } else {
-                s->camo = r->bot_camo[p - 1];
-                if (r->bot_camo_ticks[p - 1]) s->unit_flags |= NET_SNAP_CAMOUFLAGED;
-                if (r->trig[p - 1].held) s->buttons |= NET_INPUT_FIRE;
-            }
+                /* Remote human powerups: below, the same bytes as a bot's. */
+                /* (camouflage, its flag) */
+            } else if (r->trig[p - 1].held) s->buttons |= NET_INPUT_FIRE;
+            s->camo = r->bot_camo[p - 1];
+            if (r->bot_camo_ticks[p - 1]) s->unit_flags |= NET_SNAP_CAMOUFLAGED;
+
             if (!a->shield_stun && a->shield > 0.0f && a->shield < a->max_shield) s->flags |= NET_SNAP_SHIELD_CHARGING;
         }
         if (s->shield <= 0.0f) s->flags |= NET_SNAP_SHIELD_DEPLETED;
@@ -44922,7 +44924,7 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
     }
     a->weapon = (uint8_t)w->kind;
     if (ev & (WPN_EV_FIRE | WPN_EV_FIRE2)) {
-        if (mp_fire_human_weapon(w, o->arms.zoom >= 0, eye, dir, slot) > 0)
+        if (mp_fire_human_weapon(w, o->arms.zoom >= 0, eye, dir, slot) > 0 && (mp_camo_fired(&r->bot_camo[p - 1], &r->bot_camo_cause[p - 1], mp_camo_decrease(w->kind < WPN_TYPES ? r->camo_ding[w->kind] : 0.0f, weapon_def(w->kind) ? weapon_def(w->kind)->flags : 0u)), 1))
             o->fired = (int32_t)gameplay.tick;
     }
     const wpn_melee_t *melee = weapon_melee(w->kind);

@@ -545,9 +545,8 @@ static void human_inventory_pickups(void) {
     CHECK(run.online.remote[0].arms.slot_kind[0]==WPN_PLASMA_PISTOL && run.online.remote[0].arms.slot_kind[1]==WPN_PISTOL);
     CHECK(body->weapon==WPN_PLASMA_PISTOL && run.online.remote[0].arms.zoom==NET_INPUT_NONE);
     CHECK(gameplay_spawn_weapon_pickup(&gameplay,404,0,WPN_PLASMA_PISTOL,0,0,128,pos)==GP_SPAWN_DEAD);
-    /* Powerups and non-CE supplies remain pending; never silently consume them. */
-    const unsigned pending[]={GP_PICKUP_HEALTH,GP_PICKUP_SHIELD,GP_PICKUP_CAMO,GP_PICKUP_SUPPLY};
-    for(unsigned i=0;i<4;i++) CHECK(gameplay_spawn_pickup(&gameplay,410+i,1,pending[i],1,pos)>=0);
+    /* FIREFIGHT's SUPPLY is the host's alone: a guest never takes it (#68). */
+    CHECK(gameplay_spawn_pickup(&gameplay,413,1,GP_PICKUP_SUPPLY,1,pos)>=0);
     run.gren[0]=0;item=gameplay_spawn_pickup(&gameplay,420,1,GP_PICKUP_GRENADE,1,pos);CHECK(item>=0);
     run.online.ticket.role=NET_ROLE_GUEST;CHECK(!mp_level_remote(&run,1)); /* a guest console has no remote to pick up for */
     run.online.ticket.role=NET_ROLE_HOST;run.match.game.p[1].in_game=0;
@@ -559,10 +558,22 @@ static void human_inventory_pickups(void) {
     memcpy(body->pos,&nan,4);mp_level_remote_pickup(&run,&run.online.remote[0],1,&a,pickup_eye);CHECK(run.gren[0]==0);memcpy(body->pos,pos,12);
     body->pos[0]+=2;mp_level_remote_pickup(&run,&run.online.remote[0],1,&a,pickup_eye);CHECK(run.gren[0]==0);memcpy(body->pos,pos,12);
     mp_level_remote_pickup(&run,&run.online.remote[0],1,&a,pickup_eye);CHECK(run.gren[0]==1 && !gameplay.pickups[item].occupied);
-    for(unsigned i=0;i<4;i++) {
-        int found=0;for(unsigned j=0;j<GP_MAX_PICKUPS;j++) found|=gameplay.pickups[j].occupied && gameplay.pickups[j].id==410+i;
+    {
+        int found=0;for(unsigned j=0;j<GP_MAX_PICKUPS;j++) found|=gameplay.pickups[j].occupied && gameplay.pickups[j].id==413;
         CHECK(found);
     }
+    /* #68 (the dev's 877d1df3, players.c player_examine_nearby_objects for every player): a guest takes health, the over shield and the camouflage on its own body */
+    body->max_body=100;body->health=40;body->max_shield=100;body->shield=50;body->shield_stun=9;gameplay.over_charging[actor_slot]=0;
+    int hp=gameplay_spawn_pickup(&gameplay,410,1,GP_PICKUP_HEALTH,50,pos);CHECK(hp>=0);
+    mp_level_remote_pickup(&run,&run.online.remote[0],1,&a,pickup_eye);
+    CHECK(!gameplay.pickups[hp].occupied && body->health>89.0f && body->health<91.0f);
+    int os=gameplay_spawn_pickup(&gameplay,411,1,GP_PICKUP_SHIELD,1,pos);CHECK(os>=0);
+    mp_level_remote_pickup(&run,&run.online.remote[0],1,&a,pickup_eye);
+    CHECK(!gameplay.pickups[os].occupied && (gameplay.over_charging[actor_slot]&1u) && body->shield_stun==0);
+    int cm=gameplay_spawn_pickup(&gameplay,412,1,GP_PICKUP_CAMO,1,pos);CHECK(cm>=0);
+    mp_level_remote_pickup(&run,&run.online.remote[0],1,&a,pickup_eye);
+    CHECK(!gameplay.pickups[cm].occupied && (gameplay.over_charging[actor_slot]&2u));
+    CHECK(run.gren[0]==1 && w->kind==WPN_PLASMA_PISTOL);   /* a powerup hands nothing to the guest's inventory */
     CHECK(!memcmp(&local,&gameplay.player,sizeof local));
     mp_authority_inventory(inv,w,run.online.remote[0].arms.slot_kind);
     CHECK(inv->weapon[0].kind==WPN_PLASMA_PISTOL && inv->weapon[1].kind==WPN_PISTOL && inv->weapon[0].age==128);
