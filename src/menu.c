@@ -607,6 +607,9 @@ void menu_sanitize(menu_t *m) {
     m->music_enabled = m->music_enabled != 0;
     m->effects_enabled = m->effects_enabled != 0;
     if (m->rumble_strength < 0 || m->rumble_strength >= RUMBLE_STRENGTH_STEPS) m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;   /* out of range: the default 75 %, never OFF */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    m->mp_crossplay &= MENU_XPLAY_LAN;   /* FIND MATCH has no such row now: an old save's bit would lock bots and Halo 2 maps with no way to clear it */
+#endif
     m->debug_info = menu_dev_image ? clamp(m->debug_info, 0, DEBUG_INFO_TIERS - 1) : 0;   /* OFF, SIMPLE, VERBOSE, ASSETS, FOGGY, KOS; a release image has no row to turn a saved panel off */
     if (!(m->unlocks & (int)MENU_UNLOCK_H2_CHIEF)) m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* the choice needs what it names */
     m->settings_row = clamp(m->settings_row, 0, menu_settings_rows(m) - 1);
