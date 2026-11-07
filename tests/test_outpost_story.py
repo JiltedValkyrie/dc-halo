@@ -229,5 +229,31 @@ class PlayerAddressTests(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+class ContractLedger(unittest.TestCase):
+    def test_the_ledger_is_one_step_dimmer_than_the_order(self):
+        """F-CONTRACT-LEDGER-DIM (Gouache 2026-11-07): the brief keeps its mixed-case 'Enemy: ... Hold ... for N waves.' line, drawn in the menu's mute colour under the order lines."""
+        draw = read("src/menu_draw.c")
+        self.assertIn("const char *note_dim;", draw)
+        self.assertEqual(draw.count("c.note = brief; c.note_dim = ledger;"), 2)   # the CONTINUE card and the CONTRACTS card
+        self.assertIn("c.note = story; c.note_dim = ledger;", draw)   # the briefing page card (its OBJECTIVE block keeps the one-run text)
+        self.assertEqual(draw.count("c->note_dim, MW_MUTE"), 2)   # the panel card and the two-column card: the ledger in MW_MUTE
+        self.assertIn("#define MW_MUTE     0xff808e98u", read("src/menu_widgets.h"))   # the menu's mute colour
+        self.assertIn('"Enemy: %s. Hold %s for 10 waves%s."', draw)
+        self.assertIn("#define PANEL_DIM_LINES 2", draw)   # the panel reserves 3 + 2 note lines when a ledger run is there (geometry measured below)
+        self.assertEqual(draw.count("mw_wrap_fit2("), 2)   # panel card and two-column card: story and ledger under ONE fit, never the ledger alone at the floor
+
+    @unittest.skipUnless(CC and PACK.exists(), "needs a compiler and fonts.pak")
+    def test_the_geometry_on_the_real_briefings(self):
+        """F-CONTRACT-LEDGER-DIM (Parity: the dim run overflowed): all 27 briefings + ledgers through mw_wrap_fit2 with the panel's numbers: contract 1 is 5 lines at 100 %, none draws below the room."""
+        with tempfile.TemporaryDirectory() as directory:
+            exe, story = Path(directory) / "ledger_fit_test.exe", Path(directory) / "outpost_story.bin"
+            subprocess.run([sys.executable, str(ROOT / "tools" / "assets" / "outpost_story.py"), "-o", str(story)], check=True, capture_output=True)
+            subprocess.run([CC, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-include", str(ROOT / "tests" / "host_no_dialogs.h"), "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party" / "sh4zam" / "include"),
+                            str(ROOT / "tests" / "ledger_fit_test.c"), str(ROOT / "src" / "menu_widgets.c"), str(ROOT / "src" / "font.c"), "-o", str(exe), "-lm"], check=True)
+            run = subprocess.run([str(exe), str(PACK), str(story)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("contract 1: 5 lines at 100 %, last baseline 156 (room 156)", run.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
