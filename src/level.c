@@ -25058,7 +25058,7 @@ static ft_frame_t ft;   /* this frame's steps and tick timings; ft_frame_end cle
 static uint64_t ft_t0, ft_c0, ft_phys_prev_us[PS_PARTS];
 static uint32_t ft_phys_prev_calls[PS_PARTS], ft_phys_us[PS_PARTS], ft_phys_calls[PS_PARTS];   /* this frame's FP_PHYSICS split (microseconds, entries) */
 static const char *const ft_part_name[PS_PARTS] = { "out", "plyr", "dev", "veh", "settle", "walk", "move", "probe", "corpse", "trace", "sight" };
-typedef struct { unsigned frames, hist[5], steps, full, drop0, probes, probe_steps, moves, mover_us, worst_us, f_us, log_us, log_bytes, obs; float worst_pos[3]; int worst_map; } ft_window_t;
+typedef struct { unsigned frames, hist[5], steps, full, dropped, probes, probe_steps, moves, mover_us, worst_us, f_us, log_us, log_bytes, obs; float worst_pos[3]; int worst_map; } ft_window_t;
 static ft_window_t ft_win;
 #define FT_RING_LINES 13u
 #define FT_LINE 240u
@@ -25087,7 +25087,9 @@ static void ft_before_update(float dt) {   /* just before gameplay_update */
     ft.owed = (unsigned)((gameplay.accumulator + dt + 0.000001f) * (1.0f / GP_STEP));
     ft.cap = gameplay_step_cap; ft.drop0 = gameplay.dropped_ticks;
 }
-static void ft_after_update(void) { if (gameplay_tick_hook) ft.clamp = gameplay.dropped_ticks - ft.drop0; }
+/* F-FRAMESUM-UNDERFLOW: gameplay.dropped_ticks is gameplay state, gameplay_init zeroes it (a map start) and a checkpoint revert copies an older count back, so a count taken
+ * across frames wrapped to about 4e9 (FRAMESUM dropped, HITCHX1 clamp). Drops happen only inside gameplay_update (gameplay.c:4475): the frame's own delta, guarded, and the window sums it. */
+static void ft_after_update(void) { if (gameplay_tick_hook) ft.clamp = gameplay.dropped_ticks >= ft.drop0 ? gameplay.dropped_ticks - ft.drop0 : 0u; }
 static void ft_phys_sample(int fresh) {   /* once a frame in physdiag_frame, BEFORE the window resets phys_split: this frame's share */
     if (fresh) ftl_reset();
     for (unsigned i = 0; i < PS_PARTS; i++) {
@@ -25267,7 +25269,7 @@ static void ft_window_row(void) {
     const double fr = w->frames ? (double)w->frames : 1.0;
     char b[FT_LINE + 80];
     snprintf(b, sizeof(b), "FRAMESUM map %d frames %u F<33 %u <50 %u <67 %u <100 %u >=100 %u | steps/fr %.2f at-cap %u dropped %lu | cap %u/%u %s | mover/tick mv %.1f pr %.1f/%.1f us %lu | worst %lu ms at %.0f %.0f %.0f",
-           w->worst_map, w->frames, w->hist[0], w->hist[1], w->hist[2], w->hist[3], w->hist[4], (double)w->steps / fr, w->full, (unsigned long)(gameplay.dropped_ticks - w->drop0),
+           w->worst_map, w->frames, w->hist[0], w->hist[1], w->hist[2], w->hist[3], w->hist[4], (double)w->steps / fr, w->full, (unsigned long)w->dropped,
            gameplay_step_cap, (unsigned)GP_MAX_STEPS, catchup.reduced ? "HALF" : "FULL", w->steps ? (double)w->moves / (double)w->steps : 0.0, w->steps ? (double)w->probes / (double)w->steps : 0.0,
            w->steps ? (double)w->probe_steps / (double)w->steps : 0.0, (unsigned long)(w->steps ? w->mover_us / w->steps : 0u), (unsigned long)(w->worst_us / 1000u),
            (double)w->worst_pos[0], (double)w->worst_pos[1], (double)w->worst_pos[2]);
@@ -25280,7 +25282,7 @@ static void ft_frame_diag(const uint32_t f_us) {   /* the histogram, the 120-fra
     if (ftl_active) ftl_fold();
     if (FT_ON()) {
         ft_window_t *w = &ft_win;
-        if (!w->frames) w->drop0 = gameplay.dropped_ticks;
+        w->dropped += ft.clamp;
         w->hist[f_us < 33334u ? 0 : f_us < 50000u ? 1 : f_us < 66667u ? 2 : f_us < 100000u ? 3 : 4]++;
         w->f_us += f_us; w->log_us += lg_us; w->log_bytes += lg_bytes; w->obs += ftl_obs_n;
         w->steps += (unsigned)sim_gp_f; w->full += sim_gp_f >= gameplay_step_cap && gameplay_step_cap > 0;
