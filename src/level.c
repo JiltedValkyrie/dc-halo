@@ -1402,6 +1402,7 @@ static struct {
     float pos[3], yaw;         /* its base: the ring's centre */
     uint32_t weapons;          /* WPN_* bits the WEAPONS tab offers: the host's pak holds the world and the first person model */
     uint32_t loot_spent;       /* SUPPLY of this run's crates the terminal spent (firefight_outpost_award pays the rest into the BALANCE) */
+    uint8_t adren_bought, adren_used, adren_block;   /* #80 GEAR: ADRENALINE bought / used this run (FFT_ADRENALINE_MAX bought at most; reset with the run, never saved); block: the kill floor / volume killed the player where he cannot stand, no revive */
     uint32_t veh_serial[FFT_VEHICLE_KINDS];   /* the bought vehicle of each kind, 0 none */
     char note[40]; float note_left;           /* the menu's last line (bought, too little SUPPLY ...) and its seconds */
 } ff_term;
@@ -29358,6 +29359,7 @@ static void firefight_bot_revive(unsigned i) {
 
 /* The player revived: up again with half the health and shield, invulnerable for two seconds (level_view reads ff_invuln_left). player_death_reset ends the dead camera, the corpse and the clock. */
 static void firefight_player_up(void) {
+    ff_term.adren_block = 0;
     gameplay.player.dead = 0;
     gameplay.player.health = 100.0f * FFV_HEALTH;
     gameplay.player.shield = 100.0f * FFV_SHIELD;
@@ -29399,6 +29401,15 @@ static void firefight_allies_frame(float dt) {
     }
     for (unsigned i = 0; i < FFA_BOTS; i++) ff_allies.bot[i].boarding = ff_veh.board[i] != 0;   /* walking to a Warthog seat: ffa_frame leaves it to the boarding code below */
     for (unsigned i = 0; i < FFA_BOTS; i++) ff_allies.regroup[i] = (uint8_t)(ff.chat.regroup_until[i] > ff.chat.clock);   /* a fresh FOLLOW order: no tactics, he comes */
+    if (fft_adrenaline_revive(gameplay.player.dead, ff_allies.player_state == FFA_ALIVE, ff_term.adren_bought, ff_term.adren_used, ff_term.adren_block)) {   /* #80 ADRENALINE: before ffa_frame downs him, friends alive or not */
+        ff_term.adren_used++;
+        firefight_player_up();
+        gameplay_debug_give(&gameplay, 1, 0);   /* the over shield pickup's own state (gameplay.c GP_PICKUP_SHIELD), no gate; a charge already running is the same flag, not a second one */
+        char note[40];
+        snprintf(note, sizeof(note), "ADRENALINE  %u LEFT", (unsigned)(ff_term.adren_bought - ff_term.adren_used));
+        firefight_say(note);
+        printf("OUTPOST ADRENALINE: revived in place, %u of %u charges left\n", (unsigned)(ff_term.adren_bought - ff_term.adren_used), (unsigned)ff_term.adren_bought);
+    }
     int res[FFA_BOTS + 1];
     ffa_frame(&gameplay, &ff_allies, dt, ff.dir.clock, gameplay.player.crouched, res);
     firefight_bots_steer(dt);   /* C01: the walk of each bot through src/ai.c's chase steering (its stuck detour) */
@@ -30633,7 +30644,7 @@ static void firefight_kill_volumes(void) {
     if (ff_nogo_kills(a->nogo, cam)) { printf("FIREFIGHT kill volume: the player fell at (%.1f, %.1f, %.1f)\n", (double)cam[0], (double)cam[1], (double)cam[2]);
         float to[3];   /* her ruling (2026-10-26, M3): the fall is fatal and the player is put back on his last ground and dies THERE, so he is downed where a friend can reach him and be revived (as the kill floor does) */
         if (okz_place(&okz_player, NULL, to) && !ff_nogo_cell(a->nogo, to[0], to[1])) firefight_killz_player_to(to);
-        else if (ff_allies_ready) ffa_player_lost(&ff_allies);   /* no safe ground on record (or it is a no-go cell, where the revive walk would follow him): dead for good, as before */
+        else { ff_term.adren_block = 1; if (ff_allies_ready) ffa_player_lost(&ff_allies); }   /* #80: no ADRENALINE revive where he cannot stand; no safe ground on record (or it is a no-go cell, where the revive walk would follow him): dead for good, as before */
         gameplay_damage_player(&gameplay, 10000, &combat_world);
     }
 }
@@ -30661,6 +30672,7 @@ static void firefight_killz(void) {
         if (okz_below(feet[2], floor_z)) {
             float to[3];
             if (okz_place(&okz_player, NULL, to)) firefight_killz_player_to(to);
+            else ff_term.adren_block = 1;   /* #80: nowhere to stand: an ADRENALINE revive would fall again and burn every charge */
             gameplay_damage_player(&gameplay, 10000.0f, &combat_world);
         }
     }
@@ -32703,7 +32715,10 @@ static int firefight_terminal_vehicle_alive(unsigned kind) {
     if (vi < 0 || (vehicles.v[vi].flags & VEH_F_DEAD)) { ff_term.veh_serial[kind] = 0; return 0; }
     return 1;
 }
+static int firefight_terminal_charged(void) { return gameplay.player.shield > 100.0f || gameplay.player.over_charging || gameplay.player.shield_off || gameplay.player.dead; }   /* the pickup's gate (gameplay.c GP_PICKUP_SHIELD) */
+static const fft_item_t *firefight_terminal_item(unsigned tab, unsigned idx) { return tab == FFT_TAB_WEAPONS ? &fft_weapons[idx] : tab == FFT_TAB_VEHICLES ? &fft_vehicles[idx] : &fft_gear[idx]; }
 static int firefight_terminal_row_state(unsigned tab, const fft_item_t *it) {
+    if (tab == FFT_TAB_GEAR) return fft_gear_state(firefight_terminal_balance(), it->cost, it->item, ff_term.adren_bought, firefight_terminal_charged());
     if (tab == FFT_TAB_WEAPONS) return fft_row_state(firefight_terminal_balance(), it->cost, weapon_has(&weapon, it->item), 0);
     unsigned live = 0;
     for (unsigned k = 0; k < FFT_VEHICLE_KINDS; k++) live += (unsigned)firefight_terminal_vehicle_alive(k);
@@ -32716,8 +32731,9 @@ static void firefight_terminal_buy(void) {
     const unsigned n = firefight_terminal_rows(rows);
     if (ff_term_menu.row >= n) return;
     const unsigned tab = ff_term_menu.tab;
-    const fft_item_t *it = tab == FFT_TAB_WEAPONS ? &fft_weapons[rows[ff_term_menu.row]] : &fft_vehicles[rows[ff_term_menu.row]];
+    const fft_item_t *it = firefight_terminal_item(tab, rows[ff_term_menu.row]);
     const int st = firefight_terminal_row_state(tab, it);
+    if (st == FFT_MAX || st == FFT_CHARGED) { firefight_terminal_note(st == FFT_MAX ? "NO MORE THIS RUN" : "ALREADY CHARGED"); return; }
     if (st != FFT_OK) { firefight_terminal_note(st == FFT_SHORT ? "NOT ENOUGH SUPPLY" : st == FFT_OWNED ? (tab == FFT_TAB_WEAPONS ? "YOU CARRY IT" : "ONE IS OUT ALREADY") : "TWO VEHICLES ARE OUT"); return; }
     char line[40];
     if (tab == FFT_TAB_WEAPONS) {
@@ -32739,6 +32755,10 @@ static void firefight_terminal_buy(void) {
         viewmodel_init(); zoom_level = -1;
         campaign_armed = 1;
         if (d->pickup_sound != WPN_NONE) sfx_play(d->pickup_sound, 255, 128);
+    } else if (tab == FFT_TAB_GEAR) {   /* #80: the spend, then the effect (a charge to hold, or the over shield now) */
+        if (!fft_spend(&outpost.supply, ff.loot_supply, &ff_term.loot_spent, it->cost)) return;
+        if (it->item == FFT_G_ADRENALINE) ff_term.adren_bought++;
+        else gameplay_debug_give(&gameplay, 1, 0);
     } else {
         const int type = firefight_terminal_vehicle_type(it->item);
         if (type < 0) return;
@@ -32824,13 +32844,17 @@ static void firefight_terminal_draw(void) {
     const unsigned n = firefight_terminal_rows(rows);
     if (!n) mw_text_fit(s, MW_FONT_SMALL, 54, 120, ff_term_menu.tab == FFT_TAB_WEAPONS ? "Nothing to buy on this host." : "No vehicle to buy on this run.", MW_MUTE, 530, 100, 80, 0);
     for (unsigned r = 0; r < n; r++) {
-        const fft_item_t *it = ff_term_menu.tab == FFT_TAB_WEAPONS ? &fft_weapons[rows[r]] : &fft_vehicles[rows[r]];
+        const fft_item_t *it = firefight_terminal_item(ff_term_menu.tab, rows[r]);
         const int st = firefight_terminal_row_state(ff_term_menu.tab, it);
         const int base = 126 + (int)r * 32;
         if (r == ff_term_menu.row) mw_selected_bar(s, 48, base - 22, 544, 30, 0);
         const uint32_t argb = st != FFT_OK ? MW_FAINT : r == ff_term_menu.row ? MW_WHITE : MW_ITEM;   /* locked rows grey */
-        mw_text_fit(s, MW_FONT_ITEM, 62, base, it->name, argb, 330, MW_ITEM_SCALE, 70, 0);
-        if (st == FFT_OWNED) snprintf(line, sizeof(line), ff_term_menu.tab == FFT_TAB_WEAPONS ? "CARRIED" : "OUT");
+        if (ff_term_menu.tab == FFT_TAB_GEAR && it->item == FFT_G_ADRENALINE) snprintf(line, sizeof(line), "%s  %u HELD", it->name, (unsigned)(ff_term.adren_bought - ff_term.adren_used));   /* the charges not used yet */
+        else snprintf(line, sizeof(line), "%s", it->name);
+        mw_text_fit(s, MW_FONT_ITEM, 62, base, line, argb, 330, MW_ITEM_SCALE, 70, 0);
+        if (st == FFT_MAX) snprintf(line, sizeof(line), "MAX");
+        else if (st == FFT_CHARGED) snprintf(line, sizeof(line), "CHARGED");
+        else if (st == FFT_OWNED) snprintf(line, sizeof(line), ff_term_menu.tab == FFT_TAB_WEAPONS ? "CARRIED" : "OUT");
         else if (st == FFT_LIMIT) snprintf(line, sizeof(line), "LIMIT");
         else snprintf(line, sizeof(line), "%u", (unsigned)it->cost);
         mw_text_fit(s, MW_FONT_ITEM, 578, base, line, argb, 160, MW_ITEM_SCALE, 70, 1);
