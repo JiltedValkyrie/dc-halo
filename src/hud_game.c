@@ -852,7 +852,10 @@ static void draw_messages(int now) {
                     int length;
                     runs[count].icon = -1;
                     runs[count].text[0] = 0;
-                    if (items && hud_string_get(items, size, swap_item, &text, &length)) to_ascii(text, length, runs[count].text, sizeof(runs[count].text));
+                    if (items && hud_string_get(items, size, swap_item, &text, &length)) {
+                        const int skip = hud_item_name_skip(text, length);   /* the pickup line names the weapon after "Picked up " */
+                        to_ascii(text + skip, length - skip, runs[count].text, sizeof(runs[count].text));
+                    }
                     count++;
                 }
                 else if (count < 18) count += expand_icon(raw[i].icon, message, &runs[count]);
