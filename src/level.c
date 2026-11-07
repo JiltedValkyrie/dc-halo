@@ -4295,7 +4295,7 @@ static void compute_visibility(void) {
                     visible[o] = 1;
         }
     }
-    if (!inside_any || (!pvs && h2_pak_file)) {   /* outside the level (fly mode): all of it. #92: a Halo 2 arena (no decoded PVS, convert_h2bsp.py) starts from every cluster; the portal walk below narrows it */
+    if (!inside_any) {   /* outside the level (fly mode): all of it */
         for (uint32_t c = 0; c < counts[1]; c++) visible[c] = 1;
     } else if (!pvs) {   /* no visibility data on the disc: the old guess, the home cluster and what its portals reach in three hops */
         visible[home] = 1;
@@ -4316,7 +4316,7 @@ static void compute_visibility(void) {
     vis_pvs_f = 0;
     for (uint32_t c = 0; c < counts[1] && c < 256; c++) vis_pvs_f += visible[c];
     /* narrow the PVS (from anywhere in the cluster) to what the portals let through from here and this way */
-    portal_rects_on = portal_cull && (pvs || h2_pak_file) && inside_any && counts[5] && counts[6] && portal_adj_items;   /* #92: the H2 arena's portals are its only visibility data */
+    portal_rects_on = portal_cull && pvs && inside_any && counts[5] && counts[6] && portal_adj_items;
     if (portal_rects_on) {
         static const float screen[4] = { -1.0f, -1.0f, 1.0f, 1.0f };
         uint8_t pvs_set[256];
