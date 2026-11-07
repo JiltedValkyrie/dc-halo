@@ -75,6 +75,8 @@ export async function proxyDeviceEnrollment(request, env, session, fetcher = fet
     } catch { return answer(controller.signal.aborted ? 504 : 400, "Invalid device setup request"); }
     const headers = new Headers({ "X-Halo-Bridge-Key": env.GUEST_GATEWAY_KEY, "X-Halo-Session": session.id,
       "X-Halo-Session-Expires": String(session.expiresAt), "Content-Type": "application/json" });
+    // The gateway counts new identities per client from this tag and never sees the address.
+    if (typeof session.client === "string" && /^[0-9a-f]{32}$/.test(session.client)) headers.set("X-Halo-Client", session.client);
     let response;
     try {
       response = await fetcher(gateway, { method: "POST", headers, body: body === null ? undefined : JSON.stringify(body),

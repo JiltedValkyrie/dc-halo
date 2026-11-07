@@ -5,7 +5,6 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | ID | Name | Short description | Status | Date | Detail |
 |---|---|---|---|---|---|
 | F-MP-MEMORY | MP ELF memory | Link offset and per-map boot rows | PARTLY | 2026-11-07 | [MP_MEMORY.md](../archive/multiplayer/MP_MEMORY.md) |
-| MP-ROADMAP | Multiplayer roadmap | Open build items and owner decisions | LIVING | 2026-11-07 | [MP_ROADMAP.md](../plans/MP_ROADMAP.md) |
 | MP-BROWSER-TEST | Browser test utility | Browser Flycast test page, Worker and gateway | LIVING | 2026-11-07 | [BROWSER_TEST_UTILITY.md](../archive/multiplayer/BROWSER_TEST_UTILITY.md) |
 | F-PVP-DCE-DIRECTORY | DCE authenticated directory response | Typed response + actual native crypto provider, unlinked; TLS/UI open | PARTLY | 2026-11-04 | [Checkpoint](../archive/multiplayer/DCE_DIRECTORY_REQUEST.md) |
 | F-PVP-VMU-LEADERBOARD | VMU match leaderboard | Readable live kills, deaths and K/D in the existing VMU art direction; separate demo track | CODED | 2026-11-04 | [Plan](../archive/multiplayer/PVP_MODERN_PLAN.md#separate-track-vmu-multiplayer-leaderboard-2026-11-04) |
@@ -19,7 +18,6 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | MP-07 | Network code: start here (for the network developer) | What works, what is not wired, file map, localhost demo, agreed design and cost, rules | LIVING | 2026-11-03 | [NET_START_HERE.md](../archive/multiplayer/NET_START_HERE.md) |
 | MP-08 | MP percent log (MP version label) | Scholar + Parity percent per commit, Lead's MP version (0.M.P); the label in the MP image names | LIVING | 2026-11-03 | [MP_PERCENT.md](../archive/multiplayer/MP_PERCENT.md) |
 | MP-09 | MP percent basis (Scholar) | 11 milestones with weights, count only booted and proven | LIVING | 2026-11-03 | [MP_PERCENT_BASIS.md](../archive/multiplayer/MP_PERCENT_BASIS.md) |
-| MP-07 | Network code: start here (for the network developer) | What works, what is not wired, file map, localhost demo, agreed design and cost, rules | LIVING | 2026-11-03 | [NET_START_HERE.md](../archive/multiplayer/NET_START_HERE.md) |
 | MP-10 | MP phase 2: all maps, 1:1 modes + settings, provisional LAN | Her orders 11-03: map port, mode parity, LAN; section map for the files below | LIVING | 2026-11-03 | [MP_PHASE2.md](../archive/multiplayer/MP_PHASE2.md) |
 | MP-11 | MP user notes 1 (her b3 play) + Lead plan | Her 11-03 notes in P0 / P1 / P2 order, shots 106 / 107 | LIVING | 2026-11-03 | [MP_USER_NOTES_1.md](../archive/multiplayer/MP_USER_NOTES_1.md) |
 | MP-12 | MP parity gaps: engine vs OpenCE game_engine*.c | C / H / ADAPT / DEPARTURE table (Parity, docs only) | LIVING | 2026-11-03 | [MP_PARITY_GAPS.md](../archive/multiplayer/MP_PARITY_GAPS.md) |
@@ -45,14 +43,14 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | MP-32 | OpenCE replication model | Reference for the netplay spike; lockstep vs host-authoritative | LIVING | 2026-11-03 | [OPENCE_REPLICATION_MODEL.md](../archive/multiplayer/OPENCE_REPLICATION_MODEL.md) |
 | MP-PVP-10 | DC baseline and OpenCE crossplay | DC host/join, native admission and corrected T/T+1 input stamps; gameplay integration pending | PARTLY | 2026-11-03 | [PVP_MODERN_PLAN.md](../archive/multiplayer/PVP_MODERN_PLAN.md) |
 | MP-PVP-11 | Native tick scheduler | Bounded clock/life reset and completed-tick contract; unlinked, gameplay integration pending | CODED | 2026-11-04 | [NATIVE_TICK_SCHEDULER.md](../archive/multiplayer/NATIVE_TICK_SCHEDULER.md) |
-
 | MP-READ | Admission read batching | 8KiB I/O, 2KiB CRC/cancel; stack separation and cost audit; runtime gate open | CODED | 2026-11-04 | [Detail](../archive/multiplayer/ADMISSION_READ_BATCHING.md) |
 | F-NET-TRANSPORT | Lazy BBA registration correction | Driver referenced; lifecycle tests pass; user authorized implementation, budget risk to final PR and runtime fit OPEN | CODED | 2026-11-04 | [BBA_LAZY_REGISTRATION.md](../archive/multiplayer/BBA_LAZY_REGISTRATION.md) |
-
-| MP-DIRECTORY-SERVICE | DCE discovery service | Signed registration, game-socket proof and optional authenticated device enrollment; source qualified, activation and paired gameplay open | CODED | 2026-11-04 | Separate AGPL-3.0 repository, `DCE_README.md` and `docs/DCE_DEVICE_ENROLLMENT.md` there; see [the licence list](CROSSPLAY_LICENCES.md) |
-
+| MP-DIRECTORY-SERVICE | DCE discovery service | Signed registration, game-socket proof and optional authenticated device enrollment; source qualified, activation and paired gameplay open | CODED | 2026-11-04 | Separate AGPL-3.0 repository, `DCE_README.md` and `docs/DCE_DEVICE_ENROLLMENT.md` there; see [the licence list](../archive/multiplayer/CROSSPLAY_LICENCES.md) |
 | MP-DIRECTORY-CLIENT | Signed DCE browser and advertising | TLS discovery, host endpoint proof and normal selected-match admission; source qualified, provisioning and runtime open | CODED | 2026-11-04 | [Runtime and costs](../archive/multiplayer/DIRECTORY_RUNTIME.md) |
-
 | MP-DIR-DIAG | Publication diagnostics | Numeric phase/status/proof counters, cap8; source tests/review PASS, target/runtime pending | CODED | 2026-11-04 | [Detail](../archive/multiplayer/DIRECTORY_PUBLISH_DIAGNOSTICS.md) |
-
 | F-PVP-CHUPATHINGY | Optional native crossplay and public catalog | Native runtime integrated; public browse/invite join required; SDK, link and live-game gates open | PARTLY | 2026-11-06 | [POC](../archive/multiplayer/CHUPATHINGY_SPIKE.md), [target](../archive/multiplayer/CHUPATHINGY_TARGET_DESIGN.md), [handover](../archive/multiplayer/HANDOVER_CHUPATHINGY_20261106.md) |
+| MP-XP-HW | Crossplay hardware test | Test plan for a real console | LIVING | 2026-11-07 | [CHUPATHINGY_HARDWARE_TEST.md](../archive/multiplayer/CHUPATHINGY_HARDWARE_TEST.md) |
+| MP-XP-POC | Crossplay spike checkpoint | Where the spike stood | DONE | 2026-11-07 | [CHUPATHINGY_POC_CHECKPOINT.md](../archive/multiplayer/CHUPATHINGY_POC_CHECKPOINT.md) |
+| MP-CONSOLE-ID | Console identity | How a console gets and keeps its key | LIVING | 2026-11-07 | [CONSOLE_IDENTITY.md](../archive/multiplayer/CONSOLE_IDENTITY.md) |
+| MP-XP-BUDGET | Crossplay tunnel budget | RAM and CPU the tunnel costs | LIVING | 2026-11-07 | [CROSSPLAY_TUNNEL_BUDGET.md](../archive/multiplayer/CROSSPLAY_TUNNEL_BUDGET.md) |
+| MP-DIR-FETCH | Directory fetch diagnostics | Counters for reading the server list | LIVING | 2026-11-07 | [DIRECTORY_FETCH_DIAGNOSTICS.md](../archive/multiplayer/DIRECTORY_FETCH_DIAGNOSTICS.md) |

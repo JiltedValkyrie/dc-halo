@@ -11,7 +11,6 @@ registered here is class "public": the directory holds those to their own small 
 """
 import asyncio
 from collections import deque
-import datetime
 import hashlib
 import ipaddress
 import json
@@ -23,11 +22,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../gateway'))
-from enrollment import EnrollmentError, EnrollmentRelay, key_id, valid_public
+from enrollment import EnrollmentError, EnrollmentRelay
+from enrollment_policy import EnrollmentPolicy
 
 ROUTE = re.compile(r'/v1/public-enrollment/(config|challenge|register)')
 PER_MINUTE, PER_ADDRESS_DAY, ADDRESSES = 10, 3, 4096
 PER_48_MINUTE, PER_48_DAY = 40, 12
+RELAY_SESSIONS, RELAY_PENDING = 1024, 256   # rows are small; one per client group here, one per browser session on the gateway
 
 
 def address_groups(address):
@@ -43,39 +44,13 @@ def address_groups(address):
 
 class PublicEnrollment:
     def __init__(self, relay, state, revoked, daily, clock=time.time):
-        self.relay, self.state, self.revoked, self.daily, self.clock = relay, Path(state), Path(revoked), daily, clock
-        self.salt, self.session_salt = secrets.token_bytes(32), secrets.token_bytes(32)
-        self.minutes, self.new_today = {}, {}
-        self.day, self.count = self.load()
-
-    def today(self):
-        return datetime.datetime.fromtimestamp(self.clock(), datetime.timezone.utc).strftime('%Y-%m-%d')
-
-    def load(self):
-        try:
-            value = json.loads(self.state.read_text())
-            return value['day'], int(value['count'])
-        except (OSError, ValueError, KeyError):
-            return self.today(), 0
-
-    def save(self):
-        temp = str(self.state)+'.new'
-        with open(temp, 'w') as f:
-            json.dump({'day': self.day, 'count': self.count}, f)
-        os.replace(temp, self.state)
-
-    def is_revoked(self, public):
-        try:
-            return key_id(public) in self.revoked.read_text().split()
-        except OSError:
-            return False
+        self.relay, self.clock = relay, clock
+        self.policy = EnrollmentPolicy(state, revoked, daily, clock)
+        self.session_salt = secrets.token_bytes(32)
+        self.minutes = {}
 
     def limit(self, address):
-        if self.today() != self.day:
-            self.day, self.count = self.today(), 0
-            self.new_today.clear()
-            self.save()
-        groups = [(hashlib.sha256(self.salt+name.encode()).digest()[:12], minute, day)
+        groups = [(self.policy.group_tag(name), minute, day)
                   for name, minute, day in address_groups(address)]
         now = self.clock()
         rows = []
@@ -101,18 +76,17 @@ class PublicEnrollment:
         groups = self.limit(address)
         if action == 'config':
             return self.relay.configuration()
-        if not isinstance(body, dict) or not valid_public(body.get('publicKey')) or self.is_revoked(body['publicKey']):
-            raise EnrollmentError(403 if isinstance(body, dict) and valid_public(body.get('publicKey')) else 400)
+        caps = [(tag, day) for tag, _, day in groups]
+        if not isinstance(body, dict):
+            raise EnrollmentError(400)
         # Refuse before spending anything once the day's identities are gone.
-        if self.count >= self.daily or any(self.new_today.get(tag, 0) >= day for tag, _, day in groups):
-            raise EnrollmentError(429)
-        session = hashlib.sha256(self.session_salt+body['publicKey'].encode()).hexdigest()
+        self.policy.check(body.get('publicKey'), caps)
+        # One table row per client group, not per key: a stranger's made-up keys cannot fill the tables (S3-26). The widest group
+        # is last, so one IPv6 /48 holds one row. A second device in that group retries if its challenge is replaced.
+        session = hashlib.sha256(self.session_salt+groups[-1][0]).hexdigest()
         value = await self.relay.handle(action, session, int((self.clock()+600)*1000), body)
-        if action == 'register' and value.get('created') is True:
-            self.count += 1
-            for tag, _, _ in groups:
-                self.new_today[tag] = self.new_today.get(tag, 0)+1
-            self.save()
+        if action == 'register':
+            self.policy.record(value, caps)
         return value
 
 
@@ -148,7 +122,7 @@ async def serve(service, reader, writer):
 async def main():
     env = os.environ
     token = Path(env['HALO_ENROLLMENT_TOKEN_FILE']).read_text().strip()
-    relay = EnrollmentRelay(env.get('HALO_ENROLLMENT_URL', 'http://127.0.0.1:18118'), token, env['HALO_ENROLLMENT_MASTER_KEY'], enrollment_class='public')
+    relay = EnrollmentRelay(env.get('HALO_ENROLLMENT_URL', 'http://127.0.0.1:18118'), token, env['HALO_ENROLLMENT_MASTER_KEY'], enrollment_class='public', sessions=RELAY_SESSIONS, pending=RELAY_PENDING)
     service = PublicEnrollment(relay, env['HALO_PUBLIC_ENROLL_STATE'], env['HALO_PUBLIC_ENROLL_REVOKED'], int(env.get('HALO_PUBLIC_ENROLL_DAILY', '100')))
     listener = await asyncio.start_server(lambda r, w: serve(service, r, w), '127.0.0.1', 18120, limit=4096, backlog=16)
     async with listener:

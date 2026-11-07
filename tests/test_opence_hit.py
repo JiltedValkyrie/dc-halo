@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 
 ROOT=Path(__file__).resolve().parents[1]
 REVISION='899219cc0a14b03bc12f0517a1e9ee4c37158af8'
@@ -84,7 +85,7 @@ class NativeHitAdapter(unittest.TestCase):
     def test_actual_adapter_fast_math(self): self.fixture('fast')
     def test_actual_adapter_sanitized(self): self.fixture('sanitized')
     def test_pinned_native_constructor_and_wire_oracle(self):
-        source=os.environ.get('OPENCE_SOURCE')
+        source=pinned_opence()
         if not source: self.skipTest('OPENCE_SOURCE needed for pinned native oracle')
         cc=shutil.which(os.environ.get('CC','gcc'))
         self.assertIsNotNone(cc)

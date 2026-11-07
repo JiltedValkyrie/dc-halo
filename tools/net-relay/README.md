@@ -47,7 +47,7 @@ DNS records, all A records to the server, DNS only (no proxy), TTL 300: `directo
 | `approved.json` | Moves. Public keys only. Clear old `candidate_ip` rows: they override the relay address only when the protocol is below 5 |
 | Nonce database + identity marker | Move together, directory stopped |
 | Bridge, ingress, relay, enrollment tokens | **Regenerated** by `install.sh`; set the first two as Worker secrets |
-| `gateway.env` | Written on the server, in `/var/lib/halo/private`: `HALO_BRIDGE_SECRET`, directory host, IPv4 and verify key, enrollment settings |
+| `gateway.env` | Written on the server, in `/var/lib/halo/gateway` (one user per service: kit/MIGRATE-USERS.md): `HALO_BRIDGE_SECRET`, directory host, IPv4 and verify key, enrollment settings |
 | Tester login, Worker secrets, R2 image | Stay on Cloudflare |
 
 Nothing moves until the user approves.

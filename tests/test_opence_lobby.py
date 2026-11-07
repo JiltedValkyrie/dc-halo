@@ -10,6 +10,7 @@ import struct
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 from tests.test_opence_content import oracle
 from tests.test_opence_session import settings_record, fragments
 from tools.net import opence_session as wire
@@ -98,12 +99,12 @@ int main(int argc,char **argv) {
     def lifecycle(self, probe=False, clock=False):
         if not CC:
             self.skipTest("needs host C compiler")
-        source = os.environ.get("OPENCE_SOURCE")
+        if os.name == "nt":
+            self.skipTest("native lobby harness needs a POSIX host: it crashes on Windows (nit-24)")
+        source = pinned_opence()
         if not source:
             self.skipTest("needs pinned native source for settings oracle")
         source = Path(source)
-        if source.name == "source":
-            source = source.parent
         with tempfile.TemporaryDirectory(prefix="native-lobby-") as tmp:
             tmp = Path(tmp)
             native = oracle(source, tmp)

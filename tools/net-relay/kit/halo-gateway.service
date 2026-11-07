@@ -3,22 +3,30 @@ Description=Halo DCE browser Ethernet gateway
 After=network-online.target halo-directory.service
 
 [Service]
-User=halo
+User=halo-gateway
+SupplementaryGroups=halo-signup
+InaccessiblePaths=/var/lib/halo/private
 # HALO_GATEWAY_BINARY etc. Secret and master pin come from the protected file written at move time.
-EnvironmentFile=/var/lib/halo/private/gateway.env
+EnvironmentFile=/var/lib/halo/gateway/gateway.env
 Environment=HALO_GATEWAY_BINARY=/opt/halo/gateway/gateway
 Environment=HALO_GATEWAY_PORT=18116
 Environment=HALO_GATEWAY_MODE=room
 Environment=HALO_GATEWAY_MAX_LEASES=16
 Environment=HALO_GATEWAY_RELAY=RELAY_ADDRESS:5400
-Environment=HALO_GATEWAY_COUNTERS_FILE=/var/lib/halo/gateway-counters.jsonl
+Environment=HALO_GATEWAY_COUNTERS_FILE=/var/lib/halo/gateway/gateway-counters.jsonl
+# The browser sign-up route obeys the same policy as halo-enroll; keep these three equal to that unit.
+Environment=HALO_PUBLIC_ENROLL_STATE=/var/lib/halo/signup/public-enroll.json
+Environment=HALO_PUBLIC_ENROLL_REVOKED=/var/lib/halo/signup/revoked.txt
+Environment=HALO_PUBLIC_ENROLL_DAILY=100
 ExecStart=/usr/bin/python3 /opt/halo/gateway/server.py
 Restart=on-failure
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
-ReadWritePaths=/var/lib/halo
+ReadWritePaths=/var/lib/halo/gateway /var/lib/halo/signup
+# Group-writable day count, shared with sign-up.
+UMask=0007
 MemoryMax=600M
 
 [Install]

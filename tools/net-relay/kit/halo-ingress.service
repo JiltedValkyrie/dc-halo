@@ -3,8 +3,9 @@ Description=Halo DCE directory ingress
 After=halo-directory.service
 
 [Service]
-User=halo
-Environment=HALO_DIRECTORY_INGRESS_KEY_FILE=/var/lib/halo/private/ingress.key
+User=halo-ingress
+InaccessiblePaths=/var/lib/halo/private
+Environment=HALO_DIRECTORY_INGRESS_KEY_FILE=/var/lib/halo/ingress/ingress.key
 Environment=HALO_DIRECTORY_TRUST_CLIENT=1
 ExecStart=/usr/bin/python3 /opt/halo/gateway/directory_proxy.py
 Restart=on-failure

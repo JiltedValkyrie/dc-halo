@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 from tests.test_opence_distributed import native_enum, REVISION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,11 +35,10 @@ class NativeControl(unittest.TestCase):
                     print(mode, run.stdout.strip())
 
     def test_pinned_native_control_bits(self):
-        if not CC or not os.environ.get("OPENCE_SOURCE"):
+        pinned = pinned_opence()
+        if not CC or not pinned:
             self.skipTest("requires host C compiler and pinned OpenCE source")
-        source = Path(os.environ["OPENCE_SOURCE"])
-        if source.name == "source":
-            source = source.parent
+        source = Path(pinned)
         original = subprocess.run(["git", "-C", str(source), "show", REVISION + ":source/units/units.h"],
                                   capture_output=True, text=True, check=True).stdout
         enum = native_enum(original, "_unit_control_crouch_modifier_bit")

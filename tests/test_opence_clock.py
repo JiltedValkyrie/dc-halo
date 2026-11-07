@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 from tools.net.build_opence_reference import UNITS, HEADERS, SHIM, _struct
 from tests.test_opence_distributed import REVISION
 
@@ -130,11 +131,10 @@ class NativeClock(unittest.TestCase):
                     self.run_harness(self.compile_harness(tmp, mode, flags))
 
     def test_complete_pinned_native_codec_and_handler(self):
-        if not CC or not os.environ.get("OPENCE_SOURCE"):
+        pinned = pinned_opence()
+        if not CC or not pinned:
             self.skipTest("requires host C compiler and pinned OpenCE source")
-        source = Path(os.environ["OPENCE_SOURCE"])
-        if source.name == "source":
-            source = source.parent
+        source = Path(pinned)
         with tempfile.TemporaryDirectory(prefix="opence-clock-oracle-") as tmp:
             tmp = Path(tmp)
             names = UNITS + HEADERS + ["source/networking/network_client_manager.c"]

@@ -4,7 +4,9 @@ import { proxyDirectory } from "./directory-proxy.mjs";
 const encoder = new TextEncoder();
 const SESSION = "halo_test_session";
 const SESSION_SECONDS = 8 * 60 * 60;
-const SIGNIN_ASSETS = new Set(["/signin.html", "/signin.css", "/signin.mjs"]);
+const SIGNIN_ASSETS = new Set(["/signin.html", "/signin.css", "/signin.mjs",
+  // Reachable without signing in: the GPL source offer is for anyone the page reaches.
+  "/licenses", "/licenses.html", "/licenses.mjs", "/source.json", "/LICENSE-GPL-2.0.txt", "/LICENSE-EJS-GPL-3.0.txt"]);
 const SESSIONS_PER_MINUTE = 20, SESSION_BUCKETS = 4096;
 const sessionBuckets = new Map();
 
@@ -41,6 +43,30 @@ async function sessionAllowed(request, env, now = Date.now()) {
   }
   return ++bucket.count <= SESSIONS_PER_MINUTE;
 }
+// Password guesses, separate from new sessions. Only failures count, so a signed-in tester's page loads are never limited.
+const GUESSES_PER_MINUTE = 10;
+const guessBuckets = new Map();
+function guessBucket(key, now) {
+  let bucket = guessBuckets.get(key);
+  if (!bucket || now - bucket.start >= 60000) {
+    if (!bucket && guessBuckets.size >= SESSION_BUCKETS) {
+      for (const [old, value] of guessBuckets) if (now - value.start >= 60000) guessBuckets.delete(old);
+      // Full of live rows: every new client shares one row and so one budget, rather than going unlimited.
+      if (guessBuckets.size >= SESSION_BUCKETS) key = "overflow";
+    }
+    bucket = guessBuckets.get(key);
+    if (!bucket || now - bucket.start >= 60000) { bucket = { start: now, count: 0 }; guessBuckets.set(key, bucket); }
+  }
+  return bucket;
+}
+const guessesLeft = (request, now = Date.now()) => guessBucket(clientGroup(request), now).count < GUESSES_PER_MINUTE;
+// The platform limiter, when bound (SIGNIN_LIMIT), holds across Worker instances; a refusal closes this instance's row too.
+async function guessFailed(request, env, now = Date.now()) {
+  const key = clientGroup(request), bucket = guessBucket(key, now);
+  bucket.count++;
+  if (env.SIGNIN_LIMIT?.limit && !(await env.SIGNIN_LIMIT.limit({ key })).success) bucket.count = GUESSES_PER_MINUTE;
+}
+const tooManyGuesses = () => reply("Too many sign-in attempts. Try again in a minute.", 429, { "Retry-After": "60" });
 async function sessionValid(request, env) {
   const cookies = request.headers.get("Cookie") ?? "";
   if (cookies.length > 2048) return false;
@@ -119,11 +145,14 @@ export default {
       return reply("", 302, { Location: "/" });
     if (url.pathname === "/signin" && request.method === "POST") {
       if (request.headers.get("Origin") !== url.origin) return reply("Origin refused", 403);
+      if (!guessesLeft(request)) return tooManyGuesses();
       const body = await loginBody(request);
       if (!body || typeof body.username !== "string" || typeof body.password !== "string" ||
           body.username.length > 64 || body.password.length > 256) return reply("Invalid request", 400);
-      if (!await credentialMatches(`${body.username}:${body.password}`, `${env.TEST_USERNAME}:${env.TEST_PASSWORD}`))
+      if (!await credentialMatches(`${body.username}:${body.password}`, `${env.TEST_USERNAME}:${env.TEST_PASSWORD}`)) {
+        await guessFailed(request, env);
         return reply("Sign-in failed", 401);
+      }
       return reply("Signed in", 200, { "Set-Cookie": await newSession(env, url.protocol === "https:") });
     }
     if ((url.pathname === "/signin" || SIGNIN_ASSETS.has(url.pathname)) && ["GET", "HEAD"].includes(request.method)) {
@@ -138,7 +167,10 @@ export default {
     if (authorization.length <= 1024 && /^Basic [A-Za-z0-9+/]+=*$/i.test(authorization)) {
       try { supplied = atob(authorization.slice(6)); } catch { /* Reject malformed input. */ }
     }
+    // A valid session passes first, and an exhausted budget refuses before the password is compared, so a right guess then reveals nothing.
+    if (!open && supplied && !await sessionValid(request, env) && !guessesLeft(request)) return tooManyGuesses();
     if (!open && !await credentialMatches(supplied, `${env.TEST_USERNAME}:${env.TEST_PASSWORD}`) && !await sessionValid(request, env)) {
+      if (supplied) await guessFailed(request, env);
       if (url.pathname === "/" && request.method === "GET" && request.headers.get("Accept")?.includes("text/html"))
         return reply("", 302, { Location: "/signin" });
       return reply("Tester login required", 401, { "WWW-Authenticate": 'Basic realm="Halo test team", charset="UTF-8"' });

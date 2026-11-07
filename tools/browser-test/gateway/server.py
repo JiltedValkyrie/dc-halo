@@ -19,6 +19,7 @@ import struct
 import time
 from dataclasses import dataclass
 from directory_catalog import CatalogVerifier, control_snapshot, fetch_catalog_async, strict_object
+from enrollment_policy import EnrollmentPolicy, GuardedEnrollment
 from enrollment import EnrollmentRelay, EnrollmentError
 
 PREFIX = '/api/guest-network'
@@ -44,6 +45,13 @@ CLOSE_REASONS = {'none':0,'client_close':1,'client_disconnect':2,'helper_exit':3
 
 def now_ms():
     return int(time.time()*1000)
+
+
+def unmask(raw,mask):
+    # One big-int XOR in C. A per-byte Python loop on full frames at the frame cap would stall every other lease on this event loop (S3-23).
+    n=len(raw)
+    repeated=(mask*(n//4+1))[:n]
+    return (int.from_bytes(raw,'little')^int.from_bytes(repeated,'little')).to_bytes(n,'little')
 
 
 class ClientLimit(Exception):
@@ -495,7 +503,7 @@ class GatewayServer:
                     raise ValueError('invalid_ws_size')
                 mask=await asyncio.wait_for(reader.readexactly(4),1)
                 raw=await asyncio.wait_for(reader.readexactly(n),1)
-                payload=bytes(v^mask[i%4] for i,v in enumerate(raw))
+                payload=unmask(raw,mask)
                 now=time.monotonic()
                 if now-epoch>=1:
                     epoch,count=now,0
@@ -565,6 +573,9 @@ class GatewayServer:
             writer.close()
             return
         self.connections+=1
+        # This cap is for HTTP requests. A live socket leaves it at the upgrade: lease.consumed and MAX_LEASES already bound those,
+        # and a full room must still renew (S2-7).
+        counted=True
         try:
             raw=await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'),3)
             if len(raw)>MAX_HTTP:
@@ -606,7 +617,10 @@ class GatewayServer:
                     if headers.get('content-type','').split(';')[0].strip().lower()!='application/json':
                         raise ValueError('json_required')
                     body=json.loads(raw.decode('utf-8'),object_pairs_hook=strict_object)
-                operation=asyncio.create_task(self.enrollment.handle(action,session,expiry,body))
+                client=headers.get('x-halo-client')
+                if client is not None and not re.fullmatch('[0-9a-f]{32}',client):
+                    raise ValueError('invalid_client')
+                operation=asyncio.create_task(self.enrollment.handle(action,session,expiry,body,client=client))
                 disconnected=asyncio.create_task(reader.read(1))
                 try:
                     done,_=await asyncio.wait((operation,disconnected),return_when=asyncio.FIRST_COMPLETED)
@@ -651,6 +665,7 @@ class GatewayServer:
             elif method=='POST' and not headers.get('upgrade'):
                 await self.response(writer,'200 OK',self.renew(lease,expiry).public())
             elif method=='GET' and headers.get('upgrade','').lower()=='websocket':
+                self.connections-=1;counted=False
                 await self.websocket(reader,writer,lease,headers)
             elif method=='GET':
                 await self.response(writer,'200 OK',lease.public())
@@ -664,7 +679,8 @@ class GatewayServer:
         except (ConnectionError,asyncio.IncompleteReadError,asyncio.TimeoutError):
             pass
         finally:
-            self.connections-=1
+            if counted:
+                self.connections-=1
             writer.close()
             try:
                 await writer.wait_closed()
@@ -691,7 +707,18 @@ async def main():
         if os.stat(token_path).st_mode&0o077:raise ValueError('operator token file must be mode0600')
         with open(token_path,encoding='ascii') as token_file:token=token_file.read(130).strip()
         # An anonymous browser is not an operator: its keys go in the small public pool unless the launcher says so.
-        enrollment=EnrollmentRelay(url,token,master,enrollment_class=os.environ.get('HALO_ENROLLMENT_CLASS','public'))
+        enrollment_class=os.environ.get('HALO_ENROLLMENT_CLASS','public')
+        # Browser sessions are free in public mode, 20 a minute per address: the operator's small tables would fill (S3-26).
+        size=dict(sessions=1024,pending=256) if enrollment_class=='public' else {}
+        enrollment=EnrollmentRelay(url,token,master,enrollment_class=enrollment_class,**size)
+        if enrollment_class=='public':
+            # Same refused list, caps and day total as public_enroll.py. No policy files, no public route: the page reports online setup as unavailable.
+            state,revoked=os.environ.get('HALO_PUBLIC_ENROLL_STATE'),os.environ.get('HALO_PUBLIC_ENROLL_REVOKED')
+            if state and revoked:
+                enrollment=GuardedEnrollment(enrollment,EnrollmentPolicy(state,revoked,int(os.environ.get('HALO_PUBLIC_ENROLL_DAILY','100'))))
+            else:
+                enrollment=None
+                print('public enrollment off: HALO_PUBLIC_ENROLL_STATE and HALO_PUBLIC_ENROLL_REVOKED not set',flush=True)
     server=GatewayServer(os.environ['HALO_GATEWAY_BINARY'],os.environ['HALO_BRIDGE_SECRET'],
         os.environ.get('HALO_GATEWAY_MODE','room'),os.environ.get('HALO_NATIVE_HOST'),
         int(os.environ.get('HALO_NATIVE_PORT','5150')),os.environ.get('HALO_DIRECTORY_HOST'),

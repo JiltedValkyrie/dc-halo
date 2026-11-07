@@ -105,7 +105,7 @@ async def operator_request(url,token,action,session,body,master_public,enrollmen
 
 
 class EnrollmentRelay:
-    def __init__(self,url,token,master_public,requester=operator_request,enrollment_class='operator'):
+    def __init__(self,url,token,master_public,requester=operator_request,enrollment_class='operator',sessions=64,pending=32):
         backend_url(url)
         if enrollment_class not in ('operator','public'):
             raise ValueError('enrollment class is operator or public')
@@ -119,6 +119,7 @@ class EnrollmentRelay:
         self.master_id=key_id(master_public)
         self.requester=requester
         self.rates={};self.pending={};self.busy=set();self.inflight=0
+        self.max_sessions,self.max_pending=sessions,pending
 
     def cleanup(self,now):
         for session,value in list(self.pending.items()):
@@ -131,7 +132,7 @@ class EnrollmentRelay:
     def rate(self,session,action,now):
         self.cleanup(now)
         if session not in self.rates:
-            if len(self.rates)>=64:raise EnrollmentError(429)
+            if len(self.rates)>=self.max_sessions:raise EnrollmentError(429)
             self.rates[session]={'seen':now,**{name:deque() for name in LIMITS}}
         value=self.rates[session];value['seen']=now;times=value[action]
         while times and times[0]<=now-60:times.popleft()
@@ -153,7 +154,7 @@ class EnrollmentRelay:
             raise EnrollmentError(502)
         return value
 
-    async def handle(self,action,session,session_expiry,body):
+    async def handle(self,action,session,session_expiry,body,client=None):
         if action not in LIMITS or not re.fullmatch('[0-9a-f]{64}',session):raise EnrollmentError(400)
         now=time.monotonic();self.rate(session,action,now)
         if action=='config':
@@ -167,7 +168,7 @@ class EnrollmentRelay:
         reserved=False
         if action=='challenge':
             if session_expiry<time.time()*1000+65000:raise EnrollmentError(403)
-            if session not in self.pending and len(self.pending)>=32:raise EnrollmentError(429)
+            if session not in self.pending and len(self.pending)>=self.max_pending:raise EnrollmentError(429)
             if session not in self.pending:
                 self.pending[session]={'value':None,'deadline':now+6}
                 reserved=True

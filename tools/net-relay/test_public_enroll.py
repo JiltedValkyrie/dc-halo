@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 here = Path(__file__).resolve().parent
@@ -98,7 +99,7 @@ class Public(unittest.TestCase):
             s = self.service(d)
             s.relay.created = False
             self.run_(s, 'register', '198.51.100.1', {'publicKey': key(1)})
-            self.assertEqual(s.count, 0)
+            self.assertEqual(s.policy.locked_count(), 0)
 
     def test_no_address_on_disk(self):
         with tempfile.TemporaryDirectory() as d:
@@ -115,6 +116,30 @@ class Public(unittest.TestCase):
             s = self.service(d)
             self.assertEqual(self.refused(s, 'challenge', '198.51.100.1', {'publicKey': key(1)}), 403)
             self.run_(s, 'challenge', '198.51.100.1', {'publicKey': key(2)})
+
+    def test_made_up_keys_share_one_session(self):
+        seen = set()
+
+        class Sessions(Relay):
+            async def handle(self, action, session, expiry, body):
+                seen.add(session)
+                return {'challenge': 'x'}
+        with tempfile.TemporaryDirectory() as d:
+            s = P.PublicEnrollment(Sessions(), Path(d)/'s.json', Path(d)/'revoked.txt', 100, time.time)
+            for n in range(5):
+                self.run_(s, 'challenge', '198.51.100.1', {'publicKey': key(n)})
+            self.assertEqual(len(seen), 1)
+            for n in range(3):
+                self.run_(s, 'challenge', f'2001:db8:1:{n+1:x}::1', {'publicKey': key(n)})
+            self.assertEqual(len(seen), 2)   # one /48
+
+    def test_table_sizes_are_set_by_the_service(self):
+        relay = P.EnrollmentRelay('http://127.0.0.1:1', 'a'*64, key(1), enrollment_class='public', sessions=P.RELAY_SESSIONS, pending=P.RELAY_PENDING)
+        now = 1000.0
+        for n in range(64):
+            relay.rate(f'{n:064x}', 'config', now)
+        self.assertEqual(len(relay.rates), 64)
+        relay.rate(f'{99:064x}', 'config', now)   # the old limit was 64
 
     def test_only_public_routes(self):
         self.assertFalse(P.ROUTE.fullmatch('/v1/dce/enrollment/register'))

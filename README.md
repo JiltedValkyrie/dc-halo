@@ -75,14 +75,14 @@ version (a bare `make disc` needs a Windows Python with numpy and Pillow). See [
 No Halo game files here. You must own Xbox Halo CE and Halo 2 and supply your own disc images. Halo is Microsoft IP. This project distributes only original code and tools, plus the
 third-party code below, which keeps its own licence and notices.
 
-The repository root is MIT. The crossplay files keep their own licence, named by a `SPDX-License-Identifier` line at the top of each file: `src/net/opence_*` and `chupathingy_flow.*` are AGPL-3.0-or-later, `src/net/xp_*` is GPL-3.0-or-later. An image built with `MP_CHUPATHINGY=1` goes out under GPL-3.0/AGPL-3.0 as a whole, with source offered. See [the crossplay licence list](docs/multiplayer/CROSSPLAY_LICENCES.md).
+The repository root is MIT. The crossplay files keep their own licence, named by a `SPDX-License-Identifier` line at the top of each file: `src/net/opence_*` and `chupathingy_flow.*` are AGPL-3.0-or-later, `src/net/xp_*` is GPL-3.0-or-later. An image built with `MP_CHUPATHINGY=1` goes out under GPL-3.0/AGPL-3.0 as a whole, with source offered. See [the crossplay licence list](docs/archive/multiplayer/CROSSPLAY_LICENCES.md).
 
 ## Credits and third-party code
 - **SH4ZAM** (`third_party/sh4zam`, fetched by the launcher's `repos` step, not committed here): Dreamcast SH-4 maths library by Falco Girgis, MIT licence. The engine does its vector and matrix maths with it.
 - **SH4DOW-DC** (`third_party/sh4dow-dc`): soft shadow library, implementation Jilted Valkyrie, collaborator cypressru.
 - **World Series 2K2 renderer files** (`third_party/JBrooksBSI`): by John Brooks, copyright Blue Shift, Inc., used with permission by John Brooks; see its `NOTICE.md`.
 - **KallistiOS**: the Dreamcast SDK the engine is built on (own licence). **mkdcdisc** (Simulant): writes the disc image.
-- **Mbed TLS** (Apache-2.0 OR GPL-2.0-or-later) and **Monocypher** (BSD-2-Clause OR CC0-1.0): TLS and signatures for the online directory, built from source at build time. See [the notices](tools/net/THIRD_PARTY_NOTICES.md).
+- **Mbed TLS** (Apache-2.0 OR GPL-2.0-or-later) and **Monocypher** (BSD-2-Clause OR CC0-1.0): TLS and signatures for the online directory, built from source at build time. See [the notices](tools/net/THIRD_PARTY_NOTICES.md). A normal build does not put these texts on the disc.
 - **Invader** (SnowyMouse, GPLv3): its tag definitions are fetched separately and read at build time as a reference for the Halo tag layouts; none of its code is included here.
 - **OpenCE** and the Halo decompilation behind it (bnunu's halo-1, from punpckhdq's halo): the authoritative reference for how the game behaves. **Halo 64** (Jack Tulli): optimisation ideas.
 - The same names, and the Halo credits as the Xbox movie shows them, roll in the in-game credits.

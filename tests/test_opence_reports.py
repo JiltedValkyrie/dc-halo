@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from tests.opence_path import pinned_opence
 from tests.test_opence_hit import native_oracle, REVISION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,7 +41,7 @@ class NativeReports(unittest.TestCase):
                     print(mode, run.stdout.strip())
 
     def test_pinned_native_constructor_wire_and_owner_rebind(self):
-        source = os.environ.get("OPENCE_SOURCE")
+        source = pinned_opence()
         if not CC or not source:
             self.skipTest("requires host compiler and pinned OpenCE source")
         with tempfile.TemporaryDirectory(prefix="opence-reports-oracle-") as tmp:

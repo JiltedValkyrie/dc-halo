@@ -46,19 +46,19 @@ git -C "$WORK/source" apply --ignore-space-change "$PATCHES/browser-vmu-guard.pa
 source "$EMSDK_ROOT/emsdk_env.sh"
 export EM_CACHE="$WORK/emscripten-cache" EMCC_CORES=2 BINARYEN_CORES=2
 # Fresh private cache; preserve SDK cache.
-cp -a "$EMSDK_ROOT/upstream/emscripten/cache" "$EM_CACHE"
+# emsdk_env.sh clears EMSDK_ROOT, so use the EMSDK it sets.
+cp -a "$EMSDK/upstream/emscripten/cache" "$EM_CACHE"
 # Build the pinned frontend's object target without attempting its separate final link.
 printf 'include Makefile.emulatorjs\n.PHONY: objects\nobjects: $(RARCH_OBJ)\n' > "$WORK/EJS-RetroArch/Makefile.core-objects"
-(cd "$WORK/EJS-RetroArch" && nice -n 10 emmake make -f Makefile.core-objects objects -j2)
+(cd "$WORK/EJS-RetroArch" && nice -n 10 emmake make -f Makefile.core-objects objects -j2 HAVE_OPENGLES3=1 HAVE_THREADS=0 HAVE_RWEBAUDIO=0 HAVE_AL=1 LTO=1)
 export SOURCE_DIR="$WORK/source" BUILD_DIR="$WORK/build-wasm" OUT_DIR="$WORK/out-network"
 export EJS_RA="$WORK/EJS-RetroArch"
-export STUBS="$WORK/wasm-foundation/build/flycast_stubs.o"
 export GL_OVERRIDE="$PATCHES/gl_override-fixed.js"
 nice -n 10 bash "$PATCHES/build-network.sh"
 sha256sum "$OUT_DIR/flycast_libretro.js" "$OUT_DIR/flycast_libretro.wasm"
 ```
 
-Patch application ignores line-ending whitespace because upstream audiostream.cpp has CRLF; a fresh-source reconstruction matched all38 patched/new files byte-for-byte against the tested source. Verify source pins and four rec-wasm hashes against pins.json before compilation; `python3 check-pins.py` checks every hash pinned for a file in this folder. Upstream's prebuilt flycast_stubs.o is fetched from the pinned public repository, not included here, and build-network.sh refuses any bytes but `prebuiltSha256` in pins.json; its source is absent upstream and remains an explicit provenance limitation. Recipe rebuilds from pinned inputs; artifact receipt hashes identify the tested build, not a guarantee of reproducible bytes across host/tool differences. Never promote a new hash automatically. Re-run export/ring, auth transport, actual guest DHCP, lifecycle and input qualification on produced bytes; user performs later two-device test.
+Patch application ignores line-ending whitespace because upstream audiostream.cpp has CRLF; a fresh-source reconstruction matched all38 patched/new files byte-for-byte against the tested source. Verify source pins and four rec-wasm hashes against pins.json before compilation; `python3 check-pins.py` checks every hash pinned for a file in this folder. build-network.sh compiles `flycast_stubs.c` from this folder. It replaces upstream's prebuilt `flycast_stubs.o`, whose source is absent upstream; the prebuilt object is no longer used. Recipe rebuilds from pinned inputs; artifact receipt hashes identify the tested build, not a guarantee of reproducible bytes across host/tool differences. Never promote a new hash automatically. Re-run export/ring, auth transport, actual guest DHCP, lifecycle and input qualification on produced bytes; user performs later two-device test.
 
 Portable queue test: `bash test-queue.sh`. Actual production-service host test (JS/config/device edge shims): `bash test-service.sh`. Adapter tests: browser utility `npm test` plus `node --test core-patches/tests/reconnect.test.mjs`. Neither claims guest device delivery. Preserve complete compiler warnings and private receipts outside Git.
 

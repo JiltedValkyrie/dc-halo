@@ -77,3 +77,44 @@ test('PUBLIC_ACCESS opens the page, hands out a session, and stays off by defaul
  const again=await worker.fetch(request('/',{headers:{Accept:'text/html',Cookie:field.split(';')[0]}}),e);assert.equal(again.headers.get('Set-Cookie'),null);
  assert.equal((await worker.fetch(request('/files/none.cdi'),{...env(),PUBLIC_ACCESS:'0'})).status,401);
 });
+
+test("password guesses are limited per client, and a right password is refused once they run out", async () => {
+  const env = { TEST_USERNAME: "tester", TEST_PASSWORD: "p".repeat(20) };
+  const basic = (password, ip) => new Request("https://site.invalid/x", { headers: { "CF-Connecting-IP": ip,
+    Authorization: "Basic " + btoa("tester:" + password) } });
+  const signin = (password, ip) => new Request("https://site.invalid/signin", { method: "POST", headers: { "CF-Connecting-IP": ip,
+    Origin: "https://site.invalid", "Content-Type": "application/json" }, body: JSON.stringify({ username: "tester", password }) });
+  for (let n = 0; n < 10; n++) assert.equal((await worker.fetch(basic("wrong", "198.51.100.40"), env)).status, 401);
+  assert.equal((await worker.fetch(basic("wrong", "198.51.100.40"), env)).status, 429);
+  assert.equal((await worker.fetch(basic(env.TEST_PASSWORD, "198.51.100.40"), env)).status, 429);
+  assert.equal((await worker.fetch(signin(env.TEST_PASSWORD, "198.51.100.40"), env)).status, 429);
+  for (let n = 0; n < 10; n++) assert.equal((await worker.fetch(signin("wrong", "198.51.100.41"), env)).status, 401);
+  assert.equal((await worker.fetch(signin(env.TEST_PASSWORD, "198.51.100.41"), env)).status, 429);
+  assert.equal((await worker.fetch(signin(env.TEST_PASSWORD, "198.51.100.42"), env)).status, 200);
+  // Right passwords do not spend the budget.
+  for (let n = 0; n < 12; n++) assert.notEqual((await worker.fetch(basic(env.TEST_PASSWORD, "198.51.100.43"), env)).status, 429);
+});
+
+test("the licence page opens without signing in, and pages link to it", async () => {
+  const e = env();
+  for (const path of ["/licenses.html", "/licenses.mjs", "/LICENSE-GPL-2.0.txt", "/LICENSE-EJS-GPL-3.0.txt"])
+    assert.equal((await worker.fetch(request(path), e)).status, 200, path);
+  for (const page of ["index.html", "signin.html"])
+    assert.match(await readFile(new URL("../public/" + page, import.meta.url), "utf8"), /href="\/licenses\.html">Source and licences</);
+  const licences = await readFile(new URL("../public/licenses.html", import.meta.url), "utf8");
+  for (const file of ["licenses.html", "licenses.mjs"]) {
+    const text = await readFile(new URL("../public/" + file, import.meta.url), "utf8");
+    assert.ok(text.includes("github.com/lamb2k/dce-web-tool"), file);
+    assert.ok(!text.includes("dc-halo"), file);
+  }
+  const pins = JSON.parse(await readFile(new URL("../core-patches/pins.json", import.meta.url), "utf8"));
+  for (const commit of [pins.flycast, pins.wasmFoundation, pins.ejsRetroArch]) assert.ok(licences.includes(commit), commit);
+});
+test("the core is built from source: no prebuilt object is linked by hash", async () => {
+  const script = await readFile(new URL("../core-patches/build-network.sh", import.meta.url), "utf8");
+  assert.match(script, /emcc [^\n]*flycast_stubs\.c/);
+  assert.doesNotMatch(script, /prebuiltSha256/);
+  const stubs = await readFile(new URL("../core-patches/flycast_stubs.c", import.meta.url), "utf8");
+  for (const symbol of ["fill_short_pathname_representation", "fill_short_pathname_representation_noext", "bm_Reset", "__wrap_glGetString", "__real_glGetString"])
+    assert.ok(stubs.includes(symbol), symbol);
+});
